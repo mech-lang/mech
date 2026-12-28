@@ -1,9 +1,9 @@
-//! Checked, scalar complex primitives. The compiler has already fixed the
+//! Checked complex primitives. The compiler has already fixed the
 //! representation of each operand, the operation and its remaining scale.
 //! No unit names, syntax or specialization records reach these kernels.
 use super::*;
 use crate::numeric_storage::Component;
-use mech_core::type_system::quantity::{Number, Repr};
+use mech_core::type_system::quantity::Repr;
 
 fn representation(body: &SchemaBody) -> Option<Repr> {
     match body {
@@ -16,21 +16,6 @@ fn representation(body: &SchemaBody) -> Option<Repr> {
             Some(Repr::Cr64)
         }
         other => Repr::from_builtin(mech_core::BuiltinScalarKind::from_schema_body(other)?),
-    }
-}
-
-fn read(inputs: &dyn ResidentKernelInputs, i: usize) -> Result<Number, ResidentKernelError> {
-    match input(inputs, i)? {
-        ResidentValueRef::F64([x]) => {
-            Number::from_f64(*x).map_err(|_| ResidentKernelError::Arithmetic)
-        }
-        ResidentValueRef::Snapshot([Some(value)]) => crate::numeric_storage::number(
-            &value
-                .canonical_data_draft()
-                .map_err(|_| ResidentKernelError::InvalidInput)?,
-        )
-        .map_err(|_| ResidentKernelError::Arithmetic),
-        _ => Err(ResidentKernelError::InvalidInput),
     }
 }
 
@@ -64,10 +49,10 @@ impl Primitive {
             return Err(unsupported);
         }
         let repr = |port: &mech_core::ResidentPortLayout| {
-            let r = representation(request.schemas.get(port.schema_id)?.body())?;
+            let r = representation(lanes::element(request, port)?)?;
             match (r, port.kind) {
                 (Repr::F64, ResidentValueKind::F64) => Some(r),
-                (Repr::F64, _) => None,
+                (Repr::F64, _) if !lanes::snapshot_matrix(request, port) => None,
                 (_, ResidentValueKind::Snapshot) => Some(r),
                 _ => None,
             }
@@ -76,12 +61,10 @@ impl Primitive {
         let target = repr(&request.output);
         let valid = match self {
             Self::Equal(_) => {
-                request.output.kind == ResidentValueKind::Bool
+                (request.output.kind == ResidentValueKind::Bool
+                    || lanes::snapshot_matrix(request, &request.output))
                     && matches!(
-                        request
-                            .schemas
-                            .get(request.output.schema_id)
-                            .map(|s| s.body()),
+                        lanes::element(request, &request.output),
                         Some(SchemaBody::Bool)
                     )
                     && repr(&request.inputs[1])
@@ -99,10 +82,14 @@ impl Primitive {
         if !valid {
             return Err(unsupported);
         }
-        Ok(bound(executor, Vec::<u64>::new())?
-            .with_work_accounting(ResidentKernelWorkAccounting::RuntimeMetered)
-            .with_snapshot_schemas(request.schemas.clone())
-            .with_snapshot_output(snapshot_output_metadata(request)))
+        lanes::bind(request, self.operands(), executor)
+    }
+
+    fn operands(self) -> usize {
+        match self {
+            Self::Binary(_) | Self::Equal(_) => 2,
+            _ => 1,
+        }
     }
 
     fn execute(
@@ -111,7 +98,7 @@ impl Primitive {
         inputs: &dyn ResidentKernelInputs,
         output: ResidentValueMut<'_>,
     ) -> Result<bool, ResidentKernelError> {
-        // All inputs are bounded scalars. A binary64 primitive operates on
+        // Scratch is reused for each lane. A binary64 primitive operates on
         // at most 2,150 denominator bits before the next rounding point.
         // Reserve scratch before constructing any exact intermediates.
         PreparedKernel::new(
@@ -124,14 +111,11 @@ impl Primitive {
         )
         .admit()?
         .into_plan();
-        let x = read(inputs, 0)?;
-        if let Self::Equal(equal) = self {
-            let y = read(inputs, 1)?;
-            let same = x
-                .represented_equal(&y, scale_inputs(inputs, 2)?)
-                .ok_or(ResidentKernelError::Arithmetic)?;
-            return write_bool(output, same == equal);
-        }
+        let scale = if matches!(self, Self::Component(_)) {
+            (1, 1)
+        } else {
+            scale_inputs(inputs, self.operands())?
+        };
         let schema = kernel
             .snapshot_output()
             .ok_or(ResidentKernelError::InvalidOutput)?
@@ -139,20 +123,38 @@ impl Primitive {
         let repr = kernel
             .snapshot_schemas()
             .and_then(|s| s.get(schema))
-            .and_then(|s| representation(s.body()))
-            .ok_or(ResidentKernelError::InvalidOutput)?;
-        let result = match self {
-            Self::Binary(op) => {
-                x.represented_binary(op, &read(inputs, 1)?, repr, scale_inputs(inputs, 2)?)
+            .and_then(|s| representation(comparison_element_body(s.body())));
+        let compute = |left, right: Option<ValueDataDraft>| {
+            let number = |data: &ValueDataDraft| {
+                crate::numeric_storage::number(data).map_err(|_| ResidentKernelError::Arithmetic)
+            };
+            let x = number(&left)?;
+            let y = || number(right.as_ref().ok_or(ResidentKernelError::InvalidInput)?);
+            if let Self::Equal(equal) = self {
+                let same = x
+                    .represented_equal(&y()?, scale)
+                    .ok_or(ResidentKernelError::Arithmetic)?;
+                return Ok(ValueDataDraft::Bool(same == equal));
             }
-            Self::Convert => x.represented_scale(repr, scale_inputs(inputs, 1)?),
-            Self::Component(op) => op.apply(&x),
-            Self::Equal(_) => unreachable!(),
+            let repr = repr.ok_or(ResidentKernelError::InvalidOutput)?;
+            let result = match self {
+                Self::Binary(op) => x.represented_binary(op, &y()?, repr, scale),
+                Self::Convert => x.represented_scale(repr, scale),
+                Self::Component(op) => op.apply(&x),
+                Self::Equal(_) => unreachable!(),
+            }
+            .map_err(|_| ResidentKernelError::Arithmetic)?;
+            crate::numeric_storage::data(&result).ok_or(ResidentKernelError::InvalidOutput)
+        };
+        if !kernel.parameters().is_empty() {
+            return lanes::matrix(kernel, inputs, output, 512, 2, compute);
         }
-        .map_err(|_| ResidentKernelError::Arithmetic)?;
-        let data =
-            crate::numeric_storage::data(&result).ok_or(ResidentKernelError::InvalidOutput)?;
-        match data {
+        let left = lanes::scalar(inputs, 0)?;
+        let right = (self.operands() == 2)
+            .then(|| lanes::scalar(inputs, 1))
+            .transpose()?;
+        match compute(left, right)? {
+            ValueDataDraft::Bool(value) => write_bool(output, value),
             ValueDataDraft::F64(bits) => {
                 let lane = f64_output(output)?;
                 if lane.len() != 1 {

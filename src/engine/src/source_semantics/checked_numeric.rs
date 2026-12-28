@@ -86,17 +86,24 @@ pub(crate) struct MatrixLanes {
 }
 
 impl MatrixLanes {
-    pub fn broadcast(self, other: Self) -> Option<Self> {
-        fn axis(left: u64, right: u64) -> Option<u64> {
-            match (left, right) {
-                (1, n) | (n, 1) => Some(n),
-                (a, b) if a == b => Some(a),
-                _ => None,
-            }
+    /// A fixed nonsingleton extent determines the result on every successful
+    /// path. A singleton paired with a live input yields that input's extent.
+    /// Unknown operands still need a compatibility check at execution.
+    pub fn broadcast_axis(
+        left: Option<u64>,
+        right: Option<u64>,
+    ) -> Result<Option<u64>, &'static str> {
+        match (left, right) {
+            (Some(1), n) | (n, Some(1)) => Ok(n),
+            (Some(a), Some(b)) if a != b => Err("different matrix shapes"),
+            (a, b) => Ok(a.or(b)),
         }
+    }
+
+    pub fn broadcast(self, other: Self) -> Option<Self> {
         Some(Self {
-            rows: axis(self.rows, other.rows)?,
-            cols: axis(self.cols, other.cols)?,
+            rows: Self::broadcast_axis(Some(self.rows), Some(other.rows)).ok()??,
+            cols: Self::broadcast_axis(Some(self.cols), Some(other.cols)).ok()??,
         })
     }
 

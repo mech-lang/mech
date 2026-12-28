@@ -227,7 +227,7 @@ impl Scalars<'_> {
             return Err(self.error("a change of matrix element kind"));
         };
         self.builder
-            .numeric_matrix_conversion(edge, a, b, self.syntax, self.remaining)
+            .numeric_matrix_conversion(edge, a, b, self.syntax)
     }
 
     pub(super) fn lane(
@@ -249,12 +249,10 @@ impl Scalars<'_> {
         };
         Ok(dimensions
             .iter()
-            .map(
-                |d| match mech_core::normalize_dimension(d, schema.dimension_parameters.len()) {
-                    Ok(DimensionExpr::Constant(n)) => Size::Fixed(n),
-                    _ => Size::Any,
-                },
-            )
+            .map(|d| {
+                numeric_emission::fixed_axis(d, schema.dimension_parameters.len())
+                    .map_or(Size::Any, Size::Fixed)
+            })
             .collect())
     }
 

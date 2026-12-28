@@ -270,10 +270,9 @@ impl SemanticBuilder {
                 anchor: SourceSemanticAnchor::for_node(syntax),
             }
         })?;
-        let mut remaining = numeric_emission::SPECIALIZATION_BUDGET;
         let edge = match checked {
             CheckedOperation::Comparison(op, plan) => {
-                self.numeric_comparison(op, edges, &plan, syntax, &mut remaining)?
+                self.numeric_comparison(op, edges, &plan, syntax)?
             }
             CheckedOperation::Arithmetic(op, plan) => {
                 let k = plan.result.kind().ok_or_else(|| {
@@ -282,7 +281,7 @@ impl SemanticBuilder {
                         "missing numeric result kind".to_owned(),
                     )
                 })?;
-                let edge = self.numeric_arithmetic(op, edges, &plan, syntax, &mut remaining)?;
+                let edge = self.numeric_arithmetic(op, edges, &plan, syntax)?;
                 if matches!(self.schema_draft_of(edge)?.body, SchemaBody::Matrix { .. }) {
                     return Ok(Some(edge));
                 }

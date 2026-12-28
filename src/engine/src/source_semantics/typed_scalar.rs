@@ -338,7 +338,7 @@ impl Scalars<'_> {
     ) -> Result<PendingValue> {
         let edges = self.numeric_ports(left, right)?;
         self.builder
-            .numeric_comparison(operator, edges, plan, self.syntax, self.remaining)
+            .numeric_comparison(operator, edges, plan, self.syntax)
     }
 
     pub(super) fn lower_binary(
@@ -353,9 +353,9 @@ impl Scalars<'_> {
             .kind()
             .ok_or_else(|| self.error("unresolved arithmetic result"))?;
         let edges = self.numeric_ports(left, right)?;
-        let edge =
-            self.builder
-                .numeric_arithmetic(operator, edges, plan, self.syntax, self.remaining)?;
+        let edge = self
+            .builder
+            .numeric_arithmetic(operator, edges, plan, self.syntax)?;
         Ok(Scalar::stored(edge, k))
     }
 

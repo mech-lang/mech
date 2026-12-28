@@ -25,6 +25,15 @@ fn scalar(repr: Repr, syntax: &SyntaxNode) -> Result<BuiltinSchema> {
         .ok_or_else(|| failure(syntax, "unsupported scalar representation"))
 }
 
+/// A selector can leave a closed product (for example 1 × n) in a
+/// draft. Resolve it in its own parameter environment before broadcasting.
+pub(super) fn fixed_axis(axis: &DimensionExpr, parameters: usize) -> Option<u64> {
+    match mech_core::normalize_dimension(axis, parameters) {
+        Ok(DimensionExpr::Constant(n)) => Some(n),
+        _ => None,
+    }
+}
+
 pub(super) fn lanes(dims: &[DimensionExpr]) -> Option<MatrixLanes> {
     match dims {
         [DimensionExpr::Constant(rows), DimensionExpr::Constant(cols)] => Some(MatrixLanes {
@@ -84,7 +93,8 @@ impl SemanticBuilder {
             && (src.repr != target.repr || src.unit != target.unit)
         {
             let [n, d] = self.numeric_scale(&src.unit, &target.unit, syntax)?;
-            let schema = Self::numeric_schema(target.repr);
+            let schema =
+                self.numeric_output_shape([edge], Self::numeric_schema(target.repr), syntax)?;
             edge = self.emit_with_schema_draft(
                 "core/complex-convert",
                 vec![edge, n, d],
@@ -131,10 +141,15 @@ impl SemanticBuilder {
                 }
                 (_, to) if to.is_float() || to == Repr::R64 => {
                     let one = self.constant(BuiltinSchema::U64, ValueDataDraft::U64(1));
-                    self.emit(
+                    let result = self.numeric_output_shape(
+                        [edge],
+                        Self::numeric_schema(target.repr),
+                        syntax,
+                    )?;
+                    self.emit_with_schema_draft(
                         "core/quantity-ratio",
                         vec![edge, one, n, d],
-                        scalar(target.repr, syntax)?,
+                        result,
                         syntax,
                         "conversion",
                         None,
@@ -208,108 +223,51 @@ impl SemanticBuilder {
         mut output: SchemaDraft,
         syntax: &SyntaxNode,
     ) -> Result<SchemaDraft> {
+        let mut matrix = None;
         for edge in edges {
             let schema = self.schema_draft_of(edge)?;
             let SchemaBody::Matrix { dimensions, .. } = &schema.body else {
                 continue;
             };
-            if let SchemaBody::Matrix {
-                dimensions: first, ..
-            } = &mut output.body
-            {
-                let mismatch = || SourceSemanticError {
-                    code: "source-semantics/shape-mismatch",
-                    message: "different matrix shapes".to_owned(),
-                    anchor: SourceSemanticAnchor::for_node(syntax),
-                };
-                if let (Some(a),Some(b))=(lanes(first),lanes(dimensions)){
-                    let result=a.broadcast(b).ok_or_else(mismatch)?;
-                    first[0]=DimensionExpr::Constant(result.rows);
-                    first[1]=DimensionExpr::Constant(result.cols);
-                } else if first.len()!=dimensions.len() || first.iter().zip(dimensions.iter()).any(|(l,r)|
-                    matches!((l,r),(DimensionExpr::Constant(a),DimensionExpr::Constant(b)) if a!=b)) {
-                    return Err(mismatch());
-                }
-            } else {
-                output = SchemaDraft {
-                    body: SchemaBody::Matrix {
-                        element: Box::new(output.body),
-                        dimensions: dimensions.clone(),
-                    },
-                    dimension_parameters: schema.dimension_parameters.clone(),
-                };
+            let Some((first, parameters)) = &matrix else {
+                matrix = Some((dimensions.clone(), schema.dimension_parameters.clone()));
+                continue;
+            };
+            let mismatch = || SourceSemanticError {
+                code: "source-semantics/shape-mismatch",
+                message: "different matrix shapes".to_owned(),
+                anchor: SourceSemanticAnchor::for_node(syntax),
+            };
+            if first.len() != dimensions.len() {
+                return Err(mismatch());
             }
+            // Parameter IDs are local to each operand. Give unresolved
+            // result axes their own turn-local parameters.
+            let axes = first
+                .iter()
+                .zip(dimensions.iter())
+                .map(|(l, r)| {
+                    MatrixLanes::broadcast_axis(
+                        fixed_axis(l, parameters.len()),
+                        fixed_axis(r, schema.dimension_parameters.len()),
+                    )
+                    .map_err(|_| mismatch())
+                })
+                .collect::<Result<Vec<_>>>()?;
+            let schema = comprehension::matrix_schema(&output, &axes, syntax)?;
+            let SchemaBody::Matrix { dimensions, .. } = schema.body else {
+                return Err(mismatch());
+            };
+            matrix = Some((dimensions, schema.dimension_parameters));
+        }
+        if let Some((dimensions, parameters)) = matrix {
+            output.body = SchemaBody::Matrix {
+                element: Box::new(output.body),
+                dimensions,
+            };
+            output.dimension_parameters = parameters;
         }
         Ok(output)
-    }
-
-    /// Materialize only kernels with a scalar ABI. Inputs are already
-    /// evaluated. Select them in physical order and keep scalar broadcasts
-    /// on their original edges.
-    fn map_numeric<const N: usize>(
-        &mut self,
-        inputs: [PendingValue; N],
-        element: SchemaDraft,
-        syntax: &SyntaxNode,
-        remaining: &mut usize,
-        mut apply: impl FnMut(&mut Self, [PendingValue; N]) -> Result<PendingValue>,
-    ) -> Result<PendingValue> {
-        let output = self.numeric_output_shape(inputs, element.clone(), syntax)?;
-        let SchemaBody::Matrix { dimensions, .. } = &output.body else {
-            return apply(self, inputs);
-        };
-        // A one-row producer with only scalar peers can stream through
-        // the ordinary generator. Its result uses the current width, even
-        // when zero. The scalar operation is emitted once, inside the body.
-        if matches!(dimensions.as_ref(), [DimensionExpr::Constant(1), _]) {
-            let mut matrices = inputs.iter().enumerate().filter(|(_, edge)| {
-                self.schema_draft_of(**edge)
-                    .is_ok_and(|s| matches!(s.body, SchemaBody::Matrix { .. }))
-            });
-            if let Some((index, &source)) = matrices.next()
-                && matrices.next().is_none()
-            {
-                return self.resolved_row(source, syntax, |builder, lane| {
-                    let mut operands = inputs;
-                    operands[index] = lane;
-                    Ok((None, apply(builder, operands)?))
-                });
-            }
-        }
-        let mut matrices = [None; N];
-        for (matrix, input) in matrices.iter_mut().zip(inputs) {
-            if let SchemaBody::Matrix { dimensions, .. } = &self.schema_draft_of(input)?.body {
-                *matrix = Some(lanes(dimensions).ok_or_else(|| {
-                    failure(syntax, "scalar-only operation on a live matrix extent")
-                })?);
-            }
-        }
-        let shape = lanes(dimensions)
-            .ok_or_else(|| failure(syntax, "scalar kernel requires two matrix axes"))?;
-        let count = shape
-            .count()
-            .ok_or_else(|| failure(syntax, "matrix extent overflow"))?;
-        *remaining = remaining
-            .checked_sub(count)
-            .ok_or_else(|| failure(syntax, "excessive matrix specialization"))?;
-        if count == 0 {
-            return Ok(self.constant_draft(output, ValueDataDraft::Matrix(Box::new([]))));
-        }
-        let height = shape.rows as usize;
-        let mut cells = vec![vec![None; shape.cols as usize]; height];
-        for i in 0..count {
-            let mut args = inputs;
-            for (arg, matrix) in args.iter_mut().zip(matrices) {
-                if let Some(matrix) = matrix {
-                    let index = matrix.offset(shape, i);
-                    let ordinal =
-                        self.constant(BuiltinSchema::U64, ValueDataDraft::U64(index as u64 + 1));
-                    *arg = self.select_values(*arg, vec![Some(ordinal)], syntax)?;
-                }
-            }
-            cells[i % height][i / height] = Some(apply(self, args)?);
-        }
-        self.assemble_matrix(cells, Some(&element), false, syntax)
     }
 
     pub(super) fn numeric_matrix_conversion(
@@ -318,7 +276,6 @@ impl SemanticBuilder {
         from: &NumericKind,
         to: &NumericKind,
         syntax: &SyntaxNode,
-        remaining: &mut usize,
     ) -> Result<PendingValue> {
         if from.unit == to.unit
             && !from.repr.is_complex()
@@ -333,30 +290,19 @@ impl SemanticBuilder {
                 Ok(result)
             };
         }
-        if from.repr == to.repr && to.interval.is_none() {
-            if from.repr == Repr::F64 {
-                return self.numeric_conversion(edge, from, to, syntax);
-            }
-            if from.repr == Repr::U16 {
-                let [n, d] = self.numeric_scale(&from.unit, &to.unit, syntax)?;
-                let schema = self.schema_draft_of(edge)?;
-                return Ok(self.emit_with_schema_draft(
-                    "core/rescale-u16",
-                    vec![edge, n, d],
-                    schema,
-                    syntax,
-                    "conversion",
-                    None,
-                ));
-            }
+        if from.repr == Repr::U16 && to.repr == Repr::U16 && to.interval.is_none() {
+            let [n, d] = self.numeric_scale(&from.unit, &to.unit, syntax)?;
+            let schema = self.schema_draft_of(edge)?;
+            return Ok(self.emit_with_schema_draft(
+                "core/rescale-u16",
+                vec![edge, n, d],
+                schema,
+                syntax,
+                "conversion",
+                None,
+            ));
         }
-        self.map_numeric(
-            [edge],
-            Self::numeric_schema(to.repr),
-            syntax,
-            remaining,
-            |builder, [lane]| builder.numeric_conversion(lane, from, to, syntax),
-        )
+        self.numeric_conversion(edge, from, to, syntax)
     }
 
     fn numeric_operand(
@@ -366,7 +312,6 @@ impl SemanticBuilder {
         step: OperandStep,
         result: &NumericKind,
         syntax: &SyntaxNode,
-        remaining: &mut usize,
     ) -> Result<PendingValue> {
         let source = magnitude
             .kind()
@@ -394,7 +339,7 @@ impl SemanticBuilder {
         }
         let input = self.checked_port(edge, magnitude, syntax)?;
         if matches!(self.schema_draft_of(input)?.body, SchemaBody::Matrix { .. }) {
-            return self.numeric_matrix_conversion(input, source, &target, syntax, remaining);
+            return self.numeric_matrix_conversion(input, source, &target, syntax);
         }
         self.numeric_conversion(input, source, &target, syntax)
     }
@@ -405,25 +350,18 @@ impl SemanticBuilder {
         edges: [Option<PendingValue>; 2],
         plan: &ResolvedBinary<Number>,
         syntax: &SyntaxNode,
-        remaining: &mut usize,
     ) -> Result<PendingValue> {
         let k = plan
             .result
             .kind()
             .ok_or_else(|| failure(syntax, "unresolved arithmetic result"))?;
-        let x = self.numeric_operand(edges[0], &plan.left, plan.steps[0], k, syntax, remaining)?;
-        let y = self.numeric_operand(edges[1], &plan.right, plan.steps[1], k, syntax, remaining)?;
+        let x = self.numeric_operand(edges[0], &plan.left, plan.steps[0], k, syntax)?;
+        let y = self.numeric_operand(edges[1], &plan.right, plan.steps[1], k, syntax)?;
         if !needs_lane_kernel(op, plan) {
             return self.emit_resolved_arithmetic(op, [x, y], k, syntax);
         }
         self.verify_resolved_operator(operator_name(op).0, syntax)?;
-        self.map_numeric(
-            [x, y],
-            Self::numeric_schema(k.repr),
-            syntax,
-            remaining,
-            |builder, inputs| builder.numeric_result(op, inputs, plan, syntax),
-        )
+        self.numeric_result(op, [x, y], plan, syntax)
     }
 
     pub(super) fn numeric_comparison(
@@ -432,7 +370,6 @@ impl SemanticBuilder {
         edges: [Option<PendingValue>; 2],
         plan: &ResolvedBinary<Option<bool>>,
         syntax: &SyntaxNode,
-        remaining: &mut usize,
     ) -> Result<PendingValue> {
         let x = self.checked_port(edges[0], &plan.left, syntax)?;
         let y = self.checked_port(edges[1], &plan.right, syntax)?;
@@ -452,7 +389,8 @@ impl SemanticBuilder {
             .kind()
             .ok_or_else(|| failure(syntax, "unresolved right comparison kind"))?;
         let [n, d] = self.numeric_scale(&a.unit, &b.unit, syntax)?;
-        let element = builtin_schema_draft(BuiltinSchema::Bool);
+        let result =
+            self.numeric_output_shape([x, y], builtin_schema_draft(BuiltinSchema::Bool), syntax)?;
         if a.repr.is_complex() || b.repr.is_complex() {
             let op = match op {
                 CanonicalOperator::EqualTo => "core/complex-equal",
@@ -464,16 +402,14 @@ impl SemanticBuilder {
                     ));
                 }
             };
-            return self.map_numeric([x, y], element, syntax, remaining, |builder, [x, y]| {
-                Ok(builder.emit(
-                    op,
-                    vec![x, y, n, d],
-                    BuiltinSchema::Bool,
-                    syntax,
-                    "operator",
-                    None,
-                ))
-            });
+            return Ok(self.emit_with_schema_draft(
+                op,
+                vec![x, y, n, d],
+                result,
+                syntax,
+                "operator",
+                None,
+            ));
         }
         let mask = match op {
             CanonicalOperator::LessThan => 1,
@@ -485,16 +421,14 @@ impl SemanticBuilder {
             _ => return Err(failure(syntax, "unknown comparison")),
         };
         let mask = self.constant(BuiltinSchema::U64, ValueDataDraft::U64(mask));
-        self.map_numeric([x, y], element, syntax, remaining, |builder, [x, y]| {
-            Ok(builder.emit(
-                "core/quantity-compare",
-                vec![x, y, mask, n, d],
-                BuiltinSchema::Bool,
-                syntax,
-                "operator",
-                None,
-            ))
-        })
+        Ok(self.emit_with_schema_draft(
+            "core/quantity-compare",
+            vec![x, y, mask, n, d],
+            result,
+            syntax,
+            "operator",
+            None,
+        ))
     }
 
     fn numeric_result(
@@ -509,12 +443,14 @@ impl SemanticBuilder {
             .kind()
             .ok_or_else(|| failure(syntax, "unresolved arithmetic result"))?;
         let scale = self.numeric_scale(&plan.residual, &Unit::one(), syntax)?;
+        let output =
+            self.numeric_output_shape(operands, Self::numeric_schema(result.repr), syntax)?;
         if result.repr.is_complex() {
             return self.emit_complex_operation(
                 operator_name(operator).0,
                 operands,
                 Some(scale),
-                Self::numeric_schema(result.repr).into(),
+                output.into(),
                 syntax,
                 "operator",
                 None,
@@ -525,10 +461,10 @@ impl SemanticBuilder {
         } else {
             "core/quantity-ratio"
         };
-        Ok(self.emit(
+        Ok(self.emit_with_schema_draft(
             operation,
             vec![operands[0], operands[1], scale[0], scale[1]],
-            scalar(result.repr, syntax)?,
+            output,
             syntax,
             "operator",
             None,

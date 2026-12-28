@@ -17,13 +17,13 @@ mod packed_snapshot_output;
 mod packed_snapshot_output_tests;
 #[cfg(all(feature = "native-artifact", feature = "sequence_buffers"))]
 pub(in crate::resident) use packed_indexed_assign::canonical_index as canonical_matrix_index;
+mod dense_solve;
 mod promoted_assignment;
 pub(in crate::resident) mod scalar_sum;
 mod selected_string_footprint;
 #[cfg(all(feature = "native-artifact", feature = "pure_text"))]
 pub(in crate::resident) mod selected_string_matrix;
 mod selection_address;
-mod dense_solve;
 mod selector_range;
 pub(super) use selector_range::{
     bind_selector_range_exclusive, bind_selector_range_inclusive,
@@ -66,7 +66,6 @@ pub(in crate::resident) fn available_scalar_index(
 ) -> Result<usize, ResidentKernelError> {
     access_index(&ValueData::U64(index), available)
 }
-
 
 fn snapshot_clone_cost(
     meter: &mut super::budget::ResidentBudgetMeter,
@@ -4596,8 +4595,10 @@ pub(super) fn bind_map_contains_key(
     // Selector materialization, key comparisons, and Bool publication are
     // all admitted by map_contains_key. Retain that accounting after binding
     // the output so lookups can be repeated inside a comprehension.
-    Ok(crate::resident::set::membership_output::bind(kernel, request)
-        .with_work_accounting(mech_core::ResidentKernelWorkAccounting::RuntimeMetered))
+    Ok(
+        crate::resident::set::membership_output::bind(kernel, request)
+            .with_work_accounting(mech_core::ResidentKernelWorkAccounting::RuntimeMetered),
+    )
 }
 
 #[cfg(feature = "map_ops")]
@@ -7152,7 +7153,8 @@ fn bind_matmul(
                 vec![
                     u64::from(request.output.shape.rows),
                     u64::from(request.output.shape.columns),
-                ].into_boxed_slice(),
+                ]
+                .into_boxed_slice(),
             )?
             .with_snapshot_schemas(request.schemas.clone()))
         }
@@ -17031,11 +17033,17 @@ pub(crate) fn resident_value_snapshot_materialization_cost(
     })
 }
 
-pub(in crate::resident) fn access_index(data: &ValueData, upper: usize) -> Result<usize, ResidentKernelError> {
+pub(in crate::resident) fn access_index(
+    data: &ValueData,
+    upper: usize,
+) -> Result<usize, ResidentKernelError> {
     let ordinal = mech_core::selector::signed_positional_ordinal(data)
         .map_err(|_| ResidentKernelError::InvalidInput)?;
     mech_core::selector::relative_positional_index(ordinal, upper).map_err(|_| {
-        ResidentKernelError::IndexOutOfRange { index: ordinal.unsigned_abs(), upper_bound: upper as u64 }
+        ResidentKernelError::IndexOutOfRange {
+            index: ordinal.unsigned_abs(),
+            upper_bound: upper as u64,
+        }
     })
 }
 
@@ -19000,7 +19008,8 @@ fn matrix_multiply_snapshot_f64(
         return Err(ResidentKernelError::InvalidInput);
     };
     let output = f64_output(output)?;
-    let checked_product = |a: usize, b: usize| a.checked_mul(b).ok_or(ResidentKernelError::InvalidShape);
+    let checked_product =
+        |a: usize, b: usize| a.checked_mul(b).ok_or(ResidentKernelError::InvalidShape);
     let output_len = checked_product(rows, columns)?;
     if left.len() != checked_product(rows, inner)?
         || right.len() != checked_product(inner, columns)?
@@ -19008,11 +19017,18 @@ fn matrix_multiply_snapshot_f64(
     {
         return Err(ResidentKernelError::InvalidShape);
     }
-    let inputs_len = left.len().checked_add(right.len()).ok_or(ResidentKernelError::InvalidShape)?;
+    let inputs_len = left
+        .len()
+        .checked_add(right.len())
+        .ok_or(ResidentKernelError::InvalidShape)?;
     let terms = checked_product(output_len, inner)?;
     let compute = snapshot_reduction_compute_work(lhs_schema.body(), terms)?;
     preflight_snapshot_dense_f64_output(
-        schemas, &[lhs, rhs], inputs_len, output_len, compute.saturating_sub(output_len),
+        schemas,
+        &[lhs, rhs],
+        inputs_len,
+        output_len,
+        compute.saturating_sub(output_len),
     )?;
     Ok(replace_f64(output, |index| {
         let row = index % rows;
@@ -19021,7 +19037,8 @@ fn matrix_multiply_snapshot_f64(
             inner,
             |offset| left[row * inner + offset].to_f64(),
             |offset| right[offset * columns + column].to_f64(),
-        ).fold(0.0, |sum, value| sum + value)
+        )
+        .fold(0.0, |sum, value| sum + value)
     }))
 }
 
@@ -19065,7 +19082,14 @@ pub(in crate::resident) fn native_product_geometry(
 
 /// Current row-major broadcast geometry shared with the native matrix emitter.
 /// This computes no value and grants no execution or allocation permission.
-#[cfg(all(feature = "native-artifact", any(feature = "pure_text", feature = "map_ops", feature = "sequence_buffers")))]
+#[cfg(all(
+    feature = "native-artifact",
+    any(
+        feature = "pure_text",
+        feature = "map_ops",
+        feature = "sequence_buffers"
+    )
+))]
 pub(in crate::resident) fn native_binary_geometry(
     left: (usize, usize),
     right: (usize, usize),
@@ -19118,18 +19142,44 @@ fn snapshot_arithmetic_storage_geometry(
     output_elements: usize,
     output_element: &SchemaBody,
 ) -> Result<(u64, u64, u64), ResidentKernelError> {
+    // A fixed-field tuple (for example a complex rational) has one
+    // nested draft per field. It is not a packed scalar sequence.
+    let (slots, width) = match output_element {
+        SchemaBody::Tuple(fields) => {
+            let fields_width = fields.iter().try_fold(0usize, |total, field| {
+                total
+                    .checked_add(
+                        snapshot_fixed_element_encoded_bytes(field)
+                            .ok_or(ResidentKernelError::InvalidOutput)?,
+                    )
+                    .ok_or(ResidentKernelError::InvalidShape)
+            })?;
+            (
+                fields
+                    .len()
+                    .checked_add(1)
+                    .ok_or(ResidentKernelError::InvalidShape)?,
+                fields_width,
+            )
+        }
+        scalar => (
+            1,
+            snapshot_fixed_element_encoded_bytes(scalar)
+                .ok_or(ResidentKernelError::InvalidOutput)?,
+        ),
+    };
+    let output_slots = output_elements
+        .checked_mul(slots)
+        .ok_or(ResidentKernelError::InvalidShape)?;
     let draft_elements = input_elements
-        .checked_add(output_elements)
+        .checked_add(output_slots)
         .ok_or(ResidentKernelError::InvalidShape)?;
     let drafts = core::alloc::Layout::array::<ValueDataDraft>(draft_elements)
         .map_err(|_| ResidentKernelError::InvalidShape)?;
-    let output = core::alloc::Layout::array::<ValueDataDraft>(output_elements)
+    let output = core::alloc::Layout::array::<ValueDataDraft>(output_slots)
         .map_err(|_| ResidentKernelError::InvalidShape)?;
     let encoded = output_elements
-        .checked_mul(
-            snapshot_fixed_element_encoded_bytes(output_element)
-                .ok_or(ResidentKernelError::InvalidOutput)?,
-        )
+        .checked_mul(width)
         .ok_or(ResidentKernelError::InvalidShape)?;
     // The packed sequence/encoding must fit Rust's real allocation layout as
     // well as usize/u64 arithmetic. Never let elision make a formerly
@@ -19184,6 +19234,16 @@ mod arithmetic_storage_geometry_tests {
         assert_eq!(drafts, 5 * core::mem::size_of::<ValueDataDraft>() as u64);
         assert_eq!(output, 3 * core::mem::size_of::<ValueDataDraft>() as u64);
         assert_eq!(encoded, 24);
+
+        let pair = SchemaBody::Tuple(Box::new([SchemaBody::Rational64, SchemaBody::Rational64]));
+        let (drafts, output, encoded) = snapshot_arithmetic_storage_geometry(2, 3, &pair).unwrap();
+        assert_eq!(drafts, 11 * core::mem::size_of::<ValueDataDraft>() as u64);
+        assert_eq!(output, 9 * core::mem::size_of::<ValueDataDraft>() as u64);
+        assert_eq!(encoded, 96);
+        assert_eq!(
+            snapshot_arithmetic_storage_geometry(0, largest, &pair),
+            Err(ResidentKernelError::InvalidShape)
+        );
     }
 }
 
@@ -19321,9 +19381,18 @@ fn preflight_snapshot_arithmetic_with_input_work(
     };
     let (draft_bytes, output_bytes, output_encoded_bytes) =
         snapshot_arithmetic_storage_geometry(input_elements, output_elements, output_element)?;
+    let output_nodes = if let SchemaBody::Tuple(fields) = output_element {
+        // Tuple elements retain their children, unlike packed scalars.
+        let nested = output_elements
+            .checked_mul(fields.len() + 1)
+            .ok_or(ResidentKernelError::InvalidShape)?;
+        super::budget::checked_u64(nested)?
+            .checked_add(output_nodes)
+            .ok_or(ResidentKernelError::InvalidShape)?
+    } else {
+        output_nodes
+    };
     let output_footprint = ValueFootprint {
-        // Fixed-width primitive matrices encode as the packed element
-        // population; wrapper and packed-sequence visits use node_count.
         encoded_bytes: output_encoded_bytes,
         retained_bytes: output_bytes,
         node_count: output_nodes,
@@ -19433,6 +19502,70 @@ fn preflight_snapshot_dense_f64_output(
     Ok(())
 }
 
+// A port carries either a dense column-major slice with a bound extent or
+// one snapshot with its own current axes. Only borrow lanes after admission.
+struct NumericInput<'a> {
+    view: ResidentValueRef<'a>,
+    value: Option<&'a mech_core::Value>,
+    schema: Option<&'a mech_core::Schema>,
+    dimensions: (usize, usize),
+    len: usize,
+}
+
+impl<'a> NumericInput<'a> {
+    fn resolve(
+        schemas: &'a mech_core::SchemaTable,
+        view: ResidentValueRef<'a>,
+        snapshot: bool,
+        rows: u64,
+        columns: u64,
+    ) -> Result<Self, ResidentKernelError> {
+        let (value, schema, dimensions, len) = match (view, snapshot) {
+            (ResidentValueRef::Snapshot([Some(value)]), true) => {
+                let schema = value
+                    .validate_against(schemas)
+                    .map_err(|_| ResidentKernelError::InvalidInput)?;
+                let dims = snapshot_value_dimensions(value, schema.body())?;
+                let len = match value.data() {
+                    ValueData::Matrix(matrix) => matrix.elements().len(),
+                    _ => 1,
+                };
+                (Some(value), Some(schema), dims, len)
+            }
+            (ResidentValueRef::F64(xs), false) => {
+                let rows = usize::try_from(rows).map_err(|_| ResidentKernelError::InvalidShape)?;
+                let columns =
+                    usize::try_from(columns).map_err(|_| ResidentKernelError::InvalidShape)?;
+                (None, None, (rows, columns), xs.len())
+            }
+            _ => return Err(ResidentKernelError::InvalidInput),
+        };
+        if dimensions.0.checked_mul(dimensions.1) != Some(len) {
+            return Err(ResidentKernelError::InvalidShape);
+        }
+        Ok(Self {
+            view,
+            value,
+            schema,
+            dimensions,
+            len,
+        })
+    }
+
+    fn mode(&self, rows: usize, columns: usize) -> Result<u64, ResidentKernelError> {
+        let mode = binary_broadcast_mode(
+            resident_shape_for_dimensions(self.dimensions.0, self.dimensions.1)?,
+            resident_shape_for_dimensions(rows, columns)?,
+        )
+        .ok_or(ResidentKernelError::InvalidShape)?;
+        validate_binary_broadcast_len(self.len, mode, rows, columns)?;
+        Ok(mode)
+    }
+
+    fn borrow(&self) -> Result<BorrowedNumericOperand<'a>, ResidentKernelError> {
+        BorrowedNumericOperand::new(self.value, self.schema, self.view, self.dimensions)
+    }
+}
 fn snapshot_numeric_binary(
     kernel: &BoundResidentKernel,
     inputs: &dyn ResidentKernelInputs,
@@ -19469,81 +19602,32 @@ fn snapshot_numeric_binary(
     let left_snapshot = flag(*left_snapshot)?;
     let right_snapshot = flag(*right_snapshot)?;
     let snapshot_output = flag(*snapshot_output)?;
-    let snapshot_value = |input, expected| match (input, expected) {
-        (ResidentValueRef::Snapshot([Some(value)]), true) => Ok(Some(value)),
-        (ResidentValueRef::Snapshot(_), _) | (_, true) => Err(ResidentKernelError::InvalidInput),
-        (_, false) => Ok(None),
-    };
-    let left = snapshot_value(left_input, left_snapshot)?;
-    let right = snapshot_value(right_input, right_snapshot)?;
     let schemas = kernel
         .snapshot_schemas()
         .ok_or(ResidentKernelError::InvalidOutput)?;
-    let left_schema = left
-        .map(|value| {
-            value
-                .validate_against(schemas)
-                .map_err(|_| ResidentKernelError::InvalidInput)
-        })
-        .transpose()?;
-    let right_schema = right
-        .map(|value| {
-            value
-                .validate_against(schemas)
-                .map_err(|_| ResidentKernelError::InvalidInput)
-        })
-        .transpose()?;
-    let left_dimensions = match (left, left_schema) {
-        (Some(value), Some(schema)) => snapshot_numeric_dimensions(value, schema.body())?,
-        (None, None) => (
-            usize::try_from(*bound_left_rows).map_err(|_| ResidentKernelError::InvalidShape)?,
-            usize::try_from(*bound_left_columns).map_err(|_| ResidentKernelError::InvalidShape)?,
-        ),
-        _ => return Err(ResidentKernelError::InvalidInput),
-    };
-    let right_dimensions = match (right, right_schema) {
-        (Some(value), Some(schema)) => snapshot_numeric_dimensions(value, schema.body())?,
-        (None, None) => (
-            usize::try_from(*bound_right_rows).map_err(|_| ResidentKernelError::InvalidShape)?,
-            usize::try_from(*bound_right_columns).map_err(|_| ResidentKernelError::InvalidShape)?,
-        ),
-        _ => return Err(ResidentKernelError::InvalidInput),
-    };
-    let (rows, columns) = snapshot_broadcast_dimensions(left_dimensions, right_dimensions)?;
+    let lhs = NumericInput::resolve(
+        schemas,
+        left_input,
+        left_snapshot,
+        *bound_left_rows,
+        *bound_left_columns,
+    )?;
+    let rhs = NumericInput::resolve(
+        schemas,
+        right_input,
+        right_snapshot,
+        *bound_right_rows,
+        *bound_right_columns,
+    )?;
+    let (left, right) = (lhs.value, rhs.value);
+    let (left_schema, right_schema) = (lhs.schema, rhs.schema);
+    let (left_len, right_len) = (lhs.len, rhs.len);
+    let (rows, columns) = snapshot_broadcast_dimensions(lhs.dimensions, rhs.dimensions)?;
     let output_len = rows
         .checked_mul(columns)
         .ok_or(ResidentKernelError::InvalidShape)?;
-    let logical_output = resident_shape_for_dimensions(rows, columns)?;
-    let left_mode = binary_broadcast_mode(
-        resident_shape_for_dimensions(left_dimensions.0, left_dimensions.1)?,
-        logical_output,
-    )
-    .ok_or(ResidentKernelError::InvalidShape)?;
-    let right_mode = binary_broadcast_mode(
-        resident_shape_for_dimensions(right_dimensions.0, right_dimensions.1)?,
-        logical_output,
-    )
-    .ok_or(ResidentKernelError::InvalidShape)?;
-    let left_len = left.map_or_else(
-        || {
-            left_dimensions
-                .0
-                .checked_mul(left_dimensions.1)
-                .ok_or(ResidentKernelError::InvalidShape)
-        },
-        snapshot_numeric_element_count,
-    )?;
-    let right_len = right.map_or_else(
-        || {
-            right_dimensions
-                .0
-                .checked_mul(right_dimensions.1)
-                .ok_or(ResidentKernelError::InvalidShape)
-        },
-        snapshot_numeric_element_count,
-    )?;
-    validate_binary_broadcast_len(left_len, left_mode, rows, columns)?;
-    validate_binary_broadcast_len(right_len, right_mode, rows, columns)?;
+    let left_mode = lhs.mode(rows, columns)?;
+    let right_mode = rhs.mode(rows, columns)?;
     let output_shape = snapshot_output
         .then(|| resolved_snapshot_numeric_output_shape(kernel, rows, columns))
         .transpose()?;
@@ -19609,8 +19693,8 @@ fn snapshot_numeric_binary(
         }
         (None, None, _) => return Err(ResidentKernelError::InvalidInput),
     }
-    let left = BorrowedNumericOperand::new(left, left_schema, left_input, left_dimensions)?;
-    let right = BorrowedNumericOperand::new(right, right_schema, right_input, right_dimensions)?;
+    let left = lhs.borrow()?;
+    let right = rhs.borrow()?;
     let operands = |row, column| {
         let left = left.at(snapshot_binary_broadcast_index(
             left_mode, row, column, columns,
@@ -19997,7 +20081,10 @@ impl CanonicalRational {
             subtract,
         )
         .ok_or(ResidentKernelError::Arithmetic)?;
-        Ok(Self { numerator, denominator })
+        Ok(Self {
+            numerator,
+            denominator,
+        })
     }
 
     fn checked_add(self, right: Self) -> Result<Self, ResidentKernelError> {
@@ -21675,10 +21762,12 @@ fn solve_dense<T: dense_solve::ResidentSolveFloat>(
     rows: usize,
     right_columns: usize,
 ) -> Result<Vec<T>, ResidentKernelError> {
-    dense_solve::solve_dense(coefficients, right, rows, right_columns).map_err(|error| match error {
-        dense_solve::SolveError::InvalidShape => ResidentKernelError::InvalidShape,
-        dense_solve::SolveError::Arithmetic => ResidentKernelError::Arithmetic,
-    })
+    dense_solve::solve_dense(coefficients, right, rows, right_columns).map_err(
+        |error| match error {
+            dense_solve::SolveError::InvalidShape => ResidentKernelError::InvalidShape,
+            dense_solve::SolveError::Arithmetic => ResidentKernelError::Arithmetic,
+        },
+    )
 }
 
 pub(super) fn canonical_matrix_solve_draft_values(

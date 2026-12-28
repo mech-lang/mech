@@ -9,14 +9,12 @@ pub(in crate::resident::numeric) fn bind_compare(
 ) -> Result<BoundResidentKernel, ResidentKernelBindError> {
     // Two magnitudes, one ordering mask and the reduced scale ratio.
     if !scale_ports(request, 3)
-        || request.output.kind != ResidentValueKind::Bool
         || !matches!(
-            request
-                .schemas
-                .get(request.output.schema_id)
-                .map(|s| s.body()),
+            lanes::element(request, &request.output),
             Some(SchemaBody::Bool)
         )
+        || !(request.output.kind == ResidentValueKind::Bool
+            || lanes::snapshot_matrix(request, &request.output))
         || !matches!(
             request
                 .schemas
@@ -24,7 +22,7 @@ pub(in crate::resident::numeric) fn bind_compare(
                 .map(|s| s.body()),
             Some(SchemaBody::UnsignedInteger(IntegerWidth::W64))
         )
-        || !numeric_inputs(request)
+        || !numeric_inputs(request, 2)
     {
         return Err(ResidentKernelBindError::UnsupportedLayout);
     }
@@ -36,31 +34,24 @@ pub(in crate::resident::numeric) fn bind_compare(
     )?;
     // Every invocation admits both work and comparison demand before
     // reading the operands, including inside a collection body.
-    Ok(bound(compare, Vec::<u64>::new())?
-        .with_work_accounting(ResidentKernelWorkAccounting::RuntimeMetered))
+    lanes::bind(request, 2, compare)
 }
 
-pub(super) fn numeric_inputs(request: &ResidentKernelBindRequest<'_>) -> bool {
-    request.inputs[..2].iter().all(|port| {
-        matches!(
-            (
-                port.kind,
-                request.schemas.get(port.schema_id).map(|s| s.body())
-            ),
-            (
-                ResidentValueKind::F64,
-                Some(SchemaBody::FloatingPoint(mech_core::FloatWidth::W64))
-            ) | (
-                ResidentValueKind::Snapshot,
-                Some(
-                    SchemaBody::UnsignedInteger(_)
-                        | SchemaBody::SignedInteger(_)
-                        | SchemaBody::IntegerInterval(_)
-                        | SchemaBody::Rational64
-                        | SchemaBody::FloatingPoint(mech_core::FloatWidth::W32)
-                )
-            )
-        )
+pub(super) fn numeric_inputs(request: &ResidentKernelBindRequest<'_>, count: usize) -> bool {
+    request.inputs.get(..count).is_some_and(|xs| {
+        xs.iter().all(|port| match lanes::element(request, port) {
+            Some(SchemaBody::FloatingPoint(mech_core::FloatWidth::W64)) => {
+                port.kind == ResidentValueKind::F64 || lanes::snapshot_matrix(request, port)
+            }
+            Some(
+                SchemaBody::UnsignedInteger(_)
+                | SchemaBody::SignedInteger(_)
+                | SchemaBody::IntegerInterval(_)
+                | SchemaBody::Rational64
+                | SchemaBody::FloatingPoint(mech_core::FloatWidth::W32),
+            ) => port.kind == ResidentValueKind::Snapshot,
+            _ => false,
+        })
     })
 }
 
@@ -83,18 +74,12 @@ impl Magnitude {
         })
     }
 
-    pub(super) fn read(
-        inputs: &dyn ResidentKernelInputs,
-        i: usize,
-    ) -> Result<Self, ResidentKernelError> {
-        match input(inputs, i)? {
-            ResidentValueRef::F64([x]) => Self::float(*x),
-            ResidentValueRef::Snapshot([Some(value)]) => {
-                if let ValueData::F32(x) = value.data() {
-                    return Self::float(x.to_f32().into());
-                }
-                let (negative, numerator, d) = ratio_parts(value.data())?;
-                let denominator = u64::try_from(d).map_err(|_| ResidentKernelError::Arithmetic)?;
+    pub(super) fn read(data: ValueDataDraft) -> Result<Self, ResidentKernelError> {
+        match data {
+            ValueDataDraft::F32(x) => Self::float(x.to_f32().into()),
+            ValueDataDraft::F64(x) => Self::float(x.to_f64()),
+            value => {
+                let (negative, numerator, denominator) = ratio_parts(&value)?;
                 if denominator == 0 {
                     return Err(ResidentKernelError::Arithmetic);
                 }
@@ -105,8 +90,17 @@ impl Magnitude {
                     exponent: 0,
                 })
             }
-            _ => Err(ResidentKernelError::InvalidInput),
         }
+    }
+
+    pub(super) fn pair(
+        left: ValueDataDraft,
+        right: Option<ValueDataDraft>,
+    ) -> Result<(Self, Self), ResidentKernelError> {
+        Ok((
+            Self::read(left)?,
+            Self::read(right.ok_or(ResidentKernelError::InvalidInput)?)?,
+        ))
     }
 
     /// At most 128 + 64 + 64 bits. The exponent of the leading bit,
@@ -156,10 +150,28 @@ impl Magnitude {
 }
 
 fn compare(
-    _: &BoundResidentKernel,
+    kernel: &BoundResidentKernel,
     inputs: &dyn ResidentKernelInputs,
     output: ResidentValueMut<'_>,
 ) -> Result<bool, ResidentKernelError> {
+    let (n, d) = scale_inputs(inputs, 3)?;
+    let ValueData::U64(mask @ 1..=6) = scalar_input(inputs, 2)?.data() else {
+        return Err(ResidentKernelError::InvalidInput);
+    };
+    let compare = |x, y| {
+        let (a, b) = Magnitude::pair(x, y)?;
+        let bit = match a.order(&b, n, d) {
+            Ordering::Less => 1,
+            Ordering::Equal => 2,
+            Ordering::Greater => 4,
+        };
+        Ok::<_, ResidentKernelError>(*mask & bit != 0)
+    };
+    if !kernel.parameters().is_empty() {
+        return lanes::matrix(kernel, inputs, output, 32, 1, |x, y| {
+            compare(x, y).map(ValueDataDraft::Bool)
+        });
+    }
     PreparedKernel::new(
         (),
         budget::resident_cost! {
@@ -168,17 +180,10 @@ fn compare(
     )
     .admit()?
     .into_plan();
-    let (n, d) = scale_inputs(inputs, 3)?;
-    let ValueData::U64(mask @ 1..=6) = scalar_input(inputs, 2)?.data() else {
-        return Err(ResidentKernelError::InvalidInput);
-    };
-    let order = Magnitude::read(inputs, 0)?.order(&Magnitude::read(inputs, 1)?, n, d);
-    let bit = match order {
-        Ordering::Less => 1,
-        Ordering::Equal => 2,
-        Ordering::Greater => 4,
-    };
-    write_bool(output, *mask & bit != 0)
+    write_bool(
+        output,
+        compare(lanes::scalar(inputs, 0)?, Some(lanes::scalar(inputs, 1)?))?,
+    )
 }
 
 #[path = "quantity_float.rs"]

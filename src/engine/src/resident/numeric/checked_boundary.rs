@@ -1,6 +1,8 @@
 //! Compiler-emitted, portable numeric checks. These are ordinary pure
 //! resident factories. A failing candidate never reaches the caller's slot.
 use super::*;
+#[path = "checked_lanes.rs"]
+mod lanes;
 use crate::resident::budget::{self, PreparedKernel, ResidentBudgetMeter};
 use mech_core::type_system::conversion::ratio;
 use mech_core::{Value, snapshot::UnsignedMatrixBuffer};
@@ -370,7 +372,10 @@ pub(super) fn bind_float_scale(
     request: &ResidentKernelBindRequest<'_>,
 ) -> Result<BoundResidentKernel, ResidentKernelBindError> {
     if !scale_ports(request, 1)
-        || request.output.kind != ResidentValueKind::F64
+        || !matches!(
+            request.output.kind,
+            ResidentValueKind::F64 | ResidentValueKind::Snapshot
+        )
         || !matches!(
             request
                 .schemas
@@ -380,6 +385,19 @@ pub(super) fn bind_float_scale(
         )
     {
         return Err(ResidentKernelBindError::UnsupportedLayout);
+    }
+    if request.output.kind == ResidentValueKind::Snapshot {
+        bind(request, 3, rescale_float)?;
+        if !matches!(
+            request
+                .schemas
+                .get(request.output.schema_id)
+                .map(|s| s.body()),
+            Some(SchemaBody::Matrix { .. })
+        ) {
+            return Err(ResidentKernelBindError::UnsupportedLayout);
+        }
+        return lanes::bind(request, 1, rescale_float);
     }
     let kernel = bind(request, 3, rescale_float)?
         .with_work_accounting(ResidentKernelWorkAccounting::RuntimeMetered);
@@ -417,12 +435,24 @@ fn scale_inputs(
 }
 
 fn rescale_float(
-    _: &BoundResidentKernel,
+    kernel: &BoundResidentKernel,
     inputs: &dyn ResidentKernelInputs,
     output: ResidentValueMut<'_>,
 ) -> Result<bool, ResidentKernelError> {
-    let xs = f64_input(inputs, 0)?;
     let (n, d) = scale_inputs(inputs, 1)?;
+    if !kernel.parameters().is_empty() {
+        return lanes::matrix(kernel, inputs, output, 1, 0, |x, _| {
+            let ValueDataDraft::F64(x) = x else {
+                return Err(ResidentKernelError::InvalidInput);
+            };
+            Ok(ValueDataDraft::F64(F64Bits::from_f64(scale_f64(
+                x.to_f64(),
+                n,
+                d,
+            )?)))
+        });
+    }
+    let xs = f64_input(inputs, 0)?;
     let output = f64_output(output)?;
     if output.len() != xs.len() {
         return Err(ResidentKernelError::InvalidShape);
@@ -513,12 +543,10 @@ fn bind_scaled<const PRODUCT: bool>(
     request: &ResidentKernelBindRequest<'_>,
 ) -> Result<BoundResidentKernel, ResidentKernelBindError> {
     use mech_core::FloatWidth;
-    if !scale_ports(request, 2) || !compare::numeric_inputs(request) {
+    if !scale_ports(request, 2) || !compare::numeric_inputs(request, 2) {
         return Err(ResidentKernelBindError::UnsupportedLayout);
     }
-    let schema = |port: &mech_core::ResidentPortLayout| {
-        request.schemas.get(port.schema_id).map(|s| s.body())
-    };
+    let schema = |port: &mech_core::ResidentPortLayout| lanes::element(request, port);
     let executor: mech_core::ResidentKernelExecutor =
         match (request.output.kind, schema(&request.output)) {
             (ResidentValueKind::Snapshot, Some(SchemaBody::Rational64)) => {
@@ -527,7 +555,10 @@ fn bind_scaled<const PRODUCT: bool>(
             (ResidentValueKind::Snapshot, Some(SchemaBody::FloatingPoint(FloatWidth::W32))) => {
                 compare::quantity_float::<PRODUCT, true>
             }
-            (ResidentValueKind::F64, Some(SchemaBody::FloatingPoint(FloatWidth::W64))) => {
+            (_, Some(SchemaBody::FloatingPoint(FloatWidth::W64)))
+                if request.output.kind == ResidentValueKind::F64
+                    || lanes::snapshot_matrix(request, &request.output) =>
+            {
                 compare::quantity_float::<PRODUCT, false>
             }
             _ => return Err(ResidentKernelBindError::UnsupportedLayout),
@@ -540,34 +571,29 @@ fn bind_scaled<const PRODUCT: bool>(
     )?;
     // All three executors admit the selected precision's work before
     // arithmetic. A comprehension needs only its own dispatch charge.
-    let kernel = bound(executor, Vec::<u64>::new())?
-        .with_work_accounting(ResidentKernelWorkAccounting::RuntimeMetered);
-    Ok(if request.output.kind == ResidentValueKind::Snapshot {
-        kernel
-            .with_snapshot_schemas(request.schemas.clone())
-            .with_snapshot_output(snapshot_output_metadata(request))
-    } else {
-        kernel
-    })
+    lanes::bind(request, 2, executor)
 }
 
-fn ratio_parts(data: &ValueData) -> Result<(bool, u128, u128), ResidentKernelError> {
+fn ratio_parts(data: &ValueDataDraft) -> Result<(bool, u128, u64), ResidentKernelError> {
     let signed = |n: i128| (n < 0, n.unsigned_abs(), 1);
     Ok(match data {
-        ValueData::U8(x) => (false, (*x).into(), 1),
-        ValueData::U16(x) => (false, (*x).into(), 1),
-        ValueData::U32(x) => (false, (*x).into(), 1),
-        ValueData::U64(x) => (false, (*x).into(), 1),
-        ValueData::U128(x) => (false, *x, 1),
-        ValueData::I8(x) => signed((*x).into()),
-        ValueData::I16(x) => signed((*x).into()),
-        ValueData::I32(x) => signed((*x).into()),
-        ValueData::I64(x) => signed((*x).into()),
-        ValueData::I128(x) => signed(*x),
-        ValueData::Rational64(x) => (
-            x.numerator() < 0,
-            x.numerator().unsigned_abs().into(),
-            x.denominator().into(),
+        ValueDataDraft::U8(x) => (false, (*x).into(), 1),
+        ValueDataDraft::U16(x) => (false, (*x).into(), 1),
+        ValueDataDraft::U32(x) => (false, (*x).into(), 1),
+        ValueDataDraft::U64(x) => (false, (*x).into(), 1),
+        ValueDataDraft::U128(x) => (false, *x, 1),
+        ValueDataDraft::I8(x) => signed((*x).into()),
+        ValueDataDraft::I16(x) => signed((*x).into()),
+        ValueDataDraft::I32(x) => signed((*x).into()),
+        ValueDataDraft::I64(x) => signed((*x).into()),
+        ValueDataDraft::I128(x) => signed(*x),
+        ValueDataDraft::Rational64 {
+            numerator,
+            denominator,
+        } => (
+            *numerator < 0,
+            numerator.unsigned_abs().into(),
+            *denominator,
         ),
         _ => return Err(ResidentKernelError::InvalidInput),
     })
@@ -607,30 +633,31 @@ fn quantity_ratio<'a, const PRODUCT: bool>(
     output: ResidentValueMut<'a>,
 ) -> Result<bool, ResidentKernelError> {
     let (n, d) = scale_inputs(inputs, 2)?;
-    preflight_scaled::<4>(kernel, inputs, &output, 1)?;
-    let a = compare::Magnitude::read(inputs, 0)?;
-    let b = compare::Magnitude::read(inputs, 1)?;
-    let (top, bottom, exponent) = if PRODUCT {
-        (b.numerator, u128::from(b.denominator), b.exponent)
-    } else {
-        (u128::from(b.denominator), b.numerator, -b.exponent)
-    };
-    let (numerator, denominator) = ratio::rational64(
-        a.negative != b.negative,
-        [a.numerator, top, u128::from(n)],
-        [u128::from(a.denominator), bottom, u128::from(d)],
-        a.exponent + exponent,
-    )
-    .ok_or(ResidentKernelError::Arithmetic)?;
-    write_snapshot_data_with_work_budget(
-        kernel,
-        output,
-        ValueDataDraft::Rational64 {
+    let calculate = |left, right| {
+        let (a, b) = compare::Magnitude::pair(left, right)?;
+        let (top, bottom, exponent) = if PRODUCT {
+            (b.numerator, u128::from(b.denominator), b.exponent)
+        } else {
+            (u128::from(b.denominator), b.numerator, -b.exponent)
+        };
+        let (numerator, denominator) = ratio::rational64(
+            a.negative != b.negative,
+            [a.numerator, top, u128::from(n)],
+            [u128::from(a.denominator), bottom, u128::from(d)],
+            a.exponent + exponent,
+        )
+        .ok_or(ResidentKernelError::Arithmetic)?;
+        Ok(ValueDataDraft::Rational64 {
             numerator,
             denominator,
-        },
-        Some(0),
-    )
+        })
+    };
+    if !kernel.parameters().is_empty() {
+        return lanes::matrix(kernel, inputs, output, 1, 0, calculate);
+    }
+    preflight_scaled::<4>(kernel, inputs, &output, 1)?;
+    let data = calculate(lanes::scalar(inputs, 0)?, Some(lanes::scalar(inputs, 1)?))?;
+    write_snapshot_data_with_work_budget(kernel, output, data, Some(0))
 }
 
 #[cfg(all(test, feature = "compiler", not(feature = "no_std")))]

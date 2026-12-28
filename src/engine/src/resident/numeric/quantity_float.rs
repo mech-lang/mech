@@ -15,6 +15,20 @@ pub(in crate::resident::numeric::checked_boundary) fn quantity_float<
 ) -> Result<bool, ResidentKernelError> {
     let (n, d) = scale_inputs(inputs, 2)?;
     let work = if SINGLE { 25 } else { 54 };
+    let compute = |x, y| {
+        let (a, b) = Magnitude::pair(x, y)?;
+        rounded(&a, &b, n, d, PRODUCT, SINGLE)
+    };
+    if !kernel.parameters().is_empty() {
+        return lanes::matrix(kernel, inputs, output, work, 0, |x, y| {
+            let bits = compute(x, y)?;
+            Ok(if SINGLE {
+                ValueDataDraft::F32(F32Bits::from_f32(f32::from_bits(bits as u32)))
+            } else {
+                ValueDataDraft::F64(F64Bits::from_f64(f64::from_bits(bits)))
+            })
+        });
+    }
     if SINGLE {
         preflight_scaled::<4>(kernel, inputs, &output, work)?;
     } else {
@@ -27,9 +41,7 @@ pub(in crate::resident::numeric::checked_boundary) fn quantity_float<
         .admit()?
         .into_plan();
     }
-    let a = Magnitude::read(inputs, 0)?;
-    let b = Magnitude::read(inputs, 1)?;
-    let bits = rounded(&a, &b, n, d, PRODUCT, SINGLE)?;
+    let bits = compute(lanes::scalar(inputs, 0)?, Some(lanes::scalar(inputs, 1)?))?;
     if SINGLE {
         let data = ValueDataDraft::F32(F32Bits::from_f32(f32::from_bits(bits as u32)));
         write_snapshot_data_with_work_budget(kernel, output, data, Some(0))

@@ -114,6 +114,13 @@ fn checked_call_boundaries() {
     each_numeric_executor(|name, executor, opt| {
         parity::platform_composition::check(executor, opt);
         tick_publication(executor, opt);
+        matrix_lanes::dynamic(executor, opt);
+        matrix_lanes::rectangles(executor, opt);
+        matrix_lanes::rollback(executor, opt);
+        matrix_lanes::singletons(executor, opt);
+        matrix_lanes::components(executor, opt);
+        matrix_lanes::late_failure(executor, opt);
+        matrix_lanes::large_broadcast(executor, opt);
         promotion_parity::domains(executor, opt);
         promotion_parity::precision(executor, opt);
         promotion_parity::quantities(executor, opt);

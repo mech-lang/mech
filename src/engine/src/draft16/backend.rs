@@ -157,16 +157,26 @@ pub(super) fn matrix_axes(
                     (l != r).then_some((l, r, out)),
                 ));
             }
-            if !a.is_empty()
-                && !b.is_empty()
-                && (a.len() != b.len()
-                    || a.iter()
-                        .zip(b)
-                        .any(|(x, y)| matches!((x,y),(Size::Fixed(m),Size::Fixed(n)) if m!=n)))
-            {
+            if a.is_empty() || b.is_empty() {
+                return Ok((Some(Vec::new()), None));
+            }
+            if a.len() != b.len() {
                 return Err("different matrix shapes".into());
             }
-            Ok((Some(a.clone()), None))
+            let fixed = |s: &Size| match s {
+                Size::Fixed(n) => Some(*n),
+                _ => None,
+            };
+            let mut axes = Vec::with_capacity(a.len());
+            for (x, y) in a.iter().zip(b) {
+                axes.push(match MatrixLanes::broadcast_axis(fixed(x), fixed(y))? {
+                    Some(n) => Size::Fixed(n),
+                    None if fixed(x) == Some(1) => y.clone(),
+                    None if fixed(y) == Some(1) => x.clone(),
+                    None => Size::Any,
+                });
+            }
+            Ok((Some(axes), None))
         }
         (Kind::Matrix(_, axes), _) | (_, Kind::Matrix(_, axes)) => Ok((Some(axes.clone()), None)),
         _ => Ok((None, None)),
@@ -191,7 +201,11 @@ impl Frame<'_> {
         let (axes, broadcast) = matrix_axes(&x.kind, &y.kind)?;
         let axes = axes.ok_or("expected a matrix operand")?;
         if broadcast.is_none()
-            && matches!((&x.kind,&y.kind),(Kind::Matrix(_,a),Kind::Matrix(_,b)) if a!=b)
+            && matches!(
+                (&x.kind, &y.kind),
+                (Kind::Matrix(_, a), Kind::Matrix(_, b))
+                    if a != b || !a.iter().all(|axis| matches!(axis, Size::Fixed(_)))
+            )
         {
             self.flow.may_fail = true;
         }

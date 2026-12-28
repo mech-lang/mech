@@ -364,6 +364,7 @@ impl SemanticBuilder {
             inputs.push(self.constant_draft(target.clone(), data));
         }
         inputs.extend(ratio);
+        let target = self.numeric_output_shape([input], target, syntax)?;
         Ok(self.emit_with_schema_draft(
             "core/quantity-integer",
             inputs,
