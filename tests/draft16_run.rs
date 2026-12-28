@@ -91,6 +91,26 @@ fn check_only_does_not_read_live_arguments_and_run_preserves_payload_flags() {
 }
 
 #[test]
+fn fixed_optional_rows_check_declared_axes_even_when_absent() {
+    for flags in [&[][..], &["--no-opt"]] {
+        for rows in ["[1 2]", "_"] {
+            let prefix = format!("q<[m]:1,2?> := {rows}\n");
+            let ok = format!("{prefix}p<[cm]:1,2?> := q\np");
+            assert!(success(check(&[flags, &[&ok]].concat())).is_empty());
+            for (unit, width, diagnostic) in [
+                ("cm", 3, "shape mismatch"),
+                ("s", 2, "incompatible dimensions"),
+            ] {
+                let input = format!("{prefix}p<[{unit}]:1,{width}?> := q\np");
+                let args = [flags, &[&input]].concat();
+                rejected(check(&args), diagnostic);
+                rejected(run(&args), diagnostic);
+            }
+        }
+    }
+}
+
+#[test]
 fn check_run_and_run_reject_incompatible_contracts_before_effects() {
     let invalid = "<logger> := <@{:write(line<string>)}>\n<writer> := <(logger,string) => string>\n<limited> := <writes-at-most(writer,1)>\ntwice(@o<logger>, s<string>) => (y<string>) :=\n  @o/line <- s\n  @o/line <- s\n  y := s.\nf<limited> := twice";
     for flags in [&[][..], &["--no-opt"]] {
