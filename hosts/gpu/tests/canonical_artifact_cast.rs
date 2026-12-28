@@ -5,7 +5,7 @@ use mech_core::{
     snapshot::{F64Bits, SnapshotValidationContext, ValueDraft},
 };
 use mech_engine::native_artifact::{
-    NativeScalarKind, NativeScalarValue, lower_pure_native_artifact,
+    NativeScalarKind, NativeScalarOp, NativeScalarValue, lower_pure_native_artifact,
 };
 use mech_engine::resident::{ActivationFacts, CapturedValueInput, activate};
 use mech_engine::{CanonicalSourceFrontend, ProgramArtifact, SourceDocumentOutputKind};
@@ -176,8 +176,12 @@ fn all_eighteen_scalar_casts_match_actual_core_resident_and_jit_original_and_dec
         for artifact in &artifacts {
             let plan =
                 lower_pure_native_artifact(artifact, &mech_stdlib::source_catalog()).unwrap();
-            assert_eq!(plan.lets().len(), 1);
-            assert_eq!(plan.lets()[0].op(), cast.op);
+            let checked = usize::from(cast.input == NativeScalarKind::F64);
+            assert_eq!(plan.lets().len(), checked + 1, "{}", cast.name);
+            if checked != 0 {
+                assert_eq!(plan.lets()[0].op(), NativeScalarOp::F64RequireWhole);
+            }
+            assert_eq!(plan.lets()[checked].op(), cast.op);
             assert!(
                 plan.outputs()
                     .iter()
@@ -191,6 +195,31 @@ fn all_eighteen_scalar_casts_match_actual_core_resident_and_jit_original_and_dec
                 let mut outputs = vec![NativeScalarValue::U64(0xfeed); plan.outputs().len()];
                 let native =
                     jit.evaluate_into(&args, &mut outputs, NativeExecutionLimits::default(), None);
+                // Core's explicit cast can truncate. An implicit receiver
+                // must first reject a fraction, and no host can supply NaN.
+                if let NativeScalarValue::F64(bits) = input {
+                    let n = bits.to_f64();
+                    if !n.is_finite() || n.fract() != 0.0 {
+                        let diagnostic = resident.unwrap_err();
+                        if n.is_finite() {
+                            assert!(diagnostic.contains("Arithmetic"), "{diagnostic}");
+                            assert_eq!(
+                                native.unwrap_err(),
+                                NativeExecutionError::Arithmetic {
+                                    node: plan.lets()[0].node()
+                                }
+                            );
+                        } else {
+                            assert!(diagnostic.contains("InputLayout"), "{diagnostic}");
+                            assert_eq!(
+                                native.unwrap_err(),
+                                NativeExecutionError::NonFiniteInput { input: 0 }
+                            );
+                        }
+                        assert!(outputs.iter().all(|v| *v == NativeScalarValue::U64(0xfeed)));
+                        continue;
+                    }
+                }
                 match core {
                     Ok(expected) => {
                         let resident = resident.unwrap();
@@ -201,7 +230,7 @@ fn all_eighteen_scalar_casts_match_actual_core_resident_and_jit_original_and_dec
                     Err(error) => {
                         assert!(resident.is_err(), "{} {input:?} {error:?}", cast.name);
                         assert!(
-                            matches!(native,Err(NativeExecutionError::Arithmetic {node}) if node==plan.lets()[0].node()),
+                            matches!(native,Err(NativeExecutionError::Arithmetic {node}) if node==plan.lets()[checked].node()),
                             "{} {input:?} {native:?}",
                             cast.name
                         );
@@ -335,7 +364,8 @@ fn cast_error_order_denials_atomic_outputs_and_recovery_are_preserved() {
     let (artifacts, _) = artifacts(source);
     for artifact in &artifacts {
         let plan = lower_pure_native_artifact(artifact, &mech_stdlib::source_catalog()).unwrap();
-        assert_eq!(plan.lets().len(), 2);
+        assert_eq!(plan.lets().len(), 3);
+        assert_eq!(plan.lets()[0].op(), NativeScalarOp::F64RequireWhole);
         let jit = JitArtifact::compile(&plan).unwrap();
         let setup = 2
             * (jit.descriptor().inputs().len()
@@ -347,9 +377,11 @@ fn cast_error_order_denials_atomic_outputs_and_recovery_are_preserved() {
             max_work: setup + 256,
             ..NativeExecutionLimits::default()
         };
-        for (float, integer, first_arithmetic) in
-            [(f64::NAN, u64::MAX, true), (0.5, u64::MAX, false)]
-        {
+        for (float, integer, first_arithmetic) in [
+            (f64::NAN, u64::MAX, false),
+            (0.5, u64::MAX, true),
+            (0.0, u64::MAX, false),
+        ] {
             let args = inputs(
                 artifact,
                 &[
@@ -361,7 +393,13 @@ fn cast_error_order_denials_atomic_outputs_and_recovery_are_preserved() {
             let error = jit
                 .evaluate_into(&args, &mut output, limits, None)
                 .unwrap_err();
-            if first_arithmetic {
+            if !float.is_finite() {
+                let input = args
+                    .iter()
+                    .position(|v| matches!(v, NativeScalarValue::F64(_)))
+                    .unwrap();
+                assert_eq!(error, NativeExecutionError::NonFiniteInput { input });
+            } else if first_arithmetic {
                 assert!(
                     matches!(error,NativeExecutionError::Arithmetic{node} if node==plan.lets()[0].node())
                 );
@@ -379,7 +417,7 @@ fn cast_error_order_denials_atomic_outputs_and_recovery_are_preserved() {
         let good = inputs(
             artifact,
             &[
-                ("value", NativeScalarValue::F64(F64Bits::from_f64(-0.5))),
+                ("value", NativeScalarValue::F64(F64Bits::from_f64(-0.0))),
                 ("integer", NativeScalarValue::U64(7)),
             ],
         );

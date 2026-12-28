@@ -50,7 +50,12 @@ pub(super) fn bind_whole(
     ) {
         return Err(ResidentKernelBindError::UnsupportedLayout);
     }
-    bind(request, 1, whole)
+    let kernel = bind(request, 1, whole)?;
+    Ok(crate::resident::native_semantics::certify(
+        request,
+        kernel,
+        crate::resident::native_semantics::NativeScalarOp::F64RequireWhole,
+    ))
 }
 
 fn whole(

@@ -104,7 +104,9 @@ fn scalar_request(
     };
     // Casts and checked numeric boundaries report changes themselves.
     let kernel_reported = match semantics.op {
-        NativeScalarOp::F64RequireFinite | NativeScalarOp::F64Rescale => true,
+        NativeScalarOp::F64RequireFinite
+        | NativeScalarOp::F64RequireWhole
+        | NativeScalarOp::F64Rescale => true,
         #[cfg(feature = "convert")]
         NativeScalarOp::U64ToI64
         | NativeScalarOp::I64ToU64
@@ -396,6 +398,7 @@ mod tests {
                                 | NativeScalarOp::F64Neg
                                 | NativeScalarOp::F64Sqrt
                                 | NativeScalarOp::F64RequireFinite
+                                | NativeScalarOp::F64RequireWhole
                         ) {
                             ShapeRule::SameAsInput { input: 0 }
                         } else {
@@ -403,7 +406,10 @@ mod tests {
                         },
                     },
                     alias: AliasPolicy::NoAlias,
-                    change_detection: if op == NativeScalarOp::F64RequireFinite {
+                    change_detection: if matches!(
+                        op,
+                        NativeScalarOp::F64RequireFinite | NativeScalarOp::F64RequireWhole
+                    ) {
                         ChangeDetectionPolicy::KernelReported
                     } else {
                         ChangeDetectionPolicy::ExactScalar
@@ -707,6 +713,7 @@ mod tests {
             ("math", "neg", F64Neg),
             ("math", "sqrt", F64Sqrt),
             ("core", "require-finite", F64RequireFinite),
+            ("core", "require-whole", F64RequireWhole),
             ("compare", "eq", F64Eq),
             ("compare", "neq", F64Ne),
             ("compare", "lt", F64Lt),
@@ -744,7 +751,7 @@ mod tests {
             ))
             .is_none()
         );
-        for op in [F64Neg, F64Sqrt, F64RequireFinite] {
+        for op in [F64Neg, F64Sqrt, F64RequireFinite, F64RequireWhole] {
             let mut binding = Binding::scalar(op);
             let ResolvedOperationContract::Declared(contract) = &mut binding.contract else {
                 unreachable!()

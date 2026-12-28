@@ -199,11 +199,29 @@ fn check(source: &str, named: &[(&str, NativeScalarValue)], expected: NativeScal
     let (artifacts, last) = artifacts(source);
     for artifact in artifacts {
         let args = inputs(&artifact, named);
-        let ordinary = reference(&artifact, &args).unwrap();
-        assert_eq!(ordinary[last], expected);
         let plan = lower_scalar_match_artifact(&artifact, &mech_stdlib::source_catalog()).unwrap();
         let jit = JitMatchArtifact::compile(&plan).unwrap();
         let mut outputs = vec![NativeScalarValue::U64(0xdead); plan.outputs().len()];
+        if let Some(input) = args
+            .iter()
+            .position(|v| matches!(v, NativeScalarValue::F64(n) if !n.to_f64().is_finite()))
+        {
+            assert!(
+                reference(&artifact, &args)
+                    .unwrap_err()
+                    .contains("InputLayout")
+            );
+            let before = outputs.clone();
+            assert_eq!(
+                jit.evaluate_into(&args, &mut outputs, NativeExecutionLimits::default(), None)
+                    .unwrap_err(),
+                NativeMatchExecutionError::Base(NativeExecutionError::NonFiniteInput { input })
+            );
+            assert_eq!(outputs, before);
+            continue;
+        }
+        let ordinary = reference(&artifact, &args).unwrap();
+        assert_eq!(ordinary[last], expected);
         let report = jit
             .evaluate_into(&args, &mut outputs, NativeExecutionLimits::default(), None)
             .unwrap();
@@ -477,7 +495,7 @@ fn full_call_denials_keep_all_outputs_atomic_and_object_pairing_is_exact() {
 }
 
 #[test]
-fn signed_and_float_literals_use_language_equality_and_preserve_raw_values() {
+fn signed_and_float_literals_reject_nonfinite_inputs_and_preserve_finite_values() {
     use NativeScalarValue::{F64, I64};
     use mech_core::snapshot::F64Bits;
     let signed = "(value<i64>? | 0i64 => 7i64 | found => found)\n";
@@ -550,6 +568,17 @@ fn all_eighteen_selected_casts_compose_with_match_and_keep_errors_atomic() {
                                 "{} flag={flag} input={value:?}",
                                 cast.name
                             );
+                        }
+                        Err(diagnostic) if matches!(value, F64(n) if !n.to_f64().is_finite()) => {
+                            assert!(diagnostic.contains("InputLayout"), "{diagnostic}");
+                            let input = args.iter().position(|arg| *arg == value).unwrap();
+                            assert_eq!(
+                                actual.unwrap_err(),
+                                NativeMatchExecutionError::Base(
+                                    NativeExecutionError::NonFiniteInput { input }
+                                )
+                            );
+                            assert!(outputs.iter().all(|value| *value == U64(77)));
                         }
                         Err(_) => {
                             assert!(
