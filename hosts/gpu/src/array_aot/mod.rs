@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 
 mod emit;
 pub(crate) mod graph;
+mod grid;
 pub mod metal;
 mod products;
 mod rows;

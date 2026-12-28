@@ -73,16 +73,9 @@ impl Lift<'_> {
                 ("matrix/matmul", &[a, b]) => {
                     let x = self.value(g, a)?;
                     let y = self.value(g, b)?;
-                    require(
-                        !y.mapped && x.shape[1] == y.shape[0],
-                        "invalid lifted contraction",
-                    )?;
-                    self.emit(
-                        "matmul",
-                        &[x.reg, y.reg],
-                        [x.shape[0], y.shape[1]],
-                        x.mapped,
-                    )
+                    require(!y.mapped, "right operand depends on the generator")?;
+                    let shape = grid::product(x.shape, y.shape, [1; 3])?;
+                    self.emit("matmul", &[x.reg, y.reg], shape, x.mapped)
                 }
                 ("math/add" | "math/sub" | "math/mul" | "math/div", &[a, b]) => {
                     let x = self.value(g, a)?;

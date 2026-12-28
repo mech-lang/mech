@@ -97,23 +97,29 @@ pub(super) fn lower(nodes: &[Node], result: usize) -> Option<Schedule> {
     // Four 32-lane groups share 32 reduction terms. Keep at most 16 KiB
     // of cached panels and at most 256 persistent floats per row of 8x8
     // fragments across the two register banks. Fall back for partial tiles.
-    if k % 16 != 0
-        || d % 8 != 0
-        || n % 32 != 0
-        || rows % 32 != 0
-        || k > 128
-        || k + d > 256
-        || nodes[b].shape != [n, k]
-        || nodes[result].shape != [rows, d]
-    {
+    if k > 128 || k + d > 256 {
         return None;
     }
-    let m = if rows % 64 == 0 && 2 * (k + d) <= 256 {
-        2
-    } else {
-        1
-    };
-    let cache = d % 16 == 0 && (k + d) * 32 * 4 <= 16 * 1024;
+    let [right_rows, right_width] = nodes[b].shape;
+    // Select a complete tile for both contractions. Use the inferred
+    // group count directly for dispatch. A partial stripe cannot enter
+    // a reduction or an unmasked device load.
+    let (m, groups) = [2, 1].into_iter().find_map(|m| {
+        if m * (k + d) > 256 {
+            return None;
+        }
+        let [groups, stripes] =
+            grid::product([rows, k], [right_width, right_rows], [32 * m, 16, 32]).ok()?;
+        if stripes * 32 != n {
+            return None;
+        }
+        let [out_groups, fragments] =
+            grid::product([rows, n], nodes[c].shape, [32 * m, 32, 8]).ok()?;
+        (groups == out_groups && nodes[result].shape == [rows, fragments * 8])
+            .then_some((m, groups))
+    })?;
+    let cache = (k + d) * 32 * 4 <= 16 * 1024
+        && grid::product([rows, n], nodes[c].shape, [32 * m, 32, 16]).is_ok();
     let source = format!(
         "#define M {m}\n#define K {k}\n#define D {d}\n#define N {n}\n\
          #define CACHE_LAST {}\n#define SHIFT {}\n#define FACTOR {}\n\
@@ -134,7 +140,7 @@ pub(super) fn lower(nodes: &[Node], result: usize) -> Option<Schedule> {
             name: "contract".into(),
             inputs,
             output: result,
-            groups: rows / (32 * m),
+            groups,
             threads: 128,
         }],
     })

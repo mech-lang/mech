@@ -93,7 +93,7 @@ pub(super) fn plan(
 ) -> Result<Products> {
     let graph = rows::lift(g, root, &l.inputs)?;
     let chain = rows::chain(&graph.nodes, graph.result).ok_or("unproved row product chain")?;
-    let [a, _, c] = chain.inputs;
+    let [a, b, c] = chain.inputs;
     let [left, right, last] = chain
         .inputs
         .map(|i| l.inputs[graph.nodes[i].args[0]].offset);
@@ -108,7 +108,8 @@ pub(super) fn plan(
         }
     }
     // Only full tiles may take part in row reductions in packed form.
-    let packed = rows % TILE == 0 && depth % TILE == 0;
+    let [n, k] = graph.nodes[b].shape;
+    let packed = grid::product([rows, inner], [k, n], [TILE, 1, TILE]).is_ok();
     l.schedule = "row-products";
     l.output_shape = [rows, columns];
     l.element = "f32";

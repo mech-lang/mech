@@ -448,6 +448,15 @@ axis. In-place updates may consume a reduction only when that reduction
 reads the same register. A comparison that widens a value has to select
 an existing element and preserve the original seed, predicate and exit.
 
+The [product solver](src/array_aot/grid.rs) specializes a Draft 16
+signature for `(m·r, k·s) × (k·s, n·t)`. Both inputs have to agree on
+the contracted axis. A unit tile gives the logical result shape. Using
+the requested tile extents `m, k, n` gives the exact grid `(r, t)`.
+The backend accepts only integral, fixed witnesses that reconstruct
+both arguments without conversion. If a valid product cannot use a full
+tile, the CPU handles tails and Metal can use separate operations.
+This qualification driver still reads the canonical source artifact.
+
 The [streaming schedule](src/array_aot/metal/stream.rs) tracks how each
 operation changes a previous stripe. If a maximum increases from `p` to
 `q`, subtraction adds `p - q` to every old term. Exponentiation turns that
