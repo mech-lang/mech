@@ -46,9 +46,11 @@ runtime_default = [
   "set", "map", "table", "tuple", "record", "atom", "enum",
   "row_vectord", "vectord", "matrixd",
 ]
+# A standard source profile must be able to check its own live stores.
+# The semantic planner has no dependency on bytecode generation.
 source_default = [
   "runtime_default",
-  "source",
+  "semantic-compiler",
   "pretty_print",
   "serde",
   "mika",
@@ -78,7 +80,7 @@ source_default = [
 ]
 compiler_default = ["source_default", "compiler"]
 full_runtime = ["runtime_default"]
-full_source = ["source_default", "semantic-compiler"]
+full_source = ["source_default"]
 full_compiler = ["compiler_default"]
 default = []
 base = ["compiler_default", "mech-core/base", "mech-engine/base"]

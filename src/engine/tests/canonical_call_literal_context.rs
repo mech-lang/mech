@@ -208,16 +208,11 @@ fn concrete_argument_context_is_generic_and_checked_before_default_f64_lowering(
     // mathematical value is whole and in range (§§4.1–4.2).
     for (token, expected) in [("-0", 0), ("9.0", 9), ("1e1", 10)] {
         let source = format!("x := fixture/unsigned({token})\n");
-        if cfg!(feature = "semantic-compiler") {
-            let compiled = compile(&source).unwrap();
-            assert!(
-                matches!(argument(&compiled, 0), ValueData::U64(x) if *x == expected),
-                "{source}"
-            );
-        } else {
-            // A source-only build has no exact-decimal resolver.
-            assert!(compile(&source).is_err(), "{source}");
-        }
+        let compiled = compile(&source).unwrap();
+        assert!(
+            matches!(argument(&compiled, 0), ValueData::U64(x) if *x == expected),
+            "{source}"
+        );
     }
     for value in [
         "-1",
@@ -294,7 +289,6 @@ fn named_argument_reordering_preserves_source_operation_order() {
 
 /// Matching number schemas do not authorize a primitive with different
 /// effects. A substitution must fail before any artifact can be published.
-#[cfg(feature = "semantic-compiler")]
 #[test]
 fn numeric_operator_rejects_catalog_observation_with_identical_types() {
     use mech_core::{ObservationContract, ObservationReplayPolicy};
