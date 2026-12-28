@@ -442,6 +442,57 @@ impl View {
     }
 }
 
+/// A finite matrix check validates the entire backing and forwards the
+/// same view. Follow a sole-use chain of those checks to a local operation.
+/// This proves provenance only. No check or ownership action is bypassed.
+pub(super) struct LocalMatrix {
+    pub producer: u32,
+    pub unchecked_product: bool,
+}
+
+pub(super) fn local_matrix(
+    facts: &mech_engine::native_artifact::NativeProgramFacts<'_>,
+    mut value: u32,
+    mut consumer: u32,
+) -> Option<LocalMatrix> {
+    use mech_engine::native_artifact::{
+        NativeCollectionPrimitive as Primitive, NativeIterationAction as Action,
+        NativeProgramReadRole as Read,
+    };
+    let mut checked = false;
+    loop {
+        let [definition] = facts.definition_sites(value).ok()? else { return None; };
+        let site = definition.site()?;
+        let Action::LibraryCall { template, operands, output } =
+            facts.plan().blocks().get(site as usize)?.action()
+        else { return None; };
+        if output.get() != value
+            || facts.read_roles(*output).ok()? != [Read::Action(consumer)]
+            || !facts.strictly_dominates(site, consumer).ok()?
+        {
+            return None;
+        }
+        if template.primitive() == Primitive::MatrixRequireFinite {
+            let [source] = operands.as_ref() else { return None; };
+            value = source.get();
+            consumer = site;
+            checked = true;
+            continue;
+        }
+        let product = template.f64_matrix_product();
+        if !(product
+            || template.f64_matrix_unary_op().is_some()
+            || template.f64_matrix_sum_axis().is_some()
+            || template.f64_matrix_binary_op().is_some())
+        {
+            return None;
+        }
+        // A later diagonal overwrite cannot erase the producer's obligation
+        // to evaluate every dot product at a finite boundary.
+        return Some(LocalMatrix { producer: site, unchecked_product: product && !checked });
+    }
+}
+
 /// Borrow a complete row for a transfer after validating all address arithmetic.
 pub(super) fn checked_row(
     b: &mut FunctionBuilder<'_>, words: &Words, layout: &Layout, source: Source,

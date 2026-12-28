@@ -49,7 +49,7 @@ use mech_engine::native_artifact::{
     NativeCollectionPrimitive as P, NativeCollectionResult as ResultKind,
     NativeCollectionSource as Source, NativeControlLoop as Loop, NativeIterationAction as Action,
     NativeIterationTerminator as Terminator, NativeMatchTerminator as Branch,
-    NativeProgramArtifactPlan as Plan, NativeProgramReadRole as Read, NativeScalarKind,
+    NativeProgramArtifactPlan as Plan, NativeScalarKind,
     NativeUniformWordCollection,
 };
 use mech_engine::{ComprehensionKind, MatrixBlockRows};
@@ -141,23 +141,13 @@ fn owned_map_input(
         return None;
     }
     let facts = plan.facts();
-    let [definition] = facts.definition_sites(matrix.value).ok()? else { return None; };
-    let producer = definition.site()?;
-    let Action::LibraryCall { template, output, .. } =
-        plan.blocks().get(producer as usize)?.action()
-    else { return None; };
-    let is_product = template.f64_matrix_product();
-    if !(is_product
-        || template.f64_matrix_unary_op().is_some()
-        || template.f64_matrix_sum_axis().is_some()
-        || template.f64_matrix_binary_op().is_some())
-        || output.get() != matrix.value
-        || facts.read_roles(*output).ok()? != [Read::Action(read.site)]
-        || !facts.strictly_dominates(producer, region.header).ok()?
-    {
+    let local = super::numeric_matrices::local_matrix(&facts, matrix.value, read.site)?;
+    if !facts.strictly_dominates(local.producer, region.header).ok()? {
         return None;
     }
-    Some(OwnedMapInput { slot, producer, is_product })
+    Some(OwnedMapInput {
+        slot, producer: local.producer, is_product: local.unchecked_product,
+    })
 }
 
 #[derive(Clone, Copy)]

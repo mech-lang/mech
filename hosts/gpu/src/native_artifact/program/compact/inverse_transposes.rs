@@ -14,23 +14,11 @@ use mech_engine::native_artifact::{
 
 /// A collection's builder and its finished value share a logical home. The
 /// finish must be the only completed producer and dominate the first use.
-fn local_backing_site(facts: &NativeProgramFacts<'_>, value: Source) -> Option<u32> {
+fn local_backing_site(facts: &NativeProgramFacts<'_>, value: Source, consumer: u32) -> Option<u32> {
     let plan = facts.plan();
     match facts.definition_sites(value.get()).ok()? {
         [definition] if definition.role() == Producer::Library => {
-            let site = definition.site()?;
-            let Action::LibraryCall {
-                template, output, ..
-            } = plan.blocks()[site as usize].action()
-            else {
-                return None;
-            };
-            (*output == value
-                && (template.f64_matrix_product()
-                    || template.f64_matrix_unary_op().is_some()
-                    || template.f64_matrix_sum_axis().is_some()
-                    || template.f64_matrix_binary_op().is_some()))
-            .then_some(site)
+            Some(super::local_matrix(facts, value.get(), consumer)?.producer)
         }
         [a, b] => {
             let (builder, finish) = if a.role() == Producer::CollectionBuilder {
@@ -169,7 +157,7 @@ impl Pairs {
             if def.site() != Some(first as u32) {
                 continue;
             }
-            let Some(at) = local_backing_site(&facts, *source) else {
+            let Some(at) = local_backing_site(&facts, *source, first as u32) else {
                 continue;
             };
             if !facts.strictly_dominates(at, first as u32).unwrap_or(false)

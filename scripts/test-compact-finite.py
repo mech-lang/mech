@@ -49,11 +49,11 @@ fn main() {
 """
 
 
-def main(driver):
+def qualify(driver, program):
     with tempfile.TemporaryDirectory() as folder:
         tmp = Path(folder)
         source, spec = tmp / "select.mec", tmp / "frame.json"
-        source.write_text("x := X<[f64]:1,_>\ny := x * x\ny[1u64]\n")
+        source.write_text("+> sequence\nx := X<[f64]:1,_>\n" + program)
         spec.write_text(json.dumps(dict(X=dict(shape=[1, 3], values=[2., 3., 4.]))))
         shutil.copytree(API["RUNTIME"], tmp / "compact_runtime")
         (tmp / "main.rs").write_text(HOST)
@@ -74,4 +74,13 @@ def main(driver):
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]).resolve())
+    driver = Path(sys.argv[1]).resolve()
+    qualify(driver, "y := x * x\ny[1u64]\n")
+    qualify(driver, "y := x * 2.0\nz := y'\nw := z'\nw[1u64]\n")
+    # A one-element input has no off-diagonal products. Even if the only
+    # cell is replaced by a literal, the original product may overflow.
+    qualify(driver, """n := sequence/length(x)
+g := x' ** x
+patched := [[((i == j)? | true => 4.0 | false => g[i,j]) | i <- 1u64..=n]' | j <- 1u64..=n]
+patched[1u64,1u64]
+""")
