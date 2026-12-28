@@ -98,6 +98,12 @@ python3 scripts/draft16_progress.py --write
 python3 scripts/draft16_progress.py --check
 ```
 
+To inspect the evidence behind two groups, try
+`python3 scripts/draft16_progress.py --case C-0463 --case C-0559`.
+The report shows the expected behavior, what happened, the tests and the
+revision. A subcase such as `C-0559.4` shows the whole group. A related
+control on an open row can tell you what has been exercised so far.
+
 For a trend over time, run `python3 scripts/draft16_progress.py --history`.
 It reads first-parent ledger commits starting at `7e6bf7f6fa` and also
 shows local changes that affect the score or group status. The points

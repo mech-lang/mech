@@ -39,6 +39,13 @@ COMPLETE = {
 }
 
 
+def group_for(locator):
+    parent = locator.split(".", 1)[0]
+    if parent.startswith("P-") or parent in EXCLUDED:
+        return None
+    return SETUP.get(parent, parent)
+
+
 def progress(rows):
     groups = {}
     seen = set()
@@ -47,8 +54,8 @@ def progress(rows):
         if not name or name in seen:
             raise ValueError(f"Missing or duplicate locator {name!r}")
         seen.add(name)
-        parent = name.split(".", 1)[0]
-        if parent.startswith("P-") or parent in EXCLUDED:
+        group = group_for(name)
+        if group is None:
             continue
         stage = row["stage"]
         if stage in COMPLETE:
@@ -57,7 +64,7 @@ def progress(rows):
                 raise ValueError(f"{name} needs a test, observation and revision")
         elif stage not in {"partial", "core planner", "unverified"}:
             raise ValueError(f"{name} has unknown stage {stage!r}")
-        groups.setdefault(SETUP.get(parent, parent), set()).add(stage)
+        groups.setdefault(group, set()).add(stage)
 
     original = {name for name in seen if "." not in name and not name.startswith("P-")}
     digest = hashlib.sha256("\n".join(sorted(original)).encode()).hexdigest()
@@ -68,6 +75,31 @@ def progress(rows):
                "unverified" if stages == {"unverified"} else "partial")
         for name, stages in groups.items()
     }
+
+
+def case_report(rows, groups, locator):
+    """Show all evidence needed to earn a single group, including related setup."""
+    index = {row["locator"]: row for row in rows}
+    if locator not in index:
+        raise ValueError(f"Unknown ledger entry {locator}")
+    group = group_for(locator)
+    if group is None:
+        raise ValueError(f"{locator} is outside the 283 required groups")
+    parent = index[group]
+    lines = [f"## {group} · §{parent['section']} · {parent['case']} · {groups[group]}",
+             parent["issue"]]
+    for name, row in index.items():
+        if group_for(name) != group:
+            continue
+        lines.extend(["", f"{name} · {row['stage']}", f"  Expected  {row['expected']}"])
+        if row["evidence"]:
+            lines.append(f"  Observed  {row['evidence']}")
+        if row["test_or_related_control"]:
+            label = "Test" if row["stage"] in COMPLETE else "Related control"
+            lines.append(f"  {label}  {row['test_or_related_control']}")
+        if row["revision"]:
+            lines.append(f"  Revision  {row['revision']}")
+    return "\n".join(lines)
 
 
 def score(groups):
@@ -194,6 +226,8 @@ def ledger_history():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--case", action="append", default=[], metavar="ID",
+                        help="inspect a group by locator, e.g. C-0559 or C-0559.1")
     parser.add_argument("--since", metavar="REV", help="compare with an earlier ledger")
     parser.add_argument("--history", action="store_true", help="show coverage at each ledger revision")
     parser.add_argument("--by-section", action="store_true", help="show the work list by area")
@@ -207,6 +241,11 @@ def main():
     current = progress(rows)
     table = section_table(rows, current)
     print(score(current))
+    for locator in args.case:
+        try:
+            print(case_report(rows, current, locator))
+        except ValueError as error:
+            parser.error(str(error))
     if args.by_section:
         print(table)
     if args.by_issue:

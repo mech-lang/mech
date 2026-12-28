@@ -5,7 +5,7 @@ import csv
 import unittest
 
 from scripts.draft16_progress import (
-    LEDGER, PLAN, ROOT, SETUP, breakdown, history_table, issue_table, progress, score,
+    LEDGER, PLAN, ROOT, SETUP, breakdown, case_report, history_table, issue_table, progress, score,
     section_table,
 )
 
@@ -14,6 +14,30 @@ class ProgressTests(unittest.TestCase):
     def setUp(self):
         with (ROOT / LEDGER).open(encoding="utf-8", newline="") as stream:
             self.rows = {row["locator"]: row for row in csv.DictReader(stream)}
+
+    def test_case_includes_the_whole_group_even_when_requested_by_child_or_setup(self):
+        rows = self.rows.values()
+        groups = progress(rows)
+        report = case_report(rows, groups, "C-0195")
+        self.assertEqual(report, case_report(rows, groups, "C-0201"))
+        self.assertIn("C-0195 ·", report)
+        self.assertIn("C-0201 ·", report)
+        self.assertNotIn("C-0559", report)
+        self.rows["C-0559.4"].update(stage="unverified", evidence="", revision="")
+        report = case_report(rows, progress(rows), "C-0559.4")
+        self.assertEqual(report, case_report(rows, progress(rows), "C-0559"))
+        self.assertIn("Release staged allocations once.", report)
+        self.assertIn("Related control", report)
+        self.assertIn("C-0559.5 ·", report)
+        for key in ("expected", "test_or_related_control", "evidence", "revision"):
+            self.assertIn(self.rows["C-0463"][key], case_report(rows, groups, "C-0463"))
+
+    def test_case_does_not_fabricate_credit_for_missing_or_unscored_rows(self):
+        rows = self.rows.values()
+        groups = progress(rows)
+        for name in ("C-0559.999", "P-170", "C-0113"):
+            with self.assertRaisesRegex(ValueError, name):
+                case_report(rows, groups, name)
 
     def test_published_percentage(self):
         groups = progress(self.rows.values())
