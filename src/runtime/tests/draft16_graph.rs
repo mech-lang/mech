@@ -5,6 +5,9 @@
     not(feature = "no_std")
 ))]
 
+#[path = "support/clock_scene.rs"]
+mod clock_scene;
+
 #[test]
 fn closed_relay_uses_the_resident_coordinator_and_rechecks_grants_after_decode() {
     use mech_core::MResult;
