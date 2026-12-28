@@ -11,6 +11,8 @@ pub mod matrix_lanes;
 pub mod namespace_parity;
 #[path = "promotion_parity.rs"]
 pub mod promotion_parity;
+#[path = "scaled_arguments.rs"]
+pub mod scaled_arguments;
 #[path = "specialization_parity.rs"]
 pub mod specialization_parity;
 

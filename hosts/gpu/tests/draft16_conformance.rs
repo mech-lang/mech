@@ -121,6 +121,8 @@ fn checked_call_boundaries() {
         matrix_lanes::components(executor, opt);
         matrix_lanes::late_failure(executor, opt);
         matrix_lanes::large_broadcast(executor, opt);
+        scaled_arguments::evidence(executor, opt);
+        scaled_arguments::scaled_stores(executor, opt);
         promotion_parity::domains(executor, opt);
         promotion_parity::precision(executor, opt);
         promotion_parity::quantities(executor, opt);
