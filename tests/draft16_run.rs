@@ -530,6 +530,29 @@ fn compact_scalar_units_execute_standalone_from_source_and_decoded_graph() {
         ]);
     };
     std::fs::write(dir.path().join("inputs"), "").unwrap();
+    // Make the bytecode and both executables independently of runtime inputs.
+    // The bytecode build cannot consult source. Neither run can reopen a graph.
+    let standalone = |label: &str, program: &str| {
+        let source = format!("{label}.mec");
+        let bytes = format!("{label}.mecb");
+        std::fs::write(dir.path().join(&source), program).unwrap();
+        build(&["--emit", "bytecode", "-o", &bytes, &source]);
+        let from_source = format!("{label}-source");
+        let from_bytes = format!("{label}-bytes");
+        compile(&source, &from_source);
+        std::fs::remove_file(dir.path().join(source)).unwrap();
+        compile(&bytes, &from_bytes);
+        std::fs::remove_file(dir.path().join(bytes)).unwrap();
+        [from_source, from_bytes].map(|binary| {
+            success(
+                Command::new(dir.path().join(&binary))
+                    .current_dir(dir.path())
+                    .arg("inputs")
+                    .output()
+                    .unwrap(),
+            )
+        })
+    };
     let speed = 0x4008624dd2f1a9fc;
     for (label, program, expected) in [
         (
@@ -554,29 +577,23 @@ fn compact_scalar_units_execute_standalone_from_source_and_decoded_graph() {
         ),
         ("stored", "x<ft> := 1.3\ny<m> := x", 0x3fd95bff04577d96),
     ] {
-        let source = format!("{label}.mec");
-        let bytes = format!("{label}.mecb");
-        std::fs::write(dir.path().join(&source), program).unwrap();
-        build(&["--emit", "bytecode", "-o", &bytes, &source]);
-        let from_source = format!("{label}-source");
-        let from_bytes = format!("{label}-bytes");
-        compile(&source, &from_source);
-        std::fs::remove_file(dir.path().join(source)).unwrap();
-        compile(&bytes, &from_bytes);
-        std::fs::remove_file(dir.path().join(bytes)).unwrap();
-        for binary in [from_source, from_bytes] {
-            let result = success(
-                Command::new(dir.path().join(&binary))
-                    .current_dir(dir.path())
-                    .arg("inputs")
-                    .output()
-                    .unwrap(),
-            );
+        for result in standalone(label, program) {
             assert_eq!(
                 result.trim().parse::<f64>().unwrap().to_bits(),
                 expected,
-                "{binary}"
+                "{label}"
             );
+        }
+    }
+
+    // §12.3. Keep the shape explicit, and exercise a column rather than a
+    // singleton so the packed add and all three result lanes are observable.
+    for kind in ["f64", "m"] {
+        let column = format!(
+            "a<[{kind}]:3,1> := [1;2;3]\nb<[{kind}]:3,1> := [4;5;6]\nout<[{kind}]:3,1> := a + b\nout"
+        );
+        for result in standalone(kind, &column) {
+            assert_eq!(result.trim(), "3 1 5 7 9", "{kind}");
         }
     }
 
