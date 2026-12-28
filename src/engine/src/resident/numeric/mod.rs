@@ -10774,8 +10774,9 @@ fn indexed_assign_matrix_selection(
                 plan,
                 |left, right| left.to_bits() != right.to_bits(),
                 |left, right| {
-                    plan.arithmetic
-                        .map_or(Ok(*right), |arithmetic| compound_f64(arithmetic, *left, *right))
+                    plan.arithmetic.map_or(Ok(*right), |arithmetic| {
+                        compound_f64(arithmetic, *left, *right)
+                    })
                 },
             )
         }

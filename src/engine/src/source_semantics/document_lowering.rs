@@ -2051,7 +2051,9 @@ impl SemanticBuilder {
             PendingBinding::Value(value) | PendingBinding::MutableLocal(value) => value,
             // After the sole handler writer there can be no later version
             // in this turn. A consumer can read the retained slot directly.
-            PendingBinding::MutableState(state) if self.activation_publications.contains(&state) => {
+            PendingBinding::MutableState(state)
+                if self.activation_publications.contains(&state) =>
+            {
                 return Ok(PendingValue::State(state));
             }
             PendingBinding::MutableState(state) => self.current_state_value(state),

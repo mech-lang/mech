@@ -817,7 +817,9 @@ impl ProgramArtifact {
                 .slots
                 .get(slot.get() as usize)
                 .ok_or(ArtifactBuildError::UnknownSlot { slot })?;
-            if !matches!(declaration.role, SlotRole::State | SlotRole::Output) && self.observation_request(slot).is_none() {
+            if !matches!(declaration.role, SlotRole::State | SlotRole::Output)
+                && self.observation_request(slot).is_none()
+            {
                 return Err(ArtifactBuildError::InvalidSlotRole { slot });
             }
         }

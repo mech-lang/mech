@@ -605,7 +605,10 @@ pub fn encode_program_artifact_sections(
         slots: encode(&slots)?,
         producers: encode(&producers)?,
         nodes: encode(&WireGraph {
-            revision: if slots.iter().any(|s|s.role==4 && s.observation_unit.is_some()) {
+            revision: if slots
+                .iter()
+                .any(|s| s.role == 4 && s.observation_unit.is_some())
+            {
                 OUTPUT_KIND_REVISION
             } else if !artifact.callback_selectors.is_empty() {
                 CALLBACK_REVISION
@@ -831,7 +834,10 @@ fn decode_program_artifact_sections_owned(
         .iter()
         .filter_map(|s| s.callback.clone().map(|c| (CellSlotId(s.slot), c)))
         .collect::<BTreeMap<_, _>>();
-    let expected_revision = if slots.iter().any(|s|s.role==4 && s.observation_unit.is_some()) {
+    let expected_revision = if slots
+        .iter()
+        .any(|s| s.role == 4 && s.observation_unit.is_some())
+    {
         OUTPUT_KIND_REVISION
     } else if !selectors.is_empty() {
         CALLBACK_REVISION

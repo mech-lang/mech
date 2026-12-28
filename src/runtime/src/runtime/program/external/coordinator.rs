@@ -1777,10 +1777,8 @@ impl ResidentExternalCoordinator {
                         .is_ok_and(|count| count <= self.bound.intent_bound)
                     && usize::try_from(record.body.outbox_effect_count)
                         .is_ok_and(|count| count <= self.bound.ordinary_effect_count())
-                    && usize::try_from(record.body.transactional_effect_count).is_ok_and(|count| {
-                        count
-                            <= self.bound.transactional_bound
-                    });
+                    && usize::try_from(record.body.transactional_effect_count)
+                        .is_ok_and(|count| count <= self.bound.transactional_bound);
                 let evidence_matches_phase = match phase {
                     TurnFailurePhase::InputInstallation => {
                         empty_effect_evidence

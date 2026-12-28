@@ -383,7 +383,10 @@ fn typed_state_reload_rechecks_refinement_before_preserving_a_version() {
             let mut previous = load(100, 20, decoded);
             previous.step_active_program().unwrap();
             previous.step_active_program().unwrap();
-            assert!(matches!(previous.root_symbol_value("v").unwrap().value().data(),ValueData::U32(80)));
+            assert!(matches!(
+                previous.root_symbol_value("v").unwrap().value().data(),
+                ValueData::U32(80)
+            ));
             for (hi, want) in [(100, 80), (50, 20)] {
                 let mut replacement = load(hi, 20, !decoded);
                 replacement

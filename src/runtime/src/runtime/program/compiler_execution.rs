@@ -253,7 +253,7 @@ impl TypedModuleLinker {
                     "invalid module selector {dep}"
                 )));
             }
-            let resolved = self.dependency(compiler,dep,uri)?.ok_or_else(|| {
+            let resolved = self.dependency(compiler, dep, uri)?.ok_or_else(|| {
                 canonical_compilation_error(format!("unresolved import {dep} from {name}"))
             })?;
             if let Some(origin) = self.origins.get(dep) {

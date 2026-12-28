@@ -160,7 +160,8 @@ impl SemanticBuilder {
         // and only the selected place can guide its replacement.
         let Some((item, remaining)) = items.split_first() else {
             let expected = self.schema_draft_of(base)?;
-            let mut replacement = self.assignment_rhs(expression, &expected, arithmetic.is_some())?;
+            let mut replacement =
+                self.assignment_rhs(expression, &expected, arithmetic.is_some())?;
             if let Some(operation) = arithmetic {
                 let Some((inputs, schema)) =
                     self.resolve_maintained_call(operation, vec![base, replacement], statement)?
@@ -181,7 +182,11 @@ impl SemanticBuilder {
                     None,
                 )?;
             }
-            return self.conform_assignment_value(replacement, expected.into(), expression.syntax());
+            return self.conform_assignment_value(
+                replacement,
+                expected.into(),
+                expression.syntax(),
+            );
         };
         let schema = self.schema_draft_of(base)?;
         if !matches!(
@@ -260,11 +265,7 @@ impl SemanticBuilder {
             SubscriptItemSyntax::Swizzle(swizzle) => {
                 let selected = self.select(base, item)?;
                 let replacement = self.document_selected_update(
-                    selected,
-                    remaining,
-                expression,
-                arithmetic,
-                statement,
+                    selected, remaining, expression, arithmetic, statement,
                 )?;
                 let mut updated = base;
                 for (ordinal, name) in swizzle.identifiers().enumerate() {

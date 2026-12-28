@@ -5257,7 +5257,14 @@ impl SemanticBuilder {
                 }
             }
             if let Some(plan) = self.document_call_plan(function_name)? {
-                return self.invoke_document_call(function_name, &plan, receiver, &values, &names, syntax);
+                return self.invoke_document_call(
+                    function_name,
+                    &plan,
+                    receiver,
+                    &values,
+                    &names,
+                    syntax,
+                );
             }
         }
         let mut declaration = declaration;
@@ -6927,14 +6934,7 @@ impl SemanticBuilder {
                 "vertical matrix concatenation has no maintained type declaration".to_owned(),
             ));
         };
-        Ok(self.emit_with_schema_draft(
-            "matrix/vertcat",
-            inputs,
-            output,
-            syntax,
-            "matrix",
-            None,
-        ))
+        Ok(self.emit_with_schema_draft("matrix/vertcat", inputs, output, syntax, "matrix", None))
     }
 
     fn optional_matrix(
@@ -11207,10 +11207,9 @@ fn decode_number(
             .filter(|schema| *schema != BuiltinSchema::Dynamic)
             .unwrap_or(BuiltinSchema::C64);
         let data = match schema {
-            BuiltinSchema::C32 => ValueDataDraft::Complex32(Complex32Bits::new(
-                binary32(real)?,
-                binary32(imaginary)?,
-            )),
+            BuiltinSchema::C32 => {
+                ValueDataDraft::Complex32(Complex32Bits::new(binary32(real)?, binary32(imaginary)?))
+            }
             BuiltinSchema::C64 => ValueDataDraft::Complex64(Complex64Bits::new(
                 F64Bits::from_f64(real_value(real)?),
                 F64Bits::from_f64(real_value(imaginary)?),
@@ -12299,10 +12298,15 @@ impl SemanticBuilder {
                     }
                     _ => None,
                 };
-                let peer_hint = open_result.as_ref()
+                let peer_hint = open_result
+                    .as_ref()
                     .filter(|_| lowered.len() > open_results.len())
                     .and(result_schema.as_ref())
-                    .filter(|schema| builtin_schema_for_body(&schema.body).and_then(builtin_kind).is_some_and(is_numeric));
+                    .filter(|schema| {
+                        builtin_schema_for_body(&schema.body)
+                            .and_then(builtin_kind)
+                            .is_some_and(is_numeric)
+                    });
                 let (mut body, mut schema) = match &arm.body {
                     SourceMatchBody::Expression(result) => self.control_block(
                         result,
@@ -12378,18 +12382,22 @@ impl SemanticBuilder {
                 }
                 // When a typed arm follows open literals, resolve those
                 // literals from their original spelling, never rounded bits.
-                if open_result.is_none() && !open_results.is_empty()
+                if open_result.is_none()
+                    && !open_results.is_empty()
                     && open_results.len() == lowered.len()
                     && let Some(base) = builtin_schema_for_body(&schema.body)
                     && builtin_kind(base).is_some_and(is_numeric)
                 {
                     for (prior, source) in lowered.iter_mut().zip(open_results.drain(..)) {
-                        let (_, data) = decode_number(&source, Some(base), None).ok_or_else(|| SourceSemanticError {
-                            code: "source-semantics/invalid-number-literal",
-                            message: format!("match result {source} does not fit {base:?}"),
-                            anchor: SourceSemanticAnchor::for_node(&arm.syntax),
-                        })?;
-                        let PendingValue::Constant(index) = self.constant(base,data) else {
+                        let (_, data) =
+                            decode_number(&source, Some(base), None).ok_or_else(|| {
+                                SourceSemanticError {
+                                    code: "source-semantics/invalid-number-literal",
+                                    message: format!("match result {source} does not fit {base:?}"),
+                                    anchor: SourceSemanticAnchor::for_node(&arm.syntax),
+                                }
+                            })?;
+                        let PendingValue::Constant(index) = self.constant(base, data) else {
                             unreachable!("numeric literal must be a constant");
                         };
                         prior.body.yield_value = PendingControlValue::Constant(index);

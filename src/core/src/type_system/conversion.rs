@@ -277,7 +277,9 @@ fn plan_conversion(
             let target_kind = BuiltinScalarKind::from_kind_id(*target_kind).ok_or_else(fail)?;
             let allowed = match mode {
                 ConversionMode::Implicit => implicit_scalar_allowed(source_kind, target_kind),
-                ConversionMode::Explicit | ConversionMode::Store => explicit_scalar_allowed(source_kind, target_kind),
+                ConversionMode::Explicit | ConversionMode::Store => {
+                    explicit_scalar_allowed(source_kind, target_kind)
+                }
             };
             if !allowed {
                 return Err(fail());
@@ -338,12 +340,15 @@ fn plan_conversion(
                 mode,
             )?))
         }
-        (
-            KindExpr::Matrix { element, .. },
-            KindExpr::Map { key, value, .. },
-        ) if mode != ConversionMode::Implicit => {
-            let KindExpr::Tuple(fields) = element.as_ref() else { return Err(fail()) };
-            let [source_key, source_value] = fields.as_ref() else { return Err(fail()) };
+        (KindExpr::Matrix { element, .. }, KindExpr::Map { key, value, .. })
+            if mode != ConversionMode::Implicit =>
+        {
+            let KindExpr::Tuple(fields) = element.as_ref() else {
+                return Err(fail());
+            };
+            let [source_key, source_value] = fields.as_ref() else {
+                return Err(fail());
+            };
             let convert = |from: &KindExpr, to: &KindExpr| {
                 let from = ResolvedType::new(
                     from.clone(),
