@@ -5,9 +5,19 @@ Fixed integer intervals are the supported constrained scalar form. A kind such a
 `..` excludes the upper endpoint and `..=` includes it. Equal endpoints are
 valid only with `..=`. Descending and empty intervals are invalid.
 
-This contract does not include arbitrary
-scalar predicates, dynamic bounds, stepped membership, implicit interval
-subtyping, or arithmetic result-bound inference; those need separate contracts.
+The baseline interval notation excludes arbitrary scalar predicates,
+dynamic bounds and stepped membership. Draft 16 adds containment and
+success bounds. A smaller interval fits an enclosing interval of the same
+base type. A refined value also fits that base type.
+
+Compute arithmetic bounds in mathematical integers, intersect them with
+the representation on success and retain possible overflow checks.
+Inputs in `1..5` sum to `2..=8`. An unsigned sum of `200..=255` and
+`1..=10` in u8 can succeed only in `201..=255`. The destination is checked
+independently. Reject a known `8 + 3` received in `1..=10` during checking.
+Check live values before publication and retain the prior value on failure.
+See [interval coverage](../measurements/draft16-platform.csv) for migration
+evidence and gaps.
 
 The supported domains are the exact signed and unsigned integer widths 8, 16,
 32, 64, and 128. Both endpoints must be closed decimal integer literals that

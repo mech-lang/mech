@@ -31,6 +31,23 @@ a kind in angle brackets:
 Each data structure has a unique syntax, see (§4).
 
 
+(1.1) Draft 16 contracts
+
+ASCII and Unicode brackets denote the same annotation. For example,
+`<m_f64>` and `⟨m_f64⟩` both specify binary64 meters. An annotation on
+the outside of a row, `<[m_f64]:1,3?>`, makes the whole row optional.
+`<[m_f64?]:1,3>` makes each element optional.
+
+`<speed> := <(m / s)_f64>` introduces an alias. A declaration made with
+`::=` gives a nominal kind its own identity. A function kind such as
+`<(m_f64, s_f64) => (m / s)_f64>` keeps both arguments distinct.
+An input `encoder!` transfers its owner. A matrix parameter of width `*n`
+can supply the width `n` to another position in the same call. A fresh
+result binder takes its width from the returned row.
+
+The production case ledger in `docs/design/measurements/draft16-platform.csv`
+tracks which combinations work across modules and bytecode.
+
 2. Kinds as Values
 -------------------------------------------------------------------------------
 

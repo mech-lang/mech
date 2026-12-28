@@ -1,7 +1,8 @@
 # Type System v1
 
-See the [Draft 16 checker and turn evaluator](type-system-draft16.md) for the
-proposed extensions and the runnable callback example.
+The [Draft 16 production notes](type-system-draft16.md) describe the
+extensions to this baseline. The [conformance ledger](measurements/draft16-platform.csv)
+identifies which source and resident cases have been exercised.
 
 ## 1. Scope
 
@@ -170,6 +171,22 @@ Examples include `u8 + u16 -> u16`, `u8 + i8 -> i16`,
 `u16 + f32 -> f32`, `u32 + f32 -> f64`, `u32 + r64 -> r64`,
 `f32 + c32 -> c32`, and `f64 + c32 -> c64`. `u128 + i128`,
 `i64 + f64`, `u64 + r64`, and `r64 + f64` have no implicit promotion.
+
+### Draft 16 receiving boundaries
+
+Retain lossless promotion for an operation and require a lossless
+representation at argument binding. Resolve a direct literal pair under
+that operation's expected representation. A nested operator makes its
+own decision. Thus `x<u32> := 5 / 2` stores 2 and
+`x<u32> := 5 / 2 * 2` stores 5. The nested quotient is 2.5 in binary64.
+
+Round only at the specified operand conversion or receiver. A checked
+declaration, update or declared return may round an already computed
+result into floating storage. A checked integer store requires a whole
+value in range. Ordinary integer division truncates. Division of integer
+quantities forms an exact rational quotient before checking the store.
+For example, halving five whole meters fails a whole-meter store.
+An explicit cast below has its own conversion policy.
 
 ## 13. Explicit cast table
 

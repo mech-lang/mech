@@ -334,7 +334,11 @@ Identifiers start with letters or most UTF-8 encoded emoji characters, and can c
   A*
 ```
 
-Note: Underscores `_` are not allowed in identifiers, as kebab-case is the preferred style in Mech. Underscores are reported as syntax errors.
+Use hyphens between identifier words. The underscore has separate grammatical
+roles. `counts_keys` projects a member and `m_f64` specifies a quantity
+representation in a kind. Preserve digit separators such as `1_000`, the
+empty literal `_` and context path text such as `input/_value`. Resolve
+projections after parsing. A failed lookup never changes the tokenization.
 
 4. Literals
 -------------------------------------------------------------------------------
@@ -419,6 +423,16 @@ kind-scalar := identifier ;
 ```
 
 Kinds are used to specify the type of a literal or expression in Mech. Kinds are specified with a syntax structure called a "kirby" e.g. `&ltstring&gt`, which indicates a String data type; or `<[u64]:3,1>`, which indicates a 3x1 matrix of 32-bit unsigned integeres.
+
+Draft 16 extends this grammar with kind application, transfer modes, typed
+contexts and arrows. Parse `m/s` as a single name and `m / s` as a
+quotient independently of available declarations. Resolve a type-only
+export such as `<+ <scan>` without granting constructor or inspection rights.
+An imported constructor preserves its declaring module and its argument
+checks. A result axis `*k` binds the actual size of the selected return on
+each invocation. An input-dependent axis must still equal its witness.
+See `docs/reference/kind.mec` and the Draft 16 conformance ledger for
+notation and current compiler coverage.
 
 (4.1.1) Kind
 
