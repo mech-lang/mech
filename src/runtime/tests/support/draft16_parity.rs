@@ -600,6 +600,19 @@ pub(super) fn on_routes_configured(
     on_modules(executor, options, source, config, &[], check);
 }
 
+fn module_builder(modules: &[(&str, &str)]) -> RuntimeBuilder {
+    if modules.is_empty() {
+        return builder();
+    }
+    let mut resolver = mech_runtime::InMemorySourceResolver::new();
+    for &(name, text) in modules {
+        resolver = resolver
+            .with_string(name, text)
+            .with_string(format!("./{name}.mec"), text);
+    }
+    builder().source_resolver(resolver)
+}
+
 fn on_modules(
     executor: &GraphNumericBackend,
     options: Optimizations,
@@ -608,18 +621,7 @@ fn on_modules(
     modules: &[(&str, &str)],
     check: impl Fn(&mut mech_runtime::MechRuntime),
 ) {
-    let sources = || {
-        if modules.is_empty() {
-            return builder();
-        }
-        let mut resolver = mech_runtime::InMemorySourceResolver::new();
-        for &(name, text) in modules {
-            resolver = resolver
-                .with_string(name, text)
-                .with_string(format!("./{name}.mec"), text);
-        }
-        builder().source_resolver(resolver)
-    };
+    let sources = || module_builder(modules);
     let product = sources()
         .config(config.clone())
         .build_compiler()
@@ -661,7 +663,11 @@ fn output(rt: &mech_runtime::MechRuntime) -> mech_core::ValueDataDraft {
 }
 
 pub(super) fn rejects(options: Optimizations, source: &str, category: &str) {
-    let error = builder()
+    reject_module(options, source, &[], category);
+}
+
+fn reject_module(options: Optimizations, source: &str, modules: &[(&str, &str)], category: &str) {
+    let error = module_builder(modules)
         .build_compiler()
         .unwrap()
         .with_graph_optimizations(options)

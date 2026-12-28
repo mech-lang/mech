@@ -232,23 +232,7 @@ pass(s<scan!>) => <scan> := s.
         ),
         (source.replacen("[2 ", "[30001 ", 1), "outside interval"),
     ] {
-        let error = builder()
-            .source_resolver(
-                mech_runtime::InMemorySourceResolver::new().with_string("./scans.mec", scans),
-            )
-            .build_compiler()
-            .unwrap()
-            .with_graph_optimizations(opt)
-            .compile_source_artifact(&invalid)
-            .err()
-            .expect("invalid client must fail during checking");
-        let msg = format!("{error:?}");
-        assert!(
-            msg.contains("CanonicalProgramCompilationError")
-                && msg.contains(reason)
-                && !msg.contains("unsupported-checked-call"),
-            "{msg}"
-        );
+        reject_module(opt, &invalid, &[("scans", scans)], reason);
     }
 }
 

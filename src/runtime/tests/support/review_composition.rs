@@ -563,3 +563,116 @@ fn call_representations_survive_selection_and_forwarding() {
         rejects(opt, &format!("{f}\nf(5<s>)"), "incompatible dimensions");
     });
 }
+
+/// A constructor export grants construction. Inspection still belongs to
+/// the defining module, including after linking a client from bytecode.
+#[test]
+fn constructor_imports_do_not_grant_inspection() {
+    const OWNER: &str = r#"<month> ::= <u8:1..=12>
+<day> ::= <u8:1..=31>
+<altitude> ::= <m>
+take-month(m<month>) => (v<u8>) :=
+  raw<u8:1..=12> := m
+  v := raw.
+take-day(d<day>) => (v<u8>) :=
+  raw<u8:1..=31> := d
+  v := raw.
+take-altitude(a<altitude>) => (v<m>) :=
+  raw<m> := a
+  v := raw.
+<+ day
+<+ altitude
+<+ take-month
+<+ take-day
+<+ take-altitude"#;
+    cpu(|ex, opt| {
+        let opaque = format!("{OWNER}\n<+ <month>");
+        let public = format!("{OWNER}\n<+ month");
+        let typed = "+> calendar/{<month>,take-month}\n";
+        let all = "+> calendar/{month,day,altitude,take-month,take-day,take-altitude}\n";
+        let accept = |module: &str, prelude: &str, body: &str, expected: Data| {
+            let source = format!("{prelude}{body}");
+            on_modules(
+                ex,
+                opt,
+                &source,
+                Default::default(),
+                &[("calendar", module)],
+                |rt| {
+                    assert_eq!(output(rt), expected, "{source}");
+                },
+            );
+        };
+        let refuse = |module: &str, prelude: &str, body: &str, category: &str| {
+            reject_module(
+                opt,
+                &format!("{prelude}{body}"),
+                &[("calendar", module)],
+                category,
+            );
+        };
+        let signature = "same(x<month>) => <month> := x.\n1";
+        refuse(OWNER, typed, signature, "missing export <month>");
+        accept(&opaque, typed, signature, bits(1.0));
+        let forms = |v| {
+            [
+                format!("m<month> := {v}\ntake-month(m)"),
+                format!("take-month(month({v}))"),
+                format!("take-month({v}<month>)"),
+                format!("take-month({v})"),
+            ]
+        };
+        for (form, reason) in forms(6).iter().zip([
+            "private constructor",
+            "inaccessible constructor",
+            "private constructor",
+            "private constructor",
+        ]) {
+            refuse(&opaque, typed, form, reason);
+        }
+        for v in [1, 6, 12] {
+            for case in forms(v) {
+                accept(&public, all, &case, Data::U8(v));
+            }
+        }
+        for v in [0, 13] {
+            for case in forms(v) {
+                refuse(&public, all, &case, "outside interval 1..=12");
+            }
+        }
+        for (body, expected) in [
+            ("j<u8:1..=12> := 6\ntake-month(month(j))", Data::U8(6)),
+            ("take-day(6)", Data::U8(6)),
+            ("a<altitude> := 100\ntake-altitude(a)", bits(100.)),
+            ("take-altitude(altitude(100<m>))", bits(100.)),
+            ("take-altitude(altitude(0))", bits(0.)),
+        ] {
+            accept(&public, all, body, expected);
+        }
+        for (body, reason) in [
+            ("j<u8:1..=12> := 6\ntake-month(j)", "explicit constructor"),
+            ("take-month(3 + 3)", "explicit constructor"),
+            (
+                "take-month(6<day>)",
+                "expected calendar/month, found calendar/day",
+            ),
+            (
+                "take-day(6<month>)",
+                "expected calendar/day, found calendar/month",
+            ),
+            (
+                "m := month(6)\nraw<u8:1..=12> := m\nraw",
+                "cannot unwrap calendar/month",
+            ),
+            ("m := month(6)\nreal(m)", "requires a numeric value"),
+            (
+                "take-altitude(altitude(100))",
+                "nonzero literal requires a unit",
+            ),
+            ("take-altitude(100)", "nonzero literal requires a unit"),
+            ("take-altitude(altitude(0<s>))", "incompatible dimensions"),
+        ] {
+            refuse(&public, all, body, reason);
+        }
+    });
+}
