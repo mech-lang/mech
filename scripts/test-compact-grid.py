@@ -318,6 +318,46 @@ def difference(n, values, stride):
     return [at(i, 1) - at(i, -1) for i in range(len(values))]
 
 
+def consecutive_grids(driver):
+    # The second consumer squares twice, so its admissible exponent
+    # is smaller than the first one's. It must rescan a loose bound.
+    source = SOURCE.replace("a * 0.5 - b + c", "phase := a * 0.5 - b + c") + """x := transform(phase, width, 1u64)
+y := transform(x, width, width)
+z := transform(x, width, width * width)
+p := x - y + z
+q := p * p
+q * q
+"""
+    with tempfile.TemporaryDirectory() as folder:
+        tmp = Path(folder)
+        build(driver, tmp, source, True)
+        meta = json.loads((tmp / "emit-compact.metadata.json").read_text())
+        plans = [m["grid_fusion"] for m in meta["range_run_maps"] if "grid_fusion" in m]
+        limits = [p["reuse"]["exponent"] for p in plans if p["tracked_bound_output"]]
+        assert any(p["tracked_bound_inputs"] and p["reuse"]["exponent"] < limit
+                   for p in plans if p.get("reuse") for limit in limits), plans
+        for n in (4, 6, 8, 16):
+            fmt = f"<{n**3}d"
+
+            def stage(values, scale):
+                a = difference(n, values, 1)
+                return [x * scale - y + z for x, y, z in
+                        zip(a, difference(n, a, n), difference(n, a, n*n), strict=True)]
+
+            for exponent in (-1000, 0, 50, 200, 257, 501, 513):
+                rng = random.Random(n)
+                xs = [rng.uniform(-1., 1.) * 2.**exponent for _ in range(n**3)]
+                xs[-3:] = [-0., 5e-324, -5e-324]
+                p = stage(stage([2*x for x in xs], 0.5), 1.)
+                result = [(x*x)*(x*x) for x in p]
+                overflow = any(x == float("inf") for x in result)
+                exe = [tmp / "worker", str(n)]
+                if overflow:
+                    exe.append("overflow")
+                output = subprocess.check_output(exe, input=struct.pack(fmt, *xs))
+                assert output == (b"" if overflow else struct.pack(fmt, *result)), (n, exponent)
+
+
 def repeated_peer(driver):
     source = SOURCE.split("input :=")[0] + """
 #Repeat(signal<[f64]:1,_>, width<u64>) => <[f64]:1,_>
@@ -399,6 +439,7 @@ if __name__ == "__main__":
     program = args.driver.resolve()
     positions(program)
     expanded_grid(program)
+    consecutive_grids(program)
     repeated_peer(program)
     banded_grid(program)
     with tempfile.TemporaryDirectory() as folder:

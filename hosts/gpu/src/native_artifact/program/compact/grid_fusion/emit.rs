@@ -415,7 +415,15 @@ impl Fusion {
                     .positions(module, b, words, layout, count, decline)?;
                 (Some(positions), positions.len)
             };
-            reuse::check_bounds(b, &self.graph.nodes, &loaded, count, c.exponent, decline);
+            reuse::check_bounds(
+                b,
+                &self.graph.nodes,
+                &loaded,
+                count,
+                c.exponent,
+                Some((words, layout)),
+                decline,
+            );
             let dst = arrays.allocate(b, len, layout.ty(c.result).element()?, false, decline)?;
             let emit_cell = |b: &mut FunctionBuilder<'_>, x, y, z, ordinal| {
                 let offsets = row_offsets(b, n, plane, y, z, 1);
@@ -480,21 +488,26 @@ impl Fusion {
         }
         let mut window = None;
         let target;
+        let mut certified = None;
         let no_checks = BTreeSet::new();
         let (result, checks) = match result {
             Some(fresh) => (fresh, &self.checks),
             None => {
                 let reuse = self.reuse.expect("prevalidated last-use candidate");
-                target = reuse.admit(
+                let (view, bound) = reuse.admit(
                     module,
                     b,
                     arrays,
+                    words,
+                    layout,
                     &self.graph.nodes,
                     &loaded,
                     &views,
                     count,
                     decline,
                 )?;
+                target = view;
+                certified = Some(bound);
                 if reuse.window {
                     window = Some(reuse::Window::new(
                         b, arrays, layout, reuse.id, target[0], plane, decline,
@@ -581,12 +594,21 @@ impl Fusion {
         let output = [result[0], count, result[2], one, count, result[5]];
         arrays.retain(b, output[ARRAY_OWNER]);
         arrays::write(words, b, self.output, &output);
+        if let Some(bound) = certified {
+            self.certify(b, words, bound);
+        }
         arrays.retire(b, words, &self.retire, error);
         b.ins().jump(self.after, &[]);
         b.switch_to_block(decline);
+        let bounded_inputs = self.graph.nodes.iter().filter(|node| {
+            matches!(node, Node::Grid(id) if words.view_bound(layout.slot(*id)).is_some())
+        }).count();
         Ok(
             serde_json::json!({"metal":self.metal,"maps":self.graph.maps,"nodes":self.graph.nodes.len(),
             "strips":leaf,
+            "tracked_bound_inputs":bounded_inputs,
+            "tracked_bound_output": self.reuse.is_some() && words.view_bound(self.output).is_some()
+                && reuse::growth(&self.graph.nodes, self.root).is_some(),
             "checked_nodes":self.graph.nodes.iter().filter(|node|matches!(node,Node::Check(_))).count(),
             "compression_bound": self.compression.as_ref().map(|c|c.exponent),
             "repeated_input":directory.filter(|_|peer.is_some()).map(|(id,_)|id),

@@ -542,6 +542,33 @@ impl Collections {
             uniform_f64,
         })
     }
+    /// Reserve facts only for FP64 arrays read by candidate periodic
+    /// ranges. A candidate alone never authorizes skipping a check.
+    pub(super) fn track_grid_bounds(
+        &self, b: &mut FunctionBuilder<'_>, prepared: &PreparedNativeProgram,
+        layout: &Layout, words: &mut Words,
+    ) {
+        use mech_engine::native_artifact::{NativeMatchAction as Scalar, NativeScalarOp as Op};
+        for region in prepared.metadata().numeric_maps.regions.iter().chain(&self.large_maps) {
+            if !region.range || !self.linear_maps.contains(&region.iteration)
+                || !region.steps.iter().any(|&at| matches!(
+                    prepared.plan().blocks()[at as usize].action(),
+                    Action::Scalar(Scalar::Primitive { op: Op::U64Rem, .. })
+                ))
+            {
+                continue;
+            }
+            for m in &region.matrices {
+                let ty = layout.ty(m.value);
+                if let LayoutKind::Array { element } = &ty.kind
+                    && matches!(element.kind, LayoutKind::Scalar { float: true, bytes: 8, .. })
+                {
+                    words.track_view_bound(b, layout.slot(m.value), ty.words);
+                }
+            }
+        }
+    }
+
     /// Share one bounded block directory across synchronous reads of the
     /// same immutable port. Nothing survives the native entry invocation.
     pub(super) fn bind_repeated_input(

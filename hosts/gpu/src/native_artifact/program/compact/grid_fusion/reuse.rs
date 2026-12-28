@@ -60,12 +60,14 @@ impl Reuse {
         module: &mut M,
         b: &mut FunctionBuilder<'_>,
         arrays: &Arrays,
+        words: &Words,
+        layout: &Layout,
         nodes: &[Node],
         loaded: &BTreeMap<usize, Value>,
         views: &BTreeMap<u32, View>,
         count: Value,
         decline: Block,
-    ) -> Result<[Value; 6], NativeCompileError> {
+    ) -> Result<([Value; 6], Value), NativeCompileError> {
         let t = &views[&self.id];
         let unique = arrays::declare_import(module, "mech_compact_exclusive_f64", 4, 1)?;
         let unique = module.declare_func_in_func(unique, b.func);
@@ -78,8 +80,19 @@ impl Reuse {
                 guard(b, disjoint, decline, INVALID);
             }
         }
-        check_bounds(b, nodes, loaded, count, self.exponent, decline);
-        Ok([t.data, t.len, t.capacity, t.rows, t.columns, t.owner])
+        let bound = check_bounds(
+            b,
+            nodes,
+            loaded,
+            count,
+            self.exponent,
+            Some((words, layout)),
+            decline,
+        );
+        Ok((
+            [t.data, t.len, t.capacity, t.rows, t.columns, t.owner],
+            bound,
+        ))
     }
 }
 
@@ -91,8 +104,9 @@ pub(super) fn check_bounds(
     loaded: &BTreeMap<usize, Value>,
     count: Value,
     exponent: i64,
+    source: Option<(&Words, &Layout)>,
     decline: Block,
-) {
+) -> Value {
     // Unsigned absolute-value bits are monotone up to infinity, with
     // all NaNs above it. Both sign bits are stripped before comparison.
     let mask = b.ins().iconst(types::I64, i64::MAX);
@@ -108,8 +122,30 @@ pub(super) fn check_bounds(
         let ok = b.ins().icmp_imm(IntCC::Equal, fail, 0);
         guard(b, ok, decline, INVALID);
     };
+    // E >= 1 certifies |value| <= 2^E. The zero sentinel cannot pass
+    // the unsigned (E - 1) < limit guard. A coarse bound which exceeds
+    // the new limit always falls back to the ordinary whole-array test.
+    let one = b.ins().iconst(types::I64, 1);
+    let mut largest = one;
+    let power = |b: &mut FunctionBuilder<'_>, bits| {
+        let field = b.ins().ushr_imm(bits, 52);
+        let e = b.ins().iadd_imm(field, -1022);
+        b.ins().smax(e, one)
+    };
     for (&i, &value) in loaded {
-        if matches!(nodes[i], Node::Grid(_)) {
+        let bound = if let Node::Grid(id) = nodes[i] {
+            let fact = source.and_then(|(words, layout)| words.view_bound(layout.slot(id)));
+            let join = fact.map(|var| {
+                let proved = b.create_block();
+                let scan = b.create_block();
+                b.append_block_param(proved, types::I64);
+                let e = b.use_var(var);
+                let prior = b.ins().iadd_imm(e, -1);
+                let fits = b.ins().icmp_imm(IntCC::UnsignedLessThan, prior, exponent);
+                b.ins().brif(fits, proved, &[e.into()], scan, &[]);
+                b.switch_to_block(scan);
+                (proved, var)
+            });
             // An even cube admits full groups of eight words. Accumulate
             // the largest exponent independently in each half of each
             // vector. No lane has exponent bits in both halves. Check
@@ -146,10 +182,72 @@ pub(super) fn check_bounds(
             // Ignore the mantissa, so conservatively decline equality.
             let any = b.ins().icmp(IntCC::SignedGreaterThanOrEqual, high, cap);
             reject(b, any);
+            let lo = b.ins().extractlane(high, 0);
+            let hi = b.ins().extractlane(high, 1);
+            let peak = b.ins().umax(lo, hi);
+            let e = power(b, peak);
+            if let Some((join, var)) = join {
+                b.ins().jump(join, &[e.into()]);
+                b.switch_to_block(join);
+                let e = b.block_params(join)[0];
+                b.def_var(var, e);
+                e
+            } else {
+                e
+            }
         } else {
             let pair = b.ins().bitcast(types::I64X2, MemFlags::new(), value);
             let any = test(b, pair);
             reject(b, any);
+            // Both lanes of each scalar were splatted from the same word.
+            let abs = b.ins().band(pair, mask);
+            let bits = b.ins().extractlane(abs, 0);
+            power(b, bits)
+        };
+        largest = b.ins().umax(largest, bound);
+    }
+    largest
+}
+
+// For input magnitudes <= 2^E, describe a conservative upper exponent
+// a*E + b. Addition needs one bit over the larger bound. Multiplication
+// adds exponents. Unsupported operations keep the result unknown.
+pub(super) fn growth(nodes: &[Node], root: usize) -> Option<(i64, i64)> {
+    let mut bounds = Vec::<(i64, i64)>::new();
+    for &node in nodes.get(..=root)? {
+        let term = match node {
+            Node::Grid(_) | Node::Constant(_) | Node::Weight(..) => (1, 0),
+            Node::Shift(x, ..) | Node::Check(x) => bounds[x],
+            Node::Binary(op, x, y) => {
+                let (a, b) = bounds[x];
+                let (c, d) = bounds[y];
+                match op {
+                    Op::F64Add | Op::F64Sub => (a.max(c), b.max(d) + 1),
+                    Op::F64Mul => (a + c, b + d),
+                    _ => return None,
+                }
+            }
+        };
+        // Every input bound is at least one. Beyond this point no
+        // downstream limit can accept the estimate. Bound host arithmetic too.
+        if term.0 + term.1 > 1023 {
+            return None;
+        }
+        bounds.push(term);
+    }
+    bounds.get(root).copied()
+}
+
+impl Fusion {
+    // Call only after the successful preflight and the last view assignment.
+    // An overestimate above 1023 cannot authorize any subsequent operation.
+    pub(super) fn certify(&self, b: &mut FunctionBuilder<'_>, words: &Words, input: Value) {
+        if let Some(var) = words.view_bound(self.output)
+            && let Some((a, c)) = growth(&self.graph.nodes, self.root)
+        {
+            let next = b.ins().imul_imm(input, a);
+            let e = b.ins().iadd_imm(next, c);
+            b.def_var(var, e);
         }
     }
 }
@@ -243,6 +341,49 @@ mod tests {
         }
         assert_eq!(limit(&nodes), None);
     }
+    #[test]
+    fn certified_powers_bound_each_intermediate_without_reassociation() {
+        let nodes = [
+            Grid(0),
+            Constant(1),
+            Binary(F64Mul, 0, 1),
+            Shift(0, 0, -1),
+            Binary(F64Add, 3, 0),
+            Check(4),
+            Binary(F64Sub, 5, 2),
+            Binary(F64Mul, 6, 6),
+        ];
+        // (E+1) and (2E) meet at a subtraction. The larger slope
+        // and intercept can come from different paths.
+        assert_eq!(growth(&nodes, 6), Some((2, 2)));
+        assert_eq!(growth(&nodes, 7), Some((4, 4)));
+        for e in [1, 2, 64, 254] {
+            let mut exact = Vec::new();
+            for (root, node) in nodes.iter().enumerate() {
+                let power = match *node {
+                    Grid(_) | Constant(_) => e,
+                    Shift(x, ..) | Check(x) => exact[x],
+                    Binary(op, x, y) => {
+                        crate::native_artifact::program::prepare::numeric_maps::checks::binary(
+                            op, exact[x], exact[y],
+                        )
+                        .unwrap()
+                    }
+                    _ => unreachable!(),
+                };
+                let (a, b) = growth(&nodes, root).unwrap();
+                assert!(power <= a * e + b);
+                exact.push(power);
+            }
+        }
+        assert_eq!(growth(&[Grid(0), Binary(F64Div, 0, 0)], 1), None);
+        let mut squared = vec![Grid(0)];
+        for i in 0..10 {
+            squared.push(Binary(F64Mul, i, i));
+        }
+        assert_eq!(growth(&squared, 10), None);
+    }
+
     #[test]
     fn prefer_a_dead_pointwise_input_and_reject_live_inputs() {
         let g = Graph {

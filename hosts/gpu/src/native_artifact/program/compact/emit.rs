@@ -1371,6 +1371,12 @@ fn define_entry<M: Module>(
                     |_| MemFlags::new(),
                 )?
             };
+            if worker.is_none() && memory && !partitioned && !is_helper
+                && automatic.is_none() && shared_products.is_none()
+                && compiler_inputs.var("MECH_COMPACT_METAL_GRIDS").as_deref() != Ok("1")
+            {
+                collections.track_grid_bounds(&mut b, prepared, &layout, &mut words);
+            }
             if census_homes.is_some() || direct_homes.is_some() {
                 #[cfg(feature = "early-region-emission")]
                 let eligibility_inputs = if unit.is_some() {

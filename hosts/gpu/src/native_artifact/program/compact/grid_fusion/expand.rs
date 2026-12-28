@@ -288,12 +288,13 @@ impl Expanded {
         }
         // The coarse side is even. Checking every compact cell and
         // every scalar also bounds the zero-filled grid and its uses.
-        reuse::check_bounds(
+        let bound = reuse::check_bounds(
             b,
             &self.grid.graph.nodes,
             &loaded,
             cells,
             self.exponent,
+            None, // The compact data replaces the logical expanded input.
             miss,
         );
         let dst = arrays.allocate(
@@ -308,6 +309,7 @@ impl Expanded {
         let output = [dst[0], count, dst[2], one, count, dst[5]];
         arrays.retain(b, output[ARRAY_OWNER]);
         arrays::write(words, b, self.grid.output, &output);
+        self.grid.certify(b, words, bound);
         arrays.retire(b, words, &self.grid.retire, error);
         b.ins().jump(self.grid.after, &[]);
         b.switch_to_block(miss);

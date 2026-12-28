@@ -10,6 +10,7 @@ fn words(home: Home) -> Words {
         literal_write: Cell::new(false),
         tracked: RefCell::new(Vec::new()),
         promote_tracked: false,
+        view_bounds: BTreeMap::new(),
         native_extent_slots: BTreeMap::new(),
         native_extent_values: RefCell::new(BTreeMap::new()),
     }

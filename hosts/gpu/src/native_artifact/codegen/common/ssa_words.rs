@@ -34,6 +34,7 @@ pub(in crate::native_artifact) struct Words {
     tracked: RefCell<Vec<direct_homes::Tracked>>,
     #[cfg(feature = "canonical-native-program")]
     promote_tracked: bool,
+    view_bounds: BTreeMap<usize, Variable>,
     native_extent_slots: BTreeMap<usize, u64>,
     native_extent_values: RefCell<BTreeMap<Value, u64>>,
 }
@@ -252,6 +253,7 @@ impl Words {
             tracked: RefCell::new(Vec::new()),
             #[cfg(feature = "canonical-native-program")]
             promote_tracked: false,
+            view_bounds: BTreeMap::new(),
             native_extent_slots: BTreeMap::new(),
             native_extent_values: RefCell::new(BTreeMap::new()),
         })
@@ -304,12 +306,42 @@ impl Words {
             .map(|(&v, &upper)| (v, upper))
             .collect()
     }
+    /// A logical view has a single SSA fact across all its words. Zero
+    /// means unknown at entry, after any assignment, and on a reload.
+    /// The fact never travels by data pointer or by physical owner.
+    #[cfg(feature = "canonical-native-program")]
+    pub(in crate::native_artifact) fn track_view_bound(
+        &mut self,
+        b: &mut FunctionBuilder<'_>,
+        base: usize,
+        width: usize,
+    ) {
+        if self.view_bounds.contains_key(&base) {
+            return;
+        }
+        let v = b.declare_var(types::I64);
+        let zero = b.ins().iconst(types::I64, 0);
+        b.def_var(v, zero);
+        for slot in base..base + width {
+            assert!(self.view_bounds.insert(slot, v).is_none());
+        }
+    }
+
+    #[cfg(feature = "canonical-native-program")]
+    pub(in crate::native_artifact) fn view_bound(&self, base: usize) -> Option<Variable> {
+        self.view_bounds.get(&base).copied()
+    }
+
     pub(in crate::native_artifact) fn write(
         &self,
         b: &mut FunctionBuilder<'_>,
         slot: usize,
         value: Value,
     ) {
+        if let Some(&bound) = self.view_bounds.get(&slot) {
+            let zero = b.ins().iconst(types::I64, 0);
+            b.def_var(bound, zero);
+        }
         match self.variables[&slot].0 {
             Home::Variable(variable) => b.def_var(variable, value),
             Home::FloatVariable(variable) => {
