@@ -272,14 +272,14 @@ impl SemanticBuilder {
     }
 
     /// Keep logical interval schemas during type checking. At the graph
-    /// boundary a proven view can share the producer's physical lane when
-    /// no consumer requires a physical interval. Public outputs carry their
-    /// declared identity independently from the narrower arithmetic proof.
+    /// boundary fuse a proven view with its unique producer. Preserve
+    /// both the public schema and the independent semantic identity. A
+    /// second consumer may need the original type or a different range.
     pub(in super::super) fn lower_integer_views(
         &mut self,
     ) -> Result<BTreeMap<u32, SemanticIdentity>, SourceSemanticError> {
         let mut keys = BTreeMap::new();
-        let mut published = BTreeSet::new();
+
         for (i, output) in self.outputs.iter().enumerate() {
             let body = &self.schema_draft(output.source)?.body;
             let range = match (body, output.source) {
@@ -306,60 +306,63 @@ impl SemanticBuilder {
                 k.interval = Some(range);
                 keys.insert(i as u32, SemanticIdentity::Public(unit_key(&k)));
             }
-            if let PendingValue::Node(index) = output.source {
-                published.insert(index);
-            }
         }
-        let mut views = BTreeMap::new();
-        for (index, node) in self.nodes.iter().enumerate() {
-            if let PendingNodeBody::Operation { facts, .. } = &node.body
-                && facts.proven_view
-                && node.state.is_none()
-                && let Some(&PendingValue::Node(parent)) = node.inputs.first()
-            {
-                let root = views.get(&parent).copied().unwrap_or(parent);
-                let producer = &self.nodes[root as usize];
-                if producer.state.is_none()
-                    && base(&node.schema.body).as_ref() == Some(&producer.schema.body)
-                {
-                    views.insert(index as u32, root);
-                }
-            }
-        }
-        if views.is_empty() {
+        if !self.nodes.iter().any(|node| {
+            matches!(
+                &node.body, PendingNodeBody::Operation { facts, .. } if facts.proven_view
+            )
+        }) {
             return Ok(keys);
         }
-        // A state, aggregate pack or control capture can depend on the
-        // physical schema. Never erase a required input. Two public views
-        // of the same lane may also need distinct semantic identities.
-        let mut keep = BTreeSet::new();
-        let mut protect = |value| {
-            if let PendingValue::Node(index) = value {
-                keep.insert(index);
-            }
-        };
-        for state in &self.states {
-            protect(state.initializer);
-        }
-        for (index, node) in self.nodes.iter().enumerate() {
-            if !views.contains_key(&(index as u32)) {
-                for &input in &node.inputs {
-                    protect(input);
-                }
+        let mut uses = vec![0u8; self.nodes.len()];
+        for edge in self
+            .nodes
+            .iter()
+            .flat_map(|n| n.inputs.iter())
+            .chain(self.states.iter().map(|s| &s.initializer))
+            .chain(self.constraints.iter().map(|c| &c.value))
+            .chain(self.outputs.iter().map(|o| &o.source))
+        {
+            if let PendingValue::Node(index) = *edge {
+                let count = &mut uses[index as usize];
+                *count = count.saturating_add(1);
             }
         }
         let mut replacements = BTreeMap::new();
-        for (&view, &root) in views.iter().rev() {
-            let physical = self.nodes[view as usize].schema == self.nodes[root as usize].schema;
-            if (keep.contains(&view) && !physical)
-                || (published.contains(&view) && !published.insert(root))
+        for view in 0..self.nodes.len() {
+            let node = &self.nodes[view];
+            if !matches!(&node.body, PendingNodeBody::Operation { facts, .. } if facts.proven_view)
+                || node.state.is_some()
             {
-                if let PendingValue::Node(parent) = self.nodes[view as usize].inputs[0] {
-                    keep.insert(parent);
-                }
                 continue;
             }
-            replacements.insert(view, Some(PendingValue::Node(root)));
+            let Some(&PendingValue::Node(parent)) = node.inputs.first() else {
+                continue;
+            };
+            if uses[parent as usize] != 1 {
+                continue;
+            }
+            let producer = replacements
+                .get(&parent)
+                .copied()
+                .flatten()
+                .unwrap_or(PendingValue::Node(parent));
+            let PendingValue::Node(index) = producer else {
+                continue;
+            };
+            let schema = node.schema.clone();
+            let root = &mut self.nodes[index as usize];
+            if root.state.is_some()
+                || !matches!(&root.body, PendingNodeBody::Operation{facts,..} if facts.range.is_some() && !facts.proven_view)
+                || base(&root.schema.body) != base(&schema.body)
+            {
+                continue;
+            }
+            // Only arithmetic producers can write a refined result directly.
+            // A narrowing guard, scale change or potential failure is never
+            // a view and must stay at its original position.
+            root.schema = schema;
+            replacements.insert(view as u32, Some(producer));
         }
         if !replacements.is_empty() {
             self.replace_pending_nodes(replacements);

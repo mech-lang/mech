@@ -3444,9 +3444,18 @@ fn bind_snapshot_numeric_binary(
         && left_element == &SchemaBody::Rational64
         && right_element == &SchemaBody::SignedInteger(mech_core::IntegerWidth::W32)
         && output_element == &SchemaBody::Rational64;
-    // Checked interval addition preserves the whole scalar schema. Inspect
-    // the ports' schemas, not just their element kinds: a 1x1 matrix is still
-    // outside this scalar contract. Other arithmetic keeps its existing kinds.
+    // With a proven scalar receiver the compiler can bind its interval
+    // directly to the arithmetic result. Both operands still use the exact
+    // base kind. Snapshot finalization validates the result even on decode.
+    // Do not admit an interval input or a 1x1 matrix as a plain scalar.
+    let refined_result = matches!(output_element, SchemaBody::IntegerInterval(interval)
+        if interval.is_valid()
+            && !matches!(arithmetic, SemanticArithmetic::Power)
+            && request.schemas.get(request.output.schema_id)
+                .is_some_and(|s| s.body() == output_element)
+            && [left, right].iter().all(|p| request.schemas.get(p.schema_id)
+                .is_some_and(|s| s.body() == &interval.base_body())));
+    // The existing same-interval addition contract is a separate case.
     let scalar_interval_add = arithmetic == SemanticArithmetic::Add
         && matches!(output_element, SchemaBody::IntegerInterval(interval) if interval.is_valid())
         && [left, right, &request.output].iter().all(|port| {
@@ -3456,6 +3465,7 @@ fn bind_snapshot_numeric_binary(
                 .is_some_and(|schema| schema.body() == output_element)
         });
     if !rational_power
+        && !refined_result
         && !scalar_interval_add
         && (left_element != right_element
             || left_element != output_element
@@ -24405,6 +24415,16 @@ mod tests {
             )
             .is_ok()
         );
+        let base = SchemaBody::UnsignedInteger(IntegerWidth::W8);
+        for arithmetic in [
+            SemanticArithmetic::Add,
+            SemanticArithmetic::Subtract,
+            SemanticArithmetic::Multiply,
+            SemanticArithmetic::Divide,
+            SemanticArithmetic::Remainder,
+        ] {
+            assert!(bind([base.clone(), base.clone(), exact.clone()], arithmetic).is_ok());
+        }
         for arithmetic in [
             SemanticArithmetic::Subtract,
             SemanticArithmetic::Multiply,
@@ -24463,16 +24483,33 @@ mod tests {
                 ),
             >,
         ) {
-            let (schemas, ids) = test_schema_table([SchemaBody::IntegerInterval(interval)]);
+            let turns: Vec<_> = turns.into_iter().collect();
+            check_operands(interval, &turns, SchemaBody::IntegerInterval(interval));
+            check_operands(interval, &turns, interval.base_body());
+        }
+
+        fn check_operands(
+            interval: IntegerInterval,
+            turns: &[(
+                ValueDataDraft,
+                ValueDataDraft,
+                Result<ValueDataDraft, ResidentKernelError>,
+            )],
+            source: SchemaBody,
+        ) {
+            let (schemas, ids) = test_schema_table([SchemaBody::IntegerInterval(interval), source]);
+            let operand = ids[1];
             let schema = ids[0];
-            let layout = test_layout(
-                &schemas,
-                schema,
-                ResidentValueKind::Snapshot,
-                ResidentShape::SCALAR,
-            );
+            let layout = |schema| {
+                test_layout(
+                    &schemas,
+                    schema,
+                    ResidentValueKind::Snapshot,
+                    ResidentShape::SCALAR,
+                )
+            };
             let contract = test_contract(
-                &[schema, schema],
+                &[operand, operand],
                 schema,
                 OutputConstruction::FullWrite {
                     shape: ShapeRule::Declared,
@@ -24484,14 +24521,14 @@ mod tests {
             let kernel = bind_add(&ResidentKernelBindRequest {
                 contract: &contract,
                 schemas: &schemas,
-                inputs: &[layout.clone(), layout.clone()],
-                output: layout,
+                inputs: &[layout(operand), layout(operand)],
+                output: layout(schema),
             })
             .unwrap();
             let mut output = [None];
-            for (left, right, expected) in turns {
-                let left = [Some(test_value(&schemas, schema, left))];
-                let right = [Some(test_value(&schemas, schema, right))];
+            for (left, right, expected) in turns.iter().cloned() {
+                let left = [Some(test_value(&schemas, operand, left))];
+                let right = [Some(test_value(&schemas, operand, right))];
                 let inputs = [
                     ResidentValueRef::Snapshot(&left),
                     ResidentValueRef::Snapshot(&right),
