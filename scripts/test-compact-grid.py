@@ -1,4 +1,4 @@
-"""Check every cell of a different periodic expression, plus ineligible programs."""
+"""Exercise periodic grids, bit-selected transfers, and checked fallback."""
 import argparse
 import json
 import os
@@ -59,7 +59,7 @@ fn main() {
     } else {
         assert_eq!(status.status,0,"origin {}",status.origin);
         let [ptr,k,cap,r,c,_]=out;
-        assert!(ptr!=0 && k<=cap && k==len && r==1 && c==len);
+        assert!(ptr!=0 && k<=cap && r==1 && c==k);
         let buffer=unsafe {std::slice::from_raw_parts(ptr as *const u8,k as usize * 8)};
         std::io::stdout().write_all(buffer).unwrap();
     }
@@ -69,7 +69,7 @@ fn main() {
 """
 
 
-def build(driver, tmp, source, eligible, metal=False):
+def build(driver, tmp, source, eligible, metal=False, positions=None, compressed=None):
     env = {k: v for k, v in os.environ.items() if not k.startswith("MECH_")}
     if metal:
         env["MECH_COMPACT_METAL_GRIDS"] = "1"
@@ -83,8 +83,14 @@ def build(driver, tmp, source, eligible, metal=False):
         assert out["status"] == "ok", out
         meta = json.loads(Path(out["metadata"]).read_text())
         plans = [m["grid_fusion"] for m in meta.get("range_run_maps", []) if "grid_fusion" in m]
-        assert bool(plans) == eligible, plans
-        if eligible:
+        if compressed is not None:
+            assert any(p.get("compression_bound") is not None for p in plans) == compressed, plans
+        elif positions:
+            kinds = [m["kind"] for m in meta.get("indexed_scans", [])]
+            assert (positions in kinds) == eligible, (kinds, source)
+        else:
+            assert bool(plans) == eligible, plans
+        if eligible and not positions and compressed is None:
             assert all(p["metal"] == metal for p in plans), plans
             assert metal or any(p["saved_vector_ops"] for p in plans), plans
             assert metal or any((p.get("reuse") or {}).get("planes") == 4 for p in plans), plans
@@ -110,7 +116,7 @@ def build(driver, tmp, source, eligible, metal=False):
     subprocess.run(API["compact_runtime_link"](cmd, obj), cwd=tmp, check=True)
 
 
-def compare(worker, n, metal=False):
+def compare(worker, n, metal=False, compressed=False):
     rng = random.Random(n)
     data = [rng.uniform(-10, 10) for _ in range(n**3)]
     fmt = f"<{len(data)}d"
@@ -122,9 +128,12 @@ def compare(worker, n, metal=False):
         return [at(i, 1) - at(i, -1) for i in range(n**3)]
 
     def expected(xs):
-        a = difference([2*x for x in xs], 1)
-        return struct.pack(fmt, *(0.5*x - y + z for x, y, z in
-                                  zip(a, difference(a, n), difference(a, n*n), strict=True)))
+        a = difference(xs if compressed else [2*x for x in xs], 1)
+        values = [0.5*x - y + z for x, y, z in
+                  zip(a, difference(a, n), difference(a, n*n), strict=True)]
+        if compressed:
+            values = values[1::4]
+        return struct.pack(f"<{len(values)}d", *values)
 
     frame = struct.pack(fmt, *data)
     def invoke(data, *extra):
@@ -132,7 +141,13 @@ def compare(worker, n, metal=False):
         dispatched = b"metal-grid " in result.stderr
         if not extra or extra[0] == "overflow":
             assert dispatched == (metal and n % 2 == 0), result.stderr
-        if not extra and not metal and n >= 6 and n % 2 == 0:
+        if compressed and not extra and (n & (n-1)) == 0:
+            heap = int(result.stderr.split(b"peak ")[1].split()[0])
+            if data == frame:
+                assert heap == 8*(n**3//4), (n, heap)
+            else:
+                assert heap >= 8*n**3, (n, heap)
+        elif not compressed and not extra and not metal and n >= 6 and n % 2 == 0:
             heap = int(result.stderr.split(b"peak ")[1].split()[0])
             if data == frame:
                 assert heap <= 8*(n**3+4*n*n), (n, heap)
@@ -148,10 +163,65 @@ def compare(worker, n, metal=False):
     assert invoke(struct.pack(fmt, *large)) == expected(large)
     # An actual range miss or an overflow in the first producer must fail
     # without publishing the partial buffer, then allow a fresh invocation.
-    data[1], data[n-1] = sys.float_info.max/2, -sys.float_info.max/2
+    # For filtered grids on even sides the exceptional x difference is
+    # at an even coordinate. No retained cell depends on that value.
+    limit = sys.float_info.max if compressed else sys.float_info.max/2
+    data[1], data[n-1] = limit, -limit
     for reason, bad in [("short", frame[:-8]), ("overflow", struct.pack(fmt, *data))]:
         assert invoke(bad, reason) == b""
     assert invoke(frame) == output
+
+
+def positions(driver):
+    # Test other ranks, residue classes and fills. Non-powers of two and
+    # incomplete periods must still run their ordinary checked loops.
+    preface = "samples := Data<[f64]:1,_>\nwidth := side<u64>\n"
+    condition = "t % 2u64 == 0u64 && (t / width) % 2u64 == 1u64"
+    rank = "(t % width) / 2u64 + (width / 2u64) * (t / (width * 2u64))"
+    for rank_two in (False, True):
+        if rank_two:
+            extent, pred, index = "(width * width)", condition, rank
+            lengths = (4, 6, 8, 10, 16, 32)
+        else:
+            extent, pred, index = "width", "t % 4u64 == 2u64", "t / 4u64"
+            lengths = (4, 7, 8, 11, 16, 64)
+        for expanding in (False, True):
+            mode = "expand-positions" if expanding else "compress-positions"
+            fill = 0.0 if rank_two else 3.25
+            pick = f"[( {pred}? | true => samples[({index}) + 1u64] | false => {fill}) | t <- 0u64..{extent}]"
+            gather = f"[samples[t + 1u64] | t <- 0u64..{extent}, {pred}]"
+            source = preface + (pick if expanding else gather) + "\n"
+            with tempfile.TemporaryDirectory() as folder:
+                tmp = Path(folder)
+                build(driver, tmp, source, True, positions=mode)
+                for n in lengths:
+                    size = n*n if rank_two else n
+                    kept = [i for i in range(size) if (i % 2 == 0 and (i//n) % 2 == 1
+                                                       if rank_two else i % 4 == 2)]
+                    count = len(kept) if expanding else size
+                    raw = [struct.pack("<d", i - 2.25) for i in range(count)]
+                    # Byte-preserving moves include signed zeros and subnormals.
+                    raw[0] = struct.pack("<d", -0.)
+                    raw[-1] = struct.pack("<Q", 1)
+                    if expanding:
+                        expected = [struct.pack("<d", fill)] * size
+                        for i, j in enumerate(kept):
+                            expected[j] = raw[i]
+                    else:
+                        expected = [raw[i] for i in kept]
+                    args = [tmp/"worker", str(n)]
+                    call = subprocess.run(args, input=b"".join(raw), capture_output=True)
+                    assert call.returncode == 0 and call.stdout == b"".join(expected), (n, mode, call.stderr)
+                    # Missing a selected element must reach the checked read.
+                    short = raw[:-1] if expanding else raw[:kept[-1]]
+                    if short:
+                        fail = subprocess.run([*args, "short"], input=b"".join(short), capture_output=True)
+                        assert fail.returncode == 0 and not fail.stdout, fail.stderr
+                if expanding:
+                    wrong = source.replace(f"({index})", "(t / 8u64)")
+                    build(driver, tmp, wrong, False, positions=mode)
+                else:
+                    build(driver, tmp, source.replace("t + 1u64", "t + 2u64"), False, positions=mode)
 
 
 if __name__ == "__main__":
@@ -160,6 +230,16 @@ if __name__ == "__main__":
     parser.add_argument("--metal", action="store_true")
     args = parser.parse_args()
     program = args.driver.resolve()
+    positions(program)
+    with tempfile.TemporaryDirectory() as folder:
+        tmp = Path(folder)
+        expression = SOURCE.replace("input * 2.0", "input").replace("a * 0.5", "f := a * 0.5")
+        gather = "[f[t + 1u64] | t <- 0u64..(width * width * width), t % 4u64 == 1u64]"
+        build(program, tmp, expression + gather + "\n", True, compressed=True)
+        for n in (4, 6, 8, 13, 32):
+            compare(tmp / "worker", n, compressed=True)
+        # Retaining the full producer prevents the filtered traversal.
+        build(program, tmp, expression + "g := " + gather + "\n[f, g]\n", False, compressed=False)
     with tempfile.TemporaryDirectory() as folder:
         tmp = Path(folder)
         build(program, tmp, SOURCE, True)

@@ -2578,7 +2578,7 @@ fn define_entry<M: Module>(
                             {
                                 super::numeric_matrices::range_tail::grid_fusion::Fusion::derive(
                                     prepared, &collections, region, actions, layout, &owner_flow,
-                                    &flow, compiler_inputs.var("MECH_COMPACT_METAL_GRIDS").as_deref() == Ok("1"),
+                                    &flow, &initial, compiler_inputs.var("MECH_COMPACT_METAL_GRIDS").as_deref() == Ok("1"),
                                     available, resume,
                                 )
                             } else {
@@ -2591,6 +2591,14 @@ fn define_entry<M: Module>(
                             let input = super::indexed::Input {
                                 plan, layout, flow: &flow, owners: &owner_flow, actions, initial: &initial,
                             };
+                            if automatic.is_none() && shared_products.is_none()
+                                && let Some(kind) = input.emit_positions(
+                                    module, &mut b, &words, arrays.as_ref().unwrap(),
+                                    &collections, iteration, target(exit),
+                                )?
+                            {
+                                indexed_scans.push(serde_json::json!({"header":site,"kind":kind}));
+                            }
                             if input.emit_filter(module, &mut b, &words, &collections, iteration)? {
                                 indexed_scans.push(serde_json::json!({"header": site, "kind": "stable-filter"}));
                             }

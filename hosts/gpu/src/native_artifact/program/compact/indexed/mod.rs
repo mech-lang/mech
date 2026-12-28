@@ -26,6 +26,7 @@ use mech_engine::native_artifact::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 mod filter;
+pub(super) mod positions;
 mod reduce;
 
 pub(super) struct Input<'a> {

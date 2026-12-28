@@ -481,6 +481,36 @@ even plane. After computing planes z and z+1, planes z-1 and z have no
 remaining readers, except for plane zero. The last and first planes are
 committed after the final pair. Scratch use grows with area.
 
+The CPU loop uses adjacent FP64 lanes for interior pairs. Only the
+first and last pairs can wrap in the fastest dimension. They use the
+periodic address calculation. The code generator keeps each arithmetic
+instruction close to its operands to reduce register spills.
+
+## Filtered rows and grids
+
+The [position analysis](src/native_artifact/program/compact/indexed/positions.rs)
+follows both arms of a single condition in a range comprehension. It
+tracks which bits of the unsigned cursor reach each intermediate. It can
+prove division and remainder by powers of two, exact shifts, sums without
+carries and conjunctions of equality tests. For one dynamic scale, the
+compiler checks each possible power of two separately. Unsupported scales
+retain the checked loop.
+
+When the range starts at zero and covers complete periods, the fixed
+bits of the predicate determine the exact number of selected positions.
+Compression visits those positions in order. Expansion also requires
+the source index to equal the ordinal of each selected position. The
+other arm must write a constant. Both paths check the input shape before
+reserving the exact output length and copy the FP64 bits unchanged.
+
+A CPU grid followed by a filter can produce only the selected cells
+when the full grid has no other use. The compiler checks the magnitude
+bound on **all** inputs before skipping any cell. A failed bound returns
+to complete evaluation, so even an overflow in a discarded cell remains
+observable. The emitted metadata lists candidate scans in `indexed_scans`
+and the exponent for a filtered grid in `compression_bound`. Runtime
+guards still decide whether a candidate executes.
+
 ## Experimental FP64 Metal qualification
 
 The [binary64 library](src/array_aot/metal/binary64.metal) uses integer

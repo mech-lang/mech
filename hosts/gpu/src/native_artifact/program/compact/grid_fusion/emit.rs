@@ -48,6 +48,13 @@ fn wrap(b: &mut FunctionBuilder<'_>, x: Value, delta: i8, n: Value) -> Value {
     b.ins().select(over, corrected, y)
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Access {
+    Interior,
+    Seam,
+    Single,
+}
+
 struct Row<'a> {
     nodes: &'a [Node],
     checks: &'a BTreeSet<usize>,
@@ -56,6 +63,7 @@ struct Row<'a> {
     rows: &'a BTreeMap<[i8; 2], Value>,
     x: Value,
     n: Value,
+    access: Access,
     bad: Option<Value>,
     ops: usize,
 }
@@ -66,14 +74,27 @@ impl Row<'_> {
             return *v;
         }
         let value = match self.nodes[i] {
-            Node::Constant(_) | Node::Weight(..) => self.loaded[&i],
+            Node::Constant(_) | Node::Weight(..) => {
+                let v = self.loaded[&i];
+                if self.access == Access::Single {
+                    b.ins().extractlane(v, 0)
+                } else {
+                    v
+                }
+            }
             Node::Grid(_) => {
                 let row = self.rows[&[d[1], d[2]]];
                 let base = b.ins().iadd(self.loaded[&i], row);
-                if d[0] == 0 {
+                if self.access == Access::Single {
+                    let index = wrap(b, self.x, d[0], self.n);
+                    let bytes = b.ins().ishl_imm(index, 3);
+                    let ptr = b.ins().iadd(base, bytes);
+                    b.ins().load(types::F64, MemFlags::new(), ptr, 0)
+                } else if d[0] == 0 || self.access == Access::Interior {
                     let bytes = b.ins().ishl_imm(self.x, 3);
                     let ptr = b.ins().iadd(base, bytes);
-                    b.ins().load(types::F64X2, MemFlags::new(), ptr, 0)
+                    b.ins()
+                        .load(types::F64X2, MemFlags::new(), ptr, i32::from(d[0]) * 8)
                 } else {
                     // The first and last pairs can straddle a row boundary.
                     let [l, r] = [d[0], d[0] + 1].map(|dx| {
@@ -94,7 +115,11 @@ impl Row<'_> {
                 let left = self.eval(b, l, d);
                 let right = self.eval(b, r, d);
                 self.ops += 1;
-                f64_arithmetic(b, op, left, right)
+                let value = f64_arithmetic(b, op, left, right);
+                // Consume each pair where it is formed. Sinking all arithmetic
+                // past the loads keeps every neighborhood live at once.
+                b.func.preserve_value_placement(value);
+                value
             }
             Node::Check(x) if !self.checks.contains(&i) => self.eval(b, x, d),
             Node::Check(x) => {
@@ -132,6 +157,28 @@ pub(super) fn end(b: &mut FunctionBuilder<'_>, body: Block, i: Value, step: i64,
     b.switch_to_block(done);
 }
 
+fn row_offsets(
+    b: &mut FunctionBuilder<'_>,
+    n: Value,
+    plane: Value,
+    y: Value,
+    z: Value,
+    last: i8,
+) -> BTreeMap<[i8; 2], Value> {
+    let mut offsets = BTreeMap::new();
+    for dz in -1..=last {
+        let v = wrap(b, z, dz, n);
+        let high = b.ins().imul(v, plane);
+        for dy in -1..=1 {
+            let v = wrap(b, y, dy, n);
+            let low = b.ins().imul(v, n);
+            let index = b.ins().iadd(low, high);
+            offsets.insert([dy, dz], b.ins().ishl_imm(index, 3));
+        }
+    }
+    offsets
+}
+
 impl Fusion {
     pub(in crate::native_artifact::program::compact) fn emit<M: cranelift_module::Module>(
         &self,
@@ -147,7 +194,7 @@ impl Fusion {
     ) -> Result<serde_json::Value, NativeCompileError> {
         // Try exclusive reuse before the caller allocates a full private
         // destination. Every miss still has the pristine source available.
-        if result.is_none() && self.reuse.is_none() {
+        if result.is_none() && self.reuse.is_none() && self.compression.is_none() {
             return Ok(serde_json::Value::Null);
         }
         let decline = b.create_block();
@@ -218,6 +265,59 @@ impl Fusion {
             };
             loaded.insert(i, value);
         }
+        if result.is_none()
+            && let Some(c) = &self.compression
+        {
+            // Require complete periods and a power-of-two side so each
+            // coordinate is a disjoint slice of the linear position.
+            let digit = b.ins().iadd_imm(n, -1);
+            let rest = b.ins().band(n, digit);
+            let power = b.ins().icmp_imm(IntCC::Equal, rest, 0);
+            guard(b, power, decline, INVALID);
+            let positions = c
+                .transfer
+                .positions(module, b, words, layout, count, decline)?;
+            reuse::check_bounds(b, &self.graph.nodes, &loaded, count, c.exponent, decline);
+            let dst = arrays.allocate(
+                b,
+                positions.len,
+                layout.ty(c.result).element()?,
+                false,
+                decline,
+            )?;
+            let width = b.ins().ctz(n);
+            let cursor = positions.start(b);
+            let x = b.ins().band(cursor.pos, digit);
+            let yz = b.ins().ushr(cursor.pos, width);
+            let y = b.ins().band(yz, digit);
+            let z = b.ins().ushr(yz, width);
+            let offsets = row_offsets(b, n, plane, y, z, 1);
+            let empty = BTreeSet::new();
+            let mut cell = Row {
+                nodes: &self.graph.nodes,
+                checks: &empty,
+                values: BTreeMap::new(),
+                loaded: &loaded,
+                rows: &offsets,
+                x,
+                n,
+                access: Access::Single,
+                bad: None,
+                ops: 0,
+            };
+            let v = cell.eval(b, self.root, [0; 3]);
+            let bytes = b.ins().ishl_imm(cursor.ordinal, 3);
+            let ptr = b.ins().iadd(dst[0], bytes);
+            b.ins().store(MemFlags::new(), v, ptr, 0);
+            cursor.finish(b);
+            let output = [dst[0], positions.len, dst[2], one, positions.len, dst[5]];
+            arrays.retain(b, output[ARRAY_OWNER]);
+            arrays::write(words, b, layout.slot(c.result), &output);
+            arrays.retire(b, words, &c.retire, error);
+            b.ins().jump(c.after, &[]);
+            b.switch_to_block(decline);
+            return Ok(serde_json::Value::Null);
+        }
         let mut window = None;
         let target;
         let no_checks = BTreeSet::new();
@@ -250,56 +350,81 @@ impl Fusion {
             let (planes, z) = start(b);
             let destinations = window.as_ref().map(|w| w.destinations(b, z));
             let (rows, y) = start(b);
-            let mut offsets = BTreeMap::new();
-            for dz in -1..=2 {
-                let v = wrap(b, z, dz, n);
-                let high = b.ins().imul(v, plane);
-                for dy in -1..=1 {
-                    let v = wrap(b, y, dy, n);
-                    let low = b.ins().imul(v, n);
-                    let index = b.ins().iadd(low, high);
-                    offsets.insert([dy, dz], b.ins().ishl_imm(index, 3));
+            let offsets = row_offsets(b, n, plane, y, z, 2);
+            // On an even row only pairs 0 and n-2 can straddle a seam.
+            // Split them off so both lanes of an interior neighbor can
+            // use one contiguous vector load. Plane writes remain private
+            // until all reads of that plane have completed.
+            let split = self
+                .graph
+                .nodes
+                .iter()
+                .any(|v| matches!(v, Node::Shift(_, 0, -1 | 1)));
+            let last = b.ins().iadd_imm(n, -2);
+            let mut saved = 0;
+            for edge in [false, true] {
+                if edge && !split {
+                    break;
                 }
-            }
-            let (pairs, x) = start(b);
-            let mut row = Row {
-                nodes: &self.graph.nodes,
-                checks,
-                values: BTreeMap::new(),
-                loaded: &loaded,
-                rows: &offsets,
-                x,
-                n,
-                bad: None,
-                ops: 0,
-            };
-            let a = row.eval(b, self.root, [0, 0, 0]);
-            let per_plane = row.ops;
-            let c = row.eval(b, self.root, [0, 0, 1]);
-            if let Some(fail) = row.bad {
-                let fail = b.ins().vany_true(fail);
-                let ok = b.ins().icmp_imm(IntCC::Equal, fail, 0);
-                // Replay from the first map to recover source failure order.
-                // Only private, unobserved buffer slots have been touched.
-                guard(b, ok, decline, STATUS_ARITHMETIC);
-            }
-            let bytes = b.ins().ishl_imm(x, 3);
-            if let Some(targets) = destinations {
-                let start = b.ins().imul(y, n);
-                let start = b.ins().ishl_imm(start, 3);
-                let address = b.ins().iadd(start, bytes);
-                for (dst, v) in targets.into_iter().zip([a, c]) {
-                    let ptr = b.ins().iadd(dst, address);
-                    b.ins().store(MemFlags::new(), v, ptr, 0);
+                let pairs = b.create_block();
+                let done = b.create_block();
+                let x = b.append_block_param(pairs, types::I64);
+                let first = b
+                    .ins()
+                    .iconst(types::I64, if split && !edge { 2 } else { 0 });
+                let bound = if split { last } else { n };
+                let nonempty = b.ins().icmp(IntCC::UnsignedLessThan, first, bound);
+                b.ins().brif(nonempty, pairs, &[first.into()], done, &[]);
+                b.switch_to_block(pairs);
+                let mut row = Row {
+                    nodes: &self.graph.nodes,
+                    checks,
+                    values: BTreeMap::new(),
+                    loaded: &loaded,
+                    rows: &offsets,
+                    x,
+                    n,
+                    access: if edge { Access::Seam } else { Access::Interior },
+                    bad: None,
+                    ops: 0,
+                };
+                let a = row.eval(b, self.root, [0, 0, 0]);
+                let per_plane = row.ops;
+                let c = row.eval(b, self.root, [0, 0, 1]);
+                if let Some(fail) = row.bad {
+                    let fail = b.ins().vany_true(fail);
+                    let ok = b.ins().icmp_imm(IntCC::Equal, fail, 0);
+                    // Replay from the first map to recover source failure order.
+                    // Only private, unobserved buffer slots have been touched.
+                    guard(b, ok, decline, STATUS_ARITHMETIC);
                 }
-            } else {
-                let dest = b.ins().iadd(result[0], bytes);
-                for (i, v) in [(0, a), (1, c)] {
-                    let ptr = b.ins().iadd(dest, offsets[&[0, i]]);
-                    b.ins().store(MemFlags::new(), v, ptr, 0);
+                let bytes = b.ins().ishl_imm(x, 3);
+                if let Some(targets) = destinations {
+                    let start = b.ins().imul(y, n);
+                    let start = b.ins().ishl_imm(start, 3);
+                    let address = b.ins().iadd(start, bytes);
+                    for (dst, v) in targets.into_iter().zip([a, c]) {
+                        let ptr = b.ins().iadd(dst, address);
+                        b.ins().store(MemFlags::new(), v, ptr, 0);
+                    }
+                } else {
+                    let dest = b.ins().iadd(result[0], bytes);
+                    for (i, v) in [(0, a), (1, c)] {
+                        let ptr = b.ins().iadd(dest, offsets[&[0, i]]);
+                        b.ins().store(MemFlags::new(), v, ptr, 0);
+                    }
                 }
+                saved = 2 * per_plane - row.ops;
+                if edge {
+                    let left = b.ins().icmp_imm(IntCC::Equal, x, 0);
+                    b.ins().brif(left, pairs, &[last.into()], done, &[]);
+                } else {
+                    let next = b.ins().iadd_imm(x, 2);
+                    let more = b.ins().icmp(IntCC::UnsignedLessThan, next, bound);
+                    b.ins().brif(more, pairs, &[next.into()], done, &[]);
+                }
+                b.switch_to_block(done);
             }
-            end(b, pairs, x, 2, n);
             end(b, rows, y, 1, n);
             if let Some(w) = &window {
                 w.advance(b, z);
@@ -308,7 +433,7 @@ impl Fusion {
             if let Some(w) = window {
                 w.finish(b, arrays, n, error);
             }
-            2 * per_plane - row.ops
+            saved
         };
         let output = [result[0], count, result[2], one, count, result[5]];
         arrays.retain(b, output[ARRAY_OWNER]);
@@ -319,7 +444,8 @@ impl Fusion {
         Ok(
             serde_json::json!({"metal":self.metal,"maps":self.graph.maps,"nodes":self.graph.nodes.len(),
             "checked_nodes":self.graph.nodes.iter().filter(|node|matches!(node,Node::Check(_))).count(),
-            "reuse": self.reuse.map(|r| serde_json::json!({"planes": if r.window {4} else {0}, "exponent": r.exponent})),
+            "compression_bound": self.compression.as_ref().map(|c|c.exponent),
+            "reuse": self.reuse.filter(|_|self.compression.is_none()).map(|r| serde_json::json!({"planes": if r.window {4} else {0}, "exponent": r.exponent})),
             "required_checks":self.checks.len(), "saved_vector_ops":saved}),
         )
     }

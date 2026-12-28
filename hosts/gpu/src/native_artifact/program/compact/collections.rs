@@ -606,7 +606,7 @@ impl Collections {
         Ok(())
     }
 
-    fn read_source_order<M: Module>(
+    pub(super) fn read_source_order<M: Module>(
         &self,
         module: &mut M,
         b: &mut FunctionBuilder<'_>,

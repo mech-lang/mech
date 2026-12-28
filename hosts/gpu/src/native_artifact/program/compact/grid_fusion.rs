@@ -19,7 +19,19 @@ mod emit;
 mod metal;
 #[path = "grid_fusion/reuse.rs"]
 mod reuse;
+use crate::native_artifact::program::compact::{
+    constants::Initial,
+    indexed::{self, positions::Transfer},
+};
 use coordinates::Index;
+
+struct Compression {
+    transfer: Transfer,
+    exponent: i64,
+    result: u32,
+    after: Block,
+    retire: Vec<usize>,
+}
 
 #[derive(Clone, Copy, Debug)]
 enum Node {
@@ -173,6 +185,7 @@ pub(in crate::native_artifact::program::compact) struct Fusion {
     after: Block,
     retire: Vec<usize>,
     reuse: Option<reuse::Reuse>,
+    compression: Option<Compression>,
 }
 impl Fusion {
     pub(in crate::native_artifact::program::compact) fn derive(
@@ -183,6 +196,7 @@ impl Fusion {
         layout: &Layout,
         owners: &OwnerFlow,
         flow: &Flow,
+        initial: &BTreeMap<usize, Initial>,
         metal: bool,
         available: impl Fn(usize) -> bool,
         resume: impl Fn(usize) -> Option<Block>,
@@ -235,10 +249,15 @@ impl Fusion {
         let mut graph = Graph::default();
         graph.map(plan, layout, first, &powers)?;
         let mut site = end(first)?;
-        let mut best = None;
+        let mut best: Option<Self> = None;
+        let mut producer = None;
+        let mut compression = None;
         // Grow just a straight-line sequence. A later unsupported operation
         // leaves the last complete prefix eligible.
         for _ in 0..128 {
+            if compression.is_some() {
+                break;
+            }
             let mut step = || -> Option<(u32, Option<(u32, usize)>)> {
                 let at = site as usize;
                 if !graph.sites.insert(at) {
@@ -292,6 +311,48 @@ impl Fusion {
                             return None;
                         }
                         let header = jump(init)?;
+                        // The same proven range may filter the last grid directly.
+                        // Extend the candidate with all filter sites so the normal
+                        // escape, owner and activation checks cover both loops.
+                        if !metal
+                            && let Some((id, root, begin)) = producer
+                            && begin == site
+                            && let Some(transfer) = Transfer::compression(
+                                &indexed::Input {
+                                    plan,
+                                    layout,
+                                    actions,
+                                    flow,
+                                    initial,
+                                    owners,
+                                },
+                                iteration,
+                                id,
+                                side,
+                                &mut graph.sites,
+                            )
+                        {
+                            let def = &plan.collections()[*collection as usize];
+                            let finish = def.finish();
+                            if generator.collection() != *collection
+                                || generator.header() != header
+                                || generator.initialize() != init
+                                || !matches!(
+                                    plan.blocks()[generator.exit() as usize].action(),
+                                    Action::Scalar(Scalar::None)
+                                )
+                                || jump(generator.exit())? != finish
+                            {
+                                return None;
+                            }
+                            for at in [header, generator.latch(), generator.exit(), finish] {
+                                if !graph.sites.insert(at as usize) {
+                                    return None;
+                                }
+                            }
+                            compression = Some(transfer);
+                            return Some((jump(finish)?, Some((def.output().get(), root))));
+                        }
                         let r = collections.linear_region(prepared, header as usize, iteration)?;
                         if r.header != header
                             || r.collection != *collection
@@ -489,6 +550,19 @@ impl Fusion {
                 continue;
             }
             let retire = owners.retire_bypass(entry, site as usize, &[owner]);
+            if let Some(transfer) = compression.take() {
+                if let (Some(original), Some(exponent)) = (&mut best, reuse::limit(&graph.nodes)) {
+                    original.compression = Some(Compression {
+                        transfer,
+                        exponent,
+                        result,
+                        after,
+                        retire,
+                    });
+                }
+                break;
+            }
+            producer = Some((result, root, site));
             let reuse = if metal {
                 None
             } else {
@@ -507,6 +581,7 @@ impl Fusion {
                 after,
                 retire,
                 reuse,
+                compression: None,
             });
         }
         best

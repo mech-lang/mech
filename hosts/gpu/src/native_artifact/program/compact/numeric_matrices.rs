@@ -442,6 +442,19 @@ impl View {
     }
 }
 
+/// Borrow a complete row for a transfer after validating all address arithmetic.
+pub(super) fn checked_row(
+    b: &mut FunctionBuilder<'_>, words: &Words, layout: &Layout, source: Source,
+    count: Value, error: Block,
+) -> Result<Value, NativeCompileError> {
+    let view = View::read(b, words, layout, source, error)?;
+    let row = b.ins().icmp_imm(IntCC::Equal, view.rows, 1);
+    let exact = b.ins().icmp(IntCC::Equal, view.columns, count);
+    let ok = b.ins().band(row, exact);
+    guard(b, ok, error, INVALID);
+    Ok(view.data)
+}
+
 /// Inspect exponent bits in the original storage before the alias is visible.
 /// No floating instruction sees a signaling NaN. The last lane is never padded.
 pub(super) fn require_finite(

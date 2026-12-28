@@ -13,7 +13,7 @@ pub(super) struct Reuse {
 // If |x| <= 2^a and |y| <= 2^b then |x +/- y| <= 2^(max(a,b)+1)
 // and |xy| <= 2^(a+b). Rounding to nearest cannot exceed a representable
 // upper bound. Check every node, even if cancellation would hide its size.
-fn limit(nodes: &[Node]) -> Option<i64> {
+pub(super) fn limit(nodes: &[Node]) -> Option<i64> {
     let fits = |input: i64| {
         let mut powers = Vec::<i64>::with_capacity(nodes.len());
         for &node in nodes {
@@ -97,33 +97,46 @@ impl Reuse {
                 guard(b, disjoint, decline, INVALID);
             }
         }
-        // Unsigned absolute-value bits are monotone up to infinity, with
-        // all NaNs above it. Both sign bits are stripped before comparison.
-        let mask = b.ins().iconst(types::I64, i64::MAX);
-        let mask = b.ins().splat(types::I64X2, mask);
-        let cap = b.ins().iconst(types::I64, (1023 + self.exponent) << 52);
-        let cap = b.ins().splat(types::I64X2, cap);
-        let test = |b: &mut FunctionBuilder<'_>, bits| {
-            let abs = b.ins().band(bits, mask);
-            let too_big = b.ins().icmp(IntCC::SignedGreaterThan, abs, cap);
-            let fail = b.ins().vany_true(too_big);
-            let ok = b.ins().icmp_imm(IntCC::Equal, fail, 0);
-            guard(b, ok, decline, INVALID);
-        };
-        for (&i, &value) in loaded {
-            if matches!(nodes[i], Node::Grid(_)) {
-                let (body, k) = start(b);
-                let bytes = b.ins().ishl_imm(k, 3);
-                let ptr = b.ins().iadd(value, bytes);
-                let pair = b.ins().load(types::I64X2, MemFlags::new(), ptr, 0);
-                test(b, pair);
-                end(b, body, k, 2, count);
-            } else {
-                let pair = b.ins().bitcast(types::I64X2, MemFlags::new(), value);
-                test(b, pair);
-            }
-        }
+        check_bounds(b, nodes, loaded, count, self.exponent, decline);
         Ok([t.data, t.len, t.capacity, t.rows, t.columns, t.owner])
+    }
+}
+
+// Certify the entire graph, including intermediates at cells a
+// subsequent filter will discard. No computation may hide an error.
+pub(super) fn check_bounds(
+    b: &mut FunctionBuilder<'_>,
+    nodes: &[Node],
+    loaded: &BTreeMap<usize, Value>,
+    count: Value,
+    exponent: i64,
+    decline: Block,
+) {
+    // Unsigned absolute-value bits are monotone up to infinity, with
+    // all NaNs above it. Both sign bits are stripped before comparison.
+    let mask = b.ins().iconst(types::I64, i64::MAX);
+    let mask = b.ins().splat(types::I64X2, mask);
+    let cap = b.ins().iconst(types::I64, (1023 + exponent) << 52);
+    let cap = b.ins().splat(types::I64X2, cap);
+    let test = |b: &mut FunctionBuilder<'_>, bits| {
+        let abs = b.ins().band(bits, mask);
+        let too_big = b.ins().icmp(IntCC::SignedGreaterThan, abs, cap);
+        let fail = b.ins().vany_true(too_big);
+        let ok = b.ins().icmp_imm(IntCC::Equal, fail, 0);
+        guard(b, ok, decline, INVALID);
+    };
+    for (&i, &value) in loaded {
+        if matches!(nodes[i], Node::Grid(_)) {
+            let (body, k) = start(b);
+            let bytes = b.ins().ishl_imm(k, 3);
+            let ptr = b.ins().iadd(value, bytes);
+            let pair = b.ins().load(types::I64X2, MemFlags::new(), ptr, 0);
+            test(b, pair);
+            end(b, body, k, 2, count);
+        } else {
+            let pair = b.ins().bitcast(types::I64X2, MemFlags::new(), value);
+            test(b, pair);
+        }
     }
 }
 
