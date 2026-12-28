@@ -534,7 +534,23 @@ identity call. A function promising a fixed width must satisfy it at its
 own return. A constant mask over the whole input axis can prove or refute
 that promise during compilation. A live mask produces a turn-local extent.
 Changing the mask invalidates its previous population even if the input
-length stays fixed.
+length stays fixed. In a receiver of kind `<[f64]:*,3>`, the first axis
+can vary and the second must still be 3. A `<[f64]:1,*>` receiver allows
+a row to shrink.
+
+```mech
+pass(n<u64>, x<[f64]:1,n>) => <[f64]:1,n> := x.
+~n<u64> := 3
+~> tick { n = 2u64 }
+out := pass(n, [1 2 3])
+out
+```
+
+Activation publishes three values. The tick fails before `pass` runs,
+even though the body never uses `n`. The previous value of `n` and the
+three-element output remain committed. The [boundary tests](measurements/draft16-call-boundaries.md)
+also cover relationships between independent filtered rows, exact
+centimeter arguments, replaceable selectors and Boolean table cells.
 
 An opaque aggregate owner can pass through a retained whole-value transfer.
 The previous version survives a failed turn. General field moves and

@@ -13,6 +13,16 @@ Its open operands default to binary64, giving 2.5. The product stores as
 An explicit peer in `5u32 / 2 * 2` selects integer division and gives
 `4u32`. The single rational token `1/2` remains distinct from division.
 
+## Size and call boundaries after 63e30a030c
+
+Keep the [seven production regressions](measurements/draft16-call-boundaries.md)
+in the release gate. Check input witnesses before entering a body, a named
+output before its first use, and every rigid axis before publication.
+Compare the committed row after each failed attempt. Keep the control
+that allows a fresh result to shrink. Run this suite independently of the
+long physics replays. A compiler refusal and a failed live assertion test
+different guarantees.
+
 ## Refactoring checks after 5b69fac79b
 
 The [composition and latency ledger](measurements/draft16-composability.md)
