@@ -125,7 +125,9 @@ impl Verify<'_> {
                     .map_err(|msg| Failure(site.source.clone(), msg))?;
             }
             Expr::Project(_, _, site) => {
-                self.record(site, "projection")?;
+                self.record(site, "projection")?
+                    .verify(1)
+                    .map_err(|msg| Failure(site.source.clone(), msg))?;
             }
             Expr::Index(x, i, site) | Expr::Axis(x, _, i, site) => {
                 self.expr(x)?;

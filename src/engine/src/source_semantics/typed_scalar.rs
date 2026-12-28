@@ -589,16 +589,14 @@ impl Scalars<'_> {
                 let (cell, kind) = self.select_cell(module, locals, expr, slots)?;
                 Scalar::declared(cell, kind).ok_or_else(|| self.error("a nonnumeric cell"))
             }
-            Expr::Project(name, _, site)
-                if site.get().is_some_and(|k| k.as_str() == "sequence/length") =>
-            {
-                let Some(Operand::Numeric(input, _)) =
-                    self.aggregates.and_then(|a| a.get(name.as_str()))
-                else {
-                    return Err(self.error("missing sequence receiver"));
-                };
-                let edge = self.builder.sequence_length(*input, self.syntax)?;
-                Ok(Scalar::stored(edge, &NumericKind::scalar(Repr::U64)))
+            Expr::Project(name, member, site) => {
+                let plan = site
+                    .get()
+                    .ok_or_else(|| self.error("missing checked projection"))?;
+                let args = [Expr::Name(name.clone())];
+                let edge = self.checked_call(module, member, &args, plan, locals, slots)?;
+                Scalar::declared(edge, &plan.signature.result)
+                    .ok_or_else(|| self.error("a non-numeric projection used as a scalar"))
             }
             Expr::Name(name) => {
                 if let Some(value) = locals.get(name.as_str()) {
@@ -644,31 +642,9 @@ impl Scalars<'_> {
                 let plan = plan
                     .get()
                     .ok_or_else(|| self.error(format!("missing checked call {name}")))?;
-                let Dispatch::Catalog(op) = plan.target else {
-                    let edge = self.checked_call(module, name, args, plan, locals, slots)?;
-                    return Scalar::declared(edge, &plan.signature.result)
-                        .ok_or_else(|| self.error("a non-numeric call result used as a scalar"));
-                };
-                let mut inputs = Vec::with_capacity(args.len());
-                for ((arg, param), site) in args
-                    .iter()
-                    .zip(&plan.signature.inputs)
-                    .zip(&plan.conversions)
-                {
-                    inputs.push(self.value(module, locals, arg, &param.kind, *site, slots)?);
-                }
-                self.verify_catalog(op)?;
-                let result = self.numeric(&plan.signature.result)?;
-                let output = builtin_schema_draft(self.schema(result.repr)?);
-                let edge = self.builder.emit_checked_operation(
-                    op,
-                    inputs,
-                    output,
-                    self.syntax,
-                    "call",
-                    None,
-                )?;
-                Ok(Scalar::stored(edge, result))
+                let edge = self.checked_call(module, name, args, plan, locals, slots)?;
+                Scalar::declared(edge, &plan.signature.result)
+                    .ok_or_else(|| self.error("a non-numeric call result used as a scalar"))
             }
             _ => Err(self.error("unsupported scalar expression or recursive call")),
         }
@@ -739,6 +715,29 @@ impl Scalars<'_> {
                 self.value(caller, locals, arg, param, site, slots)?
             };
             values.push(Operand::Numeric(edge, param));
+        }
+        if let Dispatch::Catalog(op) = plan.target {
+            let inputs = values
+                .iter()
+                .map(|value| match value {
+                    Operand::Numeric(edge, _) => Ok(*edge),
+                    _ => Err(self.error("invalid catalog argument")),
+                })
+                .collect::<Result<Vec<_>>>()?;
+            if let ("sequence/length", [row]) = (op, inputs.as_slice()) {
+                return self.builder.sequence_length(*row, self.syntax);
+            }
+            self.verify_catalog(op)?;
+            let result = self.numeric(&plan.signature.result)?;
+            let output = builtin_schema_draft(self.schema(result.repr)?);
+            return self.builder.emit_checked_operation(
+                op,
+                inputs,
+                output,
+                self.syntax,
+                "call",
+                None,
+            );
         }
         if plan.target == Dispatch::Constructor {
             let [Operand::Numeric(edge, _)] = values.as_slice() else {

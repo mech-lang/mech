@@ -302,7 +302,7 @@ pub(crate) enum Expr {
     Binary(Box<Expr>, String, Box<Expr>, Site<CheckedBinary>),
     Call(String, Vec<Expr>, Site<CheckedCall>),
     Lambda(Vec<(String, Option<Param>)>, Box<Expr>),
-    Project(String, String, Site<String>),
+    Project(String, String, Site<CheckedCall>),
     Index(Box<Expr>, Box<Expr>, SelectionSite),
     /// A single selected row or column. The other axis is retained in full.
     Axis(Box<Expr>, usize, Box<Expr>, SelectionSite),

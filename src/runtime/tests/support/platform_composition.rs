@@ -58,6 +58,16 @@ via<cm_f64> := middle
 
 pub fn check(ex: &GraphNumericBackend, opt: Optimizations) {
     opaque_scan(ex, opt);
+    // Projection and explicit call share the same selected operation, even
+    // when the input is local to an independently checked specialization.
+    for len in ["row_length", "sequence/length(row)"] {
+        let source = format!(
+            "+> sequence\nsize(row<[m]:1,*n>) => <u64> := {len}.\nx<[m]:1,3> := [1 2 3]\nsize(x)"
+        );
+        on_routes(ex, opt, &source, |rt| {
+            assert_eq!(output(rt), Data::U64(3));
+        });
+    }
     fn lengths(rt: &mut mech_runtime::MechRuntime) {
         assert_row(rt, &[1.25, 2.5]);
         rt.step_active_program().unwrap();

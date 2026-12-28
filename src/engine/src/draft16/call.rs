@@ -505,7 +505,16 @@ impl Frame<'_> {
                 None if matches!(name, "map/keys" | "sequence/length") => {
                     return Err(format!("missing import for {name}"));
                 }
-                canonical => return self.intrinsic(canonical.unwrap_or(name), args),
+                Some(op) => return self.intrinsic(op, args, site),
+                None => {
+                    let op = ["real", "imag", "conj", "abs2"]
+                        .into_iter()
+                        .find(|&op| op == name)
+                        .ok_or_else(|| {
+                            format!("unknown function or inaccessible constructor {name}")
+                        })?;
+                    return self.intrinsic(op, args, site);
+                }
             }
         } else {
             None
@@ -774,10 +783,57 @@ impl Frame<'_> {
         self.convert(result, &expected, Destination::Return)
     }
 
-    pub(super) fn intrinsic(&mut self, name: &str, args: &[Expr]) -> Result<Value> {
+    pub(super) fn intrinsic(
+        &mut self,
+        name: &'static str,
+        args: &[Expr],
+        site: Option<&std::sync::OnceLock<Box<CheckedCall>>>,
+    ) -> Result<Value> {
+        // Projections and explicit applications select the same operation.
+        // Capture input kinds before consuming the values for constant evidence.
+        let values = args
+            .iter()
+            .map(|x| self.receive(x, None, Destination::Operand))
+            .collect::<Result<Vec<_>>>()?;
+        let inputs = values.iter().map(|v| v.kind.clone()).collect::<Vec<_>>();
+        let result = self.apply_intrinsic(name, &values)?;
+        if self.recording
+            && self.checking()
+            && let Some(record) = site
+        {
+            let call = CheckedCall {
+                target: Dispatch::Catalog(name),
+                functions: vec![None; args.len()],
+                summary: Summary::empty(),
+                signature: Signature {
+                    inputs: inputs
+                        .iter()
+                        .cloned()
+                        .map(|kind| Param {
+                            name: None,
+                            kind,
+                            consume: false,
+                        })
+                        .collect(),
+                    result: Box::new(result.kind.clone()),
+                    writes: Some(0),
+                },
+                sizes: Default::default(),
+                inputs,
+                conversions: vec![Destination::Operand; args.len()],
+            };
+            if let Err(attempt) = record.set(Box::new(call))
+                && record.get() != Some(&attempt)
+            {
+                return Err("conflicting intrinsic specializations".into());
+            }
+        }
+        Ok(result)
+    }
+
+    fn apply_intrinsic(&self, name: &str, args: &[Value]) -> Result<Value> {
         match (name, args) {
-            ("abs2" | "real" | "imag" | "conj", [x]) => {
-                let v = self.receive(x, None, Destination::Operand)?;
+            ("abs2" | "real" | "imag" | "conj", [v]) => {
                 if !matches!(v.kind, Kind::Numeric(_)) {
                     return Err(format!("{name} requires a numeric value"));
                 }
@@ -789,24 +845,21 @@ impl Frame<'_> {
                     _ => n.conj()?,
                 }))
             }
-            ("map/keys", [x]) => {
-                let v = self.receive(x, None, Destination::Operand)?;
-                let Kind::Map(k, _) = v.kind else {
+            ("map/keys", [v]) => {
+                let Kind::Map(k, _) = &v.kind else {
                     return Err("keys expects a map".into());
                 };
-                let data = if let Data::Items(mut xs) = v.data {
-                    xs.truncate(xs.len() / 2);
-                    Data::Items(xs)
+                let data = if let Data::Items(xs) = &v.data {
+                    Data::Items(xs[..xs.len() / 2].to_vec())
                 } else {
                     Data::Unknown
                 };
                 Ok(Value {
-                    kind: Kind::Set(k),
+                    kind: Kind::Set(k.clone()),
                     data,
                 })
             }
-            ("sequence/length", [x]) => {
-                let v = self.receive(x, None, Destination::Operand)?;
+            ("sequence/length", [v]) => {
                 if !matches!(v.kind, Kind::Set(_) | Kind::Matrix(..)) {
                     return Err("length expects a sequence".into());
                 }
@@ -819,11 +872,7 @@ impl Frame<'_> {
                     None => Ok(Value::numeric(Number::unknown(k))),
                 }
             }
-            ("set/proper-subset" | "set/not-equals", [a, b]) => {
-                let x = self.receive(a, None, Destination::Operand)?;
-                let y = self.receive(b, None, Destination::Operand)?;
-                self.set_relation(name, &x, &y)
-            }
+            ("set/proper-subset" | "set/not-equals", [a, b]) => self.set_relation(name, a, b),
             _ => Err(format!(
                 "unknown function or inaccessible constructor {name}"
             )),

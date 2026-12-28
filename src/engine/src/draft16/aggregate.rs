@@ -785,7 +785,7 @@ impl Frame<'_> {
         &mut self,
         name: &str,
         member: &str,
-        site: &instruction::Site<String>,
+        site: &instruction::Site<CheckedCall>,
     ) -> Result<Value> {
         let receiver = self.read(name)?;
         let mut choices = BTreeMap::new();
@@ -828,14 +828,11 @@ impl Frame<'_> {
             });
         }
         let (origin, local) = choices.into_iter().next().unwrap();
-        if self.recording && self.checking() {
-            site.get_or_init(|| Box::new(origin.clone()));
-        }
         let args = [Expr::Name(name.into())];
         if origin == "sequence/length" {
-            self.intrinsic(&origin, &args)
+            self.intrinsic("sequence/length", &args, Some(site))
         } else {
-            self.call(&local, &args)
+            self.checked_call(&local, &args, Some(site))
         }
     }
 }
