@@ -18,11 +18,12 @@ pub(in super::super) use function_kinds::SourceCallable;
 pub(in super::super) use function_kinds::callable_kind_accepts;
 use function_kinds::{FunctionKind, callable_error, statement_function_result};
 
-#[derive(Clone)]
-enum DocumentFunctionBody {
-    Expression(SyntaxNode),
-    Statements(SyntaxNode),
-    Patterns(SyntaxNode),
+/// Output annotations are resolved once in the declaring environment.
+/// Higher-order uses and inlined bodies read the same schema.
+struct DocumentFunctionBody {
+    node: SyntaxNode,
+    result: SchemaDraft,
+    outputs: Vec<(String, SchemaDraft)>,
 }
 
 /// Descriptor owned by the current document's function and nominal scopes.
@@ -388,16 +389,24 @@ impl CanonicalSourceFrontend {
     pub fn validate_context_inputs(function: &SyntaxNode) -> Result<(), SourceSemanticError> {
         use mech_syntax::document::{PrefixedContextPathSyntax, SyntaxElement};
         let mut inputs = BTreeSet::new();
+        let mut parameters = BTreeSet::new();
         for arg in function
             .children()
             .filter(|n| n.kind() == SyntaxKind::FunctionArg)
         {
+            let (name, _) = parameter_annotation(&arg)?;
+            if !parameters.insert(name.clone()) {
+                return Err(callable_error(
+                    &arg,
+                    "source-semantics/duplicate-function-parameter",
+                    format!("duplicate parameter '{name}'"),
+                ));
+            }
             if arg
                 .children_with_tokens()
                 .iter()
                 .any(|e| matches!(e, SyntaxElement::Token(t) if t.kind() == SyntaxKind::At))
             {
-                let (name, _) = parameter_annotation(&arg)?;
                 inputs.insert(name);
             }
         }
@@ -506,13 +515,6 @@ impl SemanticBuilder {
         let mut function_parameters = BTreeMap::new();
         for node in function.children().filter(|child| child.kind() == SyntaxKind::FunctionArg) {
             let (parameter, annotation) = parameter_annotation(&node)?;
-            if parameter_order.contains(&parameter) {
-                return Err(callable_error(
-                    &node,
-                    "source-semantics/duplicate-function-parameter",
-                    format!("parameter {parameter} is declared twice"),
-                ));
-            }
             if let Some(kind) = self.function_kind_annotation(&annotation)? {
                 function_parameters.insert(parameter_order.len(), kind);
             } else {
@@ -520,12 +522,49 @@ impl SemanticBuilder {
             }
             parameter_order.push(parameter);
         }
-        let body = function.children().find_map(|child| match child.kind() {
-            SyntaxKind::FunctionDefineExpression => Some(DocumentFunctionBody::Expression(child)),
-            SyntaxKind::FunctionDefineStatements => Some(DocumentFunctionBody::Statements(child)),
-            SyntaxKind::FunctionDefineMatchArms => Some(DocumentFunctionBody::Patterns(child)),
-            _ => None,
-        });
+        let body = function
+            .children()
+            .find(|child| {
+                matches!(
+                    child.kind(),
+                    SyntaxKind::FunctionDefineExpression
+                        | SyntaxKind::FunctionDefineStatements
+                        | SyntaxKind::FunctionDefineMatchArms
+                )
+            })
+            .map(|node| {
+                let error = |code, message| callable_error(&node, code, message);
+                let (result, outputs) = if node.kind() == SyntaxKind::FunctionDefineStatements {
+                    let outputs = statement_function_outputs(self, &node, &error, name)?;
+                    let mut seen = BTreeSet::new();
+                    for (output, _) in &outputs {
+                        if !seen.insert(output) {
+                            return Err(error(
+                                "source-semantics/duplicate-function-output",
+                                format!("output {output} is declared twice"),
+                            ));
+                        }
+                    }
+                    (statement_function_result(&outputs, &node)?, outputs)
+                } else {
+                    let annotation = node
+                        .children()
+                        .find_map(KindAnnotationSyntax::cast)
+                        .ok_or_else(|| {
+                            error(
+                                "source-semantics/missing-function-output",
+                                format!("function {name} has no output kind"),
+                            )
+                        })?;
+                    (self.annotation_schema_draft(&annotation)?, Vec::new())
+                };
+                Ok(DocumentFunctionBody {
+                    node,
+                    result,
+                    outputs,
+                })
+            })
+            .transpose()?;
         let plan = Arc::new(DocumentFunctionPlan {
             parameters,
             parameter_order,
@@ -595,23 +634,20 @@ impl SemanticBuilder {
                 builder.unary_document_parameter_schema(name, syntax)
             });
         }
-        let function = &self.local_functions[name];
-        let parameters = function
-            .children()
-            .filter(|child| child.kind() == SyntaxKind::FunctionArg)
-            .map(|node| function_parameter(self, &node))
-            .collect::<Result<Vec<_>, _>>()?;
-        let [(_, schema)] = parameters.as_slice() else {
-            return Err(SourceSemanticError {
-                code: "source-semantics/incompatible-call-arity",
-                message: format!(
-                    "application requires a unary function; {name} has {} parameters",
-                    parameters.len()
-                ),
-                anchor: SourceSemanticAnchor::for_node(syntax),
-            });
-        };
-        Ok(schema.clone())
+        let plan = self.document_function_plan(name)?;
+        if plan.parameter_order.len() == 1
+            && let [(_, schema)] = plan.parameters.as_slice()
+        {
+            return Ok(schema.clone());
+        }
+        Err(callable_error(
+            syntax,
+            "source-semantics/incompatible-call-arity",
+            format!(
+                "application requires a unary function; {name} has {} parameters",
+                plan.parameter_order.len()
+            ),
+        ))
     }
 
     pub(in super::super) fn inline_document_function(
@@ -714,12 +750,13 @@ impl SemanticBuilder {
                 ));
             }
         }
-        let body = plan.body.clone().ok_or_else(|| {
+        let declaration = plan.body.as_ref().ok_or_else(|| {
             error(
                 "source-semantics/unsupported-function-body",
                 "canonical function has no supported body".to_owned(),
             )
         })?;
+        let body = &declaration.node;
         if self.active_functions.iter().any(|active| active == name) {
             if callbacks.iter().any(|(parameter, callback)| {
                 self.callable_bindings.get(parameter)
@@ -740,7 +777,7 @@ impl SemanticBuilder {
                     format!("function {name} forms an unsupported mutual recursion cycle"),
                 ));
             }
-            if matches!(body, DocumentFunctionBody::Expression(_)) {
+            if body.kind() == SyntaxKind::FunctionDefineExpression {
                 return Err(error(
                     "source-semantics/recursive-expression-function",
                     format!(
@@ -790,7 +827,7 @@ impl SemanticBuilder {
                     )
                 })
                 .collect::<Result<Vec<_>, _>>()?;
-            let statement_body = matches!(body, DocumentFunctionBody::Statements(_));
+            let statement_body = body.kind() == SyntaxKind::FunctionDefineStatements;
             let open_carrier = statement_body && parameters
                 .iter()
                 .any(|(_, schema)| function_argument_shape::keeps_recursive_declaration(schema));
@@ -874,10 +911,12 @@ impl SemanticBuilder {
                     element.as_ref().clone(),
                     PatternLiftOutput::Matrix { source_schema: actual.into_owned() },
                 ),
-                SchemaBody::Set { element, cardinality }
-                    if parameters.len() == 1
-                        && matches!(&body, DocumentFunctionBody::Patterns(_))
-                        && accepts_element(element) =>
+                SchemaBody::Set {
+                    element,
+                    cardinality,
+                } if parameters.len() == 1
+                    && body.kind() == SyntaxKind::FunctionDefineMatchArms
+                    && accepts_element(element) =>
                 {
                     let upper_bound = match cardinality {
                         CardinalitySpec::Exact(value) => Some(value.clone()),
@@ -939,56 +978,87 @@ impl SemanticBuilder {
         // Function-local mutation versions local values. It must not allocate
         // retained document state or make a pure call depend on its last visit.
         self.local_mutation_depth += 1;
-        let result = (|| match body {
-            DocumentFunctionBody::Expression(body) => {
+        let result = (|| match body.kind() {
+            SyntaxKind::FunctionDefineExpression => {
                 if self.control_depth == 0
-                    && (!plan.function_parameters.is_empty() || remember_check(&plan.contains_check, || {
-                        contains_invariant(&body, &self.local_functions, &self.linked_source_functions, &mut BTreeSet::new(), 0)
-                    })?)
-                {
-                    let expected = self.expression_function_schema(name, &body)?;
-                    self.inline_function_body_frame(
-                        name,
-                        &body,
-                        parameters,
-                        &arguments,
-                        call,
-                        expected,
-                        &error,
-                        |builder| builder.inline_expression_function_body(name, &body),
-                    )
-                } else {
-                    self.inline_expression_function_body(name, &body)
-                }
-            }
-            DocumentFunctionBody::Statements(body) => {
-                // Keep the complete invocation in one lexical frame. In
-                // particular, later closed expressions must not activate at
-                // document scope ahead of an input-dependent entry check.
-                // An existing selected body already orders all inlined work.
-                // Recursion still needs its own argument frame and loop target.
-                if remember_check(&plan.calls_self, || calls_function(&body, name))?
-                    || (self.control_depth == 0
-                        && (!plan.function_parameters.is_empty() || remember_check(&plan.contains_check, || {
+                    && (!plan.function_parameters.is_empty()
+                        || remember_check(&plan.contains_check, || {
                             contains_invariant(
-                                &body,
+                                body,
                                 &self.local_functions,
                                 &self.linked_source_functions,
                                 &mut BTreeSet::new(),
                                 0,
                             )
-                        })?))
+                        })?)
                 {
-                    self.inline_recursive_statement_function_body(
-                        name, &body, parameters, &arguments, call, &error,
+                    self.inline_function_body_frame(
+                        name,
+                        body,
+                        parameters,
+                        &arguments,
+                        call,
+                        declaration.result.clone(),
+                        &error,
+                        |builder| {
+                            builder.inline_expression_function_body(name, body, &declaration.result)
+                        },
                     )
                 } else {
-                    self.inline_statement_function_body(name, &body, call, &error)
+                    self.inline_expression_function_body(name, body, &declaration.result)
                 }
             }
-            DocumentFunctionBody::Patterns(body) => {
-                self.inline_pattern_function_body(name, &body, &arguments, call)
+            SyntaxKind::FunctionDefineStatements => {
+                // Keep the complete invocation in one lexical frame. In
+                // particular, later closed expressions must not activate at
+                // document scope ahead of an input-dependent entry check.
+                // An existing selected body already orders all inlined work.
+                // Recursion still needs its own argument frame and loop target.
+                if remember_check(&plan.calls_self, || calls_function(body, name))?
+                    || (self.control_depth == 0
+                        && (!plan.function_parameters.is_empty()
+                            || remember_check(&plan.contains_check, || {
+                                contains_invariant(
+                                    body,
+                                    &self.local_functions,
+                                    &self.linked_source_functions,
+                                    &mut BTreeSet::new(),
+                                    0,
+                                )
+                            })?))
+                {
+                    self.inline_function_body_frame(
+                        name,
+                        body,
+                        parameters,
+                        &arguments,
+                        call,
+                        declaration.result.clone(),
+                        &error,
+                        |builder| {
+                            builder.inline_statement_function_body(
+                                name,
+                                body,
+                                &declaration.outputs,
+                                call,
+                                &error,
+                            )
+                        },
+                    )
+                } else {
+                    self.inline_statement_function_body(
+                        name,
+                        body,
+                        &declaration.outputs,
+                        call,
+                        &error,
+                    )
+                }
             }
+            SyntaxKind::FunctionDefineMatchArms => {
+                self.inline_pattern_function_body(name, body, &declaration.result, &arguments, call)
+            }
+            _ => unreachable!("only function bodies enter a declaration plan"),
         })();
         self.local_mutation_depth -= 1;
         let result = if let Some(lift) = lifted_collection {
@@ -1006,28 +1076,12 @@ impl SemanticBuilder {
         result
     }
 
-    fn expression_function_schema(
-        &mut self,
-        name: &str,
-        body: &SyntaxNode,
-    ) -> Result<SchemaDraft, SourceSemanticError> {
-        let annotation = body
-            .children()
-            .find_map(KindAnnotationSyntax::cast)
-            .ok_or_else(|| SourceSemanticError {
-                code: "source-semantics/missing-function-output",
-                message: format!("function {name} has no output kind"),
-                anchor: SourceSemanticAnchor::for_node(body),
-            })?;
-        self.annotation_schema_draft(&annotation)
-    }
-
     fn inline_expression_function_body(
         &mut self,
         name: &str,
         body: &SyntaxNode,
+        expected: &SchemaDraft,
     ) -> Result<PendingValue, SourceSemanticError> {
-        let expected = self.expression_function_schema(name, body)?;
         let expression = body
             .children()
             .find_map(ExpressionSyntax::cast)
@@ -1037,11 +1091,11 @@ impl SemanticBuilder {
                 anchor: SourceSemanticAnchor::for_node(body),
             })?;
         let value = self
-            .expression_with_expected(&expression, Some(ExpectedSchema::Value(&expected)))?
+            .expression_with_expected(&expression, Some(ExpectedSchema::Value(expected)))?
             .0;
         self.conform_schema_draft(
             value,
-            &expected,
+            expected,
             expression.syntax(),
             "source-semantics/incompatible-function-output",
             "function result does not satisfy its declared kind",
@@ -1312,10 +1366,10 @@ impl SemanticBuilder {
         &mut self,
         name: &str,
         body: &SyntaxNode,
+        outputs: &[(String, SchemaDraft)],
         call: &SyntaxNode,
         error: &impl Fn(&'static str, String) -> SourceSemanticError,
     ) -> Result<PendingValue, SourceSemanticError> {
-        let outputs = statement_function_outputs(self, body, error, name)?;
         let mut units = Vec::new();
         let mut exports = Vec::new();
         for statement in body
@@ -1330,12 +1384,7 @@ impl SemanticBuilder {
         // definitions, so empty/compound literals can lower before final
         // return conformance. Nested calls supply their own headers instead
         // of inheriting this map from an ambient builder field.
-        let mut expected_bindings = BTreeMap::new();
-        for (output, schema) in &outputs {
-            expected_bindings
-                .entry(output.clone())
-                .or_insert_with(|| schema.clone());
-        }
+        let expected_bindings = outputs.iter().cloned().collect();
         compile_document_units_with_definition_context(
             self,
             units,
@@ -1345,21 +1394,14 @@ impl SemanticBuilder {
             &expected_bindings,
         )?;
         let mut values = Vec::new();
-        let mut output_names = BTreeSet::new();
         for (output, schema) in outputs {
-            if !output_names.insert(output.clone()) {
-                return Err(error(
-                    "source-semantics/duplicate-function-output",
-                    format!("output {output} is declared twice"),
-                ));
-            }
-            if !self.scope_definitions.contains(&output) {
+            if !self.scope_definitions.contains(output) {
                 return Err(error(
                     "source-semantics/undefined-function-output",
                     format!("function {name} does not define output {output}"),
                 ));
             }
-            let binding = self.bindings.get(&output).copied().ok_or_else(|| {
+            let binding = self.bindings.get(output).copied().ok_or_else(|| {
                 error(
                     "source-semantics/undefined-function-output",
                     format!("function {name} does not define output {output}"),
@@ -1368,7 +1410,7 @@ impl SemanticBuilder {
             let value = self.read_document_binding(binding, call)?;
             values.push(self.conform_schema_draft(
                 value,
-                &schema,
+                schema,
                 call,
                 "source-semantics/incompatible-function-output",
                 "function output does not satisfy its declared kind",
@@ -1405,18 +1447,10 @@ impl SemanticBuilder {
         &mut self,
         name: &str,
         body: &SyntaxNode,
+        expected: &SchemaDraft,
         arguments: &[PendingValue],
         call: &SyntaxNode,
     ) -> Result<PendingValue, SourceSemanticError> {
-        let output = body
-            .children()
-            .find_map(KindAnnotationSyntax::cast)
-            .ok_or_else(|| SourceSemanticError {
-                code: "source-semantics/missing-function-output",
-                message: format!("function {name} has no output kind"),
-                anchor: SourceSemanticAnchor::for_node(body),
-            })?;
-        let expected = self.annotation_schema_draft(&output)?;
         let scrutinee = if let [argument] = arguments {
             *argument
         } else {
@@ -1501,19 +1535,13 @@ impl SemanticBuilder {
             self.match_depth + 1,
             self.comprehension_depth,
         ));
-        let result = self.lower_match_expression(
-            scrutinee,
-            &arms,
-            body,
-            !enum_input,
-            Some(&expected),
-            false,
-        );
+        let result =
+            self.lower_match_expression(scrutinee, &arms, body, !enum_input, Some(expected), false);
         self.active_recursive_outputs.pop();
         let result = result?;
         self.conform_schema_draft(
             result,
-            &expected,
+            expected,
             call,
             "source-semantics/incompatible-function-output",
             "function output does not satisfy its declared kind",

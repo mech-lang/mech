@@ -35,27 +35,11 @@ pub(in super::super::super) fn callable_kind_accepts(
         || annotation_shape_identity::equivalent(actual, expected)
 }
 
-impl FunctionKind {
-    fn accepts(&self, actual: &Self) -> bool {
-        self.parameters.len() == actual.parameters.len()
-            && self
-                .parameters
-                .iter()
-                .zip(&actual.parameters)
-                .all(|(expected, actual)| callable_kind_accepts(expected, actual))
-            && callable_kind_accepts(&actual.result, &self.result)
-    }
-}
-
 pub(super) fn statement_function_result(
-    builder: &SemanticBuilder,
-    body: &SyntaxNode,
+    outputs: &[(String, SchemaDraft)],
     call: &SyntaxNode,
-    error: &impl Fn(&'static str, String) -> SourceSemanticError,
-    name: &str,
 ) -> Result<SchemaDraft, SourceSemanticError> {
-    let outputs = statement_function_outputs(builder, body, error, name)?;
-    if let [(_, schema)] = outputs.as_slice() {
+    if let [(_, schema)] = outputs {
         return Ok(schema.clone());
     }
     let mut dimensions = Vec::new();
@@ -217,21 +201,18 @@ impl SemanticBuilder {
                     format!("function {name} takes another function argument"),
                 ));
             }
-            let error = |code, message| callable_error(expression.syntax(), code, message);
-            let result = match &plan.body {
-                Some(
-                    DocumentFunctionBody::Expression(body) | DocumentFunctionBody::Patterns(body),
-                ) => builder.expression_function_schema(name, body)?,
-                Some(DocumentFunctionBody::Statements(body)) => {
-                    statement_function_result(builder, body, expression.syntax(), &error, name)?
-                }
-                None => {
-                    return Err(error(
+            let result = plan
+                .body
+                .as_ref()
+                .ok_or_else(|| {
+                    callable_error(
+                        expression.syntax(),
                         "source-semantics/unsupported-function-body",
                         format!("function {name} has no callable body"),
-                    ));
-                }
-            };
+                    )
+                })?
+                .result
+                .clone();
             Ok(FunctionKind {
                 parameters: plan
                     .parameters
@@ -355,7 +336,17 @@ impl SemanticBuilder {
                     )
                 })?;
                 let mut callback = self.source_callable_expression(argument)?;
-                if !expected.accepts(&callback.kind) {
+                // Document callbacks admit only pure, observing signatures.
+                let candidate = &callback.kind;
+                if !mech_core::type_system::callback_accepts(
+                    expected.parameters.iter().map(|p| (p, false)),
+                    candidate.parameters.iter().map(|p| (p, false)),
+                    &expected.result,
+                    &candidate.result,
+                    Some(0),
+                    Some(0),
+                    |receiver, source| callable_kind_accepts(source, receiver),
+                ) {
                     return Err(callable_error(
                         argument.syntax(),
                         "source-semantics/incompatible-function-kind",

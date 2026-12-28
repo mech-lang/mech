@@ -1,6 +1,8 @@
 //! Storage-blind semantic type-system authorities.
 
 pub mod builtin;
+mod callback;
+pub use callback::callback_accepts;
 pub mod context_path;
 pub mod conversion;
 pub mod diagnostic;

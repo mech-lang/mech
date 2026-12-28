@@ -570,21 +570,17 @@ impl Signature {
     }
 
     pub fn accepts(&self, actual: &Signature) -> bool {
-        if self.inputs.len() != actual.inputs.len() {
-            return false;
-        }
         let (Ok(slot), Ok(candidate)) = (self.renamed(), actual.renamed()) else {
             return false;
         };
-        let limit_fits = slot
-            .open_write_bound()
-            .is_none_or(|limit| candidate.open_write_bound().is_some_and(|n| n <= limit));
-        limit_fits
-            && slot
-                .inputs
-                .iter()
-                .zip(&candidate.inputs)
-                .all(|(s, c)| s.consume == c.consume && c.kind.accepts(&s.kind))
-            && slot.result.accepts(&candidate.result)
+        super::super::callback_accepts(
+            slot.inputs.iter().map(|p| (&p.kind, p.consume)),
+            candidate.inputs.iter().map(|p| (&p.kind, p.consume)),
+            &slot.result,
+            &candidate.result,
+            slot.open_write_bound(),
+            candidate.open_write_bound(),
+            Kind::accepts,
+        )
     }
 }

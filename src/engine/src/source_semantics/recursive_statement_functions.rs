@@ -7,28 +7,6 @@ use super::*;
 mod invariants;
 
 impl SemanticBuilder {
-    pub(super) fn inline_recursive_statement_function_body(
-        &mut self,
-        name: &str,
-        body: &SyntaxNode,
-        parameters: &[(String, SchemaDraft)],
-        arguments: &[PendingValue],
-        call: &SyntaxNode,
-        error: &impl Fn(&'static str, String) -> SourceSemanticError,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        let expected = statement_function_result(self, body, call, error, name)?;
-        self.inline_function_body_frame(
-            name,
-            body,
-            parameters,
-            arguments,
-            call,
-            expected,
-            error,
-            |builder| builder.inline_statement_function_body(name, body, call, error),
-        )
-    }
-
     pub(super) fn inline_function_body_frame(
         &mut self,
         name: &str,

@@ -529,6 +529,22 @@ fn contextual_enum_atom_match_pattern_executes_after_artifact_roundtrip() {
 }
 
 #[test]
+fn duplicate_parameters_are_rejected_before_the_first_call() {
+    for tail in ["2.0", "bad(1u8,2u8)"] {
+        let source = format!("bad(x<u8>, x<u8>) => <u8> := x.\nvalue := {tail}\nvalue\n");
+        let error = CanonicalSourceFrontend
+            .compile_document(&document(&source))
+            .err()
+            .expect("a duplicate parameter must not require invocation");
+        assert_eq!(error.code, "source-semantics/duplicate-function-parameter");
+        assert!(
+            error.message.contains("duplicate parameter 'x'"),
+            "{error:?}"
+        );
+    }
+}
+
+#[test]
 fn unused_invalid_kind_declaration_fails_at_declaration() {
     let error = CanonicalSourceFrontend
         .compile_document(&document("<bad> := <{a<u8>,a<bool>}>\nvalue := 1\nvalue\n"))
