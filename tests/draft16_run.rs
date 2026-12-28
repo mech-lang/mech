@@ -100,7 +100,10 @@ fn check_run_and_run_reject_incompatible_contracts_before_effects() {
                 "+> @out := cli/stdout\nbad(x<string>) => <string> :=\n  @out/line <- x\n  x.\nbad(\"hi\")",
                 "@out",
             ),
-            ("@out := cli://cli/stdout{:read(*)}\n@out/line <- \"hidden\"", "does not permit"),
+            (
+                "@out := cli://cli/stdout{:read(*)}\n@out/line <- \"hidden\"",
+                "does not permit",
+            ),
             (
                 "+> @out := cli/stdout\n@out/line <- \"hidden\"\nx := 1.0 / 0.0",
                 "nonzero divisor",

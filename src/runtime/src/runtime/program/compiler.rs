@@ -35,9 +35,8 @@ use mech_engine::ComputeRegionDeclaration;
 use mech_engine::resident::ActivationFacts;
 use mech_engine::resident::ResidentIntegrityMode;
 use mech_engine::{
-    CanonicalSourceFrontend, CanonicalSourceProgram,
-    CompilerPlanningConfig, ProgramArtifact, ProgramArtifactCompilationProduct,
-    ProgramCompilationProduct,
+    CanonicalSourceFrontend, CanonicalSourceProgram, CompilerPlanningConfig, ProgramArtifact,
+    ProgramArtifactCompilationProduct, ProgramCompilationProduct,
 };
 
 use crate::SourceContextCapabilityScope;

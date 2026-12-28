@@ -214,7 +214,9 @@ impl Kinds {
         // Parameter and nominal declaration parsing consume their own
         // mode marker. No other kind occurrence can introduce a transfer.
         if text.ends_with('!') {
-            return Err("transfer marker requires a function input or an affine declaration".into());
+            return Err(
+                "transfer marker requires a function input or an affine declaration".into(),
+            );
         }
         if let Some(inner) = text.strip_suffix('?') {
             return Ok(Kind::Option(Box::new(value(inner)?)));

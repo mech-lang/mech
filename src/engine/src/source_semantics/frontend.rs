@@ -6681,9 +6681,13 @@ impl SemanticBuilder {
         }
         let anchor = SourceSemanticAnchor::for_node(syntax);
         let paths = BuiltinKindPaths::build(anchor)?;
-        let reified = ReifiedKind::from_closed_kind(&kind, &dimensions, &paths).map_err(|error| {
-            internal(anchor, format!("unable to canonicalize kind value: {error:?}"))
-        })?;
+        let reified =
+            ReifiedKind::from_closed_kind(&kind, &dimensions, &paths).map_err(|error| {
+                internal(
+                    anchor,
+                    format!("unable to canonicalize kind value: {error:?}"),
+                )
+            })?;
         Ok(ValueDataDraft::Type(ReifiedTypeDraft::CanonicalKind(
             reified.canonical_bytes().to_vec().into_boxed_slice(),
         )))
@@ -12226,7 +12230,9 @@ impl SemanticBuilder {
                                 {
                                     return Err(SourceSemanticError {
                                         code: "source-semantics/incompatible-match-pattern",
-                                        message: "match literal pattern must have the scrutinee schema".to_owned(),
+                                        message:
+                                            "match literal pattern must have the scrutinee schema"
+                                                .to_owned(),
                                         anchor: SourceSemanticAnchor::for_node(expression.syntax()),
                                     });
                                 }
