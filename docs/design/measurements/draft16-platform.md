@@ -1297,6 +1297,113 @@ print('194 CLI observations matched')
 
 </details>
 
+## Configured catalog calls and projections
+
+The [production cases](../../../src/runtime/tests/support/catalog_parity.rs)
+compare programs with and without an unrelated quantity declaration.
+The starting CLI was `8bc6d980b8`. The first code change was `59e1ec0276`
+and the second was `fd639d65b5`. In the table, both forms on the right
+use the same installed library. The new tests use fresh sessions for
+source, a compiled artifact and decoded bytecode under `NONE` and `ALL`.
+
+| Program or observation | Original | Original plus a unit | After both changes |
+| --- | --- | --- | --- |
+| `math/add(3.0, 4.0)` | 7 | Unknown function | 7 |
+| `+> stats` then `stats/sum([1.0 2.0 3.0])` | 6 | Unresolved import | 6 |
+| `+> text` then byte length of `"µ"` | 2 | Unresolved import | 2 UTF-8 bytes |
+| Rename `map/keys` to `labels` and use `counts_keys` | Row with a and b | Graph emission refused | The same row as `labels(counts)` |
+| Select the first key, request a set, or name the row and take its length | a, set with a and b, 2 | Graph emission refused | a, set with a and b, 2 |
+| `set/proper-subset({1,2}, {1,2,3})` | True | Graph emission refused | True, as for `⊊` |
+
+The [CLI comparison](draft16-catalog-pairs.csv) contains 63 distinct
+programs. Each ran as written and with `d<m> := 1` on a new first line.
+Each cell records the last displayed result or the error category and
+message. On `8bc6d980b8`, seven pairs succeeded in both forms and 32
+succeeded only without the added declaration. On `fd639d65b5`, all 39
+succeed in both forms with the same display. No previously successful
+invocation changed its displayed result.
+
+The other 24 pairs still fail in both forms. Three stop at document
+indexing and 21 at compilation. The CSV retains diagnostic differences,
+including shifted source offsets and different explanations for imports
+outside the configured catalog. For example, importing `compare` as a
+module yields an unknown-function-import error on one path and an
+unresolved import on the other. These pairs measure agreement in
+acceptance and displayed values. They do not establish the correctness
+of the shared refusals or count toward the percentage on their own.
+
+The spelling `counts_labels` fails even when `labels(counts)` succeeds.
+A custom catalog supplies two qualified candidates and a legacy whole-name
+binding for `counts_keys`. The diagnostic names both qualified candidates
+before result conversion. Removing a custom export at graph construction
+fails even if the operation still exists. The verifier independently
+rejects a missing overload ID, input conversion or result.
+
+The retained parser separates `counts_keys`, `m_f64` and the final
+`_value` segment of a provider path. The provider grants just the exact
+path. Two samples reach the output in order. Both forms of a function
+input with or without the parameter name accept meters and reject
+seconds. Declaration diagnostics identify the separator byte in value
+names and in kind names written with either bracket style. The kind
+diagnostic currently includes the offset in the diagnostic text.
+
+### Who selects the call
+
+| Commit | Git additions / removals | Responsibility that moved |
+| --- | ---: | --- |
+| `59e1ec0276` | +1,036 / −594 | Both import paths use the canonical import selectors and installed exports. Ordinary calls, checked value calls and receiver queries share `resolve_value_call`. Removed the linked catalog export switch and independent catalog signature builder. |
+| `fd639d65b5` | +753 / −214 | Receiver projections retain the selected conversion and output rule. Shared builders pack set and map literals. Removed repeat selection for unary projections, separate set signature logic and the assumption that `map/keys` always produces a set. |
+
+The totals include tests. Across engine, syntax and runtime source trees
+the changes were +902 / −594 and +426 / −214. The seven `typed_*.rs`
+modules grew by 184 lines overall to 4,757. Shared call selection removed
+duplicate decisions but the migration has yet to shrink the adapters.
+The checked record retains the export, declaration, operation contract,
+overload and output rule. Graph construction checks the installed export
+and contract before using the decision. Existing artifact operations and
+the bytecode format are unchanged.
+
+The common selection applies to supported pure value calls with one
+output. Control arguments, source function signatures, ordinary function
+compatibility, the type-name pre-scan and document routing still have
+independent logic. The standalone checker without an installed catalog
+still supplies intrinsic declarations. Sequence length, checked
+combinatorial extents, effectful calls and event handlers still have
+specialized handling. See [#1034](https://github.com/mech-lang/mech/issues/1034)
+and [#1035](https://github.com/mech-lang/mech/issues/1035).
+
+### Verification of catalog calls
+
+Use the separate commands in [Reproduction](#reproduction) and the
+additional checks below. For the CLI comparison, build the CLI test
+profile there, then pass each unescaped program to `mech run` as one
+argument. The CSV spells each line break as `\n`. For the focused hardware
+test append `checked_call_boundaries` after the test arguments in the
+combined backend command. Some suites share fixtures. Totals here are
+per invocation and do not increase the denominator of the progress
+measure. The compiler and runtime code is at `fd639d65b5`.
+
+| Configuration | Result |
+| --- | --- |
+| Syntax and core | 605 syntax tests and 481 core tests passed. The separate `no_std` core check passed. |
+| Compiler without default features | 409 library, 88 source and 29 memory tests passed. The artifact-only engine check also passed. |
+| Engine with resident artifacts | 1,014 library, 172 source, 22 structure and 5 EKF artifact tests passed. |
+| Standard source profile | 5 literal-context and 86 source tests passed. The runtime package check passed. |
+| Standard library | 15 managed-function and 3 profile tests passed. All 19 projection tests passed after restoring the conflicting-output-rule diagnostic. |
+| Runtime | 897 library, 52 constant binding, 73 graph and 69 acceptance tests passed. One manual profiler was ignored. |
+| Focused backend checks | `checked_call_boundaries` passed with both optimization settings on the interpreter, resident CPU, Cranelift JIT and Apple M3 Metal. The live addition counted one add per step, on the host for the interpreter and dispatched for the other three. The final live table division recorded one kernel and one readback on Metal in each setting. |
+| Independent formulas | NumPy checked 49,152 EKF components and three N-body turns. Maximum absolute differences were 2.49 × 10⁻¹⁴ and 8.88 × 10⁻¹⁶ respectively. This check does not execute a backend. |
+
+```sh
+export CARGO_TARGET_DIR="$PWD/target/graph-tests"
+cargo test --offline --locked -p mech-stdlib --no-default-features --features full_compiler --test underscore_addressing
+cargo check --locked --offline -p mech-engine --no-default-features --features resident-artifact
+cargo test --offline --locked -p mech-engine --test canonical_call_literal_context --test canonical_source_semantics --no-default-features --features source_default --no-fail-fast
+cargo check --locked --offline -p mech-runtime --no-default-features --features source_default
+python3 -B -m unittest scripts.tests.test_draft16_progress
+python3 -B scripts/draft16_progress.py --by-section --since 8bc6d980b8 --check
+```
+
 ## Test evidence for this series
 
 The counts are per invocation, including overlapping controls. Do not sum
@@ -1513,7 +1620,7 @@ cargo test --locked -p mech-runtime --test draft16_graph --no-default-features \
   --target-dir target/graph-tests -- proven_integer_receivers revised_compiler_baseline
 ```
 
-The ledger has 600 rows, including 237 marked unverified. It keeps all
+The ledger has 603 rows, including 227 marked unverified. It keeps all
 307 source locators, including context, examples and
 deferred experiments. Suffixes split compound requirements. Rows beginning
 with `P-` record narrower executable probes. Counts of rows cannot be read

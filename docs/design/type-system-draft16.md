@@ -8,6 +8,17 @@ and lowers operations, checks, state and provider requirements to a
 `ProgramArtifact`. The resident coordinator activates that graph from
 source or bytecode. Unsupported programs fail during compilation.
 
+Recompile modules that use catalog imports or projections to pick up
+[shared call selection](measurements/draft16-platform.md#configured-catalog-calls-and-projections).
+The wire format is unchanged. The runtime passes its configured function
+catalog to dependency discovery and checking. Embedders can pass the
+same catalog to `Module::compile_with_catalog` and graph construction.
+An explicitly empty catalog exposes no library functions. The standalone
+`Module::compile` entry point supplies a limited set of intrinsic
+declarations when there is no distribution. Rust code matching
+`ReceiverMemberCompatibility::Available` exhaustively must account for
+the selected `rule` field or use `..`.
+
 Rebuild arithmetic artifacts to pick up the [integer domain and initial
 value checks](measurements/draft16-platform.md#integer-receivers-and-initial-values).
 The bytecode format is unchanged. A newly inferred public interval can

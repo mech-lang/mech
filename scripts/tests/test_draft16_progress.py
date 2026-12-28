@@ -1,9 +1,12 @@
 """Progress is earned by entire requirements, including their setup."""
 
+from collections import Counter
 import csv
 import unittest
 
-from scripts.draft16_progress import LEDGER, PLAN, ROOT, SETUP, progress, score
+from scripts.draft16_progress import (
+    LEDGER, PLAN, ROOT, SETUP, breakdown, progress, score, section_table,
+)
 
 
 class ProgressTests(unittest.TestCase):
@@ -16,6 +19,17 @@ class ProgressTests(unittest.TestCase):
         self.assertEqual(len(groups), 283)
         self.assertIn("<!-- draft16-progress -->\n" + score(groups) + "\n",
                       PLAN.read_text(encoding="utf-8"))
+
+    def test_each_group_has_one_vote_in_the_section_table(self):
+        rows = self.rows.values()
+        groups = progress(rows)
+        counts = breakdown(rows, groups)
+        self.assertEqual(sum(counts.values(), Counter()), Counter(groups.values()))
+        self.assertIn(section_table(rows, groups), PLAN.read_text(encoding="utf-8"))
+        name = next(iter(groups))
+        self.rows[name]["section"] = "11.99"
+        with self.assertRaisesRegex(ValueError, name):
+            breakdown(rows, groups)
 
     def test_extra_probe_and_subcase(self):
         groups = progress(self.rows.values())

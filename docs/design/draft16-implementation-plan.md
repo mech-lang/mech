@@ -3,7 +3,7 @@
 ## Work list for PR #1030
 
 <!-- draft16-progress -->
-**43.8% verified** · 124 of 283 groups complete · 23 partial · 136 unverified
+**46.3% verified** · 131 of 283 groups complete · 23 partial · 129 unverified
 
 Each required group in the [case ledger](measurements/draft16-platform.csv)
 counts once. A group earns credit when its parent and **every** recorded
@@ -11,6 +11,31 @@ subcase have a completed outcome, test, observation and revision. An expected
 refusal counts at its required phase. Partial evidence earns no credit.
 This measures documented coverage. It does not estimate engineering time or
 predict CI results.
+
+<details>
+<summary>Verification by section</summary>
+
+Each group appears under the section containing its assertion. The overall
+percentage uses the total number of groups, so sections with more cases
+contribute more. Unverified means the ledger lacks evidence for that group.
+
+<!-- draft16-sections -->
+| Scope | Verified | Complete | Partial | Unverified |
+| --- | ---: | ---: | ---: | ---: |
+| §§1–2 Syntax, names and modules | 8.3% | 1/12 | 1 | 10 |
+| §3 Parameters and shapes | 14.3% | 1/7 | 3 | 3 |
+| §§4–5 Numbers, units and refinements | 43.3% | 13/30 | 6 | 11 |
+| §§6–9 Calls, authority, ownership and turns | 0.0% | 0/26 | 0 | 26 |
+| §10 Worked examples | 100.0% | 4/4 | 0 | 0 |
+| §11.1 Revised compiler baseline | 100.0% | 30/30 | 0 | 0 |
+| §§11.2–11.3 Interfaces, syntax and inference | 54.5% | 18/33 | 4 | 11 |
+| §11.4 Numeric and dimensional results | 87.5% | 42/48 | 5 | 1 |
+| §§11.5–11.8 Calls, bounds, names and scope | 39.1% | 18/46 | 1 | 27 |
+| §11.9 Combined cases, recovery and write limits | 9.8% | 4/41 | 2 | 35 |
+| §§12–13 and Appendix A Implementation and migration | 0.0% | 0/6 | 1 | 5 |
+<!-- /draft16-sections -->
+
+</details>
 
 <details>
 <summary>How to reproduce the percentage</summary>
@@ -23,7 +48,7 @@ A new required subcase can reopen a group. Update the parent when the
 evidence for the full requirement changes.
 
 ```sh
-python3 scripts/draft16_progress.py --since 7e6bf7f6fa
+python3 scripts/draft16_progress.py --by-section --since 7e6bf7f6fa
 python3 scripts/draft16_progress.py --write
 python3 scripts/draft16_progress.py --check
 ```
@@ -39,12 +64,18 @@ had 15 of 38 required issues closed (39.5%). The open work comprises 14
 language and qualification issues, six CI issues and three stack issues.
 Four follow-ups are outside that count.
 
-**Current checkpoint.** The [scalar compiler change](measurements/draft16-platform.md#shared-scalar-decisions-and-numeric-output-identity)
-reduced differences caused by an unrelated unit declaration from 16 to
-zero in [97 paired CLI programs](measurements/draft16-numeric-pairs.csv).
+**Current checkpoint.** Steps 1 and 2 are in progress. The [catalog and projection cases](measurements/draft16-platform.md#configured-catalog-calls-and-projections)
+now use the same overload selection for direct value calls and members.
+Adding a unit declaration changed acceptance in 32 of 63 [paired CLI
+programs](measurements/draft16-catalog-pairs.csv) before this change and
+zero afterward. Both forms still reject 24 programs. Separate declaration
+and function compatibility paths remain open.
 
 ### Verified milestones
 
+- The [scalar compiler change](measurements/draft16-platform.md#shared-scalar-decisions-and-numeric-output-identity)
+  reduced differences caused by an unrelated unit declaration from 16 to
+  zero in [97 paired CLI programs](measurements/draft16-numeric-pairs.csv).
 - The reference evaluator is test-only. The legacy type switches are gone.
   The Platform parser supplies source locations. The existing resident graph,
   bytecode and coordinator execute the supported programs.
@@ -67,7 +98,7 @@ zero in [97 paired CLI programs](measurements/draft16-numeric-pairs.csv).
 | Order | Work | What still needs proof |
 | --- | --- | --- |
 | **1 · In progress** | [Checked operations](https://github.com/mech-lang/mech/issues/1034) | Ordinary scalar and linked arithmetic share a planner and emitters. Extend the same checks to the remaining catalog calls, receiver conversions, indexed updates and verifier exits. Compare [range evidence](https://github.com/mech-lang/mech/issues/1070), failure order and public schemas. |
-| 2 | [Names and modules](https://github.com/mech-lang/mech/issues/1035) | Finish [notation and imports](https://github.com/mech-lang/mech/issues/1033), catalog lookup and specialization with producer bodies hidden. Remove the parallel signature rules. |
+| **2 · In progress** | [Names and modules](https://github.com/mech-lang/mech/issues/1035) | Finish [notation and imports](https://github.com/mech-lang/mech/issues/1033), declarations across document forms and specialization with producer bodies hidden. Unify the remaining signature and compatibility rules. |
 | 3 | [Expressions, places and collections](https://github.com/mech-lang/mech/issues/1036) | Use the same traversal for selections, activated filters, live shape equations, tuple returns and scatter. Complete [numeric boundaries](https://github.com/mech-lang/mech/issues/1043) and [explicit dimensional operations](https://github.com/mech-lang/mech/issues/1037). |
 | 4 | [Calls and ownership](https://github.com/mech-lang/mech/issues/1039) | Unify argument checking and transfer. Test partial moves, valid remainders and invalidated evidence across later versions. |
 | 5 | [Control and callbacks](https://github.com/mech-lang/mech/issues/1042) | Generalize bounded calls, [provider authority](https://github.com/mech-lang/mech/issues/1038) and [selected checks](https://github.com/mech-lang/mech/issues/1071) through normal control blocks and comprehensions. Remove handler-specific expression compilation. |

@@ -1,6 +1,7 @@
 """Count fully evidenced Draft 16 groups in the public Platform ledger."""
 
 import argparse
+from collections import Counter
 import csv
 import hashlib
 import io
@@ -75,16 +76,67 @@ def score(groups):
             f"{partial} partial · {total - done - partial} unverified")
 
 
+# Each group belongs to the section of its assertion. Keep the language rules
+# and the conformance examples separate so test-heavy areas are visible.
+AREAS = {
+    "§§1–2 Syntax, names and modules": ("1", "2"),
+    "§3 Parameters and shapes": ("3",),
+    "§§4–5 Numbers, units and refinements": ("4", "5"),
+    "§§6–9 Calls, authority, ownership and turns": ("6", "7", "8", "9"),
+    "§10 Worked examples": ("10",),
+    "§11.1 Revised compiler baseline": ("11.1",),
+    "§§11.2–11.3 Interfaces, syntax and inference": ("11.2", "11.3"),
+    "§11.4 Numeric and dimensional results": ("11.4",),
+    "§§11.5–11.8 Calls, bounds, names and scope": ("11.5", "11.6", "11.7", "11.8"),
+    "§11.9 Combined cases, recovery and write limits": ("11.9",),
+    "§§12–13 and Appendix A Implementation and migration": ("12", "13", "A"),
+}
+
+
+def breakdown(rows, groups):
+    """Partition already scored groups without awarding extra points."""
+    sections = {row["locator"]: row["section"] for row in rows}
+    areas = {prefix: label for label, prefixes in AREAS.items() for prefix in prefixes}
+    counts = {label: Counter() for label in AREAS}
+    for name, status in groups.items():
+        section = sections[name]
+        parts = section.split(".")
+        prefix = ".".join(parts[:2]) if parts[0] == "11" else parts[0]
+        if prefix not in areas:
+            raise ValueError(f"Unmapped section {section!r} for {name}")
+        counts[areas[prefix]][status] += 1
+    return counts
+
+
+def section_table(rows, groups):
+    lines = [
+        "| Scope | Verified | Complete | Partial | Unverified |",
+        "| --- | ---: | ---: | ---: | ---: |",
+    ]
+    for label, counts in breakdown(rows, groups).items():
+        total = sum(counts.values())
+        done = counts["complete"]
+        if total:
+            lines.append(f"| {label} | {done / total:.1%} | {done}/{total} "
+                         f"| {counts['partial']} | {counts['unverified']} |")
+    return "\n".join(lines)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--since", metavar="REV", help="compare with an earlier ledger")
+    parser.add_argument("--by-section", action="store_true", help="show the work list by area")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--write", action="store_true", help="update the work list")
     mode.add_argument("--check", action="store_true", help="fail if the work list is stale")
     args = parser.parse_args()
     with (ROOT / LEDGER).open(encoding="utf-8", newline="") as stream:
-        current = progress(csv.DictReader(stream))
+        rows = list(csv.DictReader(stream))
+    current = progress(rows)
+    table = section_table(rows, current)
     print(score(current))
+    if args.by_section:
+        print(table)
     if args.since:
         old = subprocess.check_output(
             ["git", "show", "--end-of-options", f"{args.since}:{LEDGER}"],
@@ -104,6 +156,12 @@ def main():
         )
         if matches != 1:
             parser.error("Expected exactly one work list progress marker")
+        updated, matches = re.subn(
+            r"(?s)(?<=<!-- draft16-sections -->\n).*?(?=\n<!-- /draft16-sections -->)",
+            table, updated,
+        )
+        if matches != 1:
+            parser.error("Expected exactly one work list section table")
         if plan != updated:
             if args.check:
                 parser.error("Refresh with python3 scripts/draft16_progress.py --write")
