@@ -1924,3 +1924,46 @@ pub fn check_quotient_kinds(ex: &GraphNumericBackend, opt: Optimizations) {
         "division by zero",
     );
 }
+
+#[test]
+fn closed_rational_operations_fail_before_activation() {
+    cpu(check_closed_rationals)
+}
+
+pub fn check_closed_rationals(ex: &GraphNumericBackend, opt: Optimizations) {
+    for prefix in ["", "tag<m> := 1\n"] {
+        for rhs in ["* 1/2", "/ 2<r64>", "+ 1/3", "- 1/3"] {
+            for (setup, value) in [
+                ("", "1/4611686018427387904"),
+                ("x<r64> := 1/4611686018427387904\n", "x"),
+                ("x := 1/2305843009213693952 * 1/2\n", "x"),
+            ] {
+                rejects(
+                    opt,
+                    &format!("{prefix}{setup}y := {value} {rhs}\ny"),
+                    "reduced rational exceeds r64",
+                );
+            }
+        }
+        rejects(
+            opt,
+            &format!("{prefix}x := 1/4611686018427387904 * 1/2 * 2<r64>\nx"),
+            "reduced rational exceeds r64",
+        );
+        rejects(
+            opt,
+            &format!("{prefix}x := 9223372036854775807/1 + 1/1\nx"),
+            "reduced rational exceeds r64",
+        );
+        let ok = format!("{prefix}x := 1/4611686018427387904 * 2/3\nx");
+        on_routes(ex, opt, &ok, |rt| {
+            assert_eq!(
+                output(rt),
+                Data::Rational64 {
+                    numerator: 1,
+                    denominator: 6917529027641081856
+                }
+            )
+        });
+    }
+}

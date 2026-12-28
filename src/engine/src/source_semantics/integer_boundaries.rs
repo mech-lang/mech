@@ -1,7 +1,7 @@
 //! Bridge exact scalar refinements to the catalog's physical arithmetic.
 //! The operation and the receiving store have independent result domains.
 use super::*;
-use mech_core::type_system::quantity::{Bounds, Number, Repr};
+use mech_core::type_system::quantity::{Bounds, Repr};
 
 pub(super) fn symbol(name: &str) -> Option<&'static str> {
     Some(match name {
@@ -48,29 +48,43 @@ pub(super) fn known_result(
     right: &ValueDataDraft,
     syntax: &SyntaxNode,
 ) -> Result<Option<ValueDataDraft>, SourceSemanticError> {
-    let (Some(op), Some(repr)) = (symbol(name), repr(output)) else {
+    let Some(op) = symbol(name) else {
         return Ok(None);
     };
-    let operand = |value: &ValueDataDraft| {
-        macro_rules! integer {
-            ($($variant:ident),+) => {
-                match value {
-                    $(ValueDataDraft::$variant(x) => Some(Number::from_integer(*x, Repr::$variant)),)+
-                    _ => None,
-                }
-            };
-        }
-        integer!(U8, U16, U32, U64, U128, I8, I16, I32, I64, I128)
+    let repr = match output {
+        SchemaBody::Rational64 => Repr::R64,
+        _ => match repr(output) {
+            Some(repr) => repr,
+            None => return Ok(None),
+        },
     };
-    let (Some(x), Some(y)) = (operand(left), operand(right)) else {
+    // Catalog resolution already selected the arithmetic representation.
+    // A constant can prove this edge safe or failing, never reselect it.
+    let (Ok(x), Ok(y)) = (
+        crate::numeric_storage::number(left),
+        crate::numeric_storage::number(right),
+    ) else {
         return Ok(None);
     };
-    let value = x
-        .and_then(|x| x.binary(op, &y?, None))
-        .map_err(|e| violation(syntax, e))?;
-    if value.kind().is_none_or(|k| k.repr != repr) {
+    let exact = |kind: &mech_core::type_system::quantity::NumericKind| {
+        kind.repr == repr || kind.repr.is_integer()
+    };
+    if !x.kind().is_some_and(exact) || !y.kind().is_some_and(exact) {
         return Ok(None);
     }
+    let value = x
+        .represented_binary(op, &y, repr, (1, 1))
+        .map_err(|message| {
+            if repr == Repr::R64 {
+                SourceSemanticError {
+                    code: "source-semantics/rational-arithmetic",
+                    anchor: SourceSemanticAnchor::for_node(syntax),
+                    message,
+                }
+            } else {
+                violation(syntax, message)
+            }
+        })?;
     Ok(crate::numeric_storage::data(&value))
 }
 

@@ -468,6 +468,7 @@ impl SemanticBuilder {
             let zero = match divisor {
                 ValueDataDraft::F32(x) => x.to_f32() == 0.0,
                 ValueDataDraft::F64(x) => x.to_f64() == 0.0,
+                ValueDataDraft::Rational64 { numerator: 0, .. } => true,
                 ValueDataDraft::U8(0)
                 | ValueDataDraft::U16(0)
                 | ValueDataDraft::U32(0)
