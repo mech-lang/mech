@@ -834,7 +834,9 @@ impl<'a> Frame<'a> {
                 };
                 self.check_binary(resolved, &left, op, &right, dest)
             }
-            Expr::Call(name, args, plan) => self.checked_call(name, args, Some(plan)),
+            Expr::Call(name, args, labels, plan) => {
+                self.call_with_receiver(name, args, labels, Some(plan), None)
+            }
             Expr::Lambda(inputs, body, site) => self.lambda(inputs, body, expected, site),
             Expr::Axis(base, axis, index, checked) => self.axis_value(base, *axis, index, checked),
             Expr::Index(base, index, checked) => self.indexed_value(base, index, checked),

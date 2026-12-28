@@ -4483,11 +4483,7 @@ impl SemanticBuilder {
         syntax: &SyntaxNode,
         expected: &'static str,
     ) -> Result<T, SourceSemanticError> {
-        value.ok_or_else(|| SourceSemanticError {
-            code: "source-semantics/missing-typed-child",
-            message: format!("{} requires {expected}", syntax_kind_name(syntax.kind())),
-            anchor: SourceSemanticAnchor::for_node(syntax),
-        })
+        required_child(value, syntax, expected)
     }
 
     fn expression(
@@ -5243,38 +5239,7 @@ impl SemanticBuilder {
         syntax: &SyntaxNode,
         expected: Option<ExpectedSchema<'_>>,
     ) -> Result<PendingValue, SourceSemanticError> {
-        let mut values = Vec::new();
-        let mut names = Vec::new();
-        if receiver.is_some() {
-            names.push(String::new());
-        }
-        for argument in arguments.into_iter().flat_map(ArgumentListSyntax::arguments) {
-            match argument {
-                AnyCallArgumentSyntax::Positional(argument) => {
-                    let value = self.required(
-                        argument.value(),
-                        argument.syntax(),
-                        "an argument value",
-                    )?;
-                    values.push(value);
-                    names.push(String::new());
-                }
-                AnyCallArgumentSyntax::Bound(argument) => {
-                    let name = self.required(
-                        argument.name(),
-                        argument.syntax(),
-                        "a bound argument name",
-                    )?;
-                    let value = self.required(
-                        argument.value(),
-                        argument.syntax(),
-                        "a bound argument value",
-                    )?;
-                    names.push(node_text(name.syntax())?);
-                    values.push(value);
-                }
-            }
-        }
+        let (names, values) = call_arguments(arguments, receiver.is_some())?;
         if selected.is_none() {
             if !self.has_document_callable(function_name) {
                 if self.is_sequence_fold(function_name) {
@@ -11519,6 +11484,55 @@ fn wrap_optional_number(
             }),
         )
     })
+}
+
+fn required_child<T>(
+    value: Option<T>,
+    syntax: &SyntaxNode,
+    expected: &'static str,
+) -> Result<T, SourceSemanticError> {
+    value.ok_or_else(|| SourceSemanticError {
+        code: "source-semantics/missing-typed-child",
+        message: format!("{} requires {expected}", syntax_kind_name(syntax.kind())),
+        anchor: SourceSemanticAnchor::for_node(syntax),
+    })
+}
+
+/// Keep arguments in source order until the selected declaration binds them.
+pub(crate) fn call_arguments(
+    arguments: Option<&ArgumentListSyntax>,
+    has_receiver: bool,
+) -> Result<(Vec<String>, Vec<ExpressionSyntax>), SourceSemanticError> {
+    let mut values = Vec::new();
+    let mut names = Vec::new();
+    if has_receiver {
+        names.push(String::new());
+    }
+    for argument in arguments
+        .into_iter()
+        .flat_map(ArgumentListSyntax::arguments)
+    {
+        match argument {
+            AnyCallArgumentSyntax::Positional(argument) => {
+                let value =
+                    required_child(argument.value(), argument.syntax(), "an argument value")?;
+                values.push(value);
+                names.push(String::new());
+            }
+            AnyCallArgumentSyntax::Bound(argument) => {
+                let name =
+                    required_child(argument.name(), argument.syntax(), "a bound argument name")?;
+                let value = required_child(
+                    argument.value(),
+                    argument.syntax(),
+                    "a bound argument value",
+                )?;
+                names.push(node_text(name.syntax())?);
+                values.push(value);
+            }
+        }
+    }
+    Ok((names, values))
 }
 
 fn node_text(node: &SyntaxNode) -> Result<String, SourceSemanticError> {

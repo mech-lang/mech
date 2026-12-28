@@ -544,17 +544,13 @@ impl Slot<'_> {
         }
         // Arguments belong to the caller and are evaluated exactly once.
         let mut values = Vec::new();
-        for ((p, arg), site) in self
-            .signature
-            .inputs
-            .iter()
-            .zip(args)
-            .zip(&plan.conversions)
-        {
-            let k = graph.numeric(&p.kind)?;
+        for (source, arg) in args.iter().enumerate() {
+            let i = plan.order.parameter(source);
+            let k = graph.numeric(&self.signature.inputs[i].kind)?;
             let raw = graph.expression_in(module, locals, arg, depth, slots)?;
-            values.push(graph.convert(raw, k, *site)?);
+            values.push(graph.convert(raw, k, plan.conversions[i])?);
         }
+        let values = plan.order.bind(values);
         let result = graph.numeric(&self.signature.result)?;
         graph.builder.begin_control_tree();
         let mut inputs = vec![self.selected];

@@ -298,34 +298,18 @@ impl SemanticBuilder {
         names: &[String],
         syntax: &SyntaxNode,
     ) -> Result<PendingValue, SourceSemanticError> {
-        let mut seen = vec![false; plan.parameter_order.len()];
-        let mut inputs = Vec::new();
-        let mut value_names = Vec::new();
+        let order = crate::source_semantics::ArgumentOrder::resolve(
+            name,
+            plan.parameter_order.iter().map(|p| Some(p.as_str())),
+            names,
+        )
+        .map_err(|(code, message)| callable_error(syntax, code, message))?;
+        let mut inputs = Vec::with_capacity(names.len());
         let mut callbacks = BTreeMap::new();
         let receiver_count = usize::from(receiver.is_some());
-        for (i, supplied) in names.iter().enumerate() {
-            let ordinal = if supplied.is_empty() {
-                seen.iter().position(|bound| !bound)
-            } else {
-                plan.parameter_order
-                    .iter()
-                    .position(|parameter| parameter == supplied)
-            }
-            .ok_or_else(|| {
-                callable_error(
-                    syntax,
-                    "source-semantics/invalid-call-argument",
-                    format!("function {name} has no available parameter {supplied}"),
-                )
-            })?;
+        for i in 0..names.len() {
+            let ordinal = order.parameter(i);
             let parameter = &plan.parameter_order[ordinal];
-            if std::mem::replace(&mut seen[ordinal], true) {
-                return Err(callable_error(
-                    syntax,
-                    "source-semantics/duplicate-call-argument",
-                    format!("parameter {parameter} is supplied twice"),
-                ));
-            }
             let argument = i.checked_sub(receiver_count).map(|i| &values[i]);
             if let Some(expected) = plan.function_parameters.get(&ordinal) {
                 let argument = argument.ok_or_else(|| {
@@ -357,6 +341,7 @@ impl SemanticBuilder {
                 }
                 callback.kind = expected.clone();
                 callbacks.insert(parameter.clone(), callback);
+                inputs.push(None);
             } else {
                 let value = if let Some(argument) = argument {
                     let (_, declared) = plan
@@ -372,17 +357,10 @@ impl SemanticBuilder {
                 } else {
                     receiver.expect("the initial receiver supplies this argument")
                 };
-                inputs.push(value);
-                value_names.push(parameter.clone());
+                inputs.push(Some(value));
             }
         }
-        if seen.contains(&false) {
-            return Err(callable_error(
-                syntax,
-                "source-semantics/missing-call-argument",
-                format!("function {name} requires all declared arguments"),
-            ));
-        }
-        self.inline_document_function_with_callbacks(name, inputs, &value_names, callbacks, syntax)
+        let inputs = order.bind(inputs).into_iter().flatten().collect();
+        self.inline_document_function_with_callbacks(name, inputs, callbacks, syntax)
     }
 }

@@ -127,6 +127,7 @@ impl Module {
                         value = Expr::Call(
                             name.to_owned(),
                             vec![value, expr(&pair[1])?],
+                            Box::default(),
                             Site::at(&pair[0]),
                         );
                         continue;
@@ -142,7 +143,25 @@ impl Module {
                 value
             }
             (K::FunctionCall, [name, arguments]) => {
-                Expr::Call(text(name)?, list(arguments)?, Site::at(n))
+                let arguments = d::ArgumentListSyntax::cast(arguments.clone())
+                    .ok_or_else(|| unsupported(arguments))?;
+                let (names, values) =
+                    crate::source_semantics::call_arguments(Some(&arguments), false)
+                        .map_err(|e| e.to_string())?;
+                let labels = if names.iter().all(String::is_empty) {
+                    Box::default()
+                } else {
+                    names.into_boxed_slice()
+                };
+                Expr::Call(
+                    text(name)?,
+                    values
+                        .iter()
+                        .map(|v| expr(v.syntax()))
+                        .collect::<Result<_>>()?,
+                    labels,
+                    Site::at(n),
+                )
             }
             (K::LambdaExpression, [inputs @ .., body]) => Expr::Lambda(
                 inputs
@@ -168,7 +187,12 @@ impl Module {
                             .syntax(),
                     )?;
                     value = match stage.count() {
-                        Ok(None) => Expr::Call(callback, vec![value], Site::at(stage.syntax())),
+                        Ok(None) => Expr::Call(
+                            callback,
+                            vec![value],
+                            Box::default(),
+                            Site::at(stage.syntax()),
+                        ),
                         Ok(Some(count)) => Expr::Pipe {
                             initial: Box::new(value),
                             count: count.to_string(),

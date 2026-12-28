@@ -660,14 +660,31 @@ impl SemanticBuilder {
         if let Some(function) = self.bound_source_callable(name).cloned() {
             return self.invoke_callback(&function, inputs, names, call);
         }
-        self.inline_document_function_with_callbacks(name, inputs, names, BTreeMap::new(), call)
+        let Some(plan) = self.document_call_plan(name)? else {
+            return Err(callable_error(
+                call,
+                "source-semantics/unknown-function",
+                format!("unknown function {name}"),
+            ));
+        };
+        let order = crate::source_semantics::ArgumentOrder::resolve(
+            name,
+            plan.parameter_order.iter().map(|p| Some(p.as_str())),
+            names,
+        )
+        .map_err(|(code, message)| callable_error(call, code, message))?;
+        self.inline_document_function_with_callbacks(
+            name,
+            order.bind(inputs),
+            BTreeMap::new(),
+            call,
+        )
     }
 
     fn inline_document_function_with_callbacks(
         &mut self,
         name: &str,
         inputs: Vec<PendingValue>,
-        names: &[String],
         callbacks: BTreeMap<String, SourceCallable>,
         call: &SyntaxNode,
     ) -> Result<PendingValue, SourceSemanticError> {
@@ -678,53 +695,20 @@ impl SemanticBuilder {
         };
         if let Some(function) = self.linked_source_functions.get(name).cloned() {
             return function.in_defining_scope(self, |builder, name| {
-                builder.inline_document_function_with_callbacks(name, inputs, names, callbacks, call)
+                builder.inline_document_function_with_callbacks(name, inputs, callbacks, call)
             });
         }
         let plan = self.document_function_plan(name)?;
-        if callbacks.len() != plan.function_parameters.len() {
+        if callbacks.len() != plan.function_parameters.len()
+            || inputs.len() != plan.parameters.len()
+        {
             return Err(callable_error(
                 call, "source-semantics/missing-call-argument",
                 format!("function {name} requires all declared function arguments"),
             ));
         }
         let parameters = &plan.parameters;
-        let selected = if inputs.len() == parameters.len()
-            && inputs.len() == names.len()
-            && names.iter().all(String::is_empty)
-        {
-            inputs
-        } else {
-            let mut selected = vec![None; parameters.len()];
-            for (input, supplied) in inputs.into_iter().zip(names) {
-                let ordinal = if supplied.is_empty() {
-                    selected.iter().position(Option::is_none)
-                } else {
-                    parameters.iter().position(|(name, _)| name == supplied)
-                }
-                .ok_or_else(|| {
-                    error(
-                        "source-semantics/invalid-call-argument",
-                        format!("function {name} has no available parameter {supplied}"),
-                    )
-                })?;
-                if selected[ordinal].replace(input).is_some() {
-                    return Err(error(
-                        "source-semantics/duplicate-call-argument",
-                        format!("parameter {} is supplied twice", parameters[ordinal].0),
-                    ));
-                }
-            }
-            selected
-                .into_iter()
-                .collect::<Option<Vec<_>>>()
-                .ok_or_else(|| {
-                    error(
-                        "source-semantics/missing-call-argument",
-                        format!("function {name} requires all declared arguments"),
-                    )
-                })?
-        };
+        let selected = inputs;
         // A numeric store can round. At a Draft 16 call the entire
         // argument representation must fit, even for a known small value.
         // Check before either recursive capture or inlining can convert it.

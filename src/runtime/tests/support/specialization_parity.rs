@@ -181,3 +181,112 @@ pub fn variance(ex: &GraphNumericBackend, opt: Optimizations) {
         }
     }
 }
+
+#[test]
+fn named_arguments_bind_after_source_order_evaluation() {
+    cpu(labels);
+}
+
+pub fn labels(ex: &GraphNumericBackend, opt: Optimizations) {
+    for prefix in ["", "d<m> := 1\n"] {
+        let diff = format!("{prefix}diff(a<f64>, b<f64>) => <f64> := a - b.");
+        for call in ["diff(10,3)", "diff(b: 3, a: 10)", "diff(b: 3, 10)"] {
+            let src = format!("{diff}\nout := {call}\nout");
+            on_routes(ex, opt, &src, |rt| {
+                assert_eq!(output(rt), Data::F64(F64Bits::from_f64(7.)))
+            });
+        }
+        for (call, reason) in [
+            ("diff(a: 1,a: 2)", "duplicate-call-argument"),
+            ("diff(c: 1,b: 2)", "invalid-call-argument"),
+            ("diff(a: 1)", "missing-call-argument"),
+        ] {
+            rejects(opt, &format!("{diff}\nout := {call}\nout"), reason);
+        }
+        rejects(
+            opt,
+            &format!("{prefix}bad(x<u8>,x<u8>) => <u8> := x.\nout := 2\nout"),
+            "duplicate parameter 'x'",
+        );
+        let signature = "(left<f64>, right<f64>) => f64";
+        let slot = format!("{diff}\ng<{signature}> := diff");
+        let src = format!("{slot}\nout := g(right: 3, left: 10)\nout");
+        on_routes(ex, opt, &src, |rt| {
+            assert_eq!(output(rt), Data::F64(F64Bits::from_f64(7.)))
+        });
+        rejects(
+            opt,
+            &format!("{slot}\nout := g(b: 3, a: 10)\nout"),
+            "invalid-call-argument",
+        );
+        let src = format!(
+            "{diff}\n~g<{signature}> := diff\n~y<f64> := 0\n~> tick {{ y = g(right: 3, left: 10) }}\ny"
+        );
+        on_routes(ex, opt, &src, |rt| {
+            rt.step_active_program().unwrap();
+            assert_eq!(output(rt), Data::F64(F64Bits::from_f64(7.)));
+        });
+    }
+
+    let apply = "apply(f<f64 => f64>, y<f64>) => <f64> := f(y).";
+    for (f, expected) in [("same", 4.), ("v => v + 1", 5.)] {
+        let src = format!("{SAME}\n{apply}\nout := apply(y: 4, f: {f})\nout");
+        on_routes(ex, opt, &src, |rt| {
+            assert_eq!(output(rt), Data::F64(F64Bits::from_f64(expected)))
+        });
+    }
+
+    let function = "pass(x<[f64]:1,n>, n<u64>) => <[f64]:1,n> := x.";
+    let library = format!("{function}\n<+ pass");
+    for (declaration, imports) in [
+        (function, vec![]),
+        ("+> rows/pass", vec![("rows", library.as_str())]),
+    ] {
+        let src = format!("{declaration}\nout := pass(n: 3u64, x: [4 3 2])\nout");
+        on_modules(ex, opt, &src, Default::default(), &imports, |rt| {
+            assert_row(rt, &[4., 3., 2.])
+        });
+        reject_module(
+            opt,
+            &src.replace("3u64", "2u64"),
+            &imports,
+            "shape mismatch",
+        );
+    }
+}
+
+#[test]
+fn dependent_indices_obey_the_selected_row_width() {
+    cpu(indices);
+}
+
+pub fn indices(ex: &GraphNumericBackend, opt: Optimizations) {
+    let get = "get(x<[f64]:1,*n>, i<u64:1..=n>) => <f64> := x[i].";
+    for named in [false, true] {
+        for (kind, row, n) in [("1,3", "[1 2 3]", 3), ("1,0", "[]", 0)] {
+            for i in [0, 1, 2, 3, 4, u64::MAX] {
+                let args = if named {
+                    format!("i: {i}u64, x: xs")
+                } else {
+                    format!("xs, {i}u64")
+                };
+                let src = format!("{get}\nxs<[f64]:{kind}> := {row}\nout := get({args})\nout");
+                if (1..=n).contains(&i) {
+                    on_routes(ex, opt, &src, |rt| {
+                        assert_eq!(output(rt), Data::F64(F64Bits::from_f64(i as f64)));
+                    });
+                } else {
+                    rejects(
+                        opt,
+                        &src,
+                        if n == 0 {
+                            "empty destination interval"
+                        } else {
+                            "outside interval 1..=3"
+                        },
+                    );
+                }
+            }
+        }
+    }
+}

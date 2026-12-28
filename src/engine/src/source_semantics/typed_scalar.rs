@@ -468,7 +468,7 @@ impl Scalars<'_> {
                 }
                 Err(self.error(format!("missing checked arithmetic plan for {op}")))
             }
-            Expr::Call(name, args, site)
+            Expr::Call(name, args, _, site)
                 if depth < 32
                     && let Some(slot) = slots.get(name.as_str()) =>
             {
@@ -523,7 +523,7 @@ impl Scalars<'_> {
     ) -> Result<(PendingValue, &'a Kind)> {
         let receiver;
         let (name, args, site) = match expr {
-            Expr::Call(name, args, site) => (name, args.as_slice(), site),
+            Expr::Call(name, args, _, site) => (name, args.as_slice(), site),
             Expr::Project(key, member, site) => {
                 receiver = [Expr::Name(key.clone())];
                 (member, receiver.as_slice(), site)
@@ -549,7 +549,8 @@ impl Scalars<'_> {
         slots: &super::tick::Slots<'_>,
     ) -> Result<PendingValue> {
         let mut values = Vec::with_capacity(args.len());
-        for (i, arg) in args.iter().enumerate() {
+        for (source, arg) in args.iter().enumerate() {
+            let i = plan.order.parameter(source);
             let param = &plan.signature.inputs[i].kind;
             if matches!(param, Kind::Function(..)) {
                 let target = match arg {
@@ -580,6 +581,7 @@ impl Scalars<'_> {
             };
             values.push(Operand::Numeric(edge, param));
         }
+        let values = plan.order.bind(values);
         if matches!(
             plan.target,
             Dispatch::Catalog(_) | Dispatch::Length | Dispatch::Component(_)

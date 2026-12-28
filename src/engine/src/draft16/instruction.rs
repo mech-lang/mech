@@ -114,6 +114,7 @@ pub(crate) enum Dispatch {
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct CheckedCall {
+    pub order: crate::source_semantics::ArgumentOrder,
     pub target: Dispatch,
     pub functions: Vec<Option<Arc<SelectedFunction>>>,
     pub summary: Summary,
@@ -387,7 +388,7 @@ pub(crate) enum Expr {
     Kind(Box<Kind>),
     Negate(Box<Expr>),
     Binary(Box<Expr>, String, Box<Expr>, Site<CheckedBinary>),
-    Call(String, Vec<Expr>, Site<CheckedCall>),
+    Call(String, Vec<Expr>, Box<[String]>, Site<CheckedCall>),
     Lambda(Vec<(String, Option<Param>)>, Box<Expr>, Site<CheckedLambda>),
     Project(String, String, Site<CheckedCall>),
     Index(Box<Expr>, Box<Expr>, SelectionSite),

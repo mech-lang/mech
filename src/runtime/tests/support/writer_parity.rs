@@ -99,6 +99,7 @@ log(@out, "hi")"#
     guarded_delivery(executor, options);
     rollback(executor, options);
     independent_arguments(executor, options);
+    named_arguments(executor, options);
     composed_calls(executor, options);
     for (kind, call) in [
         ("limited", "slot(@out, \"x\")"),
@@ -391,6 +392,21 @@ both(f<limited>, g<limited>, @dest<logger>, banner<string>) => (out<string>) :=
         assert!(rt.select_callback("second", "main", "twice").is_err());
         rt.step_active_program().unwrap();
         assert_eq!(sink.0.lock().unwrap().concat(), "x\naudit\naudit\n");
+    });
+}
+
+pub fn named_arguments(executor: &GraphNumericBackend, options: Optimizations) {
+    // The second parameter is computed first. Its effect must precede
+    // the first parameter's effect, while the body still reads a = "A".
+    let ordered = r#"+> relay/{log}
++> @out := cli/stdout
+first(a<string>, b<string>) => <string> := a.
+~> tick {
+  log(@out, first(b: log(@out,"B"), a: log(@out,"A")))
+}"#;
+    writer_routes(executor, options, ordered, true, |rt, sink, _| {
+        rt.step_active_program().unwrap();
+        assert_eq!(sink.0.lock().unwrap().concat(), "B\nA\nA\n");
     });
 }
 

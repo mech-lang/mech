@@ -1310,7 +1310,7 @@ impl<'g> Scalars<'g> {
         // Existing options already carry their presence tag and payload.
         // An empty literal instead uses the ordinary absent-value store.
         let edge = match expr {
-            Expr::Call(_, _, checked) | Expr::Project(_, _, checked)
+            Expr::Call(_, _, _, checked) | Expr::Project(_, _, checked)
                 if let Some(plan) = checked.get()
                     && let Kind::Option(source) = plan.signature.result.as_ref() =>
             {

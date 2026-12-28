@@ -69,6 +69,9 @@ impl CheckedCall {
         {
             return Err("incomplete ordered argument list".into());
         }
+        if !self.order.valid_for(count) {
+            return Err("invalid call argument permutation".into());
+        }
         if let Dispatch::Catalog(call) = &self.target {
             let selected = &call.overload;
             let [output] = selected.outputs.as_ref() else {
@@ -264,13 +267,25 @@ impl Verify<'_> {
 
     fn expr(&mut self, e: &Expr) -> Check {
         match e {
-            Expr::Call(_, args, site) => {
+            Expr::Call(_, args, labels, site) => {
                 for x in args {
                     self.expr(x)?;
                 }
-                self.record(site, "call")?
-                    .verify(args.len())
+                let call = self.record(site, "call")?;
+                call.verify(args.len())
                     .map_err(|msg| Failure(site.source.clone(), msg))?;
+                if (!labels.is_empty() && labels.len() != args.len())
+                    || labels.iter().enumerate().any(|(i, label)| {
+                        !label.is_empty()
+                            && call.signature.inputs[call.order.parameter(i)].name.as_ref()
+                                != Some(label)
+                    })
+                {
+                    return Err(Failure(
+                        site.source.clone(),
+                        "misbound named argument".into(),
+                    ));
+                }
             }
             Expr::Project(_, _, site) => {
                 self.record(site, "projection")?
@@ -451,6 +466,50 @@ impl Program {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(feature = "artifact-codec")]
+    #[test]
+    fn interface_keeps_arity_roles_labels_and_dependencies() {
+        let source = r#"<pair> := <(f64, f64) => f64>
+<single> := <((f64, f64)) => f64>
+<make> := <(<*T>, string) => T>
+<width> := <(n<u64>) => [f64]:1,n>
+<get> := <(x<[f64]:1,*n>, i<u64:1..=n>) => f64>
+<chain> := <f64 => f64 => f64>
+<+ <pair>
+<+ <single>
+<+ <make>
+<+ <width>
+<+ <get>
+<+ <chain>"#;
+        let module = Module::compile("api", source, &[]).unwrap();
+        let decoded = Interface::decode(&module.interface().encode().unwrap()).unwrap();
+        assert_eq!(&decoded, module.interface());
+        let function = |name: &str| {
+            let Kind::Function(f) = &decoded.kinds[name].kind else {
+                panic!("expected an arrow")
+            };
+            f
+        };
+        assert_eq!(function("pair").inputs.len(), 2);
+        let single = &function("single").inputs;
+        assert_eq!(single.len(), 1);
+        assert!(matches!(&single[0].kind,Kind::Tuple(fields) if fields.len()==2));
+        assert!(matches!(function("make").inputs[0].kind, Kind::Meta(_)));
+        assert!(matches!(*function("make").result, Kind::Parameter(_)));
+        assert!(matches!(*function("chain").result, Kind::Function(_)));
+        assert_eq!(function("width").inputs[0].name.as_deref(), Some("n"));
+        assert!(
+            matches!(&*function("width").result, Kind::Matrix(_, axes) if axes == &[Size::Fixed(1), Size::Name("n".into())])
+        );
+        let get = &function("get").inputs;
+        assert_eq!(get[0].name.as_deref(), Some("x"));
+        assert_eq!(get[1].name.as_deref(), Some("i"));
+        assert!(
+            matches!(&get[1].kind,Kind::Refinement(_,Size::Fixed(1), Size::Name(n), true) if n=="n")
+        );
+    }
+
+    #[cfg(feature = "artifact-codec")]
     #[test]
     fn cached_instances_replay_requests_across_decoded_interfaces() {
         fn public(module: &Module) -> Interface {
@@ -497,7 +556,7 @@ mod tests {
     fn catalog_call_requires_selected_conversion_and_overload() {
         let module = Module::compile("app", "+> math\nx := math/sqrt(4.0)", &[]).unwrap();
         let Form::Define {
-            value: Expr::Call(_, _, site),
+            value: Expr::Call(_, _, _, site),
             ..
         } = &module.globals.last().unwrap().form
         else {
@@ -540,7 +599,7 @@ out := take(n,a,b)"#,
         )
         .unwrap();
         let Form::Define {
-            value: Expr::Call(_, _, site),
+            value: Expr::Call(_, _, _, site),
             ..
         } = &mut module.globals.last_mut().unwrap().form
         else {
@@ -562,6 +621,36 @@ out := take(n,a,b)"#,
             .expect("a partial call plan must never reach graph emission");
         assert_eq!(range, source.range());
         assert!(message.contains(expected), "{message}");
+    }
+
+    #[test]
+    fn a_named_argument_needs_its_checked_position() {
+        let mut module = Module::compile(
+            "app",
+            "diff(a<f64>, b<f64>) => <f64> := a - b.\nout := diff(b: 1, a: 3)",
+            &[],
+        )
+        .unwrap();
+        let Form::Define {
+            value: Expr::Call(_, _, _, site),
+            ..
+        } = &mut module.globals.last_mut().unwrap().form
+        else {
+            panic!()
+        };
+        let source = site.source.clone().unwrap();
+        let mut plan = site.get().unwrap().clone();
+        plan.order = Default::default();
+        *site = Site::at(&source);
+        site.set(plan).unwrap();
+        let mut program = Program::default();
+        program.link(module).unwrap();
+        let (range, message) = program
+            .verify_checked(|node, msg| (node.unwrap().range(), msg))
+            .err()
+            .expect("missing named argument mapping");
+        assert_eq!(range, source.range());
+        assert!(message.contains("misbound named argument"), "{message}");
     }
 
     #[test]

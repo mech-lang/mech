@@ -356,6 +356,7 @@ impl Frame<'_> {
             && let Some(site) = site
         {
             let plan = CheckedCall {
+                order: Default::default(),
                 target: Dispatch::Constructor,
                 summary: Summary::empty(),
                 functions: vec![None],
@@ -416,16 +417,27 @@ impl Frame<'_> {
         args: &[Expr],
         site: Option<&std::sync::OnceLock<Box<CheckedCall>>>,
     ) -> Result<Value> {
-        self.call_with_receiver(name, args, site, None)
+        self.call_with_receiver(name, args, &[], site, None)
     }
 
     pub(super) fn call_with_receiver(
         &mut self,
         name: &str,
         args: &[Expr],
+        labels: &[String],
         site: Option<&std::sync::OnceLock<Box<CheckedCall>>>,
         receiver: Option<(Value, super::catalog::Selection)>,
     ) -> Result<Value> {
+        let mut order = crate::source_semantics::ArgumentOrder::default();
+        if !labels.is_empty()
+            && !self.locals.bindings.contains_key(name)
+            && !self.captures.contains_key(name)
+            && !matches!(self.module.symbols.get(name), Some(Export::Function(_)))
+        {
+            return Err(format!(
+                "source-semantics/invalid-call-argument: {name} has no named parameters"
+            ));
+        }
         if let Some(Export::Constructor(decl)) = self.module.symbols.get(name) {
             return self.construct(decl, args, site);
         }
@@ -483,10 +495,18 @@ impl Frame<'_> {
             let Kind::Function(signature) = &target.kind else {
                 return Err(format!("{name} is not callable"));
             };
-            if signature.inputs.len() != args.len() {
+            if !labels.is_empty() {
+                order = crate::source_semantics::ArgumentOrder::resolve(
+                    name,
+                    signature.inputs.iter().map(|p| p.name.as_deref()),
+                    labels,
+                )
+                .map_err(|(code, message)| format!("{code}: {message}"))?;
+            } else if signature.inputs.len() != args.len() {
                 return Err(format!("incorrect arity for {name}"));
             }
-            for (param, arg) in signature.inputs.iter().zip(args) {
+            for (i, arg) in args.iter().enumerate() {
+                let param = &signature.inputs[order.parameter(i)];
                 raw.push(self.expr(arg, Some(&param.kind), Destination::Argument)?);
             }
             target
@@ -496,7 +516,8 @@ impl Frame<'_> {
         };
         let mut kinds = vec![];
         let mut sizes = BTreeMap::new();
-        for (p, v) in signature.inputs.iter().zip(&raw) {
+        for (i, v) in raw.iter().enumerate() {
+            let p = &signature.inputs[order.parameter(i)];
             if let Some(n) = v.number().and_then(Number::as_u64)
                 && let Some(key) = &p.name
             {
@@ -509,6 +530,7 @@ impl Frame<'_> {
             };
             kinds.push(k);
         }
+        let kinds = order.bind(kinds);
         let specialized = signature.specialize(&kinds, &sizes)?;
         if stores_context(&specialized.result)
             || signature
@@ -526,7 +548,8 @@ impl Frame<'_> {
         let mut conversions = Vec::with_capacity(args.len());
         let mut values = Vec::with_capacity(args.len());
         let mut failures = Vec::new();
-        for (index, ((p, v), expr)) in specialized.inputs.iter().zip(raw).zip(args).enumerate() {
+        for (index, (v, expr)) in raw.into_iter().zip(args).enumerate() {
+            let p = &specialized.inputs[order.parameter(index)];
             let site = self.facts.argument_site(expr, &v.kind, &p.kind);
             let exact = matches!((&v.kind, &p.kind), (Kind::Numeric(from), Kind::Numeric(to))
                 if (from.unit != to.unit || to.interval.is_some())
@@ -612,7 +635,8 @@ impl Frame<'_> {
         // still observes its owner at entry, unlike a computed scalar.
         // A nested call may have consumed that owner in the meantime.
         let mut owners = BTreeMap::new();
-        for ((p, arg), v) in specialized.inputs.iter().zip(args).zip(&values) {
+        for (i, (arg, v)) in args.iter().zip(&values).enumerate() {
+            let p = &specialized.inputs[order.parameter(i)];
             if v.kind.affine()
                 && let Some(root) = Self::place_root(arg)
             {
@@ -624,9 +648,13 @@ impl Frame<'_> {
                 }
             }
         }
+        let values = order.bind(values);
         self.authorize(&summary, &values, closed.is_none())?;
         // All argument observations and failing checks precede any transfer.
-        for ((p, arg), v) in specialized.inputs.iter().zip(args).zip(&values) {
+        for (i, arg) in args.iter().enumerate() {
+            let index = order.parameter(i);
+            let p = &specialized.inputs[index];
+            let v = &values[index];
             if p.consume {
                 self.transfer(arg, v, name)?;
             }
@@ -653,17 +681,18 @@ impl Frame<'_> {
                     ),
                 },
                 summary: summary.clone(),
-                functions: args.iter().zip(&values).map(|(arg,value)| {
+                functions: order.bind(args.iter().enumerate().map(|(i,arg)| {
                     if matches!(arg,Expr::Name(key) if self.locals.bindings.get(key).is_some_and(|b|b.mutable)){
                         None
                     } else {
-                        origin(value)
+                        origin(&values[order.parameter(i)])
                     }
-                }).collect(),
+                }).collect()),
+                conversions: order.bind(conversions),
+                order,
                 sizes,
                 signature: specialized.clone(),
                 inputs: kinds,
-                conversions,
             };
             if let Err(attempt) = record.set(Box::new(checked))
                 && record.get() != Some(&attempt)
@@ -813,6 +842,7 @@ impl Frame<'_> {
             && let Some(record) = site
         {
             let call = CheckedCall {
+                order: Default::default(),
                 target,
                 functions: vec![None; values.len()],
                 summary: Summary::empty(),

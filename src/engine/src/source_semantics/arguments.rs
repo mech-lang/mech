@@ -1,0 +1,81 @@
+//! Bind names once. Evaluation, conversions and failures follow source order.
+//! Witnesses, parameters and effect summaries use declaration order.
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct ArgumentOrder(Box<[usize]>);
+
+impl ArgumentOrder {
+    pub(crate) fn resolve<'a>(
+        function: &str,
+        parameters: impl ExactSizeIterator<Item = Option<&'a str>>,
+        names: &[String],
+    ) -> Result<Self, (&'static str, String)> {
+        if names.len() == parameters.len() && names.iter().all(String::is_empty) {
+            return Ok(Self::default());
+        }
+        let parameters: Vec<_> = parameters.collect();
+        let mut used = vec![false; parameters.len()];
+        let mut ordinals = Vec::with_capacity(names.len());
+        for supplied in names {
+            let ordinal = if supplied.is_empty() {
+                used.iter().position(|taken| !taken)
+            } else {
+                parameters
+                    .iter()
+                    .position(|&name| name == Some(supplied.as_str()))
+            }
+            .ok_or_else(|| {
+                (
+                    "source-semantics/invalid-call-argument",
+                    format!("function {function} has no available parameter {supplied}"),
+                )
+            })?;
+            if std::mem::replace(&mut used[ordinal], true) {
+                return Err((
+                    "source-semantics/duplicate-call-argument",
+                    format!("parameter {supplied} is supplied twice"),
+                ));
+            }
+            ordinals.push(ordinal);
+        }
+        if used.contains(&false) {
+            return Err((
+                "source-semantics/missing-call-argument",
+                format!("function {function} requires all declared arguments"),
+            ));
+        }
+        Ok(Self(ordinals.into_boxed_slice()))
+    }
+
+    pub(crate) fn parameter(&self, source: usize) -> usize {
+        self.0.get(source).copied().unwrap_or(source)
+    }
+
+    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    pub(crate) fn valid_for(&self, arity: usize) -> bool {
+        self.0.is_empty()
+            || self.0.len() == arity
+                && self
+                    .0
+                    .iter()
+                    .enumerate()
+                    .all(|(i, &n)| n < arity && !self.0[..i].contains(&n))
+    }
+
+    /// Move each evaluated argument to its parameter without cloning values.
+    pub(crate) fn bind<T>(&self, mut values: Vec<T>) -> Vec<T> {
+        if self.0.is_empty() {
+            return values;
+        }
+        debug_assert_eq!(values.len(), self.0.len());
+        let mut positions = self.0.clone();
+        for i in 0..positions.len() {
+            while i != positions[i] {
+                let to = positions[i];
+                values.swap(i, to);
+                positions.swap(i, to);
+            }
+        }
+        values
+    }
+}

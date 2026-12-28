@@ -121,6 +121,9 @@ fn checked_call_boundaries() {
         specialization_parity::higher_order(executor, opt);
         specialization_parity::observe(executor, opt);
         specialization_parity::variance(executor, opt);
+        specialization_parity::labels(executor, opt);
+        specialization_parity::indices(executor, opt);
+        writer_parity::named_arguments(executor, opt);
         check_revised_baseline(executor, opt);
         check_tick_result(executor, opt);
         check_opaque_results(executor, opt);

@@ -586,7 +586,7 @@ impl<'a> Inliner<'a, '_> {
                     )
                     .map(Operand::Value)
             }
-            Expr::Call(name, args, site) if depth < 32 => {
+            Expr::Call(name, args, _, site) if depth < 32 => {
                 let call = site
                     .get()
                     .ok_or_else(|| self.unsupported("missing call record"))?;
@@ -600,11 +600,14 @@ impl<'a> Inliner<'a, '_> {
                 let values = args
                     .iter()
                     .enumerate()
-                    .map(|(i, a)| match call.functions[i].as_deref() {
-                        Some(f) => Ok(Operand::function(f)),
-                        None => self.operand(module, scope, a, depth),
-                    })
+                    .map(
+                        |(i, a)| match call.functions[call.order.parameter(i)].as_deref() {
+                            Some(f) => Ok(Operand::function(f)),
+                            None => self.operand(module, scope, a, depth),
+                        },
+                    )
                     .collect::<Result<Vec<_>, _>>()?;
+                let values = call.order.bind(values);
                 match target {
                     Operand::Function(origin, instance) => {
                         self.invoke_text(call, origin, instance, &values, depth)
