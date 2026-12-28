@@ -1,43 +1,51 @@
-//! Keep independent rows in SIMD lanes between two packed products.
-//! The first product's column-major output is already the second
-//! product's left packing. Each lane follows the original fold order.
+//! A packed panel holds eight independent rows in two SIMD vectors.
+//! A partial panel visits one scalar row at a time, without any padding.
+//! Both forms walk the same sequence of maps and ordered folds.
 use super::*;
 use crate::batched::jit::{binary_arithmetic, comparison_code};
-use mech_compute::{BinaryOperation as B, ComparisonOperation as C};
+use cranelift_codegen::ir::BlockArg;
+use products::{Fold, Products, Step};
 
-// Each score column occupies exactly two vectors of four independent rows.
 const _: () = assert!(TILE == 8);
 
-#[derive(Clone, Copy)]
-enum Fold {
-    Select(C),
-    Sum,
-}
-
 impl Code<'_> {
-    fn panel_fold(&mut self, panel: Value, depth: usize, fold: Fold) -> [Value; 2] {
+    fn panel_fold<const N: usize>(
+        &mut self,
+        panel: Value,
+        depth: usize,
+        fold: Fold,
+        ty: Type,
+    ) -> [Value; N] {
+        let width = ty.bytes() as usize;
         let zero = self.constant(0);
         let seed = self.f.ins().f32const(0.0);
-        let seed = self.f.ins().splat(F32X4, seed);
-        let [a, b] = if matches!(fold, Fold::Select(_)) {
-            [self.load(F32X4, panel, 0), self.load(F32X4, panel, 16)]
+        let seed = if ty == F32 {
+            seed
         } else {
-            [seed, seed]
+            self.f.ins().splat(ty, seed)
         };
+        let init: [_; N] = std::array::from_fn(|j| match fold {
+            Fold::Select(_) => self.load(ty, panel, width * j),
+            Fold::Sum => seed,
+        });
         let body = self.f.create_block();
         let done = self.f.create_block();
         let i = self.f.append_block_param(body, I64);
-        let prev = [0, 1].map(|_| self.f.append_block_param(body, F32X4));
-        self.f.ins().jump(body, &[zero.into(), a.into(), b.into()]);
+        let prev: [_; N] = std::array::from_fn(|_| self.f.append_block_param(body, ty));
+        let mut args = vec![zero.into()];
+        args.extend(init.map(BlockArg::from));
+        self.f.ins().jump(body, &args);
         self.f.switch_to_block(body);
-        let base = self.at(panel, i, TILE * 4);
-        let [x, y] = [0, 1].map(|j| {
-            let item = self.load(F32X4, base, 16 * j);
+        let base = self.at(panel, i, N * width);
+        let result: [_; N] = std::array::from_fn(|j| {
+            let item = self.load(ty, base, width * j);
             let old = prev[j];
             if let Fold::Select(compare) = fold {
-                // Select the actual operand bits, including ties and unordered
-                // comparisons, exactly as in the scalar source predicate.
+                // Preserve operand bits even for ties and unordered comparisons.
                 let mask = self.f.ins().fcmp(comparison_code(compare), old, item);
+                if ty == F32 {
+                    return self.f.ins().select(mask, old, item);
+                }
                 let yes = self.f.ins().bitcast(I32X4, MemFlags::new(), old);
                 let no = self.f.ins().bitcast(I32X4, MemFlags::new(), item);
                 let bits = self.f.ins().bitselect(mask, yes, no);
@@ -51,44 +59,37 @@ impl Code<'_> {
             .f
             .ins()
             .icmp_imm(IntCC::UnsignedLessThan, next, depth as i64);
-        self.f
-            .ins()
-            .brif(more, body, &[next.into(), x.into(), y.into()], done, &[]);
+        args.clear();
+        args.push(next.into());
+        args.extend(result.map(BlockArg::from));
+        self.f.ins().brif(more, body, &args, done, &[]);
         self.f.switch_to_block(done);
-        [x, y]
+        result
     }
-    fn panel_map(&mut self, panel: Value, depth: usize, scalars: [Value; 2], op: B) {
-        self.repeat(depth, |c, i| {
-            let base = c.at(panel, i, TILE * 4);
-            for (j, scalar) in scalars.into_iter().enumerate() {
-                let x = c.load(F32X4, base, 16 * j);
-                let y = binary_arithmetic(&mut c.f, op, x, scalar).expect("proved row arithmetic");
-                c.store(y, base, 16 * j);
+
+    pub(super) fn transform<const N: usize>(&mut self, p: &Products, panel: Value, ty: Type) {
+        let width = ty.bytes() as usize;
+        for step in &p.steps {
+            match step {
+                Step::Map(symbol) => {
+                    // Independent maps can visit the entire contiguous panel.
+                    let n = self.constant(p.depth * N * width / 4);
+                    let unused = self.f.ins().f32const(0.0);
+                    self.call(symbol, &[panel, n, unused, panel]);
+                }
+                Step::Broadcast(fold, op) => {
+                    let scalars = self.panel_fold::<N>(panel, p.depth, *fold, ty);
+                    self.repeat(p.depth, |c, i| {
+                        let base = c.at(panel, i, N * width);
+                        for (j, scalar) in scalars.into_iter().enumerate() {
+                            let x = c.load(ty, base, width * j);
+                            let y = binary_arithmetic(&mut c.f, *op, x, scalar)
+                                .expect("proved row arithmetic");
+                            c.store(y, base, width * j);
+                        }
+                    });
+                }
             }
-        })
-    }
-    pub(super) fn transform_panel(
-        &mut self,
-        p: &products::Products,
-        plan: products::Panel,
-        left: Value,
-        right: Value,
-        panel: Value,
-    ) {
-        self.repeat(p.depth / TILE, |c, j| {
-            let source = c.at(right, j, 4 * TILE * p.inner);
-            let dest = c.at(panel, j, 4 * TILE * TILE);
-            c.call(&symbol(p.inner), &[left, source, dest]);
-        });
-        let selected = self.panel_fold(panel, p.depth, Fold::Select(plan.compare));
-        self.panel_map(panel, p.depth, selected, plan.before);
-        // The unary operation reads no row-specific scalar after the
-        // preceding map. It can visit the whole contiguous panel in place
-        // using the existing row entry and the same scalar libm function.
-        let n = self.constant(p.depth * TILE);
-        let unused = self.f.ins().f32const(0.0);
-        self.call("mech_transform", &[panel, n, unused, panel]);
-        let sums = self.panel_fold(panel, p.depth, Fold::Sum);
-        self.panel_map(panel, p.depth, sums, plan.after);
+        }
     }
 }

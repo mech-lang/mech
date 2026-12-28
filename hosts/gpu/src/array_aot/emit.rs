@@ -146,11 +146,9 @@ pub(super) fn schedule(plan: &Plan, layout: &Layout) -> Result<Vec<u8>> {
                 for depth in [p.inner, p.depth] {
                     import(&symbol(depth), &[I64; 3], &[])?;
                 }
-                let row = [I64, I64, F32, I64];
-                import("mech_transform", &row, &[F32])?;
-                if p.panel.is_none() {
-                    for name in ["mech_select", "mech_total", "mech_post"] {
-                        import(name, &row, &[F32])?;
+                for step in &p.steps {
+                    if let products::Step::Map(name) = step {
+                        import(name, &[I64, I64, F32, I64], &[F32])?;
                     }
                 }
             }
@@ -482,7 +480,7 @@ impl Code<'_> {
         self.sync();
         let private = self.offset(self.scratch, p.shared);
         let rows = self.at(private, self.worker, p.private);
-        let packed = if p.panel.is_some() {
+        let packed = if p.packed {
             rows
         } else {
             self.offset(rows, 4 * TILE * p.depth)
@@ -492,11 +490,15 @@ impl Code<'_> {
         self.range(begin, end, |c, b| {
             let block = c.at(left, b, 4 * TILE * p.inner);
             let active = c.active(b, p.rows);
-            if let Some(panel) = p.panel {
-                c.transform_panel(p, panel, block, right, packed);
+            if p.packed {
+                c.repeat(p.depth / TILE, |c, j| {
+                    let source = c.at(right, j, 4 * TILE * p.inner);
+                    let dest = c.at(packed, j, 4 * TILE * TILE);
+                    c.call(&symbol(p.inner), &[block, source, dest]);
+                });
+                c.transform::<2>(p, packed, F32X4);
             } else {
                 let zero = c.constant(0);
-                let n = c.constant(p.depth);
                 c.contract(
                     [block, right],
                     [p.rows, p.inner, p.depth],
@@ -506,12 +508,7 @@ impl Code<'_> {
                 );
                 c.range(zero, active, |c, r| {
                     let row = c.at(rows, r, 4 * p.depth);
-                    let first = c.load(F32, row, 0);
-                    let seed = c.f.ins().f32const(0.);
-                    let selected = c.call("mech_select", &[row, n, first, zero]).unwrap();
-                    c.call("mech_transform", &[row, n, selected, row]);
-                    let sum = c.call("mech_total", &[row, n, seed, zero]).unwrap();
-                    c.call("mech_post", &[row, n, sum, row]);
+                    c.transform::<1>(p, row, F32);
                     if p.depth % 4 == 0 {
                         return;
                     }

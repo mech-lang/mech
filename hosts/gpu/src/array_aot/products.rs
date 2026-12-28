@@ -8,14 +8,21 @@ use mech_compute::{
 };
 
 #[derive(Clone, Copy)]
-pub(super) struct Panel {
-    pub compare: C,
-    pub before: B,
-    pub after: B,
+pub(super) enum Fold {
+    Select(C),
+    Sum,
+}
+
+// A step consumes exactly the current row, so its result can replace
+// that row in place. A broadcast must finish its fold before any writes.
+pub(super) enum Step {
+    Map(String),
+    Broadcast(Fold, B),
 }
 
 pub(super) struct Products {
-    pub panel: Option<Panel>,
+    pub packed: bool,
+    pub steps: Vec<Step>,
     pub left: usize,
     pub right: usize,
     pub last: usize,
@@ -28,13 +35,16 @@ pub(super) struct Products {
     pub private: usize,
 }
 
-fn row(objects: &mut BTreeMap<String, Vec<u8>>, name: &str, fold: bool, ops: Vec<S>) -> Result<()> {
+fn map(objects: &mut BTreeMap<String, Vec<u8>>, name: &str, ops: &[U]) -> Result<()> {
     let instructions = ops
-        .into_iter()
+        .iter()
         .enumerate()
-        .map(|(i, computation)| ScalarInstruction {
+        .map(|(i, &op)| ScalarInstruction {
             output: i + 2,
-            computation,
+            computation: S::Elementwise {
+                operation: E::Unary(op),
+                inputs: vec![R(if i == 0 { 0 } else { i + 1 })],
+            },
         })
         .collect::<Vec<_>>();
     let plan = RowProgram {
@@ -43,33 +53,74 @@ fn row(objects: &mut BTreeMap<String, Vec<u8>>, name: &str, fold: bool, ops: Vec
         item_register: 0,
         other_register: 1,
         output: R(instructions.len() + 1),
-        fold,
-        keep_if_true: fold,
+        fold: false,
+        keep_if_true: false,
     };
     objects.insert(name.into(), plan.emit(name).map_err(|e| format!("{e:?}"))?);
     Ok(())
 }
 
-fn binary(g: &Graph, id: Id) -> Result<(B, Id, Id)> {
-    let Expr::Call(name, inputs) = g.get(id) else {
-        return Err("expected row arithmetic".into());
-    };
-    let [x, y] = inputs[..] else {
-        return Err("expected binary row operation".into());
-    };
-    let op = match name.as_str() {
-        "math/sub" => B::Subtract,
-        "math/add" => B::Add,
-        "math/div" => B::Divide,
-        "math/mul" => B::Multiply,
-        _ => return Err("unsupported row arithmetic".into()),
-    };
-    Ok((op, x, y))
-}
-fn elementwise(op: B) -> S {
-    S::Elementwise {
-        operation: E::Binary(op),
-        inputs: vec![R(0), R(1)],
+// Walk backwards to the producing contraction. No stage is mandatory.
+// Collapse adjacent unary maps into one row entry, but never move a map
+// across a fold or recompute a reduction from a different row value.
+fn steps(
+    g: &Graph,
+    mut id: Id,
+    objects: &mut BTreeMap<String, Vec<u8>>,
+) -> Result<([Id; 2], Vec<Step>)> {
+    let mut steps = Vec::new();
+    let mut maps = Vec::new();
+    let mut next_map = 0;
+    loop {
+        let Expr::Call(name, args) = g.get(id) else {
+            return Err("expected row computation".into());
+        };
+        if let &[x] = args.as_slice() {
+            maps.push(match name.as_str() {
+                "math/exp" => U::Exp,
+                "math/sqrt" => U::Sqrt,
+                "math/sin" => U::Sin,
+                "math/cos" => U::Cos,
+                _ => return Err("unsupported row transform".into()),
+            });
+            id = x;
+            continue;
+        }
+        if !maps.is_empty() {
+            maps.reverse();
+            let symbol = if next_map == 0 {
+                "mech_transform".to_owned()
+            } else {
+                format!("mech_transform_{next_map}")
+            };
+            map(objects, &symbol, &maps)?;
+            steps.push(Step::Map(symbol));
+            next_map += 1;
+            maps.clear();
+        }
+        let &[x, rhs] = args.as_slice() else {
+            return Err("expected binary row operation".into());
+        };
+        let op = match name.as_str() {
+            "matrix/matmul" => {
+                steps.reverse();
+                return Ok(([x, rhs], steps));
+            }
+            "math/sub" => B::Subtract,
+            "math/add" => B::Add,
+            "math/div" => B::Divide,
+            "math/mul" => B::Multiply,
+            _ => return Err("unsupported row arithmetic".into()),
+        };
+        let (source, fold) = if let Ok([v]) = g.args(rhs, "stats/sum/column") {
+            (v, Fold::Sum)
+        } else {
+            let (v, cmp) = selection(g, rhs)?;
+            (v, Fold::Select(cmp))
+        };
+        require(source == x, "wrong reduction source")?;
+        steps.push(Step::Broadcast(fold, op));
+        id = x;
     }
 }
 
@@ -154,28 +205,7 @@ pub(super) fn plan(
     let [weights, last_id] = g.args(product, "matrix/matmul")?;
     let (last, depth, columns) = l.matrix(g, last_id, "f32")?;
     let (bound, index, _) = g.row_map(root, columns)?;
-    let (post, transformed, total) = binary(g, weights)?;
-    require(
-        g.args::<1>(total, "stats/sum/column")? == [transformed],
-        "wrong reduction source",
-    )?;
-    let Expr::Call(unary, args) = g.get(transformed) else {
-        return Err("expected row transform".into());
-    };
-    let [inner_map] = args[..] else {
-        return Err("expected unary row transform".into());
-    };
-    let op = match unary.as_str() {
-        "math/exp" => U::Exp,
-        "math/sqrt" => U::Sqrt,
-        "math/sin" => U::Sin,
-        "math/cos" => U::Cos,
-        _ => return Err("unsupported row transform".into()),
-    };
-    let (pre, values, scalar) = binary(g, inner_map)?;
-    let (source, compare) = selection(g, scalar)?;
-    require(source == values, "wrong selection source")?;
-    let [slice, transposed] = g.args(values, "matrix/matmul")?;
+    let ([slice, transposed], steps) = steps(g, weights, objects)?;
     let [left_id, selector] = g.args(slice, "access/rows")?;
     let [right_id] = g.args(transposed, "matrix/transpose")?;
     let (left, rows, inner) = l.matrix(g, left_id, "f32")?;
@@ -194,50 +224,8 @@ pub(super) fn plan(
             entry.insert(emit_product(TILE, k, TILE)?);
         }
     }
-    // A full first product tile is already in the left operand layout
-    // for the second product. Only the unary call needs a scalar entry.
-    // Keep the scalar row schedule for incomplete tiles to avoid feeding
-    // padding into a fold, a library call, or the next contraction.
-    let unary = |reg| S::Elementwise {
-        operation: E::Unary(op),
-        inputs: vec![R(reg)],
-    };
-    let panel = if rows % TILE == 0 && depth % TILE == 0 {
-        row(objects, "mech_transform", false, vec![unary(0)])?;
-        Some(Panel {
-            compare,
-            before: pre,
-            after: post,
-        })
-    } else {
-        row(
-            objects,
-            "mech_select",
-            true,
-            vec![S::Compare {
-                operation: compare,
-                left: R(1),
-                right: R(0),
-            }],
-        )?;
-        row(
-            objects,
-            "mech_transform",
-            false,
-            vec![elementwise(pre), unary(2)],
-        )?;
-        row(
-            objects,
-            "mech_total",
-            true,
-            vec![S::Elementwise {
-                operation: E::Binary(B::Add),
-                inputs: vec![R(1), R(0)],
-            }],
-        )?;
-        row(objects, "mech_post", false, vec![elementwise(post)])?;
-        None
-    };
+    // Only full tiles may take part in row reductions in packed form.
+    let packed = rows % TILE == 0 && depth % TILE == 0;
     l.schedule = "row-products";
     l.output_shape = [rows, columns];
     l.element = "f32";
@@ -246,11 +234,12 @@ pub(super) fn plan(
         + depth.next_multiple_of(TILE) * inner
         + columns.next_multiple_of(TILE) * depth)
         * 4;
-    let buffers = if panel.is_some() { 1 } else { 2 };
+    let buffers = if packed { 1 } else { 2 };
     let private = (buffers * TILE * depth + TILE * TILE) * 4;
     l.scratch_bytes = shared + l.workers * private;
     Ok(Products {
-        panel,
+        packed,
+        steps,
         left,
         right,
         last,

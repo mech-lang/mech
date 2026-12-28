@@ -228,6 +228,50 @@ def main(driver):
                     invoke(layout, dict(data, rows=[23]), reject=True)
                     invoke(layout, data, reject=True, truncate=True)
             assert outputs[0] == outputs[1], predicate
+        # There is no fixed number, kind or order of intermediate stages.
+        # Check a bare product chain, unary composition, a sum on its own
+        # and two distinct maps separated by a reduction. Compute all
+        # expected cells independently, including a partial output tile.
+        chain = """+> math
++> stats
+mix(a<[f32]>, b<[f32]>, c<[f32]>) => (out<[f32]>) :=
+  s := a ** b
+  BODY
+  out := w ** c.
+
+x := first<[f32]>
+y := second<[f32]>'
+z := third<[f32]>
+[mix(x[i,:], y, z)' | i <- 1u64..=rows<u64>]'
+"""
+        programs = [
+            ("w := s", lambda row: row),
+            ("w := math/cos(math/sin(s))", lambda row: [math.cos(math.sin(x)) for x in row]),
+            ("w := s - stats/sum/column(s)", lambda row: [x - sum(row) for x in row]),
+            ("u := math/sin(s)\n  w := math/cos(u + stats/sum/column(u))",
+             lambda row: [math.cos(math.sin(x) + sum(map(math.sin, row))) for x in row]),
+        ]
+        for body, transform in programs:
+            outputs = []
+            for size in (16, 17):
+                shape = dict(first=[size, 3], second=[24, 3], third=[24, 5])
+                matrices = {k: [[((i*3 + j*7) % 19 - 9) / 64 for j in range(d)] for i in range(n)]
+                            for k, (n, d) in shape.items()}
+                data = {k: [x for row in a for x in row] for k, a in matrices.items()}
+                layout = emit(chain.replace("BODY", body), shape, workers=4)
+                actual = invoke(layout, dict(data, rows=[size]), raw=True)
+                outputs.append(actual[:16*5*4])
+                expected = []
+                for left in matrices["first"]:
+                    values = transform([sum(x*y for x, y in zip(left, r)) for r in matrices["second"]])
+                    for col in zip(*matrices["third"]):
+                        expected.append(sum(x*y for x, y in zip(values, col)))
+                for x, y in zip(struct.unpack(f"<{size*5}f", actual), expected, strict=True):
+                    assert abs(x - y) <= 2e-6, (body, size, x, y)
+            assert outputs[0] == outputs[1], body
+        # Same shape does not imply that the denominator reduces the value being mapped.
+        other = "u := math/sin(s)\n  w := u - stats/sum/column(s)"
+        emit(chain.replace("BODY", other), shape, reject=True)
         print("checked streamed recurrence, ordered pairs, packed and scalar rectangular products, multiple workers, tails and rejections")
 
 
