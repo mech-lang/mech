@@ -439,16 +439,6 @@ impl Scalars<'_> {
         ))
     }
 
-    pub(super) fn arithmetic_operator(&self, op: &str) -> Result<CanonicalOperator> {
-        Ok(match op {
-            "+" => CanonicalOperator::Add,
-            "-" => CanonicalOperator::Subtract,
-            "*" => CanonicalOperator::Multiply,
-            "/" => CanonicalOperator::Divide,
-            "%" => CanonicalOperator::Modulus,
-            _ => return Err(self.error(format!("unsupported scalar operator {op}"))),
-        })
-    }
     pub(super) fn verify_catalog(&self, op: &str) -> Result<()> {
         // The checker already selected this overload. Attest
         // the distribution's declaration and emit that result
@@ -464,49 +454,66 @@ impl Scalars<'_> {
         }
         Ok(())
     }
+    /// Traverse either one magnitude or a whole edge with the conversions
+    /// already chosen at this occurrence. A scatter can reuse the right step
+    /// without ever gathering (and freezing) its left-hand side.
+    pub(super) fn planned_operand(
+        &mut self,
+        input: Scalar,
+        resolved: &Number,
+        step: mech_core::type_system::quantity::OperandStep,
+        result: &NumericKind,
+    ) -> Result<PendingValue> {
+        use mech_core::type_system::quantity::OperandStep;
+        let kind = resolved
+            .kind()
+            .ok_or_else(|| self.error("unresolved arithmetic input"))?;
+        if input.nominal.is_some() {
+            return Err(self.error("a nominal value cannot be used as a numeric operand"));
+        }
+        let target = match step {
+            OperandStep::Keep => {
+                return match input.edge {
+                    Some(edge) => Ok(edge),
+                    None => self.constant(resolved),
+                };
+            }
+            OperandStep::Scale => result.clone(),
+            OperandStep::Promote(repr) => {
+                NumericKind::new(repr, kind.unit.clone()).map_err(|e| self.error(e))?
+            }
+        };
+        let Some(edge) = input.edge else {
+            let n = resolved
+                .convert(&target, Destination::Operand)
+                .map_err(|e| self.error(e))?;
+            return self.constant(&n);
+        };
+        if matches!(
+            self.builder.schema_draft_of(edge)?.body,
+            SchemaBody::Matrix { .. }
+        ) {
+            return self.convert_lanes(edge, kind, &target, Destination::Operand);
+        }
+        Ok(self.convert(input, &target, Destination::Operand)?.edge())
+    }
+
     pub(super) fn lower_binary(
         &mut self,
         left: Scalar,
-        op: &str,
         right: Scalar,
+        operator: CanonicalOperator,
         plan: &mech_core::type_system::quantity::ResolvedBinary<Number>,
     ) -> Result<Scalar> {
-        if left.nominal.is_some() || right.nominal.is_some() {
-            return Err(self.error("a nominal value cannot be used as a numeric operand"));
-        }
-        let operator = self.arithmetic_operator(op)?;
         let k = plan
             .result
             .kind()
             .ok_or_else(|| self.error("unresolved arithmetic result"))?;
-        let make_operand =
-            |this: &mut Self, input: Scalar, resolved: &Number| -> Result<PendingValue> {
-                let kind = resolved.kind().unwrap();
-                let Some(_) = input.edge else {
-                    // The semantic planner has already resolved zero and any
-                    // mixed-scale open literal directly in its arithmetic unit.
-                    if matches!(op, "+" | "-") && kind.unit != k.unit {
-                        let n = resolved
-                            .convert(k, Destination::Operand)
-                            .map_err(|e| this.error(e))?;
-                        return this.constant(&n);
-                    }
-                    return this.constant(resolved);
-                };
-                if matches!(op, "+" | "-") && kind.unit != k.unit {
-                    if matches!(
-                        this.builder.schema_draft_of(input.edge())?.body,
-                        SchemaBody::Matrix { .. }
-                    ) {
-                        return this.convert_lanes(input.edge(), kind, k, Destination::Operand);
-                    }
-                    return Ok(this.convert(input, k, Destination::Operand)?.edge());
-                }
-                Ok(input.edge())
-            };
-        let l = make_operand(self, left, &plan.left)?;
-        let r = make_operand(self, right, &plan.right)?;
-        if (op == "/" && k.repr == Repr::R64) || !plan.residual.is_scalar() {
+        let l = self.planned_operand(left, &plan.left, plan.steps[0], k)?;
+        let r = self.planned_operand(right, &plan.right, plan.steps[1], k)?;
+        if (operator == CanonicalOperator::Divide && k.repr == Repr::R64)
+            || !plan.residual.is_scalar()
+        {
             for edge in [l, r] {
                 if matches!(
                     self.builder.schema_draft_of(edge)?.body,
@@ -523,13 +530,13 @@ impl Scalars<'_> {
                     let result = self.map_fixed(&axes, k.repr, |frame, i| {
                         let a = frame.lane(l, i, plan.left.kind().unwrap())?;
                         let b = frame.lane(r, i, plan.right.kind().unwrap())?;
-                        Ok(frame.lower_binary(a, op, b, plan)?.edge())
+                        Ok(frame.lower_binary(a, b, operator, plan)?.edge())
                     })?;
                     return Ok(Scalar::stored(result, k));
                 }
             }
             let [n, d] = self.scale(&plan.residual, &Unit::one())?;
-            let operation = if op == "*" {
+            let operation = if operator == CanonicalOperator::Multiply {
                 "core/quantity-product"
             } else {
                 "core/quantity-ratio"
@@ -544,15 +551,14 @@ impl Scalars<'_> {
             );
             return Ok(Scalar::stored(edge, k));
         }
-        let edge = self.builder.emit_operator(operator, l, r, self.syntax)?;
-        let schema = self.builder.schema_draft_of(edge)?;
-        let element = match &schema.body {
-            SchemaBody::Matrix { element, .. } => element.as_ref(),
-            body => body,
-        };
-        if *element != builtin_schema_draft(self.schema(k.repr)?).body {
-            return Err(self.error("catalog and quantity result representations disagree"));
-        }
+        let name = operator_name(operator).0;
+        self.verify_catalog(name)?;
+        let edge = self.builder.emit_resolved_arithmetic(
+            name,
+            [l, r],
+            self.schema(k.repr)?,
+            self.syntax,
+        )?;
         Ok(Scalar::stored(edge, k))
     }
 
@@ -625,10 +631,10 @@ impl Scalars<'_> {
             Expr::Binary(x, op, y, checked) => {
                 let a = self.expression_in(module, locals, x, depth, slots)?;
                 let b = self.expression_in(module, locals, y, depth, slots)?;
-                if let Some(CheckedOperation::Arithmetic(plan)) =
+                if let Some(CheckedOperation::Arithmetic(operator, plan)) =
                     checked.get().and_then(|s| s.operation.as_ref())
                 {
-                    return self.lower_binary(a, op, b, plan);
+                    return self.lower_binary(a, b, *operator, plan);
                 }
                 Err(self.error(format!("missing checked arithmetic plan for {op}")))
             }

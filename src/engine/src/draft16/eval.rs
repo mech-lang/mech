@@ -899,7 +899,16 @@ impl<'a> Frame<'a> {
             {
                 let plan = a.resolve_binary(op, b, target)?;
                 let value = Value::numeric(plan.result.clone());
-                *cell = Some(CheckedOperation::Arithmetic(plan));
+                use mech_syntax::document::CanonicalOperator;
+                let operator = match op {
+                    "+" => CanonicalOperator::Add,
+                    "-" => CanonicalOperator::Subtract,
+                    "*" => CanonicalOperator::Multiply,
+                    "/" => CanonicalOperator::Divide,
+                    "%" => CanonicalOperator::Modulus,
+                    _ => return Err(format!("unsupported arithmetic {op}")),
+                };
+                *cell = Some(CheckedOperation::Arithmetic(operator, plan));
                 return Ok(value);
             }
             return Ok(Value::numeric(a.binary(op, b, target)?));

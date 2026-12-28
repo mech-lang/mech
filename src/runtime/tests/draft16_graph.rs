@@ -656,3 +656,70 @@ fn checked_packet_collections_use_ordinary_graph_operations() {
             .unwrap();
     }
 }
+
+/// §12.3. A dimension belongs to the interface, not to each numeric lane.
+/// Keep a live left operand so constant folding cannot discharge the addition.
+#[test]
+fn same_scale_columns_erase_units_at_the_arithmetic_boundary() {
+    use mech_engine::{
+        decode_program_artifact_bytecode_v1, draft16::Optimizations,
+        encode_program_artifact_bytecode_v1,
+    };
+    for options in [Optimizations::NONE, Optimizations::ALL] {
+        let physical = |kind: &str| {
+            let mut compiler = mech_runtime::RuntimeBuilder::new()
+                .function_catalog(mech_stdlib::source_catalog())
+                .build_compiler()
+                .unwrap()
+                .with_graph_optimizations(options);
+            let source = format!(
+                "~a<[{kind}]:3,1> := [1;2;3]\nb<[{kind}]:3,1> := [4;5;6]\nout<[{kind}]:3,1> := a + b\nout"
+            );
+            let product = compiler.compile_source_artifact(&source).unwrap();
+            let bytes = encode_program_artifact_bytecode_v1(product.artifact()).unwrap();
+            let decoded = decode_program_artifact_bytecode_v1(&bytes).unwrap();
+            let mut result = None;
+            for graph in [product.artifact(), &decoded] {
+                let output = graph.outputs()[0].source;
+                let schema = graph
+                    .schemas()
+                    .get(graph.slots()[output.get() as usize].schema)
+                    .unwrap()
+                    .clone();
+                let ops = graph
+                    .operation_references()
+                    .into_iter()
+                    .map(|r| r.canonical_name())
+                    .collect::<Vec<_>>();
+                assert_eq!(ops, ["core/assign", "core/require-finite", "math/add"]);
+                let instructions = graph
+                    .nodes()
+                    .iter()
+                    .filter_map(|node| node.as_operation())
+                    .map(|node| node.operation.canonical_name())
+                    .collect::<Vec<_>>();
+                assert_eq!(
+                    instructions
+                        .iter()
+                        .filter(|op| op.as_str() == "math/add")
+                        .count(),
+                    1
+                );
+                // Publication also carries binding assignments. Compare
+                // arithmetic, guards and conversions independently of them.
+                let kernel = instructions
+                    .into_iter()
+                    .filter(|n| n != "core/assign")
+                    .collect::<Vec<_>>();
+                assert_eq!(kernel, ["math/add", "core/require-finite"]);
+                let shape = (schema, kernel);
+                if let Some(ref prior) = result {
+                    assert_eq!(prior, &shape);
+                }
+                result = Some(shape);
+            }
+            result.unwrap()
+        };
+        assert_eq!(physical("f64"), physical("m"));
+    }
+}

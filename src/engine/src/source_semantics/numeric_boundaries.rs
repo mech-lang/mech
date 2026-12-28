@@ -104,10 +104,11 @@ impl SemanticBuilder {
         expected: &SchemaDraft,
         compound: bool,
     ) -> Result<PendingValue, SourceSemanticError> {
-        let peer = ((compound || matches!(expected.body, SchemaBody::Matrix { .. })) && open_number(expression.syntax()))
-            .then(|| representation(&expected.body))
-            .flatten()
-            .map(builtin_schema_draft);
+        let peer = ((compound || matches!(expected.body, SchemaBody::Matrix { .. }))
+            && open_number(expression.syntax()))
+        .then(|| representation(&expected.body))
+        .flatten()
+        .map(builtin_schema_draft);
         let target = if !compound && peer.is_none() {
             Some(expected)
         } else {
@@ -204,13 +205,50 @@ impl SemanticBuilder {
                     id = inner;
                 }
                 Some(&self.constants[id].data)
-            },
+            }
             PendingValue::Node(index) => match &self.nodes.get(index as usize)?.body {
                 PendingNodeBody::Operation { known_scalar, .. } => known_scalar.as_deref(),
                 _ => None,
             },
             _ => None,
         }
+    }
+
+    /// The semantic planner supplied the operation and both converted
+    /// operands. Preserve the producer axes, never the receiving annotation.
+    /// Catalog and runtime shape checks still apply to the emitted node.
+    #[cfg(feature = "semantic-compiler")]
+    pub(super) fn emit_resolved_arithmetic(
+        &mut self,
+        name: &str,
+        inputs: [PendingValue; 2],
+        element: BuiltinSchema,
+        syntax: &SyntaxNode,
+    ) -> Result<PendingValue, SourceSemanticError> {
+        let mut output = builtin_schema_draft(element);
+        for input in inputs {
+            let schema = self.schema_draft_of(input)?;
+            let body = match &schema.body {
+                SchemaBody::Matrix { element, .. } => element.as_ref(),
+                other => other,
+            };
+            if representation(body) != Some(element) {
+                return Err(internal(
+                    SourceSemanticAnchor::for_node(syntax),
+                    format!("checked operand of {name} has incompatible storage"),
+                ));
+            }
+            if matches!(schema.body, SchemaBody::Matrix { .. })
+                && !matches!(output.body, SchemaBody::Matrix { .. })
+            {
+                let physical = output.body;
+                output = schema.as_ref().clone();
+                if let SchemaBody::Matrix { element, .. } = &mut output.body {
+                    **element = physical;
+                }
+            }
+        }
+        self.emit_checked_operation(name, inputs.to_vec(), output, syntax, "operator", None)
     }
 
     pub(super) fn emit_checked_operation(

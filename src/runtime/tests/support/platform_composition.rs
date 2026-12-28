@@ -73,6 +73,27 @@ pub fn check(ex: &GraphNumericBackend, opt: Optimizations) {
         rt.step_active_program().unwrap();
         assert_row(rt, &[1.25, 2.75]);
     }
+    rejects(
+        opt,
+        "a<[m]:1,2> := [1 2]\na[[1<f64> 2<f64>]]",
+        "gather requires integer selectors",
+    );
+    for (update, expected) in [
+        ("a = a + b", [1.25, 2.5]),
+        ("a += b", [1.25, 2.5]),
+        ("a[[1 2]] += b", [1.25, 2.5]),
+        ("a[[1 1]] += b", [1.75, 2.]),
+        ("a[[2u64 2u64]] -= b", [1., 1.25]),
+    ] {
+        let source = format!(
+            "~a<[m_f64]:1,2> := [1 2]\nb<[cm_f64]:1,2> := [25 50]\n~> tick {{ {update} }}\na"
+        );
+        on_routes(ex, opt, &source, |rt| {
+            assert_row(rt, &[1., 2.]);
+            rt.step_active_program().unwrap();
+            assert_row(rt, &expected);
+        });
+    }
     for source in [MATRIX, CALLBACK] {
         on_routes(ex, opt, source, lengths);
     }
@@ -183,7 +204,7 @@ pass(s<scan!>) => <scan> := s.
 <+ pack
 <+ first
 <+ pass"#;
-    let row = vec!["2"; 1080].join(" ");
+    let row = format!("2 {}", vec!["30000"; 1079].join(" "));
     let source = format!(
         "+> scans/{{<scan>,pack,first,pass}}\nxs<[mm_u16:0..=30000]:1,1080> := [{row}]\na<scan> := pack(xs)\ndistance := first(a)\nb := pass(a)\nagain := first(b)\nagain"
     );
@@ -196,10 +217,19 @@ pass(s<scan!>) => <scan> := s.
         |rt| assert_eq!(output(rt), Data::U16(2)),
     );
 
-    for (suffix, reason) in [
-        ("bad := first(a)", "stale owner a"),
-        ("bad := b[1]", "cannot inspect opaque"),
-        ("bad := scan(xs)", "inaccessible constructor scan"),
+    for (invalid, reason) in [
+        (format!("{source}\nbad := first(a)"), "stale owner a"),
+        (format!("{source}\nbad := b[1]"), "cannot inspect opaque"),
+        (
+            format!("{source}\nbad := scan(xs)"),
+            "inaccessible constructor scan",
+        ),
+        (format!("{source}\nbad := first(xs)"), "private constructor"),
+        (
+            source.replace("1,1080", "1,1079").replacen("[2 ", "[", 1),
+            "shape mismatch",
+        ),
+        (source.replacen("[2 ", "[30001 ", 1), "outside interval"),
     ] {
         let error = builder()
             .source_resolver(
@@ -208,7 +238,7 @@ pass(s<scan!>) => <scan> := s.
             .build_compiler()
             .unwrap()
             .with_graph_optimizations(opt)
-            .compile_source_artifact(&format!("{source}\n{suffix}"))
+            .compile_source_artifact(&invalid)
             .err()
             .expect("invalid client must fail during checking");
         let msg = format!("{error:?}");

@@ -256,7 +256,23 @@ impl Frame<'_> {
     }
 
     fn index_parts(&mut self, index: &Expr, kind: &Kind, len: Option<usize>) -> Result<Selection> {
-        let i = self.expr(index, None, Destination::Operand)?;
+        // A directly received literal index list has the same ordinal
+        // context as a single open selector. Never retag a stored matrix,
+        // an annotated element or a result of arithmetic as an ordinal.
+        let hint = match index {
+            Expr::Matrix(rows)
+                if rows.iter().flatten().all(
+                    |e| matches!(e,Expr::Number(n,None) if n.is_open() && n.unit().is_none()),
+                ) =>
+            {
+                Some(Kind::Matrix(
+                    Box::new(Kind::Numeric(NumericKind::scalar(Repr::U64))),
+                    vec![],
+                ))
+            }
+            _ => None,
+        };
+        let i = self.expr(index, hint.as_ref(), Destination::Operand)?;
         if let Kind::Matrix(element, _) = &i.kind {
             if !matches!(self.repr(kind)?,Kind::Matrix(elem,_) if !elem.affine())
                 || !matches!(element.as_ref(),Kind::Numeric(n) if n.unit.is_scalar() && n.repr.is_integer())

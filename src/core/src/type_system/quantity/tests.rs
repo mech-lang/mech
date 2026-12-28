@@ -591,3 +591,28 @@ fn shared_units_keep_the_original_map_and_scale_wire_layout() {
         assert_eq!(serde_json::from_value::<Unit>(wire).unwrap(), u);
     }
 }
+
+#[test]
+fn operand_steps_preserve_arithmetic_and_comparison_boundaries() {
+    use OperandStep::*;
+    let left = Number::unknown(kind(F32, "m"));
+    let right = Number::unknown(kind(F64, "cm"));
+    let sum = left.resolve_binary("+", &right, None).unwrap();
+    assert_eq!(sum.steps, [Promote(F64), Scale]);
+    let in_cm = left
+        .resolve_binary("+", &right, Some(&kind(F64, "cm")))
+        .unwrap();
+    assert_eq!(in_cm.steps, [Scale, Keep]);
+    let ratio = left.resolve_binary("/", &right, None).unwrap();
+    assert_eq!(ratio.steps, [Keep, Keep]);
+    assert!(!ratio.residual.is_scalar());
+    assert_eq!(
+        left.resolve_comparison("<", &right).unwrap().steps,
+        [Keep, Keep]
+    );
+    let concrete = typed("1", F32, "m")
+        .resolve_binary("+", &typed("25", F64, "cm"), None)
+        .unwrap();
+    assert_eq!(concrete.steps, sum.steps);
+    assert_eq!(concrete.result.as_f64(), Some(1.25));
+}

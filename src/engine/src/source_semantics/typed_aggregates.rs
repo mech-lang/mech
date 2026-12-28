@@ -569,16 +569,16 @@ impl Scalars<'_> {
                 };
                 self.store_matrix(edge, &plan.result, kind)
             }
-            (Expr::Binary(left, op, right, resolved), Kind::Matrix(..)) => {
+            (Expr::Binary(left, _, right, resolved), Kind::Matrix(..)) => {
                 let checked = resolved
                     .get()
                     .ok_or_else(|| self.error("an unchecked matrix operation"))?;
-                let Some(CheckedOperation::Arithmetic(plan)) = &checked.operation else {
+                let Some(CheckedOperation::Arithmetic(operator, plan)) = &checked.operation else {
                     return Err(self.error("missing matrix lane plan"));
                 };
                 let a = self.arithmetic_operand(module, locals, left, &checked.left, slots)?;
                 let b = self.arithmetic_operand(module, locals, right, &checked.right, slots)?;
-                let result = self.lower_binary(a, op, b, plan)?.edge();
+                let result = self.lower_binary(a, b, *operator, plan)?.edge();
                 self.store_matrix(result, &checked.result, kind)
             }
             (
@@ -923,29 +923,49 @@ impl<'g> Scalars<'g> {
             }
             _ => return Ok(None),
         };
-        if op != "=" {
+        let update = if op == "=" {
+            None
+        } else {
             let proof = checked.ok_or_else(|| self.error("missing matrix update plan"))?;
-            // The indexed kernel checks after each occurrence. It can only
-            // implement a plan with no intermediate scaling or narrowing.
-            if !matches!(op, "+=" | "-=")
-                || !matches!(element.as_ref(),Kind::Numeric(k) if k.repr.is_float() && k.interval.is_none())
-                || !matches!(&proof.operation,Some(CheckedOperation::Arithmetic(lane)) if lane.residual.is_scalar())
-                || [&proof.left, &proof.right, &proof.result]
-                    .iter()
-                    .any(|source| !matches!(source,Kind::Matrix(k,_) if k==element))
+            let Some(CheckedOperation::Arithmetic(operator, plan)) = &proof.operation else {
+                return Err(self.error("missing checked matrix arithmetic"));
+            };
+            let right = self.arithmetic_operand(module, locals, rhs, &proof.right, slots)?;
+            if selector.is_none() {
+                let left = Scalar::stored(current, self.numeric(element)?);
+                let result = self.lower_binary(left, right, *operator, plan)?;
+                return self
+                    .store_matrix(result.edge(), &proof.result, kind)
+                    .map(Some);
+            }
+            // The addressed kernel updates in occurrence order. Only the
+            // independent RHS may be converted as a row. A conversion on
+            // the accumulator must happen on each visit to the address.
+            let k = self.numeric(element)?;
+            let result = plan
+                .result
+                .kind()
+                .ok_or_else(|| self.error("missing matrix result"))?;
+            if !matches!(
+                operator,
+                CanonicalOperator::Add | CanonicalOperator::Subtract
+            ) || plan.steps[0] != mech_core::type_system::quantity::OperandStep::Keep
+                || !k.repr.is_float()
+                || k != result
+                || k.interval.is_some()
+                || !plan.residual.is_scalar()
+                || !matches!(proof.right, Kind::Matrix(..))
             {
-                return Err(self.error("a matrix compound update requiring a separate conversion"));
+                return Err(
+                    self.error("scatter requires checked per-occurrence accumulator conversion")
+                );
             }
-        }
+            let replacement = self.planned_operand(right, &plan.right, plan.steps[1], result)?;
+            Some((operator_name(*operator).0, replacement))
+        };
         let Some(index) = selector else {
-            let replacement = self.aggregate(module, locals, rhs, target_kind, slots)?;
-            if op == "=" {
-                return Ok(Some(replacement));
-            }
-            let operator = self.arithmetic_operator(op.trim_end_matches('='))?;
             return self
-                .builder
-                .emit_operator(operator, current, replacement, self.syntax)
+                .aggregate(module, locals, rhs, target_kind, slots)
                 .map(Some);
         };
         let (_, schema, selectors, operation) = self.builder.document_assignment_selection(
@@ -954,8 +974,8 @@ impl<'g> Scalars<'g> {
             self.syntax,
             false,
         )?;
-        let replacement = self.aggregate(module, locals, rhs, target_kind, slots)?;
-        if op == "=" {
+        let Some((arithmetic, replacement)) = update else {
+            let replacement = self.aggregate(module, locals, rhs, target_kind, slots)?;
             let output = self.builder.schema_draft_of(current)?;
             return Ok(Some(self.builder.emit_addressed_update(
                 current,
@@ -965,8 +985,7 @@ impl<'g> Scalars<'g> {
                 output,
                 self.syntax,
             )));
-        }
-        let arithmetic = if op == "+=" { "math/add" } else { "math/sub" };
+        };
         self.builder
             .emit_indexed_compound(
                 current,
@@ -1042,15 +1061,12 @@ impl<'g> Scalars<'g> {
             let k = self.numeric(destination)?;
             let old = old.ok_or_else(|| self.error("missing compound update operand"))?;
             let operand = self.expression_in(module, locals, rhs, 0, slots)?;
-            let binary = op
-                .strip_suffix('=')
-                .ok_or_else(|| self.error("invalid update operator"))?;
-            let Some(CheckedOperation::Arithmetic(plan)) =
+            let Some(CheckedOperation::Arithmetic(operator, plan)) =
                 checked.and_then(|p| p.operation.as_ref())
             else {
                 return Err(self.error("missing checked compound operation"));
             };
-            let result = self.lower_binary(Scalar::stored(old, k), binary, operand, plan)?;
+            let result = self.lower_binary(Scalar::stored(old, k), operand, *operator, plan)?;
             self.convert(result, k, Destination::Assignment)?.edge()
         };
         for (base, selectors, operation) in layers.into_iter().rev() {

@@ -11,6 +11,16 @@ pub enum BinaryPlan {
     },
 }
 
+/// Work on a represented magnitude before the primitive operates. Scaling
+/// converts directly to the arithmetic unit and representation. Promotion
+/// changes only the representation and must preserve the input unit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OperandStep {
+    Keep,
+    Promote(Repr),
+    Scale,
+}
+
 /// Semantic decisions that must survive lowering. The left and right
 /// magnitudes have their own rounding points. A residual scale belongs
 /// to the *operation*, before its result is rounded or checked for fit.
@@ -18,6 +28,7 @@ pub enum BinaryPlan {
 pub struct ResolvedBinary<T> {
     pub left: Number,
     pub right: Number,
+    pub steps: [OperandStep; 2],
     pub residual: Unit,
     pub result: T,
 }
@@ -27,6 +38,7 @@ impl<T> ResolvedBinary<T> {
         ResolvedBinary {
             left: self.left,
             right: self.right,
+            steps: self.steps,
             residual: self.residual,
             result: f(self.result),
         }
@@ -189,6 +201,8 @@ impl Number {
         Ok(ResolvedBinary {
             left,
             right,
+            // Comparison uses exact represented magnitudes.
+            steps: [OperandStep::Keep; 2],
             residual: Unit::one(),
             result,
         })
@@ -350,12 +364,25 @@ impl Number {
             }
         }
 
-        let operand = |source: &Self, kind: &NumericKind| -> Result<Option<Magnitude>, String> {
-            let rescale = additive && kind.unit != unit;
+        let steps = [a, b].map(|kind| {
+            if additive && kind.unit != unit {
+                OperandStep::Scale
+            } else if cancel_scale || (op == "/" && repr == Repr::R64) || kind.repr == repr {
+                // Ratios and scaled products consume the original represented
+                // inputs. An extra conversion could change the final rounding.
+                OperandStep::Keep
+            } else {
+                OperandStep::Promote(repr)
+            }
+        });
+        let operand = |source: &Self,
+                       kind: &NumericKind,
+                       step: OperandStep|
+         -> Result<Option<Magnitude>, String> {
             let Some(v) = &source.value else {
                 return Ok(None);
             };
-            if rescale {
+            if step == OperandStep::Scale {
                 let scaled = v.scale(&(kind.unit.scale() / unit.scale()));
                 if repr.component().is_float() {
                     return Ok(Some(scaled.convert(&result)?));
@@ -365,12 +392,13 @@ impl Number {
                 Ok(Some(v.clone()))
             }
         };
-        let value = match (operand(&left, a)?, operand(&right, b)?) {
+        let value = match (operand(&left, a, steps[0])?, operand(&right, b, steps[1])?) {
             (Some(x), Some(y)) => {
                 if lower && repr.is_float() && !cancel_scale {
                     return Ok(ResolvedBinary {
                         left,
                         right,
+                        steps,
                         residual: Unit::one(),
                         result: BinaryPlan::Float {
                             kind: result,
@@ -391,6 +419,7 @@ impl Number {
         Ok(ResolvedBinary {
             left,
             right,
+            steps,
             residual: if cancel_scale { unit } else { Unit::one() },
             result: BinaryPlan::Evaluated(Self::checked(result, value)?),
         })

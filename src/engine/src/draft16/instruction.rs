@@ -79,7 +79,10 @@ pub(crate) struct CheckedBinary {
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum CheckedOperation {
-    Arithmetic(mech_core::type_system::quantity::ResolvedBinary<Number>),
+    Arithmetic(
+        mech_syntax::document::CanonicalOperator,
+        mech_core::type_system::quantity::ResolvedBinary<Number>,
+    ),
     Comparison(mech_core::type_system::quantity::ResolvedBinary<Option<bool>>),
 }
 
