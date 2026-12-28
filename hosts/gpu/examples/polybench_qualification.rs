@@ -783,6 +783,39 @@ mod tests {
     }
 
     #[test]
+    fn a_later_map_cannot_hide_a_nonfinite_matrix_product() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("checked.mec");
+        let inputs = dir.path().join("input.json");
+        std::fs::write(
+            &source,
+            "+> math\na := A<[f32]>\nb := B<[f32]>\nmath/exp(a ** b)\n",
+        )
+        .unwrap();
+        for mode in ["verified-warm", "resident-check"] {
+            let call = |x: f64| {
+                let values = json!({
+                    "A": {"shape":[1,2], "values":[x,0]},
+                    "B": {"shape":[2,1], "values":[-2,0]},
+                });
+                std::fs::write(&inputs, values.to_string()).unwrap();
+                run(&[
+                    "driver".into(),
+                    source.display().to_string(),
+                    inputs.display().to_string(),
+                    "0".into(),
+                    mode.into(),
+                ])
+            };
+            let value = call(3.).unwrap()["values"][0].as_f64().unwrap();
+            assert!((value - (-6.0f64).exp()).abs() < 1e-8);
+            // exp(-infinity) is zero. The earlier fault must still be reported.
+            let error = call(3e38).unwrap_err();
+            assert!(error.contains("Arithmetic") && error.contains("NodeId(1)"), "{error}");
+        }
+    }
+
+    #[test]
     fn existing_modes_stay_opt_in_to_their_original_protocols() {
         let ordinary = qualify("f64", 1, None).unwrap();
         assert!(ordinary.get("mode").is_none());

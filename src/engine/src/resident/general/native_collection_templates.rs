@@ -797,9 +797,13 @@ fn validate_schemas(
                         || is_matrix_of(first, mech_core::FloatWidth::W32)
                         || crate::native_artifact::NativeScalarKind::from_schema_body(left).is_some())),
         NativeCollectionPrimitive::MatrixEqual => matrix_equality_schemas(inputs, declared_output),
+        // Keep this as a checked call to the registered boundary factory.
+        // A witness certifies its implementation, not the input values.
+        NativeCollectionPrimitive::MatrixRequireFinite => {
+            inputs.len() == 1 && &inputs[0] == declared_output && same_float_matrices(inputs, output)
+        }
         NativeCollectionPrimitive::MatrixSqrt => is_f64_matrix(first) && is_f64_matrix(output),
-        NativeCollectionPrimitive::MatrixRequireFinite
-        | NativeCollectionPrimitive::MatrixRequireWhole => {
+        NativeCollectionPrimitive::MatrixRequireWhole => {
             // The checked identity cannot change either dimension or any
             // element bits. Keep the scalar identity on its own native path.
             is_f64_matrix(first) && inputs[0] == *declared_output

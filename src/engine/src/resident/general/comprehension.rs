@@ -1185,7 +1185,7 @@ pub(super) fn bind_inner(
                         // integer range binds the selector in a snapshot.
                         256
                     } else if !string_set
-                        && name == "access/scalar"
+                        && matches!(name.as_str(), "access/scalar" | "access/rows" | "access/columns")
                         && input_layouts
                             .first()
                             .is_some_and(|port| port.kind == ResidentValueKind::Snapshot)
