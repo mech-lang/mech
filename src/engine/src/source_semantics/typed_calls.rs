@@ -248,6 +248,24 @@ impl<'a> Inliner<'a, '_> {
         }))
     }
 
+    /// A receiver describes the initializer. A retained binding can have
+    /// different extents in later turns, even when it starts empty.
+    fn binding_kind(
+        &self,
+        module: &'a Module,
+        statement: &'a Statement,
+    ) -> Result<&'a Kind, SourceSemanticError> {
+        let Form::Define { name, mutable, .. } = &statement.form else {
+            return Err(self.unsupported("a non-declaration used as an initializer"));
+        };
+        if *mutable {
+            module.storage_kind(name)
+        } else {
+            statement.checked.get().map(|receiver| &receiver.kind)
+        }
+        .ok_or_else(|| self.unsupported("an unresolved binding"))
+    }
+
     fn unsupported(&self, cause: &str) -> SourceSemanticError {
         SourceSemanticError {
             code: "source-semantics/unsupported-checked-call",

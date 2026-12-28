@@ -243,11 +243,7 @@ impl<'a> Inliner<'a, '_> {
                 globals.insert(name, target);
                 continue;
             }
-            let kind = &statement
-                .checked
-                .get()
-                .ok_or_else(|| self.unsupported("an unchecked event initializer"))?
-                .kind;
+            let kind = self.binding_kind(module, statement)?;
             if let Kind::Function(signature) = kind {
                 let Expr::Name(target) = value else {
                     return Err(self.unsupported("a dynamic callback initializer"));

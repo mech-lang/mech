@@ -257,16 +257,13 @@ impl<'a> Inliner<'a, '_> {
             else {
                 return Err(self.unsupported("an executable tick initializer"));
             };
-            let checked = module
-                .checked()
-                .get(name)
-                .ok_or_else(|| self.unsupported("an unresolved tick binding"))?;
+            let kind = self.binding_kind(module, stmt)?;
             if let Some(target) = Operand::bound(stmt) {
                 values.insert(name, target);
                 text.insert(name, target);
                 continue;
             }
-            if let Kind::Function(sig) = checked.kind() {
+            if let Kind::Function(sig) = kind {
                 let Expr::Name(initial) = value else {
                     return Err(self.unsupported("an anonymous callback initializer"));
                 };
@@ -278,7 +275,7 @@ impl<'a> Inliner<'a, '_> {
                 slots.insert(name.as_str(), slot);
                 continue;
             }
-            if checked.kind() == &Kind::String && !*mutable {
+            if kind == &Kind::String && !*mutable {
                 let v = self.operand(module, &mut text, value, 0)?;
                 if !matches!(v, Operand::Value(_)) {
                     return Err(self.unsupported("a non-text initializer"));
@@ -293,11 +290,6 @@ impl<'a> Inliner<'a, '_> {
                 .get()
                 .ok_or_else(|| self.unsupported("an unchecked tick initializer"))?;
             let mut edge = self.initial_value(module, &values, &locals, value, receiver, &slots)?;
-            let kind = if *mutable {
-                checked.kind()
-            } else {
-                &receiver.kind
-            };
             let identity = aggregates::storage_key(kind);
             let opaque = kind.has_nominal_payload();
             if *mutable {
