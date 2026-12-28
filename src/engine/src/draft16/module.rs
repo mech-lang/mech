@@ -613,14 +613,12 @@ impl Module {
                 frame.enter_turn();
             }
             frame.block(std::slice::from_ref(stmt), None)?;
-            // A mutable seed does not prove an argument refinement, size
-            // equality or exact scale conversion. An unrelated handler
-            // must not decide which proofs are needed at a later call.
-            if let Form::Define {
-                name,
-                mutable: true,
-                ..
-            } = &stmt.form
+            if !boundaries.is_empty()
+                && let Form::Define {
+                    name,
+                    mutable: true,
+                    ..
+                } = &stmt.form
             {
                 frame.locals.bindings.get_mut(name).unwrap().new_version();
             }

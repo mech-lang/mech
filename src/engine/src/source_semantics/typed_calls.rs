@@ -428,12 +428,6 @@ impl<'a> Inliner<'a, '_> {
                             unreachable!()
                         };
                         self.retained.insert(name.clone(), id);
-                        // A read of this version carries activation-only evidence.
-                        // As in an ordinary document, it is not a constant for
-                        // subsequent calls or for recurring graph evaluation.
-                        edge = self
-                            .builder
-                            .read_document_binding(PendingBinding::MutableState(id), self.source)?;
                         if let Some(key) = aggregates::storage_key(kind) {
                             self.state_units.insert(name.clone(), key);
                         }

@@ -750,7 +750,7 @@ impl<'a> Frame<'a> {
         if let Some(n) = expr.numeric_literal()? {
             return Ok(Value::numeric(n));
         }
-        match expr {
+        let value = match expr {
             Expr::Name(name) if name.starts_with('@') && name.contains('/') => {
                 let (_resource, access) = self.access(name, ":read", false)?;
                 let kind = access.payload.as_ref().unwrap();
@@ -913,7 +913,20 @@ impl<'a> Frame<'a> {
                 self.aggregate(expr, Some(payload), site)
             }
             _ => self.aggregate(expr, expected, site),
+        }?;
+        // Initialization can disprove a store immediately. At an argument
+        // boundary only a closed magnitude can prove an implicit conversion
+        // or supply a static size. Use the expression's declared domain for
+        // all other versions, before specialization or argument checking.
+        if self.checking()
+            && site == Destination::Argument
+            && matches!(value.kind, Kind::Numeric(_))
+            && value.number().is_some_and(Number::is_known)
+            && !expr.constant(self)
+        {
+            return Ok(Value::unknown(&value.kind));
         }
+        Ok(value)
     }
 
     /// A binary expression and the arithmetic part of an update use the
