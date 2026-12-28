@@ -7198,13 +7198,13 @@ fn reviewed_source_kind_edges_match_operation_and_literal_contracts() {
 
     assert_eq!(
         CanonicalSourceFrontend
-            .compile_expression(&expression("1e3"))
+            .compile_expression(&expression("1e3unknown"))
             .err()
-            .expect("the selected typed-integer suffix must not be reinterpreted")
+            .expect("an invalid exponent suffix must not be reinterpreted")
             .code,
         "source-semantics/unsupported-number-kind-suffix"
     );
-    for source in ["1.0e3u8"] {
+    for source in ["1e3", "1E3", "1.0e3u8"] {
         let scientific = CanonicalSourceFrontend
             .compile_expression(&expression(source))
             .unwrap();
