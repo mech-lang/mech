@@ -22,8 +22,9 @@ deterministic programs with a visible result.
 The [tuple and optional row checks](measurements/draft16-platform.md#checking-axes-through-tuples-and-options)
 use the existing graph assertion at call entry, return and storage. Keep
 `fresh_tuple_extents`, `nested_receiver_extents` and
-`absent_payload_has_no_result_axis` as controls while adding separate live
-rectangular axes. Require the actual selected width even when the caller
+`absent_payload_has_no_result_axis` as controls alongside the
+[independent rectangular axes and checked live expressions](measurements/draft16-platform.md#independent-dimensions-and-live-size-expressions).
+Keep a 2×3 to 3×2 transition as the equal-element-count control. Require the actual selected width even when the caller
 only projects the first member. Check closed arithmetic with
 `closed_rational_operations_fail_before_activation`. Keep mutable initial
 values separate from immutable evidence.

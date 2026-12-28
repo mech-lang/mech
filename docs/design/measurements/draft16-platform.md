@@ -695,7 +695,7 @@ no source files gave u64 90 for all 24 executions with and without
 `--no-opt`. A reference in the inventory does not establish its dynamic
 execution count. See [#1070](https://github.com/mech-lang/mech/issues/1070).
 
-### Remaining limits
+### Limits before the next two migrations
 
 The tested live axes belong to rows. A rectangular change from 2×3 to 3×2
 in a retained wildcard matrix still fails compilation with `unresolved
@@ -848,6 +848,175 @@ cargo run --locked --offline -p mech-runtime --example compare_bytecode_turns \
   --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks \
   --target-dir target/graph-tests -- before.mecb after.mecb
 ```
+
+## Independent dimensions and live size expressions
+
+These checks use ordinary Platform modules, the public resident loader and
+fresh runtimes for source, the compiled artifact and decoded bytecode.
+Each runs with both `Optimizations::NONE` and `Optimizations::ALL`.
+The output checks compare the represented element kind, the physical
+dimensions and the payload. Each failing turn runs twice and checks the
+committed output and staged action count.
+
+```mech
+second(a<[*T]:*h,*w>, b<[T]:*r,*s>) => <[T]:h,w> := b.
+~a<[f64]:*,*> := [1 2 3;4 5 6]
+~b<[f64]:*,*> := [1 2 3;4 5 6]
+~> tick { b = [7 8;9 10;11 12] }
+out := second(a,b)
+out
+```
+
+Changing the result to `r,s` permits the tick. The product of the axes
+is six in both versions. The first axis alone changes from two to three
+and the second from three to two. An equality on either one can fail.
+
+| Case and test | Before | After |
+| --- | --- | --- |
+| Mutable matrix with both axes open, with and without a unit declaration · `rectangular_witnesses_follow_the_selected_version` | Compilation refused `unresolved matrix axes`. | The open matrix publishes 3×2. Receivers `2,*`, `*,3` and `2,3` retain 2×3 on a failed turn. |
+| Dependent result in the program above · same test | Compilation refused the live axes. | Results promising `h,w`, `h,s` or `r,w` abort with `LexicalIntegrity`. A repeated input width and height fail before entry. |
+| Two fresh tuple members promise equal axes, caller selects member one · same test | Retaining each axis first exposed `missing a direct size witness for 'h'` on return. | The return checks both members. Mismatches preserve all six initial values. |
+| Filter result wrapped in `<[f64]:1,*?>` · `optional_rectangular_witnesses_come_from_present_payloads` | Compilation refused `a matrix payload without fixed axes`. | Presence preserves actual widths 0, 2 and 3. A receiver requiring width 3 aborts on the first two. Absence skips the check and remains absent. |
+
+`6c4bc60f02` added 517 lines and removed 122 including tests. Core and
+engine account for +365/−120. Checked lowering in `typed_*.rs` accounts
+for +137/−66. Input and result inference share observable-axis collection.
+The comprehension schema builder supplies independent turn-scoped axes for
+matrix slots, including option payloads and event rows. Tick and document
+declarations use the same retained-value binding. Option wrapping reuses
+the canonical present constructor. The resident planner keeps a live
+snapshot even when its seed could use a fixed dense layout.
+
+The graph reads one current axis using `core/matrix-extent`. The existing
+length operation still suffices if every other axis is statically one.
+Neither operation binds an axis from capacity. The new operation reads
+shape metadata on the host and requires a runtime with that registration.
+There is no new wire field or evaluator. Recompile previously built
+programs to acquire the checks. A successful decode of an old graph
+cannot add a missing check.
+
+### Size arithmetic
+
+```mech
+sized(n<u64>, x<[f64]:1,min(n + 1, 3)>) => <[f64]:1,3> := x.
+~n<u64> := 3
+~> tick { n = 18446744073709551615u64 }
+out := sized(n, [1 2 3])
+out
+```
+
+At `6c4bc60f02` this compiled and failed activation with
+`OperationUnavailableForTarget(ResidentCpu)` and `MissingResidentFactory`.
+`3f08526bac` added 153 lines and removed 31 including tests, with +95/−31
+in the engine. It registers the existing `compare/min` and `compare/max`
+contracts on the checked snapshot numeric kernel. Integer comparisons
+and arithmetic share representation matching, broadcast, diagnostics
+and work accounting. The new bindings cover signed and unsigned integer
+lanes. They do not imply a native scalar code generation certificate.
+
+`computed_witnesses_recheck_the_entire_expression` observes [1 2 3] on
+activation. Both attempts at the tick fail with `Arithmetic` at the
+addition. The same outcome holds for `min(2 * n, 3)`, `(n + 1) * 0 + 3`
+and `max(3, (n + 1) * 0)`. Using the maximum u64 literal directly as
+the input rejects each program during compilation with `does not fit u64`.
+`n * 0 + 3`, `min(n, 3)` and `max(n * 0, 3)` still commit. A representable
+size that disagrees with the row fails separately with `LexicalIntegrity`.
+Inverting a live filter width through `2 * *k + 1`, `min(*k, 3)` or
+`max(*k, 3)` fails at compilation for lack of a direct witness.
+
+### Carrying sizes through returns and matches
+
+```mech
+pair-up(n<u64>, x<[f64]:1,2 * n>) => <[f64]:1,2 * n> := x.
+~n<u64> := 3
+~> tick { n = 2u64 }
+out := pair-up(n, [1 2 3 4 5 6])
+out
+```
+
+At `3f08526bac` the compiler rejected the function with
+`missing a direct size witness for 'n'`. The caller had supplied that
+witness. The return solver discarded it. At `a6a396d342`,
+`result_equations_keep_the_input_witnesses` observes the six initial
+lanes and rejects two successive attempts to change the witness. Both
+attempts report `LexicalIntegrity`, stage zero effects and leave the
+original row visible. The test reverses the parameter order, checks a
+five-element return against the sum of two widths and rejects a four-cell
+body. The five-cell body uses explicit selections. Concatenating whole
+matrix values in a matrix literal remains a separate lowering gap.
+
+At `3f08526bac` two top-level matches after a tick failed compilation
+with `InvalidControl` and `noncanonical block identity`. The compiler
+reset a block counter in individual emission paths. At `c91dade9e7`,
+`selected_call_checks_run_only_in_their_own_block` publishes zero
+when the invalid call is skipped. Both attempts to select it abort
+without replacing zero. Correcting the witness before selection publishes
+one. Artifact validation remains strict.
+
+| Change | Total +/− | Source files +/− | Separate tests +/− | Shared decision |
+| --- | ---: | ---: | ---: | --- |
+| `6c4bc60f02` | 517/122 | 365/120 | 152/2 | Read each nontrivial axis from the current producer. |
+| `3f08526bac` | 153/31 | 95/31 | 58/0 | Use the integer kernel for the catalog's min and max. |
+| `a6a396d342` | 108/10 | 50/10 | 58/0 | Collect input size witnesses once for specialization and result solving. |
+| `c91dade9e7` | 77/57 | 36/57 | 41/0 | Start a control tree in one builder method across ordinary and linked emission. |
+
+Source-file totals include inline tests. Of the 50 lines added to core
+in `a6a396d342`, 23 are test code. The seven `typed_*.rs` files still
+exist. They grew from 4,754 to 4,797 lines between `7e6bf7f6fa` and
+`c91dade9e7`. The retirement scan still finds 28 references to review.
+Ordinary operand selection, module discovery, expression traversal,
+callback dispatch and event lowering still need consolidation. The
+missing-decision tests for a conversion, axis witness and function return
+are separate gates.
+
+### Verification through c91dade9e7
+
+The following are local runs on Apple M3. Commands use independent
+Cargo invocations, locked dependencies and debug builds without debug
+symbols. The syntax run predates the final semantic changes. The
+backend suite selected two tests and filtered 53. The runtime suite
+ignored the manual document timing probe.
+
+| Suite | Passed |
+| --- | ---: |
+| Syntax | 603 |
+| Core full | 480 |
+| Engine compiler only | 514 |
+| Engine resident | 1,201 |
+| Runtime library, constant binding, Draft 16 graph and source acceptance | 1,079 |
+| Standard library profile contracts and managed functions | 18 |
+| CLI library, Draft 16 run and CLI host | 208 |
+| GPS/IMU binary with required GPU | 45 |
+| Checked calls and floating boundaries with required GPU | 2 |
+
+Core also passed the `no_std` build. The call harness uses fresh source,
+artifact and decoded instances with both optimization settings under
+the interpreter, resident CPU, native JIT and Apple Metal configurations.
+The shape checks use host metadata. For the live journey's final division
+the interpreter reported one host lane. Resident, JIT and Metal each
+reported one dispatched lane. Metal read it back once. This run does
+not establish standalone native, browser, full synchronous Metal trace
+or integration-branch parity.
+
+<details>
+<summary>Reproduce these local runs on a Metal host</summary>
+
+```sh
+export CARGO_INCREMENTAL=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_PROFILE_DEV_DEBUG=0
+export CARGO_TARGET_DIR="$PWD/target/graph-tests"
+cargo test --offline --locked --target-dir target/graph-tests -p mech-syntax --features compiler,serde --lib --test canonical_draft16 --test canonical_parser_isolation --test canonical_function_arrows --test canonical_multiline_comprehensions --test canonical_document_classification --no-fail-fast
+cargo check --locked --offline --target-dir target/graph-tests -p mech-core --no-default-features --features no_std
+cargo test --offline --locked --target-dir target/graph-tests -p mech-core --features full --lib
+cargo test --offline --locked -p mech-engine --lib --test memory_runtime --test canonical_source_semantics --no-default-features --features full_compiler --target-dir target/graph-tests --no-fail-fast
+cargo test --locked --offline --target-dir target/graph-tests -p mech-engine --features full_compiler,serde,resident-artifact,mech-core/full --lib --test canonical_source_semantics --test canonical_source_structures --test resident_ekf_artifact_closure --no-fail-fast
+cargo test --locked --offline -p mech-runtime --lib --test canonical_constant_binding --test source_acceptance --test draft16_graph --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks --no-fail-fast --target-dir target/graph-tests
+cargo test --locked --offline -p mech-stdlib --test profile_contracts --test managed_functions --no-default-features --features standard_compiler
+MECH_REQUIRE_GPU=1 cargo test --offline --locked --target-dir target/graph-tests -p mech --no-default-features --features run,build,cranelift_build,draft16-native,draft16-gpu,pretty_print --lib --test draft16_run --test mech_cli_host --no-fail-fast
+MECH_REQUIRE_GPU=1 cargo test --offline --locked -p mech-gpu --no-default-features --features gps-imu --bin draft16-gps-imu --target-dir target/graph-tests -- --test-threads=1 --nocapture
+MECH_REQUIRE_GPU=1 cargo test --offline --locked -p mech-gpu -p mech-stdlib --no-default-features --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native,mech-gpu/draft16-native,mech-gpu/draft16-gpu --test draft16_conformance --target-dir target/graph-tests --no-fail-fast -- --nocapture --test-threads=1 --exact live_float_edges_all_executors checked_call_boundaries
+```
+
+</details>
 
 ## Test evidence for this series
 
@@ -1052,7 +1221,7 @@ comparisons cover those diagnostics only. Check the current run separately.
 
 ## Review and issue links
 
-The ledger has 572 rows, including 248 marked unverified. It keeps all 307 source locators, including context, examples and
+The ledger has 581 rows, including 241 marked unverified. It keeps all 307 source locators, including context, examples and
 deferred experiments. Suffixes split compound requirements. Rows beginning
 with `P-` record narrower executable probes. Counts of rows cannot be read
 as test counts or a passing percentage. A related test in an unverified row
@@ -1086,6 +1255,7 @@ corresponding acceptance cases. The tracker separates the following groups.
 * [#1062](https://github.com/mech-lang/mech/issues/1062) · Worked case passed · Preserve opaque nominal values at the program output boundary
 * [#1049](https://github.com/mech-lang/mech/issues/1049) · Worked case passed · Carry complex rational quantities through live operations and checked approximation
 * [#1050](https://github.com/mech-lang/mech/issues/1050) · Closed after counted provider coverage. Exercise the typed clock and scene exchange with a counted provider
+* [#1071](https://github.com/mech-lang/mech/issues/1071) · Keep match block numbering local to the control tree and size checks local to the selected arm.
 * [#1070](https://github.com/mech-lang/mech/issues/1070) · Worked case passed · Use proven integer result bounds consistently in ordinary and linked graphs
 * [#1069](https://github.com/mech-lang/mech/issues/1069) · Keep optional matrix tags and require an observable size at return
 * [#1065](https://github.com/mech-lang/mech/issues/1065) · Exact stores from represented floating magnitudes, including scaled integers and rational results

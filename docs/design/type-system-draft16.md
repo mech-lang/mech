@@ -15,6 +15,12 @@ change the semantic key, and a known error on the unconditional first
 evaluation can now be reported during compilation. Explicitly widening a
 result to its plain integer kind drops that interval at the receiver.
 
+Recompile programs with live rectangular matrices or optional rows. A
+change from 2×3 to 3×2 now checks each promised axis independently.
+Deploy a matching engine for graphs containing `core/matrix-extent` or
+integer `compare/min` and `compare/max`. See the [dynamic shape cases](measurements/draft16-platform.md#independent-dimensions-and-live-size-expressions).
+A present empty row supplies width zero. Absence supplies no width.
+
 Rebuild programs that rely on a size shared between tuple members or on
 a size declared inside a tuple. Older artifacts can lack the required check
 even when they decode successfully. Newly compiled graphs check the actual
