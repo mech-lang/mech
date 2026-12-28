@@ -3,6 +3,9 @@ use super::*;
 use mech_core::{ValueDataDraft as Data, snapshot::F64Bits};
 use mech_engine::resident::ResidentBackend;
 
+#[path = "literal_units.rs"]
+pub mod literal_units;
+
 type Probe = fn(&GraphNumericBackend, Optimizations);
 fn cpu(probe: Probe) {
     for opt in [Optimizations::NONE, Optimizations::ALL] {

@@ -619,16 +619,28 @@ impl Frame<'_> {
         }
         let mut conversions = Vec::with_capacity(args.len());
         let mut values = Vec::with_capacity(args.len());
-        for ((p, v), expr) in specialized.inputs.iter().zip(raw).zip(args) {
+        let mut failures = Vec::new();
+        for (index, ((p, v), expr)) in specialized.inputs.iter().zip(raw).zip(args).enumerate() {
             let site = self.facts.argument_site(expr, &v.kind, &p.kind);
             let exact = matches!((&v.kind, &p.kind), (Kind::Numeric(from), Kind::Numeric(to))
                 if (from.unit != to.unit || to.interval.is_some())
                 && (to.repr.is_integer() || to.repr == Repr::R64)
                 && v.number().is_some_and(Number::is_known)
                 && expr.constant(self));
-            let value = self
-                .convert(v, &p.kind, site)
-                .map_err(|why| format!("argument {} of {name}: {why}", values.len() + 1))?;
+            // The expressions have all been visited and specialization is
+            // fixed. Independent receiver failures can be reported together
+            // without evaluating an argument again or entering the callee.
+            let value = match self.convert(v, &p.kind, site) {
+                Ok(value) => value,
+                Err(why) => {
+                    let reason = format!("argument {} of {name}: {why}", index + 1);
+                    if !self.checking() {
+                        return Err(reason);
+                    }
+                    failures.push(reason);
+                    continue;
+                }
+            };
             // A closed magnitude just passed the actual argument checks,
             // including lossless representation and exact scaling. A named
             // edge no longer carries that magnitude. As for a guard proof,
@@ -655,6 +667,9 @@ impl Frame<'_> {
                 }
             }
             values.push(value);
+        }
+        if !failures.is_empty() {
+            return Err(failures.join("\n"));
         }
         let closed = if self.locals.bindings.contains_key(name) {
             None
