@@ -9,7 +9,7 @@ use cranelift_frontend::FunctionBuilderContext;
 
 // Stop at the stored nodes, then include their next-plane definitions.
 // If traversal exceeds the graph budget, discard this cut entirely.
-fn taps(g: &Graph, root: usize, shared: &[usize]) -> Option<BTreeSet<Key>> {
+pub(super) fn taps(g: &Graph, root: usize, shared: &[usize]) -> Option<BTreeSet<Key>> {
     let mut all = BTreeSet::new();
     for &i in shared {
         for z in [-1, 0] {
@@ -31,7 +31,7 @@ fn taps(g: &Graph, root: usize, shared: &[usize]) -> Option<BTreeSet<Key>> {
 // Cost each cut with its saved operands removed, including the work to
 // refresh it. Limit live storage to two expressions and require at least
 // three vector operations saved per additional pair of banks.
-fn select(g: &Graph, root: usize, all: &BTreeSet<Key>) -> Vec<usize> {
+pub(super) fn select(g: &Graph, root: usize, all: &BTreeSet<Key>) -> Vec<usize> {
     let mut choices = vec![];
     let mut cost = all
         .iter()
@@ -82,6 +82,7 @@ fn neighbors(b: &mut FunctionBuilder<'_>, at: Value, step: Value, end: Value) ->
 impl Fusion {
     pub(super) fn strips<M: cranelift_module::Module>(
         &self,
+        graph: &Graph,
         module: &mut M,
         parent: &mut FunctionBuilder<'_>,
         inputs: &BTreeMap<usize, Value>,
@@ -95,20 +96,20 @@ impl Fusion {
         // vector operations saved per output pair before outlining.
         if self.compression.is_some()
             || inputs.len() > 14
-            || !visit(&self.graph, (self.root, [0; 3]), &mut all)
+            || !visit(graph, (self.root, [0; 3]), &mut all)
         {
             return Ok(None);
         }
-        let shared = select(&self.graph, self.root, &all);
+        let shared = select(graph, self.root, &all);
         if shared.is_empty() {
             return Ok(None);
         }
         let ops = |set: &BTreeSet<Key>| {
             set.iter()
-                .filter(|&&(i, _)| matches!(self.graph.nodes[i], Node::Binary(..)))
+                .filter(|&&(i, _)| matches!(graph.nodes[i], Node::Binary(..)))
                 .count()
         };
-        let Some(hot) = taps(&self.graph, self.root, &shared) else {
+        let Some(hot) = taps(graph, self.root, &shared) else {
             return Ok(None);
         };
         let saved = ops(&all).saturating_sub(ops(&hot));
@@ -119,7 +120,7 @@ impl Fusion {
         // space. Pass only the proved pointers and original scalar bits.
         let mut args = vec![side, output];
         for (&i, &v) in inputs {
-            args.push(if matches!(self.graph.nodes[i], Node::Grid(_)) {
+            args.push(if matches!(graph.nodes[i], Node::Grid(_)) {
                 v
             } else {
                 let word = parent.ins().extractlane(v, 0);
@@ -148,7 +149,7 @@ impl Fusion {
         let count = b.ins().imul(n, plane);
         let mut values = BTreeMap::new();
         for (&i, &v) in inputs.keys().zip(&params[2..]) {
-            let word = if matches!(self.graph.nodes[i], Node::Grid(_)) {
+            let word = if matches!(graph.nodes[i], Node::Grid(_)) {
                 v
             } else {
                 let c = b.ins().bitcast(types::F64, MemFlags::new(), v);
@@ -202,7 +203,7 @@ impl Fusion {
                 let reads = live
                     .iter()
                     .copied()
-                    .filter(|&(i, _)| matches!(self.graph.nodes[i], Node::Grid(_)))
+                    .filter(|&(i, _)| matches!(graph.nodes[i], Node::Grid(_)))
                     .collect::<BTreeSet<_>>();
                 let split = reads.iter().any(|&(_, [x, _, _])| x != 0);
                 let last = b.ins().iadd_imm(n, -2);
@@ -211,6 +212,7 @@ impl Fusion {
                     bank: band.as_ref(),
                 };
                 self.emit_rows(
+                    graph,
                     b,
                     loaded,
                     checks,

@@ -81,6 +81,7 @@ pub(in crate::native_artifact::program::compact) struct Expanded {
     collection: u32,
     phase: [i8; 3],
     exponent: i64,
+    stream: Option<stream::Stream>,
 }
 
 impl Expanded {
@@ -89,8 +90,8 @@ impl Expanded {
         collections: &Collections,
         input: &indexed::Input<'_>,
         iteration: u32,
-        available: impl Fn(usize) -> bool,
-        resume: impl Fn(usize) -> Option<Block>,
+        available: impl Fn(usize) -> bool + Copy,
+        resume: impl Fn(usize) -> Option<Block> + Copy,
     ) -> Option<Self> {
         let plan = input.plan;
         let mut sites = BTreeSet::new();
@@ -214,7 +215,21 @@ impl Expanded {
         grid.retire = input
             .owners
             .retire_bypass(entry, grid.resume_site, &[output]);
+        grid.ignore_fill_sign =
+            sign::unobserved(plan, input.actions, input.layout, input.flow, grid.result);
+        let stream = stream::Stream::derive(
+            prepared,
+            collections,
+            input,
+            &grid,
+            source,
+            entry,
+            &sites,
+            available,
+            resume,
+        );
         Some(Self {
+            stream,
             grid,
             transfer,
             source,
@@ -222,6 +237,10 @@ impl Expanded {
             phase,
             exponent,
         })
+    }
+
+    pub(in crate::native_artifact::program::compact) fn ignores_fill_sign(&self) -> bool {
+        self.grid.ignore_fill_sign
     }
 
     pub(in crate::native_artifact::program::compact) fn emit<M: cranelift_module::Module>(
@@ -234,9 +253,9 @@ impl Expanded {
         layout: &Layout,
         iteration: u32,
         error: Block,
-    ) -> Result<(), NativeCompileError> {
+    ) -> Result<Option<serde_json::Value>, NativeCompileError> {
         let Some((index, count, Some(start))) = collections.scan_cursor(b, iteration, true) else {
-            return Ok(());
+            return Ok(None);
         };
         let miss = b.create_block();
         b.append_block_param(miss, types::I64);
@@ -297,6 +316,27 @@ impl Expanded {
             None, // The compact data replaces the logical expanded input.
             miss,
         );
+        let stream = if let Some(chain) = &self.stream {
+            Some(chain.emit(
+                module,
+                b,
+                words,
+                layout,
+                arrays,
+                &self.grid,
+                &loaded,
+                self.phase,
+                data,
+                cells,
+                bound,
+                n,
+                count,
+                self.source,
+                error,
+            )?)
+        } else {
+            None
+        };
         let dst = arrays.allocate(
             b,
             count,
@@ -313,6 +353,6 @@ impl Expanded {
         arrays.retire(b, words, &self.grid.retire, error);
         b.ins().jump(self.grid.after, &[]);
         b.switch_to_block(miss);
-        Ok(())
+        Ok(stream)
     }
 }

@@ -2605,8 +2605,8 @@ fn define_entry<M: Module>(
                                     prepared,&collections,&input,iteration,available,resume,
                                 )
                             {
-                                expanded.emit(module,&mut b,&words,arrays.as_ref().unwrap(),&collections,layout,iteration,error)?;
-                                indexed_scans.push(serde_json::json!({"header":site,"kind":"expanded-grid"}));
+                                let stream = expanded.emit(module,&mut b,&words,arrays.as_ref().unwrap(),&collections,layout,iteration,error)?;
+                                indexed_scans.push(serde_json::json!({"header":site,"kind":"expanded-grid","stream":stream,"unobserved_fill_sign":expanded.ignores_fill_sign()}));
                             }
                             if automatic.is_none() && shared_products.is_none()
                                 && let Some(kind) = input.emit_positions(

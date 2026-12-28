@@ -7,7 +7,9 @@ struct Projection<'a> {
     row: Row<'a>,
     phase: Offset,
     zero: Value,
-    // None is specifically positive zero. It never means "small".
+    // None represents exact zero, positive unless all uses were
+    // proved insensitive to its sign.
+    ignore_fill_sign: bool,
     values: BTreeMap<Key, Option<Value>>,
 }
 impl Projection<'_> {
@@ -43,8 +45,16 @@ impl Projection<'_> {
                         && ((a.is_none() && nonnegative(r)) || (c.is_none() && nonnegative(l))))
                 {
                     None
+                } else if self.ignore_fill_sign && op == Op::F64Add && (a.is_none() || c.is_none())
+                {
+                    a.or(c)
+                } else if self.ignore_fill_sign && op == Op::F64Mul && (a.is_none() || c.is_none())
+                {
+                    // Preflight bounded the other operand even if its
+                    // use disappears. A nonfinite product cannot hide.
+                    None
                 } else {
-                    // Retain x + 0 and 0 + x even when x could be -0.
+                    // Preserve the sign of any observable zero.
                     let v = f64_arithmetic(b, op, a.unwrap_or(self.zero), c.unwrap_or(self.zero));
                     b.func.preserve_value_placement(v);
                     Some(v)
@@ -68,11 +78,44 @@ impl Fusion {
     ) {
         let h = b.ins().ushr_imm(n, 1);
         let small_plane = b.ins().ushr_imm(plane, 2);
+        let (planes, z) = start(b);
+        let (rows, y) = start(b);
+        self.expand_pair(
+            b,
+            loaded,
+            n,
+            phase,
+            output,
+            h,
+            small_plane,
+            y,
+            z,
+            plane,
+            y,
+            z,
+        );
+        end(b, rows, y, 1, h);
+        end(b, planes, z, 1, h);
+    }
+
+    pub(super) fn expand_pair(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        loaded: &BTreeMap<usize, Value>,
+        n: Value,
+        phase: Offset,
+        output: Value,
+        h: Value,
+        small_plane: Value,
+        y: Value,
+        z: Value,
+        plane: Value,
+        dst_y: Value,
+        dst_z: Value,
+    ) {
         let zero = b.ins().iconst(types::I64, 0);
         let zbits = b.ins().bitcast(types::F64, MemFlags::new(), zero);
         let zeros = b.ins().splat(types::F64X2, zbits);
-        let (planes, z) = start(b);
-        let (rows, y) = start(b);
         let offsets = row_offsets(b, h, small_plane, y, z, 1);
         // Coordinates relative to an even output are -1..2. An odd
         // residue can only reach the previous input, an even residue
@@ -98,6 +141,7 @@ impl Fusion {
             b.switch_to_block(body);
             let mut p = Projection {
                 phase,
+                ignore_fill_sign: self.ignore_fill_sign,
                 zero: zeros,
                 values: BTreeMap::new(),
                 row: Row {
@@ -115,8 +159,8 @@ impl Fusion {
                     ops: 0,
                 },
             };
-            let base_z = b.ins().imul(z, plane);
-            let base_y = b.ins().imul(y, n);
+            let base_z = b.ins().imul(dst_z, plane);
+            let base_y = b.ins().imul(dst_y, n);
             let base = b.ins().iadd(base_z, base_y);
             let base = b.ins().iadd(base, x);
             let base = b.ins().ishl_imm(base, 4);
@@ -147,7 +191,5 @@ impl Fusion {
             }
             b.switch_to_block(done);
         }
-        end(b, rows, y, 1, h);
-        end(b, planes, z, 1, h);
     }
 }

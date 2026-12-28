@@ -39,6 +39,9 @@ fn gather(b: &mut FunctionBuilder<'_>, left: Value, right: Value, indices: [u8; 
 mod phases;
 #[path = "strips.rs"]
 mod strips;
+#[path = "tiles.rs"]
+mod tiles;
+pub(super) use tiles::emit as emit_stream;
 
 // Tuning limit for the vector register file. Wider neighborhoods keep
 // their ordinary loads. Eligibility never depends on a particular shape.
@@ -480,6 +483,18 @@ impl Fusion {
             b.switch_to_block(decline);
             return Ok(serde_json::Value::Null);
         }
+        let pruning = self.cut.as_ref().filter(|_| {
+            result.is_none() || (self.checks.len() == 1 && self.checks.contains(&self.root))
+        });
+        let graph = if let Some(cut) = pruning {
+            cut.guard(b, &loaded, decline);
+            if result.is_some() {
+                cut.preflight(b, &loaded, &self.graph.nodes, count, words, layout, decline);
+            }
+            &cut.graph
+        } else {
+            &self.graph
+        };
         let mut window = None;
         let target;
         let mut certified = None;
@@ -518,7 +533,7 @@ impl Fusion {
             0
         } else if window.is_none()
             && let Some((saved, code, stack, exponent)) =
-                self.strips(module, b, &loaded, checks, n, result[0], peer)?
+                self.strips(graph, module, b, &loaded, checks, n, result[0], peer)?
         {
             measured = exponent;
             leaf = Some(serde_json::json!({"code_bytes":code,"stack_bytes":stack}));
@@ -555,13 +570,14 @@ impl Fusion {
                 .any(|v| matches!(v, Node::Shift(_, 0, -1 | 1)));
             let last = b.ins().iadd_imm(n, -2);
             let mut taps = BTreeSet::new();
-            visit(&self.graph, (self.root, [0; 3]), &mut taps);
+            visit(graph, (self.root, [0; 3]), &mut taps);
             let reads = taps
                 .into_iter()
                 .filter(|&(i, _)| matches!(self.graph.nodes[i], Node::Grid(_)))
                 .flat_map(|(i, [x, y, z])| [(i, [x, y, z]), (i, [x, y, z + 1])])
                 .collect::<BTreeSet<_>>();
             let saved = self.emit_rows(
+                graph,
                 b,
                 &loaded,
                 checks,
@@ -614,7 +630,7 @@ impl Fusion {
         }).count();
         Ok(
             serde_json::json!({"metal":self.metal,"maps":self.graph.maps,"nodes":self.graph.nodes.len(),
-            "strips":leaf,
+            "strips":leaf,"zero_terms":pruning.is_some(),
             "measured_bound_output": measured.is_some() && checks.contains(&self.root)
                 && words.view_bound(self.output).is_some(),
             "tracked_bound_inputs":bounded_inputs,
@@ -631,6 +647,7 @@ impl Fusion {
 
     fn emit_rows(
         &self,
+        graph: &Graph,
         b: &mut FunctionBuilder<'_>,
         loaded: &BTreeMap<usize, Value>,
         checks: &BTreeSet<usize>,
@@ -662,6 +679,12 @@ impl Fusion {
             PlaneOutput::Single { bank, .. } => bank,
         };
 
+        // A bank may only be used one plane before and after its
+        // definition. Do not load an unused center on every iteration.
+        let mut live = BTreeSet::new();
+        if band.is_some_and(|s| s.steady) {
+            assert!(visit(graph, (self.root, [0; 3]), &mut live));
+        }
         for edge in [false, true] {
             if edge && !split {
                 break;
@@ -691,6 +714,9 @@ impl Fusion {
             if let Some(band) = band.filter(|band| band.steady) {
                 for (&node, [a, c]) in band.plan.iter().zip(&band.slots) {
                     for (dz, base) in [(-1, *a), (0, *c)] {
+                        if !live.contains(&(node, [0, 0, dz])) {
+                            continue;
+                        }
                         let p = b.ins().iadd(base, delta);
                         let v = b.ins().load(types::F64X2, MemFlags::new(), p, 0);
                         values.insert((node, [0, 0, dz]), v);
@@ -698,7 +724,7 @@ impl Fusion {
                 }
             }
             let mut row = Row {
-                nodes: &self.graph.nodes,
+                nodes: &graph.nodes,
                 checks,
                 values,
                 loaded,

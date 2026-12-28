@@ -27,6 +27,10 @@ use coordinates::Index;
 
 #[path = "grid_fusion/expand.rs"]
 mod expand;
+#[path = "grid_fusion/sign.rs"]
+mod sign;
+#[path = "grid_fusion/stream.rs"]
+mod stream;
 pub(in crate::native_artifact::program::compact) use expand::Expanded;
 
 fn jump(plan: &Plan, at: u32) -> Option<u32> {
@@ -241,11 +245,14 @@ impl Graph {
 
 pub(in crate::native_artifact::program::compact) struct Fusion {
     metal: bool,
+    cut: Option<sign::Cut>,
+    ignore_fill_sign: bool,
     graph: Graph,
     checks: BTreeSet<usize>,
     side: u32,
     root: usize,
     output: usize,
+    result: u32,
     after: Block,
     resume_site: usize,
     retire: Vec<usize>,
@@ -594,18 +601,27 @@ impl Fusion {
                 })
             };
             best = Some(Self {
+                cut: None,
+                ignore_fill_sign: false,
                 metal,
                 graph: graph.clone(),
                 checks: checks::required(&graph.nodes),
                 side,
                 root,
                 output,
+                result,
                 after,
                 resume_site: site as usize,
                 retire,
                 reuse,
                 compression: None,
             });
+        }
+        if let Some(f) = &mut best
+            && !metal
+            && f.compression.is_none()
+        {
+            f.cut = sign::Cut::derive(f, plan, actions, layout, flow);
         }
         best
     }

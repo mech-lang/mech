@@ -85,6 +85,10 @@ def build(driver, tmp, source, eligible, metal=False, positions=None, compressed
         plans = [m["grid_fusion"] for m in meta.get("range_run_maps", []) if "grid_fusion" in m]
         if compressed is not None:
             assert any(p.get("compression_bound") is not None for p in plans) == compressed, plans
+        elif positions == "stream":
+            assert any(s.get("stream") for s in meta.get("indexed_scans", [])) == eligible
+        elif positions == "grid-cut":
+            assert any(p.get("zero_terms") for p in plans) == eligible, plans
         elif positions:
             kinds = [m["kind"] for m in meta.get("indexed_scans", [])]
             assert (positions in kinds) == eligible, (kinds, source)
@@ -318,6 +322,122 @@ def difference(n, values, stride):
     return [at(i, 1) - at(i, -1) for i in range(len(values))]
 
 
+def streamed_grids(driver):
+    # A different expansion phase on each side of the addition. Move
+    # through three different noncommutative graphs and two scalar prefixes.
+    def expand(x, y, z, fill):
+        return f"""[( t % 2u64 == {x}u64 && (t / width) % 2u64 == {y}u64 && (t / (width * width)) % 2u64 == {z}u64?
+  | true => input[((t % width) / 2u64 + (width / 2u64) * (((t / width) % width) / 2u64 + (width / 2u64) * (t / (width * width * 2u64)))) + 1u64]
+  | false => {fill}) | t <- 0u64..(width * width * width)]"""
+
+    source = (SOURCE.split("samples :=")[0] + "width := side<u64>\n"
+              + "past := " + expand(0, 1, 0, 1.0) + "\nsamples := " + expand(1, 0, 1, 0.0) + """
+a := transform(samples, width, 1u64)
+b := transform(a, width, width)
+c := transform(a, width, width * width)
+first := a * 0.5 - b + c
+coeff := {spare: 0.0, gain: (1.0 / 4.0)}
+k := coeff.gain
+m := coeff.spare
+d := transform(first, width, 1u64)
+e := transform(d, width, width)
+f := transform(d, width, width * width)
+mid := k * d - e + m * f
+q := 1.0 / 8.0
+x := transform(mid, width, 1u64)
+y := transform(x, width, width)
+z := transform(x, width, width * width)
+result := past + (first - (q * x + y - z))
+""")
+    for square in (True, False):
+        with tempfile.TemporaryDirectory() as folder:
+            tmp = Path(folder)
+            build(driver, tmp, source + ("result * result\n" if square else "result\n"),
+                  True, positions="expanded-grid")
+            meta = json.loads((tmp / "emit-compact.metadata.json").read_text())
+            expansion, = [s for s in meta["indexed_scans"] if s.get("stream")]
+            assert expansion["unobserved_fill_sign"] == square
+            stream = expansion["stream"]
+            stages = stream["stages"]
+            assert len(stages) == 3 and all(s["code_bytes"] > 0 and s["stack_bytes"] >= 0 for s in stages)
+            assert stages[1]["zero_terms"] == square, stages
+            for n in (8, 32, 64, 128) if square else (64,):
+                h = n//2
+                rng = random.Random(n)
+                data = [rng.uniform(-1., 1.) for _ in range(h**3)]
+                data[:4] = [-0., 0., -5e-324, 5e-324]
+
+                def fill(values, default, phase):
+                    grid = [default] * n**3
+                    for i, v in enumerate(values):
+                        x, y, z = (2*(i//s % h) + p for s, p in zip((1, h, h*h), phase, strict=True))
+                        grid[x+n*(y+n*z)] = v
+                    return grid
+
+                def axes(grid):
+                    x = difference(n, grid, 1)
+                    return zip(x, difference(n, x, n), difference(n, x, n*n), strict=True)
+
+                def reference(values):
+                    first = [0.5*x-y+z for x, y, z in axes(fill(values, 0., (1, 0, 1)))]
+                    mid = [0.25*x-y+0.*z for x, y, z in axes(first)]
+                    past = fill(values, 1., (0, 1, 0))
+                    result = [a + (b - (0.125*x+y-z)) for a, b, (x, y, z)
+                              in zip(past, first, axes(mid), strict=True)]
+                    if square:
+                        result = [v*v for v in result]
+                    return struct.pack(f"<{len(result)}d", *result)
+
+                def run(values, *extra):
+                    frame = struct.pack(f"<{len(values)}d", *values)
+                    proc = subprocess.run([tmp / "worker", str(n), *extra], input=frame,
+                                          capture_output=True, check=True)
+                    return proc.stdout, int(proc.stderr.split(b"peak ")[1].split()[0])
+
+                actual, peak = run(data)
+                assert actual == reference(data), (n, square)
+                if n >= stream["band_rows"]:
+                    rows = stream["band_rows"] + stream["halo_rows"]
+                    assert peak == 8*(n**3 + n*rows*stream["scratch_planes"]), peak
+                if n == 64:
+                    assert run(data[:-1], "short")[0] == b""
+                    data[:2] = [sys.float_info.max, -sys.float_info.max]
+                    assert run(data, "overflow")[0] == b""
+            if not square:
+                # A private intermediate escapes through a second use.
+                build(driver, tmp, source + "[result, mid]\n", False, positions="stream")
+
+
+def zero_product(driver):
+    # Overflow in c is the only failing operation. Removing the zero
+    # term without a finite proof would incorrectly return an all-zero row.
+    src = SOURCE.replace("input * 2.0", "input").replace(
+        "a * 0.5 - b + c",
+        "t := 0.0 * a - b + 0.0 * c\nholder := {grid: t, gain: 0.5}\nu := holder.grid\nu * u")
+    with tempfile.TemporaryDirectory() as folder:
+        tmp = Path(folder)
+        build(driver, tmp, src, True, positions="grid-cut")
+        n = 8
+        data = [0.] * n**3
+        for y in range(n):
+            data[1 + y*n + n*n] = sys.float_info.max
+            data[1 + y*n + (n-1)*n*n] = -sys.float_info.max
+        fmt = f"<{len(data)}d"
+        cmd = [tmp / "worker", str(n)]
+        assert subprocess.check_output([*cmd, "overflow"], input=struct.pack(fmt, *data)) == b""
+        for bound in (0., 1., 2.**900):
+            values = [bound if x > 0 else -bound if x else x for x in data]
+            actual = subprocess.check_output(cmd, input=struct.pack(fmt, *values))
+            assert actual == bytes(8*n**3)
+        # Keep one additional user that reads the actual zero bits. A
+        # successful square on a different path cannot justify elision.
+        build(driver, tmp, src.replace("u * u", "[u * u, u]"), False, positions="grid-cut")
+        # A direct output and a reciprocal can both observe a zero sign.
+        plain = src.split("holder :=")[0]
+        build(driver, tmp, plain + "t\n", False, positions="grid-cut")
+        build(driver, tmp, plain + "1.0 / t\n", False, positions="grid-cut")
+
+
 def consecutive_grids(driver):
     # The second consumer squares twice, so its admissible exponent
     # is smaller than the first one's. It must rescan a loose bound.
@@ -494,6 +614,8 @@ if __name__ == "__main__":
     program = args.driver.resolve()
     positions(program)
     expanded_grid(program)
+    streamed_grids(program)
+    zero_product(program)
     consecutive_grids(program)
     through_states(program)
     repeated_peer(program)
