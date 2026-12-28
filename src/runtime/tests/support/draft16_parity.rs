@@ -972,6 +972,10 @@ fn evidence_boundaries(executor: &GraphNumericBackend, options: Optimizations) {
 }
 
 fn semantic_key(source: &str, options: Optimizations) -> [u8; 32] {
+    optional_semantic_key(source, options).expect("semantic output identity")
+}
+
+fn optional_semantic_key(source: &str, options: Optimizations) -> Option<[u8; 32]> {
     let product = builder()
         .build_compiler()
         .unwrap()
@@ -981,10 +985,8 @@ fn semantic_key(source: &str, options: Optimizations) -> [u8; 32] {
     let artifact = product.artifact();
     let bytes = mech_engine::encode_program_artifact_bytecode_v1(artifact).unwrap();
     let decoded = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
-    let k = artifact
-        .slot_unit_key(artifact.outputs()[0].source)
-        .expect("semantic output identity");
-    assert_eq!(decoded.slot_unit_key(decoded.outputs()[0].source), Some(k));
+    let k = artifact.slot_unit_key(artifact.outputs()[0].source);
+    assert_eq!(decoded.slot_unit_key(decoded.outputs()[0].source), k);
     k
 }
 

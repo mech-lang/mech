@@ -1862,3 +1862,65 @@ pub fn check_optional_extents(ex: &GraphNumericBackend, opt: Optimizations) {
         "incompatible dimensions",
     );
 }
+
+#[test]
+fn integer_quantity_quotients_keep_their_result_kinds() {
+    cpu(check_quotient_kinds);
+}
+
+pub fn check_quotient_kinds(ex: &GraphNumericBackend, opt: Optimizations) {
+    let ratio = |numerator, denominator| Data::Rational64 {
+        numerator,
+        denominator,
+    };
+    // Use separate annotated controls. Coercing the expression under test
+    // could change both the arithmetic unit and the receiving representation.
+    for (expr, unit, expected) in [
+        ("d / t", Some("(m / s)_r64"), ratio(10, 3)),
+        ("6<m_u32> / t", Some("(m / s)_r64"), ratio(2, 1)),
+        ("d / 2", Some("m_r64"), ratio(5, 1)),
+        ("1u32 / t", Some("(1 / s)_r64"), ratio(1, 3)),
+        ("1<m_u32> / 1<ft_u32>", None, ratio(1250, 381)),
+        ("1<m_r64> / 1<ft_r64>", None, ratio(1250, 381)),
+        // This integer expression has a proven singleton interval.
+        ("10u32 / 3u32", Some("u32:3..=3"), Data::U32(3)),
+        ("big / big", None, ratio(1, 1)),
+    ] {
+        let source = format!(
+            "d<m_u32> := 10\nt<s_u32> := 3\nbig<m_u64> := 18446744073709551615\nx := {expr}\nx"
+        );
+        let key = unit.map(|u| semantic_key(&format!("tag<m> := 0\nexpected<{u}> := 3"), opt));
+        assert_eq!(optional_semantic_key(&source, opt), key, "{expr}");
+        on_routes(ex, opt, &source, |rt| {
+            assert_eq!(output(rt), expected, "{expr}")
+        });
+    }
+    let sum = "1<m_u32> + 1<cm_u32>";
+    for (unit, expected) in [("m_r64", ratio(101, 100)), ("cm_u32", Data::U32(101))] {
+        let source = format!("x<{unit}> := {sum}\nx");
+        on_routes(ex, opt, &source, |rt| assert_eq!(output(rt), expected));
+    }
+    rejects(opt, &format!("x<m_u32> := {sum}"), "fractional result");
+    let definition = RATE.lines().next().unwrap();
+    let feet = semantic_key("y<(ft / s)_r64> := 0", opt);
+    assert_ne!(feet, semantic_key("y<(m / s)_r64> := 0", opt));
+    for (distance, expected) in [("10<ft>", 5), ("10<shoe>", 5), ("0<ft>", 0)] {
+        let source = format!("<shoe> := <ft>\n{definition}\nx := rate({distance}, 2<s>)\nx");
+        assert_eq!(semantic_key(&source, opt), feet);
+        on_routes(ex, opt, &source, |rt| {
+            assert_eq!(output(rt), ratio(expected, 1))
+        });
+    }
+    for input in ["10<s>", "0"] {
+        rejects(
+            opt,
+            &format!("{definition}\nx<(m / s)_r64> := rate({input},2<s>)"),
+            "wrong dimension for unit parameter",
+        );
+    }
+    rejects(
+        opt,
+        &format!("{definition}\nx := rate(10<ft>,0)"),
+        "division by zero",
+    );
+}
