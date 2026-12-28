@@ -96,6 +96,7 @@ fn each_numeric_executor(probe: impl Fn(&str, &GraphNumericBackend, Optimization
 fn live_float_edges_all_executors() {
     each_numeric_executor(|name, executor, opt| {
         parity::review_composition::check_float_edges(executor, opt);
+        parity::review_composition::check_float_stores(executor, opt);
         eprintln!("float boundaries {name} optimized={} passed", opt.lanes);
     });
 }

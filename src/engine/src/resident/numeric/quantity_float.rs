@@ -16,21 +16,7 @@ pub(in crate::resident::numeric::checked_boundary) fn quantity_float<
     let (n, d) = scale_inputs(inputs, 2)?;
     let work = if SINGLE { 25 } else { 54 };
     if SINGLE {
-        let schemas = kernel
-            .snapshot_schemas()
-            .ok_or(ResidentKernelError::InvalidOutput)?;
-        // Dense f64 inputs have no snapshot footprint. Account for every
-        // snapshot operand, including the scale, before starting arithmetic.
-        let mut snapshots = [scalar_input(inputs, 2)?; 4];
-        snapshots[1] = scalar_input(inputs, 3)?;
-        let mut count = 2;
-        for i in 0..2 {
-            if let ResidentValueRef::Snapshot([Some(value)]) = input(inputs, i)? {
-                snapshots[count] = value;
-                count += 1;
-            }
-        }
-        preflight_snapshot_arithmetic(kernel, schemas, &snapshots[..count], &output, 4, 1, work)?;
+        preflight_scaled::<4>(kernel, inputs, &output, work)?;
     } else {
         PreparedKernel::new(
             (),

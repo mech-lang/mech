@@ -213,9 +213,6 @@ impl Scalars<'_> {
                 .zip(src.bounds())
                 .is_some_and(|(t, s)| s.is_subset_of(&t) && src.unit == target.unit);
         if target.repr.is_integer() && (checked_bounds || src.unit != target.unit) {
-            if !(src.repr.is_integer() || src.repr == Repr::R64) {
-                return Err(self.error("unsupported live floating scale to refined integer"));
-            }
             let schema = self.schema(target.repr)?;
             let bounds = target
                 .bounds()
@@ -234,10 +231,7 @@ impl Scalars<'_> {
             let [n, d] = self.scale(&src.unit, &target.unit)?;
             edge = match (src.repr, target.repr) {
                 (Repr::F64, Repr::F64) => self.rescale_f64(edge, [n, d])?,
-                (from, to)
-                    if to.is_float()
-                        || (to == Repr::R64 && (from.is_integer() || from == Repr::R64)) =>
-                {
+                (_, to) if to.is_float() || to == Repr::R64 => {
                     let one = self
                         .builder
                         .constant(BuiltinSchema::U64, ValueDataDraft::U64(1));

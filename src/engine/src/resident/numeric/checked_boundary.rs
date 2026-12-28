@@ -2,6 +2,7 @@
 //! resident factories. A failing candidate never reaches the caller's slot.
 use super::*;
 use crate::resident::budget::{self, PreparedKernel, ResidentBudgetMeter};
+use mech_core::type_system::conversion::ratio;
 use mech_core::{Value, snapshot::UnsignedMatrixBuffer};
 
 fn bind(
@@ -433,11 +434,7 @@ fn bind_scaled<const PRODUCT: bool>(
     };
     let executor: mech_core::ResidentKernelExecutor =
         match (request.output.kind, schema(&request.output)) {
-            (ResidentValueKind::Snapshot, Some(SchemaBody::Rational64))
-                if request.inputs[..2]
-                    .iter()
-                    .all(|p| !matches!(schema(p), Some(SchemaBody::FloatingPoint(_)))) =>
-            {
+            (ResidentValueKind::Snapshot, Some(SchemaBody::Rational64)) => {
                 quantity_ratio::<PRODUCT>
             }
             (ResidentValueKind::Snapshot, Some(SchemaBody::FloatingPoint(FloatWidth::W32))) => {
@@ -486,6 +483,32 @@ fn ratio_parts(data: &ValueData) -> Result<(bool, u128, u128), ResidentKernelErr
     })
 }
 
+// Every scaled operation ends in two snapshot scale operands. Dense
+// f64 ports count toward input work but do not add a snapshot footprint.
+fn preflight_scaled<const N: usize>(
+    kernel: &BoundResidentKernel,
+    inputs: &dyn ResidentKernelInputs,
+    output: &ResidentValueMut<'_>,
+    work: usize,
+) -> Result<(), ResidentKernelError> {
+    let schemas = kernel
+        .snapshot_schemas()
+        .ok_or(ResidentKernelError::InvalidOutput)?;
+    let mut snapshots = [scalar_input(inputs, N - 1)?; N];
+    let mut count = 0;
+    for i in 0..N {
+        match input(inputs, i)? {
+            ResidentValueRef::F64([_]) => {}
+            ResidentValueRef::Snapshot([Some(value)]) => {
+                snapshots[count] = value;
+                count += 1;
+            }
+            _ => return Err(ResidentKernelError::InvalidInput),
+        }
+    }
+    preflight_snapshot_arithmetic(kernel, schemas, &snapshots[..count], output, N, 1, work)
+}
+
 // Cancel across both magnitudes and the residual unit scale before
 // checking either reduced component. Neither input has to fit r64.
 fn quantity_ratio<'a, const PRODUCT: bool>(
@@ -493,50 +516,22 @@ fn quantity_ratio<'a, const PRODUCT: bool>(
     inputs: &'a dyn ResidentKernelInputs,
     output: ResidentValueMut<'a>,
 ) -> Result<bool, ResidentKernelError> {
-    let x = scalar_input(inputs, 0)?;
-    let y = scalar_input(inputs, 1)?;
     let (n, d) = scale_inputs(inputs, 2)?;
-    let schemas = kernel
-        .snapshot_schemas()
-        .ok_or(ResidentKernelError::InvalidOutput)?;
-    preflight_snapshot_arithmetic(
-        kernel,
-        schemas,
-        &[x, y, scalar_input(inputs, 2)?, scalar_input(inputs, 3)?],
-        &output,
-        4,
-        1,
-        1,
-    )?;
-    let (sx, a, b) = ratio_parts(x.data())?;
-    let (sy, c, e) = ratio_parts(y.data())?;
-    if b == 0 || e == 0 || (!PRODUCT && c == 0) {
-        return Err(ResidentKernelError::Arithmetic);
-    }
-    let (c, e) = if PRODUCT { (e, c) } else { (c, e) };
-    let mut top = [a, e, u128::from(n)];
-    let mut bottom = [b, c, u128::from(d)];
-    for numerator in &mut top {
-        for denominator in &mut bottom {
-            let u = rational_gcd(*numerator, *denominator);
-            *numerator /= u;
-            *denominator /= u;
-        }
-    }
-    let product = |xs: [u128; 3]| {
-        xs.into_iter()
-            .try_fold(1u128, u128::checked_mul)
-            .ok_or(ResidentKernelError::Arithmetic)
-    };
-    let magnitude = product(top)?;
-    let numerator = if sx != sy && magnitude == 1 << 63 {
-        i64::MIN
+    preflight_scaled::<4>(kernel, inputs, &output, 1)?;
+    let a = compare::Magnitude::read(inputs, 0)?;
+    let b = compare::Magnitude::read(inputs, 1)?;
+    let (top, bottom, exponent) = if PRODUCT {
+        (b.numerator, u128::from(b.denominator), b.exponent)
     } else {
-        let m = i64::try_from(magnitude).map_err(|_| ResidentKernelError::Arithmetic)?;
-        if sx != sy { -m } else { m }
+        (u128::from(b.denominator), b.numerator, -b.exponent)
     };
-    let denominator =
-        i64::try_from(product(bottom)?).map_err(|_| ResidentKernelError::Arithmetic)? as u64;
+    let (numerator, denominator) = ratio::rational64(
+        a.negative != b.negative,
+        [a.numerator, top, u128::from(n)],
+        [u128::from(a.denominator), bottom, u128::from(d)],
+        a.exponent + exponent,
+    )
+    .ok_or(ResidentKernelError::Arithmetic)?;
     write_snapshot_data_with_work_budget(
         kernel,
         output,

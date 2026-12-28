@@ -19,19 +19,7 @@ pub(in crate::resident::numeric) fn bind_integer(
                     | SchemaBody::IntegerInterval(_)
             )
         )
-        || request.inputs[0].kind != ResidentValueKind::Snapshot
-        || !matches!(
-            request
-                .schemas
-                .get(request.inputs[0].schema_id)
-                .map(|s| s.body()),
-            Some(
-                SchemaBody::SignedInteger(_)
-                    | SchemaBody::UnsignedInteger(_)
-                    | SchemaBody::IntegerInterval(_)
-                    | SchemaBody::Rational64
-            )
-        )
+        || !compare::numeric_inputs(request)
         || request.inputs[1..3].iter().any(|p| {
             p.schema_id != request.output.schema_id || p.kind != ResidentValueKind::Snapshot
         })
@@ -54,48 +42,21 @@ fn integer(
     inputs: &dyn ResidentKernelInputs,
     output: ResidentValueMut<'_>,
 ) -> Result<bool, ResidentKernelError> {
-    let x = scalar_input(inputs, 0)?;
     let lo = scalar_input(inputs, 1)?;
     let hi = scalar_input(inputs, 2)?;
     let (n, d) = scale_inputs(inputs, 3)?;
-    let schemas = kernel
-        .snapshot_schemas()
-        .ok_or(ResidentKernelError::InvalidOutput)?;
-    preflight_snapshot_arithmetic(
-        kernel,
-        schemas,
-        &[
-            x,
-            lo,
-            hi,
-            scalar_input(inputs, 3)?,
-            scalar_input(inputs, 4)?,
-        ],
-        &output,
-        5,
-        1,
-        1,
-    )?;
-    let (negative, mut magnitude, denominator) = ratio_parts(x.data())?;
-    // Cancel first. A remaining denominator means a fraction, even if the
-    // truncated integer would pass the endpoint check.
-    let mut factor = u128::from(n);
-    for mut divisor in [denominator, u128::from(d)] {
-        if divisor == 0 {
-            return Err(ResidentKernelError::Arithmetic);
-        }
-        for value in [&mut magnitude, &mut factor] {
-            let g = rational_gcd(*value, divisor);
-            *value /= g;
-            divisor /= g;
-        }
-        if divisor != 1 {
-            return Err(ResidentKernelError::Arithmetic);
-        }
+    preflight_scaled::<5>(kernel, inputs, &output, 1)?;
+    let x = compare::Magnitude::read(inputs, 0)?;
+    let negative = x.negative;
+    let (m, denominator) = ratio::reduce(
+        [x.numerator, u128::from(n)],
+        [u128::from(x.denominator), u128::from(d)],
+        x.exponent,
+    )
+    .ok_or(ResidentKernelError::Arithmetic)?;
+    if denominator != 1 {
+        return Err(ResidentKernelError::Arithmetic);
     }
-    let m = magnitude
-        .checked_mul(factor)
-        .ok_or(ResidentKernelError::Arithmetic)?;
     let signed = || {
         if negative && m == 1 << 127 {
             Ok(i128::MIN)

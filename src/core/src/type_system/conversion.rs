@@ -2,6 +2,9 @@
 
 use super::{BuiltinScalarKind, ResolvedType, TypeConstraintFailure, TypeResolutionError};
 
+#[path = "conversion_ratio.rs"]
+pub mod ratio;
+
 #[path = "text_number.rs"]
 mod text_number;
 pub use text_number::{TextNumberKind, parse_decimal_u64};
@@ -538,7 +541,7 @@ fn explicit_scalar_allowed(source: BuiltinScalarKind, target: BuiltinScalarKind)
     }
     if matches!(source, K::F32 | K::F64) {
         return integer_description(target).is_some()
-            || matches!(target, K::F32 | K::F64 | K::C32 | K::C64);
+            || matches!(target, K::F32 | K::F64 | K::C32 | K::C64 | K::R64);
     }
     if matches!(source, K::C32 | K::C64) {
         return integer_description(target).is_some()
@@ -1389,8 +1392,11 @@ fn number_to_rational(number: RuntimeNumber) -> Result<(i64, u64), ConversionExe
             .map_err(|_| ConversionExecutionError::ConversionOutOfRange),
         #[cfg(any(not(feature = "selective-convert"), feature = "r64"))]
         RuntimeNumber::Rational(numerator, denominator) => Ok((numerator, denominator)),
-        RuntimeNumber::F32(_) | RuntimeNumber::F64(_) => {
-            Err(ConversionExecutionError::ConversionExecutionUnsupported)
+        RuntimeNumber::F32(x) => {
+            ratio::from_float(f64::from(x)).ok_or(ConversionExecutionError::ConversionOutOfRange)
+        }
+        RuntimeNumber::F64(x) => {
+            ratio::from_float(x).ok_or(ConversionExecutionError::ConversionOutOfRange)
         }
         #[cfg(any(not(feature = "selective-convert"), feature = "complex"))]
         RuntimeNumber::C32(_, _) | RuntimeNumber::C64(_, _) => unreachable!(),

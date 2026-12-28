@@ -52,6 +52,7 @@ pub(super) fn numeric_inputs(request: &ResidentKernelBindRequest<'_>) -> bool {
                 Some(
                     SchemaBody::UnsignedInteger(_)
                         | SchemaBody::SignedInteger(_)
+                        | SchemaBody::IntegerInterval(_)
                         | SchemaBody::Rational64
                         | SchemaBody::FloatingPoint(mech_core::FloatWidth::W32)
                 )
@@ -61,25 +62,21 @@ pub(super) fn numeric_inputs(request: &ResidentKernelBindRequest<'_>) -> bool {
 }
 
 pub(super) struct Magnitude {
-    negative: bool,
-    numerator: u128,
-    denominator: u64,
-    exponent: i32,
+    pub(super) negative: bool,
+    pub(super) numerator: u128,
+    pub(super) denominator: u64,
+    pub(super) exponent: i32,
 }
 
 impl Magnitude {
     fn float(value: f64) -> Result<Self, ResidentKernelError> {
-        if !value.is_finite() {
-            return Err(ResidentKernelError::Arithmetic);
-        }
-        let bits = value.to_bits();
-        let exponent = ((bits >> 52) & 2047) as i32;
-        let mantissa = (bits & ((1 << 52) - 1)) | (u64::from(exponent != 0) << 52);
+        let (numerator, exponent) =
+            ratio::binary_parts(value).ok_or(ResidentKernelError::Arithmetic)?;
         Ok(Self {
             negative: value.is_sign_negative(),
-            numerator: mantissa.into(),
+            numerator,
             denominator: 1,
-            exponent: exponent.max(1) - 1075,
+            exponent,
         })
     }
 

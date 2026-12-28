@@ -1472,3 +1472,67 @@ pub fn check_unit_declarations(ex: &GraphNumericBackend, opt: Optimizations) {
         rejects(opt, &format!("{definitions}\nresult<m> := 1"), expected);
     }
 }
+
+#[test]
+fn floating_stores_reduce_the_represented_value() {
+    cpu(check_float_stores);
+}
+
+pub fn check_float_stores(ex: &GraphNumericBackend, opt: Optimizations) {
+    let exact = |numerator, denominator| Data::Rational64 {
+        numerator,
+        denominator,
+    };
+    for (source, expected) in [
+        ("~x<m_f64> := 1.25\ny<cm_u32> := x", Data::U32(125)),
+        ("~x<m_f32> := -1.25\ny<cm_i32> := x", Data::I32(-125)),
+        ("~x<m_f64> := 1\ny<m_u32:0..=2> := x", Data::U32(1)),
+        ("~x<cm_f32> := 125\ny<m_r64> := x", exact(5, 4)),
+        ("~x<m_f64> := 1.25\ny<m_r64> := x", exact(5, 4)),
+        (
+            "~x<m_f64> := 0.1\ny<cm_r64> := x",
+            exact(90071992547409925, 9007199254740992),
+        ),
+        (
+            "~x<f64> := 0.1\ny<r64> := x",
+            exact(3602879701896397, 36028797018963968),
+        ),
+        (
+            "tag<m> := 1\n~x<f64> := 0.1\ny<r64> := x",
+            exact(3602879701896397, 36028797018963968),
+        ),
+        ("~x<f32> := 0.1\ny<r64> := x", exact(13421773, 134217728)),
+    ] {
+        on_routes(ex, opt, &format!("{source}\ny"), |rt| {
+            assert_eq!(output(rt), expected, "{source}")
+        });
+    }
+    for (target, next, expected) in [
+        ("cm_u32", "0.1", Data::U32(100)),
+        ("m_u32:0..=2", "3", Data::U32(1)),
+        ("cm_r64", "1e-100", exact(100, 1)),
+        ("cm_r64", "1e100", exact(100, 1)),
+    ] {
+        let source = format!("~x<m_f64> := 1\n~> tick {{ x = {next}<m> }}\ny<{target}> := x\ny");
+        on_routes(ex, opt, &source, |rt| {
+            assert_eq!(output(rt), expected);
+            for _ in 0..2 {
+                let error = rt
+                    .step_active_program()
+                    .err()
+                    .expect("inexact or out-of-bounds conversion");
+                assert!(
+                    format!("{error:?}").contains("Arithmetic"),
+                    "{source}: {error:?}"
+                );
+                assert_eq!(output(rt), expected);
+            }
+        });
+    }
+    rejects(opt, "x<m_f64> := 0.1\ny<cm_u32> := x", "fractional result");
+    rejects(
+        opt,
+        "take(x<m_r64>) => <m_r64> := x.\ny<m_f64> := 1.25\ntake(y)",
+        "cannot be passed losslessly",
+    );
+}
