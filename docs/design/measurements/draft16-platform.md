@@ -35,8 +35,9 @@ out
 
 The existing `SemanticBuilder`, `PendingComprehension`, control blocks,
 `CanonicalSourceProgram`, resident artifact and coordinator still own graph
-construction and execution. This series adds no execution mode or wire
-fields. Existing artifact revision 18 and bytecode version 1 are unchanged.
+construction and execution. Bytecode remains version 1. Graph revision 19
+carries opaque outputs and state. Graphs without this metadata retain their
+earlier revision. See [nominal publication and checked quantities](#nominal-publication-and-checked-quantities).
 
 ### Migration accounting
 
@@ -103,9 +104,9 @@ Required static errors are asserted before artifact creation.
 | 05 · Incompatible dimensions | Checking rejected arithmetic on different dimensions | Same diagnostic, also through a callback |
 | 06–07 · Ordinary counter, with and without an unrelated unit | Both published 9007199254740993 on turn one | Exact u64 also with a transitive typed import |
 | 08 · Arithmetic unit and intermediate store | Distinct binary64 results | Direct 80.48 cm and via meters 80.47999999999999 cm. Raw bits checked with closed and live operands |
-| §10.1 · Imported scan | Internal compiler error, kind declaration has no name | Width 1,080, first reading 2 mm after transfer. Reject stale access, inspection, private construction, plain row argument, width 1,079 and 30,001 mm |
+| §10.1 · Imported scan | Internal compiler error, kind declaration has no name | Width 1,080, first reading 2 mm before and after transfer and from a second owner. Reject stale access, inspection, private construction, plain row argument, width 1,079 and 30,001 mm |
 | §10.2 · Generic rate | Exact 5/1 | Caller unit preserved in the quantity fixture |
-| §10.3 · Complex impedance | Compile refusal, unsupported scalar representation | Open. Exact complex rational graph operations are missing |
+| §10.3 · Complex impedance | Compile refusal, unsupported scalar representation | Exact `(11/5, -2/5)` ohms, then `(2.2, -0.4)` after explicit approximation. A live zero current aborts twice and leaves the old result visible. |
 | §10.4 · Clock and scene with a supplied scene value | Host refused admission, time provider unavailable | Snapshot and driven inputs yield 67.5° and 73.5°. Missing scene authority prevents reads and delivery |
 | §11.9.1 · Writer and checked division | 10 → 5, one delivery, second turn aborted | Ordering, retry and grant controls pass. Combined owner, isolated preparation, interrupted cleanup and durable uncertainty remain open |
 | §11.9.2 · Linked replacements | Silent activation and steps issued no sends | Nine combinations of quiet, limited and open slots with echo, log and twice have linked selection tests. Arbitrary host replacements remain open |
@@ -215,8 +216,8 @@ on two attempts, preserving the original publication.
 
 A private kind, a kind-only export and a constructor export carry different
 rights. The calendar tests exercise all three, including passing a valid
-month to a function defined in the producer. To reproduce the outstanding
-publication failure, run `mech run app.mec` with the following input.
+month to a function defined in the producer. To reproduce the original
+publication failure at `0c99994624`, run `mech run app.mec` with the following input.
 
 ```mech
 <month> ::= <u8:1..=12>
@@ -228,8 +229,8 @@ At `0c99994624` the final result fails graph emission with
 `unsupported-checked-call` for publication of a private representation.
 The same declaration followed by an explicit `raw<u8:1..=12> := m`
 in its owner and a final `raw` returns 6. Importing only the constructor
-does not authorize that unwrap. An opaque result needs a usable type
-identity without access to the payload. See [#1062](https://github.com/mech-lang/mech/issues/1062).
+does not authorize that unwrap. The current result preserves type identity
+and keeps the payload private. See [#1062](https://github.com/mech-lang/mech/issues/1062).
 
 ### Result identity across loading and stepping
 
@@ -248,6 +249,78 @@ loader with the active result, checks the named length, and expects
 `[0 0]`, `[1 2]` and `[2 4]` over activation and two ticks.
 Recompile affected graphs. Older bytecode preserves the order it encoded.
 The artifact schema and codec versions are unchanged.
+
+## Nominal publication and checked quantities
+
+This comparison starts at `46db3292cb` against the same `2c084ec712` base.
+The change through `ed85b5dda5` is +1,904/−276 over 54 files including
+tests. Within `src/*/src/*` it is +1,449/−205. The six changed
+`source_semantics/typed*.rs` files contribute +155/−49. Individual commit
+counts include changes to lines subsequently revised.
+
+| Commit | Added | Removed | Decision now shared | Remaining boundary |
+| --- | ---: | ---: | --- | --- |
+| `2e6b1871a9` | 562 | 89 | Tick and ordinary outputs use one nominal identity rule. Publication retains the private value for equality and exposes its identity. | An affine value needs an owner transfer. Compact standalone outputs lack this interface. |
+| `be1638f733` | 6 | 6 | The assignment traits use the same scalar feature gates as the assignment catalog. | Check smaller distributions separately. |
+| `ecf39bd735` | 29 | 11 | The retained numeric token distinguishes an exponent from an integer suffix for both consumers. Removed the adapter-only decision. | Other literal context still differs between frontends. |
+| `670bdf428c` | 871 | 60 | Constant encoding and resident storage share the scalar codec. Complex arithmetic uses the core representation and scaling rules, with one graph emitter for both frontends. | Complex arithmetic runs on the host. Matrix mapping currently needs fixed axes for scalar-only kernels. |
+| `a2963c9abb` | 3 | 3 | Test the canonical exponent and reject a malformed suffix separately. | Syntax test only. |
+| `ba18d004f0` | 201 | 63 | Borrowed inputs and decoded constants use the same recursive finiteness predicate. Complex operation outputs also pass the finite boundary. | Verify every provider and aggregate path in #1043. |
+| `3efced0050` | 241 | 74 | Component lookup follows lexical resolution. Both graph paths use the selected component operation and shared emitter. | The broader catalog and substitution decisions in #1034 remain. |
+| `3e05295004` | 18 | 8 | Check both observations independently and reuse the copyable input of `pack`. | Test only. General partial moves remain open. |
+| `ed85b5dda5` | 24 | 13 | Use the same quantity feature for compiler support, resident registration and kernel binding. Removed the secondary per-representation feature veto. | Hosts linking only artifacts choose which operations to include. |
+
+### What the new probes observed
+
+| Program or input | Earlier stage | Current observation |
+| --- | --- | --- |
+| Direct `month(6)`, implicit constructor and imported forwarding | Private representation refused at emission | `<opaque>` with the same nominal identity for the same origin. A different month compares unequal. A different origin has a distinct key. Failed candidate updates preserve the old snapshot twice. |
+| §10.1 scan client | Only the successor observation was asserted independently | Three public outputs each return 2 mm. Width 1,079, 30,001 mm, stale use, plain rows and both privacy violations fail before activation. |
+| §10.3 exact impedance | `unsupported scalar representation` at `46db3292cb`. At `3e05295004` the full runtime passed but the CLI failed activation with `MissingResidentFactory` for `core/complex-add`. | The ordinary CLI prints `tuple (11/5, -2/5)` in both modes. `cr64` uses a pair of reduced rationals with a semantic key. A plain pair gains no arithmetic. The explicit `Ohm_c64` store rounds each component independently. |
+| Live voltage and current | No executable graph at `46db3292cb` | Changing current to 1 A produces 3 and 4 ohms. Two zero-divisor attempts preserve the exact or rounded pair. Both real and imaginary overflow variants retain prior state and stage zero actions. |
+| Nonfinite constants or host inputs | Two public fixtures allowed an infinite input or output | Reject at bytecode validation, host admission or the producing arithmetic operation. The signed-zero input still succeeds. Internal IEEE kernel tests remain separate. |
+
+`on_modules` starts fresh runtimes from source, the detached artifact and
+encoded then decoded bytecode, with optimizations off and on. Only the source
+runtime receives module text. The tests compare the load result with the active
+output and separately check expected values, raw component words or opaque
+identity. The complex kernels execute on the CPU, including in a graph with
+another selected arithmetic backend. No standalone complex AOT claim follows.
+
+Graph revision 19 includes a revision check over the opaque slot and output
+metadata. Changing or dropping those fields without a matching graph revision
+fails decode. The revision check detects inconsistent wire data. A host must
+still authenticate untrusted artifacts. Public output IDs and retained slots
+are distinct since a slot can also feed a public accessor.
+
+### Checks during the publication migration
+
+The pinned Cargo profiles in [Reproduction](#reproduction) were run separately.
+These counts describe the changes through `ed85b5dda5` at the point each
+suite ran. They exclude the subsequent scatter and lane-conversion tests.
+
+| Profile | Observed pass counts | Scope |
+| --- | ---: | --- |
+| Syntax | 603 | Library and five integration targets |
+| Core | 475 | Full library. The separate `no_std` check passed. |
+| Compiler only | 514 | 397 library, 88 source semantics, 29 memory |
+| Resident engine | 1,200 | 1,001 library, 172 source semantics, 22 structures and 5 EKF closure |
+| Runtime | 1,056 | 897 library, 52 constant binding, 38 graph and 69 source acceptance. One manual phase profiler ignored. |
+| Standard library | 18 | 15 managed functions and 3 profile contracts |
+| CLI and host | 205 | 158 library, 16 Draft 16 runs and 31 host tests, with `MECH_REQUIRE_GPU=1` |
+
+The locked native build-owner standard profile passed `cargo check`.
+Artifact-only checks passed with the minimal features and the three extra
+feature combinations below. These are build checks. Runtime execution
+is covered separately. The GPU comparison and the full trace have distinct
+qualification requirements.
+
+```sh
+for features in resident-artifact resident-artifact,quantity-arithmetic resident-artifact,complex,rational resident-artifact,c64,r64
+do
+  cargo check --locked --offline --target-dir target/graph-tests -p mech-engine --no-default-features --features "$features"
+done
+```
 
 ## Test evidence for this series
 
@@ -335,7 +408,7 @@ the string `x`. The bare CLI refused `gps-imu.mec` with
 tests above install that provider. A check-only success does not establish
 an execution result.
 
-The final CLI comparison varied only the presence of `distance<m> := 1`.
+The CLI comparison at `46db3292cb` varied only the presence of `distance<m> := 1`.
 Both forms returned 6 for a named function, a callable alias and an inline
 lambda. Both returned `[2 4 6]` for the generic row scale and 2 for
 `math/sqrt(4.0)`. Both rejected the captured send and the out-of-range
@@ -443,7 +516,7 @@ state, linked writer order and the corrected initial program result.
 
 ## Review and issue links
 
-The ledger has 530 rows, including 347 marked unverified. It keeps all 307 source locators, including context, examples and
+The ledger has 530 rows, including 336 marked unverified. It keeps all 307 source locators, including context, examples and
 deferred experiments. Suffixes split compound requirements. Rows beginning
 with `P-` record narrower executable probes. Counts of rows cannot be read
 as test counts or a passing percentage. A related test in an unverified row
@@ -473,9 +546,9 @@ corresponding acceptance cases. The tracker separates the following groups.
 * [#1045](https://github.com/mech-lang/mech/issues/1045) · Share checked arithmetic across live scalar and matrix lanes
 * [#1046](https://github.com/mech-lang/mech/issues/1046) · Lower checked iteration, callables and returns inside Platform comprehensions
 * [#1047](https://github.com/mech-lang/mech/issues/1047) · Compose retained records, field projection and generic maps in the graph
-* [#1048](https://github.com/mech-lang/mech/issues/1048) · Execute the opaque affine scan across a separately compiled boundary
-* [#1062](https://github.com/mech-lang/mech/issues/1062) · Preserve opaque nominal values at the program output boundary
-* [#1049](https://github.com/mech-lang/mech/issues/1049) · Carry complex rational quantities through live operations and checked approximation
+* [#1048](https://github.com/mech-lang/mech/issues/1048) · Worked case passed · Execute the opaque affine scan across a separately compiled boundary
+* [#1062](https://github.com/mech-lang/mech/issues/1062) · Worked case passed · Preserve opaque nominal values at the program output boundary
+* [#1049](https://github.com/mech-lang/mech/issues/1049) · Worked case passed · Carry complex rational quantities through live operations and checked approximation
 * [#1050](https://github.com/mech-lang/mech/issues/1050) · Closed after counted provider coverage. Exercise the typed clock and scene exchange with a counted provider
 * [#1063](https://github.com/mech-lang/mech/issues/1063) · Closed after loader and CLI parity. Publish the checked program result ahead of interactive tick bindings
 * [#1051](https://github.com/mech-lang/mech/issues/1051) · Closed after local and hosted checks. Classify all maintained text and radix functions in standard compiler tests

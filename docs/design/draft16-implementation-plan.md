@@ -13,6 +13,12 @@ decisions. The [case ledger](measurements/draft16-platform.csv) and
 [tracker](https://github.com/mech-lang/mech/issues/1032) separate observations
 from required work. A case with only a related control remains unverified.
 
+The [current publication and quantity evidence](measurements/draft16-platform.md#nominal-publication-and-checked-quantities)
+covers opaque identities, the independent scan observations and exact complex
+arithmetic. Keep the CLI catalog test separate from the full runtime build.
+The latter enables numeric features the CLI can omit. Continue testing fresh
+detached loaders and the public input boundary as the two frontends converge.
+
 The §11.1 parity fixtures compare a program alone and with an unrelated
 unit declaration. Keep the same checks for explicit context arguments,
 narrowed views, integer bounds, callable aliases, lambda captures and

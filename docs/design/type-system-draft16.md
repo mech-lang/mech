@@ -103,6 +103,23 @@ table extents and live row selectors still require other lowering.
 The [standalone tests](../../tests/draft16_run.rs) run the executables
 with their source and bytecode removed.
 
+## Divide complex quantities
+
+```mech
+voltage<V_cr64> := 3<V> + 4i<V>
+amperage<A_cr64> := 1<A> + 2i<A>
+impedance<Ohm_cr64> := voltage / amperage
+approx<Ohm_c64> := impedance
+impedance
+```
+
+The exact result is `11/5 − (2/5)i` ohms. The CLI currently displays its
+two rational components as `tuple (11/5, -2/5)`. Use `imag(impedance)`
+for the exact imaginary part or `imag(approx)` for the rounded component.
+The declared store into `approx` rounds each component to binary64. A zero
+current fails at the division. If the current becomes zero during a turn,
+the previous result remains visible. These operations run on the host.
+
 ## Step the physical examples
 
 The [array program](../../examples/draft16/n-body-arrays.mec) advances
@@ -579,8 +596,14 @@ For outputs with a semantic identity, graph revision 18 stores a key
 accessible through `ProgramArtifact::slot_unit_key`. Equal magnitudes in feet
 and meters have distinct keys. The key supports identity comparisons.
 Reading a complete unit expression from the physical snapshot still
-requires a separate schema. The decoder retains support for revisions
-14 through 17 with their original metadata.
+requires a separate schema. Revision 19 adds private nominal state and
+output keys for graphs that need them. The decoder still accepts revisions
+14 through 18 with their original metadata.
+
+Use `RuntimeValueSnapshot::opaque_identity()` to compare opaque result
+kinds. The CLI displays `<opaque>`. Two different values of one kind have
+the same key and can compare unequal. Use an exported accessor to read a
+public projection. A consuming affine export needs a transfer boundary.
 
 The [packet handler lowering](../../src/engine/src/source_semantics/typed_events.rs)
 binds the observed paths and schedules handlers. Packet assignments now
@@ -694,4 +717,7 @@ context paths, digit separators and the empty literal unchanged. In particular
 Preserve the final path component byte for byte. When updating the old
 examples, use `dot-result-1`, `dot-result-2`, `slice-1` through `slice-4`,
 `slice-formula`, `brace-index`, `swizzle-result` and `swizzle-combined`.
-The in-memory checked records in this migration add no bytecode fields.
+Recompile producers and clients together when upgrading to opaque results.
+Earlier runtimes cannot load graph revision 19. Bytecode remains version 1.
+A host linking checked complex operations without the compiler can select
+`mech-engine/quantity-arithmetic` with `resident-artifact`.
