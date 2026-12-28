@@ -130,6 +130,7 @@ impl Module {
                     })
                     .collect::<Result<_>>()?,
                 Box::new(expr(body)?),
+                Site::at(n),
             ),
             (K::ApplicationExpression, [first, stages @ ..]) => {
                 let mut value = expr(first)?;

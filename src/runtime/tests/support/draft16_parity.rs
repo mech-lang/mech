@@ -324,6 +324,29 @@ pub fn callbacks(executor: &GraphNumericBackend, options: Optimizations) {
                 );
             });
         }
+        let apply = "apply(f<f64 => f64>, x<f64>) => <f64> := f(x).";
+        for body in [
+            "apply(y => y * 2, 3)",
+            "scale := 2.0\napply(y => y * scale, 3)",
+            "scale := 2.0\napply(scale => scale + 3, 3)",
+            "g<f64 => f64> := y => y * 2\ng(3)",
+            "g<f64 => f64> := y => y * 2\napply(g, 3)",
+            "again(f<f64 => f64>, v<f64>) => <f64> := apply(f, v).\nagain(y => y * 2, 3)",
+        ] {
+            let program = format!("{prefix}{apply}\n{body}");
+            on_routes(executor, options, &program, |rt| {
+                assert_eq!(
+                    output(rt),
+                    Data::F64(mech_core::snapshot::F64Bits::from_f64(6.0)),
+                    "{program}"
+                );
+            });
+        }
+        rejects(
+            options,
+            &format!("{prefix}{apply}\n~scale := 2.0\napply(y => y * scale, 3)"),
+            "cannot capture scale",
+        );
         let program = format!("{prefix}x<<u8>> := <u8>\nx");
         on_routes(executor, options, &program, |rt| {
             assert!(matches!(output(rt), Data::Type(_)), "{program}");
@@ -454,7 +477,9 @@ fn refined_stores(executor: &GraphNumericBackend, options: Optimizations) {
                 "outside interval",
             );
         }
-        let live = format!("{prefix}~x<u8:1..=10> := 3\n~s<u8:1..=10> := 1\n~> tick {{\n s = x + x\n x = 6\n}}\ns");
+        let live = format!(
+            "{prefix}~x<u8:1..=10> := 3\n~s<u8:1..=10> := 1\n~> tick {{\n s = x + x\n x = 6\n}}\ns"
+        );
         on_routes(executor, options, &live, |rt| {
             rt.step_active_program().unwrap();
             assert_eq!(output(rt), Data::U8(6), "{live}");

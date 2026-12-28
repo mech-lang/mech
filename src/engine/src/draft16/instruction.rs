@@ -51,6 +51,14 @@ pub(crate) struct Function {
     pub body: Body,
 }
 
+/// A literal has no exported name. Its body and captured constants belong
+/// to this occurrence of the surrounding specialization.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct CheckedLambda {
+    pub body: Function,
+    pub constants: BTreeMap<String, Number>,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Body {
     Block(Vec<Statement>),
@@ -304,7 +312,7 @@ pub(crate) enum Expr {
     Negate(Box<Expr>),
     Binary(Box<Expr>, String, Box<Expr>, Site<CheckedBinary>),
     Call(String, Vec<Expr>, Site<CheckedCall>),
-    Lambda(Vec<(String, Option<Param>)>, Box<Expr>),
+    Lambda(Vec<(String, Option<Param>)>, Box<Expr>, Site<CheckedLambda>),
     Project(String, String, Site<CheckedCall>),
     Index(Box<Expr>, Box<Expr>, SelectionSite),
     /// A single selected row or column. The other axis is retained in full.

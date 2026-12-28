@@ -138,6 +138,9 @@ impl<'a> Frame<'a> {
             return Ok(b.value.clone());
         }
         if let Some(capture) = self.captures.get(name) {
+            if let Some(reads) = &self.reads {
+                reads.borrow_mut().insert(name.to_owned());
+            }
             return capture.clone().ok_or_else(|| {
                 format!("cannot capture {name}. Pass live values and contexts explicitly")
             });
@@ -486,7 +489,7 @@ impl<'a> Frame<'a> {
                 if Kind::Function(signature.clone()).has_parameters() {
                     return Err("a nested function needs concrete parameter kinds".into());
                 }
-                let value = self.inline(function.clone(), signature)?;
+                let value = self.inline(function.clone(), signature, None)?;
                 self.bind(&function.name, value, false, false)?;
             }
             Form::Assert(label, condition) => {
@@ -796,7 +799,7 @@ impl<'a> Frame<'a> {
                 self.check_binary(resolved, &left, op, &right, dest)
             }
             Expr::Call(name, args, plan) => self.checked_call(name, args, Some(plan)),
-            Expr::Lambda(inputs, body) => self.lambda(inputs, body, expected),
+            Expr::Lambda(inputs, body, site) => self.lambda(inputs, body, expected, site),
             Expr::Axis(base, axis, index, checked) => self.axis_value(base, *axis, index, checked),
             Expr::Index(base, index, checked) => self.indexed_value(base, index, checked),
             Expr::Field(base, key) => self.field(base, key),

@@ -669,7 +669,7 @@ impl Scalars<'_> {
                 &param.kind,
             ));
         }
-        let edge = self.inline_body(module, f, &values, depth, &[])?;
+        let edge = self.inline_body(module, f, &values, depth, &[], None)?;
         Scalar::declared(edge, &f.signature.result)
             .ok_or_else(|| self.error("non-numeric callback result"))
     }
@@ -689,19 +689,22 @@ impl Scalars<'_> {
         for (i, arg) in args.iter().enumerate() {
             let param = &plan.signature.inputs[i].kind;
             if matches!(param, Kind::Function(..)) {
-                let origin = plan.functions[i]
-                    .as_deref()
-                    .or_else(|| match arg {
-                        Expr::Name(key) => {
-                            match self.aggregates.and_then(|s| s.get(key.as_str())) {
-                                Some(Operand::Function(id)) => Some(*id),
-                                _ => None,
-                            }
-                        }
-                        _ => None,
-                    })
-                    .ok_or_else(|| self.error("missing checked function argument"))?;
-                values.push(Operand::Function(origin));
+                let target = match arg {
+                    Expr::Lambda(_, _, site) => Operand::Lambda(
+                        caller,
+                        site.get()
+                            .ok_or_else(|| self.error("missing checked lambda"))?,
+                    ),
+                    _ => plan.functions[i]
+                        .as_deref()
+                        .map(Operand::Function)
+                        .or_else(|| {
+                            let Expr::Name(key) = arg else { return None };
+                            self.aggregates?.get(key.as_str()).copied()
+                        })
+                        .ok_or_else(|| self.error("missing checked function argument"))?,
+                };
+                values.push(target);
                 continue;
             }
             let from = &plan.inputs[i];
@@ -745,22 +748,37 @@ impl Scalars<'_> {
             self.check_arguments(&plan.sizes.returns, &values, Some(*edge))?;
             return Ok(*edge);
         }
-        let origin = match &plan.target {
-            Dispatch::Linked(id) => Some(id.as_str()),
-            Dispatch::Slot => match self.aggregates.and_then(|s| s.get(name)) {
-                Some(Operand::Function(id)) => Some(*id),
-                _ => None,
-            },
+        let target = match &plan.target {
+            Dispatch::Linked(id) => Some(Operand::Function(id)),
+            Dispatch::Slot => self.aggregates.and_then(|s| s.get(name)).copied(),
             _ => None,
         };
-        let origin = origin.ok_or_else(|| self.error(format!("missing target {name}")))?;
-        let (home, body) = self
-            .program
-            .resolve(origin, Some(plan))
-            .map_err(|e| self.error(e))?;
+        let (home, body, captures) = match target {
+            Some(Operand::Function(id)) => {
+                let (home, body) = self
+                    .program
+                    .resolve(id, Some(plan))
+                    .map_err(|e| self.error(e))?;
+                (home, body, None)
+            }
+            Some(Operand::Lambda(home, literal)) => {
+                if !plan.signature.accepts(&literal.body.signature) {
+                    return Err(self.error("incompatible checked lambda"));
+                }
+                (home, &literal.body, Some(&literal.constants))
+            }
+            _ => return Err(self.error(format!("missing target {name}"))),
+        };
         let invoke = |frame: &mut Scalars<'_>| {
             frame.check_arguments(&plan.sizes.inputs, &values, None)?;
-            frame.inline_body(home, body, &values, frame.depth + 1, &plan.sizes.returns)
+            frame.inline_body(
+                home,
+                body,
+                &values,
+                frame.depth + 1,
+                &plan.sizes.returns,
+                captures,
+            )
         };
         if !plan.sizes.inputs.is_empty()
             || !plan.sizes.returns.is_empty()
@@ -825,6 +843,7 @@ impl Scalars<'_> {
         args: &[Operand<'_>],
         depth: usize,
         returns: &[(crate::draft16::Extent, crate::draft16::Extent)],
+        captures: Option<&BTreeMap<String, Number>>,
     ) -> Result<PendingValue> {
         if depth > 32 {
             return Err(self.error("excessive function specialization depth"));
@@ -835,6 +854,20 @@ impl Scalars<'_> {
             .ok_or_else(|| self.error("excessive call specialization"))?;
         let mut scope = Scope::new();
         let mut locals = Locals::new();
+        // Bind lexical constants first. A formal with the same name shadows
+        // its outer binding, including when called through another module.
+        if let Some(captures) = captures {
+            for (name, number) in captures {
+                locals.insert(
+                    name.as_str(),
+                    Scalar {
+                        number: number.clone(),
+                        edge: None,
+                        nominal: None,
+                    },
+                );
+            }
+        }
         for (param, &argument) in f.signature.inputs.iter().zip(args) {
             let key = param
                 .name

@@ -13,6 +13,7 @@ enum Operand<'a> {
     Value(PendingValue),
     Numeric(PendingValue, &'a Kind),
     Function(&'a str),
+    Lambda(&'a Module, &'a crate::draft16::CheckedLambda),
     // Index in the current call's immutable selector snapshots. Passing a
     // callback does not pick a target or issue an effect.
     Writer(usize),
@@ -480,6 +481,11 @@ impl<'a> Inliner<'a, '_> {
             .checked_sub(1)
             .ok_or_else(|| self.unsupported("excessive inline expansion"))?;
         match expr {
+            Expr::Lambda(_, _, site) => Ok(Operand::Lambda(
+                module,
+                site.get()
+                    .ok_or_else(|| self.unsupported("missing checked lambda"))?,
+            )),
             Expr::Kind(kind) => {
                 let Some(scalar) = (match kind.as_ref() {
                     Kind::String => Some(BuiltinScalarKind::String),

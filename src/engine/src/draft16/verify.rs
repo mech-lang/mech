@@ -190,13 +190,31 @@ impl Verify<'_> {
                 }
             }
             Expr::Pipe { initial: x, .. } | Expr::Field(x, _) | Expr::Negate(x) => self.expr(x)?,
+            Expr::Lambda(_, _, site) => {
+                let f = self.record(site, "lambda")?;
+                self.function(&f.body)?;
+            }
             Expr::Name(_)
             | Expr::Bool(_)
             | Expr::Number(..)
             | Expr::Text(_)
             | Expr::Empty
-            | Expr::Kind(_)
-            | Expr::Lambda(..) => {}
+            | Expr::Kind(_) => {}
+        }
+        Ok(())
+    }
+
+    fn function(&mut self, f: &Function) -> Check {
+        match &f.body {
+            Body::Block(stmts) => self.block(stmts)?,
+            Body::Match(arms) => {
+                for arm in arms {
+                    if let Some(g) = &arm.guard {
+                        self.expr(g)?;
+                    }
+                    self.expr(&arm.value)?;
+                }
+            }
         }
         Ok(())
     }
@@ -211,17 +229,7 @@ impl Verify<'_> {
             .read()
             .map_err(|_| Failure(None, "unavailable checked instances".into()))?;
         for f in instances.values().flatten() {
-            match &f.body {
-                Body::Block(stmts) => self.block(stmts)?,
-                Body::Match(arms) => {
-                    for arm in arms {
-                        if let Some(g) = &arm.guard {
-                            self.expr(g)?;
-                        }
-                        self.expr(&arm.value)?;
-                    }
-                }
-            }
+            self.function(f)?;
         }
         Ok(instances)
     }

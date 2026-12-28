@@ -296,6 +296,7 @@ impl Frame<'_> {
         inputs: &[(String, Option<Param>)],
         body: &Expr,
         expected: Option<&Kind>,
+        site: &instruction::Site<CheckedLambda>,
     ) -> Result<Value> {
         let Some(Kind::Function(slot)) = expected else {
             return Err("a lambda needs an expected function signature".into());
@@ -322,13 +323,22 @@ impl Frame<'_> {
             body: Body::Block(vec![Statement {
                 line: self.line,
                 form: Form::Evaluate(body.clone()),
-                checked: Default::default(),
+                checked: site
+                    .source
+                    .as_ref()
+                    .map(instruction::Site::at)
+                    .unwrap_or_default(),
             }]),
         };
-        self.inline(function, signature)
+        self.inline(function, signature, Some(site))
     }
 
-    pub(super) fn inline(&mut self, function: Function, mut signature: Signature) -> Result<Value> {
+    pub(super) fn inline(
+        &mut self,
+        function: Function,
+        mut signature: Signature,
+        site: Option<&instruction::Site<CheckedLambda>>,
+    ) -> Result<Value> {
         let mut captures = self.captures.clone();
         for (name, binding) in &self.locals.bindings {
             captures.insert(
@@ -340,11 +350,36 @@ impl Frame<'_> {
         inner.captures = captures.clone();
         inner.active = self.active.clone();
         inner.parameters(&signature, None)?;
+        inner.recording = site.is_some() && self.recording && self.checking();
+        if inner.recording {
+            inner.reads = Some(Default::default());
+        }
         inner.body(&function, &signature)?;
         self.specializations.extend(inner.specializations);
         let summary = inner.flow.summary(&signature)?;
         summary.check_slot_protocol()?;
         signature.writes = summary.writes.limit();
+        if let (Some(site), Some(reads)) = (site, inner.reads) {
+            site.get_or_init(|| {
+                let mut body = function.clone();
+                body.signature = signature.clone();
+                let constants = reads
+                    .into_inner()
+                    .into_iter()
+                    .filter_map(|name| {
+                        if inner.locals.bindings.contains_key(&name) {
+                            return None;
+                        }
+                        let value = captures.get(&name)?.as_ref()?;
+                        if !matches!(value.kind(), Kind::Numeric(_)) {
+                            return None;
+                        }
+                        Some((name, value.number()?.clone()))
+                    })
+                    .collect();
+                Box::new(CheckedLambda { body, constants })
+            });
+        }
         let inline = Inline {
             captures,
             module: self.module.name.clone(),
