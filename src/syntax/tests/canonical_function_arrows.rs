@@ -40,3 +40,53 @@ fn named_output_arrows_retain_statement_bodies_and_output_annotations() {
         );
     }
 }
+
+#[test]
+fn a_bare_final_match_shares_the_named_body_period() {
+    let source = r#"
+pick(fits<bool>) => (found<bool>) :=
+  found := fits?
+    | true => true
+    | false => false.
+
+outside := true?
+  | true => 1
+  | false => 0.
+"#;
+    let parsed = parse_canonical_document(
+        TextSnapshot::new(DocumentId(0x46554e), Revision(0), source).unwrap(),
+        ParseConfig::default(),
+    );
+    assert!(parsed.is_strictly_clean(), "{:?}", parsed.diagnostics);
+    let mut functions = Vec::new();
+    definitions(&parsed.syntax(), &mut functions);
+    assert_eq!(functions.len(), 1);
+    let function = functions[0].syntax();
+    assert!(
+        function
+            .children()
+            .any(|child| child.kind() == SyntaxKind::FunctionDefineStatements)
+    );
+    let body = parsed.source.text(function.range()).unwrap();
+    assert!(body.trim_end().ends_with("| false => false."), "{body}");
+    assert_eq!(
+        mech_syntax::document::reconstruct_source(&parsed.root, &parsed.source).unwrap(),
+        source
+    );
+}
+
+#[test]
+fn a_named_body_can_continue_after_an_intermediate_bare_match() {
+    let source = "pick(fits<bool>) => (found<bool>) :=\n  checked := fits?\n    | true => true\n    | false => false.\n  found := checked.\n";
+    let parsed = parse_canonical_document(
+        TextSnapshot::new(DocumentId(0x46554e), Revision(0), source).unwrap(),
+        ParseConfig::default(),
+    );
+    assert!(parsed.is_strictly_clean(), "{:?}", parsed.diagnostics);
+    let mut functions = Vec::new();
+    definitions(&parsed.syntax(), &mut functions);
+    assert_eq!(functions.len(), 1);
+    let function = functions[0].syntax();
+    let body = parsed.source.text(function.range()).unwrap();
+    assert!(body.trim_end().ends_with("found := checked."), "{body}");
+}

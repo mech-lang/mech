@@ -27,6 +27,7 @@ pub(in crate::resident::general) struct PlanPatternSource {
     key: SchemaKey,
     body: Arc<SchemaBody>,
     borrowed_body: bool,
+    tuple_paths: bool,
     max_projection_steps: u64,
     metadata_bytes: u64,
     max_shape_parameters: usize,
@@ -105,10 +106,60 @@ impl PlanPatternSource {
             key: entry.key(),
             body: Arc::new(entry.schema().body().clone()),
             borrowed_body: projection_steps.is_some(),
+            tuple_paths: false,
             max_projection_steps: projection_steps.unwrap_or(0),
             metadata_bytes,
             max_shape_parameters,
         })
+    }
+
+    /// The match may borrow a tuple if every structural arm uses only
+    /// inline tuple paths and exact scalar or packed matrix bindings.
+    pub(in crate::resident::general) fn for_match(
+        mut self,
+        arms: &[crate::resident::general::ActivatedMatchArm],
+        schemas: &SchemaTable,
+    ) -> Self {
+        use crate::resident::general::ActivatedMatchPattern;
+        fn admitted(
+            pattern: &crate::CollectionPattern<ActivatedPatternBinding, ActivatedPatternValue>,
+            body: &SchemaBody,
+            schemas: &SchemaTable,
+            depth: u32,
+        ) -> bool {
+            if depth > 2 {
+                return false;
+            }
+            match pattern {
+                crate::CollectionPattern::Tuple(items) => {
+                    let SchemaBody::Tuple(fields) = body else {
+                        return false;
+                    };
+                    items.len() == fields.len()
+                        && items.iter().zip(fields).all(|(pattern, field)| {
+                            admitted(pattern, field, schemas, depth + 1)
+                        })
+                }
+                crate::CollectionPattern::Wildcard => true,
+                crate::CollectionPattern::Bind { schema, .. } => {
+                    schemas.get(schema.schema).is_some_and(|target| {
+                        packed_matrix_binding(body, target)
+                            || (target.dimension_parameters().is_empty()
+                                && target.body() == body
+                                && borrowed_plan_pattern_projection_steps(body) == Some(0))
+                    })
+                }
+                _ => false,
+            }
+        }
+        self.tuple_paths = matches!(self.body.as_ref(), SchemaBody::Tuple(_))
+            && arms.iter().all(|arm| match &arm.pattern {
+                ActivatedMatchPattern::Structural { pattern, .. } => {
+                    admitted(pattern, &self.body, schemas, 0)
+                }
+                _ => true,
+            });
+        self
     }
 
     pub(in crate::resident::general) fn retained_metadata_demand(&self) -> Option<ResourceDemand> {
@@ -138,6 +189,26 @@ impl PlanPatternSource {
                 .entry(schema)
                 .is_some_and(|entry| entry.key() == self.key)
     }
+}
+
+/// Direct matrix axes determine all binding parameters from the selected
+/// child. No unmentioned parent parameter can alter the binding's shape.
+fn packed_matrix_binding(body: &SchemaBody, binding: &Schema) -> bool {
+    let (SchemaBody::Matrix { element, .. }, SchemaBody::Matrix { element: target, dimensions }) =
+        (body, binding.body())
+    else {
+        return false;
+    };
+    crate::resident::structural_values::word_matrix(body)
+        && element == target
+        && dimensions.len() == 2
+        && dimensions.iter().all(|extent| {
+            matches!(extent, DimensionExpr::Constant(_) | DimensionExpr::Parameter(_))
+        })
+        && binding.dimension_parameters().len() <= dimensions.len()
+        && (0..binding.dimension_parameters().len()).all(|index| {
+            dimensions.contains(&DimensionExpr::Parameter(DimensionParameterId::new(index as u32)))
+        })
 }
 
 fn borrowed_plan_pattern_projection_steps(body: &SchemaBody) -> Option<u64> {
@@ -362,6 +433,7 @@ fn exclude_repeated_local_footprint(
 pub(in crate::resident::general) enum Item {
     Bool(bool),
     Index(u64),
+    U64(u64),
     F64(f64),
 }
 
@@ -370,6 +442,7 @@ impl Item {
         match data {
             ValueDataDraft::Bool(value) => Some(Self::Bool(*value)),
             ValueDataDraft::Index(value) => Some(Self::Index(*value)),
+            ValueDataDraft::U64(value) => Some(Self::U64(*value)),
             ValueDataDraft::F64(value) => Some(Self::F64(value.to_f64())),
             _ => None,
         }
@@ -378,6 +451,7 @@ impl Item {
         match self {
             Self::Bool(value) => ValueData::Bool(value),
             Self::Index(value) => ValueData::Index(value),
+            Self::U64(value) => ValueData::U64(value),
             Self::F64(value) => ValueData::F64(F64Bits::from_f64(value)),
         }
     }
@@ -526,9 +600,8 @@ fn completed_set_shape_values(
     schema: &mech_core::Schema,
     data: &ValueDataDraft,
 ) -> Result<Box<[u64]>, ResidentKernelError> {
-    mech_core::shape_for_value_data(schema, data, &[], None)
+    crate::resident::set::completed_set_shape(schema, data)
         .map(|shape| shape.parameter_values().to_vec().into_boxed_slice())
-        .map_err(|_| ResidentKernelError::InvalidShape)
 }
 
 /// The resident and closed-analysis paths publish the same component-derived
@@ -548,13 +621,73 @@ pub(in crate::resident::general) fn completed_matrix_shape(
 }
 
 pub(in crate::resident::general) fn collection_set_element_supported(element: &SchemaBody) -> bool {
-    matches!(
-        element,
-        SchemaBody::Bool
-            | SchemaBody::Index
-            | SchemaBody::FloatingPoint(mech_core::FloatWidth::W64)
-            | SchemaBody::String
+    matches!(element, SchemaBody::String)
+        || crate::artifact::is_u64_row_key(element)
+        || fixed_collection_key_footprint(element).is_some()
+}
+
+fn fixed_collection_key_footprint(schema: &SchemaBody) -> Option<ValueFootprint> {
+    let mut footprint = ValueFootprint {
+        encoded_bytes: 0,
+        retained_bytes: core::mem::size_of::<ValueData>() as u64,
+        node_count: 1,
+    };
+    footprint.encoded_bytes = match schema {
+        SchemaBody::Bool => 1,
+        SchemaBody::Index
+        | SchemaBody::UnsignedInteger(mech_core::IntegerWidth::W64)
+        | SchemaBody::FloatingPoint(mech_core::FloatWidth::W64) => 8,
+        SchemaBody::Tuple(fields) => {
+            // Canonical tuples store each child inline and encode their
+            // fixed arity directly through the schema.
+            return fields.iter().try_fold(footprint, |total, field| {
+                total.checked_add(fixed_collection_key_footprint(field)?).ok()
+            });
+        }
+        _ => return None,
+    };
+    Some(footprint)
+}
+
+fn fixed_collection_key_matches(schema: &SchemaBody, draft: &ValueDataDraft) -> bool {
+    match (schema, draft) {
+        (SchemaBody::Bool, ValueDataDraft::Bool(_))
+        | (SchemaBody::Index, ValueDataDraft::Index(_))
+        | (SchemaBody::UnsignedInteger(mech_core::IntegerWidth::W64), ValueDataDraft::U64(_))
+        | (SchemaBody::FloatingPoint(mech_core::FloatWidth::W64), ValueDataDraft::F64(_)) => true,
+        (SchemaBody::Tuple(fields), ValueDataDraft::Tuple(values)) => {
+            fields.len() == values.len()
+                && fields
+                    .iter()
+                    .zip(values)
+                    .all(|(field, value)| fixed_collection_key_matches(field, value))
+        }
+        _ => false,
+    }
+}
+
+fn compare_fixed_collection_keys(
+    schema: &SchemaBody,
+    left: &ValueDataDraft,
+    right: &ValueDataDraft,
+) -> core::cmp::Ordering {
+    if let (SchemaBody::Tuple(fields), ValueDataDraft::Tuple(left), ValueDataDraft::Tuple(right)) =
+        (schema, left, right)
+    {
+        for ((field, left), right) in fields.iter().zip(left).zip(right) {
+            let order = compare_fixed_collection_keys(field, left, right);
+            if !order.is_eq() {
+                return order;
+            }
+        }
+        return core::cmp::Ordering::Equal;
+    }
+    mech_core::snapshot::compare_key_data(
+        schema,
+        &Item::from_draft(left).expect("validated fixed key").data(),
+        &Item::from_draft(right).expect("validated fixed key").data(),
     )
+    .expect("validated fixed collection element")
 }
 
 /// Extra storage needed to pass owned String keys through the core key
@@ -724,6 +857,18 @@ pub(in crate::resident::general) fn normalize_collection_set(
         }
         return normalize_string_collection_set(element, values);
     }
+    if crate::artifact::is_u64_row_key(element) {
+        crate::resident::set::normalize_row_keys(element, values)?;
+        return Ok(0);
+    }
+    if matches!(element, SchemaBody::Tuple(_)) {
+        if values.iter().any(|value| !fixed_collection_key_matches(element, value)) {
+            return Err(ResidentKernelError::InvalidInput);
+        }
+        values.sort_unstable_by(|left, right| compare_fixed_collection_keys(element, left, right));
+        values.dedup_by(|left, right| compare_fixed_collection_keys(element, left, right).is_eq());
+        return Ok(0);
+    }
     if values.iter().any(|value| Item::from_draft(value).is_none()) {
         return Err(ResidentKernelError::InvalidInput);
     }
@@ -877,6 +1022,8 @@ fn canonical_pattern_projection<'a>(
                 SchemaBody::Tuple(children),
                 ValueData::Tuple(values),
             ) => (children.get(*index as usize)?, values.get(*index as usize)?),
+            (CanonicalPatternStep::Child(index), SchemaBody::Set { element, .. }, ValueData::Set(values)) =>
+                (element.as_ref(), values.elements().get(*index as usize)?.data()),
             _ => return None,
         };
     }
@@ -2088,37 +2235,14 @@ fn source_sequence_item(
     sequence: mech_core::snapshot::SequenceView<'_>,
     index: usize,
 ) -> Option<ValueData> {
-    use mech_core::snapshot::SequenceView;
-    Some(match sequence {
-        SequenceView::U8(values) => ValueData::U8(*values.get(index)?),
-        SequenceView::U16(values) => ValueData::U16(*values.get(index)?),
-        SequenceView::U32(values) => ValueData::U32(*values.get(index)?),
-        SequenceView::U64(values) => ValueData::U64(*values.get(index)?),
-        SequenceView::U128(values) => ValueData::U128(*values.get(index)?),
-        SequenceView::I8(values) => ValueData::I8(*values.get(index)?),
-        SequenceView::I16(values) => ValueData::I16(*values.get(index)?),
-        SequenceView::I32(values) => ValueData::I32(*values.get(index)?),
-        SequenceView::I64(values) => ValueData::I64(*values.get(index)?),
-        SequenceView::I128(values) => ValueData::I128(*values.get(index)?),
-        SequenceView::F32(values) => ValueData::F32(*values.get(index)?),
-        SequenceView::F64(values) => ValueData::F64(*values.get(index)?),
-        SequenceView::Complex32(values) => ValueData::Complex32(*values.get(index)?),
-        SequenceView::Complex64(values) => ValueData::Complex64(*values.get(index)?),
-        SequenceView::Rational64(values) => ValueData::Rational64(values.get(index)?.clone()),
-        SequenceView::Bool(values) => ValueData::Bool(*values.get(index)?),
-        SequenceView::String(values) => ValueData::String(values.get(index)?.clone()),
-        SequenceView::Id(values) => ValueData::Id(*values.get(index)?),
-        SequenceView::Index(values) => ValueData::Index(*values.get(index)?),
-        SequenceView::Unit(count) if u64::try_from(index).ok()? < count => ValueData::Atom,
-        SequenceView::Values(values) => values.get(index)?.clone(),
-        SequenceView::Unit(_) => return None,
-    })
+    sequence.value_at(index)
 }
 
 fn source_data_child(data: &ValueData, index: usize) -> Option<ValueData> {
     match data {
         ValueData::Tuple(values) => values.get(index).cloned(),
         ValueData::Matrix(matrix) => source_sequence_item(matrix.elements(), index),
+        ValueData::Set(set) => set.elements().get(index).map(|item| item.data().clone()),
         _ => None,
     }
 }
@@ -2144,6 +2268,9 @@ fn source_data_middle(data: &ValueData, prefix: usize, suffix: usize) -> Option<
         }
         SequenceView::String(values) => {
             MatrixValue::from_string_elements(values[prefix..end].to_vec().into_boxed_slice())
+        }
+        SequenceView::OptionalU64(values) => {
+            MatrixValue::from_optional_u64_elements(values[prefix..end].into())
         }
         SequenceView::Values(values) => {
             MatrixValue::from_value_elements(values[prefix..end].to_vec().into_boxed_slice())
@@ -2468,8 +2595,17 @@ impl PatternItem {
         if let Self::Canonical { value, path, .. } = self {
             return match (tuple, canonical_pattern_data(value, path)?) {
                 (true, ValueData::Tuple(items)) => Some(items.len()),
+                (false, ValueData::Set(items)) => Some(items.elements().len()),
                 _ => None,
             };
+        }
+        if !tuple
+            && let Self::Component { body: SchemaBody::Set { .. }, data: ValueDataDraft::Set(items), .. }
+                | Self::SourceComponent { body: SchemaBody::Set { .. }, data: ValueDataDraft::Set(items), .. } = self
+        {
+            // The declared kind distinguishes singleton sets from arrays.
+            // A dynamically wrapped set is still outside an array pattern.
+            return Some(items.len());
         }
         match (tuple, self.data()?) {
             (true, ValueDataDraft::Tuple(items)) | (false, ValueDataDraft::Matrix(items)) => {
@@ -2503,7 +2639,8 @@ impl PatternItem {
                     let data = items.get(index)?.clone();
                     (body, data)
                 }
-                (SchemaBody::Matrix { element, .. }, ValueDataDraft::Matrix(items)) => {
+                (SchemaBody::Matrix { element, .. }, ValueDataDraft::Matrix(items))
+                | (SchemaBody::Set { element, .. }, ValueDataDraft::Set(items)) => {
                     let data = items.get(index)?.clone();
                     (element.as_ref().clone(), data)
                 }
@@ -2522,7 +2659,8 @@ impl PatternItem {
                         let _ = open.get(index)?;
                         projection_table.tuple_child(schema, index)?
                     }
-                    (SchemaBody::Matrix { .. }, SchemaBody::Matrix { .. }) => {
+                    (SchemaBody::Matrix { .. }, SchemaBody::Matrix { .. })
+                    | (SchemaBody::Set { .. }, SchemaBody::Set { .. }) => {
                         projection_table.matrix_element(schema)?
                     }
                     _ => return None,
@@ -2553,7 +2691,7 @@ impl PatternItem {
         }
         match self {
             Self::Plain(data) => match data {
-                ValueDataDraft::Tuple(items) | ValueDataDraft::Matrix(items) => {
+                ValueDataDraft::Tuple(items) | ValueDataDraft::Matrix(items) | ValueDataDraft::Set(items) => {
                     items.get(index).cloned().map(Self::new)
                 }
                 _ => None,
@@ -2567,15 +2705,20 @@ impl PatternItem {
             } => {
                 let (selected_body, selected_data) =
                     canonical_pattern_projection(body, value, path)?;
-                let (SchemaBody::Tuple(children), ValueData::Tuple(values)) =
-                    (selected_body, selected_data)
-                else {
-                    return None;
+                let projection = match (selected_body, selected_data) {
+                    (SchemaBody::Tuple(children), ValueData::Tuple(values)) => {
+                        children.get(index)?;
+                        values.get(index)?;
+                        schema.and_then(|schema| projections.tuple_child(schema, index))
+                    }
+                    (SchemaBody::Set { .. }, ValueData::Set(values)) => {
+                        values.elements().get(index)?;
+                        schema.and_then(|schema| projections.matrix_element(schema))
+                    }
+                    _ => return None,
                 };
-                let _ = children.get(index)?;
-                let _ = values.get(index)?;
                 Some(Self::Canonical {
-                    schema: schema.and_then(|schema| projections.tuple_child(schema, index)),
+                    schema: projection,
                     body: Arc::clone(body),
                     shape_values: Arc::clone(shape_values),
                     value: value.clone(),
@@ -2586,7 +2729,21 @@ impl PatternItem {
                 })
             }
             Self::Dynamic(None) => None,
-            Self::Dynamic(Some(_)) | Self::Component { .. } | Self::SourceComponent { .. } => {
+            Self::Component {
+                schema, body, shape_values, data,
+            } => selected(
+                *schema,
+                body,
+                shape_values,
+                data,
+                index,
+                schemas,
+                projections,
+                None,
+                None,
+                None,
+            ),
+            Self::Dynamic(Some(_)) | Self::SourceComponent { .. } => {
                 let resolved = resolve_pattern_item(self.clone(), schemas).ok()??;
                 selected(
                     resolved.projection_schema,
@@ -2693,7 +2850,22 @@ impl PatternItem {
                 })
             }
             Self::Plain(_) | Self::Dynamic(None) | Self::Canonical { .. } => None,
-            Self::Dynamic(Some(_)) | Self::Component { .. } | Self::SourceComponent { .. } => {
+            Self::Component {
+                schema, body, shape_values, data,
+            } => selected(
+                *schema,
+                body,
+                shape_values,
+                data,
+                prefix,
+                suffix,
+                schemas,
+                projections,
+                None,
+                None,
+                None,
+            ),
+            Self::Dynamic(Some(_)) | Self::SourceComponent { .. } => {
                 let resolved = resolve_pattern_item(self.clone(), schemas).ok()??;
                 selected(
                     resolved.projection_schema,
@@ -2780,6 +2952,37 @@ impl PatternItem {
         Ok(workspace)
     }
 
+    pub(in crate::resident::general) fn packed_binding(
+        &self,
+        target: SchemaId,
+        schemas: &Arc<SchemaTable>,
+    ) -> Result<Option<Value>, ResidentKernelError> {
+        let Self::Canonical { body, value, path, .. } = self else {
+            return Ok(None);
+        };
+        let (body, data) = canonical_pattern_projection(body, value, path)
+            .ok_or(ResidentKernelError::InvalidInput)?;
+        let binding = schemas.get(target).ok_or(ResidentKernelError::InvalidInput)?;
+        if !packed_matrix_binding(body, binding) {
+            return Ok(None);
+        }
+        let SchemaBody::Matrix { dimensions, .. } = body else {
+            unreachable!("checked packed matrix");
+        };
+        let [DimensionExpr::Constant(rows), DimensionExpr::Constant(columns)] =
+            dimensions.as_ref()
+        else {
+            return Ok(None);
+        };
+        let Ok(shape) = mech_core::shape_for_resolved_extents(binding, &[*rows, *columns]) else {
+            return Ok(None);
+        };
+        // The match's original preflight funds this copy and publication.
+        // The checked constructor transfers the packed buffer as one allocation.
+        crate::resident::packed_word_matrix::copy(target, shape, data, Arc::clone(schemas))
+            .map(Some)
+    }
+
     pub(in crate::resident::general) fn into_binding(
         self,
         binding_schema: SchemaId,
@@ -2792,7 +2995,6 @@ impl PatternItem {
             .ok_or(ResidentKernelError::InvalidInput)?;
         if let Self::Canonical {
             body,
-            shape_values,
             value,
             path,
             ..
@@ -2811,7 +3013,7 @@ impl PatternItem {
             )
             .map_err(|_| ResidentKernelError::InvalidInput)?;
             return Ok(Some(PatternBindingItem {
-                shape_values: shape_values.to_vec().into_boxed_slice(),
+                shape_values: Box::new([]),
                 data,
                 schemas: None,
                 schema_index: None,
@@ -3185,9 +3387,15 @@ impl PatternItem {
                 ));
             }
             ResidentValueRef::String([value]) => {
-                return Ok(Some(
-                    matches!(self.data(), Some(ValueDataDraft::String(left)) if left == value),
-                ));
+                let equal = if let Self::Canonical { value: source, path, .. } = self {
+                    matches!(
+                        canonical_pattern_data(source, path),
+                        Some(ValueData::String(left)) if left.as_ref() == value.as_str()
+                    )
+                } else {
+                    matches!(self.data(), Some(ValueDataDraft::String(left)) if left == value)
+                };
+                return Ok(Some(equal));
             }
             ResidentValueRef::Snapshot([Some(peer)]) => {
                 let owner = peer.schemas().ok_or(ResidentKernelError::InvalidInput)?;
@@ -3270,6 +3478,9 @@ fn sequence_item(
         }
         SequenceView::Id(values) => draft!(values, Id),
         SequenceView::Index(values) => draft!(values, Index),
+        SequenceView::OptionalU64(values) => ValueDataDraft::Option(
+            mech_core::snapshot::OptionDraft::from_optional_u64(*values.get(index)?),
+        ),
         SequenceView::Values(values) => {
             canonical_snapshot_data_draft_with_context(element, values.get(index)?, context).ok()?
         }
@@ -3797,6 +4008,12 @@ fn resident_pattern_item_with_source(
                 ));
             }
             let body = definition.schema().closed_body(value.shape()).ok()?;
+            if source.tuple_paths && !array {
+                // The existing preflight accounts for the whole draft and
+                // its descent copies. This view borrows the canonical root
+                // and uses inline child paths until a binding is selected.
+                return Some(PatternItem::canonical(schema, Arc::new(body), value));
+            }
             return Some(PatternItem::component(
                 Some(schema),
                 body,
@@ -4058,6 +4275,19 @@ fn pattern_draft_expansion(
             for value in values {
                 bound = bound.checked_add(pattern_draft_expansion(value, meter)?)?;
             }
+        }
+        if let SequenceView::OptionalU64(values) = values {
+            meter.charge_compute_work(count)?;
+            let present = budget::checked_u64(values.iter().flatten().count())?;
+            bound = bound.checked_add(PatternDraftExpansion {
+                bytes: present
+                    .checked_mul(width)
+                    .ok_or(ResidentKernelError::InvalidShape)?,
+                nodes: present
+                    .checked_mul(if intermediate { 2 } else { 1 })
+                    .ok_or(ResidentKernelError::InvalidShape)?,
+                intermediate_depth: 0,
+            })?;
         }
         bound.intermediate_depth = bound
             .intermediate_depth
@@ -5614,15 +5844,27 @@ pub(in crate::resident::general) fn collection_canonicalization_work(
     // length, not by one scalar step. Heapsort performs at most two
     // comparisons at each heap level; the retained factor also covers heap
     // construction, deduplication, payload moves and canonical finalization.
-    let key_work = if matches!(values.first(), Some(ValueDataDraft::String(_))) {
-        values.iter().try_fold(1u64, |largest, value| {
+    fn fixed_key_nodes(value: &ValueDataDraft) -> Result<u64, ResidentKernelError> {
+        match value {
+            ValueDataDraft::Matrix(words) => budget::checked_cost_sum(&[1, budget::checked_u64(words.len())?]),
+            ValueDataDraft::Tuple(fields) => fields.iter().try_fold(1u64, |total, field| {
+                total
+                    .checked_add(fixed_key_nodes(field)?)
+                    .ok_or(ResidentKernelError::InvalidShape)
+            }),
+            _ => Ok(1),
+        }
+    }
+    let key_work = match values.first() {
+        Some(ValueDataDraft::String(_)) => values.iter().try_fold(1u64, |largest, value| {
             Ok::<_, ResidentKernelError>(match value {
                 ValueDataDraft::String(value) => largest.max(budget::checked_u64(value.len())?),
                 _ => largest,
             })
-        })?
-    } else {
-        1
+        })?,
+        // Yield validation enforces a single closed shape for the collection.
+        Some(value @ (ValueDataDraft::Tuple(_) | ValueDataDraft::Matrix(_))) => fixed_key_nodes(value)?,
+        _ => 1,
     };
     let count = values.len();
     budget::checked_u64(count)?
@@ -5659,6 +5901,531 @@ fn measure_owned_canonical_value_footprint(
         value,
         owner.as_deref().unwrap_or(fallback_schemas),
     )
+}
+
+#[cfg(feature = "pure_text")]
+impl ReactiveInstance {
+    fn reduce_collection(
+        &self,
+        control: &ActivatedComprehensionNode,
+        selection: &crate::resident::general::collection_reductions::SelectedReduction,
+        working: InstanceEpoch,
+        schemas: &Arc<SchemaTable>,
+        previous: ValueFootprint,
+        meter: &mut ResidentBudgetMeter,
+        live_bytes: u64,
+        live_nodes: u64,
+    ) -> Result<Option<Value>, ResidentKernelError> {
+        use crate::resident::{
+            collection_reductions as counts,
+            general::collection_reductions::{Reduction, WordOperand},
+        };
+        let captures = &self.plan.reads[control.reads.start as usize..control.reads.end as usize];
+        let snapshot =
+            |input: u16| match self.read_location(captures[usize::from(input)], working)? {
+                ResidentValueRef::Snapshot([Some(value)]) => Some(value),
+                _ => None,
+            };
+        let reduction = selection.kind;
+        let keys = match reduction {
+            Reduction::Count { keys, .. }
+            | Reduction::PresentU64 { keys }
+            | Reduction::Repeat { keys, .. }
+            | Reduction::Gather { keys, .. }
+            | Reduction::AdjacentChanges { keys }
+            | Reduction::AdjacentWords { keys, .. }
+            | Reduction::IndexedWords { keys, .. }
+            | Reduction::RemainderWords { keys, .. }
+            | Reduction::WordPairs { keys }
+            | Reduction::AsciiMembership { keys, .. } => keys,
+            Reduction::AsciiWordMap { map } => map,
+        };
+        let Some(key_matrix) = snapshot(keys) else {
+            return Ok(None);
+        };
+        let overflow = || ResidentKernelError::InvalidShape;
+        let schema = schemas
+            .get(control.output_schema)
+            .ok_or(ResidentKernelError::InvalidOutput)?;
+        let SchemaBody::Matrix { element, .. } = schema.body() else {
+            return Ok(None);
+        };
+        let numeric = matches!(
+            reduction,
+            Reduction::Count { .. }
+                | Reduction::Repeat { .. }
+                | Reduction::PresentU64 { .. }
+                | Reduction::AsciiWordMap { .. }
+                | Reduction::AdjacentWords { .. }
+                | Reduction::IndexedWords { .. }
+                | Reduction::RemainderWords { .. }
+                | Reduction::WordPairs { .. }
+                | Reduction::AsciiMembership { .. }
+        );
+        let element_type = if numeric {
+            SchemaBody::UnsignedInteger(mech_core::IntegerWidth::W64)
+        } else {
+            SchemaBody::String
+        };
+        if element.as_ref() != &element_type {
+            return Ok(None);
+        }
+        let shape_parameters = schema.dimension_parameters().len();
+        let target = if control.write.storage == ResidentStorageClass::Constant {
+            &self.activation
+        } else {
+            &self.workspace.scratch
+        };
+        let prepare = |len: usize, footprint: ValueFootprint, meter: &mut ResidentBudgetMeter| {
+            let count = budget::checked_u64(len)?;
+            budget::check_output_element_count(count)?;
+            let shape_workspace = schema_shape_resolution_workspace(schema, shape_parameters)?;
+            let owner = budget::checked_cost_sum(&[
+                footprint.retained_bytes,
+                Value::canonical_owner_allocation_bytes(),
+                Value::memory_budget_claim_metadata_bytes(),
+            ])?;
+            if let ResidentValueRef::Snapshot([Some(current)]) = target.read(control.write.region) {
+                let equality = budget::projected_language_equality_work(
+                    schemas,
+                    current,
+                    previous,
+                    control.output_schema,
+                    shape_parameters,
+                    footprint,
+                )?;
+                meter.charge_comparison_work(equality)?;
+            }
+            // One packed allocation becomes the immutable result. Allow a
+            // second buffer for an allocator rounding an exact reservation.
+            // Captures, locals, any old publication and shape work coexist.
+            let measured = meter.estimate();
+            let temporary = budget::checked_cost_sum(&[
+                measured.temporary_bytes(),
+                live_bytes,
+                shape_workspace,
+                owner,
+                footprint.retained_bytes,
+            ])?;
+            let nodes = budget::checked_cost_sum(&[
+                measured.retained_nodes(),
+                live_nodes,
+                footprint.node_count,
+                2,
+            ])?;
+            let work =
+                budget::checked_cost_sum(&[measured.compute_work(), shape_workspace, owner])?;
+            PreparedKernel::new(
+                (),
+                budget::resident_cost! {
+                    output_elements: count, output_bytes: owner, temporary_bytes: temporary,
+                    retained_nodes: nodes, compute_work: work, ..measured
+                },
+            )
+            .admit_packed_matrix(budget::PublishedOutputFootprint {
+                elements: count,
+                retained_bytes: owner,
+                retained_nodes: footprint.node_count,
+            })?
+            .into_plan();
+            completed_matrix_shape(
+                schema,
+                element_type.clone(),
+                Box::new([DimensionExpr::Constant(1), DimensionExpr::Constant(count)]),
+            )
+        };
+        let packed_output = |len: usize, meter: &mut ResidentBudgetMeter| {
+            let footprint = mech_core::snapshot::prospective_u64_matrix_footprint(
+                budget::checked_u64(len)?,
+                shape_parameters,
+            )
+            .map_err(|_| overflow())?;
+            let shape = prepare(len, footprint, meter)?;
+            let mut words = Vec::new();
+            words.try_reserve_exact(len).map_err(|_| overflow())?;
+            Ok::<_, ResidentKernelError>((shape, words))
+        };
+        let can_scan_words = || {
+            counts::unrestricted_row(schema, counts::CountKeyKind::U64)
+                && budget::collection_calls_have_unlimited_policy()
+                && self.memory_budget().is_none_or(|budget| {
+                    budget.limit_bytes() == u64::MAX && budget.limit_nodes() == u64::MAX
+                })
+        };
+        let word = |operand| match operand {
+            WordOperand::Constant(word) => Some(word),
+            WordOperand::Capture(input) => match snapshot(input)?.data() {
+                ValueData::U64(word) => Some(*word),
+                _ => None,
+            },
+        };
+        let (shape, result) = match reduction {
+            Reduction::Count { probes, kind, .. } => {
+                let Some(inputs) = snapshot(probes)
+                    .and_then(|probes| counts::CountInputs::new(kind, key_matrix, probes))
+                else {
+                    return Ok(None);
+                };
+                let plan = inputs.prepare(
+                    |work| match work {
+                        counts::CountWork::Metadata(work) => meter.charge_compute_work(work),
+                        counts::CountWork::Compare(work) => meter.charge_comparison_work(work),
+                    },
+                    overflow,
+                )?;
+                let (shape, mut result) = packed_output(inputs.probe_count(), meter)?;
+                result.resize(inputs.probe_count(), 0);
+                plan.fill(&mut result);
+                (shape, result)
+            }
+            Reduction::Repeat { value, .. } => {
+                let Some(keys) = counts::strings(key_matrix) else {
+                    return Ok(None);
+                };
+                let (shape, mut result) = packed_output(keys.len(), meter)?;
+                result.resize(keys.len(), value);
+                (shape, result)
+            }
+            Reduction::PresentU64 { .. } => {
+                if !counts::unrestricted_row(schema, counts::CountKeyKind::U64) {
+                    return Ok(None);
+                }
+                let owner = key_matrix.schemas();
+                let source_schemas = owner.as_deref().unwrap_or(schemas);
+                if let ValueData::Set(set) = key_matrix.data() {
+                    let source = key_matrix
+                        .validate_against(source_schemas)
+                        .map_err(|_| ResidentKernelError::InvalidInput)?;
+                    if !matches!(source.body(), SchemaBody::Set { element, .. }
+                        if counts::CountKeyKind::U64.matches(element))
+                    {
+                        return Ok(None);
+                    }
+                    // Every key in this canonical set matches the typed binding.
+                    // Preserve generator order and admit the entire result before copying.
+                    let keys = set.elements();
+                    meter.charge_compute_work(budget::checked_u64(keys.len())?)?;
+                    let (shape, mut result) = packed_output(keys.len(), meter)?;
+                    for key in keys {
+                        let ValueData::U64(word) = key.data() else {
+                            return Err(ResidentKernelError::InvalidInput);
+                        };
+                        result.push(*word);
+                    }
+                    (shape, result)
+                } else {
+                    let Some(elements) = counts::OptionalU64s::new(key_matrix, source_schemas)
+                    else {
+                        return Ok(None);
+                    };
+                    meter.charge_compute_work(
+                        budget::checked_u64(elements.element_count())?
+                            .checked_mul(2)
+                            .ok_or_else(overflow)?,
+                    )?;
+                    let accepted = elements.present().count();
+                    let (shape, mut result) = packed_output(accepted, meter)?;
+                    result.extend(elements.present());
+                    (shape, result)
+                }
+            }
+            Reduction::AsciiWordMap { .. } => {
+                if !counts::unrestricted_row(schema, counts::CountKeyKind::U64)
+                    || !matches!(key_matrix.data(), ValueData::Map(_))
+                {
+                    return Ok(None);
+                }
+                let [
+                    ActivatedCollectionStep::Generator {
+                        source,
+                        source_schema,
+                        ..
+                    },
+                    ..,
+                ] = control.steps.as_ref()
+                else {
+                    return Ok(None);
+                };
+                let Some(source) = self.read_location(*source, working) else {
+                    return Ok(None);
+                };
+                let Ok(text) = string_generator_text(source, *source_schema, schemas) else {
+                    return Ok(None);
+                };
+                let work = counts::AsciiWordProjection::work(text.len()).ok_or_else(overflow)?;
+                meter.charge_comparison_work(work)?;
+                meter.charge_temporary_bytes(counts::AsciiWordProjection::WORKSPACE_BYTES)?;
+                let Some(projection) = counts::AsciiWordProjection::new(key_matrix, text) else {
+                    return Ok(None);
+                };
+                let words = projection.words();
+                let (shape, mut result) = packed_output(words.len(), meter)?;
+                result.extend(words);
+                (shape, result)
+            }
+            Reduction::AsciiMembership {
+                end,
+                start,
+                probe_read,
+                include_last,
+                ..
+            } => {
+                if !counts::unrestricted_row(schema, counts::CountKeyKind::U64) {
+                    return Ok(None);
+                }
+                let Some(ValueData::U64(last)) = snapshot(end).map(|value| value.data()) else {
+                    return Ok(None);
+                };
+                let Some(count) = crate::resident::numeric::canonical_range_draft_cardinality(
+                    &[ValueDataDraft::U64(start), ValueDataDraft::U64(*last)],
+                    true,
+                    false,
+                ) else {
+                    return Ok(None);
+                };
+                let read = self.plan.reads[probe_read as usize];
+                let probes = match self.read_location(read, working) {
+                    Some(ResidentValueRef::String([text])) => text.as_str(),
+                    Some(ResidentValueRef::Snapshot([Some(value)])) => {
+                        let ValueData::String(text) = value.data() else {
+                            return Ok(None);
+                        };
+                        text.as_ref()
+                    }
+                    _ => return Ok(None),
+                };
+                let Some(positions) = counts::AsciiMembershipPositions::new(
+                    probes, key_matrix, start, budget::checked_u64(count)?, include_last,
+                ) else {
+                    return Ok(None);
+                };
+                meter.charge_compute_work(positions.compute_work())?;
+                meter.charge_comparison_work(positions.comparison_work())?;
+                let mask = positions.mask().ok_or(ResidentKernelError::InvalidInput)?;
+                let (shape, mut result) = packed_output(mask.count_ones() as usize, meter)?;
+                result.extend(positions.positions(mask));
+                (shape, result)
+            }
+            Reduction::WordPairs { .. } => {
+                if !can_scan_words() {
+                    return Ok(None);
+                }
+                let Some(bound) = selection.word_pairs.as_deref().and_then(|pairs| pairs.bind(snapshot)) else {
+                    return Ok(None);
+                };
+                let Some(work) = bound.work() else {
+                    return Ok(None);
+                };
+                meter.charge_compute_work(work)?;
+                let mut length = 0;
+                if bound.visit(|_| length += 1).is_none() {
+                    // The original path reports the exact failing source operation.
+                    return Ok(None);
+                }
+                let (shape, mut result) = packed_output(length, meter)?;
+                bound.visit(|value| result.push(value)).ok_or_else(overflow)?;
+                (shape, result)
+            }
+            Reduction::RemainderWords {
+                divisor,
+                comparison,
+                against,
+                ..
+            } => {
+                if !can_scan_words() {
+                    return Ok(None);
+                }
+                let (Some(divisor), Some(against), Some(words)) = (
+                    word(divisor).and_then(core::num::NonZeroU64::new),
+                    word(against),
+                    counts::packed_word_vector(key_matrix),
+                ) else {
+                    // Let the original operation reject a zero divisor only
+                    // if the generator actually reaches it.
+                    return Ok(None);
+                };
+                let work = budget::checked_u64(words.len())?
+                    .checked_mul(8)
+                    .and_then(|work| work.checked_add(64))
+                    .ok_or_else(overflow)?;
+                meter.charge_comparison_work(work)?;
+                let matching = || {
+                    words.iter().copied().filter(|word| {
+                        comparison.test(word % divisor.get(), against)
+                    })
+                };
+                let (shape, mut result) = packed_output(matching().count(), meter)?;
+                result.extend(matching());
+                (shape, result)
+            }
+            Reduction::IndexedWords {
+                start,
+                end,
+                inclusive,
+                comparison,
+                against,
+                yield_index,
+                ..
+            } => {
+                if !can_scan_words() {
+                    return Ok(None);
+                }
+                let (Some(start), Some(end), Some(against)) =
+                    (word(start), word(end), word(against))
+                else {
+                    return Ok(None);
+                };
+                if start > end {
+                    return Ok(None);
+                }
+                let Some(count) = crate::resident::numeric::canonical_range_draft_cardinality(
+                    &[ValueDataDraft::U64(start), ValueDataDraft::U64(end)],
+                    inclusive,
+                    false,
+                )
+                .filter(|&count| count != 0)
+                else {
+                    return Ok(None);
+                };
+                let Some(selection) = counts::IndexedWordSelection::new(
+                    key_matrix,
+                    start,
+                    budget::checked_u64(count)?,
+                    comparison,
+                    against,
+                ) else {
+                    return Ok(None);
+                };
+                meter.charge_comparison_work(selection.work().ok_or_else(overflow)?)?;
+                let len = selection.matching(yield_index).count();
+                let (shape, mut result) = packed_output(len, meter)?;
+                result.extend(selection.matching(yield_index));
+                (shape, result)
+            }
+            Reduction::AdjacentWords {
+                end,
+                inclusive,
+                comparison,
+                ..
+            } => {
+                if !counts::unrestricted_row(schema, counts::CountKeyKind::U64) {
+                    return Ok(None);
+                }
+                let Some(ValueData::U64(last)) = snapshot(end).map(|value| value.data()) else {
+                    return Ok(None);
+                };
+                let Some(count) = crate::resident::numeric::canonical_range_draft_cardinality(
+                    &[ValueDataDraft::U64(1), ValueDataDraft::U64(*last)],
+                    inclusive,
+                    false,
+                ) else {
+                    return Ok(None);
+                };
+                let Some(positions) = counts::AdjacentWordPositions::new(
+                    key_matrix,
+                    1,
+                    budget::checked_u64(count)?,
+                    comparison,
+                ) else {
+                    return Ok(None);
+                };
+                meter.charge_comparison_work(positions.work().ok_or_else(overflow)?)?;
+                let len = positions.matching().count();
+                let (shape, mut result) = packed_output(len, meter)?;
+                result.extend(positions.matching());
+                (shape, result)
+            }
+            Reduction::Gather { .. } | Reduction::AdjacentChanges { .. } => {
+                let Some(keys) = counts::strings(key_matrix) else {
+                    return Ok(None);
+                };
+                let shape = self
+                    .plan
+                    .schemas
+                    .get(key_matrix.schema())
+                    .ok_or_else(overflow)?;
+                let (rows, columns) =
+                    crate::resident::numeric::snapshot_matrix_dimensions(key_matrix, shape.body())?;
+                if rows != 1 && columns != 1 {
+                    return Ok(None);
+                }
+                let select = if let Reduction::Gather { indices, .. } = reduction {
+                    let Some(indices) = snapshot(indices) else {
+                        return Ok(None);
+                    };
+                    let ValueData::Matrix(matrix) = indices.data() else {
+                        return Ok(None);
+                    };
+                    let indices = match matrix.elements() {
+                        mech_core::snapshot::SequenceView::Index(values)
+                        | mech_core::snapshot::SequenceView::U64(values) => values,
+                        _ => return Ok(None),
+                    };
+                    meter.charge_compute_work(
+                        (indices.len() as u64).checked_mul(2).ok_or_else(overflow)?,
+                    )?;
+                    counts::Selection::Gather(indices)
+                } else {
+                    if keys.len() < 2 {
+                        return Ok(None);
+                    }
+                    meter.charge_compute_work(keys.len() as u64)?;
+                    let comparisons = ((keys.len() - 1) as u64)
+                        .checked_mul(2)
+                        .and_then(|n| n.checked_mul(counts::maximum_key_bytes(keys, &[])))
+                        .ok_or_else(overflow)?;
+                    meter.charge_comparison_work(comparisons)?;
+                    counts::Selection::Changes
+                };
+                let mut total = ValueFootprint::zero();
+                if !select.visit(keys, |text| {
+                    total = total
+                        .checked_add(scalar_footprint(text.len())?)
+                        .map_err(|_| overflow())?;
+                    Ok::<(), ResidentKernelError>(())
+                })? {
+                    return Ok(None);
+                }
+                charge_matrix_yield_copy(total, meter)?;
+                let len = usize::try_from(total.node_count).map_err(|_| overflow())?;
+                let footprint = mech_core::snapshot::prospective_string_value_footprint(
+                    shape_parameters,
+                    true,
+                    total.node_count,
+                    total.retained_bytes,
+                )
+                .map_err(|_| overflow())?;
+                let shape = prepare(len, footprint, meter)?;
+                let constructor = mech_core::snapshot::StringMatrixSnapshotConstructor::bind(
+                    control.output_schema,
+                    shape,
+                    Arc::clone(schemas),
+                )
+                .map_err(|_| ResidentKernelError::InvalidOutput)?;
+                let mut values = Vec::new();
+                values.try_reserve_exact(len).map_err(|_| overflow())?;
+                select.visit(keys, |text| {
+                    let mut copy = String::new();
+                    copy.try_reserve_exact(text.len()).map_err(|_| overflow())?;
+                    copy.push_str(text);
+                    values.push(copy.into_boxed_str());
+                    Ok::<(), ResidentKernelError>(())
+                })?;
+                return constructor
+                    .construct(values.into_boxed_slice())
+                    .map(Some)
+                    .map_err(|_| ResidentKernelError::InvalidOutput);
+            }
+        };
+        Value::from_u64_matrix(
+            control.output_schema,
+            shape,
+            result.into_boxed_slice(),
+            Arc::clone(schemas),
+        )
+        .map(Some)
+        .map_err(|_| ResidentKernelError::InvalidOutput)
+    }
 }
 
 impl ReactiveInstance {
@@ -6416,6 +7183,42 @@ impl ReactiveInstance {
                 None
             };
         let mut touched_local_end = 0;
+        #[cfg(feature = "pure_text")]
+        if let Some(reduction) = &control.collection_reduction {
+            let locals = self
+                .comprehension_live_local_footprint(&control.locals, None, &schemas, &mut meter)
+                .map_err(fail)?;
+            let live_bytes = budget::checked_cost_sum(&[
+                schema_arena_bytes,
+                captured_total.retained_bytes,
+                inherited_live_bytes,
+                locals.retained_bytes,
+            ])
+            .map_err(fail)?;
+            let live_nodes = budget::checked_cost_sum(&[
+                captured_total.node_count,
+                inherited_live_nodes,
+                locals.node_count,
+            ])
+            .map_err(fail)?;
+            if let Some(value) = self
+                .reduce_collection(
+                    control,
+                    reduction,
+                    working,
+                    &schemas,
+                    published_output_footprint,
+                    &mut meter,
+                    live_bytes,
+                    live_nodes,
+                )
+                .map_err(fail)?
+            {
+                return self
+                    .publish_collection_snapshot(index, control, &schemas, value)
+                    .map_err(fail);
+            }
+        }
         self.collection_from(
             control,
             0,
@@ -6640,23 +7443,34 @@ impl ReactiveInstance {
                 // Admission above covers sorting and finalization before either runs.
                 normalization_comparison_work =
                     normalize_collection_set(element, &mut values).map_err(fail)?;
-                let footprint = values
-                    .iter()
-                    .try_fold(ValueFootprint::zero(), |total, value| {
-                        let item = match value {
-                            ValueDataDraft::Bool(_) => scalar_footprint(1),
-                            ValueDataDraft::Index(_) | ValueDataDraft::F64(_) => {
-                                scalar_footprint(8)
-                            }
-                            ValueDataDraft::String(value) => scalar_footprint(value.len()),
-                            _ => Err(ResidentKernelError::InvalidInput),
-                        }?;
-                        total
-                            .checked_add(item)
-                            .map_err(|_| ResidentKernelError::InvalidShape)
-                    })
-                    .map_err(fail)?;
                 let count = values.len();
+                let footprint = if crate::artifact::is_u64_row_key(element) {
+                    // This already includes the measured payload of every yielded row.
+                    // Deduplication can only reduce it.
+                    footprint
+                } else if matches!(element.as_ref(), SchemaBody::Tuple(_)) {
+                    fixed_collection_key_footprint(element)
+                        .ok_or_else(|| fail(ResidentKernelError::InvalidOutput))?
+                        .checked_multiply(budget::checked_u64(count).map_err(fail)?)
+                        .map_err(|_| fail(ResidentKernelError::InvalidShape))?
+                } else {
+                    values
+                        .iter()
+                        .try_fold(ValueFootprint::zero(), |total, value| {
+                            let item = match value {
+                                ValueDataDraft::Bool(_) => scalar_footprint(1),
+                                ValueDataDraft::Index(_)
+                                | ValueDataDraft::U64(_)
+                                | ValueDataDraft::F64(_) => scalar_footprint(8),
+                                ValueDataDraft::String(value) => scalar_footprint(value.len()),
+                                _ => Err(ResidentKernelError::InvalidInput),
+                            }?;
+                            total
+                                .checked_add(item)
+                                .map_err(|_| ResidentKernelError::InvalidShape)
+                        })
+                        .map_err(fail)?
+                };
                 admit_draft_shrink(
                     count,
                     draft_capacity,
@@ -6732,21 +7546,31 @@ impl ReactiveInstance {
                 .with_canonicalization_budget(&canonical_budget),
         )
         .map_err(|_| fail(ResidentKernelError::InvalidOutput))?;
+        self.publish_collection_snapshot(index, control, &schemas, next)
+            .map_err(fail)
+    }
+
+    fn publish_collection_snapshot(
+        &mut self,
+        index: ActivatedNodeIndex,
+        control: &ActivatedComprehensionNode,
+        schemas: &SchemaTable,
+        next: Value,
+    ) -> Result<bool, ResidentKernelError> {
         let target = if control.write.storage == ResidentStorageClass::Constant {
             &mut self.activation
         } else {
             &mut self.workspace.scratch
         };
         let ResidentValueMut::Snapshot([target]) = target.write(control.write.region) else {
-            return Err(fail(ResidentKernelError::InvalidOutput));
+            return Err(ResidentKernelError::InvalidOutput);
         };
         let changed = target
             .as_ref()
             .map_or(Ok(true), |old| {
-                old.snapshot_eq(&schemas, &next, &schemas)
-                    .map(|equal| !equal)
+                old.snapshot_eq(schemas, &next, schemas).map(|equal| !equal)
             })
-            .map_err(|_| fail(ResidentKernelError::InvalidOutput))?;
+            .map_err(|_| ResidentKernelError::InvalidOutput)?;
         *target = Some(next);
         set_bit(
             &mut self.workspace.initialized_output_bits,
@@ -11636,7 +12460,7 @@ mod tests {
         assert!(normalize_collection_set(&SchemaBody::String, &mut invalid).is_err());
         assert_eq!(invalid, before);
         assert!(!collection_set_element_supported(
-            &SchemaBody::UnsignedInteger(IntegerWidth::W64)
+            &SchemaBody::SignedInteger(IntegerWidth::W64)
         ));
     }
 

@@ -5,6 +5,7 @@ mod draft;
 mod encoding;
 mod error;
 mod index;
+mod numeric_sum;
 mod relations;
 mod set_conversion;
 pub(crate) use self::set_conversion::{
@@ -31,7 +32,8 @@ pub use self::encoding::{
     CanonicalDataWork, CanonicalDataWorkError, ValueFootprint, ValueFootprintError,
     canonical_data_payload_len, canonical_data_retained_footprint,
     canonical_sequence_element_retained_footprint, prospective_packed_matrix_node_count,
-    prospective_string_value_footprint, visit_canonical_data_work,
+    prospective_string_value_footprint, prospective_u64_matrix_footprint,
+    visit_canonical_data_work,
 };
 pub use self::error::{
     SchemaDataKind, SnapshotPath, SnapshotPathSegment, SnapshotValueError, ValueDataKind,
@@ -42,7 +44,10 @@ pub use self::relations::{
     canonical_key_draft_finalization_work_with_budget, compare_key_data, schema_data_language_eq,
     schema_data_partial_cmp, schema_data_snapshot_eq,
 };
+pub use self::numeric_sum::{checked_numeric_sum, checked_rational_combine, numeric_sum_element};
 pub use self::sequence::SequenceView;
+#[doc(hidden)]
+pub use self::set_conversion::heap_sort as heap_sort_set_keys;
 pub use self::validation::{
     AdmittedIndexSnapshot, CompositeSnapshotConstructor, CompositeSnapshotRecipe,
     F64MatrixPackConstructor, FrozenSnapshotIdentity, IndexSnapshotClaim,
@@ -55,11 +60,12 @@ pub use self::validation::{
     SnapshotValidationContext, StringMatrixSnapshotConstructor, StringOwnershipTransfer,
     StringSnapshotConstructor, TableSnapshotBuilder, UnsignedMatrixBuffer,
     UnsignedMatrixOwnershipTransfer, UnsignedMatrixSnapshotConstructor, UnsignedMatrixViewMut,
-    Value, build_f64_set_snapshot, build_f64_set_snapshot_after_remove,
+    Value, build_f64_set_snapshot, build_f64_set_snapshot_after_remove, build_u64_set_snapshot,
     canonical_snapshot_data_draft, canonical_snapshot_data_draft_in,
     canonical_snapshot_data_draft_with_context, dynamic_canonical_allocation_bound_bytes,
-    f64_set_snapshot_contains, rebuild_f64_set_snapshot, wrap_resident_dynamic_data,
-    wrap_resident_dynamic_value,
+    f64_set_snapshot_contains, parse_optional_u64_matrix, parse_optional_u64_text_lines,
+    rebuild_f64_set_snapshot,
+    wrap_resident_dynamic_data, wrap_resident_dynamic_value,
 };
 pub use self::views::{EnumView, MapView, MatrixView, RecordView, SetView, TableView, TupleView};
 pub use crate::{ConstantId, KeyHash, ValueHash};

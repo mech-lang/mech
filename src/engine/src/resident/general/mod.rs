@@ -7,8 +7,15 @@ mod closed_comprehension;
     feature = "convert"
 ))]
 mod closed_set_conversion_tests;
+#[cfg(feature = "pure_text")]
+mod collection_reductions;
+#[cfg(feature = "pure_text")]
+mod observed_text;
 mod comprehension;
 mod execution;
+
+// Emergency limit shared by the resident and native call frame implementations.
+pub(crate) const MAX_RESIDENT_RECURSION_DEPTH: usize = 24;
 mod iteration;
 pub use comprehension::{
     ActivatedCollectionStep, ActivatedComprehensionNode, ActivatedPatternBinding,
@@ -86,6 +93,7 @@ use crate::memory_planner::{
     set_resident_metadata_demand,
 };
 use crate::memory_runtime::ManagedProgramMemory;
+use crate::resident::budget::ResidentExecutionLimits;
 use crate::{
     ArtifactSource, BindingDeclaration, InitializerReference, OperationReference,
     ProducerReference, ProgramArtifact, SlotRole,
@@ -569,6 +577,7 @@ pub struct ActivatedPlan {
     pub slots: Box<[ResolvedSlot]>,
     pub steps: Box<[ActivatedTurnStep]>,
     external_step_count: usize,
+    has_suspending_matches: bool,
     pure_kernel_steps: Option<Box<[ActivatedKernelNode]>>,
     pub reads: Box<[ResidentReadLocation]>,
     f64_read_tape: Option<Box<[F64ReadTapeEntry]>>,
@@ -610,6 +619,12 @@ pub struct ActivatedPlan {
 impl ActivatedPlan {
     pub fn schemas(&self) -> &mech_core::SchemaTable {
         &self.schemas
+    }
+
+    /// Supplies the already-retained schema owner to an external observation.
+    #[doc(hidden)]
+    pub fn snapshot_validation_context(&self) -> SnapshotValidationContext<'_> {
+        SnapshotValidationContext::with_shared_schemas(&self.schemas)
     }
 
     pub fn execution_node_count(&self) -> usize {
@@ -1402,6 +1417,8 @@ pub struct TurnWorkspace {
     // Only activation-invariant fixed-width plans are cached. Payload-bearing
     // values and deferred regions still supply live facts on every execution.
     fixed_turn_plans: Box<[Option<std::sync::Arc<crate::memory_planner::TurnMemoryPlan>>]>,
+    turn_memory_index: Option<crate::memory_planner::ResidentTurnMemoryIndex>,
+    repeated_turn_plans: Option<Box<RepeatedTurnPlans>>,
     recursive_scrutinees: Vec<RecursiveFrame>,
     continuation_candidates: Vec<Option<ResidentContinuation>>,
     completed_continuations: Box<[u64]>,
@@ -1410,6 +1427,9 @@ pub struct TurnWorkspace {
     continuation_capture_frames: Vec<Box<[(ResidentReadLocation, OwnedResidentValue)]>>,
     active_resume_state: Option<OwnedResidentValue>,
 }
+
+// The scope is one recursive control invocation, including its callees.
+type RepeatedTurnPlans = [Option<std::sync::Arc<crate::memory_planner::TurnMemoryPlan>>; 16];
 
 #[derive(Clone, Copy, Debug)]
 struct RecursiveFrame {
@@ -1461,6 +1481,8 @@ impl TurnWorkspace {
             )?,
             state_f64_arena_by_slot: vec![0; plan.slots.len()].into_boxed_slice(),
             fixed_turn_plans: vec![None; plan.steps.len()].into_boxed_slice(),
+            turn_memory_index: None,
+            repeated_turn_plans: None,
             recursive_scrutinees: Vec::new(),
             continuation_candidates: vec![None; plan.steps.len()],
             completed_continuations: vec![0; plan.steps.len().div_ceil(64)].into_boxed_slice(),
@@ -1478,9 +1500,26 @@ pub struct ActivationFacts {
     /// Initial validated geometry for turn-varying inputs. These seeds do not
     /// prove an invariant resident layout; declared lifetimes govern updates.
     pub slot_shape_seeds: BTreeMap<CellSlotId, ShapeInstance>,
+    // The runtime installs these observations with CapturedValueInput, so a
+    // selected input slot may retain the provider's immutable snapshot.
+    #[cfg(feature = "pure_text")]
+    value_backed_observations: bool,
     // Derived preparation facts, not caller-supplied geometry or wire data.
     // A known shape does not change the resident implementation's layout.
     resident_snapshot_slots: BTreeSet<CellSlotId>,
+}
+
+impl ActivationFacts {
+    /// The resource coordinator supplies canonical Values for observations.
+    /// Ordinary engine callers may still supply dense borrowed signal inputs.
+    #[doc(hidden)]
+    pub fn for_resource_values() -> Self {
+        Self {
+            #[cfg(feature = "pure_text")]
+            value_backed_observations: true,
+            ..Self::default()
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -2000,6 +2039,7 @@ pub enum ResidentActivationError {
         error: mech_core::MemoryRuntimeError,
     },
     InvalidSnapshotRepresentation,
+    PreparedActivationLimitsChanged,
     MissingStateInitializer {
         slot: CellSlotId,
     },
@@ -2140,7 +2180,11 @@ pub fn preflight_activation(
     let schedule = build_activation_schedule(artifact, &classification)?;
     let facts_fingerprint = activation_facts_fingerprint(facts);
     let facts = complete_activation_shape_facts(artifact, facts, &classification, &schedule)?;
-    let layout = build_layout(artifact, &facts, &classification, &schedule.positions)?;
+    #[cfg(feature = "pure_text")]
+    let facts = observed_text::retain(artifact, catalog, &classification, facts);
+    let layout = build_layout(
+        artifact, &facts, &classification, &schedule.positions,
+    )?;
     let mut static_selectors = ArtifactStaticSelectorResolver::new(artifact);
     let plan = build_plan(
         artifact,
@@ -2182,6 +2226,48 @@ pub fn preflight_resident_target(
             target: ExecutionTarget::ResidentCpu,
             reason: format!("{error:?}"),
         }
+    })
+}
+
+/// A checked plan tied to the same immutable artifact, memory account and
+/// execution policy used during preflight. The runtime can check provider
+/// bindings before instantiating it without rebuilding physical layout.
+#[doc(hidden)]
+pub struct PreparedResidentActivation<'a> {
+    artifact: &'a ProgramArtifact,
+    plan: ActivatedPlan,
+    memory_budget: Option<mech_core::ManagedMemoryBudget>,
+    limits: ResidentExecutionLimits,
+}
+
+impl PreparedResidentActivation<'_> {
+    pub fn plan(&self) -> &ActivatedPlan {
+        &self.plan
+    }
+
+    pub fn realize(self, id: ReactiveInstanceId) -> Result<ReactiveInstance, ResidentActivationError> {
+        if self.limits != ResidentExecutionLimits::current() {
+            return Err(ResidentActivationError::PreparedActivationLimitsChanged);
+        }
+        realize_resident_plan(id, self.artifact, self.plan, self.memory_budget)
+    }
+}
+
+#[doc(hidden)]
+pub fn prepare_resident_activation<'a>(
+    artifact: &'a ProgramArtifact,
+    catalog: &FunctionCatalog,
+    facts: &ActivationFacts,
+    options: ResidentActivationOptions,
+) -> Result<PreparedResidentActivation<'a>, OperationUnavailableForTarget> {
+    let limits = ResidentExecutionLimits::current();
+    let memory_budget = options.memory_budget.clone();
+    let preflight = preflight_resident_target(artifact, catalog, facts, options)?;
+    Ok(PreparedResidentActivation {
+        artifact,
+        plan: preflight.plan,
+        memory_budget,
+        limits,
     })
 }
 
@@ -2665,7 +2751,11 @@ fn activate_internal(
     // state and must not make an unchanged request look like a new one.
     let facts_fingerprint = activation_facts_fingerprint(facts);
     let facts = complete_activation_shape_facts(artifact, facts, &classification, &schedule)?;
-    let layout = build_layout(artifact, &facts, &classification, &schedule.positions)?;
+    #[cfg(feature = "pure_text")]
+    let facts = observed_text::retain(artifact, catalog, &classification, facts);
+    let layout = build_layout(
+        artifact, &facts, &classification, &schedule.positions,
+    )?;
     let mut static_selectors = ArtifactStaticSelectorResolver::new(artifact);
     let plan = build_plan(
         artifact,
@@ -2677,6 +2767,15 @@ fn activate_internal(
         options,
         &mut static_selectors,
     )?;
+    realize_resident_plan(id, artifact, plan, memory_budget)
+}
+
+fn realize_resident_plan(
+    id: ReactiveInstanceId,
+    artifact: &ProgramArtifact,
+    plan: ActivatedPlan,
+    memory_budget: Option<mech_core::ManagedMemoryBudget>,
+) -> Result<ReactiveInstance, ResidentActivationError> {
     let managed_memory =
         ManagedProgramMemory::realize_with_memory_budget(&plan.memory_plan, memory_budget.as_ref())
             .map_err(|error| ResidentActivationError::MemoryRuntime { error })?;
@@ -2836,26 +2935,31 @@ fn activate_internal(
             )?;
         }
     }
-    finalize_resident_backing_footprints(
+    finalize_and_audit_resident_backings(
         artifact,
         &mut instance.plan,
         &instance.activation,
         &instance.state,
         &instance.workspace,
     )?;
-    ensure_resident_plan_admitted(&instance.plan.memory_plan)?;
-    audit_resident_backings(
-        artifact,
-        &instance.plan,
-        &instance.activation,
-        &instance.state,
-        &instance.workspace,
-    )?;
+    if instance.plan.steps.iter().any(|step| {
+        matches!(
+            step,
+            ActivatedTurnStep::Iteration(_)
+                | ActivatedTurnStep::Recur(_)
+                | ActivatedTurnStep::Comprehension(_)
+        )
+    }) {
+        instance.workspace.turn_memory_index = crate::memory_planner::ResidentTurnMemoryIndex::new(
+            &instance.plan.memory_plan,
+            instance._managed_memory.domain().memory_budget(),
+        );
+    }
     instance.prepare_fixed_turn_plans()?;
     Ok(instance)
 }
 
-fn finalize_resident_backing_footprints(
+fn finalize_and_audit_resident_backings(
     artifact: &ProgramArtifact,
     activated: &mut ActivatedPlan,
     activation: &TypedResidentArena,
@@ -2863,7 +2967,8 @@ fn finalize_resident_backing_footprints(
     workspace: &TurnWorkspace,
 ) -> Result<(), ResidentActivationError> {
     let mut footprints = BTreeMap::new();
-    for allocation in &activated.memory_plan.allocations {
+    let mut observed = vec![None; activated.memory_plan.allocations.len()];
+    for (allocation, observed) in activated.memory_plan.allocations.iter().zip(&mut observed) {
         if footprints.contains_key(&allocation.owner) {
             continue;
         }
@@ -2872,23 +2977,14 @@ fn finalize_resident_backing_footprints(
         else {
             continue;
         };
-        footprints.insert(
-            allocation.owner.clone(),
-            resident_value_observed_footprint(artifact, value)?,
-        );
+        let footprint = resident_value_observed_footprint(artifact, value)?;
+        footprints.insert(allocation.owner.clone(), footprint);
+        *observed = Some(footprint);
     }
     finalize_resident_current_footprints(&mut activated.memory_plan, &footprints)
-        .map_err(|error| ResidentActivationError::ResidentMemoryPlanRejected { error })
-}
-
-fn audit_resident_backings(
-    artifact: &ProgramArtifact,
-    activated: &ActivatedPlan,
-    activation: &TypedResidentArena,
-    state: &StateArena,
-    workspace: &TurnWorkspace,
-) -> Result<(), ResidentActivationError> {
+        .map_err(|error| ResidentActivationError::ResidentMemoryPlanRejected { error })?;
     let plan = &activated.memory_plan;
+    ensure_resident_plan_admitted(plan)?;
     let arenas = [
         (PlannedValueClass::Constant, 0_u8, activation),
         (PlannedValueClass::Input, 0, &workspace.input),
@@ -2938,15 +3034,21 @@ fn audit_resident_backings(
     let observations = plan
         .allocations
         .iter()
-        .map(|allocation| {
+        .zip(observed)
+        .map(|(allocation, observed)| {
             let value = plan
                 .values
                 .iter()
                 .find(|value| value.object == allocation.id);
-            let observed =
-                resident_observation_value(activated, allocation, activation, state, workspace)
-                    .map(|value| resident_value_observed_footprint(artifact, value))
-                    .transpose()?;
+            let observed = match observed {
+                // Finalization changes accounting sizes and offsets only.
+                Some(footprint) => Some(footprint),
+                None => {
+                    resident_observation_value(activated, allocation, activation, state, workspace)
+                        .map(|value| resident_value_observed_footprint(artifact, value))
+                        .transpose()?
+                }
+            };
             Ok(mech_core::MemoryPlanObservation {
                 object: allocation.id,
                 current_bytes: if allocation.role == mech_core::AllocationRole::VariablePayload {
@@ -3133,6 +3235,10 @@ fn activation_facts_fingerprint(facts: &ActivationFacts) -> [u8; 32] {
     for slot in &facts.resident_snapshot_slots {
         hash.update(b"snapshot-layout");
         hash.update(slot.get().to_le_bytes());
+    }
+    #[cfg(feature = "pure_text")]
+    if facts.value_backed_observations {
+        hash.update(b"value-backed-observations");
     }
     hash.finalize().into()
 }
@@ -4582,16 +4688,11 @@ fn visit_closed_access_selector_indices(
             }
             for resident_ordinal in 0..values.len() {
                 let canonical_ordinal = canonical_ordinal(resident_ordinal)?;
-                let Ok(one_based) =
-                    mech_core::canonical_positional_ordinal_at(values, canonical_ordinal)
-                else {
-                    return Ok(None);
-                };
-                let Some(position) = one_based
-                    .checked_sub(1)
-                    .and_then(|position| usize::try_from(position).ok())
-                    .filter(|position| *position < upper)
-                else {
+                let Ok(position) = mech_core::selector::canonical_positional_index_at(
+                    values,
+                    canonical_ordinal,
+                    upper,
+                ) else {
                     return Ok(None);
                 };
                 visit(position);
@@ -4599,14 +4700,7 @@ fn visit_closed_access_selector_indices(
             Ok(Some((values.len(), values.len())))
         }
         value if mech_core::is_positional_selector_schema(&operand.schema) => {
-            let Ok(one_based) = mech_core::canonical_positional_ordinal(value) else {
-                return Ok(None);
-            };
-            let Some(position) = one_based
-                .checked_sub(1)
-                .and_then(|position| usize::try_from(position).ok())
-                .filter(|position| *position < upper)
-            else {
+            let Ok(position) = mech_core::canonical_positional_index(value, upper) else {
                 return Ok(None);
             };
             visit(position);
@@ -4944,7 +5038,8 @@ fn closed_conversion_presence_count(
         }
         // Sorting/deduplication is executed by the admitted conversion
         // factory, never by this closed matrix-copy analysis path.
-        ConversionStep::MatrixToSet(_) => None,
+        ConversionStep::MatrixToSet(_) | ConversionStep::MatrixToMap { .. } => None,
+        ConversionStep::ParseOptionalNumber(_) => Some(1),
         ConversionStep::Identity | ConversionStep::Scalar(_) => Some(0),
     }
 }
@@ -5119,7 +5214,7 @@ fn closed_publication_comparison_work_measured(
     else {
         return Ok(None);
     };
-    if retained_nodes > mech_core::RESIDENT_MAX_RETAINED_NODES {
+    if retained_nodes > ResidentExecutionLimits::current().retained_nodes {
         return Ok(None);
     }
     Ok(Some(input_work))
@@ -5485,9 +5580,36 @@ fn closed_producer_disposition(
         || operation.module_path.as_ref() == ["number"]
             && matches!(operation.operation_name.as_str(), "format" | "parse-u64")
         || operation.module_path.as_ref() == ["sequence"]
-            && matches!(operation.operation_name.as_str(), "length" | "sort-indices")
+            && matches!(
+                operation.operation_name.as_str(),
+                "length"
+                    | "sort-indices"
+                    | "with-capacity"
+                    | "reserve"
+                    | "append"
+                    | "append-le-bytes"
+                    | "append-sublist"
+                    | "clear"
+            )
         || operation.module_path.as_ref() == ["text"]
-            && matches!(operation.operation_name.as_str(), "join" | "lines")
+            && matches!(
+                operation.operation_name.as_str(),
+                "join" | "lines" | "joined-length" | "joined-first-position"
+            )
+        || operation.module_path.as_ref() == ["access"]
+            && matches!(
+                operation.operation_name.as_str(),
+                "selector-range-exclusive"
+                    | "selector-range-exclusive-increment"
+                    | "selector-range-inclusive"
+                    | "selector-range-inclusive-increment"
+            )
+        || operation.module_path.as_ref() == ["convert"]
+            && operation.operation_name == "joined-graphemes"
+        || operation.module_path.as_ref() == ["stats"]
+            && operation.operation_name == "sum"
+        || operation.module_path.as_ref() == ["table"]
+            && operation.operation_name == "sort-indices"
     {
         return Some(ClosedProducerDisposition::DeferredPureValue);
     }
@@ -5880,7 +6002,9 @@ fn constant_comparison_operand_at_depth_impl<'a>(
                 let Some(count) = rows.zip(columns).and_then(|(r, c)| r.checked_mul(c)) else {
                     return Ok(None);
                 };
-                if inputs.len() != count || count as u64 > mech_core::RESIDENT_MAX_OUTPUT_ELEMENTS {
+                if inputs.len() != count
+                    || count as u64 > ResidentExecutionLimits::current().output_elements
+                {
                     return Ok(None);
                 }
                 let literal_kind = closed_slot_resident_kind(artifact, slot, facts)?;
@@ -6404,7 +6528,7 @@ fn constant_comparison_operand_at_depth_impl<'a>(
                     .node_count
                     .checked_mul(2)
                     .and_then(|nodes| nodes.checked_add(2))
-                    .is_none_or(|nodes| nodes > mech_core::RESIDENT_MAX_RETAINED_NODES)
+                    .is_none_or(|nodes| nodes > ResidentExecutionLimits::current().retained_nodes)
                 {
                     return Ok(None);
                 }
@@ -6867,7 +6991,9 @@ fn constant_comparison_operand_at_depth_impl<'a>(
                     || output_nodes
                         .checked_mul(2)
                         .and_then(|nodes| nodes.checked_add(3))
-                        .is_none_or(|nodes| nodes > mech_core::RESIDENT_MAX_RETAINED_NODES)
+                        .is_none_or(|nodes| {
+                            nodes > ResidentExecutionLimits::current().retained_nodes
+                        })
                 {
                     return Ok(None);
                 }
@@ -9241,7 +9367,7 @@ fn constant_comparison_operand_at_depth_impl<'a>(
                 else {
                     return Ok(None);
                 };
-                if retained_nodes > mech_core::RESIDENT_MAX_RETAINED_NODES {
+                if retained_nodes > ResidentExecutionLimits::current().retained_nodes {
                     return Ok(None);
                 }
                 let Some(wrapper_bytes) = wrappers.checked_mul(
@@ -9762,7 +9888,7 @@ fn constant_comparison_operand_at_depth_impl<'a>(
                 };
                 if borrowed_nodes
                     .checked_mul(4)
-                    .is_none_or(|nodes| nodes > mech_core::RESIDENT_MAX_RETAINED_NODES)
+                    .is_none_or(|nodes| nodes > ResidentExecutionLimits::current().retained_nodes)
                 {
                     return Ok(None);
                 }
@@ -9943,7 +10069,7 @@ fn constant_comparison_operand_at_depth_impl<'a>(
                 if left_nodes
                     .checked_add(right_nodes)
                     .and_then(|nodes| nodes.checked_add(1))
-                    .is_none_or(|nodes| nodes > mech_core::RESIDENT_MAX_RETAINED_NODES)
+                    .is_none_or(|nodes| nodes > ResidentExecutionLimits::current().retained_nodes)
                 {
                     return Ok(None);
                 }
@@ -10063,7 +10189,9 @@ fn constant_comparison_operand_at_depth_impl<'a>(
                         .checked_mul(2)
                         .and_then(|nodes| nodes.checked_add(set_nodes))
                         .and_then(|nodes| nodes.checked_add(1))
-                        .is_none_or(|nodes| nodes > mech_core::RESIDENT_MAX_RETAINED_NODES)
+                        .is_none_or(|nodes| {
+                            nodes > ResidentExecutionLimits::current().retained_nodes
+                        })
                     {
                         return Ok(None);
                     }
@@ -10327,7 +10455,7 @@ fn constant_comparison_operand_at_depth_impl<'a>(
                 else {
                     return Ok(None);
                 };
-                if metadata.metadata_nodes > mech_core::RESIDENT_MAX_RETAINED_NODES
+                if metadata.metadata_nodes > ResidentExecutionLimits::current().retained_nodes
                     || !analysis.construction.charge_compute_chunk(
                         metadata_bytes,
                         metadata.compute_work,
@@ -10541,7 +10669,7 @@ fn closed_aggregate_equality_work(
     else {
         return None;
     };
-    if retained_nodes > mech_core::RESIDENT_MAX_RETAINED_NODES {
+    if retained_nodes > ResidentExecutionLimits::current().retained_nodes {
         return None;
     }
     schema_work
@@ -10640,7 +10768,7 @@ fn closed_data_comparison_measurement(
             .ok_or(())?;
         nodes = nodes
             .checked_add(chunk.node_count)
-            .filter(|nodes| *nodes <= mech_core::RESIDENT_MAX_RETAINED_NODES)
+            .filter(|nodes| *nodes <= ResidentExecutionLimits::current().retained_nodes)
             .ok_or(())?;
         Ok::<(), ()>(())
     })
@@ -10664,7 +10792,7 @@ fn closed_value_comparison_measurement(
             .filter(|work| *work <= mech_core::RESIDENT_MAX_COMPARISON_WORK)?,
         data_nodes
             .checked_add(1)
-            .filter(|nodes| *nodes <= mech_core::RESIDENT_MAX_RETAINED_NODES)?,
+            .filter(|nodes| *nodes <= ResidentExecutionLimits::current().retained_nodes)?,
     ))
 }
 
@@ -11100,7 +11228,7 @@ fn closed_comparison_mask(
         };
         if left_nodes
             .checked_add(right_nodes)
-            .is_none_or(|nodes| nodes > mech_core::RESIDENT_MAX_RETAINED_NODES)
+            .is_none_or(|nodes| nodes > ResidentExecutionLimits::current().retained_nodes)
         {
             return Ok(None);
         }
@@ -13300,6 +13428,8 @@ fn build_plan(
                     steps: Box::new([]),
                     locals: Box::new([]),
                     schema_reads: Box::new([]),
+                    #[cfg(feature = "pure_text")]
+                    collection_reduction: None,
                     invariant_text_sources: Box::new([]),
                     yield_value: ResidentReadLocation::Scratch(output.region),
                     yield_schema: output.schema,
@@ -13551,10 +13681,17 @@ fn build_plan(
                     &mut reads,
                     &mut control_calls,
                 )?;
+            #[cfg(feature = "pure_text")]
+            let reduction =
+                collection_reductions::select(control, catalog, artifact, &instructions, &steps);
             let ActivatedTurnStep::Comprehension(prepared) = &mut steps[index] else {
                 unreachable!()
             };
             let prepared = std::sync::Arc::get_mut(prepared).expect("unpublished collection plan");
+            #[cfg(feature = "pure_text")]
+            {
+                prepared.collection_reduction = reduction;
+            }
             prepared.steps = instructions;
             prepared.locals = local_regions;
             prepared.schema_reads = schema_reads;
@@ -14112,6 +14249,9 @@ fn build_plan(
         .iter()
         .filter(|step| matches!(step, ActivatedTurnStep::External(_)))
         .count();
+    let has_suspending_matches = steps
+        .iter()
+        .any(|step| matches!(step, ActivatedTurnStep::Match(node) if node.continuation));
     let pure_kernel_steps = steps
         .iter()
         .all(|step| matches!(step, ActivatedTurnStep::Kernel(_)))
@@ -14176,7 +14316,7 @@ fn build_plan(
     call_template.call_nodes = nodes.into_boxed_slice();
     call_template.call_sites = sites.into_boxed_slice();
     call_template.calls = calls.into_boxed_slice();
-    attach_resident_call_memory_template(&mut layout.memory_plan, &call_template)
+    attach_resident_call_memory_template(&mut layout.memory_plan, call_template)
         .map_err(|error| ResidentActivationError::ResidentMemoryPlanRejected { error })?;
     ensure_resident_plan_admitted(&layout.memory_plan)?;
     let structural_match = steps.iter().find_map(|step| match step {
@@ -14228,7 +14368,8 @@ fn build_plan(
                 matched.scrutinee_schema,
                 &schemas,
                 &structural_projections,
-            );
+            )
+            .map(|source| source.for_match(&matched.arms, &schemas));
             if let Some(source) = &matched.structural_source {
                 let demand = source.retained_metadata_demand().ok_or(
                     ResidentActivationError::ResidentMemoryPlanRejected {
@@ -14278,6 +14419,7 @@ fn build_plan(
         slots: layout.slots,
         steps: steps.into_boxed_slice(),
         external_step_count,
+        has_suspending_matches,
         pure_kernel_steps,
         reads: reads.into_boxed_slice(),
         f64_read_tape,
@@ -14330,7 +14472,7 @@ fn operation_call_memory_plan(
     execution_target: ExecutionTarget,
 ) -> Result<mech_core::CallMemoryPlan, ResidentActivationError> {
     let target = match execution_target {
-        ExecutionTarget::ResidentCpu => TargetMemoryProfile::current_resident_cpu(),
+        ExecutionTarget::ResidentCpu => super::budget::resident_target(),
         ExecutionTarget::Native => TargetMemoryProfile::current_native_host(),
         _ => Err(MemoryPlanError::DescriptorMismatch),
     }
@@ -14635,7 +14777,7 @@ fn execute_activation_kernel(
     let turn_plan = crate::memory_planner::plan_current_resident_turn(
         &plan.memory_plan,
         step.artifact_node,
-        &facts,
+        facts,
     )
     .map_err(|_| ResidentActivationError::ActivationKernel {
         node: step.artifact_node,
@@ -24871,6 +25013,8 @@ fn bind_control_block(
                             steps: Box::new([]),
                             locals: Box::new([]),
                             schema_reads: Box::new([]),
+                            #[cfg(feature = "pure_text")]
+                            collection_reduction: None,
                             invariant_text_sources: Box::new([]),
                             yield_value: ResidentReadLocation::Scratch(output.region),
                             yield_schema: output.schema,
@@ -24896,12 +25040,24 @@ fn bind_control_block(
                         reads,
                         calls,
                     )?;
+                    #[cfg(feature = "pure_text")]
+                    let reduction = collection_reductions::select(
+                        nested,
+                        catalog,
+                        artifact,
+                        &nested_steps,
+                        steps,
+                    );
                     let ActivatedTurnStep::Comprehension(prepared) = &mut steps[index as usize]
                     else {
                         unreachable!()
                     };
                     let prepared = std::sync::Arc::get_mut(prepared)
                         .expect("unpublished nested collection plan");
+                    #[cfg(feature = "pure_text")]
+                    {
+                        prepared.collection_reduction = reduction;
+                    }
                     prepared.steps = nested_steps;
                     prepared.locals = nested_locals;
                     prepared.schema_reads = nested_schema_reads;

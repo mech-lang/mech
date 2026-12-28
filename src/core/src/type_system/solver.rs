@@ -21,6 +21,7 @@ use crate::{
 
 #[cfg(feature = "no_std")]
 use alloc::{
+    borrow::Cow,
     boxed::Box,
     collections::{BTreeMap, BTreeSet},
     string::ToString,
@@ -29,6 +30,7 @@ use alloc::{
 };
 #[cfg(not(feature = "no_std"))]
 use std::{
+    borrow::Cow,
     boxed::Box,
     collections::{BTreeMap, BTreeSet},
     string::ToString,
@@ -132,6 +134,65 @@ pub struct SchemeResolution {
     score: OverloadScore,
 }
 
+fn solve_overload_candidates<T>(
+    origin: &TypeConstraintOrigin,
+    candidates: &[TypeOverloadCandidate<'_>],
+    empty_set: &str,
+    solve: impl Fn(TypeConstraintEnvironment, &KindScheme) -> Result<T, TypeResolutionError>,
+) -> Result<Vec<(u64, T)>, TypeResolutionError> {
+    let mut successes = Vec::new();
+    let mut failures = Vec::new();
+    let mut omitted_mismatches = Vec::new();
+    for candidate in candidates {
+        let mut environment = TypeConstraintEnvironment::new(origin.clone());
+        environment.explain_mismatches = false;
+        match solve(environment, candidate.scheme) {
+            Ok(solution) => successes.push((candidate.id, solution)),
+            Err(TypeResolutionError::Incompatible {
+                failures: candidate_failures,
+                ..
+            }) if candidate_failures.is_empty() => omitted_mismatches.push(*candidate),
+            Err(TypeResolutionError::Incompatible {
+                failures: candidate_failures,
+                ..
+            }) => failures.extend(candidate_failures.into_vec()),
+            Err(error @ TypeResolutionError::Ambiguous { .. }) => return Err(error),
+        }
+    }
+
+    // Only a wholly rejected overload set needs the detailed mismatches.
+    if !successes.is_empty() {
+        return Ok(successes);
+    }
+    for candidate in omitted_mismatches {
+        match solve(
+            TypeConstraintEnvironment::new(origin.clone()),
+            candidate.scheme,
+        ) {
+            Ok(solution) => successes.push((candidate.id, solution)),
+            Err(TypeResolutionError::Incompatible {
+                failures: candidate_failures,
+                ..
+            }) => failures.extend(candidate_failures.into_vec()),
+            Err(error @ TypeResolutionError::Ambiguous { .. }) => return Err(error),
+        }
+    }
+    if !successes.is_empty() {
+        return Ok(successes);
+    }
+    failures.sort_by_cached_key(|failure| format!("{failure:?}"));
+    failures.dedup();
+    if failures.is_empty() {
+        failures.push(TypeConstraintFailure::InvalidScheme {
+            reason: empty_set.to_string(),
+        });
+    }
+    Err(TypeResolutionError::Incompatible {
+        origin: origin.clone(),
+        failures: failures.into_boxed_slice(),
+    })
+}
+
 /// Checks a supplied argument prefix without selecting a callable overload.
 /// Uses the SAME constraint environment as full resolution. Constraints whose
 /// operands still depend on unsupplied arguments and all output closing are
@@ -142,36 +203,19 @@ pub fn match_type_overload_prefix(
     candidates: &[TypeOverloadCandidate<'_>],
     inputs: &[ResolvedType],
 ) -> Result<Box<[u64]>, TypeResolutionError> {
-    let mut matches = Vec::new();
-    let mut failures = Vec::new();
-    for candidate in candidates {
-        match TypeConstraintEnvironment::new(origin.clone()).solve_scheme_inputs(
-            candidate.scheme,
-            inputs,
-            None,
-            true,
-        ) {
-            Ok(_) => matches.push(candidate.id),
-            Err(TypeResolutionError::Incompatible {
-                failures: candidate_failures,
-                ..
-            }) => failures.extend(candidate_failures.into_vec()),
-            Err(error @ TypeResolutionError::Ambiguous { .. }) => return Err(error),
-        }
-    }
-    if matches.is_empty() {
-        failures.sort_by(|left, right| format!("{left:?}").cmp(&format!("{right:?}")));
-        failures.dedup();
-        if failures.is_empty() {
-            failures.push(TypeConstraintFailure::InvalidScheme {
-                reason: "the overload prefix set is empty".into(),
-            });
-        }
-        return Err(TypeResolutionError::Incompatible {
-            origin,
-            failures: failures.into_boxed_slice(),
-        });
-    }
+    let mut matches: Vec<_> = solve_overload_candidates(
+        &origin,
+        candidates,
+        "the overload prefix set is empty",
+        |environment, scheme| {
+            environment
+                .solve_scheme_inputs(scheme, inputs, None, true)
+                .map(|_| ())
+        },
+    )?
+    .into_iter()
+    .map(|(id, ())| id)
+    .collect();
     matches.sort_unstable();
     matches.dedup();
     Ok(matches.into_boxed_slice())
@@ -185,36 +229,12 @@ pub fn resolve_type_overloads(
     inputs: &[ResolvedType],
     expected_outputs: Option<&[ResolvedType]>,
 ) -> Result<ResolvedOverload, TypeResolutionError> {
-    let mut successes = Vec::new();
-    let mut failures = Vec::new();
-    for candidate in candidates {
-        match TypeConstraintEnvironment::new(origin.clone()).solve_scheme(
-            candidate.scheme,
-            inputs,
-            expected_outputs,
-        ) {
-            Ok(solution) => successes.push((candidate.id, solution)),
-            Err(TypeResolutionError::Incompatible {
-                failures: candidate_failures,
-                ..
-            }) => failures.extend(candidate_failures.into_vec()),
-            Err(error @ TypeResolutionError::Ambiguous { .. }) => return Err(error),
-        }
-    }
-
-    if successes.is_empty() {
-        failures.sort_by(|left, right| format!("{left:?}").cmp(&format!("{right:?}")));
-        failures.dedup();
-        if failures.is_empty() {
-            failures.push(TypeConstraintFailure::InvalidScheme {
-                reason: "the overload set is empty".to_string(),
-            });
-        }
-        return Err(TypeResolutionError::Incompatible {
-            origin,
-            failures: failures.into_boxed_slice(),
-        });
-    }
+    let mut successes = solve_overload_candidates(
+        &origin,
+        candidates,
+        "the overload set is empty",
+        |environment, scheme| environment.solve_scheme(scheme, inputs, expected_outputs),
+    )?;
 
     let Some(best_cost) = successes.iter().map(|(_, solution)| solution.score).min() else {
         return Err(TypeResolutionError::incompatible(
@@ -283,6 +303,7 @@ pub fn resolve_type_overloads(
 /// structural aggregates, options, and dynamic/fixed extent relationships.
 pub struct TypeConstraintEnvironment {
     origin: TypeConstraintOrigin,
+    explain_mismatches: bool,
     dimensions: Vec<DimensionParameterDeclaration>,
     bindable_dimensions: BTreeSet<DimensionParameterId>,
     kind_bindings: BTreeMap<KindParameterId, KindBinding>,
@@ -301,6 +322,7 @@ impl TypeConstraintEnvironment {
     pub fn new(origin: TypeConstraintOrigin) -> Self {
         Self {
             origin,
+            explain_mismatches: true,
             dimensions: Vec::new(),
             bindable_dimensions: BTreeSet::new(),
             kind_bindings: BTreeMap::new(),
@@ -332,7 +354,7 @@ impl TypeConstraintEnvironment {
         expected_outputs: Option<&[ResolvedType]>,
         prefix_only: bool,
     ) -> Result<SchemeResolution, TypeResolutionError> {
-        let expected_input_count = match scheme.inputs() {
+        match scheme.inputs() {
             InputKindScheme::Fixed(expected) => {
                 if (!prefix_only && expected.len() != inputs.len())
                     || (prefix_only && inputs.len() > expected.len())
@@ -342,7 +364,6 @@ impl TypeConstraintEnvironment {
                         actual: inputs.len(),
                     });
                 }
-                expected.len()
             }
             InputKindScheme::Variadic {
                 prefix,
@@ -363,9 +384,8 @@ impl TypeConstraintEnvironment {
                         actual: inputs.len(),
                     });
                 }
-                inputs.len()
             }
-        };
+        }
 
         let actual_inputs = inputs
             .iter()
@@ -388,25 +408,21 @@ impl TypeConstraintEnvironment {
                 _ => {}
             }
         }
-        let expected_inputs = match scheme.inputs {
-            InputKindScheme::Fixed(inputs) => inputs.into_vec(),
+        let (prefix, repeated) = match scheme.inputs.as_ref() {
+            InputKindScheme::Fixed(inputs) => (inputs, None),
             InputKindScheme::Variadic {
-                prefix,
-                repeated,
-                min_repetitions: _,
-            } => {
-                let mut expanded = prefix.into_vec();
-                expanded.extend((expanded.len()..expected_input_count).map(|_| repeated.clone()));
-                expanded
-            }
+                prefix, repeated, ..
+            } => (prefix, Some(repeated)),
         };
+        let expected_inputs = prefix
+            .iter()
+            .chain(repeated.into_iter().flat_map(core::iter::repeat))
+            .take(inputs.len());
 
-        for ((expected, actual), predicates) in expected_inputs.iter().zip(&actual_inputs).zip(
-            inputs
-                .iter()
-                .map(|input| input.predicates_for(input.kind())),
-        ) {
-            self.unify_kind(expected, actual, Some(predicates))?;
+        for ((expected, actual), input) in expected_inputs.clone().zip(&actual_inputs).zip(inputs) {
+            let predicates = matches!(expected, KindExpr::Parameter(_))
+                .then(|| input.predicates_for(input.kind()));
+            self.unify_kind(expected, actual, predicates)?;
         }
 
         if let (Some(actual_outputs), Some(expected_output_types)) =
@@ -418,24 +434,27 @@ impl TypeConstraintEnvironment {
                     actual: actual_outputs.len(),
                 });
             }
-            for ((expected, actual), predicates) in scheme.outputs.iter().zip(actual_outputs).zip(
-                expected_output_types
-                    .iter()
-                    .map(|output| output.predicates_for(output.kind())),
-            ) {
-                self.unify_kind(expected, actual, Some(predicates))?;
+            for ((expected, actual), output) in scheme
+                .outputs
+                .iter()
+                .zip(actual_outputs)
+                .zip(expected_output_types)
+            {
+                let predicates = matches!(expected, KindExpr::Parameter(_))
+                    .then(|| output.predicates_for(output.kind()));
+                self.unify_kind(expected, actual, predicates)?;
             }
         }
 
         // Solve equivalence groups before directional conversions and bounds.
-        for constraint in &scheme.constraints {
+        for constraint in scheme.constraints.iter() {
             match constraint {
                 KindConstraint::Equal(left, right) => self.unify_kind(left, right, None)?,
                 KindConstraint::DimensionEqual(left, right) => self.unify_dimension(left, right)?,
                 _ => {}
             }
         }
-        for constraint in &scheme.constraints {
+        for constraint in scheme.constraints.iter() {
             match constraint {
                 KindConstraint::Satisfies { kind, predicate } => {
                     let kind = self.substitute_kind(kind)?;
@@ -461,7 +480,7 @@ impl TypeConstraintEnvironment {
                 _ => {}
             }
         }
-        for constraint in &scheme.constraints {
+        for constraint in scheme.constraints.iter() {
             if let KindConstraint::Promotes {
                 left,
                 right,
@@ -495,7 +514,7 @@ impl TypeConstraintEnvironment {
                 self.unify_kind(output, promotion.result.kind(), None)?;
             }
         }
-        for constraint in &scheme.constraints {
+        for constraint in scheme.constraints.iter() {
             if let KindConstraint::Convertible(source, target) = constraint {
                 if prefix_only
                     && (!self.prefix_kind_is_resolved(source)?
@@ -506,7 +525,7 @@ impl TypeConstraintEnvironment {
                 self.require_conversion(source, target)?;
             }
         }
-        for constraint in &scheme.constraints {
+        for constraint in scheme.constraints.iter() {
             match constraint {
                 KindConstraint::DimensionCompatible(left, right) => {
                     if prefix_only
@@ -530,7 +549,7 @@ impl TypeConstraintEnvironment {
                 _ => {}
             }
         }
-        self.validate_kind_parameter_bounds(&scheme.kind_parameters, prefix_only)?;
+        self.validate_kind_parameter_bounds(scheme.kind_parameters, prefix_only)?;
         self.validate_dimension_parameter_bounds(prefix_only)?;
         if prefix_only {
             return Ok(SchemeResolution {
@@ -542,7 +561,6 @@ impl TypeConstraintEnvironment {
         }
 
         let conversions = expected_inputs
-            .iter()
             .zip(&actual_inputs)
             .zip(inputs)
             .map(|((expected, imported_actual), actual)| {
@@ -565,10 +583,19 @@ impl TypeConstraintEnvironment {
         })
     }
 
-    fn import_resolved_type(
+    fn import_resolved_type<'a>(
         &mut self,
-        resolved: &ResolvedType,
-    ) -> Result<KindExpr, TypeResolutionError> {
+        resolved: &'a ResolvedType,
+    ) -> Result<Cow<'a, KindExpr>, TypeResolutionError> {
+        // Only dimension parameters need a local identity in this solver.
+        // Closed kinds can be borrowed while their predicate evidence still
+        // contributes to the same intersections as other inputs.
+        if resolved.dimension_parameters().is_empty() {
+            for evidence in resolved.evidence() {
+                self.merge_imported_evidence(Cow::Borrowed(evidence.kind()), evidence.predicates());
+            }
+            return Ok(Cow::Borrowed(resolved.kind()));
+        }
         let offset = self.dimensions.len();
         let mapping = dimension_offset_mapping(resolved.dimension_parameters().len(), offset)?;
         let type_equivalence_group = if let Some(index) = self
@@ -611,28 +638,35 @@ impl TypeConstraintEnvironment {
             let known = rewrite_kind_dimensions(evidence.kind(), &mapping)
                 .map_err(TypeResolutionError::semantic)
                 .map_err(|error| error.with_origin(self.origin.clone()))?;
-            self.merge_imported_evidence(known, evidence.predicates());
+            self.merge_imported_evidence(Cow::Owned(known), evidence.predicates());
         }
-        Ok(imported)
+        Ok(Cow::Owned(imported))
     }
 
-    fn merge_imported_evidence(&mut self, kind: KindExpr, predicates: BuiltinKindPredicateSet) {
+    fn merge_imported_evidence(
+        &mut self,
+        kind: Cow<'_, KindExpr>,
+        predicates: BuiltinKindPredicateSet,
+    ) {
         if let Some((_, existing)) = self
             .imported_evidence
             .iter_mut()
-            .find(|(known, _)| *known == kind)
+            .find(|(known, _)| known == kind.as_ref())
         {
             *existing = existing.intersection(predicates);
         } else {
-            self.imported_evidence.push((kind, predicates));
+            self.imported_evidence.push((kind.into_owned(), predicates));
         }
     }
 
-    fn import_scheme(
+    fn import_scheme<'a>(
         &mut self,
-        scheme: &KindScheme,
+        scheme: &'a KindScheme,
         has_expected_outputs: bool,
-    ) -> Result<ImportedScheme, TypeResolutionError> {
+    ) -> Result<ImportedScheme<'a>, TypeResolutionError> {
+        if scheme.dimension_parameters().is_empty() {
+            return Ok(ImportedScheme::borrowed(scheme));
+        }
         let offset = self.dimensions.len();
         let mapping = dimension_offset_mapping(scheme.dimension_parameters().len(), offset)?;
         let mut bindable = Vec::new();
@@ -692,6 +726,9 @@ impl TypeConstraintEnvironment {
             }
             self.dimensions.push(shifted);
         }
+        if offset == 0 {
+            return Ok(ImportedScheme::borrowed(scheme));
+        }
         let rewrite = |kind: &KindExpr| {
             rewrite_kind_dimensions(kind, &mapping)
                 .map_err(TypeResolutionError::semantic)
@@ -720,20 +757,22 @@ impl TypeConstraintEnvironment {
             },
         };
         Ok(ImportedScheme {
-            kind_parameters: scheme.kind_parameters().to_vec().into_boxed_slice(),
-            inputs,
-            outputs: scheme
-                .outputs()
-                .iter()
-                .map(rewrite)
-                .collect::<Result<Vec<_>, _>>()?
-                .into_boxed_slice(),
-            constraints: scheme
-                .constraints()
-                .iter()
-                .map(|constraint| rewrite_constraint(constraint, &mapping, &self.origin))
-                .collect::<Result<Vec<_>, _>>()?
-                .into_boxed_slice(),
+            kind_parameters: scheme.kind_parameters(),
+            inputs: Cow::Owned(inputs),
+            outputs: Cow::Owned(
+                scheme
+                    .outputs()
+                    .iter()
+                    .map(rewrite)
+                    .collect::<Result<Vec<_>, _>>()?,
+            ),
+            constraints: Cow::Owned(
+                scheme
+                    .constraints()
+                    .iter()
+                    .map(|constraint| rewrite_constraint(constraint, &mapping, &self.origin))
+                    .collect::<Result<Vec<_>, _>>()?,
+            ),
         })
     }
 
@@ -772,14 +811,16 @@ impl TypeConstraintEnvironment {
                     })?;
                 Ok(())
             }
-            (_, KindExpr::Wildcard) => self.fail(TypeConstraintFailure::ExactTypeMismatch {
-                expected: semantic_kind_name(&expected),
-                actual: semantic_kind_name(&actual),
-            }),
+            (_, KindExpr::Wildcard) => {
+                self.fail_mismatch(|| TypeConstraintFailure::ExactTypeMismatch {
+                    expected: semantic_kind_name(&expected),
+                    actual: semantic_kind_name(&actual),
+                })
+            }
             (KindExpr::Atom(_), KindExpr::Atom(_))
             | (KindExpr::Enum(_), KindExpr::Enum(_))
             | (KindExpr::Named(_), KindExpr::Named(_)) => {
-                self.fail(TypeConstraintFailure::ConflictingNominalTypes {
+                self.fail_mismatch(|| TypeConstraintFailure::ConflictingNominalTypes {
                     expected: semantic_kind_name(&expected),
                     actual: semantic_kind_name(&actual),
                 })
@@ -795,7 +836,7 @@ impl TypeConstraintEnvironment {
                 },
             ) => {
                 if expected_dimensions.len() != actual_dimensions.len() {
-                    return self.fail(TypeConstraintFailure::StructuralMismatch {
+                    return self.fail_mismatch(|| TypeConstraintFailure::StructuralMismatch {
                         expected: semantic_kind_name(&expected),
                         actual: semantic_kind_name(&actual),
                     });
@@ -859,7 +900,7 @@ impl TypeConstraintEnvironment {
                 self.unify_kind(expected_value, actual_value, None)?;
                 self.unify_dimension(expected_cardinality, actual_cardinality)
             }
-            _ => self.fail(TypeConstraintFailure::StructuralMismatch {
+            _ => self.fail_mismatch(|| TypeConstraintFailure::StructuralMismatch {
                 expected: semantic_kind_name(&expected),
                 actual: semantic_kind_name(&actual),
             }),
@@ -872,7 +913,7 @@ impl TypeConstraintEnvironment {
         actual: &[KindExpr],
     ) -> Result<(), TypeResolutionError> {
         if expected.len() != actual.len() {
-            return self.fail(TypeConstraintFailure::StructuralMismatch {
+            return self.fail_mismatch(|| TypeConstraintFailure::StructuralMismatch {
                 expected: format!("{} elements", expected.len()),
                 actual: format!("{} elements", actual.len()),
             });
@@ -894,7 +935,7 @@ impl TypeConstraintEnvironment {
                 .zip(actual)
                 .any(|(expected, actual)| expected.name != actual.name)
         {
-            return self.fail(TypeConstraintFailure::StructuralMismatch {
+            return self.fail_mismatch(|| TypeConstraintFailure::StructuralMismatch {
                 expected: format_fields("aggregate", expected),
                 actual: format_fields("aggregate", actual),
             });
@@ -1629,6 +1670,20 @@ impl TypeConstraintEnvironment {
         }
     }
 
+    fn fail_mismatch<T>(
+        &self,
+        explain: impl FnOnce() -> TypeConstraintFailure,
+    ) -> Result<T, TypeResolutionError> {
+        if self.explain_mismatches {
+            self.fail(explain())
+        } else {
+            Err(TypeResolutionError::Incompatible {
+                origin: self.origin.clone(),
+                failures: Box::new([]),
+            })
+        }
+    }
+
     fn fail<T>(&self, failure: TypeConstraintFailure) -> Result<T, TypeResolutionError> {
         Err(self.error(failure))
     }
@@ -1663,11 +1718,22 @@ fn unconstrained_binding_generality(kind: &KindExpr) -> u32 {
     }
 }
 
-struct ImportedScheme {
-    kind_parameters: Box<[crate::KindParameter]>,
-    inputs: InputKindScheme,
-    outputs: Box<[KindExpr]>,
-    constraints: Box<[KindConstraint]>,
+struct ImportedScheme<'a> {
+    kind_parameters: &'a [crate::KindParameter],
+    inputs: Cow<'a, InputKindScheme>,
+    outputs: Cow<'a, [KindExpr]>,
+    constraints: Cow<'a, [KindConstraint]>,
+}
+
+impl<'a> ImportedScheme<'a> {
+    fn borrowed(scheme: &'a KindScheme) -> Self {
+        Self {
+            kind_parameters: scheme.kind_parameters(),
+            inputs: Cow::Borrowed(scheme.inputs()),
+            outputs: Cow::Borrowed(scheme.outputs()),
+            constraints: Cow::Borrowed(scheme.constraints()),
+        }
+    }
 }
 
 fn rewrite_kind_for_conversions(kind: &KindExpr, rewrites: &[(KindExpr, KindExpr)]) -> KindExpr {

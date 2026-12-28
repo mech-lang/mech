@@ -439,3 +439,34 @@ fn kind_continuations_preserve_shared_resource_bounds() {
         }
     }
 }
+
+
+#[test]
+fn function_kind_identifies_parameters_and_result() {
+    use crate::document::{AstNode, KindAnnotationSyntax, KindValueSyntax};
+
+    for source in ["<(u64, u64) => u64>", "⟨(u64, bool) ⇒ u64?⟩"] {
+        let parsed = parse(rules::KIND_ANNOTATION, source);
+        full(&parsed);
+        assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
+        let annotation =
+            KindAnnotationSyntax::cast(only(&parsed.syntax(), SyntaxKind::KindAnnotation)).unwrap();
+        let KindValueSyntax::Function(kind) = annotation.kind().unwrap().kind().unwrap().value().unwrap() else {
+            panic!("function syntax lost its signature");
+        };
+        assert_eq!(kind.parameters().len(), 2);
+        assert!(kind.result().unwrap().kind().is_some());
+    }
+
+    let tuple = parse(rules::KIND_ANNOTATION, "<(u64, bool)>");
+    full(&tuple);
+    assert!(tuple.diagnostics.is_empty(), "{:?}", tuple.diagnostics);
+    only(&tuple.syntax(), SyntaxKind::KindTuple);
+    assert!(nodes(&tuple.syntax(), SyntaxKind::KindFunction).is_empty());
+
+    let missing = parse(rules::KIND_ANNOTATION, "<(u64, bool) => >");
+    full(&missing);
+    assert!(missing.diagnostics.iter().any(|diagnostic| {
+        diagnostic.code.as_str() == "syntax/missing-function-result-kind"
+    }));
+}

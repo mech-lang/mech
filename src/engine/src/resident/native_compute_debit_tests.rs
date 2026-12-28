@@ -34,7 +34,7 @@ fn ordinary(
     if required > limit {
         return Err(error(required));
     }
-    CONTROL_WORK_CONTEXT.with(|context| budget.charge_in_context(context, compute, 0))
+    budget.charge(compute, 0)
 }
 
 fn state(budget: &NativeLibraryWorkBudget) -> ((u64, u64), (u64, u64)) {

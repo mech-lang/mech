@@ -76,6 +76,94 @@ impl NativePreparedLibraryCall {
         lines.retained_bytes(memory)
     }
 
+    /// Read the admitted full String in the exact order of text/lines.
+    /// Both schema and geometry must match the selected conversion leaf.
+    #[cfg(feature = "convert")]
+    pub fn text_line_matrix_parse_u64(
+        &self,
+        lines: &NativeTextLineMatrix,
+        limits: MemoryBudgetLimits,
+        work: &NativeLibraryWorkBudget,
+        mut coexistence: ResourceDemand,
+    ) -> Result<Value, InvokeError> {
+        use mech_core::snapshot::{SnapshotValidationContext, parse_optional_u64_text_lines};
+
+        finite_limits(self.template.origin().node(), limits).map_err(InvokeError::Binding)?;
+        if self.template.primitive() != Primitive::OptionalU64Conversion
+            || self.template.inputs().len() != 1
+        {
+            return Err(InvokeError::InvalidInput);
+        }
+        let ResolvedOperationContract::Declared(contract) = self.template.contract() else {
+            return Err(InvokeError::InvalidInput);
+        };
+        let [output] = contract.outputs.as_ref() else {
+            return Err(InvokeError::InvalidInput);
+        };
+        let Some(ValueData::String(text)) = lines.source().map(Value::data) else {
+            return Err(InvokeError::InvalidInput);
+        };
+        work.with_call_limits(
+            limits.max_compute_work.unwrap(),
+            limits.max_comparison_work.unwrap(),
+            || {
+                let memory = work.memory_budget();
+                coexistence.turn_peak_bytes = add(
+                    coexistence.turn_peak_bytes,
+                    self.validate_line_owner(lines, &memory)?,
+                )?;
+                coexistence.retained_nodes =
+                    add(coexistence.retained_nodes, lines.retained_nodes())?;
+                let context = NativeProjectionIndexContext::new(work, limits, coexistence);
+                let count = lines.count() as u64;
+                let parameters = lines.shape().parameter_values();
+                let footprint = crate::resident::conversion::optional_u64_matrix_footprint(
+                    count,
+                    parameters.len(),
+                )?;
+                require(Dimension::OutputElements, count, limits.max_output_elements)?;
+                require(
+                    Dimension::OutputBytes,
+                    footprint.retained_bytes,
+                    limits.max_output_bytes,
+                )?;
+                require(Dimension::ClonedBytes, 0, limits.max_cloned_bytes)?;
+                let schema_bytes = self
+                    .schemas
+                    .clone_allocation_bound_bytes()
+                    .ok_or(InvokeError::InvalidInput)?;
+                let workspace = add(
+                    add(footprint.retained_bytes, Value::canonical_owner_allocation_bytes())?,
+                    add(
+                        self.binding_bytes,
+                        add(schema_bytes, Value::memory_budget_claim_metadata_bytes())?,
+                    )?,
+                )?;
+                context.check_capacity(workspace, add(self.binding_nodes, footprint.node_count)?)?;
+                context.charge(
+                    add(
+                        add(self.lookup_work, self.binding_work)?,
+                        add(mul(text.len() as u64, 4)?, mul(count, 32)?)?,
+                    )?,
+                    0,
+                )?;
+                let mut reservation = memory.reserve_capacity(workspace)?;
+                let value = parse_optional_u64_text_lines(
+                    output.schema,
+                    parameters.into(),
+                    lines.count(),
+                    text,
+                    &SnapshotValidationContext::with_shared_schemas(&self.schemas),
+                )
+                .map_err(|_| InvokeError::InvalidInput)?;
+                if value.schema_key() != self.output_key {
+                    return Err(InvokeError::InvalidInput);
+                }
+                Ok(value.into_memory_budget(&mut reservation)?)
+            },
+        )?
+    }
+
     /// Return an already allocated native scalar word. Publication or a later
     /// canonical use still constructs/adopts its real U64 through the backend.
     pub fn text_line_matrix_length(

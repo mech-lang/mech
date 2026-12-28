@@ -190,10 +190,17 @@ impl NativeCollectionPrimitive {
     pub const fn name(self) -> &'static str {
         match self {
             Self::CompositePack(_) => "core/composite-pack",
+            Self::SetPack(_) => "set/define",
             Self::MatrixHorizontal(_) => "matrix/horzcat",
             Self::MatrixVertical(_) => "matrix/vertcat",
             Self::MatrixTranspose => "matrix/transpose",
             Self::MatrixMatmul => "matrix/matmul",
+            Self::MatrixDot => "matrix/dot",
+            Self::MatrixSolve => "matrix/solve",
+            Self::MatrixColumns => "access/columns",
+            Self::MatrixCoordinateIndices => "access/coordinate-indices",
+            Self::MatrixIndexedAdd => "core/assign/indexed-axis/add",
+            Self::MatrixIndexedSubtract => "core/assign/indexed-axis/sub",
             Self::MatrixAdd => "math/add",
             Self::MatrixSubtract => "math/sub",
             Self::MatrixMultiply => "math/mul",
@@ -204,6 +211,10 @@ impl NativeCollectionPrimitive {
             Self::EnumPack => "core/enum-pack",
             Self::RangeExclusive => "range/exclusive",
             Self::RangeInclusive => "range/inclusive",
+            Self::SelectorRangeInclusive => "access/selector-range-inclusive",
+            Self::SelectorRangeExclusive => "access/selector-range-exclusive",
+            Self::SelectorRangeIncrementInclusive => "access/selector-range-inclusive-increment",
+            Self::SelectorRangeIncrementExclusive => "access/selector-range-exclusive-increment",
             Self::RangeIncrementExclusive => "range/exclusive-increment",
             Self::RangeIncrementInclusive => "range/inclusive-increment",
             Self::StringScalarAccess
@@ -214,15 +225,24 @@ impl NativeCollectionPrimitive {
             Self::RecordFieldAccess => "access/column",
             Self::MatrixIndexedReplace => "core/assign/indexed-axis",
             Self::MatrixCellReplace => "core/assign/indexed-rectangle",
+            Self::MapReplace => "core/assign/collection-entry",
             Self::SetContains => "set/element-of",
             Self::SetNotContains => "set/not-element-of",
-            Self::StringEqual => "compare/eq",
+            Self::SetSize => "set/size",
+            Self::SetUnion => "set/union",
+            Self::SetDifference => "set/difference",
+            Self::SetIntersection => "set/intersection",
+            Self::SetSubset => "set/subset",
+            Self::StringEqual | Self::MatrixEqual => "compare/eq",
             Self::StringNotEqual => "compare/neq",
             Self::StringConcat => "string/concat",
+            Self::Sum => "stats/sum",
             Self::SumColumns => "stats/sum/column",
             Self::SumRows => "stats/sum/row",
             #[cfg(feature = "sequence_sort")]
-            Self::SortIndices => "sequence/sort-indices",
+            Self::SortIndices | Self::SequenceValueSortIndices => "sequence/sort-indices",
+            #[cfg(feature = "sequence_sort")]
+            Self::TableSortIndices => "table/sort-indices",
             #[cfg(feature = "sequence_buffers")]
             Self::SequenceWithCapacity => "sequence/with-capacity",
             #[cfg(feature = "sequence_buffers")]
@@ -239,17 +259,45 @@ impl NativeCollectionPrimitive {
                 "access/range"
             }
             #[cfg(feature = "convert")]
-            Self::MatrixConversion | Self::UnsignedWordConversion => "convert/kind",
+            Self::MatrixConversion
+            | Self::SetExtentConversion
+            | Self::UnsignedWordConversion
+            | Self::OptionalU64Conversion
+            | Self::OptionalI64Conversion
+            | Self::OptionalF64Conversion
+            | Self::ScalarTextConversion => "convert/kind",
             #[cfg(feature = "convert")]
             Self::MatrixToSetConversion => "convert/set",
+            #[cfg(feature = "convert")]
+            Self::MatrixToMapConversion => "convert/map",
+            #[cfg(all(feature = "convert", feature = "pure_text"))]
+            Self::GraphemeSetConversion => "convert/set",
+            #[cfg(all(feature = "convert", feature = "pure_text"))]
+            Self::JoinedGraphemeSetConversion => "convert/joined-graphemes",
+            #[cfg(feature = "pure_text")]
+            Self::JoinedLength => "text/joined-length",
+            #[cfg(feature = "pure_text")]
+            Self::JoinedFirstPosition => "text/joined-first-position",
             #[cfg(feature = "pure_text")]
             Self::TextLines => "text/lines",
             #[cfg(feature = "pure_text")]
-            Self::TextJoin => "text/join",
+            Self::TextSplit => "text/split",
+            #[cfg(feature = "pure_text")]
+            Self::TextSplitOnce => "text/split-once",
+            #[cfg(feature = "pure_text")]
+            Self::TextReplace => "text/replace",
+            #[cfg(feature = "pure_text")]
+            Self::NumberFormatRadix => "number/format-radix",
+            #[cfg(feature = "pure_text")]
+            Self::TextJoin | Self::TextJoinLines => "text/join",
             #[cfg(feature = "pure_text")]
             Self::SequenceLength => "sequence/length",
             #[cfg(feature = "pure_text")]
+            Self::TextByteLength => "text/byte-length",
+            #[cfg(feature = "pure_text")]
             Self::NumberFormat => "number/format",
+            #[cfg(feature = "pure_text")]
+            Self::NumberParseU64 => "number/parse-u64",
             #[cfg(feature = "map_ops")]
             Self::MapNew => "map/new",
             #[cfg(feature = "map_ops")]
@@ -267,10 +315,16 @@ impl NativeCollectionPrimitive {
     pub const fn arity(self) -> usize {
         match self {
             Self::CompositePack(arity)
+            | Self::SetPack(arity)
             | Self::MatrixHorizontal(arity)
             | Self::MatrixVertical(arity) => arity,
-            Self::MatrixIndexedReplace | Self::MatrixCellAccess => 3,
-            Self::MatrixCellReplace => 4,
+            Self::MatrixIndexedReplace
+            | Self::MatrixIndexedAdd
+            | Self::MatrixIndexedSubtract
+            | Self::MatrixCellAccess
+            | Self::MapReplace => 3,
+            Self::MatrixCellReplace | Self::SelectorRangeInclusive | Self::SelectorRangeExclusive => 4,
+            Self::SelectorRangeIncrementInclusive | Self::SelectorRangeIncrementExclusive => 5,
             #[cfg(feature = "sequence_buffers")]
             Self::SequenceAppendLeBytes => 3,
             #[cfg(feature = "sequence_buffers")]
@@ -283,6 +337,8 @@ impl NativeCollectionPrimitive {
             Self::MapContainsKey => 2,
             #[cfg(feature = "sequence_sort")]
             Self::SortIndices => 4,
+            #[cfg(feature = "sequence_sort")]
+            Self::TableSortIndices | Self::SequenceValueSortIndices => 2,
             Self::RangeIncrementExclusive | Self::RangeIncrementInclusive => 3,
             Self::RangeExclusive
             | Self::EnumPack
@@ -294,10 +350,19 @@ impl NativeCollectionPrimitive {
             | Self::MapKeyAccess
             | Self::SetContains
             | Self::SetNotContains
+            | Self::SetUnion
+            | Self::SetDifference
+            | Self::SetIntersection
+            | Self::SetSubset
             | Self::StringEqual
+            | Self::MatrixEqual
             | Self::StringNotEqual
             | Self::StringConcat
             | Self::MatrixMatmul
+            | Self::MatrixDot
+            | Self::MatrixSolve
+            | Self::MatrixColumns
+            | Self::MatrixCoordinateIndices
             | Self::MatrixAdd
             | Self::MatrixSubtract
             | Self::MatrixMultiply
@@ -307,7 +372,10 @@ impl NativeCollectionPrimitive {
             | Self::StringRangeAccess => 2,
             Self::F64Math(operation) => operation.arity(),
             #[cfg(feature = "pure_text")]
-            Self::TextJoin | Self::NumberFormat => 2,
+            Self::TextJoin | Self::TextJoinLines | Self::JoinedFirstPosition | Self::NumberFormat
+                | Self::NumberFormatRadix | Self::TextSplitOnce => 2,
+            #[cfg(feature = "pure_text")]
+            Self::TextReplace => 3,
             #[cfg(feature = "sequence_buffers")]
             Self::SequenceWithCapacity | Self::SequenceReserve | Self::SequenceAppend => 2,
             _ => 1,
@@ -358,6 +426,48 @@ fn is_u64(body: &SchemaBody) -> bool {
 }
 
 #[cfg(feature = "convert")]
+fn optional_text_number(inputs: &[Schema], output: &Schema) -> Option<mech_core::TextNumberKind> {
+    let [input] = inputs else { return None };
+    let (source, target) = match (input.body(), output.body()) {
+        (
+            SchemaBody::Matrix {
+                element: source,
+                dimensions: from,
+            },
+            SchemaBody::Matrix {
+                element: target,
+                dimensions: to,
+            },
+        ) if from.len() == 2 && from == to => (source.as_ref(), target.as_ref()),
+        pair => pair,
+    };
+    if source != &SchemaBody::String {
+        return None;
+    }
+    let SchemaBody::Option(payload) = target else { return None };
+    mech_core::TextNumberKind::from_schema(payload)
+}
+
+#[cfg(feature = "convert")]
+fn is_scalar_text_conversion(inputs: &[Schema], output: &Schema) -> bool {
+    let [source] = inputs else {
+        return false;
+    };
+    if output.body() != &SchemaBody::String
+        || !crate::resident::conversion::scalar_text_source(source.body())
+    {
+        return false;
+    }
+    let (Ok(from), Ok(to)) = (
+        mech_core::ResolvedType::from_schema_body(source.body(), &[]),
+        mech_core::ResolvedType::from_schema_body(output.body(), &[]),
+    ) else {
+        return false;
+    };
+    mech_core::plan_explicit_cast(&from, &to).is_ok()
+}
+
+#[cfg(feature = "convert")]
 fn is_unsigned_word_conversion(inputs: &[Schema], output: &Schema) -> bool {
     fn word(body: &SchemaBody) -> bool {
         matches!(
@@ -383,6 +493,7 @@ fn is_shallow_atomic(body: &SchemaBody) -> bool {
     matches!(
         body,
         SchemaBody::Bool
+            | SchemaBody::Id
             | SchemaBody::Index
             | SchemaBody::String
             | SchemaBody::UnsignedInteger(_)
@@ -404,9 +515,16 @@ fn is_matrix_value_element(body: &SchemaBody) -> bool {
                 .iter()
                 .all(|field| is_matrix_value_element(&field.schema)),
             SchemaBody::Tuple(items) => items.iter().all(is_matrix_value_element),
+            SchemaBody::Enum { variants, .. } => variants.iter().all(|v| v.payload.is_none()),
+            SchemaBody::Option(inner) => is_matrix_value_element(inner),
             _ => false,
         }
 }
+fn is_map_payload(body: &SchemaBody) -> bool {
+    is_shallow_atomic(body)
+        || matches!(body, SchemaBody::Tuple(items) if items.iter().all(is_map_payload))
+}
+
 fn is_value_matrix(body: &SchemaBody) -> bool {
     matches!(body, SchemaBody::Matrix { element, dimensions }
         if dimensions.len() == 2 && is_matrix_value_element(element))
@@ -416,8 +534,7 @@ fn is_count_map(body: &SchemaBody) -> bool {
     crate::intrinsics::map_ops::is_count_map(body)
 }
 
-// Canonical carriers may combine scalar fields with ordinary maps and word
-// buffers. Tuple/record constructors resolve dynamic child dimensions at bind.
+// Canonical carriers may combine scalar fields, sets, maps and word buffers. Tuple/record constructors resolve dynamic child dimensions at bind.
 // This only selects the existing composite/enum constructors: their binders
 // still validate exact child schemas and admit recursive payload copies.
 fn is_native_state_carrier(body: &SchemaBody) -> bool {
@@ -425,14 +542,149 @@ fn is_native_state_carrier(body: &SchemaBody) -> bool {
         || crate::native_artifact::structural_values::carrier_matrix(body)
         || match body {
             SchemaBody::Map { key, value, .. } => {
-                is_shallow_atomic(key) && is_shallow_atomic(value)
+                (is_shallow_atomic(key) && is_map_payload(value))
+                    || super::native_comprehension_lowering::coordinate_map(key, value)
             }
+            SchemaBody::Set { element, .. } => {
+                is_shallow_atomic(element)
+                    || super::native_comprehension_lowering::is_u64_pair(element)
+                    || super::native_comprehension_lowering::is_u64_row_key(element)
+            }
+            SchemaBody::Enum { variants, .. } => variants.iter().all(|v| v.payload.is_none()),
             SchemaBody::Tuple(items) => items.iter().all(is_native_state_carrier),
             SchemaBody::Record(fields) => fields
                 .iter()
                 .all(|field| is_native_state_carrier(&field.schema)),
             _ => false,
         }
+}
+
+fn set_algebra_schemas(
+    primitive: NativeCollectionPrimitive,
+    inputs: &[Schema],
+    output: &Schema,
+) -> bool {
+    use mech_core::{
+        DimensionParameterDeclaration, DimensionParameterId, DimensionParameterOrigin,
+        ResolvedType, TypeConstraintEnvironment, TypeConstraintOrigin, set_difference,
+        set_intersection, set_union,
+    };
+
+    let resolve = |schema: &Schema| {
+        let parameters = schema
+            .dimension_parameters()
+            .iter()
+            .enumerate()
+            .map(|(index, parameter)| DimensionParameterDeclaration {
+                id: DimensionParameterId::new(index as u32),
+                origin: DimensionParameterOrigin::Explicit,
+                lifetime: parameter.lifetime(),
+                lower_bound: parameter.lower_bound().clone(),
+                upper_bound: parameter.upper_bound().cloned(),
+            })
+            .collect::<Vec<_>>();
+        ResolvedType::from_schema_body(schema.body(), &parameters)
+    };
+    let [left, right] = inputs else { return false };
+    let SchemaBody::Set { element, cardinality } = output.body() else { return false };
+    let open_result = matches!(cardinality, mech_core::CardinalitySpec::Dynamic { upper_bound: None })
+        && (output.dimension_parameters().is_empty()
+            || (crate::artifact::is_u64_row_key(element)
+                && output.dimension_parameters().iter().all(|p| p.lifetime() == mech_core::DimensionLifetime::Turn)));
+    if ![left, right].iter().all(|input| {
+        matches!(input.body(), SchemaBody::Set { element: item, .. } if item == element)
+    }) {
+        return false;
+    }
+    let Ok(scheme) = (match primitive {
+        NativeCollectionPrimitive::SetUnion => set_union(),
+        NativeCollectionPrimitive::SetDifference => set_difference(),
+        NativeCollectionPrimitive::SetIntersection => set_intersection(),
+        _ => return false,
+    }) else {
+        return false;
+    };
+    let (Ok(left), Ok(right), Ok(output)) = (resolve(left), resolve(right), resolve(output))
+    else {
+        return false;
+    };
+    let inputs = [left, right];
+    let environment = TypeConstraintEnvironment::new(TypeConstraintOrigin::new(primitive.name(), None));
+    environment.solve_scheme(&scheme, &inputs, None).is_ok_and(|selected| {
+        // An explicitly open result may forget the solver's output bound.
+        // The resolved inputs still have to match without conversions.
+        (open_result || selected.outputs.as_ref() == [output])
+            && selected
+                .conversions
+                .iter()
+                .zip(&inputs)
+                .all(|(conversion, input)| &conversion.target == input)
+    })
+}
+
+fn matrix_equality_schemas(inputs: &[Schema], output: &Schema) -> bool {
+    fn element(body: &SchemaBody) -> Option<&SchemaBody> {
+        match body {
+            SchemaBody::Matrix { element, dimensions } if dimensions.len() == 2 => {
+                Some(element.as_ref())
+            }
+            SchemaBody::Matrix { .. } => None,
+            scalar => Some(scalar),
+        }
+    }
+
+    let [left, right] = inputs else { return false };
+    if !is_matrix(left.body()) && !is_matrix(right.body()) {
+        return false;
+    }
+    let (Some(left), Some(right)) = (element(left.body()), element(right.body())) else {
+        return false;
+    };
+    left == right
+        && (matches!(left, SchemaBody::Index | SchemaBody::String)
+            || crate::native_artifact::NativeScalarKind::from_schema_body(left).is_some())
+        && matches!(output.body(), SchemaBody::Matrix { element, dimensions }
+            if dimensions.len() == 2 && element.as_ref() == &SchemaBody::Bool)
+}
+
+#[cfg(feature = "convert")]
+fn set_extent_conversion(inputs: &[Schema], output: &Schema) -> bool {
+    use mech_core::{CardinalitySpec, DimensionExpr, DimensionLifetime};
+    fn element(schema: &Schema) -> Option<&SchemaBody> {
+        let SchemaBody::Set { element, cardinality } = schema.body() else {
+            return None;
+        };
+        if crate::artifact::is_u64_row_key(element) {
+            let open = match cardinality {
+                CardinalitySpec::Dynamic { upper_bound: None } => true,
+                CardinalitySpec::Exact(DimensionExpr::Parameter(id)) => schema
+                    .dimension_parameters()
+                    .get(id.get() as usize)
+                    .is_some_and(|p| p.lifetime() == DimensionLifetime::Turn
+                        && p.lower_bound() == &DimensionExpr::Constant(0)
+                        && p.upper_bound().is_none()),
+                _ => false,
+            };
+            return open.then_some(element.as_ref());
+        }
+        let unbounded = match (cardinality, schema.dimension_parameters()) {
+            (CardinalitySpec::Dynamic { upper_bound: None }, []) => true,
+            (CardinalitySpec::Exact(DimensionExpr::Parameter(id)), [parameter]) => {
+                id.get() == 0
+                    && parameter.lifetime() == DimensionLifetime::Turn
+                    && parameter.lower_bound() == &DimensionExpr::Constant(0)
+                    && parameter.upper_bound().is_none()
+            }
+            _ => false,
+        };
+        (unbounded && (is_u64(element) || super::native_comprehension_lowering::is_u64_pair(element)))
+            .then_some(element.as_ref())
+    }
+
+    // An unbounded set can carry its current length as a free turn dimension.
+    // Both schemas describe the same elements, with no length check to erase.
+    matches!(inputs, [source] if crate::artifact::widens_row_set(source, output)
+        || element(source).is_some_and(|body| element(output) == Some(body)))
 }
 
 fn validate_schemas(
@@ -462,10 +714,18 @@ fn validate_schemas(
             SchemaBody::Map { key, value, .. } => {
                 inputs.len() % 2 == 0
                     && is_shallow_atomic(key)
-                    && is_shallow_atomic(value)
+                    && is_map_payload(value)
                     && inputs.chunks_exact(2).all(|pair| {
                         pair[0].body() == key.as_ref() && pair[1].body() == value.as_ref()
                     })
+            }
+            SchemaBody::Table {columns, rows: mech_core::CardinalitySpec::Exact(_)} if !inputs.is_empty() && columns.len() == inputs.len() && columns.iter().zip(inputs).all(|(col, arg)| {
+                matches!(arg.body(), SchemaBody::Matrix {element, dimensions} if mech_core::table_vector_axis(dimensions).is_some() && **element == col.schema && mech_core::is_table_vector_element(element))
+            }) => true,
+            SchemaBody::Table { columns, rows: mech_core::CardinalitySpec::Exact(mech_core::DimensionExpr::Constant(n)) } => {
+                usize::try_from(*n).ok().and_then(|n| columns.len().checked_mul(n)) == Some(inputs.len())
+                    && columns.iter().all(|column| is_shallow_atomic(&column.schema))
+                    && inputs.iter().enumerate().all(|(i, input)| input.body() == &columns[i / *n as usize].schema)
             }
             SchemaBody::Tuple(elements) => {
                 elements.len() == inputs.len()
@@ -518,7 +778,9 @@ fn validate_schemas(
         NativeCollectionPrimitive::MatrixTranspose => matches!((first, output),
             (SchemaBody::Matrix { element: left, dimensions: a }, SchemaBody::Matrix { element: right, dimensions: b })
                 if a.len() == 2 && b.len() == 2 && left == right
-                    && crate::native_artifact::NativeScalarKind::from_schema_body(left).is_some()),
+                    && (left.as_ref() == &SchemaBody::String
+                        || crate::native_artifact::NativeScalarKind::from_schema_body(left).is_some())),
+        NativeCollectionPrimitive::MatrixEqual => matrix_equality_schemas(inputs, declared_output),
         NativeCollectionPrimitive::MatrixSqrt => is_f64_matrix(first) && is_f64_matrix(output),
         NativeCollectionPrimitive::F64Math(_) => {
             let scalar = &SchemaBody::FloatingPoint(mech_core::FloatWidth::W64);
@@ -538,6 +800,30 @@ fn validate_schemas(
         NativeCollectionPrimitive::MatrixMatmul => {
             is_f64_matrix(first) && is_f64_matrix(inputs[1].body()) && is_f64_matrix(output)
         }
+        NativeCollectionPrimitive::MatrixSolve => {
+            is_f64_matrix(first) && is_f64_matrix(inputs[1].body()) && is_f64_matrix(output)
+        }
+        NativeCollectionPrimitive::MatrixDot => {
+            is_f64_matrix(first)
+                && is_f64_matrix(inputs[1].body())
+                && output == &SchemaBody::FloatingPoint(mech_core::FloatWidth::W64)
+        }
+        NativeCollectionPrimitive::MatrixColumns => {
+            let selector = inputs[1].body();
+            is_f64_matrix(first)
+                && is_f64_matrix(output)
+                && (mech_core::is_positional_selector_schema(selector)
+                    || matches!(selector, SchemaBody::Matrix { element, dimensions }
+                        if dimensions.len() == 2 && mech_core::is_positional_selector_schema(element)))
+        }
+        NativeCollectionPrimitive::MatrixCoordinateIndices => {
+            let SchemaBody::Matrix { dimensions, .. } = inputs[1].body() else { return false; };
+            is_value_matrix(first)
+                && mech_core::selector::is_coordinate_pair_selector_schema(inputs[1].body())
+                && matches!(output, SchemaBody::Matrix { element, dimensions: result }
+                    if result == dimensions
+                        && element.as_ref() == &SchemaBody::UnsignedInteger(mech_core::IntegerWidth::W64))
+        }
         NativeCollectionPrimitive::MatrixAdd
         | NativeCollectionPrimitive::MatrixSubtract
         | NativeCollectionPrimitive::MatrixMultiply
@@ -545,12 +831,18 @@ fn validate_schemas(
             // Scalar arithmetic retains the direct native scalar path. These
             // witnesses select only the maintained matrix/broadcast binders;
             // the live binder still checks exact broadcast geometry.
-            is_f64_matrix(output)
-                && inputs.iter().all(|input| {
-                    is_f64_matrix(input.body())
-                        || input.body() == &SchemaBody::FloatingPoint(mech_core::FloatWidth::W64)
-                })
-                && inputs.iter().any(|input| is_f64_matrix(input.body()))
+            let arithmetic_schemas = |kind| {
+                let matrix = |body: &SchemaBody| {
+                    matches!(body, SchemaBody::Matrix { element, dimensions }
+                        if dimensions.len() == 2 && element.as_ref() == &kind)
+                };
+                matrix(output)
+                    && inputs.iter().all(|input| input.body() == &kind || matrix(input.body()))
+                    && inputs.iter().any(|input| matrix(input.body()))
+            };
+            arithmetic_schemas(SchemaBody::FloatingPoint(mech_core::FloatWidth::W64))
+                || (!matches!(primitive, NativeCollectionPrimitive::MatrixDivide)
+                    && arithmetic_schemas(SchemaBody::UnsignedInteger(mech_core::IntegerWidth::W64)))
         }
         NativeCollectionPrimitive::CompositePack(_)
         | NativeCollectionPrimitive::MatrixHorizontal(_)
@@ -570,12 +862,11 @@ fn validate_schemas(
                 && inputs[1].body() == key.as_ref() && inputs[2].body() == value.as_ref()),
         NativeCollectionPrimitive::EnumPack => {
             first == &SchemaBody::Index
-                && inputs
-                    .iter()
-                    .all(|input| input.dimension_parameters().is_empty())
+                && inputs[0].dimension_parameters().is_empty()
                 && is_native_state_carrier(inputs[1].body())
                 && matches!(output, SchemaBody::Enum { variants, .. } if variants.iter()
-                    .any(|variant| variant.payload.as_ref() == Some(inputs[1].body())))
+                    .any(|variant| variant.payload.as_ref().is_some_and(|expected|
+                        crate::native_artifact::structural_values::carrier_component_matches(expected, inputs[1].body()))))
         }
         NativeCollectionPrimitive::StringAllAccess => {
             first == &SchemaBody::String && output == &SchemaBody::String
@@ -585,12 +876,38 @@ fn validate_schemas(
             is_shallow_matrix(first) && is_shallow_matrix(output)
         }
         #[cfg(feature = "convert")]
+        NativeCollectionPrimitive::SetExtentConversion => set_extent_conversion(inputs, declared_output),
+        #[cfg(feature = "convert")]
         NativeCollectionPrimitive::UnsignedWordConversion => {
             is_unsigned_word_conversion(inputs, declared_output)
         }
         #[cfg(feature = "convert")]
+        NativeCollectionPrimitive::ScalarTextConversion => is_scalar_text_conversion(inputs, declared_output),
+        #[cfg(feature = "convert")]
+        NativeCollectionPrimitive::OptionalU64Conversion => {
+            optional_text_number(inputs, declared_output) == Some(mech_core::TextNumberKind::U64)
+        }
+        #[cfg(feature = "convert")]
+        NativeCollectionPrimitive::OptionalI64Conversion => {
+            optional_text_number(inputs, declared_output) == Some(mech_core::TextNumberKind::I64)
+        }
+        #[cfg(feature = "convert")]
+        NativeCollectionPrimitive::OptionalF64Conversion => {
+            optional_text_number(inputs, declared_output) == Some(mech_core::TextNumberKind::F64)
+        }
+        #[cfg(feature = "convert")]
         NativeCollectionPrimitive::MatrixToSetConversion => {
             crate::resident::set_conversion::conversion_plan(&inputs[0], declared_output).is_ok()
+        }
+        #[cfg(feature = "convert")]
+        NativeCollectionPrimitive::MatrixToMapConversion => {
+            crate::resident::set_conversion::map_conversion_plan(&inputs[0], declared_output).is_ok()
+        }
+        #[cfg(all(feature = "convert", feature = "pure_text"))]
+        NativeCollectionPrimitive::GraphemeSetConversion
+        | NativeCollectionPrimitive::JoinedGraphemeSetConversion => {
+            first == &SchemaBody::String
+                && crate::resident::set_conversion::supports_grapheme_set_target(declared_output)
         }
         NativeCollectionPrimitive::TupleScalarProjection => {
             mech_core::is_positional_selector_schema(inputs[1].body())
@@ -599,10 +916,16 @@ fn validate_schemas(
                     crate::native_artifact::structural_values::carrier_component_matches(output, field)))
         }
         NativeCollectionPrimitive::RecordFieldAccess => {
-            inputs[1].body() == &SchemaBody::Id
-                && is_native_state_carrier(output)
-                && matches!(first, SchemaBody::Record(fields) if fields.iter().any(|field|
-                    crate::native_artifact::structural_values::carrier_component_matches(output, &field.schema)))
+            inputs[1].body() == &SchemaBody::Id && match first {
+                SchemaBody::Record(fields) => is_native_state_carrier(output) && fields.iter().any(|field|
+                    crate::native_artifact::structural_values::carrier_component_matches(output, &field.schema)),
+                SchemaBody::Table { columns, rows: mech_core::CardinalitySpec::Exact(_) } => {
+                    matches!(output, SchemaBody::Matrix { element, dimensions }
+                        if dimensions.len() == 2 && dimensions[1] == mech_core::DimensionExpr::Constant(1)
+                            && mech_core::is_table_vector_element(element) && columns.iter().any(|column| column.schema == **element))
+                }
+                _ => false,
+            }
         }
         NativeCollectionPrimitive::MatrixScalarAccess => {
             let selector = inputs[1].body();
@@ -620,6 +943,21 @@ fn validate_schemas(
                     .all(|input| mech_core::is_positional_selector_schema(input.body()))
                 && matches!(first, SchemaBody::Matrix { element, .. } if element.as_ref() == output)
         }
+        NativeCollectionPrimitive::MatrixIndexedReplace
+        | NativeCollectionPrimitive::MatrixIndexedAdd
+        | NativeCollectionPrimitive::MatrixIndexedSubtract
+            if is_f64_matrix(first) => {
+            let float = SchemaBody::FloatingPoint(mech_core::FloatWidth::W64);
+            let values = inputs[1].body();
+            let selector = inputs[2].body();
+            inputs[0] == *declared_output
+                && (values == &float || is_f64_matrix(values))
+                && (mech_core::is_positional_selector_schema(selector)
+                    || matches!(selector, SchemaBody::Matrix { element, dimensions }
+                        if dimensions.len() == 2 && mech_core::is_positional_selector_schema(element)))
+        }
+        NativeCollectionPrimitive::MatrixIndexedAdd
+        | NativeCollectionPrimitive::MatrixIndexedSubtract => false,
         NativeCollectionPrimitive::MatrixIndexedReplace
         | NativeCollectionPrimitive::MatrixCellReplace => {
             is_value_matrix(first)
@@ -649,15 +987,49 @@ fn validate_schemas(
                     (SchemaBody::Matrix { element, .. },
                      SchemaBody::Matrix { element: output_element, .. }) if element == output_element)
         }
+        NativeCollectionPrimitive::MapReplace => {
+            inputs[0] == *declared_output
+                && matches!(first, SchemaBody::Map {
+                    key, value, cardinality: mech_core::CardinalitySpec::Dynamic { upper_bound: None },
+                } if inputs[2].body() == key.as_ref()
+                    && ((super::native_comprehension_lowering::coordinate_word_map(key, value)
+                        && inputs[1].body() == value.as_ref())
+                        || (super::native_comprehension_lowering::coordinate_set_map(key, value)
+                            && matches!((inputs[1].body(), value.as_ref()),
+                                (SchemaBody::Set { element: replacement, .. }, SchemaBody::Set { element, .. })
+                                    if replacement == element))))
+        }
         NativeCollectionPrimitive::MapKeyAccess => {
             matches!(first, SchemaBody::Map { key, value, .. }
-                if is_shallow_atomic(key) && is_shallow_atomic(value)
+                if ((is_shallow_atomic(key) && is_map_payload(value))
+                    || super::native_comprehension_lowering::coordinate_map(key, value))
                 && inputs[1].body() == key.as_ref() && output == value.as_ref())
         }
         NativeCollectionPrimitive::SetContains | NativeCollectionPrimitive::SetNotContains => {
-            is_shallow_atomic(first)
-                && output == &SchemaBody::Bool
-                && matches!(inputs[1].body(), SchemaBody::Set { element, .. } if element.as_ref() == first)
+            output == &SchemaBody::Bool
+                && matches!(inputs[1].body(), SchemaBody::Set { element, .. }
+                    if ((is_shallow_atomic(first) || super::native_comprehension_lowering::is_u64_pair(first))
+                        && element.as_ref() == first)
+                        || super::native_comprehension_lowering::accepts_u64_row_key(element, first))
+        }
+        NativeCollectionPrimitive::SetPack(_) => {
+            matches!(output, SchemaBody::Set { element, .. }
+                if ((is_u64(element) || super::native_comprehension_lowering::is_u64_pair(element))
+                    && inputs.iter().all(|input| input.body() == element.as_ref()))
+                    || (super::native_comprehension_lowering::is_u64_row_key(element)
+                        && inputs.iter().all(|input| super::native_comprehension_lowering::accepts_u64_row_key(element, input.body()))))
+        }
+        NativeCollectionPrimitive::SetSize => matches!(first, SchemaBody::Set { .. }) && is_u64(output),
+        NativeCollectionPrimitive::SetUnion
+        | NativeCollectionPrimitive::SetDifference
+        | NativeCollectionPrimitive::SetIntersection => {
+            set_algebra_schemas(primitive, inputs, declared_output)
+        }
+        NativeCollectionPrimitive::SetSubset => {
+            output == &SchemaBody::Bool
+                && matches!((first, inputs[1].body()),
+                    (SchemaBody::Set { element: left, .. }, SchemaBody::Set { element: right, .. })
+                        if left == right)
         }
         NativeCollectionPrimitive::StringEqual | NativeCollectionPrimitive::StringNotEqual => {
             first == &SchemaBody::String
@@ -668,6 +1040,12 @@ fn validate_schemas(
             first == &SchemaBody::String
                 && inputs[1].body() == &SchemaBody::String
                 && output == &SchemaBody::String
+        }
+        NativeCollectionPrimitive::Sum => {
+            declared_output.dimension_parameters().is_empty()
+                && matches!(first, SchemaBody::Matrix { element, dimensions }
+                    if dimensions.len() == 2 && element.as_ref() == output
+                        && mech_core::snapshot::numeric_sum_element(element))
         }
         NativeCollectionPrimitive::SumColumns | NativeCollectionPrimitive::SumRows => {
             match (first, output) {
@@ -693,6 +1071,10 @@ fn validate_schemas(
             }
         }
         #[cfg(feature = "sequence_sort")]
+        NativeCollectionPrimitive::SequenceValueSortIndices => crate::intrinsics::sequence_sort::value_schemas(first, inputs[1].body(), output),
+        #[cfg(feature = "sequence_sort")]
+        NativeCollectionPrimitive::TableSortIndices => crate::intrinsics::sequence_sort::table::schemas(first, inputs[1].body(), output),
+        #[cfg(feature = "sequence_sort")]
         NativeCollectionPrimitive::SortIndices => {
             matches!(first, SchemaBody::Matrix { element, dimensions }
                 if is_u64(element) && dimensions.len() == 2)
@@ -701,6 +1083,18 @@ fn validate_schemas(
                 && inputs[3].body() == &SchemaBody::String
                 && matches!(output, SchemaBody::Matrix { element, dimensions }
                     if element.as_ref() == &SchemaBody::Index && dimensions.len() == 2
+                    && dimensions[0] == mech_core::DimensionExpr::Constant(1))
+        }
+        NativeCollectionPrimitive::SelectorRangeInclusive
+        | NativeCollectionPrimitive::SelectorRangeExclusive
+        | NativeCollectionPrimitive::SelectorRangeIncrementInclusive
+        | NativeCollectionPrimitive::SelectorRangeIncrementExclusive => {
+            let word = SchemaBody::UnsignedInteger(mech_core::IntegerWidth::W64);
+            is_matrix(first) && inputs[1].body() == &word
+                && inputs[1..].iter().all(|port| port.dimension_parameters().is_empty())
+                && inputs[2..].iter().all(|port| mech_core::is_positional_selector_schema(port.body()))
+                && matches!(output, SchemaBody::Matrix { element, dimensions }
+                    if element.as_ref() == &word && dimensions.len() == 2
                     && dimensions[0] == mech_core::DimensionExpr::Constant(1))
         }
         NativeCollectionPrimitive::RangeExclusive
@@ -731,12 +1125,39 @@ fn validate_schemas(
             first == &SchemaBody::String && output == &SchemaBody::String && selector_supported
         }
         #[cfg(feature = "pure_text")]
-        NativeCollectionPrimitive::TextLines => {
+        NativeCollectionPrimitive::JoinedLength => first == &SchemaBody::String && is_u64(output),
+        #[cfg(feature = "pure_text")]
+        NativeCollectionPrimitive::JoinedFirstPosition => {
+            first == &SchemaBody::String && inputs[1].body() == first && is_u64(output)
+        }
+        #[cfg(feature = "pure_text")]
+        NativeCollectionPrimitive::TextLines | NativeCollectionPrimitive::TextSplit => {
             first == &SchemaBody::String && is_string_matrix(output, true)
+        }
+        #[cfg(feature = "pure_text")]
+        NativeCollectionPrimitive::TextSplitOnce => {
+            inputs.iter().all(|input| input.body() == &SchemaBody::String)
+                && crate::intrinsics::text_ops::is_optional_string_pair(output)
+        }
+        #[cfg(feature = "pure_text")]
+        NativeCollectionPrimitive::TextReplace => {
+            inputs.iter().all(|input| input.body() == &SchemaBody::String)
+                && output == &SchemaBody::String
+        }
+        #[cfg(feature = "pure_text")]
+        NativeCollectionPrimitive::NumberFormatRadix => {
+            inputs.iter().all(|input| is_u64(input.body()))
+                && output == &SchemaBody::String
         }
         #[cfg(feature = "pure_text")]
         NativeCollectionPrimitive::TextJoin => {
             is_string_matrix(first, false)
+                && inputs[1].body() == &SchemaBody::String
+                && output == &SchemaBody::String
+        }
+        #[cfg(feature = "pure_text")]
+        NativeCollectionPrimitive::TextJoinLines => {
+            first == &SchemaBody::String
                 && inputs[1].body() == &SchemaBody::String
                 && output == &SchemaBody::String
         }
@@ -770,6 +1191,14 @@ fn validate_schemas(
         NativeCollectionPrimitive::SequenceLength => {
             (first == &SchemaBody::String || is_matrix(first)) && is_u64(output)
         }
+        #[cfg(feature = "pure_text")]
+        NativeCollectionPrimitive::NumberParseU64 => {
+            first == &SchemaBody::String && crate::intrinsics::pure_text::is_optional_u64(output)
+        }
+        #[cfg(feature = "pure_text")]
+        NativeCollectionPrimitive::TextByteLength => {
+            first == &SchemaBody::String && is_u64(output)
+        },
         #[cfg(feature = "pure_text")]
         NativeCollectionPrimitive::NumberFormat => {
             crate::intrinsics::pure_text::format_schema_supported(first)
@@ -1477,6 +1906,19 @@ mod tests {
             &integer
         ));
         assert!(!validate_schemas(SequenceLength, &[text.clone()], &boolean));
+        let optional_word = schema(SchemaBody::Option(Box::new(u64_body.clone())));
+        assert!(validate_schemas(NumberParseU64, std::slice::from_ref(&text), &optional_word));
+        assert!(!validate_schemas(NumberParseU64, std::slice::from_ref(&text), &integer));
+        assert!(!validate_schemas(
+            NumberParseU64,
+            std::slice::from_ref(&strings),
+            &integer
+        ));
+        assert!(!validate_schemas(
+            NumberParseU64,
+            std::slice::from_ref(&text),
+            &boolean
+        ));
         assert!(validate_schemas(
             NumberFormat,
             &[integer.clone(), integer.clone()],

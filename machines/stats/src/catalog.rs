@@ -8,7 +8,7 @@ use mech_core::{
 use std::sync::Arc;
 
 #[cfg(all(feature = "source", feature = "sum"))]
-use crate::{StatsSumColumn, StatsSumRow};
+use crate::{StatsSumColumn, StatsSumRow, sum::StatsSum};
 
 macro_rules! statistical_reduction_contract {
     (sum_column) => {
@@ -107,9 +107,8 @@ fn install_module_operation<T>(
 where
     T: CanonicalFunctionSpecializer + 'static,
 {
-    let declaration = mech_core::maintained_source_type_declaration(canonical_name)?;
     let operation =
-        builder.insert_canonical_specializer(canonical_name, declaration, Arc::new(compiler))?;
+        builder.insert_maintained_specializer(canonical_name, Arc::new(compiler))?;
     builder.insert_export(FunctionExport {
         operation,
         canonical_name: canonical_name.to_string(),
@@ -124,6 +123,19 @@ where
 pub fn install_source(builder: &mut FunctionCatalogBuilder) -> MResult<()> {
     #[cfg(feature = "sum")]
     {
+        let name = "stats/sum";
+        let operation = builder.insert_maintained_specializer_with_contracts(
+            name,
+            vec![crate::sum::CONTRACT.clone()],
+            Arc::new(StatsSum {}),
+        )?;
+        builder.insert_export(FunctionExport {
+            operation,
+            canonical_name: name.into(),
+            module: Some("stats".into()),
+            item: Some("sum".into()),
+            exposure: FunctionExposure::ModuleOnly,
+        })?;
         install_module_operation(builder, "stats/sum/column", "sum/column", StatsSumColumn {})?;
         install_module_operation(builder, "stats/sum/row", "sum/row", StatsSumRow {})?;
     }
@@ -233,6 +245,8 @@ for_each_stats_family!(declare_stats_runtime_factory);
 
 /// Installs every concrete runtime factory declared by the statistics family traversal.
 pub fn install_runtime(builder: &mut FunctionCatalogBuilder) -> MResult<()> {
+    #[cfg(feature = "sum")]
+    crate::sum::register_sum(builder)?;
     macro_rules! register_stats_runtime_factory {
         (($builder:ident); [$cfg:meta]; $_module:ident; $factory:ident; [$($_shape_feature:literal),* $(,)?]; $scalar_feature:meta; $_scalar:ty; $_scalar_name:literal; $scalar_token:ident) => {
             #[cfg(all($cfg, $scalar_feature))]
@@ -246,6 +260,9 @@ pub fn install_runtime(builder: &mut FunctionCatalogBuilder) -> MResult<()> {
 #[doc(hidden)]
 #[cfg(feature = "native-link")]
 pub mod __mech_native {
+    #[cfg(feature = "sum")]
+    pub use crate::sum::install_sum;
+
     macro_rules! export_stats_runtime_factory {
         ($_context:tt; [$cfg:meta]; $_module:ident; $factory:ident; [$($_shape_feature:literal),* $(,)?]; $scalar_feature:meta; $_scalar:ty; $_scalar_name:literal; $scalar_token:ident) => {
             #[cfg(all($cfg, $scalar_feature))]
@@ -261,13 +278,15 @@ mod tests {
     use mech_core::OperationId;
 
     #[test]
-    fn sum_operations_are_nested_module_only_exports() {
+    fn sum_operations_are_module_only_exports() {
         let mut builder = FunctionCatalogBuilder::new();
+        install_runtime(&mut builder).unwrap();
         install_source(&mut builder).unwrap();
         let catalog = builder.build().unwrap();
 
-        assert_eq!(catalog.specializer_count(), 2);
+        assert_eq!(catalog.specializer_count(), 3);
         for (canonical_name, item) in [
+            ("stats/sum", "sum"),
             ("stats/sum/column", "sum/column"),
             ("stats/sum/row", "sum/row"),
         ] {
@@ -288,6 +307,11 @@ mod tests {
     ))]
     #[test]
     fn source_reductions_bind_registered_factories_from_canonical_cells() {
+        use mech_core::{
+            ConversionStep, ResolvedCall, SourceTypeAuthority, SpecializationContext,
+            SpecializationInvocation, TypeConstraintOrigin, TypeOverloadCandidate, ValueCell,
+            resolve_type_overloads,
+        };
         use nalgebra::{DMatrix, DVector, RowDVector};
 
         let mut builder = FunctionCatalogBuilder::new();
@@ -304,30 +328,61 @@ mod tests {
             3,
         )
         .unwrap();
-        for (operation, output) in [
+        for (name, expected) in [
+            ("stats/sum", ValueCell::from_exact(21.0_f64).unwrap()),
             (
                 "stats/sum/column",
-                <DVector<f64> as mech_core::FunctionRuntimeType>::REPRESENTATION,
+                ValueCell::from_exact(DVector::from_vec(vec![6.0_f64, 15.0])).unwrap(),
             ),
             (
                 "stats/sum/row",
-                <RowDVector<f64> as mech_core::FunctionRuntimeType>::REPRESENTATION,
+                ValueCell::from_exact(RowDVector::from_vec(vec![5.0_f64, 7.0, 9.0])).unwrap(),
             ),
         ] {
-            let invocation = mech_core::SpecializationInvocation::from_cells(
-                vec![input.clone()].into_boxed_slice(),
-            );
-            let mut context =
-                mech_core::SpecializationContext::for_invocation(&invocation, Some(&catalog))
-                    .unwrap();
-            let specialized = catalog
-                .specializer(OperationId::from_name(operation))
-                .unwrap()
+            let id = OperationId::from_name(name);
+            let entry = catalog.specializer(id).unwrap();
+            let SourceTypeAuthority::Schemes(declaration) = &entry.type_authority else {
+                panic!("{name} must have a type scheme");
+            };
+            let [overload] = declaration.overloads.as_ref() else {
+                panic!("{name} must have one type scheme");
+            };
+            let inputs = [input.resolved_type().unwrap()];
+            let resolved = resolve_type_overloads(
+                TypeConstraintOrigin::new(name, None),
+                &[TypeOverloadCandidate {
+                    id: u64::from(overload.id),
+                    scheme: &overload.scheme,
+                }],
+                &inputs,
+                None,
+            )
+            .unwrap();
+            assert!(matches!(resolved.conversions[0].step, ConversionStep::Identity));
+            let call = ResolvedCall {
+                operation: entry.resolved_operation(inputs.len(), &resolved.outputs).unwrap(),
+                overload_id: overload.id,
+                original_inputs: Box::new(inputs.clone()),
+                converted_inputs: Box::new(inputs),
+                input_conversions: resolved.conversions,
+                outputs: resolved.outputs,
+                output_schema_rules: overload.output_schema_rules.clone(),
+            };
+            let invocation = SpecializationInvocation::from_cells(Box::new([input.clone()]));
+            let mut context = SpecializationContext::for_resolved_invocation(
+                &invocation,
+                Some(&catalog),
+                id,
+                name,
+                call,
+            )
+            .unwrap();
+            let specialized = entry
                 .specializer
                 .specialize_invocation(&invocation, &mut context)
                 .unwrap();
-            assert_eq!(specialized.output().representation(), output);
             specialized.instance().solve_result().unwrap();
+            crate::assert_test_value(&specialized.output(), expected);
         }
     }
 }

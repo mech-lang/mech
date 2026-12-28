@@ -4,17 +4,21 @@ use super::{
     BuiltinKindPredicate, BuiltinKindPredicateSet, BuiltinScalarKind, TypeConstraintFailure,
     TypeResolutionError, intrinsic_kind_predicates, semantic_kind_name,
 };
-use crate::dimension::{canonicalize_dimension_environment, normalize_dimension};
+use crate::dimension::canonicalize_dimension_environment;
 use crate::kind_expr::{
     collect_kind_dimension_references, dependency_ordered_dimension_references,
     normalize_kind_dimensions, rewrite_kind_dimensions, validate_kind_structure,
-    visit_kind_dimensions, visit_kind_parameters,
+    visit_kind_parameters,
 };
 use crate::{
     CardinalitySpec, DimensionExpr, DimensionLifetime, DimensionParameterDeclaration,
     DimensionParameterId, DimensionParameterOrigin, KindExpr, KindField, Schema, SchemaBody,
     ShapeInstance,
 };
+
+#[cfg(test)]
+#[path = "resolved_normalization_tests.rs"]
+mod normalization_tests;
 
 #[cfg(feature = "serde")]
 #[path = "resolved_image.rs"]
@@ -87,11 +91,6 @@ impl ResolvedType {
             Err(crate::SemanticModelError::KindParameterNotClosed { id })
         })
         .map_err(TypeResolutionError::semantic)?;
-        visit_kind_dimensions(&kind, &mut |dimension| {
-            normalize_dimension(dimension, dimension_parameters.len()).map(|_| ())
-        })
-        .map_err(TypeResolutionError::semantic)?;
-
         let normalized = normalize_kind_dimensions(kind, dimension_parameters.len())
             .map_err(TypeResolutionError::semantic)?;
         let mut references = Vec::new();
@@ -101,24 +100,33 @@ impl ResolvedType {
                 .map_err(TypeResolutionError::semantic)?;
         let environment = canonicalize_dimension_environment(&dimension_parameters, &references)
             .map_err(TypeResolutionError::semantic)?;
-        let rewritten = rewrite_kind_dimensions(&normalized, &environment.old_to_new)
-            .map_err(TypeResolutionError::semantic)?;
-        let kind = normalize_kind_dimensions(rewritten, environment.parameters.len())
-            .map_err(TypeResolutionError::semantic)?;
+        // Normalizing against an empty declaration list has already rejected
+        // every parameter reference. An empty remap leaves that tree intact.
+        let remap = |normalized: KindExpr| {
+            if dimension_parameters.is_empty() {
+                return Ok(normalized);
+            }
+            let rewritten = rewrite_kind_dimensions(&normalized, &environment.old_to_new)?;
+            normalize_kind_dimensions(rewritten, environment.parameters.len())
+        };
+        let kind = remap(normalized).map_err(TypeResolutionError::semantic)?;
 
         let mut predicate_evidence = Vec::new();
         for item in evidence {
             let normalized = normalize_kind_dimensions(item.kind, dimension_parameters.len())
                 .map_err(TypeResolutionError::semantic)?;
-            let rewritten = rewrite_kind_dimensions(&normalized, &environment.old_to_new)
-                .map_err(TypeResolutionError::semantic)?;
-            let normalized = normalize_kind_dimensions(rewritten, environment.parameters.len())
-                .map_err(TypeResolutionError::semantic)?;
+            let normalized = remap(normalized).map_err(TypeResolutionError::semantic)?;
             merge_evidence(&mut predicate_evidence, normalized, item.predicates);
         }
-        predicate_evidence.sort_by(|left, right| {
-            semantic_kind_name(&left.kind).cmp(&semantic_kind_name(&right.kind))
-        });
+        // Two items need only one comparison. Larger stable sorts can reuse
+        // the formatted names without changing which equal keys come first.
+        if predicate_evidence.len() > 2 {
+            predicate_evidence.sort_by_cached_key(|item| semantic_kind_name(&item.kind));
+        } else {
+            predicate_evidence.sort_by(|left, right| {
+                semantic_kind_name(&left.kind).cmp(&semantic_kind_name(&right.kind))
+            });
+        }
 
         let dimension_parameters = environment
             .parameters
@@ -146,7 +154,7 @@ impl ResolvedType {
         shape: &ShapeInstance,
     ) -> Result<Self, TypeResolutionError> {
         schema
-            .instantiate_shape(shape.parameter_values().to_vec().into_boxed_slice())
+            .validate_shape(shape)
             .map_err(TypeResolutionError::semantic)?;
         let declarations = schema
             .dimension_parameters()

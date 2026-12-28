@@ -587,6 +587,14 @@ factory!(
     super::bind_strict_not_equal
 );
 // Ordinary collection profiles register their owner's declaration instead.
+factory!(
+    NUMERIC_ACCESS_COORDINATE_INDICES,
+    &["access"],
+    "coordinate-indices",
+    CanonicalFinalize,
+    super::selection_address::bind_coordinate_indices,
+    NativeCollectionPrimitive::MatrixCoordinateIndices
+);
 #[cfg(any(
     feature = "native-artifact",
     not(any(
@@ -629,7 +637,8 @@ factory!(
     &["access"],
     "columns",
     CanonicalFinalize,
-    super::bind_semantic_columns_access
+    super::bind_semantic_columns_access,
+    NativeCollectionPrimitive::MatrixColumns
 );
 factory!(
     NUMERIC_ACCESS_INDEX,
@@ -653,6 +662,38 @@ factory!(
     "range",
     CanonicalFinalize,
     super::bind_semantic_range_access
+);
+factory!(
+    NUMERIC_ACCESS_SELECTOR_RANGE_INCLUSIVE,
+    &["access"],
+    "selector-range-inclusive",
+    CanonicalFinalize,
+    super::bind_selector_range_inclusive,
+    NativeCollectionPrimitive::SelectorRangeInclusive
+);
+factory!(
+    NUMERIC_ACCESS_SELECTOR_RANGE_EXCLUSIVE,
+    &["access"],
+    "selector-range-exclusive",
+    CanonicalFinalize,
+    super::bind_selector_range_exclusive,
+    NativeCollectionPrimitive::SelectorRangeExclusive
+);
+factory!(
+    NUMERIC_ACCESS_SELECTOR_RANGE_INCLUSIVE_INCREMENT,
+    &["access"],
+    "selector-range-inclusive-increment",
+    CanonicalFinalize,
+    super::bind_selector_range_increment_inclusive,
+    NativeCollectionPrimitive::SelectorRangeIncrementInclusive
+);
+factory!(
+    NUMERIC_ACCESS_SELECTOR_RANGE_EXCLUSIVE_INCREMENT,
+    &["access"],
+    "selector-range-exclusive-increment",
+    CanonicalFinalize,
+    super::bind_selector_range_increment_exclusive,
+    NativeCollectionPrimitive::SelectorRangeIncrementExclusive
 );
 factory!(
     NUMERIC_ACCESS_RECTANGLE,
@@ -712,7 +753,8 @@ factory!(
     &["matrix"],
     "dot",
     NoAdditionalScratch,
-    super::bind_matrix_dot
+    super::bind_matrix_dot,
+    NativeCollectionPrimitive::MatrixDot
 );
 factory!(
     NUMERIC_MATRIX_TRANSPOSE,
@@ -749,6 +791,22 @@ factory!(
     super::bind_indexed_assign
 );
 factory!(
+    NUMERIC_CORE_ASSIGN_INDEXED_ADD,
+    &["core", "assign", "indexed-axis"],
+    "add",
+    CanonicalFinalize,
+    super::bind_compound_selection::<0, 0>,
+    NativeCollectionPrimitive::MatrixIndexedAdd
+);
+factory!(
+    NUMERIC_CORE_ASSIGN_INDEXED_SUB,
+    &["core", "assign", "indexed-axis"],
+    "sub",
+    CanonicalFinalize,
+    super::bind_compound_selection::<0, 1>,
+    NativeCollectionPrimitive::MatrixIndexedSubtract
+);
+factory!(
     NUMERIC_CORE_ASSIGN_INDEXED_ROWS,
     &["core", "assign"],
     "indexed-rows",
@@ -775,7 +833,8 @@ factory!(
     &["core", "assign"],
     "collection-entry",
     CanonicalFinalize,
-    super::bind_collection_entry_assign
+    super::bind_collection_entry_assign,
+    NativeCollectionPrimitive::MapReplace
 );
 factory!(
     NUMERIC_CORE_ASSIGN_SINGLE_ELEMENT,
@@ -908,6 +967,21 @@ factory!(
     NoAdditionalScratch,
     super::bind_sum_rows
 );
+#[cfg(any(
+    feature = "native-artifact",
+    not(any(
+        feature = "pure_text",
+        feature = "map_ops",
+        feature = "sequence_buffers"
+    ))
+))]
+factory!(
+    NUMERIC_STATS_SUM,
+    &["stats"],
+    "sum",
+    NoAdditionalScratch,
+    super::scalar_sum::bind
+);
 factory!(
     NUMERIC_EKF_TRIGONOMETRIC_STATE,
     &["ekf"],
@@ -1039,7 +1113,8 @@ factory!(
     &["matrix"],
     "solve",
     MatrixSolve,
-    super::bind_matrix_solve
+    super::bind_matrix_solve,
+    NativeCollectionPrimitive::MatrixSolve
 );
 
 #[cfg(any(

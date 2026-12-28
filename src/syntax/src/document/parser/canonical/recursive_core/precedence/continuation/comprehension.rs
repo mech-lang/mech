@@ -9,20 +9,12 @@ pub(super) fn supports(rule: RuleId) -> bool {
 }
 #[derive(Clone, Copy)]
 pub(super) struct Tail {
+    owner: RuleId,
     close: RuleId,
     require: bool,
     committed: bool,
     has: bool,
     after: bool,
-}
-impl Tail {
-    fn rule(self) -> RuleId {
-        if self.close == rules::RIGHT_BRACKET {
-            rules::MATRIX_COMPREHENSION
-        } else {
-            rules::SET_COMPREHENSION
-        }
-    }
 }
 pub(super) enum Phase {
     Enter(RuleId),
@@ -50,13 +42,19 @@ pub(super) enum Phase {
     TailRecovered(Tail),
     TailLoop(Tail),
     TailSeparator(Tail),
-    TailValidate(Tail),
-    TailTrailing(Tail),
+    TailTrailing(Tail, TextSize),
+    TailLineItem(Tail),
     TailClose(Tail),
 }
 impl Continuation {
     pub(super) fn comprehension_tail(&mut self, close: RuleId, require: bool) {
+        let owner = if close == rules::RIGHT_BRACKET {
+            rules::MATRIX_COMPREHENSION
+        } else {
+            rules::SET_COMPREHENSION
+        };
         self.comp(Phase::TailStart(Tail {
+            owner,
             close,
             require,
             committed: false,
@@ -64,9 +62,29 @@ impl Continuation {
             after: false,
         }));
     }
+    pub(super) fn map_comprehension_tail(&mut self, committed: bool) {
+        self.comp(Phase::TailStart(Tail {
+            owner: rules::MAP,
+            close: rules::RIGHT_BRACE,
+            require: false,
+            committed,
+            has: false,
+            after: false,
+        }));
+    }
+
     fn comp(&mut self, phase: Phase) {
         self.push(Frame::Comprehension(Box::new(phase)));
     }
+    fn finish_comprehension_tail(&mut self, parser: &Parser<'_>, tail: Tail) {
+        if tail.require && !tail.has && !parser.is_halted() {
+            self.result = Attempt::NoMatch;
+        } else {
+            self.comp(Phase::TailClose(tail));
+            self.base(tail.close);
+        }
+    }
+
     fn qualifier_result(&mut self, kind: Option<QualifierKind>, committed: bool) {
         self.qualifier_kind = kind;
         self.result = if committed {
@@ -285,7 +303,7 @@ impl Continuation {
                     Attempt::NoMatch => {
                         self.comp(Phase::TailRecovered(tail));
                         self.push(Frame::Required(Box::new(Required::new(
-                            tail.rule(),
+                            tail.owner,
                             "syntax/missing-comprehension-qualifier",
                             if tail.after {
                                 "missing comprehension qualifier after separator"
@@ -310,7 +328,7 @@ impl Continuation {
             }
             Phase::TailLoop(tail) => {
                 if parser.is_halted() {
-                    self.comp(Phase::TailValidate(tail));
+                    self.finish_comprehension_tail(parser, tail);
                 } else {
                     self.comp(Phase::TailSeparator(tail));
                     self.base(rules::LIST_SEPARATOR);
@@ -322,20 +340,30 @@ impl Continuation {
                     self.comp(Phase::TailItem(tail));
                     self.push(Frame::Call(rules::COMPREHENSION_QUALIFIER));
                 } else {
-                    self.comp(Phase::TailValidate(tail));
-                }
-            }
-            Phase::TailValidate(tail) => {
-                if tail.require && !tail.has && !parser.is_halted() {
-                    self.result = Attempt::NoMatch;
-                } else {
-                    self.comp(Phase::TailTrailing(tail));
+                    self.comp(Phase::TailTrailing(tail, parser.offset()));
                     self.base(rules::WHITESPACE0);
                 }
             }
-            Phase::TailTrailing(tail) => {
-                self.comp(Phase::TailClose(tail));
-                self.base(tail.close);
+            Phase::TailTrailing(tail, before) => {
+                let lines = parser.source().line_index();
+                if !parser.is_halted()
+                    && !matches!(parser.cursor().byte(), None | Some(b']' | b'}'))
+                    && lines.line_of(parser.offset()) > lines.line_of(before)
+                {
+                    self.comp(Phase::TailLineItem(tail));
+                    self.push(Frame::Call(rules::COMPREHENSION_QUALIFIER));
+                } else {
+                    self.finish_comprehension_tail(parser, tail);
+                }
+            }
+            Phase::TailLineItem(tail) => {
+                // The closing bracket can sit on its own line. Only an actual
+                // qualifier makes the newline a list separator.
+                if self.result.accepted() {
+                    self.comp(Phase::TailItem(tail));
+                } else {
+                    self.finish_comprehension_tail(parser, tail);
+                }
             }
             Phase::TailClose(tail) => {
                 if self.result == Attempt::Matched {
@@ -351,7 +379,7 @@ impl Continuation {
                         (SyntaxKind::RightBrace, "}")
                     };
                     self.push(Frame::Closer(Box::new(Closer::new(
-                        tail.rule(),
+                        tail.owner,
                         tail.close,
                         kind,
                         text,

@@ -20,6 +20,7 @@ enum MemoryClassImage {
     CanonicalFinalize,
     PackedStringMatrixOrCanonicalFinalize,
     PackedUnsignedMatrixUpdateOrCanonicalFinalize,
+    PackedMatrixFinalize,
     CanonicalSortUnique,
 }
 impl From<ImplementationMemoryClass> for MemoryClassImage {
@@ -37,6 +38,7 @@ impl From<ImplementationMemoryClass> for MemoryClassImage {
             M::PackedUnsignedMatrixUpdateOrCanonicalFinalize => {
                 Self::PackedUnsignedMatrixUpdateOrCanonicalFinalize
             }
+            M::PackedMatrixFinalize => Self::PackedMatrixFinalize,
             M::CanonicalSortUnique => Self::CanonicalSortUnique,
         }
     }
@@ -79,6 +81,10 @@ fn memory_class_image_preserves_all_descriptive_tags_and_full_width_fields() {
         (M::MatrixSolve, serde_json::json!("MatrixSolve")),
         (M::CanonicalFinalize, serde_json::json!("CanonicalFinalize")),
         (
+            M::PackedMatrixFinalize,
+            serde_json::json!("PackedMatrixFinalize"),
+        ),
+        (
             M::PackedStringMatrixOrCanonicalFinalize,
             serde_json::json!("PackedStringMatrixOrCanonicalFinalize"),
         ),
@@ -109,12 +115,50 @@ pub(super) fn specialize_primitive(
 ) -> NativeCollectionPrimitive {
     use NativeCollectionPrimitive as P;
     match primitive {
+        #[cfg(feature = "sequence_sort")]
+        P::SortIndices if inputs.len() == 2 => P::SequenceValueSortIndices,
         P::CompositePack(_) => P::CompositePack(inputs.len()),
+        P::SetPack(_) => P::SetPack(inputs.len()),
         P::MatrixHorizontal(_) => P::MatrixHorizontal(inputs.len()),
         P::MatrixVertical(_) => P::MatrixVertical(inputs.len()),
+        P::StringEqual if super::matrix_equality_schemas(inputs, _output) => P::MatrixEqual,
+        #[cfg(feature = "convert")]
+        P::MatrixConversion if is_scalar_text_conversion(inputs, _output) => P::ScalarTextConversion,
+        #[cfg(feature = "convert")]
+        P::MatrixConversion if set_extent_conversion(inputs, _output) => P::SetExtentConversion,
+        #[cfg(feature = "convert")]
+        P::MatrixConversion
+            if optional_text_number(inputs, _output) == Some(mech_core::TextNumberKind::U64) =>
+        {
+            P::OptionalU64Conversion
+        }
+        #[cfg(feature = "convert")]
+        P::MatrixConversion
+            if optional_text_number(inputs, _output) == Some(mech_core::TextNumberKind::I64) =>
+        {
+            P::OptionalI64Conversion
+        }
+        #[cfg(feature = "convert")]
+        P::MatrixConversion
+            if optional_text_number(inputs, _output) == Some(mech_core::TextNumberKind::F64) =>
+        {
+            P::OptionalF64Conversion
+        }
         #[cfg(feature = "convert")]
         P::MatrixConversion if is_unsigned_word_conversion(inputs, _output) => {
             P::UnsignedWordConversion
+        }
+        #[cfg(all(feature = "convert", feature = "pure_text"))]
+        P::MatrixToSetConversion
+            if matches!(inputs, [source] if source.body() == &SchemaBody::String) =>
+        {
+            P::GraphemeSetConversion
+        }
+        #[cfg(feature = "pure_text")]
+        P::TextJoin
+            if matches!(inputs, [source, _] if source.body() == &SchemaBody::String) =>
+        {
+            P::TextJoinLines
         }
         P::StringScalarAccess => match inputs.first().map(Schema::body) {
             Some(SchemaBody::Matrix { .. }) if inputs.len() == 3 => P::MatrixCellAccess,

@@ -65,6 +65,71 @@ pub(super) fn has_own_recur(declaration: &MatchDeclaration) -> bool {
     selected(declaration, 0)
 }
 
+/// A call that must resume its lexical body needs a frame. Matching a child
+/// inherits tail position only when the parent returns its result directly.
+pub(super) fn needs_return_frame(declaration: &MatchDeclaration) -> bool {
+    fn selected(declaration: &MatchDeclaration, ancestor: u8, tail: bool) -> bool {
+        declaration.arms.iter().any(|arm| {
+            arm.guard.as_ref().is_some_and(|guard| block(guard, ancestor, false))
+                || block(&arm.body, ancestor, tail)
+        })
+    }
+    fn block(body: &ControlBlock, ancestor: u8, tail: bool) -> bool {
+        body.operations.iter().enumerate().any(|(index, operation)| {
+            let tail = tail && index + 1 == body.operations.len()
+                && body.yield_value == (ControlValue::Local {
+                    block: body.id,
+                    node: operation.node,
+                });
+            match &operation.body {
+                ControlOperationBody::Recur(depth) => *depth == ancestor && !tail,
+                ControlOperationBody::Match(child) => ancestor.checked_add(1)
+                    .is_some_and(|depth| selected(child, depth, tail)),
+                _ => false,
+            }
+        })
+    }
+    selected(declaration, 0, true)
+}
+
+/// Inventories canonical scalar constants read by the outlined body.
+pub(super) fn recursive_scalar_constants(
+    declaration: &MatchDeclaration,
+) -> std::collections::BTreeSet<mech_core::ConstantId> {
+    use crate::{MatchPattern, MatchPatternValue};
+    use mech_core::ConstantId;
+    use std::collections::BTreeSet;
+    fn collect(declaration: &MatchDeclaration, result: &mut BTreeSet<ConstantId>) {
+        for arm in &declaration.arms {
+            match &arm.pattern {
+                MatchPattern::Literal(id)
+                | MatchPattern::Structural(CollectionPattern::Equal(MatchPatternValue::Literal(id))) => {
+                    result.insert(*id);
+                }
+                _ => {}
+            }
+            for block in arm.guard.iter().chain(core::iter::once(&arm.body)) {
+                for operation in &block.operations {
+                    if let ControlOperationBody::Match(child) = &operation.body {
+                        collect(child, result);
+                    }
+                    for value in operation.inputs.iter() {
+                        if let ControlValue::Constant(id) = value {
+                            result.insert(*id);
+                        }
+                    }
+                }
+                if let ControlValue::Constant(id) = block.yield_value {
+                    result.insert(id);
+                }
+            }
+        }
+    }
+    let mut result = BTreeSet::new();
+    collect(declaration, &mut result);
+    result
+}
+
 /// Only the exact last operation and exact selected local result may be
 /// replaced by a backedge. An unused/observable operation after recursion, a
 /// different yield or a different lexical target stays unsupported.
@@ -129,6 +194,28 @@ impl Builder<'_> {
         yes: u32,
         no: u32,
     ) -> Result<(), Error> {
+        if self.ty(source) == self.ty(peer)
+            && matches!(self.ty(source).definition().body(), SchemaBody::Option(_))
+            && self.constants.iter().any(|(id, value)| {
+                *value == peer
+                    && self
+                        .artifact
+                        .constants()
+                        .get(*id)
+                        .is_some_and(|v| matches!(v.data(), mech_core::ValueData::Option(None)))
+            })
+        {
+            let present = self.structural_guard(
+                at,
+                source,
+                &[],
+                entry,
+                yes,
+                NativeStructuralObservation::OptionPresent,
+            )?;
+            self.link(present, no);
+            return Ok(());
+        }
         if self.ty(source) != self.ty(peer)
             || self.ty(source).definition().body() != &SchemaBody::String
             || !self
@@ -180,7 +267,7 @@ impl Builder<'_> {
             // match contract without manufacturing a nominal enum in source.
             _ => declaration.arms.iter().any(|arm| arm.guard.is_none() && match &arm.pattern {
                 crate::MatchPattern::Wildcard | crate::MatchPattern::Bind => true,
-                crate::MatchPattern::Structural(pattern) => irrefutable_pattern(pattern),
+                crate::MatchPattern::Structural(pattern) => crate::artifact::structurally_irrefutable_for_schema(self.artifact.schemas(), pattern, self.ty(seed).definition()),
                 _ => false,
             }),
         };
@@ -286,6 +373,34 @@ impl Builder<'_> {
         )
     }
 
+    fn structural_guard(
+        &mut self,
+        at: NativeMatchOrigin,
+        source: NativeMatchValue,
+        path: &[NativeStructuralStep],
+        entry: u32,
+        failed: u32,
+        observation: NativeStructuralObservation,
+    ) -> Result<u32, Error> {
+        let condition = self.native_bool_value(at.node())?;
+        let test = self.block(at, NativeMatchAction::None)?;
+        self.blocks[test as usize].action = NativeIterationAction::Structural {
+            source,
+            path: path.into(),
+            observation,
+            output: condition,
+        };
+        self.link(entry, test);
+        let success = self.block(at, NativeMatchAction::None)?;
+        self.blocks[test as usize].terminator = NativeMatchTerminator::Branch {
+            condition,
+            yes: success,
+            no: failed,
+        }
+        .into();
+        Ok(success)
+    }
+
     fn structural_walk(
         &mut self,
         at: NativeMatchOrigin,
@@ -306,6 +421,17 @@ impl Builder<'_> {
             CollectionPattern::Wildcard => {}
             CollectionPattern::Bind { local, schema } => {
                 let ty = self.type_for_schema(*schema)?;
+                if let SchemaBody::Option(payload) = body
+                    && ty.definition().body() == payload.as_ref()
+                {
+                    let present = self.structural_guard(at, source, path, tail, failed,
+                        NativeStructuralObservation::OptionPresent)?;
+                    path.push(NativeStructuralStep::OptionPayload {});
+                    let result = self.structural_walk(at, pattern, source, payload, path, present,
+                        failed, bindings, depth + 1);
+                    path.pop();
+                    return result;
+                }
                 if !crate::native_artifact::structural_values::carrier_component_matches(
                     ty.definition().body(),
                     body,
@@ -372,7 +498,8 @@ impl Builder<'_> {
                 }
                 .copied()
                 .ok_or_else(|| unsupported(owner, "native structural equality source"))?;
-                if self.ty(peer).scalar().is_none() || self.ty(peer).definition().body() != body {
+                let scalar = self.ty(peer).scalar().is_some();
+                if (!scalar && body != &SchemaBody::String) || self.ty(peer).definition().body() != body {
                     return Err(unsupported(owner, "native non-scalar structural equality"));
                 }
                 let projected = self.value(self.ty(peer).clone())?;
@@ -389,13 +516,17 @@ impl Builder<'_> {
                 };
                 self.link(tail, select);
                 let success = self.block(at, NativeMatchAction::None)?;
-                self.blocks[select as usize].terminator = NativeMatchTerminator::LiteralBranch {
-                    left: projected,
-                    right: peer,
-                    yes: success,
-                    no: failed,
+                if scalar {
+                    self.blocks[select as usize].terminator = NativeMatchTerminator::LiteralBranch {
+                        left: projected,
+                        right: peer,
+                        yes: success,
+                        no: failed,
+                    }
+                    .into();
+                } else {
+                    self.managed_literal_branch(at, projected, peer, select, success, failed)?;
                 }
-                .into();
                 tail = success;
             }
             CollectionPattern::Enum { ordinal, payload } => {
@@ -405,23 +536,8 @@ impl Builder<'_> {
                 let variant = variants
                     .get(*ordinal as usize)
                     .ok_or(Error::InvalidBinding { node: Some(owner) })?;
-                let condition = self.native_bool_value(owner)?;
-                let test = self.block(at, NativeMatchAction::None)?;
-                self.blocks[test as usize].action = NativeIterationAction::Structural {
-                    source,
-                    path: path.clone().into(),
-                    observation: NativeStructuralObservation::EnumOrdinal { ordinal: *ordinal },
-                    output: condition,
-                };
-                self.link(tail, test);
-                let success = self.block(at, NativeMatchAction::None)?;
-                self.blocks[test as usize].terminator = NativeMatchTerminator::Branch {
-                    condition,
-                    yes: success,
-                    no: failed,
-                }
-                .into();
-                tail = success;
+                tail = self.structural_guard(at, source, path, tail, failed,
+                    NativeStructuralObservation::EnumOrdinal { ordinal: *ordinal })?;
                 match (payload.as_deref(), variant.payload.as_ref()) {
                     (None, None) => {}
                     (Some(pattern), Some(expected)) => {
@@ -442,12 +558,37 @@ impl Builder<'_> {
                     _ => return Err(Error::InvalidBinding { node: Some(owner) }),
                 }
             }
-            _ => {
-                return Err(unsupported(
-                    owner,
-                    "native structural equality or array pattern",
-                ));
+            CollectionPattern::Array { prefix, rest: None, suffix } => {
+                let element = crate::native_artifact::structural_values::sequence_pattern_element(body)
+                    .ok_or_else(|| unsupported(owner, "native array pattern element kind"))?;
+                let length = prefix.len().checked_add(suffix.len())
+                    .and_then(|length| u32::try_from(length).ok())
+                    .ok_or(Error::InvalidBinding { node: Some(owner) })?;
+                tail = self.structural_guard(
+                    at, source, path, tail, failed,
+                    NativeStructuralObservation::SequenceLength { length },
+                )?;
+                for (ordinal, item) in prefix.iter().chain(suffix.iter()).enumerate() {
+                    if matches!(item, CollectionPattern::Wildcard) {
+                        continue;
+                    }
+                    let value = self.value(self.fixed_element_type(element, at)?)?;
+                    let select = self.block(at, NativeMatchAction::None)?;
+                    self.blocks[select as usize].action = NativeIterationAction::Structural {
+                        source,
+                        path: path.clone().into(),
+                        observation: NativeStructuralObservation::SequenceElement {
+                            ordinal: ordinal as u32,
+                        },
+                        output: value,
+                    };
+                    self.link(tail, select);
+                    tail = self.structural_walk(
+                        at, item, value, element, &mut Vec::new(), select, failed, bindings, depth + 1,
+                    )?;
+                }
             }
+            _ => return Err(unsupported(owner, "native array pattern requires a fixed extent")),
         }
         Ok(tail)
     }

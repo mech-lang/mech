@@ -3,15 +3,12 @@ use std::sync::Arc;
 
 use super::budget::{self, PreparedKernel, ResidentBudgetMeter};
 use crate::intrinsics::sequence_sort as primitive;
-use mech_core::snapshot::{
-    SequenceView, SnapshotCanonicalizationBudget, SnapshotValidationContext,
-};
 use mech_core::{
     BoundResidentKernel, FunctionCatalogBuilder, IntegerWidth, MResult, ResidentKernelBindError,
     ResidentKernelBindRequest, ResidentKernelError, ResidentKernelInputs,
     ResidentKernelWorkAccounting, ResidentPortLayout, ResidentShape, ResidentSnapshotOutput,
     ResidentValueKind, ResidentValueMut, ResidentValueRef, ResolvedOperationContract, SchemaBody,
-    SchemaId, SchemaKey, Value, ValueData, ValueDataDraft, ValueDraft,
+    SchemaId, SchemaKey, Value, ValueData,
 };
 
 pub(crate) fn install(builder: &mut FunctionCatalogBuilder) -> MResult<()> {
@@ -26,12 +23,20 @@ pub(crate) fn install(builder: &mut FunctionCatalogBuilder) -> MResult<()> {
         feature = "map_ops",
         feature = "sequence_buffers"
     )))]
-    builder.insert_resident_factory(
-        ["sequence"],
-        "sort-indices",
-        mech_core::ImplementationMemoryClass::CanonicalFinalize,
-        bind,
-    )
+    {
+        for (module, factory) in [
+            ("sequence", bind as mech_core::ResidentKernelFactory),
+            ("table", bind_table as mech_core::ResidentKernelFactory),
+        ] {
+            builder.insert_resident_factory(
+                [module],
+                "sort-indices",
+                mech_core::ImplementationMemoryClass::CanonicalFinalize,
+                factory,
+            )?;
+        }
+        Ok(())
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -124,22 +129,38 @@ fn input_plan(
 
 #[derive(Clone, Debug)]
 struct Plan {
-    inputs: [InputPlan; 4],
+    inputs: Box<[InputPlan]>,
 }
 
 pub(super) fn bind(
     request: &ResidentKernelBindRequest<'_>,
 ) -> Result<BoundResidentKernel, ResidentKernelBindError> {
+    bind_sort(request, false)
+}
+pub(super) fn bind_table(
+    request: &ResidentKernelBindRequest<'_>,
+) -> Result<BoundResidentKernel, ResidentKernelBindError> {
+    bind_sort(request, true)
+}
+
+fn bind_sort(
+    request: &ResidentKernelBindRequest<'_>,
+    table: bool,
+) -> Result<BoundResidentKernel, ResidentKernelBindError> {
+    if table && request.inputs.len() != 2 {
+        return Err(ResidentKernelBindError::UnsupportedContract);
+    }
     let ResolvedOperationContract::Declared(actual) = request.contract else {
         return Err(ResidentKernelBindError::UnsupportedContract);
     };
-    let expected = primitive::contract();
-    if request.inputs.len() != 4 || actual.inputs.len() != 4 || actual.outputs.len() != 1 {
+    let arity = request.inputs.len();
+    let expected = primitive::contract_for(arity);
+    if !matches!(arity, 2 | 4) || actual.inputs.len() != arity || actual.outputs.len() != 1 {
         return Err(ResidentKernelBindError::UnsupportedContract);
     }
     let expected_inputs = expected
         .inputs
-        .resolve(4)
+        .resolve(arity)
         .map_err(|_| ResidentKernelBindError::UnsupportedContract)?;
     if actual.interaction != expected.interaction
         || actual
@@ -186,14 +207,57 @@ pub(super) fn bind(
             return Err(ResidentKernelBindError::UnsupportedLayout);
         }
     }
-    let inputs = request
-        .inputs
-        .iter()
-        .enumerate()
-        .map(|(position, input)| input_plan(request, input, position))
-        .collect::<Result<Vec<_>, _>>()?
-        .try_into()
-        .map_err(|_| ResidentKernelBindError::UnsupportedLayout)?;
+    let inputs = if arity == 2 {
+        let get = |layout: &ResidentPortLayout| {
+            request
+                .schemas
+                .get(layout.schema_id)
+                .ok_or(ResidentKernelBindError::UnsupportedLayout)
+        };
+        let schemas = if table {
+            primitive::table::schemas
+        } else {
+            primitive::value_schemas
+        };
+        if !schemas(
+            get(&request.inputs[0])?.body(),
+            get(&request.inputs[1])?.body(),
+            target.body(),
+        ) {
+            return Err(ResidentKernelBindError::UnsupportedLayout);
+        }
+        request
+            .inputs
+            .iter()
+            .enumerate().map(|(position, port)| {
+                let body = get(port)?.body();
+                let dense_geometry = if port.kind == ResidentValueKind::Snapshot && port.shape == ResidentShape::SCALAR {
+                    None
+                } else if !table && position == 0 && matches!((body,port.kind),
+                    (SchemaBody::Matrix {element,..}, kind) if matches!((element.as_ref(),kind),
+                        (SchemaBody::FloatingPoint(mech_core::FloatWidth::W64),ResidentValueKind::F64) |
+                        (SchemaBody::Index,ResidentValueKind::Index) | (SchemaBody::String,ResidentValueKind::String))) {
+                    let (rows,cols) = geometry(body,&port.shape_instance).map_err(|_| ResidentKernelBindError::UnsupportedLayout)?;
+                    if rows != port.shape.rows as usize || cols != port.shape.columns as usize { return Err(ResidentKernelBindError::UnsupportedLayout); }
+                    Some((rows,cols))
+                } else { return Err(ResidentKernelBindError::UnsupportedLayout); };
+                Ok(InputPlan {
+                    schema: port.schema_id,
+                    key: port.schema_key,
+                    body: get(port)?.body().clone(),
+                    kind: port.kind,
+                    dense_geometry,
+                })
+            })
+            .collect::<Result<Box<[_]>, _>>()?
+    } else {
+        request
+            .inputs
+            .iter()
+            .enumerate()
+            .map(|(i, port)| input_plan(request, port, i))
+            .collect::<Result<Box<[_]>, _>>()?
+    };
     Ok(BoundResidentKernel::new(execute, Box::new([]))
         .with_retained_state(Arc::new(Plan { inputs }))
         .with_snapshot_output(ResidentSnapshotOutput {
@@ -294,10 +358,111 @@ fn execute(
     let plan = kernel
         .retained_state::<Plan>()
         .ok_or(ResidentKernelError::InvalidInput)?;
+    if plan.inputs.len() == 2 && matches!(plan.inputs[0].body, SchemaBody::Matrix { .. }) {
+        let direction = snapshot(
+            &plan.inputs[1],
+            inputs.get(1).ok_or(ResidentKernelError::InvalidInput)?,
+        )?;
+        let direction =
+            primitive::enum_direction(direction).map_err(|_| ResidentKernelError::InvalidInput)?;
+        let port = &plan.inputs[0];
+        let source = inputs.get(0).ok_or(ResidentKernelError::InvalidInput)?;
+        let values = match (port.kind, source) {
+            (ResidentValueKind::F64, ResidentValueRef::F64(v)) => primitive::SortValues::Floats(v),
+            (ResidentValueKind::String, ResidentValueRef::String(v)) => {
+                primitive::SortValues::Text(v)
+            }
+            (ResidentValueKind::Index, ResidentValueRef::Index(v)) => {
+                primitive::SortValues::Canonical(mech_core::snapshot::SequenceView::Index(v))
+            }
+            (ResidentValueKind::Snapshot, v) => {
+                let value = snapshot(port, v)?;
+                let ValueData::Matrix(matrix) = value.data() else {
+                    return Err(ResidentKernelError::InvalidInput);
+                };
+                primitive::SortValues::Canonical(matrix.elements())
+            }
+            _ => return Err(ResidentKernelError::InvalidInput),
+        };
+        let n = values.len();
+        if port
+            .dense_geometry
+            .is_some_and(|(r, c)| r.checked_mul(c) != Some(n))
+        {
+            return Err(ResidentKernelError::InvalidShape);
+        }
+        let mut meter = ResidentBudgetMeter::default();
+        meter.charge_compute_work(budget::checked_u64(n)?)?;
+        let width = values
+            .width()
+            .map_err(|_| ResidentKernelError::InvalidInput)?;
+        let work =
+            primitive::sorting_work(n, width).map_err(|_| ResidentKernelError::InvalidShape)?;
+        return finish_sort(kernel, output, n, work, meter, |positions| {
+            values.sort(positions, direction)
+        });
+    }
     let primary_value = snapshot(
         &plan.inputs[0],
         inputs.get(0).ok_or(ResidentKernelError::InvalidInput)?,
     )?;
+    if plan.inputs.len() == 2 {
+        let by = snapshot(
+            &plan.inputs[1],
+            inputs.get(1).ok_or(ResidentKernelError::InvalidInput)?,
+        )?;
+        let (
+            ValueData::Table(_),
+            ValueData::Matrix(criteria),
+            SchemaBody::Table {
+                columns,
+                rows: mech_core::CardinalitySpec::Exact(rows),
+            },
+        ) = (primary_value.data(), by.data(), &plan.inputs[0].body)
+        else {
+            return Err(ResidentKernelError::InvalidInput);
+        };
+        let n = primary_value
+            .shape()
+            .resolve_dimension(rows)
+            .map_err(|_| ResidentKernelError::InvalidShape)?;
+        let k = budget::checked_u64(criteria.elements().len())?;
+        let mut meter = ResidentBudgetMeter::default();
+        // Resolving column keys and measuring string widths precedes the sort.
+        let name_bytes = columns
+            .iter()
+            .try_fold(0u64, |total, field| {
+                total.checked_add(field.name.len() as u64 + 1)
+            })
+            .ok_or(ResidentKernelError::InvalidShape)?;
+        let setup = n
+            .checked_add(name_bytes)
+            .and_then(|v| v.checked_add(1))
+            .and_then(|v| v.checked_mul(k))
+            .ok_or(ResidentKernelError::InvalidShape)?;
+        meter.charge_compute_work(setup)?;
+        meter.charge_comparison_work(setup)?;
+        meter.charge_temporary_bytes(
+            k.checked_mul(core::mem::size_of::<(
+                mech_core::snapshot::SequenceView,
+                primitive::Direction,
+            )>() as u64)
+                .ok_or(ResidentKernelError::InvalidShape)?,
+        )?;
+        PreparedKernel::new((), meter.estimate())
+            .admit()?
+            .into_plan();
+        let keys = primitive::table::Columns::new(primary_value, by, &plan.inputs[0].body)
+            .map_err(|error| ResidentKernelError::ProviderStatus {
+                operation: primitive::TABLE_NAME.into(),
+                status: error.display_message().into(),
+                code: 1,
+            })?;
+        let work = keys.work().map_err(|_| ResidentKernelError::InvalidShape)?;
+        return finish_sort(kernel, output, keys.len(), work, meter, |positions| {
+            keys.sort(positions)
+        });
+    }
     let primary =
         primitive::canonical_u64s(primary_value).map_err(|_| ResidentKernelError::InvalidInput)?;
     let (rows, columns) = geometry(&plan.inputs[0].body, primary_value.shape())?;
@@ -326,17 +491,28 @@ fn execute(
     let n = primary.len();
     // This first admission precedes even the String-length metadata pass.
     meter.charge_compute_work(budget::checked_u64(n)?)?;
-    let mut payload = 0usize;
-    let mut maximum = 0usize;
-    for position in 0..n {
-        let length = secondary.get(position).len();
-        payload = payload
-            .checked_add(length)
-            .ok_or(ResidentKernelError::InvalidShape)?;
-        maximum = maximum.max(length);
-    }
+    let maximum = (0..n).map(|i| secondary.get(i).len()).max().unwrap_or(0);
     let work =
         primitive::sorting_work(n, maximum).map_err(|_| ResidentKernelError::InvalidShape)?;
+    finish_sort(kernel, output, n, work, meter, |order| {
+        primitive::sort_indices(
+            order,
+            primary,
+            primary_order,
+            |i| secondary.get(i),
+            secondary_order,
+        )
+    })
+}
+
+fn finish_sort(
+    kernel: &BoundResidentKernel,
+    output: ResidentValueMut<'_>,
+    n: usize,
+    work: u64,
+    mut meter: ResidentBudgetMeter,
+    sort: impl FnOnce(&mut [u64]),
+) -> Result<bool, ResidentKernelError> {
     let metadata = kernel
         .snapshot_output()
         .ok_or(ResidentKernelError::InvalidOutput)?;
@@ -381,13 +557,8 @@ fn execute(
         ResidentValueMut::Index(values) if values.len() == n => budget::checked_u64(n)?,
         _ => return Err(ResidentKernelError::InvalidOutput),
     };
-    let buffers = n
-        .checked_mul(
-            core::mem::size_of::<usize>()
-                + core::mem::size_of::<ValueData>()
-                + core::mem::size_of::<ValueDataDraft>(),
-        )
-        .and_then(|bytes| bytes.checked_add(payload))
+    let buffer_bytes = n
+        .checked_mul(core::mem::size_of::<u64>())
         .ok_or(ResidentKernelError::InvalidShape)?;
     let measured = meter.estimate();
     let finalization_work = budget::checked_u64(n)?
@@ -395,51 +566,29 @@ fn execute(
         .and_then(|value| value.checked_add(1))
         .ok_or(ResidentKernelError::InvalidShape)?;
     PreparedKernel::new((), budget::resident_cost! {
-        compute_work: measured.compute_work().checked_add(work).and_then(|value| value.checked_add(payload as u64))
+        compute_work: measured.compute_work().checked_add(work)
             .and_then(|value| value.checked_add(finalization_work)).and_then(|value| value.checked_add(equality)).ok_or(ResidentKernelError::InvalidShape)?,
         comparison_work: measured.comparison_work().checked_add(work).and_then(|value| value.checked_add(equality)).ok_or(ResidentKernelError::InvalidShape)?,
         output_elements: n, output_bytes: footprint.retained_bytes,
-        temporary_bytes: measured.temporary_bytes().checked_add(buffers as u64).and_then(|value| value.checked_add(footprint.retained_bytes.checked_mul(2)?)).ok_or(ResidentKernelError::InvalidShape)?,
-        cloned_bytes: payload, retained_nodes: footprint.node_count.checked_add(n as u64).and_then(|value| value.checked_add(2)).ok_or(ResidentKernelError::InvalidShape)?,
+        temporary_bytes: measured.temporary_bytes().checked_add(buffer_bytes as u64).and_then(|value| value.checked_add(footprint.retained_bytes.checked_mul(2)?)).ok_or(ResidentKernelError::InvalidShape)?,
+        retained_nodes: footprint.node_count.checked_add(2).ok_or(ResidentKernelError::InvalidShape)?,
         ..budget::KernelCostEstimate::default()
     }).admit()?.into_plan();
-    let mut keys = Vec::new();
-    keys.try_reserve_exact(n)
-        .map_err(|_| ResidentKernelError::InvalidShape)?;
-    for position in 0..n {
-        keys.push(ValueData::String(secondary.get(position).into()));
-    }
     let mut order = Vec::new();
     order
         .try_reserve_exact(n)
         .map_err(|_| ResidentKernelError::InvalidShape)?;
     order.resize(n, 0);
-    primitive::sort_positions(&mut order, primary, primary_order, &keys, secondary_order)
-        .map_err(|_| ResidentKernelError::InvalidInput)?;
-    let mut values = Vec::new();
-    values
-        .try_reserve_exact(n)
-        .map_err(|_| ResidentKernelError::InvalidShape)?;
-    for position in order {
-        values.push(ValueDataDraft::Index(
-            budget::checked_u64(position)?
-                .checked_add(1)
-                .ok_or(ResidentKernelError::InvalidShape)?,
-        ));
-    }
-    let canonicalization = SnapshotCanonicalizationBudget::new(finalization_work);
-    let next = ValueDraft {
-        schema: metadata.schema,
-        shape_values: shape.parameter_values().to_vec().into_boxed_slice(),
-        data: ValueDataDraft::Matrix(values.into_boxed_slice()),
-    }
-    .finalize(
-        &SnapshotValidationContext::with_shared_schemas(schemas)
-            .with_canonicalization_budget(&canonicalization),
-    )
-    .map_err(|_| ResidentKernelError::InvalidOutput)?;
+    sort(&mut order);
     match output {
         ResidentValueMut::Snapshot([target]) => {
+            let next = Value::from_index_matrix(
+                metadata.schema,
+                shape,
+                order.into_boxed_slice(),
+                Arc::clone(schemas),
+            )
+            .map_err(|_| ResidentKernelError::InvalidOutput)?;
             let changed = target
                 .as_ref()
                 .map(|old| old.snapshot_eq(schemas, &next, schemas).map(|same| !same))
@@ -450,17 +599,8 @@ fn execute(
             Ok(changed)
         }
         ResidentValueMut::Index(target) => {
-            let ValueData::Matrix(matrix) = next.data() else {
-                return Err(ResidentKernelError::InvalidOutput);
-            };
-            let SequenceView::Index(values) = matrix.elements() else {
-                return Err(ResidentKernelError::InvalidOutput);
-            };
-            if values.len() != target.len() {
-                return Err(ResidentKernelError::InvalidOutput);
-            }
-            let changed = values != target;
-            target.copy_from_slice(values);
+            let changed = order.as_slice() != target;
+            target.copy_from_slice(&order);
             Ok(changed)
         }
         _ => Err(ResidentKernelError::InvalidOutput),

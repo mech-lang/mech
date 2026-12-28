@@ -13,10 +13,17 @@ mod packed_snapshot_output_tests;
 #[cfg(all(feature = "native-artifact", feature = "sequence_buffers"))]
 pub(in crate::resident) use packed_indexed_assign::canonical_index as canonical_matrix_index;
 mod promoted_assignment;
+pub(in crate::resident) mod scalar_sum;
 mod selected_string_footprint;
 #[cfg(all(feature = "native-artifact", feature = "pure_text"))]
 pub(in crate::resident) mod selected_string_matrix;
 mod selection_address;
+mod dense_solve;
+mod selector_range;
+pub(super) use selector_range::{
+    bind_selector_range_exclusive, bind_selector_range_inclusive,
+    bind_selector_range_increment_exclusive, bind_selector_range_increment_inclusive,
+};
 pub(in crate::resident) mod string_map_access;
 mod table_selection;
 
@@ -55,7 +62,6 @@ pub(in crate::resident) fn available_scalar_index(
     access_index(&ValueData::U64(index), available)
 }
 
-const MAX_MATRIX_SOLVE_WORK: usize = 16_777_216;
 
 fn snapshot_clone_cost(
     meter: &mut super::budget::ResidentBudgetMeter,
@@ -915,6 +921,10 @@ pub(crate) fn install(builder: &mut FunctionCatalogBuilder) -> MResult<()> {
         feature = "sequence_buffers"
     )))]
     linkage_factories::NUMERIC_ACCESS_RANGE.install(builder)?;
+    linkage_factories::NUMERIC_ACCESS_SELECTOR_RANGE_INCLUSIVE.install(builder)?;
+    linkage_factories::NUMERIC_ACCESS_SELECTOR_RANGE_EXCLUSIVE.install(builder)?;
+    linkage_factories::NUMERIC_ACCESS_SELECTOR_RANGE_INCLUSIVE_INCREMENT.install(builder)?;
+    linkage_factories::NUMERIC_ACCESS_SELECTOR_RANGE_EXCLUSIVE_INCREMENT.install(builder)?;
     linkage_factories::NUMERIC_ACCESS_RECTANGLE.install(builder)?;
     linkage_factories::NUMERIC_MATRIX_HORZCAT.install(builder)?;
     linkage_factories::NUMERIC_MATRIX_VERTCAT.install(builder)?;
@@ -946,7 +956,12 @@ pub(crate) fn install(builder: &mut FunctionCatalogBuilder) -> MResult<()> {
     linkage_factories::NUMERIC_CORE_ASSIGN_COLLECTION_ENTRY.install(builder)?;
     linkage_factories::NUMERIC_CORE_ASSIGN_SINGLE_ELEMENT.install(builder)?;
     macro_rules! compound_selection {
-        ($name:literal, $operation:literal) => {
+        ($name:literal, $operation:literal $(, $axis:ident)?) => {
+            let start = 0;
+            $(
+                linkage_factories::$axis.install(builder)?;
+                let start = start + 1;
+            )?
             for (selection, factory) in [
                 (
                     "indexed-axis",
@@ -958,7 +973,7 @@ pub(crate) fn install(builder: &mut FunctionCatalogBuilder) -> MResult<()> {
                     "indexed-rectangle",
                     bind_compound_selection::<3, $operation>,
                 ),
-            ] {
+            ].into_iter().skip(start) {
                 register_canonical_finalize(
                     builder,
                     &["core", "assign", selection],
@@ -968,11 +983,12 @@ pub(crate) fn install(builder: &mut FunctionCatalogBuilder) -> MResult<()> {
             }
         };
     }
+    linkage_factories::NUMERIC_ACCESS_COORDINATE_INDICES.install(builder)?;
     linkage_factories::NUMERIC_CORE_ASSIGN_IDENTITY_INDICES.install(builder)?;
     linkage_factories::NUMERIC_CORE_ASSIGN_SELECTION_ORDER.install(builder)?;
     linkage_factories::NUMERIC_CORE_ASSIGN_BROADCAST.install(builder)?;
-    compound_selection!("add", 0);
-    compound_selection!("sub", 1);
+    compound_selection!("add", 0, NUMERIC_CORE_ASSIGN_INDEXED_ADD);
+    compound_selection!("sub", 1, NUMERIC_CORE_ASSIGN_INDEXED_SUB);
     compound_selection!("mul", 2);
     compound_selection!("div", 3);
     compound_selection!("pow", 5);
@@ -1023,6 +1039,7 @@ pub(crate) fn install(builder: &mut FunctionCatalogBuilder) -> MResult<()> {
     {
         linkage_factories::NUMERIC_STATS_SUM_COLUMN.install(builder)?;
         linkage_factories::NUMERIC_STATS_SUM_ROW.install(builder)?;
+        linkage_factories::NUMERIC_STATS_SUM.install(builder)?;
     }
 
     linkage_factories::NUMERIC_EKF_TRIGONOMETRIC_STATE.install(builder)?;
@@ -3506,6 +3523,11 @@ fn bind_snapshot_numeric_binary(
         (true, SemanticArithmetic::Multiply) => super::native_semantics::NativeScalarOp::I64Mul,
         (true, SemanticArithmetic::Divide) => super::native_semantics::NativeScalarOp::I64Div,
         (true, SemanticArithmetic::Remainder) => super::native_semantics::NativeScalarOp::I64Rem,
+        (false, SemanticArithmetic::Power)
+            if output_element == &SchemaBody::UnsignedInteger(mech_core::IntegerWidth::W64) =>
+        {
+            super::native_semantics::NativeScalarOp::U64Power
+        }
         (_, SemanticArithmetic::Power) => return Ok(kernel),
     };
     Ok(super::native_semantics::certify(request, kernel, op))
@@ -4449,9 +4471,11 @@ pub(super) fn bind_map_contains_key(
             },
         }))
         .with_snapshot_schemas(request.schemas.clone());
-    Ok(crate::resident::set::membership_output::bind(
-        kernel, request,
-    ))
+    // Selector materialization, key comparisons, and Bool publication are
+    // all admitted by map_contains_key. Retain that accounting after binding
+    // the output so lookups can be repeated inside a comprehension.
+    Ok(crate::resident::set::membership_output::bind(kernel, request)
+        .with_work_accounting(mech_core::ResidentKernelWorkAccounting::RuntimeMetered))
 }
 
 #[cfg(feature = "map_ops")]
@@ -6976,7 +7000,7 @@ fn bind_matmul(
         || rhs.kind != ResidentValueKind::Snapshot
         || lhs.shape != ResidentShape::SCALAR
         || rhs.shape != ResidentShape::SCALAR
-        || request.output.shape != ResidentShape::SCALAR
+        || (!snapshot_output && !dense_output)
         || lhs_element != rhs_element
         || !matrix_product_element_supported(lhs_element)
     {
@@ -7015,7 +7039,10 @@ fn bind_matmul(
         {
             Ok(bound(
                 matrix_multiply_snapshot_f64,
-                Vec::<u64>::new().into_boxed_slice(),
+                vec![
+                    u64::from(request.output.shape.rows),
+                    u64::from(request.output.shape.columns),
+                ].into_boxed_slice(),
             )?
             .with_snapshot_schemas(request.schemas.clone()))
         }
@@ -7184,9 +7211,9 @@ pub(super) fn matrix_solve_compute_work(
     rows: usize,
     right_columns: usize,
 ) -> Result<usize, ResidentKernelError> {
-    matrix_solve_work(rows, right_columns)
-        .filter(|work| *work <= MAX_MATRIX_SOLVE_WORK)
-        .ok_or(ResidentKernelError::InvalidShape)
+    // The configured resident work budget admits the checked cost. Shape
+    // validation only rejects work that cannot be represented.
+    matrix_solve_work(rows, right_columns).ok_or(ResidentKernelError::InvalidShape)
 }
 
 fn admit_matrix_solve(
@@ -7566,28 +7593,6 @@ fn f64_output(output: ResidentValueMut<'_>) -> Result<&mut [f64], ResidentKernel
         return Err(ResidentKernelError::InvalidOutput);
     };
     Ok(values)
-}
-
-fn index_at(
-    inputs: &dyn ResidentKernelInputs,
-    input_index: usize,
-    ordinal: usize,
-) -> Result<u64, ResidentKernelError> {
-    let mut selected = None;
-    let mut current = 0usize;
-    selector_for_each_access_index(input(inputs, input_index)?, usize::MAX, |position| {
-        if current == ordinal {
-            selected = Some(position);
-        }
-        current = current
-            .checked_add(1)
-            .ok_or(ResidentKernelError::InvalidShape)?;
-        Ok(())
-    })?;
-    selected
-        .and_then(|position| position.checked_add(1))
-        .and_then(|index| u64::try_from(index).ok())
-        .ok_or(ResidentKernelError::InvalidInput)
 }
 
 #[derive(Clone, Copy)]
@@ -16056,14 +16061,14 @@ fn scalar_access_1d(
         return Err(ResidentKernelError::InvalidInput);
     }
     if let ResidentValueRef::Bool(source) = input(inputs, 0)? {
-        let index = checked_one_based(index_at(inputs, 1, 0)?, source.len())?;
+        let index = selector_single_access_index(input(inputs, 1)?, source.len())?;
         if source.iter().any(|value| *value > 1) {
             return Err(ResidentKernelError::InvalidInput);
         }
         return write_bool(output, source[index] != 0);
     }
     let source = f64_input(inputs, 0)?;
-    let index = checked_one_based(index_at(inputs, 1, 0)?, source.len())?;
+    let index = selector_single_access_index(input(inputs, 1)?, source.len())?;
     let output = f64_output(output)?;
     let [target] = output else {
         return Err(ResidentKernelError::InvalidShape);
@@ -16241,8 +16246,8 @@ fn scalar_access_2d(
         if rows.checked_mul(columns) != Some(source.len()) {
             return Err(ResidentKernelError::InvalidShape);
         }
-        let row = checked_one_based(index_at(inputs, 1, 0)?, rows)?;
-        let column = checked_one_based(index_at(inputs, 2, 0)?, columns)?;
+        let row = selector_single_access_index(input(inputs, 1)?, rows)?;
+        let column = selector_single_access_index(input(inputs, 2)?, columns)?;
         if source.iter().any(|value| *value > 1) {
             return Err(ResidentKernelError::InvalidInput);
         }
@@ -16252,8 +16257,8 @@ fn scalar_access_2d(
     if rows.checked_mul(columns) != Some(source.len()) {
         return Err(ResidentKernelError::InvalidShape);
     }
-    let row = checked_one_based(index_at(inputs, 1, 0)?, rows)?;
-    let column = checked_one_based(index_at(inputs, 2, 0)?, columns)?;
+    let row = selector_single_access_index(input(inputs, 1)?, rows)?;
+    let column = selector_single_access_index(input(inputs, 2)?, columns)?;
     let index = row + column * rows;
     let output = f64_output(output)?;
     let [target] = output else {
@@ -16863,10 +16868,12 @@ pub(crate) fn resident_value_snapshot_materialization_cost(
     })
 }
 
-fn access_index(data: &ValueData, upper: usize) -> Result<usize, ResidentKernelError> {
-    let ordinal = mech_core::canonical_positional_ordinal(data)
+pub(in crate::resident) fn access_index(data: &ValueData, upper: usize) -> Result<usize, ResidentKernelError> {
+    let ordinal = mech_core::selector::signed_positional_ordinal(data)
         .map_err(|_| ResidentKernelError::InvalidInput)?;
-    checked_one_based(ordinal, upper)
+    mech_core::selector::relative_positional_index(ordinal, upper).map_err(|_| {
+        ResidentKernelError::IndexOutOfRange { index: ordinal.unsigned_abs(), upper_bound: upper as u64 }
+    })
 }
 
 fn access_indices(
@@ -18810,12 +18817,49 @@ fn matrix_multiply_snapshot_f64(
     let rhs_schema = rhs
         .validate_against(schemas)
         .map_err(|_| ResidentKernelError::InvalidInput)?;
-    let (rows, inner) = snapshot_matrix_dimensions(lhs, lhs_schema.body())?;
-    let (rhs_rows, columns) = snapshot_matrix_dimensions(rhs, rhs_schema.body())?;
-    if rows != 1 || columns != 1 || inner != rhs_rows {
+    let [rows, columns, inner] = native_product_geometry(
+        snapshot_matrix_dimensions(lhs, lhs_schema.body())?.into(),
+        snapshot_matrix_dimensions(rhs, rhs_schema.body())?.into(),
+    )?;
+    if kernel.parameters() != [rows as u64, columns as u64] {
         return Err(ResidentKernelError::InvalidShape);
     }
-    matrix_dot_snapshot_f64_impl(kernel, inputs, output, false)
+    if rows == 1 && columns == 1 {
+        return matrix_dot_snapshot_f64_impl(kernel, inputs, output, false);
+    }
+    let (ValueData::Matrix(lhs_matrix), ValueData::Matrix(rhs_matrix)) = (lhs.data(), rhs.data())
+    else {
+        return Err(ResidentKernelError::InvalidInput);
+    };
+    let (SequenceView::F64(left), SequenceView::F64(right)) =
+        (lhs_matrix.elements(), rhs_matrix.elements())
+    else {
+        return Err(ResidentKernelError::InvalidInput);
+    };
+    let output = f64_output(output)?;
+    let checked_product = |a: usize, b: usize| a.checked_mul(b).ok_or(ResidentKernelError::InvalidShape);
+    let output_len = checked_product(rows, columns)?;
+    if left.len() != checked_product(rows, inner)?
+        || right.len() != checked_product(inner, columns)?
+        || output.len() != output_len
+    {
+        return Err(ResidentKernelError::InvalidShape);
+    }
+    let inputs_len = left.len().checked_add(right.len()).ok_or(ResidentKernelError::InvalidShape)?;
+    let terms = checked_product(output_len, inner)?;
+    let compute = snapshot_reduction_compute_work(lhs_schema.body(), terms)?;
+    preflight_snapshot_dense_f64_output(
+        schemas, &[lhs, rhs], inputs_len, output_len, compute.saturating_sub(output_len),
+    )?;
+    Ok(replace_f64(output, |index| {
+        let row = index % rows;
+        let column = index / rows;
+        f64_product_terms(
+            inner,
+            |offset| left[row * inner + offset].to_f64(),
+            |offset| right[offset * columns + column].to_f64(),
+        ).fold(0.0, |sum, value| sum + value)
+    }))
 }
 
 fn matrix_dot_f64(
@@ -19779,34 +19823,13 @@ impl CanonicalRational {
     }
 
     fn combine(self, right: Self, subtract: bool) -> Result<Self, ResidentKernelError> {
-        let divisor = rational_gcd(u128::from(self.denominator), u128::from(right.denominator));
-        let left_scale = u128::from(right.denominator) / divisor;
-        let right_scale = u128::from(self.denominator) / divisor;
-        let denominator = u128::from(self.denominator)
-            .checked_mul(left_scale)
-            .ok_or(ResidentKernelError::Arithmetic)?;
-        let (left_negative, left_magnitude) = self.sign_magnitude();
-        let (mut right_negative, right_magnitude) = right.sign_magnitude();
-        right_negative ^= subtract;
-        let left_magnitude = left_magnitude
-            .checked_mul(left_scale)
-            .ok_or(ResidentKernelError::Arithmetic)?;
-        let right_magnitude = right_magnitude
-            .checked_mul(right_scale)
-            .ok_or(ResidentKernelError::Arithmetic)?;
-        let (negative, magnitude) = if left_negative == right_negative {
-            (
-                left_negative,
-                left_magnitude
-                    .checked_add(right_magnitude)
-                    .ok_or(ResidentKernelError::Arithmetic)?,
-            )
-        } else if left_magnitude >= right_magnitude {
-            (left_negative, left_magnitude - right_magnitude)
-        } else {
-            (right_negative, right_magnitude - left_magnitude)
-        };
-        Self::from_sign_magnitude(negative, magnitude, denominator)
+        let (numerator, denominator) = mech_core::snapshot::checked_rational_combine(
+            (self.numerator, self.denominator),
+            (right.numerator, right.denominator),
+            subtract,
+        )
+        .ok_or(ResidentKernelError::Arithmetic)?;
+        Ok(Self { numerator, denominator })
     }
 
     fn checked_add(self, right: Self) -> Result<Self, ResidentKernelError> {
@@ -21499,112 +21522,16 @@ fn matrix_dot_snapshot_mixed_f64(
     Ok(changed)
 }
 
-trait ResidentSolveFloat:
-    Copy
-    + PartialEq
-    + PartialOrd
-    + std::ops::Sub<Output = Self>
-    + std::ops::Mul<Output = Self>
-    + std::ops::Div<Output = Self>
-{
-    fn zero() -> Self;
-    fn abs(self) -> Self;
-    fn is_finite(self) -> bool;
-}
-
-impl ResidentSolveFloat for f32 {
-    fn zero() -> Self {
-        0.0
-    }
-
-    fn abs(self) -> Self {
-        self.abs()
-    }
-
-    fn is_finite(self) -> bool {
-        self.is_finite()
-    }
-}
-
-impl ResidentSolveFloat for f64 {
-    fn zero() -> Self {
-        0.0
-    }
-
-    fn abs(self) -> Self {
-        self.abs()
-    }
-
-    fn is_finite(self) -> bool {
-        self.is_finite()
-    }
-}
-
-fn solve_dense<T: ResidentSolveFloat>(
-    mut coefficients: Vec<T>,
-    mut right: Vec<T>,
+fn solve_dense<T: dense_solve::ResidentSolveFloat>(
+    coefficients: Vec<T>,
+    right: Vec<T>,
     rows: usize,
     right_columns: usize,
 ) -> Result<Vec<T>, ResidentKernelError> {
-    if coefficients.len() != rows.saturating_mul(rows)
-        || right.len() != rows.saturating_mul(right_columns)
-    {
-        return Err(ResidentKernelError::InvalidShape);
-    }
-    for pivot_column in 0..rows {
-        let mut pivot_row = pivot_column;
-        let mut pivot_abs = coefficients[pivot_row + pivot_column * rows].abs();
-        for row in pivot_column + 1..rows {
-            let candidate = coefficients[row + pivot_column * rows].abs();
-            if candidate > pivot_abs {
-                pivot_row = row;
-                pivot_abs = candidate;
-            }
-        }
-        if pivot_abs == T::zero() || !pivot_abs.is_finite() {
-            return Err(ResidentKernelError::Arithmetic);
-        }
-        if pivot_row != pivot_column {
-            for column in 0..rows {
-                coefficients.swap(pivot_row + column * rows, pivot_column + column * rows);
-            }
-            for column in 0..right_columns {
-                right.swap(pivot_row + column * rows, pivot_column + column * rows);
-            }
-        }
-        let pivot = coefficients[pivot_column + pivot_column * rows];
-        for column in pivot_column..rows {
-            let index = pivot_column + column * rows;
-            coefficients[index] = coefficients[index] / pivot;
-        }
-        for column in 0..right_columns {
-            let index = pivot_column + column * rows;
-            right[index] = right[index] / pivot;
-        }
-        for row in 0..rows {
-            if row == pivot_column {
-                continue;
-            }
-            let factor = coefficients[row + pivot_column * rows];
-            if factor == T::zero() {
-                continue;
-            }
-            for column in pivot_column..rows {
-                let index = row + column * rows;
-                let pivot_index = pivot_column + column * rows;
-                coefficients[index] = coefficients[index] - factor * coefficients[pivot_index];
-            }
-            for column in 0..right_columns {
-                let index = row + column * rows;
-                let pivot_index = pivot_column + column * rows;
-                right[index] = right[index] - factor * right[pivot_index];
-            }
-        }
-    }
-    if right.iter().any(|value| !value.is_finite()) {
-        return Err(ResidentKernelError::Arithmetic);
-    }
-    Ok(right)
+    dense_solve::solve_dense(coefficients, right, rows, right_columns).map_err(|error| match error {
+        dense_solve::SolveError::InvalidShape => ResidentKernelError::InvalidShape,
+        dense_solve::SolveError::Arithmetic => ResidentKernelError::Arithmetic,
+    })
 }
 
 pub(super) fn canonical_matrix_solve_draft_values(
@@ -22145,7 +22072,7 @@ fn row_all_columns(
     let output = f64_output(output)?;
     let rows = kernel.parameters()[0] as usize;
     let columns = kernel.parameters()[1] as usize;
-    let row = checked_one_based(index_at(inputs, 1, 0)?, rows)?;
+    let row = selector_single_access_index(input(inputs, 1)?, rows)?;
     if output.len() != columns {
         return Err(ResidentKernelError::InvalidShape);
     }
@@ -22186,16 +22113,6 @@ fn rows_all_columns(
         })?;
     }
     Ok(changed)
-}
-
-fn checked_one_based(index: u64, upper: usize) -> Result<usize, ResidentKernelError> {
-    if index == 0 || index > upper as u64 {
-        return Err(ResidentKernelError::IndexOutOfRange {
-            index,
-            upper_bound: upper as u64,
-        });
-    }
-    Ok(index as usize - 1)
 }
 
 fn add_indexed_rows(
@@ -22595,7 +22512,7 @@ mod tests {
                 .insert((node, PortDirection::Output, 0), prior);
             facts.published_footprints.insert((node, 0), prior);
             let turn =
-                crate::memory_planner::plan_current_resident_turn(&program, node, &facts).unwrap();
+                crate::memory_planner::plan_current_resident_turn(&program, node, facts).unwrap();
             assert!(turn.call.is_some());
             assert!(
                 turn.budget_violations.is_empty(),
@@ -25051,6 +24968,88 @@ mod tests {
     }
 
     #[test]
+    fn relative_range_checks_its_output_budget_before_publication() {
+        let u64_body = SchemaBody::UnsignedInteger(IntegerWidth::W64);
+        let row = |columns| SchemaBody::Matrix {
+            element: Box::new(u64_body.clone()),
+            dimensions: Box::new([
+                mech_core::DimensionExpr::Constant(1),
+                mech_core::DimensionExpr::Constant(columns),
+            ]),
+        };
+        let (schemas, ids) = test_schema_table([
+            row(5),
+            row(3),
+            u64_body,
+            SchemaBody::SignedInteger(IntegerWidth::W64),
+        ]);
+        let [base, out, axis, bound] = <[SchemaId; 4]>::try_from(ids).unwrap();
+        let ports = [base, axis, bound, bound];
+        let contract = test_contract(
+            &ports,
+            out,
+            OutputConstruction::FullWrite {
+                shape: ShapeRule::Declared,
+            },
+            AccessMode::Write,
+            AliasPolicy::NoAlias,
+            ChangeDetectionPolicy::KernelReported,
+        );
+        let layout = |id| {
+            test_layout(
+                &schemas,
+                id,
+                ResidentValueKind::Snapshot,
+                ResidentShape::SCALAR,
+            )
+        };
+        let kernel = bind_selector_range_inclusive(&ResidentKernelBindRequest {
+            contract: &contract,
+            schemas: &schemas,
+            inputs: &ports.map(layout),
+            output: layout(out),
+        })
+        .unwrap();
+        let base = [Some(test_value(
+            &schemas,
+            base,
+            ValueDataDraft::Matrix((1..=5).map(ValueDataDraft::U64).collect()),
+        ))];
+        let axis = [Some(test_value(&schemas, axis, ValueDataDraft::U64(0)))];
+        let first = [Some(test_value(&schemas, bound, ValueDataDraft::I64(-1)))];
+        let last = [Some(test_value(&schemas, bound, ValueDataDraft::I64(-3)))];
+        let inputs = [
+            ResidentValueRef::Snapshot(&base),
+            ResidentValueRef::Snapshot(&axis),
+            ResidentValueRef::Snapshot(&first),
+            ResidentValueRef::Snapshot(&last),
+        ];
+        let mut output = [None];
+        let mut run = |cap| {
+            use crate::resident::budget::{detached_turn_plan, with_resident_turn_plan};
+            let mut plan = detached_turn_plan(Default::default()).unwrap();
+            plan.budget_limits.max_output_elements = Some(cap);
+            with_resident_turn_plan(plan, || {
+                kernel.execute(&Inputs(&inputs), ResidentValueMut::Snapshot(&mut output))
+            })
+        };
+        assert_eq!(
+            run(2),
+            Err(ResidentKernelError::ResourceLimit {
+                phase: mech_core::ResidentResourcePhase::Admission,
+                dimension: mech_core::MemoryBudgetDimension::OutputElements,
+                required: 3,
+                limit: 2,
+            })
+        );
+        assert_eq!(run(3), Ok(true));
+        let ValueData::Matrix(result) = output[0].as_ref().unwrap().data() else {
+            panic!()
+        };
+        assert!(matches!(result.elements(), SequenceView::U64([5, 4, 3])));
+    }
+
+    #[test]
     fn fixed_f64_selectors_are_revalidated_on_every_indexed_write() {
         let kernel = indexed_kernel(add_indexed_rows, 2, 1, 2, 2);
         let source = [1.0, 2.0];
@@ -25059,6 +25058,7 @@ mod tests {
             ([1.0, 2.0], [11.0, 22.0]),
             ([2.0, 1.0], [13.0, 23.0]),
             ([1.0, 1.0], [16.0, 23.0]),
+            ([-1.0, -2.0], [18.0, 24.0]),
         ] {
             let inputs = [
                 ResidentValueRef::F64(&source),
@@ -25070,7 +25070,7 @@ mod tests {
             );
             assert_eq!(target, expected);
         }
-        for invalid in [0.0, 3.0, -1.0, f64::NAN, f64::INFINITY] {
+        for invalid in [0.0, 3.0, -3.0, f64::NAN, f64::INFINITY] {
             let indices = [1.0, invalid];
             let inputs = [
                 ResidentValueRef::F64(&source),
@@ -26509,9 +26509,11 @@ mod tests {
             Err(ResidentKernelError::Arithmetic)
         );
         assert_eq!(unchanged, [7.0, 8.0]);
-        assert!(matrix_solve_work(255, 1).is_some_and(|work| work <= MAX_MATRIX_SOLVE_WORK));
-        assert!(matrix_solve_work(256, 1).is_some_and(|work| work > MAX_MATRIX_SOLVE_WORK));
-        assert_eq!(matrix_solve_work(usize::MAX, 1), None);
+        assert_eq!(matrix_solve_compute_work(256, 1), Ok(16_842_752));
+        assert_eq!(
+            matrix_solve_compute_work(usize::MAX, 1),
+            Err(ResidentKernelError::InvalidShape)
+        );
 
         let coefficients = [1.0];
         let oversized_right = vec![1.0; 1_000_000];

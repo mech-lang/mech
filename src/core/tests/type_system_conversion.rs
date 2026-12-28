@@ -368,6 +368,42 @@ fn matrix_and_option_plans_preserve_structure() {
 }
 
 #[test]
+fn decimal_text_conversion_preserves_absence_and_unsigned_boundaries() {
+    let source = resolved(BuiltinScalarKind::String);
+    let target = ResolvedType::new(
+        KindExpr::Option(Box::new(BuiltinScalarKind::U64.kind_expr())),
+        Box::new([]),
+    )
+    .unwrap();
+    let plan = plan_explicit_cast(&source, &target).unwrap();
+    for (text, expected) in [
+        ("0", Some(0)),
+        ("00042", Some(42)),
+        ("18446744073709551615", Some(u64::MAX)),
+        ("18446744073709551616", None),
+        ("", None),
+        ("-1", None),
+        ("+2", None),
+        ("1.0", None),
+        ("1e2", None),
+        (" 7", None),
+        ("7 ", None),
+        ("９", None),
+    ] {
+        let result =
+            execute_conversion_draft(ValueDataDraft::String(text.into()), &plan.step).unwrap();
+        assert_eq!(
+            result,
+            ValueDataDraft::Option(snapshot::OptionDraft {
+                present: expected.is_some(),
+                value: expected.map(|n| Box::new(ValueDataDraft::U64(n))),
+            }),
+            "{text:?}"
+        );
+    }
+}
+
+#[test]
 fn explicit_optional_matrix_conversion_wraps_each_element_once() {
     let matrix = |element| {
         ResolvedType::new(

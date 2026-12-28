@@ -220,6 +220,160 @@ fn arms(machine: &Machine) -> Result<Vec<Arm>, String> {
     Ok(out)
 }
 
+/// A back edge followed by an unconditional projection needs no completion
+/// flag. Keep the original checked transition (including all local statements)
+/// and derive each exit lane from the terminal payload, not from its name.
+fn guarded_loop(branches: &[(Expr, Expr)], slots: &[usize]) -> Option<(Expr, Expr, Vec<usize>)> {
+    let [(guard, body), (otherwise, exit)] = branches else {
+        return None;
+    };
+    if !matches!(otherwise.op, Op::Boolean(true)) {
+        return None;
+    }
+    let Op::Tuple(end) = &exit.op else {
+        return None;
+    };
+    if !matches!(end.last()?.op, Op::Boolean(true)) {
+        return None;
+    }
+    let projection = slots
+        .iter()
+        .map(|&slot| match end[slot].op {
+            Op::Parameter(i) => Some(i),
+            _ => None,
+        })
+        .collect::<Option<Vec<_>>>()?;
+    let (effects, values) = match &body.op {
+        Op::Sequence { effects, output } => (Some(effects), output.as_ref()),
+        _ => (None, body),
+    };
+    let Op::Tuple(next) = &values.op else {
+        return None;
+    };
+    if !matches!(next.last()?.op, Op::Boolean(false)) {
+        return None;
+    }
+    let mut step = tuple(next[..next.len() - 1].to_vec());
+    if let Some(effects) = effects {
+        step = Expr {
+            kind: step.kind.clone(),
+            op: Op::Sequence {
+                effects: effects.clone(),
+                output: Box::new(step),
+            },
+        };
+    }
+    Some((guard.clone(), step, projection))
+}
+
+/// Carry fixed, in-bounds byte reads used by both the guard and update.
+/// The initial scalar is derived from the actual initial vector. Every back
+/// edge derives the next scalar from the corresponding returned vector.
+/// The cached projection is a derived value, never an independent input.
+fn carry_projections(initial: &mut Vec<Expr>, guard: &mut Expr, step: &mut Expr) {
+    // Stay inside the same parameter scope. Never lift a dynamic index or
+    // a read from a branch, a local mutation, or an effectful computation.
+    fn visit(e: &mut Expr, f: &mut impl FnMut(&mut Expr, usize, u64)) {
+        match &mut e.op {
+            Op::Primitive(name, args) if name == "sequence/get" => {
+                if let [source, index] = args.as_slice()
+                    && let ControlKind::Bytes(n @ 1..=16) = source.kind
+                    && let Op::Parameter(i) = source.op
+                    && let Op::Integer(lane) = index.op
+                    && (1..=n as u64).contains(&lane)
+                {
+                    f(e, i, lane);
+                }
+            }
+            Op::Primitive(_, args) | Op::Tuple(args) => {
+                for arg in args {
+                    visit(arg, f);
+                }
+            }
+            Op::Sequence { effects, output } => {
+                for arg in effects {
+                    visit(arg, f);
+                }
+                visit(output, f);
+            }
+            _ => {}
+        }
+    }
+    fn read(value: &Expr, lane: u64) -> Expr {
+        Expr {
+            kind: ControlKind::Integer,
+            op: Op::Primitive(
+                "sequence/get".into(),
+                vec![
+                    value.clone(),
+                    Expr {
+                        kind: ControlKind::Integer,
+                        op: Op::Integer(lane),
+                    },
+                ],
+            ),
+        }
+    }
+    let mut tested = BTreeSet::new();
+    visit(guard, &mut |_, i, lane| {
+        tested.insert((i, lane));
+    });
+    if tested.is_empty() {
+        return;
+    }
+    let mut used = BTreeSet::new();
+    visit(step, &mut |_, i, lane| {
+        if tested.contains(&(i, lane)) {
+            used.insert((i, lane));
+        }
+    });
+    if used.is_empty() || used.len() > 8 {
+        return;
+    }
+    // The extra projection refers to the returned value again. Restrict it
+    // to data expressions, even if a backend does not memoize its inputs.
+    fn projectable(value: &Expr) -> bool {
+        match &value.op {
+            Op::Parameter(_) | Op::Integer(_) | Op::Boolean(_) => true,
+            Op::Primitive(name, args) if !name.starts_with("io/") => args.iter().all(projectable),
+            _ => false,
+        }
+    }
+    let returned = match &step.op {
+        Op::Sequence { output, .. } => output.as_ref(),
+        _ => step,
+    };
+    let Op::Tuple(items) = &returned.op else {
+        return;
+    };
+    if used
+        .iter()
+        .any(|&(i, _)| !projectable(&initial[i]) || !projectable(&items[i]))
+    {
+        return;
+    }
+    let unchanged = initial.len();
+    let mut project = |e: &mut Expr, i, lane| {
+        if let Some(j) = used.iter().position(|key| *key == (i, lane)) {
+            e.op = Op::Parameter(unchanged + j);
+        }
+    };
+    visit(guard, &mut project);
+    visit(step, &mut project);
+    let result = match &mut step.op {
+        Op::Sequence { output, .. } => output.as_mut(),
+        _ => step,
+    };
+    let Op::Tuple(items) = &mut result.op else {
+        unreachable!("guarded step tuple")
+    };
+    for (i, lane) in used {
+        initial.push(read(&initial[i], lane));
+        items.push(read(&items[i], lane));
+    }
+    result.kind = ControlKind::Tuple(items.iter().map(|item| item.kind.clone()).collect());
+}
+
 fn boolean(value: bool) -> Expr {
     Expr {
         kind: ControlKind::Boolean,
@@ -342,12 +496,12 @@ impl Lower<'_> {
                 }
                 FsmBodyTransitionSyntax::Block(block) => {
                     for item in block.items() {
+                        let statement = item.value().ok_or("FSM block statement")?;
+                        if statement.kind() == SyntaxKind::Comment {
+                            continue;
+                        }
                         let previous = vars.clone();
-                        self.branch_statement(
-                            &item.value().ok_or("FSM block statement")?,
-                            &mut vars,
-                            &mut mutable,
-                        )?;
+                        self.branch_statement(&statement, &mut vars, &mut mutable)?;
                         effects.extend(
                             vars.iter()
                                 .filter(|(name, value)| previous.get(*name) != Some(*value))
@@ -527,8 +681,6 @@ impl Lower<'_> {
                 .map(empty_slot)
                 .collect::<Result<Vec<_>, _>>()?,
         );
-        initial.push(boolean(false));
-        let initial = tuple(initial);
         let parameters = layout
             .iter()
             .enumerate()
@@ -611,26 +763,38 @@ impl Lower<'_> {
             )?;
             branches.push((condition, value));
         }
-        let step = Expr {
-            kind: initial.kind.clone(),
-            op: Op::Match {
-                id: self.effect_id(),
-                scrutinee: Box::new(boolean(true)),
-                arms: branches,
-            },
-        };
-        let predicate = self.primitive(
-            "==".into(),
-            vec![
-                Expr {
-                    kind: ControlKind::Boolean,
-                    op: Op::Parameter(layout.len()),
-                },
-                boolean(false),
-            ],
-        )?;
         let mut kinds = layout;
-        kinds.push(ControlKind::Boolean);
+        let (predicate, step) =
+            if let Some((mut guard, mut step, projection)) = guarded_loop(&branches, &done_slots) {
+                carry_projections(&mut initial, &mut guard, &mut step);
+                kinds = initial.iter().map(|item| item.kind.clone()).collect();
+                step.kind = ControlKind::Tuple(kinds.clone());
+                done_slots = projection;
+                (guard, step)
+            } else {
+                initial.push(boolean(false));
+                let step = Expr {
+                    kind: ControlKind::Tuple(initial.iter().map(|e| e.kind.clone()).collect()),
+                    op: Op::Match {
+                        id: self.effect_id(),
+                        scrutinee: Box::new(boolean(true)),
+                        arms: branches,
+                    },
+                };
+                let predicate = self.primitive(
+                    "==".into(),
+                    vec![
+                        Expr {
+                            kind: ControlKind::Boolean,
+                            op: Op::Parameter(kinds.len()),
+                        },
+                        boolean(false),
+                    ],
+                )?;
+                kinds.push(ControlKind::Boolean);
+                (predicate, step)
+            };
+        let initial = tuple(initial);
         let serial = self.effect_id();
         let mut prefix = format!("fsm-internal-{serial}");
         while self

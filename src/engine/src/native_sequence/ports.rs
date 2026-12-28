@@ -123,7 +123,7 @@ impl Program {
                         .program
                         .nodes
                         .iter()
-                        .any(|node| matches!(node.op, 1 | 8 | 9 | 10 | 12 | 32 | 41 | 45 | 52)))
+                        .any(|node| is_process_io(node.op)))
             {
                 return Err("native callable must be pure and cannot access resources".into());
             }
@@ -136,12 +136,7 @@ impl Program {
                 requirements.push(request);
             }
         }
-        if !requirements.is_empty()
-            && self
-                .nodes
-                .iter()
-                .any(|node| matches!(node.op, 1 | 8 | 9 | 10 | 12 | 32 | 41 | 45 | 52))
-        {
+        if !requirements.is_empty() && self.nodes.iter().any(|node| is_process_io(node.op)) {
             return Err("activated resources cannot be mixed with trusted legacy IO".into());
         }
         Ok(requirements)

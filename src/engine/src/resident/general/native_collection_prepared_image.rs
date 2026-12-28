@@ -310,6 +310,7 @@ impl NativePreparedLibraryCall {
         let constructor_normalization =
             super::map_owner_constructors::normalization(&template, &schemas);
         let call = Self {
+            matrix_word_access: super::word_reads::MatrixWordAccess::derive(&template),
             template,
             schemas,
             factory,
@@ -325,6 +326,8 @@ impl NativePreparedLibraryCall {
             cache_identity: Arc::new(()),
             #[cfg(feature = "sequence_buffers")]
             scalar_power: None,
+            #[cfg(feature = "convert")]
+            scalar_u64_text: None,
             #[cfg(feature = "sequence_buffers")]
             frame_geometry,
             #[cfg(feature = "sequence_buffers")]
@@ -341,6 +344,72 @@ impl NativePreparedLibraryCall {
         };
         #[cfg(feature = "sequence_buffers")]
         let call = call.with_scalar_power_cost();
+        #[cfg(feature = "convert")]
+        let call = call.with_scalar_u64_text_cost();
         Ok(call)
+    }
+}
+
+#[cfg(all(test, any(feature = "full_source", feature = "full_compiler")))]
+mod tests {
+    use super::*;
+    use crate::native_artifact::{
+        NativeIterationAction, NativeScalarKind, lower_native_program_artifact,
+        prepare_native_program_library_call,
+    };
+    use mech_syntax::document::{
+        AstNode, DocumentId, DocumentSyntax, ParseConfig, Revision, TextSnapshot,
+        parse_canonical_document,
+    };
+
+    #[test]
+    fn restored_sequence_read_uses_the_same_selected_scalar_signature() {
+        let parsed = parse_canonical_document(
+            TextSnapshot::new(
+                DocumentId(0x574f5244),
+                Revision(0),
+                "data := input<[u64]>\ndata[position<u64>]\n",
+            )
+            .unwrap(),
+            ParseConfig::default(),
+        );
+        assert!(parsed.is_strictly_clean(), "{:?}", parsed.diagnostics);
+        let artifact = crate::CanonicalSourceFrontend
+            .compile_document(&DocumentSyntax::cast(parsed.syntax()).unwrap())
+            .unwrap()
+            .compile_artifact()
+            .unwrap();
+        let mut builder = mech_core::FunctionCatalogBuilder::new();
+        crate::install_intrinsic_runtime(&mut builder).unwrap();
+        crate::install_intrinsic_compiler_runtime(&mut builder).unwrap();
+        crate::install_intrinsic_resident(&mut builder).unwrap();
+        crate::install_intrinsic_source(&mut builder).unwrap();
+        let catalog = builder.build().unwrap();
+        let plan = lower_native_program_artifact(&artifact, &catalog).unwrap();
+        let call = plan
+            .blocks()
+            .iter()
+            .find_map(|block| match block.action() {
+                NativeIterationAction::LibraryCall { template, .. } => {
+                    let call = prepare_native_program_library_call(&artifact, template, &catalog)
+                        .unwrap();
+                    call.supports_u64_matrix_element().then_some(call)
+                }
+                _ => None,
+            })
+            .expect("selected linear U64 matrix read");
+        let image = serde_json::to_value(&call).unwrap();
+        assert!(image.get("matrix_word_access").is_none());
+        let wire = Call::<Json>::deserialize(&image).unwrap();
+        let restored = NativePreparedLibraryCall::restore_binding(
+            wire,
+            call.template().clone(),
+            call.schemas.clone(),
+            &catalog,
+            &mut NativeDescriptorTemplatePool::default(),
+        )
+        .unwrap();
+        assert_eq!(restored.scalar_matrix_access_kinds(), Some((NativeScalarKind::U64, NativeScalarKind::U64)));
+        assert!(restored.supports_u64_matrix_element());
     }
 }

@@ -289,3 +289,96 @@ fn actual_dense_resident_input_funds_its_owned_value_and_shape_carrier() {
         }
     }
 }
+
+#[cfg(feature = "pure_text")]
+#[test]
+fn direct_grapheme_set_keeps_distinct_unicode_keys_and_turn_shape() {
+    let (catalog, artifacts) = variants("used<{string}> := [part | part <- text<string>]\nused\n");
+    for artifact in artifacts {
+        let plan = lower_native_program_artifact(&artifact, &catalog).unwrap();
+        assert!(
+            plan.collections().is_empty(),
+            "the private matrix was retained"
+        );
+        let template = plan
+            .blocks()
+            .iter()
+            .find_map(|block| match block.action() {
+                NativeIterationAction::LibraryCall { template, .. }
+                    if template.primitive() == NativeCollectionPrimitive::GraphemeSetConversion =>
+                {
+                    Some(template)
+                }
+                _ => None,
+            })
+            .unwrap();
+        assert_eq!(template.inputs()[0].body(), &SchemaBody::String);
+        let prepared = prepare_native_program_library_call(&artifact, template, &catalog).unwrap();
+        let memory = ManagedMemoryBudget::new(8 * 1024 * 1024);
+        let work = NativeLibraryWorkBudget::new(1_000_000_000, 1_000_000, &memory).unwrap();
+        let mut output = None;
+        for (text, expected) in [
+            ("bba", &["a", "b"][..]),
+            ("", &[]),
+            ("é\r\néé🇷🇴🇷🇴", &["\r\n", "é", "é", "🇷🇴"]),
+            ("\rA\r", &["\r", "A"]),
+        ] {
+            let inputs = [Some(input(
+                &artifact,
+                ValueDataDraft::String(text.to_owned()),
+                &[],
+                &memory,
+            ))];
+            prepared
+                .invoke_current(&inputs, &mut output, limits(), &work)
+                .unwrap();
+            let value = output.as_ref().unwrap();
+            assert_eq!(value.shape().parameter_values(), &[expected.len() as u64]);
+            let ValueData::Set(set) = value.data() else {
+                panic!("expected Set<String>");
+            };
+            let keys = set
+                .elements()
+                .iter()
+                .map(|key| match key.data() {
+                    ValueData::String(key) => key.as_ref(),
+                    _ => panic!("expected a String key"),
+                })
+                .collect::<Vec<_>>();
+            assert_eq!(keys, expected);
+        }
+
+        let before = output.as_ref().unwrap().clone();
+        let inputs = [Some(input(
+            &artifact,
+            ValueDataDraft::String("abcd".to_owned()),
+            &[],
+            &memory,
+        ))];
+        let mut finite = limits();
+        finite.max_output_elements = Some(3);
+        let error = prepared
+            .invoke_current(&inputs, &mut output, finite, &work)
+            .unwrap_err();
+        assert!(
+            matches!(
+                error,
+                NativeCollectionInvocationError::Kernel(ResidentKernelError::ResourceLimit {
+                    dimension: MemoryBudgetDimension::OutputElements,
+                    ..
+                })
+            ),
+            "{error:?}"
+        );
+        assert!(output.as_ref().unwrap().shares_frozen_storage(&before));
+    }
+
+    let (catalog, [named, _]) =
+        variants("row := [part | part <- text<string>]\nused<{string}> := row\nrow\nused\n");
+    let plan = lower_native_program_artifact(&named, &catalog).unwrap();
+    assert_eq!(
+        plan.collections().len(),
+        1,
+        "the named row is a separate value"
+    );
+}

@@ -135,9 +135,14 @@ fn closed_matrix_to_set_annotations_share_resident_conversion_schema_and_canonic
             )
             .unwrap()
             .unwrap_or_else(|| panic!("closed ordinary annotation declined: {source}"));
+            let packed = matches!((source_entry.schema().body(), target_schema.body()),
+                (SchemaBody::Matrix { element: from, .. },
+                 SchemaBody::Set { element: to, cardinality: CardinalitySpec::Exact(mech_core::DimensionExpr::Parameter(_)) })
+                if from.as_ref() == &SchemaBody::UnsignedInteger(mech_core::IntegerWidth::W64)
+                && from == to);
             assert_eq!(
                 super::super::set_conversion::SOURCE_DRAFTS.with(core::cell::Cell::get),
-                1
+                u64::from(!packed)
             );
             assert!(analysis.construction.compute_work.get() > 0);
             assert!(analysis.construction.comparison_work.get() > 0);

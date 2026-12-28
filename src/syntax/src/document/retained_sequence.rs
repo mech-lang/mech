@@ -31,6 +31,23 @@ impl<T: Measured> Node<T> {
             Self::Branch { measure, .. } => *measure,
         }
     }
+    fn try_map(&self, map: &mut impl FnMut(&T) -> Option<T>) -> Option<Arc<Self>> {
+        Some(Arc::new(match self {
+            Self::Leaf(value) => Self::Leaf(map(value)?),
+            Self::Branch {
+                left, right, len, ..
+            } => {
+                let left = left.try_map(map)?;
+                let right = right.try_map(map)?;
+                Self::Branch {
+                    len: *len,
+                    measure: left.measure() + right.measure(),
+                    left,
+                    right,
+                }
+            }
+        }))
+    }
     fn branch(left: Arc<Self>, right: Arc<Self>, allocations: &mut u64) -> Arc<Self> {
         *allocations += 1;
         Arc::new(Self::Branch {
@@ -219,6 +236,13 @@ impl<T: Measured> RetainedSequence<T> {
             iter.push(root);
         }
         core::iter::from_fn(move || iter.next_counted())
+    }
+    pub(crate) fn try_map(&self, mut map: impl FnMut(&T) -> Option<T>) -> Option<Self> {
+        let root = match &self.root {
+            Some(root) => Some(root.try_map(&mut map)?),
+            None => None,
+        };
+        Some(Self { root })
     }
     pub(crate) fn appended(&self, value: T) -> (Self, u64) {
         let leaf = Arc::new(Node::Leaf(value));

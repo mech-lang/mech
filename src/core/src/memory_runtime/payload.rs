@@ -577,6 +577,19 @@ impl FrozenSnapshotConstruction {
         Ok(values)
     }
 
+    /// Allocates a single boxed draft against the prepared workspace.
+    pub fn try_box<T>(&mut self, value: T) -> MemoryRuntimeResult<Box<T>> {
+        let bytes = core::mem::size_of::<T>() as u64;
+        let alignment = u32::try_from(core::mem::align_of::<T>()).unwrap_or(u32::MAX);
+        self.charge_temporary(bytes)?;
+        Box::try_new(value).map_err(|_| MemoryRuntimeError::AllocationFailed {
+            object: Some(self.object()),
+            requested: bytes,
+            alignment,
+            space: crate::MemorySpace::Host,
+        })
+    }
+
     /// Builds one exact-length boxed draft through a precharged, fallible
     /// allocation. A failed element builder drops the initialized prefix and
     /// never exposes partially initialized storage.

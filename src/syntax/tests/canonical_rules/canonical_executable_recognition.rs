@@ -90,6 +90,24 @@ fn assert_recovered(rule: RuleId, text: &str) -> CanonicalSourceRuleSnapshot {
 }
 
 #[test]
+fn grouped_kind_casts_allow_inferred_extents_and_preserve_comparisons() {
+    for source in [
+        "(rules.subject,left,right)<[string]>",
+        "(rules.subject,left,right)<[string]:1,_>",
+        "([1 2], [3])⟨[f64]:1,_⟩",
+        "(1 + 2)<f64>",
+    ] {
+        let parsed = assert_clean(rules::EXPRESSION, source);
+        assert_eq!(count_kind(&parsed.syntax(), SyntaxKind::KindAnnotation), 1);
+    }
+    for source in ["(1)<2", "(value) < limit", "(a) ≤ b"] {
+        let parsed = assert_clean(rules::EXPRESSION, source);
+        assert!(contains_kind(&parsed.syntax(), SyntaxKind::ComparisonExpression));
+        assert_eq!(count_kind(&parsed.syntax(), SyntaxKind::KindAnnotation), 0);
+    }
+}
+
+#[test]
 fn precedence_nodes_are_conditional_and_nested_by_binding_strength() {
     let literal = assert_clean(rules::EXPRESSION, "1");
     for kind in [
@@ -128,6 +146,13 @@ fn precedence_nodes_are_conditional_and_nested_by_binding_strength() {
         let parsed = assert_clean(rule, text);
         assert!(contains_kind(&parsed.syntax(), kind), "{rule:?}");
     }
+}
+
+#[test]
+fn map_comprehensions_use_the_map_and_qualifier_grammar() {
+    assert_clean(rules::MAP, "{names[i]: i | i <- positions}");
+    assert_clean(rules::STRUCTURE, "{name: 1 |\n  name <- names\n  name != \"\"\n}");
+    assert_clean(rules::STRUCTURE, "{name: 1}");
 }
 
 #[test]

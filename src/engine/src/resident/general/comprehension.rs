@@ -57,6 +57,8 @@ pub struct ActivatedComprehensionNode {
     /// Captured/constant scalar String bindings proved read-only through all
     /// descendants of this lexical invocation. Reuse never crosses an entry.
     pub(crate) invariant_text_sources: Box<[ResidentReadLocation]>,
+    #[cfg(feature = "pure_text")]
+    pub(crate) collection_reduction: Option<super::collection_reductions::SelectedReduction>,
     pub yield_value: ResidentReadLocation,
     pub yield_schema: SchemaId,
 }
@@ -242,6 +244,7 @@ fn primitive(body: &SchemaBody) -> bool {
         body,
         SchemaBody::Bool
             | SchemaBody::Index
+            | SchemaBody::SignedInteger(mech_core::IntegerWidth::W64)
             | SchemaBody::FloatingPoint(mech_core::FloatWidth::W64)
     )
 }
@@ -941,6 +944,8 @@ pub(super) fn bind_inner(
                                 locals: Box::new([]),
                                 schema_reads: Box::new([]),
                                 invariant_text_sources: Box::new([]),
+                                #[cfg(feature = "pure_text")]
+                                collection_reduction: None,
                                 yield_value: ResidentReadLocation::Scratch(output.region),
                                 yield_schema: output.schema,
                             },
@@ -970,6 +975,14 @@ pub(super) fn bind_inner(
                         {
                             return Err(unsupported());
                         }
+                        #[cfg(feature = "pure_text")]
+                        let reduction = super::collection_reductions::select(
+                            nested,
+                            catalog,
+                            artifact,
+                            &nested_steps,
+                            steps,
+                        );
                         let ActivatedTurnStep::Comprehension(prepared) =
                             &mut steps[index.get() as usize]
                         else {
@@ -977,6 +990,10 @@ pub(super) fn bind_inner(
                         };
                         let prepared = std::sync::Arc::get_mut(prepared)
                             .expect("unpublished nested collection plan");
+                        #[cfg(feature = "pure_text")]
+                        {
+                            prepared.collection_reduction = reduction;
+                        }
                         prepared.steps = nested_steps;
                         prepared.locals = nested_locals;
                         prepared.schema_reads = nested_schema_reads;
@@ -1025,14 +1042,28 @@ pub(super) fn bind_inner(
                     },
                     memory_plan,
                 ));
-                let start = reads.len() as u32;
-                reads.extend(input_reads.iter().copied());
                 let mech_core::ResolvedOperationContract::Declared(contract) =
                     artifact.contracts().get(contract_id).unwrap()
                 else {
                     unreachable!()
                 };
                 let policy = &contract.outputs[0];
+                let base = match policy.construction {
+                    mech_core::OutputConstruction::ReadModifyWrite { base_input, .. } => {
+                        Some(usize::from(base_input))
+                    }
+                    _ => None,
+                };
+                let rmw_base = base.and_then(|index| input_reads.get(index).copied());
+                let start = reads.len() as u32;
+                // Each visit seeds its own result. The kernel receives the
+                // remaining operands and can only write the owned result.
+                reads.extend(
+                    input_reads
+                        .into_iter()
+                        .enumerate()
+                        .filter_map(|(index, read)| (Some(index) != base).then_some(read)),
+                );
                 let index = ActivatedNodeIndex(steps.len() as u32);
                 let work_accounting = kernel.work_accounting();
                 steps.push(ActivatedTurnStep::Kernel(ActivatedKernelNode {
@@ -1045,7 +1076,7 @@ pub(super) fn bind_inner(
                         region: output.region,
                     },
                     construction: policy.construction.clone(),
-                    rmw_base: None,
+                    rmw_base,
                     rmw_previous: None,
                     change_detection: policy.change_detection,
                     reads_state: reads[start as usize..]
@@ -1129,7 +1160,14 @@ pub(super) fn bind_inner(
                         0
                     } else if matches!(
                         name.as_str(),
-                        "matrix/horzcat" | "matrix/vertcat" | "access/scalar"
+                        "matrix/horzcat"
+                            | "matrix/vertcat"
+                            | "matrix/transpose"
+                            | "access/scalar"
+                            | "range/exclusive"
+                            | "range/inclusive"
+                            | "range/exclusive-increment"
+                            | "range/inclusive-increment"
                     ) && output.region.kind != ResidentValueKind::Snapshot
                         && input_layouts.iter().all(|port| {
                             matches!(
@@ -1140,7 +1178,13 @@ pub(super) fn bind_inner(
                             )
                         })
                     {
-                        elements.checked_mul(64).ok_or_else(unsupported)?
+                        // A dense range can have many more output cells than
+                        // input cells, while still carrying a fixed geometry.
+                        let output_elements = output.region.shape.len().ok_or_else(unsupported)?;
+                        elements
+                            .max(output_elements as u64)
+                            .checked_mul(64)
+                            .ok_or_else(unsupported)?
                     } else if name == "set/define"
                         && input_layouts.iter().all(|port| {
                             primitive(artifact.schemas().get(port.schema_id).unwrap().body())

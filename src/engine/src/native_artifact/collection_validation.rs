@@ -6,7 +6,7 @@ use super::{
     NativeIterationValueScope as Scope,
 };
 use crate::resident::general::native_comprehension_lowering::{
-    collection_kind_supported, row_block_supported,
+    accepts_u64_row_key, collection_element, row_block_supported,
 };
 use mech_core::SchemaBody;
 
@@ -25,7 +25,6 @@ pub(super) fn validate(plan: &impl ControlPlan) -> Result<(), &'static str> {
             || collection
                 .parent_collection()
                 .is_some_and(|parent| parent as usize >= id)
-            || !collection_kind_supported(collection.kind())
         {
             return Err(BAD);
         }
@@ -60,23 +59,22 @@ pub(super) fn validate(plan: &impl ControlPlan) -> Result<(), &'static str> {
         {
             return Err(BAD);
         }
-        let SchemaBody::Matrix { element, .. } = definition(collection.output())?.body() else {
-            return Err(BAD);
-        };
+        let element = collection_element(collection.kind(), definition(collection.output())?)
+            .ok_or(BAD)?;
         let yielded = definition(*value)?;
         let same_element = if matches!(
             collection.kind(),
             crate::ComprehensionKind::MatrixHorizontalBlocks { .. }
         ) {
             row_block_supported(yielded)
-                && matches!(yielded.body(), SchemaBody::Matrix { element: child, .. } if child == element)
+                && matches!(yielded.body(), SchemaBody::Matrix { element: child, .. } if child.as_ref() == element)
                 && row_block_supported(definition(collection.output())?)
         } else {
-            yielded.dimension_parameters().is_empty() && element.as_ref() == yielded.body()
+            (yielded.dimension_parameters().is_empty() && element == yielded.body())
+                || (collection.kind() == crate::ComprehensionKind::Set
+                    && accepts_u64_row_key(element, yielded.body()))
         };
-        if !same_element
-            || !crate::resident::general::native_comprehension_lowering::element_supported(element)
-        {
+        if !same_element {
             return Err(BAD);
         }
         let mut parent = collection.parent();
@@ -130,8 +128,10 @@ pub(super) fn validate(plan: &impl ControlPlan) -> Result<(), &'static str> {
         };
         if let Some(parameter) = data.element() {
             let target = definition(parameter)?;
-            if !target.dimension_parameters().is_empty()
-                || target.body() != element
+            let supported = (target.dimension_parameters().is_empty() && target.body() == element)
+                || (matches!(source.body(), SchemaBody::Set { .. })
+                    && accepts_u64_row_key(element, target.body()));
+            if !supported
                 || plan.value_scopes().get(parameter.get() as usize)
                     != Some(&Scope::Immutable {
                         iteration: Some(id as u32),

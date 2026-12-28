@@ -1,7 +1,11 @@
-//! Ordinary pure String line splitting and joining.
+//! Ordinary pure String splitting, joining, replacement and radix rendering.
 use crate::*;
 use mech_core::snapshot::{SequenceView, prospective_string_value_footprint};
 use std::sync::LazyLock;
+
+#[path = "text_radix.rs"]
+mod radix;
+pub(crate) use radix::digits as radix_digits;
 
 #[path = "text_line_count.rs"]
 mod text_line_count;
@@ -25,22 +29,42 @@ pub(crate) fn invalid(message: &'static str) -> MechError {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Operation {
     Lines,
+    Split,
+    SplitOnce,
     Join,
+    Replace,
+    FormatRadix,
 }
 impl Operation {
     pub(crate) fn name(self) -> &'static str {
         match self {
             Self::Lines => "text/lines",
+            Self::Split => "text/split",
+            Self::SplitOnce => "text/split-once",
             Self::Join => "text/join",
+            Self::Replace => "text/replace",
+            Self::FormatRadix => "number/format-radix",
         }
     }
     pub(crate) fn arity(self) -> usize {
-        if self == Self::Lines { 1 } else { 2 }
+        match self {
+            Self::Lines | Self::Split => 1,
+            Self::Join | Self::SplitOnce | Self::FormatRadix => 2,
+            Self::Replace => 3,
+        }
+    }
+
+    pub(crate) fn outputs_row(self) -> bool {
+        matches!(self, Self::Lines | Self::Split)
     }
     pub(crate) fn contract(self) -> &'static OperationContractDeclaration {
         match self {
             Self::Lines => &LINES,
+            Self::Split => &SPLIT,
+            Self::SplitOnce => &SPLIT_ONCE,
             Self::Join => &JOIN,
+            Self::Replace => &REPLACE,
+            Self::FormatRadix => &FORMAT_RADIX,
         }
     }
 }
@@ -48,10 +72,35 @@ static LINES: LazyLock<OperationContractDeclaration> =
     LazyLock::new(|| mech_core::maintained_operation_contract("text/lines", 1, true).unwrap());
 static JOIN: LazyLock<OperationContractDeclaration> =
     LazyLock::new(|| mech_core::maintained_operation_contract("text/join", 2, false).unwrap());
+static SPLIT: LazyLock<OperationContractDeclaration> =
+    LazyLock::new(|| mech_core::maintained_operation_contract("text/split", 1, true).unwrap());
+static SPLIT_ONCE: LazyLock<OperationContractDeclaration> =
+    LazyLock::new(|| mech_core::maintained_operation_contract("text/split-once", 2, false).unwrap());
+static REPLACE: LazyLock<OperationContractDeclaration> =
+    LazyLock::new(|| mech_core::maintained_operation_contract("text/replace", 3, false).unwrap());
+static FORMAT_RADIX: LazyLock<OperationContractDeclaration> =
+    LazyLock::new(|| mech_core::maintained_operation_contract("number/format-radix", 2, false).unwrap());
 
 pub(crate) fn is_string_matrix(body: &SchemaBody) -> bool {
     matches!(body, SchemaBody::Matrix {element, dimensions}
         if element.as_ref() == &SchemaBody::String && dimensions.len() == 2)
+}
+
+pub(crate) fn is_optional_string_pair(body: &SchemaBody) -> bool {
+    matches!(body, SchemaBody::Option(item) if
+        matches!(item.as_ref(), SchemaBody::Tuple(fields) if
+            fields.as_ref() == [SchemaBody::String, SchemaBody::String]))
+}
+
+pub(crate) fn split_once_footprint(payload_bytes: u64) -> Option<mech_core::snapshot::ValueFootprint> {
+    // The option owns a tuple with two String fields. Include the outer
+    // Value, four ValueData nodes, both length prefixes and the presence tag.
+    let retained = (core::mem::size_of::<Value>() + 4 * core::mem::size_of::<ValueData>()) as u64;
+    Some(mech_core::snapshot::ValueFootprint {
+        retained_bytes: retained.checked_add(payload_bytes)?,
+        encoded_bytes: 17_u64.checked_add(payload_bytes)?,
+        node_count: 5,
+    })
 }
 
 fn validate(operation: Operation, output: &ValueCell, inputs: &[ValueCell]) -> MResult<()> {
@@ -61,7 +110,7 @@ fn validate(operation: Operation, output: &ValueCell, inputs: &[ValueCell]) -> M
     let source = inputs[0].closed_schema_body()?;
     let target = output.closed_schema_body()?;
     let valid = match operation {
-        Operation::Lines => {
+        Operation::Lines | Operation::Split => {
             source == SchemaBody::String
                 && is_string_matrix(&target)
                 && matches!(&target, SchemaBody::Matrix {dimensions, ..} if dimensions[0] == DimensionExpr::Constant(1))
@@ -70,6 +119,18 @@ fn validate(operation: Operation, output: &ValueCell, inputs: &[ValueCell]) -> M
             is_string_matrix(&source)
                 && target == SchemaBody::String
                 && inputs[1].closed_schema_body()? == SchemaBody::String
+        }
+        Operation::SplitOnce => source == SchemaBody::String
+            && inputs[1].closed_schema_body()? == SchemaBody::String
+            && is_optional_string_pair(&target),
+        Operation::Replace => source == SchemaBody::String
+            && target == SchemaBody::String
+            && inputs[1].closed_schema_body()? == SchemaBody::String
+            && inputs[2].closed_schema_body()? == SchemaBody::String,
+        Operation::FormatRadix => {
+            let word = SchemaBody::UnsignedInteger(IntegerWidth::W64);
+            source == word && target == SchemaBody::String
+                && inputs[1].closed_schema_body()? == word
         }
     };
     if valid {
@@ -85,6 +146,18 @@ fn validate_lines(output: &ValueCell, inputs: &[ValueCell]) -> MResult<()> {
 }
 fn validate_join(output: &ValueCell, inputs: &[ValueCell]) -> MResult<()> {
     validate(Operation::Join, output, inputs)
+}
+fn validate_split(output: &ValueCell, inputs: &[ValueCell]) -> MResult<()> {
+    validate(Operation::Split, output, inputs)
+}
+fn validate_split_once(output: &ValueCell, inputs: &[ValueCell]) -> MResult<()> {
+    validate(Operation::SplitOnce, output, inputs)
+}
+fn validate_replace(output: &ValueCell, inputs: &[ValueCell]) -> MResult<()> {
+    validate(Operation::Replace, output, inputs)
+}
+fn validate_format_radix(output: &ValueCell, inputs: &[ValueCell]) -> MResult<()> {
+    validate(Operation::FormatRadix, output, inputs)
 }
 
 #[derive(Clone, Copy)]
@@ -106,7 +179,7 @@ fn byte_bound(value: CurrentMemoryFootprint) -> MResult<u64> {
 fn bounds(operation: Operation, inputs: &[CurrentMemoryFootprint], count: u64) -> MResult<Bounds> {
     let source = byte_bound(inputs[0])?;
     match operation {
-        Operation::Lines => Ok(Bounds {
+        Operation::Lines | Operation::Split => Ok(Bounds {
             // A byte can end at most one line. This is an envelope, not an
             // observation of the input payload during planning.
             count: source.checked_add(1).ok_or_else(overflow)?,
@@ -127,6 +200,27 @@ fn bounds(operation: Operation, inputs: &[CurrentMemoryFootprint], count: u64) -
                 input_bytes: source.checked_add(separator).ok_or_else(overflow)?,
             })
         }
+        Operation::Replace => {
+            let needle = byte_bound(inputs[1])?;
+            let replacement = byte_bound(inputs[2])?;
+            let matches = source.checked_add(1).ok_or_else(overflow)?;
+            let payload = replacement.checked_mul(matches)
+                .and_then(|bytes| bytes.checked_add(source))
+                .ok_or_else(overflow)?;
+            Ok(Bounds {
+                count: 1,
+                payload,
+                input_bytes: source.checked_add(needle)
+                    .and_then(|bytes| bytes.checked_add(replacement))
+                    .ok_or_else(overflow)?,
+            })
+        }
+        Operation::SplitOnce => Ok(Bounds {
+            count: 1,
+            payload: source,
+            input_bytes: source.checked_add(byte_bound(inputs[1])?).ok_or_else(overflow)?,
+        }),
+        Operation::FormatRadix => Ok(Bounds { count: 1, payload: 64, input_bytes: 64 }),
     }
 }
 
@@ -175,13 +269,17 @@ impl TextRuntime {
     }
     fn footprint(&self, bounds: Bounds) -> MResult<CurrentMemoryFootprint> {
         let parameters = self.output.shape().parameter_values().len();
-        let value = prospective_string_value_footprint(
-            parameters,
-            self.operation == Operation::Lines,
-            bounds.count,
-            bounds.payload,
-        )
-        .map_err(|_| overflow())?;
+        let value = if self.operation == Operation::SplitOnce {
+            split_once_footprint(bounds.payload).ok_or_else(overflow)?
+        } else {
+            prospective_string_value_footprint(
+                parameters,
+                self.operation.outputs_row(),
+                bounds.count,
+                bounds.payload,
+            )
+            .map_err(|_| overflow())?
+        };
         Ok(CurrentMemoryFootprint {
             logical_elements: bounds.count,
             payload_bytes: value.retained_bytes,
@@ -201,52 +299,93 @@ impl TextRuntime {
         construction: &mut FrozenSnapshotConstruction,
         inputs: &[Value],
     ) -> MResult<Value> {
-        if self.operation == Operation::Lines {
-            let ValueData::String(text) = inputs[0].data() else {
-                return Err(invalid("text/lines expects String"));
-            };
-            let count = line_count(text);
-            let mut lines = text.lines();
-            let values = construction.try_boxed_slice_with(count, |construction, _| {
-                Ok(ValueDataDraft::String(
-                    construction
-                        .try_concatenate_string(lines.next().expect("counted lines"), "")?,
-                ))
-            })?;
-            let dimensions = construction
-                .try_boxed_slice_with(2, |_, axis| Ok(if axis == 0 { 1 } else { count as u64 }))?;
-            return construction.try_rebuild_matrix_drafts(&self.output, dimensions, values);
+        let string = |index: usize| match inputs[index].data() {
+            ValueData::String(value) => Ok(value.as_ref()),
+            _ => Err(invalid("text operation expects String")),
+        };
+        match self.operation {
+            Operation::Lines => self.construct_row(construction, string(0)?.lines()),
+            Operation::Split => self.construct_row(construction, string(0)?.split_whitespace()),
+            Operation::SplitOnce => {
+                let value = if let Some((left, right)) = string(0)?.split_once(string(1)?) {
+                    let fields = [left, right];
+                    let tuple = construction.try_boxed_slice_with(2, |construction, index| {
+                        Ok(ValueDataDraft::String(
+                            construction.try_concatenate_string(fields[index], "")?,
+                        ))
+                    })?;
+                    Some(construction.try_box(ValueDataDraft::Tuple(tuple))?)
+                } else {
+                    None
+                };
+                construction.try_rebuild_data_draft(
+                    &self.output,
+                    ValueDataDraft::Option(mech_core::snapshot::OptionDraft {
+                        present: value.is_some(),
+                        value,
+                    }),
+                )
+            }
+            Operation::Join => {
+                let ValueData::Matrix(matrix) = inputs[0].data() else {
+                    return Err(invalid("text/join expects a String matrix"));
+                };
+                let SequenceView::String(strings) = matrix.elements() else {
+                    return Err(invalid("text/join expects String elements"));
+                };
+                self.construct_join(construction, strings.iter().map(AsRef::as_ref), string(1)?)
+            }
+            Operation::Replace => self.construct_join(construction, string(0)?.split(string(1)?), string(2)?),
+            Operation::FormatRadix => {
+                let [value, radix] = inputs else { return Err(invalid("number/format-radix expects two inputs")); };
+                let (ValueData::U64(value), ValueData::U64(radix)) = (value.data(), radix.data()) else {
+                    return Err(invalid("number/format-radix expects unsigned words"));
+                };
+                let mut buffer = [0; 64];
+                let digits = radix_digits(*value, *radix, &mut buffer)
+                    .ok_or_else(|| invalid("radix must be between 2 and 36"))?;
+                self.construct_join(construction, core::iter::once(digits), "")
+            }
         }
-        let ValueData::Matrix(matrix) = inputs[0].data() else {
-            return Err(invalid("text/join expects a String matrix"));
-        };
-        let SequenceView::String(strings) = matrix.elements() else {
-            return Err(invalid("text/join expects String elements"));
-        };
-        let ValueData::String(separator) = inputs[1].data() else {
-            return Err(invalid("text/join separator must be String"));
-        };
-        let bytes = strings
-            .iter()
-            .try_fold(0usize, |bytes, text| {
-                bytes.checked_add(text.len()).ok_or_else(overflow)
-            })?
-            .checked_add(
-                separator
-                    .len()
-                    .checked_mul(strings.len().saturating_sub(1))
-                    .ok_or_else(overflow)?,
-            )
-            .ok_or_else(overflow)?;
+    }
+
+    fn construct_row<'a>(
+        &self,
+        construction: &mut FrozenSnapshotConstruction,
+        mut parts: impl Iterator<Item = &'a str> + Clone,
+    ) -> MResult<Value> {
+        let count = parts.clone().count();
+        let values = construction.try_boxed_slice_with(count, |construction, _| {
+            Ok(ValueDataDraft::String(
+                construction.try_concatenate_string(parts.next().expect("counted text parts"), "")?,
+            ))
+        })?;
+        let dimensions = construction.try_boxed_slice_with(2, |_, axis| {
+            Ok(if axis == 0 { 1 } else { count as u64 })
+        })?;
+        construction.try_rebuild_matrix_drafts(&self.output, dimensions, values)
+    }
+
+    fn construct_join<'a>(
+        &self,
+        construction: &mut FrozenSnapshotConstruction,
+        parts: impl Iterator<Item = &'a str> + Clone,
+        separator: &str,
+    ) -> MResult<Value> {
+        let (count, bytes) = parts.clone().try_fold((0usize, 0usize), |(count, bytes), text| {
+            Some((count.checked_add(1)?, bytes.checked_add(text.len())?))
+        }).ok_or_else(overflow)?;
+        let bytes = separator.len().checked_mul(count.saturating_sub(1))
+            .and_then(|separators| bytes.checked_add(separators)).ok_or_else(overflow)?;
         let mut joined = construction.try_vec_with_capacity(bytes)?;
-        for (index, text) in strings.iter().enumerate() {
+        for (index, text) in parts.enumerate() {
             if index != 0 {
                 joined.extend_from_slice(separator.as_bytes());
             }
             joined.extend_from_slice(text.as_bytes());
         }
         let joined =
-            String::from_utf8(joined).map_err(|_| invalid("text/join produced invalid UTF-8"))?;
+            String::from_utf8(joined).map_err(|_| invalid("text assembly produced invalid UTF-8"))?;
         construction.try_rebuild_data_draft(&self.output, ValueDataDraft::String(joined))
     }
 }
@@ -255,18 +394,11 @@ impl MechFunctionImpl for TextRuntime {
         &self,
         request: &ExecutionDemandPlanningRequest<'_>,
     ) -> MResult<Option<Box<[CurrentMemoryFootprint]>>> {
-        let inputs = [
-            request
-                .input_footprint(0)
-                .map_err(|error| MechError::new(error, None).with_compiler_loc())?,
-            if self.operation == Operation::Join {
-                request
-                    .input_footprint(1)
-                    .map_err(|error| MechError::new(error, None).with_compiler_loc())?
-            } else {
-                CurrentMemoryFootprint::default()
-            },
-        ];
+        let mut inputs = [CurrentMemoryFootprint::default(); 3];
+        for (index, footprint) in inputs.iter_mut().take(self.inputs.len()).enumerate() {
+            *footprint = request.input_footprint(index)
+                .map_err(|error| MechError::new(error, None).with_compiler_loc())?;
+        }
         Ok(Some(
             vec![self.footprint(self.planned_bounds(&request.inputs[0], &inputs)?)?]
                 .into_boxed_slice(),
@@ -276,18 +408,11 @@ impl MechFunctionImpl for TextRuntime {
         &self,
         request: &ExecutionDemandPlanningRequest<'_>,
     ) -> MResult<PlannedExecutionDemand> {
-        let inputs = [
-            request
-                .input_footprint(0)
-                .map_err(|error| MechError::new(error, None).with_compiler_loc())?,
-            if self.operation == Operation::Join {
-                request
-                    .input_footprint(1)
-                    .map_err(|error| MechError::new(error, None).with_compiler_loc())?
-            } else {
-                CurrentMemoryFootprint::default()
-            },
-        ];
+        let mut inputs = [CurrentMemoryFootprint::default(); 3];
+        for (index, footprint) in inputs.iter_mut().take(self.inputs.len()).enumerate() {
+            *footprint = request.input_footprint(index)
+                .map_err(|error| MechError::new(error, None).with_compiler_loc())?;
+        }
         let bounds = self.planned_bounds(&request.inputs[0], &inputs)?;
         let footprint = self.footprint(bounds)?;
         let scratch = footprint
@@ -324,29 +449,17 @@ impl MechFunctionImpl for TextRuntime {
         // Reuse the exact frozen input witnesses admitted by this frame. The
         // implementation keeps no cross-call planning cache or ambient views.
         let descriptor = frame.input_cell_descriptor(&self.inputs[0], 0)?;
-        let footprints = [
-            frame.input_cell_footprint(&self.inputs[0], 0)?,
-            if self.operation == Operation::Join {
-                frame.input_cell_footprint(&self.inputs[1], 1)?
-            } else {
-                CurrentMemoryFootprint::default()
-            },
-        ];
+        let mut footprints = [CurrentMemoryFootprint::default(); 3];
+        for (index, input) in self.inputs.iter().enumerate() {
+            footprints[index] = frame.input_cell_footprint(input, index)?;
+        }
         let footprint = self.footprint(self.planned_bounds(descriptor, &footprints)?)?;
         frame.with_admitted_canonical_output(&self.output, footprint, |frame, construction| {
-            let source =
-                frame.snapshot_input_cell_with_construction(&self.inputs[0], 0, construction)?;
-            let next = if self.operation == Operation::Lines {
-                self.construct(construction, std::slice::from_ref(&source))?
-            } else {
-                let separator = frame.snapshot_input_cell_with_construction(
-                    &self.inputs[1],
-                    1,
-                    construction,
-                )?;
-                self.construct(construction, &[source, separator])?
-            };
-            Ok(((), next))
+            let mut inputs = construction.try_vec_with_capacity(self.inputs.len())?;
+            for (index, input) in self.inputs.iter().enumerate() {
+                inputs.push(frame.snapshot_input_cell_with_construction(input, index, construction)?);
+            }
+            Ok(((), self.construct(construction, &inputs)?))
         })?;
         Ok(ReactiveSolveStatus::Changed)
     }
@@ -371,13 +484,14 @@ impl MechFunctionCompiler for TextRuntime {
     }
     fn compile(&self, context: &mut dyn BytecodeCompilerContext) -> MResult<Register> {
         let output = compile_value_cell_register(&self.output, context)?;
-        let first = compile_value_cell_register(&self.inputs[0], context)?;
         let function = context.function_id(self.operation.name())?;
-        if self.operation == Operation::Lines {
-            context.emit_unop(function, output, first);
-        } else {
-            let separator = compile_value_cell_register(&self.inputs[1], context)?;
-            context.emit_binop(function, output, first, separator);
+        let inputs = self.inputs.iter().map(|input| compile_value_cell_register(input, context))
+            .collect::<MResult<Vec<_>>>()?;
+        match inputs.as_slice() {
+            [first] => context.emit_unop(function, output, *first),
+            [first, second] => context.emit_binop(function, output, *first, *second),
+            [first, second, third] => context.emit_ternop(function, output, *first, *second, *third),
+            _ => return Err(invalid("text operation arity mismatch")),
         }
         Ok(output)
     }
@@ -416,6 +530,42 @@ factory!(
         FunctionValueRepresentation::AnyValue
     )
 );
+factory!(
+    SplitRuntime,
+    Split,
+    RuntimeFunctionSignature::unary(
+        FunctionValueRepresentation::AnyValue,
+        FunctionValueRepresentation::AnyValue
+    )
+);
+factory!(
+    SplitOnceRuntime,
+    SplitOnce,
+    RuntimeFunctionSignature::binary(
+        FunctionValueRepresentation::AnyValue,
+        FunctionValueRepresentation::AnyValue,
+        FunctionValueRepresentation::AnyValue
+    )
+);
+factory!(
+    ReplaceRuntime,
+    Replace,
+    RuntimeFunctionSignature::ternary(
+        FunctionValueRepresentation::AnyValue,
+        FunctionValueRepresentation::AnyValue,
+        FunctionValueRepresentation::AnyValue,
+        FunctionValueRepresentation::AnyValue
+    )
+);
+factory!(
+    FormatRadixRuntime,
+    FormatRadix,
+    RuntimeFunctionSignature::binary(
+        FunctionValueRepresentation::AnyValue,
+        FunctionValueRepresentation::AnyValue,
+        FunctionValueRepresentation::AnyValue
+    )
+);
 macro_rules! registration {
     ($register:ident, $install:ident, $factory:ty, $name:literal, $validator:ident) => {
         mech_core::declare_native_runtime_factory! {
@@ -443,9 +593,23 @@ registration!(
     "text/join",
     validate_join
 );
+registration!(register_split, install_text_split, SplitRuntime, "text/split", validate_split);
+registration!(register_split_once, install_text_split_once, SplitOnceRuntime, "text/split-once", validate_split_once);
+registration!(register_replace, install_text_replace, ReplaceRuntime, "text/replace", validate_replace);
+registration!(
+    register_format_radix,
+    install_number_format_radix,
+    FormatRadixRuntime,
+    "number/format-radix",
+    validate_format_radix
+);
 pub(crate) fn install_runtime(builder: &mut FunctionCatalogBuilder) -> MResult<()> {
     register_lines(builder)?;
-    register_join(builder)
+    register_join(builder)?;
+    register_split(builder)?;
+    register_split_once(builder)?;
+    register_replace(builder)?;
+    register_format_radix(builder)
 }
 
 #[cfg(feature = "semantic-compiler")]
@@ -463,7 +627,7 @@ impl CanonicalFunctionSpecializer for SourceOperation {
         let inputs = invocation.inputs().iter().collect::<Vec<_>>();
         // The line count is discovered during admitted execution. No payload
         // evaluation is needed to seed the Turn-scoped lower-bound shape.
-        let shape = if self.0 == Operation::Lines {
+        let shape = if self.0.outputs_row() {
             vec![1, 0].into_boxed_slice()
         } else {
             Box::new([])
@@ -478,19 +642,22 @@ impl CanonicalFunctionSpecializer for SourceOperation {
 }
 #[cfg(feature = "semantic-compiler")]
 pub(crate) fn install_source(builder: &mut FunctionCatalogBuilder) -> MResult<()> {
-    for operation in [Operation::Lines, Operation::Join] {
+    for operation in [
+        Operation::Lines, Operation::Join, Operation::Split, Operation::SplitOnce,
+        Operation::Replace, Operation::FormatRadix,
+    ] {
         let name = operation.name();
-        let id = builder.insert_canonical_specializer_with_contracts(
+        let (module, item) = name.split_once('/').expect("standard text operation has a module");
+        let id = builder.insert_maintained_specializer_with_contracts(
             name,
-            mech_core::maintained_source_type_declaration(name)?,
             vec![operation.contract().clone()],
             std::sync::Arc::new(SourceOperation(operation)),
         )?;
         builder.insert_export(FunctionExport {
             operation: id,
             canonical_name: name.into(),
-            module: Some("text".into()),
-            item: Some(name.split_once('/').unwrap().1.into()),
+            module: Some(module.into()),
+            item: Some(item.into()),
             exposure: FunctionExposure::ModuleOnly,
         })?;
     }

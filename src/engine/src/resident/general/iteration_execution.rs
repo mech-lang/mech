@@ -65,12 +65,9 @@ impl ReactiveInstance {
         let measurement_work = facts.additional_demand.work;
         facts.additional_demand.turn_peak_bytes = live_bytes;
         facts.additional_demand.retained_nodes = live_nodes;
-        let turn_plan = crate::memory_planner::plan_current_resident_turn(
-            &self.plan.memory_plan,
-            control.budget_node,
-            &facts,
-        )
-        .map_err(|error| fail(budget::memory_plan_kernel_error(error)))?;
+        let turn_plan = self
+            .plan_current_turn(control.budget_node, facts)
+            .map_err(|error| fail(budget::memory_plan_kernel_error(error)))?;
         if let Some(violation) = turn_plan.budget_violations.first() {
             return Err(fail(budget::resource_budget_error(violation)));
         }
@@ -280,12 +277,9 @@ impl ReactiveInstance {
         let facts = live::facts(call, memory_node, &[], current, &self.plan.schemas)
             .map_err(|error| fail(budget::memory_plan_kernel_error(error)))?;
         let measurement_work = facts.additional_demand.work;
-        let plan = crate::memory_planner::plan_current_resident_turn(
-            &self.plan.memory_plan,
-            memory_node,
-            &facts,
-        )
-        .map_err(|error| fail(budget::memory_plan_kernel_error(error)))?;
+        let plan = self
+            .plan_current_turn(memory_node, facts)
+            .map_err(|error| fail(budget::memory_plan_kernel_error(error)))?;
         if let Some(violation) = plan.budget_violations.first() {
             return Err(fail(budget::resource_budget_error(violation)));
         }

@@ -183,7 +183,6 @@ impl Drop for FixedHostArena {
     }
 }
 
-
 enum PlannedHostArenaAllocatorKind {
     Arena(Rc<PlannedHostArenaAuthority>),
     Fixed(FixedHostArena),
@@ -432,6 +431,30 @@ impl PlannedArenaElement for u8 {
         matches!(
             slot,
             crate::PlannedSlotKind::FixedScalar(crate::ScalarMemoryKind::Bool)
+        )
+    }
+}
+
+/// An exclusive word of storage for append-only record builders. A projected
+/// slot carries no claim that a u64 has been written. Consumers must establish
+/// initialization of every byte before reading through a typed pointer.
+#[repr(transparent)]
+pub struct UninitArenaWord(core::mem::MaybeUninit<u64>);
+
+impl Default for UninitArenaWord {
+    fn default() -> Self {
+        Self(core::mem::MaybeUninit::uninit())
+    }
+}
+
+impl planned_arena_element_sealed::Sealed for UninitArenaWord {}
+impl PlannedArenaElement for UninitArenaWord {
+    fn supports_planned_slot(slot: crate::PlannedSlotKind) -> bool {
+        matches!(
+            slot,
+            crate::PlannedSlotKind::FixedScalar(crate::ScalarMemoryKind::Unsigned(
+                crate::IntegerWidth::W64
+            ))
         )
     }
 }

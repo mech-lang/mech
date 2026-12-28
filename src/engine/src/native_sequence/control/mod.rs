@@ -11,9 +11,9 @@ use mech_syntax::document::{
     AnyCallArgumentSyntax, AstNode, ComprehensionQualifierSyntax,
     ComprehensionQualifierValueSyntax, ExpressionSyntax, FunctionCallSyntax, KindAnnotationSyntax,
     KindDefineSyntax, KindSyntax, KindValueSyntax, LiteralSyntax, LiteralValueSyntax,
-    MatrixComprehensionSyntax, PatternSyntax, PatternValueSyntax, RangeExpressionSyntax,
-    RecordSyntax, SliceSyntax, StringLiteralSyntax, SyntaxKind, SyntaxNode, TupleDestructureSyntax,
-    VariableDefineSyntax, VariableStemSyntax, VariableSyntax,
+    MatrixComprehensionSyntax, MatrixSyntax, PatternSyntax, PatternValueSyntax,
+    RangeExpressionSyntax, RecordSyntax, SliceSyntax, StringLiteralSyntax, SyntaxKind, SyntaxNode,
+    TupleDestructureSyntax, VariableDefineSyntax, VariableStemSyntax, VariableSyntax,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -524,6 +524,33 @@ impl Lower<'_> {
         }
     }
     fn filtered(&mut self, condition: Expr, body: Expr) -> Expr {
+        // A filtered unsigned unit contributes either one or zero. Adding
+        // zero cannot fail, and no work from a rejected row is speculated.
+        if let Op::Accumulate { fold, value } = &body.op
+            && matches!(value.op, Op::Integer(1))
+        {
+            let term = Expr {
+                kind: ControlKind::Integer,
+                op: Op::Primitive(
+                    "control/select".into(),
+                    vec![
+                        condition,
+                        *value.clone(),
+                        Expr {
+                            kind: ControlKind::Integer,
+                            op: Op::Integer(0),
+                        },
+                    ],
+                ),
+            };
+            return Expr {
+                kind: term.kind.clone(),
+                op: Op::Accumulate {
+                    fold: *fold,
+                    value: Box::new(term),
+                },
+            };
+        }
         let zero = Expr {
             kind: body.kind.clone(),
             op: match body.kind {
@@ -711,6 +738,25 @@ impl Lower<'_> {
         }
         if total_required && !total {
             return Err("native inline match must cover every input (add a wildcard arm)".into());
+        }
+        // A Boolean literal and its complement (or wildcard) are total.
+        // Only literal arms may be evaluated eagerly. Keep the original
+        // scrutinee exactly once, including any checks or effects it carries.
+        if total
+            && scrutinee.kind == ControlKind::Boolean
+            && let [(test, a), (_, b)] = arms.as_slice()
+            && let Op::Primitive(op, args) = &test.op
+            && op == "=="
+            && args[0] == scrutinee
+            && let Op::Boolean(first) = args[1].op
+            && matches!(a.op, Op::Integer(_))
+            && matches!(b.op, Op::Integer(_))
+        {
+            let (yes, no) = if first { (a, b) } else { (b, a) };
+            return self.primitive(
+                "control/select".into(),
+                vec![scrutinee, yes.clone(), no.clone()],
+            );
         }
         Ok(Expr {
             kind: kind.ok_or("empty native match")?,
@@ -1078,6 +1124,30 @@ impl Lower<'_> {
                     &mut BTreeSet::new(),
                 )?)),
                 op: Op::Type,
+            });
+        }
+        if let Some(matrix) = MatrixSyntax::cast(node.clone()) {
+            // A column of f64 literals is already the immutable sequence
+            // representation. Preserve its shape and reject other matrices.
+            let mut bits = Vec::new();
+            for row in matrix.rows() {
+                let cells = row.columns();
+                let [cell] = cells.as_slice() else {
+                    return Err("native control expects a single column".into());
+                };
+                let value =
+                    self.expr(cell.value().ok_or("missing column value")?.syntax(), vars)?;
+                let Op::Float(n) = value.op else {
+                    return Err("native control column requires constant f64 elements".into());
+                };
+                bits.push(n);
+            }
+            if !(1..=4096).contains(&bits.len()) {
+                return Err("constant f64 column length must be 1..4096".into());
+            }
+            return Ok(Expr {
+                kind: ControlKind::Floats,
+                op: Op::Floats(bits),
             });
         }
         if let Some(record) = RecordSyntax::cast(node.clone()) {

@@ -117,6 +117,11 @@ pub(crate) mod pure_text;
 pub(crate) mod sequence_buffers;
 #[cfg(feature = "sequence_sort")]
 pub(crate) mod sequence_sort;
+#[cfg(any(
+    feature = "sequence_sort",
+    all(feature = "resident-artifact", feature = "pure_text")
+))]
+pub(crate) mod short_string_key;
 #[cfg(feature = "table")]
 pub mod table_ops;
 #[cfg(feature = "pure_text")]

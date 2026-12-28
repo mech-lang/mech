@@ -89,7 +89,7 @@ pub(super) fn conversion_execution_demand(
     request: &mech_core::ExecutionDemandPlanningRequest<'_>,
 ) -> MResult<mech_core::PlannedExecutionDemand> {
     let mut demand = super::conversion_input_reconstruction_demand(source, output, request)?;
-    if !plan.step.contains_matrix_to_set() {
+    if !(plan.step.contains_matrix_to_set() || plan.step.contains_matrix_to_map()) {
         return Ok(demand);
     }
     let footprint = request
