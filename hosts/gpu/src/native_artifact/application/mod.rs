@@ -241,6 +241,17 @@ pub(in crate::native_artifact) fn write_linked_application(
     // Individual static references, not a runtime dispatcher over the entire
     // catalog. Paths come ONLY from maintained private factory witnesses.
     let installation = match selected {
+        #[cfg(feature = "canonical-native-program-host")]
+        Some(factories)
+            if matches!(inputs.profile, LinkedApplicationProfile::HostedManagedProgram { .. }) =>
+        {
+            factories
+                .iter()
+                .map(|factory| format!("            &{},", factory.rust_path()))
+                .collect::<Vec<_>>()
+                .join("
+")
+        }
         Some(factories) => factories.iter().map(|factory| format!(
             r#"{}.install(&mut builder).map_err(|error| format!("{{error:?}}"))?;"#,
             factory.rust_path(),

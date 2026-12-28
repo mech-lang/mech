@@ -5,6 +5,7 @@ use mech_engine::native_artifact::{NativeIterationAction, NativeProgramArtifactP
 
 pub(in crate::native_artifact) mod binding;
 pub(in crate::native_artifact) mod decode;
+
 mod static_layouts;
 
 #[derive(Debug)]

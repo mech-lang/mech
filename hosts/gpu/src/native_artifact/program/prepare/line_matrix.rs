@@ -5,6 +5,7 @@ use mech_engine::native_artifact::{NativeProgramArtifactPlan, NativeTextLineMatr
 pub(in crate::native_artifact) enum Site {
     Produce(usize),
     Length(usize),
+    ParseOptionalU64(usize),
 }
 
 #[derive(Default, Debug, serde::Serialize)]
@@ -38,6 +39,13 @@ impl Layout {
                 {
                     return Err("overlapping line matrix lengths");
                 }
+            }
+            if let Some(site) = region.optional_u64_parse()
+                && layout.sites[site as usize]
+                    .replace(Site::ParseOptionalU64(ordinal))
+                    .is_some()
+            {
+                return Err("overlapping line matrix conversion");
             }
         }
         Ok(layout)

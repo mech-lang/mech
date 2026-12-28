@@ -68,7 +68,7 @@ impl Recipe {
         let inputs = registered
             .difference(&fresh)
             .filter(|slot| !constants.contains(slot))
-            .filter(|slot| !(shadow..shadow + proof.words).contains(slot) || entry.contains(slot))
+            .filter(|&slot| !(shadow..shadow + proof.words).contains(slot) || entry.contains(slot))
             .copied()
             .collect::<Vec<_>>();
         let sources = inputs

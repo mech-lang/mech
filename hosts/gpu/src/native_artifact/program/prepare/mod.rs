@@ -23,12 +23,13 @@ pub(in crate::native_artifact) mod frame_retirement;
 pub(in crate::native_artifact) mod numeric_binary;
 pub(in crate::native_artifact) mod numeric_generators;
 pub(in crate::native_artifact) mod numeric_phase;
-#[cfg(feature = "canonical-native-program")]
-pub(in crate::native_artifact) mod numeric_transaction;
 pub(in crate::native_artifact) mod numeric_prefix;
 pub(in crate::native_artifact) mod numeric_product_epilogues;
 pub(in crate::native_artifact) mod numeric_product_packs;
 pub(in crate::native_artifact) mod numeric_product_shape;
+#[cfg(feature = "canonical-native-program")]
+pub(in crate::native_artifact) mod numeric_transaction;
+pub(in crate::native_artifact) mod collection_reductions;
 #[cfg(feature = "canonical-native-program")]
 pub(in crate::native_artifact) mod visit_predecessors;
 pub(in crate::native_artifact) mod worker_values;
@@ -74,6 +75,7 @@ pub(in crate::native_artifact) fn prepare_frame_composition(
 
 #[derive(Debug)]
 pub(in crate::native_artifact) struct ProgramMetadata {
+    pub(in crate::native_artifact) collection_reductions: Box<[collection_reductions::Region]>,
     pub(in crate::native_artifact) plan: NativeProgramArtifactPlan,
     pub(in crate::native_artifact) schemas: Arc<SchemaTable>,
     // Query entries are prepared from their SAME sink step and fully checked
@@ -232,8 +234,16 @@ impl PreparedNativeProgram {
         if artifact.revision() != plan.program_revision() {
             return Err("mixed canonical revision mismatch".into());
         }
-        plan.validate_current_visits().map_err(str::to_owned)?;
+        if plan.blocks().iter().any(|block| {
+            matches!(
+                block.action(),
+                mech_engine::native_artifact::NativeIterationAction::RecursiveScalar { .. }
+            )
+        }) {
+            return Err("managed native calls with scalar recursion are unsupported".into());
+        }
         let facts = plan.facts();
+        facts.validate_current_visits().map_err(str::to_owned)?;
         let scalar_aggregates = facts.scalar_aggregates();
         // One same-plan ownership decision: retained native map words keep
         // their existing components, while disjoint private frames may use
@@ -257,21 +267,18 @@ impl PreparedNativeProgram {
         let selected_joins =
             native::program::prepare::selected_join::Layout::derive(&plan, &string_map_regions)?;
         let line_matrices = native::program::prepare::line_matrix::Layout::derive(&plan)?;
-        let utf8_reads = utf8_reads::Layout::derive(&plan).map_err(str::to_owned)?;
-        let numeric_maps = numeric_maps::Layout::derive(&plan).map_err(str::to_owned)?;
-        let numeric_binary = numeric_binary::Layout::derive(&plan).map_err(str::to_owned)?;
+        let utf8_reads = utf8_reads::Layout::derive_with_facts(&facts).map_err(str::to_owned)?;
+        let numeric_maps = numeric_maps::Layout::derive_with_facts(&facts).map_err(str::to_owned)?;
+        let numeric_binary = numeric_binary::Layout::derive_with_facts(&facts).map_err(str::to_owned)?;
         let mut analysis_visits = native::iteration_abi::control_visits(
             plan.blocks(),
             plan.iterations().iter().map(Into::into),
             0,
         )
         .map_err(str::to_owned)?;
-        let mut visits = native::iteration_abi::control_visits(
-            plan.blocks(),
-            plan.iterations().iter().map(Into::into),
-            completion,
-        )
-        .map_err(str::to_owned)?;
+        let mut visits = analysis_visits.clone();
+        native::iteration_abi::charge_completion_work(&mut visits, completion)
+            .map_err(str::to_owned)?;
         selected_joins
             .fund_visit_checks(&mut analysis_visits)
             .map_err(str::to_owned)?;
@@ -346,13 +353,13 @@ impl PreparedNativeProgram {
             .collect::<Result<Box<[_]>, _>>()?;
         query_stages::validate_query_stages(&plan, &calls).map_err(str::to_owned)?;
         prepare_frame_composition(&plan, &buffer_frames, &mut calls)?;
-        let matrix_map_keys = matrix_map_keys::Layout::derive(&plan, Some(&map_owner_words))
+        let matrix_map_keys = matrix_map_keys::Layout::derive(&facts, Some(&map_owner_words))
             .map_err(str::to_owned)?;
         let borrowed_map_keys =
-            borrowed_map_keys::Layout::derive(&plan, &buffer_frames, &matrix_map_keys)
+            borrowed_map_keys::Layout::derive(&facts, &buffer_frames, &matrix_map_keys)
                 .map_err(str::to_owned)?;
         let generic_dictionary =
-            generic_dictionary::Layout::derive(&plan, &map_owner_words, &utf8_reads)
+            generic_dictionary::Layout::derive(&facts, &map_owner_words, &utf8_reads)
                 .map_err(str::to_owned)?;
         compose_work(
             &mut analysis_visits,
@@ -361,10 +368,10 @@ impl PreparedNativeProgram {
             "guarded dictionary publication work overflow",
         )?;
         let dictionary_seed_frames =
-            dictionary_seed_frames::Layout::derive(&plan, &map_owner_words)
+            dictionary_seed_frames::Layout::derive(&facts, &map_owner_words)
                 .map_err(str::to_owned)?;
         let borrowed_dictionary_values = borrowed_dictionary_values::Layout::derive(
-            &plan,
+            &facts,
             Some(&map_owner_words),
             &borrowed_map_keys,
             &matrix_map_keys,
@@ -373,7 +380,7 @@ impl PreparedNativeProgram {
         )
         .map_err(str::to_owned)?;
         let fixed_key_loops = fixed_key_loops::Layout::derive(
-            &plan,
+            &facts,
             Some(&map_owner_words),
             &borrowed_dictionary_values,
             &matrix_map_keys,
@@ -391,10 +398,11 @@ impl PreparedNativeProgram {
             private_banks,
         )?;
         let numeric_generator_candidates = numeric_generators::Layout::derive(
-            &plan,
+            &facts,
             &buffer_frames,
             &scalar_aggregates,
             &closed_tails,
+            &numeric_binary,
         )
         .map_err(str::to_owned)?;
         // Like Tail's own optional entry fee, this is added after deriving
@@ -562,14 +570,14 @@ impl PreparedNativeProgram {
         let frozen_maps = map_owner_words
             .as_ref()
             .map(|owner| {
-                native::program::prepare::frozen_map::Layout::derive(&plan, owner, &closed_tails)
+                native::program::prepare::frozen_map::Layout::derive(&facts, owner, &closed_tails)
             })
             .transpose()
             .map_err(str::to_owned)?
             .unwrap_or_default();
         let borrowed_record_maps = map_owner_words
             .as_ref()
-            .map(|owner| borrowed_record_map::Layout::derive(&plan, owner))
+            .map(|owner| borrowed_record_map::Layout::derive(&facts, owner))
             .transpose()
             .map_err(str::to_owned)?
             .unwrap_or_default();
@@ -603,6 +611,7 @@ impl PreparedNativeProgram {
         );
         let (scalar_aggregates, line_retention_frontiers) = facts.into_preparation_inventories();
         let mut metadata = ProgramMetadata {
+            collection_reductions: collection_reductions::derive(&plan),
             plan,
             schemas: Arc::new(artifact.schemas().clone()),
             calls,

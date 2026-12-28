@@ -1,7 +1,7 @@
 //! Compare the combined validation boundary with the original two calls.
 use cranelift_codegen::CodegenResult;
 use cranelift_codegen::Context;
-use cranelift_codegen::ir::{AbiParam, InstBuilder, types};
+use cranelift_codegen::ir::{AbiParam, InstBuilder, JumpTableData, types};
 use cranelift_codegen::isa::TargetIsa;
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_jit::{JITBuilder, JITModule};
@@ -135,5 +135,46 @@ fn full_context_verifier_still_rejects_stale_cfg_and_dominator_caches() {
         );
         context.compute_domtree();
         context.verify(module.isa()).unwrap();
+    }
+}
+
+#[test]
+fn optimized_cleanup_matches_separate_verification_on_changed_and_unchanged_ir() {
+    let flags = [("enable_verifier", "true"), ("opt_level", "none")];
+    let module = JITModule::new(JITBuilder::with_flags(&flags, default_libcall_names()).unwrap());
+    for pruned in [false, true] {
+        for phi in [false, true] {
+            for table in [false, true] {
+                for invalid in [false, true] {
+                    let mut reference = fixture(&module, pruned, phi, invalid);
+                    if table {
+                        let target = reference.func.layout.blocks().nth(1).unwrap();
+                        let call = reference.func.dfg.block_call(target, &[]);
+                        reference
+                            .func
+                            .create_jump_table(JumpTableData::new(call, &[call]));
+                    }
+                    let mut optimized = Context::for_function(reference.func.clone());
+                    let expected = reference.legalize(module.isa()).and_then(|()| {
+                        reference.compute_flowgraph_and_cleanup(module.isa())?;
+                        reference.func.dfg.resolve_all_aliases();
+                        Ok(())
+                    });
+                    let actual = optimized.optimize(module.isa(), &mut Default::default());
+                    let case =
+                        format!("pruned={pruned}, phi={phi}, table={table}, invalid={invalid}");
+                    assert_eq!(format!("{actual:?}"), format!("{expected:?}"), "{case}");
+                    assert_eq!(actual.is_err(), invalid, "{case}");
+                    assert_eq!(
+                        optimized.func.display().to_string(),
+                        reference.func.display().to_string(),
+                        "{case}"
+                    );
+                    if !invalid {
+                        optimized.verify(module.isa()).unwrap();
+                    }
+                }
+            }
+        }
     }
 }

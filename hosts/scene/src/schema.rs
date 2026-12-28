@@ -1442,34 +1442,7 @@ impl CanonicalNode {
 }
 
 fn sequence_len(values: SequenceView<'_>) -> usize {
-    macro_rules! len {
-        ($values:expr) => {
-            $values.len()
-        };
-    }
-    match values {
-        SequenceView::U8(values) => len!(values),
-        SequenceView::U16(values) => len!(values),
-        SequenceView::U32(values) => len!(values),
-        SequenceView::U64(values) => len!(values),
-        SequenceView::U128(values) => len!(values),
-        SequenceView::I8(values) => len!(values),
-        SequenceView::I16(values) => len!(values),
-        SequenceView::I32(values) => len!(values),
-        SequenceView::I64(values) => len!(values),
-        SequenceView::I128(values) => len!(values),
-        SequenceView::F32(values) => len!(values),
-        SequenceView::F64(values) => len!(values),
-        SequenceView::Complex32(values) => len!(values),
-        SequenceView::Complex64(values) => len!(values),
-        SequenceView::Rational64(values) => len!(values),
-        SequenceView::Bool(values) => len!(values),
-        SequenceView::String(values) => len!(values),
-        SequenceView::Id(values) => len!(values),
-        SequenceView::Index(values) => len!(values),
-        SequenceView::Unit(count) => usize::try_from(count).unwrap_or(usize::MAX),
-        SequenceView::Values(values) => len!(values),
-    }
+    values.len()
 }
 
 fn sequence_value(values: SequenceView<'_>, index: usize) -> Option<ValueData> {
@@ -1501,6 +1474,7 @@ fn sequence_value(values: SequenceView<'_>, index: usize) -> Option<ValueData> {
         SequenceView::Unit(count) => {
             (index < usize::try_from(count).ok()?).then_some(ValueData::Atom)
         }
+        SequenceView::OptionalU64(_) => values.value_at(index),
         SequenceView::Values(values) => values.get(index).cloned(),
     }
 }

@@ -39,6 +39,51 @@ pub fn emit_source_program(
     run_args(args)
 }
 
+/// A reactive document keeps its state between visits to a pixel batch.
+/// The three input ports follow the grid function ABI in declaration order:
+/// scalar width, column vector, scalar row. A scalar Boolean stops the
+/// recurrence, and a Boolean vector supplies the pixels. Requiring multiple
+/// lanes makes the two output roles unambiguous without naming either one.
+pub fn document_grid_ports(program: &FusedProgram) -> Result<[String; 5], String> {
+    let [width, columns, row] = program.inputs.as_slice() else {
+        return Err("a document grid requires width, columns and row".into());
+    };
+    if width.rows != 1
+        || width.columns != 1
+        || row.rows != 1
+        || row.columns != 1
+        || columns.columns != 1
+        || !(2..=64).contains(&columns.rows)
+        || program.boolean_outputs.len() != 2
+    {
+        return Err(
+            "expected two scalars surrounding a column vector and two Boolean outputs".into(),
+        );
+    }
+    // The compiler may also export a numeric document result. Only the
+    // two Boolean ports participate in the bitmap ABI.
+    let find = |len| {
+        program
+            .boolean_outputs
+            .iter()
+            .find_map(|name| {
+                let tensor = program.outputs.get(name)?;
+                (tensor.values.len() == len && (tensor.rows == 1 || tensor.columns == 1))
+                    .then(|| name.clone())
+            })
+            .ok_or("expected a scalar stop and one Boolean per column")
+    };
+    let stop = find(1)?;
+    let pixels = find(columns.rows)?;
+    Ok([
+        stop,
+        pixels,
+        width.name.clone(),
+        columns.name.clone(),
+        row.name.clone(),
+    ])
+}
+
 fn run_args(mut args: Vec<String>) -> Result<(), String> {
     let mut take_flag = |flag: &str| {
         if let Some(i) = args.iter().position(|arg| arg == flag) {
@@ -49,6 +94,10 @@ fn run_args(mut args: Vec<String>) -> Result<(), String> {
         }
     };
     let source_program = take_flag("--source-program");
+    let square_document = take_flag("--square-document");
+    if square_document && source_program {
+        return Err("choose a document grid or a grid coordinator".into());
+    }
     let contract = take_flag("--fp-contract");
     let contract_loop = take_flag("--fp-contract-loop");
     let schedule = take_flag("--schedule");
@@ -76,8 +125,14 @@ fn run_args(mut args: Vec<String>) -> Result<(), String> {
     if contract && contract_loop {
         return Err("choose either full or loop-only FMA contraction".into());
     }
-    if args.len() != if source_program { 4 } else { 8 } {
-        return Err("usage: mech-native-map SOURCE emit-cranelift|emit-cranelift-simd C_PATH OBJECT_PATH [--source-program | STOP_OUTPUT BOOL_OUTPUT WIDTH_INPUT COLUMN_INPUT,ROW_INPUT] [--fp-contract|--fp-contract-loop] [--reassociate-constants] [--share-scaled-products] [--schedule] [--pack-state-tails] [--packed-bits] [--simplify-square-seeds] [--schedule-regions COUNT]".into());
+    if args.len()
+        != if source_program || square_document {
+            4
+        } else {
+            8
+        }
+    {
+        return Err("usage: mech-native-map SOURCE emit-cranelift|emit-cranelift-simd C_PATH OBJECT_PATH [--source-program | --square-document | STOP_OUTPUT BOOL_OUTPUT WIDTH_INPUT COLUMN_INPUT,ROW_INPUT] [--fp-contract|--fp-contract-loop] [--reassociate-constants] [--share-scaled-products] [--schedule] [--pack-state-tails] [--packed-bits] [--simplify-square-seeds] [--schedule-regions COUNT]".into());
     }
     let simd = match args[1].as_str() {
         "emit-cranelift" => false,
@@ -136,6 +191,20 @@ fn run_args(mut args: Vec<String>) -> Result<(), String> {
         initial.insert(slot.slot, values.to_vec());
     }
     let mut program = FusedProgram::lower(&artifact, &initial)?;
+    if square_document {
+        let [stop, pixels, width, columns, row] = document_grid_ports(&program)?;
+        args.extend([stop, pixels, width, format!("{columns},{row}")]);
+    }
+    if (source_program || square_document)
+        && program.states.is_empty()
+        && !program.outputs.get(&args[4]).is_some_and(|output| {
+            matches!(output.values.as_slice(), [super::Operand::Constant(1.0)])
+        })
+    {
+        // A function-local mutable restarts on each call. A false value
+        // cannot become true on the next visit with the same coordinates.
+        return Err("stateless grid requires a provably true stop; use a reactive document for retained state".into());
+    }
     if share_products {
         program.share_scaled_products();
     }
@@ -191,7 +260,7 @@ fn run_args(mut args: Vec<String>) -> Result<(), String> {
     if output_count > 64 || output_count == 0 {
         return Err("grid map supports 1 through 64 output lanes".into());
     }
-    let object = if grid.is_some() {
+    let object = if grid.is_some() || square_document {
         program.aot_grid_object(&args[4], &args[5], simd, width, column, row)?
     } else if packed_bits {
         program.aot_bitmap_map_object(&args[4], &args[5], simd)?
@@ -222,6 +291,11 @@ fn run_args(mut args: Vec<String>) -> Result<(), String> {
             last_argument + 1
         )
         .unwrap();
+        code.push_str(include_str!("grid_runner.c"));
+    } else if square_document {
+        // The square grid host takes one size followed by an optional
+        // worker count. The native object computes the entire grid row.
+        code.push_str("#define GRID_WIDTH_ARG 1\n#define GRID_HEIGHT_ARG 1\n#define GRID_RUNTIME_THREADS_ARG 2\n");
         code.push_str(include_str!("grid_runner.c"));
     } else {
         code.push_str(include_str!("map_runner.c"));

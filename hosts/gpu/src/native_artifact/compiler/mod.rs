@@ -44,7 +44,9 @@ impl Default for NativeCompileLimits {
         Self {
             max_definition_table_bytes:
                 mech_engine::native_artifact::DEFAULT_NATIVE_DEFINITION_TABLE_BYTES,
-            max_nodes: 4096,
+            // The same admission budget covers scalar nodes and control
+            // blocks after inlining. Keep code, stack and table limits separate.
+            max_nodes: 8192,
             max_inputs: 4096,
             max_outputs: 4096,
             max_code_bytes: 16 * 1024 * 1024,
@@ -371,6 +373,68 @@ pub(in crate::native_artifact) fn word_upper_bound(kind: NativeScalarKind) -> Op
             .filter(|maximum| *maximum != u64::MAX)
     }
 }
+/// Return the overflow bit separately so a vectorized conditional can
+/// mask failures in an unselected branch before checking the result.
+pub(in crate::native_artifact) fn signed_binary(
+    b: &mut FunctionBuilder<'_>,
+    op: NativeScalarOp,
+    a: Value,
+    c: Value,
+) -> (Value, Value) {
+    match op {
+        NativeScalarOp::I64Add => b.ins().sadd_overflow(a, c),
+        NativeScalarOp::I64Sub => b.ins().ssub_overflow(a, c),
+        NativeScalarOp::I64Mul => b.ins().smul_overflow(a, c),
+        _ => unreachable!("checked signed binary operation"),
+    }
+}
+
+/// Match the resident's checked exponentiation by squaring. Neither the
+/// exponent nor an intermediate product is narrowed to a smaller word.
+fn checked_unsigned_power(
+    b: &mut FunctionBuilder<'_>,
+    base: Value,
+    exponent: Value,
+    error: Block,
+) -> Value {
+    use cranelift_codegen::ir::{InstructionData, Opcode};
+    let multiply = |b: &mut FunctionBuilder<'_>, x, y| {
+        primitive(b, NativeScalarOp::U64Mul, &[x, y], error)
+    };
+    if let Some(inst) = b.func.dfg.value_def(exponent).inst()
+        && let InstructionData::UnaryImm { opcode: Opcode::Iconst, imm } = b.func.dfg.insts[inst]
+    {
+        match i64::from(imm) {
+            0 => return b.ins().iconst(types::I64, 1),
+            1 => return base,
+            2 => return multiply(b, base, base),
+            _ => {}
+        }
+    }
+
+    let step = b.create_block();
+    let square = b.create_block();
+    let done = b.create_block();
+    let factor = b.append_block_param(step, types::I64);
+    let bits = b.append_block_param(step, types::I64);
+    let result = b.append_block_param(step, types::I64);
+    let answer = b.append_block_param(done, types::I64);
+    let one = b.ins().iconst(types::I64, 1);
+    b.ins().jump(step, &[base.into(), exponent.into(), one.into()]);
+    b.switch_to_block(step);
+    let odd = b.ins().band_imm(bits, 1);
+    let term = b.ins().select(odd, factor, one);
+    let product = multiply(b, result, term);
+    let remaining = b.ins().ushr_imm(bits, 1);
+    // Squaring after the last bit could spuriously overflow, e.g. MAX ^ 1.
+    b.ins().brif(remaining, square, &[], done, &[product.into()]);
+    b.switch_to_block(square);
+    let squared = multiply(b, factor, factor);
+    b.ins().jump(step, &[squared.into(), remaining.into(), product.into()]);
+    b.switch_to_block(done);
+    answer
+}
+
 pub(in crate::native_artifact) fn primitive(
     b: &mut FunctionBuilder<'_>,
     op: NativeScalarOp,
@@ -455,6 +519,11 @@ pub(in crate::native_artifact) fn primitive(
                 .icmp_imm(IntCC::SignedGreaterThanOrEqual, args[0], 0);
             guard(b, valid, error, STATUS_ARITHMETIC);
             return args[0];
+        }
+        BoolToF64 => {
+            let one = b.ins().iconst(types::I64, 1.0_f64.to_bits() as i64);
+            let zero = b.ins().iconst(types::I64, 0);
+            return b.ins().select(args[0], one, zero);
         }
         U64ToF64 | I64ToF64 => {
             let value = if op == U64ToF64 {
@@ -541,6 +610,7 @@ pub(in crate::native_artifact) fn primitive(
         U64BitNot => return b.ins().bnot(a),
         U64Clz => return b.ins().clz(a),
         U64Ctz => return b.ins().ctz(a),
+        U64Popcnt => return b.ins().popcnt(a),
         _ => {}
     }
     if op == BoolNot {
@@ -579,7 +649,7 @@ pub(in crate::native_artifact) fn primitive(
                 b.ins().ushr(a, count)
             }
         }
-        U64BitNot | U64Clz | U64Ctz => unreachable!(),
+        U64BitNot | U64Clz | U64Ctz | U64Popcnt => unreachable!(),
         U8Add | U16Add | U32Add => {
             // Both inputs are validated exact-width words. Their sum fits the
             // I64 transport lane; overflow is tested at the semantic result width.
@@ -638,6 +708,7 @@ pub(in crate::native_artifact) fn primitive(
             };
             b.ins().uextend(types::I64, value)
         }
+        U64Power => checked_unsigned_power(b, a, c, error),
         U64Mul => {
             // A full-width product fits iff its unsigned high half is zero.
             let high = b.ins().umulhi(a, c);
@@ -655,11 +726,7 @@ pub(in crate::native_artifact) fn primitive(
             }
         }
         I64Add | I64Sub | I64Mul => {
-            let (value, overflow) = match op {
-                I64Add => b.ins().sadd_overflow(a, c),
-                I64Sub => b.ins().ssub_overflow(a, c),
-                _ => b.ins().smul_overflow(a, c),
-            };
+            let (value, overflow) = signed_binary(b, op, a, c);
             let valid = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
             guard(b, valid, error, STATUS_ARITHMETIC);
             value
@@ -711,7 +778,7 @@ pub(in crate::native_artifact) fn primitive(
         }
         U8ToU16 | U8ToU32 | U8ToU64 | U16ToU8 | U16ToU32 | U16ToU64 | U32ToU8 | U32ToU16
         | U32ToU64 | U64ToU8 | U64ToU16 | U64ToU32 | U64ToI64 | I64ToU64 | U64ToF64 | I64ToF64
-        | F64ToU64 | F64ToI64 | BoolNot | I64Neg | F64Add | F64Sub | F64Mul | F64Div | F64Neg
+        | F64ToU64 | F64ToI64 | BoolToF64 | BoolNot | I64Neg | F64Add | F64Sub | F64Mul | F64Div | F64Neg
         | F64Sqrt | F64Eq | F64Ne | F64Lt | F64Le | F64Gt | F64Ge => unreachable!(),
     }
 }

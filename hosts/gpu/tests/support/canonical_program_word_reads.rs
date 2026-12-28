@@ -301,6 +301,92 @@ fn u64_scalar_reads_keep_wide_words_live_extents_errors_and_recovery() {
 }
 
 #[test]
+fn f64_selectors_preserve_positional_conversion_and_checked_failures() {
+    for source in [
+        "xs := values<[u64]>\nxs[position<f64>]\n",
+        "xs := values<[u64]>\nxs[1,position<f64>]\n",
+    ] {
+        let (artifacts, last) = artifacts(source);
+        for artifact in artifacts {
+            let jit =
+                JitProgramArtifact::compile(&artifact, &mech_stdlib::source_catalog()).unwrap();
+            let memory = ManagedMemoryBudget::new(256 * 1024 * 1024);
+            let mut output = vec![None; artifact.outputs().len()];
+            let mut policy = limits();
+            policy.library.max_cloned_bytes = Some(0);
+            for (position, result) in [
+                (1.75, Ok(u64::MAX)),
+                (0.5, Err(ResidentKernelError::InvalidInput)),
+                (-1.0, Err(ResidentKernelError::InvalidInput)),
+                (f64::NAN, Err(ResidentKernelError::InvalidInput)),
+                (f64::INFINITY, Err(ResidentKernelError::InvalidInput)),
+                (4_294_967_296.0, Err(ResidentKernelError::InvalidInput)),
+                (
+                    3.25,
+                    Err(ResidentKernelError::IndexOutOfRange {
+                        index: 3,
+                        upper_bound: 2,
+                    }),
+                ),
+                (2.75, Ok(9_007_199_254_740_993)),
+            ] {
+                let args = inputs(
+                    &artifact,
+                    &[
+                        ("values", matrix(&[u64::MAX, 9_007_199_254_740_993])),
+                        (
+                            "position",
+                            Data::F64(mech_core::snapshot::F64Bits::from_f64(position)),
+                        ),
+                    ],
+                    &memory,
+                );
+                match result {
+                    Ok(value) => {
+                        let expected = reference(&artifact, &args);
+                        jit.evaluate_into(&args, &mut output, policy, &memory)
+                            .unwrap();
+                        equal(&artifact, &output, &expected);
+                        assert_eq!(
+                            output[last]
+                                .as_ref()
+                                .unwrap()
+                                .canonical_data_draft()
+                                .unwrap(),
+                            Data::U64(value)
+                        );
+                    }
+                    Err(expected) => {
+                        let resident = reference_result(&artifact, &args).unwrap_err();
+                        assert!(resident.contains(&format!("{expected:?}")), "{resident}");
+                        let previous = output.clone();
+                        let retained = memory.used_bytes();
+                        let error = jit
+                            .evaluate_into(&args, &mut output, policy, &memory)
+                            .unwrap_err();
+                        assert!(
+                            matches!(error, NativeProgramExecutionError::Library {
+                            error: NativeCollectionInvocationError::Kernel(ref actual), ..
+                        } if actual == &expected),
+                            "{error:?}"
+                        );
+                        assert_eq!(memory.used_bytes(), retained);
+                        assert!(output.iter().zip(&previous).all(|(value, prior)| {
+                            value
+                                .as_ref()
+                                .unwrap()
+                                .shares_frozen_storage(prior.as_ref().unwrap())
+                        }));
+                    }
+                }
+            }
+            drop(output);
+            assert_eq!(memory.used_bytes(), 0);
+        }
+    }
+}
+
+#[test]
 fn u64_reads_use_linear_column_major_order_and_already_admitted_scalar_storage() {
     let (artifacts, last) = artifacts("xs := values<[u64]:2,3>\nxs[position<u64>]\n");
     for artifact in artifacts {

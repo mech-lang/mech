@@ -40,10 +40,11 @@ impl Layout {
             .map_or(0, Guard::work)
     }
     pub fn derive(
-        plan: &Plan,
+        facts: &Facts<'_>,
         owners: &NativeMapOwnerWords,
         reads: &utf8_reads::Layout,
     ) -> Result<Self, &'static str> {
+        let plan = facts.plan();
         if owners.regions().is_empty()
             || reads.regions.is_empty()
             || plan.blocks().len() > 16_384
@@ -51,8 +52,7 @@ impl Layout {
         {
             return Ok(Self::default());
         }
-        plan.validate_current_visits()?;
-        let facts = plan.facts();
+        facts.validate_current_visits()?;
         let mut result = Self::default();
         for (owner, owned) in owners.regions().iter().enumerate() {
             let tail = owned.tail();
@@ -117,7 +117,7 @@ impl Layout {
             let guard = if linear_gap(plan, exit, read)? {
                 None
             } else {
-                let Some(guard) = guarded_gap(plan, exit, read)? else {
+                let Some(guard) = guarded_gap(facts, exit, read)? else {
                     continue;
                 };
                 (!guard.conditions.is_empty()).then_some(guard)
@@ -325,14 +325,14 @@ fn guard_output(
 /// at the original exit. A second possible consumer route, backedge, effect,
 /// checked arithmetic, owner read or activation boundary declines the proof.
 fn guarded_gap(
-    plan: &Plan,
+    facts: &Facts<'_>,
     exit: u32,
     read: &utf8_reads::Region,
 ) -> Result<Option<Guard>, &'static str> {
     use mech_engine::native_artifact::{
         NativeIterationTerminator as T, NativeMatchTerminator as S,
     };
-    let facts = plan.facts();
+    let plan = facts.plan();
     let parent = plan.blocks()[exit as usize].iteration();
     let T::Scalar(S::Jump(mut at)) = plan.blocks()[exit as usize].terminator() else {
         return Ok(None);
@@ -365,13 +365,13 @@ fn guarded_gap(
             Action::Scalar(Scalar::Copy { source, output }) => {
                 if !guard_input(
                     plan,
-                    &facts,
+                    facts,
                     *source,
                     exit,
                     parent,
                     &produced,
                     &mut guard.leaves,
-                )? || !guard_output(plan, &facts, *output, at, parent)?
+                )? || !guard_output(plan, facts, *output, at, parent)?
                     || plan.values()[source.get() as usize].scalar_kind()
                         != plan.values()[output.get() as usize].scalar_kind()
                 {
@@ -388,13 +388,13 @@ fn guarded_gap(
                 operands,
                 output,
             }) if total(*op) => {
-                if !guard_output(plan, &facts, *output, at, parent)? {
+                if !guard_output(plan, facts, *output, at, parent)? {
                     return Ok(None);
                 }
                 for &value in operands.iter() {
                     if !guard_input(
                         plan,
-                        &facts,
+                        facts,
                         value,
                         exit,
                         parent,
@@ -424,7 +424,7 @@ fn guarded_gap(
                 if plan.values()[condition.get() as usize].scalar_kind() != Some(Kind::Bool)
                     || !guard_input(
                         plan,
-                        &facts,
+                        facts,
                         condition,
                         exit,
                         parent,
@@ -457,7 +457,7 @@ fn guarded_gap(
                     != plan.values()[right.get() as usize].scalar_kind()
                     || !guard_input(
                         plan,
-                        &facts,
+                        facts,
                         left,
                         exit,
                         parent,
@@ -466,7 +466,7 @@ fn guarded_gap(
                     )?
                     || !guard_input(
                         plan,
-                        &facts,
+                        facts,
                         right,
                         exit,
                         parent,
@@ -523,7 +523,7 @@ mod tests {
         .unwrap();
         let (_, owners) = plan.facts().buffer_frame_owner_layouts().unwrap();
         let reads = utf8_reads::Layout::derive(&plan).unwrap();
-        Layout::derive(&plan, &owners, &reads).unwrap()
+        Layout::derive(&plan.facts(), &owners, &reads).unwrap()
     }
     #[test]
     fn generic_dictionary_proves_direct_completed_owner_into_nested_native_lookup() {

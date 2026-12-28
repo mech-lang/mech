@@ -21,6 +21,8 @@ mod hosted;
 #[cfg(feature = "canonical-native-benchmark-policy-runtime")]
 pub use crate::native_artifact::launch::hosted::run_benchmark_program_application;
 #[cfg(feature = "canonical-native-program-host-runtime")]
-pub use crate::native_artifact::launch::hosted::run_hosted_program_application;
+pub use crate::native_artifact::launch::hosted::{
+    hosted_cli_factory, run_hosted_program_application,
+};
 #[cfg(feature = "canonical-native-program-host-runtime")]
 pub use crate::native_artifact::launch::program::BuildOwnedHostedBinding;

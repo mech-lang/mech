@@ -362,3 +362,30 @@ fn recursive_return_dimension_specialization_keeps_kinds_and_fixed_extents_exact
         }
     }
 }
+
+
+#[test]
+fn recursive_statement_rows_can_resize_from_a_literal_seed() {
+    let source = r#"grow(values<[u64]>, goal<u64>) => size<u64> :=
+  size := (values_length >= goal)?
+    | true => values_length
+    | * => grow([i | i <- 1..=(values_length + 1)], goal).
+grow([0], input<u64>)
+"#;
+    for artifact in artifacts(source).0 {
+        let jit = JitProgramArtifact::compile(&artifact, &mech_stdlib::source_catalog()).unwrap();
+        let memory = ManagedMemoryBudget::new(256 * 1024 * 1024);
+        let mut output = vec![None; artifact.outputs().len()];
+        for size in [1, 7, 2, 0, 5] {
+            let args = inputs(&artifact, &[("input", Data::U64(size))], &memory);
+            jit.evaluate_into(&args, &mut output, limits(), &memory).unwrap();
+            equal(&artifact, &output, &reference(&artifact, &args));
+            assert_eq!(
+                output.last().unwrap().as_ref().unwrap().canonical_data_draft().unwrap(),
+                Data::U64(size.max(1))
+            );
+        }
+        drop(output);
+        assert_eq!(memory.used_bytes(), 0);
+    }
+}

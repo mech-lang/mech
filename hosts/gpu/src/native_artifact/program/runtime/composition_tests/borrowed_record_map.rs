@@ -143,7 +143,7 @@ fn borrowed_record_map_reads_current_publication_and_keeps_exact_paired_fallback
         let metadata = jit.descriptor().metadata();
         let independent =
             crate::native_artifact::program::prepare::borrowed_record_map::Layout::derive(
-                jit.descriptor().plan(),
+                &jit.descriptor().plan().facts(),
                 metadata.map_owner_words.as_ref().unwrap(),
             )
             .unwrap();

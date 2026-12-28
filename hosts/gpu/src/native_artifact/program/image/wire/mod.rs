@@ -382,8 +382,9 @@ fn decode_inner<
     }
     native::program::prepare::validate_type_slots(&plan, &schemas, &types)
         .map_err(str::to_owned)?;
+    let facts = plan.facts();
     if w.constant_bytes
-        != native::program::prepare::constant_owners::admission_bounds(&plan.facts())?
+        != native::program::prepare::constant_owners::admission_bounds(&facts)?
     {
         return Err("constant ownership bounds differ from canonical runtime reads".into());
     }
@@ -405,8 +406,7 @@ fn decode_inner<
     let (buffer_frames, computed_map_owner_words) = if frozen_layouts {
         (image_frames.unwrap(), None)
     } else {
-        let (frames, owners) = plan
-            .facts()
+        let (frames, owners) = facts
             .buffer_frame_owner_layouts()
             .map_err(str::to_owned)?;
         if let Some(image_frames) = image_frames
@@ -431,15 +431,15 @@ fn decode_inner<
         // fresh complete-use derivation, without repeating global validation.
         unsafe {
             native::program::prepare::matrix_map_keys::Layout::from_checked_object_plan(
-                &plan, raw_owners,
+                &facts, raw_owners,
             )
         }
     } else {
-        native::program::prepare::matrix_map_keys::Layout::derive(&plan, raw_owners)
+        native::program::prepare::matrix_map_keys::Layout::derive(&facts, raw_owners)
     }
     .map_err(str::to_owned)?;
     let borrowed_map_keys = native::program::prepare::borrowed_map_keys::Layout::derive(
-        &plan,
+        &facts,
         &buffer_frames,
         &matrix_map_keys,
     )
@@ -448,7 +448,7 @@ fn decode_inner<
         w.utf8_reads
     } else {
         let derived =
-            native::program::prepare::utf8_reads::Layout::derive(&plan).map_err(str::to_owned)?;
+            native::program::prepare::utf8_reads::Layout::derive_with_facts(&facts).map_err(str::to_owned)?;
         if derived != w.utf8_reads {
             return Err(
                 "native UTF8 lookup proof differs from exact source collection uses".into(),
@@ -458,21 +458,21 @@ fn decode_inner<
     };
     let generic_dictionary = raw_owners
         .map(|owners| {
-            native::program::prepare::generic_dictionary::Layout::derive(&plan, owners, &utf8_reads)
+            native::program::prepare::generic_dictionary::Layout::derive(&facts, owners, &utf8_reads)
         })
         .transpose()
         .map_err(str::to_owned)?
         .unwrap_or_default();
     let dictionary_seed_frames = raw_owners
         .map(|owners| {
-            native::program::prepare::dictionary_seed_frames::Layout::derive(&plan, owners)
+            native::program::prepare::dictionary_seed_frames::Layout::derive(&facts, owners)
         })
         .transpose()
         .map_err(str::to_owned)?
         .unwrap_or_default();
     let borrowed_dictionary_values =
         native::program::prepare::borrowed_dictionary_values::Layout::derive(
-            &plan,
+            &facts,
             raw_owners,
             &borrowed_map_keys,
             &matrix_map_keys,
@@ -481,7 +481,7 @@ fn decode_inner<
         )
         .map_err(str::to_owned)?;
     let fixed_key_loops = native::program::prepare::fixed_key_loops::Layout::derive(
-        &plan,
+        &facts,
         raw_owners,
         &borrowed_dictionary_values,
         &matrix_map_keys,
@@ -529,7 +529,7 @@ fn decode_inner<
         let derived = map_owner_words
             .as_ref()
             .map(|owners| {
-                native::program::prepare::borrowed_record_map::Layout::derive(&plan, owners)
+                native::program::prepare::borrowed_record_map::Layout::derive(&facts, owners)
             })
             .transpose()
             .map_err(str::to_owned)?
@@ -548,7 +548,7 @@ fn decode_inner<
     let numeric_maps = match w.numeric_maps {
         Some(layout) if OBJECT_BOUND => layout,
         image => {
-            let derived = native::program::prepare::numeric_maps::Layout::derive(&plan)
+            let derived = native::program::prepare::numeric_maps::Layout::derive_with_facts(&facts)
                 .map_err(str::to_owned)?;
             if image.is_some_and(|image| image != derived) {
                 return Err("numeric map proof differs from independent source derivation".into());
@@ -557,7 +557,7 @@ fn decode_inner<
         }
     };
     let numeric_binary =
-        native::program::prepare::numeric_binary::Layout::derive(&plan).map_err(str::to_owned)?;
+        native::program::prepare::numeric_binary::Layout::derive_with_facts(&facts).map_err(str::to_owned)?;
     // Keep the zero-completion base prices intact for funding validation below.
     // Final charges (including completion) overlay a separate eagerly built box.
     let base_visits = native::iteration_abi::control_visits(
@@ -610,8 +610,7 @@ fn decode_inner<
     let uniform_word_collections = match image_uniform_collections {
         Some(regions) if OBJECT_BOUND => regions,
         image => {
-            let derived = plan
-                .facts()
+            let derived = facts
                 .uniform_unsigned_collections()
                 .into_boxed_slice();
             if image.is_some_and(|image| image != derived) {
@@ -627,10 +626,11 @@ fn decode_inner<
     // on the verified Object path. No serialized generator grants authority.
     let numeric_generator_candidates =
         native::program::prepare::numeric_generators::Layout::derive(
-            &plan,
+            &facts,
             &buffer_frames,
             &w.scalar_aggregates,
             &closed_tails,
+            &numeric_binary,
         )
         .map_err(str::to_owned)?;
     for region in &numeric_generator_candidates.regions {
@@ -765,7 +765,7 @@ fn decode_inner<
         let derived = map_owner_words
             .as_ref()
             .map(|owner| {
-                native::program::prepare::frozen_map::Layout::derive(&plan, owner, &closed_tails)
+                native::program::prepare::frozen_map::Layout::derive(&facts, owner, &closed_tails)
             })
             .transpose()
             .map_err(str::to_owned)?
@@ -882,7 +882,7 @@ fn decode_inner<
     // rechecks all region sites/captures, including branches and cold exits.
     if !OBJECT_BOUND {
         let derived =
-            native::program::prepare::parallel::Layout::derive(&plan.facts(), &w.scalar_aggregates)
+            native::program::prepare::parallel::Layout::derive(&facts, &w.scalar_aggregates)
                 .map_err(str::to_owned)?;
         if serde_json::to_value(&derived).map_err(|e| e.to_string())?
             != serde_json::to_value(&w.parallel).map_err(|e| e.to_string())?
@@ -908,9 +908,9 @@ fn decode_inner<
         w.observation_schema_bytes,
     );
     let mut constant_scalar_claims =
-        native::program::prepare::constant_owners::scalar_claims(&plan.facts(), &call_routes)?;
+        native::program::prepare::constant_owners::scalar_claims(&facts, &call_routes)?;
     let mut constant_index_claims = native::program::prepare::constant_owners::index_claims(
-        &plan.facts(),
+        &facts,
         &call_routes,
         &buffer_frames,
         &calls,
@@ -918,21 +918,23 @@ fn decode_inner<
     // Even verified build-owned images rederive the canonical capture reader
     // for literal claims; a serialized capture list grants no omission right.
     let literal_captures =
-        native::program::prepare::parallel::Layout::derive(&plan.facts(), &w.scalar_aggregates)
+        native::program::prepare::parallel::Layout::derive(&facts, &w.scalar_aggregates)
             .map_err(str::to_owned)?;
     native::program::prepare::constant_owners::retain_uncaptured(
-        &plan.facts(),
+        &facts,
         &literal_captures,
         &mut constant_scalar_claims,
         &mut constant_index_claims,
     )?;
     let constant_scalar_runs = native::program::prepare::constant_owners::scalar_runs(
-        &plan.facts(),
+        &facts,
         &w.constant_bytes,
         &constant_scalar_claims,
     );
+    drop(facts);
     let mut descriptor = NativeProgramDescriptor {
         metadata: native::program::prepare::ProgramMetadata {
+            collection_reductions: native::program::prepare::collection_reductions::derive(&plan),
             plan,
             schemas,
             calls,

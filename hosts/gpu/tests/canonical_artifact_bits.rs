@@ -17,7 +17,7 @@ struct Case {
     unary: bool,
     expected: fn(u64, u64) -> u64,
 }
-fn cases() -> [Case; 11] {
+fn cases() -> [Case; 12] {
     use NativeScalarOp::*;
     [
         Case {
@@ -67,6 +67,12 @@ fn cases() -> [Case; 11] {
             op: U64Ctz,
             unary: true,
             expected: |a, _| u64::from(a.trailing_zeros()),
+        },
+        Case {
+            item: "count-ones",
+            op: U64Popcnt,
+            unary: true,
+            expected: |a, _| (0..64).map(|bit| (a >> bit) & 1).sum(),
         },
         Case {
             item: "wrapping-add",
