@@ -60,6 +60,7 @@ pub fn check(ex: &GraphNumericBackend, opt: Optimizations) {
     opaque_scan(ex, opt);
     checked_scatter(ex, opt);
     checked_record_maps(ex, opt);
+    captured_iteration(ex, opt);
     static_axes(ex, opt);
     // Projection and explicit call share the same selected operation, even
     // when the input is local to an independently checked specialization.
@@ -460,4 +461,53 @@ fn checked_record_maps(ex: &GraphNumericBackend, opt: Optimizations) {
             assert_eq!(output(rt), Data::U64(id));
         }
     });
+}
+
+fn captured_iteration(ex: &GraphNumericBackend, opt: Optimizations) {
+    let rows = r#"+> sequence
+keep(x<[m]:1,3>, mask<[bool]:1,3>) => <[m]:1,*k> :=
+  [x[j] | j <- 1..=x_length, mask[j]].
+map(f<*A => *B>, x<[A]:1,*n>) => <[B]:1,n> := [f(v) | v <- x].
+offset<cm> := 25
+shift(x<m>) => <m> := x + offset.
+scale(ds<[m]:1,*n>, divisor<f64>) => <[m]:1,n> := [d / divisor | d <- ds]."#;
+    let imports = format!("{rows}\n<+ keep\n<+ map\n<+ shift\n<+ scale");
+    let client = r#"xs<[m]:1,3> := [1 2 3]
+~q<[bool]:1,3> := [true false true]
+~> tick { q[1] = false
+  q[3] = false }
+filtered := keep(xs, q)
+mapped := map(shift, filtered)
+mapped"#;
+    for imported in [false, true] {
+        let modules = [("rows", imports.as_str())];
+        let (header, sources) = if imported {
+            ("+> rows/{keep,map,shift,scale}", &modules[..])
+        } else {
+            (rows, &[][..])
+        };
+        let program = format!("{header}\n{client}");
+        on_modules(ex, opt, &program, Default::default(), sources, |rt| {
+            assert_row(rt, &[1.25, 3.25]);
+            rt.step_active_program().unwrap();
+            assert_row(rt, &[]);
+        });
+
+        // The zero divisor is a valid argument at entry. A comprehension
+        // with no input never executes its arithmetic. A later invocation
+        // must use both the new population and the new captured parameter.
+        let grow = format!(
+            "{header}\n~den<f64> := 0\nxs<[m]:1,3> := [1 2 3]\n~q<[bool]:1,3> := [false false false]\n~> tick {{ q = [true true true]\n den = 2.0 }}\nout := scale(keep(xs, q), den)\nout"
+        );
+        on_modules(ex, opt, &grow, Default::default(), sources, |rt| {
+            assert_row(rt, &[]);
+            rt.step_active_program().unwrap();
+            assert_row(rt, &[0.5, 1., 1.5]);
+        });
+    }
+    rejects(
+        opt,
+        &format!("{}\n{client}", rows.replace("offset<cm>", "~offset<cm>")),
+        "Pass live values and contexts explicitly",
+    );
 }
