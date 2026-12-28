@@ -210,6 +210,34 @@ fn inputs(
         })
         .collect()
 }
+/// Qualify a single document using the same choice of type environment
+/// as the runtime. A linked contract must pass its own checker, even when
+/// its underlying storage would be accepted by the plain frontend.
+fn source_artifact(
+    source: &str,
+    catalog: std::sync::Arc<mech_core::FunctionCatalog>,
+) -> Result<ProgramArtifact, String> {
+    let parsed = parse_canonical_document(
+        TextSnapshot::new(DocumentId(0x504f4c59), Revision(1), source).map_err(err)?,
+        ParseConfig::default(),
+    );
+    if !parsed.is_strictly_clean() {
+        return Err(format!("parse: {:?}", parsed.diagnostics));
+    }
+    let syntax = DocumentSyntax::cast(parsed.syntax()).unwrap();
+    let frontend = CanonicalSourceFrontend;
+    let product = if frontend.needs_type_environment(&syntax) {
+        let module = frontend.check_module(&syntax, "main", &[], Some(catalog.clone()))?;
+        let mut program = mech_engine::draft16::Program::default();
+        program.link(module)?;
+        frontend.compile_checked_calls(&syntax, &program, "main", catalog)
+    } else {
+        frontend.compile_document_with_catalog(&syntax, catalog)
+    }
+    .map_err(|e| format!("frontend: {e:?}"))?;
+    product.compile_artifact().map_err(|e| format!("artifact: {e:?}"))
+}
+
 fn run(args: &[String]) -> Result<Json, String> {
     if !(3..=5).contains(&args.len()) {
         return Err(
@@ -247,20 +275,7 @@ fn run(args: &[String]) -> Result<Json, String> {
     let catalog = mech_stdlib::source_catalog();
     let catalog_seconds = catalog_start.elapsed().as_secs_f64();
     let start = Instant::now();
-    let parsed = parse_canonical_document(
-        TextSnapshot::new(DocumentId(0x504f4c59), Revision(1), source.as_str()).map_err(err)?,
-        ParseConfig::default(),
-    );
-    if !parsed.is_strictly_clean() {
-        return Err(format!("parse: {:?}", parsed.diagnostics));
-    }
-    let syntax = DocumentSyntax::cast(parsed.syntax()).unwrap();
-    let product = CanonicalSourceFrontend
-        .compile_document_with_catalog(&syntax, catalog.clone())
-        .map_err(|e| format!("frontend: {e:?}"))?;
-    let artifact = product
-        .compile_artifact()
-        .map_err(|e| format!("artifact: {e:?}"))?;
+    let artifact = source_artifact(&source, catalog.clone())?;
     let frontend_seconds = start.elapsed().as_secs_f64();
     if args.get(4).map(String::as_str) == Some("compute-check") {
         if samples != 0 {
@@ -600,6 +615,26 @@ mod tests {
             args.push(mode.to_string());
         }
         run(&args)
+    }
+
+    #[test]
+    fn structural_fields_do_not_authorize_implicit_nominal_construction() {
+        let source = "<factors> := <{gain<f64>}>\nread(x<factors>) => <f64> := x.gain.\nvalue := read({gain: 2.0})\n";
+        let catalog = mech_stdlib::source_catalog();
+        source_artifact(source, catalog.clone()).unwrap();
+        let nominal = source.replacen(":=", "::=", 1);
+        let error = source_artifact(&nominal, catalog).err().expect("nominal check");
+        assert!(error.contains("explicit constructor"), "{error}");
+    }
+
+    #[test]
+    fn symbolic_extents_are_checked_before_artifact_generation() {
+        let catalog = mech_stdlib::source_catalog();
+        let valid = "scale(x<[f64]:1,*n>) => <[f64]:1,n> := x * 2.\nrow := scale([1 2 3])\n";
+        source_artifact(valid, catalog.clone()).unwrap();
+        let bad = "pair(x<[f64]:1,*n>, y<[f64]:1,n>) => <f64> := 0.\ntotal := pair([1 2 3], [1 2])\n";
+        let error = source_artifact(bad, catalog).err().expect("shape check");
+        assert!(error.contains("shape mismatch"), "{error}");
     }
 
     #[test]

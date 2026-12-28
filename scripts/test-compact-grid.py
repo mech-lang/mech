@@ -252,7 +252,7 @@ def expanded_grid(driver):
         if phase[0]:
             # This projection crosses a locally constructed product with
             # permuted fields. The layout decides which scalar to read.
-            source = ("<factors> ::= <{gain<f64>, spare<f64>}>\n" +
+            source = ("<factors> := <{gain<f64>, spare<f64>}>\n" +
                       source.replace("a := transform(samples, width, 1u64)",
                                      "parameters<factors> := {spare: 3.0, gain: 0.5}\n"
                                      "k := parameters.gain\n"
