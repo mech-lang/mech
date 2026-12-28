@@ -1711,6 +1711,14 @@ fn define_entry<M: Module>(
                         }
                         words.write(b, layout.slot(output.get()), value);
                     }
+                    Recipe::FiniteMatrix { source, output } => {
+                        super::numeric_matrices::require_finite(b, &words, layout, *source, error)?;
+                        aggregates::emit(
+                            b, &mut SsaWords(&words), layout,
+                            &Aggregate::Copy { source: *source, output: *output },
+                            error, &mut CheckedGuards,
+                        )?;
+                    }
                     Recipe::Aggregate(action) => aggregates::emit(
                         b,
                         &mut SsaWords(&words),
@@ -2676,6 +2684,7 @@ fn define_entry<M: Module>(
                         Recipe::Buffer{operation,operands,output} => format!("Buffer {operation:?} {operands:?} {output:?}"),
                         Recipe::Numeric{operation,operands,output} => format!("Numeric {operation:?} {operands:?} {output:?}"),
                         Recipe::F64Math{operation,operands,output} => format!("F64{operation:?} {operands:?} {output:?}"),
+                        Recipe::FiniteMatrix { source, output } => format!("FiniteMatrix {source:?} {output:?}"),
                         Recipe::Pending(op) => format!("Pending {op:?}"),
                         Recipe::None => "Scalar/control".to_owned(),
                     },

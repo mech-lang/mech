@@ -121,6 +121,11 @@ impl OwnerFlow {
                 };
             if !flow.skip_action[site] {
                 match recipe {
+                    Recipe::FiniteMatrix { source, output } => {
+                        // The payload is read even when the checked result is discarded.
+                        uses[site].extend(owners(source.get()));
+                        copy(source.get(), output.get(), 0)?;
+                    }
                     Recipe::Aggregate(Aggregate::Copy { source, output }) => {
                         copy(source.get(), output.get(), 0)?
                     }

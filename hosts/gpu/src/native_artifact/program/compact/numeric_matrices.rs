@@ -442,6 +442,52 @@ impl View {
     }
 }
 
+/// Inspect exponent bits in the original storage before the alias is visible.
+/// No floating instruction sees a signaling NaN. The last lane is never padded.
+pub(super) fn require_finite(
+    b: &mut FunctionBuilder<'_>,
+    words: &Words,
+    layout: &Layout,
+    source: Source,
+    error: Block,
+) -> Result<(), NativeCompileError> {
+    use crate::native_artifact::{abi::STATUS_ARITHMETIC, compiler::primitive};
+    let view = View::read(b, words, layout, source, error)?;
+    let head = b.create_block();
+    let pair = b.create_block();
+    let tail = b.create_block();
+    let last = b.create_block();
+    let done = b.create_block();
+    b.append_block_param(head, types::I64);
+    b.append_block_param(head, types::I64);
+    let mask = b.ins().iconst(types::I64, 0x7ff0_0000_0000_0000);
+    let mask = b.ins().splat(types::I64X2, mask);
+    b.ins().jump(head, &[view.data.into(), view.len.into()]);
+    b.switch_to_block(head);
+    let ptr = b.block_params(head)[0];
+    let left = b.block_params(head)[1];
+    let full = b.ins().icmp_imm(IntCC::UnsignedGreaterThanOrEqual, left, 2);
+    b.ins().brif(full, pair, &[], tail, &[]);
+    b.switch_to_block(pair);
+    let cells = b.ins().load(types::I64X2, MemFlags::new(), ptr, 0);
+    let exp = b.ins().band(cells, mask);
+    let bad = b.ins().icmp(IntCC::Equal, exp, mask);
+    let bad = b.ins().vany_true(bad);
+    let good = b.ins().icmp_imm(IntCC::Equal, bad, 0);
+    guard(b, good, error, STATUS_ARITHMETIC);
+    let next = b.ins().iadd_imm(ptr, 16);
+    let fewer = b.ins().iadd_imm(left, -2);
+    b.ins().jump(head, &[next.into(), fewer.into()]);
+    b.switch_to_block(tail);
+    b.ins().brif(left, last, &[], done, &[]);
+    b.switch_to_block(last);
+    let cell = b.ins().load(types::I64, MemFlags::new(), ptr, 0);
+    primitive(b, NativeScalarOp::F64RequireFinite, &[cell], error);
+    b.ins().jump(done, &[]);
+    b.switch_to_block(done);
+    Ok(())
+}
+
 enum Operand {
     Scalar(Value),
     Matrix(View),
