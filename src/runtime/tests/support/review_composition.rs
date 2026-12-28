@@ -1967,3 +1967,40 @@ pub fn check_closed_rationals(ex: &GraphNumericBackend, opt: Optimizations) {
         });
     }
 }
+
+#[test]
+fn signed_division_faults_abort_before_publication() {
+    cpu(check_signed_division);
+}
+
+pub fn check_signed_division(ex: &GraphNumericBackend, opt: Optimizations) {
+    for prefix in ["", "tag<m> := 1\n"] {
+        let negative = format!("{prefix}x<i64> := -450\ny := x % 360\ny");
+        on_routes(ex, opt, &negative, |rt| {
+            assert_eq!(output(rt), Data::I64(-90))
+        });
+        for (op, expected) in [("/", i8::MIN), ("%", 0)] {
+            for invalid in [-1, 0] {
+                // The mathematical remainder fits even when division is invalid.
+                // A result interval alone cannot discharge the operand check.
+                let source = format!(
+                    "{prefix}x<i8> := -128\n~d<i8> := 1\n~> tick {{ d = {invalid} }}\ny := x {op} d\ny"
+                );
+                on_routes(ex, opt, &source, |rt| {
+                    assert_eq!(output(rt), Data::I8(expected));
+                    for _ in 0..2 {
+                        let failure = rt
+                            .step_active_program()
+                            .expect_err("invalid signed division");
+                        assert!(
+                            format!("{failure:?}").contains("Arithmetic"),
+                            "{source}: {failure:?}"
+                        );
+                        assert_eq!(output(rt), Data::I8(expected));
+                        assert_eq!(rt.resident_staged_effect_count(), Some(0));
+                    }
+                });
+            }
+        }
+    }
+}
