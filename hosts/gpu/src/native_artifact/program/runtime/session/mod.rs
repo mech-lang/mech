@@ -1190,7 +1190,8 @@ impl<'a> Prepared<'a> {
         // has succeeded. Publication still cannot fail partway through.
         admit_output_retirement(descriptor, outputs, &self.memory, &state.library)?;
         for (index, value) in inputs.iter().enumerate() {
-            state.arena.put(
+            state.arena.put_input(
+                index,
                 plan.inputs()[index].value().get(),
                 value,
                 &mut state.control.work,

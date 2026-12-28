@@ -212,38 +212,9 @@ pub(in crate::native_artifact) fn execute<F: FnOnce(*mut Frame) -> u64>(
     )?;
     context.charge(None, setup)?;
     let mut storage = NativeWordStorage::new(words, limits.max_transport_bytes, budget)?;
-    for (index, (value, ty)) in inputs.iter().zip(&descriptor.inputs).enumerate() {
-        if !matches!(
-            (value, ty.kind()),
-            (NativeScalarValue::Bool(_), NativeScalarKind::Bool)
-                | (NativeScalarValue::U8(_), NativeScalarKind::U8)
-                | (NativeScalarValue::U16(_), NativeScalarKind::U16)
-                | (NativeScalarValue::U32(_), NativeScalarKind::U32)
-                | (NativeScalarValue::U64(_), NativeScalarKind::U64)
-                | (NativeScalarValue::I64(_), NativeScalarKind::I64)
-                | (NativeScalarValue::F64(_), NativeScalarKind::F64)
-        ) {
-            return Err(NativeExecutionError::InputType {
-                input: index,
-                expected: ty.kind(),
-            }
-            .into());
-        }
-    }
     let (input_words, rest) = storage.values_mut().split_at_mut(inputs.len());
     let (values, output_words) = rest.split_at_mut(descriptor.value_count);
-    for (word, value) in input_words.iter_mut().zip(inputs) {
-        *word = match value {
-            NativeScalarValue::Bool(value) => u64::from(*value),
-            NativeScalarValue::U8(value) => u64::from(*value),
-            NativeScalarValue::U16(value) => u64::from(*value),
-            NativeScalarValue::U32(value) => u64::from(*value),
-
-            NativeScalarValue::U64(value) => *value,
-            NativeScalarValue::I64(value) => *value as u64,
-            NativeScalarValue::F64(value) => value.bits(),
-        };
-    }
+    super::runtime::admit_inputs(input_words, inputs, descriptor.inputs())?;
     let input_pointer = input_words.as_ptr();
     let local_pointer = values.as_mut_ptr();
     let output_pointer = output_words.as_mut_ptr();

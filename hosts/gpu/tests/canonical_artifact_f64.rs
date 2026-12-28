@@ -151,6 +151,38 @@ fn evaluate(jit: &JitArtifact, arguments: &[NativeScalarValue]) -> Vec<NativeSca
     output
 }
 
+fn rejects_nonfinite_input(
+    artifact: &ProgramArtifact,
+    jit: &JitArtifact,
+    arguments: &[NativeScalarValue],
+) -> bool {
+    let Some(input) = arguments
+        .iter()
+        .position(|v| matches!(v, NativeScalarValue::F64(n) if !n.to_f64().is_finite()))
+    else {
+        return false;
+    };
+    assert!(
+        reference(artifact, arguments)
+            .unwrap_err()
+            .contains("InputLayout")
+    );
+    let mut output = vec![fp(17); jit.descriptor().outputs().len()];
+    let before = output.clone();
+    assert_eq!(
+        jit.evaluate_into(
+            arguments,
+            &mut output,
+            NativeExecutionLimits::default(),
+            None
+        )
+        .unwrap_err(),
+        NativeExecutionError::NonFiniteInput { input }
+    );
+    assert_eq!(output, before);
+    true
+}
+
 fn checked_result(
     artifact: &ProgramArtifact,
     jit: &JitArtifact,
@@ -158,6 +190,9 @@ fn checked_result(
     result: usize,
     expected: f64,
 ) {
+    if rejects_nonfinite_input(artifact, jit, arguments) {
+        return;
+    }
     let resident = reference(artifact, arguments);
     if expected.is_finite() {
         let values = resident.unwrap();
@@ -351,7 +386,7 @@ fn dense_f64_arithmetic_and_platform_sqrt_match_resident_bits() {
 }
 
 #[test]
-fn f64_comparisons_are_numeric_for_nan_and_signed_zero() {
+fn f64_comparisons_reject_nonfinite_inputs_and_use_numeric_signed_zero() {
     for operator in ["==", "!=", "<", "<=", ">", ">="] {
         let (artifacts, result) = source_artifacts(&format!("left<f64> {operator} right<f64>\n"));
         for artifact in artifacts {
@@ -360,6 +395,9 @@ fn f64_comparisons_are_numeric_for_nan_and_signed_zero() {
             let jit = JitArtifact::compile(&plan).unwrap();
             for &(label, left, right) in cases::PAIRS {
                 let arguments = inputs(&artifact, &[("left", fp(left)), ("right", fp(right))]);
+                if rejects_nonfinite_input(&artifact, &jit, &arguments) {
+                    continue;
+                }
                 let expected = reference(&artifact, &arguments).unwrap();
                 let (left, right) = (f64::from_bits(left), f64::from_bits(right));
                 let boolean = match operator {
@@ -448,6 +486,17 @@ fn f64_ordered_nodes_are_not_fused_reassociated_or_dropped() {
                 ("integer", NativeScalarValue::U64(1)),
                 ("divisor", NativeScalarValue::U64(0)),
                 ("value", fp(0x7ff0000000000042)),
+            ],
+        );
+        assert!(rejects_nonfinite_input(&artifact, &jit, &arguments));
+
+        // With valid inputs, division by zero still precedes sqrt(-1).
+        let arguments = inputs(
+            &artifact,
+            &[
+                ("integer", NativeScalarValue::U64(1)),
+                ("divisor", NativeScalarValue::U64(0)),
+                ("value", fp((-1.0f64).to_bits())),
             ],
         );
         assert!(
