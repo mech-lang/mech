@@ -1,12 +1,20 @@
 //! Parse Platform declarations without importing modules or looking up unit names.
 pub use mech_core::type_system::kind::{self, identifier};
 mod parse;
+use crate::document::SyntaxNode;
 
-pub use parse::{lower_document, lower_module, parse, parse_document, uses_extensions};
+/// Accessors shared by declaration discovery and semantic checking.
+/// SyntaxNodeession occurrences stay attached to their original revision.
+pub mod retained {
+    pub use super::parse::{binding, kirby, number_parts, only, parameter, text, unsupported};
+}
+
+pub use parse::{lower_document, parse, parse_document, uses_extensions};
 
 #[derive(Debug, Clone)]
 pub struct Statement {
     pub line: usize,
+    pub node: SyntaxNode,
     pub form: Form,
 }
 
@@ -36,15 +44,15 @@ pub enum Form {
         name: String,
         annotation: Option<String>,
         mutable: bool,
-        value: Expr,
+        value: SyntaxNode,
     },
     Update {
-        target: Expr,
+        target: SyntaxNode,
         operator: String,
-        value: Expr,
+        value: SyntaxNode,
     },
-    Assert(String, Expr),
-    Evaluate(Expr),
+    Assert(String, SyntaxNode),
+    Evaluate(SyntaxNode),
 }
 
 #[derive(Debug, Clone)]
@@ -64,46 +72,7 @@ pub enum Body {
 
 #[derive(Debug, Clone)]
 pub struct Arm {
-    pub patterns: Vec<Option<Expr>>,
-    pub guard: Option<Expr>,
-    pub value: Expr,
-}
-
-#[derive(Debug, Clone)]
-pub enum Expr {
-    Pipe {
-        initial: Box<Expr>,
-        count: String,
-        callback: String,
-    },
-    Name(String),
-    Number(String, Option<String>),
-    Empty,
-    Text(String),
-    Bool(bool),
-    Kind(String),
-    Negate(Box<Expr>),
-    Binary(Box<Expr>, String, Box<Expr>),
-    Call(String, Vec<Expr>),
-    Lambda(Vec<(String, Option<String>)>, Box<Expr>),
-    Project(String, String),
-    Index(Box<Expr>, Box<Expr>),
-    /// A single selected row or column. The other axis is retained in full.
-    Axis(Box<Expr>, usize, Box<Expr>),
-    Field(Box<Expr>, String),
-    Tuple(Vec<Expr>),
-    Matrix(Vec<Vec<Expr>>),
-    Table {
-        columns: Vec<(String, String)>,
-        rows: Vec<Vec<Expr>>,
-    },
-    Record(Vec<(String, Expr)>),
-    Set(Vec<Expr>),
-    Map(Vec<(Expr, Expr)>),
-    Comprehension {
-        value: Box<Expr>,
-        name: String,
-        source: Box<Expr>,
-        guard: Option<Box<Expr>>,
-    },
+    pub patterns: Vec<Option<SyntaxNode>>,
+    pub guard: Option<SyntaxNode>,
+    pub value: SyntaxNode,
 }

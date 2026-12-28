@@ -719,3 +719,10 @@ fn closed_quantity_graphs_share_the_f64_operator_only_at_identical_scale() {
         graph.compile_artifact().unwrap();
     }
 }
+
+#[test]
+fn retained_operands_are_resolved_before_execution() {
+    for source in ["k := x_y_z", "set/not_equals(x,y)", "x := 3 |[2]> next"] {
+        reject(source);
+    }
+}

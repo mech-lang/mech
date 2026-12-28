@@ -24,6 +24,7 @@ mod eval;
 pub use eval::schema as provider_schema;
 mod instruction;
 mod module;
+mod operands;
 mod turn;
 
 use effects::Flow;

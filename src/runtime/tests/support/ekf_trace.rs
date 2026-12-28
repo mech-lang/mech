@@ -39,7 +39,7 @@ const FINAL: [f64; 12] = [
 // just its input adapter by the canonical statement locations. Refuse to drop
 // any additional statements if the demo is refactored.
 fn source() -> String {
-    use mech_syntax::draft16::{Expr, Form, parse};
+    use mech_syntax::draft16::{Form, parse};
     let program = parse(EKF).unwrap();
     let frames = program
         .iter()
@@ -55,7 +55,9 @@ fn source() -> String {
         .unwrap();
     let advance = body
         .iter()
-        .position(|s| matches!(&s.form, Form::Update {target: Expr::Name(n), ..} if n == "sample"))
+        .position(
+            |s| matches!(&s.form, Form::Update {target, ..} if target.text().unwrap() == "sample"),
+        )
         .unwrap();
     let inputs = program[frames..tick]
         .iter()

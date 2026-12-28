@@ -8,7 +8,7 @@ pub(crate) struct Statement {
     pub form: Form,
     /// The receiving boundary for a binding or expression statement.
     /// Owned by the checked body, so two specializations never share a kind.
-    pub checked: std::sync::OnceLock<Box<CheckedValue>>,
+    pub checked: Site<CheckedValue>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -36,7 +36,7 @@ pub(crate) enum Form {
         target: Expr,
         operator: String,
         value: Expr,
-        checked: std::sync::OnceLock<Box<CheckedBinary>>,
+        checked: Site<CheckedBinary>,
     },
     Function(Function),
     Assert(String, Expr),
@@ -229,7 +229,45 @@ pub(crate) struct CheckedSelection {
     pub result: Kind,
 }
 
-pub(crate) type SelectionSite = std::sync::OnceLock<Box<CheckedSelection>>;
+/// Stable occurrence identity follows the retained node. The checked payload
+/// is owned by the concrete body, never by the shared syntax tree.
+#[derive(Clone, Debug)]
+pub(crate) struct Site<T> {
+    pub source: Option<mech_syntax::document::SyntaxNode>,
+    record: std::sync::OnceLock<Box<T>>,
+}
+
+impl<T> Site<T> {
+    pub fn at(source: &mech_syntax::document::SyntaxNode) -> Self {
+        Self {
+            source: Some(source.clone()),
+            record: Default::default(),
+        }
+    }
+}
+impl<T> Default for Site<T> {
+    fn default() -> Self {
+        Self {
+            source: None,
+            record: Default::default(),
+        }
+    }
+}
+impl<T: PartialEq> PartialEq for Site<T> {
+    fn eq(&self, rhs: &Self) -> bool {
+        // Scheduling compares equivalent handler bodies at distinct sites.
+        // Each occurrence still owns its own anchor and specialization.
+        self.record == rhs.record
+    }
+}
+impl<T> std::ops::Deref for Site<T> {
+    type Target = std::sync::OnceLock<Box<T>>;
+    fn deref(&self) -> &Self::Target {
+        &self.record
+    }
+}
+
+pub(crate) type SelectionSite = Site<CheckedSelection>;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Expr {
@@ -247,13 +285,8 @@ pub(crate) enum Expr {
     Bool(bool),
     Kind(Box<Kind>),
     Negate(Box<Expr>),
-    Binary(
-        Box<Expr>,
-        String,
-        Box<Expr>,
-        std::sync::OnceLock<Box<CheckedBinary>>,
-    ),
-    Call(String, Vec<Expr>, std::sync::OnceLock<Box<CheckedCall>>),
+    Binary(Box<Expr>, String, Box<Expr>, Site<CheckedBinary>),
+    Call(String, Vec<Expr>, Site<CheckedCall>),
     Lambda(Vec<(String, Option<Param>)>, Box<Expr>),
     Project(String, String),
     Index(Box<Expr>, Box<Expr>, SelectionSite),
@@ -296,27 +329,27 @@ impl Module {
                             .map(|k| self.kinds.resolve(&k).map(Box::new))
                             .transpose()?,
                         mutable,
-                        value: self.lower_operand(value)?,
+                        value: self.resolve_operand(&value)?,
                     },
                     S::Update {
                         target,
                         operator,
                         value,
                     } => Form::Update {
-                        target: self.lower_operand(target)?,
-                        checked: Default::default(),
+                        target: self.resolve_operand(&target)?,
+                        checked: Site::at(&stmt.node),
                         operator,
-                        value: self.lower_operand(value)?,
+                        value: self.resolve_operand(&value)?,
                     },
                     S::Function(f) => Form::Function(self.lower_function(f, line)?),
-                    S::Assert(label, expr) => Form::Assert(label, self.lower_operand(expr)?),
-                    S::Evaluate(value) => Form::Evaluate(self.lower_operand(value)?),
+                    S::Assert(label, expr) => Form::Assert(label, self.resolve_operand(&expr)?),
+                    S::Evaluate(value) => Form::Evaluate(self.resolve_operand(&value)?),
                     _ => return Err(format!("line {line}: expected a value statement")),
                 };
                 Ok(Statement {
                     line,
                     form,
-                    checked: Default::default(),
+                    checked: Site::at(&stmt.node),
                 })
             })
             .collect()
@@ -329,7 +362,8 @@ impl Module {
             syntax::Body::Match(arms) => Body::Match(
                 arms.into_iter()
                     .map(|arm| {
-                        let operand = |e: Option<_>| e.map(|e| self.lower_operand(e)).transpose();
+                        let operand =
+                            |e: Option<_>| e.map(|e| self.resolve_operand(&e)).transpose();
                         Ok(Arm {
                             patterns: arm
                                 .patterns
@@ -337,7 +371,7 @@ impl Module {
                                 .map(operand)
                                 .collect::<Result<_>>()?,
                             guard: operand(arm.guard)?,
-                            value: self.lower_operand(arm.value)?,
+                            value: self.resolve_operand(&arm.value)?,
                         })
                     })
                     .collect::<Result<_>>()?,
@@ -348,86 +382,6 @@ impl Module {
             output: f.output,
             signature,
             body,
-        })
-    }
-
-    fn lower_operand(&self, value: syntax::Expr) -> Result<Expr> {
-        use syntax::Expr as S;
-        let item = |e| self.lower_operand(e);
-        let boxed = |e: Box<_>| item(*e).map(Box::new);
-        let many = |xs: Vec<_>| xs.into_iter().map(item).collect::<Result<Vec<_>>>();
-        let matrix = |rows: Vec<_>| rows.into_iter().map(many).collect::<Result<Vec<_>>>();
-        Ok(match value {
-            S::Pipe {
-                initial,
-                count,
-                callback,
-            } => Expr::Pipe {
-                initial: boxed(initial)?,
-                count,
-                callback,
-            },
-            S::Name(key) => Expr::Name(key),
-            S::Number(text, suffix) => {
-                let suffix = suffix.map(|k| self.kinds.suffix(&k)).transpose()?;
-                let (unit, destination) = match suffix {
-                    Some(Kind::Unit(unit)) => (Some(unit), None),
-                    other => (None, other.map(Box::new)),
-                };
-                Expr::Number(Box::new(Number::literal(&text, unit)?), destination)
-            }
-            S::Empty => Expr::Empty,
-            S::Text(text) => Expr::Text(text),
-            S::Bool(b) => Expr::Bool(b),
-            S::Kind(k) => Expr::Kind(Box::new(self.kinds.resolve(&k)?)),
-            S::Negate(x) => Expr::Negate(boxed(x)?),
-            S::Binary(x, op, y) => Expr::Binary(boxed(x)?, op, boxed(y)?, Default::default()),
-            S::Call(name, args) => Expr::Call(name, many(args)?, Default::default()),
-            S::Lambda(args, body) => Expr::Lambda(
-                args.into_iter()
-                    .map(|(name, k)| {
-                        let param = k.map(|k| self.kinds.parameter(&name, &k)).transpose()?;
-                        Ok((name, param))
-                    })
-                    .collect::<Result<_>>()?,
-                boxed(body)?,
-            ),
-            S::Project(name, item) => Expr::Project(name, item),
-            S::Axis(base, axis, i) => Expr::Axis(boxed(base)?, axis, boxed(i)?, Default::default()),
-            S::Index(base, i) => Expr::Index(boxed(base)?, boxed(i)?, Default::default()),
-            S::Field(base, k) => Expr::Field(boxed(base)?, k),
-            S::Tuple(xs) => Expr::Tuple(many(xs)?),
-            S::Matrix(rows) => Expr::Matrix(matrix(rows)?),
-            S::Table { columns, rows } => Expr::Table {
-                columns: columns
-                    .into_iter()
-                    .map(|(k, t)| Ok((k, self.kinds.resolve(&t)?)))
-                    .collect::<Result<_>>()?,
-                rows: matrix(rows)?,
-            },
-            S::Record(fields) => Expr::Record(
-                fields
-                    .into_iter()
-                    .map(|(k, v)| Ok((k, item(v)?)))
-                    .collect::<Result<_>>()?,
-            ),
-            S::Set(xs) => Expr::Set(many(xs)?),
-            S::Map(xs) => Expr::Map(
-                xs.into_iter()
-                    .map(|(k, v)| Ok((item(k)?, item(v)?)))
-                    .collect::<Result<_>>()?,
-            ),
-            S::Comprehension {
-                value,
-                name,
-                source,
-                guard,
-            } => Expr::Comprehension {
-                value: boxed(value)?,
-                name,
-                source: boxed(source)?,
-                guard: guard.map(boxed).transpose()?,
-            },
         })
     }
 }

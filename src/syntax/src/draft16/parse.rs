@@ -6,28 +6,7 @@ use crate::document::{
     self as d, AstNode, DocumentSyntax, NodeFlags, SyntaxKind as K, SyntaxNode as Node,
 };
 
-type Result<T, E = LoweringError> = std::result::Result<T, E>;
-enum LoweringError {
-    Unsupported(String),
-    Invalid(String),
-}
-impl From<String> for LoweringError {
-    fn from(e: String) -> Self {
-        Self::Invalid(e)
-    }
-}
-impl From<&str> for LoweringError {
-    fn from(e: &str) -> Self {
-        Self::Invalid(e.to_owned())
-    }
-}
-impl LoweringError {
-    fn message(self) -> String {
-        match self {
-            Self::Invalid(e) | Self::Unsupported(e) => e,
-        }
-    }
-}
+type Result<T, E = String> = std::result::Result<T, E>;
 
 pub fn parse_document(source: &str) -> Result<DocumentSyntax, String> {
     let snapshot = d::TextSnapshot::new(d::DocumentId(1), d::Revision(0), source)
@@ -82,19 +61,7 @@ pub fn uses_extensions(document: &DocumentSyntax) -> bool {
     false
 }
 
-/// Classify standard documents the typed subset cannot express separately from
-/// invalid programs. A typed extension is never sent to a different checker.
-pub fn lower_module(document: &DocumentSyntax) -> Result<Option<Vec<Statement>>, String> {
-    match lower(document) {
-        Ok(body) => Ok(Some(body)),
-        Err(LoweringError::Unsupported(_)) if !uses_extensions(document) => Ok(None),
-        Err(e) => Err(e.message()),
-    }
-}
-pub fn lower_document(document: &DocumentSyntax) -> Result<Vec<Statement>, String> {
-    lower(document).map_err(LoweringError::message)
-}
-fn lower(document: &DocumentSyntax) -> Result<Vec<Statement>> {
+pub fn lower_document(document: &DocumentSyntax) -> Result<Vec<Statement>> {
     let root = document.syntax();
     if root
         .flags()
@@ -128,24 +95,23 @@ fn line(n: &Node) -> usize {
     n.source().line_index().line_of(n.range().start) + 1
 }
 
-fn unsupported(n: &Node) -> LoweringError {
-    LoweringError::Unsupported(format!(
+pub fn unsupported(n: &Node) -> String {
+    format!(
         "line {}: unsupported Platform node {}",
         line(n),
         n.kind().name()
-    ))
+    )
 }
 
-fn text(n: &Node) -> Result<String> {
-    n.text()
-        .map_err(|e| LoweringError::Invalid(format!("{e:?}")))
+pub fn text(n: &Node) -> Result<String> {
+    n.text().map_err(|e| format!("{e:?}"))
 }
 
-fn kirby(n: &Node) -> Result<String> {
+pub fn kirby(n: &Node) -> Result<String> {
     Ok(text(n)?.replace('⟨', "<").replace('⟩', ">"))
 }
 
-fn only(n: &Node) -> Result<Node> {
+pub fn only(n: &Node) -> Result<Node> {
     let mut children = n.children();
     let child = children.next().ok_or_else(|| unsupported(n))?;
     if children.next().is_some() {
@@ -154,7 +120,7 @@ fn only(n: &Node) -> Result<Node> {
     Ok(child)
 }
 
-fn binding(n: &Node) -> Result<(String, Option<String>)> {
+pub fn binding(n: &Node) -> Result<(String, Option<String>)> {
     let children = n.children().collect::<Vec<_>>();
     let [id, ..] = &children[..] else {
         return Err(unsupported(n));
@@ -171,7 +137,7 @@ fn binding(n: &Node) -> Result<(String, Option<String>)> {
     Ok((name, annotation))
 }
 
-fn parameter(n: &Node) -> Result<(String, String)> {
+pub fn parameter(n: &Node) -> Result<(String, String)> {
     let (name, annotation) = binding(n)?;
     Ok((name, annotation.ok_or_else(|| unsupported(n))?))
 }
@@ -215,7 +181,7 @@ fn statement(n: &Node) -> Result<Statement> {
     let children = n.children().collect::<Vec<_>>();
     let form = match (n.kind(), children.as_slice()) {
         (K::Statement, [item]) => return statement(item),
-        (K::Expression, _) => Form::Evaluate(expr(n)?),
+        (K::Expression, _) => Form::Evaluate(n.clone()),
         (K::ActivationScope, _) => {
             let handler =
                 d::ActivationScopeSyntax::cast(n.clone()).ok_or_else(|| unsupported(n))?;
@@ -223,9 +189,7 @@ fn statement(n: &Node) -> Result<Statement> {
                 return Err(unsupported(n));
             }
             let trigger = handler.trigger().ok_or_else(|| unsupported(n))?;
-            let Expr::Name(event) = expr(trigger.syntax())? else {
-                return Err(unsupported(n));
-            };
+            let event = text(trigger.syntax())?;
             identifier(&event)?;
             let mut statements = Vec::new();
             if let Some(body) = handler.body() {
@@ -239,14 +203,14 @@ fn statement(n: &Node) -> Result<Statement> {
             }
             Form::Handler { event, statements }
         }
-        (K::InvariantDefine, [name, rhs]) => Form::Assert(text(name)?, expr(rhs)?),
+        (K::InvariantDefine, [name, rhs]) => Form::Assert(text(name)?, rhs.clone()),
         (K::VariableDefine, [target, rhs]) => {
             let (name, annotation) = binding(target)?;
             Form::Define {
                 name,
                 annotation,
                 mutable: has_token(n, K::Tilde),
-                value: expr(rhs)?,
+                value: rhs.clone(),
             }
         }
         (K::VariableAssign | K::OpAssign | K::ContextSend, [target, operators @ .., rhs]) => {
@@ -257,9 +221,9 @@ fn statement(n: &Node) -> Result<Statement> {
                 _ => return Err(unsupported(n)),
             };
             Form::Update {
-                target: expr(target)?,
+                target: target.clone(),
                 operator,
-                value: expr(rhs)?,
+                value: rhs.clone(),
             }
         }
         (K::ModuleImport, _) => import(n)?,
@@ -322,6 +286,7 @@ fn statement(n: &Node) -> Result<Statement> {
         _ => return Err(unsupported(n)),
     };
     Ok(Statement {
+        node: n.clone(),
         line: line(n),
         form,
     })
@@ -342,30 +307,25 @@ fn arm(n: &Node) -> Result<Arm> {
         vec![pattern]
     };
     let patterns = items
-        .iter()
-        .map(|p| {
-            if p.kind() == K::WildcardPattern {
-                Ok(None)
-            } else {
-                expr(p).map(Some)
-            }
-        })
-        .collect::<Result<_>>()?;
+        .into_iter()
+        .map(|p| (p.kind() != K::WildcardPattern).then_some(p))
+        .collect();
     let guard = match guards {
         [] => None,
-        [g] => Some(expr(g)?),
+        [g] => Some(g.clone()),
         _ => return Err(unsupported(n)),
     };
     Ok(Arm {
         patterns,
         guard,
-        value: expr(rhs)?,
+        value: rhs.clone(),
     })
 }
 
-fn literal(n: &Node) -> Result<Expr> {
+/// Split a numeric token without first converting its magnitude.
+pub fn number_parts(lit: &d::LiteralSyntax) -> Result<Option<(String, Option<String>)>> {
     use d::LiteralValueSyntax as Value;
-    let lit = d::LiteralSyntax::cast(n.clone()).ok_or_else(|| unsupported(n))?;
+    let n = lit.syntax();
     let suffix = lit
         .annotation()
         .map(|node| kirby(node.syntax()))
@@ -385,233 +345,18 @@ fn literal(n: &Node) -> Result<Expr> {
                 let digits = exp.strip_prefix(['+', '-']).unwrap_or(exp);
                 !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit())
             }) {
-                return Ok(Expr::Number(text(num.syntax())?.replace('_', ""), suffix));
+                return Ok(Some((text(num.syntax())?.replace('_', ""), suffix)));
             }
             if suffix.is_some() {
                 return Err("duplicate numeric suffix".into());
             }
             let digits = typed.digits().ok_or_else(|| unsupported(n))?;
-            return Ok(Expr::Number(
+            return Ok(Some((
                 text(digits.syntax())?.replace('_', ""),
                 Some(format!("<{repr}>")),
-            ));
+            )));
         }
-        return Ok(Expr::Number(text(num.syntax())?.replace('_', ""), suffix));
+        return Ok(Some((text(num.syntax())?.replace('_', ""), suffix)));
     }
-    if suffix.is_some() {
-        return Err(unsupported(n));
-    }
-    match lit.value() {
-        Some(Value::Empty(_)) => Ok(Expr::Empty),
-        Some(Value::KindAnnotation(kind)) => Ok(Expr::Kind(kirby(kind.syntax())?)),
-        Some(Value::String(s)) => Ok(Expr::Text(s.decoded_text().ok_or_else(|| unsupported(n))?)),
-        None if lit.true_token().is_some() => Ok(Expr::Bool(true)),
-        None if lit.false_token().is_some() => Ok(Expr::Bool(false)),
-        _ => Err(unsupported(n)),
-    }
-}
-
-fn expr(n: &Node) -> Result<Expr> {
-    let children = n.children().collect::<Vec<_>>();
-    let parts = children.as_slice();
-    let list = |node: &Node| {
-        node.children()
-            .map(|e| expr(&e))
-            .collect::<Result<Vec<_>>>()
-    };
-    Ok(match (n.kind(), parts) {
-        (
-            K::Expression
-            | K::Structure
-            | K::ParentheticalExpression
-            | K::MatrixColumn
-            | K::CallArgument
-            | K::FormulaSubscript
-            | K::Table
-            | K::Pattern
-            | K::ComprehensionQualifier,
-            [inner],
-        ) => return expr(inner),
-        (K::Literal, _) => return literal(n),
-        (K::Identifier | K::PrefixedContextPath | K::ContextValue, _) => Expr::Name(text(n)?),
-        (K::Variable, [id]) => return expr(id),
-        (K::NegateFactor, [value]) => Expr::Negate(Box::new(expr(value)?)),
-        (K::Factor | K::Slice | K::SliceRef, [base, selectors @ ..]) => {
-            let mut value = expr(base)?;
-            for s in selectors {
-                match s.kind() {
-                    K::ReceiverMember => {
-                        let Expr::Name(name) = value else {
-                            return Err(
-                                "use an intermediate binding for successive projections".into()
-                            );
-                        };
-                        let member = s.first_child(K::Identifier).ok_or_else(|| unsupported(s))?;
-                        if s.first_child(K::ArgumentList).is_some() {
-                            return Err(format!(
-                                "use an explicit call, e.g. {name}-{}(...)",
-                                text(&member)?
-                            )
-                            .into());
-                        }
-                        value = Expr::Project(name, text(&member)?);
-                    }
-                    K::SubscriptList => {
-                        for sub in s.children() {
-                            if sub.kind() == K::BracketSubscript {
-                                let axes = sub.children().collect::<Vec<_>>();
-                                if let [row, col] = axes.as_slice() {
-                                    let (axis, item) = match (row.kind(), col.kind()) {
-                                        (K::FormulaSubscript, K::SelectAllSubscript) => (0, row),
-                                        (K::SelectAllSubscript, K::FormulaSubscript) => (1, col),
-                                        _ => return Err(unsupported(&sub)),
-                                    };
-                                    value =
-                                        Expr::Axis(Box::new(value), axis, Box::new(expr(item)?));
-                                    continue;
-                                }
-                            }
-                            let item = only(&sub)?;
-                            value = match sub.kind() {
-                                K::DotSubscript => Expr::Field(Box::new(value), text(&item)?),
-                                K::BracketSubscript => {
-                                    Expr::Index(Box::new(value), Box::new(expr(&item)?))
-                                }
-                                _ => return Err(unsupported(&sub)),
-                            };
-                        }
-                    }
-                    _ => return Err(unsupported(s)),
-                }
-            }
-            value
-        }
-        (
-            K::PowerExpression
-            | K::AdditiveExpression
-            | K::MultiplicativeExpression
-            | K::ComparisonExpression
-            | K::RangeExpression
-            | K::SetExpression,
-            [first, rest @ ..],
-        ) => {
-            if rest.len() % 2 != 0 || rest.len() > 256 {
-                return Err(unsupported(n));
-            }
-            let mut value = expr(first)?;
-            for pair in rest.chunks_exact(2) {
-                let op = text(&pair[0])?.trim().to_owned();
-                value = Expr::Binary(Box::new(value), op, Box::new(expr(&pair[1])?));
-            }
-            value
-        }
-        (K::FunctionCall, [name, arguments]) => Expr::Call(text(name)?, list(arguments)?),
-        (K::LambdaExpression, [inputs @ .., body]) => Expr::Lambda(
-            inputs.iter().map(binding).collect::<Result<_>>()?,
-            Box::new(expr(body)?),
-        ),
-        (K::ApplicationExpression, [first, stages @ ..]) => {
-            let mut value = expr(first)?;
-            for stage in stages {
-                let stage = d::ApplicationStageSyntax::cast(stage.clone())
-                    .ok_or_else(|| unsupported(stage))?;
-                let callback = text(
-                    stage
-                        .function()
-                        .ok_or_else(|| unsupported(stage.syntax()))?
-                        .syntax(),
-                )?;
-                value = match stage.count() {
-                    Ok(None) => Expr::Call(callback, vec![value]),
-                    Ok(Some(count)) => Expr::Pipe {
-                        initial: Box::new(value),
-                        count: count.to_string(),
-                        callback,
-                    },
-                    Err(d::ApplicationCountError::Invalid) => {
-                        return Err(unsupported(stage.syntax()));
-                    }
-                    Err(d::ApplicationCountError::Overflow) => {
-                        return Err("application count exceeds u64".into());
-                    }
-                };
-            }
-            value
-        }
-        (K::Matrix, rows) => Expr::Matrix(rows.iter().map(list).collect::<Result<_>>()?),
-        (K::Tuple, _) => Expr::Tuple(list(n)?),
-        (K::Set, _) => Expr::Set(list(n)?),
-        (K::Record, entries) => Expr::Record(
-            entries
-                .iter()
-                .map(|e| {
-                    let pair = e.children().collect::<Vec<_>>();
-                    let [id, value] = pair.as_slice() else {
-                        return Err(unsupported(e));
-                    };
-                    Ok((text(id)?, expr(value)?))
-                })
-                .collect::<Result<_>>()?,
-        ),
-        (K::Map, entries) => Expr::Map(
-            entries
-                .iter()
-                .map(|e| {
-                    let pair = e.children().collect::<Vec<_>>();
-                    let [key, value] = pair.as_slice() else {
-                        return Err(unsupported(e));
-                    };
-                    Ok((expr(key)?, expr(value)?))
-                })
-                .collect::<Result<_>>()?,
-        ),
-        (K::MatrixComprehension, [result, qualifier, rest @ ..]) => {
-            let generator = only(qualifier)?;
-            if generator.kind() != K::Generator {
-                return Err(unsupported(&generator));
-            }
-            let inputs = generator.children().collect::<Vec<_>>();
-            let [pattern, src] = inputs.as_slice() else {
-                return Err(unsupported(&generator));
-            };
-            let Expr::Name(name) = expr(pattern)? else {
-                return Err(unsupported(pattern));
-            };
-            let guard = match rest {
-                [] => None,
-                [g] => Some(Box::new(expr(g)?)),
-                _ => return Err(unsupported(n)),
-            };
-            Expr::Comprehension {
-                value: Box::new(expr(result)?),
-                name,
-                source: Box::new(expr(src)?),
-                guard,
-            }
-        }
-        (K::InlineTable | K::RegularTable, [header, rows @ ..]) => {
-            let mut columns = vec![];
-            for field in header.children() {
-                let (name, k) = parameter(&field)?;
-                if columns.iter().any(|(key, _)| key == &name) {
-                    return Err(format!("duplicate column '{name}'").into());
-                }
-                columns.push((name, k));
-            }
-            let rows = rows.iter().map(list).collect::<Result<Vec<_>>>()?;
-            for (i, row) in rows.iter().enumerate() {
-                if row.len() != columns.len() {
-                    return Err(format!(
-                        "table row {} requires {} cells, found {}",
-                        i + 1,
-                        columns.len(),
-                        row.len()
-                    )
-                    .into());
-                }
-            }
-            Expr::Table { columns, rows }
-        }
-        _ => return Err(unsupported(n)),
-    })
+    Ok(None)
 }

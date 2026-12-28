@@ -1,0 +1,270 @@
+//! Resolve a retained expression in its module's lexical environment.
+//! The declaration pass has already installed aliases and import rights.
+use super::instruction::Site;
+use super::*;
+use mech_syntax::document::{self as d, AstNode, SyntaxKind as K, SyntaxNode as Node};
+use syntax::retained::{binding, kirby, number_parts, only, parameter, text, unsupported};
+
+impl Module {
+    pub(super) fn resolve_operand(&self, n: &Node) -> Result<Expr> {
+        let expr = |n: &Node| self.resolve_operand(n);
+        let children = n.children().collect::<Vec<_>>();
+        let parts = children.as_slice();
+        let list = |node: &Node| {
+            node.children()
+                .map(|e| expr(&e))
+                .collect::<Result<Vec<_>>>()
+        };
+        Ok(match (n.kind(), parts) {
+            (
+                K::Expression
+                | K::Structure
+                | K::ParentheticalExpression
+                | K::MatrixColumn
+                | K::CallArgument
+                | K::FormulaSubscript
+                | K::Table
+                | K::Pattern
+                | K::ComprehensionQualifier,
+                [inner],
+            ) => return expr(inner),
+            (K::Literal, _) => return self.resolve_literal(n),
+            (K::Identifier | K::PrefixedContextPath | K::ContextValue, _) => Expr::Name(text(n)?),
+            (K::Variable, [id]) => return expr(id),
+            (K::NegateFactor, [value]) => Expr::Negate(Box::new(expr(value)?)),
+            (K::Factor | K::Slice | K::SliceRef, [base, selectors @ ..]) => {
+                let mut value = expr(base)?;
+                for s in selectors {
+                    match s.kind() {
+                        K::ReceiverMember => {
+                            let Expr::Name(name) = value else {
+                                return Err(
+                                    "use an intermediate binding for successive projections".into(),
+                                );
+                            };
+                            let member =
+                                s.first_child(K::Identifier).ok_or_else(|| unsupported(s))?;
+                            if s.first_child(K::ArgumentList).is_some() {
+                                return Err(format!(
+                                    "use an explicit call, e.g. {name}-{}(...)",
+                                    text(&member)?
+                                )
+                                .into());
+                            }
+                            value = Expr::Project(name, text(&member)?);
+                        }
+                        K::SubscriptList => {
+                            for sub in s.children() {
+                                if sub.kind() == K::BracketSubscript {
+                                    let axes = sub.children().collect::<Vec<_>>();
+                                    if let [row, col] = axes.as_slice() {
+                                        let (axis, item) = match (row.kind(), col.kind()) {
+                                            (K::FormulaSubscript, K::SelectAllSubscript) => {
+                                                (0, row)
+                                            }
+                                            (K::SelectAllSubscript, K::FormulaSubscript) => {
+                                                (1, col)
+                                            }
+                                            _ => return Err(unsupported(&sub)),
+                                        };
+                                        value = Expr::Axis(
+                                            Box::new(value),
+                                            axis,
+                                            Box::new(expr(item)?),
+                                            Site::at(&sub),
+                                        );
+                                        continue;
+                                    }
+                                }
+                                let item = only(&sub)?;
+                                value = match sub.kind() {
+                                    K::DotSubscript => Expr::Field(Box::new(value), text(&item)?),
+                                    K::BracketSubscript => Expr::Index(
+                                        Box::new(value),
+                                        Box::new(expr(&item)?),
+                                        Site::at(&sub),
+                                    ),
+                                    _ => return Err(unsupported(&sub)),
+                                };
+                            }
+                        }
+                        _ => return Err(unsupported(s)),
+                    }
+                }
+                value
+            }
+            (
+                K::PowerExpression
+                | K::AdditiveExpression
+                | K::MultiplicativeExpression
+                | K::ComparisonExpression
+                | K::RangeExpression
+                | K::SetExpression,
+                [first, rest @ ..],
+            ) => {
+                if rest.len() % 2 != 0 || rest.len() > 256 {
+                    return Err(unsupported(n));
+                }
+                let mut value = expr(first)?;
+                for pair in rest.chunks_exact(2) {
+                    let op = text(&pair[0])?.trim().to_owned();
+                    value = Expr::Binary(
+                        Box::new(value),
+                        op,
+                        Box::new(expr(&pair[1])?),
+                        Site::at(&pair[0]),
+                    );
+                }
+                value
+            }
+            (K::FunctionCall, [name, arguments]) => {
+                Expr::Call(text(name)?, list(arguments)?, Site::at(n))
+            }
+            (K::LambdaExpression, [inputs @ .., body]) => Expr::Lambda(
+                inputs
+                    .iter()
+                    .map(|arg| {
+                        let (name, k) = binding(arg)?;
+                        let param = k.map(|k| self.kinds.parameter(&name, &k)).transpose()?;
+                        Ok((name, param))
+                    })
+                    .collect::<Result<_>>()?,
+                Box::new(expr(body)?),
+            ),
+            (K::ApplicationExpression, [first, stages @ ..]) => {
+                let mut value = expr(first)?;
+                for stage in stages {
+                    let stage = d::ApplicationStageSyntax::cast(stage.clone())
+                        .ok_or_else(|| unsupported(stage))?;
+                    let callback = text(
+                        stage
+                            .function()
+                            .ok_or_else(|| unsupported(stage.syntax()))?
+                            .syntax(),
+                    )?;
+                    value = match stage.count() {
+                        Ok(None) => Expr::Call(callback, vec![value], Site::at(stage.syntax())),
+                        Ok(Some(count)) => Expr::Pipe {
+                            initial: Box::new(value),
+                            count: count.to_string(),
+                            callback,
+                        },
+                        Err(d::ApplicationCountError::Invalid) => {
+                            return Err(unsupported(stage.syntax()));
+                        }
+                        Err(d::ApplicationCountError::Overflow) => {
+                            return Err("application count exceeds u64".into());
+                        }
+                    };
+                }
+                value
+            }
+            (K::Matrix, rows) => Expr::Matrix(rows.iter().map(list).collect::<Result<_>>()?),
+            (K::Tuple, _) => Expr::Tuple(list(n)?),
+            (K::Set, _) => Expr::Set(list(n)?),
+            (K::Record, entries) => Expr::Record(
+                entries
+                    .iter()
+                    .map(|e| {
+                        let pair = e.children().collect::<Vec<_>>();
+                        let [id, value] = pair.as_slice() else {
+                            return Err(unsupported(e));
+                        };
+                        Ok((text(id)?, expr(value)?))
+                    })
+                    .collect::<Result<_>>()?,
+            ),
+            (K::Map, entries) => Expr::Map(
+                entries
+                    .iter()
+                    .map(|e| {
+                        let pair = e.children().collect::<Vec<_>>();
+                        let [key, value] = pair.as_slice() else {
+                            return Err(unsupported(e));
+                        };
+                        Ok((expr(key)?, expr(value)?))
+                    })
+                    .collect::<Result<_>>()?,
+            ),
+            (K::MatrixComprehension, [result, qualifier, rest @ ..]) => {
+                let generator = only(qualifier)?;
+                if generator.kind() != K::Generator {
+                    return Err(unsupported(&generator));
+                }
+                let inputs = generator.children().collect::<Vec<_>>();
+                let [pattern, src] = inputs.as_slice() else {
+                    return Err(unsupported(&generator));
+                };
+                let Expr::Name(name) = expr(pattern)? else {
+                    return Err(unsupported(pattern));
+                };
+                let guard = match rest {
+                    [] => None,
+                    [g] => Some(Box::new(expr(g)?)),
+                    _ => return Err(unsupported(n)),
+                };
+                Expr::Comprehension {
+                    value: Box::new(expr(result)?),
+                    name,
+                    source: Box::new(expr(src)?),
+                    guard,
+                }
+            }
+            (K::InlineTable | K::RegularTable, [header, rows @ ..]) => {
+                let mut columns = vec![];
+                for field in header.children() {
+                    let (name, k) = parameter(&field)?;
+                    if columns.iter().any(|(key, _)| key == &name) {
+                        return Err(format!("duplicate column '{name}'").into());
+                    }
+                    columns.push((name, self.kinds.resolve(&k)?));
+                }
+                let rows = rows.iter().map(list).collect::<Result<Vec<_>>>()?;
+                for (i, row) in rows.iter().enumerate() {
+                    if row.len() != columns.len() {
+                        return Err(format!(
+                            "table row {} requires {} cells, found {}",
+                            i + 1,
+                            columns.len(),
+                            row.len()
+                        )
+                        .into());
+                    }
+                }
+                Expr::Table { columns, rows }
+            }
+            _ => return Err(unsupported(n)),
+        })
+    }
+
+    fn resolve_literal(&self, n: &Node) -> Result<Expr> {
+        use d::LiteralValueSyntax as Value;
+        let lit = d::LiteralSyntax::cast(n.clone()).ok_or_else(|| unsupported(n))?;
+        if let Some((digits, suffix)) = number_parts(&lit)? {
+            let suffix = suffix.map(|k| self.kinds.suffix(&k)).transpose()?;
+            let (unit, destination) = match suffix {
+                Some(Kind::Unit(unit)) => (Some(unit), None),
+                other => (None, other.map(Box::new)),
+            };
+            return Ok(Expr::Number(
+                Box::new(Number::literal(&digits, unit)?),
+                destination,
+            ));
+        }
+        if lit.annotation().is_some() {
+            return Err(unsupported(n));
+        }
+        match lit.value() {
+            Some(Value::Empty(_)) => Ok(Expr::Empty),
+            Some(Value::KindAnnotation(k)) => Ok(Expr::Kind(Box::new(
+                self.kinds.resolve(&kirby(k.syntax())?)?,
+            ))),
+            Some(Value::String(s)) => {
+                Ok(Expr::Text(s.decoded_text().ok_or_else(|| unsupported(n))?))
+            }
+            None if lit.true_token().is_some() => Ok(Expr::Bool(true)),
+            None if lit.false_token().is_some() => Ok(Expr::Bool(false)),
+            _ => Err(unsupported(n)),
+        }
+    }
+}

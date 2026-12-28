@@ -3,7 +3,7 @@
 
 use mech_syntax::document::*;
 use mech_syntax::draft16::{
-    Body, Expr, Form, lower_document, lower_module, parse_document, uses_extensions,
+    Body, Form, lower_document, parse_document, retained::number_parts, uses_extensions,
 };
 #[path = "support/document_stream.rs"]
 mod support;
@@ -14,6 +14,14 @@ fn retained(text: &str) -> DocumentSyntax {
     assert!(tree.is_strictly_clean(), "{text}: {:?}", tree.diagnostics);
     assert_eq!(reconstruct_source(&tree.root, &tree.source).unwrap(), text);
     DocumentSyntax::cast(tree.syntax()).unwrap()
+}
+
+fn descendant(n: &SyntaxNode, kind: SyntaxKind) -> Option<SyntaxNode> {
+    if n.kind() == kind {
+        Some(n.clone())
+    } else {
+        n.children().find_map(|child| descendant(&child, kind))
+    }
 }
 
 #[test]
@@ -32,7 +40,7 @@ fn sensor_view_and_projection_use_canonical_nodes() {
 "#,
     );
     assert!(uses_extensions(&doc));
-    let statements = lower_module(&doc).unwrap().unwrap();
+    let statements = lower_document(&doc).unwrap();
     assert!(
         matches!(&statements[0].form, Form::Import{selector,..} if selector=="relay/{<limited>,log}")
     );
@@ -44,19 +52,16 @@ fn sensor_view_and_projection_use_canonical_nodes() {
         panic!()
     };
     assert_eq!(statements[1].line, 7);
-    assert!(matches!(
-        &statements[1].form,
-        Form::Update {
-            value: Expr::Comprehension { guard: Some(_), .. },
-            ..
-        }
-    ));
-    assert!(
-        matches!(&statements[2].form, Form::Update{value: Expr::Project(receiver, member),..} if receiver=="current" && member=="length")
-    );
-    assert!(
-        matches!(&statements[3].form, Form::Evaluate(Expr::Call(_,args)) if matches!(args.as_slice(),[Expr::Name(name),Expr::Text(msg)] if name=="@feed" && msg=="⟨gps⟩"))
-    );
+    for (i, kind, text) in [
+        (1, SyntaxKind::Generator, "r <- raw"),
+        (2, SyntaxKind::ReceiverMember, "_length"),
+        (3, SyntaxKind::FunctionCall, "status(@feed, \"⟨gps⟩\")"),
+    ] {
+        let node = descendant(&statements[i].node, kind).unwrap();
+        assert_eq!(node.text().unwrap(), text);
+        assert_eq!(node.source().revision(), Revision(23));
+        assert_eq!(doc.syntax().source().text(node.range()).unwrap(), text);
+    }
 }
 
 #[test]
@@ -80,43 +85,38 @@ x := 1_000u64 |> next |3> next
     assert!(
         matches!(&statements[1].form, Form::Kind{name,nominal:true,..} if name=="<strip(*T, n<u64>)>")
     );
-    assert!(
-        matches!(&statements[3].form, Form::Define{value: Expr::Lambda(inputs,_),..} if inputs[0].0=="@dest")
-    );
+    let lambda = descendant(&statements[3].node, SyntaxKind::LambdaExpression).unwrap();
+    assert!(lambda.text().unwrap().starts_with("(@dest"));
     let Form::Function(f) = &statements[4].form else {
         panic!()
     };
     assert!(
         matches!(&f.body, Body::Match(arms) if arms.len()==2 && arms[0].guard.is_some() && arms[1].guard.is_none())
     );
-    assert!(
-        matches!(&statements[5].form, Form::Define{value:Expr::Call(_,args),..} if matches!(args[0],Expr::Lambda(..)))
-    );
-    assert!(
-        matches!(&statements[6].form, Form::Define{value:Expr::Pipe{initial,count,..},..} if count=="3" && matches!(initial.as_ref(),Expr::Call(_,args) if matches!(&args[0],Expr::Number(digits,Some(k)) if digits=="1000" && k=="<u64>")))
-    );
+    let lambda = descendant(&statements[5].node, SyntaxKind::LambdaExpression).unwrap();
+    assert_eq!(lambda.text().unwrap(), "y => y + 6");
+    let pipe = descendant(&statements[6].node, SyntaxKind::ApplicationExpression).unwrap();
+    assert_eq!(pipe.text().unwrap(), "1_000u64 |> next |3> next");
 }
 
 #[test]
-fn recovered_and_invalid_documents_are_never_retried_as_another_language() {
-    for src in ["Hello world.", "x := [r | r := 3]", "x := 3 |[2]> next"] {
-        assert!(lower_module(&retained(src)).unwrap().is_none(), "{src}");
+fn declaration_discovery_keeps_operand_syntax_until_resolution() {
+    for prefix in ["", "x<m_f64> := 1\n"] {
+        let doc = retained(&format!("{prefix}y := [r | r := 3]"));
+        let stmts = lower_document(&doc).unwrap();
+        let Form::Define { value, .. } = &stmts.last().unwrap().form else {
+            panic!()
+        };
+        assert_eq!(value.text().unwrap(), "[r | r := 3]");
     }
-    for src in [
-        "x<m_f64> := 1\ny := [r | r := 3]",
-        "<bad_name> := <u8>",
-        "k := x_y_z",
-        "set/not_equals(x,y)",
-    ] {
-        assert!(lower_module(&retained(src)).is_err(), "{src}");
-    }
+    assert!(lower_document(&retained("<bad_name> := <u8>")).is_err());
     let malformed = "x<[mm_u16]> := [1 2";
     let tree = parse_canonical_document(
         TextSnapshot::new(DocumentId(2), Revision(3), malformed).unwrap(),
         ParseConfig::default(),
     );
     assert!(!tree.is_strictly_clean());
-    assert!(lower_module(&DocumentSyntax::cast(tree.syntax()).unwrap()).is_err());
+    assert!(lower_document(&DocumentSyntax::cast(tree.syntax()).unwrap()).is_err());
     assert!(parse_document(malformed).is_err());
 }
 
@@ -155,10 +155,11 @@ fn exponent_suffixes_follow_canonical_number_selection() {
         (&stmts[1], "1E+24", Some("<f64>")),
         (&stmts[2], "42", Some("<u16>")),
     ] {
-        assert!(
-            matches!(&stmt.form, Form::Define { value: Expr::Number(raw, suffix), .. }
-            if raw == expected && suffix.as_deref() == annotation)
-        );
+        let lit =
+            LiteralSyntax::cast(descendant(&stmt.node, SyntaxKind::Literal).unwrap()).unwrap();
+        let (raw, suffix) = number_parts(&lit).unwrap().unwrap();
+        assert_eq!(raw, expected);
+        assert_eq!(suffix.as_deref(), annotation);
     }
 }
 
@@ -192,7 +193,7 @@ fn quantity_kirbies_select_checked_lowering_independently_of_imports() {
     ] {
         let doc = retained(source);
         assert!(uses_extensions(&doc), "{source}");
-        assert!(lower_module(&doc).unwrap().is_some(), "{source}");
+        assert!(!lower_document(&doc).unwrap().is_empty(), "{source}");
     }
     for source in [
         "x<f64> := 1",
