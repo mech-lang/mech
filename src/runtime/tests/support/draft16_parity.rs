@@ -359,7 +359,7 @@ pub fn callbacks(executor: &GraphNumericBackend, options: Optimizations) {
             if prefix.is_empty() {
                 "incompatible-definition-kind"
             } else {
-                "expected Meta"
+                "expected <<u8>>, found <<string>>"
             },
         );
     }
