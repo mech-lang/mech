@@ -109,6 +109,7 @@ impl Fusion {
                     x,
                     x_bytes: BTreeMap::new(),
                     n: h,
+                    repeated: None,
                     access: if edge { Access::Seam } else { Access::Interior },
                     bad: None,
                     ops: 0,

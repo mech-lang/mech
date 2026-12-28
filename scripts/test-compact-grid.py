@@ -69,7 +69,7 @@ fn main() {
 """
 
 
-def build(driver, tmp, source, eligible, metal=False, positions=None, compressed=None):
+def build(driver, tmp, source, eligible, metal=False, positions=None, compressed=None, repeated=False, banded=False):
     env = {k: v for k, v in os.environ.items() if not k.startswith("MECH_")}
     if metal:
         env["MECH_COMPACT_METAL_GRIDS"] = "1"
@@ -90,7 +90,11 @@ def build(driver, tmp, source, eligible, metal=False, positions=None, compressed
             assert (positions in kinds) == eligible, (kinds, source)
         else:
             assert bool(plans) == eligible, plans
-        if eligible and not positions and compressed is None:
+        if banded:
+            assert any(p.get("strips") and p["saved_vector_ops"] >= 6 for p in plans), plans
+        elif repeated:
+            assert any(p.get("repeated_input") is not None for p in plans), plans
+        elif eligible and not positions and compressed is None:
             assert all(p["metal"] == metal for p in plans), plans
             assert metal or any(p["saved_vector_ops"] for p in plans), plans
             assert metal or any((p.get("reuse") or {}).get("planes") == 4 for p in plans), plans
@@ -307,6 +311,86 @@ def expanded_grid(driver):
             build(driver, tmp, escaped, False, positions="expanded-grid")
 
 
+def difference(n, values, stride):
+    def at(i, delta):
+        x = i // stride % n
+        return values[i + ((x + delta) % n - x) * stride]
+    return [at(i, 1) - at(i, -1) for i in range(len(values))]
+
+
+def repeated_peer(driver):
+    source = SOURCE.split("input :=")[0] + """
+#Repeat(signal<[f64]:1,_>, width<u64>) => <[f64]:1,_>
+  | :Step(samples<[f64]:1,_>, left<u64>)
+  | :Done(result<[f64]:1,_>).
+#Repeat(signal, width) -> :Step(signal * 2.0, 2u64)
+  :Step(samples, left)
+    | left == 0u64 -> :Done(samples)
+    | * -> {
+        a := transform(samples, width, 1u64)
+        b := transform(a, width, width)
+        c := transform(a, width, width * width)
+        next := signal - (a * 0.5 - b + c)
+      } -> :Step(next, left - 1u64)
+  :Done(result) => result.
+
+#Repeat(Data<[f64]:1,_>, side<u64>)
+"""
+    with tempfile.TemporaryDirectory() as folder:
+        tmp = Path(folder)
+        build(driver, tmp, source, True, repeated=True)
+        for n in (4, 32, 34, 64):
+            # Full repeats, split rows, partial blocks and a block whose
+            # only difference is the sign bit of the very last zero.
+            block = 128 * 1024 // 8
+            xs = [0.0] * n**3
+            if len(xs) >= 2*block:
+                xs[2*block-1] = -0.0
+            if len(xs) >= 3*block:
+                for j in range(0, len(xs), block):
+                    xs[j+1] = 0.25
+                xs[-3] = 0.125
+            fmt = f"<{len(xs)}d"
+            actual = subprocess.check_output([tmp / "worker", str(n)], input=struct.pack(fmt, *xs))
+            result = [x*2 for x in xs]
+            for _ in range(2):
+                a = difference(n, result, 1)
+                b = difference(n, a, n)
+                c = difference(n, a, n*n)
+                result = [x - (p*0.5 - q + r) for x, p, q, r in zip(xs, a, b, c, strict=True)]
+            assert actual == struct.pack(fmt, *result), n
+
+
+def banded_grid(driver):
+    source = SOURCE.split("samples :=")[0] + """width := side<u64>
+x := transform(input, width, 1u64)
+xy := transform(x, width, width)
+plane := x + transform(input, width, width)
+below := transform(xy, width, width * width)
+above := transform(plane, width, width * width)
+x - (below + above)
+"""
+    with tempfile.TemporaryDirectory() as folder:
+        tmp = Path(folder)
+        build(driver, tmp, source, True, banded=True)
+        for n in (4, 6, 14, 34, 66):
+            rng = random.Random(n)
+            xs = [rng.uniform(-20, 20) for _ in range(n**3)]
+            xs[1::97] = [-0.0] * len(xs[1::97])
+            fmt = f"<{len(xs)}d"
+
+            x = difference(n, xs, 1)
+            xy = difference(n, x, n)
+            plane = [a + b for a, b in zip(x, difference(n, xs, n), strict=True)]
+            result = [a - (b + c) for a, b, c in
+                      zip(x, difference(n, xy, n*n), difference(n, plane, n*n), strict=True)]
+            exe = [tmp / "worker", str(n)]
+            actual = subprocess.check_output(exe, input=struct.pack(fmt, *xs))
+            assert actual == struct.pack(fmt, *result), n
+            xs[-4], xs[-2] = sys.float_info.max, -sys.float_info.max
+            assert subprocess.check_output([*exe, "overflow"], input=struct.pack(fmt, *xs)) == b""
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("driver", type=Path)
@@ -315,6 +399,8 @@ if __name__ == "__main__":
     program = args.driver.resolve()
     positions(program)
     expanded_grid(program)
+    repeated_peer(program)
+    banded_grid(program)
     with tempfile.TemporaryDirectory() as folder:
         tmp = Path(folder)
         expression = SOURCE.replace("input * 2.0", "input").replace("a * 0.5", "f := a * 0.5")

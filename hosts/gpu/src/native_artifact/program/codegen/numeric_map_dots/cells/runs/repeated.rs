@@ -4,7 +4,7 @@
 use super::*;
 use cranelift_codegen::ir::MemFlags;
 
-pub(super) struct Repeated {
+pub(in crate::native_artifact::program) struct Repeated {
     flags: Value,
     groups: Value,
 }
@@ -16,7 +16,7 @@ const BYTES: i64 = 1 << SHIFT;
 pub(super) const LIMIT: i64 = 8192;
 
 impl Repeated {
-    pub(super) fn prepare(
+    pub(in crate::native_artifact::program) fn prepare(
         b: &mut FunctionBuilder<'_>,
         table: Value,
         base: Value,
@@ -76,7 +76,12 @@ impl Repeated {
         Self { flags, groups }
     }
 
-    pub(super) fn offset(&self, b: &mut FunctionBuilder<'_>, at: Value, bytes: Value) -> Value {
+    pub(in crate::native_artifact::program) fn offset(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        at: Value,
+        bytes: Value,
+    ) -> Value {
         let index = b.ins().ushr_imm(at, SHIFT);
         let within = b.ins().band_imm(at, BYTES - 1);
         let until = b.ins().iadd(within, bytes);

@@ -268,7 +268,7 @@ pub(super) struct Collections {
     linear_maps: Vec<u32>,
     large_maps: Vec<Region>,
     linear_packet: Option<StackSlot>,
-    repeated_input: Option<(u32,StackSlot)>,
+    repeated_input: std::cell::Cell<Option<(u32, StackSlot)>>,
     generators: generator_rows::Generators,
     uniform_f64: Vec<NativeUniformWordCollection>,
 }
@@ -538,7 +538,7 @@ impl Collections {
             linear_maps,
             large_maps,
             linear_packet,
-            repeated_input: None,
+            repeated_input: std::cell::Cell::new(None),
             uniform_f64,
         })
     }
@@ -572,9 +572,33 @@ impl Collections {
             let one = b.ins().iconst(types::I64, 1);
             b.ins().stack_store(one, slot, 0);
             b.ins().stack_store(zero, slot, 8);
-            self.repeated_input = Some((id, slot));
+            self.repeated_input.set(Some((id, slot)));
         }
     }
+    /// Grid fusion is proved during code generation. If this is the first
+    /// repeated read, initialize its directory at entry, before any backedge.
+    pub(super) fn bind_grid_input(
+        &self, b: &mut FunctionBuilder<'_>, fusion: &Fusion, flow: &Flow,
+    ) {
+        use crate::native_artifact::program::codegen::RangeRuns;
+        use cranelift_codegen::cursor::{Cursor, FuncCursor};
+        if self.repeated_input.get().is_some() {
+            return;
+        }
+        let Some(id) = fusion.immutable_peer(flow) else { return };
+        let slot = b.create_sized_stack_slot(StackSlotData::new(
+            StackSlotKind::ExplicitSlot, RangeRuns::DIRECTORY_BYTES, 3,
+        ));
+        let entry = b.func.layout.entry_block().expect("compact entry");
+        let mut cursor = FuncCursor::new(b.func);
+        cursor.goto_first_inst(entry);
+        let one = cursor.ins().iconst(types::I64, 1);
+        let zero = cursor.ins().iconst(types::I64, 0);
+        cursor.ins().stack_store(one, slot, 0);
+        cursor.ins().stack_store(zero, slot, 8);
+        self.repeated_input.set(Some((id, slot)));
+    }
+
     /// The heap's workspace loan cannot change during a compact invocation.
     /// Preserve the queried mode across repeated rectangular evaluations.
     pub(super) fn bind_rectangle_source_order<M: Module>(
@@ -1149,10 +1173,11 @@ impl Collections {
             let first = b.use_var(cursor.start);
             chain.emit(b, plan, layout, words, arrays, first, count, views[0], element, error)?;
         }
-        if let Some(f) = fusion {
+        let directory = self.repeated_input.get();
+        let consumed = fusion.map(|f| {
             let first = b.use_var(cursor.start);
-            f.emit(module, b, layout, words, arrays, first, count, None, error)?;
-        }
+            f.emit(module, b, layout, words, arrays, first, count, None, directory, error)
+        }).transpose()?;
         let reusable = tail.is_some_and(|tail| tail.reuse.is_some());
         let (combine, mut result) = if let Some(tail) = tail {
             let first = b.use_var(cursor.start);
@@ -1166,20 +1191,23 @@ impl Collections {
         if let Some(pipeline) = pipeline {
             let first = b.use_var(cursor.start);
             pipeline.emit(
-                module, range_runs, b, plan, layout, words, arrays, self.repeated_input,
+                module, range_runs, b, plan, layout, words, arrays, directory,
                 first, count, &result, error,
             )?;
         }
         let proof = fusion.map(|f| {
             let first = b.use_var(cursor.start);
-            f.emit(module, b, layout, words, arrays, first, count, Some(&result), error)
+            f.emit(module, b, layout, words, arrays, first, count, Some(&result), directory, error)
         }).transpose()?;
         let prior = range_runs.len();
         linear_map_body::call(
             module, range_runs, b, plan, region, self.linear_packet.expect("proved scalar map packet"),
-            input, &views, &captures, result[0], combine, reusable, self.repeated_input, failed,
+            input, &views, &captures, result[0], combine, reusable, directory, failed,
         )?;
-        if let Some(proof) = proof {
+        if let Some(mut proof) = proof {
+            if let Some(leaf) = consumed.as_ref().and_then(|p| p.get("strips")).filter(|v| !v.is_null()) {
+                proof["reuse_strips"] = leaf.clone();
+            }
             if let Some(map) = range_runs.get_mut(prior) {
                 map["grid_fusion"] = proof;
             } else {

@@ -5,7 +5,7 @@
 use super::*;
 use mech_core::ValueData;
 
-mod bands;
+pub(in crate::native_artifact::program) mod bands;
 mod emit;
 mod reuse;
 pub(super) const SCRATCH_BYTES: u32 = 64 * 1024;

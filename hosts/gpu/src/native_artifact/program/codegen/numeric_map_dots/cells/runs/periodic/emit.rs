@@ -175,7 +175,7 @@ impl Periodic {
         let row = |b: &mut FunctionBuilder<'_>,
                    y: Value,
                    z: Value,
-                   band: Option<bands::Band<'_>>,
+                   band: Option<bands::Band<'_, reuse::Reuse>>,
                    reusable: bool| {
             let zero = b.ins().iconst(types::I64, 0);
             let row = b.ins().iadd(y, z);
@@ -351,9 +351,15 @@ impl Periodic {
             b.switch_to_block(end);
             cell(b, stop, &next, true);
         };
-        bands::emit(b, plan.as_ref(), n, plane, size, window, |b, y, z, band| {
-            row(b, y, z, band, reusable)
-        });
+        bands::emit(
+            b,
+            plan.as_ref().map(|p| (p, p.save.len())),
+            n,
+            plane,
+            size,
+            window,
+            |b, y, z, band| row(b, y, z, band, reusable),
+        );
         if !reusable {
             if window.is_some() {
                 // A different window may already have consumed its peer.

@@ -23,7 +23,8 @@ mod expansion;
 mod packed;
 mod periodic;
 mod repeated;
-pub(in crate::native_artifact::program) use periodic::PeriodicShape;
+pub(in crate::native_artifact::program) use repeated::Repeated;
+pub(in crate::native_artifact::program) use periodic::{PeriodicShape,bands};
 
 #[derive(Clone, Copy)]
 pub(in crate::native_artifact::program) struct PeriodicStats {

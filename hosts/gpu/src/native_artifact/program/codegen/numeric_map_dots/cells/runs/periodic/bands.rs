@@ -2,33 +2,33 @@
 //! banks store the youngest and next-oldest results. At plane z the old bank
 //! contains the z-1 expression produced at z-2. Load that pair before
 //! replacing it with the z+1 expression. Restart at each band boundary.
-use super::reuse::Reuse;
 use super::*;
 use cranelift_codegen::ir::{StackSlotData, StackSlotKind};
 
 const MIN_ROWS: i64 = 4;
 
-pub(super) struct Band<'a> {
-    pub plan: &'a Reuse,
+pub(in crate::native_artifact::program) struct Band<'a, T: ?Sized> {
+    pub plan: &'a T,
     pub slots: Vec<[Value; 2]>,
     pub steady: bool,
 }
 
-pub(super) fn emit(
+pub(in crate::native_artifact::program) fn emit<T: ?Sized>(
     b: &mut FunctionBuilder<'_>,
-    plan: Option<&Reuse>,
+    plan: Option<(&T, usize)>,
     n: Value,
     plane: Value,
     size: Value,
     window: Option<[Value; 4]>,
-    mut emit_row: impl FnMut(&mut FunctionBuilder<'_>, Value, Value, Option<Band<'_>>),
+    mut emit_row: impl FnMut(&mut FunctionBuilder<'_>, Value, Value, Option<Band<'_, T>>),
 ) {
     let zero = b.ins().iconst(types::I64, 0);
     let [yb, ye, zb, ze] = window.unwrap_or([zero, plane, zero, size]);
     let done = b.create_block();
     let ordinary = b.create_block();
-    if let Some(plan) = plan {
-        let slots = plan.save.len() as u32;
+    if let Some((plan, slots)) = plan {
+        let slots = slots as u32;
+        assert!((1..=2).contains(&slots));
         let capacity = i64::from(SCRATCH_BYTES / (16 * slots));
         let start = b.create_block();
         let fits = b

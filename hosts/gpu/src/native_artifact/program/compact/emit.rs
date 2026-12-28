@@ -2612,6 +2612,9 @@ fn define_entry<M: Module>(
                                 indexed_scans.push(serde_json::json!({"header": site, "kind": "stable-filter"}));
                             }
                         }
+                        if let Some(grid) = &fusion {
+                            collections.bind_grid_input(&mut b, grid, &flow);
+                        }
                         collections.header(
                             module,
                             &mut range_runs,

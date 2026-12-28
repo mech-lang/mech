@@ -112,6 +112,16 @@ results. Reuse and filtering first scan every input exponent, including
 cells a filter would omit. The scan conservatively declines at the
 magnitude limit and leaves the original checked computation available.
 
+Repeated expressions at the same row and column in adjacent planes
+can use the same row bands as standalone maps. The compiler counts the
+remaining operations after cutting the graph at stored expressions,
+including the work to update them. It requires six saved vector operations
+per output pair. Each band starts with two complete planes. The two banks
+then rotate after each plane. Wide rows keep the ordinary traversal.
+A shifted in-place write still requires the four-plane window. The
+`strips` and `reuse_strips` entries report code and stack bytes for the
+private and in-place loops, including the 64 KiB scratch area.
+
 When a proved position mask selects one parity on each of three axes,
 the CPU can compute two selected outputs together. The mask and selected
 values must agree with the runtime side and cover complete periods.
@@ -124,15 +134,21 @@ of scalar inputs before folding products with positive zero. It retains
 additions involving a possible negative zero and the original operand
 order. Only the output needs full-size storage.
 
-When multiple periodic maps read the same unmodified input at the current
-cell, they can share an 8,200-byte directory for the duration of the call.
+When periodic maps read an unmodified input at the current cell, they
+can share an 8,200-byte directory for the duration of the call. This
+also applies to a fused chain inside a loop. Every access to the input
+in that chain must be at the output coordinate. The input must be an
+immutable port with no local redefinition. A shifted read or a write
+back to that port precludes this substitution.
 The generated loop compares each newly reached 128 KiB block with the
 first block using integer vector operations. A mismatch at any byte
 keeps the original block. Only complete rows inside a matching block
 can read from the first block. The directory covers up to 1 GiB and
 leaves any suffix on the ordinary path. The optional `repeated_input`
-field gives the matrix index within the map. The directory never relies
-on the input distribution, a numerical tolerance or a saved pointer.
+field gives the matrix index within a standalone map. Within
+`grid_fusion` it identifies the immutable input by its value ID.
+No assumption about input values or numerical tolerance is required.
+The directory is reset on each call.
 
 A sole immediate addition, subtraction or multiplication of equal-sized
 rows can run inside the map. A periodic traversal may write its answer
