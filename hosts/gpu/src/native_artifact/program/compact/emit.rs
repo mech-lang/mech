@@ -2534,7 +2534,7 @@ fn define_entry<M: Module>(
                                 region, &retire, after, error,
                             )?;
                         }
-                        let (tail, pipeline, expansion) = if worker.is_none() && memory && !partitioned && !is_helper
+                        let (tail, pipeline, expansion, fusion) = if worker.is_none() && memory && !partitioned && !is_helper
                             && automatic.is_none() && shared_products.is_none()
                             && let Some(region) = collections.linear_region(prepared, site, iteration)
                         {
@@ -2573,8 +2573,19 @@ fn define_entry<M: Module>(
                             } else {
                                 None
                             };
-                            (tail, pipeline, expansion)
-                        } else { (None, None, None) };
+                            let fusion = if tail.is_none() && pipeline.is_none() && expansion.is_none()
+                                && !arrays.as_ref().unwrap().observes_source_work()
+                            {
+                                super::numeric_matrices::range_tail::grid_fusion::Fusion::derive(
+                                    prepared, &collections, region, actions, layout, &owner_flow,
+                                    &flow, compiler_inputs.var_os("MECH_COMPACT_METAL_GRIDS").is_some(),
+                                    available, resume,
+                                )
+                            } else {
+                                None
+                            };
+                            (tail, pipeline, expansion, fusion)
+                        } else { (None, None, None, None) };
                         if worker.is_none() && memory && !partitioned && !is_helper
                             && !arrays.as_ref().unwrap().observes_source_work() {
                             let input = super::indexed::Input {
@@ -2590,6 +2601,7 @@ fn define_entry<M: Module>(
                             tail.as_ref(),
                             pipeline.as_ref(),
                             expansion.as_ref(),
+                            fusion.as_ref(),
                             &mut b,
                             &words,
                             &layout,

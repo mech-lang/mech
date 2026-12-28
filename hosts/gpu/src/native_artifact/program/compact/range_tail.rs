@@ -21,6 +21,9 @@ use std::collections::BTreeMap;
 #[path = "range_expansion.rs"]
 pub(in crate::native_artifact::program::compact) mod expansion;
 
+#[path = "grid_fusion.rs"]
+pub(in crate::native_artifact::program::compact) mod grid_fusion;
+
 #[path = "periodic_pipeline.rs"]
 pub(in crate::native_artifact::program::compact) mod pipeline;
 
