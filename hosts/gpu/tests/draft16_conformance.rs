@@ -120,6 +120,8 @@ fn checked_call_boundaries() {
         check_fixed_receiver(executor, opt);
         check_wildcard_axis(executor, opt);
         check_dependent_result(executor, opt);
+        check_rectangular_witnesses(executor, opt);
+        check_optional_rectangle(executor, opt);
         check_tuple_extents(executor, opt);
         check_nested_receiver(executor, opt);
         check_optional_extents(executor, opt);

@@ -377,7 +377,7 @@ impl<'a> Inliner<'a, '_> {
                         ..
                     } = &statement.form
                     {
-                        edge = self.builder.event_state(name, edge, self.source)?;
+                        edge = self.retained_value(name, edge, kind)?;
                         let PendingValue::State(id) = edge else {
                             unreachable!()
                         };

@@ -944,6 +944,7 @@ pub(crate) fn install(builder: &mut FunctionCatalogBuilder) -> MResult<()> {
     linkage_factories::NUMERIC_REQUIRE_FINITE.install(builder)?;
     linkage_factories::NUMERIC_REQUIRE_WHOLE.install(builder)?;
     linkage_factories::NUMERIC_RESCALE_U16.install(builder)?;
+    linkage_factories::NUMERIC_MATRIX_EXTENT.install(builder)?;
     linkage_factories::NUMERIC_RESCALE_F64.install(builder)?;
     linkage_factories::NUMERIC_QUANTITY_RATIO.install(builder)?;
     linkage_factories::NUMERIC_QUANTITY_PRODUCT.install(builder)?;
@@ -1557,7 +1558,12 @@ fn bind_hold_state(
     if !schema_compatible {
         return Err(ResidentKernelBindError::UnsupportedLayout);
     }
-    if input.kind != request.output.kind || input.shape != request.output.shape {
+    if input.kind != request.output.kind
+        || input.shape != request.output.shape
+        || (input.kind == ResidentValueKind::Snapshot && input_schema.key() != output_schema.key())
+    {
+        // Even two snapshot ports may bind different free axes. Rebind
+        // their actual extents rather than copying another schema's value.
         // A state whose closed initializer resolves aggregate dimensions only
         // during activation is snapshot-backed. Its turn candidate may still
         // have a fixed dense layout, so publish that single matrix through the

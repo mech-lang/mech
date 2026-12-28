@@ -134,6 +134,150 @@ pub fn check_dependent_result(ex: &GraphNumericBackend, opt: Optimizations) {
     }
 }
 #[test]
+fn rectangular_witnesses_follow_the_selected_version() {
+    cpu(check_rectangular_witnesses);
+}
+
+pub fn check_rectangular_witnesses(ex: &GraphNumericBackend, opt: Optimizations) {
+    let body = "~b<[f64]:*,*> := [1 2 3;4 5 6]\n~> tick { b = [7 8;9 10;11 12] }";
+    let check = |source: &str, changes: bool| {
+        on_routes(ex, opt, source, |rt| {
+            let original = [1., 2., 3., 4., 5., 6.];
+            assert_rectangle(rt, [2, 3], &original);
+            for _ in 0..2 {
+                let step = rt.step_active_program();
+                if changes {
+                    step.unwrap();
+                    assert_rectangle(rt, [3, 2], &[7., 8., 9., 10., 11., 12.]);
+                } else {
+                    let e = step.expect_err("equal length cannot prove equal axes");
+                    assert!(format!("{e:?}").contains("LexicalIntegrity"), "{e:?}");
+                    assert_rectangle(rt, [2, 3], &original);
+                    assert_eq!(rt.resident_staged_effect_count(), Some(0));
+                }
+            }
+        });
+    };
+    check(&format!("{body}\nb"), true);
+    check(&format!("d<m> := 1\n{body}\nb"), true);
+    for axes in ["2,*", "*,3", "2,3"] {
+        check(&format!("{body}\nout<[f64]:{axes}> := b\nout"), false);
+    }
+    let pair = format!("~a<[f64]:*,*> := [1 2 3;4 5 6]\n{body}");
+    // Compare input axes before entering a helper and joined outputs
+    // before projection of just one member. The cell counts still agree.
+    for (function, result) in [
+        ("f(a<[*T]:*h,*w>, b<[T]:h,w>) => <[T]:h,w> := a.", "f(a,b)"),
+        (
+            "f(a<[f64]:*,*>, b<[f64]:*,*>) => <tuple(matrix(f64,*h,*w),matrix(f64,h,w))> := (a,b).",
+            "f(a,b).1",
+        ),
+    ] {
+        check(&format!("{function}\n{pair}\nout := {result}\nout"), false);
+    }
+    for (axes, changes) in [
+        ("r,s", true),
+        ("h,w", false),
+        ("h,s", false),
+        ("r,w", false),
+    ] {
+        check(
+            &format!(
+                "second(a<[*T]:*h,*w>, b<[T]:*r,*s>) => <[T]:{axes}> := b.\n{pair}\nout := second(a,b)\nout"
+            ),
+            changes,
+        );
+    }
+}
+
+#[test]
+fn optional_rectangular_witnesses_come_from_present_payloads() {
+    cpu(check_optional_rectangle);
+}
+
+pub fn check_optional_rectangle(ex: &GraphNumericBackend, opt: Optimizations) {
+    use mech_core::snapshot::OptionDraft;
+    let some = |rt: &mech_runtime::MechRuntime, expected: &[f64]| {
+        use mech_core::{FloatWidth, SchemaBody};
+        let snapshot = rt.program_output_value().unwrap().unwrap();
+        let value = snapshot.value();
+        let schemas = value.schemas().unwrap();
+        let SchemaBody::Option(payload) = schemas.get(value.schema()).unwrap().body() else {
+            panic!("expected optional row");
+        };
+        let SchemaBody::Matrix {
+            element,
+            dimensions,
+        } = payload.as_ref()
+        else {
+            panic!("expected row payload");
+        };
+        assert_eq!(
+            element.as_ref(),
+            &SchemaBody::FloatingPoint(FloatWidth::W64)
+        );
+        let shape: Vec<_> = dimensions
+            .iter()
+            .map(|d| value.shape().resolve_dimension(d).unwrap())
+            .collect();
+        assert_eq!(shape, [1, expected.len() as u64]);
+        assert_eq!(
+            output(rt),
+            Data::Option(OptionDraft {
+                present: true,
+                value: Some(Box::new(Data::Matrix(
+                    expected.iter().copied().map(bits).collect()
+                ))),
+            })
+        );
+    };
+    // No size assertion or payload conversion runs on the absent arm.
+    on_routes(
+        ex,
+        opt,
+        "d<m> := 1\nr<[f64]:1,*?> := _\nfixed<[f64]:1,3?> := r\nfixed",
+        |rt| {
+            assert_eq!(
+                output(rt),
+                Data::Option(OptionDraft {
+                    present: false,
+                    value: None
+                })
+            );
+        },
+    );
+    for (mask, expected) in [
+        ("false false false", &[][..]),
+        ("true false true", &[1., 3.][..]),
+        ("true true true", &[1., 2., 3.][..]),
+    ] {
+        let source = format!(
+            "{KEEP}\n~q<[bool]:1,3> := [true true true]\n~> tick {{ q = [{mask}] }}\nrow := keep([1 2 3], q)\nr<[f64]:1,*?> := row"
+        );
+        on_routes(ex, opt, &format!("{source}\nr"), |rt| {
+            some(rt, &[1., 2., 3.]);
+            rt.step_active_program().unwrap();
+            some(rt, expected);
+        });
+        let fixed = format!("{source}\nfixed<[f64]:1,3?> := r\nfixed");
+        on_routes(ex, opt, &fixed, |rt| {
+            some(rt, &[1., 2., 3.]);
+            for _ in 0..2 {
+                let step = rt.step_active_program();
+                if expected.len() == 3 {
+                    step.unwrap();
+                } else {
+                    let e = step.expect_err("optional width mismatch");
+                    assert!(format!("{e:?}").contains("LexicalIntegrity"), "{e:?}");
+                    assert_eq!(rt.resident_staged_effect_count(), Some(0));
+                }
+                some(rt, &[1., 2., 3.]);
+            }
+        });
+    }
+}
+
+#[test]
 fn scalar_witness() {
     cpu(check_scalar_witness)
 }

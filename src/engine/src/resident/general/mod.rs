@@ -3631,8 +3631,7 @@ fn node_output_requires_runtime_control_shape(artifact: &ProgramArtifact, node: 
 /// activation-fixed even when their backing uses the same schema.
 fn snapshot_state_has_live_axes(artifact: &ProgramArtifact, schema: SchemaId) -> bool {
     artifact.schemas().get(schema).is_some_and(|schema| {
-        matches!(schema.body(), SchemaBody::Matrix { element, .. }
-            if dense_resident_kind(element).is_none())
+        matches!(schema.body(), SchemaBody::Matrix { .. })
             && schema
                 .dimension_parameters()
                 .iter()
@@ -5718,6 +5717,7 @@ fn closed_producer_disposition(
                 operation.operation_name.as_str(),
                 "rescale-u16"
                     | "rescale-f64"
+                    | "matrix-extent"
                     | "complex-add"
                     | "complex-subtract"
                     | "complex-product"
@@ -11694,6 +11694,18 @@ fn complete_activation_shape_facts_with_analysis(
                     .map_err(|_| ResidentActivationError::UnresolvedShape { slot: output })?,
             );
             facts.slot_shape_seeds.entry(output).or_insert(seed);
+            facts.resident_snapshot_slots.insert(output);
+        }
+        // A whole-value assignment into turn-shaped matrix storage must
+        // reify both extents, including on the initial activation. Its dense
+        // source can have a different, permanently fixed layout.
+        if node.operation.module_path.as_ref() == ["core"]
+            && node.operation.operation_name == "assign"
+            && snapshot_state_has_live_axes(
+                artifact,
+                artifact.slots()[output.get() as usize].schema,
+            )
+        {
             facts.resident_snapshot_slots.insert(output);
         }
         // Knowing a matrix's axes does not change how a comprehension

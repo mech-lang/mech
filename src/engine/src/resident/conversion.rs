@@ -714,11 +714,22 @@ fn bind_conversion(
     } else {
         None
     };
-    let conversion_target = if dynamic_payload.is_some() || row_set_shape.is_some() {
-        &source
-    } else {
-        &target
-    };
+    // The declared lower bounds of a snapshot are not its runtime shape.
+    // An already converted payload only needs boxing. Before data access,
+    // resolve_live_matrix_conversion_shape checks every actual axis against
+    // the receiving option, including fixed constraints.
+    let shaped_payload = wrap_present
+        && resolve_live_matrix_shape
+        && !source_schema.dimension_parameters().is_empty()
+        && matches!((source_schema.body(), target_schema.body()),
+            (SchemaBody::Matrix { element: a, .. }, SchemaBody::Option(payload))
+                if matches!(payload.as_ref(), SchemaBody::Matrix { element: b, .. } if a == b));
+    let conversion_target =
+        if dynamic_payload.is_some() || row_set_shape.is_some() || shaped_payload {
+            &source
+        } else {
+            &target
+        };
     let conversion = plan_explicit_cast(&source, conversion_target)
         .or_else(|error| {
             // A selected matrix can reify a computed extent as a fresh free

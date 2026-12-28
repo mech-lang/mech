@@ -1052,6 +1052,10 @@ fn retained_kinds(executor: &GraphNumericBackend, options: Optimizations) {
 }
 
 fn assert_row(rt: &mech_runtime::MechRuntime, expected: &[f64]) {
+    assert_rectangle(rt, [1, expected.len() as u64], expected)
+}
+
+fn assert_rectangle(rt: &mech_runtime::MechRuntime, shape: [u64; 2], expected: &[f64]) {
     use mech_core::{FloatWidth, SchemaBody, ValueDataDraft as Data, snapshot::F64Bits};
     let snapshot = rt.program_output_value().unwrap().unwrap();
     let value = snapshot.value();
@@ -1061,14 +1065,14 @@ fn assert_row(rt: &mech_runtime::MechRuntime, expected: &[f64]) {
         dimensions,
     } = schemas.get(value.schema()).unwrap().body()
     else {
-        panic!("row output must have a matrix schema");
+        panic!("output must have a matrix schema");
     };
     assert_eq!(**element, SchemaBody::FloatingPoint(FloatWidth::W64));
     let axes: Vec<_> = dimensions
         .iter()
         .map(|d| value.shape().resolve_dimension(d).unwrap())
         .collect();
-    assert_eq!(axes, [1, expected.len() as u64]);
+    assert_eq!(axes, shape);
     let cells = expected
         .iter()
         .map(|&x| Data::F64(F64Bits::from_f64(x)))

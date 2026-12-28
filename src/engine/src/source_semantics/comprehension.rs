@@ -251,24 +251,45 @@ pub(super) fn dynamic_row_schema(
     element: &SchemaDraft,
     syntax: &SyntaxNode,
 ) -> Result<SchemaDraft, SourceSemanticError> {
+    matrix_schema(element, &[Some(1), None], syntax)
+}
+
+/// A free axis is a distinct component of the produced value's shape.
+/// Its lower bound is only a planning seed. Keep any fixed neighboring
+/// dimensions and parameters belonging to the element.
+pub(super) fn matrix_schema(
+    element: &SchemaDraft,
+    axes: &[Option<u64>],
+    syntax: &SyntaxNode,
+) -> Result<SchemaDraft, SourceSemanticError> {
     let mut parameters = element.dimension_parameters.to_vec();
-    let extent = DimensionParameterId::new(
-        u32::try_from(parameters.len())
-            .map_err(|_| unsupported(syntax, "row dimension identity space was exhausted"))?,
-    );
-    parameters.push(DimensionParameterDeclaration {
-        id: extent,
-        origin: DimensionParameterOrigin::Inferred,
-        lifetime: DimensionLifetime::Turn,
-        lower_bound: DimensionExpr::Constant(0),
-        upper_bound: None,
-    });
+    let mut dimensions = Vec::with_capacity(axes.len());
+    for axis in axes {
+        if let Some(n) = axis {
+            dimensions.push(DimensionExpr::Constant(*n));
+            continue;
+        }
+        let index = u32::try_from(parameters.len()).map_err(|_| {
+            internal(
+                SourceSemanticAnchor::for_node(syntax),
+                "matrix dimension identity space was exhausted".to_owned(),
+            )
+        })?;
+        let extent = DimensionParameterId::new(index);
+        parameters.push(DimensionParameterDeclaration {
+            id: extent,
+            origin: DimensionParameterOrigin::Inferred,
+            lifetime: DimensionLifetime::Turn,
+            lower_bound: DimensionExpr::Constant(0),
+            upper_bound: None,
+        });
+        dimensions.push(DimensionExpr::Parameter(extent));
+    }
     Ok(SchemaDraft {
         dimension_parameters: parameters.into_boxed_slice(),
         body: SchemaBody::Matrix {
             element: Box::new(element.body.clone()),
-            dimensions: vec![DimensionExpr::Constant(1), DimensionExpr::Parameter(extent)]
-                .into_boxed_slice(),
+            dimensions: dimensions.into_boxed_slice(),
         },
     })
 }

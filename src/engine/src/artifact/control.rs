@@ -1938,6 +1938,9 @@ pub(crate) fn is_control_pattern_schema(schema: &mech_core::Schema) -> bool {
                 Some(true)
             }
             B::Set { element, .. } if is_control_closed_component(element) || is_u64_row_key(element) => Some(true),
+            // Only the selected present arm binds the inner value. The
+            // binding schema is checked against the projected payload below.
+            B::Option(payload) => carrier(payload),
             B::Tuple(fields) => fields.iter().try_fold(false, |matrix, body| {
                 carrier(body).map(|child| matrix || child)
             }),

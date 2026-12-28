@@ -9000,6 +9000,42 @@ impl SemanticBuilder {
         )
     }
 
+    /// Box a payload after its checked store. Presence introduces no
+    /// additional numeric or shape inference.
+    fn wrap_present(
+        &mut self,
+        value: PendingValue,
+        expected: &SchemaDraft,
+        syntax: &SyntaxNode,
+    ) -> PendingValue {
+        let SchemaBody::Option(payload) = &expected.body else {
+            unreachable!()
+        };
+        if let PendingValue::Constant(index) = value {
+            let wrap_dynamic = matches!(payload.as_ref(), SchemaBody::Dynamic)
+                && !matches!(self.constants[index].schema.body, SchemaBody::Dynamic);
+            let embedded = self.constants.len();
+            self.constants.push(PendingConstant {
+                schema: expected.clone().into(),
+                data: ValueDataDraft::Option(OptionDraft {
+                    present: true,
+                    value: None,
+                }),
+                dynamic_payload: None,
+                embedded_constant: Some((index, wrap_dynamic)),
+            });
+            return PendingValue::Constant(embedded);
+        }
+        self.emit_with_schema_draft(
+            "option/some",
+            vec![value],
+            expected.clone(),
+            syntax,
+            "present-option",
+            Some("presence=present".to_owned()),
+        )
+    }
+
     fn conform_schema_draft(
         &mut self,
         value: PendingValue,
@@ -9187,29 +9223,7 @@ impl SemanticBuilder {
                     message,
                     site,
                 )?;
-                if let PendingValue::Constant(index) = value {
-                    let wrap_dynamic = matches!(payload.as_ref(), SchemaBody::Dynamic)
-                        && !matches!(self.constants[index].schema.body, SchemaBody::Dynamic);
-                    let embedded = self.constants.len();
-                    self.constants.push(PendingConstant {
-                        schema: expected.clone().into(),
-                        data: ValueDataDraft::Option(OptionDraft {
-                            present: true,
-                            value: None,
-                        }),
-                        dynamic_payload: None,
-                        embedded_constant: Some((index, wrap_dynamic)),
-                    });
-                    return Ok(PendingValue::Constant(embedded));
-                }
-                return Ok(self.emit_with_schema_draft(
-                    "option/some",
-                    vec![value],
-                    expected.clone(),
-                    syntax,
-                    "present-option",
-                    Some("presence=present".to_owned()),
-                ));
+                return Ok(self.wrap_present(value, expected, syntax));
             }
         }
         if matches!(actual.body, SchemaBody::Dynamic) {

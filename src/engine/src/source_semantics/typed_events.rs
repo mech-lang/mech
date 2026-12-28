@@ -154,16 +154,11 @@ impl<'a> Inliner<'a, '_> {
                         self.source,
                     ),
                     (Repr::F64, [Size::Fixed(1), Size::Fixed(w)]) if k.unit.is_scalar() => {
-                        Ok(SchemaDraft {
-                            dimension_parameters: Box::new([]),
-                            body: SchemaBody::Matrix {
-                                element: Box::new(builtin_schema_draft(BuiltinSchema::F64).body),
-                                dimensions: Box::new([
-                                    DimensionExpr::Constant(1),
-                                    DimensionExpr::Constant(*w),
-                                ]),
-                            },
-                        })
+                        comprehension::matrix_schema(
+                            &builtin_schema_draft(BuiltinSchema::F64),
+                            &[Some(1), Some(*w)],
+                            self.source,
+                        )
                     }
                     _ => Err(self.unsupported(&format!("an unsupported matrix contract {kind:?}"))),
                 }

@@ -268,6 +268,93 @@ fn rescale(
     Ok(changed)
 }
 
+/// A dependent axis belongs to the current operand, not its allocation
+/// capacity. Dense layouts are fixed at activation. A snapshot carries
+/// its own shape, including the other extent if either dimension is zero.
+pub(super) fn bind_matrix_extent(
+    request: &ResidentKernelBindRequest<'_>,
+) -> Result<BoundResidentKernel, ResidentKernelBindError> {
+    validate_full_write(
+        request,
+        2,
+        ShapeRule::Declared,
+        ChangeDetectionPolicy::KernelReported,
+    )?;
+    let [matrix, axis] = request.inputs else {
+        return Err(ResidentKernelBindError::UnsupportedLayout);
+    };
+    let scalar = |port: &mech_core::ResidentPortLayout| {
+        port.kind == ResidentValueKind::Snapshot
+            && port.shape == ResidentShape::SCALAR
+            && matches!(
+                request.schemas.get(port.schema_id).map(|s| s.body()),
+                Some(SchemaBody::UnsignedInteger(IntegerWidth::W64))
+            )
+    };
+    let Some(SchemaBody::Matrix {
+        element,
+        dimensions,
+    }) = request.schemas.get(matrix.schema_id).map(|s| s.body())
+    else {
+        return Err(ResidentKernelBindError::UnsupportedLayout);
+    };
+    if dimensions.len() != 2 || !scalar(axis) || !scalar(&request.output) {
+        return Err(ResidentKernelBindError::UnsupportedLayout);
+    }
+    let fixed = if matrix.kind == ResidentValueKind::Snapshot {
+        if matrix.shape != ResidentShape::SCALAR {
+            return Err(ResidentKernelBindError::UnsupportedLayout);
+        }
+        Vec::new()
+    } else {
+        if !dense_kind_matches_schema_body(matrix.kind, element) {
+            return Err(ResidentKernelBindError::UnsupportedLayout);
+        }
+        let (h, w) = declared_matrix_dimensions(request, matrix)?;
+        if (h, w) != (matrix.shape.rows as usize, matrix.shape.columns as usize) {
+            return Err(ResidentKernelBindError::UnsupportedLayout);
+        }
+        vec![h as u64, w as u64]
+    };
+    Ok(bound(matrix_extent, fixed)?
+        .with_snapshot_schemas(request.schemas.clone())
+        .with_snapshot_output(snapshot_output_metadata(request)))
+}
+
+fn matrix_extent(
+    kernel: &BoundResidentKernel,
+    inputs: &dyn ResidentKernelInputs,
+    output: ResidentValueMut<'_>,
+) -> Result<bool, ResidentKernelError> {
+    let schemas = kernel
+        .snapshot_schemas()
+        .ok_or(ResidentKernelError::InvalidOutput)?;
+    let ordinal = scalar_input(inputs, 1)?;
+    let ValueData::U64(axis @ (1 | 2)) = ordinal.data() else {
+        return Err(ResidentKernelError::InvalidInput);
+    };
+    // Only the ordinal and shape are read. No matrix data is materialized.
+    preflight_snapshot_arithmetic(kernel, schemas, &[ordinal], &output, 1, 1, 2)?;
+    let axes = match kernel.parameters() {
+        [h, w] => [*h, *w],
+        [] => {
+            let matrix = scalar_input(inputs, 0)?;
+            let schema = schemas
+                .get(matrix.schema())
+                .ok_or(ResidentKernelError::InvalidInput)?;
+            let (h, w) = snapshot_matrix_dimensions(matrix, schema.body())?;
+            [h as u64, w as u64]
+        }
+        _ => return Err(ResidentKernelError::InvalidInput),
+    };
+    write_snapshot_data_with_work_budget(
+        kernel,
+        output,
+        ValueDataDraft::U64(axes[*axis as usize - 1]),
+        Some(0),
+    )
+}
+
 fn scale_ports(request: &ResidentKernelBindRequest<'_>, start: usize) -> bool {
     request.inputs.len() == start + 2
         && request.inputs[start..].iter().all(|p| {

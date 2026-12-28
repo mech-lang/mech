@@ -59,7 +59,67 @@ pub(super) fn storage_key(kind: &Kind) -> Option<[u8; 32]> {
     }
 }
 
+fn checked_matrix_schema(
+    cell: &SchemaDraft,
+    axes: &[Size],
+    rank: usize,
+    syntax: &SyntaxNode,
+) -> Result<SchemaDraft> {
+    let extents = if axes.is_empty() {
+        vec![None; rank]
+    } else {
+        axes.iter()
+            .map(|axis| match axis {
+                Size::Fixed(n) => Ok(Some(*n)),
+                Size::Any => Ok(None),
+                _ => Err(SourceSemanticError {
+                    code: "source-semantics/missing-size-witness",
+                    message: format!("unresolved matrix dimension {axis:?}"),
+                    anchor: SourceSemanticAnchor::for_node(syntax),
+                }),
+            })
+            .collect::<Result<Vec<_>>>()?
+    };
+    comprehension::matrix_schema(cell, &extents, syntax)
+}
+
 impl<'a> Inliner<'a, '_> {
+    /// Keep the initializer's actual extents in its value and the declared
+    /// axes in the retained slot. The seed never binds a turn-scoped axis.
+    pub(super) fn retained_value(
+        &mut self,
+        name: &str,
+        mut value: PendingValue,
+        kind: &Kind,
+    ) -> Result<PendingValue> {
+        if let Kind::Matrix(_, axes) = kind
+            && (axes.is_empty() || axes.contains(&Size::Any))
+        {
+            let source = self.builder.schema_draft_of(value)?;
+            let SchemaBody::Matrix {
+                element,
+                dimensions,
+            } = &source.body
+            else {
+                return Err(self.unsupported("missing matrix initializer"));
+            };
+            let cell =
+                comprehension::canonical_component_schema_draft(&source, element, self.source)?;
+            let target = checked_matrix_schema(&cell, axes, dimensions.len(), self.source)?;
+            if source.as_ref() != &target {
+                value = self.builder.emit_with_schema_draft(
+                    "core/assign",
+                    vec![value],
+                    target,
+                    self.source,
+                    "state-seed",
+                    Some(name.into()),
+                );
+            }
+        }
+        self.builder.event_state(name, value, self.source)
+    }
+
     pub(super) fn initial_value(
         &mut self,
         module: &'a Module,
@@ -138,24 +198,25 @@ impl Scalars<'_> {
                 anchor: SourceSemanticAnchor::for_node(self.syntax),
             });
         }
-        let mut edge = edge;
+        let mut checks = Vec::new();
         for (axis, (from, to)) in actual.iter().zip(axes).enumerate() {
             if let Size::Fixed(width) = to
                 && !matches!(from, Size::Fixed(_))
             {
-                edge = self.ordered_value(|frame| {
-                    frame.check_extents(
-                        &[(
-                            Extent::InputAxis(0, MatrixAxis::new(&[], axis)),
-                            Extent::Constant(*width),
-                        )],
-                        &[edge],
-                        None,
-                    )?;
-                    Ok(edge)
-                })?;
+                checks.push((
+                    Extent::InputAxis(0, MatrixAxis::new(&[], axis)),
+                    Extent::Constant(*width),
+                ));
             }
         }
+        let edge = if checks.is_empty() {
+            edge
+        } else {
+            self.ordered_value(|frame| {
+                frame.check_extents(&checks, &[edge], None)?;
+                Ok(edge)
+            })?
+        };
         if a == b {
             return Ok(edge);
         }
@@ -339,7 +400,17 @@ impl Scalars<'_> {
             .enumerate()
             .any(|(i, n)| i != axis && *n != Size::Fixed(1))
         {
-            return Err(self.error("a live matrix axis without a checked extent"));
+            let ordinal = self
+                .builder
+                .constant(BuiltinSchema::U64, ValueDataDraft::U64(axis as u64 + 1));
+            return self.builder.emit_checked_operation(
+                "core/matrix-extent",
+                vec![row, ordinal],
+                builtin_schema_draft(BuiltinSchema::U64),
+                self.syntax,
+                "extent",
+                None,
+            );
         }
         self.builder.sequence_length(row, self.syntax)
     }
@@ -687,37 +758,40 @@ impl Scalars<'_> {
                 let produced = Kind::Matrix(k.clone(), self.matrix_axes(result)?);
                 self.store_matrix(result, &produced, kind)
             }
-            (Expr::Matrix(rows), Kind::Matrix(element, axes)) => {
-                let [Size::Fixed(h), Size::Fixed(w)] = axes.as_slice() else {
-                    return Err(self.error("unresolved matrix axes"));
-                };
-                if rows.len().max(1) as u64 != *h || rows.iter().any(|row| row.len() as u64 != *w) {
-                    return Err(self.error("a matrix shape inconsistent with the checked axes"));
-                }
-                if *w == 0 {
-                    return Ok(self.builder.constant_exact(
-                        self.cell_schema(kind)?.body,
+            (Expr::Matrix(rows), Kind::Matrix(element, _)) => {
+                // Use the document assembler's physical result. The destination
+                // can have any number of open axes and is checked afterwards.
+                let value = if rows.first().is_none_or(|row| row.is_empty()) {
+                    let empty = Kind::Matrix(
+                        element.clone(),
+                        vec![Size::Fixed(rows.len().max(1) as u64), Size::Fixed(0)],
+                    );
+                    self.builder.constant_exact(
+                        self.cell_schema(&empty)?.body,
                         ValueDataDraft::Matrix(Box::new([])),
-                    ));
-                }
-                let schema = self.cell_schema(element)?;
-                let mut cells = Vec::new();
-                for row in rows {
-                    let mut values = Vec::new();
-                    for cell in row {
-                        values.push(Some(self.cell(
-                            module,
-                            locals,
-                            cell,
-                            element,
-                            Destination::Initializer,
-                            slots,
-                        )?));
+                    )
+                } else {
+                    let schema = self.cell_schema(element)?;
+                    let mut cells = Vec::with_capacity(rows.len());
+                    for row in rows {
+                        let mut values = Vec::with_capacity(row.len());
+                        for cell in row {
+                            values.push(Some(self.cell(
+                                module,
+                                locals,
+                                cell,
+                                element,
+                                Destination::Initializer,
+                                slots,
+                            )?));
+                        }
+                        cells.push(values);
                     }
-                    cells.push(values);
-                }
-                self.builder
-                    .assemble_matrix(cells, Some(&schema), false, self.syntax)
+                    self.builder
+                        .assemble_matrix(cells, Some(&schema), false, self.syntax)?
+                };
+                let produced = Kind::Matrix(element.clone(), self.matrix_axes(value)?);
+                self.store_matrix(value, &produced, kind)
             }
             (
                 Expr::Table {
@@ -1300,7 +1374,20 @@ impl<'g> Scalars<'g> {
 
     fn conform_optional(&mut self, edge: PendingValue, payload: &Kind) -> Result<PendingValue> {
         let mut schema = self.cell_schema(payload)?;
+        // A matrix store has already converted its lanes and checked the
+        // requested axes on this arm. Retain its physical shape through
+        // wrapping. An absent value has no input or size to inspect.
+        let checked_matrix = matches!(payload, Kind::Matrix(..))
+            && !matches!(edge, PendingValue::UnresolvedEmpty(_))
+            && self.builder.schema_draft_of(edge).is_ok_and(|actual| {
+                matches!((&actual.body, &schema.body),
+                    (SchemaBody::Matrix { element: a, .. }, SchemaBody::Matrix { element: b, .. })
+                    if a == b && !actual.dimension_parameters.is_empty())
+            });
         schema.body = SchemaBody::Option(Box::new(schema.body));
+        if checked_matrix {
+            return Ok(self.builder.wrap_present(edge, &schema, self.syntax));
+        }
         self.builder.conform_schema_draft(
             edge,
             &schema,
@@ -1437,18 +1524,7 @@ impl<'g> Scalars<'g> {
                 return Ok(schema);
             }
             Kind::Matrix(element, axes) => {
-                let [Size::Fixed(h), Size::Fixed(w)] = axes.as_slice() else {
-                    return Err(self.error("a matrix payload without fixed axes"));
-                };
-                let mut schema = self.cell_schema(element)?;
-                schema.body = SchemaBody::Matrix {
-                    element: Box::new(schema.body),
-                    dimensions: Box::new([
-                        DimensionExpr::Constant(*h),
-                        DimensionExpr::Constant(*w),
-                    ]),
-                };
-                return Ok(schema);
+                return checked_matrix_schema(&self.cell_schema(element)?, axes, 2, self.syntax);
             }
             Kind::String => BuiltinSchema::String,
             Kind::Bool => BuiltinSchema::Bool,

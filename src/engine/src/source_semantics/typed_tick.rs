@@ -296,7 +296,7 @@ impl<'a> Inliner<'a, '_> {
             let identity = aggregates::storage_key(kind);
             let opaque = kind.has_nominal_payload();
             if *mutable {
-                edge = self.builder.event_state(name, edge, self.source)?;
+                edge = self.retained_value(name, edge, kind)?;
                 let PendingValue::State(id) = edge else {
                     unreachable!()
                 };

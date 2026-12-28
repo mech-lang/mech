@@ -119,7 +119,19 @@ impl Substitution {
         })
     }
 
-    /// Collect input evidence only. Conversion admissibility is checked by
+    /// Only observable axes are witnesses. Keep each open dimension live
+    /// for the call's equality checks. Never infer one from a missing payload.
+    fn observe_axes(&mut self, declared: &Kind, actual: &Kind) {
+        declared.visit_matrix_pairs(actual, |_, axes, extents| {
+            for (axis, extent) in axes.iter().zip(extents) {
+                if let (Size::Bind(name) | Size::Name(name), Size::Any) = (axis, extent) {
+                    self.sizes.entry(name.clone()).or_insert(Size::Any);
+                }
+            }
+        });
+    }
+
+    /// Collect kind and size evidence. Conversion admissibility is checked by
     /// the caller after all signature variables have been specialized.
     fn collect(
         &mut self,
@@ -468,16 +480,8 @@ impl Signature {
                 }
             }
         }
-        // A wildcard on a ranked matrix has an observable axis. Keep it
-        // live, independently of other actuals with the same spelling.
         for (param, input) in self.inputs.iter().zip(actual) {
-            param.kind.visit_matrix_pairs(input, |_, axes, extents| {
-                for (axis, extent) in axes.iter().zip(extents) {
-                    if let (Size::Bind(name) | Size::Name(name), Size::Any) = (axis, extent) {
-                        evidence.sizes.entry(name.clone()).or_insert(Size::Any);
-                    }
-                }
-            });
+            evidence.observe_axes(&param.kind, input);
         }
         size::solve(&equations, &mut evidence.sizes)?;
         let specialized = evidence.signature(self)?;
@@ -494,6 +498,7 @@ impl Signature {
         let mut evidence = Substitution::default();
         let mut equations = vec![];
         evidence.collect(&self.result, actual, &mut equations)?;
+        evidence.observe_axes(&self.result, actual);
         size::solve(&equations, &mut evidence.sizes)?;
         let mut missing = None;
         self.result.visit_sizes(&mut |n, binder| {

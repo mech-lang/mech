@@ -242,6 +242,13 @@ fn result_axes_are_bound_only_on_return() {
     assert_eq!(filter.result_for(&result(0, 0)).unwrap(), result(0, 0));
     assert_eq!(filter.result_for(&result(5, 5)).unwrap(), result(5, 5));
     assert!(filter.result_for(&result(2, 5)).is_err());
+    let live = k
+        .resolve("<tuple(matrix(f64,1,*),matrix(bool,1,*))>")
+        .unwrap();
+    assert_eq!(filter.result_for(&live).unwrap(), live);
+    let optional = signature(&k, "<(x<f64>) => option(matrix(f64,1,*k))>");
+    let unknown = k.resolve("<option(matrix(f64,1,*))>").unwrap();
+    assert!(optional.result_for(&unknown).is_err());
     let get = signature(&k, "<(x<[f64]:1,*n>, i<u64:1..=n>) => f64>");
     let specialized = get
         .specialize(

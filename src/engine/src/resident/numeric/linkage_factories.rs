@@ -781,6 +781,13 @@ factory!(
     NativeCollectionPrimitive::MatrixRequireFinite
 );
 factory!(
+    NUMERIC_MATRIX_EXTENT,
+    &["core"],
+    "matrix-extent",
+    CanonicalFinalize,
+    super::checked_boundary::bind_matrix_extent
+);
+factory!(
     NUMERIC_RESCALE_F64,
     &["core"],
     "rescale-f64",
