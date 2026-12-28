@@ -155,6 +155,20 @@ impl Number {
         }
     }
 
+    /// Import an exact integer fact from a checked constant or operation.
+    pub fn from_integer(value: impl Into<BigInt>, repr: Repr) -> Result<Self, String> {
+        if !repr.is_integer() {
+            return Err("integer evidence requires an integer representation".into());
+        }
+        Self::checked(
+            NumericKind::scalar(repr),
+            Some(Magnitude::real(Real::new(
+                BigRational::from_integer(value.into()),
+                false,
+            ))),
+        )
+    }
+
     /// Lift a validated native sensor word without formatting and reparsing.
     pub fn from_u16(value: u16) -> Self {
         Self {

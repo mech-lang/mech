@@ -9,6 +9,50 @@ pub struct Bounds {
 }
 
 impl Bounds {
+    /// A schema can use an exclusive upper endpoint. Arithmetic always
+    /// uses inclusive mathematical bounds, including at the limits of i128.
+    pub fn from_interval(interval: crate::IntegerInterval) -> Self {
+        use crate::IntegerInterval::*;
+        let (mut bounds, closed) = match interval {
+            Signed {
+                lower,
+                upper,
+                upper_inclusive,
+                ..
+            } => (Self::new(lower, upper), upper_inclusive),
+            Unsigned {
+                lower,
+                upper,
+                upper_inclusive,
+                ..
+            } => (Self::new(lower, upper), upper_inclusive),
+        };
+        if !closed {
+            bounds.hi -= 1;
+        }
+        bounds
+    }
+
+    pub fn as_interval(&self, base: &crate::SchemaBody) -> Option<crate::IntegerInterval> {
+        use crate::{IntegerInterval, SchemaBody};
+        let interval = match *base {
+            SchemaBody::SignedInteger(width) => IntegerInterval::Signed {
+                width,
+                lower: self.lo.to_i128()?,
+                upper: self.hi.to_i128()?,
+                upper_inclusive: true,
+            },
+            SchemaBody::UnsignedInteger(width) => IntegerInterval::Unsigned {
+                width,
+                lower: self.lo.to_u128()?,
+                upper: self.hi.to_u128()?,
+                upper_inclusive: true,
+            },
+            _ => return None,
+        };
+        interval.is_valid().then_some(interval)
+    }
+
     pub fn new(lo: impl Into<BigInt>, hi: impl Into<BigInt>) -> Self {
         Self {
             lo: lo.into(),

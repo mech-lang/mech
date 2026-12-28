@@ -6574,16 +6574,13 @@ fn fixed_integer_intervals_keep_identity_and_check_boundaries() {
         .err()
         .expect("out-of-range mutable update must be rejected");
     assert_eq!(update.code, "source-semantics/integer-interval-violation");
-    let live_update = CanonicalSourceFrontend
+    CanonicalSourceFrontend
         .compile_document(&document(
             "~state⟨u8:1..10⟩ := 2\nstate = signal<u8>\nstate\n",
         ))
-        .err()
-        .expect("live narrowing requires a checked conversion owner");
-    assert_eq!(
-        live_update.code,
-        "source-semantics/unsupported-live-interval-conversion"
-    );
+        .expect("a live store carries an interval guard")
+        .compile_artifact()
+        .unwrap();
 }
 
 #[cfg(feature = "resident-artifact")]

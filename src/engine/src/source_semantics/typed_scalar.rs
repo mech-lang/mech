@@ -187,21 +187,13 @@ impl Scalars<'_> {
                 .bounds()
                 .ok_or_else(|| self.error("missing integer domain"))?;
             let [n, d] = self.scale(&src.unit, &target.unit)?;
-            let mut inputs = vec![edge];
-            for bound in [bounds.lo, bounds.hi] {
-                let value = scalar_data(schema, &bound.to_string())
-                    .ok_or_else(|| self.error("invalid integer endpoint"))?;
-                inputs.push(self.builder.constant(schema, value));
-            }
-            inputs.extend([n, d]);
-            edge = self.builder.emit(
-                "core/quantity-integer",
-                inputs,
-                schema,
+            edge = self.builder.checked_integer_edge(
+                edge,
+                builtin_schema_draft(schema),
+                bounds,
+                [n, d],
                 self.syntax,
-                "conversion",
-                None,
-            );
+            )?;
             return Ok(Scalar::stored(edge, target));
         }
         if src.unit != target.unit {

@@ -401,6 +401,38 @@ fn checked_stores(executor: &GraphNumericBackend, options: Optimizations) {
 }
 
 fn refined_stores(executor: &GraphNumericBackend, options: Optimizations) {
+    use mech_core::ValueDataDraft as Data;
+    for prefix in ["", "d<m> := 1\n"] {
+        let inputs = format!("{prefix}x<u8:1..=10> := 8\ny<u8:1..=10> := 3\n");
+        for (expression, expected) in [
+            ("x + y", 11),
+            ("(x + y) - y", 8),
+            ("x * y", 24),
+            ("x / y", 2),
+            ("x % y", 2),
+        ] {
+            let source = format!("{inputs}sum := {expression}\nsum");
+            on_routes(executor, options, &source, |rt| {
+                assert_eq!(output(rt), Data::U8(expected), "{source}");
+            });
+        }
+        for expression in ["x + y", "8 + 3", "x * y"] {
+            rejects(
+                options,
+                &format!("{inputs}sum<u8:1..=10> := {expression}\nsum"),
+                "outside interval",
+            );
+        }
+        let live = format!("{prefix}~x<u8:1..=10> := 3\n~s<u8:1..=10> := 1\n~> tick {{\n s = x + x\n x = 6\n}}\ns");
+        on_routes(executor, options, &live, |rt| {
+            rt.step_active_program().unwrap();
+            assert_eq!(output(rt), Data::U8(6), "{live}");
+            for _ in 0..2 {
+                assert!(rt.step_active_program().is_err(), "{live}");
+                assert_eq!(output(rt), Data::U8(6), "{live}");
+            }
+        });
+    }
     for (source, expected) in [
         ("~d<m_u32:0..=3> := 2\n~> tick { d += 1<m_u32> }", 3),
         (

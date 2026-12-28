@@ -5582,6 +5582,12 @@ impl SemanticBuilder {
                 _ => {}
             }
         }
+        #[cfg(feature = "semantic-compiler")]
+        let refinements = if destination.is_none() {
+            self.arithmetic_inputs(name, &mut inputs, syntax)?
+        } else {
+            None
+        };
         let input_types = inputs
             .iter()
             .enumerate()
@@ -5705,15 +5711,19 @@ impl SemanticBuilder {
         if let Some(destination) = destination {
             input_schemas[0] = destination.into();
         }
-        Ok((
-            inputs,
-            materialize_source_output_draft(
-                output,
-                first_rule,
-                &input_schemas,
-                SourceSemanticAnchor::for_node(syntax),
-            )?,
-        ))
+        let output = materialize_source_output_draft(
+            output,
+            first_rule,
+            &input_schemas,
+            SourceSemanticAnchor::for_node(syntax),
+        )?;
+        #[cfg(feature = "semantic-compiler")]
+        let output = if let Some(bounds) = refinements {
+            bounds.result(output, syntax)?
+        } else {
+            output
+        };
+        Ok((inputs, output))
     }
 
     fn range(
@@ -9008,6 +9018,11 @@ impl SemanticBuilder {
         {
             return Ok(value);
         }
+        #[cfg(feature = "semantic-compiler")]
+        if Self::same_integer_storage(&actual.body, &expected.body) {
+            return self.integer_view(value, expected, syntax);
+        }
+        #[cfg(not(feature = "semantic-compiler"))]
         if let SchemaBody::IntegerInterval(interval) = &expected.body {
             if actual.body == interval.base_body() {
                 if let PendingValue::Constant(index) = value {

@@ -13,7 +13,11 @@ pub(in crate::resident::numeric) fn bind_integer(
                 .schemas
                 .get(request.output.schema_id)
                 .map(|s| s.body()),
-            Some(SchemaBody::SignedInteger(_) | SchemaBody::UnsignedInteger(_))
+            Some(
+                SchemaBody::SignedInteger(_)
+                    | SchemaBody::UnsignedInteger(_)
+                    | SchemaBody::IntegerInterval(_)
+            )
         )
         || request.inputs[0].kind != ResidentValueKind::Snapshot
         || !matches!(
@@ -24,6 +28,7 @@ pub(in crate::resident::numeric) fn bind_integer(
             Some(
                 SchemaBody::SignedInteger(_)
                     | SchemaBody::UnsignedInteger(_)
+                    | SchemaBody::IntegerInterval(_)
                     | SchemaBody::Rational64
             )
         )

@@ -1,6 +1,9 @@
 //! A checked operation keeps its finite-domain obligation even when a call,
 //! a compound store or a selected read-modify-write bypasses operator syntax.
 use super::*;
+#[cfg(feature = "semantic-compiler")]
+#[path = "integer_boundaries.rs"]
+mod integer;
 
 /// Only a literal (possibly parenthesized or negated) is still open to
 /// peer typing. A folded constant, a suffix and an expression are fixed.
@@ -260,6 +263,31 @@ impl SemanticBuilder {
         role: &'static str,
         detail: Option<String>,
     ) -> Result<PendingValue, SourceSemanticError> {
+        let output = output.into();
+        #[cfg(feature = "semantic-compiler")]
+        if let SchemaBody::IntegerInterval(range) = output.body
+            && integer::symbol(name).is_some()
+        {
+            // Operate in the promoted representation. The inferred result
+            // range belongs to the new edge, not to either operand.
+            let mut physical = output.clone();
+            physical.body = range.base_body();
+            let result =
+                self.emit_numeric_operation(name, inputs, physical, syntax, role, detail)?;
+            return self.integer_view(result, &output, syntax);
+        }
+        self.emit_numeric_operation(name, inputs, output, syntax, role, detail)
+    }
+
+    fn emit_numeric_operation(
+        &mut self,
+        name: &str,
+        inputs: Vec<PendingValue>,
+        output: PendingSchema,
+        syntax: &SyntaxNode,
+        role: &'static str,
+        detail: Option<String>,
+    ) -> Result<PendingValue, SourceSemanticError> {
         let operation = name.rsplit_once('/').map(|(_, op)| op);
         let arithmetic = matches!(
             name,
@@ -297,7 +325,6 @@ impl SemanticBuilder {
                 });
             }
         }
-        let output = output.into();
         // A catalog name is not evidence of finiteness. Every call or
         // operator producing floating storage needs a checked edge unless
         // all results were proved finite at the operation's precision.
@@ -343,25 +370,34 @@ impl SemanticBuilder {
                 };
             }
         }
-        if arithmetic
-            && let [left, right] = inputs.as_slice()
-            && let (Some(x), Some(y)) =
-                (self.numeric_evidence(*left), self.numeric_evidence(*right))
-            && let Some(number) = scalar(name, x, y).map_err(|_| error())?
-        {
-            // Keep the actual operation in the plan. In particular, an
-            // initializer still spends its step even if its result is known.
-            let value = self.emit_with_schema_draft(name, inputs, output, syntax, role, detail);
-            let PendingValue::Node(index) = value else {
-                unreachable!()
+        let evidence = match inputs.as_slice() {
+            [left, right] if arithmetic => self
+                .numeric_evidence(*left)
+                .zip(self.numeric_evidence(*right)),
+            _ => None,
+        };
+        if let Some((x, y)) = evidence {
+            let number = scalar(name, x, y).map_err(|_| error())?;
+            #[cfg(feature = "semantic-compiler")]
+            let number = match number {
+                Some(number) => Some(number),
+                None => integer::known_result(name, &output.body, x, y, syntax)?,
             };
-            let PendingNodeBody::Operation { known_scalar, .. } =
-                &mut self.nodes[index as usize].body
-            else {
-                unreachable!()
-            };
-            *known_scalar = Some(Box::new(number));
-            return Ok(value);
+            if let Some(number) = number {
+                // Keep the actual operation in the plan. In particular, an
+                // initializer still spends its step even if its result is known.
+                let value = self.emit_with_schema_draft(name, inputs, output, syntax, role, detail);
+                let PendingValue::Node(index) = value else {
+                    unreachable!()
+                };
+                let PendingNodeBody::Operation { known_scalar, .. } =
+                    &mut self.nodes[index as usize].body
+                else {
+                    unreachable!()
+                };
+                *known_scalar = Some(Box::new(number));
+                return Ok(value);
+            }
         }
         let mut needs_guard = true;
         if arithmetic
