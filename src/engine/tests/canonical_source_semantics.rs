@@ -6852,17 +6852,25 @@ fn fixed_integer_interval_ordering_preserves_domains_before_comparison() {
             // §4.2.1 compares represented magnitudes after checking that
             // both entire base domains admit a lossless promotion.
             let source = format!("{left} {relation} {right}");
-            let result = CanonicalSourceFrontend
-                .compile_expression(&expression(&source))
-                .unwrap();
-            assert_eq!(
-                result
-                    .schemas()
-                    .get(result.program().outputs[0].schema)
-                    .unwrap()
-                    .body(),
-                &SchemaBody::Bool
-            );
+            let compiled = CanonicalSourceFrontend.compile_expression(&expression(&source));
+            if cfg!(feature = "semantic-compiler") {
+                let result = compiled.unwrap();
+                assert_eq!(
+                    result
+                        .schemas()
+                        .get(result.program().outputs[0].schema)
+                        .unwrap()
+                        .body(),
+                    &SchemaBody::Bool
+                );
+            } else {
+                // The isolated source catalog omits the semantic planner.
+                // A bare kernel cannot establish an interval promotion.
+                assert_eq!(
+                    compiled.err().expect("missing promotion plan").code,
+                    "source-semantics/incompatible-comparison-kinds"
+                );
+            }
         }
         for (left, right) in [
             ("1⟨u64:1..10⟩", "2.0⟨f64⟩"),

@@ -206,14 +206,18 @@ fn concrete_argument_context_is_generic_and_checked_before_default_f64_lowering(
     assert!(matches!(argument(&compiled, 0), ValueData::I64(i64::MIN)));
     // An exact untyped spelling can fill an integer argument if its
     // mathematical value is whole and in range (§§4.1–4.2).
-    #[cfg(feature = "semantic-compiler")]
     for (token, expected) in [("-0", 0), ("9.0", 9), ("1e1", 10)] {
         let source = format!("x := fixture/unsigned({token})\n");
-        let compiled = compile(&source).unwrap();
-        assert!(
-            matches!(argument(&compiled, 0), ValueData::U64(x) if *x == expected),
-            "{source}"
-        );
+        if cfg!(feature = "semantic-compiler") {
+            let compiled = compile(&source).unwrap();
+            assert!(
+                matches!(argument(&compiled, 0), ValueData::U64(x) if *x == expected),
+                "{source}"
+            );
+        } else {
+            // A source-only build has no exact-decimal resolver.
+            assert!(compile(&source).is_err(), "{source}");
+        }
     }
     for value in [
         "-1",
