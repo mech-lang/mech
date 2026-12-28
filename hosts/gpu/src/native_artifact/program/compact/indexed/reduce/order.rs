@@ -6,17 +6,47 @@ use super::*;
 pub(super) struct Order {
     pub(super) less: [bool; 2],
     pub(super) limit: Option<usize>,
-    pub(super) table: Option<usize>,
+    pub(super) table: Option<(usize, CellKind)>,
     pub(super) keys: Option<[u32; 2]>,
     pub(super) required: u32,
+}
+
+impl CellKind {
+    // Keys do not participate in arithmetic. Preserve the stored type
+    // through the loop and compare packed integers as unsigned values.
+    fn load_key(self, b: &mut FunctionBuilder, addr: Value, offset: i32) -> Value {
+        let ty = match self {
+            Self::U32 => types::I32,
+            Self::F64 => types::F64,
+        };
+        b.ins().load(ty, MemFlags::new(), addr, offset)
+    }
+
+    fn key_less(self, b: &mut FunctionBuilder, a: Value, x: Value) -> Value {
+        match self {
+            Self::U32 => b.ins().icmp(I::UnsignedLessThan, a, x),
+            Self::F64 => f64_comparison(b, Op::F64Lt, a, x),
+        }
+    }
+
+    fn key_equal(self, b: &mut FunctionBuilder, a: Value, x: Value) -> Value {
+        match self {
+            Self::U32 => b.ins().icmp(I::Equal, a, x),
+            Self::F64 => f64_comparison(b, Op::F64Eq, a, x),
+        }
+    }
 }
 
 impl Order {
     pub(super) fn compare(&mut self, op: Op, x: Word, y: Word) -> Option<Word> {
         use Word::*;
+        let (lt, eq) = match self.table?.1 {
+            CellKind::F64 => (Op::F64Lt, Op::F64Eq),
+            CellKind::U32 => (Op::U32Lt, Op::U32Eq),
+        };
         Some(match (op, x, y) {
-            (Op::F64Lt, Key(i @ 1..=2, a), Key(0, b)) if a == b => KeyLess(i, a),
-            (Op::F64Eq, Key(i @ 1..=2, a), Key(0, b)) if a == b => KeyEqual(i, a),
+            (cmp, Key(i @ 1..=2, a), Key(0, b)) if cmp == lt && a == b => KeyLess(i, a),
+            (cmp, Key(i @ 1..=2, a), Key(0, b)) if cmp == eq && a == b => KeyEqual(i, a),
             (Op::BoolAnd, KeyEqual(i, a), KeyLess(j, b)) if i == j => Tie(i, a, b),
             (Op::BoolOr, KeyLess(i, a), Tie(j, primary, b)) if i == j && a == primary => {
                 if *self.keys.get_or_insert([a, b]) != [a, b] {
@@ -36,7 +66,7 @@ impl Order {
         owners: &[usize],
     ) {
         let fallback = b.create_block();
-        let table = self.table.unwrap();
+        let (table, kind) = self.table.unwrap();
         let count = words.read(b, self.limit.unwrap());
         let ptr = words.read(b, table);
         let len = words.read(b, table + 1);
@@ -50,7 +80,10 @@ impl Order {
         let tag = words.read(b, base);
         let start = words.read(b, base + 1);
         let zero = b.ins().icmp_imm(I::Equal, tag, 0);
-        let [primary, secondary] = self.keys.unwrap().map(|col| (8 * col) as i32);
+        let [primary, secondary] = self
+            .keys
+            .unwrap()
+            .map(|col| (kind.bytes() * i64::from(col)) as i32);
         let shape = b.ins().icmp_imm(
             I::UnsignedGreaterThanOrEqual,
             columns,
@@ -60,7 +93,7 @@ impl Order {
         check(b, ok, fallback);
         let first = b.ins().iadd_imm(start, -1);
         let source = b.ins().udiv(len, columns);
-        let stride = b.ins().ishl_imm(columns, 3);
+        let stride = b.ins().imul_imm(columns, kind.bytes());
         let valid = b.ins().umin(rows, source);
         let bound = b.ins().icmp(I::UnsignedLessThanOrEqual, count, valid);
         let more = b.ins().icmp(I::UnsignedLessThan, first, count);
@@ -77,8 +110,8 @@ impl Order {
             check(b, readable, fallback);
             let offset = b.ins().imul(row, stride);
             let addr = b.ins().iadd(ptr, offset);
-            let x = b.ins().load(types::F64, MemFlags::new(), addr, primary);
-            let y = b.ins().load(types::F64, MemFlags::new(), addr, secondary);
+            let x = kind.load_key(b, addr, primary);
+            let y = kind.load_key(b, addr, secondary);
             for v in [id, x, y] {
                 b.append_block_param(body, b.func.dfg.value_type(v));
                 init.push(v.into());
@@ -88,15 +121,15 @@ impl Order {
         b.switch_to_block(body);
         let offset = b.ins().imul(i, stride);
         let addr = b.ins().iadd(ptr, offset);
-        let x = b.ins().load(types::F64, MemFlags::new(), addr, primary);
+        let x = kind.load_key(b, addr, primary);
         let next = b.ins().iadd_imm(i, 1);
         let more = b.ins().icmp(I::UnsignedLessThan, next, count);
         // Strictly interior primary keys leave both extrema unchanged.
         // Ties, unordered keys and the last row use the original update.
         let low = b.block_params(body)[2];
         let high = b.block_params(body)[5];
-        let above = f64_comparison(b, Op::F64Lt, low, x);
-        let below = f64_comparison(b, Op::F64Lt, x, high);
+        let above = kind.key_less(b, low, x);
+        let below = kind.key_less(b, x, high);
         let interior = b.ins().band(above, below);
         let skip = b.ins().band(interior, more);
         let update = b.create_block();
@@ -106,16 +139,16 @@ impl Order {
         }
         b.ins().brif(skip, body, &carry, update, &[]);
         b.switch_to_block(update);
-        let y = b.ins().load(types::F64, MemFlags::new(), addr, secondary);
+        let y = kind.load_key(b, addr, secondary);
         let mut args = vec![next.into()];
         let mut winners = Vec::new();
         for offset in [1, 4] {
             let [best, a, c] = b.block_params(body)[offset..offset + 3] else {
                 unreachable!()
             };
-            let lt = f64_comparison(b, Op::F64Lt, a, x);
-            let eq = f64_comparison(b, Op::F64Eq, a, x);
-            let secondary = f64_comparison(b, Op::F64Lt, c, y);
+            let lt = kind.key_less(b, a, x);
+            let eq = kind.key_equal(b, a, x);
+            let secondary = kind.key_less(b, c, y);
             let tie = b.ins().band(eq, secondary);
             let less = b.ins().bor(lt, tie);
             let mut choose = |old, new| {

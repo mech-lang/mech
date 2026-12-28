@@ -16,6 +16,8 @@ enum Word {
     Tie(u8, u32, u32),
     Cursor,
     Id,
+    // A packed u32 row ID, or a checked narrowing of the current row.
+    Id32,
     Best,
     Top,
     Length,
@@ -31,6 +33,7 @@ struct Visit {
     order: Option<Order>,
     values: BTreeMap<u32, Vec<Word>>,
     source: Option<Id>,
+    direct_limit: Option<usize>,
     item: Option<Id>,
     formula: Formula,
     take: bool,
@@ -40,6 +43,14 @@ struct Visit {
 }
 
 impl Visit {
+    fn row(&self) -> Word {
+        if self.direct_limit.is_some() {
+            Word::Cursor
+        } else {
+            Word::Id
+        }
+    }
+
     fn value(&self, input: &Input, v: Id) -> Option<Vec<Word>> {
         if let Some(x) = self.values.get(&v.get()) {
             return Some(x.clone());
@@ -111,7 +122,12 @@ impl Visit {
                 let &[view, item] = operands.as_ref() else {
                     return None;
                 };
-                if self.word(input, item)? != Id {
+                let width = IndexWidth::of(input.layout.ty(item.get()))?;
+                let value = match width {
+                    IndexWidth::U32 => Id32,
+                    IndexWidth::U64 => self.row(),
+                };
+                if self.word(input, item)? != value {
                     return None;
                 }
                 let fields = self.value(input, view)?;
@@ -119,13 +135,15 @@ impl Visit {
                     return None;
                 };
                 if fields != (start..start + 6).map(State).collect::<Vec<_>>()
-                    || !self.batch.as_mut()?.writes.insert(start)
+                    || self.batch.as_mut()?.writes.insert(start, width).is_some()
                 {
                     return None;
                 }
                 (*output, (start..start + 6).map(Pushed).collect())
             }
-            Recipe::Length { source, output } if self.order.is_none() && self.source.is_none() => {
+            Recipe::Length { source, output }
+                if self.order.is_none() && self.source.is_none() && self.direct_limit.is_none() =>
+            {
                 if self.values.contains_key(&source.get()) {
                     return None;
                 }
@@ -142,7 +160,12 @@ impl Visit {
                 && self.word(input, *index)? == Cursor =>
             {
                 self.item = Some(*output);
-                (*output, vec![Id])
+                let id = match IndexWidth::of(input.layout.ty(output.get()))? {
+                    IndexWidth::U64 => Id,
+                    IndexWidth::U32 if self.batch.is_some() => Id32,
+                    _ => return None,
+                };
+                (*output, vec![id])
             }
             Recipe::Read {
                 source,
@@ -156,10 +179,13 @@ impl Visit {
                     Top => 2,
                     _ => return None,
                 };
-                let table = input.array(*source, DOUBLE)?;
+                let kind = CellKind::of(input.layout.ty(source.get()).element().ok()?)?;
+                let table = (input.layout.slot(source.get()), kind);
                 let column = u32::try_from(input.bits(*col)?).ok()?.checked_sub(1)?;
                 let order = self.order.as_mut()?;
-                if *order.table.get_or_insert(table) != table || column > i32::MAX as u32 / 8 {
+                if *order.table.get_or_insert(table) != table
+                    || i64::from(column) * kind.bytes() > i64::from(i32::MAX)
+                {
                     return None;
                 }
                 // Guard every read on every traced path, even if its result
@@ -168,15 +194,25 @@ impl Visit {
                 (*output, vec![Key(row, column)])
             }
             Recipe::Read {
+                source,
                 index,
                 column: Some(_),
                 output,
-                ..
             } => {
-                if self.values.contains_key(&index.get()) && Some(*index) != self.item {
+                // Never bind a matrix projected from the changing state.
+                if self.values.contains_key(&source.get()) {
                     return None;
                 }
-                self.formula.extend(input, at, self.item?)?;
+                let mut item = self.item?;
+                if self.values.contains_key(&index.get()) && *index != item {
+                    // A repeated projection or a widened packed ID can
+                    // name the current row. Other locals are not fixed.
+                    if self.batch.is_none() || self.word(input, *index)? != self.row() {
+                        return None;
+                    }
+                    item = *index;
+                }
+                self.formula.extend(input, at, item)?;
                 (
                     *output,
                     vec![Score(*self.formula.slots.get(&output.get())?)],
@@ -184,6 +220,40 @@ impl Visit {
             }
             Recipe::None => match action {
                 Action::Scalar(Scalar::None) => return Some(()),
+                Action::Scalar(Scalar::Primitive {
+                    op: Op::U32ToU64 | Op::U64ToF64,
+                    operands,
+                    output,
+                }) if operands.len() == 1
+                    && self.formula.slots.contains_key(&operands[0].get()) =>
+                {
+                    self.formula.extend(input, at, self.item?)?;
+                    (
+                        *output,
+                        vec![Score(*self.formula.slots.get(&output.get())?)],
+                    )
+                }
+                Action::Scalar(Scalar::Primitive {
+                    op: op @ (Op::U32ToU64 | Op::U64ToU32),
+                    operands,
+                    output,
+                }) if self.batch.is_some() => {
+                    let &[arg] = operands.as_ref() else {
+                        return None;
+                    };
+                    let row = self.row();
+                    let value = match (*op, self.word(input, arg)?) {
+                        (Op::U32ToU64, Id32) => row,
+                        (Op::U64ToU32, x) if x == row => {
+                            // This cast can fail even when its result is
+                            // discarded. Record the obligation for every path.
+                            self.batch.as_mut()?.narrows = true;
+                            Id32
+                        }
+                        _ => return None,
+                    };
+                    (*output, vec![value])
+                }
                 Action::Scalar(Scalar::Primitive {
                     op,
                     operands,
@@ -204,11 +274,33 @@ impl Visit {
                             }
                             Bits(1)
                         }
-                        Op::BoolAnd | Op::BoolOr | Op::F64Lt | Op::F64Eq
+                        Op::BoolAnd
+                        | Op::BoolOr
+                        | Op::F64Lt
+                        | Op::F64Eq
+                        | Op::U32Lt
+                        | Op::U32Eq
                             if self.order.is_some() =>
                         {
                             let (x, y) = (self.word(input, a)?, self.word(input, b)?);
                             self.order.as_mut()?.compare(*op, x, y)?
+                        }
+                        Op::U64Le
+                            if self.batch.is_some()
+                                && self.source.is_none()
+                                && self.item.is_none()
+                                && self.word(input, a)? == Cursor
+                                && input.layout.ty(b.get()).kind == INDEX
+                                && !self.values.contains_key(&b.get())
+                                && (input.flow.inputs.contains(&b.get())
+                                    || input.bits(b).is_some()) =>
+                        {
+                            // A unit-stride scan may use the cursor itself
+                            // instead of fetching an ID from an index vector.
+                            self.direct_limit = Some(input.layout.slot(b.get()));
+                            self.item = Some(a);
+                            self.guarded = true;
+                            Bits(1)
                         }
                         Op::U64Le
                             if self.word(input, a)? == Cursor && self.word(input, b)? == Length =>
@@ -492,7 +584,8 @@ impl Visit {
                 items.push((item, score));
             }
             if group == 4 {
-                self.formula.prefetch(b, bound, ptr, i, count, remaining);
+                self.formula
+                    .prefetch(b, bound, (ptr, IndexWidth::U64), i, count, remaining);
             }
             let next = b.ins().iadd_imm(i, group);
             if group > 1 {

@@ -170,7 +170,7 @@ impl Filter {
         } else {
             // kernel checked the full unit-stride range against logical
             // rows and initialized storage, including its one-based start.
-            let offset = b.ins().imul_imm(i, 8 * i64::from(self.formula.width));
+            let offset = b.ins().imul_imm(i, self.formula.stride());
             let addr = b.ins().iadd(bound.ptr, offset);
             self.formula.eval_at(b, bound, addr)
         };
@@ -196,7 +196,7 @@ impl Filter {
             let fits = b.ins().icmp(I::UnsignedLessThanOrEqual, count, available);
             let ok = b.ins().band(start_ok, fits);
             check(b, ok, miss);
-            let offset = b.ins().imul_imm(base, 8 * i64::from(self.formula.width));
+            let offset = b.ins().imul_imm(base, self.formula.stride());
             bound.ptr = b.ins().iadd(bound.ptr, offset);
         }
         let bound = &bound;
@@ -226,11 +226,12 @@ impl Filter {
                 items.push(self.item(b, bound, src, at, miss));
             }
             if self.source.is_some() && group == 4 {
-                self.formula.prefetch(b, bound, src, i, count, rest);
+                self.formula
+                    .prefetch(b, bound, (src, IndexWidth::U64), i, count, rest);
             }
             let mut out = len;
             for (item, keep) in items {
-                out = put_index(b, dst, out, item, keep);
+                out = put_index(b, (dst, IndexWidth::U64), out, item, keep);
             }
             let next = b.ins().iadd_imm(i, group);
             b.ins().jump(test, &[next.into(), out.into()]);

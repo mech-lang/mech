@@ -1,4 +1,4 @@
-//! A single pass over an index vector can feed independent stable filters
+//! A single pass over an index vector or row range can feed stable filters
 //! and ordered argmin/argmax folds. Verify the effect of each comparison
 //! on every field for every outcome before generating a combined scan.
 use super::*;
@@ -23,7 +23,8 @@ struct Test {
 pub(super) struct Trace {
     mask: usize,
     tests: Vec<Test>,
-    pub(super) writes: BTreeSet<usize>,
+    pub(super) writes: BTreeMap<usize, IndexWidth>,
+    pub(super) narrows: bool,
 }
 
 impl Trace {
@@ -40,13 +41,20 @@ impl Trace {
 
 struct Output {
     pos: usize,
-    filter: bool,
+    filter: Option<IndexWidth>,
     control: Option<usize>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Stream {
+    Indices(usize, IndexWidth),
+    Rows(usize),
 }
 
 pub(super) struct Scan {
     formula: Formula,
-    source: usize,
+    source: Stream,
+    narrows: bool,
     outputs: Vec<Output>,
     inactive: Vec<usize>,
     tests: Vec<Test>,
@@ -69,19 +77,15 @@ impl Scan {
         let mut outputs = vec![];
         while let Some(field) = fields.next() {
             let filter = match &field.ty.kind {
-                LayoutKind::Array { element }
-                    if element.kind == INDEX
-                        && field.ty.words == 6
-                        && element.packed_bytes == Some(8) =>
-                {
-                    true
+                LayoutKind::Array { element } if field.ty.words == 6 => {
+                    Some(IndexWidth::of(element)?)
                 }
                 k if *k == INDEX => {
                     let score = fields.next()?;
                     if score.offset != field.offset + 1 || score.ty.kind != DOUBLE {
                         return None;
                     }
-                    false
+                    None
                 }
                 _ => return None,
             };
@@ -91,7 +95,7 @@ impl Scan {
                 control: None,
             });
         }
-        if outputs.len() > MAX_TESTS || !outputs.iter().any(|o| o.filter) {
+        if outputs.len() > MAX_TESTS || !outputs.iter().any(|o| o.filter.is_some()) {
             return None;
         }
         let mut initial = vec![Bits(0); ty.words];
@@ -110,6 +114,7 @@ impl Scan {
         let mut tests = vec![];
         let mut formula = Formula::default();
         let mut source = None;
+        let mut narrows = false;
         for mask in 0usize..(1 << outputs.len()) {
             let mut visit = Visit {
                 batch: Some(Trace {
@@ -122,8 +127,21 @@ impl Scan {
             if !visit.guarded || visit.item.is_none() {
                 return None;
             }
+            let (stream, item) = match (visit.source, visit.direct_limit) {
+                (Some(ids), None) => {
+                    let element = input.layout.ty(ids.get()).element().ok()?;
+                    let width = IndexWidth::of(element)?;
+                    if IndexWidth::of(input.layout.ty(visit.item?.get()))? != width {
+                        return None;
+                    }
+                    (Stream::Indices(input.layout.slot(ids.get()), width), Id)
+                }
+                (None, Some(limit)) => (Stream::Rows(limit), Cursor),
+                _ => return None,
+            };
             let next = visit.value(input, tail.next())?;
             let trace = visit.batch?;
+            narrows |= trace.narrows;
             if mask == 0 {
                 if trace.tests.len() != outputs.len()
                     || !visit
@@ -136,13 +154,13 @@ impl Scan {
                 }
                 tests = trace.tests;
                 formula = visit.formula;
-                source = visit.source;
-            } else if trace.tests != tests || formula != visit.formula || source != visit.source {
+                source = Some(stream);
+            } else if trace.tests != tests || formula != visit.formula || source != Some(stream) {
                 return None;
             }
             let mut expected = initial.clone();
             expected[1] = Next;
-            let mut written = BTreeSet::new();
+            let mut written = BTreeMap::new();
             for output in &mut outputs {
                 let p = output.pos;
                 // Single-bit paths identify the field controlled by each
@@ -161,14 +179,14 @@ impl Scan {
                     continue;
                 }
                 match (output.filter, tests[k].limit) {
-                    (true, Limit::Fixed(_)) => {
-                        written.insert(p);
+                    (Some(width), Limit::Fixed(_)) => {
+                        written.insert(p, width);
                         for j in p..p + 6 {
                             expected[j] = Pushed(j);
                         }
                     }
-                    (false, Limit::Top(t)) if t == p + 1 => {
-                        expected[p] = Id;
+                    (None, Limit::Top(t)) if t == p + 1 => {
+                        expected[p] = item;
                         expected[t] = Score(tests[k].score);
                     }
                     _ => return None,
@@ -184,7 +202,7 @@ impl Scan {
                     match *vals.get(off)? {
                         Bits(0) => (),
                         State(p) | Pushed(p)
-                            if outputs.iter().any(|o| o.filter && o.pos + 5 == p) =>
+                            if outputs.iter().any(|o| o.filter.is_some() && o.pos + 5 == p) =>
                         {
                             ()
                         }
@@ -212,7 +230,8 @@ impl Scan {
                 .copied()
                 .filter(|&off| off > payload.words)
                 .collect(),
-            source: input.array(source?, INDEX)?,
+            source: source?,
+            narrows,
             formula,
             outputs,
             tests,
@@ -237,14 +256,18 @@ impl Scan {
             let zero = b.ins().icmp_imm(I::Equal, owner, 0);
             check(b, zero, fallback);
         }
-        let src = words.read(b, self.source);
-        let count = words.read(b, self.source + 1);
-        let rows = words.read(b, self.source + 3);
-        let cols = words.read(b, self.source + 4);
-        let a = b.ins().icmp_imm(I::Equal, rows, 1);
-        let z = b.ins().icmp_imm(I::Equal, cols, 1);
-        let flat = b.ins().bor(a, z);
-        check(b, flat, fallback);
+        let (src, count) = match self.source {
+            Stream::Indices(slot, _) => {
+                let rows = words.read(b, slot + 3);
+                let cols = words.read(b, slot + 4);
+                let a = b.ins().icmp_imm(I::Equal, rows, 1);
+                let z = b.ins().icmp_imm(I::Equal, cols, 1);
+                let flat = b.ins().bor(a, z);
+                check(b, flat, fallback);
+                (words.read(b, slot), words.read(b, slot + 1))
+            }
+            Stream::Rows(limit) => (b.ins().iconst(types::I64, 0), words.read(b, limit)),
+        };
         let index = words.read(b, base + 1);
         let first = b.ins().iadd_imm(index, -1);
         let nonempty = b.ins().icmp(I::UnsignedLessThan, first, count);
@@ -252,6 +275,24 @@ impl Scan {
         let finite = b.ins().icmp_imm(I::NotEqual, count, -1);
         check(b, finite, fallback);
         let bound = self.formula.bind(b, words, fallback);
+        // Checked narrowing is an identity only for IDs in u32 range.
+        // Cursor IDs are bounded by count. Gathered IDs are zero-extended
+        // from packed u32 or checked against bound.rows before use. If we
+        // can't prove this for all rows, let the original paths decide
+        // which casts execute and where an arithmetic error is reported.
+        if self.narrows {
+            let upper = match self.source {
+                Stream::Rows(_) => Some(count),
+                Stream::Indices(_, IndexWidth::U64) => Some(bound.rows),
+                Stream::Indices(_, IndexWidth::U32) => None,
+            };
+            if let Some(upper) = upper {
+                let fits = b
+                    .ins()
+                    .icmp_imm(I::UnsignedLessThanOrEqual, upper, i64::from(u32::MAX));
+                check(b, fits, fallback);
+            }
+        }
 
         // Pass a small stack frame to the leaf. Each output holds either
         // (pointer, length, capacity) or (index, score). Growth and shared
@@ -270,7 +311,7 @@ impl Scan {
             let y = words.read(b, at + 1);
             b.ins().stack_store(x, slot, offset);
             b.ins().stack_store(y, slot, offset + 8);
-            if o.filter {
+            if o.filter.is_some() {
                 let cap = words.read(b, at + 2);
                 let rows = words.read(b, at + 3);
                 let cols = words.read(b, at + 4);
@@ -293,8 +334,9 @@ impl Scan {
                 b.ins().stack_store(cap, slot, offset + 16);
             }
         }
+        let little = module.isa().endianness() == cranelift_codegen::ir::Endianness::Little;
         let [next, ok] = bound.call(module, b, [src, first, count, frame], |b, bound, args| {
-            self.kernel(b, &bound, args)
+            self.kernel(b, &bound, args, little)
         })?;
         check(b, ok, fallback);
         let start = b.ins().iadd_imm(next, 1);
@@ -304,7 +346,7 @@ impl Scan {
             let offset = 24 * i as i32;
             let y = b.ins().stack_load(types::I64, slot, offset + 8);
             words.write(b, at + 1, y);
-            if o.filter {
+            if o.filter.is_some() {
                 words.write(b, at + 4, y);
             } else {
                 let x = b.ins().stack_load(types::I64, slot, offset);
@@ -321,9 +363,16 @@ impl Scan {
         b: &mut FunctionBuilder,
         bound: &Bound,
         [src, first, count, frame]: [Value; 4],
+        little: bool,
     ) {
         let miss = b.create_block();
         b.set_cold_block(miss);
+        if matches!(self.source, Stream::Rows(_)) {
+            // first = cursor - 1 was checked below count at admission.
+            // bound.rows covers both logical rows and initialized storage.
+            let fits = b.ins().icmp(I::UnsignedLessThanOrEqual, count, bound.rows);
+            check(b, fits, miss);
+        }
         let mut state = vec![first];
         let mut buffers = vec![];
         let mut positions = vec![];
@@ -331,7 +380,7 @@ impl Scan {
             let offset = 24 * i as i32;
             let x = b.ins().load(types::I64, MemFlags::new(), frame, offset);
             positions.push(state.len());
-            if o.filter {
+            if o.filter.is_some() {
                 let cap = b
                     .ins()
                     .load(types::I64, MemFlags::new(), frame, offset + 16);
@@ -339,82 +388,198 @@ impl Scan {
             } else {
                 state.push(x);
             }
-            let ty = if o.filter { types::I64 } else { types::F64 };
+            let ty = if o.filter.is_some() {
+                types::I64
+            } else {
+                types::F64
+            };
             state.push(b.ins().load(ty, MemFlags::new(), frame, offset + 8));
         }
+        let fixed: Vec<_> = bound
+            .fixed
+            .iter()
+            .map(|v| v.map(|x| b.ins().splat(types::F64X2, x)))
+            .collect();
         for group in [4, 1] {
+            // A filter publishes at most one element per row. Check
+            // capacity once for the whole guaranteed prefix, then renew
+            // that prefix from the actual lengths at its boundary.
+            let refill = b.create_block();
             let test = b.create_block();
             let body = b.create_block();
             let done = b.create_block();
-            let current: Vec<_> = state
+            let incoming: Vec<_> = state
+                .iter()
+                .map(|&x| b.append_block_param(refill, b.func.dfg.value_type(x)))
+                .collect();
+            b.ins().jump(
+                refill,
+                &state.iter().copied().map(Into::into).collect::<Vec<_>>(),
+            );
+            b.switch_to_block(refill);
+            let mut avail = b.ins().isub(count, incoming[0]);
+            for &(_, cap, p) in &buffers {
+                let space = b.ins().isub(cap, incoming[p]);
+                avail = b.ins().umin(avail, space);
+            }
+            let limit = b.ins().iadd(incoming[0], avail);
+            let mut entry = incoming.clone();
+            entry.push(limit);
+            let current: Vec<_> = entry
                 .iter()
                 .map(|&x| b.append_block_param(test, b.func.dfg.value_type(x)))
                 .collect();
-            b.ins().jump(
+            let enough = b
+                .ins()
+                .icmp_imm(I::UnsignedGreaterThanOrEqual, avail, group);
+            b.ins().brif(
+                enough,
                 test,
-                &state.iter().copied().map(Into::into).collect::<Vec<_>>(),
+                &entry.into_iter().map(Into::into).collect::<Vec<_>>(),
+                done,
+                &[],
             );
             b.switch_to_block(test);
             let index = current[0];
-            let rest = b.ins().isub(count, index);
-            let mut avail = rest;
-            for &(_, cap, p) in &buffers {
-                let space = b.ins().isub(cap, current[p]);
-                avail = b.ins().umin(avail, space);
-            }
-            let again = b
-                .ins()
-                .icmp_imm(I::UnsignedGreaterThanOrEqual, avail, group);
-            b.ins().brif(again, body, &[], done, &[]);
+            let left = b.ins().isub(*current.last().unwrap(), index);
+            let again = b.ins().icmp_imm(I::UnsignedGreaterThanOrEqual, left, group);
+            b.ins().brif(
+                again,
+                body,
+                &[],
+                refill,
+                &current[..state.len()]
+                    .iter()
+                    .copied()
+                    .map(Into::into)
+                    .collect::<Vec<_>>(),
+            );
             b.switch_to_block(body);
-            let addr = b.ins().ishl_imm(index, 3);
-            let addr = b.ins().iadd(src, addr);
+            let rest = b.ins().isub(count, index);
             let mut rows = vec![];
-            for j in 0..group {
-                let id = b
-                    .ins()
-                    .load(types::I64, MemFlags::new(), addr, (j * 8) as i32);
-                rows.push((id, self.formula.eval(b, bound, id, miss)));
+            match self.source {
+                Stream::Indices(_, width) => {
+                    let addr = width.address(b, src, index);
+                    for j in 0..group {
+                        let id = width.load(b, addr, j);
+                        let row =
+                            row_address(b, bound.ptr, bound.rows, self.formula.stride(), id, miss);
+                        rows.push((id, row));
+                    }
+                    if group == 4 {
+                        self.formula
+                            .prefetch(b, bound, (src, width), index, count, rest);
+                    }
+                }
+                Stream::Rows(_) => {
+                    let stride = self.formula.stride();
+                    let offset = b.ins().imul_imm(index, stride);
+                    let start = b.ins().iadd(bound.ptr, offset);
+                    for j in 0..group {
+                        let id = b.ins().iadd_imm(index, j + 1);
+                        let addr = b.ins().iadd_imm(start, j * stride);
+                        rows.push((id, addr));
+                    }
+                }
             }
-            if group == 4 {
-                self.formula.prefetch(b, bound, src, index, count, rest);
-            }
+            let lanes = if group == 1 { 1 } else { 2 };
+            let scores: Vec<_> = rows
+                .chunks_exact(lanes)
+                .map(|chunk| {
+                    if lanes == 1 {
+                        self.formula.eval_at(b, bound, chunk[0].1)
+                    } else {
+                        self.formula.pair(b, &fixed, chunk[0].1, chunk[1].1, little)
+                    }
+                })
+                .collect();
             let mut next = current.clone();
             let mut targets = buffers.iter();
             for (o, &p) in self.outputs.iter().zip(&positions) {
                 let test = self.tests[o.control.unwrap()];
-                if o.filter {
+                if let Some(width) = o.filter {
                     let ptr = targets.next().unwrap().0;
                     let Limit::Fixed(k) = test.limit else {
                         unreachable!()
                     };
-                    for (id, values) in &rows {
+                    for (chunk, values) in rows.chunks_exact(lanes).zip(&scores) {
                         let keep = f64_comparison(b, test.op, values[test.score], values[k]);
-                        next[p] = put_index(b, ptr, next[p], *id, keep);
-                    }
-                } else {
-                    for (id, values) in &rows {
-                        let score = values[test.score];
-                        let take = f64_comparison(b, test.op, score, next[p + 1]);
-                        next[p] = b.ins().select(take, *id, next[p]);
-                        next[p + 1] = b.ins().select(take, score, next[p + 1]);
+                        for (lane, &(id, _)) in chunk.iter().enumerate() {
+                            if lanes == 1 {
+                                next[p] = put_index(b, (ptr, width), next[p], id, keep);
+                            } else {
+                                // Each true SIMD lane is all ones. Subtracting
+                                // it advances the length by exactly one.
+                                let mask = b.ins().extractlane(keep, lane as u8);
+                                width.store(b, ptr, next[p], id);
+                                next[p] = b.ins().isub(next[p], mask);
+                            }
+                        }
                     }
                 }
             }
             next[0] = b.ins().iadd_imm(index, group);
+            let winners = self
+                .outputs
+                .iter()
+                .zip(&positions)
+                .filter(|(o, _)| o.filter.is_none());
+            // A group can skip the ordered fold only if no score can
+            // change any incoming winner. Otherwise replay all predicates
+            // in source order, including equal and unordered comparisons.
+            if group > 1 {
+                let mut changed = None;
+                for (o, &p) in winners.clone() {
+                    let cmp = self.tests[o.control.unwrap()];
+                    let prev = b.ins().splat(types::F64X2, current[p + 1]);
+                    for values in &scores {
+                        let take = f64_comparison(b, cmp.op, values[cmp.score], prev);
+                        changed = Some(match changed {
+                            None => take,
+                            Some(any) => b.ins().bor(any, take),
+                        });
+                    }
+                }
+                if let Some(any) = changed {
+                    let update = b.create_block();
+                    let any = b.ins().vany_true(any);
+                    b.ins().brif(
+                        any,
+                        update,
+                        &[],
+                        test,
+                        &next.iter().copied().map(Into::into).collect::<Vec<_>>(),
+                    );
+                    b.switch_to_block(update);
+                }
+            }
+            for (o, &p) in winners {
+                let cmp = self.tests[o.control.unwrap()];
+                for (j, (id, _)) in rows.iter().enumerate() {
+                    let value = scores[j / lanes][cmp.score];
+                    let score = if lanes == 1 {
+                        value
+                    } else {
+                        b.ins().extractlane(value, (j % lanes) as u8)
+                    };
+                    let take = f64_comparison(b, cmp.op, score, next[p + 1]);
+                    next[p] = b.ins().select(take, *id, next[p]);
+                    next[p + 1] = b.ins().select(take, score, next[p + 1]);
+                }
+            }
             b.ins()
                 .jump(test, &next.into_iter().map(Into::into).collect::<Vec<_>>());
             b.switch_to_block(done);
-            state = current;
+            state = incoming;
         }
         for (i, (o, &p)) in self.outputs.iter().zip(&positions).enumerate() {
             let offset = 24 * i as i32;
-            if !o.filter {
+            if o.filter.is_none() {
                 b.ins().store(MemFlags::new(), state[p], frame, offset);
             }
             b.ins().store(
                 MemFlags::new(),
-                state[p + usize::from(!o.filter)],
+                state[p + usize::from(o.filter.is_none())],
                 frame,
                 offset + 8,
             );
@@ -426,5 +591,70 @@ impl Scan {
         b.switch_to_block(miss);
         let fail = b.ins().iconst(types::I64, 0);
         b.ins().return_(&[first, fail]);
+    }
+}
+
+impl Formula {
+    fn pair(
+        &self,
+        b: &mut FunctionBuilder,
+        fixed: &[Option<Value>],
+        a: Value,
+        c: Value,
+        little: bool,
+    ) -> Vec<Value> {
+        use crate::native_artifact::program::codegen::numeric_transpose::interleave;
+        let mut values = Vec::new();
+        for (&step, &constant) in self.steps.iter().zip(fixed) {
+            let v = constant.unwrap_or_else(|| match step {
+                Step::Cell { column, .. }
+                    if self.kind == Some(CellKind::U32) && (column | 1) < self.width && little =>
+                {
+                    // A pair of adjacent initialized u32 cells fits in one
+                    // unaligned word. Keep the same row in each SIMD lane.
+                    let off = ((column & !1) * 4) as i32;
+                    let x = b.ins().load(types::I64, MemFlags::new(), a, off);
+                    let y = b.ins().load(types::I64, MemFlags::new(), c, off);
+                    let xx = b.ins().splat(types::I64X2, x);
+                    let both = b.ins().insertlane(xx, y, 1);
+                    let xy = if column % 2 == 0 {
+                        let mask = b.ins().iconst(types::I64, i64::from(u32::MAX));
+                        let low = b.ins().splat(types::I64X2, mask);
+                        b.ins().band(both, low)
+                    } else {
+                        b.ins().ushr_imm(both, 32)
+                    };
+                    b.ins().fcvt_from_uint(types::F64X2, xy)
+                }
+                Step::Cell { column, .. } if self.kind == Some(CellKind::U32) => {
+                    let offset = (column * 4) as i32;
+                    let x = b.ins().uload32(MemFlags::new(), a, offset);
+                    let y = b.ins().uload32(MemFlags::new(), c, offset);
+                    let xx = b.ins().splat(types::I64X2, x);
+                    let xy = b.ins().insertlane(xx, y, 1);
+                    b.ins().fcvt_from_uint(types::F64X2, xy)
+                }
+                Step::Cell { column, .. } if (column | 1) < self.width => {
+                    let off = ((column & !1) * 8) as i32;
+                    let x = b.ins().load(types::F64X2, MemFlags::new(), a, off);
+                    let y = b.ins().load(types::F64X2, MemFlags::new(), c, off);
+                    interleave(b, x, y)[(column & 1) as usize]
+                }
+                Step::Cell { column, .. } => {
+                    let x = b
+                        .ins()
+                        .load(types::F64, MemFlags::new(), a, (column * 8) as i32);
+                    let y = b
+                        .ins()
+                        .load(types::F64, MemFlags::new(), c, (column * 8) as i32);
+                    let xx = b.ins().splat(types::F64X2, x);
+                    b.ins().insertlane(xx, y, 1)
+                }
+                Step::Binary(op, l, r) => f64_arithmetic(b, op, values[l], values[r]),
+                Step::Capture(_) => unreachable!(),
+            });
+            values.push(v);
+        }
+        values
     }
 }

@@ -48,6 +48,57 @@ const DOUBLE: LayoutKind = LayoutKind::Scalar {
     float: true,
 };
 
+// The cursor and result indices stay u64. Only packed index vectors
+// (including their speculative lookahead) use the element's actual width.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum IndexWidth {
+    U32,
+    U64,
+}
+
+impl IndexWidth {
+    fn of(ty: &super::layout::Type) -> Option<Self> {
+        match (&ty.kind, ty.packed_bytes) {
+            (
+                LayoutKind::Scalar {
+                    bytes: 4,
+                    signed: false,
+                    float: false,
+                },
+                Some(4),
+            ) => Some(Self::U32),
+            (kind, Some(8)) if *kind == INDEX => Some(Self::U64),
+            _ => None,
+        }
+    }
+
+    fn address(self, b: &mut FunctionBuilder, ptr: Value, index: Value) -> Value {
+        let shift = match self {
+            Self::U32 => 2,
+            Self::U64 => 3,
+        };
+        let offset = b.ins().ishl_imm(index, shift);
+        b.ins().iadd(ptr, offset)
+    }
+
+    fn store(self, b: &mut FunctionBuilder, ptr: Value, len: Value, item: Value) {
+        let dst = self.address(b, ptr, len);
+        match self {
+            IndexWidth::U32 => b.ins().istore32(MemFlags::new(), item, dst, 0),
+            IndexWidth::U64 => b.ins().store(MemFlags::new(), item, dst, 0),
+        };
+    }
+
+    fn load(self, b: &mut FunctionBuilder, addr: Value, lane: i64) -> Value {
+        match self {
+            Self::U32 => b.ins().uload32(MemFlags::new(), addr, (lane * 4) as i32),
+            Self::U64 => b
+                .ins()
+                .load(types::I64, MemFlags::new(), addr, (lane * 8) as i32),
+        }
+    }
+}
+
 impl Input<'_> {
     fn bits(&self, id: Id) -> Option<u64> {
         match self.initial.get(&self.layout.slot(id.get()))? {
@@ -109,8 +160,43 @@ enum Step {
     Binary(Op, usize, usize),
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum CellKind {
+    F64,
+    U32,
+}
+
+impl CellKind {
+    fn of(ty: &super::layout::Type) -> Option<Self> {
+        match (&ty.kind, ty.packed_bytes) {
+            (kind, Some(8)) if *kind == DOUBLE => Some(Self::F64),
+            _ if IndexWidth::of(ty) == Some(IndexWidth::U32) => Some(Self::U32),
+            _ => None,
+        }
+    }
+
+    fn bytes(self) -> i64 {
+        match self {
+            Self::F64 => 8,
+            Self::U32 => 4,
+        }
+    }
+    fn load(self, b: &mut FunctionBuilder, addr: Value, column: u32) -> Value {
+        match self {
+            Self::F64 => b
+                .ins()
+                .load(types::F64, MemFlags::new(), addr, (column * 8) as i32),
+            Self::U32 => {
+                let word = b.ins().uload32(MemFlags::new(), addr, (column * 4) as i32);
+                b.ins().fcvt_from_uint(types::F64, word)
+            }
+        }
+    }
+}
+
 #[derive(Default, PartialEq)]
 struct Formula {
+    kind: Option<CellKind>,
     matrix: Option<usize>,
     width: u32,
     steps: Vec<Step>,
@@ -118,6 +204,10 @@ struct Formula {
 }
 
 impl Formula {
+    fn stride(&self) -> i64 {
+        self.kind.unwrap().bytes() * i64::from(self.width)
+    }
+
     fn push(&mut self, id: Id, step: Step) -> usize {
         let at = self.steps.len();
         self.steps.push(step);
@@ -139,9 +229,15 @@ impl Formula {
                 column: Some(column),
                 output,
             } => {
-                let base = input.array(*source, DOUBLE)?;
-                if *self.matrix.get_or_insert(base) != base
+                let element = input.layout.ty(source.get()).element().ok()?;
+                let kind = CellKind::of(element)?;
+                let base = input.layout.slot(source.get());
+                if *self.kind.get_or_insert(kind) != kind
+                    || *self.matrix.get_or_insert(base) != base
                     || input.layout.ty(index.get()).kind != INDEX
+                    // A widened cell can itself be an index. It changes
+                    // with the row, so it cannot be bound at loop entry.
+                    || (*index != item && self.slots.contains_key(&index.get()))
                 {
                     return None;
                 }
@@ -155,6 +251,24 @@ impl Formula {
             }
             Recipe::None => match input.plan.blocks()[at].action() {
                 Action::Scalar(Scalar::None) => return Some(()),
+                // Only the exact widening chain from an unsigned cell is
+                // transparent. A conversion of an arbitrary ID or an
+                // arithmetic result is not a packed floating-point load.
+                Action::Scalar(Scalar::Primitive {
+                    op: Op::U32ToU64 | Op::U64ToF64,
+                    operands,
+                    output,
+                }) if self.kind == Some(CellKind::U32) => {
+                    let &[value] = operands.as_ref() else {
+                        return None;
+                    };
+                    let k = *self.slots.get(&value.get())?;
+                    if !matches!(self.steps[k], Step::Cell { .. }) {
+                        return None;
+                    }
+                    self.slots.insert(output.get(), k);
+                    return Some(());
+                }
                 Action::Scalar(Scalar::Primitive {
                     op: op @ (Op::F64Add | Op::F64Sub | Op::F64Mul | Op::F64Div),
                     operands,
@@ -183,7 +297,7 @@ impl Formula {
         &self,
         b: &mut FunctionBuilder,
         bound: &Bound,
-        src: Value,
+        (src, width): (Value, IndexWidth),
         index: Value,
         count: Value,
         remaining: Value,
@@ -201,15 +315,12 @@ impl Formula {
         b.switch_to_block(issue);
         // The preceding checked group establishes at least one readable row.
         let last = b.ins().iadd_imm(bound.rows, -1);
-        let offset = b.ins().ishl_imm(index, 3);
-        let base = b.ins().iadd(src, offset);
+        let base = width.address(b, src, index);
         for j in 0..4 {
-            let id = b
-                .ins()
-                .load(types::I64, MemFlags::new(), base, ((AHEAD + j) * 8) as i32);
+            let id = width.load(b, base, AHEAD + j);
             let row = b.ins().iadd_imm(id, -1);
             let safe = b.ins().umin(row, last);
-            let offset = b.ins().imul_imm(safe, 8 * i64::from(self.width));
+            let offset = b.ins().imul_imm(safe, self.stride());
             let addr = b.ins().iadd(bound.ptr, offset);
             b.ins().prefetch_read(addr);
         }
@@ -240,12 +351,9 @@ impl Formula {
                 } => {
                     let addr = *addresses.entry(slot).or_insert_with(|| {
                         let index = words.read(b, slot);
-                        row_address(b, ptr, rows, width, index, miss)
+                        row_address(b, ptr, rows, self.stride(), index, miss)
                     });
-                    Some(
-                        b.ins()
-                            .load(types::F64, MemFlags::new(), addr, (column * 8) as i32),
-                    )
+                    Some(self.kind.unwrap().load(b, addr, column))
                 }
                 Step::Cell { row: None, .. } => None,
                 Step::Capture(slot) => {
@@ -263,7 +371,7 @@ impl Formula {
     }
 
     fn eval(&self, b: &mut FunctionBuilder, bound: &Bound, item: Value, miss: Block) -> Vec<Value> {
-        let addr = row_address(b, bound.ptr, bound.rows, i64::from(self.width), item, miss);
+        let addr = row_address(b, bound.ptr, bound.rows, self.stride(), item, miss);
         self.eval_at(b, bound, addr)
     }
 
@@ -271,10 +379,7 @@ impl Formula {
         let mut values = Vec::new();
         for (&step, &fixed) in self.steps.iter().zip(&bound.fixed) {
             let v = fixed.unwrap_or_else(|| match step {
-                Step::Cell { column, .. } => {
-                    b.ins()
-                        .load(types::F64, MemFlags::new(), addr, (column * 8) as i32)
-                }
+                Step::Cell { column, .. } => self.kind.unwrap().load(b, addr, column),
                 Step::Binary(op, l, r) => f64_arithmetic(b, op, values[l], values[r]),
                 Step::Capture(_) => unreachable!(),
             });
@@ -298,10 +403,14 @@ fn check(b: &mut FunctionBuilder, ok: Value, miss: Block) {
 
 // A checked unique row has spare capacity for the whole group. A
 // rejected index leaves its slot unpublished for the next candidate.
-fn put_index(b: &mut FunctionBuilder, ptr: Value, len: Value, item: Value, keep: Value) -> Value {
-    let offset = b.ins().ishl_imm(len, 3);
-    let dst = b.ins().iadd(ptr, offset);
-    b.ins().store(MemFlags::new(), item, dst, 0);
+fn put_index(
+    b: &mut FunctionBuilder,
+    (ptr, width): (Value, IndexWidth),
+    len: Value,
+    item: Value,
+    keep: Value,
+) -> Value {
+    width.store(b, ptr, len, item);
     let inc = b.ins().uextend(types::I64, keep);
     b.ins().iadd(len, inc)
 }
@@ -310,14 +419,14 @@ fn row_address(
     b: &mut FunctionBuilder,
     ptr: Value,
     rows: Value,
-    width: i64,
+    stride: i64,
     id: Value,
     miss: Block,
 ) -> Value {
     let at = b.ins().iadd_imm(id, -1);
     let ok = b.ins().icmp(I::UnsignedLessThan, at, rows);
     check(b, ok, miss);
-    let offset = b.ins().imul_imm(at, width * 8);
+    let offset = b.ins().imul_imm(at, stride);
     b.ins().iadd(ptr, offset)
 }
 

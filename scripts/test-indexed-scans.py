@@ -2,6 +2,7 @@
 import json
 import runpy
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -75,7 +76,61 @@ n := count<u64>
 """
 
 
-def check(driver, source, rows, expected, scans, *, excess=0, scalar=False, invalid=False):
+U32 = """p := P<[u32]>
+value(k<u32>) => (x<f64>) :=
+  integer := k<u64>
+  x := integer<f64>."""
+
+
+def u32_worker(meta, shape, count, expected):
+    # The shared PolyBench worker owns f64 inputs. Bind the packed u32 file
+    # to the actual matrix port here and inspect the final u64 row exactly.
+    matrix, size = sorted(meta["inputs"], key=lambda p: p["type"]["words"], reverse=True)
+    assert matrix["type"]["kind"]["array_element"]["kind"] == dict(
+        scalar_bytes=4, signed=False, float=False)
+    assert size["type"]["kind"] == dict(scalar_bytes=8, signed=False, float=False)
+    assert meta["input_words"] == 7 and meta["output_words"] == 6
+    assert list(API["leaves"](meta["output_types"][-1], 0)) == [("U64Matrix", 0)]
+    rows, columns = shape
+    return f"""#![allow(dead_code, unused_imports)]
+mod compact_runtime;
+use compact_runtime::{{Heap, NativeStatus}};
+use std::ffi::c_void;
+unsafe extern "C" {{
+    fn mech_compact_closed_v2(heap: *mut c_void, input: *const u64, output: *mut u64) -> NativeStatus;
+}}
+fn main() {{
+    let cells: Vec<_> = include_bytes!("cells.bin").chunks_exact(4)
+        .map(|x| u32::from_le_bytes(x.try_into().unwrap())).collect();
+    let len = cells.len() as u64;
+    assert_eq!(len, {rows} * {columns});
+    let mut input = [0u64; 7];
+    let base = {matrix["input_offset"]};
+    input[base..base+6].copy_from_slice(&[cells.as_ptr() as u64, len, len, {rows}, {columns}, 0]);
+    input[{size["input_offset"]}] = {count};
+    let mut output = [0u64; 6];
+    let mut heap = Heap::new();
+    // The input slice and heap stay live until the exact output check.
+    let status = unsafe {{
+        mech_compact_closed_v2((&mut heap as *mut Heap).cast(), input.as_ptr(), output.as_mut_ptr())
+    }};
+    assert_eq!(status.status, 0, "failed at source origin {{}}", status.origin);
+    let expected: &[u64] = &{expected};
+    let [ptr, n, cap, rows, columns, _] = output;
+    assert_eq!((n, rows, columns), (expected.len() as u64, 1, expected.len() as u64));
+    assert!(n <= cap);
+    if n != 0 {{
+        assert!(ptr != 0 && ptr % 8 == 0);
+        let actual = unsafe {{ std::slice::from_raw_parts(ptr as *const u64, expected.len()) }};
+        assert_eq!(actual, expected);
+    }}
+    heap.discard_private();
+    assert_eq!(heap.counters.live_payload_bytes, 0);
+}}
+"""
+
+
+def check(driver, source, rows, expected, scans, *, excess=0, scalar=False, invalid=False, u32=False):
     inputs = dict(P=dict(shape=[len(rows), len(rows[0])], values=[x for row in rows for x in row]),
                   count=dict(u64=len(rows) + excess))
     shapes = [] if scalar else [[1, len(expected)]]
@@ -83,6 +138,11 @@ def check(driver, source, rows, expected, scans, *, excess=0, scalar=False, inva
         tmp = Path(directory)
         src = tmp / "scan.mec"
         src.write_text(source)
+        if u32:
+            assert not scalar
+            cells = tmp / "cells.bin"
+            cells.write_bytes(b"".join(struct.pack("<I", x) for x in inputs["P"].pop("values")))
+            inputs["P"].update(file=str(cells), packed_le="u32")
         spec = tmp / "inputs.json"
         spec.write_text(json.dumps(inputs))
         for mode, name in (("emit-compact", "entry"), ("emit-compact-decoded", "decoded")):
@@ -94,9 +154,12 @@ def check(driver, source, rows, expected, scans, *, excess=0, scalar=False, inva
             kinds = Counter(s["kind"] for s in meta.get("indexed_scans", []))
             assert kinds == Counter(scans), (kinds, scans)
             assert obj.read_bytes() == (tmp / "entry.o").read_bytes()
-        case = dict(inputs=inputs, expected=expected)
-        (tmp / "packets.rs").write_text(API["packets"](case, meta, shapes))
-        shutil.copyfile(API["WORKER"], tmp / "main.rs")
+        if u32:
+            (tmp / "main.rs").write_text(u32_worker(meta, inputs["P"]["shape"], len(rows) + excess, expected))
+        else:
+            case = dict(inputs=inputs, expected=expected)
+            (tmp / "packets.rs").write_text(API["packets"](case, meta, shapes))
+            shutil.copyfile(API["WORKER"], tmp / "main.rs")
         shutil.copytree(API["RUNTIME"], tmp / "compact_runtime")
         command = ["rustc", "--edition=2024", "-C", "link-arg=entry.o", "main.rs", "-o", "worker"]
         subprocess.run(API["compact_runtime_link"](command, tmp / "entry.o"), cwd=tmp, check=True)
@@ -105,7 +168,40 @@ def check(driver, source, rows, expected, scans, *, excess=0, scalar=False, inva
             assert proc.returncode != 0 and "failed at source origin" in proc.stderr, proc
         else:
             assert proc.returncode == 0, proc
-            assert API["validation"](proc.stdout, len(expected), False)["actual"]["shapes"] == shapes
+            if not u32:
+                assert API["validation"](proc.stdout, len(expected), False)["actual"]["shapes"] == shapes
+
+
+def check_u32(driver):
+    # An odd stride and keys straddling the sign bit, including a secondary
+    # unsigned comparison between two equal maximum primary keys.
+    high, limit, exact = 2**31, 2**32 - 1, 2**24
+    rows = [(0, 1, 0), (limit, 1, limit), (high + 1, 5, high + 3),
+            (limit - 1, limit, limit), (exact, 2, exact + 1), (limit, high - 1, limit - 1),
+            (high + 3, 4, high + 1), (1, 17, high + 1), (exact + 3, 5, exact + 1)]
+    rank = ORDER.replace("P<[f64]>", "P<[u32]>").replace(",1u64]", ",3u64]")
+    check(driver, rank, rows, [1, 4], ["lexicographic-extrema"], u32=True)
+    # Two adjacent integers above 2**24 collapse if a load rounds via f32.
+    # Exercise both current-row and fixed-row widening, then ordered ties.
+    selection = U32 + """
+n := count<u64>
+ids := [i | i <- 1u64..=n, value(p[i,3u64]) > value(p[i,1u64])]
+[i | i <- ids, value(p[i,3u64]) > value(p[5u64,1u64])]
+"""
+    check(driver, selection, rows, [3, 4, 5, 8], ["stable-filter"] * 2, u32=True)
+    batch = (BATCH.replace("p := P<[f64]>", U32)
+             .replace("p[i,1u64] * p[i,2u64]", "value(p[i,3u64]) - value(p[i,1u64])")
+             .replace("cost > 1.0", "cost > 0.0").replace("4u64))", "12u64))"))
+    check(driver, batch, rows, [3, 4, 5, 8, 9], ["indexed-batch"], u32=True)
+    check(driver, batch, rows, [], ["indexed-batch"], excess=1, u32=True)
+    # The second lookup depends on this iteration's first lookup. It is
+    # neither a captured row nor the loop cursor, so this scan must decline.
+    nested = U32 + """
+wide(k<u32>) => <u64> := k<u64>.
+n := count<u64>
+[i | i <- 1u64..=n, value(p[wide(p[i,1u64]),2u64]) > 0.0]
+"""
+    check(driver, nested, [(1, 0), (1, 9), (2, 0), (2, 4), (4, 0)], [3, 4, 5], [], u32=True)
 
 
 def main(driver):
@@ -163,12 +259,46 @@ def main(driver):
     check(driver, BATCH, repeated, [], combined, excess=1)
     # Source error after several speculative appends must still be reported.
     check(driver, BATCH.replace("4u64))", "256u64))"), repeated, [], combined, excess=1)
+    # Direct scans can start inside the table. Preserve inclusive ties
+    # across group boundaries and resume after exhausting each builder.
+    direct = (BATCH.replace("ids<[u64]:1,_>", "n<u64>").replace("#Offers(ids)", "#Offers(n)")
+              .replace("#Offers([i | i <- 1u64..=n])", "#Offers(n)")
+              .replace(":Scan(1u64,", ":Scan(3u64,").replace("sequence/length(ids)", "n")
+              .replace("i := ids[j]", "i := j").replace("4u64))", "1u64))"))
+    check(driver, direct, repeated, kept + [wins[-1]], combined)
+    check(driver, direct, repeated, [], combined, excess=1)
+    # The indices can have different widths from the accumulator, whether
+    # the scan reads the cursor, a packed u32 vector or a u64 vector.
+    def small_output(source):
+        return (source.replace("saved<[u64]", "saved<[u32]")
+                .replace("with-capacity(0u64", "with-capacity(0u32")
+                .replace("append(saved, i)", "append(saved, i<u32>)")
+                .replace("sequence/append(saved, best)", "sequence/append([k<u64> | k <- saved], best)"))
+
+    packed = (BATCH.replace("ids<[u64]", "ids<[u32]").replace("i := ids[j]", "k := ids[j]\n        i := k<u64>")
+              .replace("#Offers([i |", "#Offers([i<u32> |"))
+    for source in (small_output(direct), small_output(BATCH), packed, small_output(packed)):
+        check(driver, source, repeated, kept + [wins[-1]], combined)
+        check(driver, source, repeated, [], combined, excess=1)
+    # The changing builder is not a fixed matrix. Its first read must
+    # raise the ordinary bounds error even though the input table is valid.
+    changing = small_output(BATCH.replace("p := P<[f64]>", U32).replace(
+        "p[i,1u64] * p[i,2u64]", "value(saved[i,1u64]) * value(p[i,2u64])"))
+    check(driver, changing, [(1, 2)] * 9, [], [], invalid=True, u32=True)
+    # Sparse packed selectors exercise the lookahead and replay after
+    # successfully appending several groups, including duplicate winners.
+    few = packed.replace("[i<u32> | i <- 1u64..=n]", "[i<u32> | i <- 1u64..=49u64]")
+    few = small_output(few.replace("4u64))", "64u64))"))
+    check(driver, few, repeated * 4, [i for i in kept if i <= 49] + [47], combined)
+    bad = few.replace("[i<u32> | i <- 1u64..=49u64]", "[[i<u32> | i <- 1u64..=49u64], [9999u32]]")
+    check(driver, bad, repeated * 4, [], combined, invalid=True)
     # An observable change in either one's append or the other's
     # tie path must decline the fused schedule.
     check(driver, BATCH.replace("append(saved, i)", "append(saved, 2u64)"),
           repeated, [2] * len(kept) + [wins[-1]], [])
     check(driver, BATCH.replace("false => best", "false => i"), repeated,
           kept + [len(repeated)], [])
+    check_u32(driver)
     print("Original and decoded checked scans passed")
 
 

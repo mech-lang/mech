@@ -4,7 +4,8 @@
 //! `resident-warm` times fresh turns and `compute-check` only tests lowering.
 use mech_core::ReactiveInstanceId;
 use mech_core::{
-    FloatWidth, ManagedMemoryBudget, MemoryBudgetLimits, SchemaBody, Value, ValueDataDraft as Data,
+    FloatWidth, IntegerWidth, ManagedMemoryBudget, MemoryBudgetLimits, SchemaBody, Value,
+    ValueDataDraft as Data,
     snapshot::{F32Bits, F64Bits, SnapshotValidationContext, ValueDraft},
 };
 use mech_engine::{
@@ -92,28 +93,37 @@ fn packed_input(
     let SchemaBody::Matrix { element, .. } = schema.body() else {
         return Err("packed inputs must be matrices".into());
     };
+    // Charge the destination width. The file's cell width is checked by
+    // read_cells, including the widening conversion from u32 to f64.
     let cell_size = match element.as_ref() {
-        SchemaBody::FloatingPoint(FloatWidth::W32) => 4,
+        SchemaBody::FloatingPoint(FloatWidth::W32)
+        | SchemaBody::UnsignedInteger(IntegerWidth::W32) => 4,
         SchemaBody::FloatingPoint(FloatWidth::W64) => 8,
-        _ => return Err("packed input requires f32 or f64 elements".into()),
+        _ => return Err("packed input requires u32, f32 or f64 elements".into()),
     };
     if count > MEMORY_CAP as usize / cell_size {
         return Err("packed matrix exceeds the driver memory budget".into());
     }
-    match (cell_size, spec["packed_le"].as_str()) {
-        (4, Some("f32")) => Value::from_f32_matrix(
+    match (element.as_ref(), spec["packed_le"].as_str()) {
+        (SchemaBody::UnsignedInteger(IntegerWidth::W32), Some("u32")) => Value::from_u32_matrix(
+            id,
+            shape,
+            read_cells(file, count, u32::from_le_bytes)?,
+            schemas,
+        ),
+        (SchemaBody::FloatingPoint(FloatWidth::W32), Some("f32")) => Value::from_f32_matrix(
             id,
             shape,
             read_cells(file, count, |x| F32Bits::from_bits(u32::from_le_bytes(x)))?,
             schemas,
         ),
-        (8, Some("f64")) => Value::from_f64_matrix(
+        (SchemaBody::FloatingPoint(FloatWidth::W64), Some("f64")) => Value::from_f64_matrix(
             id,
             shape,
             read_cells(file, count, |x| F64Bits::from_bits(u64::from_le_bytes(x)))?,
             schemas,
         ),
-        (8, Some("u32")) => Value::from_f64_matrix(
+        (SchemaBody::FloatingPoint(FloatWidth::W64), Some("u32")) => Value::from_f64_matrix(
             id,
             shape,
             read_cells(file, count, |x| {
@@ -616,6 +626,66 @@ mod tests {
         );
         assert!(result.get("samples_seconds").is_none());
         assert!(qualify("f32", 1, Some("resident-check")).is_err());
+    }
+
+    #[test]
+    fn packed_u32_checks_file_width_and_charges_the_destination_type() {
+        let dir = tempfile::tempdir().unwrap();
+        let cells = dir.path().join("cells");
+        let path = cells.to_str().unwrap();
+        let values = [0u32, 0x0102_0304, 16_777_217, u32::MAX];
+        let bytes: Vec<_> = values.into_iter().flat_map(u32::to_le_bytes).collect();
+        for (kind, width) in [("u32", 4), ("f64", 8)] {
+            let source = format!("a := A<[{kind}]>\na\n");
+            let parsed = parse_canonical_document(
+                TextSnapshot::new(DocumentId(1), Revision(1), source.as_str()).unwrap(),
+                ParseConfig::default(),
+            );
+            let artifact = CanonicalSourceFrontend
+                .compile_document_with_catalog(
+                    &DocumentSyntax::cast(parsed.syntax()).unwrap(),
+                    mech_stdlib::source_catalog(),
+                )
+                .unwrap()
+                .compile_artifact()
+                .unwrap();
+            let read = |encoding: &str, shape: [u64; 2]| {
+                let spec = json!({"packed_le": encoding, "shape": shape});
+                packed_input(&artifact, artifact.inputs()[0].schema, &spec, path)
+            };
+            std::fs::write(&cells, &bytes).unwrap();
+            let result = read("u32", [2, 2]).unwrap();
+            assert_eq!(matrix_shape(&artifact, &result).unwrap(), Some(vec![2, 2]));
+            let expected = values.map(|n| match kind {
+                "u32" => Data::U32(n),
+                _ => Data::F64(F64Bits::from_f64(f64::from(n))),
+            });
+            assert_eq!(
+                result.canonical_data_draft().unwrap(),
+                Data::Matrix(expected.into())
+            );
+            assert!(read("f32", [2, 2]).unwrap_err().contains("encoding"));
+            // A short file exercises both sides of the cap without allocating it.
+            assert!(
+                read("u32", [1, MEMORY_CAP / width])
+                    .unwrap_err()
+                    .contains("packed input length")
+            );
+            assert!(
+                read("u32", [1, MEMORY_CAP / width + 1])
+                    .unwrap_err()
+                    .contains("memory budget")
+            );
+            // Both destinations require exactly four input bytes per cell.
+            for length in [bytes.len() - 1, bytes.len() + 1] {
+                std::fs::write(&cells, vec![0u8; length]).unwrap();
+                assert!(
+                    read("u32", [2, 2])
+                        .unwrap_err()
+                        .contains("packed input length")
+                );
+            }
+        }
     }
 
     #[test]
