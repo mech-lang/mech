@@ -27,6 +27,7 @@ private struct Plan: Decodable {
         let name: String
         let inputs: [Int]
         let output, groups, threads: Int
+        let bounds_groups: Int?
     }
     struct Schedule: Decodable {
         let kind, source: String
@@ -160,16 +161,20 @@ final class MetalArray {
         for kernel in plan.schedule.kernels {
             guard plan.nodes.indices.contains(kernel.output), registers[kernel.output] == nil,
                   kernel.inputs.count < 31, kernel.threads > 0, kernel.groups > 0,
-                  kernel.groups <= Int(UInt32.max) / kernel.threads,
-                  let function = library.makeFunction(name: kernel.name)
+                  kernel.groups <= Int(UInt32.max) / kernel.threads
             else { throw ArrayFailure("invalid kernel \(kernel.name)") }
-            let pipeline = try device.makeComputePipelineState(function: function)
-            guard kernel.threads <= pipeline.maxTotalThreadsPerThreadgroup,
-                  kernel.threads <= device.maxThreadsPerThreadgroup.width,
-                  pipeline.staticThreadgroupMemoryLength <= device.maxThreadgroupMemoryLength,
-                  !stream || (pipeline.threadExecutionWidth == 32 && kernel.threads % 32 == 0)
-            else { throw ArrayFailure("unsupported launch geometry for \(kernel.name)") }
 
+            func launch(_ function: MTLFunction, _ args: [MTLBuffer], _ groups: Int) throws {
+                let pipeline = try device.makeComputePipelineState(function: function)
+                guard kernel.threads <= pipeline.maxTotalThreadsPerThreadgroup,
+                      kernel.threads <= device.maxThreadsPerThreadgroup.width,
+                      pipeline.staticThreadgroupMemoryLength <= device.maxThreadgroupMemoryLength,
+                      !stream || (pipeline.threadExecutionWidth == 32 && kernel.threads % 32 == 0)
+                else { throw ArrayFailure("unsupported launch geometry for \(kernel.name)") }
+                steps.append(Dispatch(pipeline: pipeline, buffers: args,
+                    groups: MTLSize(width: groups, height: 1, depth: 1),
+                    threads: MTLSize(width: kernel.threads, height: 1, depth: 1)))
+            }
             var buffers = try kernel.inputs.map { reg -> MTLBuffer in
                 guard let buffer = registers[reg] else {
                     throw ArrayFailure("unavailable input register \(reg) for \(kernel.name)")
@@ -189,9 +194,28 @@ final class MetalArray {
             }
             registers[kernel.output] = destination
             buffers.append(destination)
-            steps.append(Dispatch(pipeline: pipeline, buffers: buffers,
-                groups: MTLSize(width: kernel.groups, height: 1, depth: 1),
-                threads: MTLSize(width: kernel.threads, height: 1, depth: 1)))
+            if let groups = kernel.bounds_groups {
+                // Check the actual resident inputs again on every submission.
+                // The serial encoder orders the preflight before both versions.
+                // Exactly one version performs any array reads or writes.
+                guard stream, buffers.count == 4,
+                      groups == ((buffers[0].length + buffers[1].length) / 16
+                                 + kernel.threads - 1) / kernel.threads,
+                      let test = library.makeFunction(name: "input_bounds")
+                else { throw ArrayFailure("invalid input bounds dispatch") }
+                try launch(test, Array(buffers.prefix(2)), groups)
+                for checked in [true, false] {
+                    var flag = checked
+                    let constants = MTLFunctionConstantValues()
+                    constants.setConstantValue(&flag, type: .bool, index: 0)
+                    let variant = try library.makeFunction(name: kernel.name, constantValues: constants)
+                    try launch(variant, buffers, kernel.groups)
+                }
+            } else {
+                guard let function = library.makeFunction(name: kernel.name)
+                else { throw ArrayFailure("missing function \(kernel.name)") }
+                try launch(function, buffers, kernel.groups)
+            }
         }
         dispatches = steps
     }
@@ -199,10 +223,10 @@ final class MetalArray {
     // A failure is per submission, even on concurrent buffers that use the same program.
     // The caller must validate completion before publishing any output.
     func encodeChecked(_ cb: MTLCommandBuffer) throws -> () throws -> Void {
-        guard let fault = cb.device.makeBuffer(length: 4, options: .storageModeShared) else {
+        guard let fault = cb.device.makeBuffer(length: 8, options: .storageModeShared) else {
             throw ArrayFailure("cannot allocate numerical status")
         }
-        fault.contents().storeBytes(of: UInt32(0), as: UInt32.self)
+        fault.contents().initializeMemory(as: UInt32.self, repeating: 0, count: 2)
         guard let encoder = cb.makeComputeCommandEncoder(dispatchType: .serial) else {
             throw ArrayFailure("cannot create Metal compute encoder")
         }

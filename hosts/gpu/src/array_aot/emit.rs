@@ -478,6 +478,14 @@ impl Code<'_> {
             self.pack(base, panel, rows, depth, transpose);
         }
         self.sync();
+        // Both packed inputs are immutable after the team barrier. All
+        // padded lanes are zero. A failed bound selects the checked code.
+        let bounded = p.bounded.then(|| {
+            self.bounded_panels(
+                left,
+                (p.rows.next_multiple_of(TILE) + p.depth.next_multiple_of(TILE)) * p.inner,
+            )
+        });
         let private = self.offset(self.scratch, p.shared);
         let rows = self.at(private, self.worker, p.private);
         let packed = if p.packed {
@@ -496,7 +504,7 @@ impl Code<'_> {
                     let dest = c.at(packed, j, 4 * TILE * TILE);
                     c.call(&symbol(p.inner), &[block, source, dest]);
                 });
-                c.transform::<2>(p, packed, F32X4);
+                c.transform::<2>(p, packed, F32X4, bounded);
             } else {
                 let zero = c.constant(0);
                 c.contract(
@@ -508,7 +516,7 @@ impl Code<'_> {
                 );
                 c.range(zero, active, |c, r| {
                     let row = c.at(rows, r, 4 * p.depth);
-                    c.transform::<1>(p, row, F32);
+                    c.transform::<1>(p, row, F32, bounded);
                     if p.depth % 4 == 0 {
                         return;
                     }

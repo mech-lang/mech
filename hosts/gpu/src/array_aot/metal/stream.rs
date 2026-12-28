@@ -131,10 +131,13 @@ pub(super) fn lower(nodes: &[Node], result: usize) -> Option<Schedule> {
     })?;
     let cache = (k + d) * 32 * 4 <= 16 * 1024
         && grid::product([rows, n], nodes[c].shape, [32 * m, 32, 16]).is_ok();
+    let guarded = bounds::finite(k, n, &chain.ops);
     let source = format!(
-        "#define M {m}\n#define K {k}\n#define D {d}\n#define N {n}\n\
+        "#define BOUNDED {}\n#define LIMIT_BITS {}u\n#define ROWS {rows}\n#define M {m}\n#define K {k}\n#define D {d}\n#define N {n}\n\
          #define CACHE_LAST {}\n#define SHIFT {}\n#define FACTOR {}\n\
          #define COMBINE {}\n#define TRANSFORM(v) {}\n{}",
+        u8::from(guarded),
+        bounds::LIMIT_BITS,
         u8::from(cache),
         u8::from(merge.rescale.is_some()),
         u8::from(merge.combine.is_some()),
@@ -153,6 +156,7 @@ pub(super) fn lower(nodes: &[Node], result: usize) -> Option<Schedule> {
             output: result,
             groups,
             threads: 128,
+            bounds_groups: guarded.then(|| ((rows + n) * k / 4).div_ceil(128)),
         }],
     })
 }

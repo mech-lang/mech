@@ -22,8 +22,26 @@ inline void validate(float2 x, device atomic_uint* fault) {
         atomic_store_explicit(fault, 1u, memory_order_relaxed);
 }
 
+#if BOUNDED
+constant bool check_terms [[function_constant(0)]];
+// The second word selects a version. It never signals numerical failure.
+// Every thread in a group reads the same, now immutable selection word.
+kernel void input_bounds(device const uint4* left [[buffer(0)]],
+                         device const uint4* right [[buffer(1)]],
+                         device atomic_uint* status [[buffer(2)]],
+                         uint i [[thread_position_in_grid]]) {
+    constexpr uint split = ROWS * K / 4;
+    if (i >= split + N * K / 4) return;
+    uint4 bits = i < split ? left[i] : right[i - split];
+    if (any((bits & 0x7fffffffu) > LIMIT_BITS))
+        atomic_store_explicit(status+1, 1u, memory_order_relaxed);
+}
+#else
+constant bool check_terms = true;
+#endif
+
 inline float2 checked(float2 x, device atomic_uint* fault) {
-    validate(x, fault);
+    if (check_terms) validate(x, fault);
     return x;
 }
 
@@ -37,6 +55,9 @@ kernel void contract(device const float* left [[buffer(0)]],
                      uint block [[threadgroup_position_in_grid]],
                      ushort lane [[thread_index_in_simdgroup]],
                      ushort sg [[simdgroup_index_in_threadgroup]]) {
+#if BOUNDED
+    if (check_terms != bool(atomic_load_explicit(fault+1, memory_order_relaxed))) return;
+#endif
     uint begin = (block * 4 + sg) * M * 8;
     Fragment x[M][K/8], y[M][D/8];
     float high[M], low[M], sum[M];
@@ -76,7 +97,7 @@ kernel void contract(device const float* left [[buffer(0)]],
             float2 h = high[i];
             EACH(j,4) {
                 float2 t = @OBSERVE@;
-                low[i] = min(low[i], min(t.x, t.y));
+                if (check_terms) low[i] = min(low[i], min(t.x, t.y));
                 h = max(h, t);
             }
             float m = max(h.x, h.y);
@@ -91,7 +112,7 @@ kernel void contract(device const float* left [[buffer(0)]],
             float2 s = 0;
             EACH(j,4) {
                 float2 v = pair(z[i][j]);
-                validate(v, fault);
+                if (check_terms) validate(v, fault);
                 v = TRANSFORM(v);
                 z[i][j].thread_elements()[0] = v.x;
                 z[i][j].thread_elements()[1] = v.y;
@@ -117,7 +138,9 @@ kernel void contract(device const float* left [[buffer(0)]],
 #if SHIFT
     // Negative overflow in a maximum shift can be masked by exp.
     // Compare each lane's smallest term with the final row maximum.
-    EACH(i,M) validate(float2(low[i] - high[i]), fault);
+    if (check_terms) {
+        EACH(i,M) validate(float2(low[i] - high[i]), fault);
+    }
 #endif
 #if FACTOR
     EACH(i,M) validate(float2(sum[i]), fault);

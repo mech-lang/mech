@@ -19,6 +19,7 @@ pub(super) enum Step {
 
 pub(super) struct Products {
     pub packed: bool,
+    pub bounded: bool,
     pub steps: Vec<Step>,
     pub left: usize,
     pub right: usize,
@@ -172,6 +173,7 @@ pub(super) fn plan(
     l.scratch_bytes = shared + l.workers * private;
     Ok(Products {
         packed,
+        bounded: bounds::finite(inner, depth, &chain.ops),
         steps,
         left,
         right,

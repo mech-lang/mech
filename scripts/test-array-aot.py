@@ -232,6 +232,10 @@ def main(driver):
                     # disappear under exp. Also check a finite product whose
                     # subtraction overflows, and the final contraction.
                     first = [1., 0., 0., 0., 0.] * size
+                    # A failed bound alone cannot reject a valid product.
+                    large = dict(data, first=[x * 2**40 for x in data["first"]],
+                                 second=[x / 2**40 for x in data["second"]])
+                    assert invoke(layout, large, raw=True) == result
                     for x, y in ((2., 0.), (1., 3e38)):
                         second = [-3e38] + [0.] * 4 + [y] + [0.] * 74
                         invoke(layout, dict(data, first=[x] + first[1:], second=second), reject=True)

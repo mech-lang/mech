@@ -124,6 +124,7 @@ pub(super) fn lower(nodes: &[Node], result: usize) -> Result<Schedule> {
             output,
             groups: cells.div_ceil(THREADS),
             threads: THREADS,
+            bounds_groups: None,
         });
     }
     Ok(Schedule {

@@ -121,7 +121,45 @@ impl Code<'_> {
         }
     }
 
-    pub(super) fn transform<const N: usize>(&mut self, p: &Products, panel: Value, ty: Type) {
+    pub(super) fn bounded_panels(&mut self, base: Value, n: usize) -> Value {
+        // One contiguous SIMD scan covers all elements of both panels.
+        assert_eq!(n % TILE, 0);
+        let miss = self.f.create_block();
+        let done = self.f.create_block();
+        let result = self.f.append_block_param(done, I8);
+        let mag = self.f.ins().iconst(I32, 0x7fff_ffff);
+        let mag = self.f.ins().splat(I32X4, mag);
+        let limit = self.f.ins().iconst(I32, i64::from(bounds::LIMIT_BITS));
+        let limit = self.f.ins().splat(I32X4, limit);
+        self.repeat(n / TILE, |c, i| {
+            let at = c.at(base, i, 4 * TILE);
+            let valid = c.f.create_block();
+            let bad = [0, 16].map(|off| {
+                let bits = c.load(I32X4, at, off);
+                let abs = c.f.ins().band(bits, mag);
+                c.f.ins().icmp(IntCC::SignedGreaterThan, abs, limit)
+            });
+            let either = c.f.ins().bor(bad[0], bad[1]);
+            let any = c.f.ins().vany_true(either);
+            c.f.ins().brif(any, miss, &[], valid, &[]);
+            c.f.switch_to_block(valid);
+        });
+        let yes = self.f.ins().iconst(I8, 1);
+        self.f.ins().jump(done, &[yes.into()]);
+        self.f.switch_to_block(miss);
+        let no = self.f.ins().iconst(I8, 0);
+        self.f.ins().jump(done, &[no.into()]);
+        self.f.switch_to_block(done);
+        result
+    }
+
+    pub(super) fn transform<const N: usize>(
+        &mut self,
+        p: &Products,
+        panel: Value,
+        ty: Type,
+        bounded: Option<Value>,
+    ) {
         let width = ty.bytes() as usize;
         for step in &p.steps {
             match step {
@@ -131,7 +169,20 @@ impl Code<'_> {
                     let unused = self.f.ins().f32const(0.0);
                     self.call(symbol, &[panel, n, unused, panel]);
                 }
-                Step::Check => self.check_words(panel, p.depth * N * width / 4),
+                Step::Check => {
+                    let skip = bounded.map(|ok| {
+                        let skip = self.f.create_block();
+                        let check = self.f.create_block();
+                        self.f.ins().brif(ok, skip, &[], check, &[]);
+                        self.f.switch_to_block(check);
+                        skip
+                    });
+                    self.check_words(panel, p.depth * N * width / 4);
+                    if let Some(skip) = skip {
+                        self.f.ins().jump(skip, &[]);
+                        self.f.switch_to_block(skip);
+                    }
+                }
                 Step::Broadcast(fold, op, check_sum) => {
                     let scalars = self.panel_fold::<N>(panel, p.depth, *fold, ty);
                     if *check_sum {

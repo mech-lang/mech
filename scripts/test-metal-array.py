@@ -147,6 +147,13 @@ def main(driver):
         check(NORMALIZE, dict(first=left, second=right, third=last),
               [expected] * 96, schedule="stream")
 
+        # A conservative bound may fail on a perfectly valid product.
+        # The conditional kernel must then compute the result with checks.
+        large = [[v[0] * 2**40] + v[1:] for v in left]
+        tiny = [[v[0] / 2**40] + v[1:] for v in right]
+        check(NORMALIZE, dict(first=large, second=tiny, third=last),
+              [expected] * 96, schedule="stream")
+
         # Exp can hide -infinity. Exercise both a failed product and a
         # failed shift with otherwise finite inputs on both schedules.
         for n, schedule in [(96, "stream"), (95, "elementary")]:

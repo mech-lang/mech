@@ -28,6 +28,8 @@ struct Kernel {
     output: usize,
     groups: usize,
     threads: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    bounds_groups: Option<usize>,
 }
 
 #[derive(Serialize)]

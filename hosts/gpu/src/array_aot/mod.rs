@@ -7,6 +7,7 @@ use mech_engine::ProgramArtifact;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
+mod bounds;
 mod emit;
 pub(crate) mod graph;
 mod grid;
