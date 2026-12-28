@@ -95,6 +95,8 @@ fn each_numeric_executor(probe: impl Fn(&str, &GraphNumericBackend, Optimization
 #[test]
 fn live_float_edges_all_executors() {
     each_numeric_executor(|name, executor, opt| {
+        parity::review_composition::check_refined_comparisons(executor, opt);
+        parity::review_composition::check_imaginary_peers(executor, opt);
         parity::review_composition::check_remainder(executor, opt);
         parity::review_composition::check_float_edges(executor, opt);
         parity::review_composition::check_float_stores(executor, opt);

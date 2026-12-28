@@ -2161,11 +2161,11 @@ impl SemanticBuilder {
                     selected.syntax(),
                     "assignment semantics",
                 )? {
-                    CanonicalOpAssign::Add => "math/add",
-                    CanonicalOpAssign::Sub => "math/sub",
-                    CanonicalOpAssign::Mul => "math/mul",
-                    CanonicalOpAssign::Div => "math/div",
-                    CanonicalOpAssign::Exp => "math/pow",
+                    CanonicalOpAssign::Add => CanonicalOperator::Add,
+                    CanonicalOpAssign::Sub => CanonicalOperator::Subtract,
+                    CanonicalOpAssign::Mul => CanonicalOperator::Multiply,
+                    CanonicalOpAssign::Div => CanonicalOperator::Divide,
+                    CanonicalOpAssign::Exp => CanonicalOperator::Power,
                 };
                 (
                     self.required(assignment.target(), syntax, "an assignment target")?,
@@ -2234,26 +2234,13 @@ impl SemanticBuilder {
             self.nodes[writer].inputs[0] = value;
             return Ok((value, syntax.clone()));
         }
-        let mut value = self.assignment_rhs(&expression, &expected, operation.is_some())?;
-        if let Some(operation) = operation {
-            let current = self.current_state_value(state);
-            let Some((inputs, schema)) =
-                self.resolve_maintained_call(operation, vec![current, value], syntax)?
-            else {
-                return Err(internal(
-                    SourceSemanticAnchor::for_node(syntax),
-                    format!("assignment operation {operation} has no maintained type declaration"),
-                ));
-            };
-            value = self.emit_checked_operation(
-                operation,
-                inputs,
-                schema,
-                syntax,
-                "state-update",
-                None,
-            )?;
-        }
+        let mut value = self.place_expression(
+            self.current_state_value(state),
+            &expression,
+            &expected,
+            operation,
+            syntax,
+        )?;
         value = self.conform_schema_draft(
             value,
             &expected,

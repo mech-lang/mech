@@ -88,48 +88,6 @@ pub(crate) struct CheckedBinary {
     pub operation: Option<CheckedOperation>,
 }
 
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) enum CheckedOperation {
-    Arithmetic(
-        mech_syntax::document::CanonicalOperator,
-        mech_core::type_system::quantity::ResolvedBinary<Number>,
-    ),
-    Comparison(
-        mech_syntax::document::CanonicalOperator,
-        mech_core::type_system::quantity::ResolvedBinary<Option<bool>>,
-    ),
-    Equality(mech_syntax::document::CanonicalOperator),
-}
-
-impl CheckedOperation {
-    /// Operator identity is fixed at the occurrence. Neither a specialization's
-    /// physical lane type nor its eventual consumer may change that identity.
-    pub(super) fn arithmetic(op: &str) -> Option<mech_syntax::document::CanonicalOperator> {
-        use mech_syntax::document::CanonicalOperator::*;
-        Some(match op {
-            "+" => Add,
-            "-" => Subtract,
-            "*" => Multiply,
-            "/" => Divide,
-            "%" => Modulus,
-            _ => return None,
-        })
-    }
-
-    pub(super) fn comparison(op: &str) -> Option<mech_syntax::document::CanonicalOperator> {
-        use mech_syntax::document::CanonicalOperator::*;
-        Some(match op {
-            "==" | "=" => EqualTo,
-            "!=" | "≠" => NotEqual,
-            "<" => LessThan,
-            "<=" | "≤" => LessThanEqual,
-            ">" => GreaterThan,
-            ">=" | "≥" => GreaterThanEqual,
-            _ => return None,
-        })
-    }
-}
-
 /// Lexically selected target. Only a slot requires a binding at invocation.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Dispatch {

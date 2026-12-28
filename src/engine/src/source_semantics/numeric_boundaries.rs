@@ -2,6 +2,8 @@
 //! a compound store or a selected read-modify-write bypasses operator syntax.
 use super::*;
 #[cfg(feature = "semantic-compiler")]
+use mech_core::type_system::quantity::{Number, NumericKind, Repr};
+#[cfg(feature = "semantic-compiler")]
 #[path = "integer_boundaries.rs"]
 mod integer;
 
@@ -35,6 +37,17 @@ pub(super) fn unit_key(kind: &mech_core::type_system::quantity::NumericKind) -> 
     hash.finalize().into()
 }
 
+// A rational pair and a complex rational have the same physical schema.
+// Bind the public identity to the checked representation before erasure.
+#[cfg(feature = "semantic-compiler")]
+pub(super) fn complex_key(kind: &NumericKind) -> [u8; 32] {
+    use sha2::{Digest, Sha256};
+    let mut hash = Sha256::new();
+    hash.update(b"mech-complex-rational-v1");
+    hash.update(unit_key(kind));
+    hash.finalize().into()
+}
+
 #[derive(Default)]
 pub(super) struct ScalarFacts {
     pub(super) constant: Option<Box<ValueDataDraft>>,
@@ -45,6 +58,8 @@ pub(super) struct ScalarFacts {
     pub(super) range: Option<Box<mech_core::type_system::quantity::Bounds>>,
     #[cfg(feature = "semantic-compiler")]
     pub(super) proven_view: bool,
+    #[cfg(feature = "semantic-compiler")]
+    complex_rational: bool,
 }
 
 /// Only a literal (possibly parenthesized or negated) is still open to
@@ -98,58 +113,308 @@ pub(super) fn representation(body: &SchemaBody) -> Option<BuiltinSchema> {
     }
 }
 
+/// Only a direct literal can be deferred while evaluating the other
+/// operand. Expressions, including folded values, already have an edge.
+#[derive(Clone, Copy)]
+pub(super) enum Operand<'a> {
+    Edge(PendingValue),
+    Literal(&'a FormulaSyntax),
+}
+
+impl Operand<'_> {
+    fn edge(self) -> Option<PendingValue> {
+        match self {
+            Self::Edge(edge) => Some(edge),
+            Self::Literal(_) => None,
+        }
+    }
+}
+
 impl SemanticBuilder {
-    /// Open literals can inherit an expected base representation together.
-    /// Use the same fallback as the checked scalar planner if it cannot
-    /// represent both operands. A refinement applies only to the result.
     #[cfg(feature = "semantic-compiler")]
-    pub(super) fn open_operands(
-        &mut self,
-        left: &SyntaxNode,
-        right: &SyntaxNode,
-        expected: Option<ExpectedSchema<'_>>,
-    ) -> Option<(PendingValue, PendingValue)> {
-        use mech_core::type_system::quantity::{Number, Repr};
-        let hint = literal_numeric_context(expected)
-            .and_then(builtin_kind)
-            .and_then(Repr::from_builtin);
-        let a = Number::literal(&literal_source(left)?, None).ok()?;
-        let b = Number::literal(&literal_source(right)?, None).ok()?;
-        let (a, b) = a.scalar_literals(&b, hint).ok()?;
-        let pack = |n: &Number| {
-            let schema = builtin_schema(n.kind()?.repr.builtin()?)?;
-            Some((schema, crate::numeric_storage::data(n)?))
-        };
-        let ((a, x), (b, y)) = (pack(&a)?, pack(&b)?);
-        Some((self.constant(a, x), self.constant(b, y)))
+    fn numeric_facts(&self, edge: PendingValue) -> Option<&ScalarFacts> {
+        if let PendingValue::Node(index) = edge
+            && let PendingNodeBody::Operation { facts, .. } = &self.nodes[index as usize].body
+        {
+            return Some(facts);
+        }
+        None
     }
 
-    pub(super) fn assignment_rhs(
+    /// Preserve representation and refinements before fusing graph views.
+    /// Do not expose a constant's current magnitude as a permanent range.
+    #[cfg(feature = "semantic-compiler")]
+    pub(super) fn numeric_output_keys(
+        &self,
+    ) -> Result<BTreeMap<u32, SemanticIdentity>, SourceSemanticError> {
+        use mech_core::type_system::quantity::Bounds;
+        let mut keys = BTreeMap::new();
+        for (i, output) in self.outputs.iter().enumerate() {
+            let body = &self.schema_draft(output.source)?.body;
+            let facts = self.numeric_facts(output.source);
+            let key = if facts.is_some_and(|f| f.complex_rational) {
+                complex_key(&NumericKind::scalar(Repr::Cr64))
+            } else {
+                let range = match body {
+                    SchemaBody::IntegerInterval(interval) => Some(Bounds::from_interval(*interval)),
+                    _ => facts
+                        .filter(|f| !f.proven_view)
+                        .and_then(|f| f.range.as_deref())
+                        .cloned(),
+                };
+                let Some(range) = range else { continue };
+                let repr = integer::repr(body).ok_or_else(|| {
+                    internal(
+                        output.anchor,
+                        "invalid refinement representation".to_owned(),
+                    )
+                })?;
+                let mut k = NumericKind::scalar(repr);
+                k.interval = Some(range);
+                unit_key(&k)
+            };
+            keys.insert(i as u32, SemanticIdentity::Public(key));
+        }
+        Ok(keys)
+    }
+
+    /// A represented edge carries the current version's evidence. Its
+    /// initializer is never a substitute for the magnitude of a live input.
+    #[cfg(feature = "semantic-compiler")]
+    fn numeric_input(&self, edge: PendingValue) -> Result<Option<Number>, SourceSemanticError> {
+        let schema = self.schema_draft_of(edge)?;
+        if matches!(schema.body, SchemaBody::Matrix { .. }) {
+            return Ok(None);
+        }
+        let repr = match representation(&schema.body)
+            .and_then(builtin_kind)
+            .and_then(Repr::from_builtin)
+        {
+            Some(repr) => repr,
+            None if self.numeric_facts(edge).is_some_and(|f| f.complex_rational) => Repr::Cr64,
+            None => return Ok(None),
+        };
+        let mut k = NumericKind::scalar(repr);
+        k.interval = self.integer_domain(edge);
+        if let Some(n) = self
+            .numeric_evidence(edge)
+            .and_then(|v| crate::numeric_storage::number(v).ok())
+            && n.kind().is_some_and(|kind| kind.repr == repr)
+        {
+            // A declared interval still determines the operation domain
+            // even when a constant proves the particular result.
+            let n = if k.interval.is_some() {
+                n.convert(&k, mech_core::type_system::quantity::Destination::Operand)
+                    .map_err(|e| internal(self.anchor, e))?
+            } else {
+                n
+            };
+            return Ok(Some(n));
+        }
+        Ok(Some(Number::unknown(k)))
+    }
+
+    #[cfg(feature = "semantic-compiler")]
+    fn numeric_pair(
+        &mut self,
+        operator: CanonicalOperator,
+        edges: [Option<PendingValue>; 2],
+        a: &Number,
+        b: &Number,
+        expected: Option<ExpectedSchema<'_>>,
+        syntax: &SyntaxNode,
+    ) -> Result<Option<PendingValue>, SourceSemanticError> {
+        use crate::source_semantics::CheckedOperation;
+        let receiver = literal_numeric_context(expected)
+            .and_then(builtin_kind)
+            .and_then(Repr::from_builtin)
+            .map(NumericKind::scalar);
+        let Some(decision) = CheckedOperation::resolve(operator, a, b, receiver.as_ref()) else {
+            return Ok(None);
+        };
+        let checked = decision.map_err(|message| {
+            let code = match message.as_str() {
+                "division by zero" | "remainder by zero" => "source-semantics/zero-divisor",
+                "floating overflow" => "source-semantics/non-finite-result",
+                "reduced rational exceeds r64" => "source-semantics/rational-arithmetic",
+                _ if operator == CanonicalOperator::Modulus => {
+                    "source-semantics/invalid-modulus-kind"
+                }
+                _ if operator_name(operator).1 == Some(BuiltinSchema::Bool) => {
+                    "source-semantics/incompatible-comparison-kinds"
+                }
+                _ if message.contains("overflow") || message.contains("interval") => {
+                    "source-semantics/integer-interval-violation"
+                }
+                _ => "source-semantics/non-numeric-arithmetic-kind",
+            };
+            let message = if code == "source-semantics/zero-divisor" {
+                format!(
+                    "{} requires a nonzero divisor ({message})",
+                    operator_name(operator).0
+                )
+            } else {
+                message
+            };
+            SourceSemanticError {
+                code,
+                message,
+                anchor: SourceSemanticAnchor::for_node(syntax),
+            }
+        })?;
+        let edge = match checked {
+            CheckedOperation::Comparison(op, plan) => {
+                self.numeric_comparison(op, edges, &plan, syntax)?
+            }
+            CheckedOperation::Arithmetic(op, plan) => {
+                let k = plan.result.kind().ok_or_else(|| {
+                    internal(
+                        SourceSemanticAnchor::for_node(syntax),
+                        "missing numeric result kind".to_owned(),
+                    )
+                })?;
+                let x = self.numeric_operand(edges[0], &plan.left, plan.steps[0], k, syntax)?;
+                let y = self.numeric_operand(edges[1], &plan.right, plan.steps[1], k, syntax)?;
+                let edge = self.numeric_result(op, [x, y], &plan, syntax)?;
+                if let Some(value) = crate::numeric_storage::data(&plan.result) {
+                    self.record_numeric_evidence(edge, value);
+                }
+                // Interval arguments expose the successful domain in the
+                // public schema. The physical kernel consumes base integers.
+                if let Some(bounds) = &k.interval
+                    && edges.into_iter().flatten().any(|input| {
+                        self.schema_draft(input)
+                            .is_ok_and(|s| matches!(s.body, SchemaBody::IntegerInterval(_)))
+                    })
+                {
+                    let base = self.schema_draft_of(edge)?;
+                    let interval = bounds.as_interval(&base.body).ok_or_else(|| {
+                        internal(
+                            SourceSemanticAnchor::for_node(syntax),
+                            "invalid operation interval".to_owned(),
+                        )
+                    })?;
+                    self.integer_view(
+                        edge,
+                        &SchemaDraft {
+                            body: SchemaBody::IntegerInterval(interval),
+                            dimension_parameters: Box::new([]),
+                        },
+                        syntax,
+                    )?
+                } else {
+                    edge
+                }
+            }
+            #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+            CheckedOperation::Equality(_) => unreachable!(),
+        };
+        Ok(Some(edge))
+    }
+
+    pub(super) fn operand<'a>(
+        &mut self,
+        expression: &'a FormulaSyntax,
+    ) -> Result<Operand<'a>, SourceSemanticError> {
+        if open_number(expression.syntax()) {
+            Ok(Operand::Literal(expression))
+        } else {
+            self.formula(expression).map(Operand::Edge)
+        }
+    }
+
+    /// Preserve source order for represented operands. Only bit operators,
+    /// structural operands and unresolved dynamic schemas need catalog selection.
+    pub(super) fn infix_operands(
+        &mut self,
+        operator: CanonicalOperator,
+        inputs: [Operand<'_>; 2],
+        expected: Option<ExpectedSchema<'_>>,
+        syntax: &SyntaxNode,
+    ) -> Result<PendingValue, SourceSemanticError> {
+        let [a, b] = inputs;
+        #[cfg(feature = "semantic-compiler")]
+        {
+            let input = |operand| match operand {
+                Operand::Edge(edge) => self.numeric_input(edge),
+                Operand::Literal(node) => {
+                    Ok(literal_source(node.syntax()).and_then(|s| Number::literal(&s, None).ok()))
+                }
+            };
+            if let (Some(left), Some(right)) = (input(a)?, input(b)?)
+                && let Some(result) = self.numeric_pair(
+                    operator,
+                    [a.edge(), b.edge()],
+                    &left,
+                    &right,
+                    expected,
+                    syntax,
+                )?
+            {
+                return Ok(result);
+            }
+        }
+        let mut materialize = |operand, other: Operand<'_>| -> Result<_, SourceSemanticError> {
+            match operand {
+                Operand::Edge(value) => Ok(value),
+                Operand::Literal(node) => {
+                    let repr = match other.edge() {
+                        Some(peer) => representation(&self.schema_draft_of(peer)?.body),
+                        None => literal_numeric_context(expected),
+                    };
+                    let hint = repr.map(builtin_schema_draft);
+                    self.formula_with_expected(node, hint.as_ref().map(ExpectedSchema::Value))
+                }
+            }
+        };
+        let left = materialize(a, b)?;
+        let right = materialize(b, a)?;
+        self.emit_catalog_operator(operator, left, right, syntax)
+    }
+
+    /// Compound updates consume the same checked pair as the infix form.
+    /// The receiver is applied separately, after the operation completes.
+    pub(super) fn place_expression(
+        &mut self,
+        current: PendingValue,
+        expression: &ExpressionSyntax,
+        target: &SchemaDraft,
+        operation: Option<CanonicalOperator>,
+        syntax: &SyntaxNode,
+    ) -> Result<PendingValue, SourceSemanticError> {
+        let Some(op) = operation else {
+            return self.store_input(expression, target, false);
+        };
+        if op != CanonicalOperator::Power
+            && expression.match_arms().is_empty()
+            && let Some(ExpressionBodySyntax::Formula(rhs)) = expression.body()
+        {
+            let operand = self.operand(&rhs)?;
+            return self.infix_operands(op, [Operand::Edge(current), operand], None, syntax);
+        }
+        let rhs = self.store_input(expression, target, true)?;
+        self.emit_operator(op, current, rhs, syntax)
+    }
+
+    /// A scatter receives its replacement in the selected element domain.
+    /// A plain store, including a structural expression, sees its receiver.
+    pub(super) fn store_input(
         &mut self,
         expression: &ExpressionSyntax,
-        expected: &SchemaDraft,
+        target: &SchemaDraft,
         compound: bool,
     ) -> Result<PendingValue, SourceSemanticError> {
-        let peer = ((compound || matches!(expected.body, SchemaBody::Matrix { .. }))
-            && open_number(expression.syntax()))
-        .then(|| representation(&expected.body))
-        .flatten()
-        .map(builtin_schema_draft);
-        let target = if !compound && peer.is_none() {
-            Some(expected)
-        } else {
-            peer.as_ref()
-        };
-        Ok(self
-            .expression_with_expected(expression, target.map(ExpectedSchema::Value))?
-            .0)
-    }
-
-    pub(super) fn numeric_peer(
-        &self,
-        value: PendingValue,
-    ) -> Result<Option<SchemaDraft>, SourceSemanticError> {
-        Ok(representation(&self.schema_draft_of(value)?.body).map(builtin_schema_draft))
+        if (compound || matches!(target.body, SchemaBody::Matrix { .. }))
+            && open_number(expression.syntax())
+            && let Some(schema) = representation(&target.body)
+        {
+            let element = builtin_schema_draft(schema);
+            return Ok(self
+                .expression_with_expected(expression, Some(ExpectedSchema::Value(&element)))?
+                .0);
+        }
+        let expected = (!compound).then_some(ExpectedSchema::Value(target));
+        Ok(self.expression_with_expected(expression, expected)?.0)
     }
 
     /// The check follows the element conversion. Scalar and matrix storage
@@ -289,7 +554,7 @@ impl SemanticBuilder {
     // An operator can be intrinsic to the language even when no named
     // functions are exported. After lookup, both paths must agree with
     // the overloads the checker used for this occurrence.
-    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    #[cfg(feature = "semantic-compiler")]
     pub(super) fn verify_checked_declaration(
         &self,
         name: &str,
@@ -308,7 +573,7 @@ impl SemanticBuilder {
         Ok(())
     }
 
-    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    #[cfg(feature = "semantic-compiler")]
     pub(super) fn verify_resolved_operator(
         &self,
         name: &str,
@@ -317,12 +582,29 @@ impl SemanticBuilder {
         let declared = self
             .source_type_declaration(name)
             .map_err(|_| Self::missing_export(name, syntax))?;
-        self.verify_checked_declaration(name, &declared, syntax)
+        self.verify_checked_declaration(name, &declared, syntax)?;
+        // Scalar and array kernels for a checked binary operator must keep
+        // the source operation pure. A catalog can provide an implementation,
+        // but cannot silently add an observation or effect to its signature.
+        if let Some(catalog) = &self.function_catalog {
+            for matrix in [false, true] {
+                if let Some(contract) = catalog.source_operation_contract(name, 2, matrix)
+                    && contract.interaction != mech_core::ExternalInteraction::Pure
+                {
+                    return Err(SourceSemanticError {
+                        code: "source-semantics/incompatible-operator-contract",
+                        message: format!("checked operator {name} must be pure"),
+                        anchor: SourceSemanticAnchor::for_node(syntax),
+                    });
+                }
+            }
+        }
+        Ok(())
     }
 
     /// A checked comparison of equal physical scalar representations needs
     /// no additional promotion. Intervals retain their source evidence.
-    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    #[cfg(feature = "semantic-compiler")]
     pub(super) fn emit_resolved_comparison(
         &mut self,
         operator: CanonicalOperator,
@@ -373,14 +655,24 @@ impl SemanticBuilder {
     /// The semantic planner supplied the operation and both converted
     /// operands. Preserve the producer axes, never the receiving annotation.
     /// Catalog and runtime shape checks still apply to the emitted node.
-    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    #[cfg(feature = "semantic-compiler")]
     pub(super) fn emit_resolved_arithmetic(
         &mut self,
         operator: CanonicalOperator,
         inputs: [PendingValue; 2],
-        element: BuiltinSchema,
+        result: &mech_core::type_system::quantity::NumericKind,
         syntax: &SyntaxNode,
     ) -> Result<PendingValue, SourceSemanticError> {
+        let element = result
+            .repr
+            .builtin()
+            .and_then(builtin_schema)
+            .ok_or_else(|| {
+                internal(
+                    SourceSemanticAnchor::for_node(syntax),
+                    "invalid numeric result kind".to_owned(),
+                )
+            })?;
         let name = operator_name(operator).0;
         self.verify_resolved_operator(name, syntax)?;
         let mut output = builtin_schema_draft(element);
@@ -406,15 +698,23 @@ impl SemanticBuilder {
                 }
             }
         }
-        // Bounds on a checked operation are already resolved in its plan.
-        self.emit_numeric_operation(
+        let scalar = !matches!(output.body, SchemaBody::Matrix { .. });
+        let edge = self.emit_numeric_operation(
             name,
             inputs.to_vec(),
             output.into(),
             syntax,
             "operator",
             None,
-        )
+        )?;
+        if scalar
+            && let Some(bounds) = &result.interval
+            && let PendingValue::Node(index) = edge
+            && let PendingNodeBody::Operation { facts, .. } = &mut self.nodes[index as usize].body
+        {
+            facts.range = Some(Box::new(bounds.clone()));
+        }
+        Ok(edge)
     }
 
     pub(super) fn emit_checked_operation(
@@ -582,8 +882,14 @@ impl SemanticBuilder {
         } else {
             None
         };
+        let exact = matches!(output.body, SchemaBody::Tuple(_));
         let edge =
             self.emit_with_schema_draft(op, vec![left, right, n, d], output, syntax, role, detail);
+        if let PendingValue::Node(i) = edge
+            && let PendingNodeBody::Operation { facts, .. } = &mut self.nodes[i as usize].body
+        {
+            facts.complex_rational = exact;
+        }
         if let Some(number) = fact {
             self.record_numeric_evidence(edge, number);
         }

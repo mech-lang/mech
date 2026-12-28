@@ -182,7 +182,17 @@ fn compile(source: &str) -> Result<CanonicalSourceProgram, SourceSemanticError> 
 }
 
 fn argument(compiled: &CanonicalSourceProgram, ordinal: usize) -> &ValueData {
-    let SourceValue::Constant(id) = compiled.program().nodes.last().unwrap().inputs[ordinal] else {
+    let call = compiled
+        .program()
+        .nodes
+        .iter()
+        .rev()
+        .find(|node| {
+            node.operation()
+                .is_some_and(|op| op.canonical_name().starts_with("fixture/"))
+        })
+        .expect("fixture invocation");
+    let SourceValue::Constant(id) = call.inputs[ordinal] else {
         panic!("expected a literal argument")
     };
     compiled.constants().get(id).unwrap().data()
@@ -194,12 +204,22 @@ fn concrete_argument_context_is_generic_and_checked_before_default_f64_lowering(
     assert!(matches!(argument(&compiled, 0), ValueData::U64(u64::MAX)));
     let compiled = compile("x := fixture/signed(-9223372036854775808)\n").unwrap();
     assert!(matches!(argument(&compiled, 0), ValueData::I64(i64::MIN)));
+    // An exact untyped spelling can fill an integer argument if its
+    // mathematical value is whole and in range (§§4.1–4.2).
+    #[cfg(feature = "semantic-compiler")]
+    for (token, expected) in [("-0", 0), ("9.0", 9), ("1e1", 10)] {
+        let source = format!("x := fixture/unsigned({token})\n");
+        let compiled = compile(&source).unwrap();
+        assert!(
+            matches!(argument(&compiled, 0), ValueData::U64(x) if *x == expected),
+            "{source}"
+        );
+    }
     for value in [
         "-1",
-        "-0",
         "18446744073709551616",
-        "9.0",
-        "1e1",
+        "9.5",
+        "1e-1",
         "9<f64>",
         "9<i64>",
     ] {
@@ -250,21 +270,66 @@ fn named_argument_reordering_preserves_source_operation_order() {
             .iter()
             .map(|node| node.operation().unwrap().canonical_name())
             .collect::<Vec<_>>(),
-        ["fixture/first", "fixture/second", "fixture/shared"]
+        [
+            "fixture/first",
+            "fixture/second",
+            "core/require-finite",
+            "fixture/shared",
+            "core/require-finite"
+        ]
     );
-    assert!(matches!(
-        nodes[2].inputs[0],
-        SourceValue::NodeOutput {
-            node: 1,
-            output_ordinal: 0
-        }
-    ));
-    assert!(matches!(
-        nodes[2].inputs[1],
-        SourceValue::NodeOutput {
-            node: 0,
-            output_ordinal: 0
-        }
-    ));
+    let edge = |node| SourceValue::NodeOutput {
+        node,
+        output_ordinal: 0,
+    };
+    assert_eq!(nodes[2].inputs.as_ref(), &[edge(1)]);
+    assert_eq!(nodes[3].inputs.as_ref(), &[edge(2), edge(0)]);
+    assert_eq!(nodes[4].inputs.as_ref(), &[edge(3)]);
     assert_eq!(compiled.constants().len(), 0);
+}
+
+/// Matching number schemas do not authorize a primitive with different
+/// effects. A substitution must fail before any artifact can be published.
+#[cfg(feature = "semantic-compiler")]
+#[test]
+fn numeric_operator_rejects_catalog_observation_with_identical_types() {
+    use mech_core::{ObservationContract, ObservationReplayPolicy};
+    let mut builder = FunctionCatalogBuilder::new();
+    let name = "math/add";
+    let mut contract = mech_core::maintained_operation_contract(name, 2, false).unwrap();
+    contract.interaction = ExternalInteraction::Observation(ObservationContract {
+        replay: ObservationReplayPolicy::CaptureAsInputFact,
+    });
+    let operation = builder
+        .insert_canonical_specializer_with_contracts(
+            name,
+            mech_core::maintained_source_type_declaration(name).unwrap(),
+            vec![contract],
+            Arc::new(MetadataOnly),
+        )
+        .unwrap();
+    builder
+        .insert_export(FunctionExport {
+            operation,
+            canonical_name: name.into(),
+            module: Some("math".into()),
+            item: Some("add".into()),
+            exposure: FunctionExposure::ModuleOnly,
+        })
+        .unwrap();
+    let catalog = Arc::new(builder.build().unwrap());
+    let parsed = parse_canonical_document(
+        TextSnapshot::new(DocumentId(0xC011), Revision(0), "x := 1 + 2").unwrap(),
+        ParseConfig::default(),
+    );
+    let document = DocumentSyntax::cast(parsed.syntax()).unwrap();
+    let error = CanonicalSourceFrontend
+        .compile_document_with_catalog(&document, catalog)
+        .err()
+        .expect("an observation cannot implement addition");
+    assert_eq!(
+        error.code,
+        "source-semantics/incompatible-operator-contract"
+    );
+    assert!(error.message.contains(name));
 }

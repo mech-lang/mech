@@ -3,7 +3,7 @@
 //! Ordinary tuples do not acquire arithmetic or promotion by structural match.
 #[cfg(all(feature = "no_std", not(feature = "std")))]
 use alloc::{boxed::Box, string::String};
-#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+#[cfg(feature = "semantic-compiler")]
 use mech_core::SchemaBody;
 use mech_core::{
     ValueDataDraft as Data,
@@ -11,7 +11,7 @@ use mech_core::{
     type_system::quantity::{Number, Repr},
 };
 
-#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+#[cfg(feature = "semantic-compiler")]
 pub(crate) fn schema(repr: Repr) -> SchemaBody {
     if let Some(scalar) = repr.builtin() {
         scalar.schema_body()

@@ -19,6 +19,116 @@ fn cpu(probe: Probe) {
 }
 
 #[test]
+fn refined_operands_use_the_checked_comparison() {
+    cpu(check_refined_comparisons);
+}
+
+pub fn check_refined_comparisons(ex: &GraphNumericBackend, opt: Optimizations) {
+    for prefix in ["", "d<m> := 1\n"] {
+        for peer in ["1", "1u8", "1u16"] {
+            for (a, op, b, expected) in [
+                ("x", "==", peer, false),
+                ("x", "<", peer, false),
+                (peer, "<", "x", true),
+            ] {
+                let source = format!("{prefix}x<u8:1..=9> := 6\nout := {a} {op} {b}\nout");
+                on_routes(ex, opt, &source, |rt| {
+                    assert_eq!(output(rt), Data::Bool(expected), "{source}");
+                });
+            }
+        }
+        rejects(
+            opt,
+            &format!("{prefix}x := 255u8 + 1u8"),
+            "no valid result in u8",
+        );
+        let source = format!("{prefix}~x<u8:1..=10> := 4\n~> tick {{ x += 3 }}\nx");
+        on_routes(ex, opt, &source, |rt| {
+            for value in [7, 10] {
+                rt.step_active_program().unwrap();
+                assert_eq!(output(rt), Data::U8(value));
+            }
+            for _ in 0..2 {
+                rt.step_active_program()
+                    .expect_err("interval overflow must abort");
+                assert_eq!(output(rt), Data::U8(10));
+                assert_eq!(rt.resident_staged_effect_count(), Some(0));
+            }
+        });
+        let source =
+            format!("{prefix}~x<u8:1..=9> := 6\n~> tick {{ x = 2 }}\nout := 3u16 < x\nout");
+        on_routes(ex, opt, &source, |rt| {
+            assert_eq!(output(rt), Data::Bool(true));
+            rt.step_active_program().unwrap();
+            assert_eq!(output(rt), Data::Bool(false));
+        });
+    }
+}
+
+#[test]
+fn imaginary_literals_preserve_the_real_peers_precision() {
+    cpu(check_imaginary_peers);
+}
+
+pub fn check_imaginary_peers(ex: &GraphNumericBackend, opt: Optimizations) {
+    use mech_core::snapshot::{Complex32Bits, Complex64Bits, F32Bits};
+    let ratio = |numerator, denominator| Data::Rational64 {
+        numerator,
+        denominator,
+    };
+    let exact = |a, b| Data::Tuple(Box::new([a, b]));
+    let single = |x, y| {
+        Data::Complex32(Complex32Bits::new(
+            F32Bits::from_f32(x),
+            F32Bits::from_f32(y),
+        ))
+    };
+    let double = |x, y| {
+        Data::Complex64(Complex64Bits::new(
+            F64Bits::from_f64(x),
+            F64Bits::from_f64(y),
+        ))
+    };
+    for prefix in ["", "d<m> := 1\n"] {
+        for (declaration, sum, quotient) in [
+            (
+                "x<r64> := 1/3",
+                exact(ratio(1, 3), ratio(1, 1)),
+                exact(ratio(0, 1), ratio(-1, 3)),
+            ),
+            ("x<f32> := 0", single(0., 1.), single(0., 0.)),
+            ("x<u8> := 6", double(6., 1.), double(0., -6.)),
+        ] {
+            for (expr, expected) in [
+                ("x + 1i", &sum),
+                ("1i + x", &sum),
+                ("x / 1i", &quotient),
+                ("x == 1i", &Data::Bool(false)),
+            ] {
+                let source = format!("{prefix}{declaration}\nout := {expr}\nout");
+                on_routes(ex, opt, &source, |rt| {
+                    assert_eq!(&output(rt), expected, "{source}")
+                });
+            }
+        }
+        let result = format!("{prefix}x<r64> := 1/3\nz := x + 1i\nz");
+        let key = semantic_key("x<cr64> := 0\nx", opt);
+        assert_eq!(optional_semantic_key(&result, opt), Some(key), "{result}");
+        let live = format!(
+            "{prefix}~x<r64> := 1/3\n~> tick {{ x = 2/3 }}\nz := x + 1i\nout := z + x\nout"
+        );
+        on_routes(ex, opt, &live, |rt| {
+            assert_eq!(output(rt), exact(ratio(2, 3), ratio(1, 1)));
+            rt.step_active_program().unwrap();
+            assert_eq!(output(rt), exact(ratio(4, 3), ratio(1, 1)));
+        });
+        on_routes(ex, opt, &format!("{prefix}x := 1u32 + 1i\nx"), |rt| {
+            assert_eq!(output(rt), double(1., 1.));
+        });
+    }
+}
+
+#[test]
 fn remainder_obeys_the_same_operand_contract_in_both_environments() {
     cpu(check_remainder);
 }

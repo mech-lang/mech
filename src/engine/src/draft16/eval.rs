@@ -864,9 +864,21 @@ impl<'a> Frame<'a> {
             self.binary_with_plan(left, op, right, dest, record.then_some(&mut operation))?;
         if record {
             site.get_or_init(|| {
+                // A literal's placeholder cannot survive the occurrence.
+                // Save the chosen representation independently of the plan,
+                // just as for an existing binding or a matrix input.
+                let operands = operation.as_ref().and_then(CheckedOperation::inputs);
+                let input = |kind: &Kind, index: usize| match (kind, operands) {
+                    (Kind::Any, Some(pair)) if pair[index].is_known() => pair[index]
+                        .kind()
+                        .cloned()
+                        .map(Kind::Numeric)
+                        .unwrap_or(Kind::Any),
+                    _ => kind.clone(),
+                };
                 Box::new(CheckedBinary {
-                    left: left.kind.clone(),
-                    right: right.kind.clone(),
+                    left: input(&left.kind, 0),
+                    right: input(&right.kind, 1),
                     result: result.kind.clone(),
                     operation,
                 })
@@ -908,13 +920,28 @@ impl<'a> Frame<'a> {
             return Ok(Value::bool(equal == (op == "==")));
         }
         if let (Some(a), Some(b)) = (x.number(), y.number()) {
-            if let Some(operator) = CheckedOperation::comparison(op) {
-                let plan = a.resolve_comparison(op, b)?;
-                let result = plan.result;
+            let comparison = CheckedOperation::comparison(op);
+            if let Some(operator) = comparison.or_else(|| {
+                record
+                    .as_ref()
+                    .and_then(|_| CheckedOperation::arithmetic(op))
+            }) {
+                let plan = CheckedOperation::resolve(operator, a, b, dest.and_then(numeric))
+                    .ok_or_else(|| format!("unsupported numeric operation {op}"))??;
+                let result = match &plan {
+                    CheckedOperation::Comparison(_, p) => p
+                        .result
+                        .map_or_else(|| Value::unknown(&Kind::Bool), Value::bool),
+                    CheckedOperation::Arithmetic(_, p) => {
+                        self.flow.may_fail |= !a.is_known() || !b.is_known();
+                        Value::numeric(p.result.clone())
+                    }
+                    CheckedOperation::Equality(_) => unreachable!(),
+                };
                 if let Some(cell) = record {
-                    *cell = Some(CheckedOperation::Comparison(operator, plan));
+                    *cell = Some(plan);
                 }
-                return Ok(result.map_or_else(|| Value::unknown(&Kind::Bool), Value::bool));
+                return Ok(result);
             }
             if matches!(op, ".." | "..=") {
                 return self.range(a, op, b);
@@ -937,16 +964,6 @@ impl<'a> Frame<'a> {
                     return program.scalar(op, a, b, target, self.optimized);
                 }
                 program.record(|s| s.host_lanes += 1);
-            }
-            if let Some(cell) = record
-                && op != "^"
-            {
-                let plan = a.resolve_binary(op, b, target)?;
-                let value = Value::numeric(plan.result.clone());
-                let operator = CheckedOperation::arithmetic(op)
-                    .ok_or_else(|| format!("unsupported arithmetic {op}"))?;
-                *cell = Some(CheckedOperation::Arithmetic(operator, plan));
-                return Ok(value);
             }
             return Ok(Value::numeric(a.binary(op, b, target)?));
         }

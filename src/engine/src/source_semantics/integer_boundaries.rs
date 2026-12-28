@@ -131,7 +131,7 @@ impl SemanticBuilder {
             && base(a).is_some_and(|x| Some(x) == base(b))
     }
 
-    fn integer_domain(&self, edge: PendingValue) -> Option<Bounds> {
+    pub(super) fn integer_domain(&self, edge: PendingValue) -> Option<Bounds> {
         let body = &self.schema_draft(edge).ok()?.body;
         if let SchemaBody::IntegerInterval(interval) = body {
             return Some(Bounds::from_interval(*interval));
@@ -275,44 +275,13 @@ impl SemanticBuilder {
     /// boundary fuse a proven view with its unique producer. Preserve
     /// both the public schema and the independent semantic identity. A
     /// second consumer may need the original type or a different range.
-    pub(in super::super) fn lower_integer_views(
-        &mut self,
-    ) -> Result<BTreeMap<u32, SemanticIdentity>, SourceSemanticError> {
-        let mut keys = BTreeMap::new();
-
-        for (i, output) in self.outputs.iter().enumerate() {
-            let body = &self.schema_draft(output.source)?.body;
-            let range = match (body, output.source) {
-                (SchemaBody::IntegerInterval(interval), _) => {
-                    Some(Bounds::from_interval(*interval))
-                }
-                (_, PendingValue::Node(i)) => match &self.nodes[i as usize].body {
-                    PendingNodeBody::Operation { facts, .. } if !facts.proven_view => {
-                        facts.range.as_deref().cloned()
-                    }
-                    _ => None,
-                },
-                _ => None,
-            };
-            if let Some(range) = range {
-                let mut k = mech_core::type_system::quantity::NumericKind::scalar(
-                    repr(body).ok_or_else(|| {
-                        internal(
-                            output.anchor,
-                            "invalid refinement representation".to_owned(),
-                        )
-                    })?,
-                );
-                k.interval = Some(range);
-                keys.insert(i as u32, SemanticIdentity::Public(unit_key(&k)));
-            }
-        }
+    pub(in super::super) fn lower_integer_views(&mut self) {
         if !self.nodes.iter().any(|node| {
             matches!(
                 &node.body, PendingNodeBody::Operation { facts, .. } if facts.proven_view
             )
         }) {
-            return Ok(keys);
+            return;
         }
         let mut uses = vec![0u8; self.nodes.len()];
         for edge in self
@@ -367,7 +336,6 @@ impl SemanticBuilder {
         if !replacements.is_empty() {
             self.replace_pending_nodes(replacements);
         }
-        Ok(keys)
     }
 
     /// One operation for exact scaling, checked refinement and erasure.

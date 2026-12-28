@@ -8,6 +8,10 @@
 //! output schema. Its bound canonical constructor validates child identities;
 //! field labels and tuple tags never come from diagnostic text during execution.
 
+#[cfg(feature = "semantic-compiler")]
+mod checked_numeric;
+#[cfg(feature = "semantic-compiler")]
+pub(crate) use checked_numeric::CheckedOperation;
 mod disposition;
 mod frontend;
 

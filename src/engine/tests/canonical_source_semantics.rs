@@ -6839,7 +6839,7 @@ fn fixed_integer_interval_ordering_binds_and_executes_exact_kinds() {
 }
 
 #[test]
-fn fixed_integer_interval_ordering_rejects_implicit_widening() {
+fn fixed_integer_interval_ordering_preserves_domains_before_comparison() {
     for relation in ["<", "<=", ">", ">="] {
         for (left, right) in [
             ("1⟨u8:1..10⟩", "2u8"),
@@ -6848,6 +6848,25 @@ fn fixed_integer_interval_ordering_rejects_implicit_widening() {
             ("1⟨u8:1..10⟩", "2⟨u8:1..9⟩"),
             ("1⟨u8:1..10⟩", "2⟨u8:1..=10⟩"),
             ("1⟨u8:1..10⟩", "2⟨u16:1..10⟩"),
+        ] {
+            // §4.2.1 compares represented magnitudes after checking that
+            // both entire base domains admit a lossless promotion.
+            let source = format!("{left} {relation} {right}");
+            let result = CanonicalSourceFrontend
+                .compile_expression(&expression(&source))
+                .unwrap();
+            assert_eq!(
+                result
+                    .schemas()
+                    .get(result.program().outputs[0].schema)
+                    .unwrap()
+                    .body(),
+                &SchemaBody::Bool
+            );
+        }
+        for (left, right) in [
+            ("1⟨u64:1..10⟩", "2.0⟨f64⟩"),
+            ("1.0⟨f64⟩", "2⟨u64:1..10⟩"),
             ("[1⟨u8:1..10⟩ 2⟨u8:1..10⟩]", "[2u8 3u8]"),
             ("[1u8 2u8]", "[2⟨u8:1..10⟩ 3⟨u8:1..10⟩]"),
             ("[1⟨u8:1..10⟩ 2⟨u8:1..10⟩]", "2u8"),
@@ -6857,7 +6876,9 @@ fn fixed_integer_interval_ordering_rejects_implicit_widening() {
             let error = CanonicalSourceFrontend
                 .compile_expression(&expression(&source))
                 .err()
-                .expect("ordering must not erase interval identity or narrow/widen operands");
+                .unwrap_or_else(|| {
+                    panic!("ordering requires compatible domains and layout for {source}")
+                });
             assert_eq!(
                 error.code, "source-semantics/incompatible-comparison-kinds",
                 "{source}"

@@ -9,6 +9,9 @@ mod typed_calls;
 
 #[path = "numeric_boundaries.rs"]
 mod numeric_boundaries;
+#[cfg(feature = "semantic-compiler")]
+#[path = "numeric_emission.rs"]
+mod numeric_emission;
 
 #[path = "dimension_remap.rs"]
 mod dimension_remap;
@@ -4656,46 +4659,21 @@ impl SemanticBuilder {
                     | LessThanEqual
             );
             let left_literal = accumulated.is_none().then(|| first.syntax());
-            let left_open = numeric && left_literal.is_some_and(numeric_boundaries::open_number);
-            let right_open = numeric && numeric_boundaries::open_number(rhs.syntax());
-            // Defer materializing an open left literal until its peer is
-            // resolved. Only the literal can move, never an effect or a check.
-            #[cfg(feature = "semantic-compiler")]
-            let pair = if left_open && right_open {
-                self.open_operands(first.syntax(), rhs.syntax(), expected)
-            } else {
-                None
-            };
-            #[cfg(not(feature = "semantic-compiler"))]
-            let pair = None;
-            let (value, right) = if let Some(pair) = pair {
-                pair
-            } else if left_open && !right_open {
-                let right = self.formula(&rhs)?;
-                let hint = self.numeric_peer(right)?;
-                (
-                    self.formula_with_expected(&first, hint.as_ref().map(ExpectedSchema::Value))?,
-                    right,
-                )
-            } else {
-                let both = expected.filter(|_| left_open && right_open);
-                let base = literal_numeric_context(both).map(builtin_schema_draft);
-                let context = base.as_ref().map(ExpectedSchema::Value);
-                let value = match accumulated {
-                    Some(value) => value,
-                    None => self.formula_with_expected(&first, context)?,
+            if numeric {
+                let left = match accumulated {
+                    Some(edge) => numeric_boundaries::Operand::Edge(edge),
+                    None => self.operand(&first)?,
                 };
-                let hint = if right_open && !left_open {
-                    self.numeric_peer(value)?
-                } else {
-                    None
-                };
-                let right = self.formula_with_expected(
-                    &rhs,
-                    hint.as_ref().map(ExpectedSchema::Value).or(context),
-                )?;
-                (value, right)
+                let right = self.operand(&rhs)?;
+                accumulated =
+                    Some(self.infix_operands(operator, [left, right], expected, syntax)?);
+                continue;
+            }
+            let value = match accumulated {
+                Some(edge) => edge,
+                None => self.formula(&first)?,
             };
+            let right = self.formula(&rhs)?;
             accumulated = Some(
                 if matches!(operator, ElementOf | NotElementOf)
                     && let Some(interval) = self.constant_integer_interval(right)
@@ -4754,6 +4732,21 @@ impl SemanticBuilder {
     }
 
     fn emit_operator(
+        &mut self,
+        operator: CanonicalOperator,
+        lhs: PendingValue,
+        rhs: PendingValue,
+        syntax: &SyntaxNode,
+    ) -> Result<PendingValue, SourceSemanticError> {
+        self.infix_operands(
+            operator,
+            [lhs, rhs].map(numeric_boundaries::Operand::Edge),
+            None,
+            syntax,
+        )
+    }
+
+    fn emit_catalog_operator(
         &mut self,
         operator: CanonicalOperator,
         mut lhs: PendingValue,
@@ -9762,7 +9755,11 @@ impl SemanticBuilder {
             value.resolved()?;
         }
         #[cfg(feature = "semantic-compiler")]
-        let output_keys = self.lower_integer_views()?;
+        let output_keys = {
+            let keys = self.numeric_output_keys()?;
+            self.lower_integer_views();
+            keys
+        };
         #[cfg(not(feature = "semantic-compiler"))]
         let output_keys = BTreeMap::new();
         let schemas = SourceSchemas::build(

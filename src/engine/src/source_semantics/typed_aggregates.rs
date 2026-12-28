@@ -17,13 +17,7 @@ pub(super) fn storage_key(kind: &Kind) -> Option<[u8; 32]> {
         return Some(hash.finalize().into());
     }
     match kind {
-        Kind::Numeric(k) if k.repr == Repr::Cr64 => {
-            // The physical layout alone is also a valid ordinary pair.
-            let mut hash = Sha256::new();
-            hash.update(b"mech-complex-rational-v1");
-            hash.update(numeric_boundaries::unit_key(k));
-            Some(hash.finalize().into())
-        }
+        Kind::Numeric(k) if k.repr == Repr::Cr64 => Some(numeric_boundaries::complex_key(k)),
         Kind::Numeric(k) if !k.unit.is_scalar() || k.interval.is_some() => {
             Some(numeric_boundaries::unit_key(k))
         }

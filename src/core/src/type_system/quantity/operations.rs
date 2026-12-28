@@ -21,6 +21,32 @@ pub enum OperandStep {
     Scale,
 }
 
+impl OperandStep {
+    fn required(op: &str, kind: &NumericKind, result: &NumericKind, cancel_scale: bool) -> Self {
+        if matches!(op, "+" | "-" | "%") && kind.unit != result.unit {
+            Self::Scale
+        } else if cancel_scale
+            || (op == "/" && result.repr == Repr::R64)
+            || kind.repr == result.repr
+        {
+            // Exact ratios and scaled products consume the represented inputs.
+            Self::Keep
+        } else {
+            Self::Promote(result.repr)
+        }
+    }
+
+    /// Target at the operand boundary. A pure promotion keeps the input
+    /// scale, even if the subsequent product cancels that dimension.
+    pub fn target(self, source: &NumericKind, result: &NumericKind) -> Result<NumericKind, String> {
+        match self {
+            Self::Keep => Ok(source.clone()),
+            Self::Promote(repr) => NumericKind::new(repr, source.unit.clone()),
+            Self::Scale => Ok(result.clone()),
+        }
+    }
+}
+
 /// Semantic decisions that must survive lowering. The left and right
 /// magnitudes have their own rounding points. A residual scale belongs
 /// to the *operation*, before its result is rounded or checked for fit.
@@ -42,6 +68,40 @@ impl<T> ResolvedBinary<T> {
             residual: self.residual,
             result: f(self.result),
         }
+    }
+}
+
+impl ResolvedBinary<Number> {
+    /// Check the connections between an occurrence's resolved ports. This
+    /// uses only the recorded representations and units, never magnitudes,
+    /// promotion search, the enclosing context or an overload table.
+    pub fn validate_ports(&self, op: &str) -> Result<(), String> {
+        let a = self.left.kind().ok_or("unresolved left operand")?;
+        let b = self.right.kind().ok_or("unresolved right operand")?;
+        let result = self.result.kind().ok_or("unresolved arithmetic result")?;
+        let unit = match op {
+            "+" | "-"
+                if a.unit.same_dimension(&result.unit) && b.unit.same_dimension(&result.unit) =>
+            {
+                result.unit.clone()
+            }
+            "%" if a.unit == b.unit => a.unit.clone(),
+            "*" => a.unit.product(&b.unit)?,
+            "/" => a.unit.quotient(&b.unit)?,
+            _ => return Err("incompatible arithmetic ports".into()),
+        };
+        let cancelled = unit.is_dimensionless() && !unit.is_scalar();
+        if !(if cancelled {
+            result.unit.is_scalar() && self.residual == unit
+        } else {
+            self.residual.is_scalar() && result.unit == unit
+        }) {
+            return Err("incorrect residual scale".into());
+        }
+        if self.steps != [a, b].map(|kind| OperandStep::required(op, kind, result, cancelled)) {
+            return Err("inconsistent operand conversion".into());
+        }
+        Ok(())
     }
 }
 
@@ -81,29 +141,7 @@ impl Number {
         expected: Option<&NumericKind>,
         op: &str,
     ) -> Result<(Self, Self), String> {
-        self.resolve_peers(rhs, expected, Some(op))
-    }
-
-    /// Resolve two literal spellings before the ordinary catalog has
-    /// selected its primitive. There can be no unit or scale decision here.
-    pub fn scalar_literals(
-        &self,
-        rhs: &Self,
-        expected: Option<Repr>,
-    ) -> Result<(Self, Self), String> {
-        if !self.is_open() || !rhs.is_open() || self.unit().is_some() || rhs.unit().is_some() {
-            return Err("expected two untyped scalar literals".into());
-        }
-        self.resolve_peers(rhs, expected.map(NumericKind::scalar).as_ref(), None)
-    }
-
-    fn resolve_peers(
-        &self,
-        rhs: &Self,
-        expected: Option<&NumericKind>,
-        op: Option<&str>,
-    ) -> Result<(Self, Self), String> {
-        let matching = !matches!(op, None | Some("*" | "/"));
+        let matching = !matches!(op, "*" | "/");
         // An integer spelling may take its open peer's default without
         // first becoming a fixed i64 (which would preclude f64 promotion).
         let common = match (&self.form, &rhs.form) {
@@ -120,7 +158,7 @@ impl Number {
         let resolve = |x: &Self, other: &Self| {
             // Resolve the two scales before converting either open float.
             // Comparisons instead round each literal in its own unit.
-            if matches!(op, Some("+" | "-"))
+            if matches!(op, "+" | "-")
                 && x.is_open()
                 && let (Some(unit), Some(peer)) = (x.unit(), other.unit())
                 && unit != peer
@@ -148,7 +186,7 @@ impl Number {
         match (resolve(self, rhs), resolve(rhs, self)) {
             (Ok(a), Ok(b)) => Ok((a, b)),
             _ if self.is_open() && rhs.is_open() && expected.is_some() => {
-                self.resolve_peers(rhs, None, op)
+                self.operands(rhs, None, op)
             }
             (Err(e), _) | (_, Err(e)) => Err(e),
         }
@@ -298,7 +336,6 @@ impl Number {
         expected: Option<&NumericKind>,
         lower: bool,
     ) -> Result<ResolvedBinary<BinaryPlan>, String> {
-        let additive = matches!(op, "+" | "-" | "%");
         let (left, right) = self.operands(rhs, expected, op)?;
         let (a, b) = (left.kind().unwrap(), right.kind().unwrap());
         if op == "%" {
@@ -370,17 +407,7 @@ impl Number {
             result.interval = Some(x.binary(op, &y, repr)?);
         }
 
-        let steps = [a, b].map(|kind| {
-            if additive && kind.unit != unit {
-                OperandStep::Scale
-            } else if cancel_scale || (op == "/" && repr == Repr::R64) || kind.repr == repr {
-                // Ratios and scaled products consume the original represented
-                // inputs. An extra conversion could change the final rounding.
-                OperandStep::Keep
-            } else {
-                OperandStep::Promote(repr)
-            }
-        });
+        let steps = [a, b].map(|kind| OperandStep::required(op, kind, &result, cancel_scale));
         let operand = |source: &Self,
                        kind: &NumericKind,
                        step: OperandStep|

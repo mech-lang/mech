@@ -2,7 +2,7 @@
 //! until its receiving boundary is known. A stored value always has an edge,
 //! even if its initializer is a constant.
 use super::*;
-use crate::draft16::{Number, Unit};
+use crate::draft16::Number;
 
 type Result<T> = std::result::Result<T, SourceSemanticError>;
 pub(super) type Locals<'a> = BTreeMap<&'a str, Scalar>;
@@ -85,40 +85,12 @@ impl Scalars<'_> {
         }
     }
 
-    pub(super) fn schema(&self, repr: Repr) -> Result<BuiltinSchema> {
-        repr.builtin()
-            .and_then(builtin_schema)
-            .ok_or_else(|| self.error("unsupported scalar representation"))
-    }
-
     pub(super) fn scalar_schema(&self, repr: Repr) -> SchemaDraft {
-        SchemaDraft {
-            body: crate::numeric_storage::schema(repr),
-            dimension_parameters: Box::new([]),
-        }
+        SemanticBuilder::numeric_schema(repr)
     }
 
     fn constant(&mut self, n: &Number) -> Result<PendingValue> {
-        let k = n
-            .kind()
-            .ok_or_else(|| self.error("undetermined literal representation"))?;
-        let data = crate::numeric_storage::data(n)
-            .ok_or_else(|| self.error("magnitude outside the scalar representation"))?;
-        Ok(self
-            .builder
-            .constant_exact(crate::numeric_storage::schema(k.repr), data))
-    }
-
-    pub(super) fn scale(&mut self, from: &Unit, to: &Unit) -> Result<[PendingValue; 2]> {
-        let scale = from.scale() / to.scale();
-        let port = |i| {
-            u64::try_from(i).map_err(|_| self.error("unit scale exceeds the portable u64 ratio"))
-        };
-        let (n, d) = (port(scale.numer())?, port(scale.denom())?);
-        Ok([n, d].map(|x| {
-            self.builder
-                .constant(BuiltinSchema::U64, ValueDataDraft::U64(x))
-        }))
+        self.builder.numeric_constant(n, self.syntax)
     }
 
     pub(super) fn representation<'k>(&self, kind: &'k Kind) -> Result<&'k NumericKind> {
@@ -155,22 +127,6 @@ impl Scalars<'_> {
         Ok(result)
     }
 
-    pub(super) fn rescale_f64(
-        &mut self,
-        edge: PendingValue,
-        [n, d]: [PendingValue; 2],
-    ) -> Result<PendingValue> {
-        let schema = self.builder.schema_draft_of(edge)?;
-        Ok(self.builder.emit_with_schema_draft(
-            "core/rescale-f64",
-            vec![edge, n, d],
-            schema,
-            self.syntax,
-            "conversion",
-            None,
-        ))
-    }
-
     pub(super) fn convert(
         &mut self,
         value: Scalar,
@@ -184,7 +140,7 @@ impl Scalars<'_> {
             .number
             .convert(target, site)
             .map_err(|e| self.error(e))?;
-        let Some(mut edge) = value.edge else {
+        let Some(edge) = value.edge else {
             let edge = self.constant(&converted)?;
             return Ok(Scalar::stored(edge, target));
         };
@@ -192,75 +148,9 @@ impl Scalars<'_> {
             .number
             .kind()
             .ok_or_else(|| self.error("untyped scalar edge"))?;
-        if (src.repr.is_complex() || target.repr.is_complex())
-            && (src.repr != target.repr || src.unit != target.unit)
-        {
-            let [n, d] = self.scale(&src.unit, &target.unit)?;
-            let schema = self.scalar_schema(target.repr);
-            edge = self.builder.emit_with_schema_draft(
-                "core/complex-convert",
-                vec![edge, n, d],
-                schema,
-                self.syntax,
-                "conversion",
-                None,
-            );
-            return Ok(Scalar::stored(edge, target));
-        }
-        let checked_bounds = target.interval.is_some()
-            && !target
-                .bounds()
-                .zip(src.bounds())
-                .is_some_and(|(t, s)| s.is_subset_of(&t) && src.unit == target.unit);
-        if target.repr.is_integer() && (checked_bounds || src.unit != target.unit) {
-            let schema = self.schema(target.repr)?;
-            let bounds = target
-                .bounds()
-                .ok_or_else(|| self.error("missing integer domain"))?;
-            let [n, d] = self.scale(&src.unit, &target.unit)?;
-            edge = self.builder.checked_integer_edge(
-                edge,
-                builtin_schema_draft(schema),
-                bounds,
-                [n, d],
-                self.syntax,
-            )?;
-            return Ok(Scalar::stored(edge, target));
-        }
-        if src.unit != target.unit {
-            let [n, d] = self.scale(&src.unit, &target.unit)?;
-            edge = match (src.repr, target.repr) {
-                (Repr::F64, Repr::F64) => self.rescale_f64(edge, [n, d])?,
-                (_, to) if to.is_float() || to == Repr::R64 => {
-                    let one = self
-                        .builder
-                        .constant(BuiltinSchema::U64, ValueDataDraft::U64(1));
-                    self.builder.emit(
-                        "core/quantity-ratio",
-                        vec![edge, one, n, d],
-                        self.schema(target.repr)?,
-                        self.syntax,
-                        "conversion",
-                        None,
-                    )
-                }
-                _ => return Err(self.error("unsupported live quantity conversion")),
-            };
-        } else if src.repr != target.repr {
-            let schema = self.schema(target.repr)?;
-            edge = self
-                .builder
-                .require_whole_store(edge, &schema_body(schema), self.syntax)?;
-            edge = self.builder.emit(
-                "convert/kind",
-                vec![edge],
-                schema,
-                self.syntax,
-                "implicit-conversion",
-                Some(format!("target={}", target.repr.name())),
-            );
-            edge = self.builder.require_finite(edge, self.syntax)?;
-        }
+        let edge = self
+            .builder
+            .numeric_conversion(edge, src, target, self.syntax)?;
         Ok(Scalar::stored(edge, target))
     }
 
@@ -407,60 +297,8 @@ impl Scalars<'_> {
         let Some(CheckedOperation::Comparison(op, comparison)) = &checked.operation else {
             return Err(self.error("missing numeric comparison plan"));
         };
-        let (a, b) = (&comparison.left, &comparison.right);
-        let x = match left.edge {
-            Some(edge) => edge,
-            None => self.constant(a)?,
-        };
-        let y = match right.edge {
-            Some(edge) => edge,
-            None => self.constant(b)?,
-        };
-        if let (Some(a), Some(b)) = (a.kind(), b.kind())
-            && a.unit == b.unit
-            && a.repr == b.repr
-            && a.repr.is_integer()
-        {
-            return self
-                .builder
-                .emit_resolved_comparison(*op, [x, y], self.syntax);
-        }
-        let [n, d] = self.scale(&a.kind().unwrap().unit, &b.kind().unwrap().unit)?;
-        if a.kind().unwrap().repr.is_complex() || b.kind().unwrap().repr.is_complex() {
-            let op = match op {
-                CanonicalOperator::EqualTo => "core/complex-equal",
-                CanonicalOperator::NotEqual => "core/complex-not-equal",
-                _ => return Err(self.error("unsupported ordering on complex components")),
-            };
-            return Ok(self.builder.emit(
-                op,
-                vec![x, y, n, d],
-                BuiltinSchema::Bool,
-                self.syntax,
-                "operator",
-                None,
-            ));
-        }
-        let mask = match op {
-            CanonicalOperator::LessThan => 1,
-            CanonicalOperator::EqualTo => 2,
-            CanonicalOperator::LessThanEqual => 3,
-            CanonicalOperator::GreaterThan => 4,
-            CanonicalOperator::NotEqual => 5,
-            CanonicalOperator::GreaterThanEqual => 6,
-            _ => return Err(self.error("unknown comparison")),
-        };
-        let mask = self
-            .builder
-            .constant(BuiltinSchema::U64, ValueDataDraft::U64(mask));
-        Ok(self.builder.emit(
-            "core/quantity-compare",
-            vec![x, y, mask, n, d],
-            BuiltinSchema::Bool,
-            self.syntax,
-            "operator",
-            None,
-        ))
+        self.builder
+            .numeric_comparison(*op, [left.edge, right.edge], comparison, self.syntax)
     }
 
     pub(super) fn verify_catalog(&self, op: &str) -> Result<()> {
@@ -486,31 +324,20 @@ impl Scalars<'_> {
         if input.nominal.is_some() {
             return Err(self.error("a nominal value cannot be used as a numeric operand"));
         }
-        let target = match step {
-            OperandStep::Keep => {
-                return match input.edge {
-                    Some(edge) => Ok(edge),
-                    None => self.constant(resolved),
-                };
-            }
-            OperandStep::Scale => result.clone(),
-            OperandStep::Promote(repr) => {
-                NumericKind::new(repr, kind.unit.clone()).map_err(|e| self.error(e))?
-            }
-        };
-        let Some(edge) = input.edge else {
-            let n = resolved
-                .convert(&target, Destination::Operand)
-                .map_err(|e| self.error(e))?;
-            return self.constant(&n);
-        };
-        if matches!(
-            self.builder.schema_draft_of(edge)?.body,
-            SchemaBody::Matrix { .. }
-        ) {
+        if step != OperandStep::Keep
+            && let Some(edge) = input.edge
+            && matches!(
+                self.builder.schema_draft_of(edge)?.body,
+                SchemaBody::Matrix { .. }
+            )
+        {
+            self.builder
+                .checked_port(Some(edge), resolved, self.syntax)?;
+            let target = step.target(kind, result).map_err(|e| self.error(e))?;
             return self.convert_lanes(edge, kind, &target, Destination::Operand);
         }
-        Ok(self.convert(input, &target, Destination::Operand)?.edge())
+        self.builder
+            .numeric_operand(input.edge, resolved, step, result, self.syntax)
     }
 
     pub(super) fn lower_binary(
@@ -526,11 +353,7 @@ impl Scalars<'_> {
             .ok_or_else(|| self.error("unresolved arithmetic result"))?;
         let l = self.planned_operand(left, &plan.left, plan.steps[0], k)?;
         let r = self.planned_operand(right, &plan.right, plan.steps[1], k)?;
-        if k.repr.is_complex()
-            || (operator == CanonicalOperator::Divide && k.repr == Repr::R64)
-            || !plan.residual.is_scalar()
-        {
-            let scale = self.scale(&plan.residual, &Unit::one())?;
+        if numeric_emission::needs_lane_kernel(operator, plan) {
             for edge in [l, r] {
                 if matches!(
                     self.builder.schema_draft_of(edge)?.body,
@@ -547,57 +370,18 @@ impl Scalars<'_> {
                     let result = self.map_fixed(&axes, k.repr, |frame, i| {
                         let a = frame.lane_edge(l, i)?;
                         let b = frame.lane_edge(r, i)?;
-                        frame.emit_quantity_lane(operator, [a, b], k, scale)
+                        frame
+                            .builder
+                            .numeric_result(operator, [a, b], plan, frame.syntax)
                     })?;
                     return Ok(Scalar::stored(result, k));
                 }
             }
-            let edge = self.emit_quantity_lane(operator, [l, r], k, scale)?;
-            return Ok(Scalar::stored(edge, k));
         }
-        let edge = self.builder.emit_resolved_arithmetic(
-            operator,
-            [l, r],
-            self.schema(k.repr)?,
-            self.syntax,
-        )?;
+        let edge = self
+            .builder
+            .numeric_result(operator, [l, r], plan, self.syntax)?;
         Ok(Scalar::stored(edge, k))
-    }
-
-    /// Both ports already have their arithmetic representations and scales.
-    /// A lane can apply only the operation's residual scale. It has no access
-    /// to the operand conversion steps, which may have rounded their inputs.
-    fn emit_quantity_lane(
-        &mut self,
-        operator: CanonicalOperator,
-        operands: [PendingValue; 2],
-        result: &NumericKind,
-        scale: [PendingValue; 2],
-    ) -> Result<PendingValue> {
-        if result.repr.is_complex() {
-            return self.builder.emit_complex_operation(
-                operator_name(operator).0,
-                operands,
-                Some(scale),
-                self.scalar_schema(result.repr).into(),
-                self.syntax,
-                "operator",
-                None,
-            );
-        }
-        let operation = if operator == CanonicalOperator::Multiply {
-            "core/quantity-product"
-        } else {
-            "core/quantity-ratio"
-        };
-        Ok(self.builder.emit(
-            operation,
-            vec![operands[0], operands[1], scale[0], scale[1]],
-            self.schema(result.repr)?,
-            self.syntax,
-            "operator",
-            None,
-        ))
     }
 
     pub(super) fn expression_in(

@@ -171,6 +171,26 @@ impl Verify<'_> {
         let result = lane(&checked.result);
         let arithmetic = CheckedOperation::arithmetic(op);
         let comparison = CheckedOperation::comparison(op);
+        if let Some(numbers) = checked
+            .operation
+            .as_ref()
+            .and_then(CheckedOperation::inputs)
+        {
+            for (source, resolved) in [&checked.left, &checked.right].into_iter().zip(numbers) {
+                if !matches!(lane(source), Kind::Numeric(k) if Some(k) == resolved.kind()) {
+                    return Err(error("wrong operand kind"));
+                }
+            }
+            fn axes(k: &Kind) -> Option<&[Size]> {
+                match k {
+                    Kind::Matrix(_, axes) => Some(axes),
+                    _ => None,
+                }
+            }
+            if axes(&checked.result) != axes(&checked.left).or_else(|| axes(&checked.right)) {
+                return Err(error("wrong result axes"));
+            }
+        }
         match &checked.operation {
             Some(CheckedOperation::Arithmetic(selected, plan)) => {
                 if Some(*selected) != arithmetic {
@@ -179,10 +199,29 @@ impl Verify<'_> {
                 if !matches!(result, Kind::Numeric(kind) if Some(kind) == plan.result.kind()) {
                     return Err(error("wrong result kind"));
                 }
+                plan.validate_ports(op).map_err(|message| error(&message))?;
             }
             Some(
-                CheckedOperation::Comparison(selected, _) | CheckedOperation::Equality(selected),
+                selected @ (CheckedOperation::Comparison(..) | CheckedOperation::Equality(..)),
             ) => {
+                let selected = match selected {
+                    CheckedOperation::Comparison(selected, plan) => {
+                        use mech_core::type_system::quantity::OperandStep;
+                        if !plan.residual.is_scalar() || plan.steps != [OperandStep::Keep; 2] {
+                            return Err(error("inconsistent comparison conversion"));
+                        }
+                        selected
+                    }
+                    CheckedOperation::Equality(selected) => {
+                        if checked.left != checked.right
+                            || !matches!(checked.left, Kind::Bool | Kind::String)
+                        {
+                            return Err(error("wrong equality input"));
+                        }
+                        selected
+                    }
+                    CheckedOperation::Arithmetic(..) => unreachable!(),
+                };
                 if Some(*selected) != comparison {
                     return Err(error("wrong primitive"));
                 }
@@ -523,6 +562,52 @@ out := take(n,a,b)"#,
                 *op = mech_syntax::document::CanonicalOperator::Subtract;
             },
             "wrong primitive",
+        );
+    }
+
+    #[test]
+    fn changed_numeric_ports_are_rejected_before_emission() {
+        use mech_core::type_system::quantity::OperandStep;
+        for (s, port) in [
+            ("a<m_f32> := 1\nb<m_f64> := 2\nx := a + b", 0),
+            ("a<m_f64> := 1\nb<cm_f64> := 2\nx := a + b", 1),
+        ] {
+            invalid_binary(
+                s,
+                |checked| {
+                    let Some(CheckedOperation::Arithmetic(_, p)) = &mut checked.operation else {
+                        panic!()
+                    };
+                    assert_ne!(p.steps[port], OperandStep::Keep);
+                    p.steps[port] = OperandStep::Keep;
+                },
+                "inconsistent operand conversion",
+            );
+        }
+        invalid_binary(
+            "a<m> := 1\nb<cm> := 1\nx := a / b",
+            |checked| {
+                let Some(CheckedOperation::Arithmetic(_, p)) = &mut checked.operation else {
+                    panic!()
+                };
+                p.residual = Unit::one();
+            },
+            "incorrect residual scale",
+        );
+        invalid_binary(
+            "a<m> := 1\nx := a == 1<m>",
+            |checked| checked.right = Kind::Bool,
+            "wrong operand kind",
+        );
+        invalid_binary(
+            "x := 1<m> < 2<m>",
+            |checked| {
+                let Some(CheckedOperation::Comparison(_, p)) = &mut checked.operation else {
+                    panic!()
+                };
+                p.steps[0] = OperandStep::Scale;
+            },
+            "inconsistent comparison conversion",
         );
     }
 
