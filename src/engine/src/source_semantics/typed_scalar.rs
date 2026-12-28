@@ -314,14 +314,14 @@ impl Scalars<'_> {
             Kind::Nominal { repr, .. }
                 if matches!(
                     repr.as_ref(),
-                    Kind::Matrix(..) | Kind::Record(_) | Kind::Table(..)
+                    Kind::Matrix(..) | Kind::Record(_) | Kind::Table(..) | Kind::Tuple(_)
                 ) =>
             {
                 self.aggregate(module, locals, expr, kind, slots)
             }
             Kind::Bool => self.boolean(module, locals, expr, self.depth, slots),
             Kind::Option(_) => self.optional_store(module, locals, expr, kind, site, slots),
-            Kind::Matrix(..) | Kind::Table(..) | Kind::Record(_) => {
+            Kind::Matrix(..) | Kind::Table(..) | Kind::Record(_) | Kind::Tuple(_) => {
                 self.aggregate(module, locals, expr, kind, slots)
             }
             _ => {

@@ -100,6 +100,7 @@ fn live_float_edges_all_executors() {
         parity::review_composition::check_rational_limits(executor, opt);
         parity::review_composition::check_exact_aggregate_stores(executor, opt);
         parity::review_composition::literal_units::receivers(executor, opt);
+        parity::review_composition::literal_units::tuple_positions(executor, opt);
         eprintln!("float boundaries {name} optimized={} passed", opt.lanes);
     });
 }

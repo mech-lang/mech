@@ -249,6 +249,9 @@ pub(crate) struct CheckedSelection {
     pub base: Kind,
     /// A matrix index gathers, a scalar index selects a single ordinal.
     pub indices: Option<Kind>,
+    /// A closed tuple selector fixes the member even if the physical
+    /// schemas agree and only the units or nominal identities differ.
+    pub tuple_ordinal: Option<u64>,
     pub result: Kind,
 }
 

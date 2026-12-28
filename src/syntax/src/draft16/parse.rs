@@ -322,35 +322,46 @@ fn arm(n: &Node) -> Result<Arm> {
     })
 }
 
+/// Use the same token and representation split for integer dot selectors
+/// and ordinary numeric literals. Keep the complete number for exponents.
+fn numeric_parts(
+    n: &Node,
+    integer: Option<d::IntegerLiteralSyntax>,
+    suffix: Option<String>,
+) -> Result<(String, Option<String>)> {
+    if let Some(typed) = integer.and_then(|i| i.typed())
+        && !typed.has_exponent_suffix()
+    {
+        if suffix.is_some() {
+            return Err("duplicate numeric suffix".into());
+        }
+        let repr = text(typed.suffix().ok_or_else(|| unsupported(n))?.syntax())?;
+        let digits = typed.digits().ok_or_else(|| unsupported(n))?;
+        return Ok((
+            text(digits.syntax())?.replace('_', ""),
+            Some(format!("<{repr}>")),
+        ));
+    }
+    Ok((text(n)?.replace('_', ""), suffix))
+}
+
+pub fn integer_parts(integer: &d::IntegerLiteralSyntax) -> Result<(String, Option<String>)> {
+    numeric_parts(integer.syntax(), Some(integer.clone()), None)
+}
+
 /// Split a numeric token without first converting its magnitude.
 pub fn number_parts(lit: &d::LiteralSyntax) -> Result<Option<(String, Option<String>)>> {
     use d::LiteralValueSyntax as Value;
-    let n = lit.syntax();
     let suffix = lit
         .annotation()
         .map(|node| kirby(node.syntax()))
         .transpose()?;
     if let Some(Value::Number(num)) = lit.value() {
-        if let Some(typed) = num
+        let integer = num
             .real()
             .and_then(|r| r.value())
-            .and_then(d::IntegerLiteralSyntax::cast)
-            .and_then(|integer| integer.typed())
-        {
-            if typed.has_exponent_suffix() {
-                return Ok(Some((text(num.syntax())?.replace('_', ""), suffix)));
-            }
-            let repr = text(typed.suffix().ok_or_else(|| unsupported(n))?.syntax())?;
-            if suffix.is_some() {
-                return Err("duplicate numeric suffix".into());
-            }
-            let digits = typed.digits().ok_or_else(|| unsupported(n))?;
-            return Ok(Some((
-                text(digits.syntax())?.replace('_', ""),
-                Some(format!("<{repr}>")),
-            )));
-        }
-        return Ok(Some((text(num.syntax())?.replace('_', ""), suffix)));
+            .and_then(d::IntegerLiteralSyntax::cast);
+        return numeric_parts(num.syntax(), integer, suffix).map(Some);
     }
     Ok(None)
 }

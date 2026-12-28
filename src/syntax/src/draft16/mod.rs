@@ -6,7 +6,9 @@ use crate::document::SyntaxNode;
 /// Accessors shared by declaration discovery and semantic checking.
 /// SyntaxNodeession occurrences stay attached to their original revision.
 pub mod retained {
-    pub use super::parse::{binding, kirby, number_parts, only, parameter, text, unsupported};
+    pub use super::parse::{
+        binding, integer_parts, kirby, number_parts, only, parameter, text, unsupported,
+    };
 }
 
 pub use parse::{lower_document, parse, parse_document, uses_extensions};

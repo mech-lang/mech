@@ -28,6 +28,17 @@ pub(super) fn storage_key(kind: &Kind) -> Option<[u8; 32]> {
             Some(events::unit_key(k))
         }
         Kind::Matrix(element, _) | Kind::Option(element) => storage_key(element),
+        Kind::Tuple(fields) => {
+            let mut hash = Sha256::new();
+            hash.update(b"mech-tuple-state-v1");
+            let mut semantic = false;
+            for field in fields {
+                let key = storage_key(field);
+                semantic |= key.is_some();
+                hash.update(key.unwrap_or_default());
+            }
+            semantic.then(|| hash.finalize().into())
+        }
         Kind::Table(columns, _) | Kind::Record(columns)
             if columns.iter().any(|(_, k)| storage_key(k).is_some()) =>
         {
@@ -404,6 +415,41 @@ impl Scalars<'_> {
         Ok(())
     }
 
+    /// Reuse one producer edge. Its physical schema cannot distinguish
+    /// two positions with different units and the same representation.
+    fn store_member(&mut self, edge: PendingValue, from: &Kind, to: &Kind) -> Result<PendingValue> {
+        if from == to {
+            return Ok(edge);
+        }
+        match (from, to) {
+            (Kind::Numeric(a), Kind::Numeric(b)) => Ok(self
+                .convert(Scalar::stored(edge, a), b, Destination::Assignment)?
+                .edge()),
+            (Kind::Matrix(..), Kind::Matrix(..)) => self.store_matrix(edge, from, to),
+            (Kind::Option(a), Kind::Option(b)) => {
+                self.store_optional_payload(edge, a, b, Destination::Assignment)
+            }
+            (Kind::Tuple(a), Kind::Tuple(b)) if a.len() == b.len() => {
+                *self.remaining = self
+                    .remaining
+                    .checked_sub(a.len())
+                    .ok_or_else(|| self.error("excessive tuple specialization"))?;
+                let mut members = Vec::with_capacity(a.len());
+                for (i, (source, dest)) in a.iter().zip(b).enumerate() {
+                    let ordinal = self
+                        .builder
+                        .constant(BuiltinSchema::U64, ValueDataDraft::U64(i as u64 + 1));
+                    let item =
+                        self.builder
+                            .select_values(edge, vec![Some(ordinal)], self.syntax)?;
+                    members.push(self.store_member(item, source, dest)?);
+                }
+                self.builder.pack_tuple(members, self.syntax)
+            }
+            _ => Err(self.error("a change of aggregate storage kind")),
+        }
+    }
+
     pub(super) fn aggregate(
         &mut self,
         module: &Module,
@@ -417,6 +463,23 @@ impl Scalars<'_> {
             .ok_or_else(|| self.error("missing aggregate scope"))?;
         match (expr, kind) {
             (_, Kind::Bool) => self.boolean(module, locals, expr, self.depth, slots),
+            (Expr::Tuple(entries), Kind::Tuple(fields)) if entries.len() == fields.len() => {
+                let members = entries
+                    .iter()
+                    .zip(fields)
+                    .map(|(entry, field)| {
+                        self.value(
+                            module,
+                            locals,
+                            entry,
+                            field,
+                            Destination::Initializer,
+                            slots,
+                        )
+                    })
+                    .collect::<Result<Vec<_>>>()?;
+                self.builder.pack_tuple(members, self.syntax)
+            }
             (Expr::Record(entries), Kind::Record(fields)) => {
                 let mut members = Vec::with_capacity(fields.len());
                 for (key, expr) in entries {
@@ -430,25 +493,23 @@ impl Scalars<'_> {
                 }
                 self.builder.pack_record(members, self.syntax)
             }
-            (Expr::Field(..), _) => {
+            (Expr::Field(_, _, site) | Expr::Index(_, _, site), _)
+                if site
+                    .get()
+                    .is_some_and(|selection| selection.indices.is_none()) =>
+            {
                 let (value, source) = self.select_cell(module, locals, expr, slots)?;
-                if source == kind {
-                    Ok(value)
-                } else {
-                    self.store_matrix(value, source, kind)
-                }
+                self.store_member(value, source, kind)
             }
             (
                 Expr::Call(name, args, site),
-                Kind::Nominal { .. } | Kind::Record(_) | Kind::Table(..),
+                Kind::Nominal { .. } | Kind::Record(_) | Kind::Table(..) | Kind::Tuple(_),
             ) => {
                 let call = site
                     .get()
                     .ok_or_else(|| self.error("missing checked aggregate call"))?;
-                if call.signature.result.as_ref() != kind {
-                    return Err(self.error("incompatible aggregate return"));
-                }
-                self.checked_call(module, name, args, call, locals, slots)
+                let edge = self.checked_call(module, name, args, call, locals, slots)?;
+                self.store_member(edge, &call.signature.result, kind)
             }
             (Expr::Call(name, args, checked), Kind::Matrix(..)) => {
                 let plan = checked
@@ -494,9 +555,7 @@ impl Scalars<'_> {
                     }
                     self.store_table(module, source, values, kind)
                 }
-                Some(Operand::Numeric(edge, actual @ Kind::Matrix(..))) => {
-                    self.store_matrix(*edge, actual, kind)
-                }
+                Some(Operand::Numeric(edge, actual)) => self.store_member(*edge, actual, kind),
                 _ => Err(self.error("a change of aggregate storage kind")),
             },
             (Expr::Axis(base, axis, index, site), Kind::Matrix(..)) => {
@@ -1083,7 +1142,10 @@ impl<'g> Scalars<'g> {
         }
         if op == "="
             && matches!(target, Expr::Name(_))
-            && matches!(kind, Kind::Option(_) | Kind::Record(_) | Kind::Table(..))
+            && matches!(
+                kind,
+                Kind::Option(_) | Kind::Record(_) | Kind::Table(..) | Kind::Tuple(_)
+            )
         {
             return self.value(module, locals, rhs, kind, Destination::Assignment, slots);
         }
@@ -1214,7 +1276,7 @@ impl<'g> Scalars<'g> {
                 let edge = self.checked_call(module, name, args, plan, locals, slots)?;
                 return self.store_optional_payload(edge, source, payload, site);
             }
-            Expr::Field(_, _, checked)
+            Expr::Field(_, _, checked) | Expr::Index(_, _, checked)
                 if let Some(plan) = checked.get()
                     && let Kind::Option(source) = &plan.result =>
             {
@@ -1461,8 +1523,8 @@ impl<'g> Scalars<'g> {
             (column, &plan.result, index, Some((table, key)))
         } else if let Expr::Index(base, index, site) = expr
             && let Some(plan) = site.get()
-            && (matches!(plan.base, Kind::Matrix(..))
-                || matches!(&plan.base,Kind::Nominal{repr,..} if matches!(repr.as_ref(),Kind::Matrix(..))))
+            && (matches!(plan.base, Kind::Matrix(..) | Kind::Tuple(_))
+                || matches!(&plan.base,Kind::Nominal{repr,..} if matches!(repr.as_ref(),Kind::Matrix(..) | Kind::Tuple(_))))
             && plan.indices.is_none()
         {
             let data = self.aggregate(module, locals, base, &plan.base, slots)?;
@@ -1470,7 +1532,13 @@ impl<'g> Scalars<'g> {
         } else {
             return Err(self.error("unsupported cell selection"));
         };
-        let ordinal = self.index_ordinal(module, locals, index, slots)?;
+        let ordinal = match expr {
+            Expr::Index(_, _, site) if let Some(i) = site.get().and_then(|p| p.tuple_ordinal) => {
+                self.builder
+                    .constant(BuiltinSchema::U64, ValueDataDraft::U64(i))
+            }
+            _ => self.index_ordinal(module, locals, index, slots)?,
+        };
         Ok(CellAddress {
             kind,
             column,

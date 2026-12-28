@@ -81,6 +81,17 @@ impl Module {
                                     K::DotSubscript => {
                                         Expr::Field(Box::new(value), text(&item)?, Site::at(&sub))
                                     }
+                                    K::DotSubscriptInt => {
+                                        let integer = d::IntegerLiteralSyntax::cast(item)
+                                            .ok_or_else(|| unsupported(&sub))?;
+                                        let (digits, suffix) =
+                                            syntax::retained::integer_parts(&integer)?;
+                                        Expr::Index(
+                                            Box::new(value),
+                                            Box::new(self.resolve_number(digits, suffix)?),
+                                            Site::at(&sub),
+                                        )
+                                    }
                                     K::BracketSubscript => Expr::Index(
                                         Box::new(value),
                                         Box::new(expr(&item)?),
@@ -241,19 +252,23 @@ impl Module {
         })
     }
 
+    fn resolve_number(&self, digits: String, suffix: Option<String>) -> Result<Expr> {
+        let suffix = suffix.map(|k| self.kinds.suffix(&k)).transpose()?;
+        let (unit, destination) = match suffix {
+            Some(Kind::Unit(unit)) => (Some(unit), None),
+            other => (None, other.map(Box::new)),
+        };
+        Ok(Expr::Number(
+            Box::new(Number::literal(&digits, unit)?),
+            destination,
+        ))
+    }
+
     fn resolve_literal(&self, n: &Node) -> Result<Expr> {
         use d::LiteralValueSyntax as Value;
         let lit = d::LiteralSyntax::cast(n.clone()).ok_or_else(|| unsupported(n))?;
         if let Some((digits, suffix)) = number_parts(&lit)? {
-            let suffix = suffix.map(|k| self.kinds.suffix(&k)).transpose()?;
-            let (unit, destination) = match suffix {
-                Some(Kind::Unit(unit)) => (Some(unit), None),
-                other => (None, other.map(Box::new)),
-            };
-            return Ok(Expr::Number(
-                Box::new(Number::literal(&digits, unit)?),
-                destination,
-            ));
+            return self.resolve_number(digits, suffix);
         }
         if lit.annotation().is_some() {
             return Err(unsupported(n));

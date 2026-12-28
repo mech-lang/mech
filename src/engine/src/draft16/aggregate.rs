@@ -1,6 +1,7 @@
 #[path = "table.rs"]
 mod table;
 
+use super::module::Closed;
 use super::*;
 
 /// A selector is evaluated once. For a gather the selector axes, not the
@@ -137,6 +138,12 @@ impl Frame<'_> {
                     base: base.clone(),
                     indices: match selection {
                         Some(Selection::Indices { kind, .. }) => Some(kind.clone()),
+                        _ => None,
+                    },
+                    tuple_ordinal: match selection {
+                        Some(Selection::Scalar(Some(offset))) if matches!(base, Kind::Tuple(_)) => {
+                            Some(*offset as u64 + 1)
+                        }
                         _ => None,
                     },
                     result: result.clone(),
@@ -301,7 +308,14 @@ impl Frame<'_> {
                 offsets,
             });
         }
-        self.ordinal(&i, kind, len).map(Selection::Scalar)
+        let ordinal = self.ordinal(&i, kind, len)?;
+        if self.checking() && matches!(self.repr(kind)?, Kind::Tuple(_)) && !index.constant(self) {
+            // The current value of mutable state cannot select a permanent
+            // member kind. A homogeneous tuple still admits a live ordinal.
+            self.flow.may_fail = true;
+            return Ok(Selection::Scalar(None));
+        }
+        Ok(Selection::Scalar(ordinal))
     }
 
     fn ordinal(&mut self, i: &Value, kind: &Kind, len: Option<usize>) -> Result<Option<usize>> {
@@ -336,6 +350,7 @@ impl Frame<'_> {
             .filter(|i| *i > 0 && *i <= u32::MAX as u64)
             .ok_or("selector outside 1..=u32::MAX")?;
         let len = match self.repr(kind)? {
+            Kind::Tuple(fields) => Some(fields.len() as u64),
             Kind::Table(_, Size::Fixed(rows)) => Some(*rows),
             Kind::Matrix(_, axes) if !axes.is_empty() => axes.iter().try_fold(1u64, |n, axis| {
                 if let Size::Fixed(x) = axis {
@@ -359,6 +374,13 @@ impl Frame<'_> {
                 row = Kind::Record(columns.clone());
                 &row
             }
+            Kind::Tuple(fields) => match index {
+                Some(i) => fields.get(i).ok_or("tuple index out of bounds")?,
+                None => fields
+                    .first()
+                    .filter(|first| fields.iter().all(|f| f == *first))
+                    .ok_or("a heterogeneous tuple requires a constant ordinal")?,
+            },
             Kind::Matrix(k, _) | Kind::Set(k) => k.as_ref(),
             _ => return Err("expected indexable collection".into()),
         };
@@ -428,8 +450,13 @@ impl Frame<'_> {
                         .zip(expected)
                         .map(|(x, k)| self.convert(x, k, site))
                         .collect::<Result<_>>()?;
-                } else if !target.accepts(&v.kind) {
-                    return Err("tuple kind mismatch".into());
+                } else {
+                    // Erasing a sample must not erase its member kinds.
+                    // Apply the same destination, including call admission,
+                    // without assuming a particular retained payload.
+                    for (source, destination) in fields.iter().zip(expected) {
+                        self.convert(Value::unknown(source), destination, site)?;
+                    }
                 }
             }
             _ if target.accepts(&v.kind) => (),

@@ -971,6 +971,23 @@ fn evidence_boundaries(executor: &GraphNumericBackend, options: Optimizations) {
     });
 }
 
+fn semantic_key(source: &str, options: Optimizations) -> [u8; 32] {
+    let product = builder()
+        .build_compiler()
+        .unwrap()
+        .with_graph_optimizations(options)
+        .compile_source_artifact(source)
+        .unwrap();
+    let artifact = product.artifact();
+    let bytes = mech_engine::encode_program_artifact_bytecode_v1(artifact).unwrap();
+    let decoded = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+    let k = artifact
+        .slot_unit_key(artifact.outputs()[0].source)
+        .expect("semantic output identity");
+    assert_eq!(decoded.slot_unit_key(decoded.outputs()[0].source), Some(k));
+    k
+}
+
 fn retained_kinds(executor: &GraphNumericBackend, options: Optimizations) {
     use mech_core::{ValueDataDraft as Data, snapshot::F64Bits};
     let table = "~a := | d<m> t<s> | 100 10 |\n~> tick { a[1].d += 2<m> }\na[1].d";
@@ -982,22 +999,7 @@ fn retained_kinds(executor: &GraphNumericBackend, options: Optimizations) {
             assert_eq!(output(rt), Data::F64(F64Bits::from_f64(want)));
         }
     });
-    let key = |source: &str| {
-        let product = builder()
-            .build_compiler()
-            .unwrap()
-            .with_graph_optimizations(options)
-            .compile_source_artifact(source)
-            .unwrap();
-        let artifact = product.artifact();
-        let bytes = mech_engine::encode_program_artifact_bytecode_v1(artifact).unwrap();
-        let decoded = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
-        let k = artifact
-            .slot_unit_key(artifact.outputs()[0].source)
-            .expect("semantic output identity");
-        assert_eq!(decoded.slot_unit_key(decoded.outputs()[0].source), Some(k));
-        k
-    };
+    let key = |source: &str| semantic_key(source, options);
     let meter = key("x<m> := 1");
     assert_ne!(meter, key("x<m_cr64> := 1"));
     assert_ne!(key("x<m_cr64> := 1"), key("x<s_cr64> := 1"));

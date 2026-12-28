@@ -149,3 +149,107 @@ fn independent_argument_diagnostics_before_entry() {
         }
     }
 }
+
+#[test]
+fn tuple_quantities_use_canonical_positions() {
+    cpu(tuple_positions)
+}
+
+pub fn tuple_positions(ex: &GraphNumericBackend, opt: Optimizations) {
+    for expr in ["p.1", "p[1]"] {
+        let source = format!("p<(m, s)> := (3, 1)\nx<m> := {expr}\nx");
+        on_routes(ex, opt, &source, |rt| assert_eq!(output(rt), bits(3.0)));
+    }
+    rejects(opt, "p<(m, s)> := (1 + 2, 1)", "incompatible dimensions");
+    for (source, expected) in [
+        (
+            "p<(m, s)> := (3, 1)\np",
+            Data::Tuple(vec![bits(3.), bits(1.)].into_boxed_slice()),
+        ),
+        ("p<(m, s)> := (3, 1)\nk := 2u64\np[k]", bits(1.0)),
+        ("p<(m, s)> := (3, 1)\np.2", bits(1.0)),
+        ("p<(m, bool)> := (3, true)\np.2", Data::Bool(true)),
+        ("p<((m, s), m)> := ((3, 1), 2)\np[1].2", bits(1.0)),
+        ("p<(ft, s)> := (100, 1)\nq<(m, s)> := p\nq.1", bits(30.48)),
+        (
+            "p<(m_f32, s)> := (16777217, 1)\nq<(m_f64, s)> := p\nq.1",
+            bits(16777216.0),
+        ),
+        (
+            "first(p<(m, s)>) => <m> := p.1.\np<(m, s)> := (3, 1)\nfirst(p)",
+            bits(3.0),
+        ),
+        (
+            "mix(d<m>, t<s>) => <(m, s)> := (d, t).\np := mix(3<m>, 1<s>)\np[1]",
+            bits(3.0),
+        ),
+    ] {
+        on_routes(ex, opt, source, |rt| {
+            assert_eq!(output(rt), expected, "{source}")
+        });
+    }
+    let local = "p<(m, s)> := (3, 1)";
+    assert_ne!(
+        semantic_key(local, opt),
+        semantic_key("p<(s, m)> := (3, 1)", opt)
+    );
+    assert_eq!(
+        semantic_key(local, opt),
+        semantic_key("p<(m_f64, s_f64)> := (3, 1)", opt)
+    );
+    rejects(opt, &format!("{local}\np[3]"), "index 3 is out of bounds");
+    rejects(
+        opt,
+        &format!("{local}\nx<m> := p.2"),
+        "incompatible dimensions",
+    );
+    rejects(
+        opt,
+        &format!("{local}\n~i<u64> := 1\nx := p[i]"),
+        "heterogeneous tuple requires a constant ordinal",
+    );
+    let source = "p<(m,m)> := (3,5)\n~i<u64> := 1\n~> tick { i += 1u64 }\ny := p[i]\ny";
+    on_routes(ex, opt, source, |rt| {
+        assert_eq!(output(rt), bits(3.0));
+        rt.step_active_program().unwrap();
+        assert_eq!(output(rt), bits(5.0));
+        for _ in 0..2 {
+            let error = rt
+                .step_active_program()
+                .err()
+                .expect("invalid tuple ordinal");
+            assert!(
+                format!("{error:?}").contains("IndexOutOfRange { index: 3, upper_bound: 2 }"),
+                "{error:?}"
+            );
+            assert_eq!(output(rt), bits(5.0));
+        }
+    });
+    let live =
+        "~p<(cm_f64, s_f64)> := (100, 10)\n~> tick { p[1] += 50<cm> }\nq<(m_f64, s_f64)> := p\nq.1";
+    on_routes(ex, opt, live, |rt| {
+        for expected in [1., 1.5, 2.] {
+            if expected != 1. {
+                rt.step_active_program().unwrap();
+            }
+            assert_eq!(output(rt), bits(expected));
+        }
+    });
+    let live = "~d<m> := 1.25\n~> tick { d = 0.1<m> }\np<(m,s)> := (d, 5)\nq<(cm_u32,s)> := p\nq.1";
+    on_routes(ex, opt, live, |rt| {
+        assert_eq!(output(rt), Data::U32(125));
+        for _ in 0..2 {
+            let error = rt
+                .step_active_program()
+                .err()
+                .expect("fractional centimeter");
+            assert!(format!("{error:?}").contains("Arithmetic"), "{error:?}");
+            assert_eq!(output(rt), Data::U32(125));
+        }
+    });
+    rejects(
+        opt,
+        "p<(m, s)> := (3, 1)\nx<(s, s)> := p",
+        "incompatible dimensions",
+    );
+}
