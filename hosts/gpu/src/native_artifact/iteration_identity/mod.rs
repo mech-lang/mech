@@ -131,6 +131,7 @@ pub(in crate::native_artifact) fn typed_ir_sha256(plan: &NativeIterationArtifact
             // Keep it disjoint from every valid frozen scalar action encoding.
             NativeIterationAction::LibraryCall { .. }
             | NativeIterationAction::RecursiveScalar { .. }
+            | NativeIterationAction::RecursiveCall { .. }
             | NativeIterationAction::PrepareU64Range { .. }
             | NativeIterationAction::PrepareStringSpanSelector { .. }
             | NativeIterationAction::ProjectStringSpan { .. }

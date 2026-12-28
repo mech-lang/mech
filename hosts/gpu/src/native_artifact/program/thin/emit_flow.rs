@@ -1804,6 +1804,7 @@ impl Flow<'_, '_, '_> {
                 operands,
                 output,
             } => self.library(template, operands, *output, iteration),
+            Action::RecursiveCall { .. } => return Err(backend("typed recursion requires the compact heap ABI")),
             Action::RecursiveScalar { function, operands, output } => {
                 let id = recursive_entry.ok_or_else(|| backend("missing scalar recursion entry"))?;
                 let call = self.body.module.declare_func_in_func(id, self.body.b.func);

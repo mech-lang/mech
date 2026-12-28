@@ -38,6 +38,7 @@ pub(in crate::native_artifact) mod layout;
 mod le_scalar_stores;
 mod packed;
 mod parallel;
+mod recursion;
 #[cfg(feature = "early-region-planning")]
 mod partition_plan;
 mod phase_bodies;

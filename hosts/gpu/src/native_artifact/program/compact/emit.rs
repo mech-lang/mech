@@ -248,6 +248,21 @@ fn define_with_pool<M: Module>(
         classes,
         scalar_math,
     };
+    let mut frame_reports = Vec::new();
+    let mut frame_stack = 0u64;
+    for (_, frame) in super::recursion::frames(plan) {
+        let entry = super::parallel::Entry::recursive(frame);
+        let report = define_entry(module, prepared, observe, &shared, Some(&entry), &[], false)?;
+        let stack = report["stack_bytes"].as_u64()
+            .and_then(|bytes| bytes.checked_mul(frame.recursion_limit() as u64))
+            .ok_or_else(|| backend("missing or oversized recursive stack"))?;
+        frame_stack = frame_stack.max(stack);
+        frame_reports.push(serde_json::json!({
+            "entry":frame.entry(), "exit":frame.exit(), "depth":frame.recursion_limit(),
+            "code_bytes":report["code_bytes"], "stack_bytes":report["stack_bytes"],
+            "indexed_scans":report["indexed_scans"],
+        }));
+    }
     let mut workers = Vec::new();
     for region in &prepared.metadata().parallel.regions {
         let entry = super::parallel::Entry::derive(plan, region)?;
@@ -265,6 +280,17 @@ fn define_with_pool<M: Module>(
         &workers,
         direct_literals,
     )?;
+    if !frame_reports.is_empty() {
+        let stack = report["stack_bytes"].as_u64()
+            .and_then(|n| n.checked_add(frame_stack))
+            .ok_or_else(|| backend("recursive frame stack overflow"))?;
+        let limit = crate::native_artifact::compiler::NativeCompileLimits::default().max_stack_bytes;
+        if stack > limit {
+            return Err(backend(format!("compact recursion needs {stack} stack bytes, limit {limit}")));
+        }
+        report["recursive_frames"] = frame_reports.into();
+        report["stack_bytes"] = stack.into();
+    }
     if !prepared.metadata().numeric_generators.declined.is_empty() {
         report["managed_generator_declines"] = serde_json::json!(&prepared.metadata().numeric_generators.declined);
     }
@@ -457,7 +483,11 @@ fn define_entry<M: Module>(
         ));
     }
     let actions = &shared.actions;
-    let memory = actions
+    let recursive = worker.is_some_and(super::parallel::Entry::is_recursive);
+    let has_calls = plan.blocks().iter().any(|block| {
+        matches!(block.action(), Action::RecursiveCall { .. })
+    });
+    let memory = has_calls || actions
         .iter()
         .enumerate()
         .any(|(site, recipe)| {
@@ -998,7 +1028,8 @@ fn define_entry<M: Module>(
             symbol
         };
         let mut signature = module.make_signature();
-        signature.params = vec![AbiParam::new(types::I64); if memory { 3 } else { 2 }];
+        let arity = 2 + usize::from(memory) + usize::from(recursive);
+        signature.params = vec![AbiParam::new(types::I64); arity];
         signature.returns = vec![AbiParam::new(types::I64); 2];
         // Give the independent small-input entry a stable position while other
         // functions change size. Its checked fallback keeps the same signature.
@@ -1121,6 +1152,8 @@ fn define_entry<M: Module>(
             b.append_block_params_for_function_params(entry);
             b.switch_to_block(entry);
             b.seal_block(entry);
+            let recursion_refs = super::recursion::declare(module, &mut b, plan)?;
+            let remaining_depth = recursive.then(|| b.block_params(entry)[3]);
             let input = b.block_params(entry)[usize::from(memory)];
             let output = b.block_params(entry)[1 + usize::from(memory)];
             let zero = b.ins().iconst(types::I64, 0);
@@ -1882,6 +1915,13 @@ fn define_entry<M: Module>(
                         if !handled {
                             match block.action() {
                                 Action::Scalar(Scalar::None) => {}
+                                Action::RecursiveCall { frame, operands, output } => {
+                                    super::recursion::emit(
+                                        b, &words, layout, arrays.as_ref().expect("recursive heap"),
+                                        recursion_refs[&frame.entry()], remaining_depth, frame, operands,
+                                        *output, error,
+                                    )?;
+                                }
                                 Action::Scalar(Scalar::Primitive {
                                     op,
                                     operands,
@@ -1970,6 +2010,11 @@ fn define_entry<M: Module>(
                     for &value in &flow.defs[site] {
                         for &lane in &layout.ty(value).owners {
                             let slot = layout.slot(value) + lane;
+                            // A successful compact callee has already transferred
+                            // one owned reference for each result owner lane.
+                            if matches!(block.action(), Action::RecursiveCall { .. }) {
+                                continue;
+                            }
                             if read_borrows[site].contains(&slot) {
                                 // Keep the aggregate words and its guards. The
                                 // exact source home owns this checked-read span.
@@ -2307,7 +2352,9 @@ fn define_entry<M: Module>(
                         b.seal_block(blocks[product.exit].unwrap());
                     }
                 }
-                if worker.is_none() && memory && !partitioned && !is_helper
+                // Recursive invocations own an ordinary checked frame. A
+                // parallel worker only borrows its parent's inputs.
+                if (worker.is_none() || recursive) && memory && !partitioned && !is_helper
                     && !arrays.as_ref().unwrap().observes_source_work()
                     && let Term::TailHeader { iteration, .. } = block.terminator() {
                     let input = super::indexed::Input {

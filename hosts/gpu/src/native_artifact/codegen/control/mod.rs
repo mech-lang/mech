@@ -1514,8 +1514,9 @@ impl<'plan> CfgDefinition<'plan> {
                 return Err(backend("composed helper overlaps a native action"));
             }
             match block.action() {
-                NativeIterationAction::RecursiveScalar { .. } => {
-                    return Err(backend("managed scalar recursion requires call admission"));
+                NativeIterationAction::RecursiveScalar { .. }
+                | NativeIterationAction::RecursiveCall { .. } => {
+                    return Err(backend("managed recursion requires call admission"));
                 }
                 _ if owner_handled => {}
                 _ if aggregate

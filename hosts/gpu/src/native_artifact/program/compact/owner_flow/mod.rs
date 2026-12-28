@@ -167,6 +167,11 @@ impl OwnerFlow {
                         }
                     }
                     Recipe::None => match plan.blocks()[site].action() {
+                        Action::RecursiveCall { operands, .. } => {
+                            for operand in operands {
+                                uses[site].extend(owners(operand.get()));
+                            }
+                        }
                         Action::Initialize { iteration } | Action::Latch { iteration } => {
                             if let Loop::Tail(tail) = &plan.iterations()[*iteration as usize] {
                                 let source = if matches!(
