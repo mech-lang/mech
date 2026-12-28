@@ -2,7 +2,7 @@
 //! addressing and publication. Only the semantic kind of each cell is
 //! needed here to select its numeric conversion.
 use super::*;
-use crate::draft16::Extent;
+use crate::draft16::{Extent, Number};
 use sha2::{Digest, Sha256};
 
 type Result<T> = std::result::Result<T, SourceSemanticError>;
@@ -915,8 +915,78 @@ pub(super) fn address(expr: &Expr) -> Option<(&str, Option<&str>, &Expr)> {
 }
 
 impl<'g> Scalars<'g> {
-    /// All selected stores use the same resident ordered read/modify/write
-    /// operation as document assignments. No gather of the left side occurs.
+    /// Each occurrence captures a new candidate matrix. A later occurrence
+    /// sees the stored lane, including rounding. The selector and RHS are
+    /// evaluated outside the loop and are stable through all the updates.
+    fn fold_scatter(
+        &mut self,
+        current: PendingValue,
+        index: PendingValue,
+        right: Scalar,
+        rhs_kind: &Kind,
+        k: &NumericKind,
+        operator: CanonicalOperator,
+        plan: &mech_core::type_system::quantity::ResolvedBinary<Number>,
+    ) -> Result<PendingValue> {
+        // A scalar broadcasts. A row must supply exactly one lane
+        // for each occurrence, even when some ordinals repeat.
+        if matches!(rhs_kind, Kind::Matrix(..)) {
+            let a = self.matrix_axes(index)?;
+            let b = self.matrix_axes(right.edge())?;
+            if a.len() != b.len() {
+                return Err(self.error("selector and update ranks differ"));
+            }
+            for (i, (x, y)) in a.iter().zip(&b).enumerate() {
+                if !matches!((x, y), (Size::Fixed(m), Size::Fixed(n)) if m == n) {
+                    self.check_extents(
+                        &[(Extent::InputAxis(0, i), Extent::InputAxis(1, i))],
+                        &[index, right.edge()],
+                        None,
+                    )?;
+                }
+            }
+        }
+        let schema = self.builder.schema_draft_of(current)?;
+        let syntax = self.syntax;
+        self.builder
+            .ordered_fold(index, current, &schema, syntax, |builder, state, pos| {
+                let ordinal = builder.select_values(index, vec![Some(pos)], syntax)?;
+                let (old, _, selectors, operation) = builder.document_assignment_selection(
+                    state,
+                    vec![Some(ordinal)],
+                    syntax,
+                    true,
+                )?;
+                let mut step = Scalars {
+                    builder,
+                    depth: self.depth,
+                    syntax,
+                    program: self.program,
+                    remaining: self.remaining,
+                    aggregates: None,
+                };
+                let old = old.ok_or_else(|| step.error("missing scatter accumulator"))?;
+                let rhs = match rhs_kind {
+                    Kind::Matrix(element, _) => {
+                        step.lane(right.edge(), pos, step.numeric(element)?)?
+                    }
+                    _ => right,
+                };
+                let value = step.lower_binary(Scalar::stored(old, k), rhs, operator, plan)?;
+                let stored = step.convert(value, k, Destination::Compound)?.edge();
+                Ok(step.builder.emit_addressed_update(
+                    state,
+                    stored,
+                    selectors,
+                    operation,
+                    schema.clone(),
+                    syntax,
+                ))
+            })
+    }
+
+    /// Use the maintained addressed kernel only when it implements the
+    /// complete lane plan. Never gather the left side before a compound write.
     fn matrix_update(
         &mut self,
         module: &Module,
@@ -951,16 +1021,16 @@ impl<'g> Scalars<'g> {
                 return Err(self.error("missing checked matrix arithmetic"));
             };
             let right = self.arithmetic_operand(module, locals, rhs, &proof.right, slots)?;
-            if selector.is_none() {
+            let Some(index) = selector else {
                 let left = Scalar::stored(current, self.numeric(element)?);
                 let result = self.lower_binary(left, right, *operator, plan)?;
                 return self
                     .store_matrix(result.edge(), &proof.result, kind)
                     .map(Some);
-            }
-            // The addressed kernel updates in occurrence order. Only the
-            // independent RHS may be converted as a row. A conversion on
-            // the accumulator must happen on each visit to the address.
+            };
+            // Keep the direct kernel for homogeneous additions and subtractions.
+            // A fallible conversion of a later RHS lane must not run before an
+            // earlier accumulator check.
             let k = self.numeric(element)?;
             let result = plan
                 .result
@@ -969,26 +1039,29 @@ impl<'g> Scalars<'g> {
             if !matches!(
                 operator,
                 CanonicalOperator::Add | CanonicalOperator::Subtract
-            ) || plan.steps[0] != mech_core::type_system::quantity::OperandStep::Keep
+            ) || plan.steps != [mech_core::type_system::quantity::OperandStep::Keep; 2]
                 || !k.repr.is_float()
                 || k != result
                 || k.interval.is_some()
                 || !plan.residual.is_scalar()
                 || !matches!(proof.right, Kind::Matrix(..))
             {
-                return Err(
-                    self.error("scatter requires checked per-occurrence accumulator conversion")
-                );
+                return self
+                    .ordered_value(|frame| {
+                        frame.fold_scatter(current, index, right, &proof.right, k, *operator, plan)
+                    })
+                    .map(Some);
             }
-            let replacement = self.planned_operand(right, &plan.right, plan.steps[1], result)?;
-            Some((operator_name(*operator).0, replacement))
+            let name = operator_name(*operator).0;
+            self.builder.verify_resolved_operator(name, self.syntax)?;
+            Some((name, right.edge()))
         };
         let Some(index) = selector else {
             return self
                 .aggregate(module, locals, rhs, target_kind, slots)
                 .map(Some);
         };
-        let (_, schema, selectors, operation) = self.builder.document_assignment_selection(
+        let (_, _, selectors, operation) = self.builder.document_assignment_selection(
             current,
             vec![Some(index)],
             self.syntax,
@@ -1007,13 +1080,12 @@ impl<'g> Scalars<'g> {
             )));
         };
         self.builder
-            .emit_indexed_compound(
+            .emit_resolved_indexed_compound(
                 current,
                 replacement,
                 selectors,
                 operation,
                 arithmetic,
-                schema,
                 self.syntax,
             )
             .map(Some)

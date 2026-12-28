@@ -220,6 +220,18 @@ impl SemanticBuilder {
         Ok(())
     }
 
+    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    pub(super) fn verify_resolved_operator(
+        &self,
+        name: &str,
+        syntax: &SyntaxNode,
+    ) -> Result<(), SourceSemanticError> {
+        let declared = self
+            .source_type_declaration(name)
+            .map_err(|_| Self::missing_export(name, syntax))?;
+        self.verify_checked_declaration(name, &declared, syntax)
+    }
+
     /// The semantic planner supplied the operation and both converted
     /// operands. Preserve the producer axes, never the receiving annotation.
     /// Catalog and runtime shape checks still apply to the emitted node.
@@ -232,10 +244,7 @@ impl SemanticBuilder {
         syntax: &SyntaxNode,
     ) -> Result<PendingValue, SourceSemanticError> {
         let name = operator_name(operator).0;
-        let declared = self
-            .source_type_declaration(name)
-            .map_err(|_| Self::missing_export(name, syntax))?;
-        self.verify_checked_declaration(name, &declared, syntax)?;
+        self.verify_resolved_operator(name, syntax)?;
         let mut output = builtin_schema_draft(element);
         for input in inputs {
             let schema = self.schema_draft_of(input)?;

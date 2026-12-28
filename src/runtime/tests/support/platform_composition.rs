@@ -58,6 +58,7 @@ via<cm_f64> := middle
 
 pub fn check(ex: &GraphNumericBackend, opt: Optimizations) {
     opaque_scan(ex, opt);
+    checked_scatter(ex, opt);
     static_axes(ex, opt);
     // Projection and explicit call share the same selected operation, even
     // when the input is local to an independently checked specialization.
@@ -297,4 +298,70 @@ pair(a,b)"#,
             "missing a direct size witness",
         );
     }
+}
+
+fn checked_scatter(ex: &GraphNumericBackend, opt: Optimizations) {
+    use mech_core::snapshot::F32Bits;
+    let row = |a, b| Data::Matrix(Box::new([a, b].map(|n| Data::F32(F32Bits::from_f32(n)))));
+    // Half an ulp is lost at EACH store. Combining the increments before
+    // narrowing advances the lane by one ulp. A f32 RHS cast is also wrong.
+    for (initial, rhs, expected) in [
+        (16777216.0, "100 100", 16777216.0),
+        (-16777216.0, "1677721700 100", 2.0),
+    ] {
+        let source = format!(
+            "~a<[m_f32]:1,2> := [{initial} 2]\nb<[cm_f64]:1,2> := [{rhs}]\n~> tick {{ a[[1 1]] += b }}\na"
+        );
+        on_routes(ex, opt, &source, |rt| {
+            assert_eq!(output(rt), row(initial, 2.));
+            rt.step_active_program().unwrap();
+            assert_eq!(output(rt), row(expected, 2.));
+        });
+    }
+    // The unannotated-unit control follows ordinary selected assignment.
+    // An unrelated declaration must preserve the same operator and stores.
+    for prefix in ["", "d<m> := 1\n"] {
+        let source = format!(
+            "{prefix}~a<[f32]:1,2> := [-16777216 2]\nb<[f64]:1,2> := [16777217 1]\n~> tick {{ a[[1 1]] += b }}\na"
+        );
+        on_routes(ex, opt, &source, |rt| {
+            rt.step_active_program().unwrap();
+            assert_eq!(output(rt), row(2., 2.));
+        });
+    }
+    // Resolve both captured row edges once per turn. A later change to
+    // the selector affects only the next turn.
+    let live = "~a<[m_f32]:1,2> := [1 2]\n~idx<[u64]:1,2> := [1 1]\nb<[cm_f64]:1,2> := [25 50]\n~> tick { a[idx] += b\n  idx[2] = 2u64 }\na";
+    on_routes(ex, opt, live, |rt| {
+        for expected in [row(1.75, 2.), row(2., 2.5)] {
+            rt.step_active_program().unwrap();
+            assert_eq!(output(rt), expected);
+        }
+    });
+    let division = "~a<[m_u32]:1,2> := [20 2]\nb<[u32]:1,2> := [2 2]\n~> tick { a[[1 1]] /= b }\na";
+    on_routes(ex, opt, division, |rt| {
+        rt.step_active_program().unwrap();
+        let five = Data::Matrix(Box::new([Data::U32(5), Data::U32(2)]));
+        assert_eq!(output(rt), five);
+        for _ in 0..2 {
+            let err = rt.step_active_program().err().expect("fractional lane");
+            assert!(format!("{err:?}").contains("Arithmetic"), "{err:?}");
+            assert_eq!(output(rt), five);
+            assert_eq!(rt.resident_staged_effect_count(), Some(0));
+        }
+    });
+    // A compensating second occurrence cannot hide a failed first store.
+    let bad =
+        "~a<[m_f32]:1,2> := [1 2]\nb<[m_f64]:1,2> := [1e39 -1e39]\n~> tick { a[[1 1]] += b }\na";
+    on_routes(ex, opt, bad, |rt| {
+        for _ in 0..2 {
+            let err = rt
+                .step_active_program()
+                .err()
+                .expect("overflow at first store");
+            assert!(format!("{err:?}").contains("Arithmetic"), "{err:?}");
+            assert_eq!(output(rt), row(1., 2.));
+            assert_eq!(rt.resident_staged_effect_count(), Some(0));
+        }
+    });
 }

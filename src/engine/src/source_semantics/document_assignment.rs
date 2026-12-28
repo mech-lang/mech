@@ -45,7 +45,7 @@ impl SemanticBuilder {
         Ok(self.emit_addressed_update(map, replacement, selectors, operation, map_schema, syntax))
     }
 
-    pub(in super::super) fn emit_indexed_compound(
+    fn emit_indexed_compound(
         &mut self,
         base: PendingValue,
         replacement: PendingValue,
@@ -55,7 +55,6 @@ impl SemanticBuilder {
         selected_schema: SchemaDraft,
         statement: &SyntaxNode,
     ) -> Result<PendingValue, SourceSemanticError> {
-        let schema = self.schema_draft_of(base)?;
         // A gather followed by arithmetic and replacement loses repeated
         // selector occurrences. Carry the update into the addressed RMW
         // owner so each occurrence reads the current candidate value.
@@ -72,7 +71,23 @@ impl SemanticBuilder {
             declaration,
             Some(selected_schema),
         )?;
-        let replacement = inputs[1];
+        self.emit_resolved_indexed_compound(
+            base, inputs[1], selectors, operation, arithmetic, statement,
+        )
+    }
+
+    /// Both callers have resolved the operand representations. Re-running
+    /// overload resolution here could change an already checked store.
+    pub(in super::super) fn emit_resolved_indexed_compound(
+        &mut self,
+        base: PendingValue,
+        replacement: PendingValue,
+        selectors: Vec<PendingValue>,
+        operation: &str,
+        arithmetic: &str,
+        statement: &SyntaxNode,
+    ) -> Result<PendingValue, SourceSemanticError> {
+        let schema = self.schema_draft_of(base)?;
         let operation = format!("{operation}/{}", arithmetic.strip_prefix("math/").unwrap());
         let mut inputs = vec![base, replacement];
         inputs.extend(selectors);

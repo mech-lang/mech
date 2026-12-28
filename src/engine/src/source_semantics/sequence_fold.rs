@@ -1,5 +1,5 @@
 //! An ordered fold expands to a lexical loop with one statically bound step.
-use super::document_lowering::document_functions::{SourceCallable, callable_kind_accepts};
+use super::document_lowering::document_functions::callable_kind_accepts;
 use super::*;
 
 const FOLD: &str = "sequence/fold";
@@ -114,23 +114,45 @@ impl SemanticBuilder {
             "source-semantics/incompatible-fold-seed",
             "fold seed does not satisfy the accumulator kind",
         )?;
-        if self.control_depth >= crate::MAX_CONTROL_DEPTH {
-            return Err(error(
-                "source-semantics/control-depth-limit",
-                "fold exceeds the lexical control depth",
-            ));
-        }
-        self.lower_sequence_fold(sequence, seed, &step, accumulator, syntax)
+        self.ordered_fold(
+            sequence,
+            seed,
+            accumulator,
+            syntax,
+            |builder, state, index| {
+                let element = builder.select_values(sequence, vec![Some(index)], syntax)?;
+                builder.invoke_callback(
+                    &step,
+                    vec![state, element],
+                    &[String::new(), String::new()],
+                    syntax,
+                )
+            },
+        )
     }
 
-    fn lower_sequence_fold(
+    /// Carry the previous result and a one-based ordinal through the same
+    /// lexical loop for sequence/fold and checked addressed updates. The
+    /// sequence and all captures have been evaluated before loop entry.
+    pub(super) fn ordered_fold(
         &mut self,
         sequence: PendingValue,
         seed: PendingValue,
-        step: &SourceCallable,
         accumulator: &SchemaDraft,
         syntax: &SyntaxNode,
+        advance: impl FnOnce(
+            &mut Self,
+            PendingValue,
+            PendingValue,
+        ) -> Result<PendingValue, SourceSemanticError>,
     ) -> Result<PendingValue, SourceSemanticError> {
+        if self.control_depth >= crate::MAX_CONTROL_DEPTH {
+            return Err(SourceSemanticError {
+                code: "source-semantics/control-depth-limit",
+                message: "fold exceeds the lexical control depth".to_owned(),
+                anchor: SourceSemanticAnchor::for_node(syntax),
+            });
+        }
         let anchor = SourceSemanticAnchor::for_node(syntax);
         let index_kind = builtin_schema_draft(BuiltinSchema::U64);
         let carrier =
@@ -198,13 +220,7 @@ impl SemanticBuilder {
                 &mut inputs,
                 &mut captures,
                 |builder| {
-                    let element = builder.select_values(sequence, vec![Some(index)], syntax)?;
-                    let next = builder.invoke_callback(
-                        step,
-                        vec![state, element],
-                        &[String::new(), String::new()],
-                        syntax,
-                    )?;
+                    let next = advance(builder, state, index)?;
                     let next = builder.conform_schema_draft(
                         next,
                         accumulator,
