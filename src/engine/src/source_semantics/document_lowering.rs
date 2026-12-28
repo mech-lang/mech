@@ -60,14 +60,33 @@ struct DeferredInline {
 
 /// Walk executable root units in written order, including participating
 /// fences. A named or disabled fence owns a different scope.
-fn root_units(units: Vec<DocumentUnit>) -> impl Iterator<Item = DocumentUnit> {
+fn root_nodes(
+    units: Vec<DocumentUnit>,
+    include: impl Fn(&DocumentUnit) -> bool,
+) -> impl Iterator<Item = SyntaxNode> {
     let mut pending: Vec<_> = units.into_iter().rev().collect();
     std::iter::from_fn(move || {
         loop {
-            match pending.pop()? {
-                DocumentUnit::Fence(_, _, children) => pending.extend(children.into_iter().rev()),
-                unit => return Some(unit),
-            }
+            let node = match pending.pop()? {
+                DocumentUnit::Fence(_, _, children) => {
+                    pending.extend(children.into_iter().rev());
+                    continue;
+                }
+                unit if !include(&unit) => continue,
+                DocumentUnit::Import(n) => n.syntax().clone(),
+                DocumentUnit::Kind(n) => n.syntax().clone(),
+                DocumentUnit::Function(n)
+                | DocumentUnit::Statement(n)
+                | DocumentUnit::ResolverDeclaration(n) => n,
+                DocumentUnit::ResourceSend(n) => n.syntax().clone(),
+                DocumentUnit::Invariant(n) => n.syntax().clone(),
+                DocumentUnit::Activation(n) => n.syntax().clone(),
+                DocumentUnit::FsmSpecification(n) => n.syntax().clone(),
+                DocumentUnit::FsmImplementation(n) => n.syntax().clone(),
+                DocumentUnit::Enum(n) => n.syntax().clone(),
+                DocumentUnit::Inline(n) | DocumentUnit::Comment(n) => n.syntax().clone(),
+            };
+            return Some(node);
         }
     })
 }
@@ -120,21 +139,7 @@ impl CanonicalSourceFrontend {
         let (mut units, mut exports) = (Vec::new(), Vec::new());
         collect_document_units(document.syntax(), &mut units, &mut exports)
             .map_err(|e| e.to_string())?;
-        let members = root_units(units).map(|unit| match unit {
-            DocumentUnit::Import(n) => n.syntax().clone(),
-            DocumentUnit::Kind(n) => n.syntax().clone(),
-            DocumentUnit::Function(n)
-            | DocumentUnit::Statement(n)
-            | DocumentUnit::ResolverDeclaration(n) => n,
-            DocumentUnit::ResourceSend(n) => n.syntax().clone(),
-            DocumentUnit::Invariant(n) => n.syntax().clone(),
-            DocumentUnit::Activation(n) => n.syntax().clone(),
-            DocumentUnit::FsmSpecification(n) => n.syntax().clone(),
-            DocumentUnit::FsmImplementation(n) => n.syntax().clone(),
-            DocumentUnit::Enum(n) => n.syntax().clone(),
-            DocumentUnit::Inline(n) | DocumentUnit::Comment(n) => n.syntax().clone(),
-            DocumentUnit::Fence(..) => unreachable!("root units flatten participating fences"),
-        });
+        let members = root_nodes(units, |_| true);
         crate::draft16::Module::collect(
             name,
             members.chain(exports.into_iter().map(|e| e.syntax().clone())),
@@ -149,12 +154,7 @@ pub(super) fn root_statement_nodes(
 ) -> Result<Vec<SyntaxNode>, SourceSemanticError> {
     let mut units = Vec::new();
     collect_document_units(document.syntax(), &mut units, &mut Vec::new())?;
-    Ok(root_units(units)
-        .filter_map(|unit| match unit {
-            DocumentUnit::Statement(node) => Some(node),
-            _ => None,
-        })
-        .collect())
+    Ok(root_nodes(units, |unit| matches!(unit, DocumentUnit::Statement(_))).collect())
 }
 
 pub(super) fn root_state_mutation_names(
