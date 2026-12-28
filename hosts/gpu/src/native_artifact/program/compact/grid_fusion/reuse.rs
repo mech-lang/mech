@@ -10,40 +10,21 @@ pub(super) struct Reuse {
     pub exponent: i64,
 }
 
-// If |x| <= 2^a and |y| <= 2^b then |x +/- y| <= 2^(max(a,b)+1)
-// and |xy| <= 2^(a+b). Rounding to nearest cannot exceed a representable
-// upper bound. Check every node, even if cancellation would hide its size.
+// Bound all nodes, even when cancellation would hide a large intermediate.
 pub(super) fn limit(nodes: &[Node]) -> Option<i64> {
-    let fits = |input: i64| {
+    use crate::native_artifact::program::prepare::numeric_maps::checks;
+    checks::limit(|input| {
         let mut powers = Vec::<i64>::with_capacity(nodes.len());
         for &node in nodes {
             let e = match node {
                 Node::Grid(_) | Node::Constant(_) | Node::Weight(..) => input,
                 Node::Shift(x, ..) | Node::Check(x) => powers[x],
-                Node::Binary(Op::F64Add | Op::F64Sub, x, y) => powers[x].max(powers[y]) + 1,
-                Node::Binary(Op::F64Mul, x, y) => powers[x] + powers[y],
-                _ => return false,
+                Node::Binary(op, x, y) => checks::binary(op, powers[x], powers[y])?,
             };
-            if e > 1023 {
-                return false;
-            }
             powers.push(e);
         }
-        true
-    };
-    if !fits(0) {
-        return None;
-    }
-    let (mut lo, mut hi) = (0, 1024);
-    while hi - lo > 1 {
-        let mid = (hi + lo) / 2;
-        if fits(mid) {
-            lo = mid;
-        } else {
-            hi = mid;
-        }
-    }
-    Some(lo)
+        Some(())
+    })
 }
 
 impl Reuse {

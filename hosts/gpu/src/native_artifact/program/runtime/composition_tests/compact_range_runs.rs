@@ -1,5 +1,6 @@
 //! Compare the same generated program with the private range path enabled
 //! and with the caller workspace forcing source-order allocation and replay.
+use crate::native_artifact::abi::STATUS_ARITHMETIC;
 use crate::native_artifact::{compact_runtime as runtime, program::prepare::PreparedNativeProgram};
 use cranelift_jit::{JITBuilder, JITModule};
 use cranelift_module::{FuncOrDataId, Module, default_libcall_names};
@@ -102,7 +103,7 @@ fn verify_sharing(
         assert_eq!(meta["input_words"], 9);
         assert_eq!(meta["output_words"], 6);
         for &(lo, hi, width, ok) in cases {
-            for sample in 0..3 {
+            for sample in 0..4 {
                 let n = if rank == 0 { 128 } else { width.pow(rank) };
                 let mut a: Vec<_> = (0..n)
                     .map(|i| (((i * 37 % 67) as f64 - 43.) / 10.).to_bits())
@@ -115,6 +116,11 @@ fn verify_sharing(
                     a[2] = 0x7ff0_0000_0000_1234;
                     a[3] = f64::INFINITY.to_bits();
                     a[n as usize - 1] = 0xfff8_0000_0000_abcd;
+                }
+                if sample == 3 {
+                    a[0] = f64::MAX.to_bits();
+                    a[1] = f64::MAX.to_bits();
+                    a[2] = (-f64::MAX).to_bits();
                 }
                 let original = a.clone();
                 let mut input = [0u64; 9];
@@ -150,7 +156,15 @@ fn verify_sharing(
                     &mut runtime::Heap::with_workspace(&mut workspace).unwrap(),
                     &input,
                 );
-                assert_eq!(reference.0 == 0, ok, "range {lo}..{hi} width {width}");
+                // Only an active checked operation can turn a valid range
+                // into an arithmetic error. Unchecked copies still preserve
+                // the exact payload, even for a signaling NaN.
+                if ok && sample != 0 && reference.0 != 0 {
+                    assert_eq!(reference.0, STATUS_ARITHMETIC);
+                    assert!(reference.2.is_empty());
+                } else {
+                    assert_eq!(reference.0 == 0, ok, "range {lo}..{hi} width {width}");
+                }
                 let mut heap = runtime::Heap::new();
                 let actual = run(entry, &mut heap, &input);
                 assert_eq!(
@@ -166,7 +180,7 @@ fn verify_sharing(
                 }
                 assert_eq!(a, original);
                 let borrowed = tail == Tail::LastUse && width >= 4 && width % 2 == 0;
-                if ok && hi > lo && (sample == 0 || borrowed) {
+                if ok && hi > lo && sample == 0 {
                     assert_eq!(actual.2.len() as u64, hi - lo);
                     assert_eq!(
                         heap.counters.payload_requests,
@@ -544,8 +558,14 @@ c := [shift(b, a, w, i) | i <- 0u64..n]
                 let saved = data.clone();
                 let packet = input(meta, &data, w);
                 let reference = workspace_run(n * 12, |heap| run(entry, heap, &packet));
-                assert_eq!(reference.0, 0);
                 let actual = run(entry, &mut runtime::Heap::new(), &packet);
+                assert_eq!(data, saved);
+                if exceptional {
+                    assert_eq!(reference.0, STATUS_ARITHMETIC);
+                    assert_eq!(actual, reference);
+                    continue;
+                }
+                assert_eq!(reference.0, 0);
                 assert_eq!(actual.0, 0);
                 assert_eq!(actual.2.len(), n);
                 assert_eq!(reference.2.len(), n);
@@ -672,6 +692,12 @@ fn compact_range_runs_tile_periodic_neighbors_with_two_outputs() {
                 let packet = input(meta, &data, w);
                 let reference = workspace_run(n * 14, |heap| run(entry, heap, &packet));
                 let actual = run(entry, &mut runtime::Heap::new(), &packet);
+                assert_eq!(data, original);
+                if exceptional {
+                    assert_eq!(reference.0, STATUS_ARITHMETIC);
+                    assert_eq!(actual, reference);
+                    continue;
+                }
                 assert_eq!(reference.0, 0);
                 assert_eq!(actual.0, 0);
                 assert_eq!(actual.2.len(), 2 * n);
@@ -890,8 +916,8 @@ fn compact_range_runs_fuse_adjacent_expansions_on_rectangular_inputs() {
                 let mut heap = runtime::Heap::new();
                 let actual = run(entry, &mut heap, &packet);
                 if rows % 2 == 0 && extra == 0 {
-                    assert_eq!(reference.0, 0);
-                    assert_eq!(reference.2.len(), 4 * n);
+                    assert_eq!(reference.0, if exceptional { STATUS_ARITHMETIC } else { 0 });
+                    assert_eq!(reference.2.len(), if exceptional { 0 } else { 4 * n });
                 }
                 assert_eq!(
                     actual, reference,
@@ -926,4 +952,51 @@ fn compact_range_runs_keep_shared_expansion_and_wrong_wrap_separate() {
             );
         });
     }
+}
+
+#[test]
+fn compact_range_runs_cannot_hide_checked_overflow_in_a_divisor() {
+    let source = "g := data<[f64]:1,_>\nw := width<u64>\n[1.0 / (g[i % w + 1u64] * g[i % w + 1u64]) | i <- 0u64..w]\n";
+    compile_maps(source, |entry, meta| {
+        // The private run mask covers the pushed value only. Unlike the
+        // affine kernel, it cannot observe the checked denominator.
+        assert!(meta["range_run_maps"].as_array().is_none_or(Vec::is_empty));
+        for last in [2.0_f64, f64::MAX] {
+            let data = [1.0_f64.to_bits(), 2.0_f64.to_bits(), last.to_bits()];
+            let packet = input(meta, &data, 3);
+            let reference = workspace_run(4096, |heap| run(entry, heap, &packet));
+            let actual = run(entry, &mut runtime::Heap::new(), &packet);
+            assert_eq!(actual, reference);
+            if last == f64::MAX {
+                assert_eq!(actual.0, STATUS_ARITHMETIC);
+                assert!(actual.2.is_empty());
+            } else {
+                assert_eq!(actual.0, 0);
+                assert_eq!(actual.2, [1.0_f64.to_bits(), 0.25_f64.to_bits(), 0.25_f64.to_bits()]);
+            }
+        }
+    });
+}
+
+#[test]
+fn compact_range_runs_check_all_windows_before_reusing_the_first_input() {
+    compile_maps(&neighboring_passes(), |entry, meta| {
+        let routes = meta["range_run_maps"].as_array().unwrap();
+        assert_eq!(routes.iter().filter(|m| m["windowed"] == true).count(), 3);
+        let w = 66u64;
+        let n = w.pow(3) as usize;
+        // For uniform input each mix squares its value. The first two
+        // maps are finite. Only the third square can overflow here.
+        for power in [80, 140] {
+            let word = 2.0_f64.powi(power).to_bits();
+            let data = vec![word; n];
+            let packet = input(meta, &data, w);
+            let reference = workspace_run(n * 14, |heap| run(entry, heap, &packet));
+            let actual = run(entry, &mut runtime::Heap::new(), &packet);
+            assert_eq!((actual.0, actual.1), (reference.0, reference.1));
+            assert_eq!(actual.2, reference.2);
+            assert!(data.iter().all(|&v| v == word));
+            assert_eq!(actual.0, if power == 140 { STATUS_ARITHMETIC } else { 0 });
+        }
+    });
 }

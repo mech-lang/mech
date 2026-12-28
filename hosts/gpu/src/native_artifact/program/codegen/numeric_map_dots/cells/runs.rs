@@ -34,9 +34,16 @@ pub(in crate::native_artifact::program) struct PeriodicStats {
     pub scratch_bytes: u32,
 }
 
+enum FloatStep {
+    Read(u32),
+    Forward(u32, u32),
+    Binary(u32, Op, [u32; 2]),
+}
+
 pub(in crate::native_artifact::program) struct RangeRuns<'a> {
     plan: &'a Plan,
     region: &'a Region,
+    checked: bool,
     stride: BTreeMap<u32, u8>,
     nodes: Vec<Node>,
 }
@@ -161,6 +168,7 @@ impl<'a> RangeRuns<'a> {
                 *definitions.entry(output.get()).or_insert(0usize) += 1;
             }
         }
+        let mut checked = false;
         let mut divided = false;
         let mut step = 1;
         for &site in &region.steps {
@@ -206,6 +214,10 @@ impl<'a> RangeRuns<'a> {
                     output,
                 }) => {
                     use Op::*;
+                    if *op == F64RequireFinite {
+                        checked = true;
+                        continue;
+                    }
                     if matches!(op, F64Add | F64Sub | F64Mul | F64Div) {
                         continue;
                     }
@@ -253,15 +265,45 @@ impl<'a> RangeRuns<'a> {
             }
         }
         let nodes = traces(plan, region)?;
+        if checked {
+            use crate::native_artifact::program::prepare::numeric_maps::checks;
+            for node in &nodes {
+                if matches!(plan.blocks()[node.site as usize].action(), Action::CollectionPush { .. })
+                    && !checks::uncovered(plan, &node.floats, region.result).is_empty()
+                {
+                    return None;
+                }
+            }
+        }
         Some(Self {
             plan,
             region,
+            checked,
             stride,
             nodes,
         })
     }
 
     pub(in crate::native_artifact::program) const DIRECTORY_BYTES: u32 = 8 + repeated::LIMIT as u32;
+    // Decoding is shared by the vector and scalar emitters and by
+    // plane reuse. A finite check forwards its exact operand bits only
+    // after derive has proved coverage on every observed trace. Borrowed
+    // destinations additionally require the preflight magnitude proof.
+    fn float_step(&self, site: u32) -> FloatStep {
+        match self.plan.blocks()[site as usize].action() {
+            Action::LibraryCall { output, .. } => FloatStep::Read(output.get()),
+            Action::Scalar(Scalar::Copy { source, output }) => {
+                FloatStep::Forward(output.get(), source.get())
+            }
+            Action::Scalar(Scalar::Primitive { op, output, operands }) => match (*op, &operands[..]) {
+                (Op::F64RequireFinite, [x]) => FloatStep::Forward(output.get(), x.get()),
+                (op, [x, y]) => FloatStep::Binary(output.get(), op, [x.get(), y.get()]),
+                _ => unreachable!("proved FP64 trace"),
+            },
+            _ => unreachable!("proved FP64 trace"),
+        }
+    }
+
     // Use the identical sequence of source operations for vector evaluation
     // and for both lanes of an exceptional pair. Only the loads differ.
     fn evaluate(
@@ -273,28 +315,18 @@ impl<'a> RangeRuns<'a> {
         mut read: impl FnMut(&mut FunctionBuilder<'_>, u32) -> Value,
     ) -> Value {
         for &site in list {
-            let (id, value) = match self.plan.blocks()[site as usize].action() {
-                Action::LibraryCall { output, .. } => (output.get(), read(b, site)),
-                Action::Scalar(Scalar::Primitive {
-                    op,
-                    operands,
-                    output,
-                }) => {
+            let (id, value) = match self.float_step(site) {
+                FloatStep::Read(output) => (output, read(b, site)),
+                FloatStep::Forward(output, source) => (output, values[&source]),
+                FloatStep::Binary(output, op, [x, y]) => {
                     let value = crate::native_artifact::compiler::f64_arithmetic(
-                        b,
-                        *op,
-                        values[&operands[0].get()],
-                        values[&operands[1].get()],
+                        b, op, values[&x], values[&y],
                     );
                     if matches!(op, Op::F64Add | Op::F64Mul) {
                         b.func.preserve_value_placement(value);
                     }
-                    (output.get(), value)
+                    (output, value)
                 }
-                Action::Scalar(Scalar::Copy { source, output }) => {
-                    (output.get(), values[&source.get()])
-                }
-                _ => unreachable!(),
             };
             computed(b, id, value);
             values.insert(id, value);
@@ -320,6 +352,9 @@ impl<'a> RangeRuns<'a> {
         ports.find_map(|(index, m)| grid.only_center(self, index).then_some((m.value, index)))
     }
 
+    pub(in crate::native_artifact::program) fn has_checks(&self) -> bool {
+        self.checked
+    }
     pub(in crate::native_artifact::program) fn window_inputs(
         &self,
         moving: u32,

@@ -403,7 +403,15 @@ impl RangeRuns<'_> {
                 let p = b.ins().iadd(addr, x);
                 b.ins().load(types::F64X2, flags, p, 0)
             });
-            apply(b, 0, low, high)
+            let first = apply(b, 0, low, high);
+            // The second phase need not propagate both inputs. Cover
+            // every checked first-phase result before publishing either.
+            if runs[0].checked {
+                for value in first {
+                    masks.push(b, value, true);
+                }
+            }
+            first
         });
         for j in 0..2 {
             let vals = apply(b, 1, lines[0][j], lines[1][j]);

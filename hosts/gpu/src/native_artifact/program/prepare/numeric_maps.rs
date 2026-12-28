@@ -15,6 +15,9 @@ use std::collections::{BTreeMap, BTreeSet};
 #[path = "numeric_map_dots/mod.rs"]
 pub(in crate::native_artifact) mod dots;
 
+#[cfg(feature = "canonical-native-program")]
+#[path = "numeric_map_checks.rs"]
+pub(in crate::native_artifact::program) mod checks;
 #[path = "numeric_map_nested.rs"]
 pub(in crate::native_artifact) mod nested;
 #[path = "numeric_rectangles.rs"]

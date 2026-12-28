@@ -515,8 +515,18 @@ pub(super) fn require_finite(
     source: Source,
     error: Block,
 ) -> Result<(), NativeCompileError> {
-    use crate::native_artifact::{abi::STATUS_ARITHMETIC, compiler::primitive};
     let view = View::read(b, words, layout, source, error)?;
+    check_magnitudes(b, view.data, view.len, None, error);
+    Ok(())
+}
+
+// An optional representable power of two tightens the usual finite
+// check before a destructive traversal. Both modes inspect only live words.
+fn check_magnitudes(
+    b: &mut FunctionBuilder<'_>, data: Value, len: Value, exponent: Option<i64>, error: Block,
+) {
+    use crate::native_artifact::{abi::STATUS_ARITHMETIC, compiler::primitive};
+    let cap = exponent.map(|e| (1023 + e) << 52);
     let head = b.create_block();
     let pair = b.create_block();
     let tail = b.create_block();
@@ -524,9 +534,14 @@ pub(super) fn require_finite(
     let done = b.create_block();
     b.append_block_param(head, types::I64);
     b.append_block_param(head, types::I64);
-    let mask = b.ins().iconst(types::I64, 0x7ff0_0000_0000_0000);
+    let bits = if cap.is_some() { i64::MAX } else { 0x7ff0_0000_0000_0000 };
+    let mask = b.ins().iconst(types::I64, bits);
     let mask = b.ins().splat(types::I64X2, mask);
-    b.ins().jump(head, &[view.data.into(), view.len.into()]);
+    let upper = cap.map(|limit| {
+        let word = b.ins().iconst(types::I64, limit);
+        b.ins().splat(types::I64X2, word)
+    });
+    b.ins().jump(head, &[data.into(), len.into()]);
     b.switch_to_block(head);
     let ptr = b.block_params(head)[0];
     let left = b.block_params(head)[1];
@@ -534,8 +549,11 @@ pub(super) fn require_finite(
     b.ins().brif(full, pair, &[], tail, &[]);
     b.switch_to_block(pair);
     let cells = b.ins().load(types::I64X2, MemFlags::new(), ptr, 0);
-    let exp = b.ins().band(cells, mask);
-    let bad = b.ins().icmp(IntCC::Equal, exp, mask);
+    let fields = b.ins().band(cells, mask);
+    let bad = match upper {
+        Some(limit) => b.ins().icmp(IntCC::SignedGreaterThan, fields, limit),
+        None => b.ins().icmp(IntCC::Equal, fields, mask),
+    };
     let bad = b.ins().vany_true(bad);
     let good = b.ins().icmp_imm(IntCC::Equal, bad, 0);
     guard(b, good, error, STATUS_ARITHMETIC);
@@ -546,10 +564,15 @@ pub(super) fn require_finite(
     b.ins().brif(left, last, &[], done, &[]);
     b.switch_to_block(last);
     let cell = b.ins().load(types::I64, MemFlags::new(), ptr, 0);
-    primitive(b, NativeScalarOp::F64RequireFinite, &[cell], error);
+    if let Some(limit) = cap {
+        let abs = b.ins().band_imm(cell, i64::MAX);
+        let good = b.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, abs, limit);
+        guard(b, good, error, STATUS_ARITHMETIC);
+    } else {
+        primitive(b, NativeScalarOp::F64RequireFinite, &[cell], error);
+    }
     b.ins().jump(done, &[]);
     b.switch_to_block(done);
-    Ok(())
 }
 
 enum Operand {
@@ -702,13 +725,25 @@ pub(super) fn matrix_reuses(
                         return None;
                     };
                     let producer = definition.site()?;
-                    // A transpose can be a borrowed view. Keep the pointwise
-                    // rule restricted to independently produced backing.
+                    // A finite check forwards storage. Follow a sole-use
+                    // chain from the raw value back to its local producer.
+                    // The checked value may have earlier reads. Its final
+                    // use and exclusive backing are proved separately.
                     if flow.skip_action[producer as usize]
                         || !facts.strictly_dominates(producer, site as u32).ok()?
-                        || !matches!(&actions[producer as usize],
-                            Recipe::Numeric { operation, output, .. }
-                                if output == source && operation.kernel != Kernel::Transpose)
+                    {
+                        return None;
+                    }
+                    let origin = match &actions[producer as usize] {
+                        Recipe::FiniteMatrix { source: raw, output } if output == source =>
+                            local_matrix(&facts, raw.get(), producer)?.producer,
+                        Recipe::Numeric { output, .. } if output == source => producer,
+                        _ => return None,
+                    };
+                    // A transpose can borrow its backing.
+                    if flow.skip_action[origin as usize]
+                        || !matches!(&actions[origin as usize],
+                            Recipe::Numeric { operation, .. } if operation.kernel != Kernel::Transpose)
                     {
                         return None;
                     }

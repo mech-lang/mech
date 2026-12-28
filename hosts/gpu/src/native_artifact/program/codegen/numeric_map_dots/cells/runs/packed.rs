@@ -219,8 +219,8 @@ impl RangeRuns<'_> {
             };
             let bytes = b.ins().ishl_imm(i, 3);
             for &site in floats {
-                match self.plan.blocks()[site as usize].action() {
-                    Action::LibraryCall { output, .. } => {
+                match self.float_step(site) {
+                    FloatStep::Read(output) => {
                         let r = self
                             .region
                             .reads
@@ -262,31 +262,22 @@ impl RangeRuns<'_> {
                             }
                         };
                         loaded.insert(site, value);
-                        values.insert(output.get(), value);
+                        values.insert(output, value);
                     }
-                    Action::Scalar(Scalar::Copy { source, output }) => {
-                        let value = values
-                            .get(&source.get())
-                            .copied()
-                            .unwrap_or_else(|| word(b, source.get()));
-                        values.insert(output.get(), value);
+                    FloatStep::Forward(output, source) => {
+                        let value = values.get(&source).copied().unwrap_or_else(|| word(b, source));
+                        values.insert(output, value);
                     }
-                    Action::Scalar(Scalar::Primitive {
-                        op,
-                        operands,
-                        output,
-                    }) => {
-                        let [a, d] = [0, 1].map(|index: usize| {
-                            let id = operands[index].get();
+                    FloatStep::Binary(output, op, inputs) => {
+                        let [a, d] = inputs.map(|id| {
                             values.get(&id).copied().unwrap_or_else(|| word(b, id))
                         });
-                        let value = f64_arithmetic(b, *op, a, d);
+                        let value = f64_arithmetic(b, op, a, d);
                         if vector && matches!(op, Op::F64Mul | Op::F64Add) {
                             b.func.preserve_value_placement(value);
                         }
-                        values.insert(output.get(), value);
+                        values.insert(output, value);
                     }
-                    _ => unreachable!(),
                 }
             }
             let id = self.region.result;

@@ -19,6 +19,7 @@ struct Stage<'a> {
 }
 pub(in crate::native_artifact::program::compact) struct Pipeline<'a> {
     stages: [Stage<'a>; 3],
+    bound: Option<Bound>,
     side: u32,
     tail: Tail,
     output: usize,
@@ -140,14 +141,33 @@ impl<'a> Pipeline<'a> {
         };
         let (second, side) = following(begin)?;
         let consumer = finish(second)?;
-        let tail = Tail::derive(
+        let mut tail = Tail::derive(
             prepared, second, actions, layout, owners, reuses, available, resume,
         )?;
         tail.reuse?;
         let Recipe::Numeric { output: next, .. } = &actions[consumer as usize] else {
             return None;
         };
-        let (third, n) = following(jump(consumer)?)?;
+        let after = jump(consumer)?;
+        // A checked matrix edge forwards the entire pointwise result.
+        // Consume it only if the unchecked value cannot escape and all
+        // three stages are proved finite before the first window starts.
+        let (setup, next, checked) = match &actions[after as usize] {
+            Recipe::FiniteMatrix { source, output } => {
+                if source != next
+                    || facts.read_roles(*source).ok()? != [Read::Action(after)]
+                    || facts.predecessors(after).ok()? != [consumer]
+                    || layout.ty(output.get()).owners != [ARRAY_OWNER]
+                    || !matches!(layout.ty(output.get()).kind, LayoutKind::Array { .. })
+                {
+                    return None;
+                }
+                tail.output = layout.slot(output.get());
+                (jump(after)?, output, true)
+            }
+            _ => (after, next, false),
+        };
+        let (third, n) = following(setup)?;
         let exit = finish(third)? as usize;
         let temp = plan.collections()[first.collection as usize].output();
         let peer = tail.peer.get();
@@ -196,6 +216,14 @@ impl<'a> Pipeline<'a> {
             stage(second, temp.get())?,
             stage(third, next.get())?,
         ];
+        let checked = checked || stages.iter().any(|stage| {
+            RangeRuns::derive(plan, stage.region).is_some_and(|runs| runs.has_checks())
+        });
+        let bound = if checked {
+            Some(Bound::derive(plan, &[(first, None), (second, Some(tail.op)), (third, None)])?)
+        } else {
+            None
+        };
         let output = layout.slot(third.output);
         let produced = [tail.output + ARRAY_OWNER, output + ARRAY_OWNER];
         if !owners.live_at_entry(entry, layout.slot(peer) + ARRAY_OWNER)
@@ -205,6 +233,7 @@ impl<'a> Pipeline<'a> {
         }
         Some(Self {
             stages,
+            bound,
             side,
             tail,
             output,
@@ -271,6 +300,10 @@ impl Pipeline<'_> {
         let original = [peer.data, count, count, one, count, peer.owner];
         let temporary = [result[0], count, count, one, count, result[5]];
 
+        if let Some(bound) = self.bound {
+            bound.matrix(b, peer.data, count, decline);
+        }
+        let mut checked_inputs = std::collections::BTreeSet::new();
         let mut calls = Vec::new();
         for (i, stage) in self.stages.iter().enumerate() {
             let (source, dest) = if i == 1 {
@@ -299,6 +332,11 @@ impl Pipeline<'_> {
                     .ins()
                     .icmp(IntCC::UnsignedGreaterThanOrEqual, other.len, required);
                 guard(b, fits, decline, INVALID);
+                if let Some(bound) = self.bound
+                    && checked_inputs.insert(matrix.value)
+                {
+                    bound.matrix(b, other.data, other.len, decline);
+                }
                 packet.extend([other.data, other.len, other.rows, other.columns]);
             }
             // Retain the ordinary leaf's literal shape checks for all
@@ -312,12 +350,17 @@ impl Pipeline<'_> {
                     straight,
                 );
             }
-            packet.extend(
-                region
-                    .captures
-                    .iter()
-                    .map(|&id| words.read(b, layout.slot(id))),
-            );
+            for &id in &region.captures {
+                let word = words.read(b, layout.slot(id));
+                if let Some(bound) = self.bound
+                    && plan.values()[id as usize].scalar_kind()
+                        == Some(mech_engine::native_artifact::NativeScalarKind::F64)
+                    && checked_inputs.insert(id)
+                {
+                    bound.scalar(b, word, decline);
+                }
+                packet.push(word);
+            }
             let slot = b.create_sized_stack_slot(StackSlotData::new(
                 StackSlotKind::ExplicitSlot,
                 (packet.len() * 8) as u32,

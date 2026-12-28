@@ -41,8 +41,8 @@ impl Periodic {
         let mut steps = BTreeMap::new();
         let mut ops = 0;
         for &site in &self.floats {
-            let (step, term) = match runs.plan.blocks()[site as usize].action() {
-                Action::LibraryCall { output, .. } => {
+            let (step, term) = match runs.float_step(site) {
+                FloatStep::Read(output) => {
                     let term = match self.taps[&site] {
                         Tap::Offset([x, y, z]) => {
                             let matrix = runs.region.reads.iter().find(|r| r.site == site)?.matrix;
@@ -52,46 +52,40 @@ impl Periodic {
                     };
                     (
                         Step {
-                            output: output.get(),
+                            output,
                             inputs: vec![],
                         },
                         term,
                     )
                 }
-                Action::Scalar(Scalar::Primitive {
-                    op,
-                    operands,
-                    output,
-                }) => {
-                    let [x, y] = [operands[0].get(), operands[1].get()];
+                FloatStep::Binary(output, op, [x, y]) => {
                     ops += 1;
                     let term = match (labels.get(&x), labels.get(&y)) {
                         (Some(&(a, z)), Some(&(b, w))) if z == w => {
-                            Some((Term::Binary(*op, a, b), z))
+                            Some((Term::Binary(op, a, b), z))
                         }
                         _ => None,
                     };
                     (
                         Step {
-                            output: output.get(),
+                            output,
                             inputs: vec![x, y],
                         },
                         term,
                     )
                 }
-                Action::Scalar(Scalar::Copy { source, output }) => {
-                    if let Some(&tag) = labels.get(&source.get()) {
-                        labels.insert(output.get(), tag);
+                FloatStep::Forward(output, source) => {
+                    if let Some(&tag) = labels.get(&source) {
+                        labels.insert(output, tag);
                     }
                     (
                         Step {
-                            output: output.get(),
-                            inputs: vec![source.get()],
+                            output,
+                            inputs: vec![source],
                         },
                         None,
                     )
                 }
-                _ => return None,
             };
             if !definitions.insert(step.output) {
                 return None;

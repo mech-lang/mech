@@ -18,6 +18,10 @@ use mech_engine::{
 };
 use std::collections::BTreeMap;
 
+#[path = "range_bounds.rs"]
+mod bounds;
+use bounds::Bound;
+
 #[path = "range_expansion.rs"]
 pub(in crate::native_artifact::program::compact) mod expansion;
 
@@ -28,6 +32,8 @@ pub(in crate::native_artifact::program::compact) mod grid_fusion;
 pub(in crate::native_artifact::program::compact) mod pipeline;
 
 pub(in crate::native_artifact::program::compact) struct Tail {
+    bound: Option<Bound>,
+    scalar_inputs: Vec<u32>,
     operation: Operation,
     peer: Source,
     op: NativeScalarOp,
@@ -125,8 +131,17 @@ impl Tail {
         let reuse = reuses[consumer as usize]
             .filter(|r| r.operand == usize::from(map_first))
             .and_then(|_| runs.periodic_shape());
+        let guarded = reuse.is_some() && runs.has_checks();
+        let bound = guarded.then(|| Bound::derive(plan, &[(region, None)])).flatten();
+        let reuse = reuse.filter(|_| !guarded || bound.is_some());
+        let scalar_inputs = bound.iter().flat_map(|_| region.captures.iter().copied())
+            .filter(|&id| plan.values()[id as usize].scalar_kind()
+                == Some(mech_engine::native_artifact::NativeScalarKind::F64))
+            .collect();
         Some(Self {
             reuse,
+            bound,
+            scalar_inputs,
             operation: *operation,
             peer,
             op,
@@ -164,6 +179,14 @@ impl Tail {
                 View::validate(b, base, len, len, rows, cols, decline);
                 let different = peer.disjoint_span(b, base, len);
                 valid = b.ins().band(valid, different);
+            }
+            if let Some(bound) = self.bound {
+                for &[data, len, ..] in views {
+                    bound.matrix(b, data, len, decline);
+                }
+                for id in &self.scalar_inputs {
+                    bound.scalar(b, captures[id], decline);
+                }
             }
             let source = [
                 peer.data,

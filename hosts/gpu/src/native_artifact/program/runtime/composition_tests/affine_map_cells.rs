@@ -16,7 +16,7 @@ fn pair(a: &ProgramArtifact) -> (JitProgramArtifact, JitProgramArtifact) {
             .regions
             .iter()
             .any(|r| {
-                crate::native_artifact::program::prepare::numeric_maps::dots::CellProgram::derive(
+                crate::native_artifact::program::prepare::numeric_maps::dots::CellProgram::derive_masked(
                     &fast.descriptor().metadata().plan,
                     r,
                 )
