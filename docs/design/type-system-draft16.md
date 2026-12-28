@@ -1,7 +1,9 @@
 # Draft 16 in the resident graph
 
-Full source builds have one type policy and one executable format. The
-canonical parser retains the document. The compiler resolves typed calls
+Full source builds use the resident artifact. The canonical parser retains
+the document. Ordinary documents and linked modules still differ in
+semantic coverage. See the [current evidence and limitations](measurements/draft16-platform.md).
+The compiler resolves typed calls
 and lowers operations, checks, state and provider requirements to a
 `ProgramArtifact`. The resident coordinator activates that graph from
 source or bytecode. Unsupported programs fail during compilation.
@@ -564,9 +566,23 @@ requires a separate schema. The decoder retains support for revisions
 14 through 17 with their original metadata.
 
 The [packet handler lowering](../../src/engine/src/source_semantics/typed_events.rs)
-supports mutable rows with a checked integer unit factor, turn-local filter
-widths and history shifts. General mixed-scale matrix arithmetic remains
-outside this subset.
+binds the observed paths and schedules handlers. Packet assignments now
+use the same checked expression and collection emitters as linked functions.
+For example, the following retained row changes units on the right operand
+before addition.
+
+```mech
+a<[m_f64]:1,2> := [1 2]
+~b<[cm_f64]:1,2> := [25 50]
+out<[m_f64]:1,2> := a + b
+~> tick { b[2] = 75<cm> }
+out
+```
+
+Activation publishes `[1.25 2.5]` meters. One tick publishes `[1.25 2.75]`.
+An operand measured in seconds fails the dimension check. Some conversions
+still need fixed axes, and elementwise updates requiring a differently
+represented accumulator need a checked store on every visit.
 
 A pure scalar [tick handler](../../src/engine/src/source_semantics/typed_tick.rs)
 can invoke a mutable scalar callback. The compiler builds one lazy match
@@ -656,4 +672,9 @@ Use `set/proper-subset` and `set/not-equals`. Rebuild artifacts that name
 the previous underscore operations. Their canonical operation IDs changed.
 Identifiers use hyphens. The underscore in `counts_keys` projects a member,
 and the one in `m_f64` separates a unit from its representation. Leave
-context paths, digit separators and the empty literal unchanged.
+context paths, digit separators and the empty literal unchanged. In particular
+`@browser/body/content/mech-sandbox/input/_value` names a resource.
+Preserve the final path component byte for byte. When updating the old
+examples, use `dot-result-1`, `dot-result-2`, `slice-1` through `slice-4`,
+`slice-formula`, `brace-index`, `swizzle-result` and `swizzle-combined`.
+The in-memory checked records in this migration add no bytecode fields.

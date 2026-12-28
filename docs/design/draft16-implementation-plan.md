@@ -4,6 +4,21 @@ The first demonstration asks whether a host can plan a turn with eight action sl
 
 The parent is `codex/clbg-native-unification` at `2c084ec712`. [Run the examples and conformance suites](type-system-draft16.md) or [inspect the measured results and raw samples](measurements/draft16.md).
 
+## Platform integration after ce6b77b561
+
+Keep [#1030](https://github.com/mech-lang/mech/pull/1030) in draft.
+The [migration report](measurements/draft16-platform.md) records the starting
+failures, commits, duplicate code removed, test commands and outstanding
+decisions. The [case ledger](measurements/draft16-platform.csv) and
+[tracker](https://github.com/mech-lang/mech/issues/1032) separate observations
+from required work. A case with only a related control remains unverified.
+
+The retained document now supplies expression operands directly to the
+semantic checker. Concrete bodies are verified before graph construction.
+Keep migrating ordinary documents, handlers and function plans to the same
+checked uses. Remove an old decision only when both its positive and negative
+cases reach the existing graph or fail at the required earlier stage.
+
 ## Expression boundaries under §§1.5 and 4.2.1
 
 In `x<u32> := 5 / 2 * 2` the division is an operand of multiplication.
