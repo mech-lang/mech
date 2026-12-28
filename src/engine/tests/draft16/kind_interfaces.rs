@@ -170,3 +170,60 @@ fn duplicate_decoded_interfaces_must_identify_one_producer() {
         );
     }
 }
+
+#[test]
+fn context_atoms_and_payloads_survive_formatting_and_decoded_selection() {
+    let producer = Kinds::new("producer");
+    for (operation, path, payload, clause) in [
+        (":read", "*", None, ":read(*)"),
+        (":write", "line", Some(Kind::String), ":write(line<string>)"),
+    ] {
+        for form in [format!("<@{{{clause}}}>"), format!("<context({clause})>")] {
+            let canonical = producer.format_annotation(&form).unwrap();
+            for spelling in [&form, &canonical, &unicode(&form)] {
+                let Kind::Context(view) = imported(spelling) else {
+                    panic!("{spelling}")
+                };
+                assert_eq!(view.len(), 1);
+                assert_eq!(view[0].operation, operation);
+                assert_eq!(view[0].path, path);
+                assert_eq!(view[0].payload, payload);
+                let invalid = spelling.replace(operation, &operation[1..]);
+                let source = format!("<sample> := {invalid}\n<+ <sample>");
+                let error = Module::compile("producer", &source, &[])
+                    .err()
+                    .expect("missing colon");
+                assert!(
+                    error.contains("expected operation atom"),
+                    "{source}: {error}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn zero_write_limit_is_identical_through_aliases_and_decoded_imports() {
+    let source = "<writer> := <(@{:write(line<string>)}, string) => string>\n<alias> := <writer>\n<silent> := <no-writes(alias)>\n<+ <silent>\n<+ <alias>";
+    let producer = Module::compile("producer", source, &[]).unwrap();
+    let public = Interface::decode(&producer.interface().encode().unwrap()).unwrap();
+    let client = Module::compile("client", "+> producer/{<silent>,<alias>}\n<zero> := <writes-at-most(alias, 0)>\n<+ <zero>\n<+ <silent>", &[public]).unwrap();
+    let api = Interface::decode(&client.interface().encode().unwrap()).unwrap();
+    assert_eq!(api.kinds["silent"].kind, api.kinds["zero"].kind);
+    let Kind::Function(slot) = &api.kinds["zero"].kind else {
+        panic!()
+    };
+    assert_eq!(slot.writes, Some(0));
+    for declaration in [
+        "<wrong> := <no-writes(string)>",
+        "<entry> := <string>\n<wrong> := <no-writes(entry)>",
+    ] {
+        let error = Module::compile("producer", declaration, &[])
+            .err()
+            .expect("must require a function");
+        assert!(
+            error.contains("no-writes requires a function kind"),
+            "{error}"
+        );
+    }
+}

@@ -392,11 +392,97 @@ first(p<point(f64)>) => <f64> := p[1].
                 "+> foreign := other/point\nfirst(foreign([1; 2; 3]))",
                 "expected geo/point, found other/point",
             ),
-            ("first(point([1u8; 2u8; 3u8]))", "geo/point"),
+            (
+                "first(point([1u8; 2u8; 3u8]))",
+                "expected <point(f64)>, found <point(u8)>",
+            ),
             ("first([1; 2; 3])", "explicit constructor geo/point"),
             ("location([1; 2; 3])", "inaccessible constructor location"),
         ] {
             reject_module(opt, &format!("{head}\n{expr}"), modules, reason);
         }
+    }
+}
+
+#[test]
+fn opaque_outputs_keep_type_and_size_arguments_after_alias_expansion() {
+    cpu(identities)
+}
+
+pub fn identities(ex: &GraphNumericBackend, opt: Optimizations) {
+    use std::cell::Cell;
+    let lib = "<tag(*A, *B, n<u64>)> ::= <u8>\n<+ tag";
+    let relay = "+> geo/tag\n<alias(*X, *Y, k<u64>)> := <tag(X, Y, k)>\n<+ tag\n<+ <alias>";
+    let modules = &[("geo", lib), ("bridge", relay), ("other", lib)];
+    let identity = |source: &str| {
+        let saved = Cell::new(None);
+        on_modules(ex, opt, source, Default::default(), modules, |rt| {
+            let result = rt.program_output_value().unwrap().unwrap();
+            let id = result.opaque_identity().expect("nominal result");
+            assert_eq!(result.format_repl_kind(), "opaque");
+            if let Some(previous) = saved.replace(Some(id)) {
+                assert_eq!(id, previous, "{source}");
+            }
+        });
+        saved.get().unwrap()
+    };
+    let direct = identity("+> geo/tag\nx<tag(f64, u8, 3)> := 5\nx");
+    for client in [
+        "+> bridge/*\nx<alias(f64, u8, 3)> := 5\nx",
+        "+> stamp := geo/tag\nx<stamp(f64, u8, 3)> := 5\nx",
+        "+> geo/tag\n<scalar> := <f64>\nx<tag(scalar, u8, 3)> := 5\nx",
+    ] {
+        assert_eq!(direct, identity(client), "{client}");
+    }
+    for client in [
+        "+> other/tag\nx<tag(f64, u8, 3)> := 5\nx",
+        "+> geo/tag\nx<tag(f32, u8, 3)> := 5\nx",
+        "+> geo/tag\nx<tag(f64, u16, 3)> := 5\nx",
+        "+> geo/tag\nx<tag(f64, u8, 4)> := 5\nx",
+    ] {
+        assert_ne!(direct, identity(client), "{client}");
+    }
+    let take = "+> bridge/*\nread(x<tag(f64, u8, 3)>) => <u8> := 5.";
+    let source = format!("{take}\np<alias(f64, u8, 3)> := 6\nread(p)");
+    on_modules(ex, opt, &source, Default::default(), modules, |rt| {
+        assert_eq!(output(rt), Data::U8(5))
+    });
+    reject_module(
+        opt,
+        &source.replace("p<alias(f64, u8", "p<alias(f64, u16"),
+        modules,
+        "expected <tag(f64, u8, 3)>, found <tag(f64, u16, 3)>",
+    );
+    reject_module(
+        opt,
+        &source.replace("p<alias(f64, u8, 3", "p<alias(f64, u8, 4"),
+        modules,
+        "shape mismatch: expected 3, found 4",
+    );
+}
+
+#[test]
+fn type_and_size_arguments_are_checked_in_the_defining_scope() {
+    cpu(arguments);
+}
+
+pub fn arguments(ex: &GraphNumericBackend, opt: Optimizations) {
+    let lib = "<base> := <f64>\n<square(*T, n<u64>)> := <[T]:n,n>\n<patch(n<u64>)> := <square(base, n)>\n<+ <square>\n<+ <patch>";
+    let modules = &[("grid", lib)];
+    for annotation in ["patch(3)", "square(f64, 3)"] {
+        let source =
+            format!("+> grid/*\n<base> := <u8>\na<{annotation}> := [1 2 3; 4 5 6; 7 8 9]\na[2]");
+        on_modules(ex, opt, &source, Default::default(), modules, |rt| {
+            assert_eq!(output(rt), Data::F64(F64Bits::from_f64(4.)));
+        });
+    }
+    for (bad, reason) in [
+        ("square(3, f64)", "expected a kind, found size '3'"),
+        ("square(f64, u8)", "expected a size, found kind 'u8'"),
+        ("square(f64)", "expects 2 kind or size arguments"),
+        ("square(f64, 2)", "shape mismatch"),
+    ] {
+        let source = format!("+> grid/*\na<{bad}> := [1 2 3; 4 5 6; 7 8 9]\na[2]");
+        reject_module(opt, &source, modules, reason);
     }
 }

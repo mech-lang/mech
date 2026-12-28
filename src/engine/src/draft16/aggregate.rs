@@ -493,8 +493,8 @@ impl Frame<'_> {
             _ if target.accepts(&v.kind) => (),
             _ => {
                 return Err(format!(
-                    "incompatible aggregate, expected {target:?}, found {:?}",
-                    v.kind
+                    "incompatible aggregate, {}",
+                    self.module.kind_mismatch(target, &v.kind)
                 ));
             }
         }

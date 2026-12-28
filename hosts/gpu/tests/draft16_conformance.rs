@@ -124,6 +124,8 @@ fn checked_call_boundaries() {
         namespace_parity::private_results(executor, opt);
         namespace_parity::navigation(executor, opt);
         namespace_parity::families(executor, opt);
+        namespace_parity::identities(executor, opt);
+        namespace_parity::arguments(executor, opt);
         specialization_parity::aliases(executor, opt);
         specialization_parity::dependent(executor, opt);
         specialization_parity::higher_order(executor, opt);

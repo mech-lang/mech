@@ -715,7 +715,7 @@ impl<'a> Frame<'a> {
             return self.convert_aggregate(v, target, site);
         }
         if !target.accepts(&v.kind) {
-            return Err(format!("expected {target:?}, got {:?}", v.kind));
+            return Err(self.module.kind_mismatch(target, &v.kind));
         }
         v.kind = target.clone();
         Ok(v)

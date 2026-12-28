@@ -400,6 +400,25 @@ impl Module {
     pub fn format_kind(&self, kind: &Kind) -> Result<String> {
         self.kinds.format(kind)
     }
+    /// Explain the mismatch with names available at the call site. Debug
+    /// formatting a nominal declaration would expose its representation.
+    fn kind_mismatch(&self, expected: &Kind, actual: &Kind) -> String {
+        let describe = |kind: &Kind| {
+            self.format_kind(kind).unwrap_or_else(|_| {
+                if kind.has_nominal_payload() {
+                    "an opaque kind".into()
+                } else {
+                    "a kind without a visible name".into()
+                }
+            })
+        };
+        format!(
+            "expected {}, found {}",
+            describe(expected),
+            describe(actual)
+        )
+    }
+
     /// Views are checked independently of actions. A silent callback can
     /// require a compatible logger without demanding a live write grant.
     pub fn views(&self) -> impl Iterator<Item = (&str, &[Access])> {

@@ -139,7 +139,18 @@ fn nominal_templates_survive_substitution_and_import() {
         k.resolve("<square(f64,3)>").unwrap(),
         k.resolve("<[f64]:3,3>").unwrap()
     );
-    assert!(k.resolve("<square(3,f64)>").is_err());
+    assert_eq!(
+        k.resolve("<square(3,f64)>").unwrap_err(),
+        "expected a kind, found size '3'"
+    );
+    assert_eq!(
+        k.resolve("<square(f64,u8)>").unwrap_err(),
+        "expected a size, found kind 'u8'"
+    );
+    assert_eq!(
+        k.resolve("<square(missing,2)>").unwrap_err(),
+        "unknown kind 'missing'"
+    );
     let mut c = Kinds::new("client");
     c.declare("<vector3(*T)>", "<matrix(T, 1, 3)>", false)
         .unwrap();

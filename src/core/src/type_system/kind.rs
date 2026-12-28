@@ -363,9 +363,14 @@ impl Kinds {
         for (param, arg) in declaration.parameters.iter().zip(args) {
             match param {
                 Formal::Kind(key) => {
-                    bindings
-                        .kinds
-                        .insert(key.clone(), self.parse(arg, depth)?.concrete()?);
+                    let kind = self.parse(arg, depth).map_err(|error| {
+                        if matches!(Size::parse(arg), Ok(Size::Fixed(_))) {
+                            format!("expected a kind, found size '{arg}'")
+                        } else {
+                            error
+                        }
+                    })?;
+                    bindings.kinds.insert(key.clone(), kind.concrete()?);
                 }
                 Formal::Size(key) => {
                     if matches!(*arg, "bool" | "string")
