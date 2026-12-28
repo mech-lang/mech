@@ -3270,9 +3270,9 @@ pub(super) fn snapshot_fixed_element_encoded_bytes(element: &SchemaBody) -> Opti
     }
 }
 
-// Each checked rational multiplication can invoke rational_gcd three times.
+// Each multiplication reduces the full-width product once.
 // Euclid's algorithm needs at most 184 modulus steps for u128 inputs; this
-// power-of-two allowance also covers the fixed cross-cancellation arithmetic.
+// power-of-two allowance also covers the fixed arithmetic and validation.
 const RATIONAL_MULTIPLY_COMPUTE_WORK: usize = 1_024;
 const RATIONAL_POWER_ELEMENT_COMPUTE_WORK: usize = 126 * RATIONAL_MULTIPLY_COMPUTE_WORK;
 
@@ -3322,7 +3322,7 @@ pub(super) fn snapshot_power_compute_work(
 }
 
 // A rational matrix reduction performs one multiplication and one addition
-// per term. Together they can call rational_gcd nine times, and Euclid's
+// per term. Their reduction and denominator alignment use Euclid's
 // algorithm can take 184 modulus steps for consecutive u128 Fibonacci values.
 // Keep fixed arithmetic inside the same conservative power-of-two allowance.
 const RATIONAL_REDUCTION_TERM_COMPUTE_WORK: usize = 2_048;
@@ -19935,15 +19935,6 @@ struct CanonicalRational {
     denominator: u64,
 }
 
-fn rational_gcd(mut left: u128, mut right: u128) -> u128 {
-    while right != 0 {
-        let remainder = left % right;
-        left = right;
-        right = remainder;
-    }
-    left
-}
-
 #[cfg(feature = "quantity-arithmetic")]
 impl CanonicalRational {
     fn from_sign_magnitude(
@@ -19951,22 +19942,13 @@ impl CanonicalRational {
         magnitude: u128,
         denominator: u128,
     ) -> Result<Self, ResidentKernelError> {
-        if denominator == 0 {
-            return Err(ResidentKernelError::Arithmetic);
-        }
-        let divisor = rational_gcd(magnitude, denominator);
-        let magnitude = magnitude / divisor;
-        let denominator =
-            u64::try_from(denominator / divisor).map_err(|_| ResidentKernelError::Arithmetic)?;
-        let numerator = if negative && magnitude != 0 {
-            if magnitude == 1_u128 << 63 {
-                i64::MIN
-            } else {
-                -i64::try_from(magnitude).map_err(|_| ResidentKernelError::Arithmetic)?
-            }
-        } else {
-            i64::try_from(magnitude).map_err(|_| ResidentKernelError::Arithmetic)?
-        };
+        let (numerator, denominator) = mech_core::type_system::conversion::ratio::rational64(
+            negative,
+            [magnitude],
+            [denominator],
+            0,
+        )
+        .ok_or(ResidentKernelError::Arithmetic)?;
         Ok(Self {
             numerator,
             denominator,
@@ -19998,50 +19980,25 @@ impl CanonicalRational {
         self.combine(right, true)
     }
 
+    // Each factor fits u64. Multiplying in u128 is exact even for the
+    // full snapshot range. Reduce once before checking the result kind.
     fn checked_mul(self, right: Self) -> Result<Self, ResidentKernelError> {
-        let (left_negative, mut left_magnitude) = self.sign_magnitude();
-        let (right_negative, mut right_magnitude) = right.sign_magnitude();
-        let mut left_denominator = u128::from(self.denominator);
-        let mut right_denominator = u128::from(right.denominator);
-        let left_divisor = rational_gcd(left_magnitude, right_denominator);
-        left_magnitude /= left_divisor;
-        right_denominator /= left_divisor;
-        let right_divisor = rational_gcd(right_magnitude, left_denominator);
-        right_magnitude /= right_divisor;
-        left_denominator /= right_divisor;
+        let (ls, l) = self.sign_magnitude();
+        let (rs, r) = right.sign_magnitude();
         Self::from_sign_magnitude(
-            left_negative ^ right_negative,
-            left_magnitude
-                .checked_mul(right_magnitude)
-                .ok_or(ResidentKernelError::Arithmetic)?,
-            left_denominator
-                .checked_mul(right_denominator)
-                .ok_or(ResidentKernelError::Arithmetic)?,
+            ls ^ rs,
+            l * r,
+            u128::from(self.denominator) * u128::from(right.denominator),
         )
     }
 
     fn checked_div(self, right: Self) -> Result<Self, ResidentKernelError> {
-        let (left_negative, mut left_magnitude) = self.sign_magnitude();
-        let (right_negative, mut right_magnitude) = right.sign_magnitude();
-        if right_magnitude == 0 {
-            return Err(ResidentKernelError::Arithmetic);
-        }
-        let mut left_denominator = u128::from(self.denominator);
-        let mut right_denominator = u128::from(right.denominator);
-        let numerator_divisor = rational_gcd(left_magnitude, right_magnitude);
-        left_magnitude /= numerator_divisor;
-        right_magnitude /= numerator_divisor;
-        let denominator_divisor = rational_gcd(right_denominator, left_denominator);
-        right_denominator /= denominator_divisor;
-        left_denominator /= denominator_divisor;
+        let (ls, l) = self.sign_magnitude();
+        let (rs, r) = right.sign_magnitude();
         Self::from_sign_magnitude(
-            left_negative ^ right_negative,
-            left_magnitude
-                .checked_mul(right_denominator)
-                .ok_or(ResidentKernelError::Arithmetic)?,
-            left_denominator
-                .checked_mul(right_magnitude)
-                .ok_or(ResidentKernelError::Arithmetic)?,
+            ls ^ rs,
+            l * u128::from(right.denominator),
+            u128::from(self.denominator) * r,
         )
     }
 
@@ -20073,14 +20030,14 @@ fn rational_from_draft(value: ValueDataDraft) -> Result<CanonicalRational, Resid
     else {
         return Err(ResidentKernelError::InvalidInput);
     };
-    if denominator == 0 {
-        return Err(ResidentKernelError::InvalidInput);
-    }
-    CanonicalRational::from_sign_magnitude(
-        numerator < 0,
-        u128::from(numerator.unsigned_abs()),
-        u128::from(denominator),
-    )
+    // Older snapshots can hold an unsigned denominator. They may still
+    // participate in cancellation. Only the reduced result can be stored.
+    mech_core::snapshot::Rational64Value::new(numerator, denominator)
+        .map_err(|_| ResidentKernelError::InvalidInput)?;
+    Ok(CanonicalRational {
+        numerator,
+        denominator,
+    })
 }
 
 #[cfg(feature = "quantity-arithmetic")]
@@ -26829,7 +26786,15 @@ mod tests {
             );
             assert_eq!(
                 numeric_multiply(rational(1, 1_u64 << 63), rational(1, 1)),
-                Ok(rational(1, 1_u64 << 63))
+                Err(ResidentKernelError::Arithmetic)
+            );
+            assert_eq!(
+                numeric_multiply(rational(1, 1_u64 << 63), rational(2, 1)),
+                Ok(rational(1, 1_u64 << 62))
+            );
+            assert_eq!(
+                numeric_divide(rational(1, 1_u64 << 62), rational(2, 1)),
+                Err(ResidentKernelError::Arithmetic)
             );
             assert_eq!(
                 numeric_add(rational(1, 1_u64 << 63), rational(1, 1_u64 << 63),),

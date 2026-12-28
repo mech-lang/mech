@@ -13,6 +13,13 @@ pub fn binary_parts(value: f64) -> Option<(u128, i32)> {
     Some((mantissa.into(), exponent.max(1) - 1075))
 }
 
+pub(crate) fn gcd(mut left: u128, mut right: u128) -> u128 {
+    while right != 0 {
+        (left, right) = (right, left % right);
+    }
+    left
+}
+
 /// Compute `product(top) / product(bottom) * 2^exponent` in lowest terms.
 /// Reject a zero divisor before canonicalizing zero. An intermediate input
 /// need not fit in the destination, including a subnormal's denominator.
@@ -29,10 +36,7 @@ pub fn reduce<const N: usize>(
     }
     for a in &mut top {
         for b in &mut bottom {
-            let (mut x, mut y) = (*a, *b);
-            while y != 0 {
-                (x, y) = (y, x % y);
-            }
+            let x = gcd(*a, *b);
             *a /= x;
             *b /= x;
         }

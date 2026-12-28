@@ -1535,4 +1535,148 @@ pub fn check_float_stores(ex: &GraphNumericBackend, opt: Optimizations) {
         "take(x<m_r64>) => <m_r64> := x.\ny<m_f64> := 1.25\ntake(y)",
         "cannot be passed losslessly",
     );
+    use super::sample_feed::{SampleFeed, one};
+    let feed = SampleFeed {
+        base: "sensor://measurement/sample",
+        fields: &["value"],
+    };
+    for (target, bad, first, next) in [
+        ("cm_u32", 0.1, Data::U32(125), Data::U32(250)),
+        ("cm_u32:0..=250", 3.0, Data::U32(125), Data::U32(250)),
+        ("cm_r64", 1e100, exact(125, 1), exact(250, 1)),
+        ("m_r64", 1e-100, exact(5, 4), exact(5, 2)),
+    ] {
+        let source = format!(
+            "@feed := {}{{:read(value<m_f64>)}}\n~out<{target}> := 0\n~> tick {{ out = @feed/value }}\nout",
+            feed.base
+        );
+        on_host(
+            ex,
+            opt,
+            &source,
+            Default::default(),
+            &[],
+            Some(feed),
+            |rt| {
+                one(feed, rt, 1.25).unwrap();
+                assert_eq!(output(rt), first);
+                for _ in 0..2 {
+                    let err = one(feed, rt, bad).expect_err("bad scale or destination range");
+                    let message = format!("{err:?}");
+                    assert!(message.contains("Arithmetic"), "{source}: {message}");
+                    assert_eq!(output(rt), first);
+                    assert_eq!(rt.resident_staged_effect_count(), Some(0));
+                }
+                one(feed, rt, 2.5).unwrap();
+                assert_eq!(output(rt), next);
+            },
+        );
+    }
+}
+
+#[test]
+fn reduced_rational_limits_apply_to_literals_and_dynamic_results() {
+    cpu(check_rational_limits);
+}
+
+pub fn check_rational_limits(ex: &GraphNumericBackend, opt: Optimizations) {
+    let ratio = |numerator, denominator| Data::Rational64 {
+        numerator,
+        denominator,
+    };
+    for prefix in ["", "tag<m> := 1\n"] {
+        for (expression, initial) in [
+            ("x * 1/2", ratio(1, 1 << 62)),
+            ("x / 2<r64>", ratio(1, 1 << 62)),
+            ("x + 1/3", ratio(2305843009213693955, 6917529027641081856)),
+            ("x - 1/3", ratio(-2305843009213693949, 6917529027641081856)),
+        ] {
+            let source = format!(
+                "{prefix}~x<r64> := 1/2305843009213693952\n~> tick {{ x = 1/4611686018427387904 }}\ny := {expression}\ny"
+            );
+            on_routes(ex, opt, &source, |rt| {
+                assert_eq!(output(rt), initial, "{source}");
+                for _ in 0..2 {
+                    let err = rt
+                        .step_active_program()
+                        .err()
+                        .expect("denominator exceeds i64");
+                    assert!(
+                        format!("{err:?}").contains("Arithmetic"),
+                        "{source}: {err:?}"
+                    );
+                    assert_eq!(output(rt), initial);
+                }
+            });
+        }
+        for (literal, expected) in [
+            ("2/9223372036854775808", ratio(1, 1 << 62)),
+            ("1/9223372036854775807", ratio(1, i64::MAX as u64)),
+            ("-9223372036854775808/1", ratio(i64::MIN, 1)),
+            ("0/9223372036854775808", ratio(0, 1)),
+        ] {
+            on_routes(ex, opt, &format!("{prefix}x := {literal}\nx"), |rt| {
+                assert_eq!(output(rt), expected, "{literal}")
+            });
+        }
+    }
+    rejects(
+        opt,
+        "x := 1/9223372036854775808\nx",
+        "invalid-number-literal",
+    );
+    rejects(
+        opt,
+        "tag<m> := 1\nx := 1/9223372036854775808\nx",
+        "reduced rational exceeds r64",
+    );
+}
+
+#[test]
+fn exact_receivers_in_rows_and_options() {
+    cpu(check_exact_aggregate_stores);
+}
+
+pub fn check_exact_aggregate_stores(ex: &GraphNumericBackend, opt: Optimizations) {
+    use mech_core::snapshot::OptionDraft;
+    let exact = |numerator, denominator| Data::Rational64 {
+        numerator,
+        denominator,
+    };
+    for prefix in ["", "tag<m> := 1\n"] {
+        let source = format!("{prefix}~x<f64> := 1.25\np<f64?> := x\ny<r64?> := p\ny");
+        on_routes(ex, opt, &source, |rt| {
+            assert_eq!(
+                output(rt),
+                Data::Option(OptionDraft {
+                    present: true,
+                    value: Some(Box::new(exact(5, 4))),
+                })
+            )
+        });
+        let source = format!(
+            "{prefix}~x<[r64]:1,2> := [1/1 1/2305843009213693952]\nb<[r64]:1,2> := [1/1 1/3]\n~> tick {{ x[2] = 1/4611686018427387904 }}\ny := x + b\ny[2]"
+        );
+        on_routes(ex, opt, &source, |rt| {
+            let before = exact(2305843009213693955, 6917529027641081856);
+            assert_eq!(output(rt), before);
+            for _ in 0..2 {
+                let err = rt
+                    .step_active_program()
+                    .err()
+                    .expect("second lane overflows");
+                assert!(
+                    format!("{err:?}").contains("Arithmetic"),
+                    "{source}: {err:?}"
+                );
+                assert_eq!(output(rt), before);
+            }
+        });
+    }
+    for (target, expected) in [("cm_u32", Data::U32(250)), ("cm_r64", exact(250, 1))] {
+        let source = format!("~x<[m_f64]:1,2> := [1.25 2.5]\ny<[{target}]:1,2> := x\ny[2]");
+        on_routes(ex, opt, &source, |rt| {
+            assert_eq!(output(rt), expected, "{source}")
+        });
+    }
 }

@@ -97,6 +97,8 @@ fn live_float_edges_all_executors() {
     each_numeric_executor(|name, executor, opt| {
         parity::review_composition::check_float_edges(executor, opt);
         parity::review_composition::check_float_stores(executor, opt);
+        parity::review_composition::check_rational_limits(executor, opt);
+        parity::review_composition::check_exact_aggregate_stores(executor, opt);
         eprintln!("float boundaries {name} optimized={} passed", opt.lanes);
     });
 }

@@ -11402,19 +11402,12 @@ fn decode_number(
         if negative_denominator {
             return None;
         }
-        if denominator == 0 {
-            return None;
-        }
-        let divisor = gcd_u128(numerator, denominator);
-        let magnitude = numerator / divisor;
-        let reduced = i128::try_from(magnitude).ok()?;
-        let numerator = i64::try_from(if negative_numerator {
-            -reduced
-        } else {
-            reduced
-        })
-        .ok()?;
-        let denominator = u64::try_from(denominator / divisor).ok()?;
+        let (numerator, denominator) = mech_core::type_system::conversion::ratio::rational64(
+            negative_numerator,
+            [numerator],
+            [denominator],
+            0,
+        )?;
         return wrap_optional_number(
             option,
             schema,
@@ -11440,15 +11433,6 @@ fn decode_number(
         })
     };
     wrap_optional_number(option, schema, scalar_data(schema, number)?)
-}
-
-fn gcd_u128(mut left: u128, mut right: u128) -> u128 {
-    while right != 0 {
-        let remainder = left % right;
-        left = right;
-        right = remainder;
-    }
-    left
 }
 
 fn wrap_optional_number(
