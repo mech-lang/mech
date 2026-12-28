@@ -41,6 +41,29 @@ fn compile_source(
 }
 
 #[test]
+fn compact_preparation_honors_the_definition_table_budget() {
+    use crate::native_artifact::program::compiler::emit_compact_numeric_object_with_limits;
+    use crate::native_artifact::{NativeCompileLimits, NativeProgramLimitMode};
+
+    let (artifact, catalog) = input();
+    let limits = NativeProgramLimitMode::NoLimits.compilation();
+    let emit = |limits| {
+        emit_compact_numeric_object_with_limits(&artifact, &catalog, [], limits)
+    };
+    let error = emit(NativeCompileLimits {
+        max_definition_table_bytes: 0,
+        ..limits
+    })
+    .expect_err("a nonempty plan needs definition storage")
+    .to_string();
+    assert!(
+        error.contains("DefinitionTableLimit") && error.contains("limit: 0"),
+        "{error}"
+    );
+    emit(limits).unwrap();
+}
+
+#[test]
 fn report_and_compile_workers_preserve_object_and_descriptor() {
     let (artifact, catalog) = input();
     for observe in [false, true] {
@@ -164,6 +187,7 @@ fn inactive_profiles_and_early_errors_finish_input_identity() {
             &input.0,
             &selected,
             Some(report),
+            crate::native_artifact::NativeProgramLimitMode::NoLimits.compilation(),
         )
     };
     let (_, metadata) = run(make("4").clone(), &mut report).unwrap();
@@ -441,6 +465,7 @@ mod qualified {
                     &capture(&local).0,
                     &selected,
                     Some(&mut report),
+                    crate::native_artifact::NativeProgramLimitMode::NoLimits.compilation(),
                 )
                 .unwrap();
                 assert_eq!(output, baseline, "{threads}/{mutation}");
@@ -519,6 +544,7 @@ mod qualified {
             &capture(&checked).0,
             &selected,
             None,
+            crate::native_artifact::NativeProgramLimitMode::NoLimits.compilation(),
         )
         .unwrap_err();
         assert!(
@@ -556,6 +582,7 @@ mod qualified {
             &capture(&local).0,
             &selected,
             Some(&mut report),
+            crate::native_artifact::NativeProgramLimitMode::NoLimits.compilation(),
         );
         assert!(result.is_err());
         assert!(missing.is_file());

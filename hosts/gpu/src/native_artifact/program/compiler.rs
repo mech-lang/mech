@@ -720,6 +720,7 @@ fn emit_compact_with_inputs(
         compiler_inputs,
         &selected_profiles,
         report,
+        limits,
     )
 }
 
@@ -730,6 +731,7 @@ pub(super) fn emit_compact_with_selected_profiles(
     compiler_inputs: &CompilationInputs,
     selected_profiles: &SelectedProfiles,
     report: Option<&mut NativeCompilationReport>,
+    limits: NativeCompileLimits,
 ) -> Result<(Vec<u8>, serde_json::Value), NativeCompileError> {
     let mut measurements = Measurements(report);
     let raw = measurements.identify(
@@ -744,6 +746,7 @@ pub(super) fn emit_compact_with_selected_profiles(
         compiler_inputs,
         selected_profiles,
         &mut measurements,
+        limits,
     );
     measurements.finish_inputs(raw, selected_profiles);
     result
@@ -756,10 +759,10 @@ fn compile_compact(
     compiler_inputs: &CompilationInputs,
     selected_profiles: &SelectedProfiles,
     measurements: &mut Measurements<'_>,
+    limits: NativeCompileLimits,
 ) -> Result<(Vec<u8>, serde_json::Value), NativeCompileError> {
     host_supported()?;
     eprintln!("compact-stage: canonical lowering");
-    let limits = crate::native_artifact::NativeProgramLimitMode::NoLimits.compilation();
     let lowered = measurements.stage("native_plan", || {
         LoweredProgramCompilation::lower(
             artifact,
