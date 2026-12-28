@@ -2,19 +2,46 @@
 
 ## Work list for PR #1030
 
-**28 December 2026.** The [tracker](https://github.com/mech-lang/mech/issues/1032)
-has 38 required issues, with 15 closed and 23 open. Four follow-ups are
-outside that count. Each closure covers its stated cases. The
-[case ledger](measurements/draft16-platform.csv) tracks finer-grained checks,
-including cases without production evidence. The open work comprises 14
+<!-- draft16-progress -->
+**43.8% verified** · 124 of 283 groups complete · 23 partial · 136 unverified
+
+Each required group in the [case ledger](measurements/draft16-platform.csv)
+counts once. A group earns credit when its parent and **every** recorded
+subcase have a completed outcome, test, observation and revision. An expected
+refusal counts at its required phase. Partial evidence earns no credit.
+This measures documented coverage. It does not estimate engineering time or
+predict CI results.
+
+<details>
+<summary>How to reproduce the percentage</summary>
+
+The [counter](../../scripts/draft16_progress.py) fixes the 307 original
+locators at `7e6bf7f6fa`. It excludes nine headings or background entries
+and four deferred entries, then groups eleven shared setups with their
+assertions. That leaves 283 groups. Adding a `P-` probe has no effect.
+A new required subcase can reopen a group. Update the parent when the
+evidence for the full requirement changes.
+
+```sh
+python3 scripts/draft16_progress.py --since 7e6bf7f6fa
+python3 scripts/draft16_progress.py --write
+python3 scripts/draft16_progress.py --check
+```
+
+The comparison lists advances and regressions since the selected revision.
+The starting ledger had 118 complete groups (41.7%). The counter checks
+recorded evidence and the work list. Rerun the tests to verify the code.
+
+</details>
+
+**Release checklist.** On 28 December the [tracker](https://github.com/mech-lang/mech/issues/1032)
+had 15 of 38 required issues closed (39.5%). The open work comprises 14
 language and qualification issues, six CI issues and three stack issues.
+Four follow-ups are outside that count.
 
 **Current checkpoint.** The [scalar compiler change](measurements/draft16-platform.md#shared-scalar-decisions-and-numeric-output-identity)
 reduced differences caused by an unrelated unit declaration from 16 to
 zero in [97 paired CLI programs](measurements/draft16-numeric-pairs.csv).
-Of 600 case ledger entries, 237 remain unverified and 24 have partial
-evidence. They include examples and research. The issue counts and case
-counts use different units.
 
 ### Verified milestones
 

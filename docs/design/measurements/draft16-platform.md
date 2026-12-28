@@ -1500,7 +1500,21 @@ comparisons cover those diagnostics only. Check the current run separately.
 
 ## Review and issue links
 
-The ledger has 600 rows, including 237 marked unverified. It keeps all 307 source locators, including context, examples and
+The [work list](../draft16-implementation-plan.md#work-list-for-pr-1030)
+measures evidence by group. For C-0140, the live remainder test at
+`f52d616692` confirms the inferred `0..=359` output key before and after
+encoding. The 359 and 500 receivers need no additional range guard.
+A receiver limited to 99 aborts on both attempts to store 100 and keeps 90.
+Repeat the two checks on resident CPU with both optimization settings.
+
+```sh
+cargo test --locked -p mech-runtime --test draft16_graph --no-default-features \
+  --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks \
+  --target-dir target/graph-tests -- proven_integer_receivers revised_compiler_baseline
+```
+
+The ledger has 600 rows, including 237 marked unverified. It keeps all
+307 source locators, including context, examples and
 deferred experiments. Suffixes split compound requirements. Rows beginning
 with `P-` record narrower executable probes. Counts of rows cannot be read
 as test counts or a passing percentage. A related test in an unverified row
