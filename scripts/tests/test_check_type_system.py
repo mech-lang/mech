@@ -269,6 +269,33 @@ class TypeSystemCheckerTests(unittest.TestCase):
         )
         self.assert_failure(root, "formula + inspects runtime representation")
 
+    def test_formula_routing_checks_both_numeric_and_catalog_decisions(self):
+        sources = {p: (REPOSITORY / p).read_text(encoding="utf-8") for p in CHECKER.REQUIRED}
+        for module, call in (
+            ("frontend", "infix_operands"),
+            ("frontend", "resolve_maintained_call(name,"),
+            ("frontend", "emit_checked_operation(name,"),
+            ("numeric_boundaries", "CheckedOperation::resolve"),
+            ("numeric_emission", "verify_resolved_operator"),
+            ("checked_numeric", "Number::resolve_binary"),
+        ):
+            with self.subTest(call=call):
+                path = f"src/engine/src/source_semantics/{module}.rs"
+                self.assertIn(call, sources[path])
+                # The previous call in a comment must not satisfy the check.
+                changed = sources[path].replace(call, f"bypass /* {call} */")
+                failures = CHECKER.operator_failures({**sources, path: changed})
+                self.assertTrue(any("formula +" in failure for failure in failures), failures)
+
+    def test_formula_numeric_branch_cannot_probe_storage(self):
+        root = self.fixture()
+        call = "let Some(decision) = CheckedOperation::resolve"
+        self.replace(
+            root, "src/engine/src/source_semantics/numeric_boundaries.rs",
+            call, "a.representation();\n        " + call,
+        )
+        self.assert_failure(root, "formula + inspects runtime representation")
+
     def test_26_resident_conversion_execution_regression_fails(self):
         root = self.fixture()
         self.replace(

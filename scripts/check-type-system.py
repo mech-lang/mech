@@ -31,6 +31,9 @@ REQUIRED = TYPE_MODULES + (
     "src/core/src/function/catalog.rs",
     "src/core/src/function/specialization.rs",
     "src/engine/src/source_semantics/frontend.rs",
+    "src/engine/src/source_semantics/numeric_boundaries.rs",
+    "src/engine/src/source_semantics/numeric_emission.rs",
+    "src/engine/src/source_semantics/checked_numeric.rs",
     "src/engine/src/intrinsics/aggregate.rs",
     "src/engine/src/function/resolver.rs",
     "src/engine/src/intrinsics/kind_conversion.rs",
@@ -82,7 +85,10 @@ def _brace_end(code: str, opening: int) -> int | None:
 
 
 def extract_item_body(source: str, pattern: Pattern[str]) -> str | None:
-    code = rust_code(source)
+    return _item_body_from_code(rust_code(source), pattern)
+
+
+def _item_body_from_code(code: str, pattern: Pattern[str]) -> str | None:
     match = pattern.search(code)
     if match is None:
         return None
@@ -151,6 +157,53 @@ def _rust_files(root: Path, relative: str):
         yield from path.rglob("*.rs")
 
 
+
+
+def operator_failures(sources: dict[str, str]) -> list[str]:
+    """Check the numeric and catalog branches from infix selection through emission."""
+    prefix = "src/engine/src/source_semantics/"
+    files = {name: strip_cfg_test_modules(sources[f"{prefix}{name}.rs"])
+             for name in ("frontend", "numeric_boundaries", "numeric_emission", "checked_numeric")}
+    failures = []
+
+    def route(module, function, *calls):
+        body = _item_body_from_code(files[module], re.compile(rf"\bfn\s+{function}\b")) or ""
+        for call in calls:
+            if not re.search(rf"\b{re.escape(call)}\s*\(", body):
+                failures.append(f"formula + lost semantic call {function} -> {call}")
+        return body
+
+    front = route("frontend", "emit_operator", "infix_operands")
+    infix = route("numeric_boundaries", "infix_operands", "numeric_pair", "emit_catalog_operator")
+    catalog = route("frontend", "emit_catalog_operator")
+    # This method also resolves logic/not for non-membership. That call
+    # cannot establish how the actual operator was selected.
+    lookup = re.search(r"\.resolve_maintained_call\s*\(\s*name\s*,", catalog)
+    emission = re.search(r"\.emit_checked_operation\s*\(\s*name\s*,", catalog)
+    if not lookup or not emission or lookup.start() >= emission.start():
+        failures.append("formula + lost catalog resolution before emission")
+    route("numeric_boundaries", "emit_checked_operation", "emit_numeric_operation")
+    route("numeric_boundaries", "emit_numeric_operation", "emit_with_schema_draft")
+
+    pair = route("numeric_boundaries", "numeric_pair", "CheckedOperation::resolve",
+                 "numeric_arithmetic")
+    if not re.search(r"\barithmetic\s*\(\s*Arithmetic\s*,\s*Number::resolve_binary\s*\)"
+                     r"\s*\{[^}]*\bAdd\s*=>", files["checked_numeric"]):
+        failures.append("formula + does not select the core numeric planner")
+    arithmetic = route("numeric_emission", "numeric_arithmetic", "emit_resolved_arithmetic",
+                       "verify_resolved_operator", "numeric_result")
+    route("numeric_boundaries", "emit_resolved_arithmetic", "verify_resolved_operator",
+          "emit_numeric_operation")
+    route("numeric_boundaries", "verify_resolved_operator", "verify_checked_declaration")
+
+    # The schema helper representation(&schema.body) describes a literal's
+    # peer. Consulting a runtime value's storage to select the operator is
+    # forbidden at either entry, including the checked numeric branch.
+    if (re.search(r"\b(?:representation|runtime_type|storage)\b", front + catalog, re.I)
+            or re.search(r"\.\s*representation\b|\b(?:runtime_type|storage)\b",
+                         infix + pair + arithmetic, re.I)):
+        failures.append("formula + inspects runtime representation or storage while routing")
+    return failures
 
 
 def failures(root: Path) -> list[str]:
@@ -376,13 +429,7 @@ def failures(root: Path) -> list[str]:
         found.append("resident convert/kind execution is missing the semantic conversion executor")
 
     frontend = sources["src/engine/src/source_semantics/frontend.rs"]
-    add_route = extract_item_body(
-        frontend, re.compile(r"\bfn\s+emit_operator\b"),
-    ) or ""
-    if "resolve_maintained_call" not in add_route or "emit_with_schema_draft" not in add_route:
-        found.append("formula + does not select its operation through semantic schemes")
-    if re.search(r"\b(?:representation|runtime_type|storage)\b", add_route, re.IGNORECASE):
-        found.append("formula + inspects runtime representation or storage while routing")
+    found.extend(operator_failures(sources))
 
     specialization_messages = "\n".join(
         extract_item_body_raw(
