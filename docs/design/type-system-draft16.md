@@ -28,6 +28,15 @@ exhaustively and rebuild producers and clients together. Older readers
 cannot decode interfaces using these new variants. Payloads needing unit
 metadata and the general match path remain open in [#1034](https://github.com/mech-lang/mech/issues/1034).
 
+Rebuild programs using [matrix promotion or an implicit tick](measurements/draft16-platform.md#matrix-operations-and-tick-publication).
+A trailing independent output declared before a tick now observes the
+candidate state. An equation the handler reads keeps its input position.
+Numeric rows and scalars share operand conversion and comparison plans.
+Check build diagnostics for invalid constant lanes that used to fail
+during activation. The artifact and interface encodings are unchanged.
+Two live matrix extents still need additional support for operations
+available only on scalars.
+
 Recompile modules using [stored generic functions and named arguments](measurements/draft16-platform.md#stored-functions-and-argument-order)
 to pick up the corrected bindings. An immutable alias keeps the concrete
 implementation. A mutable selector retains its contract across replacements.

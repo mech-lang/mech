@@ -1944,6 +1944,142 @@ append `-- configured_catalog_census_rejects_unbound_names_before_arguments --ex
 
 </details>
 
+## Matrix operations and tick publication
+
+At `ac110d6721`, the [case ledger](draft16-platform.csv) supports 171 of
+283 groups (60.4%). The eight additions cover §§4.1, 4.2.1, 5.3.1, 5.4,
+11.7 and 11.9. They include tests of behavior that already worked.
+
+For example, the seven valid pairs in C-0434 produce a scalar and a row
+in both operand orders. The fixture repeats those cases with an unrelated
+unit, three loads, two optimization settings and four executor
+configurations. **All of that evidence earns one group.** A refusal
+can earn credit too. C-0435 requires rejecting four lossy combinations at
+compilation and permitting an explicit conversion before addition.
+No configuration count can satisfy a missing rejection.
+
+### Production observations
+
+The [CLI cases](draft16-promotion-pairs.csv) use `mech --no-config run`
+with the recorded source as one argument. Replace each `\n` in its source
+column with a line break. The paired run prepends `tag<m> := 1` on a
+separate line. Entries show the exit code and final value or diagnostic.
+The final 21 rows are single controls. Replaying the source column
+reproduced all 129 recorded observations on the new CLI. The test harness checks storage
+kinds and raw bits independently of the printed output.
+
+| Observation | At `356f13fb2b` | At `ac110d6721` |
+| --- | --- | --- |
+| 54 distinct pairs | 27 gave equal values, 16 rejected both and 11 differed in acceptance | 39 gave equal values and 15 rejected both. Rejection text can still differ. |
+| `[u32] < [f32]` on `[1 2]` and `[2 2]` | `[true false]` or a missing lane plan | `[true false]` with either declaration environment |
+| Row plus column | The linked path refused the axes | The two axes of a 1 × 3 row and a 2 × 1 column produce 2 × 3. Index 2 is 5 for the sum and true for the comparison. Incompatible 2 × 3 and 3 × 2 operands fail at compilation. |
+| `[f64] + [c32]` | Ordinary CLI activation could not bind the kernel. The runtime harness already passed the real-only pair in its own profile. | Both CLI forms and the graph harness produce a complex row. A live replacement leaves 16777217 in the real part and 3 in the imaginary part. |
+| Subtract 2 from `[1 2]` in `u32` or store `[5 7] / 2` in `u32` | Ordinary activation failed. The linked check rejected the program earlier. | Both fail during compilation, for integer underflow and fractional conversion respectively. |
+| Two neighboring inch values against 0.1778 meters | Both CLI forms lacked the lane plan | The results change from `[true false]` to `[false false]` after a live update. |
+| 21 independent unit and interval controls | 13 ran and eight failed | Unchanged exit codes and outputs |
+
+The 11 acceptance differences were nine ordinary-only successes and two
+linked-only successes. The comparison that previously failed both ways
+accounts for the twelfth newly executable pair. The CLI counts and the
+additional P-174 to P-177 regressions do not add extra groups.
+
+`arithmetic_unit_survives_store_and_call_boundaries` uses 0.5 meters and
+one foot. An unannotated sum stores `0x3fe9c0ebedfa43fe` in meters. A
+centimeter output, field, parenthesized initializer or either update
+stores `0x40541eb851eb851f`. Passing the sum to a centimeter parameter
+or multiplying the sum by one before storing it yields
+`0x40541eb851eb851e`. One binary64 step distinguishes the latter two
+results.
+
+### Compiler changes and remaining decisions
+
+- `0466c6564d` (+138/−27 with tests) replaces separate tick placement
+  decisions with `activation_entry`. The new live row test first exposed
+  stale publication while the numeric changes were in progress. A small
+  control with `~x<u32> := 1` and `product := x * 2u32` before a tick
+  incrementing `x` read 2 on the first tick instead of 4. After the change,
+  the independent equation yields 2, 4, 6. When the handler reads the
+  equation directly or through another binding the sequence is 2, 2, 4.
+  Only the trailing independent equations move past the handler.
+- `ac110d6721` (+951/−288 with tests) removes the linked fixed-matrix cast
+  loop and separate operand conversion from scalar lowering. Ordinary
+  numeric matrices use the core promotion and comparison decisions too.
+  The shared builder uses `CheckedOperation`, `MatrixLanes` and existing
+  graph operations to apply the selected conversions, comparison and
+  arithmetic. The verifier checks both result axes. Known failures in
+  small immutable arrays are checked before activation. A row with scalar
+  peers can use an ordinary comprehension at its current width. Widths
+  zero, two and three are tested in both operand orders.
+- Across both changes the engine source changed +637/−315. The
+  `typed_*.rs` subset changed +35/−194. There is no new bytecode,
+  interface version or executor. Rebuild old source to pick up the
+  revised plans. The retirement audit still exits 1 with six files and
+  23 matches. Ordinary and linked resolution still have separate entry
+  points, environment discovery, operand collection and diagnostic
+  construction. A single successful differential set does not establish
+  parity for the language.
+- When a kernel accepts only scalar inputs, converting two live matrix
+  operands or a rectangle with live extents still has limits. Fixed
+  expansion consumes the specialization budget of 4,096. Unsupported
+  operations fail explicitly. This work leaves #1034 and #1043 open.
+
+### Qualification of this change
+
+The production fixture is `src/runtime/tests/support/promotion_parity.rs`.
+`checked_call_boundaries` ran the positive probes on interpreter, resident
+CPU, native JIT and Apple M3 Metal with optimizations disabled and enabled.
+Each used fresh source, artifact and decoded loads. With a live `u32`
+updated to 16777217 and an `f32` peer of 1, the tests reset the counters
+before each step and required host lanes on the interpreter or dispatched
+lanes on the selected backend for each of `+`, `-`, `*` and `/`. The
+separate live table division reported one host lane on the interpreter
+and a one-lane dispatch on each other executor, with one readback on
+Metal. Integer, exact comparison, conversion, publication and transaction
+work can remain on the host. The checks do not establish whole-program
+GPU execution or standalone native parity.
+
+| Local command group | Passed | Scope |
+| --- | ---: | --- |
+| Compiler-only engine | 536 | Separate Cargo invocation |
+| Resident engine | 1,261 | Includes artifact closure and compiler validation |
+| Runtime | 1,155 | 108 graph cases, 69 acceptance cases, 897 unit tests and 81 other integration cases. One manual source-admission profiler ignored. |
+| Focused backend conformance | 11 | 91 filtered out |
+| GPS/IMU test binary | 92 | Includes shared graph regressions and eight replay configurations |
+| CLI and host | 209 | CLI library, Draft 16 execution and host tests |
+| Standard library | 18 | Profile contracts and managed functions |
+| Core | 482 | Full library |
+| Syntax | 608 | Compiler library and selected integration targets |
+
+The separate core `no_std` and engine resident-only checks passed.
+All nine progress-counter tests passed. Rustfmt reported existing
+differences in `comprehension.rs` and `document_lowering.rs`. Comparing
+formatting edits with `356f13fb2b` found no new differences in the
+changed Rust files. Hosted CI, standalone physics, browser and full
+synchronous Metal qualification remain separate.
+
+<details>
+<summary>Commands for the matrix and tick checkpoint</summary>
+
+```sh
+export CARGO_INCREMENTAL=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_PROFILE_DEV_DEBUG=0
+export CARGO_BUILD_JOBS=4 CARGO_TARGET_DIR="$PWD/target/graph-tests"
+cargo test --locked --offline -p mech-runtime --lib --test canonical_constant_binding --test canonical_call_visibility --test canonical_declaration_handoff --test source_acceptance --test draft16_graph --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks --no-fail-fast --target-dir target/graph-tests
+cargo test --offline --locked -p mech-engine --lib --test memory_runtime --test canonical_source_semantics --no-default-features --features full_compiler --target-dir target/graph-tests --no-fail-fast
+cargo test --locked --offline --target-dir target/graph-tests -p mech-engine --features full_compiler,serde,resident-artifact,mech-core/full --lib --test canonical_source_semantics --test canonical_source_structures --test resident_ekf_artifact_closure --test canonical_source_completion --no-fail-fast
+MECH_REQUIRE_GPU=1 cargo test --offline --locked -p mech-gpu -p mech-stdlib --no-default-features --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native,mech-gpu/draft16-native,mech-gpu/draft16-gpu --test draft16_conformance --target-dir target/graph-tests --no-fail-fast -- --nocapture --test-threads=1 checked_call_boundaries promotion_parity implicit_tick_retains
+MECH_REQUIRE_GPU=1 cargo test --offline --locked --target-dir target/graph-tests -p mech --no-default-features --features run,build,cranelift_build,draft16-native,draft16-gpu,pretty_print --lib --test draft16_run --test mech_cli_host --no-fail-fast
+MECH_REQUIRE_GPU=1 cargo test --offline --locked -p mech-gpu --no-default-features --features gps-imu --bin draft16-gps-imu --target-dir target/graph-tests -- --test-threads=1 --nocapture
+cargo test --locked --offline -p mech-stdlib --test profile_contracts --test managed_functions --no-default-features --features standard_compiler
+cargo test --offline --locked --target-dir target/graph-tests -p mech-core --features full --lib
+cargo test --offline --locked --target-dir target/graph-tests -p mech-syntax --features compiler,serde --lib --test canonical_draft16 --test canonical_parser_isolation --test canonical_function_arrows --test canonical_multiline_comprehensions --test canonical_document_classification --no-fail-fast
+cargo check --locked --offline --target-dir target/graph-tests -p mech-core --no-default-features --features no_std
+cargo check --offline --locked -p mech-engine --no-default-features --features resident-artifact --target-dir target/graph-tests
+python3 -B -m unittest scripts.tests.test_draft16_progress
+python3 -B scripts/draft16_progress.py --check --since 356f13fb2b
+```
+
+</details>
+
 ## Test evidence for this series
 
 The counts are per invocation, including overlapping controls. Do not sum

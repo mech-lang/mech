@@ -3,7 +3,7 @@
 ## Work list for PR #1030
 
 <!-- draft16-progress -->
-**57.6% verified** · 163 of 283 groups complete · 19 partial · 101 unverified
+**60.4% verified** · 171 of 283 groups complete · 19 partial · 93 unverified
 
 Each required group in the [case ledger](measurements/draft16-platform.csv)
 counts once. A group earns credit when its parent and **every** recorded
@@ -40,14 +40,14 @@ contribute more. Unverified means the ledger lacks evidence for that group.
 | --- | ---: | ---: | ---: | ---: |
 | §§1–2 Syntax, names and modules | 91.7% | 11/12 | 0 | 1 |
 | §3 Parameters and shapes | 28.6% | 2/7 | 3 | 2 |
-| §§4–5 Numbers, units and refinements | 43.3% | 13/30 | 6 | 11 |
+| §§4–5 Numbers, units and refinements | 56.7% | 17/30 | 6 | 7 |
 | §§6–9 Calls, authority, ownership and turns | 7.7% | 2/26 | 0 | 24 |
 | §10 Worked examples | 100.0% | 4/4 | 0 | 0 |
 | §11.1 Revised compiler baseline | 100.0% | 30/30 | 0 | 0 |
 | §§11.2–11.3 Interfaces, syntax and inference | 78.8% | 26/33 | 1 | 6 |
 | §11.4 Numeric and dimensional results | 87.5% | 42/48 | 5 | 1 |
-| §§11.5–11.8 Calls, bounds, names and scope | 63.0% | 29/46 | 1 | 16 |
-| §11.9 Combined cases, recovery and write limits | 9.8% | 4/41 | 2 | 35 |
+| §§11.5–11.8 Calls, bounds, names and scope | 67.4% | 31/46 | 1 | 14 |
+| §11.9 Combined cases, recovery and write limits | 14.6% | 6/41 | 2 | 33 |
 | §§12–13 and Appendix A Implementation and migration | 0.0% | 0/6 | 1 | 5 |
 <!-- /draft16-sections -->
 
@@ -63,8 +63,8 @@ evidence. Issue closure and CI checks are tracked separately.
 <!-- draft16-issues -->
 | Issue | Verified | Complete | Partial | Unverified |
 | --- | ---: | ---: | ---: | ---: |
-| [#1043](https://github.com/mech-lang/mech/issues/1043) · 32 left | 71.4% | 80/112 | 11 | 21 |
 | [#1042](https://github.com/mech-lang/mech/issues/1042) · 28 left | 15.2% | 5/33 | 1 | 27 |
+| [#1043](https://github.com/mech-lang/mech/issues/1043) · 24 left | 78.6% | 88/112 | 11 | 13 |
 | [#1039](https://github.com/mech-lang/mech/issues/1039) · 12 left | 14.3% | 2/14 | 0 | 12 |
 | [#1040](https://github.com/mech-lang/mech/issues/1040) · 9 left | 0.0% | 0/9 | 1 | 8 |
 | [#1033](https://github.com/mech-lang/mech/issues/1033) · 7 left | 65.0% | 13/20 | 1 | 6 |
@@ -120,13 +120,16 @@ had 15 of 38 required issues closed (39.5%). The open work comprises 14
 language and qualification issues, six CI issues and three stack issues.
 Four follow-ups are outside that count.
 
-**Current checkpoint.** The [nominal identity tests](measurements/draft16-platform.md#nominal-identity-and-enum-declarations)
-complete S-0121. A month made from the integer 6 keeps the same identity
-after import, aliasing and decoding. A day made from 6 is rejected where
-the client expects a month. Three extra probes cover enum declarations,
-payloads and provenance. They carry no additional credit. The biggest
-remaining section is §11.9, including combined effects, recovery and
-write limits.
+**Current checkpoint.** [Matrix operations and tick publication](measurements/draft16-platform.md#matrix-operations-and-tick-publication)
+add eight verified groups. Adding a row of length three to a column
+of length two yields a 2 × 3 result with or without an unrelated unit
+declaration. Adding in centimeters and converting a sum already rounded
+in meters differ by one binary64 step. The tests check both bit patterns.
+
+In the [54 paired CLI programs](measurements/draft16-promotion-pairs.csv),
+11 used to disagree on whether a program ran. All 54 now agree.
+These additional controls carry no extra credit. Section 11.9 still has
+35 open groups, including combined effects, recovery and write limits.
 
 ### Verified milestones
 
