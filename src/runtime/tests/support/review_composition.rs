@@ -320,3 +320,36 @@ pub fn check_boolean_table_cell(ex: &GraphNumericBackend, opt: Optimizations) {
 fn checked_platform_composition() {
     cpu(super::platform_composition::check);
 }
+
+#[test]
+fn specified_rounding_points_survive_decoding() {
+    use mech_core::snapshot::F32Bits;
+    cpu(|ex, opt| {
+        for (argument, expected) in [
+            ("1<ft>", 0x3fd381d7dbf487fd),
+            ("3<ft>", 0x3fed42c3c9eecbfb),
+            ("625<ft>", 190.5f64.to_bits()),
+            ("1.3<ft>", 0x3fd95bff04577d95),
+            ("1.3<ft_f64>", 0x3fd95bff04577d96),
+        ] {
+            let source = format!("read-length(x<m_f64>) => <m_f64> := x.\nread-length({argument})");
+            on_routes(ex, opt, &source, |rt| {
+                assert_eq!(output(rt), bits(f64::from_bits(expected)))
+            });
+        }
+        for prefix in ["", "d<m> := 1\n"] {
+            for destination in [
+                "t += dt\nt",
+                "t = t + dt\nt",
+                "s<f32> := t + dt\ns",
+                "add(x<f32>, y<f64>) => <f32> := x + y.\nadd(t, dt)",
+            ] {
+                let source =
+                    format!("{prefix}~t<f32> := -16777216.0\ndt<f64> := 16777217.0\n{destination}");
+                on_routes(ex, opt, &source, |rt| {
+                    assert_eq!(output(rt), Data::F32(F32Bits::from_f32(1.0)), "{source}");
+                });
+            }
+        }
+    });
+}
