@@ -103,10 +103,10 @@ fn a_constant_mask_proves_the_population_in_the_graph_schema() {
     for (flag, width) in [(false, 0), (true, 1)] {
         let mask = builder.constant_exact(
             schema.clone(),
-            ValueDataDraft::Matrix(vec![
+            ValueDataDraft::Matrix(Box::new([
                 ValueDataDraft::Bool(false),
                 ValueDataDraft::Bool(flag),
-            ]),
+            ])),
         );
         let edge = builder
             .select_values(mask, vec![None, Some(mask)], expression.syntax())
