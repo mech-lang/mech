@@ -658,13 +658,6 @@ impl Module {
             .map(|binding| binding.value.kind())
     }
 
-    pub(crate) fn constructor(&self, name: &str) -> Option<&Kind> {
-        match self.symbols.get(name)? {
-            Export::Constructor(decl) => Some(&decl.kind),
-            _ => None,
-        }
-    }
-
     pub(crate) fn context_for_provider(&self, provider: &str) -> Option<&str> {
         self.contexts
             .keys()

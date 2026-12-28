@@ -1072,16 +1072,19 @@ pub(super) fn declared_enum_names(
 pub(super) fn has_origin_dependent_declarations(
     document: &DocumentSyntax,
 ) -> Result<bool, SourceSemanticError> {
-    fn has_fsm(units: &[DocumentUnit]) -> bool {
+    // Dependency identity is required before imported aliases can be
+    // resolved. Inspect declaration forms without interpreting their bodies.
+    fn needs_origin(units: &[DocumentUnit]) -> bool {
         units.iter().any(|unit| match unit {
-            DocumentUnit::FsmSpecification(_) => true,
-            DocumentUnit::Fence(_, _, units) => has_fsm(units),
+            DocumentUnit::FsmSpecification(_) | DocumentUnit::Enum(_) => true,
+            DocumentUnit::Kind(k) => k.is_nominal(),
+            DocumentUnit::Fence(_, _, units) => needs_origin(units),
             _ => false,
         })
     }
     let mut units = Vec::new();
     collect_document_units(document.syntax(), &mut units, &mut Vec::new())?;
-    Ok(!document_types::enum_declarations(&units)?.is_empty() || has_fsm(&units))
+    Ok(needs_origin(&units))
 }
 
 fn nominal_declaration_evidence(

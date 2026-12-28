@@ -57,6 +57,7 @@ via<cm_f64> := middle
 [direct via]"#;
 
 pub fn check(ex: &GraphNumericBackend, opt: Optimizations) {
+    opaque_scan(ex, opt);
     fn lengths(rt: &mut mech_runtime::MechRuntime) {
         assert_row(rt, &[1.25, 2.5]);
         rt.step_active_program().unwrap();
@@ -157,4 +158,55 @@ out"#;
             assert_row(rt, &[1., 2., 3.]);
         }
     });
+}
+
+fn opaque_scan(ex: &GraphNumericBackend, opt: Optimizations) {
+    let scans = r#"<reading> := <mm_u16:0..=30000>
+<row> := <[reading]:1,1080>
+<scan!> ::= <row>
+
+pack(x<row>) => <scan> := scan(x).
+first(s<scan>) => <reading> := s[1].
+pass(s<scan!>) => <scan> := s.
+
+<+ <scan>
+<+ pack
+<+ first
+<+ pass"#;
+    let row = vec!["2"; 1080].join(" ");
+    let source = format!(
+        "+> scans/{{<scan>,pack,first,pass}}\nxs<[mm_u16:0..=30000]:1,1080> := [{row}]\na<scan> := pack(xs)\ndistance := first(a)\nb := pass(a)\nagain := first(b)\nagain"
+    );
+    on_modules(
+        ex,
+        opt,
+        &source,
+        Default::default(),
+        &[("scans", scans)],
+        |rt| assert_eq!(output(rt), Data::U16(2)),
+    );
+
+    for (suffix, reason) in [
+        ("bad := first(a)", "stale owner a"),
+        ("bad := b[1]", "cannot inspect opaque"),
+        ("bad := scan(xs)", "inaccessible constructor scan"),
+    ] {
+        let error = builder()
+            .source_resolver(
+                mech_runtime::InMemorySourceResolver::new().with_string("./scans.mec", scans),
+            )
+            .build_compiler()
+            .unwrap()
+            .with_graph_optimizations(opt)
+            .compile_source_artifact(&format!("{source}\n{suffix}"))
+            .err()
+            .expect("invalid client must fail during checking");
+        let msg = format!("{error:?}");
+        assert!(
+            msg.contains("CanonicalProgramCompilationError")
+                && msg.contains(reason)
+                && !msg.contains("unsupported-checked-call"),
+            "{msg}"
+        );
+    }
 }

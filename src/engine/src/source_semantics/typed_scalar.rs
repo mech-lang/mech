@@ -291,6 +291,14 @@ impl Scalars<'_> {
         slots: &super::tick::Slots<'_>,
     ) -> Result<PendingValue> {
         match kind {
+            Kind::Nominal { repr, .. }
+                if matches!(
+                    repr.as_ref(),
+                    Kind::Matrix(..) | Kind::Record(_) | Kind::Table(..)
+                ) =>
+            {
+                self.aggregate(module, locals, expr, kind, slots)
+            }
             Kind::Bool => self.boolean(module, locals, expr, self.depth, slots),
             Kind::Option(_) => self.optional_store(module, locals, expr, kind, site, slots),
             Kind::Matrix(..) | Kind::Table(..) | Kind::Record(_) => {
@@ -633,16 +641,6 @@ impl Scalars<'_> {
                         .ok_or_else(|| self.error("an unchecked callback"))?;
                     return slot.call(self, module, locals, args, depth + 1, slots, call);
                 }
-                if let Some(kind @ Kind::Nominal { repr, .. }) = module.constructor(name) {
-                    let [arg] = args.as_slice() else {
-                        return Err(self.error("a constructor takes exactly one input"));
-                    };
-                    let raw = self.expression_in(module, locals, arg, depth + 1, slots)?;
-                    let mut stored =
-                        self.convert(raw, self.numeric(repr)?, Destination::Argument)?;
-                    stored.nominal = Some(Box::new(kind.clone()));
-                    return Ok(stored);
-                }
                 let plan = plan.get().map(Box::as_ref);
                 if let Some(site) = plan
                     && site.catalog.is_none()
@@ -727,32 +725,6 @@ impl Scalars<'_> {
         locals: &Locals<'_>,
         slots: &super::tick::Slots<'_>,
     ) -> Result<PendingValue> {
-        let origin = match self.aggregates.and_then(|s| s.get(name)) {
-            Some(Operand::Function(id)) => Some(*id),
-            _ => plan.target.as_deref(),
-        };
-        let (home, key) = origin
-            .and_then(|origin| origin.rsplit_once('/'))
-            .ok_or_else(|| self.error(format!("missing checked target {name}")))?;
-        let home = self
-            .program
-            .module(home)
-            .ok_or_else(|| self.error("unlinked function module"))?;
-        // The slot can forget parameter names and widen a write bound.
-        // After substitution use the implementation's parameter names and
-        // body instance. Never use the erased slot as the cache key.
-        let signature = if plan.target.is_none() {
-            &home
-                .implementation(key)
-                .filter(|f| plan.signature.accepts(&f.signature))
-                .ok_or_else(|| self.error("incompatible checked callback target"))?
-                .signature
-        } else {
-            &plan.signature
-        };
-        let body = home
-            .checked_instance(key, signature)
-            .ok_or_else(|| self.error(format!("missing checked specialization of {name}")))?;
         let mut values = Vec::with_capacity(args.len());
         for (i, arg) in args.iter().enumerate() {
             let param = &plan.signature.inputs[i].kind;
@@ -782,6 +754,40 @@ impl Scalars<'_> {
             };
             values.push(Operand::Numeric(edge, param));
         }
+        if plan.constructor {
+            let [Operand::Numeric(edge, _)] = values.as_slice() else {
+                return Err(self.error("invalid constructor input"));
+            };
+            self.check_arguments(&plan.sizes.inputs, &values, None)?;
+            self.check_arguments(&plan.sizes.returns, &values, Some(*edge))?;
+            return Ok(*edge);
+        }
+        let origin = match self.aggregates.and_then(|s| s.get(name)) {
+            Some(Operand::Function(id)) => Some(*id),
+            _ => plan.target.as_deref(),
+        };
+        let (home, key) = origin
+            .and_then(|origin| origin.rsplit_once('/'))
+            .ok_or_else(|| self.error(format!("missing checked target {name}")))?;
+        let home = self
+            .program
+            .module(home)
+            .ok_or_else(|| self.error("unlinked function module"))?;
+        // The slot can forget parameter names and widen a write bound.
+        // After substitution use the implementation's parameter names and
+        // body instance. Never use the erased slot as the cache key.
+        let signature = if plan.target.is_none() {
+            &home
+                .implementation(key)
+                .filter(|f| plan.signature.accepts(&f.signature))
+                .ok_or_else(|| self.error("incompatible checked callback target"))?
+                .signature
+        } else {
+            &plan.signature
+        };
+        let body = home
+            .checked_instance(key, signature)
+            .ok_or_else(|| self.error(format!("missing checked specialization of {name}")))?;
         let invoke = |frame: &mut Scalars<'_>| {
             frame.check_arguments(&plan.sizes.inputs, &values, None)?;
             frame.inline_body(home, &body, &values, frame.depth + 1, &plan.sizes.returns)

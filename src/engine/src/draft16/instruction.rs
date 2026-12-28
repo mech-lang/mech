@@ -87,6 +87,8 @@ pub(crate) enum CheckedOperation {
 /// are materialized at the specialized parameter, never at their default.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct CheckedCall {
+    /// Construction rights have been checked in the lexical module.
+    pub constructor: bool,
     /// Statically resolved functions are tied to the exporting module.
     /// None represents a slot whose target is supplied by the caller.
     pub target: Option<String>,

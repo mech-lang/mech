@@ -399,7 +399,12 @@ impl Frame<'_> {
         Ok(Some(frame.flow.summary(sig)?))
     }
 
-    fn construct(&mut self, decl: &KindDeclaration, args: &[Expr]) -> Result<Value> {
+    fn construct(
+        &mut self,
+        decl: &KindDeclaration,
+        args: &[Expr],
+        site: Option<&std::sync::OnceLock<Box<CheckedCall>>>,
+    ) -> Result<Value> {
         let [arg] = args else {
             return Err("a constructor takes exactly one input".into());
         };
@@ -420,8 +425,25 @@ impl Frame<'_> {
         if stores_context(&fixed.result) {
             return Err("cannot store a context inside a constructor".into());
         }
+        let input = actual.kind.clone();
         let mut v = self.convert(actual, &fixed.inputs[0].kind, Destination::Argument)?;
         self.transfer(arg, &v, decl.origin())?;
+        if self.recording
+            && self.checking()
+            && let Some(site) = site
+        {
+            let plan = CheckedCall {
+                constructor: true,
+                target: None,
+                functions: vec![None],
+                catalog: None,
+                inputs: vec![input],
+                conversions: vec![Destination::Argument],
+                sizes: instruction::CallSizes::collect(&sig, &fixed, &BTreeMap::new())?,
+                signature: fixed.clone(),
+            };
+            site.get_or_init(|| Box::new(plan));
+        }
         v.kind = *fixed.result;
         Ok(v)
     }
@@ -473,7 +495,7 @@ impl Frame<'_> {
         site: Option<&std::sync::OnceLock<Box<CheckedCall>>>,
     ) -> Result<Value> {
         if let Some(Export::Constructor(decl)) = self.module.symbols.get(name) {
-            return self.construct(decl, args);
+            return self.construct(decl, args, site);
         }
         let catalog = if !self.module.symbols.contains_key(name)
             && !self.locals.bindings.contains_key(name)
@@ -593,6 +615,7 @@ impl Frame<'_> {
                 _ => None,
             };
             let checked = CheckedCall {
+                constructor: false,
                 target: origin(&target),
                 functions: values.iter().map(origin).collect(),
                 sizes,

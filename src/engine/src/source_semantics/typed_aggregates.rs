@@ -49,30 +49,6 @@ impl<'a> Inliner<'a, '_> {
         checked: &'a crate::draft16::CheckedValue,
         slots: &super::tick::Slots<'_>,
     ) -> Result<PendingValue> {
-        let kind = &checked.kind;
-        let constructor = if let Kind::Nominal { repr, .. } = kind
-            && matches!(repr.as_ref(), Kind::Matrix(..) | Kind::Table(..))
-        {
-            match expr {
-                Expr::Call(name, args, _) if module.constructor(name) == Some(kind) => {
-                    let [raw] = args.as_slice() else {
-                        return Err(self.unsupported("invalid aggregate constructor arity"));
-                    };
-                    Some((raw, repr.as_ref()))
-                }
-                _ => {
-                    return forwarded_place(self.modules, module, scope, expr, kind).ok_or_else(
-                        || {
-                            self.unsupported(
-                                "a nominal aggregate requiring a representation change",
-                            )
-                        },
-                    );
-                }
-            }
-        } else {
-            None
-        };
         let mut graph = Scalars {
             depth: 0,
             builder: &mut self.builder,
@@ -81,11 +57,7 @@ impl<'a> Inliner<'a, '_> {
             syntax: self.source,
             remaining: &mut self.remaining,
         };
-        if let Some((raw, repr)) = constructor {
-            graph.aggregate(module, locals, raw, repr, slots)
-        } else {
-            graph.checked_value(module, locals, expr, checked, slots)
-        }
+        graph.checked_value(module, locals, expr, checked, slots)
     }
 }
 
@@ -428,6 +400,18 @@ impl Scalars<'_> {
                 } else {
                     self.store_matrix(value, source, kind)
                 }
+            }
+            (
+                Expr::Call(name, args, site),
+                Kind::Nominal { .. } | Kind::Record(_) | Kind::Table(..),
+            ) => {
+                let call = site
+                    .get()
+                    .ok_or_else(|| self.error("missing checked aggregate call"))?;
+                if call.signature.result.as_ref() != kind {
+                    return Err(self.error("incompatible aggregate return"));
+                }
+                self.checked_call(module, name, args, call, locals, slots)
             }
             (Expr::Call(name, args, checked), Kind::Matrix(..)) => {
                 let plan = checked
@@ -859,60 +843,6 @@ impl<'a> Inliner<'a, '_> {
     }
 }
 
-/// Affinity and successor obligations are checked in source order. An
-/// exact whole-place transfer needs no physical copy. Do not drop a call
-/// if it contains another evaluation, a conversion, or a changed identity.
-fn forwarded_place(
-    program: &Program,
-    module: &Module,
-    scope: &Scope<'_>,
-    expr: &Expr,
-    target: &Kind,
-) -> Option<PendingValue> {
-    let mut expr = expr;
-    while let Expr::Call(name, args, checked) = expr {
-        let [arg] = args.as_slice() else {
-            return None;
-        };
-        let plan = checked.get()?;
-        let [param] = plan.signature.inputs.as_slice() else {
-            return None;
-        };
-        if &param.kind != target
-            || plan.signature.result.as_ref() != target
-            || (target.affine() && !param.consume)
-        {
-            return None;
-        }
-        let origin = module.callable_origin(name)?;
-        let (home, key) = origin.rsplit_once('/')?;
-        let implementation = program.module(home)?.implementation(key)?;
-        let Body::Block(body) = &implementation.body else {
-            return None;
-        };
-        let [
-            Statement {
-                form: Form::Evaluate(Expr::Name(binding)),
-                ..
-            },
-        ] = body.as_slice()
-        else {
-            return None;
-        };
-        if implementation.signature.inputs.first()?.name.as_ref() != Some(binding) {
-            return None;
-        }
-        expr = arg;
-    }
-    let Expr::Name(place) = expr else {
-        return None;
-    };
-    match scope.get(place.as_str())? {
-        Operand::Numeric(edge, k) if *k == target => Some(*edge),
-        _ => None,
-    }
-}
-
 /// Matrix cells and both table cell spellings share a single ordinal edge.
 /// A table update also needs its parent to write the changed column back.
 struct CellAddress<'a> {
@@ -1052,15 +982,7 @@ impl<'g> Scalars<'g> {
             if op != "=" {
                 return Err(self.error("nominal values require whole-value replacement"));
             }
-            if let Some(scope) = self.aggregates
-                && let Some(edge) = forwarded_place(self.program, module, scope, rhs, kind)
-            {
-                return Ok(edge);
-            }
-            let next = self.expression_in(module, locals, rhs, 0, slots)?;
-            return Ok(self
-                .convert_kind(module, next, kind, Destination::Assignment)?
-                .edge());
+            return self.value(module, locals, rhs, kind, Destination::Assignment, slots);
         }
         let mut layers = Vec::new();
         let (old, destination) = if matches!(kind, Kind::Numeric(_) | Kind::Bool) {
@@ -1410,7 +1332,8 @@ impl<'g> Scalars<'g> {
             (column, element, index, Some((table, key)))
         } else if let Expr::Index(base, index, site) = expr
             && let Some(plan) = site.get()
-            && matches!(plan.base, Kind::Matrix(..))
+            && (matches!(plan.base, Kind::Matrix(..))
+                || matches!(&plan.base,Kind::Nominal{repr,..} if matches!(repr.as_ref(),Kind::Matrix(..))))
             && plan.indices.is_none()
         {
             let data = self.aggregate(module, locals, base, &plan.base, slots)?;
