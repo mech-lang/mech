@@ -1,5 +1,9 @@
 #![cfg(feature = "source_default")]
 
+#[cfg(all(feature = "compiler", feature = "artifact-codec", not(feature = "no_std")))]
+#[path = "draft16/kind_interfaces.rs"]
+mod kind_interfaces;
+
 use std::fs;
 use std::path::PathBuf;
 
