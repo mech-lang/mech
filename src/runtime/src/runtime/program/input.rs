@@ -325,8 +325,7 @@ impl crate::runtime::MechRuntime {
                         max_turn_duration_ms,
                         turn_started,
                     )
-                },
-            )?;
+                })?;
             let after = execution.coordinator.structural_probe();
             self.resident_production_probe
                 .observe_structural_delta(before, after);

@@ -16,12 +16,10 @@ mod dead_values;
 pub(in crate::native_artifact) mod defaulted_loads;
 pub(in crate::native_artifact) mod defaulted_read_setup;
 pub(in crate::native_artifact) mod empty_jumps;
-#[cfg(feature = "canonical-native-program-host")]
-pub(in crate::native_artifact) mod guarded_diamonds;
-#[cfg(feature = "canonical-native-program-host")]
-pub(in crate::native_artifact) mod scalar_diamonds;
 pub(in crate::native_artifact) mod future_store;
 pub(in crate::native_artifact) mod grouped_histogram;
+#[cfg(feature = "canonical-native-program-host")]
+pub(in crate::native_artifact) mod guarded_diamonds;
 pub(in crate::native_artifact) mod identity_routes;
 pub(in crate::native_artifact) mod immutable_word_reads;
 pub(in crate::native_artifact) mod independent_private_read;
@@ -38,6 +36,8 @@ pub(in crate::native_artifact) mod reduction_bound;
 pub(in crate::native_artifact) mod reduction_rotation;
 mod repeated_bounds;
 mod route_uses;
+#[cfg(feature = "canonical-native-program-host")]
+pub(in crate::native_artifact) mod scalar_diamonds;
 pub(in crate::native_artifact) mod selected_continuations;
 mod selected_homes;
 mod selected_increments;
@@ -725,9 +725,7 @@ pub(in crate::native_artifact) fn prove_packed_bases(
 pub(in crate::native_artifact) fn coalesce_text_loop_arguments(context: &mut Context) {
     context.flowgraph();
     local_phis::simplify(&mut context.func, &context.cfg, &context.domtree);
-    local_phis::identical_arguments::coalesce(
-        &mut context.func, &context.cfg, &context.domtree,
-    );
+    local_phis::identical_arguments::coalesce(&mut context.func, &context.cfg, &context.domtree);
     local_phis::coalesce_parallel(&mut context.func, &context.cfg);
 }
 
