@@ -209,14 +209,24 @@ pass(s<scan!>) => <scan> := s.
     let source = format!(
         "+> scans/{{<scan>,pack,first,pass}}\nxs<[mm_u16:0..=30000]:1,1080> := [{row}]\na<scan> := pack(xs)\ndistance := first(a)\nb := pass(a)\nagain := first(b)\nagain"
     );
-    on_modules(
-        ex,
-        opt,
-        &source,
-        Default::default(),
-        &[("scans", scans)],
-        |rt| assert_eq!(output(rt), Data::U16(2)),
-    );
+    // Observe each read as the public result in its own artifact. This
+    // catches a stale or omitted read before the transfer even if the
+    // successor happens to have the right payload. The row is copyable.
+    let client = source.strip_suffix("\nagain").unwrap();
+    for last in [
+        "distance",
+        "again",
+        "another := pack(xs)\nc := pass(another)\nfirst(c)",
+    ] {
+        on_modules(
+            ex,
+            opt,
+            &format!("{client}\n{last}"),
+            Default::default(),
+            &[("scans", scans)],
+            |rt| assert_eq!(output(rt), Data::U16(2), "{last}"),
+        );
+    }
 
     for (invalid, reason) in [
         (format!("{source}\nbad := first(a)"), "stale owner a"),
