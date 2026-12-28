@@ -236,7 +236,22 @@ fn statement(n: &Node) -> Result<Statement> {
             };
             let declaration = d::KindDefineSyntax::cast(n.clone()).ok_or_else(|| unsupported(n))?;
             if let Some(prefix) = name.trim_start_matches('<').split(['(', '!', '>']).next() {
-                identifier(prefix)?;
+                identifier(prefix).map_err(|error| {
+                    // A complete kind application is legal on the left. Only
+                    // its head is a declaration name. Locate the failing byte
+                    // in the original kirby, whose delimiters may be Unicode.
+                    let raw = lhs.text().unwrap_or_default();
+                    if let Some(offset) = raw.find('_').filter(|_| prefix.contains('_')) {
+                        let start = lhs.range().start.0 as usize + offset;
+                        format!(
+                            "line {}: {error} (source bytes {start}..{})",
+                            line(lhs),
+                            start + 1
+                        )
+                    } else {
+                        format!("line {}: {error}", line(lhs))
+                    }
+                })?;
             }
             Form::Kind {
                 name,

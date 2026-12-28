@@ -621,7 +621,7 @@ impl Closed for Expr {
             Expr::Binary(x, _, y, _) => closed(x) && closed(y),
             Expr::Tuple(xs) | Expr::Set(xs) => xs.iter().all(closed),
             Expr::Record(xs) => xs.iter().all(|(_, x)| closed(x)),
-            Expr::Map(xs) => xs.iter().all(|(k, v)| closed(k) && closed(v)),
+            Expr::Map { entries, .. } => entries.iter().all(|(k, v)| closed(k) && closed(v)),
             Expr::Matrix(rows) | Expr::Table { rows, .. } => rows.iter().flatten().all(closed),
             _ => false,
         }

@@ -6,7 +6,13 @@ const SEQUENCE_LENGTH: &str = "sequence/length";
 pub(super) struct SelectedReceiverMember {
     canonical_name: String,
     declaration: mech_core::FunctionTypeDeclaration,
-    pub(super) unary_result: Option<KindExpr>,
+    unary: Option<(mech_core::ResolvedOverload, ResolvedOutputSchemaRule)>,
+}
+
+impl SelectedReceiverMember {
+    pub(super) fn unary_result(&self) -> Option<&KindExpr> {
+        Some(self.unary.as_ref()?.0.outputs.first()?.kind())
+    }
 }
 
 impl SemanticBuilder {
@@ -101,6 +107,30 @@ impl SemanticBuilder {
             }
             Err(error) => return Err(error),
         };
+        if let Some((resolved, rule)) = selection.unary {
+            let [conversion] = resolved.conversions.as_ref() else {
+                return Err(internal(
+                    SourceSemanticAnchor::for_node(syntax),
+                    "missing unary receiver conversion".into(),
+                ));
+            };
+            let input = if conversion.source == conversion.target {
+                receiver
+            } else {
+                self.apply_resolved_conversion(receiver, conversion, None, syntax)?
+            };
+            let canonical = &selection.canonical_name;
+            let output =
+                self.checked_call_schema(canonical, &[input], &resolved, &rule, None, syntax)?;
+            return self.emit_checked_operation(
+                canonical,
+                vec![input],
+                output,
+                syntax,
+                "call",
+                Some(format!("{canonical}()")),
+            );
+        }
         self.invoke_source_call(
             &name,
             Some(DeclaredSourceCall::Export(
@@ -191,11 +221,10 @@ impl SemanticBuilder {
                 continue;
             }
             candidates.insert(member.canonical_name.clone());
-            let unary_result = match member.compatibility {
-                Compatibility::Available { resolution, .. } => resolution
-                    .outputs
-                    .first()
-                    .map(|output| output.kind().clone()),
+            let unary = match member.compatibility {
+                Compatibility::Available {
+                    resolution, rule, ..
+                } => Some((resolution, rule)),
                 Compatibility::PrefixCompatible { .. } | Compatibility::ArgumentsRequired
                     if call_arity.is_some() =>
                 {
@@ -217,7 +246,7 @@ impl SemanticBuilder {
                 }
                 _ => continue,
             };
-            selections.insert(member.canonical_name, (member.declaration, unary_result));
+            selections.insert(member.canonical_name, (member.declaration, unary));
         }
         if selections.len() > 1 {
             let names = selections.keys().cloned().collect::<Vec<_>>().join(", ");
@@ -229,11 +258,11 @@ impl SemanticBuilder {
                 anchor: SourceSemanticAnchor::for_node(syntax),
             });
         }
-        if let Some((canonical_name, (declaration, unary_result))) = selections.into_iter().next() {
+        if let Some((canonical_name, (declaration, unary))) = selections.into_iter().next() {
             return Ok(SelectedReceiverMember {
                 canonical_name,
                 declaration,
-                unary_result,
+                unary,
             });
         }
         // Sequence length is a built-in projection for String and matrix receivers.
@@ -245,7 +274,7 @@ impl SemanticBuilder {
             return Ok(SelectedReceiverMember {
                 canonical_name: SEQUENCE_LENGTH.to_owned(),
                 declaration: declaration.clone(),
-                unary_result: Some(BuiltinScalarKind::U64.kind_expr()),
+                unary: None,
             });
         }
         if candidates.is_empty()

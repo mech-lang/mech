@@ -419,20 +419,6 @@ impl Frame<'_> {
                 .get(name)
                 .or_else(|| self.module.catalog.prelude(name));
             match export.map(|e| e.canonical_name.as_str()) {
-                // The intrinsic collection operations retain the semantic
-                // key or measure shape without unwrapping element values.
-                Some("map/keys") => {
-                    return self.intrinsic(Dispatch::Intrinsic("map/keys"), args, site);
-                }
-                Some("sequence/length") => {
-                    return self.intrinsic(Dispatch::Intrinsic("sequence/length"), args, site);
-                }
-                Some("set/proper-subset") => {
-                    return self.intrinsic(Dispatch::Intrinsic("set/proper-subset"), args, site);
-                }
-                Some("set/not-equals") => {
-                    return self.intrinsic(Dispatch::Intrinsic("set/not-equals"), args, site);
-                }
                 Some(_) => export,
                 None => {
                     if let Some((_, component)) = crate::numeric_storage::Component::resolve(name) {
@@ -460,7 +446,16 @@ impl Frame<'_> {
                 }
                 None
             };
-            let (signature, checked) = self.module.select_call(&op, &raw, selected)?;
+            if op.canonical_name == "sequence/length"
+                && let [value] = raw.as_slice()
+                && (matches!(value.kind, Kind::Set(_))
+                    || (matches!(value.kind, Kind::Matrix(..))
+                        && selected.is_none()
+                        && super::catalog::argument(value).is_err()))
+            {
+                return self.record_intrinsic(Dispatch::Length, raw, site);
+            }
+            let (signature, checked) = self.module.select_call(op, &raw, selected)?;
             catalog = Some(checked);
             Value::unknown(&Kind::Function(signature))
         } else {
@@ -651,8 +646,27 @@ impl Frame<'_> {
                 return Err("conflicting monomorphic call specializations".into());
             }
         }
-        if catalog.is_some() {
-            return Ok(Value::unknown(&specialized.result));
+        if let Some(call) = catalog {
+            let mut result = Value::unknown(&specialized.result);
+            // These facts do not select a signature. In particular a keys
+            // projection has the catalog's ordered row kind up to the store.
+            match (call.export.canonical_name.as_str(), values.as_slice()) {
+                (op @ ("map/keys" | "map/values"), [v]) if v.materialized() => {
+                    if let Some(items) = v.items() {
+                        let (keys, values) = items.split_at(items.len() / 2);
+                        result.data =
+                            Data::Items(if op == "map/keys" { keys } else { values }.to_vec());
+                    }
+                }
+                ("sequence/length", [v]) if v.items().is_some() => {
+                    result = Self::known_length(v)?;
+                }
+                (op @ ("set/not-equals" | "set/proper-subset"), [a, b]) => {
+                    result = self.set_relation(op, a, b)?;
+                }
+                _ => {}
+            }
+            return Ok(result);
         }
         if self.checking()
             && (closed.is_none()
@@ -745,9 +759,18 @@ impl Frame<'_> {
             .iter()
             .map(|x| self.receive(x, None, Destination::Operand))
             .collect::<Result<Vec<_>>>()?;
+        self.record_intrinsic(target, values, site)
+    }
+
+    fn record_intrinsic(
+        &mut self,
+        target: Dispatch,
+        values: Vec<Value>,
+        site: Option<&std::sync::OnceLock<Box<CheckedCall>>>,
+    ) -> Result<Value> {
         let inputs = values.iter().map(|v| v.kind.clone()).collect::<Vec<_>>();
         let result = match target {
-            Dispatch::Intrinsic(name) => self.apply_intrinsic(name, &values)?,
+            Dispatch::Length => Self::known_length(&values[0])?,
             Dispatch::Component(op) => {
                 let [value] = values.as_slice() else {
                     return Err(format!("{} requires one numeric value", op.operation()));
@@ -765,7 +788,7 @@ impl Frame<'_> {
         {
             let call = CheckedCall {
                 target,
-                functions: vec![None; args.len()],
+                functions: vec![None; values.len()],
                 summary: Summary::empty(),
                 signature: Signature {
                     inputs: inputs
@@ -782,7 +805,7 @@ impl Frame<'_> {
                 },
                 sizes: Default::default(),
                 inputs,
-                conversions: vec![Destination::Operand; args.len()],
+                conversions: vec![Destination::Operand; values.len()],
             };
             if let Err(attempt) = record.set(Box::new(call))
                 && record.get() != Some(&attempt)
@@ -793,39 +816,13 @@ impl Frame<'_> {
         Ok(result)
     }
 
-    fn apply_intrinsic(&self, name: &str, args: &[Value]) -> Result<Value> {
-        match (name, args) {
-            ("map/keys", [v]) => {
-                let Kind::Map(k, _) = &v.kind else {
-                    return Err("keys expects a map".into());
-                };
-                let data = if let Data::Items(xs) = &v.data {
-                    Data::Items(xs[..xs.len() / 2].to_vec())
-                } else {
-                    Data::Unknown
-                };
-                Ok(Value {
-                    kind: Kind::Set(k.clone()),
-                    data,
-                })
-            }
-            ("sequence/length", [v]) => {
-                if !matches!(v.kind, Kind::Set(_) | Kind::Matrix(..)) {
-                    return Err("length expects a sequence".into());
-                }
-                let k = NumericKind::scalar(Repr::U64);
-                match v.items() {
-                    Some(xs) => Ok(Value::numeric(
-                        Number::literal(&xs.len().to_string(), None)?
-                            .convert(&k, Destination::Return)?,
-                    )),
-                    None => Ok(Value::numeric(Number::unknown(k))),
-                }
-            }
-            ("set/proper-subset" | "set/not-equals", [a, b]) => self.set_relation(name, a, b),
-            _ => Err(format!(
-                "unknown function or inaccessible constructor {name}"
+    fn known_length(value: &Value) -> Result<Value> {
+        let k = NumericKind::scalar(Repr::U64);
+        match value.items() {
+            Some(xs) => Ok(Value::numeric(
+                Number::literal(&xs.len().to_string(), None)?.convert(&k, Destination::Return)?,
             )),
+            None => Ok(Value::numeric(Number::unknown(k))),
         }
     }
 }

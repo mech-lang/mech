@@ -36,6 +36,15 @@ pub fn calls(ex: &GraphNumericBackend, opt: Optimizations) {
                 assert_eq!(output(rt), expected, "{src}")
             });
         }
+        let source = format!("{prefix}~a<f64> := 1\n~> tick {{ a = 4 }}\nx := math/add(a, 2.0)\nx");
+        on_routes(ex, opt, &source, |rt| {
+            assert_eq!(output(rt), float(3.));
+            ex.reset_stats();
+            rt.step_active_program().unwrap();
+            assert_eq!(output(rt), float(6.));
+            assert_eq!(ex.stats().calls, [1, 0, 0, 0], "one live addition");
+            assert_float_dispatch(ex);
+        });
         let source = format!("{prefix}x := math/add([1.0 2.0], [4.0 6.0])\nx");
         on_routes(ex, opt, &source, |rt| assert_row(rt, &[5., 8.]));
         let source = format!(
@@ -127,4 +136,237 @@ fn linking_revalidates_the_actual_export_not_just_its_operation() {
         err.contains("unknown-function") && err.contains("math/add"),
         "{err}"
     );
+}
+
+#[test]
+fn projected_collections_are_calls_before_selection_or_conversion() {
+    cpu(collections);
+}
+
+pub fn collections(ex: &GraphNumericBackend, opt: Optimizations) {
+    let text = |s: &str| Data::String(s.to_owned());
+    for prefix in ["", "tag<m> := 1\n"] {
+        for (imports, call) in [
+            ("+> map\n+> sequence", "map/keys"),
+            ("+> labels := map/keys", "labels"),
+        ] {
+            let source = format!("{prefix}{imports}\ncounts := {{\"a\": 2u64, \"b\": 1u64}}\n");
+            for form in [format!("{call}(counts)"), "counts_keys".to_string()] {
+                for (expr, expected) in [
+                    (
+                        format!("keys := {form}\nkeys"),
+                        Data::Matrix([text("a"), text("b")].into()),
+                    ),
+                    (
+                        format!("keys<{{string}}> := {form}\nkeys"),
+                        Data::Set([text("a"), text("b")].into()),
+                    ),
+                    (format!("keys := {form}\nn := keys_length\nn"), Data::U64(2)),
+                    (format!("x := {form}[1u64]\nx"), text("a")),
+                    (format!("keys := {form}\nx := keys[2u64]\nx"), text("b")),
+                ] {
+                    let program = format!("{source}{expr}");
+                    on_routes(ex, opt, &program, |rt| {
+                        assert_eq!(output(rt), expected, "{program}")
+                    });
+                }
+            }
+        }
+        for (expr, expected) in [
+            (
+                "+> map\nx := map/keys({\"a\": 2, \"b\": 1})",
+                Data::Matrix([text("a"), text("b")].into()),
+            ),
+            (
+                "+> map\ncounts := {\"a\": 2u64, \"b\": 1u64}\nx := counts_values",
+                Data::Matrix([Data::U64(2), Data::U64(1)].into()),
+            ),
+            ("x := set/size({1, 2, 2})", Data::U64(2)),
+            ("a := {1,2}\nb := {1,2,3}\nx := a ⊊ b", Data::Bool(true)),
+            ("a := {1,2}\nb := {2,3}\nx := set/size(a ∪ b)", Data::U64(3)),
+            ("x := set/proper-subset({1,2}, {1,2,3})", Data::Bool(true)),
+            ("words := \"abc\"\nx := words_length", Data::U64(3)),
+            ("x := set/not-equals({1,2}, {1,2,3})", Data::Bool(true)),
+        ] {
+            let program = format!("{prefix}{expr}\nx");
+            on_routes(ex, opt, &program, |rt| {
+                assert_eq!(output(rt), expected, "{program}")
+            });
+        }
+    }
+}
+
+#[test]
+fn call_renaming_preserves_the_exported_member() {
+    for opt in [Optimizations::NONE, Optimizations::ALL] {
+        for prefix in ["", "tag<m> := 1\n"] {
+            for expr in ["counts_labels", "counts_missing"] {
+                rejects(
+                    opt,
+                    &format!(
+                        "{prefix}+> labels := map/keys\ncounts := {{\"a\": 1u64}}\nx := {expr}\nx"
+                    ),
+                    "unavailable-underscore-address",
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn qualified_receiver_candidates_cannot_be_chosen_by_a_result_annotation() {
+    use mech_core::{FunctionCatalogBuilder, FunctionExport, FunctionExposure, OperationId};
+    use std::sync::Arc;
+    let base = mech_stdlib::source_catalog();
+    let mut host = FunctionCatalogBuilder::from_catalog(&base);
+    let delegate = "map/keys";
+    // Simulate a legacy host that can still advertise the whole spelling.
+    // Its binding must not win over either compatible qualified operation.
+    for (name, module, item, exposure) in [
+        (
+            "other/keys",
+            Some("other".into()),
+            Some("keys".into()),
+            FunctionExposure::ModuleOnly,
+        ),
+        ("counts_keys", None, None, FunctionExposure::Prelude),
+    ] {
+        let op = host
+            .insert_canonical_specializer_with_contract(
+                name,
+                base.source_type_declaration(delegate).unwrap().clone(),
+                base.source_operation_contract(delegate, 1, true)
+                    .unwrap()
+                    .clone(),
+                base.specializer(OperationId::from_name(delegate))
+                    .unwrap()
+                    .specializer
+                    .clone(),
+            )
+            .unwrap();
+        host.insert_export(FunctionExport {
+            operation: op,
+            canonical_name: name.into(),
+            module,
+            item,
+            exposure,
+        })
+        .unwrap();
+    }
+    let host = Arc::new(host.build().unwrap());
+    assert!(
+        mech_engine::FunctionEnvironment::from_catalog_defaults(&host)
+            .unwrap()
+            .resolve_name("counts_keys")
+            .is_some()
+    );
+    for opt in [Optimizations::NONE, Optimizations::ALL] {
+        for prefix in ["", "tag<m> := 1\n"] {
+            for target in ["keys", "keys<{string}>"] {
+                let source = format!(
+                    "{prefix}+> map\n+> alternate := other/keys\ncounts := {{\"a\": 1u64}}\n{target} := counts_keys\nkeys"
+                );
+                let error = RuntimeBuilder::new()
+                    .function_catalog(host.clone())
+                    .build_compiler()
+                    .unwrap()
+                    .with_graph_optimizations(opt)
+                    .compile_source_artifact(&source)
+                    .err()
+                    .expect("ambiguous receiver");
+                let diagnostic = format!("{error:?}");
+                for part in ["ambiguous-underscore-address", "map/keys", "other/keys"] {
+                    assert!(diagnostic.contains(part), "{source}: {diagnostic}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn unit_suffixes_and_resource_segments_are_not_members() {
+    cpu(suffixes);
+}
+
+pub fn suffixes(ex: &GraphNumericBackend, opt: Optimizations) {
+    use super::super::sample_feed::{SampleFeed, one};
+    for signature in ["(m_f64) => f64", "(x<m_f64>) => f64"] {
+        let program = format!(
+            "measure(d<m_f64>) => <f64> := d / 1<m>.\nf<{signature}> := measure\nx := f(2<m>)\nx"
+        );
+        on_routes(ex, opt, &program, |rt| {
+            assert_eq!(output(rt), Data::F64(F64Bits::from_f64(2.0)))
+        });
+        rejects(
+            opt,
+            &program.replace("f(2<m>)", "f(2<s>)"),
+            "incompatible dimensions",
+        );
+    }
+    let feed = SampleFeed {
+        base: "sensor://browser/body",
+        fields: &["body/content/mech-sandbox/input/_value"],
+    };
+    let path = feed.fields[0];
+    let program = format!(
+        "@browser := {}{{:read({path}<m_f64>)}}\n~out<m> := 0\n~> tick {{ out = @browser/{path} }}\nout",
+        feed.base
+    );
+    on_host(
+        ex,
+        opt,
+        &program,
+        Default::default(),
+        &[],
+        Some(feed),
+        |rt| {
+            for value in [1.25, 2.5] {
+                one(feed, rt, value).unwrap();
+                assert_eq!(output(rt), Data::F64(F64Bits::from_f64(value)));
+            }
+        },
+    );
+}
+
+#[test]
+fn obsolete_operation_names_never_create_catalog_aliases() {
+    for opt in [Optimizations::NONE, Optimizations::ALL] {
+        for prefix in ["", "tag<m> := 1\n"] {
+            for name in ["proper_subset", "not_equals"] {
+                let source = format!("{prefix}x := set/{name}({{1,2}}, {{1,2,3}})\nx");
+                rejects(opt, &source, "unavailable-underscore-address");
+            }
+        }
+    }
+}
+
+#[test]
+fn declaration_errors_locate_the_separator_and_suggest_a_spelling() {
+    for (declaration, suggestion) in [
+        ("ab_cd := 3", "ab-cd"),
+        ("counts_keys := 7", "counts-keys"),
+        ("<bad_name> := <u8>", "bad-name"),
+        ("⟨bad_name⟩ := ⟨u8⟩", "bad-name"),
+    ] {
+        for prefix in ["", "tag<m> := 1\n"] {
+            for opt in [Optimizations::NONE, Optimizations::ALL] {
+                let source = format!("{prefix}n := 1_000\n{declaration}");
+                let offset = source.rfind('_').unwrap();
+                let error = builder()
+                    .build_compiler()
+                    .unwrap()
+                    .with_graph_optimizations(opt)
+                    .compile_source_artifact(&source)
+                    .err()
+                    .expect("forbidden declaration");
+                let diagnostic = format!("{error:?}");
+                for part in [
+                    suggestion,
+                    &format!("source bytes {offset}..{}", offset + 1),
+                ] {
+                    assert!(diagnostic.contains(part), "{source}: {diagnostic}");
+                }
+            }
+        }
+    }
 }

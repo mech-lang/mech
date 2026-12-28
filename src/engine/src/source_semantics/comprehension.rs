@@ -651,7 +651,7 @@ impl SemanticBuilder {
         }
         let name = node_text(member.name()?.syntax()).ok()?;
         let selected = self.select_receiver_member(&schema, &name, member.syntax(), None).ok()?;
-        Some(selected.unary_result == Some(BuiltinScalarKind::U64.kind_expr()))
+        Some(selected.unary_result() == Some(&BuiltinScalarKind::U64.kind_expr()))
     }
 
     /// A numeric binding over a String matrix tests the fallible cast.

@@ -211,3 +211,86 @@ fn quantity_kirbies_select_checked_lowering_independently_of_imports() {
         assert!(!uses_extensions(&retained(source)), "{source}");
     }
 }
+
+#[test]
+fn projection_quantity_and_context_have_distinct_retained_syntax() {
+    use mech_syntax::draft16::kind::{Kind, Kinds};
+    for prefix in ["", "+> map\n"] {
+        let doc = retained(&format!(
+            "{prefix}cell<m_f64> := 1\nkeys := counts_keys\nv := @browser/body/content/mech-sandbox/input/_value"
+        ));
+        for (kind, text) in [
+            (SyntaxKind::ReceiverMember, "_keys"),
+            (SyntaxKind::ExtendedKind, "m_f64"),
+            (
+                SyntaxKind::PrefixedContextPath,
+                "@browser/body/content/mech-sandbox/input/_value",
+            ),
+        ] {
+            let node = descendant(doc.syntax(), kind).unwrap_or_else(|| panic!("missing {kind:?}"));
+            assert_eq!(node.text().unwrap(), text);
+        }
+    }
+    let kinds = Kinds::new("test");
+    let expected = kinds.resolve("<m_f64>").unwrap();
+    for alias in [
+        "<(m_f64) => f64>",
+        "<(x<m_f64>) => f64>",
+        "⟨(m_f64) => f64⟩",
+        "⟨(x⟨m_f64⟩) => f64⟩",
+    ] {
+        let Kind::Function(signature) = kinds.resolve(alias).unwrap() else {
+            panic!("{alias}")
+        };
+        assert_eq!(signature.inputs.len(), 1);
+        assert_eq!(signature.inputs[0].kind, expected);
+        assert_eq!(*signature.result, kinds.resolve("<f64>").unwrap());
+    }
+}
+
+#[test]
+fn underscore_declaration_diagnostics_cover_value_and_kind_names() {
+    for (declaration, suggestion) in [
+        ("ab_cd := 3", "ab-cd"),
+        ("counts_keys := 7", "counts-keys"),
+        ("<bad_name> := <u8>", "bad-name"),
+        ("⟨bad_name⟩ := ⟨u8⟩", "bad-name"),
+    ] {
+        let source = format!("n := 1_000\n{declaration}");
+        let parsed = parse_canonical_document(
+            TextSnapshot::new(DocumentId(23), Revision(42), source.as_str()).unwrap(),
+            ParseConfig::default(),
+        );
+        if declaration.starts_with(['<', '⟨']) {
+            // A declaration can contain a full kirby. Its head must be a
+            // name, even though a quantity is legal in the nested arguments.
+            let error = lower_document(&retained(&source)).unwrap_err();
+            assert!(error.contains(suggestion), "{error}");
+            let i = source.rfind('_').unwrap();
+            assert!(
+                error.contains(&format!("source bytes {i}..{}", i + 1)),
+                "{error}"
+            );
+            continue;
+        }
+        let diagnostic = parsed
+            .diagnostics
+            .iter()
+            .next()
+            .unwrap_or_else(|| panic!("parsed {declaration}"));
+        let primary = diagnostic
+            .primary
+            .resolve(parsed.revision, &parsed.nodes)
+            .unwrap();
+        assert_eq!(parsed.source.text(primary).unwrap(), "_", "{source}");
+        assert_eq!(primary.start.0 as usize, source.rfind('_').unwrap());
+        let message = render_plain(diagnostic, &parsed.source, &parsed.nodes);
+        assert!(message.contains(suggestion), "{source} {message}");
+        if declaration.starts_with("ab_cd") {
+            assert!(
+                message.contains("In an expression, ab_cd projects cd from ab."),
+                "{message}"
+            );
+        }
+    }
+}

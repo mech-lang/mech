@@ -114,6 +114,8 @@ fn checked_call_boundaries() {
     each_numeric_executor(|name, executor, opt| {
         parity::platform_composition::check(executor, opt);
         catalog_parity::calls(executor, opt);
+        catalog_parity::collections(executor, opt);
+        catalog_parity::suffixes(executor, opt);
         check_revised_baseline(executor, opt);
         check_tick_result(executor, opt);
         check_opaque_results(executor, opt);

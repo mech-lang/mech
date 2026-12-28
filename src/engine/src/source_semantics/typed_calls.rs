@@ -355,6 +355,8 @@ impl<'a> Inliner<'a, '_> {
                         Kind::Numeric(_)
                             | Kind::Bool
                             | Kind::Matrix(..)
+                            | Kind::Set(_)
+                            | Kind::Map(..)
                             | Kind::Table(..)
                             | Kind::Record(_)
                             | Kind::Tuple(_)
@@ -525,6 +527,26 @@ impl<'a> Inliner<'a, '_> {
                     .constant(BuiltinSchema::String, ValueDataDraft::String(text.clone())),
             )),
             Expr::Name(name) => self.lookup(module, scope, name, depth),
+            Expr::Field(..) | Expr::Index(..) | Expr::Project(..) => {
+                let mut graph = Scalars {
+                    depth,
+                    builder: &mut self.builder,
+                    aggregates: Some(scope),
+                    program: self.modules,
+                    syntax: self.source,
+                    remaining: &mut self.remaining,
+                };
+                graph
+                    .value(
+                        module,
+                        &Locals::new(),
+                        expr,
+                        &Kind::String,
+                        Destination::Operand,
+                        &BTreeMap::new(),
+                    )
+                    .map(Operand::Value)
+            }
             Expr::Call(name, args, site) if depth < 32 => {
                 let call = site
                     .get()

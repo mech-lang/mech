@@ -46,7 +46,7 @@ impl Module {
                                 s.first_child(K::Identifier).ok_or_else(|| unsupported(s))?;
                             if s.first_child(K::ArgumentList).is_some() {
                                 return Err(format!(
-                                    "use an explicit call, e.g. {name}-{}(...)",
+                                    "source-semantics/unavailable-underscore-address: use an explicit call, e.g. {name}-{}(...)",
                                     text(&member)?
                                 )
                                 .into());
@@ -120,6 +120,17 @@ impl Module {
                 }
                 let mut value = expr(first)?;
                 for pair in rest.chunks_exact(2) {
+                    if let Some(operator) =
+                        d::OperatorSyntax::cast(pair[0].clone()).and_then(|node| node.semantic())
+                        && let Some(name) = crate::source_semantics::set_operator(operator)
+                    {
+                        value = Expr::Call(
+                            name.to_owned(),
+                            vec![value, expr(&pair[1])?],
+                            Site::at(&pair[0]),
+                        );
+                        continue;
+                    }
                     let op = text(&pair[0])?.trim().to_owned();
                     value = Expr::Binary(
                         Box::new(value),
@@ -188,8 +199,8 @@ impl Module {
                     })
                     .collect::<Result<_>>()?,
             ),
-            (K::Map, entries) => Expr::Map(
-                entries
+            (K::Map, entries) => Expr::Map {
+                entries: entries
                     .iter()
                     .map(|e| {
                         let pair = e.children().collect::<Vec<_>>();
@@ -199,7 +210,9 @@ impl Module {
                         Ok((expr(key)?, expr(value)?))
                     })
                     .collect::<Result<_>>()?,
-            ),
+                unsigned_counts: d::MapSyntax::cast(n.clone())
+                    .is_some_and(|map| crate::source_semantics::count_map_literal(&map.entries())),
+            },
             (K::MatrixComprehension, [result, qualifier, rest @ ..]) => {
                 let generator = only(qualifier)?;
                 if generator.kind() != K::Generator {

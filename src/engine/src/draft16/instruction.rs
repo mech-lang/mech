@@ -104,7 +104,7 @@ pub(crate) struct CheckedCatalog {
 pub(crate) enum Dispatch {
     Constructor,
     Catalog(Arc<CheckedCatalog>),
-    Intrinsic(&'static str),
+    Length,
     Component(crate::numeric_storage::Component),
     Linked(String),
     Slot,
@@ -400,7 +400,10 @@ pub(crate) enum Expr {
     },
     Record(Vec<(String, Expr)>),
     Set(Vec<Expr>),
-    Map(Vec<(Expr, Expr)>),
+    Map {
+        entries: Vec<(Expr, Expr)>,
+        unsigned_counts: bool,
+    },
     Comprehension {
         checked: Site<CheckedIteration>,
         value: Box<Expr>,

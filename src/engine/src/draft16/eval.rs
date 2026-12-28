@@ -708,7 +708,7 @@ impl<'a> Frame<'a> {
         }
         if matches!(
             target,
-            Kind::Matrix(..) | Kind::Tuple(..) | Kind::Record(..) | Kind::Table(..)
+            Kind::Matrix(..) | Kind::Tuple(..) | Kind::Record(..) | Kind::Table(..) | Kind::Set(_)
         ) {
             return self.convert_aggregate(v, target, site);
         }
@@ -966,9 +966,6 @@ impl<'a> Frame<'a> {
                 program.record(|s| s.host_lanes += 1);
             }
             return Ok(Value::numeric(a.binary(op, b, target)?));
-        }
-        if op == "⊊" {
-            return self.set_relation("set/proper-subset", x, y);
         }
         if op == "+" && x.kind == Kind::String && y.kind == Kind::String {
             return Ok(match (x.text(), y.text()) {

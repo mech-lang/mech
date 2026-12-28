@@ -197,7 +197,7 @@ fn completion_compatibility(
 pub(crate) enum ValueCallError {
     Arity,
     Incompatible(TypeResolutionError),
-    Template,
+    Template(mech_core::SemanticModelError),
     Output(ResolvedOutputSchemaRuleSelectionError),
 }
 
@@ -207,22 +207,38 @@ impl ValueCallError {
         match self {
             Self::Arity => "source-semantics/incompatible-call-arity",
             Self::Incompatible(_) => "source-semantics/incompatible-call-kind",
-            _ => "source-semantics/invalid-call-declaration",
+            _ => "source-semantics/internal",
         }
     }
 
     pub(crate) fn message(&self, name: &str) -> String {
-        format!("{name}: {self}")
+        match self {
+            Self::Incompatible(_) | Self::Template(_) => format!("{self}"),
+            _ => format!("maintained function {name} {self}"),
+        }
     }
 }
 
 impl core::fmt::Display for ValueCallError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            Self::Arity => f.write_str("function does not accept this argument layout"),
+            Self::Arity => f.write_str("does not accept this argument layout"),
             Self::Incompatible(error) => write!(f, "{error}"),
-            Self::Template => f.write_str("unable to instantiate call template"),
-            Self::Output(error) => write!(f, "invalid output rule: {error:?}"),
+            Self::Template(error) => {
+                write!(
+                    f,
+                    "unable to instantiate maintained call template: {error:?}"
+                )
+            }
+            Self::Output(error) => f.write_str(match error {
+                ResolvedOutputSchemaRuleSelectionError::UnknownRule => {
+                    "selected an unknown output-schema rule"
+                }
+                ResolvedOutputSchemaRuleSelectionError::NoSelection => "selected no overload",
+                ResolvedOutputSchemaRuleSelectionError::ConflictingRules => {
+                    "selected conflicting output-schema rules"
+                }
+            }),
         }
     }
 }
@@ -238,7 +254,7 @@ pub(crate) fn resolve_value_call(
     let instantiated;
     let declaration = if let Some(template) = declaration.template {
         let schemes = mech_core::instantiate_source_scheme_template(template, inputs)
-            .map_err(|_| ValueCallError::Template)?;
+            .map_err(ValueCallError::Template)?;
         instantiated = FunctionTypeDeclaration::from_schemes(schemes);
         &instantiated
     } else {

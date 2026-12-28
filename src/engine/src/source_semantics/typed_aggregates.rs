@@ -21,7 +21,16 @@ pub(super) fn storage_key(kind: &Kind) -> Option<[u8; 32]> {
         Kind::Numeric(k) if !k.unit.is_scalar() || k.interval.is_some() => {
             Some(numeric_boundaries::unit_key(k))
         }
-        Kind::Matrix(element, _) | Kind::Option(element) => storage_key(element),
+        Kind::Matrix(element, _) | Kind::Option(element) | Kind::Set(element) => {
+            storage_key(element)
+        }
+        Kind::Map(k, v) if storage_key(k).is_some() || storage_key(v).is_some() => {
+            let mut hash = Sha256::new();
+            hash.update(b"mech-map-state-v1");
+            hash.update(storage_key(k).unwrap_or_default());
+            hash.update(storage_key(v).unwrap_or_default());
+            Some(hash.finalize().into())
+        }
         Kind::Tuple(fields) => {
             let mut hash = Sha256::new();
             hash.update(b"mech-tuple-state-v1");
@@ -519,6 +528,16 @@ impl Scalars<'_> {
                 .convert(Scalar::stored(edge, a), b, Destination::Assignment)?
                 .edge()),
             (Kind::Matrix(..), Kind::Matrix(..)) => self.store_matrix(edge, from, to),
+            (Kind::Matrix(a, _), Kind::Set(b)) if a == b && !a.affine() => {
+                let target = self.cell_schema(to)?;
+                self.builder.conform_schema_draft(
+                    edge,
+                    &target,
+                    self.syntax,
+                    "source-semantics/incompatible-set-element-kind",
+                    "incompatible set element",
+                )
+            }
             (Kind::Option(a), Kind::Option(b)) => {
                 self.store_optional_payload(edge, a, b, Destination::Assignment)
             }
@@ -551,6 +570,29 @@ impl Scalars<'_> {
             .ok_or_else(|| self.error("missing aggregate scope"))?;
         match (expr, kind) {
             (_, Kind::Bool) => self.boolean(module, locals, expr, self.depth, slots),
+            (Expr::Set(entries), Kind::Set(element)) => {
+                let values = entries
+                    .iter()
+                    .map(|e| {
+                        self.value(module, locals, e, element, Destination::Initializer, slots)
+                            .map(Some)
+                    })
+                    .collect::<Result<Vec<_>>>()?;
+                self.builder.pack_set(values, self.syntax)
+            }
+            (Expr::Map { entries, .. }, Kind::Map(k, v)) => {
+                let values = entries
+                    .iter()
+                    .map(|(key, value)| {
+                        let a =
+                            self.value(module, locals, key, k, Destination::Initializer, slots)?;
+                        let b =
+                            self.value(module, locals, value, v, Destination::Initializer, slots)?;
+                        Ok((a, b))
+                    })
+                    .collect::<Result<Vec<_>>>()?;
+                self.builder.pack_map(values, self.syntax)
+            }
             (Expr::Tuple(entries), Kind::Tuple(fields)) if entries.len() == fields.len() => {
                 let members = entries
                     .iter()
@@ -589,19 +631,9 @@ impl Scalars<'_> {
                 let (value, source) = self.select_cell(module, locals, expr, slots)?;
                 self.store_member(value, source, kind)
             }
-            (
-                Expr::Call(name, args, site),
-                Kind::Nominal { .. }
-                | Kind::Record(_)
-                | Kind::Table(..)
-                | Kind::Tuple(_)
-                | Kind::Matrix(..),
-            ) => {
-                let call = site
-                    .get()
-                    .ok_or_else(|| self.error("missing checked aggregate call"))?;
-                let edge = self.checked_call(module, name, args, call, locals, slots)?;
-                self.store_member(edge, &call.signature.result, kind)
+            (Expr::Call(..) | Expr::Project(..), _) if !matches!(kind, Kind::Option(_)) => {
+                let (edge, result) = self.invocation(module, locals, expr, slots)?;
+                self.store_member(edge, result, kind)
             }
             (_, Kind::Option(_)) => {
                 self.optional_store(module, locals, expr, kind, Destination::Initializer, slots)
@@ -1278,11 +1310,11 @@ impl<'g> Scalars<'g> {
         // Existing options already carry their presence tag and payload.
         // An empty literal instead uses the ordinary absent-value store.
         let edge = match expr {
-            Expr::Call(name, args, checked)
+            Expr::Call(_, _, checked) | Expr::Project(_, _, checked)
                 if let Some(plan) = checked.get()
                     && let Kind::Option(source) = plan.signature.result.as_ref() =>
             {
-                let edge = self.checked_call(module, name, args, plan, locals, slots)?;
+                let (edge, _) = self.invocation(module, locals, expr, slots)?;
                 return self.store_optional_payload(edge, source, payload, site);
             }
             Expr::Field(_, _, checked) | Expr::Index(_, _, checked)
@@ -1459,6 +1491,14 @@ impl<'g> Scalars<'g> {
             }
             Kind::Matrix(element, axes) => {
                 return checked_matrix_schema(&self.cell_schema(element)?, axes, 2, self.syntax);
+            }
+            Kind::Set(element) => {
+                let mut schema = self.cell_schema(element)?;
+                schema.body = SchemaBody::Set {
+                    element: Box::new(schema.body),
+                    cardinality: CardinalitySpec::Dynamic { upper_bound: None },
+                };
+                return Ok(schema);
             }
             Kind::String => BuiltinSchema::String,
             Kind::Bool => BuiltinSchema::Bool,

@@ -213,9 +213,12 @@ impl Scalars<'_> {
             Kind::Bool => self.boolean(module, locals, expr, self.depth, slots),
             Kind::String => self.text(module, locals, expr, slots),
             Kind::Option(_) => self.optional_store(module, locals, expr, kind, site, slots),
-            Kind::Matrix(..) | Kind::Table(..) | Kind::Record(_) | Kind::Tuple(_) => {
-                self.aggregate(module, locals, expr, kind, slots)
-            }
+            Kind::Set(_)
+            | Kind::Map(..)
+            | Kind::Matrix(..)
+            | Kind::Table(..)
+            | Kind::Record(_)
+            | Kind::Tuple(_) => self.aggregate(module, locals, expr, kind, slots),
             _ => {
                 let raw = self.expression_in(module, locals, expr, self.depth, slots)?;
                 Ok(self.convert_kind(module, raw, kind, site)?.edge())
@@ -241,11 +244,11 @@ impl Scalars<'_> {
                     .and_then(|v| v.text())
                     .ok_or_else(|| self.error(format!("unknown text value {key}")))?,
             },
-            Expr::Call(name, args, site) => {
-                let plan = site
-                    .get()
-                    .ok_or_else(|| self.error("missing text call plan"))?;
-                return self.checked_call(module, name, args, plan, locals, slots);
+            Expr::Call(..) | Expr::Project(..) => {
+                return Ok(self.invocation(module, locals, expr, slots)?.0);
+            }
+            Expr::Index(..) | Expr::Field(..) => {
+                return Ok(self.select_cell(module, locals, expr, slots)?.0);
             }
             _ => return Err(self.error("unavailable text input")),
         };
@@ -282,11 +285,8 @@ impl Scalars<'_> {
                 }
                 return Err(self.error(format!("unknown Boolean {key}")));
             }
-            Expr::Call(name, args, checked) => {
-                let plan = checked
-                    .get()
-                    .ok_or_else(|| self.error("missing Boolean call plan"))?;
-                return self.checked_call(module, name, args, plan, locals, slots);
+            Expr::Call(..) | Expr::Project(..) => {
+                return Ok(self.invocation(module, locals, expr, slots)?.0);
             }
             Expr::Index(..) | Expr::Field(..) => {
                 let (edge, kind) = self.select_cell(module, locals, expr, slots)?;
@@ -434,15 +434,6 @@ impl Scalars<'_> {
                 let (cell, kind) = self.select_cell(module, locals, expr, slots)?;
                 Scalar::declared(cell, kind).ok_or_else(|| self.error("a nonnumeric cell"))
             }
-            Expr::Project(name, member, site) => {
-                let plan = site
-                    .get()
-                    .ok_or_else(|| self.error("missing checked projection"))?;
-                let args = [Expr::Name(name.clone())];
-                let edge = self.checked_call(module, member, &args, plan, locals, slots)?;
-                Scalar::declared(edge, &plan.signature.result)
-                    .ok_or_else(|| self.error("a non-numeric projection used as a scalar"))
-            }
             Expr::Name(name) => {
                 if let Some(value) = locals.get(name.as_str()) {
                     return Ok(value.clone());
@@ -477,18 +468,18 @@ impl Scalars<'_> {
                 }
                 Err(self.error(format!("missing checked arithmetic plan for {op}")))
             }
-            Expr::Call(name, args, plan) if depth < 32 => {
-                if let Some(slot) = slots.get(name.as_str()) {
-                    let call = plan
-                        .get()
-                        .ok_or_else(|| self.error("an unchecked callback"))?;
-                    return slot.call(self, module, locals, args, depth + 1, slots, call);
-                }
-                let plan = plan
+            Expr::Call(name, args, site)
+                if depth < 32
+                    && let Some(slot) = slots.get(name.as_str()) =>
+            {
+                let call = site
                     .get()
-                    .ok_or_else(|| self.error(format!("missing checked call {name}")))?;
-                let edge = self.checked_call(module, name, args, plan, locals, slots)?;
-                Scalar::declared(edge, &plan.signature.result)
+                    .ok_or_else(|| self.error("an unchecked callback"))?;
+                slot.call(self, module, locals, args, depth + 1, slots, call)
+            }
+            Expr::Call(..) | Expr::Project(..) if depth < 32 => {
+                let (edge, result) = self.invocation(module, locals, expr, slots)?;
+                Scalar::declared(edge, result)
                     .ok_or_else(|| self.error("a non-numeric call result used as a scalar"))
             }
             _ => Err(self.error("unsupported scalar expression or recursive call")),
@@ -519,6 +510,31 @@ impl Scalars<'_> {
         let edge = self.inline_body(module, f, &values, depth, &Default::default(), None)?;
         Scalar::declared(edge, &f.signature.result)
             .ok_or_else(|| self.error("non-numeric callback result"))
+    }
+
+    /// A projection has exactly the same checked call as its explicit form.
+    /// Result indexing and receiver conversion happen after that call.
+    pub(super) fn invocation<'a>(
+        &mut self,
+        module: &Module,
+        locals: &Locals<'_>,
+        expr: &'a Expr,
+        slots: &super::tick::Slots<'_>,
+    ) -> Result<(PendingValue, &'a Kind)> {
+        let receiver;
+        let (name, args, site) = match expr {
+            Expr::Call(name, args, site) => (name, args.as_slice(), site),
+            Expr::Project(key, member, site) => {
+                receiver = [Expr::Name(key.clone())];
+                (member, receiver.as_slice(), site)
+            }
+            _ => return Err(self.error("missing invocation")),
+        };
+        let call = site
+            .get()
+            .ok_or_else(|| self.error(format!("missing checked call {name}")))?;
+        let edge = self.checked_call(module, name, args, call, locals, slots)?;
+        Ok((edge, &call.signature.result))
     }
 
     /// Lower each actual once in caller order. Only its converted edge
@@ -566,7 +582,7 @@ impl Scalars<'_> {
         }
         if matches!(
             plan.target,
-            Dispatch::Catalog(_) | Dispatch::Intrinsic(_) | Dispatch::Component(_)
+            Dispatch::Catalog(_) | Dispatch::Length | Dispatch::Component(_)
         ) {
             let inputs = values
                 .iter()
@@ -576,7 +592,7 @@ impl Scalars<'_> {
                 })
                 .collect::<Result<Vec<_>>>()?;
             match &plan.target {
-                Dispatch::Intrinsic("sequence/length") if inputs.len() == 1 => {
+                Dispatch::Length if inputs.len() == 1 => {
                     return self.builder.sequence_length(inputs[0], self.syntax);
                 }
                 Dispatch::Component(operation) => {

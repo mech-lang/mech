@@ -55,6 +55,31 @@ fn unique(items: &[Value]) -> Result<()> {
     Ok(())
 }
 
+fn set_data(mut items: Vec<Value>, element: &Kind) -> Result<Data> {
+    // Keep the first representative in source order. The size of
+    // a set containing live elements is not known until this turn.
+    if !items.iter().all(Value::materialized) {
+        return Ok(Data::Unknown);
+    }
+    match element {
+        Kind::Numeric(_) => {
+            let mut keys = BTreeSet::new();
+            items.retain(|v| keys.insert(v.number().unwrap().comparison_key().unwrap()));
+        }
+        Kind::String => {
+            let mut keys = BTreeSet::new();
+            items.retain(|v| keys.insert(v.text().unwrap().to_owned()));
+        }
+        Kind::Bool => {
+            let mut keys = BTreeSet::new();
+            items.retain(|v| keys.insert(v.boolean().unwrap()));
+        }
+        _ if items.len() > 1 => return Err("expected comparable set elements".into()),
+        _ => {}
+    }
+    Ok(Data::Items(items))
+}
+
 impl Frame<'_> {
     pub fn repr<'k>(&self, kind: &'k Kind) -> Result<&'k Kind> {
         match kind {
@@ -398,6 +423,12 @@ impl Frame<'_> {
     ) -> Result<Value> {
         let mut result = target.clone();
         match (&v.kind, target) {
+            (Kind::Matrix(a, _), Kind::Set(b)) if a == b && !a.affine() => {
+                v.data = match v.items() {
+                    Some(xs) => set_data(xs.to_vec(), b)?,
+                    None => Data::Unknown,
+                };
+            }
             (Kind::Table(_, _), Kind::Table(columns, rows)) => {
                 return self.convert_table(v, columns, rows, site);
             }
@@ -557,39 +588,28 @@ impl Frame<'_> {
                     items.push(self.member(e, None, site)?);
                 }
                 let element = common(&items)?;
-                // Keep the first representative in source order. The size of
-                // a set containing live elements is not known until this turn.
-                if !items.iter().all(Value::materialized) {
-                    return Ok(Value::unknown(&Kind::Set(Box::new(element))));
-                }
-                match &element {
-                    Kind::Numeric(_) => {
-                        let mut keys = BTreeSet::new();
-                        items
-                            .retain(|v| keys.insert(v.number().unwrap().comparison_key().unwrap()));
-                    }
-                    Kind::String => {
-                        let mut keys = BTreeSet::new();
-                        items.retain(|v| keys.insert(v.text().unwrap().to_owned()));
-                    }
-                    Kind::Bool => {
-                        let mut keys = BTreeSet::new();
-                        items.retain(|v| keys.insert(v.boolean().unwrap()));
-                    }
-                    _ if items.len() > 1 => return Err("expected comparable set elements".into()),
-                    _ => {}
-                }
-                Kind::Set(Box::new(element))
+                return Ok(Value {
+                    data: set_data(items, &element)?,
+                    kind: Kind::Set(Box::new(element)),
+                });
             }
-            Expr::Map(entries) => {
+            Expr::Map {
+                entries,
+                unsigned_counts,
+            } => {
+                let count_kind = Kind::Numeric(NumericKind::scalar(Repr::U64));
+                let (key_kind, value_kind) = match hint {
+                    Some(Kind::Map(k, v)) => (Some(k.as_ref()), Some(v.as_ref())),
+                    _ => (None, unsigned_counts.then_some(&count_kind)),
+                };
                 let mut values = vec![];
                 for (key, value) in entries {
-                    let key = self.member(key, None, site)?;
+                    let key = self.member(key, key_kind, site)?;
                     if key.kind.affine() {
                         return Err("map keys must be copyable".into());
                     }
                     items.push(key);
-                    values.push(self.member(value, None, site)?);
+                    values.push(self.member(value, value_kind, site)?);
                 }
                 unique(&items)?;
                 let kind = Kind::Map(Box::new(common(&items)?), Box::new(common(&values)?));
@@ -878,12 +898,21 @@ impl Frame<'_> {
                 }
             }
         }
-        for (local, path) in &self.module.builtins {
-            if matches!(
-                (path.canonical_name.as_str(), member, &receiver.kind),
-                ("map/keys", "keys", Kind::Map(..))
-            ) {
-                choices.insert(path.canonical_name.clone(), local.clone());
+        if scope.distribution.is_none() {
+            // An embedding without a distribution still checks the built-in
+            // signatures. Resolve by the exported item, never the call alias.
+            for (local, export) in &self.module.builtins {
+                if export.item.as_deref() == Some(member)
+                    && let Ok((_, call)) =
+                        self.module
+                            .select_call(export, std::slice::from_ref(&receiver), None)
+                {
+                    selected.insert(
+                        export.canonical_name.clone(),
+                        (call.overload.clone(), call.rule.clone()),
+                    );
+                    choices.insert(export.canonical_name.clone(), local.clone());
+                }
             }
         }
         if member == "length"
@@ -894,19 +923,19 @@ impl Frame<'_> {
         }
         if choices.len() != 1 {
             return Err(if choices.is_empty() {
-                format!("missing member {member} for {name}")
+                format!(
+                    "source-semantics/unavailable-underscore-address: missing member {member} for {name}"
+                )
             } else {
                 format!(
-                    "ambiguous {member}: {}",
+                    "source-semantics/ambiguous-underscore-address: ambiguous {member}: {}",
                     choices.keys().cloned().collect::<Vec<_>>().join(", ")
                 )
             });
         }
         let (origin, local) = choices.into_iter().next().unwrap();
         let args = [Expr::Name(name.into())];
-        if origin == "sequence/length" {
-            self.intrinsic(Dispatch::Intrinsic("sequence/length"), &args, Some(site))
-        } else if let Some(resolved) = selected.remove(&origin) {
+        if let Some(resolved) = selected.remove(&origin) {
             self.call_with_receiver(&local, &args, Some(site), Some((receiver, resolved)))
         } else {
             self.checked_call(&local, &args, Some(site))

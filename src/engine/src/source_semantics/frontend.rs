@@ -7450,10 +7450,7 @@ impl SemanticBuilder {
             .map_or((None, None), |(key, value)| (Some(key), Some(value)));
         let declarations = map.entries();
         let value_context = value_context.or_else(|| {
-            (!declarations.is_empty() && declarations.iter().all(|entry| {
-                entry.value().is_some_and(|value| bare_unsigned_decimal(value.syntax()).is_some())
-            }))
-            .then(|| builtin_schema_draft(BuiltinSchema::U64))
+            count_map_literal(&declarations).then(|| builtin_schema_draft(BuiltinSchema::U64))
         });
         let mut entries = Vec::new();
         for entry in declarations {
@@ -7474,54 +7471,59 @@ impl SemanticBuilder {
                 )?,
             ));
         }
+        self.pack_map(entries, map.syntax())
+    }
+
+    fn pack_map(
+        &mut self,
+        mut entries: Vec<(PendingValue, PendingValue)>,
+        syntax: &SyntaxNode,
+    ) -> Result<PendingValue, SourceSemanticError> {
+        let cardinality = entries.len() as u64;
         let key_schema = self
             .first_concrete_schema(entries.iter().map(|(key, _)| *key))?
             .ok_or_else(|| SourceSemanticError {
                 code: "source-semantics/unresolved-map-key-kind",
                 message: "map literals require a concrete key kind".to_owned(),
-                anchor: SourceSemanticAnchor::for_node(map.syntax()),
+                anchor: SourceSemanticAnchor::for_node(syntax),
             })?;
         let value_schema = self
             .first_concrete_schema(entries.iter().map(|(_, value)| *value))?
             .ok_or_else(|| SourceSemanticError {
                 code: "source-semantics/unresolved-map-value-kind",
                 message: "map literals require a concrete value kind".to_owned(),
-                anchor: SourceSemanticAnchor::for_node(map.syntax()),
+                anchor: SourceSemanticAnchor::for_node(syntax),
             })?;
 
         for (key, value) in &mut entries {
-            *key = self.conform_dynamic_to_schema(*key, &key_schema, map.syntax())?;
-            *value = self.conform_dynamic_to_schema(*value, &value_schema, map.syntax())?;
+            *key = self.conform_dynamic_to_schema(*key, &key_schema, syntax)?;
+            *value = self.conform_dynamic_to_schema(*value, &value_schema, syntax)?;
             if self.schema_draft_of(*key)? != key_schema {
                 return Err(SourceSemanticError {
                     code: "source-semantics/incompatible-map-key-kind",
                     message: "map literal keys require one exact kind".to_owned(),
-                    anchor: SourceSemanticAnchor::for_node(map.syntax()),
+                    anchor: SourceSemanticAnchor::for_node(syntax),
                 });
             }
             if self.schema_draft_of(*value)? != value_schema {
                 return Err(SourceSemanticError {
                     code: "source-semantics/incompatible-map-value-kind",
                     message: "map literal values require one exact kind".to_owned(),
-                    anchor: SourceSemanticAnchor::for_node(map.syntax()),
+                    anchor: SourceSemanticAnchor::for_node(syntax),
                 });
             }
         }
-        require_keyable_map_key(
-            &key_schema.body,
-            &key_schema.dimension_parameters,
-            map.syntax(),
-        )?;
+        require_keyable_map_key(&key_schema.body, &key_schema.dimension_parameters, syntax)?;
         let mut parameters = Vec::new();
         let key = embed_schema_draft(
             &key_schema,
             &mut parameters,
-            SourceSemanticAnchor::for_node(map.syntax()),
+            SourceSemanticAnchor::for_node(syntax),
         )?;
         let value = embed_schema_draft(
             &value_schema,
             &mut parameters,
-            SourceSemanticAnchor::for_node(map.syntax()),
+            SourceSemanticAnchor::for_node(syntax),
         )?;
         let inputs = entries
             .into_iter()
@@ -7535,12 +7537,10 @@ impl SemanticBuilder {
                 body: SchemaBody::Map {
                     key: Box::new(key),
                     value: Box::new(value),
-                    cardinality: CardinalitySpec::Exact(DimensionExpr::Constant(
-                        map.entries().len() as u64,
-                    )),
+                    cardinality: CardinalitySpec::Exact(DimensionExpr::Constant(cardinality)),
                 },
             },
-            map.syntax(),
+            syntax,
             "map",
             None,
         ))
@@ -7669,12 +7669,20 @@ impl SemanticBuilder {
             )?;
             values.push((!matches!(value, PendingValue::UnresolvedEmpty(_))).then_some(value));
         }
+        self.pack_set(values, set.syntax())
+    }
+
+    fn pack_set(
+        &mut self,
+        values: Vec<Option<PendingValue>>,
+        syntax: &SyntaxNode,
+    ) -> Result<PendingValue, SourceSemanticError> {
         let mut element = self
             .first_concrete_schema(values.iter().filter_map(|value| *value))?
             .ok_or_else(|| SourceSemanticError {
                 code: "source-semantics/unresolved-set-element-kind",
                 message: "set literals require a concrete present element kind".to_owned(),
-                anchor: SourceSemanticAnchor::for_node(set.syntax()),
+                anchor: SourceSemanticAnchor::for_node(syntax),
             })?;
         let absent = values.iter().any(Option::is_none);
         if absent && !matches!(element.body, SchemaBody::Option(_)) {
@@ -7686,7 +7694,7 @@ impl SemanticBuilder {
                 (Some(value), true) => self.conform_schema_draft(
                     value,
                     &element,
-                    set.syntax(),
+                    syntax,
                     "source-semantics/incompatible-set-element-kind",
                     "optional set elements require one exact kind",
                 )?,
@@ -7697,21 +7705,19 @@ impl SemanticBuilder {
                         value: None,
                     }),
                 ),
-                (Some(value), false) => {
-                    self.conform_dynamic_to_schema(value, &element, set.syntax())?
-                }
+                (Some(value), false) => self.conform_dynamic_to_schema(value, &element, syntax)?,
                 (None, false) => unreachable!("absence selects an optional element"),
             };
             if self.schema_draft_of(input)? != element {
                 return Err(SourceSemanticError {
                     code: "source-semantics/incompatible-set-element-kind",
                     message: "set literal elements require one exact kind".to_owned(),
-                    anchor: SourceSemanticAnchor::for_node(set.syntax()),
+                    anchor: SourceSemanticAnchor::for_node(syntax),
                 });
             }
             inputs.push(input);
         }
-        require_keyable_set_element(&element.body, &element.dimension_parameters, set.syntax())?;
+        require_keyable_set_element(&element.body, &element.dimension_parameters, syntax)?;
         let cardinality = if crate::artifact::is_u64_row_key(&element.body) {
             CardinalitySpec::Dynamic { upper_bound: None }
         } else if inputs.len() <= 1 {
@@ -7736,7 +7742,7 @@ impl SemanticBuilder {
         let element = embed_schema_draft(
             &element,
             &mut parameters,
-            SourceSemanticAnchor::for_node(set.syntax()),
+            SourceSemanticAnchor::for_node(syntax),
         )?;
         Ok(self.emit_with_schema_draft(
             "set/define",
@@ -7745,7 +7751,7 @@ impl SemanticBuilder {
                 dimension_parameters: parameters.into_boxed_slice(),
                 body: SchemaBody::Set { element: Box::new(element), cardinality },
             },
-            set.syntax(),
+            syntax,
             "set",
             None,
         ))
@@ -10142,6 +10148,12 @@ fn operation_reference(name: &str) -> OperationReference {
     }
 }
 
+#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+pub(crate) fn set_operator(operator: CanonicalOperator) -> Option<&'static str> {
+    let name = operator_name(operator).0;
+    name.starts_with("set/").then_some(name)
+}
+
 fn operator_name(operator: CanonicalOperator) -> (&'static str, Option<BuiltinSchema>) {
     use CanonicalOperator::*;
     match operator {
@@ -11219,6 +11231,15 @@ fn integer_literal_suffix(
             anchor: SourceSemanticAnchor::for_node(typed.syntax()),
         })?;
     Ok(Some(schema))
+}
+
+pub(crate) fn count_map_literal(entries: &[mech_syntax::document::MapEntrySyntax]) -> bool {
+    !entries.is_empty()
+        && entries.iter().all(|entry| {
+            entry
+                .value()
+                .is_some_and(|value| bare_unsigned_decimal(value.syntax()).is_some())
+        })
 }
 
 /// Read the spelling of a bare decimal, before any floating-point rounding.

@@ -12,6 +12,18 @@ use mech_core::{
 pub(super) type Selection = (ResolvedOverload, ResolvedOutputSchemaRule);
 
 pub(super) fn argument(value: &Value) -> Result<ResolvedType> {
+    fn open_extent(dims: &mut Vec<DimensionParameterDeclaration>) -> Result<DimensionExpr> {
+        let id =
+            DimensionParameterId::new(u32::try_from(dims.len()).map_err(|_| "too many open axes")?);
+        dims.push(DimensionParameterDeclaration {
+            id,
+            origin: DimensionParameterOrigin::Inferred,
+            lifetime: DimensionLifetime::Turn,
+            lower_bound: DimensionExpr::Constant(0),
+            upper_bound: None,
+        });
+        Ok(DimensionExpr::Parameter(id))
+    }
     fn lower(k: &Kind, dims: &mut Vec<DimensionParameterDeclaration>) -> Result<KindExpr> {
         match k {
             Kind::String => Ok(BuiltinScalarKind::String.kind_expr()),
@@ -28,19 +40,7 @@ pub(super) fn argument(value: &Value) -> Result<ResolvedType> {
                 for extent in axes {
                     match extent {
                         Size::Fixed(n) => dimensions.push(DimensionExpr::Constant(*n)),
-                        _ => {
-                            let id = DimensionParameterId::new(
-                                u32::try_from(dims.len()).map_err(|_| "too many open axes")?,
-                            );
-                            dims.push(DimensionParameterDeclaration {
-                                id,
-                                origin: DimensionParameterOrigin::Inferred,
-                                lifetime: DimensionLifetime::Turn,
-                                lower_bound: DimensionExpr::Constant(0),
-                                upper_bound: None,
-                            });
-                            dimensions.push(DimensionExpr::Parameter(id));
-                        }
+                        _ => dimensions.push(open_extent(dims)?),
                     }
                 }
                 Ok(KindExpr::Matrix {
@@ -48,6 +48,15 @@ pub(super) fn argument(value: &Value) -> Result<ResolvedType> {
                     dimensions: dimensions.into_boxed_slice(),
                 })
             }
+            Kind::Set(cell) => Ok(KindExpr::Set {
+                element: Box::new(lower(cell, dims)?),
+                cardinality: open_extent(dims)?,
+            }),
+            Kind::Map(k, v) => Ok(KindExpr::Map {
+                key: Box::new(lower(k, dims)?),
+                value: Box::new(lower(v, dims)?),
+                cardinality: open_extent(dims)?,
+            }),
             Kind::Option(cell) => Ok(KindExpr::Option(Box::new(lower(cell, dims)?))),
             _ => Err(format!("incompatible catalog argument {k:?}")),
         }
@@ -92,6 +101,11 @@ pub(super) fn platform_kind(expr: &KindExpr) -> Result<Kind> {
                 .collect::<std::result::Result<_, _>>()?;
             Ok(Kind::Matrix(Box::new(platform_kind(element)?), axes))
         }
+        KindExpr::Set { element, .. } => Ok(Kind::Set(Box::new(platform_kind(element)?))),
+        KindExpr::Map { key, value, .. } => Ok(Kind::Map(
+            Box::new(platform_kind(key)?),
+            Box::new(platform_kind(value)?),
+        )),
         KindExpr::Option(inner) => Ok(Kind::Option(Box::new(platform_kind(inner)?))),
         _ => Err(format!("unavailable catalog representation for {expr:?}")),
     }

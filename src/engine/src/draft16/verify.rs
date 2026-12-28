@@ -316,7 +316,7 @@ impl Verify<'_> {
                     self.expr(x)?;
                 }
             }
-            Expr::Map(entries) => {
+            Expr::Map { entries, .. } => {
                 for (k, v) in entries {
                     self.expr(k)?;
                     self.expr(v)?;
