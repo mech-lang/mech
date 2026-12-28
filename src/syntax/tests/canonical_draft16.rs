@@ -322,3 +322,68 @@ fn only_participating_fences_contribute_to_root_extension_discovery() {
         assert_eq!(uses_extensions(&retained(&text)), participates, "{lang}");
     }
 }
+
+#[test]
+fn declarations_cannot_change_the_parse_of_a_slash_or_a_suffix() {
+    // Compare the retained subtrees, including each token and its trivia.
+    // Neither the presence of a declaration nor its position is semantic
+    // input to the parser.
+    let declarations = "<m> ::= <unit(length)>\n<s> ::= <unit(time)>\n";
+    for line in [
+        "speed<m/s> := 1.0<m/s>",
+        "<mps> := <m/s>",
+        "speed<(m / s)_f64> := 1.0<m / s>",
+        "speed := 10<m> / 2<s>",
+        "speed<m/s_f64> := 1.0<m/s_f64>",
+        "distance := 6<m>",
+        "month-value := 6<month>",
+        "count := 6<u64>",
+    ] {
+        let one = |prelude: &str| {
+            let doc = retained(&format!("{prelude}{line}\n"));
+            let stmt = lower_document(&doc).unwrap().pop().unwrap();
+            assert_eq!(stmt.node.text().unwrap(), line);
+            stmt.node
+        };
+        let base = one(declarations);
+        for extra in [
+            "<m/s> := <m / s>\n",
+            "<month> ::= <u8:1..=12>\n",
+            "+> geo/{point}\n",
+        ] {
+            let after = one(&format!("{declarations}{extra}"));
+            support::same_tree(base.green(), after.green());
+        }
+    }
+}
+
+#[test]
+fn nested_kirbies_stop_before_the_initializer() {
+    for (annotation, expression) in [
+        ("<<u8>>", "<u8>"),
+        ("<u8:1..=10>", "6"),
+        ("<[m_f64?]:1,60>", "values"),
+        ("<[m_f64]:1,60?>", "values"),
+        ("<(f64, u64) => f64>", "f"),
+        ("<writes-at-most((string => string), 1)>", "g"),
+    ] {
+        let unicode = annotation
+            .replace('<', "⟨")
+            .replace('>', "⟩")
+            .replace("=⟩", "=>");
+        for ann in [annotation, &unicode] {
+            let doc = retained(&format!("x{ann} := {expression}"));
+            let stmt = lower_document(&doc).unwrap().pop().unwrap();
+            let Form::Define {
+                annotation: Some(checked),
+                value,
+                ..
+            } = stmt.form
+            else {
+                panic!("{ann}")
+            };
+            assert_eq!(checked, annotation);
+            assert_eq!(value.text().unwrap(), expression);
+        }
+    }
+}
