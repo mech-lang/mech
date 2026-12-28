@@ -669,10 +669,18 @@ impl Frame<'_> {
             let checked = CheckedCall {
                 target: match catalog {
                     Some(operation) => Dispatch::Catalog(operation),
-                    None => origin(&target).map_or(Dispatch::Slot, Dispatch::Linked),
+                    // A current slot value can be known after an assignment.
+                    // Its selector and guard still belong to this invocation.
+                    None => closed.map_or(Dispatch::Slot, |f| Dispatch::Linked(f.origin.clone())),
                 },
                 summary: summary.clone(),
-                functions: values.iter().map(origin).collect(),
+                functions: args.iter().zip(&values).map(|(arg,value)| {
+                    if matches!(arg,Expr::Name(key) if self.locals.bindings.get(key).is_some_and(|b|b.mutable)){
+                        None
+                    } else {
+                        origin(value)
+                    }
+                }).collect(),
                 sizes,
                 signature: specialized.clone(),
                 inputs: kinds,
