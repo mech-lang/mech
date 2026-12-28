@@ -21,11 +21,11 @@ fn main() -> Result<(), String> {
     if a.len() < 4
         || !matches!(
             a[3].as_str(),
-            "strict" | "fast" | "product" | "map" | "fold" | "array"
+            "strict" | "fast" | "product" | "map" | "fold" | "array" | "metal"
         )
     {
         return Err(
-            "usage: fused_qualification SOURCE.mec OUTPUT.o strict|fast|product|map|fold [STREAM_INPUT ...] or SOURCE.mec DIR array SHAPES_JSON WORKERS"
+            "usage: fused_qualification SOURCE.mec OUTPUT.o strict|fast|product|map|fold [STREAM_INPUT ...] or SOURCE.mec DIR array SHAPES_JSON WORKERS or SOURCE.mec DIR metal SHAPES_JSON"
                 .into(),
         );
     }
@@ -44,6 +44,19 @@ fn main() -> Result<(), String> {
         .map_err(err)?
         .compile_artifact()
         .map_err(err)?;
+    if a[3] == "metal" {
+        if a.len() != 5 {
+            return Err("metal takes a matrix shape map".into());
+        }
+        let shapes = serde_json::from_str(&a[4]).map_err(err)?;
+        let plan = mech_gpu::ComputeLowerer.metal_array_f32(&art, &shapes)?;
+        let dir = std::path::Path::new(&a[2]);
+        std::fs::create_dir_all(dir).map_err(err)?;
+        let manifest = serde_json::to_string(&plan).map_err(err)?;
+        std::fs::write(dir.join("plan.json"), &manifest).map_err(err)?;
+        println!("{manifest}");
+        return Ok(());
+    }
     if a[3] == "array" {
         if a.len() != 6 {
             return Err("array takes a matrix shape map and worker count".into());

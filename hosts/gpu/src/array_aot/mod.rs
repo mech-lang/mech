@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 
 mod emit;
 pub(crate) mod graph;
+pub mod metal;
 mod products;
 mod stream;
 
@@ -101,53 +102,7 @@ impl crate::ComputeLowerer {
             "expected little-endian 64-bit CPU and 1..64 workers",
         )?;
         let (g, root) = Graph::build(art)?;
-        let mut inputs = vec![];
-        let mut input_bytes = 0;
-        let mut matrices = 0;
-        for input in art.inputs() {
-            let name = mech_engine::decode_source_input_name(&input.name)
-                .unwrap_or_else(|| input.name.clone());
-            let (element, shape) = match art
-                .schemas()
-                .get(input.schema)
-                .ok_or("missing type")?
-                .body()
-            {
-                SchemaBody::FloatingPoint(FloatWidth::W64) => ("f64", vec![]),
-                SchemaBody::UnsignedInteger(IntegerWidth::W64) => ("u64", vec![]),
-                body => {
-                    let shape = shapes
-                        .get(&name)
-                        .ok_or_else(|| format!("missing shape for {name}"))?;
-                    require(
-                        shape.iter().all(|n| (1..=1_048_576).contains(n))
-                            && shape[0] * shape[1] <= 16_777_216,
-                        "matrix exceeds array profile",
-                    )?;
-                    matrices += 1;
-                    (matrix_type(body, shape)?, shape.to_vec())
-                }
-            };
-            let bytes = shape.iter().product::<usize>() * if element == "f32" { 4 } else { 8 };
-            inputs.push(Port {
-                name,
-                element,
-                offset: input_bytes,
-                shape,
-            });
-            input_bytes += bytes.next_multiple_of(8);
-        }
-        require(matrices == shapes.len(), "unexpected shape argument")?;
-        let mut layout = Layout {
-            inputs,
-            input_bytes,
-            output_bytes: 0,
-            output_shape: [0, 0],
-            element: "",
-            workers,
-            scratch_bytes: 0,
-            schedule: "",
-        };
+        let mut layout = input_layout(art, shapes, workers)?;
         let mut objects = BTreeMap::new();
         let plan = match g.get(root) {
             Expr::Match(..) => Plan::Stream(stream::plan(&g, root, &mut layout, &mut objects)?),
@@ -169,4 +124,58 @@ impl crate::ComputeLowerer {
 enum Plan {
     Stream(stream::Stream),
     Products(products::Products),
+}
+
+fn input_layout(
+    art: &ProgramArtifact,
+    shapes: &BTreeMap<String, [usize; 2]>,
+    workers: usize,
+) -> Result<Layout> {
+    let mut inputs = vec![];
+    let mut input_bytes = 0;
+    let mut matrices = 0;
+    for input in art.inputs() {
+        let name = mech_engine::decode_source_input_name(&input.name)
+            .unwrap_or_else(|| input.name.clone());
+        let (element, shape) = match art
+            .schemas()
+            .get(input.schema)
+            .ok_or("missing type")?
+            .body()
+        {
+            SchemaBody::FloatingPoint(FloatWidth::W64) => ("f64", vec![]),
+            SchemaBody::UnsignedInteger(IntegerWidth::W64) => ("u64", vec![]),
+            body => {
+                let shape = shapes
+                    .get(&name)
+                    .ok_or_else(|| format!("missing shape for {name}"))?;
+                require(
+                    shape.iter().all(|n| (1..=1_048_576).contains(n))
+                        && shape[0] * shape[1] <= 16_777_216,
+                    "matrix exceeds array profile",
+                )?;
+                matrices += 1;
+                (matrix_type(body, shape)?, shape.to_vec())
+            }
+        };
+        let bytes = shape.iter().product::<usize>() * if element == "f32" { 4 } else { 8 };
+        inputs.push(Port {
+            name,
+            element,
+            offset: input_bytes,
+            shape,
+        });
+        input_bytes += bytes.next_multiple_of(8);
+    }
+    require(matrices == shapes.len(), "unexpected shape argument")?;
+    Ok(Layout {
+        inputs,
+        input_bytes,
+        output_bytes: 0,
+        output_shape: [0, 0],
+        element: "",
+        workers,
+        scratch_bytes: 0,
+        schedule: "",
+    })
 }

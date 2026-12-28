@@ -95,6 +95,14 @@ impl<'a> Graph<'a> {
     }
     // Transposing horizontally assembled column blocks makes a map of rows.
     pub fn row_map(&self, id: Id, width: usize) -> Result<(Id, Id, Id)> {
+        let (count, index, row, rows) = self.row_generator(id)?;
+        require(
+            rows == MatrixBlockRows::InferOrZero || rows == MatrixBlockRows::Fixed(width as u64),
+            "wrong yielded block width",
+        )?;
+        Ok((count, index, row))
+    }
+    pub fn row_generator(&self, id: Id) -> Result<(Id, Id, Id, MatrixBlockRows)> {
         let [map] = self.args(id, "matrix/transpose")?;
         let Expr::Map {
             range,
@@ -105,14 +113,10 @@ impl<'a> Graph<'a> {
         else {
             return Err("expected a single generator".into());
         };
-        require(
-            rows == MatrixBlockRows::InferOrZero || rows == MatrixBlockRows::Fixed(width as u64),
-            "wrong yielded block width",
-        )?;
         let [start, count] = self.args(range, "range/inclusive")?;
         self.integer(start, 1)?;
         let [row] = self.args(value, "matrix/transpose")?;
-        Ok((count, index, row))
+        Ok((count, index, row, rows))
     }
     fn push(&mut self, e: Expr, ty: SchemaId) -> Result<Id> {
         require(self.nodes.len() < 512, "array expression budget exceeded")?;

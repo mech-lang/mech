@@ -76,7 +76,7 @@ fn elementwise(op: B) -> S {
 // A widening cast, followed solely by selection of an existing element,
 // can be erased together with the inverse cast. Preserve operand order,
 // including ties. Prove the entire lexical fold (seed, guard and back edge).
-fn selection(g: &Graph, id: Id, values: Id) -> Result<C> {
+pub(super) fn selection(g: &Graph, id: Id) -> Result<(Id, C)> {
     let [packed] = g.args(id, "convert/kind")?;
     let [fold] = g.args(packed, "matrix/horzcat")?;
     let (init, [visit, stop]) = g.cases(fold)? else {
@@ -97,8 +97,7 @@ fn selection(g: &Graph, id: Id, values: Id) -> Result<C> {
     let [base] = g.args(wide, "convert/kind")?;
     let precision = |v, w| matches!(g.ty(v),SchemaBody::Matrix{element,..} if **element==SchemaBody::FloatingPoint(w));
     require(
-        base == values
-            && precision(values, FloatWidth::W32)
+        precision(base, FloatWidth::W32)
             && precision(wide, FloatWidth::W64)
             && precision(id, FloatWidth::W32),
         "unproved fold conversion",
@@ -132,10 +131,10 @@ fn selection(g: &Graph, id: Id, values: Id) -> Result<C> {
     };
     require(args == &[acc, no.result], "wrong predicate operands")?;
     match op.as_str() {
-        "compare/gt" => Ok(C::Greater),
-        "compare/lt" => Ok(C::Less),
-        "compare/gte" => Ok(C::GreaterEqual),
-        "compare/lte" => Ok(C::LessEqual),
+        "compare/gt" => Ok((base, C::Greater)),
+        "compare/lt" => Ok((base, C::Less)),
+        "compare/gte" => Ok((base, C::GreaterEqual)),
+        "compare/lte" => Ok((base, C::LessEqual)),
         _ => Err("unsupported selection predicate".into()),
     }
 }
@@ -174,7 +173,8 @@ pub(super) fn plan(
         _ => return Err("unsupported row transform".into()),
     };
     let (pre, values, scalar) = binary(g, inner_map)?;
-    let compare = selection(g, scalar, values)?;
+    let (source, compare) = selection(g, scalar)?;
+    require(source == values, "wrong selection source")?;
     let [slice, transposed] = g.args(values, "matrix/matmul")?;
     let [left_id, selector] = g.args(slice, "access/rows")?;
     let [right_id] = g.args(transposed, "matrix/transpose")?;

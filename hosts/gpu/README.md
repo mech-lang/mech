@@ -430,6 +430,51 @@ programs or future revisions. Release comparisons must identify the exact
 source, input, execution route and finite policy. The production shell is
 secured-only; legacy trusted-mode environment settings do not change its grants.
 
+## Experimental FP32 Metal arrays
+
+With the CPU array driver build below, run
+`fused_qualification SOURCE.mec DIR metal SHAPES_JSON` to produce a
+`plan.json` with tensor operations, Metal shading language source, buffer
+bindings and launch dimensions. On macOS, run
+`python3 scripts/test-metal-array.py target/release/examples/fused_qualification`
+for independent rectangular tests on a Metal device.
+
+The [Mech lowering](src/array_aot/metal/mod.rs) uses the same pure artifact
+graph and concrete input shapes as the CPU frontend. It lifts each row
+generator to a matrix of independent rows and tracks which tensors carry
+that axis. A shared matrix can be transposed and multiplied on the right.
+Elementwise arithmetic can broadcast a single value per row. Sum, minimum
+and maximum reduce only within a row. A widened selection can reuse the
+original FP32 values only after checking the entire fold.
+
+The [streaming schedule](src/array_aot/metal/stream.rs) tiles two matrix
+products with an intervening pointwise map. A common multiplier or divisor
+formed by summing that same map can be applied after the second product.
+When an exponential subtracts the row maximum, raising the maximum from
+`p` to `q` scales every earlier contribution by `exp(p - q)`. Mech rescales
+both the running sum and all output columns. The [kernel](src/array_aot/metal/contract.metal)
+keeps partial products in SIMD matrix fragments. Four SIMD groups share
+a stripe of 32 terms. Register and threadgroup memory budgets determine
+rows per group and whether a second panel is cached. No full intermediate
+matrix is allocated. Incompatible maps or partial tiles use [separate
+kernels](src/array_aot/metal/elementary.rs) within a 512 MiB scratch budget.
+
+Compile [MetalArray.swift](src/array_aot/metal/MetalArray.swift) with a
+macOS host. Give `MetalArray` a trusted compiler output directory, named
+row-major FP32 Metal buffers, a scalar row count and a disjoint output.
+The count must match the leading output extent. The executor validates
+sizes and uses Metal to build pipelines from the emitted shaders. Streaming
+requires 32-lane Apple family 7 SIMD matrices and checks the row layout on
+the device before executing. Call `encode` with a Metal command buffer,
+submit it and check completion before reading the result.
+
+This opt-in profile allows reassociation, fused arithmetic, changes in
+signed zeros and fast transcendental functions. It is intended for data
+where inputs, intermediate calculations and results remain finite, divisors
+are nonzero and the application can check FP32 error. It does not guarantee
+bitwise CPU agreement. Normal CPU compilation, checked resident execution
+and WGSL admission are unchanged.
+
 ## Experimental CPU array schedules
 
 With `canonical-native-program`, `ComputeLowerer::aot_array` takes an ordinary
