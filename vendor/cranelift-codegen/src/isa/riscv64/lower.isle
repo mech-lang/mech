@@ -5,6 +5,7 @@
 (decl partial lower (Inst) InstOutput)
 
 ;; This target does not use the optional write cache hint.
+(rule (lower (prefetch_read _)) (output_none))
 (rule (lower (prefetch_write _)) (output_none))
 
 ;;;; Rules for `iconst` ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;

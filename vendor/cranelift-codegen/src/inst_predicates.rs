@@ -65,6 +65,12 @@ pub fn is_pure_for_egraph(func: &Function, inst: Inst) -> bool {
 
     let op = func.dfg.insts[inst].opcode();
 
+    // An embedder may identify an existing source definition shared by
+    // several consumers. Preserve its placement in the egraph skeleton.
+    if func.source_placed_insts.contains(&inst) {
+        return false;
+    }
+
     has_one_result && (is_pure_load || (!op.can_load() && !trivially_has_side_effects(op)))
 }
 
@@ -108,7 +114,9 @@ pub fn is_constant_64bit(func: &Function, inst: Inst) -> Option<u64> {
 /// Get the address, offset, and access type from the given instruction, if any.
 pub fn inst_addr_offset_type(func: &Function, inst: Inst) -> Option<(Value, Offset32, Type)> {
     match &func.dfg.insts[inst] {
-        InstructionData::Load { arg, offset, .. } => {
+        // The strided SIMD load reads two separate spans.
+        InstructionData::Load { opcode: Opcode::LoadF64x2Strided, .. } => None,
+        InstructionData::Load { arg, offset, .. } if func.dfg.inst_results(inst).len() == 1 => {
             let ty = func.dfg.value_type(func.dfg.inst_results(inst)[0]);
             Some((*arg, *offset, ty))
         }

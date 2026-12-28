@@ -520,7 +520,7 @@ fn aarch64_get_operands(inst: &mut Inst, collector: &mut impl OperandVisitor) {
             collector.reg_use(rt);
         }
         Inst::Fence {} | Inst::Csdb {} => {}
-        Inst::PrefetchWrite { rn } => collector.reg_use(rn),
+        Inst::PrefetchRead { rn, .. } | Inst::PrefetchWrite { rn } => collector.reg_use(rn),
         Inst::FpuMove32 { rd, rn } => {
             collector.reg_def(rd);
             collector.reg_use(rn);
@@ -624,6 +624,11 @@ fn aarch64_get_operands(inst: &mut Inst, collector: &mut impl OperandVisitor) {
             collector.reg_use(rm);
             collector.reg_reuse_def(rd, 4); // `rd` == `ri`.
             collector.reg_use(ri);
+        }
+        Inst::VecLoadF64Lane { rd, ri, rn, .. } => {
+            collector.reg_reuse_def(rd, 1); // Keep the other lane from ri.
+            collector.reg_use(ri);
+            collector.reg_use(rn);
         }
         Inst::VecLoadReplicate { rd, rn, .. } => {
             collector.reg_def(rd);
@@ -782,7 +787,9 @@ fn aarch64_get_operands(inst: &mut Inst, collector: &mut impl OperandVisitor) {
             collector.reg_def(rd);
             collector.reg_use(rn);
         }
-        Inst::VecRRR { rd, rn, rm, .. } => {
+        Inst::VecRRR { rd, rn, rm, .. }
+        | Inst::VecFmulElem { rd, rn, rm, .. }
+        | Inst::FpuMulElem { rd, rn, rm, .. } => {
             collector.reg_def(rd);
             collector.reg_use(rn);
             collector.reg_use(rm);
@@ -1231,6 +1238,7 @@ impl MachInst for Inst {
             | &Inst::FpuLoad16 { .. }
             | &Inst::FpuLoad32 { .. }
             | &Inst::FpuLoad64 { .. }
+            | &Inst::VecLoadF64Lane { .. }
             | &Inst::FpuLoad128 { .. }
             | &Inst::FpuLoadP64 { .. }
             | &Inst::FpuLoadP128 { .. }
@@ -1908,6 +1916,10 @@ impl Inst {
             &Inst::Fence {} => {
                 format!("dmb ish")
             }
+            &Inst::PrefetchRead { rn, imm } => {
+                let rn = pretty_print_ireg(rn, OperandSize::Size64);
+                format!("prfm pldl1keep, [{rn}, #{}]", imm.value())
+            }
             &Inst::PrefetchWrite { rn } => {
                 let rn = pretty_print_ireg(rn, OperandSize::Size64);
                 format!("prfm pstl1keep, [{rn}]")
@@ -2540,6 +2552,24 @@ impl Inst {
                 let rm = pretty_print_vreg_element(rm, idx.into(), size.lane_size());
                 format!("{op} {rd}, {ri}, {rn}, {rm}")
             }
+            &Inst::FpuMulElem { rd, rn, rm, size, idx } => {
+                let rd = pretty_print_vreg_scalar(rd.to_reg(), size);
+                let rn = pretty_print_vreg_scalar(rn, size);
+                let rm = pretty_print_vreg_element(rm, idx.into(), size);
+                format!("fmul {rd}, {rn}, {rm}")
+            }
+            &Inst::VecFmulElem {
+                rd,
+                rn,
+                rm,
+                size,
+                idx,
+            } => {
+                let rd = pretty_print_vreg_vector(rd.to_reg(), size);
+                let rn = pretty_print_vreg_vector(rn, size);
+                let rm = pretty_print_vreg_element(rm, idx.into(), size.lane_size());
+                format!("fmul {rd}, {rn}, {rm}")
+            }
             &Inst::VecRRRLong {
                 rd,
                 rn,
@@ -2742,6 +2772,11 @@ impl Inst {
                 let rd = pretty_print_vreg_vector(rd.to_reg(), VectorSize::Size8x16);
                 let ri = pretty_print_vreg_vector(ri, VectorSize::Size8x16);
                 format!("tbx {rd}, {ri}, {{ {rn}, {rn2} }}, {rm}")
+            }
+            &Inst::VecLoadF64Lane { rd, rn, idx, .. } => {
+                let rd = pretty_print_reg(rd.to_reg());
+                let rn = pretty_print_reg(rn);
+                format!("ld1 {{ {rd}.d }}[{idx}], [{rn}]")
             }
             &Inst::VecLoadReplicate { rd, rn, size, .. } => {
                 let rd = pretty_print_vreg_vector(rd.to_reg(), size);

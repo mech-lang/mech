@@ -780,6 +780,50 @@ pub(crate) fn define(
         .can_load(),
     );
 
+    let pair_vector: &TypeVar = &LaneType::from(types::Float::F64).by(2).into();
+    ig.push(
+        Inst::new(
+            "load_f64x2_strided",
+            r#"
+        Form an F64x2 vector by loading the lower lane at ``p`` and then the
+        upper lane at ``p + Offset``. Both spans must permit the same memory
+        flags. The loads are ordinary non-atomic memory reads.
+        This instruction is currently used by the AArch64 backend.
+        "#,
+            &formats.load,
+        )
+        .operands_in(vec![
+            Operand::new("MemFlags", &imm.memflags),
+            Operand::new("p", iAddr),
+            Operand::new("Offset", &imm.offset32),
+        ])
+        .operands_out(vec![Operand::new("vector", pair_vector)])
+        .can_load(),
+    );
+
+    ig.push(
+        Inst::new(
+            "load_f64x2_pair",
+            r#"
+        Load two consecutive F64x2 vectors starting at ``p + Offset``.
+        Both vector spans must permit the flags supplied for the load.
+        The first result is the vector at the lower address.
+        This instruction is currently used by the AArch64 backend.
+        "#,
+            &formats.load,
+        )
+        .operands_in(vec![
+            Operand::new("MemFlags", &imm.memflags),
+            Operand::new("p", iAddr),
+            Operand::new("Offset", &imm.offset32),
+        ])
+        .operands_out(vec![
+            Operand::new("lo", pair_vector),
+            Operand::new("hi", pair_vector),
+        ])
+        .can_load(),
+    );
+
     ig.push(
         Inst::new(
             "store",
@@ -796,6 +840,26 @@ pub(crate) fn define(
             Operand::new("x", Mem).with_doc("Value to be stored"),
             Operand::new("p", iAddr),
             Operand::new("Offset", &imm.offset32).with_doc("Byte offset from base address"),
+        ])
+        .can_store(),
+    );
+
+    ig.push(
+        Inst::new(
+            "store_f64x2_pair",
+            r#"
+        Store two F64x2 vectors at ``p + Offset`` and ``p + Offset + 16``.
+        The whole span must support the supplied flags. Lower addresses
+        receive the first vector. This instruction is used by AArch64.
+        "#,
+            &formats.store_pair,
+        )
+        .operands_in(vec![
+            Operand::new("MemFlags", &imm.memflags),
+            Operand::new("lo", pair_vector),
+            Operand::new("hi", pair_vector),
+            Operand::new("p", iAddr),
+            Operand::new("Offset", &imm.offset32),
         ])
         .can_store(),
     );
@@ -3916,6 +3980,19 @@ pub(crate) fn define(
          "#,
             &formats.nullary,
         )
+        .other_side_effects(),
+    );
+
+    ig.push(
+        Inst::new(
+            "prefetch_read",
+            r#"
+        Hint that the byte address will be read. A target may ignore the hint.
+        The operation does not access or change source memory or trap.
+        "#,
+            &formats.unary,
+        )
+        .operands_in(vec![Operand::new("addr", iAddr)])
         .other_side_effects(),
     );
 

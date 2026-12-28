@@ -353,6 +353,9 @@
        ;; ish".  This instruction is sequentially consistent.
        (Fence)
 
+       ;; L1 cache hint for a future read.
+       (PrefetchRead (rn Reg) (imm UImm12Scaled))
+
        ;; L1 cache hint for a future store.
        (PrefetchWrite (rn Reg))
 
@@ -720,6 +723,22 @@
         (size VectorSize)
         (idx u8))
 
+       ;; Floating vector multiplication by one register lane.
+       (VecFmulElem
+        (rd WritableReg)
+        (rn Reg)
+        (rm Reg)
+        (size VectorSize)
+        (idx u8))
+
+       ;; Scalar floating multiplication by one register lane.
+       (FpuMulElem
+        (rd WritableReg)
+        (rn Reg)
+        (rm Reg)
+        (size ScalarSize)
+        (idx u8))
+
        ;; Vector two register miscellaneous instruction.
        (VecMisc
         (op VecMisc2)
@@ -818,6 +837,14 @@
         (rd WritableReg)
         (rn Reg)
         (size VectorSize)
+        (flags MemFlags))
+
+       ;; Load one F64 lane, keeping the other lane of ri.
+       (VecLoadF64Lane
+        (rd WritableReg)
+        (ri Reg)
+        (rn Reg)
+        (idx u8)
         (flags MemFlags))
 
        ;; Vector conditional select, 128 bit.  A synthetic instruction, which generates a 4-insn
@@ -2194,6 +2221,18 @@
             (_1 Unit (emit (MInst.VecFmlaElem op dst src1 src2 src3 size idx))))
         dst))
 
+(decl fpu_mul_elem (Reg Reg ScalarSize u8) Reg)
+(rule (fpu_mul_elem x vector size idx)
+      (let ((dst WritableReg (temp_writable_reg $F64))
+            (_ Unit (emit (MInst.FpuMulElem dst x vector size idx))))
+        dst))
+
+(decl vec_fmul_elem (Reg Reg VectorSize u8) Reg)
+(rule (vec_fmul_elem vector scalar size idx)
+      (let ((dst WritableReg (temp_writable_reg $I8X16))
+            (_ Unit (emit (MInst.VecFmulElem dst vector scalar size idx))))
+        dst))
+
 (decl fpu_rri (FPUOpRI Reg) Reg)
 (rule (fpu_rri op src)
       (let ((dst WritableReg (temp_writable_reg $F64))
@@ -3529,6 +3568,13 @@
       (let ((dst WritableReg (temp_writable_reg $F64X2))
             (_ Unit (emit (MInst.FpuLoad128 dst amode flags))))
         dst))
+(decl aarch64_loadp128 (PairAMode MemFlags) InstOutput)
+(rule (aarch64_loadp128 amode flags)
+      (let ((first WritableReg (temp_writable_reg $F64X2))
+            (second WritableReg (temp_writable_reg $F64X2))
+            (_ Unit (emit (MInst.FpuLoadP128 first second amode flags))))
+        (output_pair (value_regs first (invalid_reg))
+                     (value_regs second (invalid_reg)))))
 (decl aarch64_loadp64 (PairAMode MemFlags) ValueRegs)
 (rule (aarch64_loadp64 amode flags)
       (let ((dst1 WritableReg (temp_writable_reg $I64))
@@ -3570,6 +3616,9 @@
 (decl aarch64_fpustore128 (AMode MemFlags Reg) SideEffectNoResult)
 (rule (aarch64_fpustore128 amode flags val)
       (SideEffectNoResult.Inst (MInst.FpuStore128 val amode flags)))
+(decl aarch64_fpustorep128 (PairAMode MemFlags Reg Reg) SideEffectNoResult)
+(rule (aarch64_fpustorep128 amode flags lo hi)
+      (SideEffectNoResult.Inst (MInst.FpuStoreP128 lo hi amode flags)))
 (decl aarch64_storep64 (PairAMode MemFlags Reg Reg) SideEffectNoResult)
 (rule (aarch64_storep64 amode flags val1 val2)
       (SideEffectNoResult.Inst (MInst.StoreP64 val1 val2 amode flags)))
@@ -3868,6 +3917,12 @@
             (_ Unit (emit (MInst.VecLoadReplicate dst src size flags))))
         dst))
 
+(decl ld1_f64_lane (Reg Reg u8 MemFlags) Reg)
+(rule (ld1_f64_lane vector address lane flags)
+      (let ((dst WritableReg (temp_writable_reg $F64X2))
+            (_ Unit (emit (MInst.VecLoadF64Lane dst vector address lane flags))))
+        dst))
+
 (decl pure is_pic () bool)
 (extern constructor is_pic is_pic)
 
@@ -3948,6 +4003,19 @@
       (AMode.SlotOffset
        (abi_stackslot_offset_into_slot_region slot offset1 offset2)))
 
+;; A placed base serves a group of loads or stores. Use the row offset
+;; directly when it fits instead of rebuilding the base for each access.
+(decl pure partial placed_address (Value) Unit)
+(extern constructor placed_address placed_address)
+(rule 5 (amode ty base offset)
+      (if-let _ (placed_address base))
+      (if-let scaled (uimm12_scaled_from_i64 offset ty))
+      (AMode.UnsignedOffset base scaled))
+(rule 4 (amode _ base offset)
+      (if-let _ (placed_address base))
+      (if-let signed (simm9_from_i64 offset))
+      (AMode.Unscaled base signed))
+
 (decl amode_no_more_iconst (Type Value i32) AMode)
 ;; Base case: move the `offset` into a register and add it to `val` via the
 ;; amode
@@ -4025,6 +4093,14 @@
 ;; Optimization when `offset` can fit into a `SImm7Scaled`.
 (rule 1 (pair_amode val offset)
         (if-let simm7 (simm7_scaled_from_i64 offset $I64))
+        (PairAMode.SignedOffset val simm7))
+
+(decl pair_amode128 (Value i32) PairAMode)
+(rule 0 (pair_amode128 val offset)
+        (if-let simm7 (simm7_scaled_from_i64 0 $I8X16))
+        (PairAMode.SignedOffset (amode_add val offset) simm7))
+(rule 1 (pair_amode128 val offset)
+        (if-let simm7 (simm7_scaled_from_i64 offset $I8X16))
         (PairAMode.SignedOffset val simm7))
 
 (decl pure partial simm7_scaled_from_i64 (i64 Type) SImm7Scaled)
