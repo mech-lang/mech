@@ -14,6 +14,17 @@ into the artifact. Decoding preserves the compiled scale. The corrected
 compiler gives local definitions precedence throughout the module and
 diagnoses cyclic unit definitions before activation.
 
+For exact stores, an already stored floating value retains its binary
+magnitude through scaling. A whole-number destination checks the exact
+scaled fraction. Recompile older programs that accepted reduced `r64`
+denominators above `i64::MAX`. These results now fail at the literal or
+arithmetic operation. The snapshot format is unchanged.
+
+The compiler also preserves tuple positions and their individual units.
+Both `p.1` and `p[1]` select the first position. A live ordinal needs a
+homogeneous tuple. See the [receiver evidence](measurements/draft16-platform.md#exact-stores-argument-checks-and-tuple-positions)
+for failure and retry cases.
+
 | Command | Result |
 | --- | --- |
 | `mech check` | Resolve imports and compile the root without activation, device selection or program effects. |

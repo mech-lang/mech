@@ -512,6 +512,93 @@ again across the four executor configurations including Apple M3 Metal.
 The final table division still issued one GPU dispatch in each mode.
 The lexical-scope probe itself ran on resident CPU.
 
+## Exact stores, argument checks and tuple positions
+
+These probes start at `e4b7659809`. The positive receiver cases use fresh
+runtimes for Platform source, a compiled artifact and decoded bytecode,
+with optimizations disabled and enabled. The negative cases distinguish
+compiler diagnostics from failed turns. See P-107 through P-117 and the
+§11.3.2 rows in the [ledger](draft16-platform.csv).
+
+| Revision | Added | Removed | Change in responsibility |
+| --- | ---: | ---: | --- |
+| `d2a4ebaab5` | 242 | 134 | Core decomposes the represented float and reduces its ratio with the scale. Dense and snapshot stores use that calculation. It replaces the separate scale cancellation and float refusal rules. |
+| `713fed1215` | 201 | 111 | Literal parsing, checked rational arithmetic and snapshot sums share the reduced component limits. Removes a second greatest common divisor routine and the separate division reduction. |
+| `688b4194fd` | 174 | 4 | The call checker collects independent receiver errors after specialization. It keeps original argument positions and visits each expression once. |
+| `26ae0da94f` | 16 | 2 | Corrects an older engine test that allowed a result outside §4.5. It still supplies the wide matrix operand and checks both cancellation and refusal. |
+| `dc6022fef2` | 303 | 69 | Canonical tuple packing, member conversion and selection consume the checked ordinal. Both position spellings share integer parsing. Removes the blanket tuple refusal and the separate handling of named tuples as matrices. |
+
+Counts include tests. No extra executable operation or wire revision is
+needed for these changes. The ordinary compiler still resolves routine
+calls and signatures separately from linked specializations. The checked
+module emitter still handles aggregate traversal and handler ordering.
+Neither tuple packing nor grouped diagnostics removes those distinctions.
+
+### What changed at the receiving edge
+
+| Platform case | Earlier production behavior | Current result |
+| --- | --- | --- |
+| Store a live `1.25<m_f64>` in `cm_u32` | Compilation refused floating scaling into the integer receiver | 125 cm |
+| Store live `125<cm_f32>` in `m_r64` | Unsupported live conversion | 5/4 m |
+| Store live `1.25<m_f64>` in `m_r64` | Activation refused the conversion layout | 5/4 m |
+| Store an already represented binary64 0.1 in `r64` | Ordinary declaration rejected as incompatible | 3602879701896397/36028797018963968 |
+| Publish `1/9223372036854775808` | A value escaped with a denominator above the signed limit | Compile error. The numerator 2 control reduces to 1/4611686018427387904. |
+| Update the input of a sum, difference, product or quotient to exceed the reduced denominator bound | A live invalid result could publish | Two attempts abort at arithmetic and preserve the earlier value. The matrix test also checks the second lane. |
+| Pass `travel(100, 10)` to meter and second parameters | Only the first missing unit appeared | Both positions are diagnosed. A valid leading zero in the three-input case preserves positions 2 and 3. |
+| Bind `p<(m, s)> := (3, 1)` and select `p.1` or `p[1]` | Tuple lowering or selector refused | Both give 3 m. A computed unitless sum in the same position fails during checking. |
+
+The exact receiver acts on the stored magnitude. An open 0.1 can give
+1/10, while binary64 0.1 m scaled to centimeters is exactly
+90071992547409925/9007199254740992. Storing it as whole centimeters
+must fail. The provider case injects each bad value twice, checks the
+previous output and zero staged actions, then commits a valid sample.
+Call representation containment remains a separate requirement.
+
+The retained tuple control reads 1, 1.5 and 2 m from a centimeter member
+on consecutive publications. Two fractional stores keep the previous
+125 cm visible. A live index into a pair of meters selects 3 then 5.
+Two attempts to select position 3 report `IndexOutOfRange` and retain 5.
+A pair of meters and seconds requires a constant ordinal even though
+both members use binary64. Reversing those units changes the semantic key.
+
+The snapshot denominator field remains unsigned for compatibility.
+A wide input can still cancel in an exact product. Multiplication by
+one of 1 over 2⁶³ fails before populating the output, while multiplication
+by two yields 1 over 2⁶². Rebuild programs that relied on accepting the
+older literal or publishing an unreduced or out-of-domain result.
+
+### Verification at dc6022fef2
+
+The full runtime profile passed 897 library, 52 constant binding, 69 source
+and 48 graph tests. One manual profiler was ignored. The separate
+compiler-only and resident engine configurations passed 514 and 1,200.
+The syntax suite passed 603 and the CLI and host checks passed 206.
+At `713fed1215`, the core library passed 477 and its `no_std` configuration
+compiled. The broader backend run passed 41 tests with six ignored and
+one long GPU replay explicitly filtered out.
+
+On `dc6022fef2` the two shared checks `live_float_edges_all_executors`
+and `checked_call_boundaries` passed both optimization settings with the
+interpreter, resident CPU, native JIT and Apple M3 Metal. The former includes
+the tuple and numeric store cases. For the final live journey division the
+interpreter used one host lane. Resident, JIT and Metal each dispatched one
+kernel for one lane. Metal recorded one readback. Scaling, rational work
+and tuple handling remain host work.
+
+The CLI repeated the receiver cases with default settings and `--no-opt`.
+Both rejected the oversized literal. The ordinary mutable rational product,
+quotient, sum and matrix sum failed with `Arithmetic` at activation. For
+the unit-bearing product and sum the linked checker diagnosed the bad
+initial value during compilation. This difference in timing remains
+part of [#1034](https://github.com/mech-lang/mech/issues/1034).
+
+[CI at dc6022fef2](https://github.com/mech-lang/mech/actions/runs/52254503548)
+was still running at this comparison. The failing file lists for formatting
+and native policy matched `46db3292cb`, as did 26 Windows checkout paths,
+the distribution diagnostic, native application failure and the failing
+test names in four mutation jobs. This comparison covers those diagnostics
+only. The jobs remain red.
+
 ## Test evidence for this series
 
 The counts are per invocation, including overlapping controls. Do not sum
@@ -715,7 +802,7 @@ comparisons cover those diagnostics only. Check the current run separately.
 
 ## Review and issue links
 
-The ledger has 549 rows, including 308 marked unverified. It keeps all 307 source locators, including context, examples and
+The ledger has 560 rows, including 269 marked unverified. It keeps all 307 source locators, including context, examples and
 deferred experiments. Suffixes split compound requirements. Rows beginning
 with `P-` record narrower executable probes. Counts of rows cannot be read
 as test counts or a passing percentage. A related test in an unverified row
@@ -749,6 +836,10 @@ corresponding acceptance cases. The tracker separates the following groups.
 * [#1062](https://github.com/mech-lang/mech/issues/1062) · Worked case passed · Preserve opaque nominal values at the program output boundary
 * [#1049](https://github.com/mech-lang/mech/issues/1049) · Worked case passed · Carry complex rational quantities through live operations and checked approximation
 * [#1050](https://github.com/mech-lang/mech/issues/1050) · Closed after counted provider coverage. Exercise the typed clock and scene exchange with a counted provider
+* [#1065](https://github.com/mech-lang/mech/issues/1065) · Exact stores from represented floating magnitudes, including scaled integers and rational results
+* [#1066](https://github.com/mech-lang/mech/issues/1066) · Reject out-of-domain rational results after cancellation
+* [#1067](https://github.com/mech-lang/mech/issues/1067) · Report independent argument failures at the correct positions
+* [#1068](https://github.com/mech-lang/mech/issues/1068) · Carry tuple positions, conversions and semantic identity through packing
 * [#1064](https://github.com/mech-lang/mech/issues/1064) · Closed after forward, cyclic, imported and shadowed unit definitions were checked on the production compiler
 * [#1063](https://github.com/mech-lang/mech/issues/1063) · Closed after loader and CLI parity. Publish the checked program result ahead of interactive tick bindings
 * [#1051](https://github.com/mech-lang/mech/issues/1051) · Closed after local and hosted checks. Classify all maintained text and radix functions in standard compiler tests

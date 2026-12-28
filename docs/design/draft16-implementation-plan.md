@@ -13,6 +13,12 @@ decisions. The [case ledger](measurements/draft16-platform.csv) and
 [tracker](https://github.com/mech-lang/mech/issues/1032) separate observations
 from required work. A case with only a related control remains unverified.
 
+The [exact receiver tests](measurements/draft16-platform.md#exact-stores-argument-checks-and-tuple-positions)
+cover stored float magnitudes, signed limits after rational reduction,
+independent argument diagnostics and tuple member conversions. Track live
+shape equality separately from member selection. Continue to require the
+first failure and unchanged output on a repeated failed turn.
+
 The [current publication and quantity evidence](measurements/draft16-platform.md#nominal-publication-and-checked-quantities)
 covers opaque identities, the independent scan observations and exact complex
 arithmetic. Keep the CLI catalog test separate from the full runtime build.
