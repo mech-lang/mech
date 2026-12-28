@@ -19,7 +19,8 @@ impl FixedShapeKernel {
     /// Emit a single register tile from the fixed-shape program. The caller
     /// provides non-overlapping input and output panels, with the *right*
     /// panel packed in row order. Left and result use Mech's column order.
-    /// The exported C ABI is (left: *const f32, right: *const f32, out: *mut f32).
+    /// The exported C ABI is (left: *const f32, right: *const f32, out: *mut f32) -> u32.
+    /// A nonzero result rejects the entire tile before writing the output.
     pub fn aot_packed_product(&self) -> Result<PackedProduct, String> {
         let [a, b] = self.inputs.as_slice() else {
             return Err("expected two inputs".into());
@@ -27,7 +28,7 @@ impl FixedShapeKernel {
         let [out] = self.states.as_slice() else {
             return Err("expected one publication".into());
         };
-        if self.instances != 1 || out.recurrence || !self.constraints.is_empty() {
+        if self.instances != 1 || out.recurrence {
             return Err("expected a pure single-instance product".into());
         }
         let rows = out.shape.rows;
@@ -44,11 +45,40 @@ impl FixedShapeKernel {
         let ops = &self.fixed_ir().instructions;
         let mut products = BTreeMap::new();
         for op in ops {
-            let ScalarComputation::SumProducts(terms) = &op.computation else {
-                return Err("non-product instruction".into());
+            let terms = match &op.computation {
+                ScalarComputation::SumProducts(terms) => (op.output, terms),
+                ScalarComputation::Copy(ScalarOperand::Register(id)) => {
+                    *products.get(id).ok_or("copy of a non-product register")?
+                }
+                _ => return Err("non-product instruction".into()),
             };
             if products.insert(op.output, terms).is_some() {
                 return Err("redefined product".into());
+            }
+        }
+        // The packed entry tests the entire published tile. It can satisfy
+        // only finite predicates on those precise sums, including aliases.
+        let published = out
+            .update
+            .iter()
+            .map(|operand| match operand {
+                ScalarOperand::Register(id) => products.get(id).map(|&(origin, _)| origin),
+                _ => None,
+            })
+            .collect::<Option<Vec<_>>>()
+            .ok_or("non-product publication")?;
+        for constraint in &self.constraints {
+            let ScalarPredicate::All(checks) = &constraint.predicate else {
+                return Err("unsupported packed product predicate".into());
+            };
+            for check in checks {
+                let ScalarPredicate::IsFinite(ScalarOperand::Register(id)) = check else {
+                    return Err("unsupported packed product predicate".into());
+                };
+                let (origin, _) = products.get(id).ok_or("unproved finite operand")?;
+                if !published.contains(origin) {
+                    return Err("predicate on an unpublished expression".into());
+                }
             }
         }
         let (left, right) = [(a, b), (b, a)]
@@ -73,7 +103,7 @@ impl FixedShapeKernel {
                     let ScalarOperand::Register(id) = value else {
                         return false;
                     };
-                    let Some(terms) = products.get(id) else {
+                    let Some((_, terms)) = products.get(id) else {
                         return false;
                     };
                     terms.len() == k
@@ -86,7 +116,7 @@ impl FixedShapeKernel {
             })
             .ok_or("unproved dense product or operand order")?;
         let depth = left.shape.columns;
-        let object = emit_product(rows, depth, columns)?;
+        let object = product_object(rows, depth, columns, true)?;
         Ok(PackedProduct {
             rows,
             depth,
@@ -102,6 +132,15 @@ impl FixedShapeKernel {
 // ordered contraction at the tensor level. Do not expand a long reduction
 // to millions of scalar operands just to rediscover its induction variable.
 pub(crate) fn emit_product(rows: usize, depth: usize, columns: usize) -> Result<Vec<u8>, String> {
+    product_object(rows, depth, columns, false)
+}
+
+fn product_object(
+    rows: usize,
+    depth: usize,
+    columns: usize,
+    checked: bool,
+) -> Result<Vec<u8>, String> {
     let symbol = format!("mech_product_{rows}_{depth}_{columns}");
     let object = aot::emit_native_object(&symbol, |module| {
         let error = |e: cranelift_module::ModuleError| BatchedExecutionError::Native(e.to_string());
@@ -112,6 +151,9 @@ pub(crate) fn emit_product(rows: usize, depth: usize, columns: usize) -> Result<
             .signature
             .params
             .extend((0..3).map(|_| AbiParam::new(ptr)));
+        if checked {
+            ctx.func.signature.returns.push(AbiParam::new(types::I32));
+        }
         let entry_id = module
             .declare_function(&symbol, Linkage::Export, &ctx.func.signature)
             .map_err(error)?;
@@ -191,10 +233,37 @@ pub(crate) fn emit_product(rows: usize, depth: usize, columns: usize) -> Result<
             .icmp_imm(IntCC::UnsignedLessThan, next, depth as i64);
         f.ins().brif(more, body, &args, exit, &[]);
         f.switch_to_block(exit);
+        if checked {
+            let mask = f.ins().iconst(types::I32, 0x7f80_0000);
+            let mask = f.ins().splat(types::I32X4, mask);
+            let mut fail = None;
+            for &v in &acc {
+                let bits = f.ins().bitcast(types::I32X4, MemFlags::new(), v);
+                let exp = f.ins().band(bits, mask);
+                let bad = f.ins().icmp(IntCC::Equal, exp, mask);
+                fail = Some(match fail {
+                    Some(prev) => f.ins().bor(prev, bad),
+                    None => bad,
+                });
+            }
+            let bad = f.ins().vany_true(fail.expect("nonempty tile"));
+            let error = f.create_block();
+            let publish = f.create_block();
+            f.ins().brif(bad, error, &[], publish, &[]);
+            f.switch_to_block(error);
+            let one = f.ins().iconst(types::I32, 1);
+            f.ins().return_(&[one]);
+            f.switch_to_block(publish);
+        }
         for (i, v) in acc.into_iter().enumerate() {
             f.ins().store(MemFlags::new(), v, dst, (i * 16) as i32);
         }
-        f.ins().return_(&[]);
+        if checked {
+            let zero = f.ins().iconst(types::I32, 0);
+            f.ins().return_(&[zero]);
+        } else {
+            f.ins().return_(&[]);
+        }
         f.seal_all_blocks();
         f.finalize();
         module.define_function(entry_id, &mut ctx).map_err(error)?;

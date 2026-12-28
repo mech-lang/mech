@@ -11,6 +11,7 @@ impl crate::ComputeLowerer {
     /// Export `(src: *const f32, n: usize, seed: f32, dst: *mut f32) -> f32`.
     /// The caller provides n readable words and, for map, n writable words.
     /// Map permits exact in-place operation. Fold never dereferences dst.
+    /// A failed arithmetic check returns NaN. Discard any mapped prefix.
     pub fn aot_scalar_row(
         &self,
         artifact: &ProgramArtifact,
@@ -62,8 +63,7 @@ impl crate::ComputeLowerer {
         if !plan.diagnostics.is_empty() {
             return Err(cranelift_error(format!("{:?}", plan.diagnostics)));
         }
-        if !plan.internal_constraints.is_empty()
-            || plan.inputs.len() != 2
+        if plan.inputs.len() != 2
             || plan.inputs.iter().filter(|(_, n, _)| n == varying).count() != 1
         {
             return Err(cranelift_error("expected a pure binary scalar expression"));
@@ -82,7 +82,7 @@ impl crate::ComputeLowerer {
             fold,
             keep_if_true: false,
         }
-        .emit(name)?;
+        .emit_checked(name, &plan.internal_constraints)?;
         Ok((object, plan.inputs.into_iter().map(|(_, n, _)| n).collect()))
     }
 }
@@ -98,6 +98,14 @@ pub(crate) struct RowProgram<'a> {
 }
 impl RowProgram<'_> {
     pub(crate) fn emit(self, name: &str) -> Result<Vec<u8>, BatchedExecutionError> {
+        self.emit_checked(name, &[])
+    }
+
+    fn emit_checked(
+        self,
+        name: &str,
+        checks: &[super::super::BatchedConstraint],
+    ) -> Result<Vec<u8>, BatchedExecutionError> {
         let Self {
             instructions,
             register_count,
@@ -149,6 +157,16 @@ impl RowProgram<'_> {
                     &registers,
                     functions,
                 )?);
+            }
+            for check in checks {
+                let valid = lower_predicate(&mut f, &check.predicate, &registers)?;
+                let next = f.create_block();
+                let fault = f.create_block();
+                f.ins().brif(valid, next, &[], fault, &[]);
+                f.switch_to_block(fault);
+                let nan = f.ins().f32const(f32::NAN);
+                f.ins().return_(&[nan]);
+                f.switch_to_block(next);
             }
             let result = match lower_operand(&mut f, output, &registers)? {
                 NativeRegister::F32(v) => v,

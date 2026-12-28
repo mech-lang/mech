@@ -43,13 +43,16 @@ def main(driver):
         lib = ct.CDLL(str(library))
         ptr = ct.POINTER(ct.c_float)
         product = lib.mech_product_4_3_5
-        product.argtypes, product.restype = [ptr, ptr, ptr], None
+        product.argtypes, product.restype = [ptr, ptr, ptr], ct.c_uint32
         a = (ct.c_float * 12)(*range(-5, 7))
         b = (ct.c_float * 15)(*range(-7, 8))
         c = (ct.c_float * 20)()
-        product(a, b, c)
+        assert product(a, b, c) == 0
         assert list(c) == [sum(a[i + 4*k]*b[5*k+j] for k in range(3))
                            for j in range(5) for i in range(4)]
+        before = bytes(c)
+        a[0] = 3e38
+        assert product(a, b, c) != 0 and bytes(c) == before
         for row in (lib.mech_sub, lib.mech_min, lib.mech_exp):
             row.argtypes = [ptr, ct.c_size_t, ct.c_float, ptr]
             row.restype = ct.c_float
@@ -60,6 +63,10 @@ def main(driver):
         lib.mech_exp(x, 3, 2., x)
         for value, argument in zip(x, (1., -3., 0.)):
             assert math.isclose(value, math.exp(argument), rel_tol=1e-7)
+        # exp(-inf) would mask the overflow of a subtraction.
+        x[0] = -3e38
+        assert math.isnan(lib.mech_exp(x, 1, 3e38, x)) and x[0] < -2e38
+        assert math.isnan(lib.mech_sub(x, 1, 3e38, None))
         print("checked dense product, ordered folds, in-place map and rejection cases")
 
 
