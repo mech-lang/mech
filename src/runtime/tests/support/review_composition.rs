@@ -503,3 +503,63 @@ pub fn check_float_edges(ex: &GraphNumericBackend, opt: Optimizations) {
 fn live_float_edges() {
     cpu(check_float_edges);
 }
+
+/// Keep representation checks independent of the scale and of how
+/// the argument reaches the call. Expected bits use the exact ratios
+/// 381/250 (five feet) and binary64(1.3) * 381/1250 (stored feet).
+#[test]
+fn call_representations_survive_selection_and_forwarding() {
+    cpu(|ex, opt| {
+        for unit in ["m", "ft"] {
+            let five = match unit {
+                "m" => 0x4014_0000_0000_0000,
+                _ => 0x3ff8_624d_d2f1_a9fc,
+            };
+            let stored = match unit {
+                "m" => 0x3ff4_cccc_cccc_cccd,
+                _ => 0x3fd9_5bff_0457_7d96,
+            };
+            for (from, to, magnitude, expected) in [
+                ("u64", "f64", "0", None),
+                ("u64", "f64", "5", None),
+                ("u64", "f64", "9007199254740993", None),
+                ("f64", "f32", "0", None),
+                ("f32", "f64", "5", Some(five)),
+                ("u32", "f64", "5", Some(five)),
+                ("f64", "f64", "5", Some(five)),
+                ("f64", "f64", "1.3", Some(stored)),
+            ] {
+                let src = format!("{unit}_{from}");
+                let dest = format!("m_{to}");
+                let live = format!("~v<{src}> := {magnitude}");
+                for site in [
+                    format!("read-length({magnitude}<{src}>)"),
+                    format!("{live}\nread-length(v)"),
+                    format!("~row<[{src}]:1,2> := [{magnitude} 0]\nread-length(row[1])"),
+                    format!("{live}\npick<{dest} => {dest}> := read-length\npick(v)"),
+                ] {
+                    let source = format!("read-length(x<{dest}>) => <{dest}> := x.\n{site}");
+                    match expected {
+                        None => rejects(opt, &source, "cannot be passed losslessly"),
+                        Some(raw) => on_routes(ex, opt, &source, |rt| {
+                            assert_eq!(output(rt), Data::F64(F64Bits::from_bits(raw)), "{source}");
+                        }),
+                    }
+                }
+            }
+        }
+        let f = "f(x<m_f64>) => <m_f64> := x.\nb<ft_u64> := 5";
+        for call in ["f(5<ft>)", "meters<m_f64> := b\nf(meters)"] {
+            on_routes(ex, opt, &format!("{f}\n{call}"), |rt| {
+                assert_eq!(
+                    output(rt),
+                    Data::F64(F64Bits::from_bits(0x3ff8_624d_d2f1_a9fc))
+                );
+            });
+        }
+        for call in ["f(5<ft_u64>)", "result<m_f64> := f(b)"] {
+            rejects(opt, &format!("{f}\n{call}"), "cannot be passed losslessly");
+        }
+        rejects(opt, &format!("{f}\nf(5<s>)"), "incompatible dimensions");
+    });
+}
