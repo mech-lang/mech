@@ -455,7 +455,34 @@ the requested tile extents `m, k, n` gives the exact grid `(r, t)`.
 The backend accepts only integral, fixed witnesses that reconstruct
 both arguments without conversion. If a valid product cannot use a full
 tile, the CPU handles tails and Metal can use separate operations.
-This qualification driver still reads the canonical source artifact.
+This qualification driver reads a canonical source artifact. The solver
+checks its concrete matrix extents. It does not require the separate
+Draft 16 module parser to accept every expression in the source.
+
+### Finite intermediate results
+
+The canonical frontend adds `core/require-finite` to arithmetic results.
+The [range analysis](src/array_aot/bounds.rs) computes a conservative
+absolute bound for each intermediate, including partial dot products and
+sums. Each bound is a power of two. For at most 2²⁰ terms, the standard
+FP32 rounding factor for a product and an ordered sum is less than two.
+With both factors at most 2³² in magnitude, every dot product fits below
+2⁸⁵ and subtracting an element of its row fits below 2⁸⁶.
+
+A second fact records whether a row contains an actual zero or one.
+Subtracting a selected maximum gives a nonpositive row containing zero.
+Its exponential lies in [0, 1] and contains one, so every prefix sum
+is finite and the final sum is at least one. Sine can erase this witness.
+A division after such a map needs a fresh proof or a check.
+
+When the proof succeeds, the CPU scans both packed inputs after the
+barrier. Metal checks the two device buffers in a separate dispatch.
+A failed bound selects the fully checked version. It does not reject a
+valid, unusually large input. Both versions check the final product
+because the last matrix has no magnitude bound. Every invocation checks
+the actual data, even if a previous invocation used the same buffers.
+The checked streaming shader compares each lane's minimum with the final
+maximum, since a negative overflow can disappear under exponentiation.
 
 The [streaming schedule](src/array_aot/metal/stream.rs) tracks how each
 operation changes a previous stripe. If a maximum increases from `p` to
@@ -482,8 +509,10 @@ row-major FP32 Metal buffers, a scalar row count and a disjoint output.
 The count must match the leading output extent. The executor validates
 sizes and uses Metal to build pipelines from the emitted shaders. Streaming
 requires 32-lane Apple family 7 SIMD matrices and checks the row layout on
-the device before executing. Call `encode` with a Metal command buffer,
-submit it and check completion before reading the result.
+the device before executing. Use `let validate = try program.encodeChecked(cb)`,
+commit and wait for the command buffer, then call `try validate()` before
+reading the result. The status buffer belongs to one submission. Discard
+the output on failure.
 
 This opt-in profile allows reassociation, fused arithmetic, changes in
 signed zeros and fast transcendental functions. It is intended for data
@@ -506,11 +535,19 @@ the artifact. It accepts two families of row comprehensions.
   The source field, scalar broadcast, initializer and pointwise updates
   come from the graph. The first carrier has at most eight columns.
 * Two FP32 matrix products with zero or more maps and broadcasts of
-  ordered row reductions. The graph determines their sequence. Consecutive
-  unary operations share a loop. Each reduction reads the preceding row
+  ordered row reductions. The graph determines their sequence. Each map
+  visits the panel in place. Each reduction reads the preceding row
   before the next update writes it. Only eight rows of the intermediate
   per worker need storage. Products use the existing batched FP32
   multiply-add contract.
+
+The standalone qualification entries for FP64 turns, observers and
+streams return 0 on success, 1 for an invalid stream extent or 2 for a
+nonfinite intermediate. The guarded values stay live through scheduling.
+A failing worker finishes its team barriers before reporting failure.
+The standalone packed FP32 product returns a nonzero status before
+writing a failed tile. The standalone scalar row entry returns NaN on
+a failed predicate. Callers must discard any mapped prefix on failure.
 
 A streamed sum can share a term if swapping its source and destination
 rows negates the term. The [proof](src/fused_f64/tile/pairs.rs) tracks

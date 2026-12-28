@@ -190,6 +190,35 @@ pub(super) fn compile_object_with_output(
     .map_err(error)
 }
 
+// Test the original values even when a later arithmetic operation can
+// mask a fault. A failure leaves all externally visible destinations alone.
+fn require_finite(program: &FusedProgram, registers: &[Value], b: &mut FunctionBuilder<'_>) {
+    let Some(checks) = &program.finite else { return };
+    if checks.is_empty() {
+        return;
+    }
+    let fault = b.create_block();
+    let mask = b.ins().iconst(types::I64, 0x7ff0_0000_0000_0000);
+    for &op in checks {
+        let v = value(op, registers, b);
+        let word = b.ins().bitcast(types::I64, MemFlags::new(), v);
+        let exponent = b.ins().band(word, mask);
+        let bad = b.ins().icmp(IntCC::Equal, exponent, mask);
+        let next = b.create_block();
+        b.ins().brif(bad, fault, &[], next, &[]);
+        b.switch_to_block(next);
+        b.seal_block(next);
+    }
+    let pass = b.create_block();
+    b.ins().jump(pass, &[]);
+    b.switch_to_block(fault);
+    b.seal_block(fault);
+    let status = b.ins().iconst(types::I32, 2);
+    b.ins().return_(&[status]);
+    b.switch_to_block(pass);
+    b.seal_block(pass);
+}
+
 fn define_observer<M: Module>(
     program: &FusedProgram,
     module: &mut M,
@@ -205,6 +234,9 @@ fn define_observer<M: Module>(
     signature
         .params
         .extend([AbiParam::new(pointer), AbiParam::new(pointer)]);
+    if program.finite.is_some() {
+        signature.returns.push(AbiParam::new(types::I32));
+    }
     let function = module
         .declare_function("mech_observe", Linkage::Export, &signature)
         .map_err(error)?;
@@ -234,7 +266,9 @@ fn define_observer<M: Module>(
                     .load(types::F64, MemFlags::new(), state, (i * 8) as i32)
             })
             .collect::<Vec<_>>();
-        let live = program.live_instructions(values);
+        let mut roots = values.clone();
+        roots.extend(program.finite.iter().flatten().copied());
+        let live = program.live_instructions(&roots);
         for (index, instruction) in program.instructions.iter().enumerate() {
             if !live.contains(&index) {
                 registers.push(builder.ins().f64const(0.0));
@@ -252,13 +286,19 @@ fn define_observer<M: Module>(
                 Some(pow_ref),
             ));
         }
+        require_finite(program, &registers, &mut builder);
         for (i, operand) in values.iter().enumerate() {
             let scalar = value(*operand, &registers, &mut builder);
             builder
                 .ins()
                 .store(MemFlags::new(), scalar, output, (i * 8) as i32);
         }
-        builder.ins().return_(&[]);
+        if program.finite.is_some() {
+            let ok = builder.ins().iconst(types::I32, 0);
+            builder.ins().return_(&[ok]);
+        } else {
+            builder.ins().return_(&[]);
+        }
         builder.seal_all_blocks();
         builder.finalize();
     }
@@ -343,9 +383,11 @@ fn define_program<M: Module>(
     signature
         .params
         .extend([AbiParam::new(pointer), AbiParam::new(pointer)]);
+    if program.finite.is_some() || stream.is_some() {
+        signature.returns.push(AbiParam::new(types::I32));
+    }
     let name = if stream.is_some() {
         signature.params.extend([AbiParam::new(pointer), AbiParam::new(pointer)]);
-        signature.returns.push(AbiParam::new(types::I32));
         "mech_stream"
     } else {
         "mech_turns"
@@ -492,6 +534,7 @@ fn define_program<M: Module>(
             .iter()
             .flatten()
             .map(|i| program.updates[*i])
+            .chain(program.finite.iter().flatten().copied())
             .collect::<Vec<_>>();
         emit_instructions(
             program,
@@ -504,6 +547,7 @@ fn define_program<M: Module>(
             &mut builder,
             pow_ref,
         );
+        require_finite(program, &registers, &mut builder);
         let next_turns = builder.ins().iadd_imm(remaining, -1);
         let mut next = vec![next_turns];
         for chunk in &state_groups {
@@ -539,7 +583,7 @@ fn define_program<M: Module>(
                     .store(MemFlags::new(), scalar, state, (index * 8) as i32);
             }
         }
-        if stream.is_some() {
+        if stream.is_some() || program.finite.is_some() {
             let code = builder.ins().iconst(types::I32, 0);
             builder.ins().return_(&[code]);
         } else {

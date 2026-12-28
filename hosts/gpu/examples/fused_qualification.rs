@@ -127,29 +127,16 @@ fn main() -> Result<(), String> {
             initial.insert(slot.slot, values.to_vec());
         }
     }
-    let mut p = FusedProgram::lower(&art, &initial)?;
-    if a[3] == "fast" {
-        p.lower_algebraic_powers();
-        p.contract_fma();
-        p.simplify_square_seeds();
-        p.pack_state_tails();
-        p.schedule_regions(8);
-    }
     let names = a[4..].iter().map(String::as_str).collect::<Vec<_>>();
-    let out = "result";
+    let p = FusedProgram::checked_turns(&art, &initial, "result", &names, a[3] == "fast")?;
     let meta = json!({
       "profile":a[3], "stream":names, "simd":true,
       "state":p.initial,
       "states":p.states.iter().map(|(_,i,n)|[*i,*n]).collect::<Vec<_>>(),
       "inputs":p.inputs.iter().map(|x|json!([x.name,x.offset,x.rows,x.columns])).collect::<Vec<_>>(),
-      "len":p.output_len(out)?,
+      "len":p.output_len, "checked":true,
     });
-    let object = if names.is_empty() {
-        p.aot_object_with_output(out, true)?
-    } else {
-        p.aot_stream_object(&names, true)?
-    };
-    std::fs::write(&a[2], object).map_err(err)?;
+    std::fs::write(&a[2], p.object).map_err(err)?;
     println!("{meta}");
     Ok(())
 }

@@ -43,7 +43,10 @@ struct Tile<'a> {
 impl<'a> Tile<'a> {
     fn new(g: &'a Graph) -> Self {
         Self {
-            program: FusedProgram::empty(),
+            program: FusedProgram {
+                finite: Some(vec![]),
+                ..FusedProgram::empty()
+            },
             values: BTreeMap::new(),
             destination: None,
             source_dependent: BTreeSet::new(),
@@ -96,7 +99,7 @@ impl<'a> Tile<'a> {
                         }
                         vec![sum]
                     }
-                    ("math/neg" | "math/sqrt", [values]) => values
+                    ("core/require-finite" | "math/neg" | "math/sqrt", [values]) => values
                         .iter()
                         .map(|v| self.program.operation(name, std::slice::from_ref(v)))
                         .collect::<Result<_, _>>()?,
@@ -156,6 +159,10 @@ pub(crate) fn lower(
             values: (j * TILE..(j + 1) * TILE).map(Operand::Register).collect(),
         };
         let next = f.operation("math/add", &[acc, x])?;
+        // A finite term cannot restore a nonfinite sum. The ordinary
+        // stream checks each prefix. PairMap proves finite prefixes from
+        // its guarded term range before it can replace that stream.
+        f.finite.as_mut().unwrap().extend_from_slice(&next.values);
         f.updates.extend(next.values);
     }
     let object = f.aot_stream_object(&["source", "column"], true)?;

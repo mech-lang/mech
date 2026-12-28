@@ -107,6 +107,9 @@ pub struct FusedProgram {
     pub initial: Vec<f64>,
     pub inputs: Vec<NativeInput>,
     instructions: Vec<Instruction>,
+    // Only checked native entry points can represent numerical failure.
+    // Their checks are extra SSA roots, including intermediate values.
+    finite: Option<Vec<Operand>>,
     updates: Vec<Operand>,
     simd_pairs: BTreeSet<usize>,
     state_shapes: Vec<(usize, usize)>,
@@ -117,6 +120,16 @@ pub struct FusedProgram {
     schedule_regions: usize,
 }
 
+/// The native entries return 0 on success, 1 on invalid stream length,
+/// or 2 on nonfinite arithmetic. Failing calls publish no state or output.
+pub struct CheckedTurns {
+    pub object: Vec<u8>,
+    pub states: Vec<(CellSlotId, usize, usize)>,
+    pub inputs: Vec<NativeInput>,
+    pub initial: Vec<f64>,
+    pub output_len: usize,
+}
+
 impl FusedProgram {
     fn empty() -> Self {
         Self {
@@ -124,6 +137,7 @@ impl FusedProgram {
             initial: Vec::new(),
             inputs: Vec::new(),
             instructions: Vec::new(),
+            finite: None,
             updates: Vec::new(),
             simd_pairs: BTreeSet::new(),
             state_shapes: Vec::new(),
@@ -987,12 +1001,53 @@ impl FusedProgram {
         artifact: &ProgramArtifact,
         initial: &BTreeMap<CellSlotId, Vec<f64>>,
     ) -> Result<Self, String> {
+        Self::lower_internal(artifact, initial, false)
+    }
+
+    /// Keep the checked program private. Other backends do not have an
+    /// error return and rewrites must not renumber its extra SSA roots.
+    pub fn checked_turns(
+        artifact: &ProgramArtifact,
+        initial: &BTreeMap<CellSlotId, Vec<f64>>,
+        output: &str,
+        names: &[&str],
+        fast: bool,
+    ) -> Result<CheckedTurns, String> {
+        let mut p = Self::lower_internal(artifact, initial, true)?;
+        if fast {
+            if p.finite.as_ref().is_some_and(Vec::is_empty) {
+                p.lower_algebraic_powers();
+                p.contract_fma();
+                p.simplify_square_seeds();
+            }
+            p.pack_state_tails();
+            p.schedule_regions(8);
+        }
+        Ok(CheckedTurns {
+            object: if names.is_empty() {
+                p.aot_object_with_output(output, true)?
+            } else {
+                p.aot_stream_object(names, true)?
+            },
+            output_len: p.output_len(output)?,
+            initial: p.initial,
+            states: p.states,
+            inputs: p.inputs,
+        })
+    }
+
+    fn lower_internal(
+        artifact: &ProgramArtifact,
+        initial: &BTreeMap<CellSlotId, Vec<f64>>,
+        checked: bool,
+    ) -> Result<Self, String> {
         if !artifact.constraints().is_empty() || !artifact.requirements().is_empty() {
             return Err(
                 "fused experiment requires a pure program without integrity constraints".into(),
             );
         }
         let mut program = Self::empty();
+        program.finite = checked.then(Vec::new);
         let mut slots = BTreeMap::new();
         for slot in artifact
             .slots()
@@ -1285,6 +1340,11 @@ impl FusedProgram {
 
     fn operation(&mut self, name: &str, inputs: &[Tensor]) -> Result<Tensor, String> {
         match name {
+            "core/require-finite" if inputs.len() == 1 => {
+                let checks = self.finite.as_mut().ok_or("finite check needs a checked entry")?;
+                checks.extend_from_slice(&inputs[0].values);
+                Ok(inputs[0].clone())
+            }
             "core/assign" if inputs.len() == 1 => Ok(inputs[0].clone()),
             "matrix/transpose" if inputs.len() == 1 => {
                 let source = &inputs[0];

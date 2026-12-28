@@ -55,6 +55,9 @@ pub(super) fn plan(
     require(test == i, "wrong visit guard")?;
     g.integer(zero, 0)?;
     let [x, y, t] = g.args(unpack(g, init, 0)?, "core/composite-pack")?;
+    // The entry checks all lanes of the initializer. The reduction
+    // below checks the sum itself in addition to every guarded term.
+    let [y] = g.args(y, "core/require-finite").unwrap_or([y]);
     let [factor, base] = g.args(y, "math/mul")?;
     let Expr::Float(initial) = *g.get(factor) else {
         return Err("expected scaled matrix initializer".into());
@@ -97,6 +100,7 @@ pub(super) fn plan(
     require(scalars.len() == 1, "expected one broadcast input")?;
     let dt = *scalars.first().unwrap();
     let (bound, index, sum) = g.row_map(reduce, width)?;
+    let [sum] = g.args(sum, "core/require-finite").unwrap_or([sum]);
     let [terms] = g.args(sum, "stats/sum/row")?;
     let mut sources = std::collections::BTreeSet::new();
     stack.push(terms);

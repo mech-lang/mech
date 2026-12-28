@@ -140,7 +140,7 @@ pub(super) fn schedule(plan: &Plan, layout: &Layout) -> Result<Vec<u8>> {
         match plan {
             Plan::Stream(_) => {
                 import("mech_stream", &[I64; 4], &[I32])?;
-                import("mech_observe", &[I64; 2], &[])?;
+                import("mech_observe", &[I64; 2], &[I32])?;
             }
             Plan::Products(p) => {
                 for depth in [p.inner, p.depth] {
@@ -207,6 +207,14 @@ impl Code<'_> {
         self.f.ins().stack_addr(I64, slot, 0)
     }
 
+    // A worker cannot return early across a team barrier. Keep failures
+    // local to the invocation and reject publication after the last sync.
+    fn remember_failure(&mut self, fault: Value, status: Value) {
+        let previous = self.load(I32, fault, 0);
+        let failed = self.f.ins().bor(previous, status);
+        self.store(failed, fault, 0);
+    }
+
     fn stream(&mut self, p: &stream::Stream) {
         let (n, w) = (p.n, p.width);
         let count = self.load(I64, self.input, p.count);
@@ -228,6 +236,9 @@ impl Code<'_> {
         let hi = self.scaled(end, TILE);
         let size = self.constant(n);
         let hi = self.f.ins().umin(hi, size);
+        let fault = self.buffer(1);
+        let clear = self.f.ins().iconst(I32, 0);
+        self.store(clear, fault, 0);
         let factor = self.f.ins().f64const(p.initial);
         self.range(lo, hi, |c, i| {
             let src = c.at(c.input, i, 8 * w);
@@ -237,6 +248,15 @@ impl Code<'_> {
                 let x = c.load(F64, src, p.source + 8 * j);
                 c.store(x, dst, 8 * j);
                 let y = c.f.ins().fmul(factor, x);
+                let bits = c.f.ins().bitcast(I64, MemFlags::new(), y);
+                let magnitude = c.f.ins().band_imm(bits, i64::MAX);
+                let bad = c.f.ins().icmp_imm(
+                    IntCC::UnsignedGreaterThanOrEqual,
+                    magnitude,
+                    f64::INFINITY.to_bits() as i64,
+                );
+                let bad = c.f.ins().uextend(I32, bad);
+                c.remember_failure(fault, bad);
                 c.store(y, other, 8 * j);
             }
             let col = c.at(c.input, i, 8);
@@ -264,8 +284,17 @@ impl Code<'_> {
                 for lane in 0..TILE {
                     for j in 0..w {
                         let i = j * TILE + lane;
-                        let x = c.load(F64, read, 8 * (lane * (w + 1) + j));
-                        let y = c.load(F64, carrier, 8 * (lane * w + j));
+                        let mut x = c.load(F64, read, 8 * (lane * (w + 1) + j));
+                        let mut y = c.load(F64, carrier, 8 * (lane * w + j));
+                        // Duplicate a real destination in unused SIMD lanes.
+                        // Dummy zeros can cause spurious domain errors.
+                        if n % TILE != 0 && lane >= n % TILE {
+                            let tail = c.f.ins().icmp_imm(IntCC::Equal, b, (n / TILE) as i64);
+                            let first_x = c.load(F64, read, 8 * j);
+                            let first_y = c.load(F64, carrier, 8 * j);
+                            x = c.f.ins().select(tail, first_x, x);
+                            y = c.f.ins().select(tail, first_y, y);
+                        }
                         if partials.is_none() {
                             c.store(zero, frame, 8 * i);
                             c.store(x, frame, 8 * (group + w + 1 + i));
@@ -288,13 +317,26 @@ impl Code<'_> {
                         }
                     }
                 } else {
-                    c.call("mech_stream", &[frame, size, src, words]);
+                    let status = c.call("mech_stream", &[frame, size, src, words]).unwrap();
+                    c.remember_failure(fault, status);
                     for i in (0..group).step_by(2) {
                         let z = c.load(F64X2, frame, 8 * i);
                         c.store(z, args, 8 * (2 * group + i));
                     }
                 }
-                c.call("mech_observe", &[args, result]);
+                let status = c.call("mech_observe", &[args, result]).unwrap();
+                c.remember_failure(fault, status);
+                // The observer makes no writes on failure. Supply a defined
+                // private carrier so all workers can finish the remaining turns.
+                let failed = c.f.create_block();
+                let resume = c.f.create_block();
+                c.f.ins().brif(status, failed, &[], resume, &[]);
+                c.f.switch_to_block(failed);
+                for i in 0..2 * group {
+                    c.store(zero, result, 8 * i);
+                }
+                c.f.ins().jump(resume, &[]);
+                c.f.switch_to_block(resume);
                 for lane in 0..TILE {
                     for j in 0..w {
                         let i = j * TILE + lane;
@@ -329,6 +371,8 @@ impl Code<'_> {
             // Pair blocks use cyclic ownership, publication uses contiguous rows.
             self.sync();
         }
+        let failed = self.load(I32, fault, 0);
+        self.guard(failed, IntCC::Equal, 0);
         // Each worker publishes only its own rows. This also handles an
         // empty iteration domain, in which case the initial carrier wins.
         let odd = self.f.ins().band_imm(turns, 1);

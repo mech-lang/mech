@@ -112,6 +112,10 @@ def main(driver):
             a, b = [v-0.25*w for v,w in zip(a,b)], [v+0.25*w for v,w in zip(b,z)]
         assert invoke(layout, inputs) == a
         invoke(layout, dict(inputs, length=[n-1]), reject=True)
+        # The reduction overflows on a subset of workers. All workers
+        # must finish without publishing a result or hanging at a barrier.
+        invoke(layout, dict(inputs, points=[1e308, -1e308, -1e308] + x[3:]), reject=True)
+        invoke(layout, dict(inputs, rate=[1e308]), reject=True)
         invoke(layout, dict(inputs, runs=[2**64-1]), reject=True)
         invoke(layout, inputs, reject=True, truncate=True)
         emit(STREAM, dict(shapes, weights=[n-1,1]), reject=True)
@@ -228,9 +232,9 @@ def main(driver):
                     invoke(layout, dict(data, rows=[23]), reject=True)
                     invoke(layout, data, reject=True, truncate=True)
                 if predicate == ">":
-                    # All inputs are finite. A negative infinite logit would
+                    # A negative infinite product of finite inputs would
                     # disappear under exp. Also check a finite product whose
-                    # subtraction overflows, and the final contraction.
+                    # subtraction overflows, and nonfinite final values.
                     first = [1., 0., 0., 0., 0.] * size
                     # A failed bound alone cannot reject a valid product.
                     large = dict(data, first=[x * 2**40 for x in data["first"]],
@@ -275,6 +279,12 @@ z := third<[f32]>
                 layout = emit(chain.replace("BODY", body), shape, workers=4)
                 actual = invoke(layout, dict(data, rows=[size]), raw=True)
                 outputs.append(actual[:16*5*4])
+                if body == "w := s":
+                    # The first contraction is safe under the input bound.
+                    # The last one can still overflow on finite third inputs.
+                    overflow = dict(first=[1.] * (size*3), second=[1.] * (24*3),
+                                    third=[3e38] * (24*5), rows=[size])
+                    invoke(layout, overflow, reject=True)
                 expected = []
                 for left in matrices["first"]:
                     values = transform([sum(x*y for x, y in zip(left, r)) for r in matrices["second"]])

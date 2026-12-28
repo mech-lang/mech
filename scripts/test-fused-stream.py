@@ -46,7 +46,7 @@ def main(driver):
             obj = ct.CDLL(str(lib))
             ptr = ct.POINTER(ct.c_double)
             obj.mech_turns.argtypes = [ptr, ct.c_size_t]
-            obj.mech_turns.restype = None
+            obj.mech_turns.restype = ct.c_int
             obj.mech_stream.argtypes = [ptr, ct.c_size_t, ptr, ct.c_size_t]
             obj.mech_stream.restype = ct.c_int
             Frame = ct.c_double * 10
@@ -57,7 +57,7 @@ def main(driver):
             for j in range(3):
                 expected[3:6] = data[6*j:6*j+3]
                 expected[7:10] = data[6*j+3:6*j+6]
-                obj.mech_turns(expected, 1)
+                assert obj.mech_turns(expected, 1) == 0
             actual = Frame(*start)
             for n, length, status in [(0, 0, 0), (3, 17, 1), (2, 18, 1), (2**63, 0, 1)]:
                 assert obj.mech_stream(actual, n, data, length) == status
@@ -66,6 +66,15 @@ def main(driver):
             assert actual[:3] == expected[:3] == [-8.0, -10.0, -12.0]
             assert actual[3:] == start[3:]
             assert list(data) == list(range(18))
+            # A later cancellation cannot hide a failed multiply. A fault
+            # on the second turn must not commit the first turn either.
+            actual = Frame(*start)
+            data[6], data[9] = -1e308, -1e308
+            assert obj.mech_stream(actual, 3, data, 18) == 2
+            assert bytes(actual) == bytes(start)
+            actual[3], actual[7] = -1e308, -1e308
+            before = bytes(actual)
+            assert obj.mech_turns(actual, 1) == 2 and bytes(actual) == before
             print(profile, "stream matches three ordinary turns")
 
 
