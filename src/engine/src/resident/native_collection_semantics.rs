@@ -156,6 +156,8 @@ pub enum NativeCollectionPrimitive {
     MapReplace,
     #[cfg(all(feature = "convert", feature = "native-artifact"))]
     SetExtentConversion,
+    MatrixRequireFinite,
+    MatrixRequireWhole,
 }
 
 // The complete catalog and the selected linked catalog install the same

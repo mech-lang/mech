@@ -769,14 +769,16 @@ factory!(
     &["core"],
     "require-whole",
     CanonicalFinalize,
-    super::checked_boundary::bind_whole
+    super::checked_boundary::bind_whole,
+    NativeCollectionPrimitive::MatrixRequireWhole
 );
 factory!(
     NUMERIC_REQUIRE_FINITE,
     &["core"],
     "require-finite",
     CanonicalFinalize,
-    super::checked_boundary::bind_finite
+    super::checked_boundary::bind_finite,
+    NativeCollectionPrimitive::MatrixRequireFinite
 );
 factory!(
     NUMERIC_RESCALE_F64,

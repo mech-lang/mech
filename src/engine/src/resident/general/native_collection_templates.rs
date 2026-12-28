@@ -206,6 +206,8 @@ impl NativeCollectionPrimitive {
             Self::MatrixMultiply => "math/mul",
             Self::MatrixDivide => "math/div",
             Self::MatrixSqrt => "math/sqrt",
+            Self::MatrixRequireFinite => "core/require-finite",
+            Self::MatrixRequireWhole => "core/require-whole",
             Self::F64Power => "math/pow",
             Self::F64Math(operation) => operation.name(),
             Self::EnumPack => "core/enum-pack",
@@ -782,6 +784,12 @@ fn validate_schemas(
                         || crate::native_artifact::NativeScalarKind::from_schema_body(left).is_some())),
         NativeCollectionPrimitive::MatrixEqual => matrix_equality_schemas(inputs, declared_output),
         NativeCollectionPrimitive::MatrixSqrt => is_f64_matrix(first) && is_f64_matrix(output),
+        NativeCollectionPrimitive::MatrixRequireFinite
+        | NativeCollectionPrimitive::MatrixRequireWhole => {
+            // The checked identity cannot change either dimension or any
+            // element bits. Keep the scalar identity on its own native path.
+            is_f64_matrix(first) && inputs[0] == *declared_output
+        }
         NativeCollectionPrimitive::F64Math(_) => {
             let scalar = &SchemaBody::FloatingPoint(mech_core::FloatWidth::W64);
             output == scalar

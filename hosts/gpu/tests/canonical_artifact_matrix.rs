@@ -957,6 +957,40 @@ fn square_root_uses_the_existing_matrix_leaf() {
 }
 
 #[test]
+fn nonfinite_matrix_intermediate_fails_before_a_later_operation_and_recovers() {
+    for artifact in artifacts("root := left<[f64]> * right<[f64]>\n1.0 / root\n") {
+        let jit = JitProgramArtifact::compile(&artifact, &mech_stdlib::source_catalog()).unwrap();
+        let memory = ManagedMemoryBudget::new(256 * 1024 * 1024);
+        let args = |v| {
+            inputs(
+                &artifact,
+                &[("left", 1, 2, &[1., v]), ("right", 1, 2, &[2., 2.])],
+                &memory,
+            )
+        };
+        let mut output = vec![None; artifact.outputs().len()];
+        jit.evaluate_into(&args(2.), &mut output, limits(), &memory)
+            .unwrap();
+        check_output(&artifact, &output, [1, 2], &[0.5, 0.25]);
+        let prior = output.clone();
+        for _ in 0..2 {
+            let err = jit
+                .evaluate_into(&args(f64::MAX), &mut output, limits(), &memory)
+                .unwrap_err();
+            assert!(format!("{err:?}").contains("Arithmetic"), "{err:?}");
+            assert!(output.iter().zip(&prior).all(|(a, b)| {
+                a.as_ref()
+                    .unwrap()
+                    .shares_frozen_storage(b.as_ref().unwrap())
+            }));
+        }
+        jit.evaluate_into(&args(4.), &mut output, limits(), &memory)
+            .unwrap();
+        check_output(&artifact, &output, [1, 2], &[0.5, 0.125]);
+    }
+}
+
+#[test]
 fn f64_cell_read_denies_nonfinite_unselected_input_before_publication() {
     for artifact in artifacts("a := left<[f64]>\na[2u64,3u64]\n") {
         let jit = JitProgramArtifact::compile(&artifact, &mech_stdlib::source_catalog()).unwrap();
@@ -1806,6 +1840,11 @@ fn copied_public_factory_metadata_cannot_authorize_native_matrix_lowering() {
         ("left<[f64]> / right<[f64]>\n", "math", "div"),
         ("+> math\nmath/pow(left<f64>, right<f64>)\n", "math", "pow"),
         ("+> math\nmath/sqrt(left<[f64]>)\n", "math", "sqrt"),
+        (
+            "+> math\nmath/sqrt(left<[f64]>)\n",
+            "core",
+            "require-finite",
+        ),
         ("a := left<[f64]>\na[1u64,1u64]\n", "access", "scalar"),
     ] {
         let artifact = artifacts(source).into_iter().next().unwrap();
