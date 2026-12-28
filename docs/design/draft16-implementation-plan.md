@@ -13,6 +13,16 @@ decisions. The [case ledger](measurements/draft16-platform.csv) and
 [tracker](https://github.com/mech-lang/mech/issues/1032) separate observations
 from required work. A case with only a related control remains unverified.
 
+The §11.1 parity fixtures compare a program alone and with an unrelated
+unit declaration. Keep the same checks for explicit context arguments,
+narrowed views, integer bounds, callable aliases, lambda captures and
+catalog availability when migrating the remaining ordinary compiler
+decisions. Use `revised_compiler_baseline`, `source_context_obligations_precede_host_access`
+and `checked_call_boundaries` for the corresponding production controls.
+The latter includes all four numeric configurations on a supported host.
+The ledger distinguishes the value of the heading example from a proof
+that the compiler could remove every redundant range check.
+
 The retained document now supplies expression operands directly to the
 semantic checker. Concrete bodies are verified before graph construction.
 Keep migrating ordinary documents, handlers and function plans to the same

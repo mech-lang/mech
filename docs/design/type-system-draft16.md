@@ -21,6 +21,23 @@ execution and optional graph transformations. Neither changes the source
 language. Existing bytecode retains its compiled operations. Rebuild from
 source to apply the current checks.
 
+Pass every provider context that a function uses as an explicit parameter.
+A function cannot close over a document's `@out`. A narrower view retains
+its restrictions when another binding names the same provider. Adding a
+quantity declaration does not enable an unavailable library export.
+Grant admission and delivery still depend on the host.
+
+For refined integers, the inputs constrain the operation's possible results.
+A receiver has its own interval. For example, 8 and 3 in `1..=10` sum to
+11. An explicit `1..=10` destination rejects that sum. A runtime violation
+leaves the committed value in place.
+
+Rebuild bytecode for tick programs that published interactive bindings
+before their program result. New graphs publish the result first so
+the loader and the CLI agree with a live query. Identify retained
+bindings by name or output identity when migrating. A previous ordinal
+can refer to a different output after rebuilding.
+
 For older source, check divisors before division and use an explicitly
 typed binding to round a wide integer before passing it to a floating
 parameter. Draft 16 rejects constant nonfinite results and implicit calls

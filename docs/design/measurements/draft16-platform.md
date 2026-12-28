@@ -106,7 +106,7 @@ Required static errors are asserted before artifact creation.
 | §10.1 · Imported scan | Internal compiler error, kind declaration has no name | Width 1,080, first reading 2 mm after transfer. Reject stale access, inspection, private construction, plain row argument, width 1,079 and 30,001 mm |
 | §10.2 · Generic rate | Exact 5/1 | Caller unit preserved in the quantity fixture |
 | §10.3 · Complex impedance | Compile refusal, unsupported scalar representation | Open. Exact complex rational graph operations are missing |
-| §10.4 · Clock and scene with a supplied scene value | Host refused admission, time provider unavailable | Open. A counted clock and scene provider is required |
+| §10.4 · Clock and scene with a supplied scene value | Host refused admission, time provider unavailable | Snapshot and driven inputs yield 67.5° and 73.5°. Missing scene authority prevents reads and delivery |
 | §11.9.1 · Writer and checked division | 10 → 5, one delivery, second turn aborted | Ordering, retry and grant controls pass. Combined owner, isolated preparation, interrupted cleanup and durable uncertainty remain open |
 | §11.9.2 · Linked replacements | Silent activation and steps issued no sends | Nine combinations of quiet, limited and open slots with echo, log and twice have linked selection tests. Arbitrary host replacements remain open |
 | §3.5 · Local filter into fixed state | Failed turn, lexical integrity | Two failed turns preserve the original three lanes. Independent dynamic rectangular axes and tuple witnesses remain open |
@@ -138,6 +138,117 @@ adds three lines and removes two in the build guard and an assertion.
 Commit `4b4b7a3f97` adds 30 lines and removes two in the patched native
 fixture. Neither patch changes arithmetic selection.
 
+
+### Authority, calls and ordinary declarations
+
+| Commit | Added | Removed | Removed or consolidated | Still separate or limited |
+|---|---:|---:|---|---|
+| `2e84bf8ce6` | 269 | 0 | §10.4 counted host test for a snapshot and two driven frames | Test provider supplies the scene |
+| `b4d7366e22` | 33 | 0 | Five bit-level scaling checks and four cancellation forms | Does not cover every representation |
+| `d3b42756b8` | 102 | 7 | Aligned seven design references | Documents alone establish no runtime behavior |
+| `662fa08bd7` | 88 | 51 | Formatting limited to changed hunks | Repository-wide formatting still fails |
+| `19beaac9d1` | 193 | 159 | Deleted positional writer recognition and a packet argument walker. Reused checked target identity and the current slot environment | Tick effect boundaries and text emission still have separate handling |
+| `057ca3d91e` | 160 | 0 | Paired compact and named syntax across delimiters, formatting and body-free imports | Nested forms need more negative coverage |
+| `f229f4a0a1` | 353 | 215 | Shared context-input validation. Removed permission pooling across bindings to the same resource | Provider registration, grant admission and revocation remain separate runtime duties |
+| `b55a2fd95a` | 450 | 78 | Shared integer edge checks and core bound arithmetic. Deleted the linked scalar endpoint calculation | Ordinary argument and operator planning still differ from checked calls |
+| `4ee91e5efd` | 149 | 40 | Reused callable resolution for immutable aliases and shared represented-kind validation | General runtime reification remains open |
+| `15c856319b` | 167 | 48 | Checked lambdas use existing specialization and body emission | Captures must be closed constants. General closure conversion remains open |
+| `0d9bf55d99` | 56 | 26 | Both routes consult the selected catalog. Removed the linked fallback to declarations outside the selected build | The linked checker still supports a smaller set of signatures |
+| `be3332a9e3` | 101 | 0 | §11.1 production controls and a specific local transfer-marker error | Outcome parity does not imply identical diagnostic spans |
+| `96d3f84600` | 24 | 10 | Formatted the six remaining touched regions | Unrelated formatting excluded |
+| `72550dbfc1` | 39 | 13 | Moved resolved operator lookup into the existing arithmetic builder. Operator and named-call paths share overload validation | Operators can use the maintained inventory. An explicit named call requires a visible export |
+| `3e26ed111a` | 104 | 17 | Shared executor setup for floating boundaries and call parity | Provider and decoded nonfinite input validation needs separate coverage |
+| `cb62f90f9c` | 60 | 0 | Exercised each width and unit at four argument sites | The callback form uses a named alias |
+| `0c99994624` | 133 | 30 | Unified module fixture resolution for positive and negative cases. Tested constructor authority separately from inspection | Publishing an opaque result remains unsupported |
+| `ca205ca3ca` | 109 | 28 | One SemanticBuilder helper records the program result and its public output index. Deferred interactive tick publication and removed hand-built result descriptors | Packet-only handlers still have separate binding and scheduling |
+
+Commit `dde2fd5d59` adds one feature guard without removing lines.
+It limits the external callback selector to builds containing the routing
+API. The change does not alter type decisions.
+
+Across the implementation from `ce6b77b561` through `dde2fd5d59`,
+83 files changed (+6,220/−2,393). Crate sources under `src/*/src` changed
+by +3,427/−2,261. The `typed*.rs` group changed by +856/−1,169, a net
+reduction of 313 lines. The migration keeps a single execution graph.
+Separate frontend decisions listed above still need to converge.
+
+| Reproduction | Observed before repair | Production control after repair |
+|---|---|---|
+| Omit a context input and send to `@out` inside a function | Plain source accepted the call with zero effects. A unit declaration changed admission | Called and unused functions fail before provider planning with or without a unit |
+| Send through a read-only binding | CLI printed `hi` with one effect | Rejected before access. A sibling with a wider view cannot grant a missing right |
+| Add 8 and 3 from `u8:1..=10` inputs | Ordinary activation failed with `InvalidOutput` even for the unconstrained sum | Bare sum yields 11. A receiving upper bound of 10 rejects at compilation. Two failed live stores preserve the prior 6 |
+| Alias a concrete function with `g := double` | Ordinary call failed with `unknown-function` | Direct, chained and annotated aliases return 6 for input 3 |
+| Store `<string>` in `<<u8>>` | Ordinary compilation accepted it | Represented-kind mismatch rejected |
+| Apply `y => y * 2` to 3 | Missing checked function argument | Direct, named and forwarded cases return 6. Live captures refused |
+| Add an unrelated length to a call of disabled `math/tan` | Linked compilation admitted an unavailable catalog export | Both reject in the limited CLI build. Enabled math operations remain available |
+| Call a logger directly or move its context parameter | Unknown scalar `@out` or unsupported signature | Direct and reordered calls retain grants, ordering and replacement checks |
+
+The first export check also applied to operator syntax. That broke the
+compiler-only and full engine comparison with an empty catalog. At
+`be3332a9e3` both rejected `a + b` as an unknown `math/add`. The
+corrected test `closed_quantity_graphs_share_the_f64_operator_only_at_identical_scale`
+checks the linked and ordinary arithmetic graphs together with an explicit
+call to an unavailable named function. The compiler still validates
+the overloads before emitting an operation.
+
+### Additional production cases
+
+The §11.1 regression harness starts each example twice, alone and after
+a length declaration. It checks both delimiters, generic identity, fixed
+and repeated input axes, interval widening, receiver overflow, remainder,
+returns, compound integer division, tuple patterns, explicit logger access,
+function values and transfer diagnostics. The heading case checks the
+constrained value 90. It does not prove that every redundant guard was
+eliminated. Each negative case requires a type or authority diagnostic.
+An unsupported graph operation is a separate outcome.
+
+The §11.4.1 harness uses the same two length units with explicit arguments,
+live bindings, selected row elements and a named function alias. Of 64
+combinations, 32 require a lossless-call rejection. The 32 positive cases
+check the stored binary64 bits on all three loading routes and both
+optimization settings. Stored 1.3 feet gives `0x3fd95bff04577d96` meters.
+A separate open literal test gives `0x3fd95bff04577d95`. The new floating
+boundary controls also check each input bit pattern before executing a
+turn. Halving the smallest negative subnormal yields negative zero.
+Multiplying the greatest finite input by two gives an arithmetic failure
+on two attempts, preserving the original publication.
+
+A private kind, a kind-only export and a constructor export carry different
+rights. The calendar tests exercise all three, including passing a valid
+month to a function defined in the producer. To reproduce the outstanding
+publication failure, run `mech run app.mec` with the following input.
+
+```mech
+<month> ::= <u8:1..=12>
+m<month> := 6
+m
+```
+
+At `0c99994624` the final result fails graph emission with
+`unsupported-checked-call` for publication of a private representation.
+The same declaration followed by an explicit `raw<u8:1..=12> := m`
+in its owner and a final `raw` returns 6. Importing only the constructor
+does not authorize that unwrap. An opaque result needs a usable type
+identity without access to the payload. See [#1062](https://github.com/mech-lang/mech/issues/1062).
+
+### Result identity across loading and stepping
+
+At `0c99994624` the checked counter printed `[0 0]` without a quantity
+and `f64 1` after prepending `distance<m> := 1`. Omitting the final
+reference or inlining the matrix had the same discrepancy. The initial
+loader returns the first published output. The linked tick compiler
+published interactive bindings before the program result. A query of
+the already loaded result could miss the bug.
+
+The compiler now publishes the checked expression or last accessible
+value first. The common builder records the result's output index.
+The output key follows that index and intermediate bindings remain
+available by name. The new control compares the value returned from the
+loader with the active result, checks the named length, and expects
+`[0 0]`, `[1 2]` and `[2 4]` over activation and two ticks.
+Recompile affected graphs. Older bytecode preserves the order it encoded.
+The artifact schema and codec versions are unchanged.
+
 ## Test evidence for this series
 
 The counts are per invocation, including overlapping controls. Do not sum
@@ -150,12 +261,14 @@ separately from later additions.
 | Core without default features | `no_std` check passed |
 | Syntax with compiler and serde | 603 tests passed |
 | Core full library | 475 passed |
-| Compiler-only engine | 396 library, 86 memory and 29 source tests passed |
-| Resident engine | 1,000 library, 170 semantic, 22 structure and five EKF tests passed |
-| Runtime | 895 library passed, one manual profiler ignored. 69 source-acceptance and 28 graph tests passed through the size additions |
+| Compiler-only engine | 396 library, 88 memory and 29 source tests passed |
+| Resident engine | 1,000 library, 172 semantic, 22 structure and five EKF tests passed |
+| Runtime | 896 library passed, one manual profiler ignored. 52 constant-binding, 69 source-acceptance and 36 graph tests passed through `ca205ca3ca` |
 | Standard library | 15 managed-function and three profile tests passed. [Hosted owner passed](https://github.com/mech-lang/mech/actions/runs/52220174313/job/161484140380) |
-| CLI and host | 158 library, 12 Draft 16 and 31 CLI host tests passed. Includes compact standalone scalar and fixed-table executables from both input forms after deleting inputs |
-| Backend boundary controls | `checked_call_boundaries` passed for all four configurations in both optimization modes through the mixed-row and scatter changes |
+| CLI and host | 158 library, 14 Draft 16 and 31 CLI host tests passed. Includes compact standalone scalar and fixed-table executables from both input forms after deleting inputs |
+| Locked projects | Full-source fixture passed all 14 catalog cases. Both registry-generated project tests passed |
+| Browser canary | Browser-project WASM check, locked canary build and smoke test passed using a software WebGPU adapter. The two checked frames agreed with CPU |
+| Backend boundary controls | `checked_call_boundaries` passed for all four configurations in both optimization modes through the revised §11.1 cases |
 
 The boundary harness reset the backend counters before each load. Its last
 table case recorded one binary64 division. The interpreter reported one host
@@ -173,6 +286,72 @@ is a formula check. The latency figures read by that script belong to
 the previously recorded CSV. No new latency claim is made. The synchronous
 4,096-frame Metal qualification, standalone physics AOT and device-resident
 scheduling remain separate work.
+
+### Hardware and rebuilds
+
+A release run with `gps-imu` and hardware required passed all 15 binary
+tests, including the forwarded packet selector. In the separate release
+integration target, 17 tests passed, six were ignored and the host-view
+fixture failed. It had depended on a CLI manifest absent from its runtime
+builder. The repaired fixture uses explicit provider identities. The
+targeted debug rerun passed. The release integration target was not rerun
+in full after that repair.
+
+A debug hardware run started during the transfer-marker diagnostic change.
+Its linked core library lacked the new diagnostic. The compiler reported
+`unknown kind 'string!'` instead. Rebuilding and rerunning
+`checked_call_boundaries`, `revised_compiler_baseline` and
+`source_context_obligations_precede_host_access` passed all three. After
+the operator lookup correction, the checked calls and the two live floating
+boundary tests passed again. The latter compare values on all configurations.
+They do not assert that a given primitive dispatched. The table division
+above has an independent dispatch counter.
+
+At `0c99994624` the debug hardware run passed six canonical artifact,
+three native lowering and 22 integration tests. The six opt-in measurements
+and long-trace cases were ignored. This rerun filtered out
+`gpu_source_and_bytecode`. That test passed in the earlier debug run on
+the M3, including array N-body and the short EKF sequence. The optimized
+array program used 90 dispatches in three turns compared with 3,420
+without batching. That comparison keeps the program fixed.
+
+After the result-order change in `ca205ca3ca`, the targeted hardware
+invocation passed all six selected tests with 24 others filtered out.
+These included `checked_call_boundaries` and
+`live_float_edges_all_executors` with both optimization settings. The
+backend table-division counters above come from this rerun. The compiler-only
+and resident engine suites, the runtime suites and the CLI suites in
+the table also passed after that change.
+
+### CLI root and dependency checks
+
+Using the `ca205ca3ca` debug CLI, `mech check` accepted ten of the twelve
+files under `examples/draft16` as separate roots. `relay.mec` exports
+declarations and has no concrete result. The root compiler refuses it
+alone. Supplying it as a dependency to `client.mec` checked one dependency.
+With `--run`, the client sent `hello`, `audit` and `x` in order and returned
+the string `x`. The bare CLI refused `gps-imu.mec` with
+`RuntimeResourceProviderNotFound` for the sensor scheme. The host
+tests above install that provider. A check-only success does not establish
+an execution result.
+
+The final CLI comparison varied only the presence of `distance<m> := 1`.
+Both forms returned 6 for a named function, a callable alias and an inline
+lambda. Both returned `[2 4 6]` for the generic row scale and 2 for
+`math/sqrt(4.0)`. Both rejected the captured send and the out-of-range
+sum during compilation. Their diagnostics still differ. Both printed
+`[0 0]` for `counter.mec`. Both refused the direct opaque result above.
+
+The same binary ran the scan, rate and mixed-scale row probes with and
+without `--no-opt`. It produced `u16 2`, `r64 5/1` and
+`matrix [1.25 2.5]` respectively. The time-versus-length row failed
+at the receiver with `arithmetic requires matching dimensions`. The
+§10.3 impedance probe failed at graph emission in both modes with
+`source-semantics/unsupported-checked-call` and
+`unsupported scalar representation`. The CLI's initial observation
+of 10 for the writer and division control says nothing about failed
+turns. See the runtime rollback controls and the open combined case
+[C-0559](https://github.com/mech-lang/mech/issues/1040).
 
 ## CI controls
 
@@ -225,9 +404,46 @@ and builds with `--locked`. The original generated manifest stays unpatched.
 Windows checkout, distribution, formatting and policy checks remain separate
 from compiler conformance.
 
+On the [authority commit](https://github.com/mech-lang/mech/actions/runs/52226443966)
+the hosted native checkout again reached its two-minute limit. The public
+CLI job failed the selected-name check. The architecture job reported
+formatting differences, including a newly added test. Commit `96d3f84600`
+formats those changed lines. The distribution and Windows gates and
+mutation shards remained red.
+
+The [same-binary job at f229f4a0a1](https://github.com/mech-lang/mech/actions/runs/52226443966/job/161504128563)
+had 63 passes, ten failures and two ignored. All ten names and individual
+leading diagnostics or mismatched pairs still agreed with the table.
+The [browser compute build](https://github.com/mech-lang/mech/actions/runs/52226443966/job/161504128269)
+and the engine, runtime and syntax owner jobs passed on that commit.
+This is earlier CI evidence. Check the current revision separately.
+
+The [native planning fixture](https://github.com/mech-lang/mech/actions/runs/52226443966/job/161504128505)
+also failed in a feature combination that includes the coordinator without
+its routing API. At `ca205ca3ca` the locked standard runner check failed
+locally with `method selection_instance is never used`. The only caller
+is in the `resident-routing` build. Gating the method the same way in
+`dde2fd5d59` cleared the diagnostic with warnings still denied.
+The locked, offline `standard` runner then passed both `cargo check` and
+a complete local build. This is a feature-specific build check. The hosted
+planning and standalone execution jobs are separate.
+
+For the Rust files changed from the PR base, a per-file rustfmt comparison
+using the pinned toolchain and edition 2024 found no replacement hunk
+overlapping a newly added line at `dde2fd5d59`. This does not imply a clean
+global format check. The [previous CI run](https://github.com/mech-lang/mech/actions/runs/52230219821)
+still reported formatting, native policy, distribution, mutation, Windows
+and hosted native application failures. The engine and browser compute
+jobs passed there.
+
+With routing enabled again at `dde2fd5d59`, the focused runtime invocation
+passed its one capacity and four graph tests. They cover record reuse
+across exclusive alternatives, a callback in a selector, retained failure
+state, linked writer order and the corrected initial program result.
+
 ## Review and issue links
 
-The ledger keeps all 307 source locators, including context, examples and
+The ledger has 530 rows, including 347 marked unverified. It keeps all 307 source locators, including context, examples and
 deferred experiments. Suffixes split compound requirements. Rows beginning
 with `P-` record narrower executable probes. Counts of rows cannot be read
 as test counts or a passing percentage. A related test in an unverified row
@@ -258,8 +474,10 @@ corresponding acceptance cases. The tracker separates the following groups.
 * [#1046](https://github.com/mech-lang/mech/issues/1046) · Lower checked iteration, callables and returns inside Platform comprehensions
 * [#1047](https://github.com/mech-lang/mech/issues/1047) · Compose retained records, field projection and generic maps in the graph
 * [#1048](https://github.com/mech-lang/mech/issues/1048) · Execute the opaque affine scan across a separately compiled boundary
+* [#1062](https://github.com/mech-lang/mech/issues/1062) · Preserve opaque nominal values at the program output boundary
 * [#1049](https://github.com/mech-lang/mech/issues/1049) · Carry complex rational quantities through live operations and checked approximation
-* [#1050](https://github.com/mech-lang/mech/issues/1050) · Exercise the typed clock and scene exchange with a counted provider
+* [#1050](https://github.com/mech-lang/mech/issues/1050) · Closed after counted provider coverage. Exercise the typed clock and scene exchange with a counted provider
+* [#1063](https://github.com/mech-lang/mech/issues/1063) · Closed after loader and CLI parity. Publish the checked program result ahead of interactive tick bindings
 * [#1051](https://github.com/mech-lang/mech/issues/1051) · Closed after local and hosted checks. Classify all maintained text and radix functions in standard compiler tests
 * [#1052](https://github.com/mech-lang/mech/issues/1052) · Restore native code generation and mutation policy checks
 * [#1053](https://github.com/mech-lang/mech/issues/1053) · Restore standard distribution feature closure
@@ -296,14 +514,24 @@ cargo test --offline --locked --target-dir target/graph-tests -p mech-syntax --f
 cargo test --offline --locked --target-dir target/graph-tests -p mech-core --features full --lib
 cargo test --offline --locked -p mech-engine --lib --test memory_runtime --test canonical_source_semantics --no-default-features --features full_compiler --target-dir target/graph-tests --no-fail-fast
 cargo test --locked --offline --target-dir target/graph-tests -p mech-engine --features full_compiler,serde,resident-artifact,mech-core/full --lib --test canonical_source_semantics --test canonical_source_structures --test resident_ekf_artifact_closure --no-fail-fast
-cargo test --locked --offline -p mech-runtime --lib --test source_acceptance --test draft16_graph --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks --no-fail-fast --target-dir target/graph-tests
+cargo test --locked --offline -p mech-runtime --lib --test canonical_constant_binding --test source_acceptance --test draft16_graph --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks --no-fail-fast --target-dir target/graph-tests
 cargo test --locked --offline -p mech-stdlib --test profile_contracts --test managed_functions --no-default-features --features standard_compiler
 CARGO_BUILD_JOBS=2 cargo +nightly-2026-03-03 test --locked -p mech-build --all-features --test registry_generated_project
 cargo +nightly-2026-03-03 run --locked --offline --manifest-path tests/fixtures/full-source-runtime/Cargo.toml
+cargo check --locked --offline --manifest-path tests/fixtures/native-build-owner-runner/Cargo.toml --no-default-features --features standard
+CARGO_BUILD_JOBS=2 cargo +nightly-2026-03-03 build --locked --offline --manifest-path tests/fixtures/native-build-owner-runner/Cargo.toml --no-default-features --features standard
+cargo test --locked --offline -p mech-runtime --lib --test draft16_graph --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks --no-fail-fast --target-dir target/graph-tests -- exclusive_targets_share_capacity linked_writers_keep_bounds live_callbacks_use_retained tick_program_result_precedes_interactive_bindings callback_in_selector
 cargo check --locked --offline -p mech-wasm --target wasm32-unknown-unknown --no-default-features --features browser_project
 MECH_REQUIRE_GPU=1 cargo test --offline --locked --target-dir target/graph-tests -p mech --no-default-features --features run,build,cranelift_build,draft16-native,draft16-gpu,pretty_print --lib --test draft16_run --test mech_cli_host --no-fail-fast
 MECH_REQUIRE_GPU=1 cargo test --offline --locked -p mech-gpu -p mech-stdlib --no-default-features --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native,mech-gpu/draft16-native,mech-gpu/draft16-gpu --test canonical_artifact_f64 --test native_artifact_f64_lowering --test draft16_conformance --target-dir target/graph-tests --no-fail-fast -- --nocapture --test-threads=1
 MECH_REQUIRE_GPU=1 cargo test --offline --locked -p mech-gpu --no-default-features --features gps-imu --bin draft16-gps-imu --target-dir target --release -- --test-threads=1 --nocapture
+MECH_REQUIRE_GPU=1 cargo test --target-dir target --release --locked --offline -p mech-gpu --no-default-features --features gps-imu --bin draft16-gps-imu --test draft16_conformance --no-fail-fast -- --test-threads=1 --nocapture
+MECH_REQUIRE_GPU=1 cargo test --offline --locked -p mech-gpu -p mech-stdlib --no-default-features --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native,mech-gpu/draft16-native,mech-gpu/draft16-gpu --test draft16_conformance --target-dir target/graph-tests --no-fail-fast -- --nocapture --test-threads=1 checked_call_boundaries source_context_obligations_precede_host_access revised_compiler_baseline linked_writers_keep_bounds_grants_and_order_after_decoding
+MECH_REQUIRE_GPU=1 cargo test --offline --locked -p mech-gpu -p mech-stdlib --no-default-features --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native,mech-gpu/draft16-native,mech-gpu/draft16-gpu --test draft16_conformance --target-dir target/graph-tests --no-fail-fast -- --nocapture --test-threads=1 live_float_edges checked_call_boundaries
+MECH_REQUIRE_GPU=1 cargo test --offline --locked -p mech-gpu -p mech-stdlib --no-default-features --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native,mech-gpu/draft16-native,mech-gpu/draft16-gpu --test canonical_artifact_f64 --test native_artifact_f64_lowering --test draft16_conformance --target-dir target/graph-tests --no-fail-fast -- --nocapture --test-threads=1 --skip gpu_source_and_bytecode
+MECH_REQUIRE_GPU=1 cargo test --offline --locked -p mech-gpu -p mech-stdlib --no-default-features --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native,mech-gpu/draft16-native,mech-gpu/draft16-gpu --test draft16_conformance --target-dir target/graph-tests --no-fail-fast -- --nocapture --test-threads=1 live_float_edges checked_call_boundaries constructor_imports_do_not_grant_inspection tick_program_result_precedes_interactive_bindings call_representations_survive_selection_and_forwarding
+target/graph-tests/debug/mech check examples/draft16/relay.mec examples/draft16/client.mec
+target/graph-tests/debug/mech check --run examples/draft16/relay.mec examples/draft16/client.mec
 python3 scripts/check_draft16_physics.py .
 python3 -B scripts/build-wasm.py --profile browser-compute-canary --locked
 python3 -B scripts/smoke-canonical-compute-browser.py --software-adapter
