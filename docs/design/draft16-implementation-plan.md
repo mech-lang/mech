@@ -13,6 +13,12 @@ decisions. The [case ledger](measurements/draft16-platform.csv) and
 [tracker](https://github.com/mech-lang/mech/issues/1032) separate observations
 from required work. A case with only a related control remains unverified.
 
+The [integer receiver comparison](measurements/draft16-platform.md#integer-receivers-and-initial-values)
+covers proven intervals, a changing divisor and two consecutive failures.
+Compare the result schema as well as the value. Keep initial evidence out
+of later turns. Use `compare_bytecode_turns` for paired measurements of
+deterministic programs with a visible result.
+
 The [tuple and optional row checks](measurements/draft16-platform.md#checking-axes-through-tuples-and-options)
 use the existing graph assertion at call entry, return and storage. Keep
 `fresh_tuple_extents`, `nested_receiver_extents` and

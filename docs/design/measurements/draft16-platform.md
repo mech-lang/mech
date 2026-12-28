@@ -748,6 +748,107 @@ the reported errors only. These checks still fail. The public CLI
 selection and same-binary checks require separate results at the
 current head.
 
+## Integer receivers and initial values
+
+The comparison starts at `7e6bf7f6fa`. In the [heading program](#signed-arithmetic-and-range-evidence)
+the arithmetic is identical. Adding the unrelated declaration costs one
+line and ten bytes. A declaration used to change which checks survived
+compilation. The following counts are bytes for the same five-line
+program and the six-line control. The tick assigns 360.
+
+| Receiver | Neighbor | Source | Prior bytecode | Rebuilt bytecode | Remaining integer conversion nodes |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 0..=359 | none | 105 | 4,881 | 4,250 | 0 |
+| 0..=359 | meters | 115 | 4,458 | 4,458 | 0 |
+| 0..=99 | none | 104 | 4,881 | 5,017 | 1 |
+| 0..=99 | meters | 114 | 5,361 | 5,361 | 1 |
+| u64 | none | 97 | 3,842 | 3,842 | 0 |
+| u64 | meters | 107 | 4,322 | 4,322 | 0 |
+
+The previous artifacts come from the earlier CLI controls. Each explicit
+`360u64` spelling adds three source bytes, with the same artifact sizes.
+The rebuilt programs ran with only their bytecode available. All 24 runs
+gave 90 as u64. The narrow case now carries more type information and grew.
+Artifact size includes schemas, source mapping and unused constants.
+
+`proven_integer_receivers_keep_their_declared_range` checks both operation
+inventories, the semantic identity on the result and the five §11.7 answers.
+It changes the live input from 450 to 460. Both attempts to cross the 99
+limit fail with `Arithmetic`, retain 90 and stage nothing. A changing
+divisor keeps the check even if its initial value was 360. A chain through
+multiplication and addition proves containment in 0..=183.
+
+| Migration | All +/− | Production +/− | Removed or shared |
+| --- | ---: | ---: | --- |
+| `0e9d608ab0` | 502/116 | 375/116 | Use core operand domains in the ordinary graph, share semantic identity with linked operations and reuse the node remapper previously inside the text optimization. |
+| `371b0bf4dd` | 105/65 | 105/65 | Coalesce a proven single-use view into the arithmetic result while preserving its declared snapshot schema. |
+| `bf4bc12d2a` | 121/12 | 67/12 | Use evidence for an unconditional initial expression separately from constants valid across turns. |
+| `8993c84397` | 73/0 | 0/0 | Add a paired bytecode measurement tool to the runtime examples. |
+
+The first change exposed the base representation to interval snapshot
+readers. Two unchanged `canonical_constant_binding` tests caught that
+regression. The second change keeps the result schema. Shared producers
+and conversions lacking containment evidence keep their independent
+nodes. Runtime validation still checks the published integer against
+the physical interval. A node count alone cannot establish a count of
+executed comparisons.
+
+On the starting compiler, `~x<r64> := 1/4611686018427387904` followed by
+`r := x * 1/2` passed ordinary checking and failed at activation. The
+unit-bearing variant failed during checking. After `bf4bc12d2a` all 16
+CLI combinations of mutable or immutable input, neighboring declaration,
+`check` or `run` and optimization setting fail during compilation with
+`reduced rational exceeds r64`. A tick that overwrites the original seed
+before multiplying can still commit 1/2. The new tests do not establish
+equivalence of all frontend rules. In particular, catalog selection,
+specialization and event handling still have independent decisions.
+
+### Paired resident measurement
+
+Both compilers received the following 104-byte source, including its final
+newline. The input changes on every tick. The bytecode inventories share
+`access/scalar`, two `core/assign` nodes and `math/mod`. The earlier graph
+also contains `core/quantity-integer`. With the interval already on the
+producer, the graph uses four top-level operations instead of five and
+the artifact shrinks from 5,185 to 4,583 bytes (11.6%).
+
+```mech
+heading(x<u64>) => <u64:0..=359> := x % 360.
+~x<u64> := 450
+~> tick { x += 1u64 }
+out := heading(x)
+out
+```
+
+| Mech optimizations | Prior median µs/step | Rebuilt median µs/step | Median paired time reduction | Faster pairs |
+| --- | ---: | ---: | ---: | ---: |
+| None | 377.419 | 301.023 | 20.26% | 31/31 |
+| All | 378.977 | 302.286 | 20.23% | 31/31 |
+
+[Raw samples](draft16-heading.csv) contain integer mean nanoseconds per
+step for each 500-step window, after two warmup pairs. Each setting uses
+fresh instances. The order alternates. Committed output data is compared
+outside each timed window. The same debug runtime on one Apple M3 loaded
+both artifacts. Each sample covers the complete resident step. This measures
+the graph change on a small program. Release performance, individual
+instruction cost and device throughput remain unmeasured by this experiment.
+
+For reproduction, use the CLI profile below in the starting checkout
+(`7e6bf7f6fa`) and after `8993c84397`. The measured older file came from
+the local CLI built before the interval migration. Its exact build SHA
+was not independently embedded in the artifact. Save the source as
+`live.mec`, use identical relative input names and run the following in
+an authorized directory. Use the newer checkout for the comparison.
+
+```sh
+mech --no-config build --emit bytecode -o before.mecb live.mec
+# Repeat with the newer CLI.
+mech --no-config build --emit bytecode -o after.mecb live.mec
+cargo run --locked --offline -p mech-runtime --example compare_bytecode_turns \
+  --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks \
+  --target-dir target/graph-tests -- before.mecb after.mecb
+```
+
 ## Test evidence for this series
 
 The counts are per invocation, including overlapping controls. Do not sum
@@ -985,7 +1086,7 @@ corresponding acceptance cases. The tracker separates the following groups.
 * [#1062](https://github.com/mech-lang/mech/issues/1062) · Worked case passed · Preserve opaque nominal values at the program output boundary
 * [#1049](https://github.com/mech-lang/mech/issues/1049) · Worked case passed · Carry complex rational quantities through live operations and checked approximation
 * [#1050](https://github.com/mech-lang/mech/issues/1050) · Closed after counted provider coverage. Exercise the typed clock and scene exchange with a counted provider
-* [#1070](https://github.com/mech-lang/mech/issues/1070) · Use proven integer result bounds consistently in ordinary and linked graphs
+* [#1070](https://github.com/mech-lang/mech/issues/1070) · Worked case passed · Use proven integer result bounds consistently in ordinary and linked graphs
 * [#1069](https://github.com/mech-lang/mech/issues/1069) · Keep optional matrix tags and require an observable size at return
 * [#1065](https://github.com/mech-lang/mech/issues/1065) · Exact stores from represented floating magnitudes, including scaled integers and rational results
 * [#1066](https://github.com/mech-lang/mech/issues/1066) · Reject out-of-domain rational results after cancellation

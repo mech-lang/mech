@@ -8,6 +8,13 @@ and lowers operations, checks, state and provider requirements to a
 `ProgramArtifact`. The resident coordinator activates that graph from
 source or bytecode. Unsupported programs fail during compilation.
 
+Rebuild arithmetic artifacts to pick up the [integer domain and initial
+value checks](measurements/draft16-platform.md#integer-receivers-and-initial-values).
+The bytecode format is unchanged. A newly inferred public interval can
+change the semantic key, and a known error on the unconditional first
+evaluation can now be reported during compilation. Explicitly widening a
+result to its plain integer kind drops that interval at the receiver.
+
 Rebuild programs that rely on a size shared between tuple members or on
 a size declared inside a tuple. Older artifacts can lack the required check
 even when they decode successfully. Newly compiled graphs check the actual
