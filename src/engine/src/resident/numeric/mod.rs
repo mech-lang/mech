@@ -3216,7 +3216,8 @@ pub(super) fn snapshot_arithmetic_element_supported(
                     | SchemaBody::SignedInteger(_)
                     | SchemaBody::FloatingPoint(FloatWidth::W32 | FloatWidth::W64)
                     | SchemaBody::Complex(FloatWidth::W32)
-            ) || (cfg!(feature = "r64") && matches!(element, SchemaBody::Rational64))
+            ) || (cfg!(feature = "quantity-arithmetic")
+                && matches!(element, SchemaBody::Rational64))
                 || (cfg!(feature = "c64")
                     && matches!(element, SchemaBody::Complex(FloatWidth::W64)))
         }
@@ -3233,7 +3234,8 @@ pub(super) fn snapshot_arithmetic_element_supported(
                     | SchemaBody::SignedInteger(_)
                     | SchemaBody::FloatingPoint(FloatWidth::W32 | FloatWidth::W64)
                     | SchemaBody::Complex(FloatWidth::W32)
-            ) || (cfg!(feature = "r64") && matches!(element, SchemaBody::Rational64))
+            ) || (cfg!(feature = "quantity-arithmetic")
+                && matches!(element, SchemaBody::Rational64))
                 || (cfg!(feature = "c64")
                     && matches!(element, SchemaBody::Complex(FloatWidth::W64)))
         }
@@ -3307,7 +3309,9 @@ pub(super) fn snapshot_power_compute_work(
         SchemaBody::SignedInteger(IntegerWidth::W32) => 61,
         SchemaBody::SignedInteger(IntegerWidth::W64) => 125,
         SchemaBody::SignedInteger(IntegerWidth::W128) => 253,
-        SchemaBody::Rational64 if cfg!(feature = "r64") => RATIONAL_POWER_ELEMENT_COMPUTE_WORK,
+        SchemaBody::Rational64 if cfg!(feature = "quantity-arithmetic") => {
+            RATIONAL_POWER_ELEMENT_COMPUTE_WORK
+        }
         SchemaBody::Complex(FloatWidth::W32) => 152,
         SchemaBody::Complex(FloatWidth::W64) if cfg!(feature = "c64") => 1_077,
         _ => 0,
@@ -3331,11 +3335,12 @@ pub(super) fn snapshot_reduction_compute_work(
         SchemaBody::Matrix { element, .. } => element.as_ref(),
         scalar => scalar,
     };
-    let work_per_term = if cfg!(feature = "r64") && matches!(element, SchemaBody::Rational64) {
-        RATIONAL_REDUCTION_TERM_COMPUTE_WORK
-    } else {
-        2
-    };
+    let work_per_term =
+        if cfg!(feature = "quantity-arithmetic") && matches!(element, SchemaBody::Rational64) {
+            RATIONAL_REDUCTION_TERM_COMPUTE_WORK
+        } else {
+            2
+        };
     terms
         .checked_mul(work_per_term)
         .ok_or(ResidentKernelError::InvalidShape)
@@ -3348,7 +3353,7 @@ pub(super) fn snapshot_negate_element_supported(element: &SchemaBody) -> bool {
         SchemaBody::SignedInteger(_)
             | SchemaBody::FloatingPoint(FloatWidth::W32 | FloatWidth::W64)
             | SchemaBody::Complex(FloatWidth::W32)
-    ) || (cfg!(feature = "r64") && matches!(element, SchemaBody::Rational64))
+    ) || (cfg!(feature = "quantity-arithmetic") && matches!(element, SchemaBody::Rational64))
         || (cfg!(feature = "c64") && matches!(element, SchemaBody::Complex(FloatWidth::W64)))
 }
 
@@ -3360,7 +3365,7 @@ pub(super) fn snapshot_abs_element_supported(element: &SchemaBody) -> bool {
             | SchemaBody::SignedInteger(_)
             | SchemaBody::FloatingPoint(FloatWidth::W32 | FloatWidth::W64)
             | SchemaBody::Complex(FloatWidth::W32)
-    ) || (cfg!(feature = "r64") && matches!(element, SchemaBody::Rational64))
+    ) || (cfg!(feature = "quantity-arithmetic") && matches!(element, SchemaBody::Rational64))
         || (cfg!(feature = "c64") && matches!(element, SchemaBody::Complex(FloatWidth::W64)))
 }
 
@@ -3431,7 +3436,7 @@ fn bind_snapshot_numeric_binary(
     {
         return Err(ResidentKernelBindError::UnsupportedLayout);
     }
-    let rational_power = cfg!(feature = "r64")
+    let rational_power = cfg!(feature = "quantity-arithmetic")
         && arithmetic == SemanticArithmetic::Power
         && left_shape == ResidentShape::SCALAR
         && right_shape == ResidentShape::SCALAR
@@ -3961,7 +3966,7 @@ pub(super) fn matrix_sum_element_supported(body: &SchemaBody) -> bool {
         | SchemaBody::FloatingPoint(mech_core::FloatWidth::W32 | mech_core::FloatWidth::W64) => {
             true
         }
-        SchemaBody::Rational64 => cfg!(feature = "r64"),
+        SchemaBody::Rational64 => cfg!(feature = "quantity-arithmetic"),
         SchemaBody::Complex(mech_core::FloatWidth::W32) => true,
         SchemaBody::Complex(mech_core::FloatWidth::W64) => cfg!(feature = "c64"),
         _ => false,
@@ -6026,7 +6031,7 @@ pub(super) fn n_choose_k_element_supported(body: &SchemaBody) -> bool {
         | SchemaBody::FloatingPoint(mech_core::FloatWidth::W32 | mech_core::FloatWidth::W64) => {
             true
         }
-        SchemaBody::Rational64 => cfg!(feature = "r64"),
+        SchemaBody::Rational64 => cfg!(feature = "quantity-arithmetic"),
         SchemaBody::Complex(mech_core::FloatWidth::W64) => cfg!(feature = "c64"),
         _ => false,
     }
@@ -7124,7 +7129,7 @@ pub(super) fn matrix_product_element_supported(body: &SchemaBody) -> bool {
             | SchemaBody::FloatingPoint(mech_core::FloatWidth::W32 | mech_core::FloatWidth::W64)
             | SchemaBody::Complex(mech_core::FloatWidth::W32)
     ) || (cfg!(feature = "c64") && matches!(body, SchemaBody::Complex(mech_core::FloatWidth::W64)))
-        || (cfg!(feature = "r64") && matches!(body, SchemaBody::Rational64))
+        || (cfg!(feature = "quantity-arithmetic") && matches!(body, SchemaBody::Rational64))
 }
 
 fn bind_matrix_dot(
@@ -19919,7 +19924,11 @@ macro_rules! checked_numeric_binary {
     };
 }
 
-#[cfg(feature = "r64")]
+// The checked quantity planner uses the snapshot pair directly, including
+// for exact results of integer quantity division. Its arithmetic, admission
+// and budget rules must be available together, even in a host that omits
+// the managed rational value API.
+#[cfg(feature = "quantity-arithmetic")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct CanonicalRational {
     numerator: i64,
@@ -19935,7 +19944,7 @@ fn rational_gcd(mut left: u128, mut right: u128) -> u128 {
     left
 }
 
-#[cfg(feature = "r64")]
+#[cfg(feature = "quantity-arithmetic")]
 impl CanonicalRational {
     fn from_sign_magnitude(
         negative: bool,
@@ -20055,7 +20064,7 @@ impl CanonicalRational {
     }
 }
 
-#[cfg(feature = "r64")]
+#[cfg(feature = "quantity-arithmetic")]
 fn rational_from_draft(value: ValueDataDraft) -> Result<CanonicalRational, ResidentKernelError> {
     let ValueDataDraft::Rational64 {
         numerator,
@@ -20074,7 +20083,7 @@ fn rational_from_draft(value: ValueDataDraft) -> Result<CanonicalRational, Resid
     )
 }
 
-#[cfg(feature = "r64")]
+#[cfg(feature = "quantity-arithmetic")]
 fn rational_to_draft(value: CanonicalRational) -> Result<ValueDataDraft, ResidentKernelError> {
     Ok(ValueDataDraft::Rational64 {
         numerator: value.numerator,
@@ -20481,7 +20490,7 @@ fn numeric_multiply(
                 complex32_multiply(complex32_from_draft(left)?, complex32_from_draft(right)?);
             Ok(complex32_to_draft(product.0, product.1))
         }
-        #[cfg(feature = "r64")]
+        #[cfg(feature = "quantity-arithmetic")]
         (left @ ValueDataDraft::Rational64 { .. }, right @ ValueDataDraft::Rational64 { .. }) => {
             let next = rational_from_draft(left)?.checked_mul(rational_from_draft(right)?)?;
             rational_to_draft(next)
@@ -20513,7 +20522,7 @@ fn numeric_add(
             let right = complex32_from_draft(right)?;
             Ok(complex32_to_draft(left.0 + right.0, left.1 + right.1))
         }
-        #[cfg(feature = "r64")]
+        #[cfg(feature = "quantity-arithmetic")]
         (left @ ValueDataDraft::Rational64 { .. }, right @ ValueDataDraft::Rational64 { .. }) => {
             let next = rational_from_draft(left)?.checked_add(rational_from_draft(right)?)?;
             rational_to_draft(next)
@@ -20544,7 +20553,7 @@ fn numeric_subtract(
             let right = complex32_from_draft(right)?;
             Ok(complex32_to_draft(left.0 - right.0, left.1 - right.1))
         }
-        #[cfg(feature = "r64")]
+        #[cfg(feature = "quantity-arithmetic")]
         (left @ ValueDataDraft::Rational64 { .. }, right @ ValueDataDraft::Rational64 { .. }) => {
             let next = rational_from_draft(left)?.checked_sub(rational_from_draft(right)?)?;
             rational_to_draft(next)
@@ -20575,7 +20584,7 @@ fn numeric_divide(
                 complex32_divide(complex32_from_draft(left)?, complex32_from_draft(right)?);
             Ok(complex32_to_draft(quotient.0, quotient.1))
         }
-        #[cfg(feature = "r64")]
+        #[cfg(feature = "quantity-arithmetic")]
         (left @ ValueDataDraft::Rational64 { .. }, right @ ValueDataDraft::Rational64 { .. }) => {
             let next = rational_from_draft(left)?.checked_div(rational_from_draft(right)?)?;
             rational_to_draft(next)
@@ -20684,7 +20693,7 @@ fn numeric_power(
             let value = complex64_power(complex64_parts(left)?, complex64_parts(right)?);
             Ok(complex64_from_parts(value.0, value.1))
         }
-        #[cfg(feature = "r64")]
+        #[cfg(feature = "quantity-arithmetic")]
         (left @ ValueDataDraft::Rational64 { .. }, right @ ValueDataDraft::Rational64 { .. }) => {
             let ValueDataDraft::Rational64 {
                 numerator,
@@ -21054,7 +21063,7 @@ fn complex64_power(base: (f64, f64), exponent: (f64, f64)) -> (f64, f64) {
     )
 }
 
-#[cfg(feature = "r64")]
+#[cfg(feature = "quantity-arithmetic")]
 fn numeric_rational_power_with_exponent(
     left: ValueDataDraft,
     exponent: i64,
@@ -21080,7 +21089,7 @@ fn numeric_rational_power_with_exponent(
     rational_to_draft(result)
 }
 
-#[cfg(feature = "r64")]
+#[cfg(feature = "quantity-arithmetic")]
 fn numeric_rational_power_impl(
     left: ValueDataDraft,
     right: ValueDataDraft,
@@ -21095,11 +21104,11 @@ pub(super) fn numeric_rational_power(
     left: ValueDataDraft,
     right: ValueDataDraft,
 ) -> Result<ValueDataDraft, ResidentKernelError> {
-    #[cfg(feature = "r64")]
+    #[cfg(feature = "quantity-arithmetic")]
     {
         return numeric_rational_power_impl(left, right);
     }
-    #[cfg(not(feature = "r64"))]
+    #[cfg(not(feature = "quantity-arithmetic"))]
     {
         let _ = (left, right);
         Err(ResidentKernelError::InvalidInput)
@@ -21144,7 +21153,7 @@ pub(super) fn numeric_negate(value: ValueDataDraft) -> Result<ValueDataDraft, Re
             let value = complex32_from_draft(value)?;
             complex32_to_draft(-value.0, -value.1)
         }
-        #[cfg(feature = "r64")]
+        #[cfg(feature = "quantity-arithmetic")]
         value @ ValueDataDraft::Rational64 { .. } => {
             rational_to_draft(rational_from_draft(value)?.checked_neg()?)?
         }
@@ -21182,7 +21191,7 @@ pub(super) fn numeric_abs(value: ValueDataDraft) -> Result<ValueDataDraft, Resid
             let value = complex32_from_draft(value)?;
             complex32_to_draft(libm::hypotf(value.0, value.1), 0.0)
         }
-        #[cfg(feature = "r64")]
+        #[cfg(feature = "quantity-arithmetic")]
         value @ ValueDataDraft::Rational64 { .. } => {
             rational_to_draft(rational_from_draft(value)?.checked_abs()?)?
         }
@@ -26804,7 +26813,7 @@ mod tests {
             );
         }
 
-        #[cfg(feature = "r64")]
+        #[cfg(feature = "quantity-arithmetic")]
         {
             let rational = |numerator, denominator| ValueDataDraft::Rational64 {
                 numerator,
@@ -27934,14 +27943,14 @@ mod tests {
             ),
             Ok(253)
         );
-        #[cfg(feature = "r64")]
+        #[cfg(feature = "quantity-arithmetic")]
         assert_eq!(
             snapshot_power_compute_work(SemanticArithmetic::Power, &SchemaBody::Rational64, 1,),
             Ok(RATIONAL_POWER_ELEMENT_COMPUTE_WORK)
         );
     }
 
-    #[cfg(feature = "r64")]
+    #[cfg(feature = "quantity-arithmetic")]
     #[test]
     fn rational_powers_charge_euclidean_work_before_execution() {
         let (schemas, ids) = test_schema_table([
@@ -28117,7 +28126,7 @@ mod tests {
         }
     }
 
-    #[cfg(feature = "r64")]
+    #[cfg(feature = "quantity-arithmetic")]
     #[test]
     fn rational_matrix_product_preserves_full_u64_denominators() {
         let matrix_body = SchemaBody::Matrix {
@@ -28189,7 +28198,7 @@ mod tests {
         );
     }
 
-    #[cfg(feature = "r64")]
+    #[cfg(feature = "quantity-arithmetic")]
     #[test]
     fn rational_matrix_reductions_charge_euclidean_work_before_execution() {
         assert_eq!(

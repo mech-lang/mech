@@ -65,7 +65,7 @@ pub(super) fn bind(
         }
         scalar => (scalar, Some((1, 1))),
     };
-    let rational_power = cfg!(feature = "r64")
+    let rational_power = cfg!(feature = "quantity-arithmetic")
         && arithmetic == SemanticArithmetic::Power
         && destination.as_ref() == &SchemaBody::Rational64
         && incoming == &SchemaBody::SignedInteger(mech_core::IntegerWidth::W32);

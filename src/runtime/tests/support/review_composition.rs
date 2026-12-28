@@ -322,6 +322,145 @@ fn checked_platform_composition() {
 }
 
 #[test]
+fn exact_and_rounded_quantity_receivers() {
+    cpu(check_quantity_receivers)
+}
+
+pub fn check_quantity_receivers(ex: &GraphNumericBackend, opt: Optimizations) {
+    let word = |bits| Data::F64(F64Bits::from_bits(bits));
+    let exact = |numerator, denominator| Data::Rational64 {
+        numerator,
+        denominator,
+    };
+    for source in [
+        "f(x<f64>) => <f64> := x.\nf(0.1)",
+        "f() => <f64> := 0.1.\nf()",
+        "x<[f64]:1,2> := [0.1 1]\nx[1]",
+    ] {
+        on_routes(ex, opt, source, |rt| {
+            assert_eq!(output(rt), word(0x3fb9_9999_9999_999a))
+        });
+    }
+    for (source, result) in [
+        (
+            "~x<f64> := 1\nout := x * 0.01\nout",
+            word(0x3f84_7ae1_47ae_147b),
+        ),
+        ("x<r64> := 0.1\nx", exact(1, 10)),
+        ("x<mm_u64> := 10<ft>\nx", Data::U64(3048)),
+        (
+            "combine(x<m_f64>, y<m_f64>) => <m_f64> := x + y.\ncombine(-0.9144<m>, 3<ft>)",
+            word(0),
+        ),
+        (
+            "high<in_f64> := 7.000000000000001\nhigh",
+            word(0x401c_0000_0000_0001),
+        ),
+    ] {
+        on_routes(ex, opt, source, |rt| {
+            assert_eq!(output(rt), result, "{source}")
+        });
+    }
+    rejects(opt, "x<u8> := 0.1\nx", "invalid-number-literal");
+    rejects(opt, "x<m_u32> := 1<ft>\nx", "fractional result");
+    for sum in ["5<m> + 10<ft>", "10<ft> + 5<m>"] {
+        for (kind, expected) in [
+            ("m_r64", exact(1006, 125)),
+            ("m_f64", word(0x4020_1893_74bc_6a7f)),
+        ] {
+            let source = format!("x<{kind}> := {sum}\nx");
+            on_routes(ex, opt, &source, |rt| {
+                assert_eq!(output(rt), expected, "{source}")
+            });
+        }
+    }
+    let live = "~x<m_r64> := 5\ny<ft_r64> := 10\n~> tick { x += 1<m> }\nz<m_r64> := x + y\nz";
+    on_routes(ex, opt, live, |rt| {
+        assert_eq!(output(rt), exact(1006, 125));
+        rt.step_active_program().unwrap();
+        assert_eq!(output(rt), exact(1131, 125));
+    });
+}
+
+#[test]
+fn declared_returns_check_the_selected_arm_before_storage() {
+    cpu(|ex, opt| {
+        let functions = "h(x<u64>) => <f64> := x.\ntake(y<f64>) => <f64> := y.\nnamed(x<u64>) => (y<f64>) :=\n  y := x.\nchoose(k<u8>, x<u64>) => <f64>\n  ├ (0u8, *) => x\n  └ (*, *) => 0.\nn<u64> := 9007199254740993";
+        for prefix in ["", "distance<m> := 1\n"] {
+            for (call, value) in [
+                ("h(n)", 9007199254740992.0),
+                ("named(n)", 9007199254740992.0),
+                ("choose(0u8, n)", 9007199254740992.0),
+                ("choose(1u8, n)", 0.0),
+                ("take(h(n))", 9007199254740992.0),
+            ] {
+                on_routes(ex, opt, &format!("{prefix}{functions}\n{call}"), |rt| {
+                    assert_eq!(output(rt), bits(value), "{call}");
+                });
+            }
+            rejects(
+                opt,
+                &format!("{prefix}{functions}\ntake(n)"),
+                "cannot be passed losslessly",
+            );
+            rejects(
+                opt,
+                &format!("{prefix}bad(x<u64>) => <f64> := x + 1.0<f64>.\nbad(2u64)"),
+                "no lossless",
+            );
+        }
+
+        let half = "half(x<m_u32>) => <m_u32> := x / 2.";
+        let portion =
+            "portion(k<u8>, x<m_u32>) => <m_u32>\n  ├ (0u8, *) => x / 2\n  └ (*, *) => x.";
+        rejects(
+            opt,
+            &format!(
+                "{}\nportion(0u8,6<m_u32>)",
+                portion.replace("(0u8, *)", "0u8").replace("(*, *)", "*")
+            ),
+            "match all inputs together in a tuple",
+        );
+        rejects(opt, "x<m_u32> := 5<m_u32> / 2\nx", "fractional result");
+        rejects(opt, &format!("{half}\nhalf(5<m_u32>)"), "fractional result");
+        on_routes(ex, opt, "x<m_r64> := 5<m_u32> / 2\nx", |rt| {
+            assert_eq!(
+                output(rt),
+                Data::Rational64 {
+                    numerator: 5,
+                    denominator: 2
+                }
+            );
+        });
+        for update in ["d /= 2", "d = d / 2", "d = half(d)", "d = portion(0u8, d)"] {
+            for (initial, expected) in [(6, Some(3)), (5, None)] {
+                let source =
+                    format!("{half}\n{portion}\n~d<m_u32> := {initial}\n~> tick {{ {update} }}\nd");
+                on_routes(ex, opt, &source, |rt| {
+                    assert_eq!(output(rt), Data::U32(initial));
+                    if let Some(result) = expected {
+                        rt.step_active_program().unwrap();
+                        assert_eq!(output(rt), Data::U32(result));
+                    } else {
+                        for _ in 0..2 {
+                            let err = rt.step_active_program().err().expect("fractional result");
+                            assert!(format!("{err:?}").contains("Arithmetic"), "{err:?}");
+                            assert_eq!(output(rt), Data::U32(initial));
+                            assert_eq!(rt.resident_staged_effect_count(), Some(0));
+                        }
+                    }
+                });
+            }
+        }
+        let skipped = format!("{portion}\n~d<m_u32> := 5\n~> tick {{ d = portion(1u8, d) }}\nd");
+        on_routes(ex, opt, &skipped, |rt| {
+            rt.step_active_program().unwrap();
+            assert_eq!(output(rt), Data::U32(5));
+        });
+    });
+}
+
+#[test]
 fn specified_rounding_points_survive_decoding() {
     use mech_core::snapshot::F32Bits;
     cpu(|ex, opt| {

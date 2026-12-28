@@ -9036,7 +9036,7 @@ fn constant_comparison_operand_at_depth_impl<'a>(
                     SchemaBody::Matrix { element, .. } => element.as_ref(),
                     body => body,
                 };
-                let rational_power = cfg!(feature = "r64")
+                let rational_power = cfg!(feature = "quantity-arithmetic")
                     && matches!(
                         numeric,
                         ClosedBinaryNumericOperation::Arithmetic(

@@ -360,6 +360,31 @@ fn draft16_closed_calls_use_the_resident_external_graph() {
 }
 
 #[test]
+fn run_activates_rational_arithmetic_with_the_cli_catalog() {
+    for flags in [&[][..], &["--no-opt"]] {
+        for (body, expected) in [
+            ("x<m_r64> := 5<m> + 10<ft>\nx", "1006/125"),
+            ("x<m_r64> := 10<ft> + 5<m>\nx", "1006/125"),
+            ("~x<m_r64> := 5\ny<ft_r64> := 10\nx + y", "1006/125"),
+            ("a<r64> := 1\nb<r64> := 2\n(a - b) * b / b", "-1/1"),
+        ] {
+            let output = success(
+                Command::new(env!("CARGO_BIN_EXE_mech"))
+                    .args(["--no-config", "run"])
+                    .args(flags)
+                    .arg(body)
+                    .current_dir(env!("CARGO_MANIFEST_DIR"))
+                    .output()
+                    .unwrap(),
+            );
+            if cfg!(feature = "pretty_print") {
+                assert_eq!(output.lines().last(), Some(expected), "{body}\n{output}");
+            }
+        }
+    }
+}
+
+#[test]
 fn run_activates_checked_complex_operations_with_the_cli_catalog() {
     let source = "voltage<V_cr64> := 3<V> + 4i<V>\n\
                   amperage<A_cr64> := 1<A> + 2i<A>\n\
