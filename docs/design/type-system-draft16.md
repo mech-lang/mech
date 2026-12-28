@@ -8,6 +8,15 @@ and lowers operations, checks, state and provider requirements to a
 `ProgramArtifact`. The resident coordinator activates that graph from
 source or bytecode. Unsupported programs fail during compilation.
 
+Recompile modules using [stored generic functions and named arguments](measurements/draft16-platform.md#stored-functions-and-argument-order)
+to pick up the corrected bindings. An immutable alias keeps the concrete
+implementation. A mutable selector retains its contract across replacements.
+The labels on a public function slot determine the call spelling, even when
+the body uses different parameter names. The caller evaluates each supplied
+argument once in written order. A repeated parameter now fails at declaration
+even when the function is unused. These decisions are compiler records.
+Existing graph edges carry them through serialization without a wire change.
+
 Recompile modules that use catalog imports or projections to pick up
 [shared call selection](measurements/draft16-platform.md#configured-catalog-calls-and-projections).
 The wire format is unchanged. The runtime passes its configured function

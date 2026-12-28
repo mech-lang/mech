@@ -14,6 +14,7 @@ LEDGER = Path("docs/design/measurements/draft16-platform.csv")
 PLAN = ROOT / "docs/design/draft16-implementation-plan.md"
 # SHA-256 of the sorted, LF-separated original locator IDs at 7e6bf7f6fa.
 # Changes to the scope need an explicit rebaseline, even at the same count.
+START = "7e6bf7f6fa8da2eb9474ec46ab7a0dfac3b71785"
 BASELINE = "53be122c7daecf2e1de45b10eaaac323cef003d6c87e99d3bad3f00e894b98e6"
 EXCLUDED = {
     # Headings, historical baseline and design discussion
@@ -122,9 +123,50 @@ def section_table(rows, groups):
     return "\n".join(lines)
 
 
+def at_revision(revision):
+    ledger = subprocess.check_output(
+        ["git", "show", "--end-of-options", f"{revision}:{LEDGER}"],
+        cwd=ROOT, encoding="utf-8",
+    )
+    return progress(csv.DictReader(io.StringIO(ledger)))
+
+
+def history_table(snapshots, current):
+    """Rescore each ledger with today's evidence rules and the same denominator."""
+    lines = [
+        "| Revision | Verified | Complete | Partial | Unverified | Change (points) |",
+        "| --- | ---: | ---: | ---: | ---: | ---: |",
+    ]
+    previous = None
+    for revision, groups in [*snapshots, ("Working tree", current)]:
+        if revision == "Working tree" and groups == previous:
+            break
+        counts = Counter(groups.values())
+        done, total = counts["complete"], len(groups)
+        delta = "—"
+        if previous is not None:
+            gain = done - list(previous.values()).count("complete")
+            delta = f"{100 * gain / total:+.1f}" if gain else "0.0"
+        lines.append(f"| {revision} | {done / total:.1%} | {done}/{total} | "
+                     f"{counts['partial']} | {counts['unverified']} | {delta} |")
+        previous = groups
+    return "\n".join(lines)
+
+
+def ledger_history():
+    revisions = subprocess.check_output(
+        ["git", "log", "--first-parent", "--reverse", "--format=%H",
+         f"{START}..HEAD", "--", str(LEDGER)],
+        cwd=ROOT, encoding="utf-8",
+    ).splitlines()
+    for revision in [START, *revisions]:
+        yield revision[:10], at_revision(revision)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--since", metavar="REV", help="compare with an earlier ledger")
+    parser.add_argument("--history", action="store_true", help="show coverage at each ledger revision")
     parser.add_argument("--by-section", action="store_true", help="show the work list by area")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--write", action="store_true", help="update the work list")
@@ -137,12 +179,13 @@ def main():
     print(score(current))
     if args.by_section:
         print(table)
+    if args.history:
+        try:
+            print(history_table(ledger_history(), current))
+        except subprocess.CalledProcessError:
+            parser.error(f"History requires the ledger commits from {START[:10]} to HEAD")
     if args.since:
-        old = subprocess.check_output(
-            ["git", "show", "--end-of-options", f"{args.since}:{LEDGER}"],
-            cwd=ROOT, encoding="utf-8",
-        )
-        previous = progress(csv.DictReader(io.StringIO(old)))
+        previous = at_revision(args.since)
         print(f"At {args.since}  {score(previous)}")
         gain = list(current.values()).count("complete") - list(previous.values()).count("complete")
         print(f"Change  {gain:+d} groups ({100 * gain / len(current):+.1f} percentage points)")

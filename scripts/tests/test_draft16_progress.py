@@ -5,7 +5,7 @@ import csv
 import unittest
 
 from scripts.draft16_progress import (
-    LEDGER, PLAN, ROOT, SETUP, breakdown, progress, score, section_table,
+    LEDGER, PLAN, ROOT, SETUP, breakdown, history_table, progress, score, section_table,
 )
 
 
@@ -30,6 +30,18 @@ class ProgressTests(unittest.TestCase):
         self.rows[name]["section"] = "11.99"
         with self.assertRaisesRegex(ValueError, name):
             breakdown(rows, groups)
+
+    def test_history_uses_full_counts_and_includes_reopened_groups(self):
+        groups = progress(self.rows.values())
+        name = next(k for k, v in groups.items() if v == "complete")
+        reopened = {**groups, name: "partial"}
+        table = history_table([("old", groups), ("new", reopened)], reopened)
+        self.assertNotIn("Working tree", table)
+        self.assertIn("-0.4 |", table)
+        table = history_table([("old", reopened)], groups)
+        self.assertIn("Working tree", table)
+        self.assertIn("+0.4 |", table)
+        self.assertEqual(table.count("/283"), 2)
 
     def test_extra_probe_and_subcase(self):
         groups = progress(self.rows.values())

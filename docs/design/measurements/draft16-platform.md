@@ -1404,6 +1404,129 @@ python3 -B -m unittest scripts.tests.test_draft16_progress
 python3 -B scripts/draft16_progress.py --by-section --since 8bc6d980b8 --check
 ```
 
+## Stored functions and argument order
+
+Seven more groups have evidence at `6b5117ddea`. They cover arity and
+argument names, callback substitution, dependent indices, contextual
+specialization, a size witness following a row, function storage and
+transfer modes. The [ledger](draft16-platform.csv) counts these as
+S-0622, S-0636, C-0400, C-0402, C-0403, C-0461 and C-0462. The
+[work list](../draft16-implementation-plan.md#work-list-for-pr-1030)
+moves from 131 to 138 of 283 groups (46.3% to 48.8%). The additional
+checks P-161 through P-165 have no weight in this score.
+
+### Reproductions and controls
+
+[44 distinct CLI programs](draft16-call-pairs.csv) ran with and without
+a leading `d<m> := 1`. The baseline column identifies the build used for
+each pair. We collected 31 on
+`1456026ebe` before the specialization changes and 13 on `55063dfb98`
+before changing argument binding. To repeat,
+decode each literal `\n` in the first column as a newline and pass the
+result as one argument to `mech run`. For the second run prepend the
+declaration and a newline. The final columns give the exit outcome and
+printed result or diagnostic on `6b5117ddea`.
+
+| Acceptance of the two forms | Baseline | After |
+| --- | ---: | ---: |
+| Both run with equal printed results | 13 | 30 |
+| Both run with different printed results | 0 | 0 |
+| Only one runs | 4 | 0 |
+| Both refused | 27 | 14 |
+
+Two duplicate-parameter programs previously ran in the ordinary compiler.
+Both now fail even if the function is unused. The other differences were
+`diff(b: 3, a: 10)` and `diff(b: 3, 10)`. Adding the extra unit triggered
+`unsupported Platform node BoundCallArgument`. All four executions now
+give 7. Fifteen other programs previously refused in both forms now run.
+Several refusals still have different diagnostics. The CLI comparison
+includes an invalid unspaced `x+1` name and measures agreement only.
+
+| Production probe | First observation | Checked behavior |
+| --- | --- | --- |
+| Stored and forwarded generics | Three graph cases stopped at `incompatible checked callback target`. The variance control passed. | A typed alias of `same` retains its instance. An untyped alias still needs specialization. A stored `zeros` returns widths 2 and 3 on separate calls. A later row argument supplies the specialization for `map(same, xs)`. |
+| Imported generic observation | After removing an illegal primitive unwrap from the fixture, the unchanged compiler reported `an imported generic lacks evidence for a borrowed affine argument`. | Observation followed by consumption publishes 8. A producer that attempts to move the observation fails during linking. A cached request fails again on a second link. |
+| Argument evaluation | Names were lost in the syntax adapter. | The writer test evaluates `first(b: log(@out,"B"), a: log(@out,"A"))` inside a final log. Delivery order is B, A, A. The verifier refuses a missing mapping before graph emission. |
+| Mutable packet rows | Five GPS/IMU tests failed after the first change. An empty initializer restricted a live row to width zero. | Activation uses the retained receiver for state. All 62 GPS/IMU tests passed after the repair. The expanded suite passed 64 on the final code. |
+
+The seven tests in [specialization_parity.rs](../../../src/runtime/tests/support/specialization_parity.rs)
+and the [writer checks](../../../src/runtime/tests/support/writer_parity.rs)
+exercise the public loader, a compiled artifact and a decoded artifact
+with optimizations disabled and enabled. Compile refusals end before
+activation. The engine tests cover a deliberately missing argument map,
+a cached producer request after a failed link and a decoded signature
+with parameter labels, tuple roles, dependent width and index bounds.
+
+### Compiler changes and remaining overlap
+
+| Commit | Added | Removed | Shared decision and superseded code |
+| --- | ---: | ---: | --- |
+| `55063dfb98` | 442 | 89 | A selected function carries its declaration and concrete signature. Stored calls no longer reconstruct the target from a name. The producer checks borrowed generic instances at link time in place of the blanket refusal. |
+| `565e3ff141` | 22 | 16 | One binding lookup selects the retained kind in both tick and packet code. It removes two independent choices based on the initializer. |
+| `f13b9baf15` | 260 | 190 | Both compilers use the core callback variance and bound check. A document declaration plan supplies result kinds and parameter names. This removes the separate substitution test and repeated header scans during body emission. |
+| `6b5117ddea` | 485 | 151 | A single argument order maps written positions to formals for calls and effects. It replaces the ordinal searches and retains source order for evaluation. |
+
+The four commits change 29 files (+1,200/−437 including tests).
+The seven `typed_*.rs` files remain (+98/−46). The cache is scoped to
+the defining module and keyed by declaration and concrete signature.
+Reusing a checked body also replays its transitive link requirements.
+The slot's public signature remains separate from the selected target.
+The wire format is unchanged. Recompile to pick up new source checks.
+
+Document environment selection, declaration collection across all
+loading routes, some schema conversions and handler lowering remain
+separate. Recursion with changing widths, partial owner moves, foreign
+effectful callbacks and durable recovery still need production evidence.
+
+### Validation on the call changes
+
+On Apple M3 the final code passed 482 core tests, 530 compiler-only
+engine tests, 1,217 full engine tests, 1,098 runtime tests (80 graph
+cases, one manual source profiler ignored in the library), 208 CLI and
+host tests, 92 source-default engine tests and 18 standard-library tests.
+The core `no_std`, artifact-only engine and source-default runtime builds
+passed. Counts are per command and overlap across profiles.
+
+Both focused backend tests passed. The first run exposed an overly
+specific diagnostic assertion. The compiler reported `shape mismatch: expected 2, found 3` at the expected phase. The rerun checks the actual
+shape failure. In the live table control the interpreter executed one
+division on the host. Resident CPU, native JIT and Apple M3 Metal each
+dispatched one lane in both optimization settings. Name resolution,
+linking, argument checks and effect delivery stay on the host. The
+complete backend suite, long synchronous Metal trace and standalone
+physics binaries have no new qualification from this run.
+
+The [incoming CI run](https://github.com/mech-lang/mech/actions/runs/52365364179)
+on `1456026ebe` had 17 passes, ten failures, two cancellations and one
+unfinished native-plan job at the 28 December check. Affected jobs
+included Windows, native code generation and policy, architecture,
+distribution and mutation contracts. This observation establishes no
+cause. CI results and verification coverage are tracked separately.
+
+<details>
+<summary>Commands run separately on the final code</summary>
+
+```sh
+export CARGO_INCREMENTAL=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_PROFILE_DEV_DEBUG=0
+export CARGO_BUILD_JOBS=4 CARGO_TARGET_DIR="$PWD/target/graph-tests"
+cargo test --offline --locked --target-dir target/graph-tests -p mech-core --features full --lib
+cargo test --offline --locked -p mech-engine --lib --test memory_runtime --test canonical_source_semantics --no-default-features --features full_compiler --target-dir target/graph-tests --no-fail-fast
+cargo test --locked --offline --target-dir target/graph-tests -p mech-engine --features full_compiler,serde,resident-artifact,mech-core/full --lib --test canonical_source_semantics --test canonical_source_structures --test resident_ekf_artifact_closure --no-fail-fast
+cargo test --locked --offline -p mech-runtime --lib --test canonical_constant_binding --test source_acceptance --test draft16_graph --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks --no-fail-fast --target-dir target/graph-tests
+MECH_REQUIRE_GPU=1 cargo test --offline --locked --target-dir target/graph-tests -p mech --no-default-features --features run,build,cranelift_build,draft16-native,draft16-gpu,pretty_print --lib --test draft16_run --test mech_cli_host --no-fail-fast
+MECH_REQUIRE_GPU=1 cargo test --offline --locked -p mech-gpu -p mech-stdlib --no-default-features --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native,mech-gpu/draft16-native,mech-gpu/draft16-gpu --test draft16_conformance --target-dir target/graph-tests --no-fail-fast -- --nocapture --test-threads=1 --exact live_float_edges_all_executors checked_call_boundaries
+MECH_REQUIRE_GPU=1 cargo test --offline --locked -p mech-gpu --no-default-features --features gps-imu --bin draft16-gps-imu --target-dir target/graph-tests -- --test-threads=1 --nocapture
+cargo check --locked --offline --target-dir target/graph-tests -p mech-core --no-default-features --features no_std
+cargo test --offline --locked -p mech-engine --test canonical_call_literal_context --test canonical_source_semantics --no-default-features --features source_default --target-dir target/graph-tests --no-fail-fast
+cargo check --locked --offline --target-dir target/graph-tests -p mech-runtime --no-default-features --features source_default
+cargo test --locked --offline -p mech-stdlib --test profile_contracts --test managed_functions --no-default-features --features standard_compiler
+cargo check --locked --offline -p mech-engine --no-default-features --features resident-artifact
+python3 -B -m unittest scripts.tests.test_draft16_progress
+python3 -B scripts/draft16_progress.py --history --check --since 1456026ebe
+```
+
+</details>
+
 ## Test evidence for this series
 
 The counts are per invocation, including overlapping controls. Do not sum
@@ -1620,7 +1743,7 @@ cargo test --locked -p mech-runtime --test draft16_graph --no-default-features \
   --target-dir target/graph-tests -- proven_integer_receivers revised_compiler_baseline
 ```
 
-The ledger has 603 rows, including 227 marked unverified. It keeps all
+The ledger has 608 rows, including 216 marked unverified. It keeps all
 307 source locators, including context, examples and
 deferred experiments. Suffixes split compound requirements. Rows beginning
 with `P-` record narrower executable probes. Counts of rows cannot be read
