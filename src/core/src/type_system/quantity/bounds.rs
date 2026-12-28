@@ -99,8 +99,10 @@ impl Bounds {
             if c.is_zero() && d.is_zero() {
                 return Err("division by zero".into());
             }
-            if Self::invalid_division(self, rhs, repr) {
-                return Err(format!("signed {} division overflow", repr.name()));
+            // A singleton dividend and divisors in -1..=0 leave no
+            // alternative to the one nonzero division pair.
+            if a == b && d <= &BigInt::zero() {
+                repr.check_division_pair(a, c)?;
             }
         }
         let result = match op {
@@ -141,12 +143,15 @@ impl Bounds {
         };
         result.checked(repr)
     }
+}
 
-    fn invalid_division(&self, rhs: &Self, repr: Repr) -> bool {
-        self.lo == self.hi
-            && rhs.lo == BigInt::from(-1)
-            && rhs.hi <= BigInt::zero()
-            && self.lo.is_negative()
-            && repr.domain().is_some_and(|d| self.lo == d.lo)
+impl Repr {
+    /// Remainder has the same signed overflow case as division even
+    /// though the mathematical remainder itself would fit.
+    pub(super) fn check_division_pair(self, x: &BigInt, y: &BigInt) -> Result<(), String> {
+        if x.is_negative() && y == &BigInt::from(-1) && self.domain().is_some_and(|d| *x == d.lo) {
+            return Err(format!("signed {} division overflow", self.name()));
+        }
+        Ok(())
     }
 }

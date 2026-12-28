@@ -152,6 +152,88 @@ fn unit_inheritance_stops_at_operands_and_updates() {
 }
 
 #[test]
+fn represented_quotients_and_remainders_check_the_signed_division_domain() {
+    for repr in [I8, I16, I32, I64, I128] {
+        let min = repr.domain().unwrap().lo;
+        let x = Number::from_integer(min.clone(), repr).unwrap();
+        let neg = Number::from_integer(-1, repr).unwrap();
+        let one = Number::from_integer(1, repr).unwrap();
+        let next = Number::from_integer(&min + 1, repr).unwrap();
+        for op in ["%", "/"] {
+            let why = x
+                .represented_binary(op, &neg, repr, (1, 1))
+                .err()
+                .expect("MIN and -1");
+            assert!(why.contains("division overflow"), "{why}");
+            assert!(x.represented_binary(op, &one, repr, (1, 1)).is_ok());
+            assert!(next.represented_binary(op, &neg, repr, (1, 1)).is_ok());
+            // Promotion changes the operation domain, even for identical inputs.
+            if repr != I128 {
+                assert!(x.represented_binary(op, &neg, I128, (1, 1)).is_ok());
+            }
+        }
+    }
+}
+
+#[test]
+fn integer_bounds_contain_all_small_checked_results() {
+    // Treat the fixed-width language operations as an independent oracle.
+    // Remainder may overapproximate. Every successful result must fit.
+    let intervals = [(-128i8, -124i8), (-4, 4), (123, 127)]
+        .into_iter()
+        .flat_map(|(lo, hi)| (lo..=hi).flat_map(move |a| (a..=hi).map(move |b| (a, b))))
+        .collect::<Vec<_>>();
+    for &(a, b) in &intervals {
+        let left = Bounds::new(a, b);
+        for x in a..=b {
+            if let Some(n) = x.checked_neg() {
+                assert!(left.negate().contains(&n.into()));
+            }
+        }
+        for &(c, d) in &intervals {
+            let right = Bounds::new(c, d);
+            for op in ["+", "-", "*", "/", "%"] {
+                let result = left.binary(op, &right, I8);
+                let mut possible = false;
+                for x in a..=b {
+                    for y in c..=d {
+                        let n = match op {
+                            "+" => x.checked_add(y),
+                            "-" => x.checked_sub(y),
+                            "*" => x.checked_mul(y),
+                            "/" => x.checked_div(y),
+                            "%" => x.checked_rem(y),
+                            _ => unreachable!(),
+                        };
+                        if let Some(n) = n {
+                            possible = true;
+                            assert!(
+                                result.as_ref().is_ok_and(|range| range.contains(&n.into())),
+                                "{left:?} {op} {right:?} misses {x} {op} {y} = {n} in {result:?}"
+                            );
+                        }
+                    }
+                }
+                assert_eq!(
+                    possible,
+                    result.is_ok(),
+                    "{left:?} {op} {right:?}: {result:?}"
+                );
+            }
+        }
+    }
+    for (op, repr, left, right, expected) in [
+        ("+", U8, (1, 4), (1, 4), (2, 8)),
+        ("+", U8, (200, 255), (1, 10), (201, 255)),
+        ("-", U8, (2, 5), (4, 7), (0, 1)),
+        ("*", I8, (-3, 2), (-4, 5), (-15, 12)),
+    ] {
+        let range = Bounds::new(left.0, left.1).binary(op, &Bounds::new(right.0, right.1), repr);
+        assert_eq!(range.unwrap(), Bounds::new(expected.0, expected.1));
+    }
+}
+
+#[test]
 fn known_and_live_integer_checks_are_distinct() {
     let range = NumericKind {
         interval: Some(Bounds::new(1, 10)),

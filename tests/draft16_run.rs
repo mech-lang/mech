@@ -111,6 +111,25 @@ fn fixed_optional_rows_check_declared_axes_even_when_absent() {
 }
 
 #[test]
+fn check_rejects_signed_division_and_remainder_faults() {
+    for flags in [&[][..], &["--no-opt"]] {
+        for (prefix, zero_error) in [
+            ("", "nonzero divisor"),
+            ("tag<m> := 1\n", "division by zero"),
+        ] {
+            for operator in ["%", "/"] {
+                let expr = |d: i8| format!("{prefix}x<i8> := -128\ny := x {operator} {d}\ny");
+                assert!(success(check(&[flags, &[&expr(1)]].concat())).is_empty());
+                for (divisor, diagnostic) in [(-1, "division overflow"), (0, zero_error)] {
+                    let source = expr(divisor);
+                    rejected(check(&[flags, &[&source]].concat()), diagnostic);
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn check_run_and_run_reject_incompatible_contracts_before_effects() {
     let invalid = "<logger> := <@{:write(line<string>)}>\n<writer> := <(logger,string) => string>\n<limited> := <writes-at-most(writer,1)>\ntwice(@o<logger>, s<string>) => (y<string>) :=\n  @o/line <- s\n  @o/line <- s\n  y := s.\nf<limited> := twice";
     for flags in [&[][..], &["--no-opt"]] {

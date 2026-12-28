@@ -354,14 +354,6 @@ impl Number {
             let x = left.operand_bounds().unwrap();
             let y = right.operand_bounds().unwrap();
             result.interval = Some(x.binary(op, &y, repr)?);
-            if matches!(op, "/" | "%")
-                && right.as_i64() == Some(-1)
-                && let Some(value) = left.as_integer()
-                && value.is_negative()
-                && *value == repr.domain().unwrap().lo
-            {
-                return Err("signed division overflow".into());
-            }
         }
 
         let steps = [a, b].map(|kind| {

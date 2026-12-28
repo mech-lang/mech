@@ -298,6 +298,13 @@ impl Magnitude {
 
     pub fn arithmetic(&self, op: &str, rhs: &Self, repr: Repr) -> Result<Self, String> {
         let (a, b, c, d) = (&self.re, &self.im, &rhs.re, &rhs.im);
+        if matches!(op, "/" | "%")
+            && repr.is_integer()
+            && a.exact.is_integer()
+            && c.exact.is_integer()
+        {
+            repr.check_division_pair(a.exact.numer(), c.exact.numer())?;
+        }
         let primitive = |x: Real| {
             if repr.component().is_float() {
                 x.convert(repr.component())
