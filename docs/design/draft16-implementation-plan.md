@@ -3,7 +3,7 @@
 ## Work list for PR #1030
 
 <!-- draft16-progress -->
-**56.9% verified** · 161 of 283 groups complete · 20 partial · 102 unverified
+**57.2% verified** · 162 of 283 groups complete · 19 partial · 102 unverified
 
 Each required group in the [case ledger](measurements/draft16-platform.csv)
 counts once. A group earns credit when its parent and **every** recorded
@@ -11,6 +11,22 @@ subcase have a completed outcome, test, observation and revision. An expected
 refusal counts at its required phase. Partial evidence earns no credit.
 This measures documented coverage. It does not estimate engineering time or
 predict CI results.
+
+**What would 283/283 buy us?** We could point to a test and an observed
+result for every recorded Platform requirement. For example, a programmer
+could pass a shorter row to a recursive call and rely on the new width.
+Changing the element type or unit in that same call would be rejected.
+Together those outcomes earn **one** group (C-0463).
+
+A failed turn can have several obligations. For C-0559 the odd count must
+abort, preserve one original owner, dispatch nothing, clean up staged
+allocations once and allow an even retry to commit one successor. A passing
+rollback test alone cannot earn this group.
+
+The ledger records the revision of each observation. A newly discovered
+missing case can reopen its group. Even at 283/283, a release would need a
+fresh run on the proposed revision, review of the shared compiler path,
+backend qualification and green integration checks.
 
 <details>
 <summary>Verification by section</summary>
@@ -30,7 +46,7 @@ contribute more. Unverified means the ledger lacks evidence for that group.
 | §11.1 Revised compiler baseline | 100.0% | 30/30 | 0 | 0 |
 | §§11.2–11.3 Interfaces, syntax and inference | 78.8% | 26/33 | 1 | 6 |
 | §11.4 Numeric and dimensional results | 87.5% | 42/48 | 5 | 1 |
-| §§11.5–11.8 Calls, bounds, names and scope | 60.9% | 28/46 | 2 | 16 |
+| §§11.5–11.8 Calls, bounds, names and scope | 63.0% | 29/46 | 1 | 16 |
 | §11.9 Combined cases, recovery and write limits | 9.8% | 4/41 | 2 | 35 |
 | §§12–13 and Appendix A Implementation and migration | 0.0% | 0/6 | 1 | 5 |
 <!-- /draft16-sections -->
@@ -52,9 +68,9 @@ evidence. Issue closure and CI checks are tracked separately.
 | [#1039](https://github.com/mech-lang/mech/issues/1039) · 12 left | 14.3% | 2/14 | 0 | 12 |
 | [#1040](https://github.com/mech-lang/mech/issues/1040) · 9 left | 0.0% | 0/9 | 1 | 8 |
 | [#1033](https://github.com/mech-lang/mech/issues/1033) · 7 left | 65.0% | 13/20 | 1 | 6 |
-| [#1035](https://github.com/mech-lang/mech/issues/1035) · 7 left | 77.4% | 24/31 | 1 | 6 |
 | [#1036](https://github.com/mech-lang/mech/issues/1036) · 7 left | 56.2% | 9/16 | 4 | 3 |
 | [#1038](https://github.com/mech-lang/mech/issues/1038) · 7 left | 36.4% | 4/11 | 0 | 7 |
+| [#1035](https://github.com/mech-lang/mech/issues/1035) · 6 left | 80.6% | 25/31 | 0 | 6 |
 | [#1034](https://github.com/mech-lang/mech/issues/1034) · 4 left | 0.0% | 0/4 | 0 | 4 |
 | [#1044](https://github.com/mech-lang/mech/issues/1044) · 3 left | 0.0% | 0/3 | 1 | 2 |
 | [#1037](https://github.com/mech-lang/mech/issues/1037) · 2 left | 0.0% | 0/2 | 0 | 2 |
@@ -98,13 +114,13 @@ had 15 of 38 required issues closed (39.5%). The open work comprises 14
 language and qualification issues, six CI issues and three stack issues.
 Four follow-ups are outside that count.
 
-**Current checkpoint.** The [module and declaration checks](measurements/draft16-platform.md#declarations-and-decoded-interfaces)
-add 23 verified groups since `9443d6d586`. The largest remaining group is
-§11.9, including combined effects, recovery and write limits. Steps 1 and 2
-remain in progress. Two open cases illustrate the remaining split. Adding
-a unit can prevent an enum declaration from compiling. A recursive call
-can change an input width under §11.8, yet the graph compiler rejects it.
-The required refusals for changing the kind or unit now pass.
+**Current checkpoint.** The [recursion tests](measurements/draft16-platform.md#recursive-calls-with-changing-widths)
+complete C-0463 in §11.8. That moves one group from partial to verified.
+The [declaration checks](measurements/draft16-platform.md#declarations-and-decoded-interfaces)
+added 23 groups at the preceding checkpoint. Steps 1 and 2 still have
+open work. For example, adding a unit can prevent an enum declaration
+from compiling. The biggest remaining section is §11.9, including combined
+effects, recovery and write limits.
 
 ### Verified milestones
 
@@ -145,7 +161,7 @@ The required refusals for changing the kind or unit now pass.
 | Order | Work | What still needs proof |
 | --- | --- | --- |
 | **1 · In progress** | [Checked operations](https://github.com/mech-lang/mech/issues/1034) | Ordinary scalar and linked arithmetic share a planner and emitters. Extend the same checks to the remaining catalog calls, receiver conversions, indexed updates and verifier exits. Compare [range evidence](https://github.com/mech-lang/mech/issues/1070), failure order and public schemas. |
-| **2 · In progress** | [Names and modules](https://github.com/mech-lang/mech/issues/1035) | Use the same environment across [document forms and imports](https://github.com/mech-lang/mech/issues/1033), including mixed roots, enum definitions and interactive edits. Check re-entry with changing widths across decoded interfaces. |
+| **2 · In progress** | [Names and modules](https://github.com/mech-lang/mech/issues/1035) | Use the same environment across [document forms and imports](https://github.com/mech-lang/mech/issues/1033), including mixed roots, enum definitions and interactive edits. Complete capture and missing-evidence checks across decoded interfaces. |
 | 3 | [Expressions, places and collections](https://github.com/mech-lang/mech/issues/1036) | Use the same traversal for selections, activated filters, live shape equations, tuple returns and scatter. Complete [numeric boundaries](https://github.com/mech-lang/mech/issues/1043) and [explicit dimensional operations](https://github.com/mech-lang/mech/issues/1037). |
 | 4 | [Calls and ownership](https://github.com/mech-lang/mech/issues/1039) | Unify argument checking and transfer. Test partial moves, valid remainders and invalidated evidence across later versions. |
 | 5 | [Control and callbacks](https://github.com/mech-lang/mech/issues/1042) | Generalize bounded calls, [provider authority](https://github.com/mech-lang/mech/issues/1038) and [selected checks](https://github.com/mech-lang/mech/issues/1071) through normal control blocks and comprehensions. Remove handler-specific expression compilation. |

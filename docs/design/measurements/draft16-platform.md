@@ -9,7 +9,7 @@ requirements. This comparison starts at `ce6b77b561` on
 fetched. The specification date is 21 December 2026. MechScript is deferred.
 
 See the [verification percentage](../draft16-implementation-plan.md#work-list-for-pr-1030) and the
-[declaration checks](#declarations-and-decoded-interfaces) for the latest results.
+[recursive calls](#recursive-calls-with-changing-widths) for the latest results.
 
 ## What changed in the compiler
 
@@ -1608,20 +1608,19 @@ out := step([4 5 6], false)
 out
 ```
 
-The direct call reaches `unsupported scalar expression or recursive call`.
+At `102865bb57` the direct call reached `unsupported scalar expression or recursive call`.
 For mutual recursion, copy the declaration under `back`, leaving its call
 to `step` intact. Have `step` call `back([1 2], false)` in its second arm.
-Graph emission fails with `missing checked
-specialization of main/step`. No artifact is available in either case.
-These are open compiler gaps in [#1035](https://github.com/mech-lang/mech/issues/1035).
+Graph emission failed with `missing checked
+specialization of main/step`. No artifact was available in either case.
+See the [repair and reruns](#recursive-calls-with-changing-widths) for [#1035](https://github.com/mech-lang/mech/issues/1035).
 Neither refusal counts as a correct result.
 
 The [CLI regression](../../../tests/draft16_run.rs) isolates the other
 half of the rule. With width fixed at three, changing the kind from f64
 to bool or the length unit from meters to feet fails on recursive entry.
 The diagnostic identifies the call on line 4 or 7. Both nonrecursive
-controls publish `7f64`. The negative tests add evidence to one partial
-group and earn no additional percentage points.
+controls publish `7f64`. At that checkpoint the negative tests alone left the group partial.
 
 ### Removal of duplicate work
 
@@ -1714,6 +1713,97 @@ groups have 224 evidence rows at 24 revisions. All 24 resolve to commits
 in this branch's history. The seven counter tests include a reopened group
 and a setup attached to a different issue. Run them with
 `python3 -B -m unittest scripts.tests.test_draft16_progress`.
+
+## Recursive calls with changing widths
+
+C-0463 in §11.8 bundles two obligations. New widths are valid on each
+visit. A recursive call must preserve the type and unit arguments of
+the active declaration. The two outcomes count once in the ledger.
+
+### Reproductions on the production compiler
+
+The [earlier example](#changing-widths-on-recursive-entry) failed at
+compilation on the starting branch (`102865bb57`, compiler `4baebbb4a7`).
+A second control used the same Boolean arms and no row parameter.
+
+| Source variation | Before | After `b96e0f5104` |
+| --- | --- | --- |
+| Direct call with a 3-element seed and a 2-element recursive argument | Unsupported scalar expression or recursive call | Returns `7f64`. |
+| Mutual call through `back`, generic element | Missing checked specialization of `main/step` | Returns `7f64`. Both the generic and the fixed-element programs work. |
+| Fixed Boolean parameter, direct call | Ordinary source returns 7. Adding an unrelated meter declaration prevents compilation. | Both return 7. |
+| Same parameter, mutual calls | Ordinary source rejects the cycle. Adding a meter declaration produces an unsupported-call error. | Both declaration orders and both entry points return 7. |
+| Callback named like its enclosing function | Both return 4. | Both still return 4. The local parameter shadows the function. |
+| Change `f64` to `bool`, or meters to feet, on recursive entry | Rejected while checking the binding. | The checker still identifies the change on line 4 or 7, before artifact creation. |
+
+The CLI comparison used `check` and `run` with and without `--no-opt` for
+nine row programs, plus eight ordinary and unit-bearing scalar controls.
+The [production test](../../../src/runtime/tests/support/specialization_parity.rs)
+also imports `step` from a separate producer. A fixed-element call reads 8
+from the replacement pair `[8 9]`. Two length probes read 2 and 1,
+including a generic length unit in feet. A cached body accepts a second
+client of a different width. Two links with a changed element kind fail
+without installing that client.
+
+One live turn selects the second lane of the pair and adds one, yielding
+10. Selecting index 3 is legal on the seed. On **both** attempts the
+recursive visit fails with `IndexOutOfRange { index: 3, upper_bound: 2 }`
+before addition. The previous 10 remains visible, no effects are staged
+and restoring the valid selector produces another successful addition.
+
+### Shared frame and remaining scope
+
+The declaration collector and the checked module use the same call-target
+walk and cycle test. The compiler records the actual input dimensions on
+the call and keeps the size parameters open on a recursive body. An entry
+in a mutual cycle can refer to a body that is still being checked. The
+defining module records that association before returning to the caller,
+so either function can serve as the root of the cycle.
+
+Ordinary expression and statement bodies now share one frame decision.
+The old rejection of all mutual cycles and the second reconstruction of
+the argument tuple on each recursive edge are gone. Checked calls reuse
+the same parameter locals, match blocks and recursive instruction. The
+existing artifact checks the enclosing target and carrier. The bytecode
+format and resident execution loop are unchanged.
+
+Commit `b96e0f5104` adds 610 and removes 265 lines. Of those, 129 added lines
+are in separate test files, and the engine changes include a link-time cache
+test. The `typed_scalar.rs` change adds 104 lines of wiring. The retirement
+audit on both `102865bb57` and `b96e0f5104` returns 1 with the same six files
+and 23 matches for review. Those include the document routing decision, graph
+entry, text and writer calls and handler segmentation. The adapter for checked
+operands still has to construct frame
+schemas and bind their edges to the lexical scope. The broader frontend
+migration, functions passed around a recursive cycle, effects, transfers
+and recursion across comprehensions need separate coverage. The result
+here concerns value arguments and changing widths.
+
+### Running the recursion checks
+
+```sh
+cargo test --locked --offline -p mech-runtime --test draft16_graph --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks --no-fail-fast --target-dir target/graph-tests -- recursive_frame --nocapture
+cargo test --locked --offline --target-dir target/graph-tests -p mech-engine --features full_compiler,serde,resident-artifact,mech-core/full --test canonical_source_completion --no-fail-fast -- recursive
+MECH_REQUIRE_GPU=1 cargo test --offline --locked -p mech-gpu -p mech-stdlib --no-default-features --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native,mech-gpu/draft16-native,mech-gpu/draft16-gpu --test draft16_conformance --target-dir target/graph-tests --no-fail-fast -- --nocapture --test-threads=1 checked_call_boundaries recursive_frame_rebinds_each_argument
+```
+
+The first GPS/IMU run against the enlarged test set used the intermediate
+compiler and reproduced the ordinary mutual-call refusal (77 passes and
+one failure). The focused `draft16_conformance` rerun on the shared
+implementation passed both tests. It includes the recursive case in
+`checked_call_boundaries` on four executors, plus a resident-only run.
+
+Across source, compiled artifact and decoded bytecode, with optimizations
+disabled and enabled, the first valid live visit recorded one addition
+in each of 24 combinations. The interpreter counted one host lane.
+Resident CPU, native JIT and Apple M3 Metal each dispatched one lane,
+with one readback on Metal. Selection, frame handling, bounds and
+publication still use the shared runtime. The failed accesses caused no
+additional arithmetic dispatch. These observations do not qualify
+standalone native compilation of this program.
+
+The compiler-only engine profile passed 534 tests. The resident engine
+profile passed 1,259 including the 38 `canonical_source_completion` tests.
+The CLI and host passed 209. The core `no_std` check passed.
 
 ## Test evidence for this series
 
@@ -1931,7 +2021,7 @@ cargo test --locked -p mech-runtime --test draft16_graph --no-default-features \
   --target-dir target/graph-tests -- proven_integer_receivers revised_compiler_baseline
 ```
 
-The ledger has 613 rows, including 181 marked unverified. It keeps all
+The ledger has 613 rows, including 180 marked unverified. It keeps all
 307 source locators, including context, examples and
 deferred experiments. Suffixes split compound requirements. Rows beginning
 with `P-` record narrower executable probes. Counts of rows cannot be read
