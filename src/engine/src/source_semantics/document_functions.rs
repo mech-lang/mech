@@ -381,6 +381,55 @@ pub(super) fn source_function_name(function: &SyntaxNode) -> Result<String, Sour
     node_text(&name)
 }
 
+impl CanonicalSourceFrontend {
+    /// Validate lexical authority on the retained declaration. Run before
+    /// demand-driven planning, including for unused functions. A configured
+    /// input or an outer grant cannot introduce a function parameter.
+    pub fn validate_context_inputs(function: &SyntaxNode) -> Result<(), SourceSemanticError> {
+        use mech_syntax::document::{PrefixedContextPathSyntax, SyntaxElement};
+        let mut inputs = BTreeSet::new();
+        for arg in function
+            .children()
+            .filter(|n| n.kind() == SyntaxKind::FunctionArg)
+        {
+            if arg
+                .children_with_tokens()
+                .iter()
+                .any(|e| matches!(e, SyntaxElement::Token(t) if t.kind() == SyntaxKind::At))
+            {
+                let (name, _) = parameter_annotation(&arg)?;
+                inputs.insert(name);
+            }
+        }
+        let mut nodes = vec![function.clone()];
+        while let Some(node) = nodes.pop() {
+            let context = if let Some(path) = PrefixedContextPathSyntax::cast(node.clone()) {
+                path.context()
+                    .map(|id| node_text(id.syntax()))
+                    .transpose()?
+            } else if node.kind() == SyntaxKind::ContextValue {
+                Some(node_text(&node)?.trim_start_matches('@').to_owned())
+            } else {
+                None
+            };
+            if let Some(name) = context
+                && !inputs.contains(&name)
+            {
+                return Err(SourceSemanticError {
+                    code: "source-semantics/implicit-context-capture",
+                    message: format!(
+                        "function {} cannot capture @{name}. Pass the context explicitly",
+                        source_function_name(function)?
+                    ),
+                    anchor: SourceSemanticAnchor::for_node(&node),
+                });
+            }
+            nodes.extend(node.children());
+        }
+        Ok(())
+    }
+}
+
 impl SemanticBuilder {
     pub(super) fn register_document_functions(
         &mut self,
@@ -422,9 +471,6 @@ impl SemanticBuilder {
         name: &str,
         syntax: &SyntaxNode,
     ) -> Result<(), SourceSemanticError> {
-        if name.starts_with('@') && self.input_schema_overrides.contains_key(name) {
-            return Ok(());
-        }
         if let Some(function) = self.active_functions.last() {
             if matches!(
                 self.document_bindings.get(name),

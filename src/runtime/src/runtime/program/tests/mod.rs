@@ -8588,14 +8588,35 @@ fn canonical_functions_capture_lexical_bindings_without_inheriting_caller_locals
 }
 
 #[test]
-fn canonical_functions_admit_configured_resource_inputs_on_first_use() {
+fn implicit_context_reads_never_plan_a_sample() {
+    let mut compiler = RuntimeBuilder::new()
+        .function_catalog(mech_stdlib::source_native_plan_catalog())
+        .build_compiler()
+        .unwrap();
+    for tail in ["answer := 42.0", "answer := sample()"] {
+        let document = canonical_planning_test_document(&format!(
+            "@clock := timer://clock/tick{{:read(tick)}}\nsample() = result<f64> :=\n  result := (@clock/tick).\n\n{tail}\n"
+        ));
+        let error = compiler
+            .compile_document(&document)
+            .err()
+            .expect("implicit read must be rejected");
+        assert!(
+            format!("{error:?}").contains("implicit-context-capture"),
+            "{error:?}"
+        );
+    }
+}
+
+#[test]
+fn canonical_functions_admit_explicit_samples_on_first_use() {
     let mut compiler = RuntimeBuilder::new()
         .function_catalog(mech_stdlib::source_native_plan_catalog())
         .resource_provider(Box::new(ProductTimerProvider))
         .build_compiler()
         .unwrap();
     let document = canonical_planning_test_document(
-        "@clock := timer://clock/tick{:read(tick)}\nsample() = result<f64> :=\n  result := (@clock/tick).\n\nanswer := sample()\n",
+        "@clock := timer://clock/tick{:read(tick)}\nsample(value<f64>) = result<f64> :=\n  result := value.\n\nanswer := sample(@clock/tick)\n",
     );
     let product = compiler.compile_document(&document).unwrap();
     assert!(product.artifact().requirements().iter().any(|(_, requirement)| matches!(requirement,
@@ -9059,9 +9080,12 @@ fn canonical_static_projection_drops_unrelated_unbound_inputs() {
 
 #[test]
 fn canonical_uncalled_functions_do_not_bind_resource_inputs() {
-    for (tail, observed) in [("answer := 42.0", false), ("answer := sample()", true)] {
+    for (tail, observed) in [
+        ("answer := 42.0", false),
+        ("answer := sample(@clock/tick)", true),
+    ] {
         let source = format!(
-            "@clock := timer://clock/tick{{:read(tick)}}\nsample() = result<f64> :=\n  result := (@clock/tick).\n\n{tail}\n"
+            "@clock := timer://clock/tick{{:read(tick)}}\nsample(value<f64>) = result<f64> :=\n  result := value.\n\n{tail}\n"
         );
         let document = canonical_planning_test_document(&source);
         let mut resolver = InMemorySourceResolver::new();

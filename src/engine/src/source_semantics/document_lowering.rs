@@ -943,6 +943,7 @@ fn collect_document_units(
         return Ok(());
     }
     if node.kind() == SyntaxKind::FunctionDefine {
+        CanonicalSourceFrontend::validate_context_inputs(node)?;
         output.push(DocumentUnit::Function(node.clone()));
         return Ok(());
     }

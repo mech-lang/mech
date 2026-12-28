@@ -35,7 +35,7 @@ use mech_engine::ComputeRegionDeclaration;
 use mech_engine::resident::ActivationFacts;
 use mech_engine::resident::ResidentIntegrityMode;
 use mech_engine::{
-    CanonicalSourceFrontend, CanonicalSourceProgram, CompiledResourceSendOperation,
+    CanonicalSourceFrontend, CanonicalSourceProgram,
     CompilerPlanningConfig, ProgramArtifact, ProgramArtifactCompilationProduct,
     ProgramCompilationProduct,
 };
@@ -2138,41 +2138,6 @@ impl<'a> ProgramCompilerView<'a> {
         let mut contexts = index.program_contexts();
         self.materialize_inline_context_imports(&imports, &mut contexts)?;
         let bindings = resolve_canonical_context_bindings(&contexts)?;
-        let operations = canonical_resource_send_operations(&contexts, &bindings);
-
-        let mut input_schemas = BTreeMap::new();
-        let mut reads = BTreeMap::new();
-        let mut planned_reads = BTreeMap::new();
-        for reference in index.program_address_references() {
-            let (context_name, base_uri) = bindings.get(&reference.target).ok_or_else(|| {
-                canonical_compilation_error(format!(
-                    "canonical resource read references unknown context @{}",
-                    reference.target,
-                ))
-            })?;
-            let key = RuntimeResourceKey::new(base_uri, &reference.name)?;
-            let read = RuntimeResourceReadRequest {
-                base_uri: key.base_uri.clone(),
-                path: key.path.clone(),
-                context_name: context_name.clone(),
-            };
-            let request = ExecutionResourceRequest {
-                base_uri: key.base_uri.clone(),
-                path: key.path.clone(),
-                context_name: context_name.clone(),
-                operation: "read".to_owned(),
-                intent: ResourceIntent::Read,
-                // All observations remain captured live input facts. Whether
-                // a host driver is required is separate provider metadata.
-                delivery: mech_core::ResourceDelivery::Live,
-            };
-            let name = format!("@{}/{}", reference.target, reference.name);
-            reads.insert(name.clone(), request);
-            if let Some(value) = plan_read(read).map_err(classify_source_planning)? {
-                input_schemas.insert(name.clone(), canonical_planned_read_schema(&value)?);
-                planned_reads.insert(name, value);
-            }
-        }
 
         let mut writes = BTreeMap::new();
         let mut pending = vec![document.syntax().clone()];
@@ -2191,6 +2156,12 @@ impl<'a> ProgramCompilerView<'a> {
                 ) {
                     continue;
                 }
+            }
+            if node.kind() == mech_syntax::document::SyntaxKind::FunctionDefine {
+                CanonicalSourceFrontend::validate_context_inputs(&node)
+                    .map_err(|e| canonical_compilation_error(e.to_string()))?;
+                // Parameter-relative paths are instantiated at their calls.
+                continue;
             }
             if let Some(assignment) =
                 mech_syntax::document::VariableAssignSyntax::cast(node.clone())
@@ -2211,12 +2182,15 @@ impl<'a> ProgramCompilerView<'a> {
                             .ok_or_else(|| {
                                 canonical_compilation_error("resource assignment has no path")
                             })?;
-                        let (context_name, base_uri) = bindings.get(&context).ok_or_else(|| {
+                        let binding = bindings.get(&context).ok_or_else(|| {
                             canonical_compilation_error(format!(
                                 "resource assignment references unknown context @{context}"
                             ))
                         })?;
+                        let crate::RuntimeContextBase::ResourceUri(base_uri) = &binding.base;
+                        let context_name = &binding.resource_context_name;
                         let key = RuntimeResourceKey::new(base_uri, &address)?;
+                        context_operation(binding, &key.path, ResourceIntent::Assign)?;
                         writes.insert(
                             format!("=@{context}/{address}"),
                             ExecutionResourceRequest {
@@ -2250,28 +2224,72 @@ impl<'a> ProgramCompilerView<'a> {
                     .address()
                     .and_then(|value| value.syntax().text().ok())
                     .ok_or_else(|| canonical_compilation_error("resource send has no path"))?;
-                let (context_name, base_uri) = bindings.get(&context).ok_or_else(|| {
+                let binding = bindings.get(&context).ok_or_else(|| {
                     canonical_compilation_error(format!(
                         "canonical resource send references unknown context @{context}",
                     ))
                 })?;
+                let crate::RuntimeContextBase::ResourceUri(base_uri) = &binding.base;
+                let context_name = &binding.resource_context_name;
                 let key = RuntimeResourceKey::new(base_uri, &address)?;
-                let mut request = ExecutionResourceRequest {
+                let operation = context_operation(binding, &key.path, ResourceIntent::Send)?;
+                let request = ExecutionResourceRequest {
                     base_uri: key.base_uri,
                     path: key.path,
                     context_name: context_name.clone(),
-                    operation: "write".to_owned(),
+                    operation: operation.to_owned(),
                     intent: ResourceIntent::Send,
                     delivery: mech_core::ResourceDelivery::Snapshot,
                 };
-                if let Some(operation) = declared_resource_send_operation(&request, &operations)? {
-                    request.operation = operation.to_owned();
-                }
                 writes.insert(format!("@{context}/{address}"), request);
                 continue;
             }
             pending.extend(node.children());
         }
+        let mut input_schemas = BTreeMap::new();
+        let mut reads = BTreeMap::new();
+        let mut planned_reads = BTreeMap::new();
+        let references = index.program_address_references();
+        for reference in &references {
+            let binding = bindings.get(&reference.target).ok_or_else(|| {
+                canonical_compilation_error(format!(
+                    "canonical resource read references unknown context @{}",
+                    reference.target,
+                ))
+            })?;
+            let crate::RuntimeContextBase::ResourceUri(base_uri) = &binding.base;
+            let context_name = &binding.resource_context_name;
+            let key = RuntimeResourceKey::new(base_uri, &reference.name)?;
+            context_operation(binding, &key.path, ResourceIntent::Read)?;
+            let request = ExecutionResourceRequest {
+                base_uri: key.base_uri.clone(),
+                path: key.path.clone(),
+                context_name: context_name.clone(),
+                operation: "read".to_owned(),
+                intent: ResourceIntent::Read,
+                // All observations remain captured live input facts. Whether
+                // a host driver is required is separate provider metadata.
+                delivery: mech_core::ResourceDelivery::Live,
+            };
+            let name = format!("@{}/{}", reference.target, reference.name);
+            reads.insert(name, request);
+        }
+        // Resolve and validate every lexical use before the first provider
+        // request. Preserve observation order and the original binding names.
+        for reference in references {
+            let name = format!("@{}/{}", reference.target, reference.name);
+            let request = &reads[&name];
+            let read = RuntimeResourceReadRequest {
+                base_uri: request.base_uri.clone(),
+                path: request.path.clone(),
+                context_name: request.context_name.clone(),
+            };
+            if let Some(value) = plan_read(read).map_err(classify_source_planning)? {
+                input_schemas.insert(name.clone(), canonical_planned_read_schema(&value)?);
+                planned_reads.insert(name, value);
+            }
+        }
+
         Ok((input_schemas, reads, writes, planned_reads))
     }
 
@@ -2951,18 +2969,15 @@ fn narrow_compute_input_f64(port: &str, value: f64) -> MResult<f32> {
     })
 }
 
-/// Preserve caller order for independent roots while promoting any requested
-/// dependency ahead of its consumer. That lets an explicit dependency execute
-/// exactly once in the shared program. Caller-visible outputs are published
-/// separately after planning so this topological order cannot reorder them.
-
+/// Resolve aliases in dependency order, retaining each binding's narrowed
+/// view independently of other names referring to the same provider.
 fn resolve_canonical_context_bindings(
     contexts: &[crate::SourceContextDeclaration],
-) -> MResult<BTreeMap<String, (String, String)>> {
+) -> MResult<crate::RuntimeContextRegistry> {
     let mut declarations = BTreeMap::new();
     for context in contexts {
         if declarations
-            .insert(context.name.clone(), &context.base)
+            .insert(context.name.as_str(), context)
             .is_some()
         {
             return Err(canonical_compilation_error(format!(
@@ -2971,123 +2986,103 @@ fn resolve_canonical_context_bindings(
             )));
         }
     }
-
-    fn resolve(
-        name: &str,
-        declarations: &BTreeMap<String, &SourceContextBase>,
-        resolved: &mut BTreeMap<String, (String, String)>,
-        active: &mut BTreeSet<String>,
-    ) -> MResult<(String, String)> {
-        if let Some(binding) = resolved.get(name) {
-            return Ok(binding.clone());
-        }
-        if !active.insert(name.to_owned()) {
-            return Err(canonical_compilation_error(format!(
-                "canonical context inheritance contains a cycle at `@{name}`",
-            )));
-        }
-        let base = declarations.get(name).ok_or_else(|| {
-            canonical_compilation_error(format!(
-                "canonical context `@{name}` references an unknown base context",
-            ))
-        })?;
-        let binding = match base {
-            SourceContextBase::ResourceUri(base_uri) => {
-                if base_uri.is_empty() {
-                    return Err(canonical_compilation_error(format!(
-                        "canonical context `@{name}` has an empty resource URI",
-                    )));
-                }
-                let context_name = base_uri
-                    .trim_end_matches('/')
-                    .rsplit('/')
-                    .next()
-                    .unwrap_or(base_uri)
-                    .to_owned();
-                (context_name, (*base_uri).clone())
+    let mut resolved = crate::RuntimeContextRegistry::new();
+    for &name in declarations.keys() {
+        let mut chain = Vec::new();
+        let mut next = name;
+        while !resolved.contains(next) {
+            let declaration = declarations.get(next).ok_or_else(|| {
+                canonical_compilation_error(format!("unknown base context @{next}"))
+            })?;
+            if chain.len() >= declarations.len() {
+                return Err(canonical_compilation_error(format!(
+                    "canonical context inheritance contains a cycle at `@{next}`"
+                )));
             }
-            SourceContextBase::Context(base) => resolve(base, declarations, resolved, active)?,
-        };
-        active.remove(name);
-        resolved.insert(name.to_owned(), binding.clone());
-        Ok(binding)
-    }
-
-    let mut resolved = BTreeMap::new();
-    for name in declarations.keys() {
-        resolve(name, &declarations, &mut resolved, &mut BTreeSet::new())?;
+            chain.push(*declaration);
+            match &declaration.base {
+                SourceContextBase::ResourceUri(_) => break,
+                SourceContextBase::Context(base) => next = base,
+            }
+        }
+        for declaration in chain.into_iter().rev() {
+            let binding = crate::RuntimeContextBinding::from_source_with_registry(
+                crate::SourceScope::Program,
+                declaration,
+                &resolved,
+            )
+            .map_err(|error| canonical_compilation_error(error.kind_message()))?;
+            resolved.insert(binding)?;
+        }
     }
     Ok(resolved)
 }
 
-fn canonical_resource_send_operations(
-    contexts: &[crate::SourceContextDeclaration],
-    bindings: &BTreeMap<String, (String, String)>,
-) -> Vec<CompiledResourceSendOperation> {
-    contexts
-        .iter()
-        .filter_map(|context| {
-            bindings.get(&context.name).map(|(_, base_uri)| {
-                context.capabilities.iter().filter_map(move |capability| {
-                    (capability.operation != "read").then(|| CompiledResourceSendOperation {
-                        base_uri: base_uri.clone(),
-                        path: match &capability.scope {
-                            crate::SourceContextCapabilityScope::Path(path) => Some(path.clone()),
-                            crate::SourceContextCapabilityScope::Wildcard => None,
-                        },
-                        operation: capability.operation.clone(),
-                    })
-                })
-            })
-        })
-        .flatten()
-        .collect()
+fn resource_send_path_specificity(scope: &str, path: &str) -> Option<u8> {
+    mech_core::type_system::context_path::path_covers(scope, path).then_some(if scope == path {
+        2
+    } else if scope == "*" {
+        0
+    } else {
+        1
+    })
 }
 
-fn resource_send_path_specificity(declared: Option<&str>, requested: &str) -> Option<u8> {
-    match declared {
-        None => Some(0),
-        Some(path) if path == requested => Some(2),
-        Some(path) => {
-            let prefix = path.strip_suffix("/*")?;
-            requested
-                .strip_prefix(prefix)
-                .is_some_and(|suffix| suffix.starts_with('/'))
-                .then_some(1)
-        }
+/// A custom send operation can be more specific than a wildcard. A
+/// different alias of the provider can never supply that operation.
+fn context_operation<'a>(
+    binding: &'a crate::RuntimeContextBinding,
+    path: &str,
+    intent: ResourceIntent,
+) -> MResult<&'a str> {
+    use mech_core::type_system::context_path::validate_path;
+    validate_path(path, false).map_err(canonical_compilation_error)?;
+    let expected = if intent == ResourceIntent::Read {
+        "read"
+    } else {
+        "write"
+    };
+    // A bare provider URI has no source restriction. Its schema, protocol
+    // and host grant are still checked independently at admission.
+    if binding.capabilities.is_empty() {
+        return Ok(expected);
     }
-}
-
-fn declared_resource_send_operation<'a>(
-    request: &ExecutionResourceRequest,
-    operations: &'a [CompiledResourceSendOperation],
-) -> MResult<Option<&'a str>> {
     let mut selected = None;
     for specificity in [2, 1, 0] {
-        for declaration in operations.iter().filter(|declaration| {
-            declaration.base_uri == request.base_uri
-                && resource_send_path_specificity(declaration.path.as_deref(), &request.path)
-                    == Some(specificity)
-        }) {
-            match selected {
-                None => selected = Some(declaration.operation.as_str()),
-                Some(operation) if operation == declaration.operation => {}
-                Some(operation) => {
-                    return Err(route_failure(
-                        ResidentRouteFailureClass::InvalidArtifact,
-                        format!(
-                            "resource send `{}/{}` resolves to both `{operation}` and `{}`",
-                            request.base_uri, request.path, declaration.operation,
-                        ),
-                    ));
-                }
+        for capability in &binding.capabilities {
+            let operation = capability.operation.as_str();
+            let allowed = match intent {
+                ResourceIntent::Send => operation != "read",
+                ResourceIntent::Read | ResourceIntent::Assign => operation == expected,
+            };
+            if !allowed {
+                continue;
             }
+            let scope = capability.scope.path();
+            if resource_send_path_specificity(scope, path) != Some(specificity) {
+                continue;
+            }
+            if let Some(first) = selected
+                && first != operation
+            {
+                return Err(route_failure(
+                    ResidentRouteFailureClass::InvalidArtifact,
+                    format!(
+                        "resource send `@{}/{path}` resolves to both `{first}` and `{operation}`",
+                        binding.name
+                    ),
+                ));
+            }
+            selected = Some(operation);
         }
-        if selected.is_some() {
-            break;
+        if let Some(operation) = selected {
+            return Ok(operation);
         }
     }
-    Ok(selected)
+    Err(canonical_compilation_error(format!(
+        "@{} does not permit :{expected} at {path}",
+        binding.name,
+    )))
 }
 
 #[cfg(test)]
@@ -3142,26 +3137,26 @@ mod resource_send_scope_tests {
     #[test]
     fn prefix_wildcard_resource_paths_match_descendants_with_lower_specificity() {
         assert_eq!(
-            resource_send_path_specificity(Some("messages/42"), "messages/42"),
+            resource_send_path_specificity("messages/42", "messages/42"),
             Some(2)
         );
         assert_eq!(
-            resource_send_path_specificity(Some("messages/*"), "messages/42"),
+            resource_send_path_specificity("messages/*", "messages/42"),
             Some(1)
         );
         assert_eq!(
-            resource_send_path_specificity(Some("messages/*"), "messages/42/body"),
+            resource_send_path_specificity("messages/*", "messages/42/body"),
             Some(1)
         );
         assert_eq!(
-            resource_send_path_specificity(Some("messages/*"), "messages"),
+            resource_send_path_specificity("messages/*", "messages"),
             None
         );
         assert_eq!(
-            resource_send_path_specificity(Some("other/*"), "messages/42"),
+            resource_send_path_specificity("other/*", "messages/42"),
             None
         );
-        assert_eq!(resource_send_path_specificity(None, "messages/42"), Some(0));
+        assert_eq!(resource_send_path_specificity("*", "messages/42"), Some(0));
     }
 }
 

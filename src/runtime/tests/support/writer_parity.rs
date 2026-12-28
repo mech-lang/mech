@@ -429,3 +429,71 @@ right(a<string>, @dest<logger>, b<string>) => (s<string>) :=
         });
     }
 }
+
+#[test]
+fn source_context_obligations_precede_host_access() {
+    use mech_runtime::ResidentDurabilityPolicy::Retained;
+    let cli = || builder(Sink::default(), false);
+    for prefix in ["", "d<m> := 1\n"] {
+        for (source, reason) in [
+            (
+                "@out := cli://cli/stdout{:write(line)}\nbad(x<string>) => <string> :=\n  @out/line <- x\n  x.\nbad(\"hi\")",
+                "@out",
+            ),
+            (
+                "@out := cli://cli/stdout{:write(line)}\nbad(x<string>) => (s<string>) :=\n  @out/line <- x\n  s := x.\n1",
+                "@out",
+            ),
+            (
+                "@all := cli://cli/args{:read(*)}\n@one := @all{:read(1)}\narg := @one/2",
+                "@one",
+            ),
+            (
+                "@all := cli://cli/args{:read(*)}\n@one := @all{:read(1)}\n@wide := @one{:read(*)}\narg := @wide/1",
+                "@one",
+            ),
+            (
+                "@out := cli://cli/args{:read(*)}\n@out/line <- \"hi\"",
+                "@out",
+            ),
+        ] {
+            let program = format!("{prefix}{source}");
+            let e = cli()
+                .build_compiler()
+                .unwrap()
+                .compile_source_artifact(&program)
+                .err()
+                .expect("implicit capture or invalid view");
+            let message = format!("{e:?}");
+            assert!(
+                message.contains("CanonicalProgramCompilationError")
+                    && message.contains(reason)
+                    && (message.contains("context")
+                        || message.contains("permit")
+                        || message.contains("authorize")
+                        || message.contains("unknown name @out"))
+                    && !message.contains("unsupported-checked-call"),
+                "{program}: {message}"
+            );
+        }
+    }
+    // Both spellings resolve to the same provider and address. A sibling's
+    // authority cannot widen this binding, even when planning a send.
+    for source in [
+        "@wide := cli://cli/stdout{:write(*)}\n@restricted := cli://cli/stdout{:read(*)}\n@restricted/line <- \"hidden\"",
+        "@wide := cli://cli/stdout{:write(*)}\n@restricted := @wide{:write(items/*)}\n@restricted/items-other/key <- \"hidden\"",
+        "@wide := cli://cli/stdout{:write(*)}\n@restricted := @wide{:write(items/*)}\n@restricted/line = \"hidden\"",
+        "@wide := cli://cli/stdout{:write(*)}\n@restricted := @wide{:write(items/*)}\n@alias := @restricted\n@alias/line <- \"hidden\"",
+    ] {
+        let mut rt = cli().build().unwrap();
+        let err = rt
+            .load_source_program(source, Retained)
+            .err()
+            .expect("out-of-view write");
+        let msg = format!("{err:?}");
+        assert!(
+            msg.contains("CanonicalProgramCompilationError") && msg.contains("does not permit"),
+            "{source}: {msg}"
+        );
+    }
+}

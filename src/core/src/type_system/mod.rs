@@ -1,6 +1,7 @@
 //! Storage-blind semantic type-system authorities.
 
 pub mod builtin;
+pub mod context_path;
 pub mod conversion;
 pub mod diagnostic;
 #[cfg(feature = "semantic-compiler")]
