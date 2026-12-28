@@ -17,6 +17,18 @@ pub fn classify_import_specifier(specifier: impl Into<String>) -> SourceImportDe
             item: None,
             kind: SourceImportKind::Wildcard,
         }
+    } else if let Some((module, name)) = specifier.rsplit_once('/')
+        && module.ends_with(".mec")
+        && !name.is_empty()
+        && !name.contains('.')
+    {
+        SourceImportDeclaration {
+            specifier: module.to_string(),
+            alias: None,
+            module: None,
+            item: None,
+            kind: SourceImportKind::Single { name: name.to_string() },
+        }
     } else if is_source_specifier(&specifier) {
         SourceImportDeclaration {
             specifier,
@@ -119,7 +131,7 @@ pub fn import_requires_source_dependency(import: &SourceImportDeclaration) -> bo
     }
 
     matches!(import.kind, SourceImportKind::DependencyOnly)
-        || matches!(import.kind, SourceImportKind::Wildcard)
+        || matches!(import.kind, SourceImportKind::Wildcard | SourceImportKind::Single { .. })
             && is_source_specifier(&import.specifier)
 }
 

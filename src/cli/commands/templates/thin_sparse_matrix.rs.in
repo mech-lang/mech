@@ -1,0 +1,1660 @@
+//! Private sparse F64 matrices for indexed equality comprehensions and broadcasts.
+use super::{Context, Handle, Value, flow, matrix, text_row};
+use alloc::{boxed::Box, rc::Rc, vec::Vec};
+use hashbrown::HashMap;
+
+const STORAGE: &str = "thin sparse matrix is too large";
+
+#[derive(Clone, Copy)]
+struct Entry {
+    row: u32,
+    value: f64,
+}
+
+// Most columns of an equality matrix have only a few entries. Store those
+// in the column header, spilling to a growable buffer only when needed.
+enum Column {
+    Inline { entries: [Entry; 3], len: u8 },
+    Heap(Vec<Entry>),
+}
+
+impl Column {
+    fn new() -> Self {
+        Self::Inline {
+            entries: [Entry { row: 0, value: 0.0 }; 3],
+            len: 0,
+        }
+    }
+
+    fn push(&mut self, entry: Entry) -> Result<(), &'static str> {
+        match self {
+            Self::Inline { entries, len } if (*len as usize) < entries.len() => {
+                entries[*len as usize] = entry;
+                *len += 1;
+            }
+            Self::Inline { entries, .. } => {
+                let mut buffer = Vec::new();
+                buffer.try_reserve(entries.len() + 1).map_err(|_| STORAGE)?;
+                buffer.extend_from_slice(entries);
+                buffer.push(entry);
+                *self = Self::Heap(buffer);
+            }
+            Self::Heap(buffer) => {
+                buffer.try_reserve(1).map_err(|_| STORAGE)?;
+                buffer.push(entry);
+            }
+        }
+        Ok(())
+    }
+
+    fn last_mut(&mut self) -> Option<&mut Entry> {
+        match self {
+            Self::Inline { entries, len } => entries[..*len as usize].last_mut(),
+            Self::Heap(buffer) => buffer.last_mut(),
+        }
+    }
+}
+
+impl core::ops::Deref for Column {
+    type Target = [Entry];
+
+    fn deref(&self) -> &[Entry] {
+        match self {
+            Self::Inline { entries, len } => &entries[..*len as usize],
+            Self::Heap(buffer) => buffer,
+        }
+    }
+}
+
+impl<'a> IntoIterator for &'a Column {
+    type Item = &'a Entry;
+    type IntoIter = core::slice::Iter<'a, Entry>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
+    }
+}
+
+// A broadcast against unique keys has at most one nonzero per row. Keep
+// column numbers until an operation actually needs a column traversal.
+// Two unweighted indicators can be combined with just three coefficients
+// (left only, right only, both). No reassociation of float operations.
+struct Indexed {
+    first: Rc<Vec<u32>>,
+    second: Option<Rc<Vec<u32>>>,
+    weights: Vec<f64>,
+    values: [f64; 3],
+    width: usize,
+    expanded: core::cell::OnceCell<Rc<SparseMatrix>>,
+}
+
+impl Indexed {
+    const ABSENT: u32 = u32::MAX;
+
+    fn new(first: Rc<Vec<u32>>, width: usize) -> Self {
+        Self { first, second: None, weights: Vec::new(), values: [1.0, 0.0, 0.0],
+               width, expanded: core::cell::OnceCell::new() }
+    }
+
+    fn single(&self) -> bool {
+        self.second.is_none() && self.weights.is_empty()
+    }
+
+    fn weight(&self, row: usize) -> f64 {
+        if self.weights.is_empty() { self.values[0] } else { self.weights[row] }
+    }
+
+    #[inline]
+    fn entries(&self, row: usize) -> [(u32, f64); 2] {
+        let a = self.first[row];
+        let b = self.second.as_ref().map_or(Self::ABSENT, |v| v[row]);
+        if a == b {
+            [(a, self.values[2]), (Self::ABSENT, 0.0)]
+        } else {
+            [(a, self.weight(row)), (b, self.values[1])]
+        }
+    }
+
+    fn expand(&self) -> Result<SparseMatrix, &'static str> {
+        let mut result = SparseMatrix::new(self.first.len(), self.width)?;
+        for row in 0..self.first.len() {
+            for (col, value) in self.entries(row) {
+                if col != Self::ABSENT && value.to_bits() != 0 {
+                    result.push(row as u32, col as usize, value)?;
+                }
+            }
+        }
+        Ok(result)
+    }
+
+    fn combine(&self, other: &Self, op: &impl Fn(f64, f64) -> f64) -> Result<SparseMatrix, &'static str> {
+        if self.single() && other.single() {
+            let mut pair = Self::new(self.first.clone(), self.width);
+            pair.second = Some(other.first.clone());
+            pair.values = [op(1.0, 0.0), op(0.0, 1.0), op(1.0, 1.0)];
+            return Ok(SparseMatrix::indexed(pair));
+        }
+        if let Some(rows) = SmallRows::combine(self, other, op) {
+            return Ok(SparseMatrix::compact(Rc::new(rows), None));
+        }
+        let mut result = SparseMatrix::new(self.first.len(), self.width)?;
+        for row in 0..self.first.len() {
+            let mut right = other.entries(row);
+            for (col, a) in self.entries(row) {
+                if col == Self::ABSENT { continue; }
+                let b = if col == right[0].0 {
+                    core::mem::replace(&mut right[0], (Self::ABSENT, 0.0)).1
+                } else if col == right[1].0 {
+                    core::mem::replace(&mut right[1], (Self::ABSENT, 0.0)).1
+                } else { 0.0 };
+                let value = op(a, b);
+                if value.to_bits() != 0 { result.push(row as u32, col as usize, value)?; }
+            }
+            for (col, b) in right {
+                if col == Self::ABSENT { continue; }
+                let value = op(0.0, b);
+                if value.to_bits() != 0 { result.push(row as u32, col as usize, value)?; }
+            }
+        }
+        Ok(result)
+    }
+
+    fn scale(&self, column: &[u64], op: &impl Fn(f64, f64) -> f64) -> Result<SparseMatrix, &'static str> {
+        let mut row = Self::new(self.first.clone(), self.width);
+        row.weights.try_reserve_exact(column.len()).map_err(|_| STORAGE)?;
+        for &bits in column { row.weights.push(op(1.0, f64::from_bits(bits))); }
+        Ok(SparseMatrix::indexed(row))
+    }
+}
+
+// A narrow integer incidence matrix needs neither a heap per column nor
+// a second copy for its transpose. Preserve the ordinary column layout
+// as a lazy fallback for consumers that require it.
+#[derive(Clone, Copy, Default)]
+struct Edge(u32);
+
+impl Edge {
+    fn index(self) -> usize { (self.0 & 0x00ff_ffff) as usize }
+    fn value(self) -> i64 { ((self.0 as i32) >> 24) as i64 }
+}
+
+struct SmallView {
+    data: Rc<SmallRows>,
+    expanded: core::cell::OnceCell<SparseMatrix>,
+}
+
+struct SmallRows {
+    width: usize,
+    rows: Vec<[Edge; 3]>,
+    // (degree, xor of incident edge positions) identifies the remaining
+    // edge in constant time as soon as a column becomes a singleton.
+    incidences: Vec<(u32, u32)>,
+    work: usize,
+    // An exact solve can certify a following multiplication. Save words,
+    // not handles, since an unrelated operation can recycle a value slot.
+    proof: core::cell::OnceCell<(Vec<u64>, Vec<u64>)>,
+}
+
+impl SmallRows {
+    fn combine(a: &Indexed, b: &Indexed, op: &impl Fn(f64, f64) -> f64) -> Option<Self> {
+        let n = a.first.len();
+        if n < 32 || n > (u32::MAX / 4) as usize || a.width > (1 << 24)
+            || a.second.is_some() || b.second.is_none() { return None; }
+        let mut rows = Vec::new();
+        let mut incidences = Vec::new();
+        rows.try_reserve_exact(n).ok()?;
+        incidences.try_reserve_exact(a.width).ok()?;
+        incidences.resize(a.width, (0u32, 0u32));
+        let mut work = 0usize;
+        for i in 0..n {
+            let first = a.first[i];
+            let right = b.entries(i);
+            // Keep overlapping operands on the ordinary merge path.
+            if first != Indexed::ABSENT && (first == right[0].0 || first == right[1].0) {
+                return None;
+            }
+            let mut row = [Edge::default(); 3];
+            let values = [(first, op(a.weight(i), 0.0)),
+                          (right[0].0, op(0.0, right[0].1)),
+                          (right[1].0, op(0.0, right[1].1))];
+            for (k, (col, val)) in values.into_iter().enumerate() {
+                if col == Indexed::ABSENT || val.to_bits() == 0 { continue; }
+                let v = val as i8;
+                if v == 0 || val != v as f64 { return None; }
+                row[k] = Edge(col | (v as u32) << 24);
+                let (degree, xor) = &mut incidences[col as usize];
+                // (degree+1)^2 - degree^2
+                work = work.checked_add(2 * *degree as usize + 1)?;
+                *degree += 1;
+                *xor ^= (i as u32) << 2 | k as u32;
+            }
+            rows.push(row);
+        }
+        Some(Self { width: a.width, rows, incidences, work, proof: core::cell::OnceCell::new() })
+    }
+
+    fn multiply_transpose(&self, values: &[u64], columns: usize) -> Option<Vec<u64>> {
+        let n = self.rows.len();
+        if let Some((solution, product)) = self.proof.get()
+            && values == solution.as_slice()
+        {
+            let mut words = Vec::new();
+            words.try_reserve_exact(product.len()).ok()?;
+            words.extend_from_slice(product);
+            return Some(words);
+        }
+        let mut words = matrix::blank(self.width.checked_mul(columns)?)?;
+        for c in 0..columns {
+            let out = &mut words[c*self.width..][..self.width];
+            for (row, &bits) in self.rows.iter().zip(&values[c*n..][..n]) {
+                let scale = f64::from_bits(bits);
+                if !scale.is_finite() { return None; }
+                if scale == 0.0 { continue; }
+                for &edge in row {
+                    if edge.0 != 0 {
+                        let dest = &mut out[edge.index()];
+                        *dest = (f64::from_bits(*dest) + scale * edge.value() as f64).to_bits();
+                    }
+                }
+            }
+        }
+        Some(words)
+    }
+
+    // A small fixed number of right-hand sides can be propagated as
+    // adjacent lanes. Other widths retain the column-major algorithm.
+    fn triangular(&self, b: &[u64], cols: usize) -> Option<Vec<u64>> {
+        match cols {
+            1 => self.solve_lanes::<1>(b),
+            2 => self.solve_lanes::<2>(b),
+            _ => None,
+        }
+    }
+
+    // Same full-rank and exactness test as triangular(). At most three
+    // signed bytes give a row L1 norm <= 384, below the 2^26 bound.
+    fn solve_lanes<const K: usize>(&self, b: &[u64]) -> Option<Vec<u64>> {
+        const SCALE: i64 = 1 << 26;
+        let (n, m) = (self.rows.len(), self.width);
+        if m < n || m.checked_mul(K)? != b.len() { return None; }
+        let mut rhs = Vec::new();
+        rhs.try_reserve_exact(m).ok()?;
+        let mut queue = Vec::new();
+        queue.try_reserve_exact(m).ok()?;
+        for (i, &(degree, xor)) in self.incidences.iter().enumerate() {
+            let mut row = [0i64; K];
+            for c in 0..K {
+                let x = f64::from_bits(b[c*m+i]);
+                if x.abs() > SCALE as f64 || x != x as i32 as f64 { return None; }
+                row[c] = x as i64 * SCALE;
+            }
+            if degree == 1 { queue.push(i); }
+            rhs.push((degree, xor, row));
+        }
+        let mut out = matrix::blank(n.checked_mul(K)?)?;
+        let mut solved = 0;
+        while let Some(i) = queue.pop() {
+            let (count, pos, amount) = rhs[i];
+            if count == 0 { continue; }
+            let j = (pos >> 2) as usize;
+            let row = &self.rows[j];
+            let v = row[(pos & 3) as usize].value();
+            // A zero RHS has an exact zero quotient in every lane. The
+            // result was zero-filled. Still retire every incidence, since
+            // its degree determines which column becomes a singleton.
+            if amount == [0; K] {
+                if v == 0 {
+                    return None;
+                }
+                solved += 1;
+                for (k, &edge) in row.iter().enumerate() {
+                    if edge.0 == 0 {
+                        continue;
+                    }
+                    let (degree, xor, _) = &mut rhs[edge.index()];
+                    *degree -= 1;
+                    *xor ^= (j as u32) << 2 | k as u32;
+                    if *degree == 1 {
+                        queue.push(edge.index());
+                    }
+                }
+                continue;
+            }
+            let mut quot = [0i64; K];
+            for c in 0..K {
+                let q = amount[c].checked_div(v)?;
+                if q * v != amount[c] || q.unsigned_abs() > (1 << 53) { return None; }
+                out[c*n+j] = (q as f64 / SCALE as f64).to_bits();
+                quot[c] = q;
+            }
+            solved += 1;
+            for (k, &edge) in row.iter().enumerate() {
+                if edge.0 == 0 { continue; }
+                let (degree, xor, dest) = &mut rhs[edge.index()];
+                *degree -= 1;
+                *xor ^= (j as u32) << 2 | k as u32;
+                if *degree == 1 { queue.push(edge.index()); }
+                // 53-bit q times a signed byte always fits in i64.
+                for c in 0..K {
+                    dest[c] = dest[c].checked_sub(quot[c] * edge.value())?;
+                }
+            }
+        }
+        if solved != n || rhs.iter().any(|x| x.2 != [0; K]) { return None; }
+        // Prove the floating-point dot products as well. Every term is
+        // q * coefficient / SCALE. If the sum of the absolute numerators
+        // fits in 53 bits then every partial sum, in any order, is exact.
+        let degree = self.incidences.iter().map(|x| x.0).max().unwrap_or(0);
+        let max_q = (1u64 << 53) / (128 * u64::from(degree).max(1));
+        let bound = max_q as f64 / SCALE as f64;
+        if self.proof.get().is_none() && out.iter().all(|&x| f64::from_bits(x).abs() <= bound) {
+            let mut solution = Vec::new();
+            let mut product = Vec::new();
+            if solution.try_reserve_exact(out.len()).is_ok() && product.try_reserve_exact(b.len()).is_ok() {
+                solution.extend_from_slice(&out);
+                // Dot products begin with +0, including for a -0 RHS.
+                product.extend(b.iter().map(|&x| if x == (-0.0_f64).to_bits() { 0 } else { x }));
+                let _ = self.proof.set((solution, product));
+            }
+        }
+        Some(out)
+    }
+}
+
+pub(super) struct SparseMatrix {
+    compact: Option<Box<SmallView>>,
+    pending: Option<Box<Indexed>>,
+    // Insertion and count accumulation maintain this flag. Once the
+    // matrix is published it is immutable, so all consumers can reuse it.
+    finite: bool,
+    transpose_of: Option<Handle>,
+    rows: u32,
+    columns: Vec<Column>,
+}
+
+impl SparseMatrix {
+    fn compact(data: Rc<SmallRows>, transpose_of: Option<Handle>) -> Self {
+        let rows = if transpose_of.is_some() { data.width } else { data.rows.len() };
+        let view = SmallView { data, expanded: core::cell::OnceCell::new() };
+        Self { compact: Some(Box::new(view)), rows: rows as u32, pending: None,
+               finite: true, transpose_of, columns: Vec::new() }
+    }
+
+    fn full(&self) -> Option<&Self> {
+        let Some(view) = &self.compact else { return Some(self) };
+        if view.expanded.get().is_none() {
+            let (m, n) = self.geometry();
+            let mut out = Self::new(m, n).ok()?;
+            out.transpose_of = self.transpose_of;
+            for (r, row) in view.data.rows.iter().enumerate() {
+                let mut sorted = *row;
+                if self.transpose_of.is_some() {
+                    sorted.sort_unstable_by_key(|e| e.index());
+                }
+                for edge in sorted {
+                    if edge.0 == 0 { continue; }
+                    let col = edge.index();
+                    let (i, j) = if self.transpose_of.is_some() { (col, r) } else { (r, col) };
+                    out.push(i as u32, j, edge.value() as f64).ok()?;
+                }
+            }
+            view.expanded.set(out).ok()?;
+        }
+        view.expanded.get()
+    }
+
+    fn indexed(index: Indexed) -> Self {
+        Self { compact: None, rows: index.first.len() as u32, columns: Vec::new(), pending: Some(Box::new(index)),
+               finite: true, transpose_of: None }
+    }
+
+    fn new(rows: usize, columns: usize) -> Result<Self, &'static str> {
+        let rows = u32::try_from(rows).map_err(|_| STORAGE)?;
+        u32::try_from(columns).map_err(|_| STORAGE)?;
+        let mut storage = Vec::new();
+        storage.try_reserve_exact(columns).map_err(|_| STORAGE)?;
+        storage.resize_with(columns, Column::new);
+        Ok(Self {
+            rows,
+            pending: None,
+            compact: None,
+            columns: storage,
+            transpose_of: None,
+            finite: true,
+        })
+    }
+
+    pub(super) fn geometry(&self) -> (usize, usize) {
+        if let Some(view) = &self.compact {
+            let dim = (view.data.rows.len(), view.data.width);
+            return if self.transpose_of.is_some() { (dim.1, dim.0) } else { dim };
+        }
+        (self.rows as usize, self.pending.as_ref().map_or(self.columns.len(), |i| i.width))
+    }
+
+    fn push(&mut self, row: u32, column: usize, value: f64) -> Result<(), &'static str> {
+        self.finite &= value.is_finite();
+        self.columns[column].push(Entry { row, value })
+    }
+
+    fn scatter(&self, index: usize, words: &mut [u64]) {
+        for entry in &self.columns[index] {
+            words[entry.row as usize] = entry.value.to_bits();
+        }
+    }
+
+    fn finite(&self) -> bool {
+        self.finite
+    }
+}
+
+fn raw(ctx: &Context, handle: Handle) -> Option<&Rc<SparseMatrix>> {
+    let Value::SparseMatrix(matrix) = ctx.get(handle)? else {
+        return None;
+    };
+    Some(matrix)
+}
+
+fn resolved(ctx: &Context, handle: Handle) -> Option<&Rc<SparseMatrix>> {
+    let matrix = raw(ctx, handle)?;
+    let Some(index) = matrix.pending.as_ref() else { return Some(matrix) };
+    if index.expanded.get().is_none() {
+        index.expanded.set(Rc::new(index.expand().ok()?)).ok()?;
+    }
+    index.expanded.get()
+}
+
+pub(super) fn get(ctx: &Context, handle: Handle) -> Option<&SparseMatrix> {
+    resolved(ctx, handle)?.full()
+}
+
+fn store(ctx: &mut Context, matrix: SparseMatrix) -> Handle {
+    ctx.insert(Value::SparseMatrix(Rc::new(matrix)))
+}
+
+pub(super) fn materialize(ctx: &mut Context, handle: Handle) -> Result<(), &'static str> {
+    if raw(ctx, handle).is_none() { return Ok(()); }
+    let matrix = get(ctx, handle).ok_or(STORAGE)?;
+    let (rows, columns) = matrix.geometry();
+    let mut words = rows
+        .checked_mul(columns)
+        .and_then(matrix::blank)
+        .ok_or(STORAGE)?;
+    for column in 0..columns {
+        matrix.scatter(column, &mut words[column * rows..][..rows]);
+    }
+    let index = Context::index(handle).ok_or("invalid thin sparse matrix")?;
+    *ctx.values
+        .get_mut(index)
+        .ok_or("invalid thin sparse matrix")? = Value::Matrix {
+        words,
+        rows: rows as u32,
+        columns: columns as u32,
+    };
+    Ok(())
+}
+
+struct ColumnIndex<'a> {
+    latest: HashMap<&'a str, u32>,
+    previous: Vec<u32>,
+}
+
+impl<'a> ColumnIndex<'a> {
+    fn new(ctx: &'a Context, keys: [u64; 3], mode: u64) -> Result<Self, &'static str> {
+        let mut latest = HashMap::new();
+        let mut previous = Vec::new();
+        if keys[1] == text_row::MATERIALIZED
+            && let Some(row) = text_row::get(ctx, keys[0])
+        {
+            latest.try_reserve(row.len()).map_err(|_| STORAGE)?;
+            previous.try_reserve_exact(row.len()).map_err(|_| STORAGE)?;
+        }
+        // Chain equal keys so repeated columns retain their positions.
+        text_row::visit(ctx, keys, mode, |key| {
+            latest.try_reserve(1).map_err(|_| STORAGE)?;
+            previous.try_reserve(1).map_err(|_| STORAGE)?;
+            let position = u32::try_from(previous.len())
+                .ok()
+                .filter(|&value| value != u32::MAX)
+                .ok_or(STORAGE)?;
+            previous.push(latest.insert(key, position).unwrap_or(u32::MAX));
+            Ok(())
+        })?;
+        Ok(Self { latest, previous })
+    }
+
+    fn append_matches(&self, result: &mut SparseMatrix, row: u32, value: &str) -> Result<(), &'static str> {
+        let mut column = self.latest.get(value).copied().unwrap_or(u32::MAX);
+        while column != u32::MAX {
+            let entries = &mut result.columns[column as usize];
+            if let Some(entry) = entries.last_mut().filter(|entry| entry.row == row) {
+                entry.value += 1.0;
+                result.finite &= entry.value.is_finite();
+            } else {
+                result.push(row, column as usize, 1.0)?;
+            }
+            column = self.previous[column as usize];
+        }
+        Ok(())
+    }
+}
+
+fn indicator(
+    ctx: &Context,
+    keys: [u64; 3],
+    mode: u64,
+    values: Handle,
+    lanes: usize,
+    offsets: [u64; 2],
+) -> Result<SparseMatrix, &'static str> {
+    let words = ctx.words(values).ok_or("invalid thin record storage")?;
+    if lanes == 0 || words.len() % lanes != 0 {
+        return Err("invalid thin record width");
+    }
+    let rows = words.len() / lanes;
+
+    let columns = ColumnIndex::new(ctx, keys, mode)?;
+    let mut result = SparseMatrix::new(rows, columns.previous.len())?;
+    for (index, row) in words.chunks_exact(lanes).enumerate() {
+        for &offset in &offsets {
+            if offset == u64::MAX {
+                continue;
+            }
+            let start = usize::try_from(offset).map_err(|_| "invalid thin field offset")?;
+            let &[owner, start, length] = row
+                .get(start..)
+                .and_then(|tail| tail.get(..3))
+                .ok_or("invalid thin text field")?
+            else {
+                return Err("invalid thin text field");
+            };
+            let value = flow::span(ctx, owner, start, length).ok_or("invalid thin text field")?;
+            columns.append_matches(&mut result, index as u32, value)?;
+        }
+    }
+    Ok(result)
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_matrix_indicator_join(
+    ctx: &mut Context,
+    owner: Handle,
+    start: u64,
+    length: u64,
+    mode: u64,
+    values: Handle,
+    lanes: u64,
+    first: u64,
+    second: u64,
+) -> Handle {
+    let result = usize::try_from(lanes)
+        .map_err(|_| "invalid thin record width")
+        .and_then(|lanes| {
+            indicator(
+                ctx,
+                [owner, start, length],
+                mode,
+                values,
+                lanes,
+                [first, second],
+            )
+        });
+    match result {
+        Ok(result) => store(ctx, result),
+        Err(error) => ctx.fail(error),
+    }
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_matrix_broadcast_indicator(
+    ctx: &mut Context,
+    row_owner: Handle, row_start: u64, row_length: u64, row_mode: u64,
+    column_owner: Handle, column_start: u64, column_length: u64, column_mode: u64,
+) -> Handle {
+    if column_start == text_row::MATERIALIZED {
+        text_row::prepare_index(ctx, column_owner);
+    }
+    let result = (|| {
+        if column_start == text_row::MATERIALIZED
+            && let Some(keys) = text_row::get(ctx, column_owner)
+            && let Some(columns) = keys.index()
+        {
+            if row_start == text_row::MATERIALIZED {
+                let values = text_row::get(ctx, row_owner).ok_or("invalid thin text row")?;
+                u32::try_from(values.len()).map_err(|_| STORAGE)?;
+                let mut indices = Vec::new();
+                indices.try_reserve_exact(values.len()).map_err(|_| STORAGE)?;
+                for value in values.packed_keys() {
+                    indices.push(value.and_then(|key| columns.lookup_key(key)).unwrap_or(Indexed::ABSENT));
+                }
+                return Ok(SparseMatrix::indexed(Indexed::new(Rc::new(indices), keys.len())));
+            }
+            let mut result = SparseMatrix::new(0, keys.len())?;
+            text_row::visit(ctx, [row_owner, row_start, row_length], row_mode, |value| {
+                if let Some(column) = columns.lookup(value) {
+                    result.push(result.rows, column as usize, 1.0)?;
+                }
+                result.rows = result.rows.checked_add(1).ok_or(STORAGE)?;
+                Ok(())
+            })?;
+            return Ok(result);
+        }
+        let columns = ColumnIndex::new(ctx, [column_owner, column_start, column_length], column_mode)?;
+        let mut result = SparseMatrix::new(0, columns.previous.len())?;
+        let mut rows = 0_u32;
+        text_row::visit(ctx, [row_owner, row_start, row_length], row_mode, |value| {
+            let next = rows.checked_add(1).ok_or(STORAGE)?;
+            columns.append_matches(&mut result, rows, value)?;
+            rows = next;
+            Ok(())
+        })?;
+        result.rows = rows;
+        Ok(result)
+    })();
+    match result {
+        Ok(result) => store(ctx, result),
+        Err(error) => ctx.fail(error),
+    }
+}
+
+pub(super) fn transpose(
+    ctx: &mut Context,
+    source: Handle,
+    rows: u64,
+    columns: u64,
+) -> Option<Handle> {
+    let original = source;
+    if let Some(matrix) = raw(ctx, source)
+        && let Some(view) = &matrix.compact
+        && matrix.transpose_of.is_none()
+        && matrix.geometry() == (rows as usize, columns as usize)
+    {
+        return Some(store(ctx, SparseMatrix::compact(view.data.clone(), Some(source))));
+    }
+    let source = get(ctx, source)?;
+    let (source_rows, source_columns) = source.geometry();
+    if (source_rows as u64, source_columns as u64) != (rows, columns) {
+        return Some(ctx.fail("invalid sparse matrix geometry"));
+    }
+    let result = (|| {
+        let mut result = SparseMatrix::new(source_columns, source_rows)?;
+        result.transpose_of = Some(original);
+        for (column, entries) in source.columns.iter().enumerate() {
+            for entry in entries {
+                result.push(column as u32, entry.row as usize, entry.value)?;
+            }
+        }
+        Ok(result)
+    })();
+    Some(match result {
+        Ok(result) => store(ctx, result),
+        Err(error) => ctx.fail(error),
+    })
+}
+
+fn merge(
+    left: &SparseMatrix,
+    right: &SparseMatrix,
+    op: &impl Fn(f64, f64) -> f64,
+) -> Result<SparseMatrix, &'static str> {
+    let (rows, columns) = left.geometry();
+    let mut result = SparseMatrix::new(rows, columns)?;
+    for (column, (left, right)) in left.columns.iter().zip(&right.columns).enumerate() {
+        let mut left = left.iter().peekable();
+        let mut right = right.iter().peekable();
+        while let Some(row) = left
+            .peek()
+            .map(|entry| entry.row)
+            .into_iter()
+            .chain(right.peek().map(|entry| entry.row))
+            .min()
+        {
+            let left = left
+                .next_if(|entry| entry.row == row)
+                .map_or(0.0, |entry| entry.value);
+            let right = right
+                .next_if(|entry| entry.row == row)
+                .map_or(0.0, |entry| entry.value);
+            let value = op(left, right);
+            if value.to_bits() != 0 {
+                result.push(row, column, value)?;
+            }
+        }
+    }
+    Ok(result)
+}
+
+fn scale_rows(
+    left: &SparseMatrix,
+    right: &[u64],
+    op: &impl Fn(f64, f64) -> f64,
+) -> Result<SparseMatrix, &'static str> {
+    let (rows, columns) = left.geometry();
+    let mut result = SparseMatrix::new(rows, columns)?;
+    for (column, entries) in left.columns.iter().enumerate() {
+        for entry in entries {
+            let value = op(entry.value, f64::from_bits(right[entry.row as usize]));
+            if value.to_bits() != 0 {
+                result.push(entry.row, column, value)?;
+            }
+        }
+    }
+    Ok(result)
+}
+
+pub(super) fn binary(
+    ctx: &mut Context,
+    [left, lr, lc]: [u64; 3],
+    [right, rr, rc]: [u64; 3],
+    op: &impl Fn(f64, f64) -> f64,
+) -> Option<Handle> {
+    let coefficients = raw(ctx, left)?;
+    let (rows, columns) = coefficients.geometry();
+    if (rows as u64, columns as u64) != (lr, lc) || op(0.0, 0.0).to_bits() != 0 {
+        return None;
+    }
+    let result = if (lr, lc) == (rr, rc) {
+        let rhs = raw(ctx, right)?;
+        if coefficients.geometry() != rhs.geometry() {
+            return None;
+        }
+        match (&coefficients.pending, &rhs.pending) {
+            (Some(a), Some(b)) => a.combine(b, op),
+            _ => merge(get(ctx, left)?, get(ctx, right)?, op),
+        }
+    } else if lr == rr && rc == 1 {
+        let (column, _, _) = matrix::matrix(ctx, right, rr, rc)?;
+        if !column
+            .iter()
+            .all(|&value| op(0.0, f64::from_bits(value)).to_bits() == 0)
+        {
+            return None;
+        }
+        match &coefficients.pending {
+            Some(a) if a.single() => a.scale(column, op),
+            _ => scale_rows(get(ctx, left)?, column, op),
+        }
+    } else {
+        return None;
+    };
+    Some(match result {
+        Ok(result) => store(ctx, result),
+        Err(error) => ctx.fail(error),
+    })
+}
+
+enum Operand<'a> {
+    Dense(&'a [u64]),
+    Sparse(&'a SparseMatrix),
+}
+
+impl<'a> Operand<'a> {
+    fn get(ctx: &'a Context, handle: Handle, rows: u64, columns: u64) -> Option<Self> {
+        if let Some(matrix) = get(ctx, handle) {
+            let (actual_rows, actual_columns) = matrix.geometry();
+            return ((actual_rows as u64, actual_columns as u64) == (rows, columns))
+                .then_some(Self::Sparse(matrix));
+        }
+        matrix::matrix(ctx, handle, rows, columns).map(|(words, _, _)| Self::Dense(words))
+    }
+
+    fn finite(&self) -> bool {
+        match self {
+            Self::Dense(words) => words.iter().all(|&bits| f64::from_bits(bits).is_finite()),
+            Self::Sparse(matrix) => matrix.finite(),
+        }
+    }
+
+    fn add_column(&self, output: &mut [u64], column: usize, scale: f64) {
+        match self {
+            Self::Dense(words) => {
+                let values = &words[column * output.len()..][..output.len()];
+                for (output, &value) in output.iter_mut().zip(values) {
+                    *output = (f64::from_bits(*output) + f64::from_bits(value) * scale).to_bits();
+                }
+            }
+            Self::Sparse(matrix) => {
+                for entry in &matrix.columns[column] {
+                    let output = &mut output[entry.row as usize];
+                    *output = (f64::from_bits(*output) + entry.value * scale).to_bits();
+                }
+            }
+        }
+    }
+}
+
+pub(super) fn multiply(
+    ctx: &mut Context,
+    [left, lr, lc]: [u64; 3],
+    [right, rr, rc]: [u64; 3],
+) -> Option<Handle> {
+    if let Some(a) = raw(ctx, left)
+        && a.transpose_of.is_some()
+        && let Some(view) = &a.compact
+        && lc == rr && a.geometry() == (lr as usize, lc as usize)
+        && let Some((values, _, columns)) = matrix::matrix(ctx, right, rr, rc)
+        && let Some(product) = view.data.multiply_transpose(values, columns)
+    {
+        return Some(matrix::store(ctx, product, lr as usize, columns));
+    }
+    if lc != rr || get(ctx, left).is_none() && get(ctx, right).is_none() {
+        return None;
+    }
+    let left = Operand::get(ctx, left, lr, lc)?;
+    let right = Operand::get(ctx, right, rr, rc)?;
+    // Infinity or NaN would make omitted zero products observable.
+    if !left.finite() || !right.finite() {
+        return None;
+    }
+    let (rows, inner, columns) = (lr as usize, lc as usize, rc as usize);
+    let Some(words) = product_words(left, right, rows, inner, columns) else {
+        return Some(ctx.fail(STORAGE));
+    };
+    Some(matrix::store(ctx, words, rows, columns))
+}
+
+fn product_words(
+    left: Operand<'_>,
+    right: Operand<'_>,
+    rows: usize,
+    inner: usize,
+    columns: usize,
+) -> Option<Vec<u64>> {
+    let mut words = matrix::blank(rows.checked_mul(columns)?)?;
+    for column in 0..columns {
+        let output = &mut words[column * rows..][..rows];
+        match &right {
+            Operand::Dense(values) => {
+                for (k, &word) in values[column * inner..][..inner].iter().enumerate() {
+                    let scale = f64::from_bits(word);
+                    if scale != 0.0 {
+                        left.add_column(output, k, scale);
+                    }
+                }
+            }
+            Operand::Sparse(matrix) => {
+                for entry in &matrix.columns[column] {
+                    left.add_column(output, entry.row as usize, entry.value);
+                }
+            }
+        }
+    }
+    Some(words)
+}
+
+// Only a product whose sole reader is a solve can use this representation.
+// Sparse inputs are immutable. Snapshot dense right operands because a later
+// operation can reuse their buffers. Neither variant holds a borrowed pointer.
+pub(super) enum SolveProduct {
+    Gram {
+        a: Rc<SparseMatrix>,
+        transpose: Rc<SparseMatrix>,
+    },
+    Projection {
+        a: Rc<SparseMatrix>,
+        rhs: Vec<u64>,
+        columns: usize,
+    },
+}
+
+impl SolveProduct {
+    pub(super) fn geometry(&self) -> (usize, usize) {
+        match self {
+            Self::Gram { a, .. } => (a.rows as usize, a.rows as usize),
+            Self::Projection { a, columns, .. } => (a.rows as usize, *columns),
+        }
+    }
+
+    fn evaluate(&self) -> Option<Value> {
+        match self {
+            Self::Gram { a, transpose } => {
+                Some(Value::SparseMatrix(Rc::new(sparse_product(a.full()?, transpose.full()?)?)))
+            }
+            Self::Projection { a, rhs, columns } => {
+                let (rows, inner) = a.geometry();
+                let words = product_words(
+                    Operand::Sparse(a.full()?),
+                    Operand::Dense(rhs),
+                    rows,
+                    inner,
+                    *columns,
+                )?;
+                Some(Value::Matrix {
+                    words,
+                    rows: a.rows,
+                    columns: *columns as u32,
+                })
+            }
+        }
+    }
+}
+
+pub(super) fn product_for_solve(
+    ctx: &mut Context,
+    [left, lr, lc]: [u64; 3],
+    [right, rr, rc]: [u64; 3],
+) -> Option<Handle> {
+    let a = resolved(ctx, left)?;
+    let (rows, inner) = a.geometry();
+    if rows < 32 || lc != rr || (rows as u64, inner as u64) != (lr, lc) || !a.finite() {
+        return None;
+    }
+    let product = if let Some(b) = resolved(ctx, right) {
+        if lr != rc || b.geometry() != (inner, rows) || !b.finite() {
+            return None;
+        }
+        // Preserve the existing dense fallback when the product has many entries.
+        let bound = rows.checked_mul(rows)? / 8;
+        if b.transpose_of != Some(left) {
+            let (a, b) = (a.full()?, b.full()?);
+            b.columns.iter().flatten().try_fold(0_usize, |count, entry| {
+                count.checked_add(a.columns[entry.row as usize].len())
+                    .filter(|&count| count <= bound)
+            })?;
+            let result = sparse_product(a, b)?;
+            return Some(store(ctx, result));
+        }
+        // An exact transpose has the same finite values as A. Each
+        // column of A contributes its length once per entry to A A'.
+        // Check the same work limit directly from the column lengths.
+        if let Some(view) = &a.compact {
+            if view.data.work > bound { return None; }
+        } else {
+            a.columns.iter().try_fold(0_usize, |count, column| {
+                count.checked_add(column.len().checked_mul(column.len())?)
+                    .filter(|&count| count <= bound)
+            })?;
+        }
+        SolveProduct::Gram {
+            a: Rc::clone(a),
+            transpose: Rc::clone(b),
+        }
+    } else {
+        let (values, _, columns) = matrix::matrix(ctx, right, rr, rc)?;
+        if columns == 0 || columns >= rows || !values.iter().all(|&v| f64::from_bits(v).is_finite())
+        {
+            return None;
+        }
+        let mut rhs = Vec::new();
+        rhs.try_reserve_exact(values.len()).ok()?;
+        rhs.extend_from_slice(values);
+        SolveProduct::Projection {
+            a: Rc::clone(a),
+            rhs,
+            columns,
+        }
+    };
+    Some(ctx.insert(Value::SolveProduct(Box::new(product))))
+}
+
+pub(super) fn evaluate_product(ctx: &mut Context, handle: Handle) -> Result<(), &'static str> {
+    let Some(Value::SolveProduct(product)) = ctx.get(handle) else {
+        return Ok(());
+    };
+    let evaluated = product.evaluate().ok_or(STORAGE)?;
+    let index = Context::index(handle).ok_or("invalid solve product")?;
+    *ctx.values.get_mut(index).ok_or("invalid solve product")? = evaluated;
+    Ok(())
+}
+
+pub(super) fn solve_products(
+    ctx: &mut Context,
+    [left, lr, lc]: [u64; 3],
+    [right, rr, rc]: [u64; 3],
+) -> Option<Handle> {
+    let Value::SolveProduct(gram) = ctx.get(left)? else {
+        return None;
+    };
+    let Value::SolveProduct(projection) = ctx.get(right)? else {
+        return None;
+    };
+    let SolveProduct::Gram { a, transpose } = gram.as_ref() else {
+        return None;
+    };
+    let SolveProduct::Projection {
+        a: other,
+        rhs,
+        columns,
+    } = projection.as_ref()
+    else {
+        return None;
+    };
+    if !Rc::ptr_eq(a, other)
+        || lr != lc
+        || lr != rr
+        || lr != u64::from(a.rows)
+        || rc != *columns as u64
+    {
+        return None;
+    }
+    let solution = if let Some(view) = &a.compact
+        && matches!(*columns, 1 | 2)
+        && transpose.compact.as_ref().is_some_and(|t| Rc::ptr_eq(&view.data, &t.data))
+    {
+        view.data.triangular(rhs, *columns)?
+    } else {
+        triangular(a.full()?, transpose.full()?, rhs, *columns)?
+    };
+    Some(matrix::store(ctx, solution, lr as usize, rc as usize))
+}
+
+// If C = A A' and D = A B, an exact solution of A' X = B also solves
+// C X = D.  Every pivot fixes a different variable using a different
+// equation. Finding all n pivots proves that C is nonsingular.
+fn triangular(a: &SparseMatrix, at: &SparseMatrix, b: &[u64], cols: usize) -> Option<Vec<u64>> {
+    let (n, m) = a.geometry();
+    if m < n || b.len() != m.checked_mul(cols)? || cols == 0 || at.geometry() != (m, n) {
+        return None;
+    }
+    // Bounding the row L1 norms of A and the entries of B by 2^26
+    // bounds every partial dot product by 2^52. Integer inputs therefore
+    // make both original matrix products exact in binary64. A second
+    // 26 bits of fixed-point precision permits dyadic solutions. Reject
+    // any overflow, remainder or inexact conversion instead of rounding.
+    const LIMIT: f64 = (1u64 << 26) as f64;
+    const SCALE: i64 = 1 << 26;
+    for column in &at.columns {
+        let mut total = 0.0;
+        for e in column {
+            if e.value == 0.0 || e.value != e.value as i32 as f64 {
+                return None;
+            }
+            total += e.value.abs();
+        }
+        if total > LIMIT {
+            return None;
+        }
+    }
+    let mut rhs = Vec::new();
+    rhs.try_reserve_exact(b.len()).ok()?;
+    for &word in b {
+        let x = f64::from_bits(word);
+        if x.abs() > LIMIT || x != x as i64 as f64 {
+            return None;
+        }
+        rhs.push((x as i64) * SCALE);
+    }
+    let mut assignments = matrix::blank(n.checked_mul(cols)?)?;
+    let mut counts = Vec::new();
+    let mut pending = Vec::new();
+    let mut known = Vec::new();
+    pending.try_reserve_exact(m).ok()?;
+    counts.try_reserve_exact(m).ok()?;
+    known.try_reserve_exact(n).ok()?;
+    known.resize(n, false);
+    for (i, eq) in a.columns.iter().enumerate() {
+        counts.push(eq.len());
+        if eq.len() == 1 {
+            pending.push(i);
+        }
+    }
+    // counts[i] tracks the unsolved variables of equation i. Each
+    // column joins the worklist at most once, when its count reaches one.
+    let mut solved = 0;
+    while let Some(i) = pending.pop() {
+        if counts[i] == 0 {
+            continue;
+        }
+        let e = a.columns[i].iter().find(|e| !known[e.row as usize])?;
+        let j = e.row as usize;
+        let v = e.value as i64;
+        for col in 0..cols {
+            let amount = rhs[col * m + i];
+            // Every pivot was proved nonzero above. With a zero RHS
+            // the blank solution cell is already exact and the update
+            // to every incident row is zero.
+            if amount == 0 {
+                continue;
+            }
+            let q = amount.checked_div(v)?;
+            if q * v != amount || q.unsigned_abs() > (1 << 53) {
+                return None;
+            }
+            assignments[col * n + j] = (q as f64 / SCALE as f64).to_bits();
+            for edge in &at.columns[j] {
+                let r = &mut rhs[col * m + edge.row as usize];
+                *r = r.checked_sub(q.checked_mul(edge.value as i64)?)?;
+            }
+        }
+        known[j] = true;
+        solved += 1;
+        for edge in &at.columns[j] {
+            let k = edge.row as usize;
+            counts[k] = counts[k].checked_sub(1)?;
+            if counts[k] == 1 {
+                pending.push(k);
+            }
+        }
+    }
+    if solved == n && rhs.iter().all(|&r| r == 0) {
+        Some(assignments)
+    } else {
+        None
+    }
+}
+
+// Keep accumulation order identical to the ordinary matrix product.
+fn sparse_product(left: &SparseMatrix, right: &SparseMatrix) -> Option<SparseMatrix> {
+    let rows = left.rows as usize;
+    let mut result = SparseMatrix::new(rows, rows).ok()?;
+    let mut accumulator = Vec::new();
+    accumulator.try_reserve_exact(rows).ok()?;
+    accumulator.resize(rows, None);
+    let mut touched = Vec::new();
+    touched.try_reserve_exact(rows).ok()?;
+    for (j, column) in right.columns.iter().enumerate() {
+        for entry in column {
+            for left in &left.columns[entry.row as usize] {
+                let cell = &mut accumulator[left.row as usize];
+                if cell.is_none() {
+                    touched.push(left.row);
+                }
+                let value = cell.unwrap_or(0.0) + left.value * entry.value;
+                *cell = Some(value);
+            }
+        }
+        touched.sort_unstable();
+        for row in touched.drain(..) {
+            let value: f64 = accumulator[row as usize].take()?;
+            if value.to_bits() != 0 {
+                result.push(row, j, value).ok()?;
+            }
+        }
+    }
+    Some(result)
+}
+
+// The nonzero pattern identifies independent diagonal blocks after
+// applying the same permutation to rows and columns. The order within
+// each block still matches the original matrix's pivot order.
+fn root(parents: &mut [usize], mut index: usize) -> usize {
+    while parents[index] != index {
+        parents[index] = parents[parents[index]];
+        index = parents[index];
+    }
+    index
+}
+
+fn components(matrix: &SparseMatrix) -> Option<Vec<Vec<usize>>> {
+    let rows = matrix.rows as usize;
+    let mut parents = Vec::new();
+    parents.try_reserve_exact(rows).ok()?;
+    parents.extend(0..rows);
+    for (column, entries) in matrix.columns.iter().enumerate() {
+        for entry in entries {
+            if !entry.value.is_finite() {
+                return None;
+            }
+            if entry.value != 0.0 {
+                let left = root(&mut parents, entry.row as usize);
+                let right = root(&mut parents, column);
+                if left != right {
+                    parents[left.max(right)] = left.min(right);
+                }
+            }
+        }
+    }
+    let mut groups = Vec::new();
+    groups.try_reserve_exact(rows).ok()?;
+    groups.resize_with(rows, Vec::new);
+    for row in 0..rows {
+        let group = &mut groups[root(&mut parents, row)];
+        group.try_reserve(1).ok()?;
+        group.push(row);
+    }
+    Some(groups)
+}
+
+fn active_rows(words: &[u64]) -> impl Iterator<Item = usize> + '_ {
+    words
+        .iter()
+        .copied()
+        .enumerate()
+        .flat_map(|(word, mut active)| {
+            core::iter::from_fn(move || {
+                if active == 0 {
+                    return None;
+                }
+                let bit = active.trailing_zeros() as usize;
+                active &= active - 1;
+                Some(word * u64::BITS as usize + bit)
+            })
+        })
+}
+
+// Keep the order of row operations from the dense Gauss-Jordan solve.
+// A pivot depends only on preceding columns, so the same operations can
+// be replayed on one new column at a time, without a dense square buffer.
+struct Pivot {
+    row: usize,
+    divisor: f64,
+    factors: Factors,
+}
+
+enum Factors {
+    Sparse(core::ops::Range<usize>),
+    Dense(usize),
+}
+
+fn eliminate_component(
+    original: &SparseMatrix,
+    members: &[usize],
+    local: &[usize],
+    rhs: &[u64],
+    rhs_columns: usize,
+    output: &mut [u64],
+) -> Option<()> {
+    let total = original.rows as usize;
+    let rows = members.len();
+    if let &[only] = members {
+        let divisor = original.columns[only]
+            .iter()
+            .find(|entry| entry.row as usize == only)?
+            .value;
+        if divisor == 0.0 {
+            return None;
+        }
+        for column in 0..rhs_columns {
+            let at = column * total + only;
+            let value = f64::from_bits(rhs[at]) / divisor;
+            if !value.is_finite() {
+                return None;
+            }
+            output[at] = value.to_bits();
+        }
+        return Some(());
+    }
+
+    let mut right = Vec::new();
+    right
+        .try_reserve_exact(rows.checked_mul(rhs_columns)?)
+        .ok()?;
+    for column in 0..rhs_columns {
+        right.extend(
+            members
+                .iter()
+                .map(|&row| f64::from_bits(rhs[column * total + row])),
+        );
+    }
+    let mut pivots: Vec<Pivot> = Vec::new();
+    pivots.try_reserve_exact(rows).ok()?;
+    let mut order = Vec::new();
+    order.try_reserve_exact(rows).ok()?;
+    order.extend(0..rows);
+    let mut inverse = Vec::new();
+    inverse.try_reserve_exact(rows).ok()?;
+    inverse.extend(0..rows);
+    let mut values = Vec::new();
+    values.try_reserve_exact(rows).ok()?;
+    values.resize(rows, 0.0_f64);
+    let words = rows.div_ceil(u64::BITS as usize);
+    let mut active = matrix::blank(words)?;
+    let mut masks = matrix::blank(rows.checked_mul(words)?)?;
+    let mut sparse = Vec::<(usize, f64)>::new();
+    let mut dense = Vec::<f64>::new();
+
+    for (column, &member) in members.iter().enumerate() {
+        values.fill(0.0);
+        active.fill(0);
+        for entry in &original.columns[member] {
+            if entry.value != 0.0 {
+                let row = local[entry.row as usize];
+                values[row] = entry.value;
+                active[row / u64::BITS as usize] |= 1 << (row % u64::BITS as usize);
+            }
+        }
+        for (i, pivot) in pivots.iter().enumerate() {
+            let numerator = values[pivot.row];
+            if numerator == 0.0 {
+                continue;
+            }
+            let term = numerator / pivot.divisor;
+            if !term.is_finite() {
+                return None;
+            }
+            if term != 0.0 {
+                match &pivot.factors {
+                    Factors::Sparse(range) => {
+                        for &(row, factor) in &sparse[range.clone()] {
+                            values[row] -= factor * term;
+                        }
+                    }
+                    Factors::Dense(start) => {
+                        for (value, factor) in values.iter_mut().zip(&dense[*start..][..rows]) {
+                            *value -= factor * term;
+                        }
+                    }
+                }
+                // Cancellations can leave extra bits. Check the actual
+                // coefficient before using it as a factor or a pivot.
+                for (bits, mask) in active.iter_mut().zip(&masks[i * words..][..words]) {
+                    *bits |= mask;
+                }
+            }
+            values[pivot.row] = term;
+        }
+
+        let mut winner = column;
+        let mut largest = 0.0_f64;
+        let start = sparse.len();
+        sparse.try_reserve(rows).ok()?;
+        for row in active_rows(&active) {
+            let value = values[row];
+            if !value.is_finite() {
+                return None;
+            }
+            if value != 0.0 {
+                let position = inverse[row];
+                let magnitude = value.abs();
+                // Logical order gives the dense solver's first-row tie break.
+                if position >= column
+                    && (magnitude > largest || (magnitude == largest && position < winner))
+                {
+                    winner = position;
+                    largest = magnitude;
+                }
+                sparse.push((row, value));
+            }
+        }
+        if largest == 0.0 {
+            return None;
+        }
+        let pivot = order[winner];
+        let old = order[column];
+        order.swap(column, winner);
+        inverse[pivot] = column;
+        inverse[old] = winner;
+        let divisor = values[pivot];
+        for rhs in right.chunks_exact_mut(rows) {
+            let term = rhs[pivot] / divisor;
+            if !term.is_finite() {
+                return None;
+            }
+            for &(row, factor) in &sparse[start..] {
+                if row != pivot {
+                    rhs[row] -= factor * term;
+                }
+            }
+            rhs[pivot] = term;
+        }
+        masks[column * words..][..words].copy_from_slice(&active);
+        // When fill-in is substantial, a contiguous vector update saves
+        // more than gathering the same rows via individual indices.
+        let factors = if sparse.len() - start >= rows.div_ceil(6) {
+            sparse.truncate(start);
+            dense.try_reserve(rows).ok()?;
+            let offset = dense.len();
+            dense.extend_from_slice(&values);
+            Factors::Dense(offset)
+        } else {
+            Factors::Sparse(start..sparse.len())
+        };
+        pivots.push(Pivot {
+            row: pivot,
+            divisor,
+            factors,
+        });
+    }
+    if right.iter().any(|value| !value.is_finite()) {
+        return None;
+    }
+    for (column, rhs) in right.chunks_exact(rows).enumerate() {
+        for (&global, &local) in members.iter().zip(&order) {
+            output[column * total + global] = rhs[local].to_bits();
+        }
+    }
+    Some(())
+}
+
+fn eliminate_components(
+    original: &SparseMatrix,
+    rhs: &[u64],
+    rhs_columns: usize,
+) -> Option<Vec<u64>> {
+    let rows = original.rows as usize;
+    let mut local = Vec::new();
+    local.try_reserve_exact(rows).ok()?;
+    local.resize(rows, 0);
+    let mut output = matrix::blank(rows.checked_mul(rhs_columns)?)?;
+    for members in components(original)?
+        .iter()
+        .filter(|members| !members.is_empty())
+    {
+        for (index, &member) in members.iter().enumerate() {
+            local[member] = index;
+        }
+        eliminate_component(original, members, &local, rhs, rhs_columns, &mut output)?;
+    }
+    Some(output)
+}
+
+pub(super) fn solve(
+    ctx: &mut Context,
+    [left, lr, lc]: [u64; 3],
+    [right, rr, rc]: [u64; 3],
+) -> Option<Handle> {
+    let matrix = get(ctx, left)?;
+    let (rows, columns) = matrix.geometry();
+    let (rhs, right_rows, right_columns) = matrix::matrix(ctx, right, rr, rc)?;
+    if rows < 32 || rows != columns || rows != right_rows || (rows as u64, columns as u64) != (lr, lc) {
+        return None;
+    }
+    let solution = eliminate_components(matrix, rhs, right_columns)?;
+    Some(matrix::store(ctx, solution, rows, right_columns))
+}
+
+pub(super) fn columns(
+    ctx: &mut Context,
+    source: Handle,
+    rows: u64,
+    columns: u64,
+    selector: Handle,
+    kind: u64,
+) -> Option<Handle> {
+    let source = get(ctx, source)?;
+    let (actual_rows, actual_columns) = source.geometry();
+    if (actual_rows as u64, actual_columns as u64) != (rows, columns) {
+        return Some(ctx.fail("invalid sparse matrix geometry"));
+    }
+    let Some(indices) = ctx.words(selector) else {
+        return Some(ctx.fail("invalid matrix column selector storage"));
+    };
+    let count = indices.len();
+    if u32::try_from(count).is_err() {
+        return Some(ctx.fail(STORAGE));
+    }
+    let Some(mut words) = actual_rows.checked_mul(count).and_then(matrix::blank) else {
+        return Some(ctx.fail(STORAGE));
+    };
+    for (output, &index) in indices.iter().enumerate() {
+        let Some(column) = matrix::axis(index, kind, actual_columns) else {
+            return Some(ctx.fail("matrix column out of range"));
+        };
+        source.scatter(column, &mut words[output * actual_rows..][..actual_rows]);
+    }
+    Some(matrix::store(ctx, words, actual_rows, count))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::dense_solve::solve_dense;
+    use super::*;
+    use alloc::vec;
+
+    #[test]
+    fn compact_rows_verify_the_rhs_and_only_reuse_a_proven_product() {
+        let n = 48usize;
+        let mut a = Indexed::new(Rc::new((0..n as u32).collect()), n + 1);
+        a.weights = vec![2.0; n];
+        let prior = Rc::new((0..n as u32).map(|i| i.wrapping_sub(1)).collect());
+        let mut b = Indexed::new(Rc::clone(&prior), n + 1);
+        b.second = Some(prior);
+        b.values = [1.0, 1.0, 2.0];
+        let sub = |x: f64, y: f64| x - y;
+        let rows = Rc::new(SmallRows::combine(&a, &b, &sub).unwrap());
+        let matrix = SparseMatrix::compact(Rc::clone(&rows), None);
+        let transpose = SparseMatrix::compact(Rc::clone(&rows), Some(1));
+        let mut rhs = vec![0u64; 2 * (n + 1)];
+        rhs[n-1] = 2.0f64.to_bits();
+        rhs[2*n] = (-4.0f64).to_bits();
+        let mut solution = rows.triangular(&rhs, 2).unwrap();
+        let expanded = triangular(matrix.full().unwrap(), transpose.full().unwrap(), &rhs, 2);
+        assert_eq!(expanded.as_ref(), Some(&solution));
+        assert!(rows.proof.get().is_some());
+        assert_eq!(rows.multiply_transpose(&solution, 2).unwrap(), rhs);
+        solution[0] = 4.0f64.to_bits();
+        let mut changed = rhs.clone();
+        changed[0] = 6.0f64.to_bits();
+        assert_eq!(rows.multiply_transpose(&solution, 2).unwrap(), changed);
+        assert_eq!(rows.triangular(&rhs[..n+1], 1).unwrap(), vec![1.0f64.to_bits(); n]);
+        rhs[n] = 1.0f64.to_bits();
+        assert!(rows.triangular(&rhs, 2).is_none());
+        a.weights[1] = 0.5;
+        assert!(SmallRows::combine(&a, &b, &sub).is_none());
+        a.weights[1] = 2.0;
+        b.second = Some(Rc::clone(&a.first));
+        assert!(SmallRows::combine(&a, &b, &sub).is_none());
+    }
+
+    #[test]
+    fn sparse_finiteness_survives_overflow_and_later_insertions() {
+        let mut a = SparseMatrix::new(2, 1).unwrap();
+        a.push(0, 0, f64::MAX).unwrap();
+        assert!(a.finite());
+        let mut sum = merge(&a, &a, &|x, y| x + y).unwrap();
+        assert!(!sum.finite());
+        sum.push(1, 0, 1.0).unwrap();
+        assert!(!sum.finite());
+        a.push(1, 0, f64::NAN).unwrap();
+        assert!(!a.finite());
+    }
+
+    #[test]
+    fn sparse_column_preserves_entries_when_spilling() {
+        let mut column = Column::new();
+        assert!(column.is_empty());
+        for row in 0..12 {
+            column
+                .push(Entry {
+                    row,
+                    value: row as f64,
+                })
+                .unwrap();
+            column.last_mut().unwrap().value += 0.25;
+            assert_eq!(column.len(), row as usize + 1);
+            for (i, e) in column.iter().enumerate() {
+                assert_eq!(e.row, i as u32);
+                assert_eq!(e.value, i as f64 + 0.25);
+            }
+        }
+    }
+
+    fn matrix_pair(rows: usize, columns: &[&[f64]]) -> (SparseMatrix, SparseMatrix) {
+        let mut a = SparseMatrix::new(rows, columns.len()).unwrap();
+        let mut at = SparseMatrix::new(columns.len(), rows).unwrap();
+        for (col, column) in columns.iter().enumerate() {
+            for (row, &value) in column.iter().enumerate() {
+                if value != 0.0 {
+                    a.push(row as u32, col, value).unwrap();
+                    at.push(col as u32, row, value).unwrap();
+                }
+            }
+        }
+        (a, at)
+    }
+
+    #[test]
+    fn exact_normal_equations_with_multiple_rhs_and_extra_constraints() {
+        // Two columns start with a single variable. Other columns become
+        // singletons only after propagation. One redundant condition remains.
+        let (a, at) = matrix_pair(
+            3,
+            &[&[2., 0., 0.], &[-1., 2., 0.], &[0., -1., 2.], &[2., 0., 0.]],
+        );
+        let mut b = [1., 0., 0., 1., -2., 1., 0., -2.].map(f64::to_bits);
+        let expected = [0.5, 0.25, 0.125, -1., 0., 0.].map(f64::to_bits);
+        assert_eq!(triangular(&a, &at, &b, 2).unwrap(), expected);
+        b[3] = 2f64.to_bits();
+        assert!(triangular(&a, &at, &b, 2).is_none());
+        let gram = sparse_product(&a, &at).unwrap();
+        let rhs = product_words(Operand::Sparse(&a), Operand::Dense(&b), 3, 4, 2).unwrap();
+        // Inconsistent original equations can still have a unique normal solve.
+        assert!(eliminate_components(&gram, &rhs, 2).is_some());
+    }
+
+    #[test]
+    fn fall_back_on_nonintegral_inputs_inexact_division_and_unproved_rank() {
+        for x in [3.0, 1.5, 0.0, f64::INFINITY, f64::NAN, 134217728.] {
+            let (a, at) = matrix_pair(1, &[&[x]]);
+            assert!(triangular(&a, &at, &[1f64.to_bits()], 1).is_none());
+        }
+        let (a, at) = matrix_pair(2, &[&[2., -1.], &[-1., 2.]]);
+        assert!(triangular(&a, &at, &[0; 2], 1).is_none());
+        let (a, at) = matrix_pair(2, &[&[1., 0.], &[1., 0.]]);
+        assert!(triangular(&a, &at, &[0; 2], 1).is_none());
+        let (a, at) = matrix_pair(2, &[&[1., 0.], &[0., 1.]]);
+        for x in [0.5, f64::INFINITY, f64::NAN, 134217728.] {
+            assert!(triangular(&a, &at, &[x.to_bits(), 0], 1).is_none());
+        }
+    }
+
+    #[test]
+    fn replay_matches_dense_with_fill_swaps_and_multiple_rhs() {
+        for n in [2, 31, 32, 63, 64, 65, 129] {
+            let mut a = SparseMatrix::new(n, n).unwrap();
+            let mut dense = vec![0.0; n * n];
+            // A rotated dominant diagonal forces row swaps. A shared
+            // column gives both sparse and dense factors in the same block.
+            for col in 0..n {
+                for row in 0..n {
+                    let value = if row == (col + 1) % n {
+                        5.0
+                    } else if col == n / 2 || row == col {
+                        -0.75
+                    } else if (row + 3) % n == col {
+                        0.125
+                    } else {
+                        continue;
+                    };
+                    a.push(row as u32, col, value).unwrap();
+                    dense[col * n + row] = value;
+                }
+            }
+            let rhs: Vec<_> = (0..n * 3).map(|i| (i % 11) as f64 - 3.0).collect();
+            let bits: Vec<_> = rhs.iter().copied().map(f64::to_bits).collect();
+            let expected = solve_dense(dense, rhs, n, 3).unwrap();
+            let actual = eliminate_components(&a, &bits, 3).unwrap();
+            assert_eq!(
+                actual,
+                expected.into_iter().map(f64::to_bits).collect::<Vec<_>>()
+            );
+        }
+    }
+
+    #[test]
+    fn replay_keeps_first_equal_pivot_and_handles_cancellation() {
+        // The first pivot ties across rows and one updated entry cancels.
+        let mut a = SparseMatrix::new(3, 3).unwrap();
+        let dense = vec![2., -2., 1., 1., -1., 2., 1., 3., -2.];
+        for (i, &value) in dense.iter().enumerate() {
+            a.push((i % 3) as u32, i / 3, value).unwrap();
+        }
+        let rhs: Vec<f64> = vec![0.0, -0.0, 0.0, 1.1, 2.2, 3.3];
+        let bits: Vec<_> = rhs.iter().copied().map(f64::to_bits).collect();
+        let expected = solve_dense(dense, rhs, 3, 2).unwrap();
+        let actual = eliminate_components(&a, &bits, 2).unwrap();
+        assert_eq!(actual, expected.into_iter().map(f64::to_bits).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn replay_rejects_singular_and_nonfinite_systems() {
+        let mut a = SparseMatrix::new(2, 2).unwrap();
+        for col in 0..2 {
+            a.push(0, col, 1.0).unwrap();
+            a.push(1, col, 1.0).unwrap();
+        }
+        assert!(eliminate_components(&a, &[0; 2], 1).is_none());
+        a.columns[1].last_mut().unwrap().value = f64::INFINITY;
+        assert!(eliminate_components(&a, &[0; 2], 1).is_none());
+    }
+}

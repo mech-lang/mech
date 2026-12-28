@@ -254,7 +254,7 @@ fn cli_runtime_builder_with_cli_factory(
     cli_host_factory: Option<Box<dyn RuntimeHostFactory>>,
 ) -> MResult<RuntimeBuilder> {
     let builder = RuntimeBuilder::new()
-        .function_catalog(mech_stdlib::source_catalog())
+        .function_catalog(mech_stdlib::execution_source_catalog())
         .config(config);
     let (mut builder, mut registered_providers) = match cli_host_factory {
         Some(factory) => crate::cli::host_factories::register_cli_host_factories_with_cli_factory(

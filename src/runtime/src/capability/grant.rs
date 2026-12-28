@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::{borrow::Cow, collections::BTreeSet};
 
 use mech_core::{MResult, MechError, MechErrorKind};
 
@@ -242,7 +242,12 @@ impl ResourcePathCapability {
         } else {
             return Ok(CapabilityDecision::deny("resource base URI is not allowed"));
         };
-        let path = normalize_resource_path(path)?;
+        let path = path.trim();
+        let path = if path.contains('/') || matches!(path, "." | "..") {
+            Cow::Owned(normalize_resource_path(path)?)
+        } else {
+            Cow::Borrowed(path)
+        };
         if self.scopes.iter().any(|scope| scope.matches(&path)) {
             Ok(CapabilityDecision::allow())
         } else {
@@ -437,6 +442,13 @@ mod tests {
         assert!(exact.preview_check(&title).unwrap().allowed);
         assert!(!exact.preview_check(&sibling).unwrap().allowed);
         assert!(wildcard.preview_check(&title).unwrap().allowed);
+
+        let redundant =
+            CapabilityRequest::from_keys("task:1", "read", "docs://manual/intro/./title//");
+        let parent = CapabilityRequest::from_keys("task:1", "read", "docs://manual/intro/../title");
+        assert!(exact.preview_check(&redundant).unwrap().allowed);
+        let error = wildcard.preview_check(&parent).unwrap_err();
+        assert_eq!(error.kind_name(), "RuntimeCapabilityGrantInvalid");
     }
 
     #[test]

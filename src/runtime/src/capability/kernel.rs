@@ -2,6 +2,7 @@ use crate::*;
 
 use mech_core::*;
 use std::any::Any;
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 
@@ -308,21 +309,23 @@ impl BasicCapabilityKernel {
             ));
         };
 
-        let ids: Vec<CapabilityId> = ids.iter().copied().collect();
         let mut last_reason = None;
 
-        for id in ids {
+        for &id in ids {
             if !scope.contains(id) {
-                last_reason =
-                    Some("capability is outside the execution authority scope".to_string());
+                last_reason = Some(Cow::Borrowed(
+                    "capability is outside the execution authority scope",
+                ));
                 continue;
             }
             if excluded.contains(&id) {
-                last_reason = Some("capability is revoked by the active transaction".to_string());
+                last_reason = Some(Cow::Borrowed(
+                    "capability is revoked by the active transaction",
+                ));
                 continue;
             }
             if self.revoked.contains(&id) {
-                last_reason = Some("capability is revoked".to_string());
+                last_reason = Some(Cow::Borrowed("capability is revoked"));
                 continue;
             }
 
@@ -333,17 +336,17 @@ impl BasicCapabilityKernel {
             if let Some(max_uses) = capability.max_uses() {
                 let actual = self.successful_uses(id);
                 if actual >= max_uses {
-                    last_reason = Some(format!(
+                    last_reason = Some(Cow::Owned(format!(
                         "use limit exceeded: max {}, actual {}",
                         max_uses, actual,
-                    ));
+                    )));
                     continue;
                 }
             }
 
             let decision = capability.check(request)?;
             if !decision.allowed {
-                last_reason = decision.reason;
+                last_reason = decision.reason.map(Cow::Owned);
                 continue;
             }
 
@@ -356,7 +359,9 @@ impl BasicCapabilityKernel {
                 subject: request.subject.clone(),
                 operation: request.operation.clone(),
                 resource: request.resource.clone(),
-                reason: last_reason.unwrap_or_else(|| "no matching capability".to_string()),
+                reason: last_reason
+                    .unwrap_or(Cow::Borrowed("no matching capability"))
+                    .into_owned(),
             },
             None,
         ))
@@ -384,16 +389,19 @@ impl BasicCapabilityKernel {
         let mut last_reason = None;
         for id in ids {
             if !scope.contains(*id) {
-                last_reason =
-                    Some("capability is outside the execution authority scope".to_string());
+                last_reason = Some(Cow::Borrowed(
+                    "capability is outside the execution authority scope",
+                ));
                 continue;
             }
             if excluded.contains(id) {
-                last_reason = Some("capability is revoked by the active transaction".to_string());
+                last_reason = Some(Cow::Borrowed(
+                    "capability is revoked by the active transaction",
+                ));
                 continue;
             }
             if self.revoked.contains(id) {
-                last_reason = Some("capability is revoked".to_string());
+                last_reason = Some(Cow::Borrowed("capability is revoked"));
                 continue;
             }
 
@@ -415,17 +423,17 @@ impl BasicCapabilityKernel {
                     )
                 })?;
                 if actual >= max_uses {
-                    last_reason = Some(format!(
+                    last_reason = Some(Cow::Owned(format!(
                         "use limit exceeded: max {}, actual {}",
                         max_uses, actual,
-                    ));
+                    )));
                     continue;
                 }
             }
 
             let decision = capability.preview_check(request)?;
             if !decision.allowed {
-                last_reason = decision.reason;
+                last_reason = decision.reason.map(Cow::Owned);
                 continue;
             }
             return Ok(*id);
@@ -436,7 +444,9 @@ impl BasicCapabilityKernel {
                 subject: request.subject.clone(),
                 operation: request.operation.clone(),
                 resource: request.resource.clone(),
-                reason: last_reason.unwrap_or_else(|| "no matching capability".to_string()),
+                reason: last_reason
+                    .unwrap_or(Cow::Borrowed("no matching capability"))
+                    .into_owned(),
             },
             None,
         ))

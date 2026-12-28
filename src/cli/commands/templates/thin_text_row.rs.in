@@ -1,0 +1,572 @@
+//! Packed UTF-8 rows and the existing lazy views over input text.
+use super::{Context, Handle, Value, flow, positional, text_number::TextNumberKind};
+use alloc::{boxed::Box, string::String, vec::Vec};
+
+/// The start lane distinguishes a materialized row from a borrowed text span.
+pub(super) const MATERIALIZED: u64 = u64::MAX;
+
+#[derive(Default)]
+pub(super) struct Row {
+    text: String,
+    ends: Vec<usize>,
+    index: Option<ShortIndex>,
+}
+
+/// Reuse a unique-key index across equality broadcasts on the same row.
+/// The index owns packed UTF-8 bytes, including the length. Every mutation
+/// goes through change(), which drops the old index before editing the row.
+pub(super) struct ShortIndex {
+    slots: Vec<(u64, u32)>,
+}
+
+impl ShortIndex {
+    const EMPTY: u32 = u32::MAX;
+    fn slot(&self, key: u64) -> Option<usize> {
+        let mask = self.slots.len() - 1;
+        let mut i = key.wrapping_mul(0xa0761d6478bd642f).rotate_right(27) as usize & mask;
+        // Bound clustering even for adversarial inputs. Fall back to the
+        // general duplicate-aware index if insertion needs a longer probe.
+        for _ in 0..24 {
+            let (word, col) = self.slots[i];
+            if col == Self::EMPTY || word == key { return Some(i); }
+            i = (i + 1) & mask;
+        }
+        None
+    }
+
+    pub(super) fn lookup(&self, value: &str) -> Option<u32> {
+        self.lookup_key(flow::small_text_key(value.as_bytes())?)
+    }
+
+    pub(super) fn lookup_key(&self, key: u64) -> Option<u32> {
+        let (_, column) = self.slots[self.slot(key)?];
+        (column != Self::EMPTY).then_some(column)
+    }
+
+    fn new(row: &Row) -> Option<Self> {
+        if !(16..=65536).contains(&row.len()) { return None; }
+        let size = (2 * row.len()).next_power_of_two();
+        let mut slots = Vec::new();
+        slots.try_reserve_exact(size).ok()?;
+        slots.resize(size, (0, Self::EMPTY));
+        let mut index = Self { slots };
+        for (col, key) in row.packed_keys().enumerate() {
+            let key = key?;
+            let i = index.slot(key)?;
+            if index.slots[i].1 != Self::EMPTY { return None; }
+            index.slots[i] = (key, col as u32);
+        }
+        Some(index)
+    }
+}
+
+pub(super) fn prepare_index(ctx: &mut Context, handle: Handle) {
+    if let Some(Value::TextRow(Some(storage))) =
+        Context::index(handle).and_then(|i| ctx.values.get_mut(i))
+    {
+        let row = &mut storage[0];
+        if row.index.is_none() {
+            row.index = ShortIndex::new(row);
+        }
+    }
+}
+
+const STORAGE: &str = "thin text row is too large";
+
+impl Row {
+    // Packed cells may share a load with later cells. Mask the following
+    // bytes and use the length tag from small_text_key. The final partial
+    // word always uses a bounded slice.
+    pub(super) fn packed_keys(&self) -> impl Iterator<Item = Option<u64>> + '_ {
+        let bytes = self.text.as_bytes();
+        let mut start = 0usize;
+        self.ends.iter().map(move |&end| {
+            let pos = start;
+            start = end;
+            let len = end - pos;
+            if len > 7 { return None; }
+            if let Some(data) = bytes.get(pos..pos + 8) {
+                let word = u64::from_le_bytes(data.try_into().ok()?);
+                let mask = (1u64 << (len * 8)) - 1;
+                Some((word & mask) | ((len as u64) << 56))
+            } else {
+                flow::small_text_key(&bytes[pos..end])
+            }
+        })
+    }
+
+    // Each key was produced from at most seven validated UTF-8 bytes.
+    // Compare adjacent keys while unpacking so repeated cells require
+    // neither a second compaction pass nor a variable-length copy.
+    // SAFETY: keys must be big-endian encodings from packed_keys().
+    pub(super) unsafe fn push_sorted_keys(&mut self, keys: &[u64]) -> Result<(), &'static str> {
+        self.text.try_reserve(keys.len().checked_mul(8).ok_or(STORAGE)?).map_err(|_| STORAGE)?;
+        self.ends.try_reserve(keys.len()).map_err(|_| STORAGE)?;
+        let mut prev = u64::MAX;
+        let mut used = self.text.len();
+        for &key in keys {
+            if key == prev { continue; }
+            let bytes = key.to_be_bytes();
+            if bytes[7] > 7 { return Err(STORAGE); }
+            // SAFETY: 8 bytes are reserved per element, and 'used' can
+            // advance by at most 7. Only valid key bytes are committed.
+            unsafe { self.text.as_mut_vec().as_mut_ptr().add(used).cast::<[u8;8]>().write(bytes); }
+            used += bytes[7] as usize;
+            self.ends.push(used);
+            prev = key;
+        }
+        unsafe { self.text.as_mut_vec().set_len(used); }
+        Ok(())
+    }
+
+    // Tuple columns often consist of small spans into one input plus
+    // empty literals. Overlapping stores copy a full word per span, but
+    // only the validated prefix is ever part of the output string.
+    fn short_column(&mut self, ctx: &Context, data: &[u64], stride: usize, offset: usize) -> Option<()> {
+        let input = ctx.input?;
+        if ctx.input_ascii != Some(true) { return None; }
+        let bytes = ctx.text(input)?.as_bytes();
+        let count = data.len() / stride;
+        self.text.try_reserve(count.checked_mul(8)?).ok()?;
+        if !self.text.is_empty() { return None; }
+        let mut used = 0;
+        for record in data.chunks_exact(stride) {
+            let [owner, pos, len] = record[offset..offset+3] else { unreachable!() };
+            let n = len as usize;
+            if owner == input && n <= 7 {
+                let tail = bytes.get(pos as usize..)?;
+                let word = if let Some(full) = tail.first_chunk::<8>() {
+                    *full
+                } else {
+                    let mut padded = [0; 8];
+                    padded[..n].copy_from_slice(tail.get(..n)?);
+                    padded
+                };
+                // SAFETY: 'used' advances by <=7 per record, and we reserved
+                // 8 bytes per record. Until success all writes remain spare.
+                unsafe { self.text.as_mut_vec().as_mut_ptr().add(used).cast::<[u8;8]>().write(word); }
+                used += n;
+            } else if n != 0 || !matches!(owner, u64::MAX | super::ASCII_SPAN_OWNER) || pos == 0 {
+                return None;
+            }
+            self.ends.push(used);
+        }
+        // SAFETY: each committed byte is copied from validated ASCII input.
+        unsafe { self.text.as_mut_vec().set_len(used); }
+        Some(())
+    }
+
+    pub(super) fn index(&self) -> Option<&ShortIndex> {
+        self.index.as_ref()
+    }
+
+    pub(super) fn text(&self) -> &str {
+        &self.text
+    }
+
+    pub(super) fn len(&self) -> usize {
+        self.ends.len()
+    }
+
+    pub(super) fn clear(&mut self) {
+        self.text.clear();
+        self.ends.clear();
+    }
+
+    #[inline]
+    pub(super) fn push(&mut self, text: &str) -> Result<(), &'static str> {
+        self.text.try_reserve(text.len()).map_err(|_| STORAGE)?;
+        self.ends.try_reserve(1).map_err(|_| STORAGE)?;
+        self.text.push_str(text);
+        self.ends.push(self.text.len());
+        Ok(())
+    }
+
+    fn span(&self, owner: Handle, index: usize) -> Option<[u64; 3]> {
+        let end = *self.ends.get(index)?;
+        let start = index.checked_sub(1).map_or(0, |i| self.ends[i]);
+        Some([owner, start as u64, (end - start) as u64])
+    }
+}
+
+pub(super) fn get(ctx: &Context, owner: Handle) -> Option<&Row> {
+    static EMPTY: Row = Row { text: String::new(), ends: Vec::new(), index: None };
+    match ctx.get(owner)? {
+        Value::TextRow(Some(row)) => Some(&row[0]),
+        Value::TextRow(None) => Some(&EMPTY),
+        _ => None,
+    }
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_text_row_ends(ctx: &Context, owner: Handle) -> *const usize {
+    // The entry only lends completed root rows whose handles cannot escape.
+    get(ctx, owner).map_or(core::ptr::null(), |row| row.ends.as_ptr())
+}
+
+pub(super) fn indexed_span(ctx: &Context, owner: Handle, ordinal: i64) -> Option<[u64; 3]> {
+    let row = get(ctx, owner)?;
+    let index = positional::relative_positional_index(ordinal, row.len()).ok()?;
+    row.span(owner, index)
+}
+
+pub(super) fn zero_based_span(ctx: &Context, owner: Handle, index: u64) -> Option<[u64; 3]> {
+    get(ctx, owner)?.span(owner, usize::try_from(index).ok()?)
+}
+
+/// Visits a text row in its canonical order. Mode zero is an ordinary line
+/// view. A borrowed word view encodes its byte separator plus one.
+pub(super) fn visit<'a>(
+    ctx: &'a Context,
+    [owner, start, length]: [u64; 3],
+    mode: u64,
+    mut consume: impl FnMut(&'a str) -> Result<(), &'static str>,
+) -> Result<(), &'static str> {
+    if start == MATERIALIZED {
+        let row = get(ctx, owner).ok_or("invalid thin text row")?;
+        let mut start = 0;
+        for &end in &row.ends {
+            consume(&row.text[start..end])?;
+            start = end;
+        }
+        return Ok(());
+    }
+    let text = flow::span(ctx, owner, start, length).ok_or("invalid thin text row")?;
+    if mode == 0 {
+        for line in super::text::lines(text) {
+            consume(line)?;
+        }
+    } else {
+        let separator = mode - 1;
+        if let Some(mask) = flow::short_word_mask(text.as_bytes(), separator) {
+            let mut starts = !mask & ((mask << 1) | 1);
+            while starts != 0 {
+                let start = starts.trailing_zeros() as usize;
+                let length = (mask >> start).trailing_zeros() as usize;
+                consume(&text[start..start + length])?;
+                starts &= starts - 1;
+            }
+            return Ok(());
+        }
+        for word in text
+            .split(|ch: char| {
+                ch.is_whitespace() || u64::from(u32::from(ch)) == separator && separator < 128
+            })
+            .filter(|word| !word.is_empty())
+        {
+            consume(word)?;
+        }
+    }
+    Ok(())
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_text_row_count(
+    ctx: &Context, owner: Handle, start: u64, length: u64, mode: u64,
+) -> u64 {
+    if mode != 0 && start != MATERIALIZED
+        && let Some(text) = flow::span(ctx, owner, start, length)
+        && let Some(mask) = flow::short_word_mask(text.as_bytes(), mode - 1)
+    {
+        return u64::from((!mask & ((mask << 1) | 1)).count_ones());
+    }
+    let mut count = 0u64;
+    let result = visit(ctx, [owner, start, length], mode, |_| {
+        count = count.checked_add(1).ok_or(STORAGE)?;
+        Ok(())
+    });
+    result.map_or(u64::MAX, |()| count)
+}
+
+pub(super) fn change(
+    ctx: &mut Context,
+    target: Handle,
+    apply: impl FnOnce(&Context, &mut Row) -> Result<(), &'static str>,
+) -> u64 {
+    let Some(index) = Context::index(target) else {
+        return flow::failed(ctx, "invalid thin text row destination");
+    };
+    let storage = match ctx.values.get_mut(index) {
+        Some(slot @ Value::TextRow(_)) => {
+            let Value::TextRow(storage) = core::mem::replace(slot, Value::EditingTextRow) else {
+                unreachable!("matched a text row")
+            };
+            storage
+        }
+        Some(Value::Text(_)) => None,
+        _ => return flow::failed(ctx, "invalid thin text row destination"),
+    };
+    let mut storage = match storage {
+        Some(storage) => storage,
+        None => {
+            let mut row = Vec::new();
+            if row.try_reserve_exact(1).is_err() {
+                return flow::failed(ctx, STORAGE);
+            }
+            row.push(Row::default());
+            let storage: Box<[Row; 1]> = row
+                .into_boxed_slice()
+                .try_into()
+                .unwrap_or_else(|_| unreachable!("one text row"));
+            storage
+        }
+    };
+    storage[0].index = None;
+    let result = apply(ctx, &mut storage[0]);
+    *ctx.values.get_mut(index).expect("text row keeps its slot") = Value::TextRow(Some(storage));
+    result.map_or_else(|error| flow::failed(ctx, error), |()| 0)
+}
+
+pub(super) fn copy(ctx: &mut Context, target: Handle, source: Handle) -> u64 {
+    if target == source {
+        return 0;
+    }
+    change(ctx, target, |ctx, row| {
+        let source = get(ctx, source).ok_or("invalid thin text row source")?;
+        row.clear();
+        row.text
+            .try_reserve(source.text.len())
+            .map_err(|_| STORAGE)?;
+        row.ends
+            .try_reserve(source.ends.len())
+            .map_err(|_| STORAGE)?;
+        row.text.push_str(&source.text);
+        row.ends.extend_from_slice(&source.ends);
+        Ok(())
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_text_row_new(ctx: &mut Context) -> Handle {
+    ctx.insert(Value::TextRow(None))
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_text_row_clear(ctx: &mut Context, target: Handle) -> u64 {
+    change(ctx, target, |_, row| {
+        row.clear();
+        Ok(())
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_text_row_push(
+    ctx: &mut Context,
+    target: Handle,
+    owner: Handle,
+    start: u64,
+    length: u64,
+) -> u64 {
+    change(ctx, target, |ctx, row| {
+        row.push(flow::span(ctx, owner, start, length).ok_or("invalid thin text row item")?)
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_text_row_column(
+    ctx: &mut Context, target: Handle, source: Handle, stride: usize, offset: usize,
+) -> u64 {
+    change(ctx, target, |ctx, row| {
+        let data = ctx.words(source).ok_or("invalid thin tuple row")?;
+        if stride < 3 || offset > stride - 3 || data.len() % stride != 0 {
+            return Err("invalid thin tuple text column");
+        }
+        row.clear();
+        let count = data.len() / stride;
+        row.ends.try_reserve(count).map_err(|_| STORAGE)?;
+        if count >= 32 {
+            if row.short_column(ctx, data, stride, offset).is_some() { return Ok(()); }
+            row.clear();
+        }
+        // Reserve once when extracting a column of many short spans.
+        let bytes = data.chunks_exact(stride).try_fold(0usize, |n, record| {
+            n.checked_add(usize::try_from(record[offset + 2]).ok()?)
+        }).ok_or(STORAGE)?;
+        row.text.try_reserve(bytes).map_err(|_| STORAGE)?;
+        for record in data.chunks_exact(stride) {
+            let [owner, start, length] = record[offset..offset + 3] else { unreachable!() };
+            let text = flow::span(ctx, owner, start, length).ok_or("invalid thin tuple text")?;
+            row.text.push_str(text);
+            row.ends.push(row.text.len());
+        }
+        Ok(())
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_text_row_last_words(
+    ctx: &mut Context, target: Handle, owner: Handle, start: u64, length: u64, mode: u64,
+) -> u64 {
+    change(ctx, target, |ctx, row| {
+        row.clear();
+        visit(ctx, [owner, start, length], mode, |item| {
+            if item.is_empty() { return Ok(()); }
+            row.push(flow::last_word(item, 256).ok_or("thin word index out of bounds")?)
+        })
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_text_row_nonempty(
+    ctx: &mut Context, target: Handle, owner: Handle, start: u64, length: u64, mode: u64,
+) -> u64 {
+    change(ctx, target, |ctx, row| {
+        row.clear();
+        if start == MATERIALIZED {
+            let source = get(ctx, owner).ok_or("invalid thin text row")?;
+            row.text.try_reserve(source.text.len()).map_err(|_| STORAGE)?;
+            row.ends.try_reserve(source.len()).map_err(|_| STORAGE)?;
+            row.text.push_str(&source.text);
+            let mut last = 0;
+            for &end in &source.ends {
+                if end != last { row.ends.push(end); }
+                last = end;
+            }
+            return Ok(());
+        }
+        visit(ctx, [owner, start, length], mode, |item| {
+            if item.is_empty() { Ok(()) } else { row.push(item) }
+        })
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_text_row_extend(
+    ctx: &mut Context,
+    target: Handle,
+    owner: Handle,
+    start: u64,
+    length: u64,
+    mode: u64,
+) -> u64 {
+    change(ctx, target, |ctx, row| {
+        visit(ctx, [owner, start, length], mode, |item| row.push(item))
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_text_row_gather(
+    ctx: &mut Context,
+    target: Handle,
+    owner: Handle,
+    start: u64,
+    length: u64,
+    mode: u64,
+    selector: Handle,
+) -> u64 {
+    if target == owner {
+        return flow::failed(ctx, "thin text row output aliases its source");
+    }
+    change(ctx, target, |ctx, output| {
+        let positions = ctx.words(selector).ok_or("invalid thin text row selector")?;
+        let mut borrowed = Vec::new();
+        let source = if start == MATERIALIZED {
+            Some(get(ctx, owner).ok_or("invalid thin text row source")?)
+        } else {
+            visit(ctx, [owner, start, length], mode, |item| {
+                borrowed.try_reserve(1).map_err(|_| STORAGE)?;
+                borrowed.push(item);
+                Ok(())
+            })?;
+            None
+        };
+        output.clear();
+        for &ordinal in positions {
+            if ordinal > positional::PORTABLE_SELECTOR_INDEX_MAX {
+                return Err("position exceeds the portable index range");
+            }
+            let index = Context::index(ordinal).ok_or("position outside the collection")?;
+            let item = match source {
+                Some(source) => source.span(owner, index)
+                    .and_then(|[owner, start, length]| flow::span(ctx, owner, start, length)),
+                None => borrowed.get(index).copied(),
+            }.ok_or("position outside the collection")?;
+            output.push(item)?;
+        }
+        Ok(())
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_text_row_length(ctx: &Context, owner: Handle) -> u64 {
+    get(ctx, owner).map_or(u64::MAX, |row| row.len() as u64)
+}
+
+fn parse(
+    ctx: &mut Context,
+    target: Handle,
+    source: [u64; 3],
+    mode: u64,
+    kind: TextNumberKind,
+) -> u64 {
+    let Some(slot) = Context::index(target).and_then(|index| ctx.values.get_mut(index)) else {
+        return flow::failed(ctx, "invalid thin parsed row destination");
+    };
+    let Value::Words(words) = slot else {
+        return flow::failed(ctx, "invalid thin parsed row destination");
+    };
+    let mut words = core::mem::take(words);
+    words.clear();
+    let result = visit(ctx, source, mode, |text| {
+        let word = flow::parse_number_word(kind, text);
+        words.try_reserve(2).map_err(|_| STORAGE)?;
+        words.extend([u64::from(word.is_some()), word.unwrap_or(0)]);
+        Ok(())
+    });
+    *ctx.values
+        .get_mut(Context::index(target).unwrap())
+        .expect("parsed row keeps its slot") = Value::Words(words);
+    result.map_or_else(|error| flow::failed(ctx, error), |()| 0)
+}
+
+macro_rules! parse {
+    ($name:ident, $kind:ident) => {
+        #[unsafe(no_mangle)]
+        extern "C" fn $name(
+            ctx: &mut Context,
+            target: Handle,
+            owner: Handle,
+            start: u64,
+            length: u64,
+            mode: u64,
+        ) -> u64 {
+            parse(
+                ctx,
+                target,
+                [owner, start, length],
+                mode,
+                TextNumberKind::$kind,
+            )
+        }
+    };
+}
+parse!(mech_thin_text_row_u64, U64);
+parse!(mech_thin_text_row_i64, I64);
+parse!(mech_thin_text_row_f64, F64);
+
+#[cfg(test)]
+mod packed_key_tests {
+    use super::*;
+
+    #[test]
+    fn sorted_keys_keep_text_boundaries_when_skipping_duplicates() {
+        let cases = ["", "", "a", "a\0", "a\0", "a\0b", "é", "🦀", "🦀"];
+        let keys = cases.map(|s| flow::small_text_key(s.as_bytes()).unwrap().swap_bytes());
+        let mut row = Row::default();
+        row.push("prefix").unwrap();
+        // SAFETY: these keys were packed from short valid UTF-8 strings above.
+        unsafe { row.push_sorted_keys(&keys).unwrap(); }
+        let expected = ["prefix", "", "a", "a\0", "a\0b", "é", "🦀"];
+        assert!(row.packed_keys().eq(expected.map(|s| flow::small_text_key(s.as_bytes()))));
+    }
+
+    #[test]
+    fn packed_cells_ignore_following_bytes_and_preserve_the_length_tag() {
+        let cases = ["", "a", "a\0", "a\0b", "🦀", "12345", "é1234", "1234567", "12345678", "", "z"];
+        let mut row = Row::default();
+        for text in cases {
+            row.push(text).unwrap();
+        }
+        assert!(row.packed_keys().eq(cases.map(|s| flow::small_text_key(s.as_bytes()))));
+    }
+}

@@ -6,6 +6,7 @@ fn options(path: &Path) -> BuildOptions {
         emit: BuildEmit::Native,
         cranelift: true,
         compact: false,
+        thin_host: false,
         native_compile_limits: None,
         native_scalar: false,
         native_loop_fma: false,

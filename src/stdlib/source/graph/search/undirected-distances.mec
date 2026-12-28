@@ -1,0 +1,43 @@
+Weighted distances in an undirected graph
+===============================================================================
+section: Standard library
+kicker: graph/search/undirected-distances
++> number/limits/u64-max
+===============================================================================
+
+Vertices are one-based IDs from 1 through the vertex count. Edges are
+rows of (endpoint, endpoint, unsigned cost) triples. Distances at or above
+infinity are reported as infinity. This leaves space for checked addition
+during relaxation.
+
+  <distance-row> := <[u64]:1,_>
+  <weighted-edges> := <[(u64,u64,u64)]:1,_>
+  infinity := u64-max / 2
+
+  smaller(a<u64>, b<u64>) => <u64> := (a < b)? | true => a | * => b.
+  relax(cost<distance-row>, edge<(u64,u64,u64)>) => next<distance-row> :=
+    (a,b,weight) := edge
+    w := smaller(weight, infinity)
+    ~next := cost
+    next[a] = smaller(cost[a], cost[b] + w)
+    next[b] = smaller(cost[b], cost[a] + w).
+  settle(edges<weighted-edges>, cost<distance-row>) => distance<distance-row> :=
+    next := edges_fold(cost, relax)
+    improved := [1 | (i,v) <- enumerate(next), v < cost[i]]_length > 0
+    distance := improved? | true => settle(edges,next) | * => next.
+  distances(edges<weighted-edges>, vertices<u64>, start<u64>) => result<distance-row> :=
+    ~cost<distance-row> := [infinity | i <- 1..=vertices]
+    cost[start] = 0
+    result := settle(edges,cost).
+
+For selected vertices, report distances for each pair in the given order.
+For four vertices the output order is 1–2, 1–3, 1–4, 2–3, 2–4, 3–4.
+
+  pair-distances(edges<weighted-edges>, vertices<u64>, selected<distance-row>) => costs<distance-row> :=
+    costs := [d[finish] | (a,start) <- enumerate(selected), a < selected_length,
+      d := distances(edges,vertices,start), (b,finish) <- enumerate(selected), b > a].
+
+  <+ weighted-edges
+  <+ infinity
+  <+ distances
+  <+ pair-distances

@@ -56,7 +56,10 @@ fn bind(
 #[test]
 fn maintained_managed_parser_and_formatter_publish_atomically() {
     let text = canonical(SchemaBody::String, ValueDataDraft::String("42".into()));
-    let parsed = count(0);
+    let parsed = canonical(
+        SchemaBody::Option(Box::new(SchemaBody::UnsignedInteger(IntegerWidth::W64))),
+        ValueDataDraft::Option(mech_core::snapshot::OptionDraft { present: false, value: None }),
+    );
     let parser = bind(
         "number/parse-u64",
         "number/parse-u64",
@@ -66,18 +69,15 @@ fn maintained_managed_parser_and_formatter_publish_atomically() {
     parser.instance().solve_result().unwrap();
     assert!(matches!(
         parsed.snapshot().unwrap().data(),
-        ValueData::U64(42)
+        ValueData::Option(Some(word)) if matches!(word.as_ref(), ValueData::U64(42))
     ));
     let invalid = canonical(
         SchemaBody::String,
         ValueDataDraft::String("18446744073709551616".into()),
     );
     text.replace(&invalid.snapshot().unwrap()).unwrap();
-    assert!(parser.instance().solve_result().is_err());
-    assert!(matches!(
-        parsed.snapshot().unwrap().data(),
-        ValueData::U64(42)
-    ));
+    parser.instance().solve_result().unwrap();
+    assert!(matches!(parsed.snapshot().unwrap().data(), ValueData::Option(None)));
 
     let value = ValueCell::from_exact(1.25_f64).unwrap();
     let precision = ValueCell::from_exact(9_u64).unwrap();

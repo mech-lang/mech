@@ -96,6 +96,7 @@ EXPECTED_BITS_RUNTIME_IDS = {
     "bits/shift-right-wrap": "00441f33f8301fc7",
     "bits/leading-zeros": "00f3df7d09e8f0f7",
     "bits/trailing-zeros": "00d49e143f462e22",
+    "bits/count-ones": "00e65a42ae997004",
     "bits/wrapping-add": "0002c333c618ad9f",
     "bits/wrapping-sub": "0075def5831a8284",
     "bits/wrapping-mul": "00e671fcf31faf7f",

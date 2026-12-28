@@ -66,16 +66,14 @@ impl RuntimeExtensionPanic {
 
 #[cfg(panic = "unwind")]
 pub(crate) fn catch_extension<T>(
-    component: impl Into<String>,
-    operation: impl Into<String>,
+    component: impl std::fmt::Display,
+    operation: impl std::fmt::Display,
     callback: impl FnOnce() -> T,
 ) -> Result<T, RuntimeExtensionPanic> {
-    let component = component.into();
-    let operation = operation.into();
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(callback)).map_err(|payload| {
         RuntimeExtensionPanic {
-            component,
-            operation,
+            component: component.to_string(),
+            operation: operation.to_string(),
             payload: panic_payload(payload.as_ref()),
         }
     })
@@ -83,8 +81,8 @@ pub(crate) fn catch_extension<T>(
 
 #[cfg(not(panic = "unwind"))]
 pub(crate) fn catch_extension<T>(
-    _component: impl Into<String>,
-    _operation: impl Into<String>,
+    _component: impl std::fmt::Display,
+    _operation: impl std::fmt::Display,
     callback: impl FnOnce() -> T,
 ) -> Result<T, RuntimeExtensionPanic> {
     Ok(callback())
@@ -92,8 +90,8 @@ pub(crate) fn catch_extension<T>(
 
 #[cfg(any(test, feature = "runtime"))]
 pub(crate) fn invoke_extension<T>(
-    component: impl Into<String>,
-    operation: impl Into<String>,
+    component: impl std::fmt::Display,
+    operation: impl std::fmt::Display,
     callback: impl FnOnce() -> MResult<T>,
 ) -> MResult<T> {
     match catch_extension(component, operation, callback) {
@@ -104,8 +102,8 @@ pub(crate) fn invoke_extension<T>(
 
 #[cfg(any(test, feature = "runtime"))]
 pub(crate) fn invoke_extension_value<T>(
-    component: impl Into<String>,
-    operation: impl Into<String>,
+    component: impl std::fmt::Display,
+    operation: impl std::fmt::Display,
     callback: impl FnOnce() -> T,
 ) -> MResult<T> {
     match catch_extension(component, operation, callback) {
