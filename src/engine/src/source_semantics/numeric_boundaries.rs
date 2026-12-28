@@ -38,6 +38,9 @@ pub(super) fn unit_key(kind: &mech_core::type_system::quantity::NumericKind) -> 
 #[derive(Default)]
 pub(super) struct ScalarFacts {
     pub(super) constant: Option<Box<ValueDataDraft>>,
+    // A known initial value can diagnose a bad activation. It must never
+    // contribute to a range, remove a live check or fold a future value.
+    initial: Option<Box<ValueDataDraft>>,
     #[cfg(feature = "semantic-compiler")]
     pub(super) range: Option<Box<mech_core::type_system::quantity::Bounds>>,
     #[cfg(feature = "semantic-compiler")]
@@ -234,6 +237,52 @@ impl SemanticBuilder {
                 _ => None,
             },
             _ => None,
+        }
+    }
+
+    /// Evidence for a computation that must run on initial activation.
+    /// A control block can be skipped or first entered on a later turn.
+    fn initial_operand(&self, value: PendingValue) -> Option<&ValueDataDraft> {
+        if let Some(c) = self.numeric_evidence(value) {
+            return Some(c);
+        }
+        if self.control_depth != 0 || self.match_depth != 0 || self.comprehension_depth != 0 {
+            return None;
+        }
+        let PendingValue::Node(i) = value else {
+            return None;
+        };
+        let PendingNodeBody::Operation { facts, .. } = &self.nodes.get(i as usize)?.body else {
+            return None;
+        };
+        facts.initial.as_deref()
+    }
+
+    pub(super) fn record_initial_read(&mut self, read: PendingValue, state: u32) {
+        let initializer = self.states[state as usize].initializer;
+        let Some(value) = self.initial_operand(initializer) else {
+            return;
+        };
+        // Large aggregates stay in the existing constant pool. The numeric
+        // planner only needs direct scalar operands.
+        if !matches!(
+            self.schema_draft(initializer).map(|s| &s.body),
+            Ok(SchemaBody::SignedInteger(_)
+                | SchemaBody::UnsignedInteger(_)
+                | SchemaBody::IntegerInterval(_)
+                | SchemaBody::Rational64
+                | SchemaBody::FloatingPoint(_))
+        ) {
+            return;
+        }
+        self.record_initial_result(read, value.clone());
+    }
+
+    fn record_initial_result(&mut self, edge: PendingValue, value: ValueDataDraft) {
+        if let PendingValue::Node(i) = edge
+            && let PendingNodeBody::Operation { facts, .. } = &mut self.nodes[i as usize].body
+        {
+            facts.initial = Some(Box::new(value));
         }
     }
 
@@ -608,13 +657,12 @@ impl SemanticBuilder {
                 };
             }
         }
-        let evidence = match inputs.as_slice() {
-            [left, right] if arithmetic => self
-                .numeric_evidence(*left)
-                .zip(self.numeric_evidence(*right)),
-            _ => None,
-        };
-        if let Some((x, y)) = evidence {
+        if arithmetic
+            && let [left, right] = inputs.as_slice()
+            && let (Some(x), Some(y)) = (self.initial_operand(*left), self.initial_operand(*right))
+        {
+            let constant =
+                self.numeric_evidence(*left).is_some() && self.numeric_evidence(*right).is_some();
             let number = scalar(name, x, y).map_err(|_| error())?;
             #[cfg(feature = "semantic-compiler")]
             let number = match number {
@@ -625,8 +673,13 @@ impl SemanticBuilder {
                 // Keep the actual operation in the plan. In particular, an
                 // initializer still spends its step even if its result is known.
                 let value = self.emit_with_schema_draft(name, inputs, output, syntax, role, detail);
-                self.record_numeric_evidence(value, number);
-                return Ok(value);
+                if constant {
+                    self.record_numeric_evidence(value, number);
+                    return Ok(value);
+                }
+                let checked = self.require_finite(value, syntax)?;
+                self.record_initial_result(checked, number);
+                return Ok(checked);
             }
         }
         let mut needs_guard = true;

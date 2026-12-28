@@ -2130,3 +2130,56 @@ fn check_range_plan(source: &str, opt: Optimizations, guards: usize, expected: [
         assert_eq!(graph.slot_unit_key(slot), Some(expected), "{source}");
     }
 }
+
+#[test]
+fn initial_evidence_expires_after_the_first_version() {
+    cpu(check_initial_version);
+}
+
+pub fn check_initial_version(ex: &GraphNumericBackend, opt: Optimizations) {
+    for prefix in ["", "tag<m> := 1\n"] {
+        for (seed, expression) in [
+            ("1/4611686018427387904", "x * 1/2"),
+            ("1/2305843009213693952", "x * 1/2 * 1/2"),
+            ("1/4611686018427387904", "x + 1/3"),
+        ] {
+            let source = format!("{prefix}~x<r64> := {seed}\ny := {expression}\ny");
+            rejects(opt, &source, "reduced rational exceeds r64");
+        }
+        // The first quotient is exact. Its value is not a proof that
+        // the receiver can store the quotient on the next tick.
+        let source =
+            format!("{prefix}~x<u64> := 90\n~> tick {{ x = 600u64 }}\ny<u64:0..=100> := x / 2\ny");
+        on_routes(ex, opt, &source, |rt| {
+            assert_eq!(output(rt), Data::U64(45));
+            for _ in 0..2 {
+                let error = rt.step_active_program().expect_err("failed live store");
+                assert!(format!("{error:?}").contains("Arithmetic"), "{error:?}");
+                assert_eq!(rt.resident_staged_effect_count(), Some(0));
+                assert_eq!(output(rt), Data::U64(45));
+            }
+        });
+        // The trigger replaces the unsafe seed before performing the
+        // operation. Reading the seed in the body would reject this program.
+        let skipped = format!(
+            "{prefix}~x<r64> := 1/4611686018427387904\n~y<r64> := 0/1\n~> tick {{ x = 1/1\n y = x * 1/2 }}\ny"
+        );
+        on_routes(ex, opt, &skipped, |rt| {
+            assert_eq!(
+                output(rt),
+                Data::Rational64 {
+                    numerator: 0,
+                    denominator: 1
+                }
+            );
+            rt.step_active_program().unwrap();
+            assert_eq!(
+                output(rt),
+                Data::Rational64 {
+                    numerator: 1,
+                    denominator: 2
+                }
+            );
+        });
+    }
+}

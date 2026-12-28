@@ -2057,17 +2057,19 @@ impl SemanticBuilder {
             }
             PendingBinding::MutableState(state) => self.current_state_value(state),
         };
-        if matches!(value, PendingValue::State(_)) {
+        if let PendingValue::State(state) = value {
             // A derived read preserves the value's source-order version even
             // when it is exported after the final state writer publishes.
-            Ok(self.emit_with_schema_draft(
+            let read = self.emit_with_schema_draft(
                 "core/assign",
                 vec![value],
                 self.schema_draft_of(value)?,
                 syntax,
                 "state-read",
                 None,
-            ))
+            );
+            self.record_initial_read(read, state);
+            Ok(read)
         } else {
             Ok(value)
         }

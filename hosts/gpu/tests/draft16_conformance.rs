@@ -125,6 +125,7 @@ fn checked_call_boundaries() {
         check_optional_extents(executor, opt);
         check_quotient_kinds(executor, opt);
         check_closed_rationals(executor, opt);
+        check_initial_version(executor, opt);
         check_signed_division(executor, opt);
         check_proven_ranges(executor, opt);
         check_scalar_witness(executor, opt);
