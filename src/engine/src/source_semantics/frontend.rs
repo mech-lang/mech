@@ -1350,7 +1350,43 @@ impl CanonicalSourceFrontend {
             &BTreeSet::new(),
             resolved_source_modules,
             Some(boundary),
+            None,
         )
+    }
+
+    /// Plan a live document and its detached declaration defaults from a
+    /// single set of checked bindings. The defaults never specialize the body.
+    pub fn compile_document_with_input_defaults(
+        &self,
+        document: &DocumentSyntax,
+        catalog: Arc<mech_core::FunctionCatalog>,
+        input_schemas: BTreeMap<String, SchemaDraft>,
+        resource_writes: BTreeMap<String, mech_core::ExecutionResourceRequest>,
+        external_definitions: &BTreeSet<String>,
+    ) -> Result<(CanonicalSourceProgram, Option<CanonicalSourceProgram>), SourceSemanticError> {
+        reject_recovered_syntax(document)?;
+        let mut defaults =
+            (!external_definitions.is_empty()).then(output_projection::InputDefaults::default);
+        let live = document_lowering::compile_document_with_capture_options(
+            document,
+            self.nominal_origin.as_ref(),
+            &self.imported_enum_qualifiers,
+            Some(catalog),
+            input_schemas,
+            false,
+            resource_writes,
+            external_definitions,
+            &BTreeSet::new(),
+            &BTreeSet::new(),
+            None,
+            defaults.as_mut(),
+        )?;
+        if let Some(defaults) = defaults {
+            let (live, init) = defaults.split(live)?;
+            Ok((live, Some(init)))
+        } else {
+            Ok((live, None))
+        }
     }
 
     fn compile_document_with_planning_projection(
@@ -1384,6 +1420,7 @@ impl CanonicalSourceFrontend {
             } else {
                 None
             },
+            None,
         )
     }
 
@@ -4024,6 +4061,7 @@ struct SemanticBuilder {
     document_bindings: BTreeMap<String, PendingBinding>,
     scope_definitions: BTreeSet<String>,
     external_definitions: BTreeSet<String>,
+    input_defaults: Option<output_projection::InputDefaults>,
     local_functions: BTreeMap<String, document_lowering::document_functions::LocalFunction>,
     callable_bindings: BTreeMap<String, document_lowering::document_functions::SourceCallable>,
     linked_source_functions: BTreeMap<String, document_lowering::linked_source_functions::LinkedSourceFunction>,
@@ -4113,6 +4151,7 @@ impl SemanticBuilder {
             document_bindings: BTreeMap::new(),
             scope_definitions: BTreeSet::new(),
             external_definitions: BTreeSet::new(),
+            input_defaults: None,
             local_functions: BTreeMap::new(),
             linked_source_functions: BTreeMap::new(),
             callable_bindings: BTreeMap::new(),
@@ -6245,12 +6284,23 @@ impl SemanticBuilder {
             PendingValue::State(state)
         } else if self.external_definitions.contains(&name) && !local_mutable {
             let schema = self.schema_draft_of(value)?;
-            // This projection retains the declared live port. Its default is
-            // evaluated by the initialization projection, so initializer-only
-            // operations and states must not become resident dependencies.
-            self.nodes.truncate(initializer_nodes);
-            self.states.truncate(initializer_states);
-            self.constraints.truncate(initializer_constraints);
+            if let Some(defaults) = &mut self.input_defaults {
+                defaults.nodes.extend(initializer_nodes..self.nodes.len());
+                defaults
+                    .constraints
+                    .extend(initializer_constraints..self.constraints.len());
+                defaults.inputs.push(self.inputs.len());
+                defaults.outputs.push(PendingOutput {
+                    name: name.clone(),
+                    interactive_symbol: None,
+                    source: value,
+                    anchor: SourceSemanticAnchor::for_node(definition.syntax()),
+                });
+            } else {
+                self.nodes.truncate(initializer_nodes);
+                self.states.truncate(initializer_states);
+                self.constraints.truncate(initializer_constraints);
+            }
             self.outputs.truncate(initializer_outputs);
             let index = u32::try_from(self.inputs.len()).map_err(|_| SourceSemanticError {
                 code: "source-semantics/input-identity-exhausted",
@@ -9689,6 +9739,21 @@ impl SemanticBuilder {
             PendingValue::Node(index) => remap[index as usize],
             value => Some(value),
         };
+        if let Some(defaults) = &mut self.input_defaults {
+            defaults.nodes = defaults
+                .nodes
+                .iter()
+                .filter_map(|&index| {
+                    if replacements.contains_key(&(index as u32)) {
+                        return None;
+                    }
+                    match remap[index] {
+                        Some(PendingValue::Node(retained)) => Some(retained as usize),
+                        _ => None,
+                    }
+                })
+                .collect();
+        }
         let mut index = 0;
         self.nodes.retain_mut(|node| {
             let keep = !replacements.contains_key(&(index as u32));
@@ -9731,8 +9796,14 @@ impl SemanticBuilder {
         }
     }
 
-    #[allow(unused_mut)]
-    fn finish(mut self) -> Result<CanonicalSourceProgram, SourceSemanticError> {
+    fn finish(self) -> Result<CanonicalSourceProgram, SourceSemanticError> {
+        self.finish_with_projection(None)
+    }
+
+    fn finish_with_projection(
+        mut self,
+        projection: Option<&mut output_projection::InputDefaults>,
+    ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
         #[cfg(all(feature = "resident-artifact", feature = "pure_text"))]
         self.fuse_joined_text_consumers();
         // Only resolved values cross the immutable program boundary, including
@@ -9762,6 +9833,12 @@ impl SemanticBuilder {
         };
         #[cfg(not(feature = "semantic-compiler"))]
         let output_keys = BTreeMap::new();
+        if let Some(projection) = projection {
+            *projection = self
+                .input_defaults
+                .take()
+                .expect("default projection requested");
+        }
         let schemas = SourceSchemas::build(
             self.anchor,
             &self.inputs,

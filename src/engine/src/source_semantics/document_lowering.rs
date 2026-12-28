@@ -319,6 +319,7 @@ pub(super) fn compile_document_with_catalog_and_resources(
         &BTreeSet::new(),
         &BTreeSet::new(),
         None,
+        None,
     )
 }
 
@@ -371,6 +372,7 @@ impl CanonicalCoordinatorPlan {
             &self.resolved_source_modules,
             self.retained_result_boundary,
             Some(self.nominal_declarations),
+            None,
         )
     }
 }
@@ -441,8 +443,6 @@ pub(super) fn prepare_mixed_document_with_catalog_and_resources(
     }
     let mut compute_units = Vec::new();
     collect_shared_units(&coordinator_units, &mut compute_units);
-    let mut initializer_units = Vec::new();
-    collect_shared_units(&coordinator_units, &mut initializer_units);
     let region = &sections[region_index];
     let mut region_units = Vec::new();
     let mut compute_exports = Vec::new();
@@ -465,6 +465,7 @@ pub(super) fn prepare_mixed_document_with_catalog_and_resources(
     };
 
     compute_units.extend(region_units);
+    let mut defaults = output_projection::InputDefaults::default();
     let compute = compile_collected_document(
         document.scope_id(),
         anchor,
@@ -472,8 +473,8 @@ pub(super) fn prepare_mixed_document_with_catalog_and_resources(
         imported_enum_qualifiers,
         compute_units,
         compute_exports,
-        Some(Arc::clone(&catalog)),
-        input_schemas.clone(),
+        Some(catalog),
+        input_schemas,
         false,
         BTreeMap::new(),
         external_inputs,
@@ -481,33 +482,10 @@ pub(super) fn prepare_mixed_document_with_catalog_and_resources(
         resolved_source_modules,
         None,
         None,
-    )?
-    .with_compute_region(region_name.clone(), placement)?;
-
-    let mut initializer_exports = Vec::new();
-    collect_document_units(
-        region.syntax(),
-        &mut initializer_units,
-        &mut initializer_exports,
+        Some(&mut defaults),
     )?;
-    let compute_initializers = compile_collected_document(
-        document.scope_id(),
-        anchor,
-        nominal_origin,
-        imported_enum_qualifiers,
-        initializer_units,
-        initializer_exports,
-        Some(catalog),
-        input_schemas,
-        false,
-        BTreeMap::new(),
-        &BTreeSet::new(),
-        external_inputs,
-        resolved_source_modules,
-        None,
-        None,
-    )?
-    .retain_static_outputs(external_inputs)?;
+    let (compute, compute_initializers) = defaults.split(compute)?;
+    let compute = compute.with_compute_region(region_name.clone(), placement)?;
 
     Ok(CanonicalMixedSourcePreparation {
         region_name,
@@ -542,6 +520,7 @@ pub(super) fn compile_document_with_options(
         published_bindings,
         resolved_source_modules,
         None,
+        None,
     )
 }
 
@@ -557,6 +536,7 @@ pub(super) fn compile_document_with_capture_options(
     published_bindings: &BTreeSet<String>,
     resolved_source_modules: &BTreeSet<String>,
     retained_result_boundary: Option<mech_syntax::document::TextSize>,
+    projection: Option<&mut output_projection::InputDefaults>,
 ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
     let anchor = SourceSemanticAnchor::for_node(document.syntax());
     let mut units = Vec::new();
@@ -578,6 +558,7 @@ pub(super) fn compile_document_with_capture_options(
         resolved_source_modules,
         retained_result_boundary,
         None,
+        projection,
     )
 }
 
@@ -643,6 +624,7 @@ fn compile_named_scope(
         &BTreeSet::new(),
         None,
         None,
+        None,
     )
 }
 
@@ -678,6 +660,7 @@ pub(super) fn compile_mika_section(
         &BTreeSet::new(),
         None,
         None,
+        None,
     )
 }
 
@@ -710,6 +693,7 @@ fn compile_collected_document(
     resolved_source_modules: &BTreeSet<String>,
     retained_result_boundary: Option<mech_syntax::document::TextSize>,
     nominal_declarations: Option<Vec<PendingNominalDeclaration>>,
+    projection: Option<&mut output_projection::InputDefaults>,
 ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
     let mut builder = match catalog {
         Some(catalog) if !input_schemas.is_empty() => {
@@ -726,6 +710,7 @@ fn compile_collected_document(
     builder.resource_writes = resource_writes;
     builder.imported_enum_qualifiers = imported_enum_qualifiers.clone();
     builder.external_definitions = external_definitions.clone();
+    builder.input_defaults = projection.as_ref().map(|_| Default::default());
     builder.resolved_source_modules = resolved_source_modules.clone();
     builder.register_document_types(&units, nominal_origin)?;
     builder.register_document_fsms(
@@ -921,8 +906,24 @@ fn compile_collected_document(
             builder.publish_interactive_binding(&name, value, &last.syntax);
         }
     }
+    if let Some(defaults) = &mut builder.input_defaults {
+        if defaults.inputs.len() != external_definitions.len() {
+            let missing = external_definitions
+                .iter()
+                .find(|name| !defaults.outputs.iter().any(|out| &out.name == *name));
+            return Err(SourceSemanticError {
+                code: "source-semantics/unknown-published-binding",
+                message: format!(
+                    "no default for requested compute input {}",
+                    missing.map_or("?", String::as_str)
+                ),
+                anchor,
+            });
+        }
+        builder.outputs.append(&mut defaults.outputs);
+    }
     builder.order_document_state_writers();
-    let mut program = builder.finish()?;
+    let mut program = builder.finish_with_projection(projection)?;
     program.document_owner = Some(owner);
     program.document_outputs = output_bindings.into_boxed_slice();
     program.document_exports = document_exports.into_boxed_slice();
@@ -2268,6 +2269,13 @@ impl SemanticBuilder {
         let mut indices = vec![0; order.len()];
         for (new, old) in order.iter().enumerate() {
             indices[*old] = new as u32;
+        }
+        if let Some(defaults) = &mut self.input_defaults {
+            defaults.nodes = defaults
+                .nodes
+                .iter()
+                .map(|&i| indices[i] as usize)
+                .collect();
         }
         let remap = |value: &mut PendingValue| {
             if let PendingValue::Node(node) = value {

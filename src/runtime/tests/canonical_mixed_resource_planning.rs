@@ -268,12 +268,30 @@ fn canonical_mixed_binds_only_called_function_resource_reads() {
         atomic::{AtomicUsize, Ordering},
     };
 
-    let source = |tail: &str| {
+    let source = |functions: &str, tail: &str| {
         format!(
-            "@compute := compute://worker/kernel{{:write(turn), :read(sample/result)}}\n@clock := test://clock/value{{:read(sample)}}\npeek() = out<f64> :=\n  out := (@compute/sample/result).\n\ntick() = out<f64> :=\n  out := (@clock/sample).\n\n@compute/turn <- 1\n{tail}\n\ncalculation @compute\n-------------------\n~counter := 0f32\ncounter += 1f32\ncounter\n"
+            "@compute := compute://worker/kernel{{:write(turn), :read(sample/result)}}\n@clock := test://clock/value{{:read(sample)}}\n{functions}\n\n@compute/turn <- 1\n{tail}\n\ncalculation @compute\n-------------------\n~counter := 0f32\ncounter += 1f32\ncounter\n"
         )
     };
 
+    // A provider grant cannot authorize an undeclared context input.
+    let implicit = "peek() = out<f64> :=\n  out := (@compute/sample/result).\n\ntick() = out<f64> :=\n  out := (@clock/sample).";
+    for tail in ["42", "answer := peek() + tick()\nanswer"] {
+        let captured = source(implicit, tail);
+        let plans = Arc::new(AtomicUsize::new(0));
+        let mut compiler = RuntimeBuilder::new()
+            .function_catalog(mech_stdlib::source_native_plan_catalog())
+            .resource_provider(Box::new(OrdinaryProvider(plans.clone())))
+            .build_compiler()
+            .unwrap();
+        let error = compiler.compile_mixed_source(&captured).unwrap_err();
+        assert!(
+            error.display_message().contains("implicit-context-capture"),
+            "{error:?}"
+        );
+        assert_eq!(plans.load(Ordering::SeqCst), 0);
+    }
+    let declared = "peek(@compute<@{:read(sample/result)}>) = out<f64> :=\n  out := (@compute/sample/result).\n\ntick(@clock<@{:read(sample)}>) = out<f64> :=\n  out := (@clock/sample).";
     let uncalled_plans = Arc::new(AtomicUsize::new(0));
     let mut uncalled_compiler = RuntimeBuilder::new()
         .function_catalog(mech_stdlib::source_native_plan_catalog())
@@ -281,7 +299,7 @@ fn canonical_mixed_binds_only_called_function_resource_reads() {
         .build_compiler()
         .unwrap();
     let uncalled = uncalled_compiler
-        .compile_mixed_source(&source("42"))
+        .compile_mixed_source(&source(declared, "42"))
         .unwrap();
     assert_eq!(uncalled_plans.load(Ordering::SeqCst), 1);
     assert!(read_resource_bases(uncalled.coordinator.artifact()).is_empty());
@@ -292,9 +310,12 @@ fn canonical_mixed_binds_only_called_function_resource_reads() {
         .resource_provider(Box::new(OrdinaryProvider(called_plans.clone())))
         .build_compiler()
         .unwrap();
-    let called = called_compiler
-        .compile_mixed_source(&source("answer := peek() + tick()\nanswer"))
-        .unwrap();
+    // Pass observations explicitly through ordinary function parameters.
+    let sampled = source(
+        "peek(reading<f64>) = out<f64> :=\n  out := reading.\n\ntick(reading<f64>) = out<f64> :=\n  out := reading.",
+        "answer := peek(@compute/sample/result) + tick(@clock/sample)\nanswer",
+    );
+    let called = called_compiler.compile_mixed_source(&sampled).unwrap();
     assert_eq!(called_plans.load(Ordering::SeqCst), 1);
     assert_eq!(
         read_resource_bases(called.coordinator.artifact()),
@@ -372,6 +393,87 @@ fn canonical_mixed_retained_tuple_port_is_validated_even_without_a_read() {
         assert!(
             format!("{error:?}").contains(&format!("unknown sampled compute output `{path}`")),
             "{error:?}"
+        );
+    }
+}
+
+#[test]
+fn mixed_compute_input_default_is_not_a_fact_about_the_live_denominator() {
+    let source = r#"+> math
+@particles := compute://particles/kernel{:write(input/force-point), :write(turn)}
+@particles/input/force-point <- [10f32; 20f32]
+@particles/turn <- 1
+
+particle-field @compute
+-------------------------------------------------------------------------------
+force-point := [0f32; 0f32]
+row := math/mod(1f32..=3f32, 4f32)
+~matrix := [row; row + 3f32]
+matrix = matrix + force-point + 0f32 / (force-point * 10000000000f32)
+matrix'
+"#;
+    let mut compiler = RuntimeBuilder::new()
+        .function_catalog(mech_stdlib::source_native_plan_catalog())
+        .build_compiler()
+        .unwrap();
+    let mixed = compiler.compile_mixed_source(source).unwrap();
+    assert_eq!(mixed.compute.interface.inputs.len(), 1);
+    let port = &mixed.compute.interface.inputs[0];
+    assert_eq!(port.name.as_ref(), "force-point");
+    let Some(mech_compute::ComputeValue::TensorF32 {
+        values, dimensions, ..
+    }) = mixed.compute.initializers.get(port.id)
+    else {
+        panic!("missing matrix default")
+    };
+    assert_eq!(dimensions.as_ref(), &[2, 1]);
+    assert_eq!(values.as_ref(), &[0.0, 0.0]);
+
+    // A truly closed expression must still fail at the operation.
+    let bad = source.replace("force-point * 10000000000f32", "0f32");
+    let err = compiler.compile_mixed_source(&bad).unwrap_err();
+    assert!(
+        format!("{err:?}").contains("source-semantics/zero-divisor"),
+        "{err:?}"
+    );
+}
+
+#[test]
+fn mixed_compute_defaults_are_projected_in_dependency_order() {
+    let source = r#"@compute := compute://worker/kernel{:write(input/base), :write(input/offset), :write(input/limit), :write(turn)}
+@compute/input/base <- 2f32
+@compute/input/offset <- 3f32
+@compute/input/limit <- 4f32
+@compute/turn <- 1
+
+calculation @compute
+-------------------
+initial := 2f32 + 3f32
+base := initial
+offset := base
+limit := offset * 2f32
+~counter := 0f32
+counter += base + offset + limit
+counter
+"#;
+    let mut compiler = RuntimeBuilder::new()
+        .function_catalog(mech_stdlib::source_native_plan_catalog())
+        .build_compiler()
+        .unwrap();
+    let mixed = compiler.compile_mixed_source(source).unwrap();
+    let live = &mixed.compute;
+    assert_eq!(live.interface.inputs.len(), 3);
+    assert_eq!(live.interface.outputs.len(), 1);
+    assert_eq!(live.initializers.iter().count(), 3);
+    for port in &live.interface.inputs {
+        let expected = match port.name.as_ref() {
+            "base" | "offset" => 5.0,
+            "limit" => 10.0,
+            name => panic!("unrequested port {name}"),
+        };
+        assert_eq!(
+            live.initializers.get(port.id),
+            Some(&mech_compute::ComputeValue::ScalarF32(expected))
         );
     }
 }

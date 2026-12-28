@@ -8152,6 +8152,57 @@ fn canonical_planning_test_document(source: &str) -> crate::SourceDocument {
     .unwrap()
 }
 
+fn assert_live_port(artifact: &mech_engine::ProgramArtifact, expected: f32) {
+    assert_eq!(artifact.inputs().len(), 1);
+    assert_eq!(
+        artifact.inputs()[0].name,
+        mech_engine::encode_source_input_name("port")
+    );
+    let catalog = mech_stdlib::source_native_plan_catalog();
+    let mut live = mech_engine::resident::activate(
+        mech_core::ReactiveInstanceId::new(809, 0),
+        artifact,
+        &catalog,
+        &mech_engine::resident::ActivationFacts::default(),
+    )
+    .unwrap();
+    let input = live.plan.inputs[0].clone();
+    let changed = RuntimeHostInputValue::F32(50.0)
+        .into_value()
+        .unwrap()
+        .rebind(input.schema, &input.shape, artifact.schemas())
+        .unwrap();
+    let prepared = live
+        .prepare_turn_values(&[mech_engine::__resident::CapturedValueInput {
+            slot: input.slot,
+            value: &changed,
+        }])
+        .unwrap();
+    assert!(
+        matches!(prepared.copied_output(0).unwrap().data(), ValueData::F32(value) if value.to_f32() == expected)
+    );
+    prepared.abort();
+}
+
+#[test]
+fn canonical_host_default_does_not_replace_a_live_divisor() {
+    let document = canonical_planning_test_document("port := 0f32\nnext := 25f32 / port\nnext\n");
+    let mut compiler = RuntimeBuilder::new()
+        .function_catalog(mech_stdlib::source_native_plan_catalog())
+        .build_compiler()
+        .unwrap();
+    let supplied = BTreeMap::new();
+    let external = BTreeSet::from(["port".to_owned()]);
+    let (product, initializers) = compiler
+        .compile_document_artifact_with_input_initializers(&document, &supplied, &external)
+        .unwrap();
+    assert_eq!(
+        initializers,
+        BTreeMap::from([("port".to_owned(), RuntimeHostInputValue::F32(0.0))])
+    );
+    assert_live_port(product.artifact(), 0.5);
+}
+
 #[test]
 fn canonical_planning_values_remain_constants_and_live_defaults_are_detached() {
     let document =
@@ -8169,35 +8220,7 @@ fn canonical_planning_values_remain_constants_and_live_defaults_are_detached() {
         initializers,
         BTreeMap::from([("port".to_owned(), RuntimeHostInputValue::F32(40.0))])
     );
-    assert_eq!(product.artifact().inputs().len(), 1);
-    assert_eq!(
-        product.artifact().inputs()[0].name,
-        mech_engine::encode_source_input_name("port")
-    );
-    let catalog = mech_stdlib::source_native_plan_catalog();
-    let mut live = mech_engine::resident::activate(
-        mech_core::ReactiveInstanceId::new(809, 0),
-        product.artifact(),
-        &catalog,
-        &mech_engine::resident::ActivationFacts::default(),
-    )
-    .unwrap();
-    let input = live.plan.inputs[0].clone();
-    let changed = RuntimeHostInputValue::F32(50.0)
-        .into_value()
-        .unwrap()
-        .rebind(input.schema, &input.shape, product.artifact().schemas())
-        .unwrap();
-    let prepared = live
-        .prepare_turn_values(&[mech_engine::__resident::CapturedValueInput {
-            slot: input.slot,
-            value: &changed,
-        }])
-        .unwrap();
-    assert!(
-        matches!(prepared.copied_output(0).unwrap().data(), ValueData::F32(value) if value.to_f32() == 52.0)
-    );
-    prepared.abort();
+    assert_live_port(product.artifact(), 52.0);
     let constants = compiler
         .compile_document_artifact_with_inputs(&document, &supplied, &BTreeSet::new())
         .unwrap();

@@ -582,8 +582,19 @@ impl ProgramCompiler {
         let view = self.view();
         let context = view.canonical_planning_context(document, inputs)?;
         let names = names.iter().map(|name| (*name).to_owned()).collect();
-        let program =
-            view.canonical_planning_projection(document, &context, &BTreeSet::new(), &names, true)?;
+        let program = canonical_frontend(document)
+            .compile_document_with_planning_contract_schema_drafts(
+                &document.document(),
+                Arc::clone(&self.function_catalog),
+                context.schemas.clone(),
+                context.writes.clone(),
+                &BTreeSet::new(),
+                &names,
+                &BTreeSet::new(),
+            )
+            .and_then(|program| program.retain_static_outputs(&names))
+            .map_err(|error| canonical_compilation_error(error.to_string()))?;
+        let program = view.bind_planning_projection(program, &context, &BTreeSet::new(), true)?;
         let artifact = program.compile_artifact_with_external_contracts(
             &ResidentExternalContractResolver::new(view.resources),
         )?;
@@ -928,30 +939,13 @@ impl<'a> ProgramCompilerView<'a> {
         })
     }
 
-    fn canonical_planning_projection(
+    fn bind_planning_projection(
         &self,
-        document: &SourceDocument,
+        mut program: CanonicalSourceProgram,
         context: &CanonicalDocumentPlanning,
         external: &BTreeSet<String>,
-        published: &BTreeSet<String>,
         initialization: bool,
     ) -> MResult<CanonicalSourceProgram> {
-        let mut program = canonical_frontend(document)
-            .compile_document_with_planning_contract_schema_drafts(
-                &document.document(),
-                Arc::clone(&self.function_catalog),
-                context.schemas.clone(),
-                context.writes.clone(),
-                external,
-                published,
-                &BTreeSet::new(),
-            )
-            .map_err(|error| canonical_compilation_error(error.to_string()))?;
-        if initialization {
-            program = program
-                .retain_static_outputs(published)
-                .map_err(|error| canonical_compilation_error(error.to_string()))?;
-        }
         let referenced = program.referenced_input_names();
         let mut constants = Vec::new();
         for (ordinal, input) in program.program().inputs.iter().enumerate() {
@@ -1019,23 +1013,19 @@ impl<'a> ProgramCompilerView<'a> {
             u64::from(document.source().byte_len().0),
         )?;
         let context = self.canonical_planning_context(document, inputs)?;
-        let program = self.canonical_planning_projection(
-            document,
-            &context,
-            external_input_names,
-            &BTreeSet::new(),
-            false,
-        )?;
-        let initializers = if external_input_names.is_empty() {
-            BTreeMap::new()
-        } else {
-            let initializer_program = self.canonical_planning_projection(
-                document,
-                &context,
-                &BTreeSet::new(),
+        let (live, defaults) = canonical_frontend(document)
+            .compile_document_with_input_defaults(
+                &document.document(),
+                Arc::clone(&self.function_catalog),
+                context.schemas.clone(),
+                context.writes.clone(),
                 external_input_names,
-                true,
-            )?;
+            )
+            .map_err(|error| canonical_compilation_error(error.to_string()))?;
+        let program = self.bind_planning_projection(live, &context, external_input_names, false)?;
+        let initializers = if let Some(defaults) = defaults {
+            let initializer_program =
+                self.bind_planning_projection(defaults, &context, &BTreeSet::new(), true)?;
             let artifact = initializer_program.compile_artifact_with_external_contracts(
                 &ResidentExternalContractResolver::new(self.resources),
             )?;
@@ -1045,6 +1035,8 @@ impl<'a> ProgramCompilerView<'a> {
                 external_input_names,
                 self.max_planning_steps,
             )?
+        } else {
+            BTreeMap::new()
         };
         let artifact = program.compile_artifact_with_external_contracts(
             &ResidentExternalContractResolver::new(self.resources),
