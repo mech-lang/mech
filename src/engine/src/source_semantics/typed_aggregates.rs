@@ -226,8 +226,7 @@ impl Scalars<'_> {
         let (Kind::Numeric(a), Kind::Numeric(b)) = (&**a, &**b) else {
             return Err(self.error("a change of matrix element kind"));
         };
-        self.builder
-            .numeric_matrix_conversion(edge, a, b, self.syntax)
+        self.builder.numeric_conversion(edge, a, b, self.syntax)
     }
 
     pub(super) fn lane(

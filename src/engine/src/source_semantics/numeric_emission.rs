@@ -110,6 +110,25 @@ impl SemanticBuilder {
                 .bounds()
                 .zip(src.bounds())
                 .is_some_and(|(t, s)| s.is_subset_of(&t) && src.unit == target.unit);
+        // The packed u16 operation implements an exact, unrefined scale
+        // change. A narrower interval still needs the checked integer path.
+        if src.unit != target.unit
+            && src.repr == Repr::U16
+            && target.repr == Repr::U16
+            && target.interval.is_none()
+            && matches!(self.schema_draft_of(edge)?.body, SchemaBody::Matrix { .. })
+        {
+            let [n, d] = self.numeric_scale(&src.unit, &target.unit, syntax)?;
+            let schema = self.schema_draft_of(edge)?;
+            return Ok(self.emit_with_schema_draft(
+                "core/rescale-u16",
+                vec![edge, n, d],
+                schema,
+                syntax,
+                "conversion",
+                None,
+            ));
+        }
         if target.repr.is_integer() && (checked_bounds || src.unit != target.unit) {
             let schema = scalar(target.repr, syntax)?;
             let bounds = target
@@ -158,6 +177,17 @@ impl SemanticBuilder {
                 _ => return Err(failure(syntax, "unsupported live quantity conversion")),
             };
         } else if src.repr != target.repr {
+            // A proven interval can still require a representation
+            // change. Preserve the producer axes even on this proven path.
+            if matches!(self.schema_draft_of(edge)?.body, SchemaBody::Matrix { .. }) {
+                let converted = self.conform_matrix_block(
+                    edge,
+                    &Self::numeric_schema(target.repr),
+                    syntax,
+                    true,
+                )?;
+                return self.require_finite(converted, syntax);
+            }
             let schema = scalar(target.repr, syntax)?;
             edge = self.require_whole_store(edge, &schema_body(schema), syntax)?;
             edge = self.emit(
@@ -270,41 +300,6 @@ impl SemanticBuilder {
         Ok(output)
     }
 
-    pub(super) fn numeric_matrix_conversion(
-        &mut self,
-        edge: PendingValue,
-        from: &NumericKind,
-        to: &NumericKind,
-        syntax: &SyntaxNode,
-    ) -> Result<PendingValue> {
-        if from.unit == to.unit
-            && !from.repr.is_complex()
-            && !to.repr.is_complex()
-            && (to.interval.is_none() || from.interval == to.interval)
-        {
-            let result =
-                self.conform_matrix_block(edge, &Self::numeric_schema(to.repr), syntax, true)?;
-            return if from.repr != to.repr {
-                self.require_finite(result, syntax)
-            } else {
-                Ok(result)
-            };
-        }
-        if from.repr == Repr::U16 && to.repr == Repr::U16 && to.interval.is_none() {
-            let [n, d] = self.numeric_scale(&from.unit, &to.unit, syntax)?;
-            let schema = self.schema_draft_of(edge)?;
-            return Ok(self.emit_with_schema_draft(
-                "core/rescale-u16",
-                vec![edge, n, d],
-                schema,
-                syntax,
-                "conversion",
-                None,
-            ));
-        }
-        self.numeric_conversion(edge, from, to, syntax)
-    }
-
     fn numeric_operand(
         &mut self,
         edge: Option<PendingValue>,
@@ -338,9 +333,6 @@ impl SemanticBuilder {
             return self.numeric_constant(&converted, syntax);
         }
         let input = self.checked_port(edge, magnitude, syntax)?;
-        if matches!(self.schema_draft_of(input)?.body, SchemaBody::Matrix { .. }) {
-            return self.numeric_matrix_conversion(input, source, &target, syntax);
-        }
         self.numeric_conversion(input, source, &target, syntax)
     }
 

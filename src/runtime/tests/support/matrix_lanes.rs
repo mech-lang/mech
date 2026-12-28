@@ -276,7 +276,27 @@ fn late_lane_failures_leave_the_previous_matrix_intact() {
     cpu(late_failure)
 }
 pub fn late_failure(ex: &GraphNumericBackend, opt: Optimizations) {
+    // Proving the destination interval still leaves a physical widening.
+    // A partial overlap needs a checked write into that same matrix shape.
+    for (source, limit) in [("m_u8", 255), ("m_u8:0..=10", 11)] {
+        let program = format!(
+            "~a<[{source}]:1,2> := [1 2]\n~> tick {{ a[2] = 3<m> }}\nb<[m_u32:0..={limit}]:1,2> := a\nb"
+        );
+        on_routes(ex, opt, &program, |rt| {
+            check(rt, [1, 2], matrix([Data::U32(1), Data::U32(2)]));
+            rt.step_active_program().unwrap();
+            check(rt, [1, 2], matrix([Data::U32(1), Data::U32(3)]));
+        });
+    }
     for (src, shape, last) in [
+        (
+            r#"~a<[m_u8]:1,2> := [1 2]
+~> tick { a[2] = 3<m> }
+b<[m_u32:0..=2]:1,2> := a
+b"#,
+            [1, 2],
+            matrix([Data::U32(1), Data::U32(2)]),
+        ),
         (
             r#"~a<[m_u32]:*,*> := [4 6;10 14]
 ~> tick { a[4] = 11<m_u32> }
