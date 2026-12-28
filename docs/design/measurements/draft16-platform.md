@@ -1056,6 +1056,47 @@ The command passed at `1e5059f57f`. This is a build check only.
 cargo check --locked --offline -p mech-gpu --lib --no-default-features --features canonical-native-program
 ```
 
+## Remainder and checked operation identity
+
+Three of 21 arithmetic probes changed their outcome when a unit declaration was
+added at `f1c8416d95`. The ordinary compiler returned 1 for `5 % 2`,
+`5.0 % 2.0` and `v % 2` with `v<f32> := 5`. The linked compiler rejected
+all three with `remainder requires integers at the same scale`. Production
+and core tests reproduced the discrepancy before the fix.
+
+At `a0c8e7a624` (+124/−9) the operation catalog and quantity planner share
+the admissible operand families before promotion. The exact evaluator retains
+the sign of the dividend on a zero remainder. The graph keeps the existing
+`math/mod` kernel. CPU checks cover source, compiled products and decoded
+bytecode in both optimization modes. Each route checks binary32 and binary64
+results, signed zero, a mixed integer and floating rejection and two live
+zero-divisor failures retaining 1.5. The two frontends still use different
+diagnostic labels for a mixed pair. Core passed 481 tests. The graph passed
+62. Two focused backend tests passed on the interpreter, resident CPU, native
+JIT and Apple M3 Metal with 54 other tests filtered out. The remainder runs on
+the host. A selected executor alone does not establish device dispatch.
+
+At `a0c8e7a624` the verifier accepted five deliberately corrupted records
+(P-147–P-151). These are internal consistency tests. They do not demonstrate a
+wrong publication from valid source. At `0f04cd5d1c` (+242/−65), all five
+fail at the original source range. The checker keeps the selected comparison
+in its operation record. Scalar and aggregate emitters use that identity
+instead of selecting the operator again. Verification checks the primitive,
+presence of an operand plan and the result before destination conversion.
+The compiler-only profile passed 524 tests including all 11 verifier tests.
+The runtime graph suite passed all 62 cases.
+
+The ordinary frontend still has independent operand and literal decisions.
+Module discovery, function bodies, handler emission and all seven remaining
+`typed_*.rs` units still need consolidation under #1034. The changes above
+add no bytecode fields or new execution modes.
+
+```sh
+cargo test --locked -p mech-core --features full --lib remainder_keeps_the_operand_family_and_dividend_sign
+cargo test --locked -p mech-engine --no-default-features --features full_compiler --lib draft16::verify::tests
+cargo test --locked -p mech-runtime --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks --test draft16_graph remainder_obeys_the_same_operand_contract_in_both_environments
+```
+
 ## Test evidence for this series
 
 The counts are per invocation, including overlapping controls. Do not sum
@@ -1259,7 +1300,7 @@ comparisons cover those diagnostics only. Check the current run separately.
 
 ## Review and issue links
 
-The ledger has 586 rows, including 241 marked unverified. It keeps all 307 source locators, including context, examples and
+The ledger has 594 rows, including 241 marked unverified. It keeps all 307 source locators, including context, examples and
 deferred experiments. Suffixes split compound requirements. Rows beginning
 with `P-` record narrower executable probes. Counts of rows cannot be read
 as test counts or a passing percentage. A related test in an unverified row
