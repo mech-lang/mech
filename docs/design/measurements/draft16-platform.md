@@ -73,7 +73,7 @@ listed separately below. Reproduce with
   ordinary and linked semantic entry points. The full frontend migration
   remains open in [#1034](https://github.com/mech-lang/mech/issues/1034).
 * Ordinary declarations still use `DocumentFunctionPlan`,
-  `function_kinds.rs`, `numeric_boundaries.rs`, `emit_operator` and
+  `function_kinds.rs`, `emit_catalog_operator` and
   `resolve_declared_call_context` for some choices also made by the linked
   checker. Linked scalar and aggregate traversal still examine expression
   forms. The verifier checks occurrence records and instance references but
@@ -1086,7 +1086,7 @@ presence of an operand plan and the result before destination conversion.
 The compiler-only profile passed 524 tests including all 11 verifier tests.
 The runtime graph suite passed all 62 cases.
 
-The ordinary frontend still has independent operand and literal decisions.
+At that revision, the ordinary frontend still made its own operand and literal decisions.
 Module discovery, function bodies, handler emission and all seven remaining
 `typed_*.rs` units still need consolidation under #1034. The changes above
 add no bytecode fields or new execution modes.
@@ -1096,6 +1096,206 @@ cargo test --locked -p mech-core --features full --lib remainder_keeps_the_opera
 cargo test --locked -p mech-engine --no-default-features --features full_compiler --lib draft16::verify::tests
 cargo test --locked -p mech-runtime --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks --test draft16_graph remainder_obeys_the_same_operand_contract_in_both_environments
 ```
+
+## Shared scalar decisions and numeric output identity
+
+[#1034](https://github.com/mech-lang/mech/issues/1034) · §§1.5, 4.2.1, 4.4.1, 4.6 and 13.1.
+The comparison starts at `76980263f5`. The operator changes are in
+`376ddedd18`. The source-profile changes end at `45863ec51d`.
+
+### Reproduced outcomes
+
+I ran [97 CLI programs](draft16-numeric-pairs.csv) twice per revision,
+once as written and once after prepending an unused `d<m> := 1`. The CSV
+escapes newlines as `\n`. Each invocation used `mech run` with the program as
+the first positional argument. A differing outcome means either only one
+form succeeded, or both succeeded and printed different results.
+
+| Observation | Starting point | After shared resolution |
+|---|---|---|
+| Published in both forms with the same display | 52 | 68 |
+| Only the form with a unit published | 16 | 0 |
+| Both refused to compile | 29 | 29 |
+| Changed display for an already accepted invocation | — | 0 |
+
+The 16 differences were six comparisons between a refined `u8` and an
+integer and ten expressions pairing a real value with `1i`. The ordinary
+compiler previously rejected them with `incompatible-comparison-kinds` or
+`invalid-number-literal`. The 29 shared refusals still have different
+diagnostics in some cases. Agreement alone does not prove a refusal is
+required. The CSV preserves the diagnostics for separate review.
+
+The tests in [review_composition.rs](../../../src/runtime/tests/support/review_composition.rs)
+compare explicit expected values on fresh source, compiled and decoded
+loads with optimization disabled and enabled.
+
+* `refined_operands_use_the_checked_comparison` checks both operand orders,
+  a live comparison changing from true to false, and refusal of `255u8 + 1u8`.
+  A retained `1..=10` counter starting at 4 commits 7 and 10, then aborts
+  twice. Each failure preserves 10 and stages no actions. Together with
+  `refined_stores` these cover C-0401.
+* `imaginary_literals_preserve_the_real_peers_precision` checks `r64`,
+  `f32` and `u8` peers, both components and a chained live addition.
+  Before the output identity fix the inferred exact result had the correct
+  components but no semantic key. It now has the declared `cr64` key before
+  and after encoding. Only the checked complex operation supplies that fact.
+  A pair layout alone cannot authorize it.
+* `changed_numeric_ports_are_rejected_before_emission` corrupts an operand
+  promotion, an input scale, a residual scale, a comparison input kind and
+  a comparison conversion independently. Verification rejects each before
+  emission. Existing tests also delete an argument conversion, an input
+  witness and a return obligation. These tests exercise internal records.
+* `numeric_operator_rejects_catalog_observation_with_identical_types` previously
+  compiled an observation in place of pure addition. It now fails at the
+  operator with `incompatible-operator-contract`.
+
+### Which code makes the decision
+
+| Retired or narrowed code | Surviving owner | Scope still open |
+|---|---|---|
+| `open_operands`, `numeric_peer`, `Number::scalar_literals` and duplicated binary selection | Both `SemanticBuilder::infix_operands` and the linked checker call `CheckedOperation::resolve`. The core quantity planner selects peer representations and operand steps. | Dynamic and structural operands, bit operations and powers can still need a catalog decision. |
+| `assignment_rhs` and three duplicate compound-call decisions in document lowering and assignment | `place_expression` evaluates the receiver and expression, applies the checked operator and leaves the store separate. | Indexed scatter has its own ordered update and receiving schema. |
+| Inliner `schema`, `scale`, `rescale_f64`, `emit_quantity_lane` and comparison emission | `SemanticBuilder` in `numeric_emission.rs` consumes the checked kinds and steps. `verify_resolved_operator` validates the catalog contract. | Call and declaration planning still use `resolve_declared_call_context` and `DocumentFunctionPlan`. Collection and handler traversal remain separate. |
+| Extraction of public output identities during interval fusion | `numeric_output_keys` preserves range or exact complex identity before `lower_integer_views` can fuse edges. Linked results retain their semantic units and nominal identities. | Other schemas and all verifier exits still need the checks tracked in #1034 and #1043. |
+
+No graph operation, bytecode version or evaluator was added. Regenerate
+existing graphs to obtain the new decisions. The original `typed_*.rs`
+inventory at `7e6bf7f6fa` was 4,754 lines. This comparison starts at
+4,795 and ends at 4,573 (+29/−251). The retirement audit still reports
+seven files and 28 references to inspect. The compiler still selects a
+linked environment for some documents.
+
+| Commit | Production and manifests | Tests | Other |
+|---|---:|---:|---:|
+| `376ddedd18` | +1,006/−548 | +265/−21 | — |
+| `0683f9a7a7` | +2/−8 | +29/−17 | — |
+| `45863ec51d` | +8/−4 | +16/−30 | README +12/−10 |
+
+The first test count includes 46 verifier lines within a production file.
+The net comparison is +1,291/−591 over 24 files. Two later edits replace
+intermediate profile-specific test assertions.
+
+<details>
+<summary>File counts for the code changes</summary>
+
+```text
+git diff --numstat 76980263f5 45863ec51d
+2	0	hosts/gpu/tests/draft16_conformance.rs
+64	37	src/core/src/type_system/quantity/operations.rs
+4	2	src/engine/Cargo.toml
+12	10	src/engine/README.md
+34	17	src/engine/src/draft16/eval.rs
+0	42	src/engine/src/draft16/instruction.rs
+3	2	src/engine/src/draft16/mod.rs
+86	1	src/engine/src/draft16/verify.rs
+2	8	src/engine/src/intrinsics/define.rs
+2	2	src/engine/src/numeric_storage.rs
+78	0	src/engine/src/source_semantics/checked_numeric.rs
+10	50	src/engine/src/source_semantics/document_assignment.rs
+12	25	src/engine/src/source_semantics/document_lowering.rs
+36	39	src/engine/src/source_semantics/frontend.rs
+3	35	src/engine/src/source_semantics/integer_boundaries.rs
+4	0	src/engine/src/source_semantics/mod.rs
+353	47	src/engine/src/source_semantics/numeric_boundaries.rs
+338	0	src/engine/src/source_semantics/numeric_emission.rs
+1	7	src/engine/src/source_semantics/typed_aggregates.rs
+28	244	src/engine/src/source_semantics/typed_scalar.rs
+82	19	src/engine/tests/canonical_call_literal_context.rs
+23	2	src/engine/tests/canonical_source_semantics.rs
+4	2	src/runtime/Cargo.toml
+110	0	src/runtime/tests/support/review_composition.rs
+```
+
+</details>
+
+### Standard source builds
+
+A clean isolated build at `76980263f5` failed with two unused variable
+definition helpers under `source_default`. Both are now gated like their
+semantic compiler callers. Once it built, the profile still rejected a
+live `u8` store into `1..10` with `unsupported-live-interval-conversion`.
+The standard engine and runtime source profiles now select the semantic
+planner. This uses the same interval guards, literal rules and catalog
+contracts as `full_source`. Tests require the same behavior in each.
+In the full compiler four existing call tests also failed on the starting
+revision. They assumed the last node was always the call and treated
+whole-valued decimal tokens as fractional. They now check call inputs,
+the order of finite guards, exact whole tokens and fractional controls.
+
+`cargo tree -e normal,build` showed `semantic-compiler` and no bytecode
+generator in the engine and runtime `source_default` profiles.
+`runtime_default` in both packages, engine `resident-artifact` and runtime
+`resident-routing` omitted the parser and semantic compiler.
+
+### Verification of the shared scalar path
+
+These are separate invocations. Some fixtures appear in more than one
+configuration. The [reproduction section](#reproduction) contains the core,
+runtime, engine, CLI and host commands. The focused commands below add
+the source profile, call fixture and two hardware tests.
+
+| Test selection | Result |
+|---|---|
+| Core with full features and separate `no_std` check | 481 passed and the check succeeded |
+| Engine `source_default` and runtime `source_default` | 5 call and 86 canonical source tests passed. The runtime package check succeeded. |
+| Engine `full_compiler` without defaults | 408 library, 5 call, 88 source and 29 memory tests passed |
+| Engine with resident artifacts | 1,013 library, 172 source, 22 structure and 5 EKF artifact tests passed |
+| Runtime | 897 library, 52 constant binding, 64 graph and 69 source acceptance tests passed. One manual profiler was ignored. |
+| CLI and host | 158 library, 19 Draft 16 and 31 host tests passed |
+| Hardware selection | `live_float_edges_all_executors` and `checked_call_boundaries` passed. 56 other tests were filtered out. |
+
+The hardware and CLI runs exercised the operator changes before the
+source-profile adjustment. Their compiler profiles already included the
+semantic planner. For the final live table division, both optimization
+settings used one interpreter host lane, one resident or JIT kernel,
+or one Metal dispatch and readback on Apple M3. The refined integer
+and exact complex checks run on the host. Selecting a GPU while running
+those checks supplies no evidence of GPU integer or exact rational math.
+This checkpoint covers neither standalone physics AOT nor all backend
+tests.
+
+```sh
+cargo test --offline --locked -p mech-engine --test canonical_call_literal_context --test canonical_source_semantics --no-default-features --features source_default --target-dir target/graph-tests --no-fail-fast
+cargo check --locked --offline --target-dir target/graph-tests -p mech-runtime --no-default-features --features source_default
+cargo test --offline --locked -p mech-engine --lib --test canonical_call_literal_context --test memory_runtime --test canonical_source_semantics --no-default-features --features full_compiler --target-dir target/graph-tests --no-fail-fast
+MECH_REQUIRE_GPU=1 cargo test --offline --locked -p mech-gpu -p mech-stdlib --no-default-features --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native,mech-gpu/draft16-native,mech-gpu/draft16-gpu --test draft16_conformance --target-dir target/graph-tests --no-fail-fast -- --nocapture --test-threads=1 --exact live_float_edges_all_executors checked_call_boundaries
+```
+
+<details>
+<summary>Replay the 194 CLI observations after the CLI build</summary>
+
+Run this Python code in the repository root. For a baseline comparison,
+use a separate build directory for each checkout and select the matching
+CSV column prefix.
+
+```python
+import csv
+import json
+import re
+import subprocess
+from pathlib import Path
+
+cli = 'target/graph-tests/debug/mech'
+path = Path('docs/design/measurements/draft16-numeric-pairs.csv')
+with path.open() as f:
+    cases = list(csv.DictReader(f))
+assert len(cases) == 97
+for case in cases:
+    for key, prefix in [('plain', ''), ('with_unit', 'd<m> := 1\n')]:
+        src = prefix + case['program_with_escaped_newlines'].replace(r'\n', '\n')
+        run = subprocess.run([cli, 'run', src], text=True, capture_output=True, timeout=15)
+        display = ' '.join(line for line in (run.stdout + run.stderr).splitlines()
+                           if 'Default filesystem' not in line).strip()
+        if run.returncode:
+            assert run.returncode == 1 and 'CanonicalProgramCompilationError' in display
+            m = re.search(r'kind message: ("(?:[^"\\]|\\.)*")', display)
+            assert m, (src, display)
+            display = 'compile error · ' + json.loads(m[1])
+        assert display == case['376ddedd18_' + key], (src, display)
+print('194 CLI observations matched')
+```
+
+</details>
 
 ## Test evidence for this series
 
@@ -1300,7 +1500,7 @@ comparisons cover those diagnostics only. Check the current run separately.
 
 ## Review and issue links
 
-The ledger has 594 rows, including 241 marked unverified. It keeps all 307 source locators, including context, examples and
+The ledger has 600 rows, including 237 marked unverified. It keeps all 307 source locators, including context, examples and
 deferred experiments. Suffixes split compound requirements. Rows beginning
 with `P-` record narrower executable probes. Counts of rows cannot be read
 as test counts or a passing percentage. A related test in an unverified row

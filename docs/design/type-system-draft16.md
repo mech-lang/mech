@@ -763,6 +763,14 @@ and the Mech optimization setting are independent.
 
 ## Source and artifact migration
 
+Rebuild expressions that mix refined integers or a real value and an
+imaginary literal. Ordinary expressions now use the same checked scalar
+operator plans as linked modules. For example, `x<r64> := 1/3` followed
+by `z := x + 1i` keeps two exact components. An inferred `cr64` result
+carries the same identity as an explicitly declared one. An ordinary
+pair of rationals remains a pair. Existing bytecode retains its original
+operation choices and output metadata.
+
 Use `set/proper-subset` and `set/not-equals`. Rebuild artifacts that name
 the previous underscore operations. Their canonical operation IDs changed.
 Identifiers use hyphens. The underscore in `counts_keys` projects a member,

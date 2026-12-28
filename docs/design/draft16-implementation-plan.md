@@ -1,5 +1,71 @@
 # Draft 16 implementation and verification plan
 
+## Work list for PR #1030
+
+**28 December 2026.** The [tracker](https://github.com/mech-lang/mech/issues/1032)
+has 38 required issues, with 15 closed and 23 open. Four follow-ups are
+outside that count. Each closure covers its stated cases. The
+[case ledger](measurements/draft16-platform.csv) tracks finer-grained checks,
+including cases without production evidence. The open work comprises 14
+language and qualification issues, six CI issues and three stack issues.
+
+**Current checkpoint.** The [scalar compiler change](measurements/draft16-platform.md#shared-scalar-decisions-and-numeric-output-identity)
+reduced differences caused by an unrelated unit declaration from 16 to
+zero in [97 paired CLI programs](measurements/draft16-numeric-pairs.csv).
+Of 600 case ledger entries, 237 remain unverified and 24 have partial
+evidence. They include examples and research. The issue counts and case
+counts use different units.
+
+### Verified milestones
+
+- The reference evaluator is test-only. The legacy type switches are gone.
+  The Platform parser supplies source locations. The existing resident graph,
+  bytecode and coordinator execute the supported programs.
+- The [seven composition probes](measurements/draft16-platform.md) cover
+  fixed and wildcard receivers, dependent results, a live scalar witness,
+  exact call scaling, callback selectors and Boolean table cells.
+- Production tests cover mixed-scale matrix arithmetic, comprehensions,
+  records, the opaque scan, complex quantities, clock and scene I/O,
+  tuple positions and optional payloads. See [#1045](https://github.com/mech-lang/mech/issues/1045)
+  through [#1051](https://github.com/mech-lang/mech/issues/1051) and
+  [#1062](https://github.com/mech-lang/mech/issues/1062) through
+  [#1069](https://github.com/mech-lang/mech/issues/1069).
+- A bounded callback can switch between linked silent and one-send targets.
+  A rejected replacement leaves the last admitted target active. The
+  [general callback issue](https://github.com/mech-lang/mech/issues/1042)
+  remains open.
+
+### Current migration and remaining work
+
+| Order | Work | What still needs proof |
+| --- | --- | --- |
+| **1 · In progress** | [Checked operations](https://github.com/mech-lang/mech/issues/1034) | Ordinary scalar and linked arithmetic share a planner and emitters. Extend the same checks to the remaining catalog calls, receiver conversions, indexed updates and verifier exits. Compare [range evidence](https://github.com/mech-lang/mech/issues/1070), failure order and public schemas. |
+| 2 | [Names and modules](https://github.com/mech-lang/mech/issues/1035) | Finish [notation and imports](https://github.com/mech-lang/mech/issues/1033), catalog lookup and specialization with producer bodies hidden. Remove the parallel signature rules. |
+| 3 | [Expressions, places and collections](https://github.com/mech-lang/mech/issues/1036) | Use the same traversal for selections, activated filters, live shape equations, tuple returns and scatter. Complete [numeric boundaries](https://github.com/mech-lang/mech/issues/1043) and [explicit dimensional operations](https://github.com/mech-lang/mech/issues/1037). |
+| 4 | [Calls and ownership](https://github.com/mech-lang/mech/issues/1039) | Unify argument checking and transfer. Test partial moves, valid remainders and invalidated evidence across later versions. |
+| 5 | [Control and callbacks](https://github.com/mech-lang/mech/issues/1042) | Generalize bounded calls, [provider authority](https://github.com/mech-lang/mech/issues/1038) and [selected checks](https://github.com/mech-lang/mech/issues/1071) through normal control blocks and comprehensions. Remove handler-specific expression compilation. |
+| 6 | [Transactions and recovery](https://github.com/mech-lang/mech/issues/1040) | Run §11.9.1 through a real participant. Verify abort, cleanup, revocation, acceptance, [uncertain delivery and restart](https://github.com/mech-lang/mech/issues/1041) under the same action identity. |
+| 7 | [Compiler cutover and qualification](https://github.com/mech-lang/mech/issues/1044) | Remove the document selector and remaining independent typed lowering. Compare source, compiled artifacts and decoded bytes, both optimization settings and applicable executors. Require independent expected outcomes and actual dispatch evidence. |
+
+### Review stack
+
+The local rehearsal orders [#1001](https://github.com/mech-lang/mech/pull/1001),
+[#1029](https://github.com/mech-lang/mech/pull/1029),
+[#1030](https://github.com/mech-lang/mech/pull/1030) and
+[#1031](https://github.com/mech-lang/mech/pull/1031) over `integration/v0.4`.
+Rebuild and qualify the cumulative candidates after compiler changes. Keep
+the [compact](https://github.com/mech-lang/mech/issues/1072),
+[native](https://github.com/mech-lang/mech/issues/1073) and
+[array](https://github.com/mech-lang/mech/issues/1074) checks separate from
+the [CI failures](measurements/draft16-platform.md#ci-controls) in #1052–#1057.
+Keep the PR in draft until the required cases and checks pass. Maintainers
+decide when to merge.
+
+Track readable schemas, standalone physics, synchronous Metal and resource
+experiments separately in #1058–#1061. MechScript is deferred.
+
+## Earlier demonstrations and controls
+
 The first demonstration asks whether a host can plan a turn with eight action slots while allowing separately compiled callbacks to change. The second asks how much work the checker can remove from 1,080 additions of same-unit readings. The [GPS/IMU replay](measurements/gps-imu.md) tests six passes independently in the reference evaluator across four numeric backends. The compiled graph has a separate acceptance gate. Keep performance measurements and language conformance separate. A type error must have the same outcome with every optimization disabled.
 
 The parent is `codex/clbg-native-unification` at `2c084ec712`. [Run the examples and conformance suites](type-system-draft16.md) or [inspect the measured results and raw samples](measurements/draft16.md).
