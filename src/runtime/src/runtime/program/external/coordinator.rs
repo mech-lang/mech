@@ -461,6 +461,7 @@ impl ResidentExternalCoordinator {
 
     /// Selection changes the next turn's dispatch. Never change the active
     /// implementation under a prepared turn or outstanding delivery.
+    #[cfg(feature = "resident-routing")]
     pub(crate) fn selection_instance(&mut self) -> MResult<&mut ReactiveInstance> {
         self.ensure_healthy()?;
         if self.has_active_candidate() || self.pending_outbox_count() != 0 {
