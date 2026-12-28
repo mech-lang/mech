@@ -19,9 +19,14 @@ with its original nodes. Use its module, alias and item accessors.
 
 Recompile sources to get the new diagnostics. A value and a function in
 the same value namespace cannot share a name. Import a constructor under
-a new name, for example `+> birth-month := calendar/month`. The artifact
-and interface wire formats are unchanged. An enum in a document that
-requires linked checking is still an open case in [#1034](https://github.com/mech-lang/mech/issues/1034).
+a new name, for example `+> birth-month := calendar/month`. [Enum declarations](measurements/draft16-platform.md#nominal-identity-and-enum-declarations)
+and variant construction use the existing nominal keys, schemas and graph
+operations. Keep the defining document origin stable across rebuilds. The
+artifact bytecode format is unchanged. A linked interface can now contain
+`Kind::Enum` and `Kind::Atom`. Update Rust consumers that match kinds
+exhaustively and rebuild producers and clients together. Older readers
+cannot decode interfaces using these new variants. Payloads needing unit
+metadata and the general match path remain open in [#1034](https://github.com/mech-lang/mech/issues/1034).
 
 Recompile modules using [stored generic functions and named arguments](measurements/draft16-platform.md#stored-functions-and-argument-order)
 to pick up the corrected bindings. An immutable alias keeps the concrete

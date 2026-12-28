@@ -3,7 +3,7 @@
 ## Work list for PR #1030
 
 <!-- draft16-progress -->
-**57.2% verified** · 162 of 283 groups complete · 19 partial · 102 unverified
+**57.6% verified** · 163 of 283 groups complete · 19 partial · 101 unverified
 
 Each required group in the [case ledger](measurements/draft16-platform.csv)
 counts once. A group earns credit when its parent and **every** recorded
@@ -38,7 +38,7 @@ contribute more. Unverified means the ledger lacks evidence for that group.
 <!-- draft16-sections -->
 | Scope | Verified | Complete | Partial | Unverified |
 | --- | ---: | ---: | ---: | ---: |
-| §§1–2 Syntax, names and modules | 83.3% | 10/12 | 0 | 2 |
+| §§1–2 Syntax, names and modules | 91.7% | 11/12 | 0 | 1 |
 | §3 Parameters and shapes | 28.6% | 2/7 | 3 | 2 |
 | §§4–5 Numbers, units and refinements | 43.3% | 13/30 | 6 | 11 |
 | §§6–9 Calls, authority, ownership and turns | 7.7% | 2/26 | 0 | 24 |
@@ -70,7 +70,7 @@ evidence. Issue closure and CI checks are tracked separately.
 | [#1033](https://github.com/mech-lang/mech/issues/1033) · 7 left | 65.0% | 13/20 | 1 | 6 |
 | [#1036](https://github.com/mech-lang/mech/issues/1036) · 7 left | 56.2% | 9/16 | 4 | 3 |
 | [#1038](https://github.com/mech-lang/mech/issues/1038) · 7 left | 36.4% | 4/11 | 0 | 7 |
-| [#1035](https://github.com/mech-lang/mech/issues/1035) · 6 left | 80.6% | 25/31 | 0 | 6 |
+| [#1035](https://github.com/mech-lang/mech/issues/1035) · 5 left | 83.9% | 26/31 | 0 | 5 |
 | [#1034](https://github.com/mech-lang/mech/issues/1034) · 4 left | 0.0% | 0/4 | 0 | 4 |
 | [#1044](https://github.com/mech-lang/mech/issues/1044) · 3 left | 0.0% | 0/3 | 1 | 2 |
 | [#1037](https://github.com/mech-lang/mech/issues/1037) · 2 left | 0.0% | 0/2 | 0 | 2 |
@@ -120,13 +120,13 @@ had 15 of 38 required issues closed (39.5%). The open work comprises 14
 language and qualification issues, six CI issues and three stack issues.
 Four follow-ups are outside that count.
 
-**Current checkpoint.** The [recursion tests](measurements/draft16-platform.md#recursive-calls-with-changing-widths)
-complete C-0463 in §11.8. That moves one group from partial to verified.
-The [declaration checks](measurements/draft16-platform.md#declarations-and-decoded-interfaces)
-added 23 groups at the preceding checkpoint. Steps 1 and 2 still have
-open work. For example, adding a unit can prevent an enum declaration
-from compiling. The biggest remaining section is §11.9, including combined
-effects, recovery and write limits.
+**Current checkpoint.** The [nominal identity tests](measurements/draft16-platform.md#nominal-identity-and-enum-declarations)
+complete S-0121. A month made from the integer 6 keeps the same identity
+after import, aliasing and decoding. A day made from 6 is rejected where
+the client expects a month. Three extra probes cover enum declarations,
+payloads and provenance. They carry no additional credit. The biggest
+remaining section is §11.9, including combined effects, recovery and
+write limits.
 
 ### Verified milestones
 
@@ -134,8 +134,8 @@ effects, recovery and write limits.
   hidden fences participate in the same scope. Named and disabled fences
   cannot shadow an active unit. Imports keep their declaration identities,
   and different contracts under one producer name fail before binding.
-  [55 paired CLI cases](measurements/draft16-module-pairs.csv) include
-  three outstanding differences involving enum declarations.
+  The [paired CLI comparison](measurements/draft16-platform.md#nominal-identity-and-enum-declarations)
+  checks the effect of adding an unrelated unit to 55 programs.
 - Stored specializations keep the selected implementation through aliases,
   forwarding, packet and tick handlers. Named arguments evaluate in source
   order. The verifier checks their positions before graph emission.
@@ -167,7 +167,7 @@ effects, recovery and write limits.
 | Order | Work | What still needs proof |
 | --- | --- | --- |
 | **1 · In progress** | [Checked operations](https://github.com/mech-lang/mech/issues/1034) | Ordinary scalar and linked arithmetic share a planner and emitters. Extend the same checks to the remaining catalog calls, receiver conversions, indexed updates and verifier exits. Compare [range evidence](https://github.com/mech-lang/mech/issues/1070), failure order and public schemas. |
-| **2 · In progress** | [Names and modules](https://github.com/mech-lang/mech/issues/1035) | Use the same environment across [document forms and imports](https://github.com/mech-lang/mech/issues/1033), including mixed roots, enum definitions and interactive edits. Complete capture and missing-evidence checks across decoded interfaces. |
+| **2 · In progress** | [Names and modules](https://github.com/mech-lang/mech/issues/1035) | Use the same environment across [document forms and imports](https://github.com/mech-lang/mech/issues/1033), including mixed roots, enum matches and interactive edits. Complete capture and missing-evidence checks across decoded interfaces. |
 | 3 | [Expressions, places and collections](https://github.com/mech-lang/mech/issues/1036) | Use the same traversal for selections, activated filters, live shape equations, tuple returns and scatter. Complete [numeric boundaries](https://github.com/mech-lang/mech/issues/1043) and [explicit dimensional operations](https://github.com/mech-lang/mech/issues/1037). |
 | 4 | [Calls and ownership](https://github.com/mech-lang/mech/issues/1039) | Unify argument checking and transfer. Test partial moves, valid remainders and invalidated evidence across later versions. |
 | 5 | [Control and callbacks](https://github.com/mech-lang/mech/issues/1042) | Generalize bounded calls, [provider authority](https://github.com/mech-lang/mech/issues/1038) and [selected checks](https://github.com/mech-lang/mech/issues/1071) through normal control blocks and comprehensions. Remove handler-specific expression compilation. |

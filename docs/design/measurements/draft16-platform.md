@@ -73,8 +73,10 @@ listed separately below. Reproduce with
 
 * The public checker and runtime share the canonical root collector and
   dependency resolver. `needs_type_environment` and `lower_linked_types`
-  still select the semantic path for the closure. The remaining differences
-  include documents with enums and units. See [#1034](https://github.com/mech-lang/mech/issues/1034).
+  still select the semantic path for the closure. Both paths use the same
+  [enum schema and constructor routines](#nominal-identity-and-enum-declarations).
+  General match and payload coverage remains open in
+  [#1034](https://github.com/mech-lang/mech/issues/1034).
 * Ordinary declarations still use `DocumentFunctionPlan`,
   `function_kinds.rs`, `emit_catalog_operator` and
   `resolve_declared_call_context` for some choices also made by the linked
@@ -1804,6 +1806,143 @@ standalone native compilation of this program.
 The compiler-only engine profile passed 534 tests. The resident engine
 profile passed 1,259 including the 38 `canonical_source_completion` tests.
 The CLI and host passed 209. The core `no_std` check passed.
+
+## Nominal identity and enum declarations
+
+**57.6% verified** with evidence through `8b2d1910ef`. S-0121 brings the count to 163 of 283.
+A refined `u8` equal to 6 stays an integer. A client can construct a month
+from it explicitly. Both forms of construction and a type alias preserve
+the identity of `calendar/month`. The client cannot substitute a bound
+number, a day or another module’s month. The starting CLI already enforced
+the local distinction. The new test follows the result through independent
+modules and decoding.
+
+### What an unrelated unit changed
+
+```mech
+<signal> := :idle | :busy
+out<signal> := :idle
+out
+```
+
+On `3ffd4d76fe` the CLI printed `:0`. Adding `d<m> := 1` above the program
+failed at compilation with `unsupported Platform node EnumDefine`. The same
+failure occurred on line 6 with either disabled fence in the
+[55 paired programs](draft16-module-pairs.csv). On `8b2d1910ef` all three
+pairs print `:0` in both forms. A bare atom also used to fail with
+`unsupported Platform node Literal` on the linked path.
+
+| Paired CLI outcome | `3ffd4d76fe` | `8b2d1910ef` |
+| --- | ---: | ---: |
+| Both run and print the same result | 24 | 27 |
+| Both run and print different results | 0 | 0 |
+| One runs, one is rejected | 3 | 0 |
+| Both rejected | 28 | 28 |
+
+Read the first CSV column, expand escaped newlines, then run
+`mech --no-config run "$source"` with and without the leading declaration.
+These 110 runs compare acceptance and printed values. Two refusals can
+still have different causes. In the graph tests, the output key must
+identify the defining module and the variant order must match even
+when two enums print the same ordinal.
+
+### What changed in the compiler
+
+The retained document supplies enum definitions to the existing declaration
+collector. Both paths resolve payload schemas through `enum_schema`, choose
+variants through `DocumentTypes::resolve_tag` and construct values through
+`SemanticBuilder::pack_tag`. This removes separate arity checks and
+the split between constant and live constructor selection. A checked tag
+records the selected variant and payload kind per occurrence. The linked
+builder passes the converted edge to the same packer. Bytecode keeps the
+existing declaration table and schema encoding. Exported interfaces can
+now contain the two additional kind variants described in the
+[migration notes](../type-system-draft16.md).
+
+Two additional checks failed during development and passed after repair.
+
+* Reusing a catalog argument type for an aliased payload dropped the
+  interval. A `u8:1..=12` payload accepted 13. The declaration projection
+  now keeps the interval. Both the alias and direct spelling accept 12
+  and reject 13 during compilation.
+* The decoded result had the right ordinal and key, but the declaration
+  table only contained root definitions. It now retains declarations from
+  the linked modules. The decoder test checks the producer path and key.
+  Duplicate variants in a serialized kind or exported return are rejected.
+
+P-171 through P-173 track these extra probes without adding votes.
+The compiler change added 1,315 lines and removed 398, including
++913/−379 in production crates and +47/−3 in the six `typed_*.rs` files.
+The retirement audit still returns 1 with six files and 23 matches. Alias
+dependency resolution and function planning still differ between the
+document and linked paths. Unit-bearing enum payloads and general match
+lowering remain open in [#1034](https://github.com/mech-lang/mech/issues/1034).
+
+For example, both paths currently reject `:data<m>` as an unknown scalar
+or declared kind. The range rejection reports an interval violation
+in the document path and `value outside interval 1..=12` in the linked path.
+
+### Verification of the enum changes
+
+The [catalog census correction](https://github.com/mech-lang/mech/commit/58a3637932)
+accounts for `math/exp` by name. On the starting head the test counted
+121 retained entries against 120 expected. On `2c084ec712` the identical
+command first stopped on dead code in `MatrixEqual` and `line_shape`.
+Allowing only those warnings in a temporary build reproduced 121 against
+120. The corrected test checks the 120 retained entries and every named
+addition, 152 in total. No operation was added to the catalog.
+
+| Local run | Result |
+| --- | --- |
+| Core and standard library | 482 core tests and 18 standard-library controls passed. Core `no_std` and resident-only engine checks passed. |
+| Engine | 535 passed in the compiler-only profile and 1,260 in the resident profile. |
+| Runtime | 1,145 passed, including 98 graph tests. The manual source-admission profiler was ignored. |
+| CLI and host | 209 passed. |
+| Four executor configurations | Five focused tests passed in `draft16_conformance` with hardware required. The filter excluded 87 tests. |
+| Syntax | 608 passed. |
+| GPS/IMU | 82 passed. Source and decoded graph checks passed on all four executors in both optimization settings. The adapter reported Apple M3 (Metal). |
+| Progress tool | Nine tests passed, including grouped setup and subcase lookup. |
+
+Each positive namespace case ran from retained source, compiled artifact
+and decoded bytecode with optimization off and on for interpreter,
+resident CPU, native JIT and Apple M3 Metal. Schema checks and enum
+construction run on the host. In each optimization mode the separate
+live table division reported one host lane for the interpreter and one
+kernel with one lane on each other executor. This run did not qualify
+the entire backend suite or standalone physics AOT.
+
+The independent NumPy check compared 49,152 EKF components with maximum
+absolute difference 2.49 × 10⁻¹⁴. The two N-body calculations differed
+by at most 8.89 × 10⁻¹⁶ over three turns of 60 components. These are
+formula checks. The script reads previously recorded latency data.
+
+<details>
+<summary>Commands for this checkpoint</summary>
+
+```sh
+export CARGO_TARGET_DIR="$PWD/target/graph-tests" CARGO_INCREMENTAL=0
+export CARGO_PROFILE_TEST_DEBUG=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_BUILD_JOBS=4
+cargo test --locked --offline -p mech-runtime --lib --test canonical_constant_binding --test canonical_call_visibility --test canonical_declaration_handoff --test source_acceptance --test draft16_graph --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks --no-fail-fast
+MECH_REQUIRE_GPU=1 cargo test --offline --locked -p mech-gpu -p mech-stdlib --no-default-features --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native,mech-gpu/draft16-native,mech-gpu/draft16-gpu --test draft16_conformance --no-fail-fast -- --nocapture --test-threads=1 checked_call_boundaries a_refinement_is_not_a_nominal_declaration enum_
+cargo test --locked --offline -p mech-engine --features full_compiler,serde,resident-artifact,mech-core/full --lib --test canonical_source_semantics --test canonical_source_structures --test resident_ekf_artifact_closure --test canonical_source_completion --no-fail-fast
+cargo test --offline --locked -p mech-engine --lib --test memory_runtime --test canonical_source_semantics --no-default-features --features full_compiler --no-fail-fast
+MECH_REQUIRE_GPU=1 cargo test --offline --locked -p mech --no-default-features --features run,build,cranelift_build,draft16-native,draft16-gpu,pretty_print --lib --test draft16_run --test mech_cli_host --no-fail-fast
+cargo test --offline --locked -p mech-core --features full --lib
+cargo check --locked --offline -p mech-core --no-default-features --features no_std
+cargo test --locked --offline -p mech-stdlib --test profile_contracts --test managed_functions --no-default-features --features standard_compiler
+cargo test --offline --locked -p mech-syntax --features compiler,serde --lib --test canonical_draft16 --test canonical_parser_isolation --test canonical_function_arrows --test canonical_multiline_comprehensions --test canonical_document_classification --no-fail-fast
+MECH_REQUIRE_GPU=1 cargo test --offline --locked -p mech-gpu --no-default-features --features gps-imu --bin draft16-gps-imu -- --test-threads=1 --nocapture
+cargo check --offline --locked -p mech-engine --no-default-features --features resident-artifact
+python3 scripts/check_draft16_physics.py .
+python3 -B -m unittest scripts.tests.test_draft16_progress
+python3 -B scripts/draft16_progress.py --check --case S-0121 --case C-0559 --since 3ffd4d76fe
+```
+
+The physics script requires NumPy. For the census comparison run
+the runtime command with only `--test canonical_call_visibility` and
+append `-- configured_catalog_census_rejects_unbound_names_before_arguments --exact`.
+
+</details>
 
 ## Test evidence for this series
 
