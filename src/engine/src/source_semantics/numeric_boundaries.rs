@@ -217,17 +217,44 @@ impl SemanticBuilder {
         }
     }
 
+    // An operator can be intrinsic to the language even when no named
+    // functions are exported. After lookup, both paths must agree with
+    // the overloads the checker used for this occurrence.
+    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    pub(super) fn verify_checked_declaration(
+        &self,
+        name: &str,
+        declared: &mech_core::FunctionTypeDeclaration,
+        syntax: &SyntaxNode,
+    ) -> Result<(), SourceSemanticError> {
+        let canonical = mech_core::maintained_source_type_declaration(name)
+            .map_err(|_| Self::missing_export(name, syntax))?;
+        if declared.overloads != canonical.overloads {
+            return Err(SourceSemanticError {
+                code: "source-semantics/incompatible-catalog-declaration",
+                message: format!("incompatible catalog declaration for {name}"),
+                anchor: SourceSemanticAnchor::for_node(syntax),
+            });
+        }
+        Ok(())
+    }
+
     /// The semantic planner supplied the operation and both converted
     /// operands. Preserve the producer axes, never the receiving annotation.
     /// Catalog and runtime shape checks still apply to the emitted node.
     #[cfg(all(feature = "compiler", not(feature = "no_std")))]
     pub(super) fn emit_resolved_arithmetic(
         &mut self,
-        name: &str,
+        operator: CanonicalOperator,
         inputs: [PendingValue; 2],
         element: BuiltinSchema,
         syntax: &SyntaxNode,
     ) -> Result<PendingValue, SourceSemanticError> {
+        let name = operator_name(operator).0;
+        let declared = self
+            .source_type_declaration(name)
+            .map_err(|_| Self::missing_export(name, syntax))?;
+        self.verify_checked_declaration(name, &declared, syntax)?;
         let mut output = builtin_schema_draft(element);
         for input in inputs {
             let schema = self.schema_draft_of(input)?;

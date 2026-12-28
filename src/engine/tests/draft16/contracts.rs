@@ -692,6 +692,13 @@ fn closed_quantity_graphs_share_the_f64_operator_only_at_identical_scale() {
         assert_eq!(output(&quantity), output(&control));
         quantity.compile_artifact().unwrap();
     }
+    // The maintained operator inventory is independent of the catalog
+    // exports. The same empty catalog cannot grant an explicit math call.
+    let error = compile("+> math\n~a<m> := 4\nb := math/sqrt(a / 1<m>)")
+        .err()
+        .expect("empty catalog must reject a named function");
+    assert_eq!(error.code, "source-semantics/unknown-function");
+    assert!(error.message.contains("math/sqrt"));
     // A shared scale survives the add. A mixed-scale add requires
     // conversion of the differing operand before the operation.
     for (source, expected) in [

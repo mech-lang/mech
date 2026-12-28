@@ -432,17 +432,11 @@ impl Scalars<'_> {
     }
 
     pub(super) fn verify_catalog(&self, op: &str) -> Result<()> {
-        // The checker already selected this overload. Attest
-        // the distribution's declaration and emit that result
-        // directly, without re-inferring from converted edges.
         let declared = self.builder.export_declaration(op, self.syntax)?;
-        let canonical = mech_core::maintained_source_type_declaration(op)
-            .map_err(|_| self.error(format!("missing type declaration for {op}")))?;
-        if declared.overloads != canonical.overloads {
-            return Err(self.error(format!("incompatible catalog declaration for {op}")));
-        }
-        Ok(())
+        self.builder
+            .verify_checked_declaration(op, &declared, self.syntax)
     }
+
     /// Traverse either one magnitude or a whole edge with the conversions
     /// already chosen at this occurrence. A scatter can reuse the right step
     /// without ever gathering (and freezing) its left-hand side.
@@ -540,10 +534,8 @@ impl Scalars<'_> {
             );
             return Ok(Scalar::stored(edge, k));
         }
-        let name = operator_name(operator).0;
-        self.verify_catalog(name)?;
         let edge = self.builder.emit_resolved_arithmetic(
-            name,
+            operator,
             [l, r],
             self.schema(k.repr)?,
             self.syntax,
