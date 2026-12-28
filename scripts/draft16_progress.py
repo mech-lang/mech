@@ -184,6 +184,53 @@ def issue_table(rows, groups):
     ))
 
 
+def rust_functions(revision):
+    # Query the original tree. Searching HEAD would both miss renames and
+    # accept tests introduced only after the cited revision.
+    pattern = (r"^[[:space:]]*(pub(\([^)]+\))?[[:space:]]+)?"
+               r"(async[[:space:]]+)?fn[[:space:]]+[[:alnum:]_]+")
+    try:
+        matches = subprocess.check_output(
+            ["git", "grep", "--threads=2", "-h", "-o", "-E", pattern, revision, "--", "*.rs"],
+            cwd=ROOT, encoding="utf-8",
+        )
+    except subprocess.CalledProcessError as error:
+        raise ValueError(f"Cannot inspect Rust declarations at {revision}. "
+                         "Check the revision and local Git history.") from error
+    return {line.split()[-1] for line in matches.splitlines()}
+
+
+def audit_references(rows, groups, report, lookup=rust_functions):
+    """Check citations for earned groups. Existence alone cannot establish a pass."""
+    by_revision = {}
+    controls = set()
+    names = set()
+    count = 0
+    for row in rows:
+        locator = row["locator"]
+        if groups.get(group_for(locator)) != "complete":
+            continue
+        count += 1
+        revision = row["revision"]
+        refs = by_revision.setdefault(revision, {})
+        for name in re.split(r"\s*[,/]\s*", row["test_or_related_control"].strip()):
+            if name.startswith("CLI ") and name in report:
+                controls.add(name)
+            elif name.isidentifier():
+                refs.setdefault(name, []).append(locator)
+                names.add(name)
+            else:
+                raise ValueError(f"{locator} has an unknown reference {name!r}")
+    for revision, refs in by_revision.items():
+        missing = refs.keys() - lookup(revision)
+        if missing:
+            details = ", ".join(f"{name} ({', '.join(refs[name])})" for name in sorted(missing))
+            raise ValueError(f"Missing Rust declarations at {revision} for {details}")
+    return (f"Checked {count} rows from {len(by_revision)} revisions, "
+            f"{len(names)} Rust function names and {len(controls)} documented CLI controls. "
+            "This checks references only. No tests ran.")
+
+
 def at_revision(revision):
     ledger = subprocess.check_output(
         ["git", "show", "--end-of-options", f"{revision}:{LEDGER}"],
@@ -228,6 +275,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--case", action="append", default=[], metavar="ID",
                         help="inspect a group by locator, e.g. C-0559 or C-0559.1")
+    parser.add_argument("--audit-references", action="store_true",
+                        help="check credited references in Git history and the migration report")
     parser.add_argument("--since", metavar="REV", help="compare with an earlier ledger")
     parser.add_argument("--history", action="store_true", help="show coverage at each ledger revision")
     parser.add_argument("--by-section", action="store_true", help="show the work list by area")
@@ -241,6 +290,12 @@ def main():
     current = progress(rows)
     table = section_table(rows, current)
     print(score(current))
+    if args.audit_references:
+        try:
+            report = (ROOT / LEDGER).with_suffix(".md").read_text(encoding="utf-8")
+            print(audit_references(rows, current, report))
+        except ValueError as error:
+            parser.error(str(error))
     for locator in args.case:
         try:
             print(case_report(rows, current, locator))

@@ -5,8 +5,8 @@ import csv
 import unittest
 
 from scripts.draft16_progress import (
-    LEDGER, PLAN, ROOT, SETUP, breakdown, case_report, history_table, issue_table, progress, score,
-    section_table,
+    LEDGER, PLAN, ROOT, SETUP, audit_references, breakdown, case_report, history_table,
+    issue_table, progress, score, section_table,
 )
 
 
@@ -38,6 +38,30 @@ class ProgressTests(unittest.TestCase):
         for name in ("C-0559.999", "P-170", "C-0113"):
             with self.assertRaisesRegex(ValueError, name):
                 case_report(rows, groups, name)
+
+    def test_audit_checks_each_reference_at_its_own_revision(self):
+        rows = [
+            dict(locator="C-0481", revision="a" * 10, test_or_related_control="first / second"),
+            dict(locator="C-0481.1", revision="a" * 10, test_or_related_control="first, CLI unit controls"),
+            dict(locator="C-0482", revision="b" * 10, test_or_related_control="second"),
+            dict(locator="C-0559", revision="", test_or_related_control="uncredited"),
+        ]
+        groups = {"C-0481": "complete", "C-0482": "complete", "C-0559": "partial"}
+        calls = []
+
+        def lookup(revision):
+            calls.append(revision)
+            return {"first", "second"} if revision == "a" * 10 else {"second"}
+
+        report = "Confirm the CLI unit controls."
+        result = audit_references(rows, groups, report, lookup)
+        self.assertIn("3 rows from 2 revisions, 2 Rust function names and 1 documented CLI", result)
+        self.assertEqual(calls, ["a" * 10, "b" * 10])
+        with self.assertRaisesRegex(ValueError, "C-0481.1.*CLI unit controls"):
+            audit_references(rows, groups, "", lookup)
+        rows[2]["test_or_related_control"] = "first"
+        with self.assertRaisesRegex(ValueError, "bbbbbbbbbb.*first.*C-0482"):
+            audit_references(rows, groups, report, lookup)
 
     def test_published_percentage(self):
         groups = progress(self.rows.values())
