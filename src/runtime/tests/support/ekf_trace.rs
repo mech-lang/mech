@@ -1,17 +1,15 @@
 //! Reuse the demo equations, with each deterministic fixture frame supplied
 //! by one authorized host packet instead of the three-row cycling input.
+use super::super::parity::sample_feed::SampleFeed;
 use super::{EKF, TRACE, read};
-use mech_core::{MResult, MechError, OperationContractDeclaration, Value, ValueCell, ValueData};
+use mech_core::{MResult, ValueData};
 use mech_engine::{
     __resident_ekf::ResidentEkfBatch, draft16::Optimizations, resident::GraphNumericBackend,
 };
 use mech_runtime::{
-    BasicCapability, CapabilityId, MechRuntime, ResidentDurabilityPolicy::Volatile, RuntimeBuilder,
-    RuntimeConfig, RuntimeHostInput, RuntimeHostInputDriver, RuntimeHostInputError,
-    RuntimeHostInputSource, RuntimeHostInputUpdate, RuntimeHostInputValue, RuntimeIngress,
-    RuntimeResourceProvider, RuntimeResourceReadRequest, resource_observation_contract,
+    MechRuntime, ResidentDurabilityPolicy::Volatile, RuntimeBuilder, RuntimeConfig,
 };
-use std::{sync::Arc, time::Instant};
+use std::time::Instant;
 
 const BASE: &str = "sensor://localization/measurements";
 const FIELDS: [&str; 6] = ["speed", "yaw", "distance", "bearing", "east", "north"];
@@ -99,106 +97,19 @@ fn source() -> String {
 {step}")
 }
 
-#[derive(Debug)]
-struct Driver;
-
-impl Driver {
-    // One frame contains exactly one finite binary64 magnitude per field,
-    // in m/s, rad/s, m, rad, m and m respectively. The last two fields
-    // locate the landmark. Omission is invalid even after warm-up because
-    // held observations in the generic coordinator can belong to an older
-    // frame. Validate the packet before queueing any part of it.
-    fn submit<'a>(
-        &self,
-        rt: &MechRuntime,
-        fields: impl IntoIterator<Item = (&'a str, f64)>,
-    ) -> MResult<()> {
-        let mut updates = Vec::with_capacity(FIELDS.len());
-        for (path, x) in fields {
-            let source = RuntimeHostInputSource::new(BASE, path)?;
-            if !self.drives(&source) || !x.is_finite() {
-                return Err(MechError::new(
-                    RuntimeHostInputError {
-                        name: "EkfInvalidField",
-                        message: format!("invalid EKF observation at {path}"),
-                    },
-                    None,
-                ));
-            }
-            updates.push(RuntimeHostInputUpdate {
-                source,
-                value: RuntimeHostInputValue::F64(x),
-            });
-        }
-        // Generic packet validation also rejects duplicate fields.
-        let packet = RuntimeHostInput::new(updates)?;
-        for path in FIELDS {
-            if !packet.updates.iter().any(|u| u.source.path() == path) {
-                return Err(MechError::new(
-                    RuntimeHostInputError {
-                        name: "EkfMissingField",
-                        message: format!("missing EKF observation at {path}"),
-                    },
-                    None,
-                ));
-            }
-        }
-        for update in &packet.updates {
-            rt.authorize_resident_input(&update.source)?;
-        }
-        rt.ingress().submit(packet)
-    }
-}
-
-impl RuntimeHostInputDriver for Driver {
-    fn drives(&self, source: &RuntimeHostInputSource) -> bool {
-        source.base_uri() == BASE && FIELDS.contains(&source.path())
-    }
-    fn attach(&mut self, _: RuntimeIngress) -> MResult<()> {
-        Ok(())
-    }
-    fn start(&mut self) -> MResult<()> {
-        Ok(())
-    }
-    fn stop(&mut self) -> MResult<()> {
-        Ok(())
-    }
-    fn is_live(&self) -> bool {
-        false
-    }
-}
-
-impl RuntimeResourceProvider for Driver {
-    fn scheme(&self) -> &str {
-        "sensor"
-    }
-    fn base_uris(&self) -> Vec<String> {
-        vec![BASE.into()]
-    }
-    fn semantic_read_contract(&self) -> Option<&'static OperationContractDeclaration> {
-        Some(resource_observation_contract())
-    }
-    fn observation_requires_input_driver(&self, _: &RuntimeResourceReadRequest) -> bool {
-        true
-    }
-    fn plan_read(&self, request: RuntimeResourceReadRequest) -> MResult<Value> {
-        assert!(FIELDS.contains(&request.path.as_str()));
-        Ok(ValueCell::from_exact(0.0f64).unwrap().snapshot().unwrap())
-    }
-    fn read(&self, _: RuntimeResourceReadRequest) -> MResult<Value> {
-        panic!("driven input must use its authorized packet")
-    }
-}
+// A complete frame contains m/s, rad/s, m, rad and the two landmark
+// coordinates in m. Never substitute a held value for a missing field.
+const FEED: SampleFeed = SampleFeed {
+    base: BASE,
+    fields: &FIELDS,
+};
 
 fn builder() -> RuntimeBuilder {
-    RuntimeBuilder::new()
-        .function_catalog(mech_stdlib::source_catalog())
-        .input_driver(Driver)
-        .resource_provider(Box::new(Driver))
+    FEED.install(RuntimeBuilder::new().function_catalog(mech_stdlib::source_catalog()))
 }
 
 fn step(rt: &mut MechRuntime, row: [f64; 4], landmark: [f64; 2]) -> MResult<()> {
-    Driver.submit(rt, FIELDS.into_iter().zip(row.into_iter().chain(landmark)))?;
+    FEED.submit(rt, FIELDS.into_iter().zip(row.into_iter().chain(landmark)))?;
     let turns = rt.drain_host_inputs(1)?;
     assert_eq!(turns.len(), 1);
     assert!(turns[0].resident_turn.is_some());
@@ -232,8 +143,8 @@ fn reject_partial_frames(rt: &mut MechRuntime, executor: &GraphNumericBackend) {
             .into_iter()
             .zip(second.into_iter().chain(LANDMARK))
             .filter(|(path, _)| *path != field);
-        let err = Driver.submit(rt, partial).expect_err(field);
-        assert_eq!(err.kind_name(), "EkfMissingField");
+        let err = FEED.submit(rt, partial).expect_err(field);
+        assert_eq!(err.kind_name(), "MissingSampleField");
         assert!(err.kind_message().contains(field), "{err:?}");
         assert!(!rt.has_pending_host_inputs().unwrap());
         assert_eq!(executor.stats(), dispatched);
@@ -274,16 +185,7 @@ pub(crate) fn run_frames(
         }
         let mut rt = builder().config(config.clone()).build().unwrap();
         rt.set_graph_optimizations(options);
-        let subject = rt.runtime_context().unwrap().subject().to_owned();
-        for (i, path) in FIELDS.iter().enumerate() {
-            rt.grant_capability(Arc::new(BasicCapability::from_keys(
-                CapabilityId(500 + i as u128),
-                subject.clone(),
-                format!("{BASE}/{path}"),
-                ["read"],
-            )))
-            .unwrap();
-        }
+        FEED.grant(&mut rt);
         executor.with(|| {
             let result = match route {
                 "source" => rt.load_source_program(&source, Volatile),

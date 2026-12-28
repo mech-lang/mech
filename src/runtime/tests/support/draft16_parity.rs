@@ -24,6 +24,8 @@ mod composable_rows;
 pub mod platform_composition;
 #[path = "review_composition.rs"]
 pub mod review_composition;
+#[path = "sample_feed.rs"]
+pub(crate) mod sample_feed;
 
 pub fn quantities(executor: &GraphNumericBackend, options: Optimizations) {
     composable_options::check(executor, options);
@@ -621,7 +623,23 @@ fn on_modules(
     modules: &[(&str, &str)],
     check: impl Fn(&mut mech_runtime::MechRuntime),
 ) {
-    let sources = || module_builder(modules);
+    on_host(executor, options, source, config, modules, None, check);
+}
+
+fn on_host(
+    executor: &GraphNumericBackend,
+    options: Optimizations,
+    source: &str,
+    config: mech_runtime::RuntimeConfig,
+    modules: &[(&str, &str)],
+    feed: Option<sample_feed::SampleFeed>,
+    check: impl Fn(&mut mech_runtime::MechRuntime),
+) {
+    let host = |builder| match feed {
+        Some(feed) => feed.install(builder),
+        None => builder,
+    };
+    let sources = || host(module_builder(modules));
     let product = sources()
         .config(config.clone())
         .build_compiler()
@@ -635,16 +653,22 @@ fn on_modules(
         let base = if matches!(route, Route::Source) {
             sources()
         } else {
-            builder()
+            host(builder())
         };
         let mut rt = base.config(config.clone()).build().unwrap();
         rt.set_graph_optimizations(options);
+        let policy = if let Some(feed) = feed {
+            feed.grant(&mut rt);
+            mech_runtime::ResidentDurabilityPolicy::Volatile
+        } else {
+            Retained
+        };
         executor.reset_stats();
         executor.with(|| {
             let loaded = match route {
-                Route::Source => rt.load_source_program(source, Retained),
-                Route::Artifact => rt.load_compiled_program(artifact.clone(), Retained),
-                Route::Bytecode => rt.load_bytecode_program(&bytes, Retained),
+                Route::Source => rt.load_source_program(source, policy),
+                Route::Artifact => rt.load_compiled_program(artifact.clone(), policy),
+                Route::Bytecode => rt.load_bytecode_program(&bytes, policy),
             }
             .unwrap_or_else(|e| panic!("{route:?} {source}: {e:?}"));
             assert_eq!(loaded.info.program_revision, Some(artifact.revision()));

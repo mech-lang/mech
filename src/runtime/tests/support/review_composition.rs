@@ -1166,3 +1166,199 @@ pub fn check_complex_quantities(ex: &GraphNumericBackend, opt: Optimizations) {
         "division by zero",
     );
 }
+
+#[test]
+fn host_scaling_at_binary64_limits() {
+    cpu(check_host_scaling)
+}
+
+pub fn check_host_scaling(ex: &GraphNumericBackend, opt: Optimizations) {
+    use super::sample_feed::{SampleFeed, one};
+    let feed = SampleFeed {
+        base: "sensor://measurement/sample",
+        fields: &["value"],
+    };
+    let read = |rt: &mech_runtime::MechRuntime| {
+        let v = rt.root_symbol_value("out").unwrap();
+        let ValueData::F64(x) = v.value().data() else {
+            panic!("binary64 receiver")
+        };
+        x.bits()
+    };
+    for (unit, smaller, factor, last, result) in [
+        (
+            "m",
+            "cm",
+            100.,
+            0x7f84_7ae1_47ae_147au64,
+            0x7fef_ffff_ffff_ffffu64,
+        ),
+        (
+            "s",
+            "ms",
+            1000.,
+            0x7f50_624d_d2f1_a9fb,
+            0x7fef_ffff_ffff_fffe,
+        ),
+    ] {
+        let receive = format!("take(x<{smaller}_f64>) => <{smaller}_f64> := x.");
+        rejects(
+            opt,
+            &format!("{receive}\ntake(1.79e308<{unit}_f64>)"),
+            "floating overflow",
+        );
+        rejects(
+            opt,
+            &format!("narrow(x<{smaller}_f32>) => <{smaller}_f32> := x.\nnarrow(1.25<{unit}_f64>)"),
+            "cannot be passed losslessly",
+        );
+        for (declaration, call) in [
+            ("".to_owned(), "take(@feed/value)"),
+            (
+                format!("~slot<{smaller}_f64 => {smaller}_f64> := take\n"),
+                "slot(@feed/value)",
+            ),
+        ] {
+            let source = format!(
+                "{receive}\n{declaration}@feed := {}{{:read(value<{unit}_f64>)}}\n~out<{smaller}_f64> := 0\n~> tick {{ out = {call} }}\nout",
+                feed.base,
+            );
+            on_host(
+                ex,
+                opt,
+                &source,
+                Default::default(),
+                &[],
+                Some(feed),
+                |rt| {
+                    assert_eq!(read(rt), 0);
+                    for sign in [0, 1u64 << 63] {
+                        one(feed, rt, f64::from_bits(last | sign)).unwrap();
+                        assert_eq!(read(rt), result | sign, "{source}");
+                        for _ in 0..2 {
+                            let err = one(feed, rt, f64::from_bits((last + 1) | sign))
+                                .expect_err("live scale overflow");
+                            assert!(format!("{err:?}").contains("Arithmetic"), "{err:?}");
+                            assert_eq!(read(rt), result | sign, "{source}");
+                            assert_eq!(rt.resident_staged_effect_count(), Some(0));
+                        }
+                        one(feed, rt, 1.25).unwrap();
+                        assert_eq!(read(rt), (1.25f64 * factor).to_bits());
+                    }
+                },
+            );
+        }
+        // The body is observable in the numeric dispatch counters. The
+        // conversion must remain inside the selected arm and before entry.
+        let guarded = format!(
+            "compute(x<{smaller}_f64>) => <{smaller}_f64> := x / 2.0.\npositive(x<{unit}_f64>) => <{smaller}_f64>\n  ├ * if x > 0 => compute(x)\n  └ * => 0.\n@feed := {}{{:read(value<{unit}_f64>)}}\n~out<{smaller}_f64> := 0\n~> tick {{ out = positive(@feed/value) }}\nout",
+            feed.base
+        );
+        on_host(
+            ex,
+            opt,
+            &guarded,
+            Default::default(),
+            &[],
+            Some(feed),
+            |rt| {
+                ex.reset_stats();
+                one(feed, rt, -f64::MAX).unwrap();
+                assert_eq!(read(rt), 0);
+                assert_eq!(ex.stats().calls[3], 0);
+                let err = one(feed, rt, f64::MAX).expect_err("fail before body");
+                assert!(format!("{err:?}").contains("Arithmetic"), "{err:?}");
+                assert_eq!(read(rt), 0);
+                assert_eq!(ex.stats().calls[3], 0);
+                one(feed, rt, 1.25).unwrap();
+                assert_eq!(read(rt), (0.625f64 * factor).to_bits());
+                assert_eq!(ex.stats().calls[3], 1);
+            },
+        );
+        let reverse = format!(
+            "take(x<{unit}_f64>) => <{unit}_f64> := x.\n@feed := {}{{:read(value<{smaller}_f64>)}}\n~out<{unit}_f64> := 0\n~> tick {{ out = take(@feed/value) }}\nout",
+            feed.base,
+        );
+        on_host(
+            ex,
+            opt,
+            &reverse,
+            Default::default(),
+            &[],
+            Some(feed),
+            |rt| {
+                for sign in [0, 1u64 << 63] {
+                    one(feed, rt, f64::from_bits(f64::MAX.to_bits() | sign)).unwrap();
+                    assert_eq!(read(rt), last | sign);
+                    one(feed, rt, f64::from_bits(1 | sign)).unwrap();
+                    assert_eq!(read(rt), sign);
+                }
+            },
+        );
+    }
+
+    let division = format!(
+        "@feed := {}{{:read(value<f64>)}}\n~out<f64> := 0\n~> tick {{ out = 1.0 / @feed/value }}\nout",
+        feed.base,
+    );
+    on_host(
+        ex,
+        opt,
+        &division,
+        Default::default(),
+        &[],
+        Some(feed),
+        |rt| {
+            one(feed, rt, 2.).unwrap();
+            for zero in [0., -0.] {
+                let err = one(feed, rt, zero).expect_err("live zero divisor");
+                assert!(format!("{err:?}").contains("Arithmetic"), "{err:?}");
+                assert_eq!(read(rt), 0.5f64.to_bits());
+                assert_eq!(rt.resident_staged_effect_count(), Some(0));
+            }
+            one(feed, rt, -4.).unwrap();
+            assert_eq!(read(rt), (-0.25f64).to_bits());
+        },
+    );
+
+    let inches = "low<in_f64> := 7\nmiddle<m_f64> := 0.1778\nhigh<in_f64> := 7.000000000000001";
+    for (name, value) in [
+        ("low", 0x401c_0000_0000_0000),
+        ("middle", 0x3fc6_c226_809d_4952),
+        ("high", 0x401c_0000_0000_0001),
+    ] {
+        on_routes(ex, opt, &format!("{inches}\n{name}"), |rt| {
+            assert_eq!(output(rt), bits(f64::from_bits(value)))
+        });
+    }
+    for (a, b) in [("low", "middle"), ("middle", "high"), ("low", "high")] {
+        for expr in [
+            format!("{a} < {b}"),
+            format!("{b} > {a}"),
+            format!("{b} != {a}"),
+        ] {
+            on_routes(ex, opt, &format!("{inches}\n{expr}"), |rt| {
+                assert_eq!(output(rt), Data::Bool(true), "{expr}")
+            });
+        }
+    }
+    for a in ["low", "high"] {
+        on_routes(ex, opt, &format!("{inches}\nx<m_f64> := {a}\nx"), |rt| {
+            assert_eq!(output(rt), bits(f64::from_bits(0x3fc6_c226_809d_4952)))
+        });
+    }
+    for expr in [
+        "x<in_f64> := 4.9406564584124654e-324\ny<m> := 0\nx > y",
+        "x<m> := 1.7976931348623157e308\ny<cm> := 1.7976931348623157e308\nx > y",
+        "x<m> := 0.0\ny<in> := -0.0\nx == y",
+        "x<m> := 0.0\ny<in> := -0.0\ny == x",
+        "x<in> := 12\ny<m> := 0.3048\nx < y",
+        "x<ft> := 1\ny<m> := 0.3048\nx < y",
+        "x<in> := 12\ny<m> := x\nz<m> := 0.3048\ny == z",
+        "x<ft> := 1\ny<m> := x\nz<m> := 0.3048\ny == z",
+    ] {
+        on_routes(ex, opt, expr, |rt| {
+            assert_eq!(output(rt), Data::Bool(true), "{expr}")
+        });
+    }
+}
