@@ -479,6 +479,39 @@ wc -l *.asm
 echo "$dir"
 ```
 
+### Resolving local declarations before the prelude
+
+At `d93519ec67` the CLI in both modes evaluated `<span> ::= 3<ft>`
+followed by `<ft> ::= 2<m>` as 1143/1250 meters per span. Reversing
+the declarations gave 6. A nested row alias kept the built-in 0.3048
+meter scale. Direct and mutual cycles with prelude names also compiled.
+
+[The repair](https://github.com/mech-lang/mech/commit/e4b7659809)
+reserves each module's local names before resolving any body. Collection
+and definition now share declaration-head parsing. Pending names shadow
+prelude units recursively, while a formal parameter shadows the module.
+The change added 81 and removed 12 production lines, plus 111 test lines.
+The preceding standalone column control at `80f2e48327` added 36 and
+removed 19 test lines. Neither change modifies the wire format.
+
+`unit_declarations_are_lexical_before_scale_resolution` runs the public
+loader, compiled graph and decoded artifact with both optimization settings.
+Both orders and an alias chain give exactly 6 m, even when the caller
+defines a foot as 5 m. The nested element gives 2 m. Without a local
+definition a span still gives 1143/1250 m. The cycles now fail at compilation
+with `unresolved local kind`. Missing, duplicate and nonpositive definitions
+retain distinct diagnostics. The same test checks miles per hour and bytes
+per second against independent ratios.
+
+At `e4b7659809`, the core library passed 476 tests and its standalone
+`no_std` check. Compiler-only and resident engine profiles passed 514 and
+1,200 tests. Runtime passed 897 library tests, 52 constant-binding tests,
+69 source cases and 42 graph tests. One manual profiler was ignored.
+`checked_call_boundaries` and `live_float_edges_all_executors` passed
+again across the four executor configurations including Apple M3 Metal.
+The final table division still issued one GPU dispatch in each mode.
+The lexical-scope probe itself ran on resident CPU.
+
 ## Test evidence for this series
 
 The counts are per invocation, including overlapping controls. Do not sum
@@ -682,7 +715,7 @@ comparisons cover those diagnostics only. Check the current run separately.
 
 ## Review and issue links
 
-The ledger has 546 rows, including 314 marked unverified. It keeps all 307 source locators, including context, examples and
+The ledger has 549 rows, including 308 marked unverified. It keeps all 307 source locators, including context, examples and
 deferred experiments. Suffixes split compound requirements. Rows beginning
 with `P-` record narrower executable probes. Counts of rows cannot be read
 as test counts or a passing percentage. A related test in an unverified row
@@ -716,6 +749,7 @@ corresponding acceptance cases. The tracker separates the following groups.
 * [#1062](https://github.com/mech-lang/mech/issues/1062) · Worked case passed · Preserve opaque nominal values at the program output boundary
 * [#1049](https://github.com/mech-lang/mech/issues/1049) · Worked case passed · Carry complex rational quantities through live operations and checked approximation
 * [#1050](https://github.com/mech-lang/mech/issues/1050) · Closed after counted provider coverage. Exercise the typed clock and scene exchange with a counted provider
+* [#1064](https://github.com/mech-lang/mech/issues/1064) · Closed after forward, cyclic, imported and shadowed unit definitions were checked on the production compiler
 * [#1063](https://github.com/mech-lang/mech/issues/1063) · Closed after loader and CLI parity. Publish the checked program result ahead of interactive tick bindings
 * [#1051](https://github.com/mech-lang/mech/issues/1051) · Closed after local and hosted checks. Classify all maintained text and radix functions in standard compiler tests
 * [#1052](https://github.com/mech-lang/mech/issues/1052) · Restore native code generation and mutation policy checks

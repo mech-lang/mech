@@ -8,6 +8,12 @@ and lowers operations, checks, state and provider requirements to a
 `ProgramArtifact`. The resident coordinator activates that graph from
 source or bytecode. Unsupported programs fail during compilation.
 
+Recompile modules that refer to a locally declared unit before defining
+it, including through aliases. Earlier builds could bake a prelude scale
+into the artifact. Decoding preserves the compiled scale. The corrected
+compiler gives local definitions precedence throughout the module and
+diagnoses cyclic unit definitions before activation.
+
 | Command | Result |
 | --- | --- |
 | `mech check` | Resolve imports and compile the root without activation, device selection or program effects. |
