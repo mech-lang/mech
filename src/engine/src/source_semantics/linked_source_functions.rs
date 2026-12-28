@@ -20,7 +20,6 @@ pub(super) struct LinkedSourceScope {
     pub(super) linked_source_functions: BTreeMap<String, LinkedSourceFunction>,
     local_fsms: BTreeMap<String, document_fsms::DeclaredFsm>,
     function_environment: Option<crate::FunctionEnvironment>,
-    function_imports: BTreeSet<String>,
     resolved_source_modules: BTreeSet<String>,
 }
 
@@ -50,7 +49,6 @@ impl LinkedSourceScope {
             linked_source_functions: builder.linked_source_functions.clone(),
             local_fsms: builder.local_fsms.clone(),
             function_environment: builder.function_environment.clone(),
-            function_imports: builder.function_imports.clone(),
             resolved_source_modules: builder.resolved_source_modules.clone(),
         }
     }
@@ -80,7 +78,6 @@ impl LinkedSourceScope {
             &mut self.function_environment,
             &mut builder.function_environment,
         );
-        swap(&mut self.function_imports, &mut builder.function_imports);
         swap(
             &mut self.resolved_source_modules,
             &mut builder.resolved_source_modules,

@@ -629,8 +629,7 @@ fn compile_collected_document(
     if let Some(declarations) = nominal_declarations {
         builder.declaration_schemas = declarations;
     }
-    builder.register_document_functions(&units)?;
-    builder.register_document_imports(&units, resolved_source_modules)?;
+    builder.register_document_names(&units, resolved_source_modules)?;
     let mut bindings = BTreeSet::new();
     declare_document_inputs(&mut builder, &units, &mut bindings)?;
     declare_document_inline_inputs(&mut builder, &units, &bindings)?;
@@ -2489,7 +2488,6 @@ pub(super) fn compile_ordered_documents(
                 .map_err(|error| internal(anchor, error.display_message()))?,
             );
         }
-        builder.function_imports.clear();
         builder.local_functions.clear();
         builder.linked_source_functions.clear();
         builder.local_fsms.clear();
@@ -2611,8 +2609,7 @@ pub(super) fn compile_ordered_documents(
             &fallback_fsm_namespace
         };
         builder.register_document_fsms(&units, fsm_namespace)?;
-        builder.register_document_functions(&units)?;
-        builder.register_document_imports(&units, &root.resolved_modules)?;
+        builder.register_document_names(&units, &root.resolved_modules)?;
         let mut bindings = builder.bindings.keys().cloned().collect();
         declare_document_inputs(&mut builder, &units, &mut bindings)?;
         declare_document_inline_inputs(&mut builder, &units, &bindings)?;

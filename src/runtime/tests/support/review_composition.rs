@@ -5,6 +5,8 @@ use mech_engine::resident::ResidentBackend;
 
 #[path = "catalog_parity.rs"]
 pub mod catalog_parity;
+#[path = "namespace_parity.rs"]
+pub mod namespace_parity;
 #[path = "specialization_parity.rs"]
 pub mod specialization_parity;
 

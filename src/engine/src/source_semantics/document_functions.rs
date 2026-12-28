@@ -440,41 +440,6 @@ impl CanonicalSourceFrontend {
 }
 
 impl SemanticBuilder {
-    pub(super) fn register_document_functions(
-        &mut self,
-        units: &[DocumentUnit],
-    ) -> Result<(), SourceSemanticError> {
-        self.document_function_plans.clear();
-        for unit in units {
-            match unit {
-                DocumentUnit::Function(function) => {
-                    let name = source_function_name(function)?;
-                    if self.linked_source_functions.contains_key(&name) {
-                        return Err(SourceSemanticError {
-                            code: "source-semantics/conflicting-function-import",
-                            message: format!("function import {name} conflicts with a local function"),
-                            anchor: SourceSemanticAnchor::for_node(function),
-                        });
-                    }
-                    if self
-                        .local_functions
-                        .insert(name.clone(), function.clone())
-                        .is_some()
-                    {
-                        return Err(SourceSemanticError {
-                            code: "source-semantics/duplicate-function",
-                            message: format!("function {name} is defined more than once"),
-                            anchor: SourceSemanticAnchor::for_node(function),
-                        });
-                    }
-                }
-                DocumentUnit::Fence(_, _, units) => self.register_document_functions(units)?,
-                _ => {}
-            }
-        }
-        Ok(())
-    }
-
     pub(in super::super) fn require_function_local_binding(
         &self,
         name: &str,

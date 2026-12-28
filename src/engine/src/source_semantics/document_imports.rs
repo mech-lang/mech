@@ -3,19 +3,59 @@ use super::*;
 use mech_syntax::document::{CanonicalModuleImportBodySyntax, ModuleImportSyntax};
 
 impl SemanticBuilder {
-    pub(super) fn register_document_imports(
+    pub(super) fn register_document_names(
         &mut self,
         units: &[DocumentUnit],
         resolved_source_modules: &BTreeSet<String>,
     ) -> Result<(), SourceSemanticError> {
+        self.document_function_plans.clear();
+        let mut names = Declarations::default();
+        self.declare_units(units, resolved_source_modules, &mut names)
+    }
+
+    fn declare_units(
+        &mut self,
+        units: &[DocumentUnit],
+        resolved: &BTreeSet<String>,
+        names: &mut Declarations,
+    ) -> Result<(), SourceSemanticError> {
         for unit in units {
             match unit {
+                DocumentUnit::Function(function) => {
+                    let name = document_functions::source_function_name(function)?;
+                    names.bind(&name, Role::Function, None, function)?;
+                    if self.linked_source_functions.contains_key(&name) {
+                        return Err(SourceSemanticError {
+                            code: "source-semantics/conflicting-function-import",
+                            message: format!(
+                                "function import {name} conflicts with a local function"
+                            ),
+                            anchor: SourceSemanticAnchor::for_node(function),
+                        });
+                    }
+                    self.local_functions.insert(name, function.clone());
+                }
+                DocumentUnit::Statement(node) => {
+                    if let Some(stem) = VariableDefineSyntax::cast(node.clone())
+                        .and_then(|d| d.variable())
+                        .and_then(|v| v.stem())
+                    {
+                        names.bind(&node_text(stem.syntax())?, Role::Value, None, stem.syntax())?;
+                    } else if let Some(tuple) = TupleDestructureSyntax::cast(node.clone()) {
+                        for item in tuple.names() {
+                            names.bind(
+                                &node_text(item.syntax())?,
+                                Role::Value,
+                                None,
+                                item.syntax(),
+                            )?;
+                        }
+                    }
+                }
                 DocumentUnit::Import(import) => {
-                    self.register_module_import(import, resolved_source_modules)?
+                    self.register_module_import(import, names, resolved)?
                 }
-                DocumentUnit::Fence(_, _, units) => {
-                    self.register_document_imports(units, resolved_source_modules)?
-                }
+                DocumentUnit::Fence(_, _, nested) => self.declare_units(nested, resolved, names)?,
                 _ => {}
             }
         }
@@ -25,6 +65,7 @@ impl SemanticBuilder {
     fn register_module_import(
         &mut self,
         import: &ModuleImportSyntax,
+        names: &mut Declarations,
         resolved_source_modules: &BTreeSet<String>,
     ) -> Result<(), SourceSemanticError> {
         let syntax = import.syntax();
@@ -79,31 +120,26 @@ impl SemanticBuilder {
             && items
                 .iter()
                 .any(|(_, item)| item.item.as_deref() == Some("sort-indices"));
-        for (name, export) in items {
-            let document_callable = self.has_document_callable(&name);
-            let environment = self
-                .function_environment
-                .as_mut()
-                .expect("a configured catalog has a function environment");
-            if (self.function_imports.contains(&name)
-                && environment.resolve_name(&name)
-                    != Some(crate::FunctionBinding::CatalogOperation(export.operation)))
-                || document_callable
-            {
+        for (name, export) in &items {
+            names.bind(name, Role::Catalog, Some(&export.canonical_name), syntax)?;
+            if self.linked_source_functions.contains_key(name) {
                 return Err(SourceSemanticError {
                     code: "source-semantics/conflicting-function-import",
                     message: format!("function import {name} conflicts with another declaration"),
                     anchor: SourceSemanticAnchor::for_node(syntax),
                 });
             }
-            environment
+        }
+        for (name, export) in items {
+            self.function_environment
+                .as_mut()
+                .expect("a configured catalog has a function environment")
                 .bind_catalog_export(export, &name)
                 .map_err(|error| SourceSemanticError {
                     code: "source-semantics/invalid-function-import",
                     message: error.display_message(),
                     anchor: SourceSemanticAnchor::for_node(syntax),
                 })?;
-            self.function_imports.insert(name);
         }
         if imports_sort_order && !self.declared_kinds.contains_key("sequence/sort-order") {
             let schema = SchemaDraft {

@@ -66,6 +66,10 @@ use std::sync::Arc;
 mod pending_schema;
 use pending_schema::{FinalizeSourceSchema, PendingSchema, SourceSchemaRef};
 
+#[path = "declarations.rs"]
+mod declarations;
+pub(crate) use declarations::{Declarations, Role};
+
 #[path = "document_lowering.rs"]
 mod document_lowering;
 
@@ -3803,7 +3807,6 @@ struct SemanticBuilder {
     document_function_plans:
         BTreeMap<String, Arc<document_lowering::document_functions::DocumentFunctionPlan>>,
     local_fsms: BTreeMap<String, document_lowering::document_fsms::DeclaredFsm>,
-    function_imports: BTreeSet<String>,
     resolved_source_modules: BTreeSet<String>,
     active_functions: Vec<String>,
     active_fsms: Vec<String>,
@@ -4025,7 +4028,6 @@ impl SemanticBuilder {
             enclosing_function_depth: 0,
             document_function_plans: BTreeMap::new(),
             local_fsms: BTreeMap::new(),
-            function_imports: BTreeSet::new(),
             resolved_source_modules: BTreeSet::new(),
             active_functions: Vec::new(),
             active_fsms: Vec::new(),

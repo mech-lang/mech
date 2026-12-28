@@ -1,0 +1,226 @@
+//! Independent producers, aliases and name collisions in the retained document.
+use super::*;
+
+const CALENDAR: &str = r#"<month> ::= <u8:1..=12>
+<day> ::= <u8:1..=31>
+six() => <month> := month(6).
+take(m<month>) => (v<u8>) :=
+  raw<u8:1..=12> := m
+  v := raw.
+<+ month
+<+ day
+<+ six
+<+ take"#;
+
+const PUBLIC: &str = "+> calendar/{<month>, six, take}\n<+ <month>\n<+ six\n<+ take";
+const LIBRARIES: &[(&str, &str)] = &[("calendar", CALENDAR), ("opaque", PUBLIC)];
+const LOCAL: &str = "month(x<u8>) => <u8> := x.";
+
+fn check(ex: &GraphNumericBackend, opt: Optimizations, source: &str, expected: u8) {
+    on_modules(ex, opt, source, Default::default(), LIBRARIES, |rt| {
+        assert_eq!(output(rt), Data::U8(expected), "{source}");
+    });
+}
+
+#[test]
+fn selective_imports_keep_the_two_namespaces_distinct() {
+    cpu(selections)
+}
+
+pub fn selections(ex: &GraphNumericBackend, opt: Optimizations) {
+    for header in [
+        "+> calendar/{<month>, day}\n+> calendar/{take, six}",
+        "+> calendar/{⟨month⟩, day}\n+> calendar/{take, six}",
+    ] {
+        check(
+            ex,
+            opt,
+            &format!("{header}\nx<month> := six()\ny<day> := day(6)\ntake(x)"),
+            6,
+        );
+        for (expr, reason) in [
+            ("month(6)", "inaccessible constructor month"),
+            ("x<month> := 6", "private constructor calendar/month"),
+            (
+                "take(day(6))",
+                "expected calendar/month, found calendar/day",
+            ),
+        ] {
+            reject_module(opt, &format!("{header}\n{expr}"), LIBRARIES, reason);
+        }
+    }
+    check(
+        ex,
+        opt,
+        "+> calendar\nx<calendar/month> := calendar/month(5)\ncalendar/take(x)",
+        5,
+    );
+    check(ex, opt, "+> calendar/*\nx<month> := month(7)\ntake(x)", 7);
+    for alias in [
+        "+> birth-month := calendar/month",
+        "+> <period> := calendar/<month>",
+    ] {
+        let expression = if alias.contains("birth-month") {
+            "x<birth-month> := birth-month(6)"
+        } else {
+            "x<period> := six()"
+        };
+        for header in [format!("{LOCAL}\n{alias}"), format!("{alias}\n{LOCAL}")] {
+            check(
+                ex,
+                opt,
+                &format!("{header}\n+> calendar/{{take, six}}\n{expression}\ntake(x) + month(1u8)"),
+                7,
+            );
+        }
+    }
+}
+
+#[test]
+fn reexports_preserve_direct_rights_without_granting_new_ones() {
+    cpu(reexports)
+}
+
+pub fn reexports(ex: &GraphNumericBackend, opt: Optimizations) {
+    let import = "+> opaque/{<month>, six, take}";
+    for base in [import, "+> opaque/*"] {
+        check(
+            ex,
+            opt,
+            &format!("{base}\n<alias> := <month>\nx<alias> := six()\ntake(x)"),
+            6,
+        );
+        for (body, reason) in [
+            ("x<month> := 0", "private constructor calendar/month"),
+            ("x<month> := 6", "private constructor calendar/month"),
+            (
+                "<alias> := <month>\nx<alias> := 6",
+                "private constructor calendar/month",
+            ),
+            ("month(6)", "inaccessible constructor month"),
+            ("raw<u8:1..=12> := six()", "cannot unwrap calendar/month"),
+            ("real(six())", "requires a numeric value"),
+        ] {
+            reject_module(opt, &format!("{base}\n{body}"), LIBRARIES, reason);
+        }
+        for again in ["+> calendar/month", "+> calendar/{<month>, month}"] {
+            for source in [format!("{base}\n{again}"), format!("{again}\n{base}")] {
+                check(
+                    ex,
+                    opt,
+                    &format!("{source}\nx<month> := month(7)\ntake(x)"),
+                    7,
+                );
+            }
+        }
+    }
+    reject_module(
+        opt,
+        "+> opaque/month\nmonth(6)",
+        LIBRARIES,
+        "missing export month",
+    );
+}
+
+fn conflict(opt: Optimizations, source: &str, modules: &[(&str, &str)], details: &[&str]) {
+    let result = module_builder(modules)
+        .build_compiler()
+        .unwrap()
+        .with_graph_optimizations(opt)
+        .compile_source_artifact(source);
+    let diagnostic = format!(
+        "{:?}",
+        result
+            .err()
+            .unwrap_or_else(|| panic!("unexpected acceptance of {source}"))
+    );
+    assert!(
+        diagnostic.contains("CanonicalProgramCompilationError")
+            && !diagnostic.contains("unsupported")
+            && details.iter().all(|s| diagnostic.contains(s)),
+        "{source}\nexpected {details:?} in {diagnostic}"
+    );
+}
+
+#[test]
+fn constructor_collisions_name_both_sites_in_either_order() {
+    cpu(|_, opt| {
+        for selected in ["+> calendar/month", "+> calendar/*"] {
+            for source in [
+                format!("{LOCAL}\n{selected}"),
+                format!("{selected}\n{LOCAL}"),
+            ] {
+                conflict(
+                    opt,
+                    &source,
+                    LIBRARIES,
+                    &[
+                        "constructor",
+                        "calendar/month",
+                        "function",
+                        "line 1",
+                        "line 2",
+                        "rename",
+                    ],
+                );
+            }
+        }
+        for source in ["+> calendar/*\n+> other/*", "+> other/*\n+> calendar/*"] {
+            conflict(
+                opt,
+                source,
+                &[
+                    ("calendar", CALENDAR),
+                    ("other", "<month> ::= <u8>\n<+ month"),
+                ],
+                &["calendar/month", "other/month", "line 1", "line 2"],
+            );
+        }
+    });
+}
+
+#[test]
+fn conflicting_kind_imports_identify_the_prior_declaration() {
+    cpu(|_, opt| {
+        for source in [
+            "+> calendar/month\n<month> := <u8>",
+            "<month> := <u8>\n+> calendar/month",
+        ] {
+            conflict(
+                opt,
+                source,
+                LIBRARIES,
+                &["month", "calendar/month", "line 1", "line 2"],
+            );
+        }
+    });
+}
+
+#[test]
+fn ordinary_declarations_share_the_same_conflict_check() {
+    cpu(|_, opt| {
+        for prefix in ["", "d<m> := 1\n"] {
+            let lines = if prefix.is_empty() {
+                ["line 1", "line 2"]
+            } else {
+                ["line 2", "line 3"]
+            };
+            for (lhs, rhs) in [
+                (LOCAL, "month(i<u64>) => <u64> := i."),
+                (LOCAL, "month := 7u8"),
+                (LOCAL, "+> month := math/sqrt"),
+                ("+> month := math/sqrt", "+> month := math/sin"),
+                ("<month> := <u8>", "<month> := <u16>"),
+            ] {
+                for (a, b) in [(lhs, rhs), (rhs, lhs)] {
+                    conflict(
+                        opt,
+                        &format!("{prefix}{a}\n{b}\n1"),
+                        &[],
+                        &["month", lines[0], lines[1]],
+                    );
+                }
+            }
+        }
+    });
+}

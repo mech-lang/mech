@@ -116,6 +116,8 @@ fn checked_call_boundaries() {
         catalog_parity::calls(executor, opt);
         catalog_parity::collections(executor, opt);
         catalog_parity::suffixes(executor, opt);
+        namespace_parity::selections(executor, opt);
+        namespace_parity::reexports(executor, opt);
         specialization_parity::aliases(executor, opt);
         specialization_parity::dependent(executor, opt);
         specialization_parity::higher_order(executor, opt);

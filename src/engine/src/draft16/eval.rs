@@ -318,12 +318,6 @@ impl<'a> Frame<'a> {
                 mutable,
                 value,
             } => {
-                if self.depth == 0
-                    && (self.module.symbols.contains_key(name)
-                        || self.module.builtins.contains_key(name))
-                {
-                    return Err(format!("conflicting declaration of {name}"));
-                }
                 let annotated = annotation.as_deref();
                 let declared = output.filter(|(n, _)| n == name).map(|(_, k)| k);
                 let dest = declared.or(annotated);

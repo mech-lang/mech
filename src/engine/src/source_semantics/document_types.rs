@@ -19,6 +19,7 @@ enum RawTypeDeclaration {
 fn collect(
     units: &[DocumentUnit],
     declarations: &mut BTreeMap<String, RawTypeDeclaration>,
+    names: &mut Declarations,
 ) -> Result<(), SourceSemanticError> {
     for unit in units {
         let (name, declaration, syntax) = match unit {
@@ -83,7 +84,7 @@ fn collect(
                 )
             }
             DocumentUnit::Fence(_, _, nested) => {
-                collect(nested, declarations)?;
+                collect(nested, declarations, names)?;
                 continue;
             }
             _ => continue,
@@ -95,13 +96,8 @@ fn collect(
                 anchor: SourceSemanticAnchor::for_node(syntax),
             });
         }
-        if declarations.insert(name.clone(), declaration).is_some() {
-            return Err(SourceSemanticError {
-                code: "source-semantics/duplicate-kind-declaration",
-                message: format!("kind {name} is declared more than once"),
-                anchor: SourceSemanticAnchor::for_node(syntax),
-            });
-        }
+        names.bind(&name, Role::Kind, None, syntax)?;
+        declarations.insert(name, declaration);
     }
     Ok(())
 }
@@ -110,7 +106,7 @@ pub(super) fn enum_declarations(
     units: &[DocumentUnit],
 ) -> Result<Vec<(String, SyntaxNode)>, SourceSemanticError> {
     let mut declarations = BTreeMap::new();
-    collect(units, &mut declarations)?;
+    collect(units, &mut declarations, &mut Declarations::default())?;
     Ok(declarations
         .into_iter()
         .filter_map(|(name, declaration)| match declaration {
@@ -142,7 +138,7 @@ impl SemanticBuilder {
         nominal_origin: Option<&CanonicalNominalPath>,
     ) -> Result<(), SourceSemanticError> {
         let mut raw = BTreeMap::new();
-        collect(units, &mut raw)?;
+        collect(units, &mut raw, &mut Declarations::default())?;
         let mut pending = raw.keys().cloned().collect::<BTreeSet<_>>();
         let mut resolved = std::mem::take(&mut self.declared_kinds);
         for (name, declaration) in &raw {

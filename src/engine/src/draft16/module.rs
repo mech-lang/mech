@@ -1,4 +1,5 @@
 use super::*;
+use crate::source_semantics::{Declarations, Role};
 
 fn bracketed(text: &str) -> Option<&str> {
     text.strip_prefix('<')?.strip_suffix('>')
@@ -53,7 +54,7 @@ impl Module {
         use syntax::Form;
         let mut m = Self::empty(name, catalog)?;
         let mut kinds = vec![];
-        let mut declarations = BTreeMap::new();
+        let mut declarations = Declarations::default();
         let mut contexts = vec![];
         let mut handlers = BTreeMap::new();
         let mut globals = vec![];
@@ -62,7 +63,13 @@ impl Module {
             let line = stmt.line;
             match stmt.form {
                 Form::Import { selector, alias } => m
-                    .import(&stmt.node, &selector, alias.as_deref(), imports, line)
+                    .import(
+                        &stmt.node,
+                        &selector,
+                        alias.as_deref(),
+                        imports,
+                        &mut declarations,
+                    )
                     .map_err(|e| format!("{name}:{line}: {e}"))?,
                 Form::Export(s) => m.selections.push(s),
                 Form::Handler { event, statements } => {
@@ -80,20 +87,30 @@ impl Module {
                         .kinds
                         .reserve_declaration(&lhs)
                         .map_err(|e| format!("{name}:{line}: {e}"))?;
-                    if let Some(previous) = declarations.insert(key.clone(), line) {
-                        return Err(format!(
-                            "{name}:{line}: duplicate kind '{key}' first declared on line {previous}"
-                        ));
-                    }
-                    kinds.push((key, lhs, value, nominal, line));
+                    declarations
+                        .bind(&key, Role::Kind, None, &stmt.node)
+                        .map_err(|e| format!("{name}:{line}: {e}"))?;
+                    kinds.push((key, lhs, value, nominal, stmt.node, line));
                 }
-                Form::Function(f) => functions.push((f, line)),
+                Form::Function(f) => {
+                    declarations
+                        .bind(&f.name, Role::Function, None, &stmt.node)
+                        .map_err(|e| format!("{name}:{line}: {e}"))?;
+                    functions.push((f, line));
+                }
                 Form::Context {
                     name,
                     provider,
                     view,
                 } => contexts.push((name, provider, view, line)),
-                _ => globals.push(stmt),
+                _ => {
+                    if let Form::Define { name: key, .. } = &stmt.form {
+                        declarations
+                            .bind(key, Role::Value, None, &stmt.node)
+                            .map_err(|e| format!("{name}:{line}: {e}"))?;
+                    }
+                    globals.push(stmt);
+                }
             }
         }
         // Resolve alias dependencies only in the defining module. A pass with
@@ -102,10 +119,10 @@ impl Module {
             let before = kinds.len();
             let mut retry = vec![];
             let mut diagnostics = Vec::new();
-            for (key, lhs, rhs, nominal, line) in kinds {
+            for (key, lhs, rhs, nominal, node, line) in kinds {
                 if let Err(error) = m.kinds.declare(&lhs, &rhs, nominal) {
                     diagnostics.push(format!("{name}:{line}: {lhs}: {error}"));
-                    retry.push((key, lhs, rhs, nominal, line));
+                    retry.push((key, lhs, rhs, nominal, node, line));
                     continue;
                 }
                 if nominal {
@@ -122,7 +139,10 @@ impl Module {
                         ));
                     }
                     if matches!(decl.kind, Kind::Nominal { .. }) {
-                        m.add_symbol(key, Export::Constructor(decl), line)?;
+                        declarations
+                            .bind(key, Role::Constructor, Some(decl.origin()), &node)
+                            .map_err(|e| format!("{name}:{line}: {e}"))?;
+                        m.symbols.insert(key.into(), Export::Constructor(decl));
                     }
                 }
             }
@@ -162,10 +182,9 @@ impl Module {
             signature: f.signature.clone(),
             summary: Summary::empty(),
         };
-        if self.functions.contains_key(&f.name) {
-            return Err(format!("duplicate function {} on line {line}", f.name));
-        }
-        self.add_symbol(&f.name, Export::Function(symbol), line)?;
+        self.locations.insert(f.name.clone(), line);
+        self.symbols
+            .insert(f.name.clone(), Export::Function(symbol));
         self.functions.insert(f.name.clone(), f);
         Ok(())
     }
@@ -198,36 +217,6 @@ impl Module {
             .validate()
             .map_err(|e| format!("{name}:{line}: {e}"))?;
         Ok(signature)
-    }
-
-    fn add_symbol(&mut self, name: &str, item: Export, line: usize) -> Result<()> {
-        identifier(name)?;
-        if let Some(export) = self.builtins.get(name) {
-            let origin = &export.canonical_name;
-            return Err(format!(
-                "{}:{line}: {name} conflicts with {origin} on line {}",
-                self.name, self.locations[name]
-            ));
-        }
-        if let Some(other) = self.symbols.get(name) {
-            if other != &item {
-                let origin = |s: &Export| match s {
-                    Export::Constructor(d) => format!("constructor from {}", d.origin()),
-                    Export::Function(f) => format!("function {}", f.origin),
-                };
-                return Err(format!(
-                    "{}:{line}: {} conflicts with {} on line {}. Qualify or rename {name}.",
-                    self.name,
-                    origin(&item),
-                    origin(other),
-                    self.locations[name]
-                ));
-            }
-            return Ok(());
-        }
-        self.locations.insert(name.into(), line);
-        self.symbols.insert(name.into(), item);
-        Ok(())
     }
 
     #[cfg(feature = "compiler")]
@@ -344,7 +333,7 @@ impl Module {
         selector: &str,
         alias: Option<&str>,
         imports: &[Interface],
-        line: usize,
+        declarations: &mut Declarations,
     ) -> Result<()> {
         if let Some(name) = alias.filter(|a| a.starts_with('@')) {
             identifier(&name[1..])?;
@@ -361,26 +350,18 @@ impl Module {
             return self.bind_view(name, selector, view);
         }
         if let Some(items) = self.catalog.select(node)? {
+            for (local, export) in &items {
+                identifier(local)?;
+                declarations
+                    .bind(local, Role::Catalog, Some(&export.canonical_name), node)
+                    .map_err(|e| e.to_string())?;
+            }
             for (local, export) in items {
-                identifier(&local)?;
-                let path = &export.canonical_name;
-                if self.symbols.contains_key(&local)
-                    || self
-                        .builtins
-                        .get(&local)
-                        .is_some_and(|old| old.operation != export.operation)
-                {
-                    return Err(format!(
-                        "source-semantics/conflicting-function-import: {}:{line}: {path} conflicts with {local} on line {}",
-                        self.name, self.locations[&local]
-                    ));
-                }
                 self.catalog
                     .names
                     .bind_catalog_export(&export, &local)
                     .map_err(|e| e.display_message())?;
-                self.builtins.insert(local.clone(), export);
-                self.locations.entry(local).or_insert(line);
+                self.builtins.insert(local, export);
             }
             return Ok(());
         }
@@ -415,6 +396,10 @@ impl Module {
         } else {
             items.push(suffix[1..].into());
         }
+        // Plan every selector before exposing either namespace to resolution.
+        // Repeated imports must agree on both the origin and its interface.
+        let mut kinds = Vec::new();
+        let mut values = Vec::new();
         for entry in items {
             let kind = bracketed(&entry);
             let key = kind.unwrap_or(&entry);
@@ -427,27 +412,48 @@ impl Module {
                 None => key.to_owned(),
             };
             identifier(&local)?;
-            if kind.is_some() {
-                self.kinds.import(
-                    &local,
+            let value = if kind.is_none() {
+                Some(
                     external
-                        .kinds
+                        .values
                         .get(key)
-                        .ok_or_else(|| format!("missing export <{key}>"))?
-                        .clone(),
-                )?;
+                        .ok_or_else(|| format!("missing export {key}"))?,
+                )
             } else {
-                let value = external
-                    .values
-                    .get(key)
-                    .ok_or_else(|| format!("missing export {key}"))?
-                    .clone();
-                if let Export::Constructor(d) = &value {
-                    self.kinds.import(&local, d.clone())?;
+                None
+            };
+            if let Some(value) = value {
+                let (role, origin) = match value {
+                    Export::Function(call) => (Role::Function, call.origin.as_str()),
+                    Export::Constructor(decl) => (Role::Constructor, decl.origin()),
+                };
+                declarations
+                    .bind(&local, role, Some(origin), node)
+                    .map_err(|e| e.to_string())?;
+                if self.symbols.get(&local).is_some_and(|old| old != value) {
+                    return Err(format!("inconsistent definition of {origin}"));
                 }
-                self.add_symbol(&local, value, line)?;
+                values.push((local.clone(), value));
+            }
+            if kind.is_some() || matches!(value, Some(Export::Constructor(_))) {
+                let decl = external
+                    .kinds
+                    .get(key)
+                    .ok_or_else(|| format!("missing export <{key}>"))?;
+                declarations
+                    .bind(&local, Role::Kind, Some(decl.origin()), node)
+                    .map_err(|e| e.to_string())?;
+                kinds.push((local, decl));
             }
         }
+        for (local, kind) in kinds {
+            self.kinds.import(&local, kind.clone())?;
+        }
+        self.symbols.extend(
+            values
+                .into_iter()
+                .map(|(name, value)| (name, value.clone())),
+        );
         Ok(())
     }
 
