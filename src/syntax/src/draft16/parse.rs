@@ -337,16 +337,10 @@ pub fn number_parts(lit: &d::LiteralSyntax) -> Result<Option<(String, Option<Str
             .and_then(d::IntegerLiteralSyntax::cast)
             .and_then(|integer| integer.typed())
         {
-            let repr = text(typed.suffix().ok_or_else(|| unsupported(n))?.syntax())?;
-            // Ordered number selection retains 5e-324 as a TypedInteger
-            // with suffix e-324. It contributes to the magnitude, while a
-            // subsequent kirby still selects the destination representation.
-            if repr.strip_prefix(['e', 'E']).is_some_and(|exp| {
-                let digits = exp.strip_prefix(['+', '-']).unwrap_or(exp);
-                !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit())
-            }) {
+            if typed.has_exponent_suffix() {
                 return Ok(Some((text(num.syntax())?.replace('_', ""), suffix)));
             }
+            let repr = text(typed.suffix().ok_or_else(|| unsupported(n))?.syntax())?;
             if suffix.is_some() {
                 return Err("duplicate numeric suffix".into());
             }

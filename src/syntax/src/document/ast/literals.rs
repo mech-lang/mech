@@ -280,6 +280,21 @@ impl IntegerLiteralSyntax {
 }
 
 impl TypedIntegerSyntax {
+    /// Ordered number selection also retains an exponent after integral
+    /// digits as an identifier. That text belongs to the magnitude, even
+    /// when the exponent is followed by the imaginary-unit marker.
+    pub fn has_exponent_suffix(&self) -> bool {
+        let Some(raw) = self.suffix().and_then(|s| s.syntax().text().ok()) else {
+            return false;
+        };
+        let Some(exp) = raw.strip_prefix(['e', 'E']) else {
+            return false;
+        };
+        let unsigned = exp.strip_prefix(['+', '-']).unwrap_or(exp);
+        let digits = unsigned.strip_suffix(['i', 'j']).unwrap_or(unsigned);
+        !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit())
+    }
+
     pub fn digits(&self) -> Option<DigitSequenceSyntax> {
         child(&self.0)
     }

@@ -11081,6 +11081,9 @@ fn integer_literal_suffix(
     let Some(typed) = integer.typed() else {
         return Ok(None);
     };
+    if typed.has_exponent_suffix() {
+        return Ok(None);
+    }
     let suffix = typed.suffix().ok_or_else(|| SourceSemanticError {
         code: "source-semantics/missing-typed-child",
         message: "typed integer requires a suffix".to_owned(),
@@ -11128,7 +11131,9 @@ fn canonical_numeric_text(syntax: &SyntaxNode) -> Result<String, SourceSemanticE
             integer_literal_suffix(&integer)?;
         }
         if let Some(typed) = mech_syntax::document::TypedIntegerSyntax::cast(node.clone()) {
-            if let Some(suffix) = typed.suffix() {
+            if !typed.has_exponent_suffix()
+                && let Some(suffix) = typed.suffix()
+            {
                 ranges.push(suffix.syntax().range());
             }
             return Ok(());

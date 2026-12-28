@@ -148,12 +148,16 @@ fn streaming_edits_keep_the_same_typed_tree() {
 
 #[test]
 fn exponent_suffixes_follow_canonical_number_selection() {
-    let doc = retained("small<f64> := 5e-324\nlarge := 1E+24<f64>\nplain := 42u16");
+    let doc = retained(
+        "small<f64> := 5e-324\nlarge := 1E+24<f64>\nplain := 42u16\nimaginary := 2e38i<V>\ntiny := 2E-10i",
+    );
     let stmts = lower_document(&doc).unwrap();
     for (stmt, expected, annotation) in [
         (&stmts[0], "5e-324", None),
         (&stmts[1], "1E+24", Some("<f64>")),
         (&stmts[2], "42", Some("<u16>")),
+        (&stmts[3], "2e38i", Some("<V>")),
+        (&stmts[4], "2E-10i", None),
     ] {
         let lit =
             LiteralSyntax::cast(descendant(&stmt.node, SyntaxKind::Literal).unwrap()).unwrap();

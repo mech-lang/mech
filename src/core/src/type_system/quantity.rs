@@ -114,7 +114,7 @@ impl<'de> serde::Deserialize<'de> for Number {
 
 impl Number {
     pub fn literal(text: &str, unit: Option<Unit>) -> Result<Self, String> {
-        let imaginary = text.strip_suffix('i');
+        let imaginary = text.strip_suffix(['i', 'j']);
         let part = Real::parse(imaginary.unwrap_or(text))?;
         if let Some(unit) = &unit {
             NumericKind::new(Repr::F64, unit.clone())?;
