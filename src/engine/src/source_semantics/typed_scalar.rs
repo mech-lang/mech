@@ -53,7 +53,7 @@ pub(super) struct Scalars<'g> {
     pub(super) depth: usize,
     pub(super) aggregates: Option<&'g Scope<'g>>,
     pub(super) builder: &'g mut SemanticBuilder,
-    pub(super) program: &'g Program,
+    pub(super) program: &'g crate::draft16::Verified<'g>,
     pub(super) syntax: &'g SyntaxNode,
     pub(super) remaining: &'g mut usize,
 }
@@ -641,19 +641,14 @@ impl Scalars<'_> {
                         .ok_or_else(|| self.error("an unchecked callback"))?;
                     return slot.call(self, module, locals, args, depth + 1, slots, call);
                 }
-                let plan = plan.get().map(Box::as_ref);
-                if let Some(site) = plan
-                    && site.catalog.is_none()
-                {
-                    let edge = self.checked_call(module, name, args, site, locals, slots)?;
-                    return Scalar::declared(edge, &site.signature.result)
+                let plan = plan
+                    .get()
+                    .ok_or_else(|| self.error(format!("missing checked call {name}")))?;
+                let Dispatch::Catalog(op) = plan.target else {
+                    let edge = self.checked_call(module, name, args, plan, locals, slots)?;
+                    return Scalar::declared(edge, &plan.signature.result)
                         .ok_or_else(|| self.error("a non-numeric call result used as a scalar"));
-                }
-                let plan =
-                    plan.ok_or_else(|| self.error(format!("missing checked call {name}")))?;
-                let op = plan
-                    .catalog
-                    .ok_or_else(|| self.error("missing catalog operation"))?;
+                };
                 let mut inputs = Vec::with_capacity(args.len());
                 for ((arg, param), site) in args
                     .iter()
@@ -688,19 +683,10 @@ impl Scalars<'_> {
         args: &[Scalar],
         depth: usize,
     ) -> Result<Scalar> {
-        let (home, key) = origin
-            .rsplit_once('/')
-            .ok_or_else(|| self.error("missing function origin"))?;
-        let module = self
+        let (module, f) = self
             .program
-            .module(home)
-            .ok_or_else(|| self.error("unlinked function module"))?;
-        let f = module
-            .implementation(key)
-            .ok_or_else(|| self.error("missing function implementation"))?;
-        let f = module
-            .checked_instance(key, &f.signature)
-            .ok_or_else(|| self.error(format!("missing checked specialization of {origin}")))?;
+            .resolve(origin, None)
+            .map_err(|e| self.error(e))?;
         let mut values = Vec::with_capacity(args.len());
         for (param, arg) in f.signature.inputs.iter().zip(args) {
             values.push(Operand::Numeric(
@@ -709,7 +695,7 @@ impl Scalars<'_> {
                 &param.kind,
             ));
         }
-        let edge = self.inline_body(module, &f, &values, depth, &[])?;
+        let edge = self.inline_body(module, f, &values, depth, &[])?;
         Scalar::declared(edge, &f.signature.result)
             .ok_or_else(|| self.error("non-numeric callback result"))
     }
@@ -754,7 +740,7 @@ impl Scalars<'_> {
             };
             values.push(Operand::Numeric(edge, param));
         }
-        if plan.constructor {
+        if plan.target == Dispatch::Constructor {
             let [Operand::Numeric(edge, _)] = values.as_slice() else {
                 return Err(self.error("invalid constructor input"));
             };
@@ -762,35 +748,22 @@ impl Scalars<'_> {
             self.check_arguments(&plan.sizes.returns, &values, Some(*edge))?;
             return Ok(*edge);
         }
-        let origin = match self.aggregates.and_then(|s| s.get(name)) {
-            Some(Operand::Function(id)) => Some(*id),
-            _ => plan.target.as_deref(),
+        let origin = match &plan.target {
+            Dispatch::Linked(id) => Some(id.as_str()),
+            Dispatch::Slot => match self.aggregates.and_then(|s| s.get(name)) {
+                Some(Operand::Function(id)) => Some(*id),
+                _ => None,
+            },
+            _ => None,
         };
-        let (home, key) = origin
-            .and_then(|origin| origin.rsplit_once('/'))
-            .ok_or_else(|| self.error(format!("missing checked target {name}")))?;
-        let home = self
+        let origin = origin.ok_or_else(|| self.error(format!("missing target {name}")))?;
+        let (home, body) = self
             .program
-            .module(home)
-            .ok_or_else(|| self.error("unlinked function module"))?;
-        // The slot can forget parameter names and widen a write bound.
-        // After substitution use the implementation's parameter names and
-        // body instance. Never use the erased slot as the cache key.
-        let signature = if plan.target.is_none() {
-            &home
-                .implementation(key)
-                .filter(|f| plan.signature.accepts(&f.signature))
-                .ok_or_else(|| self.error("incompatible checked callback target"))?
-                .signature
-        } else {
-            &plan.signature
-        };
-        let body = home
-            .checked_instance(key, signature)
-            .ok_or_else(|| self.error(format!("missing checked specialization of {name}")))?;
+            .resolve(origin, Some(plan))
+            .map_err(|e| self.error(e))?;
         let invoke = |frame: &mut Scalars<'_>| {
             frame.check_arguments(&plan.sizes.inputs, &values, None)?;
-            frame.inline_body(home, &body, &values, frame.depth + 1, &plan.sizes.returns)
+            frame.inline_body(home, body, &values, frame.depth + 1, &plan.sizes.returns)
         };
         if !plan.sizes.inputs.is_empty()
             || !plan.sizes.returns.is_empty()

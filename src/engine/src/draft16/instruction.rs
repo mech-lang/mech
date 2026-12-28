@@ -83,18 +83,20 @@ pub(crate) enum CheckedOperation {
     Comparison(mech_core::type_system::quantity::ResolvedBinary<Option<bool>>),
 }
 
-/// Argument roles and conversions at a checked call site. Open literals
-/// are materialized at the specialized parameter, never at their default.
+/// Lexically selected target. Only a slot requires a binding at invocation.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Dispatch {
+    Constructor,
+    Catalog(&'static str),
+    Linked(String),
+    Slot,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct CheckedCall {
-    /// Construction rights have been checked in the lexical module.
-    pub constructor: bool,
-    /// Statically resolved functions are tied to the exporting module.
-    /// None represents a slot whose target is supplied by the caller.
-    pub target: Option<String>,
+    pub target: Dispatch,
     pub functions: Vec<Option<String>>,
-    /// Selected canonical operation, including calls through local aliases.
-    pub catalog: Option<&'static str>,
+    pub summary: Summary,
     pub signature: Signature,
     pub inputs: Vec<Kind>,
     pub conversions: Vec<Destination>,

@@ -139,12 +139,12 @@ impl Frame<'_> {
         rhs: &Expr,
         checked: &std::sync::OnceLock<Box<CheckedBinary>>,
     ) -> Result<bool> {
-        let (base, key, index) = match target {
-            Expr::Field(base, key) if let Expr::Index(table, i, _) = base.as_ref() => {
-                (table, key, i)
+        let (base, key, index, site) = match target {
+            Expr::Field(base, key) if let Expr::Index(table, i, site) = base.as_ref() => {
+                (table, key, i, site)
             }
-            Expr::Index(base, i, _) if let Expr::Field(table, key) = base.as_ref() => {
-                (table, key, i)
+            Expr::Index(base, i, site) if let Expr::Field(table, key) = base.as_ref() => {
+                (table, key, i, site)
             }
             _ => return Ok(false),
         };
@@ -160,6 +160,7 @@ impl Frame<'_> {
         };
         let (j, kind) = column(fields, key)?;
         let i = self.index(index, &table)?;
+        self.record_selection(site, &table.kind, None, kind);
         self.ensure_live_place(base)?;
         let replacement = match op {
             "=" => {

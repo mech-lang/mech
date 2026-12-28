@@ -433,10 +433,9 @@ impl Frame<'_> {
             && let Some(site) = site
         {
             let plan = CheckedCall {
-                constructor: true,
-                target: None,
+                target: Dispatch::Constructor,
+                summary: Summary::empty(),
                 functions: vec![None],
-                catalog: None,
                 inputs: vec![input],
                 conversions: vec![Destination::Argument],
                 sizes: instruction::CallSizes::collect(&sig, &fixed, &BTreeMap::new())?,
@@ -604,39 +603,6 @@ impl Frame<'_> {
             }
             values.push(value);
         }
-        if self.recording
-            && self.checking()
-            && let Some(record) = site
-        {
-            let sizes = instruction::CallSizes::collect(signature, &specialized, &sizes)?;
-            self.flow.may_fail |= !sizes.inputs.is_empty() || !sizes.returns.is_empty();
-            let origin = |value: &Value| match &value.data {
-                Data::Function(key) => Some(key.clone()),
-                _ => None,
-            };
-            let checked = CheckedCall {
-                constructor: false,
-                target: origin(&target),
-                functions: values.iter().map(origin).collect(),
-                sizes,
-                catalog,
-                signature: specialized.clone(),
-                inputs: kinds,
-                conversions,
-            };
-            if let Err(attempt) = record.set(Box::new(checked))
-                && record.get() != Some(&attempt)
-            {
-                return Err("conflicting monomorphic call specializations".into());
-            }
-        }
-        if catalog.is_some() {
-            // The catalog owns evaluation. The graph builder must resolve
-            // this operation against the enabled distribution before use.
-            // Unknown floating calls can fail domain or finite checks.
-            self.flow.may_fail = true;
-            return Ok(Value::unknown(&specialized.result));
-        }
         let closed = if self.locals.bindings.contains_key(name) {
             None
         } else {
@@ -653,7 +619,12 @@ impl Frame<'_> {
             } else {
                 None
             };
-        let summary = if let Some(f) = closed {
+        let summary = if catalog.is_some() {
+            Summary {
+                may_fail: true,
+                ..Summary::empty()
+            }
+        } else if let Some(f) = closed {
             if self.module.functions.contains_key(name) {
                 self.flow.calls.insert(name.into());
             }
@@ -685,6 +656,37 @@ impl Frame<'_> {
             }
         }
 
+        if self.recording
+            && self.checking()
+            && let Some(record) = site
+        {
+            let sizes = instruction::CallSizes::collect(signature, &specialized, &sizes)?;
+            self.flow.may_fail |= !sizes.inputs.is_empty() || !sizes.returns.is_empty();
+            let origin = |value: &Value| match &value.data {
+                Data::Function(key) => Some(key.clone()),
+                _ => None,
+            };
+            let checked = CheckedCall {
+                target: match catalog {
+                    Some(operation) => Dispatch::Catalog(operation),
+                    None => origin(&target).map_or(Dispatch::Slot, Dispatch::Linked),
+                },
+                summary: summary.clone(),
+                functions: values.iter().map(origin).collect(),
+                sizes,
+                signature: specialized.clone(),
+                inputs: kinds,
+                conversions,
+            };
+            if let Err(attempt) = record.set(Box::new(checked))
+                && record.get() != Some(&attempt)
+            {
+                return Err("conflicting monomorphic call specializations".into());
+            }
+        }
+        if catalog.is_some() {
+            return Ok(Value::unknown(&specialized.result));
+        }
         if self.checking()
             && (closed.is_none()
                 || self.depth != 0

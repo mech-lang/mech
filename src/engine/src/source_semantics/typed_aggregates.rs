@@ -725,13 +725,13 @@ impl Scalars<'_> {
         slots: &super::tick::Slots<'_>,
     ) -> Result<PendingValue> {
         if let (
-            Some(op @ "combinatorics/n-choose-k"),
+            Dispatch::Catalog(op @ "combinatorics/n-choose-k"),
             [arg, count],
             [param, k],
             [input, _],
             Kind::Matrix(element, axes),
         ) = (
-            plan.catalog,
+            plan.target.clone(),
             args,
             plan.signature.inputs.as_slice(),
             plan.inputs.as_slice(),
@@ -764,8 +764,8 @@ impl Scalars<'_> {
             )?;
             return self.store_matrix(result, &plan.signature.result, target);
         }
-        if let (Some(op), [arg], [param], [input]) = (
-            plan.catalog,
+        if let (Dispatch::Catalog(op), [arg], [param], [input]) = (
+            plan.target.clone(),
             args,
             plan.signature.inputs.as_slice(),
             plan.inputs.as_slice(),

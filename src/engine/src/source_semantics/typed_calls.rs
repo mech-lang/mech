@@ -3,8 +3,8 @@
 //! and deferred sends use the same operations as unannotated source.
 use super::*;
 use crate::draft16::{
-    Body, Bound, CheckedOperation, Destination, Expr, Form, Kind, Module, NumericKind, Program,
-    Repr, Size, Statement,
+    Body, Bound, CheckedOperation, Destination, Dispatch, Expr, Form, Kind, Module, NumericKind,
+    Program, Repr, Size, Statement,
 };
 use mech_core::{ExecutionResourceRequest, ResourceDelivery, ResourceIntent};
 
@@ -33,7 +33,7 @@ mod tick;
 type Scope<'a> = BTreeMap<&'a str, Operand<'a>>;
 
 struct Inliner<'a, 'd> {
-    modules: &'a Program,
+    modules: &'a crate::draft16::Verified<'a>,
     builder: SemanticBuilder,
     source: &'d SyntaxNode,
     /// Retain all requirements, including the possible sends of open parameters.
@@ -80,8 +80,14 @@ impl CanonicalSourceFrontend {
         reject_recovered_syntax(document)?;
         let source = document.syntax();
         let anchor = SourceSemanticAnchor::for_node(source);
+        let verified = program.verify_checked(|site, message| {
+            internal(
+                site.map(SourceSemanticAnchor::for_node).unwrap_or(anchor),
+                message,
+            )
+        })?;
         let mut inliner = Inliner {
-            modules: program,
+            modules: &verified,
             builder: SemanticBuilder::with_function_catalog(anchor, catalog)?,
             source,
             required: BTreeSet::new(),
@@ -458,8 +464,18 @@ impl<'a> Inliner<'a, '_> {
                     .constant(BuiltinSchema::String, ValueDataDraft::String(text.clone())),
             )),
             Expr::Name(name) => self.lookup(module, scope, name, depth),
-            Expr::Call(name, args, _) if depth < 32 => {
-                let target = self.lookup(module, scope, name, depth)?;
+            Expr::Call(name, args, site) if depth < 32 => {
+                let target = match &site
+                    .get()
+                    .ok_or_else(|| self.unsupported("missing call record"))?
+                    .target
+                {
+                    Dispatch::Linked(id) => Operand::Function(id),
+                    Dispatch::Slot => self.lookup(module, scope, name, depth)?,
+                    _ => {
+                        return Err(self.unsupported("non-effectful catalog or constructor target"));
+                    }
+                };
                 let values = args
                     .iter()
                     .map(|a| self.operand(module, scope, a, depth))
@@ -489,16 +505,10 @@ impl<'a> Inliner<'a, '_> {
         args: &[Operand<'a>],
         depth: usize,
     ) -> Result<Operand<'a>, SourceSemanticError> {
-        let (home, key) = origin
-            .rsplit_once('/')
-            .ok_or_else(|| self.unsupported("an invalid call origin"))?;
-        let home = self
+        let (home, function) = self
             .modules
-            .module(home)
-            .ok_or_else(|| self.unsupported("an unlinked call"))?;
-        let function = home
-            .implementation(key)
-            .ok_or_else(|| self.unsupported("an absent body"))?;
+            .resolve(origin, None)
+            .map_err(|msg| self.unsupported(&msg))?;
         let Body::Block(body) = &function.body else {
             return Err(self.unsupported("a conditional callback"));
         };

@@ -472,6 +472,9 @@ impl Module {
         // Only immutable, closed initializers can enter the lexical environment
         // of a named function. Never capture a context or a sampled value.
         let mut frame = Frame::new(self, 0);
+        // This preparatory walk discovers captures. The definitive pass
+        // records calls only after recursive effect summaries stabilize.
+        frame.recording = false;
         for stmt in &self.globals {
             if let Form::Define {
                 mutable: false,
@@ -688,23 +691,5 @@ impl Module {
 
     pub(crate) fn callable_origin(&self, name: &str) -> Option<&str> {
         Some(&self.callable(name)?.origin)
-    }
-
-    pub(crate) fn checked_instance(
-        &self,
-        name: &str,
-        signature: &Signature,
-    ) -> Option<Arc<Function>> {
-        self.instances
-            .read()
-            .ok()?
-            .get(name)?
-            .iter()
-            .find(|body| body.signature == *signature)
-            .cloned()
-    }
-
-    pub(crate) fn implementation(&self, name: &str) -> Option<&Function> {
-        self.functions.get(name)
     }
 }

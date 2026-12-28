@@ -26,14 +26,16 @@ mod instruction;
 mod module;
 mod operands;
 mod turn;
+mod verify;
+pub(crate) use verify::Verified;
 
 use effects::Flow;
 pub use effects::{Bound, ProviderAccess, Recovery, Requirement, Summary};
 #[cfg(test)]
 pub use host::{Capability, Delivery, Host, Operation};
 pub(crate) use instruction::{
-    Arm, Body, CheckedBinary, CheckedCall, CheckedIteration, CheckedOperation, CheckedValue, Expr,
-    Extent, Form, Function, Statement,
+    Arm, Body, CheckedBinary, CheckedCall, CheckedIteration, CheckedOperation, CheckedValue,
+    Dispatch, Expr, Extent, Form, Function, Statement,
 };
 use mech_core::type_system::kind::identifier;
 pub use mech_core::type_system::kind::{
