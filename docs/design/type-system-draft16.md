@@ -544,6 +544,24 @@ scalar functions returning a selected match arm, including tuple patterns,
 and consuming or forwarding affine numeric wrappers in checked calls.
 Opaque owners cannot be published as raw scalars.
 
+An indexed assignment resolves its selectors and right side once. Repeated
+addresses use the candidate left by the preceding occurrence. For example,
+
+```mech
+~a<[m_f32]:1,2> := [16777216 2]
+b<[cm_f64]:1,2> := [100 100]
+~> tick { a[[1 1]] += b }
+a
+```
+
+Each addition uses binary64 and stores to binary32. Both ties round to
+16,777,216. Adding the increments together first would give 16,777,218.
+The graph uses the existing ordered fold when the receiving conversion
+must run inside the loop. A first failed store aborts the turn even if a
+later update would cancel it. The
+[receiver tests](measurements/draft16-platform.md#checked-receivers-and-native-boundaries)
+also cover repeated whole-meter division and changing index rows.
+
 Naming a gather or extracting a subtraction need not change its dimensions.
 For example, `left` below is a row of ordinals. The checked gather
 `positions[left]` therefore supplies a 1 × 2 row to `difference`.

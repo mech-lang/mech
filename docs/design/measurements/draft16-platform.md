@@ -124,8 +124,9 @@ migration and the selector fix restored its expected order.
 The matching-unit comparison in §12.3 uses two column inputs of size 3 × 1.
 Both compiled and decoded graphs contain F64 storage, one `math/add`, one
 `core/require-finite` and no rescaling operation. The ordinary binding has
-one additional `core/assign`. Machine-code inspection and independent
-standalone execution of this pair remain unverified.
+one additional `core/assign`. For closed columns, see the [standalone code
+inspection](#standalone-matching-unit-columns). The compact target
+still refuses the retained initializer.
 
 ### Further checks after the arithmetic migration
 
@@ -322,6 +323,162 @@ do
 done
 ```
 
+## Checked receivers and native boundaries
+
+From `46db3292cb` through `d93519ec67` the branch changed 87 files
+(+3,543/−723) including tests and earlier documentation. The paths
+`src/*/src/**` and `hosts/gpu/src/**` account for +1,887/−468. In the
+six affected `source_semantics/typed*.rs` files the count is +322/−129.
+These figures precede this report. The following per-commit counts
+include the tests in each commit.
+
+| Commit | Added | Removed | Shared decision or regression | Remaining boundary |
+| --- | ---: | ---: | --- | --- |
+| `0559b8aeba` | 83 | 34 | Complex rows use the planned operand conversion once. Removed the second application of the scale. | Exact and complex operations remain host kernels. |
+| `93bf25e132` | 220 | 41 | Reuse the ordinary ordered fold for converted scatter. Homogeneous updates consume the resolved operation instead of picking another overload. | Direct indexed primitives remain available when lane and receiver agree. |
+| `ad3bc3fd54` | 211 | 37 | Bind, budget and execute rational snapshot arithmetic under the quantity feature. Removed a second feature test that disabled the kernels in the CLI. | The selected distribution must register its catalog. |
+| `4e24c46211` | 4 | 0 | Compile the text cleanup helpers with their native host caller. | The program-only build checks its own feature closure. |
+| `33d7d22cce` | 211 | 102 | One native input admission pass replaces three loops in scalar, match and iteration entry. Managed input validates the complete snapshot before mutation. | The private word codec still represents all IEEE bits. |
+| `af8fed7767` | 139 | 33 | Keep the graph's whole-number check in scalar native code and the native image. Preserve explicit cast semantics. | This adds an instruction to the native image, leaving the resident bytecode unchanged. Rebuild native images for older consumers. |
+| `c70f0ee0a0` | 53 | 2 | Certify the existing finite and whole checks for binary64 collections by private operation identity and schema. Reuse the checked collection kernel. | Unrelated catalog entries cannot supply this witness. |
+| `34bf3cbff8` | 175 | 61 | Resolve field selection on each specialized occurrence. Share projection across records, tables, calls and optional destinations. Removed the parallel field searches and the inference of table shape from nested indexing syntax. | General affine remainders still need analysis. |
+| `8a1f60d92c` | 369 | 118 | Share the test provider between the EKF and live scalar probes. Exercise argument conversion before dispatch. | Host arithmetic counters cover only designated operations. |
+| `d93519ec67` | 50 | 0 | Run dynamic maps and captured inputs through local and imported specializations. The existing collection builder already handled the cases. | Independent rectangular and tuple witnesses remain open. |
+
+### Observable differences
+
+* At `05be5c4d66` the second lane of `[1<m> 2i<m>] + [25<cm> 50i<cm>]`
+  with concrete complex rational rows gave `401/200` in the imaginary component.
+  It now gives `5/2` and becomes `11/4` after changing the second operand
+  to 75 imaginary centimeters. Binary32 and binary64 agree on these values.
+* Converted repeated updates previously stopped at graph emission with
+  `scatter requires checked per-occurrence accumulator conversion`. Adding
+  one meter twice at the same binary32 address starting at 16,777,216
+  now leaves it unchanged. Two increments from −16,777,216 in the cancellation
+  case yield 2. The overflow case fails on the first store even when the next
+  increment would cancel it. Two successive whole-meter divisions yield 5
+  from 20. Two failed attempts then preserve 5 and stage no actions.
+* At `ed85b5dda5` the ordinary CLI could compile a sum in `m_r64` but
+  activation refused `math/add` with `UnsupportedLayout`. The CLI now
+  runs the rational arithmetic cases. The public runtime returns `1006/125`
+  for 5 m plus 10 ft in either order. Incrementing the meter input by 1
+  changes the live sum to `1131/125`.
+* At `4e24c46211` a native cell read could ignore a NaN in an unselected
+  cell. Admission now denies it and a finite retry succeeds. The ordinary
+  integer destination check formerly lacked a native semantic witness.
+  The scalar path now enforces integrality before range conversion.
+  At `af8fed7767` nine matrix cases still lacked a witness and two tests
+  expected results for invalid nonfinite values. The updated matrix suite
+  includes overflow followed by an operation that could mask it.
+* At `c70f0ee0a0` a retained record with an ID and a length row failed
+  with `unsupported cell selection`. Its ID now advances from 1 to 2 to 3.
+  The associated generic map returns `[1.25 2.25]` and `[1.5 2.5]` in
+  meters. A shift in seconds fails at compilation. Nested records, a row
+  inside a record, an existing optional value and a call returning a
+  record all use the checked field path.
+* A filtered two-lane row now has an explicit control for shrinking to an
+  empty result. In a second control the input starts empty, with a live
+  divisor of zero. The map performs no division. Growing to three lanes
+  with divisor 2 gives `[0.5 1 1.5]`. Both cases passed on first execution
+  in `checked_platform_composition`. Capturing mutable module state inside
+  a function still fails during compilation.
+
+### Verification of receiving boundaries
+
+`host_scaling_at_binary64_limits` supplies raw words under a typed
+provider contract. Both a direct call and a replaceable slot accept the
+last finite input for centimeters or milliseconds. The next input of
+either sign fails twice without changing the result. Supplying 1.25 then
+commits 125 or 1,250 respectively. The guarded variant records zero
+divisions for a skipped call and zero for overflow at entry. A successful
+retry executes one division. The test also checks gradual underflow on
+reverse scaling, both signed zeros, exact comparisons between units and
+failure on live zero divisors. No affine argument participates in this
+test. Transfer on a failing conversion remains open.
+
+### Cross-checks on this series
+
+At `8a1f60d92c` the compiler-only invocation passed 514 tests and the
+resident engine passed 1,200. Runtime results were 897 library tests
+(one manual profiler ignored), 52 constant bindings, 41 graph tests and 69
+source acceptance tests. The initial source acceptance executable failed
+to launch when the link exhausted temporary space. A clean link and run of
+that target passed all 69. The counts are per target. The additional map
+cases at `d93519ec67` ran in the existing graph fixture.
+
+| Profile | Evidence | Limits |
+| --- | --- | --- |
+| Native program | 6 binary64, 4 cast, 4 cast lowering, 10 match, 12 iteration, 26 matrix | One separate clean-linked iteration executable ignored. These runs cover the changes through `c70f0ee0a0`. |
+| Backend comparison at `8a1f60d92c` | 6 binary64, 28 Draft 16, 3 native lowering | Six opt-in tests ignored. Filtered out `gpu_source_and_bytecode`, which includes the long synchronous GPU physics path. |
+| GPS/IMU in the debug profile | 25 passes, including replacement and replay under all eight executor and optimization combinations | Source and decoded execution. No new timing claim. |
+| CLI and host at `80f2e48327` | 158 library, 17 CLI and 31 host passes | Includes seven closed compact programs compiled both ways and a separate live scalar. |
+| Independent formula control | 49,152 EKF component comparisons with maximum difference 2.4869 × 10⁻¹⁴ and final manifest difference 1.42109 × 10⁻¹⁴. 180 N-body comparisons with maximum difference 8.88178 × 10⁻¹⁶. | Python and NumPy checked the equations. Synchronous full-trace execution remains a separate gate. |
+
+The shared `checked_call_boundaries` run, repeated at `d93519ec67`, exercised
+source, detached graph and decoded bytes with both optimization settings on
+the interpreter, resident CPU, native JIT and Apple M3 Metal. All eight
+combinations passed. For the designated final table division, the interpreter
+reported one host lane, resident and JIT each dispatched one lane, and Metal
+reported one device dispatch and one readback. `live_float_edges_all_executors`
+also passed in all eight configurations. Provider coordination, rational
+arithmetic and scaling still use CPU operations.
+
+For the native program suite, run each target separately to limit temporary
+link space. The GPS/IMU command below uses the same test profile as the
+backend comparison.
+
+```sh
+for test in canonical_artifact_f64 canonical_artifact_cast native_artifact_cast_lowering canonical_artifact_match canonical_artifact_iteration canonical_artifact_matrix
+do
+  MECH_REQUIRE_GPU=1 cargo test --offline --locked -p mech-gpu -p mech-stdlib --no-default-features --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native-program,mech-gpu/draft16-native,mech-gpu/draft16-gpu --test "$test" --target-dir target/graph-tests --no-fail-fast -- --test-threads=1
+done
+MECH_REQUIRE_GPU=1 cargo test --offline --locked -p mech-gpu --no-default-features --features gps-imu --bin draft16-gps-imu --target-dir target/graph-tests -- --test-threads=1 --nocapture
+```
+
+### Standalone matching-unit columns
+
+For §12.3 the closed counterpart of `same_scale_columns_erase_units_at_the_arithmetic_boundary`
+uses two immutable 3 × 1 inputs. Building each unit variant directly and
+from bytecode gives four standalone executables. At `80f2e48327`, all four
+printed `3 1 5 7 9` after deleting both inputs. The Apple arm64 disassembly
+of `_mech_compact_closed_v2` matched line for line across all four files.
+The 179 lines included one scalar `fadd` and one two-lane `fadd.2d`, with
+no added scale or rational operation in the meter version. Marking `a`
+mutable in either variant led to the compact target's `state or initializers`
+refusal. The graph test covers the retained variant with optimizations off
+and on. The compact CLI build has no matching optimization toggle.
+
+The following inspection assumes the CLI profile in [Reproduction](#reproduction)
+and Apple's `otool`. The CLI regression checks outputs independently of
+the instruction set.
+
+```sh
+cli="$PWD/target/graph-tests/debug/mech"
+dir="$(mktemp -d)" || exit 1
+(
+set -e
+cd "$dir"
+: > inputs
+for kind in m f64; do
+  printf 'a<[%s]:3,1> := [1;2;3]\nb<[%s]:3,1> := [4;5;6]\nout<[%s]:3,1> := a + b\nout\n' "$kind" "$kind" "$kind" > "$kind.mec"
+  "$cli" --no-config build --offline --emit bytecode -o "$kind.mecb" "$kind.mec"
+  "$cli" --no-config build --offline --profile debug --backend compact -o "$kind-source" "$kind.mec"
+  rm "$kind.mec"
+  "$cli" --no-config build --offline --profile debug --backend compact -o "$kind-bytes" "$kind.mecb"
+  rm "$kind.mecb"
+  for route in source bytes; do
+    program="$kind-$route"
+    "./$program" inputs
+    otool -tvV "$program" | awk '/^_mech_compact_closed_v2:/{body=1;next} body && /^[^0-9].*:$/ {exit} body' > "$program.asm"
+    grep fadd "$program.asm"
+    cmp m-source.asm "$program.asm"
+  done
+done
+wc -l *.asm
+)
+echo "$dir"
+```
+
 ## Test evidence for this series
 
 The counts are per invocation, including overlapping controls. Do not sum
@@ -514,9 +671,18 @@ passed its one capacity and four graph tests. They cover record reuse
 across exclusive alternatives, a callback in a selector, retained failure
 state, linked writer order and the corrected initial program result.
 
+The [8a1f60d92c run](https://github.com/mech-lang/mech/actions/runs/52248302567)
+and [starting run](https://github.com/mech-lang/mech/actions/runs/52232303624)
+both reported 1,436 native contract matches and 3,341 formatting differences.
+The sorted file lists, including repetition counts, matched. The distribution
+gate again reported `u64` on `mech-core` and `mech-set`. The 26 Windows file
+creation errors, mutation failures on shards 1, 2, 3 and 5 and two-minute
+hosted checkout timeout also matched by message or test name. These
+comparisons cover those diagnostics only. Check the current run separately.
+
 ## Review and issue links
 
-The ledger has 530 rows, including 336 marked unverified. It keeps all 307 source locators, including context, examples and
+The ledger has 546 rows, including 314 marked unverified. It keeps all 307 source locators, including context, examples and
 deferred experiments. Suffixes split compound requirements. Rows beginning
 with `P-` record narrower executable probes. Counts of rows cannot be read
 as test counts or a passing percentage. A related test in an unverified row
@@ -543,9 +709,9 @@ corresponding acceptance cases. The tracker separates the following groups.
 * [#1042](https://github.com/mech-lang/mech/issues/1042) · Generalize callback substitution, bounded summaries and host replacement
 * [#1043](https://github.com/mech-lang/mech/issues/1043) · Qualify numeric rounding, refinement and failure boundaries across record and collection uses
 * [#1044](https://github.com/mech-lang/mech/issues/1044) · Qualify public Platform source, bytecode and compiled numeric lowering against the conformance ledger
-* [#1045](https://github.com/mech-lang/mech/issues/1045) · Share checked arithmetic across live scalar and matrix lanes
-* [#1046](https://github.com/mech-lang/mech/issues/1046) · Lower checked iteration, callables and returns inside Platform comprehensions
-* [#1047](https://github.com/mech-lang/mech/issues/1047) · Compose retained records, field projection and generic maps in the graph
+* [#1045](https://github.com/mech-lang/mech/issues/1045) · Worked case passed · Share checked arithmetic across live scalar and matrix lanes
+* [#1046](https://github.com/mech-lang/mech/issues/1046) · Worked case passed · Lower checked iteration, callables and returns inside Platform comprehensions
+* [#1047](https://github.com/mech-lang/mech/issues/1047) · Worked case passed · Compose retained records, field projection and generic maps in the graph
 * [#1048](https://github.com/mech-lang/mech/issues/1048) · Worked case passed · Execute the opaque affine scan across a separately compiled boundary
 * [#1062](https://github.com/mech-lang/mech/issues/1062) · Worked case passed · Preserve opaque nominal values at the program output boundary
 * [#1049](https://github.com/mech-lang/mech/issues/1049) · Worked case passed · Carry complex rational quantities through live operations and checked approximation

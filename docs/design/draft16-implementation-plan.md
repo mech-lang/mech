@@ -19,6 +19,16 @@ arithmetic. Keep the CLI catalog test separate from the full runtime build.
 The latter enables numeric features the CLI can omit. Continue testing fresh
 detached loaders and the public input boundary as the two frontends converge.
 
+The [receiver and native checks](measurements/draft16-platform.md#checked-receivers-and-native-boundaries)
+exercise repeated addresses, exact arithmetic in the CLI profile, finite
+admission of native collections and record fields across specialized calls.
+Keep explicit casts separate from implicit whole-number stores. Run
+`host_scaling_at_binary64_limits` for live argument entry and
+`checked_platform_composition` for changing filtered populations, empty
+iteration and captures. A zero body count on conversion failure does not
+yet prove that an affine argument remains available. That combined test
+belongs with the ownership and recovery work.
+
 The §11.1 parity fixtures compare a program alone and with an unrelated
 unit declaration. Keep the same checks for explicit context arguments,
 narrowed views, integer bounds, callable aliases, lambda captures and
