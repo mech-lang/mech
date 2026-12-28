@@ -159,7 +159,39 @@ struct CheckedInstance {
     requests: Vec<(String, Signature)>,
 }
 
-type Instances = BTreeMap<String, Vec<Arc<CheckedInstance>>>;
+/// Normal calls have one checked body per signature. Recursive calls may
+/// enter a body at different sizes while sharing all kind and unit choices.
+#[derive(Debug, Default)]
+struct Specializations {
+    bodies: Vec<Arc<CheckedInstance>>,
+    entries: Vec<(Signature, Signature)>,
+}
+
+impl Specializations {
+    fn bind_entry(&mut self, call: &Signature, body: &Signature) -> Result<()> {
+        if let Some((_, previous)) = self.entries.iter().find(|(s, _)| s == call) {
+            if previous != body {
+                return Err("inconsistent recursive specialization".into());
+            }
+        } else {
+            self.entries.push((call.clone(), body.clone()));
+        }
+        Ok(())
+    }
+
+    fn resolve(&self, call: &Signature) -> Option<&Arc<CheckedInstance>> {
+        let body = self
+            .entries
+            .iter()
+            .find_map(|(s, body)| (s == call).then_some(body))
+            .unwrap_or(call);
+        self.bodies
+            .iter()
+            .find(|instance| &instance.body.signature == body)
+    }
+}
+
+type Instances = BTreeMap<String, Specializations>;
 
 #[derive(Clone, Debug)]
 pub struct Module {
@@ -172,6 +204,7 @@ pub struct Module {
     builtins: BTreeMap<String, mech_core::FunctionExport>,
     symbols: BTreeMap<String, Export>,
     functions: BTreeMap<String, Function>,
+    recursive: BTreeSet<String>,
     // A template is never annotated in place. Only a symbolic check of a
     // concrete signature can populate the expression records in its copy.
     instances: Arc<std::sync::RwLock<Instances>>,
@@ -581,7 +614,7 @@ struct Frame<'a> {
     size_axes: BTreeMap<String, (String, MatrixAxis)>,
     #[cfg(test)]
     optimized: bool,
-    active: BTreeMap<String, Vec<Kind>>,
+    active: BTreeMap<String, Signature>,
     specializations: Vec<(String, Signature)>,
     facts: guards::Facts,
     line: usize,

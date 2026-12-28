@@ -7,7 +7,7 @@ use super::*;
 mod invariants;
 
 impl SemanticBuilder {
-    pub(super) fn inline_function_body_frame(
+    pub(in crate::source_semantics) fn inline_function_body_frame(
         &mut self,
         name: &str,
         body: &SyntaxNode,
@@ -16,9 +16,9 @@ impl SemanticBuilder {
         call: &SyntaxNode,
         expected: SchemaDraft,
         error: &impl Fn(&'static str, String) -> SourceSemanticError,
-        compile: impl FnOnce(&mut Self) -> Result<PendingValue, SourceSemanticError>,
+        recursive: bool,
+        compile: impl FnOnce(&mut Self, &[PendingValue]) -> Result<PendingValue, SourceSemanticError>,
     ) -> Result<PendingValue, SourceSemanticError> {
-        let recursive = calls_function(body, name)?;
         let open_carrier = recursive && parameters
             .iter()
             .any(|(_, schema)| function_argument_shape::keeps_recursive_declaration(schema));
@@ -89,6 +89,7 @@ impl SemanticBuilder {
         let saved_next = self.begin_control_tree();
         let binding_start = self.nodes.len();
         let mut bindings = BTreeMap::new();
+        let mut frame_values = Vec::new();
         let mut fields: Vec<
             crate::CollectionPattern<SchemaDraft, crate::MatchPatternValue<usize>>,
         > = Vec::new();
@@ -125,6 +126,7 @@ impl SemanticBuilder {
                     PendingBinding::Value(PendingValue::Node(index)),
                 );
                 bindings.insert(index, local);
+                frame_values.push(PendingValue::Node(index));
                 fields.push(crate::CollectionPattern::Bind {
                     local,
                     schema,
@@ -169,13 +171,8 @@ impl SemanticBuilder {
             }
         }
 
+        self.enter_call_frame(name, expected, scrutinee, packed)?;
         self.match_depth += 1;
-        self.active_recursive_outputs.push((
-            name.to_owned(),
-            expected,
-            self.match_depth,
-            self.comprehension_depth,
-        ));
         let result = self.control_block_with(
             body,
             &pattern,
@@ -183,7 +180,16 @@ impl SemanticBuilder {
             scrutinee,
             &mut inputs,
             &mut captures,
-            compile,
+            |builder| {
+                compile(
+                    builder,
+                    if capture_arguments {
+                        arguments
+                    } else {
+                        &frame_values
+                    },
+                )
+            },
         );
         self.active_recursive_outputs.pop();
         self.match_depth -= 1;

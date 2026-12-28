@@ -380,7 +380,7 @@ impl Verify<'_> {
             .instances
             .read()
             .map_err(|_| Failure(None, "unavailable checked instances".into()))?;
-        for f in instances.values().flatten() {
+        for f in instances.values().flat_map(|set| &set.bodies) {
             self.function(&f.body)?;
         }
         Ok(instances)
@@ -425,7 +425,7 @@ impl Verified<'_> {
         };
         let instance = instances
             .get(key)
-            .and_then(|list| list.iter().find(|i| &i.body.signature == signature))
+            .and_then(|list| list.resolve(signature))
             .ok_or_else(|| format!("missing checked specialization of {origin}"))?;
         if let Some(CheckedCall {
             target: Dispatch::Slot(contract),
@@ -511,6 +511,43 @@ mod tests {
 
     #[cfg(feature = "artifact-codec")]
     #[test]
+    fn recursive_instances_share_widths_but_recheck_element_types_at_link() {
+        let library = Module::compile(
+            "rows",
+            "step(v<[*T]:1,*n>, done<bool>) => <f64>\n  ├ (*, true) => 7.0\n  └ (*, *) => step([1 2], true).\n<+ step",
+            &[],
+        )
+        .unwrap();
+        let public = Interface::decode(&library.interface().encode().unwrap()).unwrap();
+        let client = |name: &str, row: &str| {
+            Module::compile(
+                name,
+                &format!("+> rows/step\nout := step({row}, false)"),
+                std::slice::from_ref(&public),
+            )
+            .unwrap()
+        };
+        let mut program = Program::default();
+        program.link(library.clone()).unwrap();
+        program.link(client("first", "[4 5 6]")).unwrap();
+        let cached = library.instances.read().unwrap()["step"].bodies[0].clone();
+        for _ in 0..2 {
+            let error = program.link(client("invalid", "[true false]")).unwrap_err();
+            assert!(
+                error.contains("changed specialization on recursive entry to step"),
+                "{error}"
+            );
+            assert!(program.module("invalid").is_none());
+        }
+        program.link(client("second", "[4 5 6 7]")).unwrap();
+        let instances = library.instances.read().unwrap();
+        let checked = &instances["step"];
+        assert_eq!(checked.bodies.len(), 1);
+        assert!(Arc::ptr_eq(&cached, &checked.bodies[0]));
+    }
+
+    #[cfg(feature = "artifact-codec")]
+    #[test]
     fn cached_instances_replay_requests_across_decoded_interfaces() {
         fn public(module: &Module) -> Interface {
             Interface::decode(&module.interface().encode().unwrap()).unwrap()
@@ -537,7 +574,7 @@ mod tests {
         // specialization. Its producer must be checked again on a cache hit.
         let first = program.link(client("app", r#""text""#)).unwrap_err();
         assert!(first.contains("specialization of lib/plus"), "{first}");
-        let entry = || bridge.instances.read().unwrap()["forward"][0].clone();
+        let entry = || bridge.instances.read().unwrap()["forward"].bodies[0].clone();
         let cached = entry();
         assert_eq!(program.link(client("app", r#""text""#)).unwrap_err(), first);
         assert!(Arc::ptr_eq(&cached, &entry()));
@@ -545,9 +582,11 @@ mod tests {
         for (name, arg) in [("byte", "3u8"), ("again", "8u8"), ("number", "3.0")] {
             program.link(client(name, arg)).unwrap();
         }
-        assert_eq!(bridge.instances.read().unwrap()["forward"].len(), 3);
+        assert_eq!(bridge.instances.read().unwrap()["forward"].bodies.len(), 3);
         assert_eq!(
-            program.module("lib").unwrap().instances.read().unwrap()["plus"].len(),
+            program.module("lib").unwrap().instances.read().unwrap()["plus"]
+                .bodies
+                .len(),
             2
         );
     }

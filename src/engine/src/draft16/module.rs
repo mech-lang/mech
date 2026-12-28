@@ -1,5 +1,5 @@
 use super::*;
-use crate::source_semantics::{Declarations, Role};
+use crate::source_semantics::{Declarations, Role, recursive};
 
 fn bracketed(text: &str) -> Option<&str> {
     text.strip_prefix('<')?.strip_suffix('>')
@@ -21,6 +21,7 @@ impl Module {
                 values: BTreeMap::new(),
             },
             functions: BTreeMap::new(),
+            recursive: BTreeSet::new(),
             instances: Default::default(),
             symbols: BTreeMap::new(),
             dependencies: BTreeMap::new(),
@@ -70,6 +71,7 @@ impl Module {
         let mut handlers = BTreeMap::new();
         let mut globals = vec![];
         let mut functions = vec![];
+        let mut calls = BTreeMap::new();
         for node in members {
             let stmt = syntax::retained::statement(&node)?;
             let line = stmt.line;
@@ -102,6 +104,9 @@ impl Module {
                     declarations
                         .bind(&f.name, Role::Function, None, &stmt.node)
                         .map_err(|e| format!("{name}:{line}: {e}"))?;
+                    let targets = crate::source_semantics::function_calls(&stmt.node)
+                        .map_err(|e| format!("{name}:{line}: {e}"))?;
+                    calls.insert(f.name.clone(), targets);
                     functions.push((f, line));
                 }
                 Form::Context {
@@ -166,6 +171,13 @@ impl Module {
             let f = m.lower_function(f, line)?;
             m.register_function(f, line)?;
         }
+        // Plan potential cycles before fixing any occurrence's size witnesses.
+        // Actual calls and authority still require a resolved declaration.
+        m.recursive = calls
+            .keys()
+            .filter(|key| recursive(key, |name| calls.get(name)))
+            .cloned()
+            .collect();
         m.globals = m.lower_block(globals)?;
         for (event, body) in handlers {
             let body = m.lower_block(body)?;
@@ -541,13 +553,14 @@ impl Module {
                     changes.push((name.clone(), Summary::open(&open)?));
                     continue;
                 }
+                frame.active.insert(f.origin.clone(), sig.clone());
                 let instance = frame
                     .check_instance(body, sig)
                     .map_err(|e| format!("{} in {name}: {e}", self.locations[name]))?;
                 requests.extend(instance.requests.iter().cloned());
                 graph.insert(name.clone(), instance.calls.clone());
                 let mut summary = instance.summary.clone();
-                if summary.writes != Bound::ZERO && recursive(&graph, name) {
+                if summary.writes != Bound::ZERO && recursive(name, |target| graph.get(target)) {
                     summary.writes = Bound::Unknown;
                 }
                 changes.push((name.clone(), summary));
@@ -624,25 +637,6 @@ impl Module {
     }
 }
 
-fn recursive(graph: &BTreeMap<String, BTreeSet<String>>, root: &str) -> bool {
-    let mut visited = BTreeSet::new();
-    let mut stack = vec![root];
-    while let Some(name) = stack.pop() {
-        if let Some(calls) = graph.get(name) {
-            if calls.contains(root) {
-                return true;
-            }
-            stack.extend(
-                calls
-                    .iter()
-                    .filter(|k| visited.insert(k.as_str()))
-                    .map(String::as_str),
-            );
-        }
-    }
-    false
-}
-
 pub(super) trait Closed {
     fn constant(&self, frame: &Frame) -> bool;
 }
@@ -714,6 +708,10 @@ impl Module {
             Export::Function(f) => Some(f),
             _ => None,
         }
+    }
+
+    pub(crate) fn is_recursive(&self, name: &str) -> bool {
+        self.recursive.contains(name)
     }
 
     pub(crate) fn callable_origin(&self, name: &str) -> Option<&str> {

@@ -433,18 +433,18 @@ impl Signature {
         Ok(())
     }
 
-    /// Recursion fixes only the type and unit substitutions. A new
-    /// invocation can provide different witnesses for the size variables.
-    pub fn specialization_arguments(&self, actual: &Signature) -> Result<Vec<Kind>, String> {
+    /// The recursive frame shares the kind and unit substitutions across
+    /// visits. Size equations belong to the individual call and must not turn
+    /// the first invocation's witnesses into constants in the body.
+    pub fn recursive_signature(&self, actual: &Signature) -> Result<Self, String> {
+        if self.inputs.len() != actual.inputs.len() {
+            return Err("recursive signature arity mismatch".into());
+        }
         let mut evidence = Substitution::default();
         for (formal, actual) in self.inputs.iter().zip(&actual.inputs) {
             evidence.collect(&formal.kind, &actual.kind, &mut vec![])?;
         }
-        Ok(evidence
-            .kinds
-            .into_values()
-            .chain(evidence.units.into_values().map(Kind::Unit))
-            .collect())
+        evidence.signature(self)
     }
 
     fn collect_scalar_sizes(

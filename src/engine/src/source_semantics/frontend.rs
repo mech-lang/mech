@@ -1,5 +1,8 @@
 #[cfg(all(feature = "compiler", not(feature = "no_std")))]
-pub(crate) use document_lowering::document_imports::CatalogScope;
+pub(crate) use document_lowering::{
+    document_functions::{function_calls, recursive},
+    document_imports::CatalogScope,
+};
 #[cfg(all(feature = "compiler", not(feature = "no_std")))]
 #[path = "typed_calls.rs"]
 mod typed_calls;
@@ -3794,7 +3797,7 @@ struct SemanticBuilder {
     document_bindings: BTreeMap<String, PendingBinding>,
     scope_definitions: BTreeSet<String>,
     external_definitions: BTreeSet<String>,
-    local_functions: BTreeMap<String, SyntaxNode>,
+    local_functions: BTreeMap<String, document_lowering::document_functions::LocalFunction>,
     callable_bindings: BTreeMap<String, document_lowering::document_functions::SourceCallable>,
     linked_source_functions: BTreeMap<String, document_lowering::linked_source_functions::LinkedSourceFunction>,
     linked_function_root: Option<usize>,
@@ -3808,7 +3811,7 @@ struct SemanticBuilder {
     // A callable frame belongs to the comprehension where it was entered.
     // Its own recursion may stay in that body, but cannot jump out of a new
     // element invocation nested inside it.
-    active_recursive_outputs: Vec<(String, SchemaDraft, usize, usize)>,
+    active_recursive_outputs: Vec<document_lowering::document_functions::CallFrame>,
     activation_owned_states: BTreeSet<u32>,
     activation_publications: BTreeSet<u32>,
     ordinary_written_states: BTreeSet<u32>,

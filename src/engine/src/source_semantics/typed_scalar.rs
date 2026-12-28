@@ -660,6 +660,20 @@ impl Scalars<'_> {
             Dispatch::Slot(_) => self.aggregates.and_then(|s| s.get(name)).copied(),
             _ => None,
         };
+        // The checker has already proved the kind and unit substitutions.
+        // A recursive edge can have different concrete widths from the seed,
+        // so it must bind the active frame, not look up another inline body.
+        if let Dispatch::Linked(id) = &plan.target
+            && self.builder.in_call_frame(id)
+        {
+            self.check_arguments(&plan.sizes.inputs, &values, None)?;
+            let arguments = self.argument_edges(&values)?;
+            let edge = self
+                .builder
+                .emit_recursive_call(id, arguments, self.syntax)?;
+            self.check_arguments(&plan.sizes.returns, &values, Some(edge))?;
+            return Ok(edge);
+        }
         let (home, body, captures) = match target {
             Some(Operand::Function(id, instance)) => {
                 let (home, body) = self
@@ -678,6 +692,13 @@ impl Scalars<'_> {
         };
         let invoke = |frame: &mut Scalars<'_>| {
             frame.check_arguments(&plan.sizes.inputs, &values, None)?;
+            if let Some(Operand::Function(id, _)) = target
+                && home.is_recursive(&body.name)
+            {
+                let output = frame.recursive_body(id, home, body, &values)?;
+                frame.check_arguments(&plan.sizes.returns, &values, Some(output))?;
+                return Ok(output);
+            }
             frame.inline_body(
                 home,
                 body,
@@ -695,6 +716,89 @@ impl Scalars<'_> {
         } else {
             invoke(self)
         }
+    }
+
+    fn argument_edges(&self, values: &[Operand<'_>]) -> Result<Vec<PendingValue>> {
+        values
+            .iter()
+            .map(|value| match value {
+                Operand::Numeric(edge, _) => Ok(*edge),
+                _ => Err(self.error("recursive argument needs a runtime value")),
+            })
+            .collect()
+    }
+
+    // Formal axes are dimension witnesses. Equality obligations remain on
+    // the caller and on the back edge, including after artifact decoding.
+    fn frame_schema(&self, kind: &Kind) -> Result<SchemaDraft> {
+        match kind {
+            Kind::Matrix(element, axes) => {
+                let extents = axes
+                    .iter()
+                    .map(|axis| match axis {
+                        Size::Fixed(n) => Some(*n),
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>();
+                comprehension::matrix_schema(&self.cell_schema(element)?, &extents, self.syntax)
+            }
+            Kind::Nominal { repr, .. } => self.frame_schema(repr),
+            _ => self.cell_schema(kind),
+        }
+    }
+
+    fn recursive_body(
+        &mut self,
+        id: &str,
+        home: &Module,
+        body: &crate::draft16::Function,
+        values: &[Operand<'_>],
+    ) -> Result<PendingValue> {
+        let params = &body.signature.inputs;
+        let fields = params
+            .iter()
+            .map(|p| {
+                let name = p
+                    .name
+                    .clone()
+                    .ok_or_else(|| self.error("unnamed recursive input"))?;
+                Ok((name, self.frame_schema(&p.kind)?))
+            })
+            .collect::<Result<Vec<_>>>()?;
+        let arguments = self.argument_edges(values)?;
+        let result = self.frame_schema(&body.signature.result)?;
+        let syntax = self.syntax;
+        let error = |code, message| SourceSemanticError {
+            code,
+            message,
+            anchor: SourceSemanticAnchor::for_node(syntax),
+        };
+        self.builder.inline_function_body_frame(
+            id,
+            syntax,
+            &fields,
+            &arguments,
+            syntax,
+            result,
+            &error,
+            true,
+            |builder, bound| {
+                let args = bound
+                    .iter()
+                    .zip(params)
+                    .map(|(edge, p)| Operand::Numeric(*edge, &p.kind))
+                    .collect::<Vec<_>>();
+                let mut frame = Scalars {
+                    builder,
+                    program: self.program,
+                    syntax,
+                    depth: self.depth,
+                    aggregates: None,
+                    remaining: self.remaining,
+                };
+                frame.inline_body(home, body, &args, self.depth + 1, &Default::default(), None)
+            },
+        )
     }
 
     /// An invocation or store with assertions must yield its value only

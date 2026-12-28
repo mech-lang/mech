@@ -16,7 +16,7 @@ pub(super) struct LinkedSourceScope {
     input_schema_overrides: BTreeMap<String, SchemaDraft>,
     declared_kinds: BTreeMap<String, SchemaDraft>,
     declared_variants: BTreeMap<String, Vec<DeclaredEnumVariant>>,
-    pub(super) local_functions: BTreeMap<String, SyntaxNode>,
+    pub(super) local_functions: BTreeMap<String, document_functions::LocalFunction>,
     pub(super) linked_source_functions: BTreeMap<String, LinkedSourceFunction>,
     local_fsms: BTreeMap<String, document_fsms::DeclaredFsm>,
     function_environment: Option<crate::FunctionEnvironment>,

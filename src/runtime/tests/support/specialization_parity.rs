@@ -290,3 +290,122 @@ pub fn indices(ex: &GraphNumericBackend, opt: Optimizations) {
         }
     }
 }
+
+#[test]
+fn recursive_frame_rebinds_each_argument() {
+    cpu(recursive_entries);
+}
+
+pub fn recursive_entries(ex: &GraphNumericBackend, opt: Optimizations) {
+    for (kind, seed, next, result_kind, base, expected) in [
+        (
+            "*T",
+            "[4 5 6]",
+            "[1 2]",
+            "f64",
+            "7.0",
+            Data::F64(F64Bits::from_f64(7.0)),
+        ),
+        (
+            "f64",
+            "[4 5 6]",
+            "[8 9]",
+            "f64",
+            "v[1]",
+            Data::F64(F64Bits::from_f64(8.0)),
+        ),
+        ("*T", "[4 5 6]", "[1 2]", "u64", "v_length", Data::U64(2)),
+        (
+            "quantity(*L<unit(length)>, f64)",
+            "[1<ft> 2<ft>]",
+            "[3<ft>]",
+            "u64",
+            "v_length",
+            Data::U64(1),
+        ),
+    ] {
+        for indirect in [false, true] {
+            let function = |name: &str, arm: &str| {
+                format!(
+                    "{name}(v<[{kind}]:1,*n>, done<bool>) => <{result_kind}>\n  ├ (*, true) => {base}\n  └ (*, *) => {arm}.\n"
+                )
+            };
+            let reenter = format!("step({next}, true)");
+            let mut functions = String::from("+> sequence\n");
+            if indirect {
+                functions.push_str(&function("step", &format!("back({next}, false)")));
+                functions.push_str(&function("back", &reenter));
+            } else {
+                functions.push_str(&function("step", &reenter));
+            }
+            let lib = format!("{functions}<+ step");
+            for (head, deps) in [
+                (functions.as_str(), vec![]),
+                ("+> rows/step", vec![("rows", lib.as_str())]),
+            ] {
+                let src = format!("{head}\nout := step({seed}, false)\nout");
+                on_modules(ex, opt, &src, Default::default(), &deps, |rt| {
+                    assert_eq!(output(rt), expected, "{src}");
+                });
+            }
+        }
+    }
+
+    // Both declaration orders must allow either body to be the root of
+    // the cycle. An unrelated unit cannot affect call-frame selection.
+    for prefix in ["", "distance<m> := 1\n"] {
+        let step = "step(done<bool>) => <f64>\n  ├ true => 7.0\n  └ * => back(false).";
+        let back = "back(done<bool>) => <f64>\n  ├ true => 9.0\n  └ * => step(true).";
+        for (first, second) in [(step, back), (back, step)] {
+            for entry in ["step", "back"] {
+                let src = format!("{prefix}{first}\n{second}\nout := {entry}(false)\nout");
+                on_routes(ex, opt, &src, |rt| assert_eq!(output(rt), bits(7.)));
+            }
+        }
+        // The call names the callback parameter in this scope.
+        let src = format!(
+            "{prefix}inc(x<f64>) => <f64> := x + 1.\napply(apply<f64 => f64>, x<f64>) => <f64> := apply(x).\nout := apply(inc, 3)\nout"
+        );
+        on_routes(ex, opt, &src, |rt| assert_eq!(output(rt), bits(4.)));
+    }
+
+    // The selected ordinal is in range for the seed. Only the width of
+    // this visit can justify the selection and its following addition.
+    let live = r#"second(n<u64>) => <u64> := 2u64.
+third(n<u64>) => <u64> := 3u64.
+<+ second
+<+ third
+~pick<u64 => u64> := second
+visit(v<[f64]:1,*n>, i<u64>, done<bool>) => <f64>
+  ├ (*, *, true) => v[i] + 1.0
+  └ (*, *, *) => visit([8 9], i, true).
+~out<f64> := 0
+~> tick { out = visit([4 5 6], pick(0u64), false) }
+out"#;
+    on_routes(ex, opt, live, |rt| {
+        assert_eq!(output(rt), bits(0.));
+        ex.reset_stats();
+        rt.step_active_program().unwrap();
+        assert_eq!(output(rt), bits(10.));
+        assert_eq!(ex.stats().calls[0], 1);
+        assert_float_dispatch(ex);
+        eprintln!("recursive visit {} {opt:?} {:?}", ex.name(), ex.stats());
+        rt.select_callback("pick", "main", "third").unwrap();
+        for _ in 0..2 {
+            let error = rt
+                .step_active_program()
+                .expect_err("third element of a pair");
+            assert!(
+                format!("{error:?}").contains("IndexOutOfRange { index: 3, upper_bound: 2 }"),
+                "{error:?}"
+            );
+            assert_eq!(output(rt), bits(10.));
+            assert_eq!(ex.stats().calls[0], 1);
+            assert_eq!(rt.resident_staged_effect_count(), Some(0));
+        }
+        rt.select_callback("pick", "main", "second").unwrap();
+        rt.step_active_program().unwrap();
+        assert_eq!(output(rt), bits(10.));
+        assert_eq!(ex.stats().calls[0], 2);
+    });
+}

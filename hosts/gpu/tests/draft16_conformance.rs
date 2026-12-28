@@ -133,6 +133,7 @@ fn checked_call_boundaries() {
         specialization_parity::variance(executor, opt);
         specialization_parity::labels(executor, opt);
         specialization_parity::indices(executor, opt);
+        specialization_parity::recursive_entries(executor, opt);
         writer_parity::named_arguments(executor, opt);
         check_revised_baseline(executor, opt);
         check_tick_result(executor, opt);

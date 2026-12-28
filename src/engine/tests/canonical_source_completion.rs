@@ -171,10 +171,19 @@ fn recursive_pattern_functions_use_bounded_call_local_frames() {
 }
 
 #[test]
+fn recursive_frame_handles_an_expression_and_a_pattern_body_in_one_cycle() {
+    let functions = "forward(x<f64>) => <f64> := count(x).\ncount(n<f64>) => <f64>\n  | 0 => 0\n  | n => 1 + forward(n - 1).\n";
+    for first in ["forward", "count"] {
+        execute_document(&format!("{functions}{first}(5)\n"), f(5.0));
+    }
+}
+
+#[test]
 fn recursive_target_cannot_capture_its_own_scrutinee() {
     for source in [
         "zero(n<f64>) => <f64>\n  | 0 => n\n  | x => zero(x - 1).\nzero(3)\n",
         "zero(n<f64>) => <f64>\n  | 0 => 0\n  | * => zero(n - 1).\nzero(3)\n",
+        "zero(n<f64>) => <f64>\n  | 0 => n\n  | x => helper(x - 1).\nhelper(v<f64>) => <f64> := zero(v).\nzero(3)\n",
     ] {
         let parsed = parse_canonical_document(
             TextSnapshot::new(DocumentId(0x556), Revision(1), source).unwrap(),

@@ -33,7 +33,13 @@ impl SemanticBuilder {
                             anchor: SourceSemanticAnchor::for_node(function),
                         });
                     }
-                    self.local_functions.insert(name, function.clone());
+                    self.local_functions.insert(
+                        name,
+                        document_functions::LocalFunction {
+                            syntax: function.clone(),
+                            calls: document_functions::function_calls(function)?,
+                        },
+                    );
                 }
                 DocumentUnit::Statement(node) => {
                     if let Some(stem) = VariableDefineSyntax::cast(node.clone())

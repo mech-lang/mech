@@ -47,7 +47,7 @@ impl Frame<'_> {
             .read()
             .map_err(|_| "unavailable checked instances")?
             .get(&template.name)
-            .and_then(|entries| entries.iter().find(|i| i.body.signature == *sig))
+            .and_then(|entries| entries.resolve(sig))
             .cloned()
         {
             return Ok(instance);
@@ -85,7 +85,7 @@ impl Frame<'_> {
             .instances
             .write()
             .map_err(|_| "unavailable checked instances")?;
-        let versions = cache.entry(template.name.clone()).or_default();
+        let versions = &mut cache.entry(template.name.clone()).or_default().bodies;
         // Linked clones can request the same implementation concurrently.
         if let Some(existing) = versions.iter().find(|i| i.body.signature == *sig) {
             return Ok(existing.clone());
@@ -303,9 +303,25 @@ impl Frame<'_> {
         let Some(Export::Function(declared)) = self.module.symbols.get(name) else {
             return Err("missing generic declaration".into());
         };
-        let args = declared.signature.specialization_arguments(sig)?;
+        let body = if self.module.is_recursive(name) {
+            let symbolic = declared.signature.recursive_signature(sig)?;
+            // Register the edge even if the body is still being checked. A
+            // different caller can enter a mutual cycle through either member.
+            if &symbolic != sig {
+                self.module
+                    .instances
+                    .write()
+                    .map_err(|_| "unavailable checked instances")?
+                    .entry(name.to_owned())
+                    .or_default()
+                    .bind_entry(sig, &symbolic)?;
+            }
+            symbolic
+        } else {
+            sig.clone()
+        };
         if let Some(active) = self.active.get(id) {
-            if active != &args {
+            if active != &body {
                 return Err(format!(
                     "changed specialization on recursive entry to {name}"
                 ));
@@ -314,9 +330,9 @@ impl Frame<'_> {
         }
         let mut frame = Frame::new(self.module, self.depth + 1);
         frame.active = self.active.clone();
-        frame.active.insert(id.into(), args);
-        frame.parameters(sig, None)?;
-        let instance = frame.check_instance(function, sig)?;
+        frame.active.insert(id.into(), body.clone());
+        frame.parameters(&body, None)?;
+        let instance = frame.check_instance(function, &body)?;
         self.specializations
             .extend(instance.requests.iter().cloned());
         Ok(Some(instance.summary.clone()))
