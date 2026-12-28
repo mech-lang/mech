@@ -944,3 +944,81 @@ twice(x<f64>) => <f64> := x * 2.
         );
     }
 }
+
+#[cfg(all(feature = "full_compiler", not(feature = "no_std")))]
+#[test]
+fn opaque_results_survive_replacement_and_reject_lost_contracts() {
+    use mech_engine::{
+        decode_program_artifact_sections, encode_program_artifact_sections,
+        resident::ResidentActivationError,
+    };
+    let source = "<month> ::= <u8:1..=12>\n~m := month(6)\n~> tick { m = month(7) }\nm";
+    let read = |runtime: &crate::MechRuntime| {
+        let result = runtime.program_output_value().unwrap().unwrap();
+        let id = result.opaque_identity().expect("nominal result");
+        let (artifact, instance) = resident_parts(runtime);
+        assert_eq!(
+            artifact.opaque_output_key(artifact.outputs()[0].output),
+            Some(id)
+        );
+        let state = artifact
+            .slots()
+            .iter()
+            .find(|s| s.role == SlotRole::State)
+            .unwrap();
+        assert_eq!(artifact.state_unit_key(state.slot), Some(id));
+        for view in [instance.output_borrow(0), instance.state_borrow(state.slot)] {
+            assert!(matches!(view, Some(ResidentValueBorrow::Opaque { key }) if key == id));
+        }
+        assert!(matches!(
+            instance.copied_output(0),
+            Err(ResidentActivationError::OpaqueOutput { output: 0 })
+        ));
+        result
+    };
+    for decoded in [false, true] {
+        let mut previous = load(source, decoded);
+        let initial = read(&previous);
+        previous.step_active_program().unwrap();
+        let committed = read(&previous);
+        assert_ne!(committed, initial);
+        let mut candidate = load(source, decoded);
+        candidate
+            .preserve_compatible_resident_state_from(&previous, &BTreeSet::new())
+            .unwrap();
+        assert_eq!(read(&candidate), committed);
+
+        let changed = source
+            .replace("1..=12", "1..=6")
+            .replace("month(7)", "month(5)");
+        let mut narrower = load(&changed, decoded);
+        let reset = read(&narrower);
+        assert_ne!(reset.opaque_identity(), committed.opaque_identity());
+        narrower
+            .preserve_compatible_resident_state_from(&previous, &BTreeSet::new())
+            .unwrap();
+        assert_eq!(read(&narrower), reset);
+        assert_eq!(read(&previous), committed);
+
+        let draft = encode_program_artifact_sections(resident_parts(&previous).0).unwrap();
+        let mut outputs: serde_json::Value = serde_json::from_slice(&draft.outputs).unwrap();
+        let mut broken = draft.clone();
+        for replacement in [serde_json::Value::Null, serde_json::json!(vec![0; 32])] {
+            outputs[0]["opaque_kind"] = replacement;
+            broken.outputs = serde_json::to_vec(&outputs).unwrap();
+            let err = decode_program_artifact_sections(&broken)
+                .err()
+                .expect("lost output contract");
+            assert!(format!("{err:?}").contains("opaque revision"), "{err:?}");
+        }
+        let mut broken = draft;
+        let mut graph: serde_json::Value = serde_json::from_slice(&broken.nodes).unwrap();
+        assert_eq!(graph["revision"], 19);
+        graph["revision"] = 18.into();
+        broken.nodes = serde_json::to_vec(&graph).unwrap();
+        let err = decode_program_artifact_sections(&broken)
+            .err()
+            .expect("old wire revision");
+        assert!(format!("{err:?}").contains("graph revision"), "{err:?}");
+    }
+}

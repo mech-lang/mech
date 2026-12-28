@@ -450,6 +450,7 @@ pub(super) fn program_revision(
         compute_regions: &draft.compute_regions,
         source_nominal_declarations: &[],
         slot_units: &Default::default(),
+        opaque_outputs: &Default::default(),
         callback_selectors: &Default::default(),
     })
 }
@@ -472,6 +473,7 @@ pub(super) fn program_artifact_revision(
         compute_regions: artifact.compute_regions(),
         source_nominal_declarations: declarations,
         slot_units: &artifact.slot_units,
+        opaque_outputs: &artifact.opaque_outputs,
         callback_selectors: &artifact.callback_selectors,
     })
 }
@@ -490,6 +492,7 @@ struct RevisionData<'a> {
     compute_regions: &'a [super::ComputeRegionDeclaration],
     source_nominal_declarations: &'a [SourceNominalDeclaration],
     slot_units: &'a super::model::SlotUnitKeys,
+    opaque_outputs: &'a super::model::OpaqueOutputs,
     callback_selectors: &'a super::model::CallbackSelectors,
 }
 
@@ -779,12 +782,32 @@ fn revision(draft: RevisionData<'_>) -> Result<ProgramRevision, ArtifactBuildErr
         }
     }
 
+    if !draft.opaque_outputs.is_empty() {
+        writer.bytes(b"opaque-outputs-v1");
+        writer.u64(draft.opaque_outputs.len() as u64);
+        for (output, key) in draft.opaque_outputs {
+            writer.u32(output.get());
+            writer.bytes(key);
+        }
+    }
+
     if !draft.slot_units.is_empty() {
-        writer.bytes(b"state-units-v1");
+        let opaque = draft
+            .slot_units
+            .values()
+            .any(|v| matches!(v, super::SemanticIdentity::Opaque(_)));
+        writer.bytes(if opaque {
+            b"state-units-v2"
+        } else {
+            b"state-units-v1"
+        });
         writer.u64(draft.slot_units.len() as u64);
         for (slot, key) in draft.slot_units {
             writer.u32(slot.get());
-            writer.bytes(key);
+            if opaque {
+                writer.u8(u8::from(matches!(key, super::SemanticIdentity::Opaque(_))));
+            }
+            writer.bytes(&key.key());
         }
     }
 

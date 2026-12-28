@@ -113,6 +113,12 @@ impl Kind {
         }
     }
 
+    /// Nominal storage remains private even when a public container holds
+    /// it. A function signature alone is not stored payload.
+    pub fn has_nominal_payload(&self) -> bool {
+        self.visit(false, &mut |kind| matches!(kind, Self::Nominal { .. }))
+    }
+
     /// Only kind and unit arguments need compile-time specialization.
     pub fn has_parameters(&self) -> bool {
         self.any_kind(&mut |kind| {

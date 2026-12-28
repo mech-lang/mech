@@ -361,6 +361,26 @@ fn draft16_closed_calls_use_the_resident_external_graph() {
 
 #[cfg(feature = "pretty_print")]
 #[test]
+fn run_does_not_print_private_storage() {
+    let directory = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
+    let path = directory.path().join("calendar.mec");
+    std::fs::write(&path, "<month> ::= <u8:1..=12>\nm<month> := 6\nm").unwrap();
+    for args in [vec![], vec!["--no-opt"]] {
+        let printed = success(
+            Command::new(env!("CARGO_BIN_EXE_mech"))
+                .args(["--no-config", "run"])
+                .args(args)
+                .arg(&path)
+                .current_dir(env!("CARGO_MANIFEST_DIR"))
+                .output()
+                .unwrap(),
+        );
+        assert_eq!(printed.lines().last(), Some("<opaque>"), "{printed}");
+    }
+}
+
+#[cfg(feature = "pretty_print")]
+#[test]
 fn run_prints_the_program_result_before_named_tick_bindings() {
     let counter = include_str!("../examples/draft16/counter.mec");
     let directory = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();

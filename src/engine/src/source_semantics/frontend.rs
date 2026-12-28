@@ -155,6 +155,8 @@ pub struct SourceSemanticMap {
     pub outputs: Box<[SourceSemanticAnchor]>,
 }
 
+use crate::artifact::SemanticIdentity;
+
 /// The complete engine-owned input to canonical artifact construction.
 #[derive(Clone)]
 pub struct CanonicalSourceProgram {
@@ -170,7 +172,7 @@ pub struct CanonicalSourceProgram {
     source_nominal_declarations: Box<[crate::SourceNominalDeclaration]>,
     state_units: BTreeMap<String, [u8; 32]>,
     private_states: BTreeMap<u32, [u8; 32]>,
-    output_keys: BTreeMap<u32, [u8; 32]>,
+    output_keys: BTreeMap<u32, SemanticIdentity>,
     callback_selectors: BTreeMap<u32, crate::artifact::CallbackSelector>,
     observation_units: BTreeMap<String, [u8; 32]>,
 }
@@ -607,7 +609,7 @@ impl CanonicalSourceProgram {
             else {
                 return Err(ArtifactBuildError::InvalidInteractiveBinding { name: name.clone() });
             };
-            units.insert(slot, *key);
+            units.insert(slot, SemanticIdentity::Public(*key));
         }
         for (i, slot) in artifact
             .slots()
@@ -616,12 +618,23 @@ impl CanonicalSourceProgram {
             .enumerate()
         {
             if let Some(&key) = self.private_states.get(&(i as u32)) {
-                units.insert(slot.slot, key);
+                units.insert(slot.slot, SemanticIdentity::Opaque(key));
             }
         }
+        let mut opaque_outputs = BTreeMap::new();
         for (i, output) in artifact.outputs().iter().enumerate() {
-            if let Some(&key) = self.output_keys.get(&(i as u32)) {
-                units.insert(output.source, key);
+            match self.output_keys.get(&(i as u32)) {
+                Some(&SemanticIdentity::Public(key)) => {
+                    // A public accessor may alias state with a private
+                    // contract. Its view must never change state migration.
+                    units
+                        .entry(output.source)
+                        .or_insert(SemanticIdentity::Public(key));
+                }
+                Some(&SemanticIdentity::Opaque(key)) => {
+                    opaque_outputs.insert(output.output, key);
+                }
+                None => {}
             }
         }
         if !self.observation_units.is_empty() {
@@ -630,7 +643,7 @@ impl CanonicalSourceProgram {
                 if let Some(read) = artifact.observation_request(slot.slot) {
                     let name = format!("@{}/{}", read.context_name, read.path);
                     if let Some(key) = pending.remove(&name) {
-                        units.insert(slot.slot, key);
+                        units.insert(slot.slot, SemanticIdentity::Public(key));
                     }
                 }
             }
@@ -652,7 +665,7 @@ impl CanonicalSourceProgram {
         }
         artifact
             .with_source_nominal_declarations(declarations.into_boxed_slice())?
-            .with_slot_units(units)?
+            .with_semantic_identities(units, opaque_outputs)?
             .with_callback_selectors(selectors)
     }
 

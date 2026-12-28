@@ -19,6 +19,7 @@ pub(crate) fn activation_failure(error: ResidentActivationError) -> mech_core::M
     let class = match &error {
         UnsupportedControlLayout { .. }
         | LegacyOpaque { .. }
+        | OpaqueOutput { .. }
         | UnsupportedInteraction { .. }
         | UnsupportedDelivery { .. }
         | UnsupportedValue { .. }

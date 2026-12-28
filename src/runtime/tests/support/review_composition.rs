@@ -708,3 +708,70 @@ pub fn check_tick_result(ex: &GraphNumericBackend, opt: Optimizations) {
         }
     }
 }
+
+/// Constructor rights never include a physical output view. A detached
+/// observation still owns its value, so a later step cannot mutate it.
+#[test]
+fn opaque_results_preserve_kind_and_publication_boundaries() {
+    cpu(check_opaque_results);
+}
+
+pub fn check_opaque_results(ex: &GraphNumericBackend, opt: Optimizations) {
+    use std::cell::RefCell;
+    const DECL: &str = "<month> ::= <u8:1..=12>";
+    let check = |source: &str, modules: &[(&str, &str)]| {
+        let saved = RefCell::new(None);
+        on_modules(ex, opt, source, Default::default(), modules, |rt| {
+            let snap = rt.program_output_value().unwrap().unwrap();
+            assert!(snap.opaque_identity().is_some(), "{source}");
+            assert!(!snap.is_empty());
+            assert_eq!(snap.value().canonical_data_draft().unwrap(), Data::Atom);
+            assert_eq!(snap.format_repl_kind(), "opaque");
+            assert_eq!(format!("{snap:?}"), "<opaque>");
+            assert_eq!(snap.to_string(), "<opaque>");
+            assert_eq!(rt.root_symbol_value("result").unwrap(), snap);
+            if let Some(old) = saved.replace(Some(snap.clone())) {
+                assert_eq!(old, snap, "source, compiled and decoded identity");
+            }
+        });
+        saved.into_inner().unwrap()
+    };
+    let local = check(&format!("{DECL}\nm<month> := 6\nm"), &[]);
+    assert_eq!(local, check(&format!("{DECL}\nm := month(6)"), &[]));
+    let later = check(&format!("{DECL}\nmonth(7)"), &[]);
+    assert_eq!(local.opaque_identity(), later.opaque_identity());
+    assert_ne!(local, later);
+    let owner = format!("{DECL}\n<+ month\npass(m<month>) => <month> := m.\n<+ pass");
+    let modules = [("calendar", owner.as_str())];
+    let imported = check("+> calendar/{month,pass}\nm := month(6)\npass(m)", &modules);
+    assert_ne!(local.opaque_identity(), imported.opaque_identity());
+    assert_eq!(
+        imported,
+        check("+> calendar/{month}\nm<month> := 6\nm", &modules)
+    );
+    assert_ne!(
+        local.opaque_identity(),
+        check("<day> ::= <u8:1..=12>\nday(6)", &[]).opaque_identity()
+    );
+    for tail in ["", "\nm"] {
+        let source = format!("{DECL}\n~m := month(6)\n~> tick {{ m = month(7) }}{tail}");
+        on_routes(ex, opt, &source, |rt| {
+            let before = rt.program_output_value().unwrap().unwrap();
+            assert_eq!(before, local);
+            rt.step_active_program().unwrap();
+            assert_eq!(rt.program_output_value().unwrap().unwrap(), later);
+            assert_eq!(before, local);
+            assert!(rt.root_symbol_value("m").is_err());
+        });
+    }
+    let fails =
+        format!("{DECL}\n~m := month(6)\n~d<m_u32> := 5\n~> tick {{ m = month(7)\n  d /= 2 }}\nm");
+    on_routes(ex, opt, &fails, |rt| {
+        for _ in 0..2 {
+            let err = rt.step_active_program().err().expect("fractional store");
+            assert!(format!("{err:?}").contains("Arithmetic"), "{err:?}");
+            assert_eq!(rt.program_output_value().unwrap().unwrap(), local);
+            assert_eq!(rt.resident_staged_effect_count(), Some(0));
+        }
+    });
+}

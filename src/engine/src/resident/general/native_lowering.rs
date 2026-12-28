@@ -358,6 +358,12 @@ pub(super) fn validate_slot_initializers(
     parameterized: bool,
     check_schema: impl Fn(SchemaId) -> Result<(), NativeArtifactLoweringError>,
 ) -> Result<(), NativeArtifactLoweringError> {
+    if !artifact.opaque_outputs.is_empty() {
+        // The compact ABI currently exports untyped physical words.
+        return Err(NativeArtifactLoweringError::UnsupportedProgram {
+            feature: "opaque output in the native word ABI",
+        });
+    }
     for slot in artifact.slots() {
         if slot.role == SlotRole::State {
             return Err(NativeArtifactLoweringError::UnsupportedProgram {

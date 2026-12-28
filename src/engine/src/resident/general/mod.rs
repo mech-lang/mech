@@ -471,6 +471,7 @@ pub enum ActivatedInputSource {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ActivatedOutput {
+    opaque_kind: Option<[u8; 32]>,
     pub slot: SlotIndex,
     pub schema: SchemaId,
     pub schema_key: SchemaKey,
@@ -1578,6 +1579,8 @@ pub struct StateMigrationMapping {
 
 #[derive(Clone, Copy, Debug)]
 pub enum ResidentValueBorrow<'a> {
+    /// Only the checked identity crosses a borrowed output boundary.
+    Opaque { key: [u8; 32] },
     Bool {
         shape: ResidentShape,
         values: &'a [u8],
@@ -1603,6 +1606,7 @@ pub enum ResidentValueBorrow<'a> {
 impl ResidentValueBorrow<'_> {
     pub fn len(&self) -> usize {
         match self {
+            Self::Opaque { .. } => 1,
             Self::Bool { values, .. } => values.len(),
             Self::Index { values, .. } => values.len(),
             Self::F64 { values, .. } => values.len(),
@@ -1785,6 +1789,24 @@ impl ReactiveInstance {
         output: usize,
         epoch: InstanceEpoch,
     ) -> Option<ResidentValueBorrow<'_>> {
+        let value = self.physical_output_at(output, epoch)?;
+        if let Some(key) = self.opaque_output_key(output) {
+            if !matches!(value, ResidentValueBorrow::Snapshot { values: [None], .. }) {
+                return Some(ResidentValueBorrow::Opaque { key });
+            }
+        }
+        Some(value)
+    }
+
+    pub(crate) fn opaque_output_key(&self, index: usize) -> Option<[u8; 32]> {
+        self.plan.outputs.get(index)?.opaque_kind
+    }
+
+    pub(crate) fn physical_output_at(
+        &self,
+        output: usize,
+        epoch: InstanceEpoch,
+    ) -> Option<ResidentValueBorrow<'_>> {
         let output = self.plan.outputs.get(output)?;
         let slot = self.plan.slots.get(output.slot.get() as usize)?;
         let value = self.state.read_published(slot.artifact_id, epoch);
@@ -1859,6 +1881,11 @@ impl ReactiveInstance {
         let resolved = self.plan.slots.get(slot.get() as usize)?;
         if resolved.role != SlotRole::State {
             return None;
+        }
+        if let Some(&crate::artifact::SemanticIdentity::Opaque(key)) =
+            self.plan.slot_units.get(&slot)
+        {
+            return Some(ResidentValueBorrow::Opaque { key });
         }
         let value = self.state.read_published(slot, self.published_epoch());
         Some(match value {
@@ -2171,6 +2198,9 @@ pub enum ResidentActivationError {
         output: usize,
     },
     OutputUnavailable {
+        output: usize,
+    },
+    OpaqueOutput {
         output: usize,
     },
     ActiveCandidate,
@@ -14313,6 +14343,7 @@ fn build_plan(
             let slot = &layout.slots[output.source.get() as usize];
             debug_assert_eq!(slot.storage, ResidentStorageClass::State);
             ActivatedOutput {
+                opaque_kind: artifact.opaque_output_key(output.output),
                 slot: slot.physical_index,
                 schema: slot.schema,
                 schema_key: slot.schema_key,

@@ -107,6 +107,7 @@ fn checked_call_boundaries() {
         parity::platform_composition::check(executor, opt);
         check_revised_baseline(executor, opt);
         check_tick_result(executor, opt);
+        check_opaque_results(executor, opt);
         check_fixed_receiver(executor, opt);
         check_wildcard_axis(executor, opt);
         check_dependent_result(executor, opt);

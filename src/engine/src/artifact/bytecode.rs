@@ -38,6 +38,8 @@ const CALLBACK_REVISION: u32 = 17;
 /// Reuse the non-state identity field for output slots. Earlier revisions
 /// restrict that field to observation producers.
 const OUTPUT_KIND_REVISION: u32 = 18;
+// Older readers would expose the physical output. They must refuse it.
+const OPAQUE_OUTPUT_REVISION: u32 = 19;
 
 #[derive(Clone, Copy, Debug)]
 pub struct ArtifactDecodeLimits {
@@ -173,9 +175,30 @@ struct WireSlot {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     state_unit: Option<[u8; 32]>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    opaque_state: Option<[u8; 32]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     observation_unit: Option<[u8; 32]>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     callback: Option<super::CallbackSelector>,
+}
+
+fn wire_graph_revision(slots: &[WireSlot], opaque: bool) -> u32 {
+    if opaque || slots.iter().any(|s| s.opaque_state.is_some()) {
+        OPAQUE_OUTPUT_REVISION
+    } else if slots
+        .iter()
+        .any(|s| s.role == 4 && s.observation_unit.is_some())
+    {
+        OUTPUT_KIND_REVISION
+    } else if slots.iter().any(|s| s.callback.is_some()) {
+        CALLBACK_REVISION
+    } else if slots.iter().any(|s| s.observation_unit.is_some()) {
+        OBSERVATION_UNIT_REVISION
+    } else if slots.iter().any(|s| s.state_unit.is_some()) {
+        UNIT_GRAPH_REVISION
+    } else {
+        WIRE_GRAPH_REVISION
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -426,6 +449,10 @@ enum WireControlValue {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 struct WireGraph {
     revision: u32,
+    // Bind the complete projection and state contract to the graph, even
+    // when more than one slot or output is opaque.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    opaque_revision: Option<[u8; 32]>,
     requirements: Box<[WireRequirement]>,
     nodes: Box<[WireNode]>,
     #[serde(
@@ -487,6 +514,8 @@ struct WireOutput {
     // retain their canonical field order; the default admits older artifacts.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     interactive_binding: Option<WireInteractiveSymbolBinding>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    opaque_kind: Option<[u8; 32]>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -558,7 +587,16 @@ pub fn encode_program_artifact_sections(
                 SlotRole::Derived => 3,
                 SlotRole::Output => 4,
             },
-            state_unit: artifact.state_unit_key(slot.slot),
+            state_unit: match artifact.slot_units.get(&slot.slot) {
+                Some(&super::SemanticIdentity::Public(key)) if slot.role == SlotRole::State => {
+                    Some(key)
+                }
+                _ => None,
+            },
+            opaque_state: match artifact.slot_units.get(&slot.slot) {
+                Some(&super::SemanticIdentity::Opaque(key)) => Some(key),
+                _ => None,
+            },
             callback: artifact.callback_selectors.get(&slot.slot).cloned(),
             observation_unit: artifact
                 .slot_unit_key(slot.slot)
@@ -569,6 +607,7 @@ pub fn encode_program_artifact_sections(
             }),
         })
         .collect::<Vec<_>>();
+    let revision = wire_graph_revision(&slots, !artifact.opaque_outputs.is_empty());
     let producers = artifact
         .slots()
         .iter()
@@ -605,20 +644,9 @@ pub fn encode_program_artifact_sections(
         slots: encode(&slots)?,
         producers: encode(&producers)?,
         nodes: encode(&WireGraph {
-            revision: if slots
-                .iter()
-                .any(|s| s.role == 4 && s.observation_unit.is_some())
-            {
-                OUTPUT_KIND_REVISION
-            } else if !artifact.callback_selectors.is_empty() {
-                CALLBACK_REVISION
-            } else if slots.iter().any(|slot| slot.observation_unit.is_some()) {
-                OBSERVATION_UNIT_REVISION
-            } else if artifact.slot_units.is_empty() {
-                WIRE_GRAPH_REVISION
-            } else {
-                UNIT_GRAPH_REVISION
-            },
+            revision,
+            opaque_revision: (revision == OPAQUE_OUTPUT_REVISION)
+                .then(|| *artifact.revision().as_bytes()),
             requirements: artifact
                 .requirements()
                 .iter()
@@ -663,6 +691,7 @@ pub fn encode_program_artifact_sections(
                 .map(|output| WireOutput {
                     output: output.output.get(),
                     name: output.name.clone(),
+                    opaque_kind: artifact.opaque_output_key(output.output),
                     interactive_binding: output.interactive_binding.as_ref().map(|binding| {
                         WireInteractiveSymbolBinding {
                             lexical_name: binding.lexical_name.clone(),
@@ -819,6 +848,7 @@ fn decode_program_artifact_sections_owned(
     let mut slot_units = BTreeMap::new();
     for slot in &slots {
         if (slot.state_unit.is_some() && slot.role != 2)
+            || (slot.opaque_state.is_some() && (slot.role != 2 || slot.state_unit.is_some()))
             || (slot.observation_unit.is_some() && !matches!(slot.role, 3 | 4))
         {
             return Err(ArtifactBytecodeError::InvalidWireTag {
@@ -827,27 +857,21 @@ fn decode_program_artifact_sections_owned(
             });
         }
         if let Some(key) = slot.state_unit.or(slot.observation_unit) {
-            slot_units.insert(CellSlotId(slot.slot), key);
+            slot_units.insert(CellSlotId(slot.slot), super::SemanticIdentity::Public(key));
+        } else if let Some(key) = slot.opaque_state {
+            slot_units.insert(CellSlotId(slot.slot), super::SemanticIdentity::Opaque(key));
         }
     }
     let selectors = slots
         .iter()
         .filter_map(|s| s.callback.clone().map(|c| (CellSlotId(s.slot), c)))
         .collect::<BTreeMap<_, _>>();
-    let expected_revision = if slots
+    let outputs: Vec<WireOutput> = decode_vec("outputs", &sections.outputs, limits.max_outputs)?;
+    let opaque_outputs = outputs
         .iter()
-        .any(|s| s.role == 4 && s.observation_unit.is_some())
-    {
-        OUTPUT_KIND_REVISION
-    } else if !selectors.is_empty() {
-        CALLBACK_REVISION
-    } else if slots.iter().any(|slot| slot.observation_unit.is_some()) {
-        OBSERVATION_UNIT_REVISION
-    } else if slot_units.is_empty() {
-        WIRE_GRAPH_REVISION
-    } else {
-        UNIT_GRAPH_REVISION
-    };
+        .filter_map(|o| o.opaque_kind.map(|key| (OutputId(o.output), key)))
+        .collect::<super::OpaqueOutputs>();
+    let expected_revision = wire_graph_revision(&slots, !opaque_outputs.is_empty());
     if graph.revision != expected_revision {
         return Err(ArtifactBytecodeError::InvalidWireTag {
             section: "graph revision",
@@ -895,7 +919,6 @@ fn decode_program_artifact_sections_owned(
     let nodes = graph.nodes.into_vec();
     let bindings: Vec<WireBinding> =
         decode_vec("bindings", &sections.bindings, limits.max_bindings)?;
-    let outputs: Vec<WireOutput> = decode_vec("outputs", &sections.outputs, limits.max_outputs)?;
     let constraints: Vec<WireConstraint> = decode_vec(
         "integrity constraints",
         &sections.integrity_constraints,
@@ -1086,12 +1109,20 @@ fn decode_program_artifact_sections_owned(
         });
     }
     draft.compute_regions = compute_regions.into_boxed_slice();
-    draft
+    let artifact = draft
         .finalize()?
         .with_source_nominal_declarations(source_nominal_declarations)?
-        .with_slot_units(slot_units)?
-        .with_callback_selectors(selectors)
-        .map_err(ArtifactBytecodeError::from)
+        .with_semantic_identities(slot_units, opaque_outputs)?
+        .with_callback_selectors(selectors)?;
+    if graph.opaque_revision
+        != (expected_revision == OPAQUE_OUTPUT_REVISION).then(|| *artifact.revision().as_bytes())
+    {
+        return Err(ArtifactBytecodeError::InvalidWireTag {
+            section: "opaque revision",
+            tag: 0,
+        });
+    }
+    Ok(artifact)
 }
 
 fn validate_operation_table(

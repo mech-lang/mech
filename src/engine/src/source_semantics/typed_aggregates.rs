@@ -8,15 +8,17 @@ use sha2::{Digest, Sha256};
 type Result<T> = std::result::Result<T, SourceSemanticError>;
 
 pub(super) fn storage_key(kind: &Kind) -> Option<[u8; 32]> {
+    if kind.has_nominal_payload() {
+        // Include enclosing structure, type arguments and declaration origin.
+        // A list of tickets and a ticket must never share a public key.
+        let mut hash = Sha256::new();
+        hash.update(b"mech-nominal-state-v1");
+        hash.update(serde_json::to_vec(kind).expect("serializable checked nominal identity"));
+        return Some(hash.finalize().into());
+    }
     match kind {
         Kind::Numeric(k) if !k.unit.is_scalar() || k.interval.is_some() => {
             Some(events::unit_key(k))
-        }
-        Kind::Nominal { .. } => {
-            let mut hash = Sha256::new();
-            hash.update(b"mech-nominal-state-v1");
-            hash.update(serde_json::to_vec(kind).expect("serializable checked nominal identity"));
-            Some(hash.finalize().into())
         }
         Kind::Matrix(element, _) | Kind::Option(element) => storage_key(element),
         Kind::Table(columns, _) | Kind::Record(columns)

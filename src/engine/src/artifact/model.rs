@@ -18,7 +18,22 @@ use mech_core::{
 
 use super::CompilerIrError;
 
-pub(crate) type SlotUnitKeys = BTreeMap<CellSlotId, [u8; 32]>;
+/// A semantic contract is independent of the slot's physical schema.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum SemanticIdentity {
+    Public([u8; 32]),
+    Opaque([u8; 32]),
+}
+impl SemanticIdentity {
+    pub(crate) fn key(self) -> [u8; 32] {
+        match self {
+            Self::Public(key) | Self::Opaque(key) => key,
+        }
+    }
+}
+
+pub(crate) type SlotUnitKeys = BTreeMap<CellSlotId, SemanticIdentity>;
+pub(crate) type OpaqueOutputs = BTreeMap<OutputId, [u8; 32]>;
 
 /// Closed alternatives compiled as ordinary match arms. The selected
 /// one-based index is resident state. Only exported alternatives may be
@@ -621,6 +636,9 @@ pub struct ProgramArtifact {
     // Kept out of physical storage. A runtime without the semantic compiler
     // still has to distinguish mg from kg when installing an edited program.
     pub(crate) slot_units: SlotUnitKeys,
+    // Multiple publications can share a slot. A public projection must
+    // never change the contract of the backing state or its other views.
+    pub(crate) opaque_outputs: OpaqueOutputs,
     pub(crate) callback_selectors: CallbackSelectors,
     // Current-process compiler planning evidence. This is intentionally not
     // part of ProgramArtifactDraft, ProgramRevision, or bytecode-v1 encoding.
@@ -802,27 +820,49 @@ impl ProgramArtifact {
     /// This supplements their physical schema with units, refinements and nominal origin.
     /// Held samples are reusable only under the original slot contract.
     pub fn slot_unit_key(&self, slot: CellSlotId) -> Option<[u8; 32]> {
-        self.slot_units.get(&slot).copied()
+        self.slot_units
+            .get(&slot)
+            .copied()
+            .map(SemanticIdentity::key)
     }
 
-    pub(crate) fn with_slot_units(
+    /// Identity of a private result. The owning module can still forward
+    /// its representation along checked graph edges.
+    pub fn opaque_output_key(&self, output: OutputId) -> Option<[u8; 32]> {
+        self.opaque_outputs.get(&output).copied()
+    }
+
+    pub(crate) fn with_semantic_identities(
         mut self,
         units: SlotUnitKeys,
+        opaque_outputs: OpaqueOutputs,
     ) -> Result<Self, ArtifactBuildError> {
-        if units == self.slot_units {
+        if units == self.slot_units && opaque_outputs == self.opaque_outputs {
             return Ok(self);
         }
-        for &slot in units.keys() {
+        for (&slot, identity) in &units {
             let declaration = self
                 .slots
                 .get(slot.get() as usize)
                 .ok_or(ArtifactBuildError::UnknownSlot { slot })?;
-            if !matches!(declaration.role, SlotRole::State | SlotRole::Output)
-                && self.observation_request(slot).is_none()
+            if (matches!(identity, SemanticIdentity::Opaque(_))
+                && declaration.role != SlotRole::State)
+                || (!matches!(declaration.role, SlotRole::State | SlotRole::Output)
+                    && self.observation_request(slot).is_none())
             {
                 return Err(ArtifactBuildError::InvalidSlotRole { slot });
             }
         }
+        for &id in opaque_outputs.keys() {
+            if self
+                .outputs
+                .get(id.get() as usize)
+                .is_none_or(|o| o.output != id)
+            {
+                return Err(ArtifactBuildError::InvalidOpaqueOutput { output: id });
+            }
+        }
+        self.opaque_outputs = opaque_outputs;
         self.slot_units = units;
         self.revision =
             super::encoding::program_artifact_revision(&self, &self.source_nominal_declarations)?;
@@ -837,7 +877,7 @@ impl ProgramArtifact {
         other: &Self,
         other_slot: CellSlotId,
     ) -> bool {
-        self.state_unit_key(slot) == other.state_unit_key(other_slot)
+        self.slot_units.get(&slot) == other.slot_units.get(&other_slot)
             && self.callback_selectors.get(&slot) == other.callback_selectors.get(&other_slot)
     }
 
@@ -934,7 +974,7 @@ impl ProgramArtifact {
         }
         .finalize()?
         .with_source_nominal_declarations(source_nominal_declarations)?
-        .with_slot_units(self.slot_units)?
+        .with_semantic_identities(self.slot_units, self.opaque_outputs)?
         .with_callback_selectors(self.callback_selectors)?
         .with_slot_shape_hints(shape_hints)
     }
@@ -974,6 +1014,7 @@ impl ProgramArtifactDraft {
             compute_regions: self.compute_regions,
             source_nominal_declarations: Box::new([]),
             slot_units: BTreeMap::new(),
+            opaque_outputs: BTreeMap::new(),
             callback_selectors: BTreeMap::new(),
             slot_shape_hints: BTreeMap::new(),
             #[cfg(all(
@@ -1371,6 +1412,9 @@ fn source_schema(
 
 #[derive(Debug)]
 pub enum ArtifactBuildError {
+    InvalidOpaqueOutput {
+        output: OutputId,
+    },
     InvalidSourceNominalDeclaration {
         document_id: u64,
         relative_path: Box<[String]>,

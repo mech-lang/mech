@@ -167,15 +167,9 @@ impl CanonicalSourceFrontend {
         }
         let mut scope = Scope::new();
         let final_operand = inliner.block(module, &mut scope, body, 0)?;
-        let result_key = match final_operand {
-            Some(Operand::Numeric(_, k)) => aggregates::storage_key(k),
-            _ => None,
-        };
-        let last = match final_operand {
-            Some(Operand::Numeric(_, Kind::Nominal { .. })) => {
-                return Err(inliner.unsupported("publication of a private nominal representation"));
-            }
-            Some(Operand::Value(last) | Operand::Numeric(last, _)) => last,
+        let (last, result_key) = match final_operand {
+            Some(Operand::Numeric(last, kind)) => (last, inliner.output_identity(kind)?),
+            Some(Operand::Value(last)) => (last, None),
             _ => return Err(inliner.unsupported("no concrete result")),
         };
         // In particular, a silent implementation of a broad open writer
@@ -187,7 +181,10 @@ impl CanonicalSourceFrontend {
         let result = inliner.builder.publish_program_result(last, source, true);
         let mut private_states = BTreeMap::new();
         for (name, id) in inliner.retained {
-            if matches!(module.storage_kind(&name), Some(Kind::Nominal { .. })) {
+            if module
+                .storage_kind(&name)
+                .is_some_and(Kind::has_nominal_payload)
+            {
                 private_states.insert(
                     id,
                     inliner
@@ -215,6 +212,24 @@ impl CanonicalSourceFrontend {
 }
 
 impl<'a> Inliner<'a, '_> {
+    /// The producer's physical value continues through the graph, including
+    /// normal argument binding. Apply privacy only on its public projection.
+    fn output_identity(
+        &self,
+        kind: &Kind,
+    ) -> Result<Option<SemanticIdentity>, SourceSemanticError> {
+        if kind.affine() {
+            return Err(self.unsupported("export of an affine owner without a transfer boundary"));
+        }
+        Ok(aggregates::storage_key(kind).map(|key| {
+            if kind.has_nominal_payload() {
+                SemanticIdentity::Opaque(key)
+            } else {
+                SemanticIdentity::Public(key)
+            }
+        }))
+    }
+
     fn unsupported(&self, cause: &str) -> SourceSemanticError {
         SourceSemanticError {
             code: "source-semantics/unsupported-checked-call",

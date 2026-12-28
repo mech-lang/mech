@@ -183,6 +183,7 @@ impl<'a> Inliner<'a, '_> {
         // documents, only publish those bindings after the logical result.
         let mut bindings = Vec::new();
         let mut result_expr = None;
+        let mut implicit_result = None;
         // Use the checked input boundary. The scratch edges in
         // the handler are private to that activation. Later definitions
         // read the public state edges (initializer or checked successor).
@@ -289,7 +290,7 @@ impl<'a> Inliner<'a, '_> {
                 &receiver.kind
             };
             let identity = aggregates::storage_key(kind);
-            let opaque = matches!(kind, Kind::Nominal { .. });
+            let opaque = kind.has_nominal_payload();
             if *mutable {
                 edge = self.builder.event_state(name, edge, self.source)?;
                 let PendingValue::State(id) = edge else {
@@ -308,10 +309,12 @@ impl<'a> Inliner<'a, '_> {
             if let Some(value) = Scalar::declared(edge, kind) {
                 locals.insert(name, value);
             }
-            if opaque {
-                continue;
+            if !kind.affine() {
+                implicit_result = Some((edge, kind));
             }
-            bindings.push((name.as_str(), edge, identity));
+            if !opaque {
+                bindings.push((name.as_str(), edge, identity.map(SemanticIdentity::Public)));
+            }
         }
 
         let (edge, identity) = if let Some((expr, stmt)) = result_expr {
@@ -320,13 +323,10 @@ impl<'a> Inliner<'a, '_> {
                 .get()
                 .ok_or_else(|| self.unsupported("an unresolved tick output"))?;
             let kind = &result.kind;
-            if matches!(kind, Kind::Nominal { .. }) || kind.affine() {
-                return Err(self.unsupported("publication of a private representation"));
-            }
             let value = self.initial_value(module, &values, &locals, expr, result, &slots)?;
-            (value, aggregates::storage_key(kind))
-        } else if let Some(&(_, edge, identity)) = bindings.last() {
-            (edge, identity)
+            (value, self.output_identity(kind)?)
+        } else if let Some((edge, kind)) = implicit_result {
+            (edge, self.output_identity(kind)?)
         } else {
             // A callback binding has no publicly inspectable numeric value.
             (

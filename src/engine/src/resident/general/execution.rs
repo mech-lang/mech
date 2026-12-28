@@ -383,6 +383,14 @@ impl PreparedResidentTurn<'_> {
     /// initial return value in the same fail-closed transaction.
     #[doc(hidden)]
     pub fn copied_output(&self, output: usize) -> Result<Value, ResidentActivationError> {
+        self.published_value(output)?.public(output)
+    }
+
+    #[doc(hidden)]
+    pub fn published_value(
+        &self,
+        output: usize,
+    ) -> Result<crate::resident::PublishedValue, ResidentActivationError> {
         let instance = self
             .instance
             .as_deref()
@@ -399,7 +407,7 @@ impl PreparedResidentTurn<'_> {
         {
             return Err(ResidentActivationError::OutputUnavailable { output });
         }
-        instance.copied_output_at(output, self.working_epoch)
+        instance.published_value_at(output, self.working_epoch)
     }
 
     #[doc(hidden)]

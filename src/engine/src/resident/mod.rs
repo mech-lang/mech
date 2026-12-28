@@ -88,6 +88,8 @@ pub(crate) use kernel::*;
 pub(crate) use workspace::*;
 
 #[cfg(feature = "resident-artifact")]
+pub use crate::resident_value_adapter::{OpaqueOutput, PublishedValue};
+#[cfg(feature = "resident-artifact")]
 pub use general::{
     ActivationFacts, CapturedSignalInput, CapturedValueInput, ConcreteExecutionCase,
     OperationUnavailableForTarget, PreparedResidentTurn, ReactiveInstance, ResidentActivationError,

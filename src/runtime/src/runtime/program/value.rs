@@ -54,7 +54,7 @@ pub(crate) fn initial_prepared_value(
     if matches!(output, ResidentValueBorrow::Snapshot { values: [None], .. }) {
         return Ok(RuntimeValueSnapshot::empty());
     }
-    let value = prepared.copied_output(output_index).map_err(|error| {
+    let value = prepared.published_value(output_index).map_err(|error| {
         mech_core::MechError::new(
             GenericError {
                 msg: format!("resident candidate output snapshot failed: {error:?}"),
@@ -63,7 +63,7 @@ pub(crate) fn initial_prepared_value(
         )
         .with_compiler_loc()
     })?;
-    RuntimeValueSnapshot::from_value(value)
+    RuntimeValueSnapshot::from_published(value)
 }
 
 pub(crate) fn output_value(
@@ -76,7 +76,7 @@ pub(crate) fn output_value(
     if matches!(output, ResidentValueBorrow::Snapshot { values: [None], .. }) {
         return Ok(None);
     }
-    let value = instance.copied_output(output_index).map_err(|error| {
+    let value = instance.published_value(output_index).map_err(|error| {
         mech_core::MechError::new(
             GenericError {
                 msg: format!("resident output snapshot failed: {error:?}"),
@@ -85,5 +85,5 @@ pub(crate) fn output_value(
         )
         .with_compiler_loc()
     })?;
-    RuntimeValueSnapshot::from_value(value).map(Some)
+    RuntimeValueSnapshot::from_published(value).map(Some)
 }
