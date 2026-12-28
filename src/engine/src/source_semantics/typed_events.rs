@@ -249,7 +249,7 @@ impl<'a> Inliner<'a, '_> {
                 let Expr::Name(target) = value else {
                     return Err(self.unsupported("a dynamic callback initializer"));
                 };
-                if !tick::writer::is_writer(signature) {
+                if *signature.result != Kind::String {
                     return Err(
                         self.unsupported("an event callback outside the typed text protocol")
                     );
@@ -321,7 +321,13 @@ impl<'a> Inliner<'a, '_> {
                         .insert((&action.provider, &action.access.path));
                 }
             }
+            self.event = Some(Trigger::Observation(event, trigger));
+            self.bind_handler_slots(&mut scope, &slots);
             for statement in body {
+                if string_boundary(statement) {
+                    self.block(module, &mut scope, std::slice::from_ref(statement), 0)?;
+                    continue;
+                }
                 // The same checked operations and stores supply ordinary,
                 // tick and packet expressions. Only publication is gated.
                 let locals: Locals<'_> = scope
@@ -439,29 +445,10 @@ impl<'a> Inliner<'a, '_> {
                         )?;
                         self.writes = self.writes.sequence(Bound::Finite(1));
                     }
-                    Form::Evaluate(Expr::Call(key, args, _)) => {
-                        let slot = slots
-                            .get(key.as_str())
-                            .ok_or_else(|| self.unsupported("an unknown callback"))?;
-                        if !args
-                            .iter()
-                            .all(|arg| matches!(arg, Expr::Name(_) | Expr::Text(_)))
-                        {
-                            return Err(self
-                                .unsupported("an event argument requiring additional evaluation"));
-                        }
-                        self.event = Some((event, trigger));
-                        let scope = Scope::new();
-                        let values = args
-                            .iter()
-                            .map(|a| self.operand(module, &scope, a, 0))
-                            .collect::<Result<Vec<_>>>()?;
-                        self.writer_alternatives(&values, slot, 0)?;
-                        self.event = None;
-                    }
                     _ => return Err(self.unsupported("an unsupported event statement")),
                 }
             }
+            self.event = None;
             self.retain_writer_view(module)?;
             for &(provider, path) in &self.emitted {
                 context.access(&self, provider, ":write", path)?;

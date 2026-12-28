@@ -28,15 +28,19 @@ impl<'a> Inliner<'a, '_> {
         signature: &'a Signature,
         initial: &str,
     ) -> Result<(u32, Slot<'a>, CallbackSelector)> {
-        let writer = writer::is_writer(signature);
-        if !writer
-            && (signature
-                .inputs
-                .iter()
-                .any(|p| p.consume || !matches!(p.kind, Kind::Numeric(_)))
-                || !matches!(*signature.result, Kind::Numeric(_)))
+        // Dispatch uses the checked parameter list. The host only needs
+        // the selector and the target contract, irrespective of arity or
+        // the location of context inputs in that list.
+        let writer = *signature.result == Kind::String;
+        if signature.inputs.iter().any(|p| p.consume)
+            || (!writer
+                && (!matches!(*signature.result, Kind::Numeric(_))
+                    || signature
+                        .inputs
+                        .iter()
+                        .any(|p| !matches!(p.kind, Kind::Numeric(_)))))
         {
-            return Err(self.unsupported("a callback outside the scalar or text writer contracts"));
+            return Err(self.unsupported("a callback outside the scalar or text contracts"));
         }
         let first = module
             .callable_origin(initial)
@@ -149,16 +153,23 @@ impl<'a> Inliner<'a, '_> {
                 (Scalar::stored(edge, kind), request, events::unit_key(kind)),
             );
         }
-        if !observations.is_empty() {
-            let trigger = self.builder.pack_activation_values(
+        let trigger = if observations.is_empty() {
+            self.builder
+                .constant(BuiltinSchema::Bool, ValueDataDraft::Bool(true))
+        } else {
+            self.builder.pack_activation_values(
                 observations
                     .values()
                     .map(|(value, _, _)| value.edge())
                     .collect(),
                 self.source,
-            )?;
-            self.event = Some(("tick", trigger));
-        }
+            )?
+        };
+        self.event = Some(if observations.is_empty() {
+            Trigger::Tick(trigger)
+        } else {
+            Trigger::Observation("tick", trigger)
+        });
         let mut text = Scope::new();
         let mut slots = BTreeMap::new();
         let mut selectors = BTreeMap::new();
@@ -182,31 +193,28 @@ impl<'a> Inliner<'a, '_> {
                     locals.insert(name, value.clone());
                 }
                 self.prepare_writer_view(module)?;
-                let body = &module.handlers["tick"];
-                let mut start = 0;
-                for (ordinal, statement) in body.iter().enumerate() {
-                    let Some((expr, binding, keys)) = writer::writer_call(statement, &slots) else {
-                        continue;
-                    };
-                    self.numeric_segment(
-                        module,
-                        &body[start..ordinal],
-                        &mut slots,
-                        &states,
-                        &mut locals,
-                        &mut values,
-                    )?;
-                    self.emit_writer_call(module, &mut text, &slots, expr, binding, &keys)?;
-                    start = ordinal + 1;
+                // The artifact represents external actions as graph nodes.
+                // Keep checked lexical blocks on either side in source order.
+                // A block can change a selector, so bind the current versions
+                // when entering the next group of external actions.
+                for group in module.handlers["tick"]
+                    .chunk_by(|a, b| string_boundary(a) == string_boundary(b))
+                {
+                    if string_boundary(&group[0]) {
+                        self.bind_handler_slots(&mut text, &slots);
+                        self.block(module, &mut text, group, 0)?;
+                    } else {
+                        self.activation_block(
+                            module,
+                            trigger,
+                            group,
+                            &mut slots,
+                            &states,
+                            &mut locals,
+                            &mut values,
+                        )?;
+                    }
                 }
-                self.numeric_segment(
-                    module,
-                    &body[start..],
-                    &mut slots,
-                    &states,
-                    &mut locals,
-                    &mut values,
-                )?;
                 if self.writes > module.handler_writes("tick").unwrap_or(Bound::ZERO)
                     || module.requirements().iter().any(|a| {
                         if a.access.operation == ":read" {
@@ -343,9 +351,10 @@ impl<'a> Inliner<'a, '_> {
     }
     // Keep each fallible region in source order relative to provider actions.
     // Only projected, already converted values can cross a block boundary.
-    fn numeric_segment<'local>(
+    fn activation_block<'local>(
         &mut self,
         module: &'a Module,
+        trigger: PendingValue,
         body: &'a [Statement],
         slots: &mut Slots<'a>,
         states: &BTreeMap<&'a str, u32>,
@@ -355,15 +364,6 @@ impl<'a> Inliner<'a, '_> {
     where
         'a: 'local,
     {
-        if body.is_empty() {
-            return Ok(());
-        }
-        let trigger = match self.event {
-            Some((_, trigger)) => trigger,
-            None => self
-                .builder
-                .constant(BuiltinSchema::Bool, ValueDataDraft::Bool(true)),
-        };
         let pattern = crate::MatchPattern::Wildcard;
         let mut inputs = vec![trigger];
         let mut captures = Vec::new();

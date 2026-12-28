@@ -364,6 +364,7 @@ impl<'a> Frame<'a> {
                             "external ownership transfer requires isolated preparation".into()
                         );
                     }
+                    self.record_value(stmt, &payload.kind, Destination::Argument);
                     self.flow.add(Bound::Finite(1));
                     #[cfg(test)]
                     if let Some(env) = self.environment {

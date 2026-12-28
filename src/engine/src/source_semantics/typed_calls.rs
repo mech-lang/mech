@@ -32,6 +32,22 @@ mod tick;
 
 type Scope<'a> = BTreeMap<&'a str, Operand<'a>>;
 
+// Resource sites live in the outer graph, never in lexical control blocks.
+// The checker records the actual result or provider payload at the site.
+// The statement need not be a call, and a call can contain other calls.
+fn string_boundary(statement: &Statement) -> bool {
+    statement
+        .checked
+        .get()
+        .is_some_and(|v| v.kind == Kind::String)
+}
+
+#[derive(Clone, Copy)]
+enum Trigger<'a> {
+    Tick(PendingValue),
+    Observation(&'a str, PendingValue),
+}
+
 struct Inliner<'a, 'd> {
     modules: &'a crate::draft16::Verified<'a>,
     builder: SemanticBuilder,
@@ -42,7 +58,7 @@ struct Inliner<'a, 'd> {
     writes: Bound,
     send_guard: Option<PendingValue>,
     writers: Vec<tick::Slot<'a>>,
-    event: Option<(&'a str, PendingValue)>,
+    event: Option<Trigger<'a>>,
     state_units: BTreeMap<String, [u8; 32]>,
     retained: BTreeMap<String, u32>,
     remaining: usize,
@@ -399,20 +415,25 @@ impl<'a> Inliner<'a, '_> {
                     let Operand::Value(payload) = self.operand(module, scope, value, depth)? else {
                         return Err(self.unsupported("a non-text payload"));
                     };
-                    let (uri, name, payload) = if let Some((event, trigger)) = self.event {
-                        let payload = self.builder.event_value(
-                            event,
-                            trigger,
-                            payload,
-                            false,
-                            self.source,
-                        )?;
-                        (provider, alias.trim_start_matches('@'), payload)
-                    } else {
-                        let (uri, name) = terminal(provider)
-                            .ok_or_else(|| self.unsupported("a non-terminal provider"))?;
-                        (uri, name, payload)
-                    };
+                    let (uri, name) = terminal(provider)
+                        .or_else(|| {
+                            self.event
+                                .map(|_| (provider, alias.trim_start_matches('@')))
+                        })
+                        .ok_or_else(|| self.unsupported("a non-terminal provider"))?;
+                    // A selector guard on a plain tick is itself an
+                    // activation edge, including for a silent alternative.
+                    // Direct sends instead need their own tick dependency.
+                    let payload =
+                        match self.event {
+                            Some(Trigger::Observation(event, trigger)) => self
+                                .builder
+                                .event_value(event, trigger, payload, false, self.source)?,
+                            Some(Trigger::Tick(trigger)) if self.send_guard.is_none() => self
+                                .builder
+                                .event_value("tick", trigger, payload, false, self.source)?,
+                            _ => payload,
+                        };
                     if !self.required.contains(&(provider, path)) {
                         return Err(
                             self.unsupported("a send not authorized by the checked interface")
@@ -465,11 +486,10 @@ impl<'a> Inliner<'a, '_> {
             )),
             Expr::Name(name) => self.lookup(module, scope, name, depth),
             Expr::Call(name, args, site) if depth < 32 => {
-                let target = match &site
+                let call = site
                     .get()
-                    .ok_or_else(|| self.unsupported("missing call record"))?
-                    .target
-                {
+                    .ok_or_else(|| self.unsupported("missing call record"))?;
+                let target = match &call.target {
                     Dispatch::Linked(id) => Operand::Function(id),
                     Dispatch::Slot => self.lookup(module, scope, name, depth)?,
                     _ => {
@@ -481,10 +501,10 @@ impl<'a> Inliner<'a, '_> {
                     .map(|a| self.operand(module, scope, a, depth))
                     .collect::<Result<Vec<_>, _>>()?;
                 match target {
-                    Operand::Function(origin) => self.invoke_text(origin, &values, depth),
+                    Operand::Function(origin) => self.invoke_text(call, origin, &values, depth),
                     Operand::Writer(i) => {
                         let slot = self.writers[i].clone();
-                        let returns = self.writer_alternatives(&values, &slot, depth)?;
+                        let returns = self.writer_alternatives(&values, &slot, call, depth)?;
                         Ok(Operand::Value(self.builder.writer_choice(
                             slot.selected,
                             &returns,
@@ -501,13 +521,14 @@ impl<'a> Inliner<'a, '_> {
 
     fn invoke_text(
         &mut self,
+        call: &crate::draft16::CheckedCall,
         origin: &'a str,
         args: &[Operand<'a>],
         depth: usize,
     ) -> Result<Operand<'a>, SourceSemanticError> {
         let (home, function) = self
             .modules
-            .resolve(origin, None)
+            .resolve(origin, Some(call))
             .map_err(|msg| self.unsupported(&msg))?;
         let Body::Block(body) = &function.body else {
             return Err(self.unsupported("a conditional callback"));

@@ -58,6 +58,23 @@ fn checked_packet_helper_preserves_failure_and_retry() {
     });
 }
 
+#[test]
+fn forwarded_packet_callback_keeps_the_selected_target_and_trigger() {
+    let source = SOURCE.replace(
+        "echo(@dest",
+        "announce(f<limited>, @dest<logger>, s<string>) => <string> := f(@dest, s).\n\necho(@dest",
+    ).replace(r#"status(@feed, "gps")"#, "message := \"gps\"\n  announce(status, @feed, message)");
+    installed(&source, |runtime, feed| {
+        let sample = packet(vec![2, 30001, 3], 0.125);
+        for (home, name, sends) in [("main", "echo", false), ("relay", "log", true)] {
+            runtime.select_callback("status", home, name).unwrap();
+            assert!(runtime.select_callback("status", "main", "twice").is_err());
+            graph_sensor::turn(runtime, feed, &sample).unwrap();
+            feed.verify(&sample, sends);
+        }
+    });
+}
+
 fn event_integer_peer() {
     // A fresh result width is a live u64 witness. Its peer must be
     // resolved before division, even with a floating handler alongside it.

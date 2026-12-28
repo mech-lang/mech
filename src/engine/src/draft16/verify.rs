@@ -102,7 +102,9 @@ impl Verify<'_> {
                 } => {
                     self.expr(target)?;
                     self.expr(value)?;
-                    if !matches!(operator.as_str(), "=" | "<-") {
+                    if operator == "<-" {
+                        self.record(&s.checked, "provider payload")?;
+                    } else if operator != "=" {
                         self.record(checked, "compound operation")?;
                     }
                 }

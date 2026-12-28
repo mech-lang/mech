@@ -81,6 +81,7 @@ pub fn writers(executor: &GraphNumericBackend, options: Optimizations) {
     guarded_delivery(executor, options);
     rollback(executor, options);
     independent_arguments(executor, options);
+    composed_calls(executor, options);
     for (kind, call) in [
         ("limited", "slot(@out, \"x\")"),
         ("quiet", "slot(@out, \"x\")"),
@@ -373,4 +374,58 @@ both(f<limited>, g<limited>, @dest<logger>, banner<string>) => (out<string>) :=
         rt.step_active_program().unwrap();
         assert_eq!(sink.0.lock().unwrap().concat(), "x\naudit\naudit\n");
     });
+}
+
+fn composed_calls(executor: &GraphNumericBackend, options: Optimizations) {
+    let reordered = r#"+> relay/{<logger>}
++> @out := cli/stdout
+<consumer> := <(string, logger, string) => string>
+<choose> := <writes-at-most(consumer, 1)>
+left(a<string>, @dest<logger>, b<string>) => (s<string>) :=
+  @dest/line <- a
+  s := b.
+right(a<string>, @dest<logger>, b<string>) => (s<string>) :=
+  @dest/line <- b
+  s := a.
+<+ left
+<+ right
+~choose-one<choose> := left
+~> tick {
+  choose-one("a", @out, "b")
+}"#;
+    writer_routes(executor, options, reordered, true, |rt, sink, _| {
+        rt.step_active_program().unwrap();
+        rt.select_callback("choose-one", "main", "right").unwrap();
+        rt.step_active_program().unwrap();
+        assert_eq!(sink.0.lock().unwrap().concat(), "a\nb\n");
+    });
+    for (body, silent, logging) in [
+        (r#"log(@out, "first")"#, "first\n", "first\n"),
+        (
+            r#"tag := "x"
+  emit(log, @out, slot(@out, tag))"#,
+            "x\n",
+            "x\nx\n",
+        ),
+        (
+            r#"first := slot(@out, "first")
+  log(@out, "middle")
+  slot(@out, first)"#,
+            "middle\n",
+            "first\nmiddle\nfirst\n",
+        ),
+    ] {
+        let source = CLIENT.replace(r#"slot(@out, "x")"#, body);
+        writer_routes(executor, options, &source, true, |rt, sink, _| {
+            assert!(sink.0.lock().unwrap().is_empty());
+            rt.step_active_program().unwrap();
+            assert_eq!(sink.0.lock().unwrap().concat(), silent);
+            rt.select_callback("slot", "relay", "log").unwrap();
+            rt.step_active_program().unwrap();
+            assert_eq!(
+                sink.0.lock().unwrap().concat(),
+                format!("{silent}{logging}")
+            );
+        });
+    }
 }
