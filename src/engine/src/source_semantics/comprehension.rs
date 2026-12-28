@@ -350,86 +350,6 @@ impl SemanticBuilder {
         self.collection_identity_row(value, binding, output, syntax)
     }
 
-    /// Use a turn-shaped collection for a mask whose population can change.
-    /// The index range comes from the producer. The result owns a separate
-    /// extent, even if the function promises to return a fixed width.
-    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
-    pub(super) fn filtered_row(
-        &mut self,
-        data: PendingValue,
-        mask: PendingValue,
-        syntax: &SyntaxNode,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        use PendingCollectionValue::{Input, Local};
-        use PendingComprehensionStep::{Filter, Generator, Operation};
-        let source = self.schema_draft_of(data)?.into_owned();
-        let SchemaBody::Matrix { element, .. } = &source.body else {
-            return Err(unsupported(syntax, "a row filter requires a matrix"));
-        };
-        let item = canonical_component_schema_draft(&source, element, syntax)?;
-        let output = dynamic_row_schema(&item, syntax)?;
-        let index = builtin_schema_draft(BuiltinSchema::U64);
-        let first = self.constant(BuiltinSchema::U64, ValueDataDraft::U64(1));
-        let (args, length) = self
-            .resolve_maintained_call("sequence/length", vec![data], syntax)?
-            .ok_or_else(|| unsupported(syntax, "missing sequence/length"))?;
-        let last = self.emit_with_schema_draft(
-            "sequence/length",
-            args,
-            length,
-            syntax,
-            "filter-width",
-            None,
-        );
-        let range = self.emit_with_schema_draft(
-            "range/inclusive",
-            vec![first, last],
-            dynamic_row_schema(&index, syntax)?,
-            syntax,
-            "filter-range",
-            None,
-        );
-        let id = self.collection_block_id(syntax)?;
-        let read = |column, local, schema: SchemaDraft| {
-            let contract = self
-                .source_operation_contract("access/scalar", 2, &schema)
-                .ok_or_else(|| unsupported(syntax, "missing scalar selection contract"))?;
-            Ok::<_, SourceSemanticError>(Operation(PendingComprehensionOperation {
-                local,
-                schema,
-                body: PendingControlOperationBody::Operation {
-                    operation: operation_reference("access/scalar"),
-                    contract,
-                },
-                inputs: Box::new([Input(column), Local(0)]),
-            }))
-        };
-        let steps = Box::new([
-            Generator {
-                source: Input(0),
-                pattern: CollectionPattern::Bind {
-                    local: 0,
-                    schema: index,
-                },
-            },
-            read(1, 1, builtin_schema_draft(BuiltinSchema::Bool))?,
-            Filter(Local(1)),
-            read(2, 2, item)?,
-        ]);
-        Ok(self.emit_collection(
-            syntax,
-            "matrix/comprehension",
-            vec![range, mask, data],
-            output.into(),
-            PendingComprehension {
-                id,
-                kind: crate::ComprehensionKind::Matrix,
-                steps,
-                yield_value: Local(2),
-            },
-        ))
-    }
-
     fn collection_identity_row(
         &mut self,
         value: PendingValue,
@@ -1216,6 +1136,163 @@ impl SemanticBuilder {
         self.finish_collection(syntax, operation, id, start, events, kind, output, result, row_source)
     }
 
+    fn collection_binding(
+        &mut self,
+        schema: SchemaDraft,
+        inferable: bool,
+        syntax: &SyntaxNode,
+    ) -> PendingValue {
+        let node = self.nodes.len() as u32;
+        let value = PendingValue::Node(node);
+        self.nodes.push(PendingNode {
+            body: PendingNodeBody::CollectionBinding,
+            inferable_projection: inferable,
+            inputs: Vec::new(),
+            schema: schema.into(),
+            exposes_output: true,
+            state: None,
+            semantic: SourceSemanticNode {
+                operation: String::new(),
+                role: "collection-binding",
+                detail: None,
+                anchor: SourceSemanticAnchor::for_node(syntax),
+            },
+        });
+        value
+    }
+
+    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    pub(super) fn sequence_length(
+        &mut self,
+        source: PendingValue,
+        syntax: &SyntaxNode,
+    ) -> Result<PendingValue, SourceSemanticError> {
+        let (args, schema) = self
+            .resolve_maintained_call("sequence/length", vec![source], syntax)?
+            .ok_or_else(|| unsupported(syntax, "missing sequence/length"))?;
+        Ok(
+            self.emit_with_schema_draft(
+                "sequence/length",
+                args,
+                schema,
+                syntax,
+                "projection",
+                None,
+            ),
+        )
+    }
+
+    /// Drop only a final pure integer multiply with a proven identity,
+    /// identical input/output layout and no intervening consumers.
+    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    pub(super) fn elide_integer_identity(&mut self, result: PendingValue) -> PendingValue {
+        if let PendingValue::Node(id) = result
+            && id as usize + 1 == self.nodes.len()
+            && let Some(node) = self.nodes.last()
+            && let PendingNodeBody::Operation {
+                operation,
+                requirement: None,
+                contract: Some(contract),
+                ..
+            } = &node.body
+            && contract.interaction == mech_core::ExternalInteraction::Pure
+            && operation.canonical_name() == "math/mul"
+            && let [left, right] = node.inputs.as_slice()
+            && matches!(
+                node.schema.as_ref().body,
+                SchemaBody::UnsignedInteger(_) | SchemaBody::SignedInteger(_)
+            )
+            && self.constant_selection_ordinal(*right) == Some(1)
+            && self
+                .schema_draft_of(*left)
+                .is_ok_and(|schema| schema.as_ref() == node.schema.as_ref())
+        {
+            let input = *left;
+            self.nodes.pop();
+            return input;
+        }
+        result
+    }
+
+    /// Compile an already resolved generator into the same lexical step
+    /// stream used by document comprehensions. Captures, limits, shape
+    /// publication and packed-loop eligibility stay with that stream.
+    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    pub(super) fn resolved_row(
+        &mut self,
+        source: PendingValue,
+        syntax: &SyntaxNode,
+        build: impl FnOnce(
+            &mut Self,
+            PendingValue,
+        )
+            -> Result<(Option<(usize, PendingValue)>, PendingValue), SourceSemanticError>,
+    ) -> Result<PendingValue, SourceSemanticError> {
+        let schema = self.schema_draft_of(source)?;
+        let SchemaBody::Matrix {
+            element,
+            dimensions,
+        } = &schema.body
+        else {
+            return Err(unsupported(syntax, "a row generator requires a matrix"));
+        };
+        let element = canonical_component_schema_draft(&schema, element, syntax)?;
+        let size = dimensions.iter().try_fold(1u64, |n, d| match d {
+            DimensionExpr::Constant(v) => n.checked_mul(*v),
+            _ => None,
+        });
+        let id = self.collection_block_id(syntax)?;
+        let start = self.nodes.len();
+        self.control_depth += 1;
+        self.comprehension_depth += 1;
+        let item = self.collection_binding(element, true, syntax);
+        let mut events = vec![(
+            self.nodes.len(),
+            Qualifier::Generator {
+                source,
+                pattern: CollectionPattern::Bind {
+                    local: 0,
+                    schema: item,
+                },
+            },
+        )];
+        let result = build(self, item);
+        self.comprehension_depth -= 1;
+        self.control_depth -= 1;
+        let (guard, value) = result?;
+        let item = self.schema_draft_of(value)?.into_owned();
+        if let Some((at, test)) = guard {
+            events.push((at, Qualifier::Filter(test)));
+        }
+        let extent = if guard.is_none() {
+            size
+        } else {
+            self.indexed_mask_population(&events)
+        };
+        let output = if let Some(n) = extent {
+            SchemaDraft {
+                body: SchemaBody::Matrix {
+                    element: Box::new(item.body),
+                    dimensions: Box::new([DimensionExpr::Constant(1), DimensionExpr::Constant(n)]),
+                },
+                dimension_parameters: item.dimension_parameters,
+            }
+        } else {
+            dynamic_row_schema(&item, syntax)?
+        };
+        self.finish_collection(
+            syntax,
+            "matrix/comprehension",
+            id,
+            start,
+            events,
+            crate::ComprehensionKind::Matrix,
+            output.into(),
+            value,
+            None,
+        )
+    }
+
     fn finish_collection(
         &mut self,
         syntax: &SyntaxNode,
@@ -1890,22 +1967,11 @@ impl SemanticBuilder {
                             "pattern annotation differs from the collection element",
                         ));
                     }
-                    let node = self.nodes.len() as u32;
-                    let value = PendingValue::Node(node);
-                    self.nodes.push(PendingNode {
-                        body: PendingNodeBody::CollectionBinding,
-                        inferable_projection: variable.annotation().is_none(),
-                        inputs: Vec::new(),
-                        schema: schema.into(),
-                        exposes_output: true,
-                        state: None,
-                        semantic: SourceSemanticNode {
-                            operation: String::new(),
-                            role: "collection-binding",
-                            detail: None,
-                            anchor: SourceSemanticAnchor::for_node(syntax),
-                        },
-                    });
+                    let value =
+                        self.collection_binding(schema, variable.annotation().is_none(), syntax);
+                    let PendingValue::Node(node) = value else {
+                        unreachable!()
+                    };
                     names.insert(name.clone(), value);
                     self.bindings.insert(name, PendingBinding::Value(value));
                     CollectionPattern::Bind {
@@ -3112,5 +3178,157 @@ mod tests {
                 .unwrap(),
             before
         );
+    }
+}
+
+#[cfg(all(
+    test,
+    feature = "resident-artifact",
+    feature = "compiler",
+    not(feature = "no_std")
+))]
+#[test]
+fn typed_row_filter_rechecks_capacity_and_width_across_decoded_turns() {
+    use crate::resident::{ActivationFacts, CapturedSignalInput, activate, with_filter_options};
+    use mech_core::{FunctionCatalogBuilder, ReactiveInstanceId, ResidentValueRef};
+
+    let mut catalog = FunctionCatalogBuilder::new();
+    crate::install_intrinsic_resident(&mut catalog).unwrap();
+    let catalog = catalog.build().unwrap();
+    let document = mech_syntax::draft16::parse_document("sample").unwrap();
+    let syntax = document.syntax();
+    let data = |row: &[u16]| {
+        ValueDataDraft::Matrix(row.iter().copied().map(ValueDataDraft::U16).collect())
+    };
+    for fold in [false, true] {
+        let mut builder = SemanticBuilder::new(SourceSemanticAnchor::for_node(syntax));
+        let schema = dynamic_row_schema(&builtin_schema_draft(BuiltinSchema::U16), syntax).unwrap();
+        builder
+            .input_schema_overrides
+            .insert("sample".into(), schema.clone());
+        let raw = builder.input_for_node(syntax).unwrap();
+        let filtered = builder
+            .resolved_row(raw, syntax, |b, item| {
+                let limit = b.constant(BuiltinSchema::U16, ValueDataDraft::U16(30_000));
+                let valid =
+                    b.emit_operator(CanonicalOperator::LessThanEqual, item, limit, syntax)?;
+                let guard = Some((b.nodes.len(), valid));
+                let value = if fold {
+                    item
+                } else {
+                    let factor = b.constant(BuiltinSchema::U16, ValueDataDraft::U16(1));
+                    b.emit_operator(CanonicalOperator::Multiply, item, factor, syntax)?
+                };
+                Ok((guard, value))
+            })
+            .unwrap();
+        let initializer = builder.constant_draft(schema.clone(), data(&[]));
+        builder.states.push(PendingState {
+            initializer,
+            producer_node: builder.nodes.len() as u32,
+        });
+        builder.emit_with_schema_draft(
+            "core/assign",
+            vec![filtered],
+            schema,
+            syntax,
+            "state-definition",
+            Some("kept".into()),
+        );
+        builder.nodes.last_mut().unwrap().state = Some(0);
+        builder.publish("kept", None, PendingValue::State(0), syntax);
+
+        let artifact = builder.finish().unwrap().compile_artifact().unwrap();
+        let bytes = crate::encode_program_artifact_bytecode_v1(&artifact).unwrap();
+        let decoded = crate::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+        let crate::ExecutableNodeBody::Comprehension(control) = &decoded.nodes()[0].body else {
+            panic!("expected ordinary collection control")
+        };
+        assert_eq!(control.steps.len(), if fold { 3 } else { 4 });
+        for (reserve, packed) in [(false, false), (false, true), (true, false), (true, true)] {
+            let mut instance = activate(
+                ReactiveInstanceId::new(832, 901),
+                &decoded,
+                &catalog,
+                &ActivationFacts::default(),
+            )
+            .unwrap();
+            let state = instance
+                .plan
+                .slots
+                .iter()
+                .find(|s| s.role == crate::SlotRole::State)
+                .unwrap();
+            assert!(!state.activation_fixed_shape);
+            let slot = instance.plan.inputs[0].slot;
+            // A compiler quota covers the lexical calls, even if activation
+            // has certified a faster physical implementation.
+            if packed {
+                let input = ValueDraft {
+                    schema: decoded.inputs()[0].schema,
+                    shape_values: Box::new([2]),
+                    data: data(&[1, 30_001]),
+                }
+                .finalize(&SnapshotValidationContext::new(decoded.schemas()))
+                .unwrap();
+                let (result, stats) = with_filter_options(reserve, true, || {
+                    crate::resident::budget::with_planning_step_limit(1024, || {
+                        instance.turn(&[CapturedSignalInput {
+                            slot,
+                            value: ResidentValueRef::Snapshot(&[Some(input)]),
+                        }])
+                    })
+                });
+                result.unwrap().unwrap();
+                assert_eq!(stats.packed_filters, 0);
+                assert_eq!(stats.visited, 2);
+                assert_eq!(
+                    instance
+                        .copied_output(0)
+                        .unwrap()
+                        .canonical_data_draft()
+                        .unwrap(),
+                    data(&[1])
+                );
+            }
+            for (row, expected) in [
+                (&[0u16, 30_000, 30_001, 65_535][..], &[0u16, 30_000][..]),
+                (&[30_001, 30_002][..], &[][..]),
+                (&[][..], &[][..]),
+                (&[1, 2, 3][..], &[1, 2, 3][..]),
+            ] {
+                let input = ValueDraft {
+                    schema: decoded.inputs()[0].schema,
+                    shape_values: Box::new([row.len() as u64]),
+                    data: data(row),
+                }
+                .finalize(&SnapshotValidationContext::new(decoded.schemas()))
+                .unwrap();
+                let (result, stats) = with_filter_options(reserve, packed, || {
+                    instance.turn(&[CapturedSignalInput {
+                        slot,
+                        value: ResidentValueRef::Snapshot(&[Some(input)]),
+                    }])
+                });
+                result.unwrap();
+                let output = instance.copied_output(0).unwrap();
+                assert_eq!(output.shape().parameter_values(), &[expected.len() as u64]);
+                assert_eq!(output.canonical_data_draft().unwrap(), data(expected));
+                assert_eq!(
+                    stats.packed_filters,
+                    u64::from(packed && cfg!(feature = "convert"))
+                );
+                assert_eq!(stats.visited, row.len() as u64);
+                assert_eq!(stats.emitted, expected.len() as u64);
+                assert_eq!(
+                    stats.reserved_elements,
+                    if reserve { row.len() as u64 } else { 0 }
+                );
+                assert_eq!(stats.growths > 0, !reserve && !expected.is_empty());
+                if reserve {
+                    assert_eq!(stats.growth_slots, 0);
+                }
+            }
+        }
     }
 }

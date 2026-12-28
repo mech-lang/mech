@@ -554,6 +554,7 @@ impl Frame<'_> {
                 kind
             }
             Expr::Comprehension {
+                checked: site,
                 value,
                 name,
                 source,
@@ -582,6 +583,8 @@ impl Frame<'_> {
                     .map(|(name, _)| name.clone())
                     .collect();
                 let mut body = Frame::new(self.module, self.depth);
+                body.recording = self.recording;
+                body.reads = self.reads.take();
                 body.locals = std::mem::take(&mut self.locals);
                 body.captures = std::mem::take(&mut self.captures);
                 body.active = self.active.clone();
@@ -595,6 +598,7 @@ impl Frame<'_> {
                     body.locals.bindings.remove(name);
                     result
                 });
+                self.reads = body.reads;
                 self.locals = body.locals;
                 self.captures = body.captures;
                 let v = checked?;
@@ -685,6 +689,14 @@ impl Frame<'_> {
                     }
                 }
                 let kind = Kind::Matrix(Box::new(v.kind), vec![Size::Fixed(1), width.clone()]);
+                if self.recording && self.checking() {
+                    site.get_or_init(|| {
+                        Box::new(instruction::CheckedIteration {
+                            source: collection.kind.clone(),
+                            result: kind.clone(),
+                        })
+                    });
+                }
                 if !matches!(width, Size::Fixed(_)) {
                     return Ok(Value::unknown(&kind));
                 }
@@ -764,7 +776,12 @@ impl Frame<'_> {
         }))
     }
 
-    pub fn project(&mut self, name: &str, member: &str) -> Result<Value> {
+    pub fn project(
+        &mut self,
+        name: &str,
+        member: &str,
+        site: &instruction::Site<String>,
+    ) -> Result<Value> {
         let receiver = self.read(name)?;
         let mut choices = BTreeMap::new();
         for (key, symbol) in &self.module.symbols {
@@ -788,6 +805,13 @@ impl Frame<'_> {
                 choices.insert(path.into(), local.clone());
             }
         }
+        // sequence/length is a prelude candidate. An import alias must
+        // neither remove this projection nor add a second operation.
+        if member == "length" && matches!(receiver.kind, Kind::Set(_) | Kind::Matrix(..)) {
+            choices
+                .entry("sequence/length".into())
+                .or_insert_with(|| "sequence/length".into());
+        }
         if choices.len() != 1 {
             return Err(if choices.is_empty() {
                 format!("missing member {member} for {name}")
@@ -798,6 +822,15 @@ impl Frame<'_> {
                 )
             });
         }
-        self.call(choices.values().next().unwrap(), &[Expr::Name(name.into())])
+        let (origin, local) = choices.into_iter().next().unwrap();
+        if self.recording && self.checking() {
+            site.get_or_init(|| Box::new(origin.clone()));
+        }
+        let args = [Expr::Name(name.into())];
+        if origin == "sequence/length" {
+            self.intrinsic(&origin, &args)
+        } else {
+            self.call(&local, &args)
+        }
     }
 }

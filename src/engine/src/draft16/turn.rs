@@ -13,6 +13,7 @@ impl Module {
             let mut frame = Frame::new(self, 0);
             frame.locals = self.checked.clone();
             frame.enter_turn();
+            frame.reads = Some(Default::default());
             frame
                 .block(body, None)
                 .map_err(|e| format!("handler {event}: {e}"))?;
@@ -22,9 +23,35 @@ impl Module {
                     requirements.push(action.clone());
                 }
             }
+            // A handler reads its own inputs before changing state. Pure
+            // output equations above it that are independent of those inputs
+            // observe the candidate on the same turn, as equations below do.
+            // Keep the entire input prefix, including transitive producers.
+            let reads = frame.reads.take().unwrap().into_inner();
+            let mut entry = self.handler_positions[event];
+            while entry > 0 {
+                let stmt = &self.globals[entry - 1];
+                let Form::Define {
+                    name,
+                    mutable: false,
+                    ..
+                } = &stmt.form
+                else {
+                    break;
+                };
+                if reads.contains(name)
+                    || !stmt.checked.get().is_some_and(|v| {
+                        !v.kind.affine() && !matches!(v.kind, Kind::Function(_) | Kind::Context(_))
+                    })
+                {
+                    break;
+                }
+                entry -= 1;
+            }
             contracts.insert(
                 event.clone(),
                 HandlerContract {
+                    entry,
                     writes: frame.flow.writes(),
                     required: std::mem::take(&mut frame.flow.actions),
                 },

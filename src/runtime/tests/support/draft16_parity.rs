@@ -20,6 +20,8 @@ const RATE: &str = "rate(d<quantity(*L<unit(length)>, r64)>, t<s_r64>) => <(L / 
 mod composable_options;
 #[path = "composable_rows.rs"]
 mod composable_rows;
+#[path = "platform_composition.rs"]
+pub mod platform_composition;
 #[path = "review_composition.rs"]
 pub mod review_composition;
 
@@ -507,7 +509,30 @@ pub(super) fn on_routes_configured(
     config: mech_runtime::RuntimeConfig,
     check: impl Fn(&mut mech_runtime::MechRuntime),
 ) {
-    let product = builder()
+    on_modules(executor, options, source, config, &[], check);
+}
+
+fn on_modules(
+    executor: &GraphNumericBackend,
+    options: Optimizations,
+    source: &str,
+    config: mech_runtime::RuntimeConfig,
+    modules: &[(&str, &str)],
+    check: impl Fn(&mut mech_runtime::MechRuntime),
+) {
+    let sources = || {
+        if modules.is_empty() {
+            return builder();
+        }
+        let mut resolver = mech_runtime::InMemorySourceResolver::new();
+        for &(name, text) in modules {
+            resolver = resolver
+                .with_string(name, text)
+                .with_string(format!("./{name}.mec"), text);
+        }
+        builder().source_resolver(resolver)
+    };
+    let product = sources()
         .config(config.clone())
         .build_compiler()
         .unwrap()
@@ -517,7 +542,12 @@ pub(super) fn on_routes_configured(
     let artifact = product.artifact();
     let bytes = mech_engine::encode_program_artifact_bytecode_v1(artifact).unwrap();
     for route in [Route::Source, Route::Artifact, Route::Bytecode] {
-        let mut rt = builder().config(config.clone()).build().unwrap();
+        let base = if matches!(route, Route::Source) {
+            sources()
+        } else {
+            builder()
+        };
+        let mut rt = base.config(config.clone()).build().unwrap();
         rt.set_graph_optimizations(options);
         executor.reset_stats();
         executor.with(|| {

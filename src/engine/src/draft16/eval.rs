@@ -80,6 +80,7 @@ impl<'a> Frame<'a> {
             depth,
             selecting: false,
             recording: depth == 0,
+            reads: None,
             size_axes: BTreeMap::new(),
             #[cfg(test)]
             optimized: false,
@@ -128,6 +129,9 @@ impl<'a> Frame<'a> {
 
     pub fn read(&self, name: &str) -> Result<Value> {
         if let Some(b) = self.locals.bindings.get(name) {
+            if let Some(reads) = &self.reads {
+                reads.borrow_mut().insert(name.to_owned());
+            }
             if let Some(reason) = &b.moved {
                 return Err(format!("stale owner {name}, transferred {reason}"));
             }
@@ -797,7 +801,7 @@ impl<'a> Frame<'a> {
                 count,
                 callback,
             } => self.iterate(initial, count, callback),
-            Expr::Project(name, key) => self.project(name, key),
+            Expr::Project(name, key, site) => self.project(name, key, site),
             _ => self.aggregate(expr, expected, site),
         }
     }

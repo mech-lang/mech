@@ -60,6 +60,13 @@ pub fn check_fixed_receiver(ex: &GraphNumericBackend, opt: Optimizations) {
         "{KEEP}\n~q<[bool]:1,3> := [true true true]\nout := keep([1 2 3], q)\n~> tick {{ q[2] = false }}\nout"
     );
     on_routes(ex, opt, &above, |rt| {
+        assert_row(rt, &[1., 2., 3.]);
+        rt.step_active_program().unwrap();
+        assert_row(rt, &[1., 3.]);
+    });
+    // An actual handler input still reads the previous version.
+    let input = above.replace("q[2] = false", "before := out\n q[2] = false");
+    on_routes(ex, opt, &input, |rt| {
         rt.step_active_program().unwrap();
         assert_row(rt, &[1., 2., 3.]);
         rt.step_active_program().unwrap();
@@ -157,11 +164,10 @@ pub fn check_scalar_witness(ex: &GraphNumericBackend, opt: Optimizations) {
     let above =
         format!("{pass}\n~n<u64> := 3\nout := pass(n, [1 2 3])\n~> tick {{ n = 2u64 }}\nout");
     on_routes(ex, opt, &above, |rt| {
-        rt.step_active_program().unwrap();
         for _ in 0..2 {
             let e = rt
                 .step_active_program()
-                .expect_err("previous n now differs");
+                .expect_err("candidate n now differs");
             assert!(format!("{e:?}").contains("LexicalIntegrity"), "{e:?}");
             assert_row(rt, &[1., 2., 3.]);
         }
@@ -308,4 +314,9 @@ pub fn check_boolean_table_cell(ex: &GraphNumericBackend, opt: Optimizations) {
             }
         });
     }
+}
+
+#[test]
+fn checked_platform_composition() {
+    cpu(super::platform_composition::check);
 }

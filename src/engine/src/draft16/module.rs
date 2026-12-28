@@ -540,8 +540,8 @@ impl Module {
             return Err("unable to establish recursive function effects".into());
         }
         let mut frame = Frame::new(self, 0);
-        // A global expression above a handler observes the previous
-        // committed state, and one below it can observe the successor.
+        // Resolve mutable reads against the declared kind. The dependency
+        // pass determines which equations consume the new version.
         // Neither is fixed at the value used to initialize the state.
         let boundaries = self
             .handler_positions
@@ -585,6 +585,9 @@ impl Module {
             }
         }
         self.handler_contracts = self.check_handlers(&mut requests, &mut requirements)?;
+        for (name, contract) in &self.handler_contracts {
+            self.handler_positions.insert(name.clone(), contract.entry);
+        }
         self.requirements = requirements;
         self.specializations = requests;
         self.exports.validate()

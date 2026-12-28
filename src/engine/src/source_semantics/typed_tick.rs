@@ -170,7 +170,7 @@ impl<'a> Inliner<'a, '_> {
         let mut values = Scope::new();
         let mut last = None;
         let mut result_expr = None;
-        // Keep the handler at its source boundary. The scratch edges in
+        // Use the checked input boundary. The scratch edges in
         // the handler are private to that activation. Later definitions
         // read the public state edges (initializer or checked successor).
         for i in 0..=module.globals.len() {
@@ -384,7 +384,7 @@ impl<'a> Inliner<'a, '_> {
                         aggregates: Some(values),
                         builder,
                         program: self.modules,
-                        syntax,
+                        syntax: stmt.checked.source.as_ref().unwrap_or(syntax),
                         remaining: &mut self.remaining,
                     };
                     if let Form::Assert(label, condition) = &stmt.form {

@@ -12703,7 +12703,8 @@ fn build_layout(
             _ => continue,
         };
         let mut ordinal = 0usize;
-        for (pattern_binding, turn_shaped_binding, block, local, schema_id) in local_definitions {
+        for (pattern_binding, storage, block, local, schema_id) in local_definitions {
+            let turn_shaped_binding = storage != comprehension::LocalStorage::Derived;
             let slot = CellSlotId(
                 u32::try_from(slot_layouts.len())
                     .map_err(|_| ResidentActivationError::RegionSizeOverflow)?,
@@ -12733,22 +12734,23 @@ fn build_layout(
                 .dimension_parameters()
                 .iter()
                 .any(|parameter| parameter.lifetime() == DimensionLifetime::Turn);
-            let (kind, resident_shape) =
-                if variable_dense_matrix && (turn_shaped_binding || turn_shaped_schema) {
-                    // A turn-shaped binding or operation local carries its live
-                    // extent in the canonical snapshot; the scratch arena itself
-                    // remains one fixed snapshot lane.
-                    (ResidentValueKind::Snapshot, ResidentShape::SCALAR)
-                } else {
-                    schema_layout(
-                        artifact,
-                        schema_id,
-                        &shape,
-                        has_fixed_shape,
-                        None,
-                        Some(facts),
-                    )?
-                };
+            let (kind, resident_shape) = if storage == comprehension::LocalStorage::Collection
+                || (variable_dense_matrix && (turn_shaped_binding || turn_shaped_schema))
+            {
+                // A turn-shaped binding or operation local carries its live
+                // extent in the canonical snapshot; the scratch arena itself
+                // remains one fixed snapshot lane.
+                (ResidentValueKind::Snapshot, ResidentShape::SCALAR)
+            } else {
+                schema_layout(
+                    artifact,
+                    schema_id,
+                    &shape,
+                    has_fixed_shape,
+                    None,
+                    Some(facts),
+                )?
+            };
             let len = resident_shape
                 .len()
                 .ok_or(ResidentActivationError::RegionSizeOverflow)?;

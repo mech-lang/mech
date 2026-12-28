@@ -51,7 +51,7 @@ impl Module {
                                 )
                                 .into());
                             }
-                            value = Expr::Project(name, text(&member)?);
+                            value = Expr::Project(name, text(&member)?, Site::at(s));
                         }
                         K::SubscriptList => {
                             for sub in s.children() {
@@ -204,6 +204,7 @@ impl Module {
                     _ => return Err(unsupported(n)),
                 };
                 Expr::Comprehension {
+                    checked: Site::at(n),
                     value: Box::new(expr(result)?),
                     name,
                     source: Box::new(expr(src)?),

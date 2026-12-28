@@ -6,9 +6,6 @@ pub use typed_module::CanonicalTypedModule;
 #[cfg(all(feature = "compiler", not(feature = "no_std")))]
 #[path = "typed_calls.rs"]
 mod typed_calls;
-#[cfg(all(feature = "compiler", not(feature = "no_std")))]
-#[path = "typed_filter.rs"]
-mod typed_filter;
 
 #[path = "numeric_boundaries.rs"]
 mod numeric_boundaries;
@@ -7502,9 +7499,7 @@ impl SemanticBuilder {
         record: &RecordSyntax,
         expected: Option<&SchemaDraft>,
     ) -> Result<PendingValue, SourceSemanticError> {
-        let mut inputs = Vec::new();
-        let mut fields = Vec::new();
-        let mut parameters = Vec::new();
+        let mut members = Vec::new();
         for binding in record.bindings() {
             let name = self.required(binding.name(), binding.syntax(), "a record field name")?;
             let value = self.required(binding.value(), binding.syntax(), "a record field value")?;
@@ -7528,12 +7523,26 @@ impl SemanticBuilder {
                 "source-semantics/incompatible-record-field-kind",
                 &format!("record field {name} does not satisfy its kind annotation"),
             )?;
+            members.push((name, value));
+        }
+        self.pack_record(members, record.syntax())
+    }
+
+    fn pack_record(
+        &mut self,
+        members: Vec<(String, PendingValue)>,
+        syntax: &SyntaxNode,
+    ) -> Result<PendingValue, SourceSemanticError> {
+        let mut parameters = Vec::new();
+        let mut inputs = Vec::with_capacity(members.len());
+        let mut fields = Vec::with_capacity(members.len());
+        for (name, value) in members {
             fields.push(SchemaField {
                 name,
                 schema: embed_schema_draft(
                     self.schema_draft_of(value)?.as_ref(),
                     &mut parameters,
-                    SourceSemanticAnchor::for_node(record.syntax()),
+                    SourceSemanticAnchor::for_node(syntax),
                 )?,
             });
             inputs.push(value);
@@ -7550,7 +7559,7 @@ impl SemanticBuilder {
                 dimension_parameters: parameters.into_boxed_slice(),
                 body: SchemaBody::Record(fields.into_boxed_slice()),
             }),
-            record.syntax(),
+            syntax,
             "record",
             Some(detail),
         ))

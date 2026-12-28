@@ -32,8 +32,8 @@ pub use effects::{Bound, ProviderAccess, Recovery, Requirement, Summary};
 #[cfg(test)]
 pub use host::{Capability, Delivery, Host, Operation};
 pub(crate) use instruction::{
-    Arm, Body, CheckedBinary, CheckedCall, CheckedOperation, CheckedValue, Expr, Extent, Form,
-    Function, Statement,
+    Arm, Body, CheckedBinary, CheckedCall, CheckedIteration, CheckedOperation, CheckedValue, Expr,
+    Extent, Form, Function, Statement,
 };
 use mech_core::type_system::kind::identifier;
 pub use mech_core::type_system::kind::{
@@ -122,6 +122,7 @@ impl Interface {
 
 #[derive(Clone, Debug)]
 struct HandlerContract {
+    entry: usize,
     writes: Bound,
     required: Vec<ProviderAccess>,
 }
@@ -511,6 +512,7 @@ struct Frame<'a> {
     depth: usize,
     selecting: bool,
     recording: bool,
+    reads: Option<std::cell::RefCell<BTreeSet<String>>>,
     size_axes: BTreeMap<String, (String, usize)>,
     #[cfg(test)]
     optimized: bool,

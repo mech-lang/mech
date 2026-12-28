@@ -90,7 +90,7 @@ impl Scalars<'_> {
         Ok(self.builder.constant(schema, data))
     }
 
-    fn scale(&mut self, from: &Unit, to: &Unit) -> Result<[PendingValue; 2]> {
+    pub(super) fn scale(&mut self, from: &Unit, to: &Unit) -> Result<[PendingValue; 2]> {
         let scale = from.scale() / to.scale();
         let port = |i| {
             u64::try_from(i).map_err(|_| self.error("unit scale exceeds the portable u64 ratio"))
@@ -134,6 +134,22 @@ impl Scalars<'_> {
             result.nominal = Some(Box::new(target.clone()));
         }
         Ok(result)
+    }
+
+    pub(super) fn rescale_f64(
+        &mut self,
+        edge: PendingValue,
+        [n, d]: [PendingValue; 2],
+    ) -> Result<PendingValue> {
+        let schema = self.builder.schema_draft_of(edge)?;
+        Ok(self.builder.emit_with_schema_draft(
+            "core/rescale-f64",
+            vec![edge, n, d],
+            schema,
+            self.syntax,
+            "conversion",
+            None,
+        ))
     }
 
     pub(super) fn convert(
@@ -191,14 +207,7 @@ impl Scalars<'_> {
         if src.unit != target.unit {
             let [n, d] = self.scale(&src.unit, &target.unit)?;
             edge = match (src.repr, target.repr) {
-                (Repr::F64, Repr::F64) => self.builder.emit(
-                    "core/rescale-f64",
-                    vec![edge, n, d],
-                    BuiltinSchema::F64,
-                    self.syntax,
-                    "conversion",
-                    None,
-                ),
+                (Repr::F64, Repr::F64) => self.rescale_f64(edge, [n, d])?,
                 (from, to)
                     if to.is_float()
                         || (to == Repr::R64 && (from.is_integer() || from == Repr::R64)) =>
@@ -284,7 +293,9 @@ impl Scalars<'_> {
         match kind {
             Kind::Bool => self.boolean(module, locals, expr, self.depth, slots),
             Kind::Option(_) => self.optional_store(module, locals, expr, kind, site, slots),
-            Kind::Matrix(..) | Kind::Table(..) => self.aggregate(module, locals, expr, kind, slots),
+            Kind::Matrix(..) | Kind::Table(..) | Kind::Record(_) => {
+                self.aggregate(module, locals, expr, kind, slots)
+            }
             _ => {
                 let raw = self.expression_in(module, locals, expr, self.depth, slots)?;
                 Ok(self.convert_kind(module, raw, kind, site)?.edge())
@@ -381,6 +392,22 @@ impl Scalars<'_> {
             Some(edge) => edge,
             None => self.constant(b)?,
         };
+        if let (Some(a), Some(b)) = (a.kind(), b.kind())
+            && a.unit == b.unit
+            && a.repr == b.repr
+            && a.repr.is_integer()
+        {
+            let operation = match op.as_str() {
+                "<" => CanonicalOperator::LessThan,
+                ">" => CanonicalOperator::GreaterThan,
+                "<=" | "≤" => CanonicalOperator::LessThanEqual,
+                ">=" | "≥" => CanonicalOperator::GreaterThanEqual,
+                "==" | "=" => CanonicalOperator::EqualTo,
+                "!=" | "≠" => CanonicalOperator::NotEqual,
+                _ => return Err(self.error("unknown comparison")),
+            };
+            return self.builder.emit_operator(operation, x, y, self.syntax);
+        }
         let [n, d] = self.scale(&a.kind().unwrap().unit, &b.kind().unwrap().unit)?;
         let mask = match op.as_str() {
             "<" => 1,
@@ -459,6 +486,12 @@ impl Scalars<'_> {
                     return this.constant(resolved);
                 };
                 if matches!(op, "+" | "-") && kind.unit != k.unit {
+                    if matches!(
+                        this.builder.schema_draft_of(input.edge())?.body,
+                        SchemaBody::Matrix { .. }
+                    ) {
+                        return this.convert_lanes(input.edge(), kind, k, Destination::Operand);
+                    }
                     return Ok(this.convert(input, k, Destination::Operand)?.edge());
                 }
                 Ok(input.edge())
@@ -466,6 +499,27 @@ impl Scalars<'_> {
         let l = make_operand(self, left, &plan.left)?;
         let r = make_operand(self, right, &plan.right)?;
         if (op == "/" && k.repr == Repr::R64) || !plan.residual.is_scalar() {
+            for edge in [l, r] {
+                if matches!(
+                    self.builder.schema_draft_of(edge)?.body,
+                    SchemaBody::Matrix { .. }
+                ) {
+                    let axes = self.matrix_axes(edge)?;
+                    if matches!(
+                        self.builder.schema_draft_of(r)?.body,
+                        SchemaBody::Matrix { .. }
+                    ) && self.matrix_axes(r)? != axes
+                    {
+                        return Err(self.error("matrix shape mismatch"));
+                    }
+                    let result = self.map_fixed(&axes, k.repr, |frame, i| {
+                        let a = frame.lane(l, i, plan.left.kind().unwrap())?;
+                        let b = frame.lane(r, i, plan.right.kind().unwrap())?;
+                        Ok(frame.lower_binary(a, op, b, plan)?.edge())
+                    })?;
+                    return Ok(Scalar::stored(result, k));
+                }
+            }
             let [n, d] = self.scale(&plan.residual, &Unit::one())?;
             let operation = if op == "*" {
                 "core/quantity-product"
@@ -483,7 +537,12 @@ impl Scalars<'_> {
             return Ok(Scalar::stored(edge, k));
         }
         let edge = self.builder.emit_operator(operator, l, r, self.syntax)?;
-        if self.builder.schema_of(edge)? != Some(self.schema(k.repr)?) {
+        let schema = self.builder.schema_draft_of(edge)?;
+        let element = match &schema.body {
+            SchemaBody::Matrix { element, .. } => element.as_ref(),
+            body => body,
+        };
+        if *element != builtin_schema_draft(self.schema(k.repr)?).body {
             return Err(self.error("catalog and quantity result representations disagree"));
         }
         Ok(Scalar::stored(edge, k))
@@ -521,6 +580,17 @@ impl Scalars<'_> {
             Expr::Index(..) | Expr::Field(..) => {
                 let (cell, kind) = self.select_cell(module, locals, expr, slots)?;
                 Scalar::declared(cell, kind).ok_or_else(|| self.error("a nonnumeric cell"))
+            }
+            Expr::Project(name, _, site)
+                if site.get().is_some_and(|k| k.as_str() == "sequence/length") =>
+            {
+                let Some(Operand::Numeric(input, _)) =
+                    self.aggregates.and_then(|a| a.get(name.as_str()))
+                else {
+                    return Err(self.error("missing sequence receiver"));
+                };
+                let edge = self.builder.sequence_length(*input, self.syntax)?;
+                Ok(Scalar::stored(edge, &NumericKind::scalar(Repr::U64)))
             }
             Expr::Name(name) => {
                 if let Some(value) = locals.get(name.as_str()) {
@@ -635,10 +705,11 @@ impl Scalars<'_> {
             .ok_or_else(|| self.error(format!("missing checked specialization of {origin}")))?;
         let mut values = Vec::with_capacity(args.len());
         for (param, arg) in f.signature.inputs.iter().zip(args) {
-            values.push(
+            values.push(Operand::Numeric(
                 self.convert_kind(caller, arg.clone(), &param.kind, Destination::Argument)?
                     .edge(),
-            );
+                &param.kind,
+            ));
         }
         let edge = self.inline_body(module, &f, &values, depth, &[])?;
         Scalar::declared(edge, &f.signature.result)
@@ -656,20 +727,51 @@ impl Scalars<'_> {
         locals: &Locals<'_>,
         slots: &super::tick::Slots<'_>,
     ) -> Result<PendingValue> {
-        let (home, key) = caller
-            .callable_origin(name)
+        let origin = match self.aggregates.and_then(|s| s.get(name)) {
+            Some(Operand::Function(id)) => Some(*id),
+            _ => plan.target.as_deref(),
+        };
+        let (home, key) = origin
             .and_then(|origin| origin.rsplit_once('/'))
             .ok_or_else(|| self.error(format!("missing checked target {name}")))?;
         let home = self
             .program
             .module(home)
             .ok_or_else(|| self.error("unlinked function module"))?;
+        // The slot can forget parameter names and widen a write bound.
+        // After substitution use the implementation's parameter names and
+        // body instance. Never use the erased slot as the cache key.
+        let signature = if plan.target.is_none() {
+            &home
+                .implementation(key)
+                .filter(|f| plan.signature.accepts(&f.signature))
+                .ok_or_else(|| self.error("incompatible checked callback target"))?
+                .signature
+        } else {
+            &plan.signature
+        };
         let body = home
-            .checked_instance(key, &plan.signature)
+            .checked_instance(key, signature)
             .ok_or_else(|| self.error(format!("missing checked specialization of {name}")))?;
         let mut values = Vec::with_capacity(args.len());
         for (i, arg) in args.iter().enumerate() {
             let param = &plan.signature.inputs[i].kind;
+            if matches!(param, Kind::Function(..)) {
+                let origin = plan.functions[i]
+                    .as_deref()
+                    .or_else(|| match arg {
+                        Expr::Name(key) => {
+                            match self.aggregates.and_then(|s| s.get(key.as_str())) {
+                                Some(Operand::Function(id)) => Some(*id),
+                                _ => None,
+                            }
+                        }
+                        _ => None,
+                    })
+                    .ok_or_else(|| self.error("missing checked function argument"))?;
+                values.push(Operand::Function(origin));
+                continue;
+            }
             let from = &plan.inputs[i];
             let site = plan.conversions[i];
             let edge = if matches!(param, Kind::Matrix(..)) {
@@ -678,10 +780,10 @@ impl Scalars<'_> {
             } else {
                 self.value(caller, locals, arg, param, site, slots)?
             };
-            values.push(edge);
+            values.push(Operand::Numeric(edge, param));
         }
         let invoke = |frame: &mut Scalars<'_>| {
-            frame.check_extents(&plan.sizes.inputs, &values, None)?;
+            frame.check_arguments(&plan.sizes.inputs, &values, None)?;
             frame.inline_body(home, &body, &values, frame.depth + 1, &plan.sizes.returns)
         };
         if !plan.sizes.inputs.is_empty()
@@ -744,7 +846,7 @@ impl Scalars<'_> {
         &mut self,
         module: &Module,
         f: &crate::draft16::Function,
-        args: &[PendingValue],
+        args: &[Operand<'_>],
         depth: usize,
         returns: &[(crate::draft16::Extent, crate::draft16::Extent)],
     ) -> Result<PendingValue> {
@@ -757,13 +859,15 @@ impl Scalars<'_> {
             .ok_or_else(|| self.error("excessive call specialization"))?;
         let mut scope = Scope::new();
         let mut locals = Locals::new();
-        for (param, &edge) in f.signature.inputs.iter().zip(args) {
+        for (param, &argument) in f.signature.inputs.iter().zip(args) {
             let key = param
                 .name
                 .as_deref()
                 .ok_or_else(|| self.error("unnamed function input"))?;
-            scope.insert(key, Operand::Numeric(edge, &param.kind));
-            if let Some(value) = Scalar::declared(edge, &param.kind) {
+            scope.insert(key, argument);
+            if let Operand::Numeric(edge, _) = argument
+                && let Some(value) = Scalar::declared(edge, &param.kind)
+            {
                 locals.insert(key, value);
             }
         }
@@ -774,7 +878,7 @@ impl Scalars<'_> {
             Body::Match(arms) => {
                 let result =
                     self.match_result(module, &f.signature, &locals, &scope, arms, depth)?;
-                self.check_extents(returns, args, Some(result))?;
+                self.check_arguments(returns, args, Some(result))?;
                 return Ok(result);
             }
         };
@@ -784,7 +888,7 @@ impl Scalars<'_> {
                 builder: self.builder,
                 aggregates: Some(&scope),
                 program: self.program,
-                syntax: self.syntax,
+                syntax: stmt.checked.source.as_ref().unwrap_or(self.syntax),
                 remaining: self.remaining,
             };
             let (expr, binding) = match &stmt.form {
@@ -813,7 +917,7 @@ impl Scalars<'_> {
                 && (binding.is_some() || ordinal + 1 == statements.len())
             {
                 // A named result can be consumed by a subsequent statement.
-                callee.check_extents(returns, args, Some(edge))?;
+                callee.check_arguments(returns, args, Some(edge))?;
                 last = Some(edge);
             }
             if let Some(name) = binding {

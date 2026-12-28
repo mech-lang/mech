@@ -588,7 +588,13 @@ impl Frame<'_> {
         {
             let sizes = instruction::CallSizes::collect(signature, &specialized, &sizes)?;
             self.flow.may_fail |= !sizes.inputs.is_empty() || !sizes.returns.is_empty();
+            let origin = |value: &Value| match &value.data {
+                Data::Function(key) => Some(key.clone()),
+                _ => None,
+            };
             let checked = CheckedCall {
+                target: origin(&target),
+                functions: values.iter().map(origin).collect(),
                 sizes,
                 catalog,
                 signature: specialized.clone(),
@@ -735,7 +741,7 @@ impl Frame<'_> {
         self.convert(result, &expected, Destination::Return)
     }
 
-    fn intrinsic(&mut self, name: &str, args: &[Expr]) -> Result<Value> {
+    pub(super) fn intrinsic(&mut self, name: &str, args: &[Expr]) -> Result<Value> {
         match (name, args) {
             ("abs2" | "real" | "imag" | "conj", [x]) => {
                 let v = self.receive(x, None, Destination::Operand)?;

@@ -74,6 +74,7 @@ fn checked_call_boundaries() {
     let run = |name: &str, backend: Option<Box<dyn NumericBackend>>, opt: Optimizations| {
         let executor = GraphNumericBackend::new(backend, opt.lanes, opt.lanes);
         assert_eq!(executor.name(), name);
+        parity::platform_composition::check(&executor, opt);
         check_fixed_receiver(&executor, opt);
         check_wildcard_axis(&executor, opt);
         check_dependent_result(&executor, opt);

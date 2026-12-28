@@ -87,6 +87,10 @@ pub(crate) enum CheckedOperation {
 /// are materialized at the specialized parameter, never at their default.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct CheckedCall {
+    /// Statically resolved functions are tied to the exporting module.
+    /// None represents a slot whose target is supplied by the caller.
+    pub target: Option<String>,
+    pub functions: Vec<Option<String>>,
     /// Selected canonical operation, including calls through local aliases.
     pub catalog: Option<&'static str>,
     pub signature: Signature,
@@ -270,6 +274,12 @@ impl<T> std::ops::Deref for Site<T> {
 pub(crate) type SelectionSite = Site<CheckedSelection>;
 
 #[derive(Clone, Debug, PartialEq)]
+pub(crate) struct CheckedIteration {
+    pub source: Kind,
+    pub result: Kind,
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Expr {
     Pipe {
         initial: Box<Expr>,
@@ -288,7 +298,7 @@ pub(crate) enum Expr {
     Binary(Box<Expr>, String, Box<Expr>, Site<CheckedBinary>),
     Call(String, Vec<Expr>, Site<CheckedCall>),
     Lambda(Vec<(String, Option<Param>)>, Box<Expr>),
-    Project(String, String),
+    Project(String, String, Site<String>),
     Index(Box<Expr>, Box<Expr>, SelectionSite),
     /// A single selected row or column. The other axis is retained in full.
     Axis(Box<Expr>, usize, Box<Expr>, SelectionSite),
@@ -303,6 +313,7 @@ pub(crate) enum Expr {
     Set(Vec<Expr>),
     Map(Vec<(Expr, Expr)>),
     Comprehension {
+        checked: Site<CheckedIteration>,
         value: Box<Expr>,
         name: String,
         source: Box<Expr>,

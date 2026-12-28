@@ -92,44 +92,32 @@ pub(super) fn locals(control: &crate::ComprehensionDeclaration) -> Vec<SchemaId>
         .collect()
 }
 
-pub(super) fn all_local_definitions(
-    control: &crate::ComprehensionDeclaration,
-) -> Vec<(bool, bool, u32, u32, SchemaId)> {
-    fn append_match(
-        control: &crate::MatchDeclaration,
-        output: &mut Vec<(bool, bool, u32, u32, SchemaId)>,
-    ) {
-        for arm in &control.arms {
-            if let crate::MatchPattern::Structural(pattern) = &arm.pattern {
-                pattern.bindings(&mut |local, schema| {
-                    output.push((true, true, arm.body.id.0, local, *schema));
-                });
-            }
-            for block in arm.guard.iter().chain(core::iter::once(&arm.body)) {
-                for operation in &block.operations {
-                    output.push((false, false, block.id.0, operation.node, operation.schema));
-                    match &operation.body {
-                        crate::ControlOperationBody::Operation { .. }
-                        | crate::ControlOperationBody::Recur(_)
-                        | crate::ControlOperationBody::Suspend
-                        | crate::ControlOperationBody::Assert
-                        | crate::ControlOperationBody::Publish => {}
-                        crate::ControlOperationBody::Match(nested) => append_match(nested, output),
-                        crate::ControlOperationBody::Iteration(nested) => {
-                            output.extend(super::iteration::all_local_definitions(nested))
-                        }
-                        crate::ControlOperationBody::Comprehension(nested) => {
-                            append_comprehension(nested, output)
-                        }
-                    }
-                }
-            }
+/// A collection always materializes a canonical snapshot. Even when its
+/// yield count is fixed, a nested collection has the same publication ABI
+/// as a top-level one. Other locals may use dense storage.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum LocalStorage {
+    Derived,
+    Binding,
+    Collection,
+}
+impl LocalStorage {
+    pub(super) fn for_body(body: &crate::ControlOperationBody) -> Self {
+        if matches!(body, crate::ControlOperationBody::Comprehension(_)) {
+            Self::Collection
+        } else {
+            Self::Derived
         }
     }
+}
+pub(super) type LocalDefinition = (bool, LocalStorage, u32, u32, SchemaId);
 
+pub(super) fn all_local_definitions(
+    control: &crate::ComprehensionDeclaration,
+) -> Vec<LocalDefinition> {
     fn append_comprehension(
         control: &crate::ComprehensionDeclaration,
-        output: &mut Vec<(bool, bool, u32, u32, SchemaId)>,
+        output: &mut Vec<LocalDefinition>,
     ) {
         let mut next_local = 0u32;
         for step in &control.steps {
@@ -137,7 +125,7 @@ pub(super) fn all_local_definitions(
                 crate::ComprehensionStep::Generator { pattern, .. } => {
                     pattern.bindings(&mut |local, schema| {
                         assert_eq!(local, next_local, "validated collection locals");
-                        output.push((false, true, control.id.0, local, *schema));
+                        output.push((false, LocalStorage::Binding, control.id.0, local, *schema));
                         next_local += 1;
                     });
                 }
@@ -145,17 +133,16 @@ pub(super) fn all_local_definitions(
                     assert_eq!(operation.local, next_local, "validated collection locals");
                     output.push((
                         false,
-                        matches!(
-                            operation.body,
-                            crate::ControlOperationBody::Comprehension(_)
-                        ),
+                        LocalStorage::for_body(&operation.body),
                         control.id.0,
                         operation.local,
                         operation.schema,
                     ));
                     next_local += 1;
                     match &operation.body {
-                        crate::ControlOperationBody::Match(nested) => append_match(nested, output),
+                        crate::ControlOperationBody::Match(nested) => {
+                            output.extend(all_match_local_definitions(nested))
+                        }
                         crate::ControlOperationBody::Iteration(nested) => {
                             output.extend(super::iteration::all_local_definitions(nested))
                         }
@@ -181,20 +168,23 @@ pub(super) fn all_local_definitions(
 
 pub(super) fn all_match_local_definitions(
     control: &crate::MatchDeclaration,
-) -> Vec<(bool, bool, u32, u32, SchemaId)> {
-    fn append(
-        control: &crate::MatchDeclaration,
-        output: &mut Vec<(bool, bool, u32, u32, SchemaId)>,
-    ) {
+) -> Vec<LocalDefinition> {
+    fn append(control: &crate::MatchDeclaration, output: &mut Vec<LocalDefinition>) {
         for arm in &control.arms {
             if let crate::MatchPattern::Structural(pattern) = &arm.pattern {
                 pattern.bindings(&mut |local, schema| {
-                    output.push((true, true, arm.body.id.0, local, *schema));
+                    output.push((true, LocalStorage::Binding, arm.body.id.0, local, *schema));
                 });
             }
             for block in arm.guard.iter().chain(core::iter::once(&arm.body)) {
                 for operation in &block.operations {
-                    output.push((false, false, block.id.0, operation.node, operation.schema));
+                    output.push((
+                        false,
+                        LocalStorage::for_body(&operation.body),
+                        block.id.0,
+                        operation.node,
+                        operation.schema,
+                    ));
                     match &operation.body {
                         crate::ControlOperationBody::Operation { .. }
                         | crate::ControlOperationBody::Recur(_)
@@ -1464,7 +1454,10 @@ mod tests {
         let definitions = all_local_definitions(&control);
         assert_eq!(definitions.len(), OPERATION_COUNT as usize);
         for (local, definition) in definitions.into_iter().enumerate() {
-            assert_eq!(definition, (false, false, 7, local as u32, schema));
+            assert_eq!(
+                definition,
+                (false, LocalStorage::Derived, 7, local as u32, schema)
+            );
         }
         let scopes = control
             .steps

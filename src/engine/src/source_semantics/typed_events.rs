@@ -731,19 +731,24 @@ impl<'a> Handler<'a> {
                 };
                 let lhs = operand(x, &plan.left)?;
                 let rhs = operand(y, &plan.right)?;
-                if lhs.row.is_some() || rhs.row.is_some() {
-                    return Err(graph.unsupported("arithmetic on unit-bearing integer rows"));
-                }
-                let (left, right) = (lhs.edge, rhs.edge);
-                let operator = match op.as_str() {
-                    "+" => CanonicalOperator::Add,
-                    "-" => CanonicalOperator::Subtract,
-                    "*" => CanonicalOperator::Multiply,
-                    "/" => CanonicalOperator::Divide,
-                    _ => return Err(graph.unsupported("an unsupported event operator")),
+                let right = rhs.edge;
+                let mut frame = Scalars {
+                    depth: 0,
+                    builder: &mut graph.builder,
+                    program: graph.modules,
+                    syntax,
+                    remaining: &mut graph.remaining,
+                    aggregates: None,
                 };
-                let result = graph.builder.emit_operator(operator, left, right, syntax)?;
-                if operator == CanonicalOperator::Divide {
+                let result = frame
+                    .lower_binary(
+                        Scalar::stored(lhs.edge, plan.left.kind().unwrap()),
+                        op,
+                        Scalar::stored(right, plan.right.kind().unwrap()),
+                        plan,
+                    )?
+                    .edge();
+                if op == "/" {
                     let zero = Number::literal("0", None)
                         .and_then(|n| n.resolve(plan.right.kind()))
                         .map_err(|e| graph.unsupported(&e))?;
@@ -765,81 +770,51 @@ impl<'a> Handler<'a> {
                         value: valid,
                     });
                 }
-                Ok(EventValue::plain(result))
+                Ok(EventValue::new(result, &checked.get().unwrap().result))
             }
-            Expr::Project(receiver, key) if key == "length" => {
+            Expr::Project(receiver, _, site)
+                if site.get().is_some_and(|k| k.as_str() == "sequence/length") =>
+            {
                 let r = self
                     .values
                     .get(receiver.as_str())
                     .copied()
                     .ok_or_else(|| graph.unsupported("an unbound length receiver"))?;
-                let (args, schema) = graph
-                    .builder
-                    .resolve_maintained_call("sequence/length", vec![r.edge], syntax)?
-                    .ok_or_else(|| graph.unsupported("an unavailable sequence/length"))?;
-                Ok(EventValue::plain(graph.builder.emit_with_schema_draft(
-                    "sequence/length",
-                    args,
-                    schema,
-                    syntax,
-                    "projection",
-                    Some(receiver.clone()),
-                )))
+                Ok(EventValue::plain(
+                    graph.builder.sequence_length(r.edge, syntax)?,
+                ))
             }
             Expr::Comprehension {
                 value,
                 name,
                 source,
-                guard: Some(test),
+                guard,
+                checked,
             } => {
-                let Expr::Binary(item, times, unit, _) = value.as_ref() else {
-                    return Err(graph.unsupported("an unsupported filter yield"));
-                };
-                let Expr::Binary(subject, predicate, limit, _) = test.as_ref() else {
-                    return Err(graph.unsupported("an unsupported filter predicate"));
-                };
-                let Expr::Number(factor, Some(suffix)) = unit.as_ref() else {
-                    return Err(graph.unsupported("an untyped unit factor"));
-                };
-                let Expr::Number(upper, Some(base)) = limit.as_ref() else {
-                    return Err(graph.unsupported("an untyped filter limit"));
-                };
-                let Kind::Numeric(element) = suffix.as_ref() else {
-                    return Err(graph.unsupported("a nonnumeric filter factor"));
-                };
-                if !matches!(item.as_ref(),Expr::Name(id) if id==name)
-                    || !matches!(subject.as_ref(),Expr::Name(id) if id==name)
-                    || times != "*"
-                    || predicate != "<="
-                    || element.repr != Repr::U16
-                    || element.interval.is_some()
-                    || **base != Kind::Numeric(NumericKind::scalar(Repr::U16))
-                {
-                    return Err(graph.unsupported("an incompatible filter or unit"));
-                }
+                let plan = checked
+                    .get()
+                    .ok_or_else(|| graph.unsupported("missing checked iteration"))?;
                 let raw = self.expr(graph, source)?;
-                if !raw
-                    .row
-                    .is_some_and(|k| k.unit.is_scalar() && k.interval.is_none())
-                {
-                    return Err(graph.unsupported("a filter on a scaled input row"));
-                }
-                let exact = |n: &crate::draft16::Number| {
-                    n.as_u64()
-                        .and_then(|n| u16::try_from(n).ok())
-                        .ok_or_else(|| graph.unsupported("an invalid u16 literal"))
-                };
-                let edge = graph.builder.typed_row_filter(
-                    raw.edge,
-                    exact(upper)?,
-                    exact(factor)?,
-                    self.opts.tagging,
+                let mut frame = Scalars {
+                    depth: 0,
+                    builder: &mut graph.builder,
+                    program: graph.modules,
                     syntax,
+                    remaining: &mut graph.remaining,
+                    aggregates: None,
+                };
+                let edge = frame.iteration(
+                    self.module,
+                    &Locals::new(),
+                    &BTreeMap::new(),
+                    plan,
+                    raw.edge,
+                    name,
+                    guard.as_deref(),
+                    value,
+                    self.opts.tagging,
                 )?;
-                Ok(EventValue {
-                    edge,
-                    row: Some(element),
-                })
+                Ok(EventValue::new(edge, &plan.result))
             }
             _ => Err(graph.unsupported("an unsupported event expression")),
         }

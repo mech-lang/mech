@@ -280,13 +280,14 @@ pub(super) fn bind_float_scale(
             request
                 .schemas
                 .get(request.output.schema_id)
-                .map(|s| s.body()),
+                .map(|s| comparison_element_body(s.body())),
             Some(SchemaBody::FloatingPoint(mech_core::FloatWidth::W64))
         )
     {
         return Err(ResidentKernelBindError::UnsupportedLayout);
     }
-    let kernel = bind(request, 3, rescale_float)?;
+    let kernel = bind(request, 3, rescale_float)?
+        .with_work_accounting(ResidentKernelWorkAccounting::RuntimeMetered);
     Ok(crate::resident::native_semantics::certify(
         request,
         kernel,
@@ -325,24 +326,29 @@ fn rescale_float(
     inputs: &dyn ResidentKernelInputs,
     output: ResidentValueMut<'_>,
 ) -> Result<bool, ResidentKernelError> {
-    let [x] = f64_input(inputs, 0)? else {
-        return Err(ResidentKernelError::InvalidShape);
-    };
+    let xs = f64_input(inputs, 0)?;
     let (n, d) = scale_inputs(inputs, 1)?;
     let output = f64_output(output)?;
-    if output.len() != 1 {
+    if output.len() != xs.len() {
         return Err(ResidentKernelError::InvalidShape);
     }
     PreparedKernel::new(
         (),
         budget::resident_cost! {
-            compute_work: 1, ..budget::KernelCostEstimate::default()
+            compute_work: budget::checked_u64(xs.len())?, ..budget::KernelCostEstimate::default()
         },
     )
     .admit()?
     .into_plan();
-    let scaled = scale_f64(*x, n, d)?;
-    Ok(replace_f64(output, |_| scaled))
+    // This is candidate storage. A failed lane aborts the operation and
+    // cannot expose a partially scaled matrix to the next graph node.
+    let mut changed = false;
+    for (&x, dst) in xs.iter().zip(output) {
+        let scaled = scale_f64(x, n, d)?;
+        changed |= dst.to_bits() != scaled.to_bits();
+        *dst = scaled;
+    }
+    Ok(changed)
 }
 
 // Round (significand * n / d) * 2^exp exactly once. The product has at

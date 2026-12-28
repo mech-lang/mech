@@ -19,9 +19,15 @@ pub(super) fn storage_key(kind: &Kind) -> Option<[u8; 32]> {
             Some(hash.finalize().into())
         }
         Kind::Matrix(element, _) | Kind::Option(element) => storage_key(element),
-        Kind::Table(columns, _) if columns.iter().any(|(_, k)| storage_key(k).is_some()) => {
+        Kind::Table(columns, _) | Kind::Record(columns)
+            if columns.iter().any(|(_, k)| storage_key(k).is_some()) =>
+        {
             let mut hash = Sha256::new();
-            hash.update(b"mech-table-state-v1");
+            hash.update(if matches!(kind, Kind::Record(_)) {
+                &b"mech-record-state-v1"[..]
+            } else {
+                &b"mech-table-state-v1"[..]
+            });
             for (name, column) in columns {
                 hash.update((name.len() as u64).to_le_bytes());
                 hash.update(name.as_bytes());
@@ -84,6 +90,22 @@ impl<'a> Inliner<'a, '_> {
 }
 
 impl Scalars<'_> {
+    fn arithmetic_operand(
+        &mut self,
+        module: &Module,
+        locals: &Locals<'_>,
+        expr: &Expr,
+        kind: &Kind,
+        slots: &tick::Slots<'_>,
+    ) -> Result<Scalar> {
+        if let Kind::Matrix(element, _) = kind {
+            let edge = self.aggregate(module, locals, expr, kind, slots)?;
+            Ok(Scalar::stored(edge, self.numeric(element)?))
+        } else {
+            self.expression_in(module, locals, expr, self.depth, slots)
+        }
+    }
+
     /// Matrix layout comes from the actual edge, never from a destination
     /// axis. Preserve the producer's representation until after arithmetic.
     pub(super) fn store_matrix(
@@ -146,9 +168,7 @@ impl Scalars<'_> {
             return Err(self.error("a change of matrix element kind"));
         };
         if a.unit != b.unit || b.interval.is_some() && a.interval != b.interval {
-            return Err(
-                self.error("a matrix conversion requiring per-element scaling or refinement")
-            );
+            return self.convert_lanes(edge, a, b, Destination::Assignment);
         }
         let k = b
             .repr
@@ -166,7 +186,88 @@ impl Scalars<'_> {
         Ok(result)
     }
 
-    fn matrix_axes(&self, edge: PendingValue) -> Result<Vec<Size>> {
+    pub(super) fn convert_lanes(
+        &mut self,
+        edge: PendingValue,
+        from: &NumericKind,
+        to: &NumericKind,
+        site: Destination,
+    ) -> Result<PendingValue> {
+        if from.repr == Repr::F64 && to.repr == Repr::F64 && to.interval.is_none() {
+            return Ok(self.convert(Scalar::stored(edge, from), to, site)?.edge());
+        }
+        let axes = self.matrix_axes(edge)?;
+        self.map_fixed(&axes, to.repr, |frame, i| {
+            let value = frame.lane(edge, i, from)?;
+            Ok(frame.convert(value, to, site)?.edge())
+        })
+    }
+
+    pub(super) fn lane(
+        &mut self,
+        edge: PendingValue,
+        ordinal: PendingValue,
+        kind: &NumericKind,
+    ) -> Result<Scalar> {
+        let cell = if matches!(
+            self.builder.schema_draft_of(edge)?.body,
+            SchemaBody::Matrix { .. }
+        ) {
+            self.builder
+                .select_values(edge, vec![Some(ordinal)], self.syntax)?
+        } else {
+            edge
+        };
+        Ok(Scalar::stored(cell, kind))
+    }
+
+    /// Specialize scalar-only kernels in physical order, never assuming that
+    /// a capacity or a destination supplies a producer's missing extent.
+    pub(super) fn map_fixed(
+        &mut self,
+        axes: &[Size],
+        repr: Repr,
+        mut apply: impl FnMut(&mut Self, PendingValue) -> Result<PendingValue>,
+    ) -> Result<PendingValue> {
+        let [Size::Fixed(h), Size::Fixed(w)] = axes else {
+            return Err(self.error("scalar-only operation on a live matrix extent"));
+        };
+        let count = h
+            .checked_mul(*w)
+            .and_then(|n| usize::try_from(n).ok())
+            .ok_or_else(|| self.error("matrix extent overflow"))?;
+        *self.remaining = self
+            .remaining
+            .checked_sub(count)
+            .ok_or_else(|| self.error("excessive matrix specialization"))?;
+        let schema = builtin_schema_draft(self.schema(repr)?);
+        if count == 0 {
+            return Ok(self.builder.constant_draft(
+                SchemaDraft {
+                    body: SchemaBody::Matrix {
+                        element: Box::new(schema.body),
+                        dimensions: Box::new([
+                            DimensionExpr::Constant(*h),
+                            DimensionExpr::Constant(*w),
+                        ]),
+                    },
+                    ..schema
+                },
+                ValueDataDraft::Matrix(Box::new([])),
+            ));
+        }
+        let mut cells = vec![vec![None; *w as usize]; *h as usize];
+        for j in 0..count {
+            let i = self
+                .builder
+                .constant(BuiltinSchema::U64, ValueDataDraft::U64(j as u64 + 1));
+            cells[j % *h as usize][j / *h as usize] = Some(apply(self, i)?);
+        }
+        self.builder
+            .assemble_matrix(cells, Some(&schema), false, self.syntax)
+    }
+
+    pub(super) fn matrix_axes(&self, edge: PendingValue) -> Result<Vec<Size>> {
         let schema = self.builder.schema_draft_of(edge)?;
         let SchemaBody::Matrix { dimensions, .. } = &schema.body else {
             return Err(self.error("missing matrix extent"));
@@ -201,29 +302,22 @@ impl Scalars<'_> {
         {
             return Err(self.error("a live matrix axis without a checked extent"));
         }
-        let (args, schema) = self
-            .builder
-            .resolve_maintained_call("sequence/length", vec![row], self.syntax)?
-            .ok_or_else(|| self.error("an unavailable sequence/length"))?;
-        Ok(self.builder.emit_with_schema_draft(
-            "sequence/length",
-            args,
-            schema,
-            self.syntax,
-            "fresh-row-width",
-            None,
-        ))
+        self.builder.sequence_length(row, self.syntax)
     }
 
     fn extent_value(
         &mut self,
         extent: &Extent,
-        inputs: &[PendingValue],
+        inputs: &[Operand<'_>],
         result: Option<PendingValue>,
     ) -> Result<PendingValue> {
+        let get = |i: usize| match inputs.get(i) {
+            Some(Operand::Numeric(edge, _) | Operand::Value(edge)) => Ok(*edge),
+            _ => Err(self.error("missing size witness edge")),
+        };
         match extent {
-            Extent::Scalar(i) => Ok(inputs[*i]),
-            Extent::InputAxis(i, axis) => self.axis_extent(inputs[*i], *axis),
+            Extent::Scalar(i) => get(*i),
+            Extent::InputAxis(i, axis) => self.axis_extent(get(*i)?, *axis),
             Extent::ResultAxis(axis) => self.axis_extent(
                 result.ok_or_else(|| self.error("missing result extent"))?,
                 *axis,
@@ -256,6 +350,26 @@ impl Scalars<'_> {
         inputs: &[PendingValue],
         result: Option<PendingValue>,
     ) -> Result<()> {
+        if checks.is_empty() {
+            return Ok(());
+        }
+        self.check_arguments(
+            checks,
+            &inputs
+                .iter()
+                .copied()
+                .map(Operand::Value)
+                .collect::<Vec<_>>(),
+            result,
+        )
+    }
+
+    pub(super) fn check_arguments(
+        &mut self,
+        checks: &[(Extent, Extent)],
+        inputs: &[Operand<'_>],
+        result: Option<PendingValue>,
+    ) -> Result<()> {
         for (a, b) in checks {
             let left = self.extent_value(a, inputs, result)?;
             let right = self.extent_value(b, inputs, result)?;
@@ -286,6 +400,35 @@ impl Scalars<'_> {
             .ok_or_else(|| self.error("missing aggregate scope"))?;
         match (expr, kind) {
             (_, Kind::Bool) => self.boolean(module, locals, expr, self.depth, slots),
+            (Expr::Record(entries), Kind::Record(fields)) => {
+                let mut members = Vec::with_capacity(fields.len());
+                for (key, expr) in entries {
+                    let (_, field) = fields
+                        .iter()
+                        .find(|(name, _)| name == key)
+                        .ok_or_else(|| self.error("unknown record field"))?;
+                    let value =
+                        self.value(module, locals, expr, field, Destination::Initializer, slots)?;
+                    members.push((key.clone(), value));
+                }
+                self.builder.pack_record(members, self.syntax)
+            }
+            (Expr::Field(base, key), _)
+                if let Expr::Name(name) = base.as_ref()
+                    && let Some(Operand::Numeric(record, Kind::Record(fields))) =
+                        scope.get(name.as_str()).copied() =>
+            {
+                let (_, source) = fields
+                    .iter()
+                    .find(|(k, _)| k == key)
+                    .ok_or_else(|| self.error("unknown record field"))?;
+                let value = self.builder.select_field(record, key, self.syntax)?;
+                if source == kind {
+                    Ok(value)
+                } else {
+                    self.store_matrix(value, source, kind)
+                }
+            }
             (Expr::Call(name, args, checked), Kind::Matrix(..)) => {
                 let plan = checked
                     .get()
@@ -424,108 +567,50 @@ impl Scalars<'_> {
                 let Some(CheckedOperation::Arithmetic(plan)) = &checked.operation else {
                     return Err(self.error("missing matrix lane plan"));
                 };
-                let lane = plan
-                    .result
-                    .kind()
-                    .ok_or_else(|| self.error("unknown arithmetic lane"))?;
-                if !plan.residual.is_scalar() || (op == "/" && lane.repr == Repr::R64) {
-                    return Err(self.error("a scaled or exact rational matrix operation"));
-                }
-                let mut operand = |expr: &Expr,
-                                   source: &Kind,
-                                   resolved: &crate::draft16::Number|
-                 -> Result<PendingValue> {
-                    let expected = resolved
-                        .kind()
-                        .ok_or_else(|| self.error("unresolved lane"))?;
-                    if matches!(op.as_str(), "+" | "-") && expected.unit != lane.unit {
-                        return Err(self.error("mixed-scale matrix arithmetic"));
-                    }
-                    if matches!(source, Kind::Matrix(..)) {
-                        self.aggregate(module, locals, expr, source, slots)
-                    } else {
-                        let scalar = self.expression_in(module, locals, expr, self.depth, slots)?;
-                        Ok(self.convert(scalar, expected, Destination::Operand)?.edge())
-                    }
-                };
-                let a = operand(left, &checked.left, &plan.left)?;
-                let b = operand(right, &checked.right, &plan.right)?;
-                let operation = self.arithmetic_operator(op)?;
-                let result = self.builder.emit_operator(operation, a, b, self.syntax)?;
-                let schema = self.builder.schema_draft_of(result)?;
-                if !matches!(&schema.body,SchemaBody::Matrix{element,..} if **element==builtin_schema_draft(self.schema(lane.repr)?).body)
-                {
-                    return Err(self.error("catalog and matrix lane representations disagree"));
-                }
+                let a = self.arithmetic_operand(module, locals, left, &checked.left, slots)?;
+                let b = self.arithmetic_operand(module, locals, right, &checked.right, slots)?;
+                let result = self.lower_binary(a, op, b, plan)?.edge();
                 self.store_matrix(result, &checked.result, kind)
             }
             (
                 Expr::Comprehension {
+                    checked,
+                    source,
                     value,
                     name,
-                    source,
-                    guard: Some(condition),
+                    guard,
                 },
                 Kind::Matrix(..),
             ) => {
-                let lookup = |name: &str| match scope.get(name).copied() {
-                    Some(Operand::Numeric(edge, k)) => Some((edge, k)),
-                    _ => None,
-                };
-                let Expr::Binary(lo, range, hi, _) = source.as_ref() else {
-                    return Err(self.error("an unindexed generator"));
-                };
-                let Expr::Project(receiver, member) = hi.as_ref() else {
-                    return Err(self.error("a non-axis generator extent"));
-                };
-                let indexed = |e: &Expr| match e {
-                    Expr::Index(base, idx, _) if matches!(idx.as_ref(),Expr::Name(n) if n==name) => {
-                        match base.as_ref() {
-                            Expr::Name(key) => lookup(key),
-                            _ => None,
-                        }
-                    }
-                    _ => None,
-                };
-                let (Some((data, row)), Some((mask, mask_kind))) =
-                    (indexed(value), indexed(condition))
-                else {
-                    return Err(self.error("a non-positional mask or yield"));
-                };
-                let row_element = |k: &Kind| matches!(k, Kind::Matrix(_,axes) if matches!(axes.as_slice(), [Size::Fixed(1),_]));
-                if !row_element(row)
-                    || !row_element(mask_kind)
-                    || !matches!(mask_kind,Kind::Matrix(k,_) if **k==Kind::Bool)
-                    || !matches!(lo.as_ref(),Expr::Number(n,_) if n.as_u64()==Some(1))
-                    || range != "..="
-                    || member != "length"
-                    || !matches!(value.as_ref(),Expr::Index(base,_,_) if matches!(base.as_ref(),Expr::Name(n) if n==receiver))
-                {
-                    return Err(self.error("a mask without a matching input axis"));
-                }
-                // Filtering preserves the element type, not the population.
-                // Check the actual return before applying any caller context.
-                let (Kind::Matrix(element, axes), Kind::Matrix(_, mask_axes)) = (row, mask_kind)
-                else {
+                let plan = checked
+                    .get()
+                    .ok_or_else(|| self.error("missing checked iteration"))?;
+                let raw = self.value(
+                    module,
+                    locals,
+                    source,
+                    &plan.source,
+                    Destination::Operand,
+                    slots,
+                )?;
+                let result = self.iteration(
+                    module,
+                    locals,
+                    slots,
+                    plan,
+                    raw,
+                    name,
+                    guard.as_deref(),
+                    value,
+                    false,
+                )?;
+                // A filter's physical yield count, not the generator's
+                // capacity, must satisfy the receiving declaration.
+                let Kind::Matrix(k, _) = &plan.result else {
                     unreachable!()
                 };
-                // The population of the entire mask is evidence only if
-                // this generator visits precisely that many positions.
-                let width = match (&axes[1], &mask_axes[1]) {
-                    (Size::Fixed(a), Size::Fixed(b)) if a == b => {
-                        self.builder.mask_population(mask)
-                    }
-                    _ => None,
-                }
-                .map_or(Size::Any, Size::Fixed);
-                let selected = if matches!(width, Size::Fixed(_)) {
-                    self.builder
-                        .select_values(data, vec![None, Some(mask)], self.syntax)?
-                } else {
-                    self.builder.filtered_row(data, mask, self.syntax)?
-                };
-                let fresh = Kind::Matrix(element.clone(), vec![Size::Fixed(1), width]);
-                self.store_matrix(selected, &fresh, kind)
+                let produced = Kind::Matrix(k.clone(), self.matrix_axes(result)?);
+                self.store_matrix(result, &produced, kind)
             }
             (Expr::Matrix(rows), Kind::Matrix(element, axes)) => {
                 let [Size::Fixed(h), Size::Fixed(w)] = axes.as_slice() else {
@@ -600,6 +685,51 @@ impl Scalars<'_> {
     /// comprehension driven by its own indices and guarded by a peer
     /// mask is exactly ordinary rectangular selection. The mask producer
     /// owns the live population, even for an empty result.
+    pub(super) fn iteration(
+        &mut self,
+        module: &Module,
+        locals: &Locals<'_>,
+        slots: &tick::Slots<'_>,
+        plan: &crate::draft16::CheckedIteration,
+        source: PendingValue,
+        name: &str,
+        guard: Option<&Expr>,
+        value: &Expr,
+        erase_identity: bool,
+    ) -> Result<PendingValue> {
+        let (Kind::Matrix(input, _), Kind::Matrix(output, _)) = (&plan.source, &plan.result) else {
+            return Err(self.error("expected matrix generator and yield"));
+        };
+        let syntax = self.syntax;
+        self.builder.resolved_row(source, syntax, |builder, item| {
+            let mut scope = self.aggregates.cloned().unwrap_or_default();
+            let mut locals = locals.clone();
+            scope.insert(name, Operand::Numeric(item, input));
+            if let Some(scalar) = Scalar::declared(item, input) {
+                locals.insert(name, scalar);
+            }
+            let mut body = Scalars {
+                builder,
+                depth: self.depth,
+                aggregates: Some(&scope),
+                program: self.program,
+                syntax,
+                remaining: self.remaining,
+            };
+            let test = guard
+                .map(|g| body.boolean(module, &locals, g, body.depth, slots))
+                .transpose()?
+                .map(|edge| (body.builder.nodes.len(), edge));
+            let result = body.value(module, &locals, value, output, Destination::Operand, slots)?;
+            let result = if erase_identity {
+                body.builder.elide_integer_identity(result)
+            } else {
+                result
+            };
+            Ok((test, result))
+        })
+    }
+
     fn matrix_call(
         &mut self,
         module: &Module,
@@ -912,8 +1042,11 @@ impl<'g> Scalars<'g> {
         )? {
             return Ok(next);
         }
-        if matches!(kind, Kind::Option(_)) && op == "=" && matches!(target, Expr::Name(_)) {
-            return self.optional_store(module, locals, rhs, kind, Destination::Assignment, slots);
+        if op == "="
+            && matches!(target, Expr::Name(_))
+            && matches!(kind, Kind::Option(_) | Kind::Record(_) | Kind::Table(..))
+        {
+            return self.value(module, locals, rhs, kind, Destination::Assignment, slots);
         }
         if matches!(kind, Kind::Nominal { .. }) {
             if op != "=" {
