@@ -358,6 +358,61 @@ q * q
                 assert output == (b"" if overflow else struct.pack(fmt, *result)), (n, exponent)
 
 
+def through_states(driver):
+    # An immutable input forces a fresh first result. Its exponent must
+    # follow the complete view through the tag and tuple, including when
+    # the next stencil needs a much tighter bound to square twice.
+    source = SOURCE.split("input :=")[0] + """
+#Relay(data<[f64]:1,_>, width<u64>) => <[f64]:1,_>
+  | :Prepare
+  | :Pass(first<[f64]:1,_>, original<[f64]:1,_>)
+  | :Use(reference<[f64]:1,_>, samples<[f64]:1,_>)
+  | :Done(result<[f64]:1,_>).
+#Relay(data, width) -> :Prepare
+  :Prepare -> {
+      a := transform(data, width, 1u64)
+      b := transform(a, width, width)
+      c := transform(a, width, width * width)
+      next := a * 0.5 - b + c
+    } -> :Pass(next, data)
+  :Pass(first, original) -> :Use(original, first)
+  :Use(reference, samples) -> {
+      x := transform(samples, width, 1u64)
+      y := transform(x, width, width)
+      z := transform(x, width, width * width)
+      p := x - y + z
+      q := p * p
+    } -> :Done(reference + q * q)
+  :Done(result) => result.
+
+#Relay(Data<[f64]:1,_>, side<u64>)
+"""
+    with tempfile.TemporaryDirectory() as folder:
+        tmp = Path(folder)
+        build(driver, tmp, source, True)
+        meta = json.loads((tmp / "emit-compact.metadata.json").read_text())
+        plans = [m["grid_fusion"] for m in meta["range_run_maps"] if "grid_fusion" in m]
+        assert any(p["measured_bound_output"] and not p["reuse"] for p in plans), plans
+        assert any(p["tracked_bound_inputs"] and p["reuse"] for p in plans), plans
+        for n in (4, 6, 16):
+            def stage(values, scale):
+                a = difference(n, values, 1)
+                return [scale*x - y + z for x, y, z in
+                        zip(a, difference(n, a, n), difference(n, a, n*n), strict=True)]
+
+            fmt = f"<{n**3}d"
+            for i in (0, 1, n**3//2 + 2, n**3 - 1):
+                for e in (-1074, 0, 200, 280, 970):
+                    xs = [-0., 0.] * (n**3 // 2)
+                    xs[i] = -(2.**e)
+                    values = stage(stage(xs, 0.5), 1.)
+                    result = [v + (p*p)*(p*p) for v, p in zip(xs, values, strict=True)]
+                    overflow = any(x == float("inf") for x in result)
+                    exe = [tmp / "worker", str(n)] + (["overflow"] if overflow else [])
+                    actual = subprocess.check_output(exe, input=struct.pack(fmt, *xs))
+                    assert actual == (b"" if overflow else struct.pack(fmt, *result)), (n, i, e)
+
+
 def repeated_peer(driver):
     source = SOURCE.split("input :=")[0] + """
 #Repeat(signal<[f64]:1,_>, width<u64>) => <[f64]:1,_>
@@ -440,6 +495,7 @@ if __name__ == "__main__":
     positions(program)
     expanded_grid(program)
     consecutive_grids(program)
+    through_states(program)
     repeated_peer(program)
     banded_grid(program)
     with tempfile.TemporaryDirectory() as folder:

@@ -89,8 +89,7 @@ impl Fusion {
         side: Value,
         output: Value,
         peer: Option<(usize, cranelift_codegen::ir::StackSlot)>,
-        decline: Block,
-    ) -> Result<Option<(usize, u32, usize)>, NativeCompileError> {
+    ) -> Result<Option<(usize, u32, usize, Option<Value>)>, NativeCompileError> {
         let mut all = BTreeSet::new();
         // Keep the argument packet small and require at least six
         // vector operations saved per output pair before outlining.
@@ -140,9 +139,6 @@ impl Fusion {
         let mut builder = FunctionBuilder::new(&mut ctx.func, &mut frontend);
         let b = &mut builder;
         let entry = b.create_block();
-        let decline_leaf = b.create_block();
-        b.append_block_param(decline_leaf, types::I64);
-        b.set_cold_block(decline_leaf);
         b.append_block_params_for_function_params(entry);
         b.switch_to_block(entry);
         let params = b.block_params(entry).to_vec();
@@ -171,7 +167,7 @@ impl Fusion {
             (i, tbl)
         });
         let bytes = b.ins().ishl_imm(n, 3);
-        let zero = b.ins().iconst(types::I64, 0);
+        let peak = Peak::start(b, checks);
         let span = b.ins().ishl_imm(plane, 3);
         let volume = b.ins().ishl_imm(count, 3);
 
@@ -225,14 +221,15 @@ impl Fusion {
                     split,
                     last,
                     dst,
-                    decline_leaf,
+                    peak,
                 );
             },
         );
-        b.ins().return_(&[zero]);
-        b.switch_to_block(decline_leaf);
-        let one = b.ins().iconst(types::I64, 1);
-        b.ins().return_(&[one]);
+        let exponent = match peak {
+            Some(p) => p.finish(b),
+            None => b.ins().iconst(types::I64, 0),
+        };
+        b.ins().return_(&[exponent]);
         b.seal_all_blocks();
         builder.finalize();
         module.define_function(id, &mut ctx).map_err(backend)?;
@@ -242,9 +239,7 @@ impl Fusion {
         let stack = compiled_stack_bytes(&code.buffer)? as usize;
         let call = module.declare_func_in_func(id, parent.func);
         let v = parent.ins().call(call, &args);
-        let status = parent.inst_results(v)[0];
-        let ok = parent.ins().icmp_imm(IntCC::Equal, status, 0);
-        guard(parent, ok, decline, STATUS_ARITHMETIC);
-        Ok(Some((saved, code.code_info().total_size, stack)))
+        let exponent = peak.map(|_| parent.inst_results(v)[0]);
+        Ok(Some((saved, code.code_info().total_size, stack, exponent)))
     }
 }

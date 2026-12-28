@@ -60,7 +60,12 @@ fn insert(words: &mut [u64], id: usize) {
     words[id / 64] |= 1u64 << (id % 64);
 }
 impl OwnerFlow {
-    #[cfg(feature = "early-region-emission")]
+    /// Only for choosing where an SSA fact may be useful. A family
+    /// does not prove that two views, or their contents, are equal.
+    pub(super) fn owner_family(&self, slot: usize) -> usize {
+        self.alias_families[self.ids[&slot]]
+    }
+
     pub(super) fn copy_lanes(&self, site: usize) -> impl Iterator<Item = (usize, usize)> + '_ {
         self.copies[site]
             .iter()

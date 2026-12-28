@@ -542,13 +542,14 @@ impl Collections {
             uniform_f64,
         })
     }
-    /// Reserve facts only for FP64 arrays read by candidate periodic
-    /// ranges. A candidate alone never authorizes skipping a check.
+    /// Reserve SSA facts for FP64 views connected to a candidate
+    /// periodic read. Connectivity never authorizes skipping a check.
     pub(super) fn track_grid_bounds(
         &self, b: &mut FunctionBuilder<'_>, prepared: &PreparedNativeProgram,
-        layout: &Layout, words: &mut Words,
+        layout: &Layout, words: &mut Words, owners: &OwnerFlow,
     ) {
         use mech_engine::native_artifact::{NativeMatchAction as Scalar, NativeScalarOp as Op};
+        let mut families = std::collections::BTreeSet::new();
         for region in prepared.metadata().numeric_maps.regions.iter().chain(&self.large_maps) {
             if !region.range || !self.linear_maps.contains(&region.iteration)
                 || !region.steps.iter().any(|&at| matches!(
@@ -563,8 +564,23 @@ impl Collections {
                 if let LayoutKind::Array { element } = &ty.kind
                     && matches!(element.kind, LayoutKind::Scalar { float: true, bytes: 8, .. })
                 {
-                    words.track_view_bound(b, layout.slot(m.value), ty.words);
+                    families.insert(owners.owner_family(layout.slot(m.value) + ARRAY_OWNER));
                 }
+            }
+        }
+        if families.is_empty() {
+            return;
+        }
+        for (&base, ty) in layout.base.iter().zip(&layout.types) {
+            if !ty.owners.is_empty() {
+                ty.visit_inline(base, &mut |slot, kind| {
+                    if let LayoutKind::Array { element } = kind
+                        && matches!(element.kind, LayoutKind::Scalar { float: true, bytes: 8, .. })
+                        && families.contains(&owners.owner_family(slot + ARRAY_OWNER))
+                    {
+                        words.track_view_bound(b, slot, super::layout::ARRAY_WORDS);
+                    }
+                });
             }
         }
     }

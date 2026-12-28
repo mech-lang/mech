@@ -49,6 +49,7 @@ mod rectangular_span;
 #[cfg(feature = "early-region-emission")]
 mod source_blocks;
 mod vector_guard_facts;
+mod view_bounds;
 #[cfg(feature = "early-region-emission")]
 mod word_boundary;
 pub(in crate::native_artifact) use phases::{

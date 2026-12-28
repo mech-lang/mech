@@ -111,7 +111,7 @@ impl Fusion {
                     n: h,
                     repeated: None,
                     access: if edge { Access::Seam } else { Access::Interior },
-                    bad: None,
+                    peak: None,
                     ops: 0,
                 },
             };

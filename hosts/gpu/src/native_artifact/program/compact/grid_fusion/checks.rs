@@ -30,6 +30,56 @@ pub(super) fn required(nodes: &[Node]) -> BTreeSet<usize> {
     keep
 }
 
+// Preserve the highest exponent seen at any required finite check.
+// Each FP64 exponent occupies a single 32-bit half. The other half
+// is zeroed before taking the unsigned maximum. Any nonfinite input
+// therefore wins even when a later operation produces a finite value.
+#[derive(Clone, Copy)]
+pub(super) struct Peak(cranelift_frontend::Variable);
+
+impl Peak {
+    pub(super) fn start(b: &mut FunctionBuilder<'_>, checks: &BTreeSet<usize>) -> Option<Self> {
+        if checks.is_empty() {
+            return None;
+        }
+        let peak = b.declare_var(types::I32X4);
+        let zero = b.ins().iconst(types::I32, 0);
+        let empty = b.ins().splat(types::I32X4, zero);
+        b.def_var(peak, empty);
+        Some(Self(peak))
+    }
+
+    pub(super) fn include(self, b: &mut FunctionBuilder<'_>, value: Value) {
+        let flags = MemFlags::new().with_endianness(cranelift_codegen::ir::Endianness::Little);
+        let bits = b.ins().bitcast(types::I64X2, MemFlags::new(), value);
+        let mask = b.ins().iconst(types::I64, 0x7ff0000000000000);
+        let mask = b.ins().splat(types::I64X2, mask);
+        let fields = b.ins().band(bits, mask);
+        let lanes = b.ins().bitcast(types::I32X4, flags, fields);
+        let prior = b.use_var(self.0);
+        let high = b.ins().umax(prior, lanes);
+        b.def_var(self.0, high);
+    }
+
+    // Zero means replay the original checks. Otherwise E >= 1 bounds
+    // every checked magnitude by 2^E, including signed zeros and subnormals.
+    pub(super) fn finish(self, b: &mut FunctionBuilder<'_>) -> Value {
+        let flags = MemFlags::new().with_endianness(cranelift_codegen::ir::Endianness::Little);
+        let lanes = b.use_var(self.0);
+        let high = b.ins().bitcast(types::I64X2, flags, lanes);
+        let lo = b.ins().extractlane(high, 0);
+        let hi = b.ins().extractlane(high, 1);
+        let bits = b.ins().umax(lo, hi);
+        let field = b.ins().ushr_imm(bits, 52);
+        let finite = b.ins().icmp_imm(IntCC::UnsignedLessThan, field, 0x7ff);
+        let exponent = b.ins().iadd_imm(field, -1022);
+        let zero = b.ins().iconst(types::I64, 0);
+        let one = b.ins().iconst(types::I64, 1);
+        let e = b.ins().smax(exponent, one);
+        b.ins().select(finite, e, zero)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{Node::*, Op::*, *};

@@ -1375,7 +1375,7 @@ fn define_entry<M: Module>(
                 && automatic.is_none() && shared_products.is_none()
                 && compiler_inputs.var("MECH_COMPACT_METAL_GRIDS").as_deref() != Ok("1")
             {
-                collections.track_grid_bounds(&mut b, prepared, &layout, &mut words);
+                collections.track_grid_bounds(&mut b, prepared, &layout, &mut words, &owner_flow);
             }
             if census_homes.is_some() || direct_homes.is_some() {
                 #[cfg(feature = "early-region-emission")]
@@ -1689,6 +1689,25 @@ fn define_entry<M: Module>(
                 let buffer_source = result_storage
                     .filter(|&(_, _, allowed)| allowed)
                     .map(|(source, destination, _)| (source, destination, words.read(b, source)));
+                let emit_aggregate = |b: &mut FunctionBuilder<'_>, action: &Aggregate| {
+                    // Snapshot all sources before any overlapping write. Publish
+                    // only after the ordinary projection checks and all six writes.
+                    let mut facts = Vec::new();
+                    for (dst, src) in owner_flow.copy_lanes(site) {
+                        if let (Some(to), Some(from)) = (words.view_bound(dst), words.view_bound(src))
+                            && super::view_bounds::copies_view(action, layout, dst, src)
+                        {
+                            facts.push((to, b.use_var(from)));
+                        }
+                    }
+                    aggregates::emit(
+                        b, &mut SsaWords(&words), layout, action, error, &mut CheckedGuards,
+                    )?;
+                    for (to, fact) in facts {
+                        b.def_var(to, fact);
+                    }
+                    Ok::<(), NativeCompileError>(())
+                };
                 match &actions[site] {
                     Recipe::StringEqual {
                         source,
@@ -1719,20 +1738,9 @@ fn define_entry<M: Module>(
                     }
                     Recipe::FiniteMatrix { source, output } => {
                         super::numeric_matrices::require_finite(b, &words, layout, *source, error)?;
-                        aggregates::emit(
-                            b, &mut SsaWords(&words), layout,
-                            &Aggregate::Copy { source: *source, output: *output },
-                            error, &mut CheckedGuards,
-                        )?;
+                        emit_aggregate(b, &Aggregate::Copy { source: *source, output: *output })?;
                     }
-                    Recipe::Aggregate(action) => aggregates::emit(
-                        b,
-                        &mut SsaWords(&words),
-                        &layout,
-                        action,
-                        error,
-                        &mut CheckedGuards,
-                    )?,
+                    Recipe::Aggregate(action) => emit_aggregate(b, action)?,
                     Recipe::Length { source, output } => {
                         let value = words.read(b, layout.slot(source.get()) + 1);
                         words.write(b, layout.slot(output.get()), value);
@@ -1899,17 +1907,10 @@ fn define_entry<M: Module>(
                                         } else {
                                             tail.next()
                                         };
-                                    aggregates::emit(
-                                        b,
-                                        &mut SsaWords(&words),
-                                        &layout,
-                                        &Aggregate::Copy {
-                                            source,
-                                            output: tail.carrier(),
-                                        },
-                                        error,
-                                        &mut CheckedGuards,
-                                    )?;
+                                    emit_aggregate(b, &Aggregate::Copy {
+                                        source,
+                                        output: tail.carrier(),
+                                    })?;
                                 }
                                 _ => return Err(backend("compact action has no native recipe")),
                             }

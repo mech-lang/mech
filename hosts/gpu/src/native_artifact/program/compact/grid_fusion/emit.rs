@@ -96,6 +96,8 @@ enum Access {
     EveryOther(i8),
 }
 
+use super::checks::Peak;
+
 struct Row<'a> {
     nodes: &'a [Node],
     checks: &'a BTreeSet<usize>,
@@ -107,7 +109,7 @@ struct Row<'a> {
     n: Value,
     access: Access,
     repeated: Option<(usize, [Value; 2])>,
-    bad: Option<Value>,
+    peak: Option<Peak>,
     ops: usize,
 }
 impl Row<'_> {
@@ -207,15 +209,7 @@ impl Row<'_> {
             Node::Check(x) if !self.checks.contains(&i) => self.eval(b, x, d),
             Node::Check(x) => {
                 let value = self.eval(b, x, d);
-                let bits = b.ins().bitcast(types::I64X2, MemFlags::new(), value);
-                let mask = b.ins().iconst(types::I64, 0x7ff0000000000000);
-                let mask = b.ins().splat(types::I64X2, mask);
-                let exponent = b.ins().band(bits, mask);
-                let fail = b.ins().icmp(IntCC::Equal, exponent, mask);
-                self.bad = Some(match self.bad {
-                    Some(v) => b.ins().bor(v, fail),
-                    None => fail,
-                });
+                self.peak.expect("checked private result").include(b, value);
                 value
             }
         };
@@ -439,7 +433,7 @@ impl Fusion {
                     n,
                     repeated: None,
                     access: phase.map_or(Access::Single, |p| Access::EveryOther(p[0])),
-                    bad: None,
+                    peak: None,
                     ops: 0,
                 };
                 let v = cell.eval(b, self.root, [0; 3]);
@@ -518,13 +512,15 @@ impl Fusion {
         };
         let peer = directory.and_then(|(id, slot)| self.center(id).map(|index| (index, slot)));
         let mut leaf = None;
+        let mut measured = None;
         let saved = if self.metal {
             self.offload(module, b, &loaded, n, result[0], decline, error)?;
             0
         } else if window.is_none()
-            && let Some((saved, code, stack)) =
-                self.strips(module, b, &loaded, checks, n, result[0], peer, decline)?
+            && let Some((saved, code, stack, exponent)) =
+                self.strips(module, b, &loaded, checks, n, result[0], peer)?
         {
+            measured = exponent;
             leaf = Some(serde_json::json!({"code_bytes":code,"stack_bytes":stack}));
             saved
         } else {
@@ -535,6 +531,7 @@ impl Fusion {
                 );
                 (i, table)
             });
+            let peak = Peak::start(b, checks);
             let (planes, z) = start(b);
             let destinations = window.as_ref().map(|w| w.destinations(b, z));
             let (rows, y) = start(b);
@@ -579,23 +576,35 @@ impl Fusion {
                     y,
                     destinations,
                 },
-                decline,
+                peak,
             );
             end(b, rows, y, 1, n);
             if let Some(w) = &window {
                 w.advance(b, z);
             }
             end(b, planes, z, 2, n);
+            measured = peak.map(|p| p.finish(b));
             if let Some(w) = window {
                 w.finish(b, arrays, n, error);
             }
             saved
         };
+        if let Some(e) = measured {
+            // Replay the source to recover the exact failure site. Only
+            // a private result can reach this path with outstanding checks.
+            let ok = b.ins().icmp_imm(IntCC::NotEqual, e, 0);
+            guard(b, ok, decline, STATUS_ARITHMETIC);
+        }
         let output = [result[0], count, result[2], one, count, result[5]];
         arrays.retain(b, output[ARRAY_OWNER]);
         arrays::write(words, b, self.output, &output);
         if let Some(bound) = certified {
             self.certify(b, words, bound);
+        } else if let Some(e) = measured
+            && checks.contains(&self.root)
+            && let Some(bound) = words.view_bound(self.output)
+        {
+            b.def_var(bound, e);
         }
         arrays.retire(b, words, &self.retire, error);
         b.ins().jump(self.after, &[]);
@@ -606,6 +615,8 @@ impl Fusion {
         Ok(
             serde_json::json!({"metal":self.metal,"maps":self.graph.maps,"nodes":self.graph.nodes.len(),
             "strips":leaf,
+            "measured_bound_output": measured.is_some() && checks.contains(&self.root)
+                && words.view_bound(self.output).is_some(),
             "tracked_bound_inputs":bounded_inputs,
             "tracked_bound_output": self.reuse.is_some() && words.view_bound(self.output).is_some()
                 && reuse::growth(&self.graph.nodes, self.root).is_some(),
@@ -630,7 +641,7 @@ impl Fusion {
         split: bool,
         last: Value,
         output: PlaneOutput<'_>,
-        decline: Block,
+        peak: Option<Peak>,
     ) -> usize {
         // In a step of two columns, the right pair becomes exactly
         // the next left pair. If both are already available their
@@ -674,20 +685,7 @@ impl Fusion {
                     values.insert((i, [-1, y, z]), value);
                 }
             }
-            // A fresh result remains private until the entire loop
-            // succeeds. An OR keeps every earlier failure visible.
-            let mut skipped = vec![];
-            let error_mask = if !checks.is_empty() && !edge {
-                let zero = b.ins().iconst(types::I64, 0);
-                let none = b.ins().splat(types::I64X2, zero);
-                initial.push(none.into());
-                skipped.push(none.into());
-                b.append_block_param(done, types::I64X2);
-                Some(b.append_block_param(pairs, types::I64X2))
-            } else {
-                None
-            };
-            b.ins().brif(nonempty, pairs, &initial, done, &skipped);
+            b.ins().brif(nonempty, pairs, &initial, done, &[]);
             b.switch_to_block(pairs);
             let delta = b.ins().ishl_imm(x, 3);
             if let Some(band) = band.filter(|band| band.steady) {
@@ -716,7 +714,7 @@ impl Fusion {
                 } else {
                     Access::Interior
                 },
-                bad: None,
+                peak,
                 ops: 0,
             };
             let a = row.eval(b, self.root, [0, 0, 0]);
@@ -734,15 +732,6 @@ impl Fusion {
                     None
                 }
             };
-            if let Some(fail) = row.bad
-                && error_mask.is_none()
-            {
-                let fail = b.ins().vany_true(fail);
-                let ok = b.ins().icmp_imm(IntCC::Equal, fail, 0);
-                // Replay from the first map to recover source failure order.
-                // Only private, unobserved buffer slots have been touched.
-                guard(b, ok, decline, STATUS_ARITHMETIC);
-            }
             let bytes = delta;
             if let PlaneOutput::Pair {
                 data,
@@ -784,23 +773,9 @@ impl Fusion {
                         args.push(row.values[&(i, [1, y, z])].into());
                     }
                 }
-                let mut exit = vec![];
-                if let Some(mask) = error_mask {
-                    let fail = b
-                        .ins()
-                        .bor(mask, row.bad.expect("required check in complete graph"));
-                    args.push(fail.into());
-                    exit.push(fail.into());
-                }
-                b.ins().brif(more, pairs, &args, done, &exit);
+                b.ins().brif(more, pairs, &args, done, &[]);
             }
             b.switch_to_block(done);
-            if error_mask.is_some() {
-                let bad = b.block_params(done)[0];
-                let fail = b.ins().vany_true(bad);
-                let ok = b.ins().icmp_imm(IntCC::Equal, fail, 0);
-                guard(b, ok, decline, STATUS_ARITHMETIC);
-            }
         }
         saved
     }
