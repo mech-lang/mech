@@ -120,12 +120,70 @@ fn assert_bits_factories(catalog: &FunctionCatalog) {
     }
 }
 
+#[cfg(any(feature = "full_runtime", feature = "standard_compiler"))]
+fn is_exp_factory(name: &str) -> bool {
+    name == "math/exp" || name.starts_with("MathExpF32") || name.starts_with("MathExpF64")
+}
+
+/// Verify the additive exponential surface before projecting the retained
+/// catalog onto a predecessor fingerprint.
+#[cfg(any(feature = "full_runtime", feature = "standard_compiler"))]
+fn assert_exp_factories(catalog: &FunctionCatalog) -> usize {
+    use mech_core::{OperationId, RuntimeFunctionId};
+
+    let sin = OperationId::from_name("math/sin");
+    let exp = OperationId::from_name("math/exp");
+    let mut expected_count = 0;
+    for entry in catalog.runtime_entries() {
+        let name = if entry.name == "math/sin" {
+            "math/exp".to_owned()
+        } else if let Some(shape) = entry.name.strip_prefix("MathSin")
+            && (shape.starts_with("F32") || shape.starts_with("F64"))
+        {
+            format!("MathExp{shape}")
+        } else {
+            continue;
+        };
+        let exponential = catalog
+            .runtime_entry(RuntimeFunctionId::from_name(&name))
+            .unwrap_or_else(|| panic!("missing exponential factory {name}"));
+        assert_eq!(exponential.name, name);
+        assert_eq!(exponential.signature(), entry.signature());
+        assert_eq!(
+            exponential.implementation_memory_class(),
+            entry.implementation_memory_class(),
+        );
+        assert_eq!(
+            exponential.operation_contract(exp),
+            entry.operation_contract(sin),
+        );
+        expected_count += 1;
+    }
+    assert!(expected_count > 0);
+    assert_eq!(
+        catalog.runtime_entries().filter(|entry| is_exp_factory(&entry.name)).count(),
+        expected_count,
+    );
+    expected_count
+}
+
+#[cfg(any(feature = "full_source", feature = "standard_compiler"))]
+fn assert_exp_export(catalog: &FunctionCatalog) {
+    let operation = mech_core::OperationId::from_name("math/exp");
+    assert!(catalog.specializer(operation).is_some());
+    let export = catalog.module_export("math", "exp").unwrap();
+    assert_eq!(export.operation, operation);
+    assert_eq!(export.exposure, FunctionExposure::ModuleOnly);
+    assert_eq!(catalog.exports_for_operation(operation).len(), 1);
+}
+
 #[cfg(feature = "full_runtime")]
 fn pre_bits_runtime_surface_digest(catalog: &FunctionCatalog) -> String {
     assert_bits_factories(catalog);
+    assert_exp_factories(catalog);
     let mut entries = catalog
         .runtime_entries()
-        .filter(|entry| !is_bits_factory(&entry.name))
+        .filter(|entry| !is_bits_factory(&entry.name) && !is_exp_factory(&entry.name))
         .map(|entry| format!("{}\t{}\n", id_hex(entry.id.raw()), entry.name))
         .collect::<Vec<_>>();
     entries.sort();
@@ -327,12 +385,14 @@ fn retained_runtime_surface_digest(catalog: &FunctionCatalog) -> String {
         );
     }
     assert_bits_factories(catalog);
+    let exp_additions = assert_exp_factories(catalog);
     let map_additions = assert_map_runtime_additions(catalog);
     let collection_text_additions = assert_collection_text_runtime_additions(catalog);
     let mut retained = catalog
         .runtime_entries()
         .filter(|entry| {
             !is_bits_factory(&entry.name)
+                && !is_exp_factory(&entry.name)
                 && !additions.iter().any(|(name, ..)| entry.name == *name)
                 && !map_additions.contains(&entry.name.as_str())
                 && !collection_text_additions.contains(&entry.name.as_str())
@@ -342,6 +402,7 @@ fn retained_runtime_surface_digest(catalog: &FunctionCatalog) -> String {
     assert_eq!(
         retained.len()
             + additions.len()
+            + exp_additions
             + map_additions.len()
             + collection_text_additions.len()
             + BITS_FACTORIES.len(),
@@ -798,9 +859,11 @@ fn assert_standard_compiler_surface(catalog: &FunctionCatalog) {
     assert_pure_text_source_exports(catalog);
     assert_map_source_exports(catalog);
     assert_collection_text_source_exports(catalog);
+    assert_exp_export(catalog);
     assert_eq!(
         catalog.runtime_factory_count(),
         EXPECTED_STANDARD_COMPILER_RUNTIME_FACTORIES + BITS_FACTORIES.len()
+            + assert_exp_factories(catalog)
     );
     assert_eq!(
         retained_runtime_surface_digest(catalog),
@@ -808,7 +871,7 @@ fn assert_standard_compiler_surface(catalog: &FunctionCatalog) {
     );
     assert_eq!(
         catalog.specializer_count(),
-        EXPECTED_STANDARD_SOURCE_SPECIALIZERS + BITS_FACTORIES.len()
+        EXPECTED_STANDARD_SOURCE_SPECIALIZERS + BITS_FACTORIES.len() + 1
     );
 }
 
@@ -866,10 +929,12 @@ fn distribution_size_report_catalog_counts() {
         #[cfg(any(feature = "full_runtime", feature = "standard_compiler"))]
         if let Ok(expected) = std::env::var("MECH_EXPECT_PRE_WORD_MAP_RUNTIME_SURFACE_DIGEST") {
             assert_bits_factories(&catalog);
+            let exp_additions = assert_exp_factories(&catalog);
             let mut retained = catalog
                 .runtime_entries()
                 .filter(|entry| {
                     !is_bits_factory(&entry.name)
+                        && !is_exp_factory(&entry.name)
                         && !matches!(
                             entry.name.as_str(),
                             "map/new" | "map/insert" | "map/contains-key"
@@ -877,7 +942,7 @@ fn distribution_size_report_catalog_counts() {
                 })
                 .map(|entry| format!("{}\t{}\n", id_hex(entry.id.raw()), entry.name))
                 .collect::<Vec<_>>();
-            assert_eq!(runtime_factory_count - retained.len(), 14);
+            assert_eq!(runtime_factory_count - retained.len(), 14 + exp_additions);
             let expected_count = std::env::var("MECH_EXPECT_PRE_WORD_MAP_RUNTIME_FACTORY_COUNT")
                 .unwrap()
                 .parse::<usize>()
@@ -894,7 +959,8 @@ fn distribution_size_report_catalog_counts() {
                     .unwrap()
                     .parse::<usize>()
                     .unwrap();
-            assert_eq!(catalog.specializer_count(), expected_source + 14);
+            let exp_source = catalog.specializer(mech_core::OperationId::from_name("math/exp")).is_some();
+            assert_eq!(catalog.specializer_count(), expected_source + 14 + usize::from(exp_source));
         }
 
         if let Ok(expected) = std::env::var("MECH_EXPECT_RUNTIME_FACTORY_COUNT") {
@@ -962,7 +1028,8 @@ fn assert_runtime_surface(catalog: &FunctionCatalog) {
     assert_map_runtime_additions(catalog);
     assert_collection_text_runtime_additions(catalog);
     assert_bits_factories(catalog);
-    let count = catalog.runtime_factory_count() - BITS_FACTORIES.len();
+    let count =
+        catalog.runtime_factory_count() - BITS_FACTORIES.len() - assert_exp_factories(catalog);
     #[cfg(feature = "full_source")]
     if count == EXPECTED_SOURCE_ENABLED_RUNTIME_FACTORIES {
         assert_eq!(
@@ -999,6 +1066,7 @@ fn assert_runtime_surface(catalog: &FunctionCatalog) {
         .runtime_entries()
         .filter(|entry| {
             !is_bits_factory(&entry.name)
+                && !is_exp_factory(&entry.name)
                 && !matches!(
                     entry.name.as_str(),
                     "map/new" | "map/insert" | "map/contains-key"
@@ -1026,7 +1094,7 @@ fn assert_source_runtime_surface(
 ) {
     assert_eq!(
         catalog.runtime_factory_count(),
-        expected_count + BITS_FACTORIES.len()
+        expected_count + BITS_FACTORIES.len() + assert_exp_factories(catalog)
     );
     #[cfg(feature = "full_compiler")]
     assert_eq!(
@@ -1054,9 +1122,10 @@ fn assert_source_surface(catalog: &FunctionCatalog) {
     assert_pure_text_source_exports(catalog);
     assert_map_source_exports(catalog);
     assert_collection_text_source_exports(catalog);
+    assert_exp_export(catalog);
     assert_eq!(
         catalog.specializer_count(),
-        EXPECTED_NAMED_SPECIALIZERS + BITS_FACTORIES.len()
+        EXPECTED_NAMED_SPECIALIZERS + BITS_FACTORIES.len() + 1
     );
     assert_eq!(
         catalog.intrinsic_specializer_count(),
@@ -1064,7 +1133,7 @@ fn assert_source_surface(catalog: &FunctionCatalog) {
     );
     assert_eq!(
         catalog.all_exports().len(),
-        EXPECTED_ALL_EXPORTS + BITS_FACTORIES.len()
+        EXPECTED_ALL_EXPORTS + BITS_FACTORIES.len() + 1
     );
     assert_eq!(
         catalog
@@ -1081,6 +1150,7 @@ fn assert_source_surface(catalog: &FunctionCatalog) {
         .all_specializers()
         .filter(|entry| {
             !is_bits_factory(entry.operation.canonical_name.as_ref())
+                && entry.operation.canonical_name.as_ref() != "math/exp"
                 && !matches!(
                     entry.operation.canonical_name.as_ref(),
                     "map/new" | "map/insert" | "map/contains-key"
@@ -1117,6 +1187,7 @@ fn assert_source_surface(catalog: &FunctionCatalog) {
         .all_exports()
         .filter(|export| {
             !is_bits_factory(&export.canonical_name)
+                && export.canonical_name != "math/exp"
                 && !matches!(
                     export.canonical_name.as_str(),
                     "map/new" | "map/insert" | "map/contains-key"

@@ -44,6 +44,7 @@ use mech_core::{FunctionCatalogBuilder, MResult};
     feature = "atan",
     feature = "atanh",
     feature = "cos",
+    feature = "exp",
     feature = "cosh",
     feature = "cot",
     feature = "csc",
@@ -233,6 +234,8 @@ use crate::trig::atan::*;
 use crate::trig::atanh::*;
 #[cfg(feature = "cos")]
 use crate::trig::cos::*;
+#[cfg(feature = "exp")]
+use crate::exponential::*;
 #[cfg(feature = "cosh")]
 use crate::trig::cosh::*;
 #[cfg(feature = "cot")]
@@ -326,6 +329,7 @@ macro_rules! install_canonical_prelude {
         feature = "ceil",
         feature = "copysign",
         feature = "cos",
+        feature = "exp",
         feature = "cosh",
         feature = "cot",
         feature = "csc",
@@ -371,7 +375,7 @@ macro_rules! install_math_module {
 ///
 /// Each entry follows the feature gate of its concrete implementation. The
 /// source surface intentionally excludes legacy descriptors that were not in
-/// the compatibility baseline (`exp`, `exp2`, `exp10`, and `expm1`).
+/// the compatibility baseline (`exp2`, `exp10`, and `expm1`).
 #[cfg(feature = "source")]
 pub fn install_source(builder: &mut FunctionCatalogBuilder) -> MResult<()> {
     #[cfg(feature = "abs")]
@@ -433,6 +437,8 @@ pub fn install_source(builder: &mut FunctionCatalogBuilder) -> MResult<()> {
     install_math_module!(builder, "math/copysign", "copysign", crate::MathCopysign {});
     #[cfg(feature = "cos")]
     install_math_module!(builder, "math/cos", "cos", crate::MathCos {});
+    #[cfg(feature = "exp")]
+    install_math_module!(builder, "math/exp", "exp", crate::MathExp {});
     #[cfg(feature = "cosh")]
     install_math_module!(builder, "math/cosh", "cosh", crate::MathCosh {});
     #[cfg(feature = "cot")]
@@ -690,6 +696,7 @@ macro_rules! declare_math_float_unop_factory {
     feature = "atan",
     feature = "atanh",
     feature = "cos",
+    feature = "exp",
     feature = "cosh",
     feature = "cot",
     feature = "csc",
@@ -739,6 +746,7 @@ macro_rules! register_math_float_unop_factory {
         feature = "atan",
         feature = "atanh",
         feature = "cos",
+        feature = "exp",
         feature = "cosh",
         feature = "cot",
         feature = "csc",
@@ -793,6 +801,7 @@ macro_rules! declare_math_float_unop {
     feature = "atan",
     feature = "atanh",
     feature = "cos",
+    feature = "exp",
     feature = "cosh",
     feature = "cot",
     feature = "csc",
@@ -843,6 +852,7 @@ macro_rules! math_float_unop_families {
         $callback!(MathAtan, "atan");
         $callback!(MathAtanh, "atanh");
         $callback!(MathCos, "cos");
+        $callback!(MathExp, "exp");
         $callback!(MathCosh, "cosh");
         $callback!(MathCot, "cot");
         $callback!(MathCsc, "csc");
@@ -1381,6 +1391,7 @@ macro_rules! install_math_neg {
     feature = "atan",
     feature = "atanh",
     feature = "cos",
+    feature = "exp",
     feature = "cosh",
     feature = "cot",
     feature = "csc",
@@ -2434,6 +2445,8 @@ pub fn install_runtime(builder: &mut FunctionCatalogBuilder) -> MResult<()> {
     install_float_unop!(builder, MathAtanh);
     #[cfg(feature = "cos")]
     install_float_unop!(builder, MathCos);
+    #[cfg(feature = "exp")]
+    install_float_unop!(builder, MathExp);
     #[cfg(feature = "cosh")]
     install_float_unop!(builder, MathCosh);
     #[cfg(feature = "cot")]
@@ -2719,7 +2732,7 @@ mod tests {
     }
 
     #[cfg(all(feature = "source", feature = "math_default"))]
-    const EXPECTED_NAMES: [&str; 65] = [
+    const EXPECTED_NAMES: [&str; 66] = [
         "math/abs",
         "math/acos",
         "math/acosh",
@@ -2754,6 +2767,7 @@ mod tests {
         "math/div-assign/range-all",
         "math/erf",
         "math/erfc",
+        "math/exp",
         "math/fdim",
         "math/floor",
         "math/fmod",
@@ -2827,10 +2841,9 @@ mod tests {
         let expected = EXPECTED_NAMES.into_iter().collect::<BTreeSet<_>>();
 
         assert_eq!(actual, expected);
-        assert_eq!(catalog.specializer_count(), 65);
+        assert_eq!(catalog.specializer_count(), 66);
 
         for excluded in [
-            "math/exp",
             "math/exp2",
             "math/exp10",
             "math/expm1",

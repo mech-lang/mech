@@ -28,7 +28,7 @@ fn validate_options(options: &BuildOptions) -> MResult<()> {
             "--scalar and --fp-contract-loop are unsupported by canonical Cranelift builds",
         );
     }
-    if options.config_path.is_some() || options.debug || options.trace {
+    if (!options.compact && options.config_path.is_some()) || options.debug || options.trace {
         return build_error(
             "canonical Cranelift builds do not accept runtime configuration, --debug or --trace; use the executable's explicit launch JSON",
         );
@@ -149,6 +149,9 @@ fn copy_project(source: &Path, destination: &Path) -> MResult<()> {
     }
     Ok(())
 }
+#[path = "build_compact.rs"]
+mod compact;
+
 pub(super) fn run(options: BuildOptions) -> MResult<CliOutcome> {
     validate_options(&options)?;
     let bytecode_count = validate_build_bytecode_inputs(&options.paths)?;
@@ -177,6 +180,9 @@ pub(super) fn run(options: BuildOptions) -> MResult<CliOutcome> {
     };
     // Preserve collision rejection before compilation, Object emission or writes.
     let limits = compile_limits(options.native_compile_limits.as_deref())?;
+    if options.compact {
+        return compact::build(options, &name, bytecode_count, &output, kept_project, limits);
+    }
     let (prepared, _) = prepare_build_input(&options, &name, bytecode_count, true)?;
     let temporary = tempfile::Builder::new()
         .prefix("mech-canonical-aot-")

@@ -425,6 +425,18 @@ impl NativeProgramLibraryTemplate {
         feature = "map_ops",
         feature = "sequence_buffers"
     ))]
+    #[inline]
+    pub(super) const fn f64_matrix_factory(&self) -> Option<super::f64_matrix::F64MatrixFactory> {
+        match &self.selected {
+            SelectedLibrary::Root(t) => t.f64_matrix_factory(),
+            SelectedLibrary::Lexical(t) => t.f64_matrix_factory(),
+        }
+    }
+    #[cfg(any(
+        feature = "pure_text",
+        feature = "map_ops",
+        feature = "sequence_buffers"
+    ))]
     pub fn primitive(&self) -> super::NativeCollectionPrimitive {
         match &self.selected {
             SelectedLibrary::Root(t) => t.primitive(),

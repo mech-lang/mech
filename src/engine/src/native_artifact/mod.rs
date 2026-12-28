@@ -44,6 +44,13 @@ pub(crate) mod text_join_sink;
 
 #[cfg(feature = "sequence_buffers")]
 mod buffer_frames;
+#[cfg(any(
+    feature = "pure_text",
+    feature = "map_ops",
+    feature = "sequence_buffers"
+))]
+#[path = "program_f64_matrix.rs"]
+pub(crate) mod f64_matrix;
 mod phase_validation;
 mod program;
 #[cfg(feature = "sequence_buffers")]
@@ -173,6 +180,8 @@ pub use text_line_frontier::{
     feature = "sequence_buffers"
 ))]
 pub(crate) use crate::resident::general::native_collection_templates::NativeCollectionLexicalCache;
+
+pub use crate::native_scalar::NativeF64Math;
 
 #[cfg(any(
     feature = "pure_text",

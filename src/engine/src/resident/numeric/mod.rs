@@ -1,9 +1,15 @@
 mod aggregate_access;
+mod borrowed_numeric;
+use borrowed_numeric::BorrowedNumericOperand;
 mod compact_range;
 mod compact_string_access;
+mod direct_float_binary;
 pub mod linkage_factories;
 mod nested_assignment;
 mod packed_indexed_assign;
+mod packed_snapshot_output;
+#[cfg(test)]
+mod packed_snapshot_output_tests;
 #[cfg(all(feature = "native-artifact", feature = "sequence_buffers"))]
 pub(in crate::resident) use packed_indexed_assign::canonical_index as canonical_matrix_index;
 mod promoted_assignment;
@@ -468,6 +474,7 @@ pub(super) enum SemanticFloatUnary {
     BesselJ1,
     BesselY0,
     BesselY1,
+    Exp,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -557,6 +564,7 @@ pub(super) fn semantic_float_unary_operation(
         ([module], "cbrt") if module == "math" => Cbrt,
         ([module], "ceil") if module == "math" => Ceil,
         ([module], "cos") if module == "math" => Cos,
+        ([module], "exp") if module == "math" => Exp,
         ([module], "cosh") if module == "math" => Cosh,
         ([module], "cot") if module == "math" => Cot,
         ([module], "csc") if module == "math" => Csc,
@@ -603,6 +611,7 @@ impl SemanticFloatUnary {
             Cbrt => libm::cbrt(value),
             Ceil => libm::ceil(value),
             Cos => value.cos(),
+            Exp => value.exp(),
             Cosh => libm::cosh(value),
             Cot => 1.0 / libm::tan(value),
             Csc => 1.0 / libm::sin(value),
@@ -647,6 +656,7 @@ impl SemanticFloatUnary {
             Cbrt => libm::cbrtf(value),
             Ceil => libm::ceilf(value),
             Cos => libm::cosf(value),
+            Exp => libm::expf(value),
             Cosh => libm::coshf(value),
             Cot => 1.0 / libm::tanf(value),
             Csc => 1.0 / libm::sinf(value),
@@ -682,6 +692,7 @@ impl SemanticFloatUnary {
             // These dense F64 kernels deliberately use the platform methods,
             // while their snapshot peers use libm alongside the F32 path.
             Cos => libm::cos(value),
+            Exp => libm::exp(value),
             Floor => libm::floor(value),
             Sin => libm::sin(value),
             Sqrt => libm::sqrt(value),
@@ -829,6 +840,8 @@ pub(crate) fn install(builder: &mut FunctionCatalogBuilder) -> MResult<()> {
     linkage_factories::NUMERIC_MATH_TRUNC.install(builder)?;
     linkage_factories::NUMERIC_MATH_ATAN2.install(builder)?;
     linkage_factories::NUMERIC_MATH_COS.install(builder)?;
+    #[cfg(feature = "math_exp")]
+    linkage_factories::NUMERIC_MATH_EXP.install(builder)?;
     linkage_factories::NUMERIC_MATH_SIN.install(builder)?;
     linkage_factories::NUMERIC_MATH_BESSEL_J0.install(builder)?;
     linkage_factories::NUMERIC_MATH_BESSEL_J1.install(builder)?;
@@ -1910,6 +1923,13 @@ fn bind_sin(
     request: &ResidentKernelBindRequest<'_>,
 ) -> Result<BoundResidentKernel, ResidentKernelBindError> {
     bind_unary_float(request, sine, sine_f32)
+}
+
+#[cfg(feature = "math_exp")]
+fn bind_exp(
+    request: &ResidentKernelBindRequest<'_>,
+) -> Result<BoundResidentKernel, ResidentKernelBindError> {
+    bind_unary_float(request, exponential, exponential_snapshot)
 }
 
 fn bind_atan2(
@@ -9646,7 +9666,10 @@ fn indexed_assign_snapshot(
     )?
     .admit()?
     .into_plan();
-    if packed {
+    if packed
+        || (kernel.retained_state::<SemanticArithmetic>().is_none()
+            && packed_indexed_assign::supported(current_schema.body()))
+    {
         let next = packed_indexed_assign::construct(
             kernel,
             current,
@@ -10473,7 +10496,13 @@ fn indexed_assign_matrix_selection(
                 source_schema.body(),
                 source.data(),
                 output_len,
-                None,
+                // Both selectors and the one source cell have already been
+                // validated. A single fixed-width replacement cannot alter
+                // any footprint. Reuse the exact prepaid scan with its normal
+                // ordered fallback when a finite ledger cannot cover it.
+                (write_count == 1 && source_len == 1 && plan.arithmetic.is_none())
+                    .then(|| u64::try_from(output_len).ok())
+                    .flatten(),
                 |destination, meter| {
                     matrix_selection_last_source(plan, inputs, destination, true, meter)
                 },
@@ -10769,6 +10798,30 @@ fn indexed_assign_matrix_selection(
         }
         (ResidentValueRef::Snapshot([Some(source)]), ResidentValueMut::Snapshot([target])) => {
             let current = target.as_ref().ok_or(ResidentKernelError::InvalidOutput)?;
+            if plan.arithmetic.is_none()
+                && packed_indexed_assign::supported(
+                    current
+                        .validate_against(schemas)
+                        .map_err(|_| ResidentKernelError::InvalidOutput)?
+                        .body(),
+                )
+            {
+                // Keep the complete preceding draft/copy/publication envelope.
+                // Only physical construction changes; aliases stay immutable.
+                let next = packed_indexed_assign::construct_rectangle(
+                    kernel,
+                    current,
+                    source,
+                    &selected_rows,
+                    &selected_columns,
+                    plan,
+                )?;
+                let changed = !current
+                    .snapshot_eq(schemas, &next, schemas)
+                    .map_err(|_| ResidentKernelError::InvalidOutput)?;
+                *target = Some(next);
+                return Ok(changed);
+            }
             let ValueDataDraft::Matrix(mut next) = current
                 .canonical_data_draft()
                 .map_err(|_| ResidentKernelError::InvalidOutput)?
@@ -11625,6 +11678,23 @@ fn unary_float_snapshot(
         output_len,
         0,
     )?;
+    let operand =
+        BorrowedNumericOperand::snapshot(input, comparison_element_body(input_schema.body()));
+    if let Some(next) =
+        packed_snapshot_output::try_construct(kernel, &output_shape, output_len, |index| {
+            match operand.at(index)? {
+                ValueDataDraft::F32(value) => Ok(ValueDataDraft::F32(F32Bits::from_f32(
+                    operation_f32(value.to_f32()),
+                ))),
+                ValueDataDraft::F64(value) => Ok(ValueDataDraft::F64(F64Bits::from_f64(
+                    operation_f64(value.to_f64()),
+                ))),
+                _ => Err(ResidentKernelError::InvalidInput),
+            }
+        })
+    {
+        return write_snapshot_value(kernel, output, next?);
+    }
     let values = snapshot_numeric_elements(input)?
         .into_iter()
         .map(|value| match value {
@@ -11734,6 +11804,24 @@ fn sine_f32(
     output: ResidentValueMut<'_>,
 ) -> Result<bool, ResidentKernelError> {
     unary_float_snapshot(kernel, inputs, output, libm::sin, libm::sinf)
+}
+
+#[cfg(feature = "math_exp")]
+fn exponential(
+    _kernel: &BoundResidentKernel,
+    inputs: &dyn ResidentKernelInputs,
+    output: ResidentValueMut<'_>,
+) -> Result<bool, ResidentKernelError> {
+    unary_f64(inputs, output, f64::exp)
+}
+
+#[cfg(feature = "math_exp")]
+fn exponential_snapshot(
+    kernel: &BoundResidentKernel,
+    inputs: &dyn ResidentKernelInputs,
+    output: ResidentValueMut<'_>,
+) -> Result<bool, ResidentKernelError> {
+    unary_float_snapshot(kernel, inputs, output, libm::exp, libm::expf)
 }
 
 fn atan2(
@@ -13342,6 +13430,16 @@ fn transpose_dense(
     }
 }
 
+pub(in crate::resident) fn native_transpose_geometry(
+    input: [usize; 2],
+) -> Result<[usize; 3], ResidentKernelError> {
+    let [rows, columns] = input;
+    let count = rows
+        .checked_mul(columns)
+        .ok_or(ResidentKernelError::InvalidShape)?;
+    Ok([columns, rows, count])
+}
+
 fn transpose_snapshot(
     kernel: &BoundResidentKernel,
     inputs: &dyn ResidentKernelInputs,
@@ -13368,10 +13466,8 @@ fn transpose_snapshot(
         .validate_against(schemas)
         .map_err(|_| ResidentKernelError::InvalidInput)?;
     let (rows, columns) = snapshot_matrix_dimensions(input, input_schema.body())?;
-    let count = rows
-        .checked_mul(columns)
-        .ok_or(ResidentKernelError::InvalidShape)?;
-    let output_shape = resolved_snapshot_output_shape(kernel, columns, rows)?;
+    let [output_rows, output_columns, count] = native_transpose_geometry([rows, columns])?;
+    let output_shape = resolved_snapshot_output_shape(kernel, output_rows, output_columns)?;
     let finalization_work =
         snapshot_data_finalization_work(&mut footprint_meter, input_schema.body(), input.data())?;
     let prior_footprint = match target.as_ref() {
@@ -13434,6 +13530,21 @@ fn transpose_snapshot(
     )
     .admit()?
     .into_plan();
+    let operand =
+        BorrowedNumericOperand::snapshot(input, comparison_element_body(input_schema.body()));
+    if let Some(next) =
+        packed_snapshot_output::try_construct(kernel, &output_shape, count, |index| {
+            let output_row = index / rows;
+            let output_column = index % rows;
+            operand.at(output_column * columns + output_row)
+        })
+    {
+        return write_snapshot_value(
+            kernel,
+            ResidentValueMut::Snapshot(core::slice::from_mut(target)),
+            next?,
+        );
+    }
     let ValueDataDraft::Matrix(elements) = input
         .canonical_data_draft()
         .map_err(|_| ResidentKernelError::InvalidInput)?
@@ -13515,6 +13626,22 @@ fn sum_rows(
     }))
 }
 
+pub(in crate::resident) fn native_sum_geometry(
+    input: [usize; 2],
+    axis: usize,
+) -> Result<[usize; 4], ResidentKernelError> {
+    let [rows, columns] = input;
+    let count = rows
+        .checked_mul(columns)
+        .ok_or(ResidentKernelError::InvalidShape)?;
+    let (output_rows, output_columns, inner) = match axis {
+        0 => (1, columns, rows),
+        1 => (rows, 1, columns),
+        _ => return Err(ResidentKernelError::InvalidShape),
+    };
+    Ok([output_rows, output_columns, count, inner])
+}
+
 fn sum_snapshot(
     kernel: &BoundResidentKernel,
     inputs: &dyn ResidentKernelInputs,
@@ -13546,14 +13673,14 @@ fn sum_snapshot(
         return Err(ResidentKernelError::InvalidInput);
     };
     let (rows, columns) = snapshot_matrix_dimensions(input, schema.body())?;
-    let input_count = rows
-        .checked_mul(columns)
+    let [output_rows, output_columns, input_count, _] =
+        native_sum_geometry([rows, columns], usize::from(column))?;
+    let output_count = output_rows
+        .checked_mul(output_columns)
         .ok_or(ResidentKernelError::InvalidShape)?;
-    let output_count = if column { rows } else { columns };
     if snapshot_numeric_element_count(input)? != input_count {
         return Err(ResidentKernelError::InvalidShape);
     }
-    let (output_rows, output_columns) = if column { (rows, 1) } else { (1, columns) };
     let output_shape = snapshot_output
         .then(|| resolved_snapshot_output_shape(kernel, output_rows, output_columns))
         .transpose()?;
@@ -13616,6 +13743,23 @@ fn sum_snapshot(
         )
         .admit()?
         .into_plan();
+    }
+    if let Some(shape) = &output_shape {
+        let operand = BorrowedNumericOperand::snapshot(input, element);
+        if let Some(next) =
+            packed_snapshot_output::try_construct(kernel, shape, output_count, |at| {
+                if column {
+                    numeric_sum(
+                        element,
+                        (0..columns).map(|column| operand.at(at * columns + column)),
+                    )
+                } else {
+                    numeric_sum(element, (0..rows).map(|row| operand.at(row * columns + at)))
+                }
+            })
+        {
+            return write_snapshot_value(kernel, output, next?);
+        }
     }
     let values = snapshot_numeric_elements(input)?;
     let mut sums = Vec::with_capacity(output_count);
@@ -18259,6 +18403,17 @@ fn snapshot_access_node_phases(
     })
 }
 
+// One typed product stream for dense executor buffers and canonical packed
+// F64 matrices. Each caller retains its original reduction identity/order and
+// physical layout; no generic value is constructed for an inner-loop term.
+fn f64_product_terms(
+    inner: usize,
+    mut left: impl FnMut(usize) -> f64,
+    mut right: impl FnMut(usize) -> f64,
+) -> impl Iterator<Item = f64> {
+    (0..inner).map(move |offset| left(offset) * right(offset))
+}
+
 fn matrix_multiply(
     kernel: &BoundResidentKernel,
     inputs: &dyn ResidentKernelInputs,
@@ -18305,9 +18460,12 @@ fn matrix_multiply(
     Ok(replace_f64(output, |target| {
         let row = target % rows;
         let column = target / rows;
-        (0..inner)
-            .map(|offset| lhs[row + offset * rows] * rhs[offset + column * inner])
-            .sum()
+        f64_product_terms(
+            inner,
+            |offset| lhs[row + offset * rows],
+            |offset| rhs[offset + column * inner],
+        )
+        .sum()
     }))
 }
 
@@ -18510,11 +18668,10 @@ fn matrix_multiply_snapshot(
     let rhs_schema = rhs
         .validate_against(schemas)
         .map_err(|_| ResidentKernelError::InvalidInput)?;
-    let (rows, inner) = snapshot_matrix_dimensions(lhs, lhs_schema.body())?;
-    let (rhs_rows, columns) = snapshot_matrix_dimensions(rhs, rhs_schema.body())?;
-    if inner != rhs_rows {
-        return Err(ResidentKernelError::InvalidShape);
-    }
+    let [rows, columns, inner] = native_product_geometry(
+        snapshot_matrix_dimensions(lhs, lhs_schema.body())?.into(),
+        snapshot_matrix_dimensions(rhs, rhs_schema.body())?.into(),
+    )?;
     let output_shape = resolved_snapshot_output_shape(kernel, rows, columns)?;
     let lhs_len = rows
         .checked_mul(inner)
@@ -18547,6 +18704,47 @@ fn matrix_multiply_snapshot(
         output_len,
         compute_work.saturating_sub(output_len),
     )?;
+    if let (SequenceView::F64(left), SequenceView::F64(right)) =
+        (lhs_matrix.elements(), rhs_matrix.elements())
+    {
+        if let Some(next) =
+            packed_snapshot_output::try_construct(kernel, &output_shape, output_len, |index| {
+                let row = index / columns;
+                let column = index % columns;
+                let sum = f64_product_terms(
+                    inner,
+                    |offset| left[row * inner + offset].to_f64(),
+                    |offset| right[offset * columns + column].to_f64(),
+                )
+                .fold(0.0, |sum, term| sum + term);
+                Ok(ValueDataDraft::F64(F64Bits::from_f64(sum)))
+            })
+        {
+            return write_snapshot_value(kernel, output, next?);
+        }
+        // Reuse the dense F64 product stream while borrowing the canonical
+        // row-major banks. Keep the complete existing conservative admission
+        // and atomic publisher; only per-term draft cloning/dispatch vanishes.
+        let mut result = Vec::with_capacity(output_len);
+        for row in 0..rows {
+            for column in 0..columns {
+                let sum = f64_product_terms(
+                    inner,
+                    |offset| left[row * inner + offset].to_f64(),
+                    |offset| right[offset * columns + column].to_f64(),
+                )
+                .fold(0.0, |sum, term| sum + term);
+                result.push(ValueDataDraft::F64(F64Bits::from_f64(sum)));
+            }
+        }
+        return write_snapshot_data_for_shape_with_work_budget(
+            kernel,
+            output,
+            &output_shape,
+            ValueDataDraft::Matrix(result.into_boxed_slice()),
+            Some(0),
+        );
+    }
     let ValueDataDraft::Matrix(lhs) = lhs
         .canonical_data_draft()
         .map_err(|_| ResidentKernelError::InvalidInput)?
@@ -18642,6 +18840,36 @@ fn matrix_dot_f64(
     let changed = target.to_bits() != next.to_bits();
     *target = next;
     Ok(changed)
+}
+
+/// Current product geometry shared by the ordinary packed kernel and native
+/// matrix emitter. No arithmetic, allocation, source ownership or permission.
+pub(in crate::resident) fn native_product_geometry(
+    left: [usize; 2],
+    right: [usize; 2],
+) -> Result<[usize; 3], ResidentKernelError> {
+    let [rows, inner] = left;
+    let [rhs_rows, columns] = right;
+    if inner != rhs_rows {
+        return Err(ResidentKernelError::InvalidShape);
+    }
+    Ok([rows, columns, inner])
+}
+
+/// Current row-major broadcast geometry shared with the native matrix emitter.
+/// This computes no value and grants no execution or allocation permission.
+#[cfg(all(feature = "native-artifact", any(feature = "pure_text", feature = "map_ops", feature = "sequence_buffers")))]
+pub(in crate::resident) fn native_binary_geometry(
+    left: (usize, usize),
+    right: (usize, usize),
+) -> Result<[u64; 4], ResidentKernelError> {
+    let (rows, columns) = snapshot_broadcast_dimensions(left, right)?;
+    let output = resident_shape_for_dimensions(rows, columns)?;
+    let mode = |input: (usize, usize)| {
+        binary_broadcast_mode(resident_shape_for_dimensions(input.0, input.1)?, output)
+            .ok_or(ResidentKernelError::InvalidShape)
+    };
+    Ok([rows as u64, columns as u64, mode(left)?, mode(right)?])
 }
 
 fn snapshot_binary_broadcast_index(mode: u64, row: usize, column: usize, columns: usize) -> usize {
@@ -18752,6 +18980,80 @@ mod arithmetic_storage_geometry_tests {
     }
 }
 
+fn snapshot_arithmetic_compute_work(
+    output_elements: usize,
+    additional_compute_work: usize,
+    measured: u64,
+    draft_bytes: u64,
+    output_bytes: u64,
+    borrowed_input_read_work: Option<usize>,
+    publication_work: u64,
+) -> Result<u64, ResidentKernelError> {
+    let construction = match borrowed_input_read_work {
+        Some(reads) => output_bytes
+            .checked_add(super::budget::checked_u64(reads)?)
+            .ok_or(ResidentKernelError::InvalidShape)?,
+        None => draft_bytes,
+    };
+    super::budget::checked_u64(output_elements)?
+        .checked_add(super::budget::checked_u64(additional_compute_work)?)
+        .and_then(|work| work.checked_add(measured))
+        .and_then(|work| work.checked_add(construction))
+        .and_then(|work| work.checked_add(publication_work))
+        .ok_or(ResidentKernelError::InvalidShape)
+}
+
+#[cfg(all(feature = "native-artifact", feature = "sequence_buffers"))]
+pub(super) fn scalar_power_demand(
+    element: &SchemaBody,
+) -> Result<mech_core::ResourceDemand, ResidentKernelError> {
+    use crate::native_artifact::{NativeScalarKind, NativeScalarValue};
+    let word = NativeScalarValue::from_bits(NativeScalarKind::F64, 0)
+        .ok_or(ResidentKernelError::InvalidInput)?;
+    let mut meter = super::budget::ResidentBudgetMeter::for_closed_analysis(u64::MAX, u64::MAX);
+    let mut cloned = 0u64;
+    for _ in 0..2 {
+        let operand =
+            super::budget::measure_native_scalar_frame_footprint(&mut meter, element, word)?;
+        cloned = cloned
+            .checked_add(operand.retained_bytes)
+            .ok_or(ResidentKernelError::InvalidShape)?;
+    }
+    let measured = meter.estimate();
+    let (drafts, output, _) = snapshot_arithmetic_storage_geometry(2, 1, element)?;
+    let reads = snapshot_fixed_element_encoded_bytes(element)
+        .and_then(|width| width.checked_mul(2))
+        .ok_or(ResidentKernelError::InvalidShape)?;
+    let compute = snapshot_arithmetic_compute_work(
+        1,
+        snapshot_power_compute_work(SemanticArithmetic::Power, element, 1)?,
+        measured.compute_work(),
+        drafts,
+        output,
+        Some(reads),
+        0,
+    )?;
+    Ok(mech_core::ResourceDemand {
+        output_elements: 1,
+        persistent_bytes: output,
+        turn_peak_bytes: cloned
+            .checked_add(drafts)
+            .ok_or(ResidentKernelError::InvalidShape)?,
+        cloned_bytes: cloned,
+        // Each private scalar result has one wrapper and one data node.
+        retained_nodes: measured
+            .retained_nodes()
+            .checked_add(2 * 2)
+            .ok_or(ResidentKernelError::InvalidShape)?,
+        work: mech_core::WorkDemand {
+            compute,
+            comparison: measured.comparison_work(),
+            ..Default::default()
+        },
+        ..Default::default()
+    })
+}
+
 fn preflight_snapshot_arithmetic_with_input_work(
     kernel: &BoundResidentKernel,
     schemas: &mech_core::SchemaTable,
@@ -18812,12 +19114,6 @@ fn preflight_snapshot_arithmetic_with_input_work(
     };
     let (draft_bytes, output_bytes, output_encoded_bytes) =
         snapshot_arithmetic_storage_geometry(input_elements, output_elements, output_element)?;
-    let construction_work = match borrowed_input_read_work {
-        Some(reads) => output_bytes
-            .checked_add(super::budget::checked_u64(reads)?)
-            .ok_or(ResidentKernelError::InvalidShape)?,
-        None => draft_bytes,
-    };
     let output_footprint = ValueFootprint {
         // Fixed-width primitive matrices encode as the packed element
         // population; wrapper and packed-sequence visits use node_count.
@@ -18849,12 +19145,8 @@ fn preflight_snapshot_arithmetic_with_input_work(
             comparison_work: measured.comparison_work()
                 .checked_add(publication_work)
                 .ok_or(ResidentKernelError::InvalidShape)?,
-            compute_work: super::budget::checked_u64(output_elements)?
-                .checked_add(super::budget::checked_u64(additional_compute_work)?)
-                .and_then(|work| work.checked_add(measured.compute_work()))
-                .and_then(|work| work.checked_add(construction_work))
-                .and_then(|work| work.checked_add(publication_work))
-                .ok_or(ResidentKernelError::InvalidShape)?,
+            compute_work: snapshot_arithmetic_compute_work(output_elements, additional_compute_work,
+                measured.compute_work(), draft_bytes, output_bytes, borrowed_input_read_work, publication_work)?,
             output_elements,
             output_bytes,
             temporary_bytes: cloned_bytes
@@ -19147,6 +19439,22 @@ fn snapshot_numeric_binary(
                 data,
                 Some(0),
             );
+        }
+    }
+    if let Some(shape) = &output_shape {
+        if !rational_power
+            && let Some(next) = direct_float_binary::try_construct(
+                kernel, shape, rows, columns, arithmetic, &left, left_mode, &right, right_mode,
+            )
+        {
+            return write_snapshot_value(kernel, output, next?);
+        }
+        if let Some(next) =
+            packed_snapshot_output::try_construct(kernel, shape, output_len, |index| {
+                apply(index / columns, index % columns)
+            })
+        {
+            return write_snapshot_value(kernel, output, next?);
         }
     }
     let mut result = Vec::with_capacity(output_len);
@@ -20128,6 +20436,10 @@ fn numeric_remainder(
     }
 }
 
+pub(super) fn scalar_f64_power(left: F64Bits, right: F64Bits) -> F64Bits {
+    F64Bits::from_f64(left.to_f64().powf(right.to_f64()))
+}
+
 fn numeric_power(
     left: ValueDataDraft,
     right: ValueDataDraft,
@@ -20188,9 +20500,9 @@ fn numeric_power(
         (ValueDataDraft::F32(left), ValueDataDraft::F32(right)) => Ok(ValueDataDraft::F32(
             F32Bits::from_f32(left.to_f32().powf(right.to_f32())),
         )),
-        (ValueDataDraft::F64(left), ValueDataDraft::F64(right)) => Ok(ValueDataDraft::F64(
-            F64Bits::from_f64(left.to_f64().powf(right.to_f64())),
-        )),
+        (ValueDataDraft::F64(left), ValueDataDraft::F64(right)) => {
+            Ok(ValueDataDraft::F64(scalar_f64_power(left, right)))
+        }
         (left @ ValueDataDraft::Complex32(_), right @ ValueDataDraft::Complex32(_)) => {
             let value = complex32_power(complex32_from_draft(left)?, complex32_from_draft(right)?);
             Ok(complex32_to_draft(value.0, value.1))
@@ -20767,91 +21079,6 @@ pub(super) fn numeric_float_binary_snapshot(
             F64Bits::from_f64(operation.apply_snapshot_f64(left.to_f64(), right.to_f64())),
         )),
         _ => Err(ResidentKernelError::InvalidInput),
-    }
-}
-
-/// One validated operand, borrowed for the complete synchronous arithmetic
-/// call. Canonical matrices are row-major; dense F64 transport is column-major.
-/// Element reads use the core conversion rather than another numeric relation.
-enum BorrowedNumericOperand<'a> {
-    Snapshot {
-        value: &'a mech_core::Value,
-        element: &'a SchemaBody,
-    },
-    DenseF64 {
-        values: &'a [f64],
-        rows: usize,
-        columns: usize,
-    },
-}
-
-impl<'a> BorrowedNumericOperand<'a> {
-    fn new(
-        value: Option<&'a mech_core::Value>,
-        schema: Option<&'a mech_core::Schema>,
-        input: ResidentValueRef<'a>,
-        (rows, columns): (usize, usize),
-    ) -> Result<Self, ResidentKernelError> {
-        if let (Some(value), Some(schema)) = (value, schema) {
-            return Ok(Self::Snapshot {
-                value,
-                element: comparison_element_body(schema.body()),
-            });
-        }
-        let ResidentValueRef::F64(values) = input else {
-            return Err(ResidentKernelError::InvalidInput);
-        };
-        if values.len()
-            != rows
-                .checked_mul(columns)
-                .ok_or(ResidentKernelError::InvalidShape)?
-        {
-            return Err(ResidentKernelError::InvalidShape);
-        }
-        Ok(Self::DenseF64 {
-            values,
-            rows,
-            columns,
-        })
-    }
-
-    fn at(&self, index: usize) -> Result<ValueDataDraft, ResidentKernelError> {
-        match self {
-            Self::Snapshot { value, element } => {
-                if let ValueData::Matrix(matrix) = value.data() {
-                    let data = matrix
-                        .elements()
-                        .value_at(index)
-                        .ok_or(ResidentKernelError::InvalidShape)?;
-                    canonical_snapshot_data_draft(element, &data)
-                        .map_err(|_| ResidentKernelError::InvalidInput)
-                } else if index == 0 {
-                    canonical_snapshot_data_draft(element, value.data())
-                        .map_err(|_| ResidentKernelError::InvalidInput)
-                } else {
-                    Err(ResidentKernelError::InvalidShape)
-                }
-            }
-            Self::DenseF64 {
-                values,
-                rows,
-                columns,
-            } => {
-                if *columns == 0 || index >= values.len() {
-                    return Err(ResidentKernelError::InvalidShape);
-                }
-                let row = index / columns;
-                let column = index % columns;
-                let offset = column
-                    .checked_mul(*rows)
-                    .and_then(|offset| offset.checked_add(row))
-                    .ok_or(ResidentKernelError::InvalidShape)?;
-                let value = values
-                    .get(offset)
-                    .ok_or(ResidentKernelError::InvalidShape)?;
-                Ok(ValueDataDraft::F64(F64Bits::from_f64(*value)))
-            }
-        }
     }
 }
 

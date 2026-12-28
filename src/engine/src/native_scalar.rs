@@ -52,6 +52,44 @@ impl NativeScalarKind {
     }
 }
 
+/// Scalar math calls with a platform F64 ABI, selected by maintained binders.
+#[cfg(feature = "native-artifact")]
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, serde::Serialize)]
+pub enum NativeF64Math {
+    Power,
+    Sin,
+    Cos,
+    Exp,
+}
+
+#[cfg(feature = "native-artifact")]
+impl NativeF64Math {
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Power => "math/pow",
+            Self::Sin => "math/sin",
+            Self::Cos => "math/cos",
+            Self::Exp => "math/exp",
+        }
+    }
+
+    pub const fn symbol(self) -> &'static str {
+        match self {
+            Self::Power => "pow",
+            Self::Sin => "sin",
+            Self::Cos => "cos",
+            Self::Exp => "exp",
+        }
+    }
+
+    pub const fn arity(self) -> usize {
+        match self {
+            Self::Power => 2,
+            Self::Sin | Self::Cos | Self::Exp => 1,
+        }
+    }
+}
+
 /// Checked operations certified by the actual selected maintained binder.
 /// These are semantic identities, not source names or catalog hashes.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize)]

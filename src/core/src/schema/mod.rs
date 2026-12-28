@@ -35,6 +35,9 @@ pub struct SchemaDraft {
 pub struct Schema {
     dimension_parameters: Box<[DimensionParameter]>,
     body: SchemaBody,
+    // Derived only after final validation; no wire data may supply identity.
+    #[cfg_attr(feature = "serde", serde(skip))]
+    canonical_key: crate::SchemaKey,
 }
 
 /// Declares whether an aggregate extent is fixed by its schema or may vary

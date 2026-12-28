@@ -44,9 +44,14 @@ pub use self::relations::{
 };
 pub use self::sequence::SequenceView;
 pub use self::validation::{
-    CompositeSnapshotConstructor, FrozenSnapshotIdentity, MatrixSnapshotConstructor,
-    OwnedSnapshotBytes, OwnedSnapshotString, OwnedSnapshotUnsignedMatrix,
-    PrivateUnsignedAppendPreparation, PrivateUnsignedMatrix, SnapshotCanonicalizationBudget,
+    AdmittedIndexSnapshot, CompositeSnapshotConstructor, CompositeSnapshotRecipe,
+    F64MatrixPackConstructor, FrozenSnapshotIdentity, IndexSnapshotClaim,
+    MAX_F64_MATRIX_PACK_FIELDS, MatrixSnapshotConstructor, NumericMatrixBuffer,
+    NumericMatrixOwnershipTransfer, NumericMatrixSnapshotConstructor, NumericMatrixViewMut,
+    OwnedSnapshotBytes, OwnedSnapshotNumericMatrix, OwnedSnapshotString,
+    OwnedSnapshotUnsignedMatrix, PrivateNumericMatrix, PrivateUnsignedAppendPreparation,
+    PrivateUnsignedMatrix, ScalarSnapshotImportRun, ScalarSnapshotImportWitness,
+    SnapshotCanonicalizationBudget,
     SnapshotValidationContext, StringMatrixSnapshotConstructor, StringOwnershipTransfer,
     StringSnapshotConstructor, TableSnapshotBuilder, UnsignedMatrixBuffer,
     UnsignedMatrixOwnershipTransfer, UnsignedMatrixSnapshotConstructor, UnsignedMatrixViewMut,
@@ -67,3 +72,6 @@ mod matrix_constructor_tests;
 
 #[cfg(test)]
 mod matrix_node_footprint_tests;
+
+#[cfg(test)]
+mod prepared_composite_tests;
