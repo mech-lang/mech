@@ -4,13 +4,13 @@ use crate::native_artifact::NativeCompileError;
 use crate::native_artifact::compiler::backend;
 use mech_core::ValueData;
 use mech_engine::native_artifact::{
-    NativeAggregateWord as Word, NativeCollectionPrimitive as Primitive,
+    NativeAggregateWord as Word, NativeCollectionPrimitive as Primitive, NativeF64Math,
     NativeIterationAction as Action, NativeMatchAction as Scalar, NativeMatchValue as Value,
     NativeProgramArtifactPlan as Plan, NativeScalarAggregateAction as Aggregate,
     NativeStructuralObservation as Observation, NativeStructuralStep as Step,
 };
 
-pub(super) enum Recipe {
+pub(in crate::native_artifact) enum Recipe {
     StringEqual {
         source: Value,
         offset: usize,
@@ -27,10 +27,21 @@ pub(super) enum Recipe {
     Read {
         source: Value,
         index: Value,
+        column: Option<Value>,
         output: Value,
     },
     Buffer {
         operation: Primitive,
+        operands: Box<[Value]>,
+        output: Value,
+    },
+    Numeric {
+        operation: super::numeric_matrices::Operation,
+        operands: Box<[Value]>,
+        output: Value,
+    },
+    F64Math {
+        operation: NativeF64Math,
         operands: Box<[Value]>,
         output: Value,
     },
@@ -54,7 +65,7 @@ fn check_width(layout: &Layout, output: Value, count: usize) -> Result<(), Nativ
     }
     Ok(())
 }
-pub(super) fn derive(
+pub(in crate::native_artifact) fn derive(
     plan: &Plan,
     layout: &Layout,
     site: usize,
@@ -198,15 +209,22 @@ pub(super) fn derive(
                     output: *output,
                 }
             }
-            Primitive::MatrixScalarAccess => {
-                if operands.len() != 2 {
+            primitive @ (Primitive::MatrixScalarAccess | Primitive::MatrixCellAccess) => {
+                let cell = primitive == Primitive::MatrixCellAccess;
+                if operands.len() != 2 + usize::from(cell) {
                     return Err(backend("compact scalar access source arity differs"));
                 }
                 let element = layout.ty(operands[0].get()).element()?;
                 check_width(layout, *output, element.words)?;
+                if cell && operands[1..].iter().any(|selector| {
+                    !matches!(layout.ty(selector.get()).kind, LayoutKind::Scalar { float: false, .. })
+                }) {
+                    return Ok(Recipe::Pending(primitive));
+                }
                 Recipe::Read {
                     source: operands[0],
                     index: operands[1],
+                    column: operands.get(2).copied(),
                     output: *output,
                 }
             }
@@ -228,13 +246,56 @@ pub(super) fn derive(
             | Primitive::SequenceAppendSublist
             | Primitive::SequenceClear
             | Primitive::MatrixIndexedReplace
+            | Primitive::MatrixCellReplace
             | Primitive::MatrixHorizontal(1..=2)
             | Primitive::MatrixConversion) => Recipe::Buffer {
                 operation,
                 operands: operands.clone(),
                 output: *output,
             },
-            primitive => Recipe::Pending(primitive),
+            operation @ Primitive::MatrixHorizontal(3..)
+                if layout.ty(output.get()).element().is_ok_and(|element| {
+                    operands
+                        .iter()
+                        .all(|value| layout.ty(value.get()).as_ref() == element.as_ref())
+                }) =>
+            {
+                Recipe::Buffer {
+                    operation,
+                    operands: operands.clone(),
+                    output: *output,
+                }
+            }
+            primitive @ (Primitive::F64Power | Primitive::F64Math(_))
+                if operands.iter().chain(core::iter::once(output)).all(|value| {
+                    matches!(
+                        layout.ty(value.get()).kind,
+                        LayoutKind::Scalar { bytes: 8, float: true, .. }
+                    )
+                }) =>
+            {
+                let operation = match primitive {
+                    Primitive::F64Power => NativeF64Math::Power,
+                    Primitive::F64Math(operation) => operation,
+                    _ => unreachable!(),
+                };
+                if operands.len() != operation.arity() {
+                    return Err(backend("compact scalar math source arity differs"));
+                }
+                Recipe::F64Math {
+                    operation,
+                    operands: operands.clone(),
+                    output: *output,
+                }
+            }
+            primitive => match super::numeric_matrices::Operation::derive(template) {
+                Some(operation) => Recipe::Numeric {
+                    operation,
+                    operands: operands.clone(),
+                    output: *output,
+                },
+                None => Recipe::Pending(primitive),
+            },
         },
         Action::Structural {
             source,

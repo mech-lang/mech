@@ -523,27 +523,13 @@ pub(in crate::native_artifact) fn primitive(
         // interprets them as F64; no arithmetic cast or NaN canonicalization.
         let left = b.ins().bitcast(types::F64, MemFlags::new(), a);
         let value = match op {
-            F64Neg => b.ins().fneg(left),
-            F64Sqrt => b.ins().sqrt(left),
+            F64Neg | F64Sqrt => f64_unary(b, op, left),
             _ => {
                 let right = b.ins().bitcast(types::F64, MemFlags::new(), args[1]);
                 match op {
-                    F64Add => b.ins().fadd(left, right),
-                    F64Sub => b.ins().fsub(left, right),
-                    F64Mul => b.ins().fmul(left, right),
-                    F64Div => b.ins().fdiv(left, right),
+                    F64Add | F64Sub | F64Mul | F64Div => f64_arithmetic(b, op, left, right),
                     _ => {
-                        let cc = match op {
-                            F64Eq => FloatCC::Equal,
-                            // NotEqual includes unordered, matching Rust !=.
-                            F64Ne => FloatCC::NotEqual,
-                            F64Lt => FloatCC::LessThan,
-                            F64Le => FloatCC::LessThanOrEqual,
-                            F64Gt => FloatCC::GreaterThan,
-                            F64Ge => FloatCC::GreaterThanOrEqual,
-                            _ => unreachable!("typed floating primitive"),
-                        };
-                        let value = b.ins().fcmp(cc, left, right);
+                        let value = f64_comparison(b, op, left, right);
                         return b.ins().uextend(types::I64, value);
                     }
                 }
@@ -1040,3 +1026,76 @@ pub(in crate::native_artifact) fn compiled_stack_bytes(
 
 #[cfg(test)]
 mod tests;
+
+/// Recognize only an exact constant or a splat of it in the current IR.
+/// An F64 sum of two copies of x and a product with positive two have the
+/// same exact result and rounding, including subnormals, signed zeros and
+/// overflow. The operand is already an SSA value, so it is evaluated once.
+fn is_two(b: &FunctionBuilder<'_>, value: Value) -> bool {
+    use cranelift_codegen::ir::{InstructionData, Opcode, ValueDef};
+    let dfg = &b.func.dfg;
+    let defining = |v| match dfg.value_def(dfg.resolve_aliases(v)) {
+        ValueDef::Result(inst, 0) => Some(&dfg.insts[inst]),
+        _ => None,
+    };
+    let constant = match defining(value) {
+        Some(InstructionData::Unary { opcode: Opcode::Splat, arg }) => defining(*arg),
+        other => other,
+    };
+    matches!(constant, Some(InstructionData::UnaryIeee64 { opcode: Opcode::F64const, imm })
+        if imm.bits() == 2.0_f64.to_bits())
+}
+
+/// Shared scalar vocabulary for scalar words and independent packed F64 lanes.
+/// Only the four genuine selected arithmetic operations reach this emitter.
+pub(in crate::native_artifact) fn f64_arithmetic(
+    b: &mut FunctionBuilder<'_>,
+    op: NativeScalarOp,
+    left: Value,
+    right: Value,
+) -> Value {
+    use mech_engine::native_artifact::NativeScalarOp::*;
+    match op {
+        F64Add => b.ins().fadd(left, right),
+        F64Sub => b.ins().fsub(left, right),
+        F64Mul if is_two(b, left) => b.ins().fadd(right, right),
+        F64Mul if is_two(b, right) => b.ins().fadd(left, left),
+        F64Mul => b.ins().fmul(left, right),
+        F64Div => b.ins().fdiv(left, right),
+        _ => unreachable!("source-selected F64 arithmetic"),
+    }
+}
+
+/// Compare scalar words or independent lanes with the same ordered and
+/// unordered predicates as the original typed scalar action.
+pub(in crate::native_artifact) fn f64_comparison(
+    b: &mut FunctionBuilder<'_>,
+    op: NativeScalarOp,
+    left: Value,
+    right: Value,
+) -> Value {
+    use mech_engine::native_artifact::NativeScalarOp::*;
+    let cc = match op {
+        F64Eq => FloatCC::Equal,
+        F64Ne => FloatCC::NotEqual,
+        F64Lt => FloatCC::LessThan,
+        F64Le => FloatCC::LessThanOrEqual,
+        F64Gt => FloatCC::GreaterThan,
+        F64Ge => FloatCC::GreaterThanOrEqual,
+        _ => unreachable!("source-selected F64 comparison"),
+    };
+    b.ins().fcmp(cc, left, right)
+}
+
+/// One vocabulary for strict scalar words and independent packed F64 lanes.
+pub(in crate::native_artifact) fn f64_unary(
+    b: &mut FunctionBuilder<'_>,
+    op: NativeScalarOp,
+    value: Value,
+) -> Value {
+    match op {
+        NativeScalarOp::F64Neg => b.ins().fneg(value),
+        NativeScalarOp::F64Sqrt => b.ins().sqrt(value),
+        _ => unreachable!("source-selected F64 unary operation"),
+    }
+}

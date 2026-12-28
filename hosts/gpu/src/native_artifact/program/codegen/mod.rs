@@ -70,6 +70,8 @@ pub(in crate::native_artifact) mod numeric_tree;
 #[cfg(feature = "canonical-native-program")]
 pub(in crate::native_artifact) mod numeric_words;
 #[cfg(feature = "canonical-native-program")]
+pub(in crate::native_artifact::program) mod numeric_view_admission;
+#[cfg(feature = "canonical-native-program")]
 pub(in crate::native_artifact) mod ordinary_helpers;
 #[cfg(feature = "canonical-native-program")]
 mod private_liveness;
@@ -84,7 +86,27 @@ pub(in crate::native_artifact) mod utf8_lookup;
 #[cfg(feature = "canonical-native-program")]
 pub(in crate::native_artifact) mod constant_fill;
 #[cfg(feature = "canonical-native-program")]
+pub(in crate::native_artifact) mod numeric_generator;
+#[cfg(feature = "canonical-native-program")]
 pub(in crate::native_artifact) mod numeric_map;
+#[cfg(feature = "canonical-native-program")]
+mod numeric_map_dots;
+#[cfg(feature = "canonical-native-program")]
+pub(in crate::native_artifact::program) use numeric_map_dots::row_selection::copy_rows as copy_diagonal_rows;
+#[cfg(feature = "canonical-native-program")]
+pub(super) mod numeric_phase_maps;
+#[cfg(feature = "canonical-native-program")]
+mod numeric_phase_row_prefix;
+mod numeric_phase_magnitude;
+mod projection_schedule;
+#[cfg(feature = "canonical-native-program")]
+mod numeric_paired_maps;
+#[cfg(feature = "canonical-native-program")]
+pub(in crate::native_artifact) mod numeric_phase_reductions;
+#[cfg(feature = "canonical-native-program")]
+mod numeric_phase_summary;
+#[cfg(feature = "canonical-native-program")]
+mod numeric_transaction;
 
 #[cfg(feature = "canonical-native-program")]
 pub(in crate::native_artifact) mod utf8_histogram;
@@ -125,3 +147,31 @@ mod prefetch_base_tests;
 
 #[cfg(all(test, feature = "jit"))]
 mod fp_spill_tests;
+
+#[cfg(feature = "canonical-native-program")]
+pub(in crate::native_artifact) mod numeric_binary;
+#[cfg(feature = "canonical-native-program")]
+pub(in crate::native_artifact::program) mod numeric_broadcast_rows;
+#[cfg(feature = "canonical-native-program")]
+mod numeric_dot_core;
+#[cfg(feature = "canonical-native-program")]
+pub(in crate::native_artifact::program) mod numeric_product;
+#[cfg(feature = "canonical-native-program")]
+pub(in crate::native_artifact::program) mod numeric_sum;
+#[cfg(feature = "canonical-native-program")]
+pub(in crate::native_artifact) mod numeric_transpose;
+
+#[cfg(feature = "canonical-native-program")]
+pub(in crate::native_artifact::program) mod numeric_pointwise;
+#[cfg(feature = "canonical-native-program")]
+pub(in crate::native_artifact) mod numeric_product_epilogues;
+#[cfg(feature = "canonical-native-program")]
+pub(in crate::native_artifact) mod numeric_product_packs;
+#[cfg(feature = "canonical-native-program")]
+mod numeric_reduction_producers;
+
+#[cfg(feature = "canonical-native-program")]
+pub(in crate::native_artifact) mod numeric_cell_prefix;
+
+#[cfg(feature = "canonical-native-program")]
+pub(super) mod numeric_schedule;

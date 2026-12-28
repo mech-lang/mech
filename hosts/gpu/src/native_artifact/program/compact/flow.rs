@@ -32,6 +32,21 @@ fn add(out: &mut Vec<u32>, value: Value) {
     out.push(value.get())
 }
 impl Flow {
+    pub(super) fn can_revisit(&self, site: usize) -> bool {
+        let mut pending = self.successors[site].clone();
+        let mut visited = vec![false; self.successors.len()];
+        while let Some(next) = pending.pop() {
+            if next == site {
+                return true;
+            }
+            if !visited[next] {
+                visited[next] = true;
+                pending.extend(self.successors[next].iter().copied());
+            }
+        }
+        false
+    }
+
     pub fn derive(plan: &Plan) -> Result<Self, NativeCompileError> {
         Self::derive_entry(
             plan,

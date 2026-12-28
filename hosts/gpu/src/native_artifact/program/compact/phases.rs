@@ -3,8 +3,12 @@
 //! is shared. Real unit append growth uses the existing concrete array helper.
 use super::profile_inputs::SelectedProfiles;
 use super::{
-    arrays::Arrays, immutable_arrays::LiteralViews, layout::Layout, owner_flow::OwnerFlow,
-    phase_bodies::PhaseBodies, phase_storage, vector_guard_facts,
+    arrays::Arrays,
+    immutable_arrays::LiteralViews,
+    layout::{Layout, LayoutKind, Type},
+    owner_flow::OwnerFlow,
+    phase_bodies::PhaseBodies,
+    phase_storage, vector_guard_facts,
 };
 use crate::native_artifact::codegen::compilation_inputs::CompilationInputs;
 use crate::native_artifact::codegen::route_work::RouteWorkCollector;
@@ -14,8 +18,11 @@ use crate::native_artifact::codegen::{
     options::{CompilationControls, OptimizationOptions},
 };
 use crate::native_artifact::program::{
-    codegen::{cfg_cleanup, numeric_minimal},
-    prepare::{PreparedNativeProgram, readonly_numeric::Operation},
+    codegen::{cfg_cleanup, numeric_compact, numeric_minimal},
+    prepare::{
+        PreparedNativeProgram,
+        readonly_numeric::{ArrayStorage, Operation, Proof},
+    },
 };
 use crate::native_artifact::{
     NativeCompileError,
@@ -26,13 +33,29 @@ use cranelift_codegen::ir::{AbiParam, Block, FuncRef, InstBuilder, MemFlags, Val
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_module::{FuncId, Linkage, Module};
 use mech_engine::native_artifact::NativeProgramFacts;
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::Arc,
+};
+#[path = "phase_decisions.rs"]
+mod decisions;
+pub(super) use decisions::{complete_phase_diagnostics, explain_lowering};
 #[path = "phase_function.rs"]
 mod function;
 #[path = "private_phase.rs"]
 mod private;
 #[path = "phase_seed.rs"]
 mod seeded_histograms;
+#[path = "seedless_solve.rs"]
+mod seedless_solve;
+#[path = "shadow_phase.rs"]
+mod shadow_phase;
+#[path = "shadow_return.rs"]
+mod shadow_return;
+#[path = "shadow_entry.rs"]
+mod shadow_entry;
+pub(super) use shadow_entry::ShadowEntry;
+pub(super) use shadow_return::ShadowReturn;
 pub(in crate::native_artifact) use private::{HANDOFF as PRIVATE_HANDOFF, PrivatePhase};
 pub(super) use seeded_histograms::{define_seeded_histograms, prove_seeded_histograms};
 
@@ -170,6 +193,92 @@ struct NoGrowthAlternative {
     refuse_growth: bool,
 }
 
+/// Bind the complete prefix proof to one actual compact entry variant. The
+/// source loop may still transition to any of its proved variants.
+struct TaggedEntry {
+    tag_slot: usize,
+    ordinal: u32,
+    fields: Vec<(usize, Arc<Type>)>,
+    bindings: BTreeMap<usize, usize>,
+    captures: Vec<usize>,
+}
+
+impl TaggedEntry {
+    fn derive(
+        layout: &Layout,
+        code: CodePlan<'_>,
+        region: &crate::native_artifact::program::prepare::tail::Region,
+        proof: &Proof,
+        reflected: Option<&private::ReflectedMap>,
+        shadow: bool,
+    ) -> Result<Self, NativeCompileError> {
+        let variant = proof.tagged.as_deref().ok_or_else(|| backend("no tagged carrier proof"))?;
+        let prefix = variant.prefix.as_deref().ok_or_else(|| backend("no common tagged prefix"))?;
+        let phase = proof.phase.as_ref().ok_or_else(|| backend("no numeric phase schedule"))?;
+        let carrier = region.tail.carrier().get();
+        let ordered_folds = shadow || PrivatePhase::supports_summaries(proof, reflected);
+        let refusal = if variant.carrier != carrier { Some("tagged proof belongs to a different carrier") }
+            else if phase.loops.len() != 1 { Some("tagged entry requires exactly one loop") }
+            else if phase.checked_children && !ordered_folds { Some("tagged entry has checked children") }
+            else if !phase.cold.is_empty() { Some("tagged entry has cold transfers") }
+            else if !proof.exits.is_empty() && !ordered_folds { Some("tagged entry has checked exit obligations") }
+            else if !shadow && proof.staged_map_requirements() { Some("map geometry or indexed writes require staged banks") }
+            else if !shadow && prefix.retired_managed_tags != 0 { Some("terminal owner retirement requires staged banks") }
+            else if !shadow && proof.result.direct_array().is_none() { Some("tagged publication requires a direct array result") }
+            else if !proof.scalar_captures.is_empty() { Some("tagged carrier has unbound scalar capture lanes") }
+            else if !shadow && !proof.map_banks.is_empty() { Some("tagged map banks have no compact old/new binding") }
+            else if proof.arrays.iter().any(|a| a.appends) { Some("tagged array appends require growing storage") }
+            else if !shadow && proof.arrays.iter().any(|a| matches!(a.storage, ArrayStorage::PhaseLocal { .. })) { Some("tagged phase-local array lacks an entry owner") }
+            else if !shadow && reflected.is_none() && proof.actions.iter().any(|(_, a)| matches!(a, Operation::Map { .. })) { Some("tagged map operation lacks a compact destination") }
+            else if !ordered_folds && proof.actions.iter().any(|(_, a)| matches!(a, Operation::Reduce { .. })) { Some("tagged reduction lacks a compact fold binding") }
+            else if !shadow && proof.actions.iter().any(|(_, a)| matches!(a, Operation::Fallback)) { Some("tagged source requires ordinary fallback") }
+            else { None };
+        if let Some(reason) = refusal { return Err(backend(reason)); }
+        let LayoutKind::Tagged(variants) = &layout.ty(carrier).kind else {
+            return Err(backend("carrier layout lacks tagged variants"));
+        };
+        let ordinal = prefix.longest;
+        if reflected.is_some_and(|map| map.post.recurring_tag != ordinal) {
+            return Err(backend("reflected map requires its proved post-write carrier"));
+        }
+        let payload = variants.get(ordinal as usize).ok_or_else(|| backend("tagged prefix ordinal absent from carrier layout"))?;
+        let tag_slot = layout.slot(carrier);
+        let mut fields = payload.ty.as_ref().ok_or_else(|| backend("tagged payload lacks fields"))?.leaves();
+        for (offset, _) in &mut fields {
+            *offset += tag_slot + payload.offset;
+        }
+        let tag = prefix.tag(carrier).ok_or_else(|| backend("tagged prefix has no carrier tag slot"))?;
+        let mut bindings = BTreeMap::from([(tag, tag_slot)]);
+        for (path, word) in &proof.frame(carrier).ok_or_else(|| backend("tagged carrier lacks a proof frame"))?.scalar_paths {
+            if *word == tag {
+                continue;
+            }
+            let [field] = path.as_slice() else {
+                return Err(backend("tagged scalar binding requires a direct field path"));
+            };
+            let (slot, ty) = fields.get(*field).ok_or_else(|| backend("tagged scalar field outside carrier payload"))?;
+            if !matches!(ty.kind, LayoutKind::Scalar { .. }) {
+                return Err(backend("tagged scalar binding resolved to a nonscalar field"));
+            }
+            bindings.insert(*word, *slot);
+        }
+        // Checked summaries bind their cold continuation words once the
+        // concrete private contract has been assembled below.
+        let captures = if proof.exits.is_empty() {
+            numeric_minimal::compact_scalar_captures(code, region, None)?
+        } else {
+            Vec::new()
+        };
+        Ok(Self {
+            tag_slot,
+            ordinal,
+            fields,
+            bindings,
+            captures,
+        })
+    }
+}
+
 enum Output {
     Stack(usize),
     Word(usize),
@@ -179,10 +288,13 @@ pub(super) struct Phase {
     compiler_inputs: CompilationInputs,
     pub header: usize,
     pub exit: usize,
+    source_iteration: u32,
+    source_sites: Vec<usize>,
     function: FuncId,
     vector: Option<VectorAlternative>,
     refuse_general_vector: bool,
     no_growth: Option<NoGrowthAlternative>,
+    entry_tag: Option<(usize, u32)>,
     inputs: Vec<usize>,
     arrays: Vec<(usize, bool)>,
     fixed_arrays: Vec<usize>,
@@ -197,12 +309,55 @@ pub(super) struct Phase {
     summary: serde_json::Value,
     observe: bool,
     private: Option<PrivatePhase>,
+    projection_seed: Option<shadow_phase::ProjectionSeed>,
+    stencil_seeds: Option<numeric_compact::StencilSeeds>,
+    copies_seed_group: bool,
+    inline_body: Option<Box<cranelift_codegen::ir::Function>>,
+    heap_independent: bool,
     relative_error_origins: bool,
     histogram: Option<function::Histogram>,
     seeded: Option<cfg_cleanup::grouped_histogram::seeded::Seeded>,
     fixed_transform_scalars: Option<usize>,
+    seedless_solve: Option<seedless_solve::SeedlessSolve>,
 }
+// A handoff may start at the producer. Entering a later site would let
+// the product read a canonical transpose as a virtual one.
+fn view_lifetime_conflict(
+    lifetime: &[usize],
+    phase_covers: impl Fn(usize) -> bool,
+    destinations: &[usize],
+) -> Option<&'static str> {
+    if lifetime.iter().copied().any(phase_covers) {
+        Some("source_overlap")
+    } else if destinations.iter().any(|site| lifetime[1..].contains(site)) {
+        Some("interior_handoff")
+    } else {
+        None
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn compact_view_lifetime_rejects_covered_aliases_and_interior_phase_handoffs() {
+    let lifetime = [9, 7, 12]; // Producer, private copy, consumer in CFG order.
+    for &site in &lifetime {
+        assert_eq!(view_lifetime_conflict(&lifetime, |s| s == site, &[]), Some("source_overlap"));
+    }
+    assert_eq!(view_lifetime_conflict(&lifetime, |_| false, &[15, 7]), Some("interior_handoff"));
+    assert_eq!(view_lifetime_conflict(&lifetime, |_| false, &[12]), Some("interior_handoff"));
+    assert_eq!(view_lifetime_conflict(&lifetime, |_| false, &[14, 9]), None);
+}
+
 impl Phase {
+    pub(super) fn uses_reflected_updates(&self) -> bool {
+        self.private.as_ref().is_some_and(|phase| phase.reflected.is_some())
+    }
+
+    pub(super) fn supports_terminal_group(&self) -> bool {
+        !self.observe && self.private.as_ref().and_then(|phase| phase.shadow.as_ref())
+            .is_some_and(|shadow| shadow.banks.iter().filter(|bank| bank.local_offset.is_none()).count() == 3)
+    }
+
     #[cfg(feature = "early-region-emission")]
     pub(super) fn word_effects(
         &self,
@@ -227,7 +382,15 @@ impl Phase {
                         effect.read(word);
                     }
                 }
-                for &(base, _) in &self.arrays {
+                let shadow = self.private.as_ref().and_then(|phase| phase.shadow.as_ref());
+                for (array, &(base, _)) in self.arrays.iter().enumerate() {
+                    if shadow.is_some_and(|shadow| {
+                        shadow.banks.iter().any(|bank| {
+                            bank.array == array && bank.local_offset.is_some()
+                        })
+                    }) {
+                        continue;
+                    }
                     for word in base..base + 6 {
                         effect.read(word);
                     }
@@ -264,6 +427,7 @@ impl Phase {
                     }
                     effect.write(destination);
                     if let Output::Word(source) = *source
+                        && !self.has_shadow()
                         && !updated.contains(&source)
                     {
                         effect.copy_lane(destination, source);
@@ -290,7 +454,8 @@ impl Phase {
                 }
                 (site, effect)
             };
-        std::iter::once(effects(self.exit, &self.outputs, &self.output_owners, true))
+        (!self.has_shadow()).then(|| effects(self.exit, &self.outputs, &self.output_owners, true))
+            .into_iter()
             .chain(
                 self.private
                     .iter()
@@ -299,8 +464,72 @@ impl Phase {
             )
             .collect()
     }
+    pub(super) fn covers_source(
+        &self,
+        plan: &mech_engine::native_artifact::NativeProgramArtifactPlan,
+        site: usize,
+    ) -> bool {
+        if self.header == site || self.source_sites.contains(&site) {
+            return true;
+        }
+        // Nested summaries can elide child PCs from the phase action list.
+        let mut iteration = plan.blocks()[site].iteration();
+        while let Some(id) = iteration {
+            if id == self.source_iteration {
+                return true;
+            }
+            iteration = plan.iterations()[id as usize].as_ref().parent();
+        }
+        false
+    }
+
+    /// Phase packets admit canonical six-word views. The compact transpose
+    /// changes the layout understood by precisely one ordinary product.
+    pub(super) fn view_conflict(
+        &self,
+        plan: &mech_engine::native_artifact::NativeProgramArtifactPlan,
+        lifetime: &[usize],
+        descriptor_owners: &[usize],
+        backing_owner: usize,
+        owners: &OwnerFlow,
+    ) -> Option<&'static str> {
+        let inside = |site| self.covers_source(plan, site);
+        if let Some(reason) = view_lifetime_conflict(lifetime, inside, &self.destinations()) {
+            return Some(reason);
+        }
+        let private_word = |word: usize| descriptor_owners.iter().any(|&owner| {
+            word <= owner && owner - word <= super::layout::ARRAY_OWNER
+        });
+        let private_output = |(destination, source): &(usize, Output)| {
+            private_word(*destination) || matches!(source, Output::Word(w) if private_word(*w))
+        };
+        if self.inputs.iter().copied().any(private_word)
+            || self.outputs.iter().any(private_output)
+            || self.private.iter().flat_map(|p| &p.handoffs).any(|h| h.outputs.iter().any(private_output))
+            || self.arrays.iter().any(|&(base, _)| {
+                descriptor_owners.iter().any(|&private| {
+                    owners.connected_owners(base + super::layout::ARRAY_OWNER, private)
+                })
+            })
+        {
+            return Some("private_descriptor_in_canonical_packet");
+        }
+        // A writable phase packet connected to the original owner needs a
+        // distinct proof of the version it mutates. The ordinary operator
+        // keeps that case materialized. Immutable base sharing is safe.
+        if self.arrays.iter().any(|&(base, writable)| writable
+            && owners.connected_owners(base + super::layout::ARRAY_OWNER, backing_owner))
+        {
+            return Some("shared_writable_owner");
+        }
+        None
+    }
+
     pub fn checked_traversal_key(&self) -> Option<FuncId> {
         (self.relative_error_origins && !self.refuse_general_vector).then_some(self.function)
+    }
+    pub fn result_reservation(&self) -> Option<serde_json::Value> {
+        self.seedless_solve.as_ref()?.result_reservation()
     }
     pub fn summary(&self, owners: &OwnerFlow) -> serde_json::Value {
         let mut summary = self.summary.clone();
@@ -329,8 +558,12 @@ impl Phase {
             &owners.retire_bypass(self.header, self.exit, &self.output_owners),
         )
     }
+    pub fn has_shadow(&self) -> bool {
+        self.private.as_ref().is_some_and(|phase| phase.shadow.is_some())
+    }
     pub fn destinations(&self) -> Vec<usize> {
-        std::iter::once(self.exit)
+        (!self.has_shadow()).then_some(self.exit)
+            .into_iter()
             .chain(
                 self.private
                     .iter()
@@ -449,9 +682,27 @@ impl Phase {
         root_entry: bool,
         seeded: Option<&seeded_histograms::Route>,
         mut vector_guards: Option<&mut Vec<vector_guard_facts::Guard>>,
+        collections: &super::collections::Collections,
+        shadow_replay: Option<cranelift_frontend::Variable>,
+        shadow_return: Option<(&ShadowReturn, Value)>,
     ) -> Result<(), NativeCompileError> {
         let observe = observer(module, b, self.observe)?;
         let fallback = b.create_block();
+        if let Some((slot, ordinal)) = self.entry_tag {
+            let tag = words.read(b, slot);
+            let matches = b.ins().icmp_imm(IntCC::Equal, tag, i64::from(ordinal));
+            let admitted = b.create_block();
+            b.ins().brif(matches, admitted, &[], fallback, &[]);
+            b.switch_to_block(admitted);
+        }
+        if root_entry && let Some(solve) = &self.seedless_solve {
+            solve.emit(module, b, words, storage, owners, [self.header, self.exit], destination, error)?;
+        }
+        let shadow = self.private.as_ref().and_then(|phase| phase.shadow.as_ref());
+        if let Some(shadow) = shadow {
+            shadow.guard(module, b, words, storage, collections, &self.arrays,
+                shadow_replay.expect("shadow replay variable"), fallback)?;
+        }
         if self.refuse_general_vector
             && let Some(vector) = &self.vector
         {
@@ -474,6 +725,9 @@ impl Phase {
             b.ins().brif(unique, next, &[], fallback, &[]);
             b.switch_to_block(next);
         }
+        if let Some(map) = self.private.as_ref().and_then(|p| p.reflected.as_ref()) {
+            map.guard_bank(b, words, &self.arrays, fallback);
+        }
         for &array in &self.fixed_arrays {
             let base = self.arrays[array].0;
             let length = words.read(b, base + 1);
@@ -481,6 +735,25 @@ impl Phase {
             let mut fits = b
                 .ins()
                 .icmp(IntCC::UnsignedLessThanOrEqual, length, capacity);
+            if let Some(&[cells, rows, columns]) =
+                self.private.as_ref().and_then(|p| p.row_fold_spans.get(&array))
+            {
+                // Check the invariant view while the original source can
+                // still resume at the header without any phase mutation.
+                let row_count = words.read(b, base + 3);
+                let column_count = words.read(b, base + 4);
+                for (actual, expected) in [(length, cells), (row_count, rows), (column_count, columns)] {
+                    let exact = b.ins().icmp_imm(IntCC::Equal, actual, expected as i64);
+                    fits = b.ins().band(fits, exact);
+                }
+                let pointer = words.read(b, base);
+                let live = b.ins().icmp_imm(IntCC::NotEqual, pointer, 0);
+                let bytes = b.ins().iconst(types::I64, (cells * 8) as i64);
+                let (_, wraps) = b.ins().uadd_overflow(pointer, bytes);
+                let valid_span = b.ins().icmp_imm(IntCC::Equal, wraps, 0);
+                fits = b.ins().band(fits, live);
+                fits = b.ins().band(fits, valid_span);
+            }
             // A fixed writable extent shares the capacity refusal edge.
             for span in self
                 .entry_spans
@@ -586,10 +859,20 @@ impl Phase {
             b.ins().brif(admitted, packet, &[], fallback, &[]);
             b.switch_to_block(packet);
         }
+        let staged = shadow.map(|shadow| {
+            shadow.stage(
+                module, b, |b, word| words.read(b, word), storage, &self.arrays,
+                shadow_replay.unwrap(), fallback, error,
+                self.projection_seed.as_ref(), self.stencil_seeds, self.copies_seed_group, None,
+            )
+        }).transpose()?;
+        if staged.is_some() {
+            storage.source(self.header);
+        }
         let (input_words, output_words) = self.packet_words();
         let input = packets.input_for_call(input_words, output_words)?;
         for (at, &slot) in self.inputs.iter().enumerate() {
-            let value = words.read(b, slot);
+            let value = if let Some(staged) = &staged { staged.word(b, |b, word| words.read(b, word), slot) } else { words.read(b, slot) };
             b.ins().stack_store(value, input, offset(at)?);
         }
         if !self
@@ -608,6 +891,9 @@ impl Phase {
                 b.ins()
                     .stack_store(capacity, input, offset(self.inputs.len() + writable + at)?);
             }
+        }
+        if let Some(stage) = &staged {
+            stage.write_suffix(b, input, self.inputs.len())?;
         }
         let prior = self
             .output_owners
@@ -645,6 +931,7 @@ impl Phase {
             .filter(|_| root_entry && observe.is_none() && phase_timer.is_none());
         let call_fixed = |module: &mut M, b: &mut FunctionBuilder<'_>, function| {
             let function = module.declare_func_in_func(function, b.func);
+            storage.work(b, super::arrays::work_events::PHASE, |b| b.ins().iconst(types::I64, 1));
             let call = if let Some(scalars) = replay {
                 let mut signature = module.make_signature();
                 signature.params.extend([AbiParam::new(types::I64); 5]);
@@ -665,6 +952,7 @@ impl Phase {
         };
         let (status, at) = if let Some((_, composed)) = dense {
             let function = module.declare_func_in_func(composed.function, b.func);
+            storage.work(b, super::arrays::work_events::PHASE, |b| b.ins().iconst(types::I64, 1));
             let call = b.ins().call(function, &[storage.heap, input, out]);
             let result = b.inst_results(call);
             (result[0], result[1])
@@ -718,7 +1006,8 @@ impl Phase {
             for (block, function) in routes {
                 b.switch_to_block(block);
                 let function = module.declare_func_in_func(function, b.func);
-                let call = b.ins().call(function, &[storage.heap, input, out]);
+                storage.work(b, super::arrays::work_events::PHASE, |b| b.ins().iconst(types::I64, 1));
+            let call = b.ins().call(function, &[storage.heap, input, out]);
                 let result = b.inst_results(call);
                 let args = [result[0].into(), result[1].into()];
                 b.ins().jump(returned, &args);
@@ -763,6 +1052,7 @@ impl Phase {
                 let begin = words.read(b, route.seed.begin);
                 let seed_ptr = words.read(b, seed);
                 let seed_len = words.read(b, seed + 1);
+                storage.work(b, super::arrays::work_events::PHASE, |b| b.ins().iconst(types::I64, 1));
                 let call = b.ins().call(
                     target,
                     &[
@@ -786,6 +1076,38 @@ impl Phase {
             let returned = b.ins().iconst(types::I64, 1);
             b.ins().call(callback, &[header, returned]);
         }
+        if let Some(staged) = &staged {
+            let [exit] = self.private.as_ref().unwrap().handoffs.as_slice() else {
+                return Err(backend("private map phase lacks its exact terminal export"));
+            };
+            let terminal = b.ins().icmp_imm(IntCC::Equal, status, PRIVATE_HANDOFF as i64);
+            let site = b.ins().icmp_imm(IntCC::Equal, at, exit.site as i64);
+            let valid = b.ins().band(terminal, site);
+            let publish = b.create_block();
+            let discard = b.create_block();
+            b.set_cold_block(discard);
+            b.ins().brif(valid, publish, &[], discard, &[]);
+            b.switch_to_block(discard);
+            staged.abandon(b, storage, shadow_replay.unwrap(), fallback, error);
+            b.switch_to_block(publish);
+            staged.finish_seed(b, storage);
+            if let Some(shadow) = shadow {
+                shadow.release_unreturned(b, storage, &self.arrays, staged, error);
+            }
+            if let Some((terminal, output)) = shadow_return {
+                terminal.emit(b, staged, output)?;
+            } else {
+                self.publish_handoff(b, words, storage, packets, owners, exit, source_blocks,
+                    error, observe, Some(staged))?;
+            }
+            b.switch_to_block(fallback);
+            if let Some(observe) = observe {
+                let header = b.ins().iconst(types::I64, self.header as i64);
+                let no = b.ins().iconst(types::I64, 0);
+                b.ins().call(observe, &[storage.heap, header, no]);
+            }
+            return Ok(());
+        }
         if let Some(private) = &self.private
             && !private.handoffs.is_empty()
         {
@@ -802,48 +1124,8 @@ impl Phase {
                 let matches = b.ins().icmp_imm(IntCC::Equal, at, exit.site as i64);
                 b.ins().brif(matches, selected, &[], next, &[]);
                 b.switch_to_block(selected);
-                if let Some(observer) = observe {
-                    let site = b.ins().iconst(types::I64, exit.site as i64);
-                    let selected = b.ins().iconst(types::I64, 1);
-                    b.ins().call(observer, &[storage.heap, site, selected]);
-                }
-                // Every source is captured before any overlapping root home is
-                // replaced. The same fixed backing remains owned by the caller.
-                let values = exit
-                    .outputs
-                    .iter()
-                    .map(|(_, from)| match *from {
-                        Output::Stack(at) => packets.read_output(b, at),
-                        Output::Word(at) => Ok(words.read(b, at)),
-                    })
-                    .collect::<Result<Vec<_>, NativeCompileError>>()?;
-                let old = exit
-                    .owners
-                    .iter()
-                    .filter(|&&slot| owners.live_at_entry(self.header, slot))
-                    .map(|&slot| words.read(b, slot))
-                    .collect::<Vec<_>>();
-                for ((to, _), value) in exit.outputs.iter().zip(values) {
-                    words.write(b, *to, value);
-                }
-                for &slot in &exit.owners {
-                    let owner = words.read(b, slot);
-                    storage.retain(b, owner);
-                }
-                for owner in old {
-                    storage.release(b, owner, error);
-                }
-                storage.retire(
-                    b,
-                    words,
-                    &owners.retire_bypass(self.header, exit.site, &exit.owners),
-                    error,
-                );
-                b.ins().jump(
-                    source_blocks[exit.site]
-                        .ok_or_else(|| backend("private cold continuation is absent"))?,
-                    &[],
-                );
+                self.publish_handoff(b, words, storage, packets, owners, exit,
+                    source_blocks, error, observe, None)?;
                 b.switch_to_block(next);
             }
             // A callee can return only an exhaustively listed checked export.
@@ -1016,6 +1298,68 @@ impl Phase {
         let _ = layout;
         Ok(())
     }
+
+    fn publish_handoff(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        words: &Words,
+        storage: &Arrays,
+        packets: &phase_storage::Slots,
+        owners: &OwnerFlow,
+        exit: &private::Handoff,
+        source_blocks: &[Option<Block>],
+        error: Block,
+        observe: Option<FuncRef>,
+        staged: Option<&shadow_phase::Staged>,
+    ) -> Result<(), NativeCompileError> {
+        if let Some(observer) = observe {
+            let site = b.ins().iconst(types::I64, exit.site as i64);
+            let selected = b.ins().iconst(types::I64, 1);
+            b.ins().call(observer, &[storage.heap, site, selected]);
+        }
+        // Every source is captured before any overlapping root home is
+        // replaced. The same fixed backing remains owned by the caller.
+        let values = exit
+            .outputs
+            .iter()
+            .map(|(_, from)| match *from {
+                Output::Stack(at) => packets.read_output(b, at),
+                Output::Word(at) => Ok(if let Some(staged) = staged {
+                    staged.word(b, |b, word| words.read(b, word), at)
+                } else {
+                    words.read(b, at)
+                }),
+            })
+            .collect::<Result<Vec<_>, NativeCompileError>>()?;
+        let old = exit
+            .owners
+            .iter()
+            .filter(|&&slot| owners.live_at_entry(self.header, slot))
+            .map(|&slot| words.read(b, slot))
+            .collect::<Vec<_>>();
+        for ((to, _), value) in exit.outputs.iter().zip(values) {
+            words.write(b, *to, value);
+        }
+        for &slot in &exit.owners {
+            let owner = words.read(b, slot);
+            storage.retain(b, owner);
+        }
+        for owner in old {
+            storage.release(b, owner, error);
+        }
+        storage.retire(
+            b,
+            words,
+            &owners.retire_bypass(self.header, exit.site, &exit.owners),
+            error,
+        );
+        b.ins().jump(
+            source_blocks[exit.site]
+                .ok_or_else(|| backend("private cold continuation is absent"))?,
+            &[],
+        );
+        Ok(())
+    }
 }
 pub(super) fn define<M: Module>(
     module: &mut M,
@@ -1028,6 +1372,7 @@ pub(super) fn define<M: Module>(
     observe: bool,
     share_phase_bodies: bool,
     pool: Option<&super::compile_jobs::Pool>,
+    mut diagnostics: Option<&mut BTreeMap<u32, serde_json::Value>>,
 ) -> Result<Vec<Phase>, NativeCompileError> {
     // Body sharing chooses earlier call targets as each definition is published.
     // Keep that choice in serial order; independent bodies can use the pool.
@@ -1076,13 +1421,65 @@ pub(super) fn define<M: Module>(
     let fixed_packets = compiler_inputs.var_os("MECH_COMPACT_FIXED_PHASE_PACKET");
     let selected_outputs = compiler_inputs.var_os("MECH_COMPACT_SELECT_PHASE_OUTPUT_WORDS");
     let mut candidates = Vec::new();
+    let code = CodePlan::Program(prepared);
     for (id, region) in closed.regions.iter().enumerate() {
-        let Some(proof) = region.numeric.as_ref() else {
-            continue;
+        let header = region.tail.header();
+        if let Some(rows) = diagnostics.as_deref_mut() {
+            rows.insert(header, decisions::region(prepared, region, layout));
+        }
+        let Some(proof) = region.numeric.as_ref() else { continue };
+        let reflected = if proof.actions.iter().any(|(_,op)| matches!(op, Operation::Map { .. })) {
+            PrivatePhase::reflected_map(prepared, region, proof)
+        } else { None };
+        let shadow = shadow_phase::ShadowPhase::derive(
+            prepared.plan(), proof, region.tail.exit() as usize,
+            &CompilationControls::with_inputs(OptimizationOptions::default(), compiler_inputs),
+            |class, obligation, total, local| {
+                if let Some(rows) = diagnostics.as_deref_mut() {
+                    rows.get_mut(&header).unwrap()["placement"] = serde_json::json!({
+                        "class":class, "obligation":obligation,
+                        "phase_local_bytes": (total != 0).then_some(local),
+                        "carrier_bytes": (total != 0).then_some(total - local),
+                    });
+                }
+            },
+        );
+        let diagnostic_enabled = diagnostics.is_some();
+        let mut reject = |reason: &str| {
+            if let Some(rows) = diagnostics.as_deref_mut() {
+                rows.get_mut(&header).unwrap()["rejection"] = reason.into();
+            }
         };
-        let private = if compiler_inputs
-            .var_os("MECH_PRIVATE_NESTED_PHASES")
-            .is_some()
+        let mut tagged = if proof.tagged.is_some() {
+            match TaggedEntry::derive(layout, code, region, proof, reflected.as_ref(), shadow.is_some()) {
+                Ok(entry) => Some(entry),
+                Err(error) => {
+                    if diagnostic_enabled {
+                        reject(&error.to_string());
+                    }
+                    continue;
+                }
+            }
+        } else {
+            None
+        };
+        let private = if let Some(entry) = tagged.as_mut().filter(|_| !proof.exits.is_empty()) {
+            let Some(contract) = PrivatePhase::derive_tagged_folds(prepared, region, layout, entry, reflected, shadow)? else {
+                reject("ordered fold lacks an exact checked cold export");
+                continue;
+            };
+            match numeric_minimal::compact_scalar_captures(code, region, Some(&contract)) {
+                Ok(captures) => entry.captures = captures,
+                Err(error) => {
+                    if diagnostic_enabled { reject(&error.to_string()); }
+                    continue;
+                }
+            }
+            Some(contract)
+        } else if tagged.is_none()
+            && compiler_inputs
+                .var_os("MECH_PRIVATE_NESTED_PHASES")
+                .is_some()
         {
             let compact_packet = fixed_packets.as_deref().is_some_and(|scope| {
                 scope != "refused" || refuse_general.contains(&(region.tail.header() as usize))
@@ -1106,24 +1503,34 @@ pub(super) fn define<M: Module>(
                 },
                 |phase| phase.loops.len() > 1 && !phase.checked_children,
             );
-        if ((proof.exits.is_empty() && computation) || private.is_some())
-            && (proof.result.direct_array().is_some() || proof.result.frame().is_some())
-            && !proof
-                .actions
-                .iter()
-                .any(|(_, a)| matches!(a, Operation::AppendLeBytes { .. }))
+        if tagged.is_none() && private.is_none() && !proof.exits.is_empty() {
+            reject("checked exits require a tagged entry or a private handoff");
+        } else if tagged.is_none() && private.is_none() && !computation {
+            reject(if proof.phase.as_ref().is_some_and(|p| p.checked_children) {
+                "checked children require a private handoff"
+            } else if proof.phase.is_some() {
+                "single-loop schedule lacks a complete read-only result frame or compact private entry"
+            } else {
+                "leaf lacks a complete read-only frame or fixed indexed-write computation"
+            });
+        } else if proof.result.direct_array().is_none() && proof.result.frame().is_none()
+            && private.as_ref().is_none_or(|phase| phase.shadow.is_none())
         {
-            candidates.push((id, private));
+            reject("result lacks a compact array or frame publication binding");
+        } else if proof.actions.iter().any(|(_, a)| matches!(a, Operation::AppendLeBytes { .. })) {
+            reject("compact phase has no little-endian append binding");
+        } else {
+            candidates.push((id, private, tagged));
         }
     }
-    candidates.sort_by_key(|(id, _)| {
+    candidates.sort_by_key(|(id, _, _)| {
         (
             std::cmp::Reverse(closed.regions[*id].numeric.as_ref().unwrap().sites.len()),
             closed.regions[*id].tail.header(),
         )
     });
     let mut covered = BTreeSet::new();
-    for (id, private) in candidates {
+    for (id, private, tagged) in candidates {
         let region = &closed.regions[id];
         let header = region.tail.header() as usize;
         let pool = pool.filter(|_| {
@@ -1138,28 +1545,66 @@ pub(super) fn define<M: Module>(
                 })
         });
         let proof = region.numeric.as_ref().unwrap();
-        if proof.sites.iter().any(|site| covered.contains(site))
-            || (region.cold_resume().is_some() && private.is_none())
-        {
+        let mut source_sites = proof.sites.clone();
+        let ordered_folds = tagged.is_some() && private.is_some();
+        if ordered_folds {
+            for (_, action) in &proof.actions {
+                match action {
+                    Operation::Reduce { fold } => source_sites.extend(fold.source.source_sites().map(|site| site as usize)),
+                    Operation::Map { replacement } => source_sites.extend(replacement.source.source_sites().map(|site| site as usize)),
+                    _ => {}
+                }
+            }
+            source_sites.sort_unstable();
+            source_sites.dedup();
+        }
+        if let Some(site) = source_sites.iter().find(|site| covered.contains(*site)) {
+            if let Some(rows) = diagnostics.as_deref_mut() {
+                let row = rows.get_mut(&region.tail.header()).unwrap();
+                row["rejection"] = "source site already covered by a larger selected phase".into();
+                row["overlap_site"] = serde_json::json!(site);
+            }
+            continue;
+        }
+        if region.cold_resume().is_some() && private.is_none() && tagged.is_none() {
+            if let Some(rows) = diagnostics.as_deref_mut() {
+                rows.get_mut(&region.tail.header()).unwrap()["rejection"] =
+                    "cold continuation lacks a private or tagged compact handoff".into();
+            }
             continue;
         }
         let carrier = region.tail.carrier().get();
-        let carrier_words = proof
-            .frames
-            .iter()
-            .find(|f| f.value == carrier)
-            .ok_or_else(|| backend("compact numeric phase lost its current carrier"))?;
-        let mut bindings = BTreeMap::new();
-        for (path, word) in &carrier_words.scalar_paths {
-            let (offset, ty) = layout.ty(carrier).at_path(path)?;
-            if ty.words != 1 {
-                return Err(backend("compact numeric scalar carrier width differs"));
+        let mut bindings = if let Some(entry) = &tagged {
+            entry.bindings.clone()
+        } else {
+            let carrier_words = proof
+                .frame(carrier)
+                .ok_or_else(|| backend("compact numeric phase lost its current carrier"))?;
+            let mut bindings = BTreeMap::new();
+            for (path, word) in &carrier_words.scalar_paths {
+                let (offset, ty) = layout.ty(carrier).at_path(path)?;
+                if ty.words != 1 {
+                    return Err(backend("compact numeric scalar carrier width differs"));
+                }
+                bindings.insert(*word, layout.slot(carrier) + offset);
             }
-            bindings.insert(*word, layout.slot(carrier) + offset);
-        }
+            bindings
+        };
+        let shadow = private.as_ref().and_then(|phase| phase.shadow.as_ref());
         let mut arrays = vec![];
         for (array, definition) in proof.arrays.iter().enumerate() {
-            let (base, ty) = layout.array_field(definition, carrier)?;
+            if shadow.is_some() && matches!(definition.storage, ArrayStorage::PhaseLocal { .. }) {
+                arrays.push((0, false));
+                continue;
+            }
+            let (base, ty) = match definition.storage {
+                ArrayStorage::TaggedCarrier { value, field } if value == carrier => tagged
+                    .as_ref()
+                    .and_then(|entry| entry.fields.get(field))
+                    .cloned()
+                    .ok_or_else(|| backend("compact numeric array lacks its tagged field"))?,
+                _ => layout.array_field(definition, carrier)?,
+            };
             if ty.words != 6 || ty.element()?.packed_bytes != Some(definition.width.into()) {
                 return Err(backend("compact numeric array physical element differs"));
             }
@@ -1169,16 +1614,27 @@ pub(super) fn define<M: Module>(
             if let Some(capacity) = proof.capacity(array) {
                 bindings.insert(capacity, base + 2);
             }
-            arrays.push((base, definition.writable));
+            arrays.push((base, shadow.is_none() && definition.writable));
         }
-        let entry = numeric_minimal::input_words(proof, carrier)?;
+        let mut entry = numeric_minimal::input_words(proof, carrier)?;
+        if let Some(private) = &private {
+            let fixed = private.packet_constants(proof);
+            entry.retain(|word| !fixed.contains_key(word));
+        }
         let fixed_arrays = proof
             .arrays
             .iter()
             .enumerate()
-            .filter_map(|(a, d)| (d.writable && proof.capacity(a).is_none()).then_some(a))
+            .filter_map(|(array, definition)| {
+                let writable = shadow.is_none() && definition.writable
+                    && proof.capacity(array).is_none();
+                let inherited = private.as_ref().is_some_and(|phase| {
+                    phase.row_fold_spans.contains_key(&array)
+                });
+                (writable || inherited).then_some(array)
+            })
             .collect::<Vec<_>>();
-        let inputs = entry
+        let mut inputs = entry
             .iter()
             .map(|word| {
                 bindings
@@ -1187,14 +1643,28 @@ pub(super) fn define<M: Module>(
                     .ok_or_else(|| backend("compact numeric input lacks a current typed binding"))
             })
             .collect::<Result<Vec<_>, _>>()?;
+        let entry_tag = tagged.as_ref().map(|entry| (entry.tag_slot, entry.ordinal));
+        if let Some(entry) = &tagged {
+            inputs.extend(
+                entry
+                    .captures
+                    .iter()
+                    .map(|&value| layout.slot(value as u32)),
+            );
+        }
         let compact_packet = private.as_ref().is_some_and(PrivatePhase::compact_packet);
-        let result_words = numeric_minimal::output_words(proof, compact_packet)?.len();
+        let result_words = if shadow.is_some() {
+            0
+        } else {
+            numeric_minimal::output_words(proof, compact_packet)?.len()
+        };
         // Only the admitted same-Plan proof constructs this contract. Unknown
         // operations/rebinding already decline that proof. All append/bulk
         // append arrays keep the original refresh, even on zero-trip visits.
-        let invariant_views = if compiler_inputs
-            .var_os("MECH_PHASE_INVARIANT_VIEWS")
-            .is_some()
+        let invariant_views = if tagged.is_some()
+            || compiler_inputs
+                .var_os("MECH_PHASE_INVARIANT_VIEWS")
+                .is_some()
         {
             proof
                 .arrays
@@ -1221,7 +1691,7 @@ pub(super) fn define<M: Module>(
                 result_words,
                 &invariant_views,
             );
-        } else {
+        } else if shadow.is_none() {
             let frame = proof
                 .frames
                 .iter()
@@ -1266,12 +1736,11 @@ pub(super) fn define<M: Module>(
             }
         }
 
-        let output_owners = layout
-            .ty(target)
-            .owners
-            .iter()
-            .map(|&lane| layout.slot(target) + lane)
-            .collect();
+        let output_owners = if shadow.is_some() {
+            Vec::new()
+        } else {
+            layout.ty(target).owners.iter().map(|&lane| layout.slot(target) + lane).collect()
+        };
         let writable = arrays.iter().filter(|a| a.1).count();
         let (input_words, output_words) = if compact_packet {
             (inputs.len(), 1 + result_words)
@@ -1286,30 +1755,31 @@ pub(super) fn define<M: Module>(
         // Each synchronous alternative returns to this same reader. Retain
         // the existing packet offsets while selecting only the normal-return
         // words the reader can consume. Failure and handoff have separate layouts.
-        let selected_output = selected_outputs
-            .as_deref()
-            .is_some_and(|scope| scope != "non-private" || private.is_none())
-            .then(|| {
-                let mut selected = outputs
-                    .iter()
-                    .filter_map(|(_, source)| match *source {
-                        Output::Stack(at) => Some(at),
-                        Output::Word(_) => None,
-                    })
-                    .collect::<BTreeSet<_>>();
-                for (ordinal, (array, _)) in arrays
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, view)| view.1)
-                    .enumerate()
-                {
-                    if !invariant_views.contains(&array) {
-                        let first = 1 + result_words + ordinal * 6;
-                        selected.extend(first..first + 6);
-                    }
+        let selected_output = (tagged.is_some()
+            || selected_outputs
+                .as_deref()
+                .is_some_and(|scope| scope != "non-private" || private.is_none()))
+        .then(|| {
+            let mut selected = outputs
+                .iter()
+                .filter_map(|(_, source)| match *source {
+                    Output::Stack(at) => Some(at),
+                    Output::Word(_) => None,
+                })
+                .collect::<BTreeSet<_>>();
+            for (ordinal, (array, _)) in arrays
+                .iter()
+                .enumerate()
+                .filter(|(_, view)| view.1)
+                .enumerate()
+            {
+                if !invariant_views.contains(&array) {
+                    let first = 1 + result_words + ordinal * 6;
+                    selected.extend(first..first + 6);
                 }
-                selected
-            });
+            }
+            selected
+        });
         let relative_error_origins = share_phase_bodies
             && !observe
             && private
@@ -1479,7 +1949,19 @@ pub(super) fn define<M: Module>(
                     bodies.as_deref_mut(),
                     "",
                     pool.is_some() || omit_general,
-                )?;
+                );
+                let ready = match ready {
+                    Err(NativeCompileError::Limit { dimension: "private numeric summary instructions", .. })
+                        if shadow.is_some() =>
+                    {
+                        if let Some(rows) = diagnostics.as_deref_mut() {
+                            rows.get_mut(&region.tail.header()).unwrap()["rejection"] =
+                                "private map phase exhausted its source summary envelope".into();
+                        }
+                        continue;
+                    }
+                    other => other?,
+                };
                 let declaration = ready.function();
                 let bounds = ready.entry_bounds().to_vec();
                 let contract = if vector_fast {
@@ -1622,6 +2104,22 @@ pub(super) fn define<M: Module>(
             },
             |body| body.summary.clone(),
         );
+        if let Some(private) = &private
+            && !private.row_fold_spans.is_empty()
+        {
+            summary["inherited_row_fold_spans"] = serde_json::json!(private.row_fold_spans);
+        }
+        if let Some(prefix) = private.as_ref()
+            .and_then(|phase| phase.reflected.as_ref())
+            .and_then(|map| map.prefix.as_ref())
+        {
+            summary["reflected_prefix_dot"] = serde_json::json!(prefix);
+        }
+        if let Some(facts) = private.as_ref().and_then(|phase| phase.reflected.as_ref())
+            .and_then(|map| map.continuation.as_ref())
+        {
+            summary["proved_reflected_cutoff_transfer"] = serde_json::json!(facts.carries_prefix);
+        }
         let mut vector = None;
         let mut packed_input = None;
         let mut entry_spans = Vec::new();
@@ -1674,6 +2172,28 @@ pub(super) fn define<M: Module>(
             }
         }
         if let Some(private) = &private {
+            if let Some(shadow) = &private.shadow {
+                summary["private_map_phase"] = serde_json::json!({
+                    "terminal":shadow.terminal,
+                    "local_bytes":shadow.local_bytes,
+                    "direct_only":shadow.direct_only,
+                    "entry_bank_bytes":shadow.banks.iter().filter(|bank| bank.local_offset.is_none())
+                        .map(|bank|bank.elements*8).collect::<Vec<_>>(),
+                    "register_projection":shadow.projection.is_some(),
+                    "column_reduction":shadow.projection.as_ref().map(|group| serde_json::json!({
+                        "producer":group.reduction.producer,
+                        "last_use":group.last,
+                        "sites":group.sites,
+                        "row_store_heights":group.stores.iter().map(|s| s.height).collect::<Vec<_>>(),
+                        "mutation":group.mutation.as_ref().map(|m| m.site),
+                        "columns":group.reduction.columns,
+                        "rows":group.reduction.rows,
+                        "streaming_options":crate::native_artifact::program::codegen::numeric_schedule::streaming(
+                            group.reduction.rows,group.reduction.columns,group.stores.len(),group.mutation.is_some(),
+                        ),
+                    })),
+                });
+            }
             summary["private_fixed_nested"] = serde_json::json!({
                 "ordinary_funding_guard_unchanged":true,
                 "unique_fixed_writable_gate":true,
@@ -1768,7 +2288,54 @@ pub(super) fn define<M: Module>(
         } else {
             None
         };
-        let seeded = general.and_then(|body| body.seeded);
+        let projection_seed = if let Some(coverage) = general.as_ref().and_then(|body| body.complete_columns) {
+            let entry = tagged.as_ref().ok_or_else(|| backend("projection seed requires a tagged entry"))?;
+            let counter = entry.fields.get(coverage.counter_field).map(|word| word.0);
+            let limit = layout.slot(coverage.limit);
+            let complete = counter.filter(|slot| {
+                entry.ordinal == coverage.tag && inputs.contains(slot) && inputs.contains(&limit)
+            }).map(|counter| (counter, limit, coverage.columns));
+            if vector.is_some() || no_growth.is_some() || packed_input.is_some() || !compact_packet {
+                return Err(backend("projection seed requires one shadow phase packet"));
+            }
+            Some(shadow_phase::ProjectionSeed {
+                residual: coverage.residual,
+                orthogonal: coverage.orthogonal,
+                upper: coverage.upper,
+                complete,
+                validates_residual: coverage.validates_residual,
+            })
+        } else {
+            None
+        };
+        if let Some(seed) = &projection_seed {
+            summary["projection_seed"] = serde_json::json!(seed);
+        }
+        let stencil_seeds = general.as_ref().and_then(|body| body.stencil_seeds);
+        if let Some(seeds) = stencil_seeds {
+            summary["stencil_seeds"] = serde_json::json!(seeds);
+        }
+        if stencil_seeds.is_some()
+            && (vector.is_some() || no_growth.is_some() || packed_input.is_some()
+                || !compact_packet || projection_seed.is_some())
+        {
+            return Err(backend("stencil seeds require one shadow phase packet"));
+        }
+        let copies_seed_group = general.as_ref().is_some_and(|body| body.copies_seed_group);
+        if copies_seed_group {
+            if vector.is_some() || no_growth.is_some() || packed_input.is_some()
+                || !compact_packet || projection_seed.is_some() || stencil_seeds.is_some()
+            {
+                return Err(backend("seed group copies require one shadow phase packet"));
+            }
+            summary["fused_seed_copy_and_admission"] = true.into();
+        }
+        let input_words = input_words + projection_seed.as_ref().map_or(0, |seed| {
+            1 + usize::from(seed.validates_residual)
+        }) + 2 * usize::from(stencil_seeds.is_some()) + 3 * usize::from(copies_seed_group);
+        let heap_independent = general.as_ref().is_some_and(|body| body.heap_independent);
+        let (seeded, inline_body) = general.map(|body| (body.seeded, body.inline_body))
+            .unwrap_or_default();
         let (inputs, input_words) = if let Some(words) = packed_input {
             // Only the selected vector body can read this layout. Geometry
             // refusal still branches to the source continuation before the call.
@@ -1836,14 +2403,55 @@ pub(super) fn define<M: Module>(
         if let Some(scalars) = fixed_transform_scalars {
             summary["fixed_transform_scalar_words"] = serde_json::json!(scalars);
         }
+        if let Some(entry) = &tagged {
+            summary["tagged_entry"] = serde_json::json!({
+                "ordinal": entry.ordinal,
+                "captured_scalars": entry.captures,
+            });
+        }
+        if let Some(rows) = diagnostics.as_deref_mut() {
+            let row = rows.get_mut(&region.tail.header()).unwrap();
+            row["selected"] = true.into();
+            row["rejection"] = serde_json::Value::Null;
+            row["covered_sites"] = serde_json::json!(source_sites);
+            row["bound_input_slots"] = serde_json::json!(inputs);
+            row["output_owner_slots"] = serde_json::json!(output_owners);
+            row["current_unique_owner_guards"] = serde_json::json!(arrays.iter().filter(|(_, w)| *w).map(|(slot,_)| slot + super::layout::ARRAY_OWNER).collect::<Vec<_>>());
+        }
+        let seedless_solve = (|| {
+            let private = private.as_ref().filter(|p| p.shadow.is_none())?;
+            let entry = tagged.as_ref()?;
+            if observe || module.isa().name() != "aarch64"
+                || module.isa().default_call_conv() != cranelift_codegen::isa::CallConv::AppleAarch64
+                || !CompilationControls::with_inputs(OptimizationOptions::default(), compiler_inputs)
+                    .enabled(crate::native_artifact::codegen::options::OptimizationPass::OrderedMapDots)
+                || compiler_inputs.var_os("MECH_COMPACT_SOURCE_WORK").is_some()
+            {
+                return None;
+            }
+            let solve = numeric_compact::CompleteSolve::derive(
+                &facts, &prepared.metadata().buffer_frames, proof, &region.tail, private,
+            )?;
+            let row = entry.fields.get(solve.row_field)?.0;
+            let limit = layout.slot(solve.limit);
+            Some((solve, row, limit))
+        })().map(|(solve, row, limit)| {
+            seedless_solve::SeedlessSolve::define(module, solve, &arrays, row, limit, layout.slot(target), header)
+        }).transpose()?;
+        if let Some(solve) = &seedless_solve {
+            summary["unseeded_ordered_solve"] = serde_json::json!({"fully_initialized_cells": solve.cells()});
+        }
         result.push(Phase {
             compiler_inputs: compiler_inputs.clone(),
             header,
             exit: region.tail.exit() as usize,
+            source_iteration: region.iteration,
+            source_sites: source_sites.clone(),
             function,
             vector,
             refuse_general_vector,
             no_growth,
+            entry_tag,
             inputs,
             arrays,
             fixed_arrays,
@@ -1858,12 +2466,18 @@ pub(super) fn define<M: Module>(
             summary,
             observe,
             private,
+            projection_seed,
+            stencil_seeds,
+            copies_seed_group,
+            inline_body,
+            heap_independent,
             relative_error_origins,
             histogram,
             seeded,
             fixed_transform_scalars,
+            seedless_solve,
         });
-        covered.extend(proof.sites.iter().copied());
+        covered.extend(source_sites);
     }
     if !refuse_general.is_empty() {
         return Err(backend(format!(

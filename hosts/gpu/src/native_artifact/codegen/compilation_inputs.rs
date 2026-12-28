@@ -2,7 +2,11 @@
 use cranelift_codegen::isa::{Aarch64CompilationOptions, Aarch64MaskedFields};
 use std::{collections::BTreeMap, env::VarError, ffi::OsString, sync::Arc};
 #[derive(Clone)]
-pub(in crate::native_artifact) struct CompilationInputs(Arc<BTreeMap<OsString, OsString>>);
+pub(in crate::native_artifact) struct CompilationInputs {
+    values: Arc<BTreeMap<OsString, OsString>>,
+    #[cfg(feature = "canonical-native-program")]
+    matrix_shapes: Arc<BTreeMap<String, [u64; 2]>>,
+}
 
 impl CompilationInputs {
     pub fn legacy() -> Self {
@@ -17,11 +21,28 @@ impl CompilationInputs {
         let values: BTreeMap<_, _> = values
             .filter(|(key, _)| key.as_encoded_bytes().starts_with(b"MECH_"))
             .collect();
-        Self(Arc::new(values))
+        Self {
+            values: Arc::new(values),
+            #[cfg(feature = "canonical-native-program")]
+            matrix_shapes: Arc::default(),
+        }
+    }
+
+    #[cfg(feature = "canonical-native-program")]
+    pub fn with_matrix_shapes(
+        mut self, shapes: impl IntoIterator<Item = (String, [u64; 2])>,
+    ) -> Self {
+        self.matrix_shapes = Arc::new(shapes.into_iter().collect());
+        self
+    }
+
+    #[cfg(feature = "canonical-native-program")]
+    pub fn matrix_shape(&self, port: &str) -> Option<[u64; 2]> {
+        self.matrix_shapes.get(port).copied()
     }
 
     pub fn var_os(&self, key: &str) -> Option<OsString> {
-        self.0.get(std::ffi::OsStr::new(key)).cloned()
+        self.values.get(std::ffi::OsStr::new(key)).cloned()
     }
 
     pub fn var(&self, key: &str) -> Result<String, VarError> {
@@ -29,6 +50,11 @@ impl CompilationInputs {
             .ok_or(VarError::NotPresent)?
             .into_string()
             .map_err(VarError::NotUnicode)
+    }
+
+    #[cfg(feature = "canonical-native-program")]
+    pub fn has_diagnostic_environment(&self) -> bool {
+        self.values.keys().any(|key| key.as_encoded_bytes().starts_with(b"MECH_COMPACT_"))
     }
 
     pub fn aarch64_options(&self) -> Aarch64CompilationOptions {
@@ -63,23 +89,57 @@ impl CompilationInputs {
     }
 
     #[cfg(feature = "canonical-native-program")]
-    pub fn raw_settings_identity(&self) -> ([u8; 32], usize) {
+    pub fn settings_report(&self) -> ([u8; 32], serde_json::Value) {
         use crate::native_artifact::identity::transcript::bytes;
         use sha2::{Digest, Sha256};
         let mut hash = Sha256::new();
         bytes(&mut hash, b"mech-native-settings-v2");
-        bytes(&mut hash, &(self.0.len() as u64).to_le_bytes());
-        for (key, value) in self.0.iter() {
+        bytes(&mut hash, &(self.values.len() as u64).to_le_bytes());
+        for (key, value) in self.values.iter() {
             bytes(&mut hash, key.as_encoded_bytes());
             bytes(&mut hash, value.as_encoded_bytes());
         }
-        (hash.finalize().into(), self.0.len())
+        if !self.matrix_shapes.is_empty() {
+            bytes(&mut hash, b"matrix-input-shapes");
+            bytes(&mut hash, &(self.matrix_shapes.len() as u64).to_le_bytes());
+            for (name, [rows, columns]) in self.matrix_shapes.iter() {
+                bytes(&mut hash, name.as_bytes());
+                bytes(&mut hash, &rows.to_le_bytes());
+                bytes(&mut hash, &columns.to_le_bytes());
+            }
+        }
+        let raw: [u8; 32] = hash.finalize().into();
+        let digest = crate::native_artifact::identity::hex(&raw);
+        let mut report = serde_json::json!({
+            "raw_settings_sha256": digest,
+            "raw_setting_count": self.values.len(),
+            "sha256": digest,
+            "scope": "captured settings and matrix input shapes",
+        });
+        if !self.matrix_shapes.is_empty() {
+            report["matrix_input_shapes"] = serde_json::json!(self.matrix_shapes.as_ref());
+        }
+        (raw, report)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(feature = "canonical-native-program")]
+    #[test]
+    fn matrix_shape_settings_are_order_independent_and_axis_sensitive() {
+        let inputs = CompilationInputs::capture([]);
+        let report = |a, b| inputs.clone().with_matrix_shapes([a, b]).settings_report();
+        let a = ("a".to_owned(), [2, 3]);
+        let b = ("b".to_owned(), [1, 6]);
+        let (original, metadata) = report(a.clone(), b.clone());
+        assert_eq!(metadata["matrix_input_shapes"]["a"], serde_json::json!([2, 3]));
+        assert_eq!(original, report(b.clone(), a).0);
+        assert_ne!(original, report(("a".to_owned(), [3, 2]), b).0);
+        assert_ne!(original, inputs.settings_report().0);
+    }
 
     #[test]
     fn raw_settings_remain_lossless_and_shareable() {

@@ -65,10 +65,22 @@ impl DirectRuntimeCalls {
         match name {
             Some(
                 "mech_compact_allocate"
+                | "mech_compact_allocate_reusable"
                 | "mech_compact_allocate_backing"
+                | "mech_compact_allocate_f64_output_pair"
+                | "mech_compact_allocate_inline_f64_output_pair"
+                | "mech_compact_allocate_owned_inline_f64_output_pair"
+                | "mech_compact_allocate_owned_inline_f64_output"
+                | "mech_compact_allocate_owned_row_product_output"
+                | "mech_compact_allocate_owned_dense_product_output"
+                | "mech_compact_allocate_checked_inline_f64_output"
+                | "mech_compact_allocate_exact_borrowed_product_output"
+                | "mech_compact_allocate_f64_output_group"
+                | "mech_compact_allocate_inline_f64_output_group"
                 | "mech_compact_writable"
                 | "mech_compact_writable_scalar"
-                | "mech_compact_writable_scalar_backing",
+                | "mech_compact_writable_scalar_backing"
+                | "mech_compact_writable_inline_f64",
             ) => {
                 matches!(
                     self,

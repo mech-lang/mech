@@ -18,6 +18,14 @@ mod tests;
 pub struct NativeCompilerConfiguration(pub(super) CompilationInputs);
 
 impl NativeCompilerConfiguration {
+    /// Request a guarded specialization for logical shapes known by the caller.
+    /// This supplies no input values and does not remove the ordinary entry.
+    pub fn with_matrix_input_shapes(
+        self, shapes: impl IntoIterator<Item = (String, [u64; 2])>,
+    ) -> Self {
+        Self(self.0.with_matrix_shapes(shapes))
+    }
+
     /// Capture the current legacy settings once.
     pub fn from_legacy_environment() -> Self {
         Self(CompilationInputs::legacy())
@@ -99,11 +107,8 @@ impl Measurements<'_> {
         let report = self.0.as_deref_mut()?;
         *report = NativeCompilationReport::default();
         report.source_revision = Some(source_revision());
-        let (raw, count) = inputs.raw_settings_identity();
-        report.inputs = Some(serde_json::json!({
-            "raw_settings_sha256": hex(&raw),
-            "raw_setting_count": count,
-        }));
+        let (raw, settings) = inputs.settings_report();
+        report.inputs = Some(settings);
         report.phase_observer = observe;
         Some(raw)
     }

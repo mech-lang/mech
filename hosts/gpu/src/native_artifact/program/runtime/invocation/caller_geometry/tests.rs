@@ -58,7 +58,7 @@ unsafe extern "C" fn observe(
                     .caller_retained_nodes(&ctx.state.library)
                     .unwrap(),
                 crate::native_artifact::program::runtime::session::CallCacheLane::metadata_bytes(
-                    ctx.state.call_caches.test_entries().len()
+                    ctx.descriptor.metadata().call_cache.len()
                 )
                 .unwrap()
                     + scanned

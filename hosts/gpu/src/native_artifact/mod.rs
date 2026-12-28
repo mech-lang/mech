@@ -127,6 +127,31 @@ pub use crate::native_artifact::program::application::{
 pub use crate::native_artifact::program::application::{
     generate_linked_program_application, generate_linked_program_application_with_limits,
 };
+/// Bundle the same compact runtime as the compiler when linking a
+/// standalone numeric host, independent of the caller's workspace.
+#[cfg(feature = "canonical-native-program")]
+pub fn compact_numeric_runtime_sources() -> &'static [(&'static str, &'static str)] {
+    macro_rules! sources {
+        ($($file:literal),*) => { &[$(($file, include_str!(concat!("compact_runtime/", $file)))),*] };
+    }
+    sources!(
+        "borrowed_f64_input.rs",
+        "f64_output_group.rs",
+        "f64_output_pair.rs",
+        "fixed_transform.rs",
+        "gap_kernel.rs",
+        "mod.rs",
+        "owner_registry.rs",
+        "owner_storage.rs",
+        "small_scratch.rs",
+        "terminal_appends.rs",
+        "work_events.rs",
+        "workspace.rs",
+        "workspace_plan.rs",
+        "zero_pages.rs"
+    )
+}
+
 #[cfg(feature = "canonical-native-program")]
 pub use crate::native_artifact::program::compilation_report::{
     NativeCompilationReport, NativeCompilerConfiguration,
@@ -134,6 +159,7 @@ pub use crate::native_artifact::program::compilation_report::{
 #[cfg(feature = "canonical-native-program")]
 pub use crate::native_artifact::program::compiler::{
     JitProgramArtifact, NativeProgramObject, compact_native_layout_for_diagnostic,
+    emit_compact_numeric_object_with_limits,
     emit_compact_closed_object_for_diagnostic,
     emit_compact_closed_object_with_configuration_for_diagnostic,
     emit_compact_closed_object_with_phase_observer_for_diagnostic,

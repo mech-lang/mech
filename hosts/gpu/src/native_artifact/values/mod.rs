@@ -301,6 +301,56 @@ impl<'a> NativeValueArena<'a> {
         })
     }
 
+    /// Prepay a source-proved private producer without exposing an immutable
+    /// alias before its loan ends. An optional entry owner covers the zero-trip
+    /// or uncommitted path; both exact same-account envelopes are checked.
+    #[cfg(feature = "canonical-native-program-runtime")]
+    pub(in crate::native_artifact) fn prepare_private_put(
+        &self,
+        slot: u32,
+        private: &mech_core::snapshot::PrivateNumericMatrix,
+        fallback: Option<&Value>,
+        work: &mut NativeWorkMeter,
+    ) -> Result<PreparedValuePut, NativeValueError> {
+        self.check_work(work)?;
+        let ty = self.logical_type(slot)?;
+        if private.schema() != ty.schema || private.schema_key() != ty.key {
+            return Err(NativeValueError::TypeMismatch);
+        }
+        let mut retained = private
+            .memory_budget_retained_bytes(&self.budget)
+            .ok_or(NativeValueError::UnadmittedPayload)?;
+        if let Some(value) = fallback {
+            if value.schema() != ty.schema || value.schema_key() != ty.key {
+                return Err(NativeValueError::TypeMismatch);
+            }
+            retained = retained.max(
+                value
+                    .memory_budget_retained_bytes(&self.budget)
+                    .ok_or(NativeValueError::UnadmittedPayload)?,
+            );
+        }
+        let generation = self
+            .generation(slot)?
+            .checked_add(1)
+            .ok_or(NativeValueError::GenerationExhausted)?;
+        let retirement = retained
+            .checked_mul(4)
+            .and_then(|n| n.checked_add(64))
+            .ok_or(NativeExecutionError::Descriptor {
+                reason: "private publication work overflows",
+            })?;
+        work.charge(NativeExecutionPhase::Setup, retirement)?;
+        Ok(PreparedValuePut {
+            handle: NativeValueHandle {
+                domain: self.values.domain_id(),
+                slot,
+                generation,
+            },
+            retained,
+        })
+    }
+
     #[cfg(feature = "canonical-native-program-runtime")]
     pub(in crate::native_artifact) fn put_prepared(
         &mut self,
@@ -369,6 +419,104 @@ impl<'a> NativeValueArena<'a> {
             slot,
             generation,
         })
+    }
+
+    /// Its resource owner is held separately; no canonical handle is exposed.
+    #[cfg(feature = "canonical-native-program-runtime")]
+    pub(in crate::native_artifact) fn settle_scalar_constant(
+        &mut self,
+        slot: u32,
+        source: &Value,
+        claim: &mech_core::ScalarSnapshotClaim,
+        work: &mut NativeWorkMeter,
+    ) -> Result<(), NativeValueError> {
+        self.check_work(work)?;
+        let ready = (|| {
+            let ty = self.logical_type(slot).ok()?;
+            if source.schema() != ty.schema || source.schema_key() != ty.key {
+                return None;
+            }
+            let index = self.physical_index(slot)?;
+            if self.values.values()[index].is_some() || self.generations.values()[index] != 0 {
+                return None;
+            }
+            let retained = claim.memory_budget_retained_bytes(&self.budget)?;
+            Some((index, retained.checked_mul(4)?.checked_add(64)?))
+        })();
+        if let Some((index, fee)) = ready
+            && work.charge(NativeExecutionPhase::Setup, fee).is_ok()
+        {
+            self.generations.values_mut()[index] = 1;
+            return Ok(());
+        }
+        self.settle_scalar_constant_ordered(slot, source, claim, work)
+    }
+
+    /// Preserve the exact debit prefix and typed failure for refused placement.
+    #[cfg(feature = "canonical-native-program-runtime")]
+    #[cold]
+    #[inline(never)]
+    pub(in crate::native_artifact) fn settle_scalar_constant_ordered(
+        &mut self,
+        slot: u32,
+        source: &Value,
+        claim: &mech_core::ScalarSnapshotClaim,
+        work: &mut NativeWorkMeter,
+    ) -> Result<(), NativeValueError> {
+        self.check_work(work)?;
+        work.charge(NativeExecutionPhase::Setup, 32)?;
+        let ty = self.logical_type(slot)?;
+        if source.schema() != ty.schema || source.schema_key() != ty.key {
+            return Err(NativeValueError::TypeMismatch);
+        }
+        let retained = claim
+            .memory_budget_retained_bytes(&self.budget)
+            .ok_or(NativeValueError::UnadmittedPayload)?;
+        let generation = self
+            .generation(slot)?
+            .checked_add(1)
+            .ok_or(NativeValueError::GenerationExhausted)?;
+        let retirement = retained
+            .checked_mul(4)
+            .and_then(|n| n.checked_add(32))
+            .ok_or(NativeExecutionError::Descriptor {
+                reason: "native value retirement work overflows",
+            })?;
+        work.charge(NativeExecutionPhase::Setup, retirement)?;
+        let index = self.writable_index(slot)?;
+        // The all-path immutable-word proof forbids every canonical reader,
+        // writer and lexical retirement for this constant. Its real resource
+        // owner stays in Prepared's scoped bank; never fabricate an arena Value.
+        if self.values.values()[index].is_some() || self.generations.values()[index] != 0 {
+            return Err(NativeValueError::StaleHandle);
+        }
+        self.generations.values_mut()[index] = generation;
+        Ok(())
+    }
+
+    /// Same read debit as copy_current, with no canonical placeholder/handle.
+    /// The live Core observation must match this arena's current account.
+    #[cfg(feature = "canonical-native-program-runtime")]
+    pub(in crate::native_artifact) fn read_index_constant(
+        &self,
+        slot: u32,
+        observation: mech_core::snapshot::AdmittedIndexSnapshot<'_>,
+        work: &mut NativeWorkMeter,
+    ) -> Result<(), NativeValueError> {
+        self.check_work(work)?;
+        work.charge(NativeExecutionPhase::Setup, 32)?;
+        let ty = self.logical_type(slot)?;
+        if observation.source().schema() != ty.schema || observation.source().schema_key() != ty.key
+        {
+            return Err(NativeValueError::TypeMismatch);
+        }
+        if observation.retained_in(&self.budget).is_none() {
+            return Err(NativeValueError::UnadmittedPayload);
+        }
+        if self.current(slot)?.is_some() || self.generation(slot)? != 1 {
+            return Err(NativeValueError::StaleHandle);
+        }
+        Ok(())
     }
 
     /// Consume a worker's already-owned immutable capture into its fresh
@@ -497,12 +645,23 @@ impl<'a> NativeValueArena<'a> {
         slot: u32,
         work: &mut NativeWorkMeter,
     ) -> Result<Value, NativeValueError> {
+        self.borrow_current(slot, work).cloned()
+    }
+
+    /// Same admitted read and debit as an owned copy. A synchronous native
+    /// loan may use the immutable payload while its arena slot stays pinned.
+    #[cfg(feature = "canonical-native-program-runtime")]
+    #[inline(always)]
+    pub(in crate::native_artifact) fn borrow_current(
+        &self,
+        slot: u32,
+        work: &mut NativeWorkMeter,
+    ) -> Result<&Value, NativeValueError> {
         self.check_work(work)?;
         work.charge(NativeExecutionPhase::Setup, 32)?;
         self.current(slot)
             .ok()
             .flatten()
-            .cloned()
             .ok_or(NativeValueError::StaleHandle)
     }
 

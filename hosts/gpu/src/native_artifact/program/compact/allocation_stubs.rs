@@ -1,6 +1,6 @@
 //! Share proved literal call setup without cloning the checked allocation policy.
 use crate::native_artifact::{NativeCompileError, compiler::backend};
-use cranelift_codegen::binemit::Reloc;
+use cranelift_codegen::{Context, binemit::Reloc};
 use cranelift_codegen::ir::{
     AbiParam, Function, InstBuilder, InstructionData, Opcode, Value, ValueDef, types,
 };
@@ -19,6 +19,93 @@ pub(super) fn constant(f: &Function, value: Value) -> Option<u64> {
         } if f.dfg.value_type(value) == types::I64 => Some(imm.bits() as u64),
         _ => None,
     }
+}
+
+fn constant_capacity(f: &Function, value: Value, depth: u8) -> Option<u64> {
+    if depth == 0 || f.dfg.value_type(value) != types::I64 {
+        return None;
+    }
+    if let Some(literal) = constant(f, value) {
+        return Some(literal);
+    }
+    let ValueDef::Result(inst, 0) = f.dfg.value_def(f.dfg.resolve_aliases(value)) else {
+        return None;
+    };
+    // Fixed rectangle lengths are still expressed by the source's checked
+    // arithmetic when this pass runs. Read the value result of those same
+    // operations. The status and all original guards stay in the function.
+    let InstructionData::Binary { opcode, args: [lhs, rhs] } = f.dfg.insts[inst] else {
+        return None;
+    };
+    let lhs = constant_capacity(f, lhs, depth - 1)?;
+    let rhs = constant_capacity(f, rhs, depth - 1)?;
+    match opcode {
+        Opcode::Iadd | Opcode::UaddOverflow => Some(lhs.wrapping_add(rhs)),
+        Opcode::Isub | Opcode::UsubOverflow => Some(lhs.wrapping_sub(rhs)),
+        Opcode::Imul | Opcode::UmulOverflow => Some(lhs.wrapping_mul(rhs)),
+        _ => None,
+    }
+}
+
+/// Use the reusable backing class at fixed-size numeric allocation sites in a
+/// loop. The provider still validates the allocation and bounded workspace.
+pub(super) fn reuse_in_loops<M: Module>(
+    module: &mut M,
+    context: &mut Context,
+) -> Result<usize, NativeCompileError> {
+    let f = &context.func;
+    let word = AbiParam::new(types::I64);
+    let mut calls = Vec::new();
+    for block in f.layout.blocks() {
+        for inst in f.layout.block_insts(block) {
+            let InstructionData::Call { func_ref, .. } = f.dfg.insts[inst] else {
+                continue;
+            };
+            let Some(target) = super::inlining::module_callee(f, func_ref) else {
+                continue;
+            };
+            let decl = module.declarations().get_function_decl(target);
+            if decl.linkage != Linkage::Import
+                || decl.name.as_deref() != Some("mech_compact_allocate")
+                || decl.signature.call_conv != module.isa().default_call_conv()
+                || decl.signature.params.as_slice() != [word; 6]
+                || decl.signature.returns.as_slice() != [word; 1]
+                || f.dfg.signatures[f.dfg.ext_funcs[func_ref].signature] != decl.signature
+            {
+                continue;
+            }
+            let Ok(args) = <[Value; 6]>::try_from(f.dfg.inst_args(inst)) else {
+                continue;
+            };
+            if constant(f, args[2]) == Some(8)
+                && constant(f, args[3]) == Some(8)
+                && constant_capacity(f, args[1], 8)
+                    .and_then(|cells| cells.checked_mul(8))
+                    .and_then(|bytes| usize::try_from(bytes).ok())
+                    .is_some_and(crate::native_artifact::compact_runtime::reusable_payload_size)
+            {
+                calls.push((block, inst, args));
+            }
+        }
+    }
+    if calls.is_empty() {
+        return Ok(0);
+    }
+    context.compute_cfg();
+    context.compute_domtree();
+    context.compute_loop_analysis();
+    calls.retain(|&(block, _, _)| context.loop_analysis.innermost_loop(block).is_some());
+    if calls.is_empty() {
+        return Ok(0);
+    }
+
+    let id = super::arrays::declare_import(module, "mech_compact_allocate_reusable", 6, 1)?;
+    let f = &mut context.func;
+    let provider = module.declare_func_in_func(id, f);
+    for &(_, inst, args) in &calls {
+        f.dfg.replace(inst).call(provider, &args);
+    }
+    Ok(calls.len())
 }
 
 pub(super) fn specialize<M: Module>(

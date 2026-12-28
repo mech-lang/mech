@@ -36,6 +36,13 @@ impl Invocation<'_, '_, '_> {
                 {
                     return Err(invalid("private enum pack operands differ"));
                 }
+                let selector_claim = self
+                    .state
+                    .constant_claims
+                    .as_deref()
+                    .map(|claims| claims.observe_index(operands[0].get(), descriptor))
+                    .transpose()?
+                    .flatten();
                 for (index, operand) in operands.iter().enumerate() {
                     self.state.call_inputs.values_mut()[index] = if let Some(kind) =
                         descriptor.metadata().plan.values()[operand.get() as usize].scalar_kind()
@@ -48,7 +55,16 @@ impl Invocation<'_, '_, '_> {
                         if words[index] != 0 {
                             return Err(invalid("private enum managed input has native bits"));
                         }
-                        if layout.fields(*operand).is_some() {
+                        if index == 0
+                            && let Some(selector) = selector_claim
+                        {
+                            self.state.arena.read_index_constant(
+                                operand.get(),
+                                selector,
+                                &mut self.state.control.work,
+                            )?;
+                            None
+                        } else if layout.fields(*operand).is_some() {
                             None
                         } else {
                             Some(
@@ -62,16 +78,35 @@ impl Invocation<'_, '_, '_> {
                 let call = descriptor.metadata().calls[site]
                     .as_ref()
                     .ok_or_else(|| invalid("private enum lost selected factory"))?;
-                let coexistence = self.selected_join_coexistence(None)?;
-                let admitted = call.admit_buffer_frame_composition(
-                    &self.state.call_inputs.values()[..2],
-                    words,
-                    |field| self.state.buffer_frames.current_leaf(field),
-                    None,
-                    self.limits,
+                let coexistence = super::joins::current_coexistence(
+                    self.state.collections.as_ref(),
+                    &self.state.line_matrices,
+                    descriptor,
+                    &mut self.state.control.work,
                     &self.state.library,
-                    coexistence,
-                );
+                    None,
+                )?;
+                let admitted = if let Some(selector) = selector_claim {
+                    call.admit_buffer_frame_index_claim(
+                        &self.state.call_inputs.values()[..2],
+                        words,
+                        |field| self.state.buffer_frames.current_leaf(field),
+                        selector,
+                        self.limits,
+                        &self.state.library,
+                        coexistence,
+                    )
+                } else {
+                    call.admit_buffer_frame_composition(
+                        &self.state.call_inputs.values()[..2],
+                        words,
+                        |field| self.state.buffer_frames.current_leaf(field),
+                        None,
+                        self.limits,
+                        &self.state.library,
+                        coexistence,
+                    )
+                };
                 if let Err(error) = admitted {
                     self.state.call_inputs.values_mut()[..2].fill(None);
                     return Err(Error::Library {

@@ -1,11 +1,42 @@
 //! Explicit compile-time choices. Public entry points always use the fixed
 //! default; no option grants source proof or changes runtime admission.
+//! The typed-F64 research choice is resolved once from captured compilation inputs.
 #[cfg(feature = "canonical-native-program")]
 use super::compilation_inputs::CompilationInputs;
 #[derive(Clone, Copy, Default)]
 pub(in crate::native_artifact) struct OptimizationOptions {
     #[cfg(feature = "canonical-native-program")]
     disabled: Option<OptimizationPass>,
+    #[cfg(feature = "canonical-native-program")]
+    generator_f64_homes: GeneratorF64Homes,
+}
+#[cfg(feature = "canonical-native-program")]
+#[derive(Clone, Copy, Default, Debug, Eq, PartialEq)]
+pub(in crate::native_artifact) enum GeneratorF64Homes {
+    Baseline,
+    #[default]
+    Typed,
+}
+#[cfg(feature = "canonical-native-program")]
+impl GeneratorF64Homes {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Baseline => "baseline",
+            Self::Typed => "typed",
+        }
+    }
+    fn capture(
+        inputs: &CompilationInputs,
+    ) -> Result<Self, crate::native_artifact::NativeCompileError> {
+        match inputs.var_os("MECH_NATIVE_GENERATOR_F64_HOMES") {
+            None => Ok(Self::Typed),
+            Some(value) if value == "0" => Ok(Self::Baseline),
+            Some(value) if value == "1" => Ok(Self::Typed),
+            Some(_) => Err(crate::native_artifact::NativeCompileError::Backend(
+                "MECH_NATIVE_GENERATOR_F64_HOMES must be absent, 0, or 1".into(),
+            )),
+        }
+    }
 }
 #[cfg(feature = "canonical-native-program")]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -54,6 +85,53 @@ pub(in crate::native_artifact) enum OptimizationPass {
     /// Emission-only ablation retains the ordinary collection error path.
     UniformWords,
     NumericCollections,
+    /// Keep proved ordered map-reduction sums in F64 SSA until word publication.
+    TypedMapFolds,
+    /// Emit source-closed affine dots through the shared ordered product core.
+    OrderedMapDots,
+    /// Closed piecewise F64 cells over corner-proved immutable affine streams.
+    AffineMapCells,
+    /// Complete fixed matrix generators containing bounded numeric FSMs.
+    NumericGenerators,
+    /// Schema-derived F64 SSA homes inside admitted enclosing generators.
+    GeneratorF64Homes,
+    /// Borrow a proved row of a pinned input for private scalar reads.
+    GeneratorRowViews,
+    /// Omit literal fills of private child vectors proved written before use.
+    GeneratorOverwrittenSeeds,
+    /// Native typed whole-matrix arithmetic; ordinary calls remain the fallback.
+    NumericMatrixArithmetic,
+    /// Traverse admitted row/column broadcasts with row-local SIMD kernels.
+    RowBroadcasts,
+    /// Share right loads and loop control across independent ordered product rows.
+    ProductRowPairs,
+    /// Share the same RHS and k control across four independent ordered rows.
+    ProductRowQuartets,
+    /// Fuse source-closed cell expressions into ordered product accumulators.
+    ProductEpilogues,
+    /// Publish source-closed numeric tuple/record fields through one checked loan.
+    NumericOutputRegions,
+    /// Consume a closed left transpose inside the existing product/epilogue loan.
+    TransposeProductEpilogues,
+    /// Fuse nonescaping pointwise producers into original ordered sum terms.
+    ReductionProducers,
+    ReductionBroadcasts,
+    /// Same-domain nonescaping cell expressions ending in a selected unary op.
+    PointwiseExpressions,
+    /// Keep a source-proved numeric phase private until its exact final handoff.
+    TransactionalNumericPhases,
+    /// Reuse immutable carried-map facts after its first successful private update.
+    TransactionalMapFacts,
+    /// Propagate fixed geometry and current ownership to inlined phase consumers.
+    TransactionalBankViews,
+    /// Schedule an ordered projection with its two phase-local consumers.
+    PhaseProjectionConsumers,
+    /// Evaluate nonidentity matrix regions through the original checked scratch DAG.
+    MaskedMatrixMaps,
+    /// Omit identity-complement scratch copies only for selected same-bank publication.
+    SelectiveScratchInitialization,
+    /// Factor source-proved identity complements into intersected axis domains.
+    CompoundMatrixMasks,
     /// Omit capacity guards at a proved frontier with no append operation.
     ZeroAppendFrontiers,
     /// Refine a declined static capacity frontier using only a bounded pure
@@ -66,6 +144,8 @@ pub(in crate::native_artifact) enum OptimizationPass {
     NumericOutlining,
     BooleanBranches,
     BitCounts,
+    /// Cancel lossless scalar bitcast round trips before register allocation.
+    InverseBitcasts,
     ScalarSelects,
     UnsignedGuardFacts,
     /// Preserve a convex unsigned range through one common modular addition
@@ -107,6 +187,8 @@ pub(in crate::native_artifact) enum OptimizationPass {
     NumericTreeOwnerHandoff,
     /// Test private ownership before loading/comparing an old write target.
     PrivateWritesFirst,
+    /// Admit a closed pure multi-cell read expression once within its current loan.
+    CellExpressionPrefixes,
     /// Stronger immutable-cell facts require the guarded-load optimization.
     MovableCaptureReads,
     DisjointState,
@@ -121,11 +203,28 @@ pub(in crate::native_artifact) enum OptimizationPass {
 impl OptimizationOptions {
     pub fn enabled(self, pass: OptimizationPass) -> bool {
         self.disabled != Some(pass)
+            && (pass != OptimizationPass::GeneratorF64Homes
+                || self.generator_f64_homes == GeneratorF64Homes::Typed)
+    }
+    pub fn with_inputs(
+        mut self,
+        inputs: &CompilationInputs,
+    ) -> Result<Self, crate::native_artifact::NativeCompileError> {
+        self.generator_f64_homes = GeneratorF64Homes::capture(inputs)?;
+        Ok(self)
+    }
+    pub fn generator_f64_homes(self) -> GeneratorF64Homes {
+        if self.enabled(OptimizationPass::GeneratorF64Homes) {
+            GeneratorF64Homes::Typed
+        } else {
+            GeneratorF64Homes::Baseline
+        }
     }
     #[cfg(test)]
     pub fn without(pass: OptimizationPass) -> Self {
         Self {
             disabled: Some(pass),
+            ..Self::default()
         }
     }
 }

@@ -112,22 +112,37 @@ fn require(
     Ok(())
 }
 
+pub(in crate::native_artifact::program::runtime) fn current_coexistence(
+    collections: Option<&crate::native_artifact::program::runtime::collections::State>,
+    lines: &crate::native_artifact::program::runtime::lines::State,
+    descriptor: &crate::native_artifact::NativeProgramDescriptor,
+    work: &mut crate::native_artifact::NativeWorkMeter,
+    library: &mech_engine::native_artifact::NativeLibraryWorkBudget,
+    skip: Option<mech_engine::native_artifact::NativeMatchValue>,
+) -> Result<ResourceDemand, Error> {
+    let mut prior = collections
+        .map_or(Ok(ResourceDemand::default()), |state| {
+            state.retained_demand()
+        })?;
+    let lines = lines.coexistence(descriptor, skip, work, library)?;
+    prior.turn_peak_bytes = add(prior.turn_peak_bytes, lines.turn_peak_bytes)?;
+    prior.retained_nodes = add(prior.retained_nodes, lines.retained_nodes)?;
+    Ok(prior)
+}
+
 impl Invocation<'_, '_, '_> {
     pub(in crate::native_artifact::program::runtime) fn selected_join_coexistence(
         &mut self,
         skip: Option<mech_engine::native_artifact::NativeMatchValue>,
     ) -> Result<ResourceDemand, Error> {
-        let mut prior = self
-            .state
-            .collections
-            .as_ref()
-            .map_or(Ok(ResourceDemand::default()), |state| {
-                state.retained_demand()
-            })?;
-        let lines = self.line_matrix_coexistence(skip)?;
-        prior.turn_peak_bytes = add(prior.turn_peak_bytes, lines.turn_peak_bytes)?;
-        prior.retained_nodes = add(prior.retained_nodes, lines.retained_nodes)?;
-        Ok(prior)
+        current_coexistence(
+            self.state.collections.as_ref(),
+            &self.state.line_matrices,
+            self.descriptor,
+            &mut self.state.control.work,
+            &self.state.library,
+            skip,
+        )
     }
 
     pub(in crate::native_artifact::program::runtime) fn validate_selected_join_boundary(

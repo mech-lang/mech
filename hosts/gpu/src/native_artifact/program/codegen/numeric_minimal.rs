@@ -27,7 +27,10 @@ pub(in crate::native_artifact) fn input_words(
         .iter()
         .map(|(_, word)| *word)
         .collect::<Vec<_>>();
-    for (array, _) in proof.arrays.iter().enumerate() {
+    for (array, definition) in proof.arrays.iter().enumerate() {
+        if matches!(definition.storage, super::super::prepare::readonly_numeric::ArrayStorage::PhaseLocal { .. }) {
+            continue;
+        }
         out.extend(proof.view(array)..proof.view(array) + 4);
         out.extend(proof.capacity(array));
     }
@@ -100,8 +103,80 @@ fn constants(code: CodePlan<'_>) -> Result<BTreeMap<usize, u64>, NativeCompileEr
     }
     Ok(result)
 }
+/// Supplement the canonical phase bank with the immutable scalar values
+/// that the exact complete tagged body reads directly from its ancestor.
+pub(in crate::native_artifact) fn compact_scalar_captures(
+    code: CodePlan<'_>,
+    region: &Region,
+    private: Option<&crate::native_artifact::program::compact::PrivatePhase>,
+) -> Result<Vec<usize>, NativeCompileError> {
+    let (Some(proof), CodePlan::Program(prepared)) = (&region.numeric, code) else {
+        return Ok(Vec::new());
+    };
+    if proof
+        .tagged
+        .as_ref()
+        .is_none_or(|variant| variant.prefix.is_none())
+    {
+        return Ok(Vec::new());
+    }
+    let shadow = region
+        .shadow
+        .ok_or_else(|| backend("numeric phase lacks its private bank"))?;
+    let constants = constants(code)?;
+    let shadow_entry = private.is_some_and(|phase| phase.shadow.is_some());
+    let known = input_words(proof, region.tail.carrier().get())?
+        .into_iter()
+        .map(|word| shadow + word)
+        .chain(constants.keys().copied())
+        .chain(initial_bank_words(proof, shadow, shadow_entry))
+        .collect();
+    let result = if shadow_entry { Vec::new() } else { output_words(proof, false)? };
+    let required = liveness::required(
+        code,
+        proof,
+        shadow,
+        region.tail.header() as usize,
+        region.tail.exit() as usize,
+        &result,
+        &private.map(|p| p.exports(shadow)).unwrap_or_default(),
+    )?;
+    let plan = prepared.plan();
+    let mut captures = Vec::new();
+    for &word in required.difference(&known) {
+        if plan
+            .values()
+            .get(word)
+            .and_then(|value| value.scalar_kind())
+            .is_none()
+        {
+            return Err(backend(
+                "compact phase requires an unsupported capture lane",
+            ));
+        }
+        crate::native_artifact::program::prepare::captured_numeric::immutable_source_id(
+            plan,
+            &region.tail,
+            word as u32,
+        )
+        .map_err(backend)?;
+        captures.push(word);
+    }
+    Ok(captures)
+}
+
+fn initial_bank_words(proof: &Proof, shadow: usize, shadow_entry: bool) -> impl Iterator<Item = usize> + '_ {
+    proof.map_banks.iter().filter(move |_| shadow_entry).flat_map(move |bank| {
+        let view = shadow + proof.view(bank.array);
+        (view..view + 4)
+            .chain(proof.map_bank(bank.array).map(|word| shadow + word))
+            .chain([shadow + proof.private_flag(bank.array)])
+    })
+}
+
 pub(in crate::native_artifact) struct Boundary<'a> {
-    storage: Option<&'a crate::native_artifact::program::compact::arrays::Arrays>,
+    shadow_entry: bool,
+    pub(super) storage: Option<&'a crate::native_artifact::program::compact::arrays::Arrays>,
     owners: Vec<Option<cranelift_frontend::Variable>>,
     fixed_capacities: Vec<Option<Value>>,
     no_growth: Option<&'a crate::native_artifact::program::compact::NoGrowth>,
@@ -109,6 +184,8 @@ pub(in crate::native_artifact) struct Boundary<'a> {
     pub input: Value,
     pub output: Value,
     pub entry: Vec<usize>,
+    input_constants: BTreeMap<usize, u64>,
+    captures: Vec<usize>,
     pub result: Vec<usize>,
     pub shadow: usize,
     pub exit: usize,
@@ -120,6 +197,7 @@ impl<'a> Boundary<'a> {
         b: &mut FunctionBuilder<'_>,
         input: Value,
         output: Value,
+        code: CodePlan<'_>,
         region: &Region,
         storage: Option<&'a crate::native_artifact::program::compact::arrays::Arrays>,
         private: Option<&crate::native_artifact::program::compact::PrivatePhase>,
@@ -143,7 +221,15 @@ impl<'a> Boundary<'a> {
                 "diagnostic native computation requires a complete synchronous phase",
             ));
         }
-        let entry = input_words(proof, region.tail.carrier().get())?;
+        let mut entry = input_words(proof, region.tail.carrier().get())?;
+        let input_constants = private.map_or_else(BTreeMap::new, |phase| phase.packet_constants(proof));
+        entry.retain(|word| !input_constants.contains_key(word));
+        let captures = if storage.is_some() {
+            compact_scalar_captures(code, region, private)?
+        } else {
+            Vec::new()
+        };
+        let owner_offset = entry.len() + captures.len();
         // This transport is selected only for the same checked private
         // fixed-view phase. Its caller keeps every owner and capacity.
         let compact_packet = private.is_some_and(|contract| contract.compact_packet());
@@ -161,7 +247,7 @@ impl<'a> Boundary<'a> {
                         types::I64,
                         MemFlags::new(),
                         input,
-                        offset(entry.len() + ordinal)?,
+                        offset(owner_offset + ordinal)?,
                     );
                     ordinal += 1;
                     b.def_var(owner, value);
@@ -190,13 +276,15 @@ impl<'a> Boundary<'a> {
                     types::I64,
                     MemFlags::new(),
                     input,
-                    offset(entry.len() + ordinal + fixed)?,
+                    offset(owner_offset + ordinal + fixed)?,
                 );
                 fixed += 1;
                 Ok(Some(value))
             })
             .collect::<Result<Vec<_>, NativeCompileError>>()?;
+        let shadow_entry = private.is_some_and(|phase| phase.shadow.is_some());
         Ok(Self {
+            shadow_entry,
             storage,
             owners,
             fixed_capacities,
@@ -204,8 +292,10 @@ impl<'a> Boundary<'a> {
             error_origin_base: 0,
             input,
             output,
-            entry: input_words(proof, region.tail.carrier().get())?,
-            result: output_words(proof, compact_packet)?,
+            entry,
+            input_constants,
+            captures,
+            result: if shadow_entry { Vec::new() } else { output_words(proof, compact_packet)? },
             shadow: region
                 .shadow
                 .ok_or_else(|| backend("native plan lacks logical field coordinates"))?,
@@ -226,6 +316,10 @@ impl<'a> Boundary<'a> {
         self
     }
 
+    pub(super) fn capture_count(&self) -> usize {
+        self.captures.len()
+    }
+
     pub fn words(
         &self,
         b: &mut FunctionBuilder<'_>,
@@ -233,8 +327,10 @@ impl<'a> Boundary<'a> {
         proof: &Proof,
         header: usize,
         slots: BTreeSet<usize>,
+        f64_slots: &BTreeSet<usize>,
     ) -> Result<Words, NativeCompileError> {
-        let constants = constants(code)?;
+        let mut constants = constants(code)?;
+        constants.extend(self.input_constants.iter().map(|(&word, &value)| (self.shadow + word, value)));
         let inputs = self
             .entry
             .iter()
@@ -244,6 +340,8 @@ impl<'a> Boundary<'a> {
             .keys()
             .copied()
             .chain(inputs.iter().copied())
+            .chain(self.captures.iter().copied())
+            .chain(initial_bank_words(proof, self.shadow, self.shadow_entry))
             .collect();
         let required = liveness::required(
             code,
@@ -261,11 +359,12 @@ impl<'a> Boundary<'a> {
             )));
         }
         let zero = b.ins().iconst(types::I64, 0);
-        Words::new_with_regions_and_initial(
+        Words::new_with_f64_homes(
             b,
             zero,
             code,
             slots,
+            f64_slots,
             |b, slot| {
                 let value = if let Some(at) = slot
                     .checked_sub(self.shadow)
@@ -273,6 +372,13 @@ impl<'a> Boundary<'a> {
                 {
                     b.ins()
                         .load(types::I64, MemFlags::new(), self.input, offset(at)?)
+                } else if let Some(at) = self.captures.iter().position(|&word| word == slot) {
+                    b.ins().load(
+                        types::I64,
+                        MemFlags::new(),
+                        self.input,
+                        offset(self.entry.len() + at)?,
+                    )
                 } else if let Some(&value) = constants.get(&slot) {
                     b.ins().iconst(types::I64, value as i64)
                 } else if proof.writes()
@@ -284,7 +390,6 @@ impl<'a> Boundary<'a> {
                 };
                 Ok(Some(value))
             },
-            |_| MemFlags::new(),
         )
     }
     pub fn handoff(
