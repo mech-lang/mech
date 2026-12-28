@@ -58,6 +58,7 @@ via<cm_f64> := middle
 
 pub fn check(ex: &GraphNumericBackend, opt: Optimizations) {
     opaque_scan(ex, opt);
+    static_axes(ex, opt);
     // Projection and explicit call share the same selected operation, even
     // when the input is local to an independently checked specialization.
     for len in ["row_length", "sequence/length(row)"] {
@@ -247,6 +248,59 @@ pass(s<scan!>) => <scan> := s.
                 && msg.contains(reason)
                 && !msg.contains("unsupported-checked-call"),
             "{msg}"
+        );
+    }
+}
+
+// §3.4.1. Every occurrence keeps its own witnesses, including two
+// different instantiations in the same checked document.
+fn static_axes(ex: &GraphNumericBackend, opt: Optimizations) {
+    let signature = "take(x<[m]:1,2 * *n + 1>) => <[m]:1,n> := [x[1] x[2]].";
+    let source = format!("{signature}\nx<[m]:1,5> := [7 8 9 10 11]\nanswer := take(x)\nanswer");
+    on_routes(ex, opt, &source, |rt| assert_row(rt, &[7., 8.]));
+    rejects(
+        opt,
+        &source.replace("1,5> := [7 8 9 10 11]", "1,4> := [7 8 9 10]"),
+        "no integral size witness",
+    );
+    // Two independent unresolved variables cannot be inferred from one
+    // product. A direct static witness makes inversion well determined.
+    for (formal, actual) in [
+        ("x<[m]:1,*n * *k>, y<[m]:1,k>", "a, b"),
+        ("y<[m]:1,k>, x<[m]:1,*n * *k>", "b, a"),
+    ] {
+        let src = format!(
+            "shape({formal}) => <[m]:1,n> := [x[1] x[2]].\na<[m]:1,6> := [1 2 3 4 5 6]\nb<[m]:1,3> := [4 5 6]\nout := shape({actual})\nout"
+        );
+        on_routes(ex, opt, &src, |rt| assert_row(rt, &[1., 2.]));
+    }
+    // No direct k here. The first equation only becomes affine after
+    // solving the second one, so this exercises the fixed point.
+    let cascade = r#"cascade(x<[m]:1,*n * *k>, y<[m]:1,k + 1>) => <[m]:1,n> := [x[1] x[2]].
+a<[m]:1,6> := [1 2 3 4 5 6]
+b<[m]:1,4> := [4 5 6 7]
+out := cascade(a,b)
+out"#;
+    on_routes(ex, opt, cascade, |rt| assert_row(rt, &[1., 2.]));
+    let distinct = r#"first(x<[m]:1,2 * *n + 1>) => <m> := x[1].
+a<[m]:1,3> := [7 8 9]
+b<[m]:1,5> := [4 5 6 7 8]
+[first(a) first(b)]"#;
+    on_routes(ex, opt, distinct, |rt| assert_row(rt, &[7., 4.]));
+    // Identical element counts do not witness equal axes.
+    rejects(
+        opt,
+        r#"pair(x<[m]:*n,*k>, y<[m]:n,k>) => <m> := x[1] + y[1].
+a<[m]:2,3> := [1 2 3; 4 5 6]
+b<[m]:3,2> := [4 5; 6 7; 8 9]
+pair(a,b)"#,
+        "shape mismatch",
+    );
+    for axis in ["*n * *k", "min(*n, 4)"] {
+        rejects(
+            opt,
+            &format!("measure(x<[m]:1,{axis}>) => <m> := x[1].\na<[m]:1,3> := [1 2 3]\nmeasure(a)"),
+            "missing a direct size witness",
         );
     }
 }
