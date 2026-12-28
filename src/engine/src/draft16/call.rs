@@ -507,8 +507,11 @@ impl Frame<'_> {
                 }
                 Some(op) => return self.intrinsic(op, args, site),
                 None => {
-                    let op = ["real", "imag", "conj", "abs2"]
-                        .into_iter()
+                    // Appendix A retains the set relations in the prelude.
+                    let op = Module::catalog_exports("set")
+                        .iter()
+                        .copied()
+                        .chain(["real", "imag", "conj", "abs2"])
                         .find(|&op| op == name)
                         .ok_or_else(|| {
                             format!("unknown function or inaccessible constructor {name}")
