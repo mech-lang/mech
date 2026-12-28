@@ -78,7 +78,9 @@ impl Module {
                                 }
                                 let item = only(&sub)?;
                                 value = match sub.kind() {
-                                    K::DotSubscript => Expr::Field(Box::new(value), text(&item)?),
+                                    K::DotSubscript => {
+                                        Expr::Field(Box::new(value), text(&item)?, Site::at(&sub))
+                                    }
                                     K::BracketSubscript => Expr::Index(
                                         Box::new(value),
                                         Box::new(expr(&item)?),

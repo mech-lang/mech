@@ -189,7 +189,11 @@ impl Verify<'_> {
                     self.expr(v)?;
                 }
             }
-            Expr::Pipe { initial: x, .. } | Expr::Field(x, _) | Expr::Negate(x) => self.expr(x)?,
+            Expr::Field(x, _, site) => {
+                self.expr(x)?;
+                self.record(site, "field selection")?;
+            }
+            Expr::Pipe { initial: x, .. } | Expr::Negate(x) => self.expr(x)?,
             Expr::Lambda(_, _, site) => {
                 let f = self.record(site, "lambda")?;
                 self.function(&f.body)?;

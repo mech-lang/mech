@@ -59,6 +59,7 @@ via<cm_f64> := middle
 pub fn check(ex: &GraphNumericBackend, opt: Optimizations) {
     opaque_scan(ex, opt);
     checked_scatter(ex, opt);
+    checked_record_maps(ex, opt);
     static_axes(ex, opt);
     // Projection and explicit call share the same selected operation, even
     // when the input is local to an independently checked specialization.
@@ -362,6 +363,101 @@ fn checked_scatter(ex: &GraphNumericBackend, opt: Optimizations) {
             assert!(format!("{err:?}").contains("Arithmetic"), "{err:?}");
             assert_eq!(output(rt), row(1., 2.));
             assert_eq!(rt.resident_staged_effect_count(), Some(0));
+        }
+    });
+}
+
+fn checked_record_maps(ex: &GraphNumericBackend, opt: Optimizations) {
+    use mech_core::snapshot::{F64Bits, OptionDraft};
+    let double = |value| Data::F64(F64Bits::from_f64(value));
+    for (source, expected) in [
+        ("d<m> := 1\nr := {ok: true}\nr.ok", Data::Bool(true)),
+        (
+            "take(x<{id<u64>}>) => <u64> := x.id.\nd<m> := 1\ntake({id: 7u64})",
+            Data::U64(7),
+        ),
+        (
+            "d<m> := 1\nr := {inner: {d: 125<cm_f64>}}\ny<m> := r.inner.d\ny",
+            double(1.25),
+        ),
+        ("r := {v: [2<m> 3<m>]}\ny := r.v[2]\ny", double(3.0)),
+        (
+            "d<m> := 1\nx<f64?> := 2.0\nr := {v: x}\ny<i64?> := r.v\ny",
+            Data::Option(OptionDraft {
+                present: true,
+                value: Some(Box::new(Data::I64(2))),
+            }),
+        ),
+        (
+            "d<m> := 1\nbuild(v<u64>) => <{id<u64>}> := {id: v}.\na := build(7u64).id\na",
+            Data::U64(7),
+        ),
+    ] {
+        on_routes(ex, opt, source, |rt| {
+            assert_eq!(output(rt), expected, "{source}")
+        });
+    }
+    rejects(
+        opt,
+        "d<m> := 1\nr := {value: 1<s>}\nx<m> := r.value\nx",
+        "incompatible dimensions",
+    );
+    use mech_core::snapshot::F32Bits;
+    rejects(
+        opt,
+        &COMPOSE.replace("cm_f64", "s_f64"),
+        "matching dimensions",
+    );
+    let matrix = |cells: [Data; 2]| Data::Matrix(Box::new(cells));
+    let f32 = |x| Data::F32(F32Bits::from_f32(x));
+    let rational = |numerator, denominator| Data::Rational64 {
+        numerator,
+        denominator,
+    };
+    for (source, first, second) in [
+        (
+            COMPOSE.replace("f64", "f32"),
+            [f32(1.25), f32(2.25)],
+            [f32(1.5), f32(2.5)],
+        ),
+        (
+            COMPOSE.replace("f64", "r64"),
+            [rational(5, 4), rational(9, 4)],
+            [rational(3, 2), rational(5, 2)],
+        ),
+        (
+            COMPOSE.replace("f64", "u32").replace("25<cm", "100<cm"),
+            [Data::U32(2), Data::U32(3)],
+            [Data::U32(3), Data::U32(4)],
+        ),
+    ] {
+        on_routes(ex, opt, &source, |rt| {
+            for expected in [first.clone(), second.clone()] {
+                rt.step_active_program().unwrap();
+                assert_eq!(output(rt), matrix(expected), "{source}");
+            }
+        });
+    }
+
+    let metadata = COMPOSE
+        .replace("~packet<{lengths", "~packet<{id<u64>, lengths")
+        .replace(":= {lengths", ":= {id: 1u64, lengths")
+        .replace(" = {lengths", " = {id: packet.id + 1u64, lengths");
+    on_routes(ex, opt, &metadata, |rt| {
+        rt.step_active_program().unwrap();
+        assert_row(rt, &[1.25, 2.25]);
+        rt.step_active_program().unwrap();
+        assert_row(rt, &[1.5, 2.5]);
+    });
+    let scalar = format!(
+        "{}packet.id",
+        metadata.strip_suffix("packet.lengths").unwrap()
+    );
+    on_routes(ex, opt, &scalar, |rt| {
+        assert_eq!(output(rt), Data::U64(1));
+        for id in 2..=3 {
+            rt.step_active_program().unwrap();
+            assert_eq!(output(rt), Data::U64(id));
         }
     });
 }

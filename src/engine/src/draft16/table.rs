@@ -102,12 +102,17 @@ impl Frame<'_> {
         Ok(value)
     }
 
-    pub fn field(&mut self, base: &Expr, key: &str) -> Result<Value> {
+    pub fn field(
+        &mut self,
+        base: &Expr,
+        key: &str,
+        site: &instruction::SelectionSite,
+    ) -> Result<Value> {
         let value = self.expr(base, None, Destination::Operand)?;
-        match self.repr(&value.kind)? {
+        let selected = match self.repr(&value.kind)? {
             Kind::Record(fields) => {
                 let (i, kind) = column(fields, key)?;
-                cell(&value, i, kind)
+                cell(&value, i, kind)?
             }
             Kind::Table(fields, rows) => {
                 let (i, kind) = column(fields, key)?;
@@ -121,13 +126,15 @@ impl Frame<'_> {
                 } else {
                     Data::Unknown
                 };
-                Ok(Value {
+                Value {
                     kind: Kind::Matrix(Box::new(kind.clone()), vec![Size::Fixed(1), rows.clone()]),
                     data,
-                })
+                }
             }
-            _ => Err("expected a record or table".into()),
-        }
+            _ => return Err("expected a record or table".into()),
+        };
+        self.record_selection(site, &value.kind, None, &selected.kind);
+        Ok(selected)
     }
 
     /// Both t[i].field and t.field[i] resolve the same cell. Evaluate the
@@ -139,12 +146,12 @@ impl Frame<'_> {
         rhs: &Expr,
         checked: &std::sync::OnceLock<Box<CheckedBinary>>,
     ) -> Result<bool> {
-        let (base, key, index, site) = match target {
-            Expr::Field(base, key) if let Expr::Index(table, i, site) = base.as_ref() => {
-                (table, key, i, site)
+        let (base, key, index, first, last) = match target {
+            Expr::Field(base, key, field) if let Expr::Index(table, i, site) = base.as_ref() => {
+                (table, key, i, site, field)
             }
-            Expr::Index(base, i, site) if let Expr::Field(table, key) = base.as_ref() => {
-                (table, key, i, site)
+            Expr::Index(base, i, site) if let Expr::Field(table, key, field) = base.as_ref() => {
+                (table, key, i, field, site)
             }
             _ => return Ok(false),
         };
@@ -155,12 +162,20 @@ impl Frame<'_> {
         if !self.locals.bindings.get(name).is_some_and(|b| b.mutable) {
             return Err(format!("{name} is immutable"));
         }
-        let Kind::Table(fields, _) = self.repr(&table.kind)? else {
+        let Kind::Table(fields, rows) = self.repr(&table.kind)? else {
             return Err("expected a mutable table".into());
         };
         let (j, kind) = column(fields, key)?;
         let i = self.index(index, &table)?;
-        self.record_selection(site, &table.kind, None, kind);
+        // Store both steps even when the graph can select the physical
+        // column directly. A row and a logical column have different kinds.
+        let intermediate = if matches!(target, Expr::Field(..)) {
+            Kind::Record(fields.clone())
+        } else {
+            Kind::Matrix(Box::new(kind.clone()), vec![Size::Fixed(1), rows.clone()])
+        };
+        self.record_selection(first, &table.kind, None, &intermediate);
+        self.record_selection(last, &intermediate, None, kind);
         self.ensure_live_place(base)?;
         let replacement = match op {
             "=" => {

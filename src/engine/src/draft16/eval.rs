@@ -164,8 +164,9 @@ impl<'a> Frame<'a> {
     }
     pub(super) fn place_root(expr: &Expr) -> Option<&str> {
         let mut root = expr;
-        while let Expr::Index(parent, _, _) | Expr::Axis(parent, _, _, _) | Expr::Field(parent, _) =
-            root
+        while let Expr::Index(parent, _, _)
+        | Expr::Axis(parent, _, _, _)
+        | Expr::Field(parent, ..) = root
         {
             root = parent;
         }
@@ -808,7 +809,7 @@ impl<'a> Frame<'a> {
             Expr::Lambda(inputs, body, site) => self.lambda(inputs, body, expected, site),
             Expr::Axis(base, axis, index, checked) => self.axis_value(base, *axis, index, checked),
             Expr::Index(base, index, checked) => self.indexed_value(base, index, checked),
-            Expr::Field(base, key) => self.field(base, key),
+            Expr::Field(base, key, site) => self.field(base, key, site),
             Expr::Pipe {
                 initial,
                 count,

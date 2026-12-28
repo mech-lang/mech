@@ -321,7 +321,7 @@ pub(crate) enum Expr {
     Index(Box<Expr>, Box<Expr>, SelectionSite),
     /// A single selected row or column. The other axis is retained in full.
     Axis(Box<Expr>, usize, Box<Expr>, SelectionSite),
-    Field(Box<Expr>, String),
+    Field(Box<Expr>, String, SelectionSite),
     Tuple(Vec<Expr>),
     Matrix(Vec<Vec<Expr>>),
     Table {

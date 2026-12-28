@@ -430,16 +430,8 @@ impl Scalars<'_> {
                 }
                 self.builder.pack_record(members, self.syntax)
             }
-            (Expr::Field(base, key), _)
-                if let Expr::Name(name) = base.as_ref()
-                    && let Some(Operand::Numeric(record, Kind::Record(fields))) =
-                        scope.get(name.as_str()).copied() =>
-            {
-                let (_, source) = fields
-                    .iter()
-                    .find(|(k, _)| k == key)
-                    .ok_or_else(|| self.error("unknown record field"))?;
-                let value = self.builder.select_field(record, key, self.syntax)?;
+            (Expr::Field(..), _) => {
+                let (value, source) = self.select_cell(module, locals, expr, slots)?;
                 if source == kind {
                     Ok(value)
                 } else {
@@ -507,25 +499,6 @@ impl Scalars<'_> {
                 }
                 _ => Err(self.error("a change of aggregate storage kind")),
             },
-            (Expr::Field(base, field), Kind::Matrix(..))
-                if let Expr::Name(table) = base.as_ref()
-                    && let Some(Operand::Numeric(edge, Kind::Table(columns, rows))) =
-                        scope.get(table.as_str()).copied() =>
-            {
-                let (_, element) = columns
-                    .iter()
-                    .find(|(key, _)| key == field)
-                    .ok_or_else(|| self.error("unresolved table column"))?;
-                // Physical table access produces a column. A checked field
-                // expression exposes those cells as a row, even if named.
-                let column = self.builder.select_field(edge, field, self.syntax)?;
-                let row = self.builder.transpose_value(column, self.syntax)?;
-                let source = Kind::Matrix(
-                    Box::new(element.clone()),
-                    vec![Size::Fixed(1), rows.clone()],
-                );
-                self.store_matrix(row, &source, kind)
-            }
             (Expr::Axis(base, axis, index, site), Kind::Matrix(..)) => {
                 let plan = site
                     .get()
@@ -900,10 +873,10 @@ struct CellAddress<'a> {
 pub(super) fn address(expr: &Expr) -> Option<(&str, Option<&str>, &Expr)> {
     let (base, field, index) = match expr {
         Expr::Index(base, index, _) => match base.as_ref() {
-            Expr::Field(parent, key) => (parent, Some(key.as_str()), index),
+            Expr::Field(parent, key, _) => (parent, Some(key.as_str()), index),
             _ => (base, None, index),
         },
-        Expr::Field(base, key) if let Expr::Index(parent, index, _) = base.as_ref() => {
+        Expr::Field(base, key, _) if let Expr::Index(parent, index, _) = base.as_ref() => {
             (parent, Some(key.as_str()), index)
         }
         _ => return None,
@@ -1241,6 +1214,13 @@ impl<'g> Scalars<'g> {
                 let edge = self.checked_call(module, name, args, plan, locals, slots)?;
                 return self.store_optional_payload(edge, source, payload, site);
             }
+            Expr::Field(_, _, checked)
+                if let Some(plan) = checked.get()
+                    && let Kind::Option(source) = &plan.result =>
+            {
+                let (edge, _) = self.select_cell(module, locals, expr, slots)?;
+                return self.store_optional_payload(edge, source, payload, site);
+            }
             Expr::Name(name)
                 if let Some(Operand::Numeric(edge, Kind::Option(source))) = self
                     .aggregates
@@ -1432,6 +1412,24 @@ impl<'g> Scalars<'g> {
     where
         'g: 'a,
     {
+        // A field has a checked source and result even when the selection
+        // starts at a call, another projection or a concrete generic argument.
+        // t[i].field uses the same physical column access as t.field[i].
+        if let Expr::Field(base, key, site) = expr
+            && !matches!(base.as_ref(), Expr::Index(_, _, ix)
+                if ix.get().is_some_and(|s| matches!(s.base, Kind::Table(..))))
+        {
+            let plan = site
+                .get()
+                .ok_or_else(|| self.error("missing checked field"))?;
+            let source = self.aggregate(module, locals, base, &plan.base, slots)?;
+            let mut selected = self.builder.select_field(source, key, self.syntax)?;
+            if matches!(plan.base, Kind::Table(..)) {
+                // Physical columns are exposed as logical rows.
+                selected = self.builder.transpose_value(selected, self.syntax)?;
+            }
+            return Ok((selected, &plan.result));
+        }
         let cell = self.cell_address(module, locals, expr, slots)?;
         let value =
             self.builder
@@ -1451,18 +1449,16 @@ impl<'g> Scalars<'g> {
     {
         // Select the physical column directly for t.key[i] and t[i].key.
         // Only a whole-column expression needs the logical row transpose.
-        let (column, kind, index, parent) = if let Some((name, Some(key), index)) = address(expr) {
-            let Some(Operand::Numeric(table, Kind::Table(fields, _))) =
+        let (column, kind, index, parent) = if let Some((name, Some(key), index)) = address(expr)
+            && let Some(Operand::Numeric(table, Kind::Table(..))) =
                 self.aggregates.and_then(|scope| scope.get(name)).copied()
-            else {
-                return Err(self.error("unresolved table"));
-            };
-            let (_, element) = fields
-                .iter()
-                .find(|(field, _)| field == key)
-                .ok_or_else(|| self.error("unknown column"))?;
+            && let Expr::Field(_, _, site) | Expr::Index(_, _, site) = expr
+        {
+            let plan = site
+                .get()
+                .ok_or_else(|| self.error("missing checked table cell"))?;
             let column = self.builder.select_field(table, key, self.syntax)?;
-            (column, element, index, Some((table, key)))
+            (column, &plan.result, index, Some((table, key)))
         } else if let Expr::Index(base, index, site) = expr
             && let Some(plan) = site.get()
             && (matches!(plan.base, Kind::Matrix(..))
