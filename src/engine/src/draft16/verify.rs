@@ -213,7 +213,9 @@ impl Verify<'_> {
                     _ => None,
                 }
             }
-            if axes(&checked.result) != axes(&checked.left).or_else(|| axes(&checked.right)) {
+            let (expected, _) = super::backend::matrix_axes(&checked.left, &checked.right)
+                .map_err(|_| error("inconsistent operand axes"))?;
+            if axes(&checked.result) != expected.as_deref() {
                 return Err(error("wrong result axes"));
             }
         }
@@ -903,6 +905,15 @@ out := take(n,a,b)"#,
             "a<[m]:1,2> := [1 2]\nx := a + a",
             |p| p.operation = None,
             "missing operand plan",
+        );
+    }
+
+    #[test]
+    fn broadcast_cannot_use_a_single_operand_shape() {
+        invalid_binary(
+            "a<[m]:1,2> := [1 2]\nb<[m]:3,1> := [3;4;5]\nx := a + b",
+            |p| p.result = p.left.clone(),
+            "wrong result axes",
         );
     }
 

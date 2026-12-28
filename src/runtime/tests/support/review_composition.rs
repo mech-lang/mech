@@ -7,6 +7,8 @@ use mech_engine::resident::ResidentBackend;
 pub mod catalog_parity;
 #[path = "namespace_parity.rs"]
 pub mod namespace_parity;
+#[path = "promotion_parity.rs"]
+pub mod promotion_parity;
 #[path = "specialization_parity.rs"]
 pub mod specialization_parity;
 

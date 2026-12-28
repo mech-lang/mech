@@ -1,0 +1,412 @@
+//! The representation is part of the expected answer, even for small exact inputs.
+use super::*;
+use mech_core::snapshot::{Complex64Bits, F32Bits};
+
+fn double(x: f64) -> Data {
+    Data::F64(F64Bits::from_f64(x))
+}
+fn row(items: impl IntoIterator<Item = Data>) -> Data {
+    Data::Matrix(items.into_iter().collect())
+}
+
+#[test]
+fn lossless_common_domains() {
+    cpu(domains)
+}
+
+pub fn domains(ex: &GraphNumericBackend, opt: Optimizations) {
+    let single = |x| Data::F32(F32Bits::from_f32(x));
+    let rational = |numerator| Data::Rational64 {
+        numerator,
+        denominator: 1,
+    };
+    let complex = |x| {
+        Data::Complex64(Complex64Bits::new(
+            F64Bits::from_f64(x),
+            F64Bits::from_f64(0.0),
+        ))
+    };
+    for prefix in ["", "tag<m> := 1\n"] {
+        for (a, b, first, second) in [
+            ("u8", "f64", double(3.), double(5.)),
+            ("u16", "f32", single(3.), single(5.)),
+            ("u32", "f32", double(3.), double(5.)),
+            ("u8", "i8", Data::I16(3), Data::I16(5)),
+            ("u64", "i64", Data::I128(3), Data::I128(5)),
+            ("u32", "r64", rational(3), rational(5)),
+            ("f64", "c32", complex(3.), complex(5.)),
+        ] {
+            for sum in ["a + b", "b + a"] {
+                let source = format!("{prefix}a<{a}> := 1\nb<{b}> := 2\nout := {sum}\nout");
+                on_routes(ex, opt, &source, |rt| {
+                    assert_eq!(output(rt), first, "{source}")
+                });
+                let source = format!(
+                    "{prefix}a<[{a}]:1,2> := [1 2]\nb<[{b}]:1,2> := [2 3]\nout := {sum}\nout"
+                );
+                on_routes(ex, opt, &source, |rt| {
+                    assert_eq!(output(rt), row([first.clone(), second.clone()]), "{source}")
+                });
+            }
+        }
+        let source = format!(
+            "{prefix}wide<u64> := 9007199254740993\ny<f64> := 0.5\nrounded<f64> := wide\nout := rounded + y\nout"
+        );
+        on_routes(ex, opt, &source, |rt| {
+            assert_eq!(output(rt), double(9007199254740992.), "{source}")
+        });
+    }
+}
+
+#[test]
+fn no_implicit_loss_even_when_the_values_fit() {
+    for opt in [Optimizations::NONE, Optimizations::ALL] {
+        for prefix in ["", "tag<m> := 1\n"] {
+            for (a, b) in [
+                ("u64", "f64"),
+                ("r64", "f64"),
+                ("u64", "r64"),
+                ("u128", "i128"),
+            ] {
+                for sum in ["a + b", "b + a"] {
+                    for args in [
+                        format!("a<{a}> := 1\nb<{b}> := 2"),
+                        format!("a<[{a}]:1,2> := [1 2]\nb<[{b}]:1,2> := [2 3]"),
+                    ] {
+                        rejects(
+                            opt,
+                            &format!("{prefix}{args}\nout := {sum}\nout"),
+                            "no lossless promotion",
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn compare_represented_lanes_before_rounding() {
+    cpu(comparisons)
+}
+
+pub fn comparisons(ex: &GraphNumericBackend, opt: Optimizations) {
+    let flags = |a, b| row([Data::Bool(a), Data::Bool(b)]);
+    for prefix in ["", "tag<m> := 1\n"] {
+        let source =
+            format!("{prefix}a<[u32]:1,2> := [1 2]\nb<[f32]:1,2> := [2 2]\nout := a < b\nout");
+        on_routes(ex, opt, &source, |rt| {
+            assert_eq!(output(rt), flags(true, false), "{source}")
+        });
+    }
+    // The two adjacent inch values straddle the represented meter value.
+    for (second, expr) in [
+        ("b<[m]:1,2> := [0.1778 0.1778]", "a < b"),
+        ("b<m> := 0.1778", "b > a"),
+        ("b<m> := 0.1778", "a < b"),
+    ] {
+        let source = format!(
+            "~a<[in]:1,2> := [7 7.000000000000001]\n{second}\nout := {expr}\n~> tick {{ a[1] = 8<in> }}\nout"
+        );
+        on_routes(ex, opt, &source, |rt| {
+            assert_eq!(output(rt), flags(true, false), "{source}");
+            rt.step_active_program().unwrap();
+            assert_eq!(output(rt), flags(false, false), "{source}");
+        });
+    }
+}
+
+#[test]
+fn broadcast_axes_belong_to_the_operation() {
+    cpu(broadcasts)
+}
+
+pub fn broadcasts(ex: &GraphNumericBackend, opt: Optimizations) {
+    for prefix in ["", "tag<m> := 1\n"] {
+        for (op, expected) in [
+            ("a + b", row([3., 4., 6., 5., 6., 8.].map(double))),
+            ("b + a", row([3., 4., 6., 5., 6., 8.].map(double))),
+            (
+                "a < b",
+                row([true, false, false, true, true, false].map(Data::Bool)),
+            ),
+            (
+                "b > a",
+                row([true, false, false, true, true, false].map(Data::Bool)),
+            ),
+        ] {
+            let source =
+                format!("{prefix}a<[u32]:1,3> := [1 2 4]\nb<[f32]:2,1> := [2;4]\nout := {op}\nout");
+            on_routes(ex, opt, &source, |rt| {
+                let snapshot = rt.program_output_value().unwrap().unwrap();
+                let value = snapshot.value();
+                let schemas = value.schemas().unwrap();
+                let mech_core::SchemaBody::Matrix { dimensions, .. } =
+                    schemas.get(value.schema()).unwrap().body()
+                else {
+                    panic!("expected a matrix")
+                };
+                let shape: Vec<_> = dimensions
+                    .iter()
+                    .map(|d| value.shape().resolve_dimension(d).unwrap())
+                    .collect();
+                assert_eq!(shape, [2, 3], "{source}");
+                assert_eq!(output(rt), expected, "{source}");
+            });
+        }
+        for op in ["+", "<"] {
+            let source = format!(
+                "{prefix}a<[u32]:2,3> := [1 2 3; 4 5 6]\nb<[f32]:3,2> := [1 2; 3 4; 5 6]\nout := a {op} b\nout"
+            );
+            rejects(opt, &source, "different matrix shapes");
+        }
+        let source = format!(
+            "{prefix}~a<[f64]:1,2> := [1 2]\nb<[c32]:1,2> := [2i 3i]\nout := a + b\n~> tick {{ a[2] = 16777217 }}\nout"
+        );
+        on_routes(ex, opt, &source, |rt| {
+            let z = |x, y| {
+                Data::Complex64(Complex64Bits::new(
+                    F64Bits::from_f64(x),
+                    F64Bits::from_f64(y),
+                ))
+            };
+            assert_eq!(output(rt), row([z(1., 2.), z(2., 3.)]), "{source}");
+            rt.step_active_program().unwrap();
+            assert_eq!(output(rt), row([z(1., 2.), z(16777217., 3.)]), "{source}");
+        });
+    }
+}
+
+#[test]
+fn arithmetic_unit_survives_store_and_call_boundaries() {
+    cpu(rounding)
+}
+
+pub fn rounding(ex: &GraphNumericBackend, opt: Optimizations) {
+    const DIRECT: u64 = 0x40541eb851eb851f;
+    const METERS: u64 = 0x3fe9c0ebedfa43fe;
+    const INDIRECT: u64 = 0x40541eb851eb851e;
+    for (body, expected) in [
+        ("x<cm_f64> := (a + b)\nx", DIRECT),
+        (
+            "add(l<m_f64>,r<ft_f64>) => <cm_f64> := l + r.\nx := add(a,b)\nx",
+            DIRECT,
+        ),
+        (
+            "r<{distance<cm_f64>}> := {distance: a + b}\nr.distance",
+            DIRECT,
+        ),
+        ("~x<cm_f64> := 50\nx += b\nx", DIRECT),
+        ("~x<cm_f64> := 50\nx = x + b\nx", DIRECT),
+        ("intermediate := a + b\nintermediate", METERS),
+        (
+            "cm-id(s<cm_f64>) => <cm_f64> := s.\nx := cm-id(a + b)\nx",
+            INDIRECT,
+        ),
+        ("x<cm_f64> := (a + b) * 1\nx", INDIRECT),
+    ] {
+        let source = format!("a<m_f64> := 0.5\nb<ft_f64> := 1\n{body}");
+        on_routes(ex, opt, &source, |rt| {
+            assert_eq!(
+                output(rt),
+                Data::F64(F64Bits::from_bits(expected)),
+                "{source}"
+            )
+        });
+    }
+}
+
+#[test]
+fn known_lane_failure_is_a_compile_error() {
+    for opt in [Optimizations::NONE, Optimizations::ALL] {
+        for (prefix, invalid, fractional) in [
+            ("", "integer-interval-violation", "fractional-integer-store"),
+            (
+                "tag<m> := 1\n",
+                "no valid result in u32",
+                "fractional result cannot be stored",
+            ),
+        ] {
+            rejects(
+                opt,
+                &format!("{prefix}x<[u32]:1,2> := [1 2]\nout := x - 2\nout"),
+                invalid,
+            );
+            rejects(
+                opt,
+                &format!("{prefix}out<[u32]:1,2> := [5 7] / 2\nout"),
+                fractional,
+            );
+        }
+    }
+}
+
+#[test]
+fn checked_lanes_follow_the_selected_width() {
+    cpu(live_widths)
+}
+
+pub fn live_widths(ex: &GraphNumericBackend, opt: Optimizations) {
+    for (mask, expected) in [
+        ("false false false", vec![]),
+        ("true false true", vec![true, false]),
+        ("true true true", vec![true, false, false]),
+    ] {
+        for expr in ["xs < 2u8", "2u8 > xs"] {
+            let source = format!(
+                "{KEEP}\n~q<[bool]:1,3> := [true true true]\n~> tick {{ q = [{mask}] }}\nxs := keep([1 2 3],q)\nout := {expr}\nout"
+            );
+            on_routes(ex, opt, &source, |rt| {
+                assert_eq!(
+                    output(rt),
+                    row([true, false, false].map(Data::Bool)),
+                    "{source}"
+                );
+                rt.step_active_program().unwrap();
+                assert_eq!(
+                    output(rt),
+                    row(expected.iter().copied().map(Data::Bool)),
+                    "{source}"
+                );
+            });
+        }
+    }
+}
+
+#[test]
+fn domain_is_not_narrowed_by_small_values_or_a_destination() {
+    cpu(precision)
+}
+
+pub fn precision(ex: &GraphNumericBackend, opt: Optimizations) {
+    for prefix in ["", "tag<m> := 1\n"] {
+        for op in ["+", "-", "*", "/", "<", "=="] {
+            let source = format!("{prefix}x<u64:0..=2> := 1\ny<f64> := 2\nz := x {op} y\nz");
+            rejects(opt, &source, "no lossless promotion");
+        }
+        rejects(
+            opt,
+            &format!("{prefix}x<u64:0..=2> := 1\ny<f64> := 2\nz<f64> := x + y\nz"),
+            "no lossless promotion",
+        );
+        for sum in ["x + 256", "256 + x"] {
+            rejects(
+                opt,
+                &format!("{prefix}x<u8> := 1\ny<f64> := {sum}\ny"),
+                "integer overflow for u8",
+            );
+        }
+        for (expr, expected) in [
+            ("x + y", 16777218.0),
+            ("x - y", 16777216.0),
+            ("x * y", 16777217.0),
+            ("x / y", 16777217.0),
+        ] {
+            let source = format!(
+                "{prefix}~x<u32> := 5\ny<f32> := 1\n~> tick {{ x = 16777217 }}\nz := {expr}\nz"
+            );
+            on_routes(ex, opt, &source, |rt| {
+                ex.reset_stats();
+                rt.step_active_program().unwrap();
+                assert_eq!(output(rt), double(expected), "{source}");
+                assert_float_dispatch(ex);
+            });
+        }
+        for (expr, expected) in [("a + b", double(5.)), ("a < b", Data::Bool(true))] {
+            // Linear selection is column-major even though the snapshot
+            // comparison in broadcasts() expects canonical row-major data.
+            let source = format!(
+                "{prefix}a<[u32]:1,3> := [1 2 4]\nb<[f32]:2,1> := [2;4]\nout := {expr}\nout[2]"
+            );
+            on_routes(ex, opt, &source, |rt| {
+                assert_eq!(output(rt), expected, "{source}")
+            });
+        }
+        for (source, expected) in [
+            (
+                "double(x<f64>) => <f64> := x * 2.\ndouble(0.1)",
+                Data::F64(F64Bits::from_bits(0x3fc999999999999a)),
+            ),
+            (
+                "offset() => <f64> := 0.1.\noffset()",
+                Data::F64(F64Bits::from_bits(0x3fb999999999999a)),
+            ),
+            (
+                "weights<[f64]:1,3> := [0.1 0.2 0.3]\nweights",
+                row([0x3fb999999999999a, 0x3fc999999999999a, 0x3fd3333333333333]
+                    .map(|bits| Data::F64(F64Bits::from_bits(bits)))),
+            ),
+            (
+                "tenth<r64> := 0.1\ntenth",
+                Data::Rational64 {
+                    numerator: 1,
+                    denominator: 10,
+                },
+            ),
+        ] {
+            on_routes(ex, opt, &format!("{prefix}{source}"), |rt| {
+                assert_eq!(output(rt), expected, "{source}")
+            });
+        }
+    }
+}
+
+#[test]
+fn quantity_roles_and_cancellation() {
+    cpu(quantities)
+}
+
+pub fn quantities(ex: &GraphNumericBackend, opt: Optimizations) {
+    let ratio = |numerator, denominator| Data::Rational64 {
+        numerator,
+        denominator,
+    };
+    for (source, expected) in [
+        ("5<(m / m)_u32> / 2<(m / m)_u32>", Data::U32(2)),
+        ("5<m_u32> / 2<m_u32>", ratio(5, 2)),
+        ("1<m_u32> / 1<ft_u32>", ratio(1250, 381)),
+        ("x<(m / s)_f64> := 1\ny<m/s_f64> := x\ny", double(1.0)),
+        (
+            "x<quantity(m, f32)> := 2\ny<m_f32> := x\ny",
+            Data::F32(F32Bits::from_f32(2.)),
+        ),
+        (
+            "<span> := <mm>\nx<span_u16:0..=30000> := 30000\nx",
+            Data::U16(30000),
+        ),
+        ("x<mm_u16:0..=30000> := 0\nx", Data::U16(0)),
+    ] {
+        on_routes(ex, opt, source, |rt| {
+            assert_eq!(output(rt), expected, "{source}")
+        });
+    }
+    for (source, why) in [
+        (
+            "bad<(m / ft)_u32> := 3",
+            "dimensionless scale requires a magnitude",
+        ),
+        (
+            "3<(m / ft)_u32>",
+            "dimensionless scale requires a magnitude",
+        ),
+        ("x<m_f32_f64> := 3", "expected one '_'"),
+        ("x<m / s_f64> := 1", "parenthesize a compound unit"),
+        ("x<mm_u16:0..=30000> := 30001", "outside interval"),
+    ] {
+        rejects(opt, source, why);
+    }
+    // Round 5*1250/(2*381), 7*1250/(2*381) and 1250/381 once.
+    let word = |bits| Data::F64(F64Bits::from_bits(bits));
+    let source = "~x<[m_f64]:1,2> := [5 7]\n~> tick { x[1] = 2<m> }\nout := x / 2<ft_f64>\nout";
+    on_routes(ex, opt, source, |rt| {
+        assert_eq!(
+            output(rt),
+            row([word(0x402067799de6779a), word(0x4026f743dd0f743e)])
+        );
+        rt.step_active_program().unwrap();
+        assert_eq!(
+            output(rt),
+            row([word(0x400a3f28fca3f290), word(0x4026f743dd0f743e)])
+        );
+    });
+}

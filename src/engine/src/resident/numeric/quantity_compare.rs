@@ -34,7 +34,10 @@ pub(in crate::resident::numeric) fn bind_compare(
         ShapeRule::Declared,
         ChangeDetectionPolicy::KernelReported,
     )?;
-    bound(compare, Vec::<u64>::new())
+    // Every invocation admits both work and comparison demand before
+    // reading the operands, including inside a collection body.
+    Ok(bound(compare, Vec::<u64>::new())?
+        .with_work_accounting(ResidentKernelWorkAccounting::RuntimeMetered))
 }
 
 pub(super) fn numeric_inputs(request: &ResidentKernelBindRequest<'_>) -> bool {

@@ -134,7 +134,7 @@ impl CanonicalSourceFrontend {
             state_units: BTreeMap::new(),
             retained: BTreeMap::new(),
             // Cap expansion even for an acyclic but exponentially shared DAG.
-            remaining: 4096,
+            remaining: numeric_emission::SPECIALIZATION_BUDGET,
         };
         let module = program
             .module(entry)

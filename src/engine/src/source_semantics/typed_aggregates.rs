@@ -226,69 +226,8 @@ impl Scalars<'_> {
         let (Kind::Numeric(a), Kind::Numeric(b)) = (&**a, &**b) else {
             return Err(self.error("a change of matrix element kind"));
         };
-        if a.repr.is_complex()
-            || b.repr.is_complex()
-            || a.unit != b.unit
-            || b.interval.is_some() && a.interval != b.interval
-        {
-            return self.convert_lanes(edge, a, b, Destination::Assignment);
-        }
-        let k = b
-            .repr
-            .builtin()
-            .and_then(builtin_schema)
-            .ok_or_else(|| self.error("unsupported matrix representation"))?;
-        let result =
-            self.builder
-                .conform_matrix_block(edge, &builtin_schema_draft(k), self.syntax, true)?;
-        let result = if a.repr != b.repr {
-            self.builder.require_finite(result, self.syntax)?
-        } else {
-            result
-        };
-        Ok(result)
-    }
-
-    pub(super) fn convert_lanes(
-        &mut self,
-        edge: PendingValue,
-        from: &NumericKind,
-        to: &NumericKind,
-        site: Destination,
-    ) -> Result<PendingValue> {
-        if from.repr == Repr::F64 && to.repr == Repr::F64 && to.interval.is_none() {
-            return Ok(self.convert(Scalar::stored(edge, from), to, site)?.edge());
-        }
-        if from.repr == Repr::U16
-            && to.repr == Repr::U16
-            && from.unit.same_dimension(&to.unit)
-            && to.interval.is_none()
-        {
-            let ratio = from.unit.scale() / to.unit.scale();
-            let mut args = vec![edge];
-            for n in [ratio.numer(), ratio.denom()] {
-                let n = u64::try_from(n)
-                    .map_err(|_| self.error("unit scale outside the u64 ratio domain"))?;
-                args.push(
-                    self.builder
-                        .constant(BuiltinSchema::U64, ValueDataDraft::U64(n)),
-                );
-            }
-            let schema = self.builder.schema_draft_of(edge)?.as_ref().clone();
-            return Ok(self.builder.emit_with_schema_draft(
-                "core/rescale-u16",
-                args,
-                schema,
-                self.syntax,
-                "conversion",
-                None,
-            ));
-        }
-        let axes = self.matrix_axes(edge)?;
-        self.map_fixed(&axes, to.repr, |frame, i| {
-            let value = frame.lane(edge, i, from)?;
-            Ok(frame.convert(value, to, site)?.edge())
-        })
+        self.builder
+            .numeric_matrix_conversion(edge, a, b, self.syntax, self.remaining)
     }
 
     pub(super) fn lane(
@@ -297,69 +236,10 @@ impl Scalars<'_> {
         ordinal: PendingValue,
         kind: &NumericKind,
     ) -> Result<Scalar> {
-        Ok(Scalar::stored(self.lane_edge(edge, ordinal)?, kind))
-    }
-
-    pub(super) fn lane_edge(
-        &mut self,
-        edge: PendingValue,
-        ordinal: PendingValue,
-    ) -> Result<PendingValue> {
-        if matches!(
-            self.builder.schema_draft_of(edge)?.body,
-            SchemaBody::Matrix { .. }
-        ) {
-            self.builder
-                .select_values(edge, vec![Some(ordinal)], self.syntax)
-        } else {
-            Ok(edge)
-        }
-    }
-
-    /// Specialize scalar-only kernels in physical order, never assuming that
-    /// a capacity or a destination supplies a producer's missing extent.
-    pub(super) fn map_fixed(
-        &mut self,
-        axes: &[Size],
-        repr: Repr,
-        mut apply: impl FnMut(&mut Self, PendingValue) -> Result<PendingValue>,
-    ) -> Result<PendingValue> {
-        let [Size::Fixed(h), Size::Fixed(w)] = axes else {
-            return Err(self.error("scalar-only operation on a live matrix extent"));
-        };
-        let count = h
-            .checked_mul(*w)
-            .and_then(|n| usize::try_from(n).ok())
-            .ok_or_else(|| self.error("matrix extent overflow"))?;
-        *self.remaining = self
-            .remaining
-            .checked_sub(count)
-            .ok_or_else(|| self.error("excessive matrix specialization"))?;
-        let schema = self.scalar_schema(repr);
-        if count == 0 {
-            return Ok(self.builder.constant_draft(
-                SchemaDraft {
-                    body: SchemaBody::Matrix {
-                        element: Box::new(schema.body),
-                        dimensions: Box::new([
-                            DimensionExpr::Constant(*h),
-                            DimensionExpr::Constant(*w),
-                        ]),
-                    },
-                    ..schema
-                },
-                ValueDataDraft::Matrix(Box::new([])),
-            ));
-        }
-        let mut cells = vec![vec![None; *w as usize]; *h as usize];
-        for j in 0..count {
-            let i = self
-                .builder
-                .constant(BuiltinSchema::U64, ValueDataDraft::U64(j as u64 + 1));
-            cells[j % *h as usize][j / *h as usize] = Some(apply(self, i)?);
-        }
-        self.builder
-            .assemble_matrix(cells, Some(&schema), false, self.syntax)
+        let lane = self
+            .builder
+            .select_values(edge, vec![Some(ordinal)], self.syntax)?;
+        Ok(Scalar::stored(lane, kind))
     }
 
     pub(super) fn matrix_axes(&self, edge: PendingValue) -> Result<Vec<Size>> {
@@ -767,12 +647,17 @@ impl Scalars<'_> {
                 let checked = resolved
                     .get()
                     .ok_or_else(|| self.error("an unchecked matrix operation"))?;
-                let Some(CheckedOperation::Arithmetic(operator, plan)) = &checked.operation else {
-                    return Err(self.error("missing matrix lane plan"));
-                };
                 let a = self.arithmetic_operand(module, locals, left, &checked.left, slots)?;
                 let b = self.arithmetic_operand(module, locals, right, &checked.right, slots)?;
-                let result = self.lower_binary(a, b, *operator, plan)?.edge();
+                let result = match &checked.operation {
+                    Some(CheckedOperation::Arithmetic(op, plan)) => {
+                        self.lower_binary(a, b, *op, plan)?.edge()
+                    }
+                    Some(CheckedOperation::Comparison(op, plan)) => {
+                        self.lower_comparison(a, b, *op, plan)?
+                    }
+                    _ => return Err(self.error("missing matrix lane plan")),
+                };
                 self.store_matrix(result, &checked.result, kind)
             }
             (

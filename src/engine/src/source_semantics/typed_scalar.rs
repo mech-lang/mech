@@ -316,47 +316,29 @@ impl Scalars<'_> {
         }
         let left = self.expression_in(module, locals, lhs, depth, slots)?;
         let right = self.expression_in(module, locals, rhs, depth, slots)?;
-        if left.nominal.is_some() || right.nominal.is_some() {
-            return Err(self.error("a nominal value cannot be compared as a number"));
-        }
         let Some(CheckedOperation::Comparison(op, comparison)) = &checked.operation else {
             return Err(self.error("missing numeric comparison plan"));
         };
-        self.builder
-            .numeric_comparison(*op, [left.edge, right.edge], comparison, self.syntax)
+        self.lower_comparison(left, right, *op, comparison)
     }
 
-    /// Traverse either one magnitude or a whole edge with the conversions
-    /// already chosen at this occurrence. A scatter can reuse the right step
-    /// without ever gathering (and freezing) its left-hand side.
-    pub(super) fn planned_operand(
-        &mut self,
-        input: Scalar,
-        resolved: &Number,
-        step: mech_core::type_system::quantity::OperandStep,
-        result: &NumericKind,
-    ) -> Result<PendingValue> {
-        use mech_core::type_system::quantity::OperandStep;
-        let kind = resolved
-            .kind()
-            .ok_or_else(|| self.error("unresolved arithmetic input"))?;
-        if input.nominal.is_some() {
+    fn numeric_ports(&self, a: Scalar, b: Scalar) -> Result<[Option<PendingValue>; 2]> {
+        if a.nominal.is_some() || b.nominal.is_some() {
             return Err(self.error("a nominal value cannot be used as a numeric operand"));
         }
-        if step != OperandStep::Keep
-            && let Some(edge) = input.edge
-            && matches!(
-                self.builder.schema_draft_of(edge)?.body,
-                SchemaBody::Matrix { .. }
-            )
-        {
-            self.builder
-                .checked_port(Some(edge), resolved, self.syntax)?;
-            let target = step.target(kind, result).map_err(|e| self.error(e))?;
-            return self.convert_lanes(edge, kind, &target, Destination::Operand);
-        }
+        Ok([a.edge, b.edge])
+    }
+
+    pub(super) fn lower_comparison(
+        &mut self,
+        left: Scalar,
+        right: Scalar,
+        operator: CanonicalOperator,
+        plan: &mech_core::type_system::quantity::ResolvedBinary<Option<bool>>,
+    ) -> Result<PendingValue> {
+        let edges = self.numeric_ports(left, right)?;
         self.builder
-            .numeric_operand(input.edge, resolved, step, result, self.syntax)
+            .numeric_comparison(operator, edges, plan, self.syntax, self.remaining)
     }
 
     pub(super) fn lower_binary(
@@ -370,36 +352,10 @@ impl Scalars<'_> {
             .result
             .kind()
             .ok_or_else(|| self.error("unresolved arithmetic result"))?;
-        let l = self.planned_operand(left, &plan.left, plan.steps[0], k)?;
-        let r = self.planned_operand(right, &plan.right, plan.steps[1], k)?;
-        if numeric_emission::needs_lane_kernel(operator, plan) {
-            for edge in [l, r] {
-                if matches!(
-                    self.builder.schema_draft_of(edge)?.body,
-                    SchemaBody::Matrix { .. }
-                ) {
-                    let axes = self.matrix_axes(edge)?;
-                    if matches!(
-                        self.builder.schema_draft_of(r)?.body,
-                        SchemaBody::Matrix { .. }
-                    ) && self.matrix_axes(r)? != axes
-                    {
-                        return Err(self.error("matrix shape mismatch"));
-                    }
-                    let result = self.map_fixed(&axes, k.repr, |frame, i| {
-                        let a = frame.lane_edge(l, i)?;
-                        let b = frame.lane_edge(r, i)?;
-                        frame
-                            .builder
-                            .numeric_result(operator, [a, b], plan, frame.syntax)
-                    })?;
-                    return Ok(Scalar::stored(result, k));
-                }
-            }
-        }
-        let edge = self
-            .builder
-            .numeric_result(operator, [l, r], plan, self.syntax)?;
+        let edges = self.numeric_ports(left, right)?;
+        let edge =
+            self.builder
+                .numeric_arithmetic(operator, edges, plan, self.syntax, self.remaining)?;
         Ok(Scalar::stored(edge, k))
     }
 

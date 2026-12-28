@@ -538,7 +538,10 @@ fn bind_scaled<const PRODUCT: bool>(
         ShapeRule::Declared,
         ChangeDetectionPolicy::KernelReported,
     )?;
-    let kernel = bound(executor, Vec::<u64>::new())?;
+    // All three executors admit the selected precision's work before
+    // arithmetic. A comprehension needs only its own dispatch charge.
+    let kernel = bound(executor, Vec::<u64>::new())?
+        .with_work_accounting(ResidentKernelWorkAccounting::RuntimeMetered);
     Ok(if request.output.kind == ResidentValueKind::Snapshot {
         kernel
             .with_snapshot_schemas(request.schemas.clone())

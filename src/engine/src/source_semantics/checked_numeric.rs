@@ -76,3 +76,46 @@ impl CheckedOperation {
         }
     }
 }
+
+/// Fixed geometry for elementwise operations. Singleton axes broadcast
+/// independently. A scalar operand has no axes and needs no index.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) struct MatrixLanes {
+    pub rows: u64,
+    pub cols: u64,
+}
+
+impl MatrixLanes {
+    pub fn broadcast(self, other: Self) -> Option<Self> {
+        fn axis(left: u64, right: u64) -> Option<u64> {
+            match (left, right) {
+                (1, n) | (n, 1) => Some(n),
+                (a, b) if a == b => Some(a),
+                _ => None,
+            }
+        }
+        Some(Self {
+            rows: axis(self.rows, other.rows)?,
+            cols: axis(self.cols, other.cols)?,
+        })
+    }
+
+    pub fn count(self) -> Option<usize> {
+        self.rows
+            .checked_mul(self.cols)
+            .and_then(|v| usize::try_from(v).ok())
+    }
+
+    pub fn snapshot_offset(self, index: usize) -> usize {
+        let rows = self.rows as usize;
+        (index % rows) * self.cols as usize + index / rows
+    }
+
+    /// Called only for offsets strictly below the checked output count.
+    pub fn offset(self, result: Self, index: usize) -> usize {
+        let height = result.rows as usize;
+        let row = if self.rows == 1 { 0 } else { index % height };
+        let col = if self.cols == 1 { 0 } else { index / height };
+        row + col * self.rows as usize
+    }
+}

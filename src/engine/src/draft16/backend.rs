@@ -131,6 +131,48 @@ fn share_float_plan(x: &Value, op: &str, y: &Value, output: &Kind, n: usize) -> 
     }
 }
 
+use crate::source_semantics::MatrixLanes;
+
+type Broadcast = (MatrixLanes, MatrixLanes, MatrixLanes);
+
+/// The verifier checks the very same relation used for specialization.
+/// A live, non-singleton axis still needs the physical kernel's shape check.
+pub(super) fn matrix_axes(
+    left: &Kind,
+    right: &Kind,
+) -> super::Result<(Option<Vec<Size>>, Option<Broadcast>)> {
+    let lanes = |axes: &[Size]| match axes {
+        [Size::Fixed(rows), Size::Fixed(cols)] => Some(MatrixLanes {
+            rows: *rows,
+            cols: *cols,
+        }),
+        _ => None,
+    };
+    match (left, right) {
+        (Kind::Matrix(_, a), Kind::Matrix(_, b)) => {
+            if let (Some(l), Some(r)) = (lanes(a), lanes(b)) {
+                let out = l.broadcast(r).ok_or("different matrix shapes")?;
+                return Ok((
+                    Some(vec![Size::Fixed(out.rows), Size::Fixed(out.cols)]),
+                    (l != r).then_some((l, r, out)),
+                ));
+            }
+            if !a.is_empty()
+                && !b.is_empty()
+                && (a.len() != b.len()
+                    || a.iter()
+                        .zip(b)
+                        .any(|(x, y)| matches!((x,y),(Size::Fixed(m),Size::Fixed(n)) if m!=n)))
+            {
+                return Err("different matrix shapes".into());
+            }
+            Ok((Some(a.clone()), None))
+        }
+        (Kind::Matrix(_, axes), _) | (_, Kind::Matrix(_, axes)) => Ok((Some(axes.clone()), None)),
+        _ => Ok((None, None)),
+    }
+}
+
 impl Frame<'_> {
     pub(super) fn matrix_binary(
         &mut self,
@@ -140,31 +182,19 @@ impl Frame<'_> {
         dest: Option<&Kind>,
         record: Option<&mut Option<super::CheckedOperation>>,
     ) -> super::Result<Value> {
-        let matrix = |v: &Value| match &v.kind {
-            Kind::Matrix(k, axes) => Some((Value::unknown(k), axes.clone())),
-            _ => None,
+        let operand = |v: &Value| match &v.kind {
+            Kind::Matrix(k, _) => Ok(Value::unknown(k)),
+            _ if v.number().is_some() => Ok(v.clone()),
+            _ => Err("expected a numeric scalar or matrix"),
         };
-        let (a, b, axes) = match (matrix(x), matrix(y)) {
-            (Some((a, axes)), Some((b, other))) => {
-                if !axes.is_empty()
-                    && !other.is_empty()
-                    && (axes.len() != other.len()
-                        || axes
-                            .iter()
-                            .zip(&other)
-                            .any(|(a, b)| matches!((a,b),(Size::Fixed(m),Size::Fixed(n)) if m!=n)))
-                {
-                    return Err("different matrix shapes".into());
-                }
-                if axes != other {
-                    self.flow.may_fail = true;
-                }
-                (a, b, axes)
-            }
-            (Some((a, axes)), None) if y.number().is_some() => (a, y.clone(), axes),
-            (None, Some((b, axes))) if x.number().is_some() => (x.clone(), b, axes),
-            _ => return Err("expected a numeric scalar or matrix".into()),
-        };
+        let (a, b) = (operand(x)?, operand(y)?);
+        let (axes, broadcast) = matrix_axes(&x.kind, &y.kind)?;
+        let axes = axes.ok_or("expected a matrix operand")?;
+        if broadcast.is_none()
+            && matches!((&x.kind,&y.kind),(Kind::Matrix(_,a),Kind::Matrix(_,b)) if a!=b)
+        {
+            self.flow.may_fail = true;
+        }
         let target = match dest {
             Some(Kind::Matrix(element, _)) => Some(element.as_ref()),
             _ => None,
@@ -176,18 +206,36 @@ impl Frame<'_> {
         {
             return Ok(Value::unknown(&kind));
         }
-        let n = x
-            .items()
-            .or_else(|| y.items())
-            .ok_or("missing matrix elements")?
-            .len();
-        if y.items().is_some_and(|xs| xs.len() != n) {
-            return Err("different matrix lengths".into());
-        }
+        let n = if let Some((left, right, result)) = broadcast {
+            if left.count() != x.items().map(<[_]>::len)
+                || right.count() != y.items().map(<[_]>::len)
+            {
+                return Err("inconsistent matrix storage".into());
+            }
+            let count = result.count().ok_or("matrix extent overflow")?;
+            // A tiny pair of vectors can produce an enormous outer product.
+            // Keep the operation and its checks in the graph in that case.
+            if self.checking() && count > 4096 {
+                return Ok(Value::unknown(&kind));
+            }
+            count
+        } else {
+            let count = x
+                .items()
+                .or_else(|| y.items())
+                .ok_or("missing matrix elements")?
+                .len();
+            if y.items().is_some_and(|ys| ys.len() != count) {
+                return Err("different matrix lengths".into());
+            }
+            count
+        };
         let pair = |i: usize| {
+            let (l, r) =
+                broadcast.map_or((i, i), |(a, b, out)| (a.offset(out, i), b.offset(out, i)));
             (
-                x.items().map_or(x, |xs| &xs[i]),
-                y.items().map_or(y, |ys| &ys[i]),
+                x.items().map_or(x, |xs| &xs[l]),
+                y.items().map_or(y, |ys| &ys[r]),
             )
         };
         #[cfg(test)]

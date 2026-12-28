@@ -183,8 +183,16 @@ impl SemanticBuilder {
     #[cfg(feature = "semantic-compiler")]
     fn numeric_input(&self, edge: PendingValue) -> Result<Option<Number>, SourceSemanticError> {
         let schema = self.schema_draft_of(edge)?;
-        if matches!(schema.body, SchemaBody::Matrix { .. }) {
-            return Ok(None);
+        // Only a scalar element defines a lane. Nested collections and
+        // structural operators continue through their catalog contracts.
+        if let SchemaBody::Matrix { element, .. } = &schema.body {
+            let Some(repr) = builtin_schema_for_body(element)
+                .and_then(builtin_kind)
+                .and_then(Repr::from_builtin)
+            else {
+                return Ok(None);
+            };
+            return Ok(Some(Number::unknown(NumericKind::scalar(repr))));
         }
         let repr = match representation(&schema.body)
             .and_then(builtin_kind)
@@ -262,9 +270,10 @@ impl SemanticBuilder {
                 anchor: SourceSemanticAnchor::for_node(syntax),
             }
         })?;
+        let mut remaining = numeric_emission::SPECIALIZATION_BUDGET;
         let edge = match checked {
             CheckedOperation::Comparison(op, plan) => {
-                self.numeric_comparison(op, edges, &plan, syntax)?
+                self.numeric_comparison(op, edges, &plan, syntax, &mut remaining)?
             }
             CheckedOperation::Arithmetic(op, plan) => {
                 let k = plan.result.kind().ok_or_else(|| {
@@ -273,9 +282,10 @@ impl SemanticBuilder {
                         "missing numeric result kind".to_owned(),
                     )
                 })?;
-                let x = self.numeric_operand(edges[0], &plan.left, plan.steps[0], k, syntax)?;
-                let y = self.numeric_operand(edges[1], &plan.right, plan.steps[1], k, syntax)?;
-                let edge = self.numeric_result(op, [x, y], &plan, syntax)?;
+                let edge = self.numeric_arithmetic(op, edges, &plan, syntax, &mut remaining)?;
+                if matches!(self.schema_draft_of(edge)?.body, SchemaBody::Matrix { .. }) {
+                    return Ok(Some(edge));
+                }
                 if let Some(value) = crate::numeric_storage::data(&plan.result) {
                     self.record_numeric_evidence(edge, value);
                 }
@@ -619,6 +629,7 @@ impl SemanticBuilder {
                 SchemaBody::IntegerInterval(interval) => {
                     builtin_schema_for_body(&interval.base_body())
                 }
+                SchemaBody::Matrix { element, .. } => builtin_schema_for_body(element),
                 body => builtin_schema_for_body(body),
             })
         };
@@ -642,14 +653,9 @@ impl SemanticBuilder {
             ));
         }
         self.verify_resolved_operator(name, syntax)?;
-        Ok(self.emit(
-            name,
-            inputs.to_vec(),
-            BuiltinSchema::Bool,
-            syntax,
-            "operator",
-            None,
-        ))
+        let output =
+            self.numeric_output_shape(inputs, builtin_schema_draft(BuiltinSchema::Bool), syntax)?;
+        Ok(self.emit_with_schema_draft(name, inputs.to_vec(), output, syntax, "operator", None))
     }
 
     /// The semantic planner supplied the operation and both converted
@@ -675,7 +681,7 @@ impl SemanticBuilder {
             })?;
         let name = operator_name(operator).0;
         self.verify_resolved_operator(name, syntax)?;
-        let mut output = builtin_schema_draft(element);
+        let output = self.numeric_output_shape(inputs, builtin_schema_draft(element), syntax)?;
         for input in inputs {
             let schema = self.schema_draft_of(input)?;
             let body = match &schema.body {
@@ -687,15 +693,6 @@ impl SemanticBuilder {
                     SourceSemanticAnchor::for_node(syntax),
                     format!("checked operand of {name} has incompatible storage"),
                 ));
-            }
-            if matches!(schema.body, SchemaBody::Matrix { .. })
-                && !matches!(output.body, SchemaBody::Matrix { .. })
-            {
-                let physical = output.body;
-                output = schema.as_ref().clone();
-                if let SchemaBody::Matrix { element, .. } = &mut output.body {
-                    **element = physical;
-                }
             }
         }
         let scalar = !matches!(output.body, SchemaBody::Matrix { .. });
@@ -906,6 +903,87 @@ impl SemanticBuilder {
         facts.constant = Some(Box::new(number));
     }
 
+    /// The operation has already selected its domain. A complete immutable
+    /// result can prove a later conversion (or reject it) but must not remove
+    /// the graph edge or turn a mutable initializer into a permanent fact.
+    #[cfg(feature = "semantic-compiler")]
+    fn matrix_evidence(
+        &self,
+        name: &str,
+        output: &SchemaBody,
+        inputs: [PendingValue; 2],
+        syntax: &SyntaxNode,
+    ) -> Result<Option<ValueDataDraft>, SourceSemanticError> {
+        let SchemaBody::Matrix {
+            element,
+            dimensions,
+        } = output
+        else {
+            return Ok(None);
+        };
+        let Some(result) = numeric_emission::lanes(dimensions) else {
+            return Ok(None);
+        };
+        let Some(n) = result
+            .count()
+            .filter(|&n| n <= numeric_emission::SPECIALIZATION_BUDGET)
+        else {
+            return Ok(None);
+        };
+        let [Some(a), Some(b)] = inputs.map(|v| self.numeric_evidence(v)) else {
+            return Ok(None);
+        };
+        let mut layout = [None; 2];
+        for ((shape, edge), value) in layout.iter_mut().zip(inputs).zip([a, b]) {
+            if let ValueDataDraft::Matrix(cells) = value {
+                let schema = self.schema_draft_of(edge)?;
+                let SchemaBody::Matrix { dimensions, .. } = &schema.body else {
+                    return Ok(None);
+                };
+                let Some(src) = numeric_emission::lanes(dimensions) else {
+                    return Ok(None);
+                };
+                if src.count() != Some(cells.len()) || src.broadcast(result) != Some(result) {
+                    return Ok(None);
+                }
+                *shape = Some(src);
+            }
+        }
+        // Select in language order. The canonical snapshot stores rows
+        // contiguously, regardless of the resident kernel's physical layout.
+        let mut values = vec![ValueDataDraft::Bool(false); n];
+        fn lane(
+            value: &ValueDataDraft,
+            shape: Option<crate::source_semantics::MatrixLanes>,
+            result: crate::source_semantics::MatrixLanes,
+            i: usize,
+        ) -> &ValueDataDraft {
+            match (value, shape) {
+                (ValueDataDraft::Matrix(cells), Some(src)) => {
+                    &cells[src.snapshot_offset(src.offset(result, i))]
+                }
+                _ => value,
+            }
+        }
+        for i in 0..n {
+            let (x, y) = (lane(a, layout[0], result, i), lane(b, layout[1], result, i));
+            let scalar = scalar(name, x, y).map_err(|_| SourceSemanticError {
+                code: "source-semantics/non-finite-result",
+                message: format!("{name} produces a non-finite result at element {}", i + 1),
+                anchor: SourceSemanticAnchor::for_node(syntax),
+            })?;
+            let value = match scalar {
+                Some(value) => value,
+                None => match integer::known_result(name, element, x, y, syntax)? {
+                    Some(value) => value,
+                    None => return Ok(None),
+                },
+            };
+            values[result.snapshot_offset(i)] = value;
+        }
+        Ok(Some(ValueDataDraft::Matrix(values.into_boxed_slice())))
+    }
+
     fn emit_numeric_operation(
         &mut self,
         name: &str,
@@ -1037,6 +1115,15 @@ impl SemanticBuilder {
                 self.record_initial_result(checked, number);
                 return Ok(checked);
             }
+        }
+        #[cfg(feature = "semantic-compiler")]
+        if arithmetic
+            && let [left, right] = inputs.as_slice()
+            && let Some(data) = self.matrix_evidence(name, &output.body, [*left, *right], syntax)?
+        {
+            let value = self.emit_with_schema_draft(name, inputs, output, syntax, role, detail);
+            self.record_numeric_evidence(value, data);
+            return Ok(value);
         }
         let mut needs_guard = true;
         if arithmetic

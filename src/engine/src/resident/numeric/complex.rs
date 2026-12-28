@@ -100,6 +100,7 @@ impl Primitive {
             return Err(unsupported);
         }
         Ok(bound(executor, Vec::<u64>::new())?
+            .with_work_accounting(ResidentKernelWorkAccounting::RuntimeMetered)
             .with_snapshot_schemas(request.schemas.clone())
             .with_snapshot_output(snapshot_output_metadata(request)))
     }
