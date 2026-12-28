@@ -494,10 +494,9 @@ impl Scalars<'_> {
             let left = self.extent_value(a, inputs, result)?;
             let right = self.extent_value(b, inputs, result)?;
             if left != right {
-                let value = self.builder.emit_operator(
+                let value = self.builder.emit_resolved_comparison(
                     CanonicalOperator::EqualTo,
-                    left,
-                    right,
+                    [left, right],
                     self.syntax,
                 )?;
                 self.builder

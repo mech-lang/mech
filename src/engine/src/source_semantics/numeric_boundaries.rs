@@ -320,6 +320,56 @@ impl SemanticBuilder {
         self.verify_checked_declaration(name, &declared, syntax)
     }
 
+    /// A checked comparison of equal physical scalar representations needs
+    /// no additional promotion. Intervals retain their source evidence.
+    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    pub(super) fn emit_resolved_comparison(
+        &mut self,
+        operator: CanonicalOperator,
+        inputs: [PendingValue; 2],
+        syntax: &SyntaxNode,
+    ) -> Result<PendingValue, SourceSemanticError> {
+        let (name, result) = operator_name(operator);
+        let [a, b] = inputs;
+        let physical = |v| {
+            let schema = self.schema_draft_of(v)?;
+            Ok::<_, SourceSemanticError>(match &schema.body {
+                SchemaBody::IntegerInterval(interval) => {
+                    builtin_schema_for_body(&interval.base_body())
+                }
+                body => builtin_schema_for_body(body),
+            })
+        };
+        let left = physical(a)?;
+        if left.is_none()
+            || left != physical(b)?
+            || result != Some(BuiltinSchema::Bool)
+            || !matches!(
+                operator,
+                CanonicalOperator::EqualTo
+                    | CanonicalOperator::NotEqual
+                    | CanonicalOperator::LessThan
+                    | CanonicalOperator::LessThanEqual
+                    | CanonicalOperator::GreaterThan
+                    | CanonicalOperator::GreaterThanEqual
+            )
+        {
+            return Err(internal(
+                SourceSemanticAnchor::for_node(syntax),
+                format!("inconsistent checked comparison {name}"),
+            ));
+        }
+        self.verify_resolved_operator(name, syntax)?;
+        Ok(self.emit(
+            name,
+            inputs.to_vec(),
+            BuiltinSchema::Bool,
+            syntax,
+            "operator",
+            None,
+        ))
+    }
+
     /// The semantic planner supplied the operation and both converted
     /// operands. Preserve the producer axes, never the receiving annotation.
     /// Catalog and runtime shape checks still apply to the emitted node.

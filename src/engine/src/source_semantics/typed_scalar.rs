@@ -340,7 +340,7 @@ impl Scalars<'_> {
         depth: usize,
         slots: &super::tick::Slots<'_>,
     ) -> Result<PendingValue> {
-        let (lhs, op, rhs, site) = match expr {
+        let (lhs, rhs, site) = match expr {
             Expr::Bool(b) => {
                 return Ok(self
                     .builder
@@ -372,13 +372,13 @@ impl Scalars<'_> {
                 }
                 return Ok(edge);
             }
-            Expr::Binary(lhs, op, rhs, site) => (lhs, op, rhs, site),
+            Expr::Binary(lhs, _, rhs, site) => (lhs, rhs, site),
             _ => return Err(self.error("unsupported Boolean expression")),
         };
-        if let Some(checked) = site.get()
-            && matches!(checked.left, Kind::Bool | Kind::String)
-            && matches!(op.as_str(), "==" | "!=")
-        {
+        let checked = site
+            .get()
+            .ok_or_else(|| self.error("missing comparison site"))?;
+        if let Some(CheckedOperation::Equality(op)) = &checked.operation {
             let mut operand = |value: &Expr| match &checked.left {
                 Kind::Bool => self.boolean(module, locals, value, depth, slots),
                 _ => match value {
@@ -395,21 +395,16 @@ impl Scalars<'_> {
             };
             let a = operand(lhs)?;
             let b = operand(rhs)?;
-            let op = if op == "==" {
-                CanonicalOperator::EqualTo
-            } else {
-                CanonicalOperator::NotEqual
-            };
-            return self.builder.emit_operator(op, a, b, self.syntax);
+            return self
+                .builder
+                .emit_resolved_comparison(*op, [a, b], self.syntax);
         }
         let left = self.expression_in(module, locals, lhs, depth, slots)?;
         let right = self.expression_in(module, locals, rhs, depth, slots)?;
         if left.nominal.is_some() || right.nominal.is_some() {
             return Err(self.error("a nominal value cannot be compared as a number"));
         }
-        let Some(CheckedOperation::Comparison(comparison)) =
-            site.get().and_then(|p| p.operation.as_ref())
-        else {
+        let Some(CheckedOperation::Comparison(op, comparison)) = &checked.operation else {
             return Err(self.error("missing numeric comparison plan"));
         };
         let (a, b) = (&comparison.left, &comparison.right);
@@ -426,22 +421,15 @@ impl Scalars<'_> {
             && a.repr == b.repr
             && a.repr.is_integer()
         {
-            let operation = match op.as_str() {
-                "<" => CanonicalOperator::LessThan,
-                ">" => CanonicalOperator::GreaterThan,
-                "<=" | "≤" => CanonicalOperator::LessThanEqual,
-                ">=" | "≥" => CanonicalOperator::GreaterThanEqual,
-                "==" | "=" => CanonicalOperator::EqualTo,
-                "!=" | "≠" => CanonicalOperator::NotEqual,
-                _ => return Err(self.error("unknown comparison")),
-            };
-            return self.builder.emit_operator(operation, x, y, self.syntax);
+            return self
+                .builder
+                .emit_resolved_comparison(*op, [x, y], self.syntax);
         }
         let [n, d] = self.scale(&a.kind().unwrap().unit, &b.kind().unwrap().unit)?;
         if a.kind().unwrap().repr.is_complex() || b.kind().unwrap().repr.is_complex() {
-            let op = match op.as_str() {
-                "==" | "=" => "core/complex-equal",
-                "!=" | "≠" => "core/complex-not-equal",
+            let op = match op {
+                CanonicalOperator::EqualTo => "core/complex-equal",
+                CanonicalOperator::NotEqual => "core/complex-not-equal",
                 _ => return Err(self.error("unsupported ordering on complex components")),
             };
             return Ok(self.builder.emit(
@@ -453,13 +441,13 @@ impl Scalars<'_> {
                 None,
             ));
         }
-        let mask = match op.as_str() {
-            "<" => 1,
-            "==" | "=" => 2,
-            "<=" | "≤" => 3,
-            ">" => 4,
-            "!=" | "≠" => 5,
-            ">=" | "≥" => 6,
+        let mask = match op {
+            CanonicalOperator::LessThan => 1,
+            CanonicalOperator::EqualTo => 2,
+            CanonicalOperator::LessThanEqual => 3,
+            CanonicalOperator::GreaterThan => 4,
+            CanonicalOperator::NotEqual => 5,
+            CanonicalOperator::GreaterThanEqual => 6,
             _ => return Err(self.error("unknown comparison")),
         };
         let mask = self

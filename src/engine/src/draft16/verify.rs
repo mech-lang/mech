@@ -144,13 +144,58 @@ impl Verify<'_> {
                     if operator == "<-" {
                         self.record(&s.checked, "provider payload")?;
                     } else if operator != "=" {
-                        self.record(checked, "compound operation")?;
+                        self.binary(
+                            checked,
+                            operator.trim_end_matches('='),
+                            "compound operation",
+                        )?;
                     }
                 }
                 Form::Assert(_, guard) => self.expr(guard)?,
                 // Each specialized body is visited from the instance cache.
                 Form::Function(_) => {}
             }
+        }
+        Ok(())
+    }
+
+    fn binary(&mut self, site: &Site<CheckedBinary>, op: &str, what: &str) -> Check {
+        fn lane(kind: &Kind) -> &Kind {
+            match kind {
+                Kind::Matrix(element, _) => element,
+                _ => kind,
+            }
+        }
+        let checked = self.record(site, what)?;
+        let error = |msg: &str| Failure(site.source.clone(), format!("{msg} for {op}"));
+        let result = lane(&checked.result);
+        let arithmetic = CheckedOperation::arithmetic(op);
+        let comparison = CheckedOperation::comparison(op);
+        match &checked.operation {
+            Some(CheckedOperation::Arithmetic(selected, plan)) => {
+                if Some(*selected) != arithmetic {
+                    return Err(error("wrong primitive"));
+                }
+                if !matches!(result, Kind::Numeric(kind) if Some(kind) == plan.result.kind()) {
+                    return Err(error("wrong result kind"));
+                }
+            }
+            Some(
+                CheckedOperation::Comparison(selected, _) | CheckedOperation::Equality(selected),
+            ) => {
+                if Some(*selected) != comparison {
+                    return Err(error("wrong primitive"));
+                }
+                if result != &Kind::Bool {
+                    return Err(error("wrong result kind"));
+                }
+            }
+            None if comparison.is_some()
+                || (arithmetic.is_some() && matches!(result, Kind::Numeric(_))) =>
+            {
+                return Err(error("missing operand plan"));
+            }
+            None => {}
         }
         Ok(())
     }
@@ -178,20 +223,7 @@ impl Verify<'_> {
             Expr::Binary(x, operator, y, site) => {
                 self.expr(x)?;
                 self.expr(y)?;
-                let plan = self.record(site, "binary operation")?;
-                if matches!(
-                    (&plan.left, &plan.right),
-                    (Kind::Numeric(_), Kind::Numeric(_))
-                ) && matches!(
-                    operator.as_str(),
-                    "+" | "-" | "*" | "/" | "%" | "==" | "!=" | "<" | ">" | "<=" | ">="
-                ) && plan.operation.is_none()
-                {
-                    return Err(Failure(
-                        site.source.clone(),
-                        format!("missing operand plan for {operator}"),
-                    ));
-                }
+                self.binary(site, operator, "binary operation")?;
             }
             Expr::Comprehension {
                 checked,
@@ -451,6 +483,83 @@ out := take(n,a,b)"#,
             .expect("absent live receiver witness");
         assert_eq!(range, source.range());
         assert_eq!(reason, "out-of-scope extent witness");
+    }
+
+    /// Tamper with an already checked site. No mutation should reach the
+    /// graph builder, even if it preserves the physical lane width.
+    fn invalid_binary(source: &str, change: impl FnOnce(&mut CheckedBinary), reason: &str) {
+        let mut module = Module::compile("ops", source, &[]).unwrap();
+        let site = match &mut module.globals.last_mut().unwrap().form {
+            Form::Define {
+                value: Expr::Binary(_, _, _, site),
+                ..
+            } => site,
+            Form::Update { checked, .. } => checked,
+            _ => panic!("expected binary site"),
+        };
+        let node = site.source.clone().unwrap();
+        let mut plan = site.get().unwrap().clone();
+        change(&mut plan);
+        *site = Site::at(&node);
+        site.set(plan).unwrap();
+        let mut program = Program::default();
+        program.link(module).unwrap();
+        let (range, message) = program
+            .verify_checked(|n, msg| (n.unwrap().range(), msg))
+            .err()
+            .expect("corrupted binary decision passed verification");
+        assert_eq!(range, node.range());
+        assert!(message.contains(reason), "{message}");
+    }
+
+    #[test]
+    fn substituted_primitive_is_rejected() {
+        invalid_binary(
+            "x := 1<m> + 2<m>",
+            |p| {
+                let Some(CheckedOperation::Arithmetic(op, _)) = &mut p.operation else {
+                    panic!()
+                };
+                *op = mech_syntax::document::CanonicalOperator::Subtract;
+            },
+            "wrong primitive",
+        );
+    }
+
+    #[test]
+    fn matrix_lane_plan_is_required() {
+        invalid_binary(
+            "a<[m]:1,2> := [1 2]\nx := a + a",
+            |p| p.operation = None,
+            "missing operand plan",
+        );
+    }
+
+    #[test]
+    fn comparison_of_open_literals_has_a_plan() {
+        invalid_binary(
+            "ok := 1 < 2",
+            |p| p.operation = None,
+            "missing operand plan",
+        );
+    }
+
+    #[test]
+    fn compound_store_checks_the_selected_primitive() {
+        invalid_binary(
+            "~x<m> := 1\nx += 2<m>",
+            |p| p.operation = None,
+            "missing operand plan",
+        );
+    }
+
+    #[test]
+    fn conversion_cannot_change_the_checked_operation_result() {
+        invalid_binary(
+            "x := 1<m> + 2<m>",
+            |p| p.result = Kind::Bool,
+            "wrong result kind",
+        );
     }
 
     #[test]

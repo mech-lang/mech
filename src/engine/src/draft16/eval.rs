@@ -895,6 +895,11 @@ impl<'a> Frame<'a> {
                 (Kind::Bool, Kind::Bool) | (Kind::String, Kind::String)
             )
         {
+            if let Some(cell) = record {
+                let operator = CheckedOperation::comparison(op)
+                    .ok_or_else(|| format!("unknown equality {op}"))?;
+                *cell = Some(CheckedOperation::Equality(operator));
+            }
             let equal = match (&x.data, &y.data) {
                 (Data::Text(a), Data::Text(b)) => a == b,
                 (Data::Bool(a), Data::Bool(b)) => a == b,
@@ -903,11 +908,11 @@ impl<'a> Frame<'a> {
             return Ok(Value::bool(equal == (op == "==")));
         }
         if let (Some(a), Some(b)) = (x.number(), y.number()) {
-            if matches!(op, "==" | "!=" | "<" | ">" | "<=" | ">=") {
+            if let Some(operator) = CheckedOperation::comparison(op) {
                 let plan = a.resolve_comparison(op, b)?;
                 let result = plan.result;
                 if let Some(cell) = record {
-                    *cell = Some(CheckedOperation::Comparison(plan));
+                    *cell = Some(CheckedOperation::Comparison(operator, plan));
                 }
                 return Ok(result.map_or_else(|| Value::unknown(&Kind::Bool), Value::bool));
             }
@@ -938,15 +943,8 @@ impl<'a> Frame<'a> {
             {
                 let plan = a.resolve_binary(op, b, target)?;
                 let value = Value::numeric(plan.result.clone());
-                use mech_syntax::document::CanonicalOperator;
-                let operator = match op {
-                    "+" => CanonicalOperator::Add,
-                    "-" => CanonicalOperator::Subtract,
-                    "*" => CanonicalOperator::Multiply,
-                    "/" => CanonicalOperator::Divide,
-                    "%" => CanonicalOperator::Modulus,
-                    _ => return Err(format!("unsupported arithmetic {op}")),
-                };
+                let operator = CheckedOperation::arithmetic(op)
+                    .ok_or_else(|| format!("unsupported arithmetic {op}"))?;
                 *cell = Some(CheckedOperation::Arithmetic(operator, plan));
                 return Ok(value);
             }
