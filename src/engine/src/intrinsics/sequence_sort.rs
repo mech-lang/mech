@@ -20,6 +20,7 @@ pub(crate) fn invalid(message: &'static str) -> MechError {
 }
 
 pub(crate) const NAME: &str = "sequence/sort-indices";
+#[cfg(feature = "semantic-compiler")]
 const VALUE_RUNTIME: &str = "SequenceValueSortIndices";
 pub(crate) const TABLE_NAME: &str = "table/sort-indices";
 static CONTRACT: LazyLock<OperationContractDeclaration> =

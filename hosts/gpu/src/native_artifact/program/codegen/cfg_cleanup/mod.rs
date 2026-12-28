@@ -16,7 +16,9 @@ mod dead_values;
 pub(in crate::native_artifact) mod defaulted_loads;
 pub(in crate::native_artifact) mod defaulted_read_setup;
 pub(in crate::native_artifact) mod empty_jumps;
+#[cfg(feature = "canonical-native-program-host")]
 pub(in crate::native_artifact) mod guarded_diamonds;
+#[cfg(feature = "canonical-native-program-host")]
 pub(in crate::native_artifact) mod scalar_diamonds;
 pub(in crate::native_artifact) mod future_store;
 pub(in crate::native_artifact) mod grouped_histogram;
@@ -30,6 +32,7 @@ pub(in crate::native_artifact) mod independent_private_read;
 pub(in crate::native_artifact) mod indexed_addresses;
 mod inverse_bitcasts;
 mod known_widths;
+#[cfg(feature = "canonical-native-program-host")]
 pub(in crate::native_artifact) mod linear_blocks;
 mod local_phis;
 pub(in crate::native_artifact) mod narrow_bits;
@@ -694,6 +697,7 @@ pub(in crate::native_artifact) fn prove_packed_bases(
 }
 
 /// Shrink the arguments live on hot loop edges before single-pass allocation.
+#[cfg(feature = "canonical-native-program-host")]
 pub(in crate::native_artifact) fn coalesce_text_loop_arguments(context: &mut Context) {
     context.flowgraph();
     local_phis::simplify(&mut context.func, &context.cfg, &context.domtree);
