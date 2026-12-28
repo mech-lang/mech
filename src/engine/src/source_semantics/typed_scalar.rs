@@ -435,10 +435,7 @@ impl Scalars<'_> {
         // The checker already selected this overload. Attest
         // the distribution's declaration and emit that result
         // directly, without re-inferring from converted edges.
-        let declared = self
-            .builder
-            .source_type_declaration(op)
-            .map_err(|_| self.error(format!("missing catalog operation {op}")))?;
+        let declared = self.builder.export_declaration(op, self.syntax)?;
         let canonical = mech_core::maintained_source_type_declaration(op)
             .map_err(|_| self.error(format!("missing type declaration for {op}")))?;
         if declared.overloads != canonical.overloads {

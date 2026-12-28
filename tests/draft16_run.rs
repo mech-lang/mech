@@ -125,6 +125,24 @@ fn check_run_and_run_reject_incompatible_contracts_before_effects() {
 }
 
 #[test]
+fn a_unit_cannot_enable_a_missing_catalog_export() {
+    for op in ["math/tan", "math/sin", "math/sqrt"] {
+        let ordinary = format!("+> math\ny := {op}(0f64)");
+        let linked = format!("+> math\nd<m> := 1\ny := {op}(0f64)");
+        let visible = check(&[&ordinary]).status.success();
+        for program in [&ordinary, &linked] {
+            for result in [check(&[program]), run(&[program])] {
+                if visible {
+                    success(result);
+                } else {
+                    rejected(result, "unknown-function");
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn callback_specialization_must_preserve_grant_obligations() {
     let source = r#"+> @out := cli/stdout
 <logger> := <@{:write(line<string>)}>

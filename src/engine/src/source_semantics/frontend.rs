@@ -4066,31 +4066,45 @@ impl SemanticBuilder {
         name: &str,
         syntax: &SyntaxNode,
     ) -> Result<(String, mech_core::FunctionTypeDeclaration), SourceSemanticError> {
-        let missing = || SourceSemanticError {
-            code: "source-semantics/unknown-function",
-            message: format!("function {name} is not visible with declared source semantics"),
-            anchor: SourceSemanticAnchor::for_node(syntax),
-        };
-        if let Some(catalog) = self.function_catalog.as_ref() {
+        let canonical = if let Some(catalog) = self.function_catalog.as_ref() {
             let Some(crate::FunctionBinding::CatalogOperation(operation)) = self
                 .function_environment
                 .as_ref()
                 .and_then(|environment| environment.resolve_name(name))
             else {
-                return Err(missing());
+                return Err(Self::missing_export(name, syntax));
             };
-            let entry = catalog.specializer(operation).ok_or_else(missing)?;
-            let canonical_name = entry.operation.canonical_name.to_string();
-            let declaration = catalog
-                .source_type_declaration(&canonical_name)
-                .ok_or_else(missing)?
-                .clone();
-            return Ok((canonical_name, declaration));
+            let entry = catalog
+                .specializer(operation)
+                .ok_or_else(|| Self::missing_export(name, syntax))?;
+            entry.operation.canonical_name.to_string()
+        } else {
+            name.to_owned()
+        };
+        let declaration = self.export_declaration(&canonical, syntax)?;
+        Ok((canonical, declaration))
+    }
+
+    fn missing_export(name: &str, syntax: &SyntaxNode) -> SourceSemanticError {
+        SourceSemanticError {
+            code: "source-semantics/unknown-function",
+            message: format!("function {name} is not visible with declared source semantics"),
+            anchor: SourceSemanticAnchor::for_node(syntax),
         }
-        // Catalog-free semantic probes resolve canonical type declarations only.
-        // Configured production calls above never fall back to that inventory.
-        let declaration = self.source_type_declaration(name).map_err(|_| missing())?;
-        Ok((name.to_owned(), declaration))
+    }
+
+    /// Both direct and previously resolved imports must exist in the selected
+    /// distribution. The language's operator inventory is not an export list.
+    fn export_declaration(
+        &self,
+        canonical: &str,
+        syntax: &SyntaxNode,
+    ) -> Result<mech_core::FunctionTypeDeclaration, SourceSemanticError> {
+        match &self.function_catalog {
+            Some(catalog) => catalog.source_type_declaration(canonical).cloned(),
+            None => mech_core::maintained_source_type_declaration(canonical).ok(),
+        }
+        .ok_or_else(|| Self::missing_export(canonical, syntax))
     }
 
     fn source_type_declaration(
@@ -12210,10 +12224,11 @@ impl SemanticBuilder {
                                     && self.constants[index].schema.finalize_ref().ok().as_ref()
                                         != Some(&literal_scrutinee_schema)
                                 {
-                                    return Err(error(
-                                        "match literal pattern must have the scrutinee schema",
-                                        expression.syntax(),
-                                    ));
+                                    return Err(SourceSemanticError {
+                                        code: "source-semantics/incompatible-match-pattern",
+                                        message: "match literal pattern must have the scrutinee schema".to_owned(),
+                                        anchor: SourceSemanticAnchor::for_node(expression.syntax()),
+                                    });
                                 }
                                 if self.nodes.len() != start {
                                     return Err(error(
