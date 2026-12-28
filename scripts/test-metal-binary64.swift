@@ -27,6 +27,19 @@ func next() -> UInt64 {
     return seed
 }
 for _ in 0..<65536 { pairs.append(SIMD2(next(), next())) }
+// Consecutive values on both sides of every exponent transition.
+// Exercise cancellation, half-ULP alignment, the quotient carry,
+// exact squares and the transition between subnormal and normal.
+for field in 1...2046 {
+    let power = Double(bitPattern: UInt64(field) << 52)
+    let half = power.ulp / 2
+    for x in [power.nextDown, power, power.nextUp] {
+        for y in [-power, -x.nextDown, half, -half, half.nextUp,
+                  1.nextUp, 1.nextDown, 2, 2.nextUp, power] {
+            pairs.append(SIMD2(x.bitPattern, y.bitPattern))
+        }
+    }
+}
 let input = device.makeBuffer(bytes: pairs, length: 16*pairs.count, options: .storageModeShared)!
 let output = device.makeBuffer(length: 40*pairs.count, options: .storageModeShared)!
 let queue = device.makeCommandQueue()!
