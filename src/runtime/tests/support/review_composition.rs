@@ -1362,3 +1362,113 @@ pub fn check_host_scaling(ex: &GraphNumericBackend, opt: Optimizations) {
         });
     }
 }
+
+#[test]
+fn unit_declarations_are_lexical_before_scale_resolution() {
+    cpu(check_unit_declarations)
+}
+
+pub fn check_unit_declarations(ex: &GraphNumericBackend, opt: Optimizations) {
+    let ratio = |numerator, denominator| Data::Rational64 {
+        numerator,
+        denominator,
+    };
+    for definitions in [
+        "<ft> ::= 2<m>\n<span> ::= 3<ft>",
+        "<span> ::= 3<ft>\n<ft> ::= 2<m>",
+        "<span> ::= 3<foot>\n<foot> := <ft>\n<ft> ::= 2<m>",
+        "⟨span⟩ ::= 3⟨ft⟩\n⟨ft⟩ ::= 2⟨m⟩",
+    ] {
+        let expression = "distance<m_r64> := 1<span>\ndistance";
+        let six = |rt: &mut mech_runtime::MechRuntime| {
+            assert_eq!(output(rt), ratio(6, 1), "{definitions}");
+        };
+        on_routes(ex, opt, &format!("{definitions}\n{expression}"), six);
+        // A later definition in the caller cannot reinterpret a resolved
+        // unit in the module interface.
+        let module = format!("{definitions}\n<+ <span>");
+        on_modules(
+            ex,
+            opt,
+            &format!("+> measures/{{<span>}}\n<ft> ::= 5<m>\n{expression}"),
+            Default::default(),
+            &[("measures", &module)],
+            six,
+        );
+    }
+
+    // Resolution descends into the matrix element. A formal in that
+    // same position shadows a pending module declaration.
+    for (source, expected) in [
+        (
+            "<alias> := <[ft]:1,2>\n<ft> ::= 2<m>\na<alias> := [1 2]\ny<m> := a[1]\ny",
+            bits(2.),
+        ),
+        (
+            "<row(*ft)> := <[ft]:1,2>\n<ft> ::= 2<m>\nx<row(u32)> := [4 6]\nx[1]",
+            Data::U32(4),
+        ),
+    ] {
+        on_routes(ex, opt, source, |rt| assert_eq!(output(rt), expected));
+    }
+    let derived = r#"<mm> ::= 0.001<m>
+<km> ::= 1000<m>
+<yd> ::= 3<ft>
+<mi> ::= 5280<ft>
+<ms> ::= 0.001<s>
+<min> ::= 60<s>
+<h> ::= 60<min>
+<g> ::= 0.001<kg>
+<m/s> := <m / s>
+<m/s^2> := <m / s ^ 2>
+<m^2> := <m ^ 2>
+<m^3> := <m ^ 3>
+<ft/s> := <ft / s>
+<km/h> := <km / h>
+<mi/h> := <mi / h>
+<ft/s^2> := <ft / s ^ 2>
+<N> := <kg * m/s^2>
+<J> := <N * m>
+<W> := <J / s>
+<V> := <W / A>
+<Ohm> := <V / A>
+<Hz> := <1 / s>"#;
+    for (definitions, source, expected) in [
+        ("<span> ::= 3<ft>", "x<m_r64> := 1<span>", ratio(1143, 1250)),
+        (derived, "x<m/s_r64> := 1<mi/h>", ratio(1397, 3125)),
+        (derived, "x<m/s_r64> := 1<km/h>", ratio(5, 18)),
+        (derived, "x<m^2_r64> := 1<ft ^ 2>", ratio(145161, 1562500)),
+        (derived, "x<m/s^2_r64> := 1<ft/s^2>", ratio(381, 1250)),
+        (
+            "<information> ::= <dimension>\n<bit> ::= <unit(information)>\n<byte> ::= 8<bit>",
+            "x<(bit / s)_r64> := 1<byte / s>",
+            ratio(8, 1),
+        ),
+    ] {
+        on_routes(ex, opt, &format!("{definitions}\n{source}\nx"), |rt| {
+            assert_eq!(output(rt), expected, "{source}")
+        });
+    }
+    for (definitions, expected) in [
+        ("<mm> ::= 2<mm>", "unresolved local kind"),
+        ("<cm> ::= 10<mm>\n<mm> ::= 0.1<cm>", "unresolved local kind"),
+        ("<u> ::= 2<v>\n<v> ::= 3<u>", "unresolved local kind"),
+        ("<u> ::= 2<missing>", "unknown kind 'missing'"),
+        (
+            "<u> ::= 0<m>\n<v> ::= 2<u>",
+            "unit scale must be a positive rational",
+        ),
+        (
+            "<u> ::= 2<m>\n<u> ::= 3<m>",
+            "duplicate kind 'u' first declared on line 1",
+        ),
+        ("<u> ::= 0<m>", "unit scale must be a positive rational"),
+        ("<u> ::= -1<m>", "unit scale must be a positive rational"),
+        (
+            "<info> ::= <dimension>\n<bit> ::= <unit(info)>\n<octet> ::= <unit(info)>",
+            "competing reference unit",
+        ),
+    ] {
+        rejects(opt, &format!("{definitions}\nresult<m> := 1"), expected);
+    }
+}

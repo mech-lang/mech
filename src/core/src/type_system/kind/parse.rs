@@ -370,6 +370,7 @@ impl Kinds {
             _ if self.unit_parameters.contains_key(text) => {
                 Ok(Kind::Unit(Unit::base(&format!("*{text}"))))
             }
+            _ if self.pending.contains(text) => Err(format!("unresolved local kind '{text}'")),
             _ if let Some(repr) = Repr::parse(text) => Ok(Kind::Numeric(NumericKind::scalar(repr))),
             _ if let Some(unit) = Unit::builtin(text) => Ok(Kind::Unit(unit)),
             _ if let Some(dim) = super::dimension(text) => Ok(Kind::Dimension(dim)),

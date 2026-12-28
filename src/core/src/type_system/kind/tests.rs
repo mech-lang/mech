@@ -52,6 +52,37 @@ fn kirbies_normalize_before_kind_comparison() {
 }
 
 #[test]
+fn a_pending_declaration_masks_the_prelude_only_in_its_own_scope() {
+    let mut k = Kinds::new("measure");
+    let foot = k.resolve("<ft>").unwrap();
+    assert!(
+        k.declare("<ft>", "2<ft>", true)
+            .unwrap_err()
+            .contains("unresolved local kind")
+    );
+    assert_eq!(k.resolve("<ft>").unwrap(), foot);
+
+    k.reserve_declaration("⟨ft⟩").unwrap();
+    for dependent in ["<ft>", "<[ft_f64]:1,2>", "<ft / s>", "<quantity(ft,r64)>"] {
+        assert!(
+            k.resolve(dependent)
+                .unwrap_err()
+                .contains("unresolved local kind"),
+            "{dependent}"
+        );
+    }
+    k.declare("<row(*ft)>", "<[ft]:1,2>", false).unwrap();
+    assert_eq!(
+        k.resolve("<row(u32)>").unwrap(),
+        k.resolve("<[u32]:1,2>").unwrap()
+    );
+    assert!(k.resolve("<ft>").is_err());
+    k.declare("<ft>", "2<m>", true).unwrap();
+    assert_ne!(k.resolve("<ft>").unwrap(), foot);
+    assert_eq!(Kinds::new("client").resolve("<ft>").unwrap(), foot);
+}
+
+#[test]
 fn compact_units_are_names_not_arithmetic() {
     let mut k = Kinds::new("lab");
     k.declare("<length>", "<dimension>", true).unwrap();

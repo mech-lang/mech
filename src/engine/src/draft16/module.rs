@@ -61,6 +61,7 @@ impl Module {
         use syntax::Form;
         let mut m = Self::empty(name)?;
         let mut kinds = vec![];
+        let mut declarations = BTreeMap::new();
         let mut contexts = vec![];
         let mut handlers = BTreeMap::new();
         let mut globals = vec![];
@@ -79,10 +80,21 @@ impl Module {
                     }
                 }
                 Form::Kind {
-                    name,
+                    name: lhs,
                     value,
                     nominal,
-                } => kinds.push((name, value, nominal, line)),
+                } => {
+                    let key = m
+                        .kinds
+                        .reserve_declaration(&lhs)
+                        .map_err(|e| format!("{name}:{line}: {e}"))?;
+                    if let Some(previous) = declarations.insert(key.clone(), line) {
+                        return Err(format!(
+                            "{name}:{line}: duplicate kind '{key}' first declared on line {previous}"
+                        ));
+                    }
+                    kinds.push((key, lhs, value, nominal, line));
+                }
                 Form::Function(f) => functions.push((f, line)),
                 Form::Context {
                     name,
@@ -97,15 +109,15 @@ impl Module {
         while !kinds.is_empty() {
             let before = kinds.len();
             let mut retry = vec![];
-            let mut diagnostic = String::new();
-            for (lhs, rhs, nominal, line) in kinds {
+            let mut diagnostics = Vec::new();
+            for (key, lhs, rhs, nominal, line) in kinds {
                 if let Err(error) = m.kinds.declare(&lhs, &rhs, nominal) {
-                    diagnostic = format!("{name}:{line}: {lhs}: {error}");
-                    retry.push((lhs, rhs, nominal, line));
+                    diagnostics.push(format!("{name}:{line}: {lhs}: {error}"));
+                    retry.push((key, lhs, rhs, nominal, line));
                     continue;
                 }
                 if nominal {
-                    let key = lhs[1..].split(['!', '(', '>']).next().unwrap();
+                    let key = key.as_str();
                     let decl = m.kinds.export(key)?;
                     if stores_context(&decl.kind) {
                         return Err(format!("{lhs} cannot store a context"));
@@ -123,7 +135,7 @@ impl Module {
                 }
             }
             if retry.len() == before {
-                return Err(diagnostic);
+                return Err(diagnostics.join("\n"));
             }
             kinds = retry;
         }

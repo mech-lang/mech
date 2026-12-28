@@ -241,6 +241,10 @@ impl KindDeclaration {
 pub struct Kinds {
     module: String,
     definitions: BTreeMap<String, KindDeclaration>,
+    // An unresolved declaration shadows the prelude throughout its module.
+    // This is a compiler scope property, never part of a decoded kind.
+    #[cfg(feature = "compiler")]
+    pending: BTreeSet<String>,
     unit_parameters: BTreeMap<String, Unit>,
 }
 
@@ -249,6 +253,8 @@ impl Kinds {
         Self {
             module: module.into(),
             definitions: BTreeMap::new(),
+            #[cfg(feature = "compiler")]
+            pending: BTreeSet::new(),
             unit_parameters: BTreeMap::new(),
         }
     }
@@ -270,6 +276,8 @@ impl Kinds {
                 ));
             }
         } else {
+            #[cfg(feature = "compiler")]
+            self.pending.remove(name);
             self.definitions.insert(name.to_owned(), declaration);
         }
         Ok(())
@@ -377,13 +385,27 @@ impl Kinds {
         }
     }
 
-    /// Define a kind using either a transparent alias (:=) or a declaration (::=).
-    pub fn declare(&mut self, lhs: &str, rhs: &str, nominal: bool) -> Result<(), String> {
-        let (left, right) = (parse::ascii(lhs), parse::ascii(rhs));
-        let target = parse::kirby(&left)?;
+    fn declaration_head(left: &str) -> Result<(&str, Vec<&str>, bool), String> {
+        let target = parse::kirby(left)?;
         let affine = target.ends_with('!');
         let (name, args) = parse::application(target.strip_suffix('!').unwrap_or(target))?;
         kind_identifier(name)?;
+        Ok((name, args, affine))
+    }
+
+    /// Reserve all local names before expanding any body. The module
+    /// collector owns the declaration locations and duplicate diagnostics.
+    pub fn reserve_declaration(&mut self, lhs: &str) -> Result<String, String> {
+        let left = parse::ascii(lhs);
+        let (name, _, _) = Self::declaration_head(&left)?;
+        self.pending.insert(name.to_owned());
+        Ok(name.to_owned())
+    }
+
+    /// Define a kind using either a transparent alias (:=) or a declaration (::=).
+    pub fn declare(&mut self, lhs: &str, rhs: &str, nominal: bool) -> Result<(), String> {
+        let (left, right) = (parse::ascii(lhs), parse::ascii(rhs));
+        let (name, args, affine) = Self::declaration_head(&left)?;
         if self.definitions.contains_key(name)
             || Repr::parse(name).is_some()
             || matches!(name, "bool" | "string")
@@ -392,6 +414,9 @@ impl Kinds {
         }
         let origin = format!("{}/{name}", self.module);
         let mut scope = self.clone();
+        // A standalone declaration also shadows its own fallback. Perform
+        // this in the local scope so a failed declaration is transactional.
+        scope.pending.insert(name.to_owned());
         let mut parameters = Vec::new();
         let mut names = BTreeSet::new();
         let (mut kinds, mut sizes) = (vec![], vec![]);
