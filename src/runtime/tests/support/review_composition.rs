@@ -986,6 +986,36 @@ pub fn check_complex_quantities(ex: &GraphNumericBackend, opt: Optimizations) {
             );
         },
     );
+    // Each lane reaches the arithmetic unit exactly once, including after
+    // a live update. Reapplying the cm conversion would produce 401/200.
+    let mixed = "a<[m_cr64]:1,2> := [1<m> 2i<m>]\n~b<[cm_cr64]:1,2> := [25<cm> 50i<cm>]\nc := a + b\n~> tick { b[2] = 75i<cm> }\nc[2]";
+    let c64 = |n| {
+        Data::Complex64(Complex64Bits::new(
+            F64Bits::from_bits(0),
+            F64Bits::from_f64(n),
+        ))
+    };
+    let c32 = |n| {
+        Data::Complex32(Complex32Bits::new(
+            F32Bits::from_bits(0),
+            F32Bits::from_f32(n),
+        ))
+    };
+    for (repr, before, after) in [
+        (
+            "cr64",
+            pair(ratio(0, 1), ratio(5, 2)),
+            pair(ratio(0, 1), ratio(11, 4)),
+        ),
+        ("c64", c64(2.5), c64(2.75)),
+        ("c32", c32(2.5), c32(2.75)),
+    ] {
+        on_routes(ex, opt, &mixed.replace("cr64", repr), |rt| {
+            assert_eq!(output(rt), before);
+            rt.step_active_program().unwrap();
+            assert_eq!(output(rt), after);
+        });
+    }
     // Reduced components fit although the products in the quotient do not.
     let large = "z<cr64> := 9223372036854775807 + 9223372036854775807i\nq := z / z";
     on_routes(ex, opt, large, |rt| assert_eq!(output(rt), whole(1, 0)));

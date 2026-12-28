@@ -547,6 +547,7 @@ impl Scalars<'_> {
             || (operator == CanonicalOperator::Divide && k.repr == Repr::R64)
             || !plan.residual.is_scalar()
         {
+            let scale = self.scale(&plan.residual, &Unit::one())?;
             for edge in [l, r] {
                 if matches!(
                     self.builder.schema_draft_of(edge)?.body,
@@ -561,39 +562,14 @@ impl Scalars<'_> {
                         return Err(self.error("matrix shape mismatch"));
                     }
                     let result = self.map_fixed(&axes, k.repr, |frame, i| {
-                        let a = frame.lane(l, i, plan.left.kind().unwrap())?;
-                        let b = frame.lane(r, i, plan.right.kind().unwrap())?;
-                        Ok(frame.lower_binary(a, b, operator, plan)?.edge())
+                        let a = frame.lane_edge(l, i)?;
+                        let b = frame.lane_edge(r, i)?;
+                        frame.emit_quantity_lane(operator, [a, b], k, scale)
                     })?;
                     return Ok(Scalar::stored(result, k));
                 }
             }
-            let [n, d] = self.scale(&plan.residual, &Unit::one())?;
-            if k.repr.is_complex() {
-                let edge = self.builder.emit_complex_operation(
-                    operator_name(operator).0,
-                    [l, r],
-                    Some([n, d]),
-                    self.scalar_schema(k.repr).into(),
-                    self.syntax,
-                    "operator",
-                    None,
-                )?;
-                return Ok(Scalar::stored(edge, k));
-            }
-            let operation = if operator == CanonicalOperator::Multiply {
-                "core/quantity-product"
-            } else {
-                "core/quantity-ratio"
-            };
-            let edge = self.builder.emit(
-                operation,
-                vec![l, r, n, d],
-                self.schema(k.repr)?,
-                self.syntax,
-                "operator",
-                None,
-            );
+            let edge = self.emit_quantity_lane(operator, [l, r], k, scale)?;
             return Ok(Scalar::stored(edge, k));
         }
         let edge = self.builder.emit_resolved_arithmetic(
@@ -603,6 +579,42 @@ impl Scalars<'_> {
             self.syntax,
         )?;
         Ok(Scalar::stored(edge, k))
+    }
+
+    /// Both ports already have their arithmetic representations and scales.
+    /// A lane can apply only the operation's residual scale. It has no access
+    /// to the operand conversion steps, which may have rounded their inputs.
+    fn emit_quantity_lane(
+        &mut self,
+        operator: CanonicalOperator,
+        operands: [PendingValue; 2],
+        result: &NumericKind,
+        scale: [PendingValue; 2],
+    ) -> Result<PendingValue> {
+        if result.repr.is_complex() {
+            return self.builder.emit_complex_operation(
+                operator_name(operator).0,
+                operands,
+                Some(scale),
+                self.scalar_schema(result.repr).into(),
+                self.syntax,
+                "operator",
+                None,
+            );
+        }
+        let operation = if operator == CanonicalOperator::Multiply {
+            "core/quantity-product"
+        } else {
+            "core/quantity-ratio"
+        };
+        Ok(self.builder.emit(
+            operation,
+            vec![operands[0], operands[1], scale[0], scale[1]],
+            self.schema(result.repr)?,
+            self.syntax,
+            "operator",
+            None,
+        ))
     }
 
     pub(super) fn expression_in(

@@ -219,16 +219,23 @@ impl Scalars<'_> {
         ordinal: PendingValue,
         kind: &NumericKind,
     ) -> Result<Scalar> {
-        let cell = if matches!(
+        Ok(Scalar::stored(self.lane_edge(edge, ordinal)?, kind))
+    }
+
+    pub(super) fn lane_edge(
+        &mut self,
+        edge: PendingValue,
+        ordinal: PendingValue,
+    ) -> Result<PendingValue> {
+        if matches!(
             self.builder.schema_draft_of(edge)?.body,
             SchemaBody::Matrix { .. }
         ) {
             self.builder
-                .select_values(edge, vec![Some(ordinal)], self.syntax)?
+                .select_values(edge, vec![Some(ordinal)], self.syntax)
         } else {
-            edge
-        };
-        Ok(Scalar::stored(cell, kind))
+            Ok(edge)
+        }
     }
 
     /// Specialize scalar-only kernels in physical order, never assuming that
