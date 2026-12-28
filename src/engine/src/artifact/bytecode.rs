@@ -2864,6 +2864,58 @@ mod execution_authority_tests {
         .unwrap()
     }
 
+    #[test]
+    fn decoded_constants_require_finite_components_before_activation() {
+        use mech_core::{
+            FloatWidth, SchemaBody, ValueDataDraft as Data,
+            snapshot::{F32Bits, F64Bits},
+        };
+        for (width, values) in [
+            (
+                FloatWidth::W32,
+                [0x8000_0000, 0x7f80_0000, 0x7fc0_0000]
+                    .map(|bits| Data::F32(F32Bits::from_bits(bits))),
+            ),
+            (
+                FloatWidth::W64,
+                [
+                    0x8000_0000_0000_0000,
+                    0x7ff0_0000_0000_0000,
+                    0x7ff8_0000_0000_0000,
+                ]
+                .map(|bits| Data::F64(F64Bits::from_bits(bits))),
+            ),
+        ] {
+            let mut sections = encode_program_artifact_sections(&empty_artifact()).unwrap();
+            sections.schemas = encode(&[SchemaDraft {
+                body: SchemaBody::FloatingPoint(width),
+                dimension_parameters: Box::new([]),
+            }])
+            .unwrap();
+            for (index, data) in values.into_iter().enumerate() {
+                sections.constants = encode(&[ValueDraft {
+                    schema: SchemaId::new(0),
+                    shape_values: Box::new([]),
+                    data: data.clone(),
+                }])
+                .unwrap();
+                let bytes = write_bytecode_with_artifact(&empty_envelope(), &sections).unwrap();
+                let decoded = decode_program_artifact_bytecode_v1(&bytes);
+                if index == 0 {
+                    let program = decoded.unwrap();
+                    let stored = program.constants().get(ConstantId::new(0)).unwrap();
+                    assert_eq!(stored.canonical_data_draft().unwrap(), data);
+                } else {
+                    assert!(
+                        matches!(decoded,Err(ArtifactBytecodeError::Artifact(ArtifactBuildError::NonFiniteConstant{constant})) if constant==ConstantId::new(0)),
+                        "{:?}",
+                        decoded.err()
+                    );
+                }
+            }
+        }
+    }
+
     fn legacy_envelope() -> BytecodeProgram {
         BytecodeProgram {
             register_count: 1,

@@ -87,7 +87,7 @@ pub(super) fn bind_finite(
         .ok_or(ResidentKernelBindError::UnsupportedLayout)?;
     if !matches!(
         comparison_element_body(schema.body()),
-        SchemaBody::FloatingPoint(_)
+        SchemaBody::FloatingPoint(_) | SchemaBody::Complex(_)
     ) || !matches!(
         request.output.kind,
         ResidentValueKind::F64 | ResidentValueKind::Snapshot
@@ -108,11 +108,13 @@ fn finite(
     inputs: &dyn ResidentKernelInputs,
     output: ResidentValueMut<'_>,
 ) -> Result<bool, ResidentKernelError> {
-    check_lanes(kernel, inputs, output, f64::is_finite, |v| match v {
-        ValueData::F32(n) => n.to_f32().is_finite(),
-        ValueData::F64(n) => n.to_f64().is_finite(),
-        _ => false,
-    })
+    check_lanes(
+        kernel,
+        inputs,
+        output,
+        f64::is_finite,
+        ValueData::has_finite_components,
+    )
 }
 
 fn check_lanes(

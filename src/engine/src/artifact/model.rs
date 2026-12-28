@@ -1412,6 +1412,9 @@ fn source_schema(
 
 #[derive(Debug)]
 pub enum ArtifactBuildError {
+    NonFiniteConstant {
+        constant: ConstantId,
+    },
     InvalidOpaqueOutput {
         output: OutputId,
     },

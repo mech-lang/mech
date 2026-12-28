@@ -4729,7 +4729,10 @@ impl SemanticBuilder {
             SchemaBody::Matrix { element, .. } => element.as_ref(),
             body => body,
         };
-        if !matches!(element, SchemaBody::FloatingPoint(_)) {
+        if !matches!(
+            element,
+            SchemaBody::FloatingPoint(_) | SchemaBody::Complex(_)
+        ) {
             return Ok(edge);
         }
         Ok(self.emit_with_schema_draft(

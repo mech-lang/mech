@@ -1936,6 +1936,7 @@ impl ReactiveInstance {
                 .ok_or_else(invalid)?;
             if input.value.schema() != declared.schema
                 || input.value.schema_key() != declared.schema_key
+                || !input.value.data().has_finite_components()
             {
                 return Err(invalid());
             }

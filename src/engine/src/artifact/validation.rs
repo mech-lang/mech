@@ -1083,6 +1083,9 @@ fn validate_constants(draft: &ProgramArtifactDraft) -> Result<(), ArtifactBuildE
         let constant = ConstantId::new(raw as u32);
         let value = draft.constants.get(constant).expect("dense ConstantStore");
         value.validate_against(&draft.schemas)?;
+        if !value.data().has_finite_components() {
+            return Err(ArtifactBuildError::NonFiniteConstant { constant });
+        }
     }
     Ok(())
 }

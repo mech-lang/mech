@@ -396,6 +396,13 @@ fn public_source(source: &str, expected: &[Value]) {
 }
 
 fn bound(source: &str, inputs: &[(&str, Value)]) -> ProgramArtifact {
+    try_bound(source, inputs).unwrap()
+}
+
+fn try_bound(
+    source: &str,
+    inputs: &[(&str, Value)],
+) -> Result<ProgramArtifact, mech_engine::ArtifactBuildError> {
     let document = SourceDocument::parse_resolved(
         "numeric-edge-inputs.mec",
         Revision(0),
@@ -442,7 +449,6 @@ fn bound(source: &str, inputs: &[(&str, Value)]) -> ProgramArtifact {
         .bind_input_constants(&bindings)
         .unwrap()
         .compile_artifact()
-        .unwrap()
 }
 
 #[test]
@@ -624,42 +630,53 @@ fn public_fractional_power_edges_reach_scalar_and_aggregate_helpers() {
 }
 
 #[test]
-fn public_infinite_divisors_preserve_exact_zero_signs() {
-    for (width, maximum) in [
-        (FloatWidth::W32, f64::from(f32::MAX)),
-        (FloatWidth::W64, f64::MAX),
-    ] {
-        for (divisor, positive, negative) in [
-            ((f64::INFINITY, f64::INFINITY), (0.0, 0.0), (-0.0, 0.0)),
-            ((f64::NEG_INFINITY, 1.0), (-0.0, -0.0), (0.0, 0.0)),
-            ((1.0, f64::NEG_INFINITY), (-0.0, 0.0), (0.0, -0.0)),
+fn public_complex_inputs_reject_nonfinite_components_before_division() {
+    for raw in [0x7f80_0000, 0x7fc0_0000] {
+        let value = snapshot(
+            SchemaBody::FloatingPoint(FloatWidth::W32),
+            D::F32(F32Bits::from_bits(raw)),
+        );
+        assert!(matches!(
+            try_bound("answer := x\nanswer\n", &[("x", value)]),
+            Err(mech_engine::ArtifactBuildError::NonFiniteConstant { .. })
+        ));
+    }
+    for width in [FloatWidth::W32, FloatWidth::W64] {
+        for (real, imaginary) in [
+            (f64::INFINITY, f64::INFINITY),
+            (f64::NEG_INFINITY, 1.),
+            (1., f64::NEG_INFINITY),
+            (f64::NAN, 0.),
+            (0., f64::NAN),
         ] {
-            for aggregate in [false, true] {
-                let left = if aggregate {
-                    complex_matrix(
-                        width.clone(),
-                        1,
-                        2,
-                        &[(maximum, maximum), (-maximum, -maximum)],
-                    )
-                } else {
-                    scalar(width.clone(), maximum, maximum)
-                };
-                let expected = if aggregate {
-                    complex_matrix(width.clone(), 1, 2, &[positive, negative])
-                } else {
-                    scalar(width.clone(), positive.0, positive.1)
-                };
-                let artifact = bound(
+            for operand in [
+                scalar(width.clone(), real, imaginary),
+                complex_matrix(width.clone(), 1, 2, &[(1., 0.), (real, imaginary)]),
+            ] {
+                let result = try_bound(
                     "answer := left / right\nanswer\n",
-                    &[
-                        ("left", left),
-                        ("right", scalar(width.clone(), divisor.0, divisor.1)),
-                    ],
+                    &[("left", scalar(width.clone(), 2., 1.)), ("right", operand)],
                 );
-                public_outputs(None, &artifact, &[expected.clone(), expected], None);
+                assert!(
+                    matches!(
+                        result,
+                        Err(mech_engine::ArtifactBuildError::NonFiniteConstant { .. })
+                    ),
+                    "{:?}",
+                    result.err()
+                );
             }
         }
+        // A finite denominator still preserves the sign of an exact zero.
+        let artifact = bound(
+            "answer := left / right\nanswer\n",
+            &[
+                ("left", scalar(width.clone(), -0., -0.)),
+                ("right", scalar(width.clone(), 2., 0.)),
+            ],
+        );
+        let expected = scalar(width, -0., 0.);
+        public_outputs(None, &artifact, &[expected.clone(), expected], None);
     }
 }
 
@@ -773,34 +790,52 @@ fn public_complex_reductions_keep_first_term_zero_signs() {
 }
 
 #[test]
-fn public_c64_products_keep_finite_cancellation_components() {
+fn public_c64_products_cannot_publish_a_single_infinite_component() {
+    // The exact real result is finite after cancellation. The imaginary
+    // component exceeds binary64. Refuse the entire candidate on both routes.
     let a = 2.0_f64.powi(563) * (1.0 + f64::EPSILON);
     let b = 2.0_f64.powi(563);
     let c = 2.0_f64.powi(564) * (1.0 - f64::EPSILON);
     let d = 2.0_f64.powi(564);
-    let expected = scalar(FloatWidth::W64, -2.0_f64.powi(1023), f64::INFINITY);
-    let artifact = bound(
-        "answer := left * right\nanswer\n",
-        &[
-            ("left", scalar(FloatWidth::W64, a, b)),
-            ("right", scalar(FloatWidth::W64, c, d)),
-        ],
-    );
-    public_outputs(None, &artifact, &[expected.clone(), expected], None);
-    let expected = complex_matrix(
-        FloatWidth::W64,
-        1,
-        1,
-        &[(-2.0_f64.powi(1023), f64::INFINITY)],
-    );
-    let artifact = bound(
-        "answer := matrix/matmul(left,right)\nanswer\n",
-        &[
-            ("left", complex_matrix(FloatWidth::W64, 1, 1, &[(a, b)])),
-            ("right", complex_matrix(FloatWidth::W64, 1, 1, &[(c, d)])),
-        ],
-    );
-    public_outputs(None, &artifact, &[expected.clone(), expected], None);
+    for artifact in [
+        bound(
+            "answer := left * right\nanswer\n",
+            &[
+                ("left", scalar(FloatWidth::W64, a, b)),
+                ("right", scalar(FloatWidth::W64, c, d)),
+            ],
+        ),
+        bound(
+            "answer := matrix/matmul(left,right)\nanswer\n",
+            &[
+                ("left", complex_matrix(FloatWidth::W64, 1, 1, &[(a, b)])),
+                ("right", complex_matrix(FloatWidth::W64, 1, 1, &[(c, d)])),
+            ],
+        ),
+    ] {
+        for bytecode in [false, true] {
+            let mut runtime = RuntimeBuilder::new()
+                .function_catalog(mech_stdlib::source_catalog())
+                .build()
+                .unwrap();
+            let err = if bytecode {
+                runtime.load_bytecode_program(
+                    &mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap(),
+                    ResidentDurabilityPolicy::Volatile,
+                )
+            } else {
+                runtime.load_compiled_program(artifact.clone(), ResidentDurabilityPolicy::Volatile)
+            }
+            .err()
+            .expect("component overflow at activation");
+            let diagnostic = format!("{err:?}");
+            assert!(
+                diagnostic.contains("ActivationKernelExecution")
+                    && diagnostic.contains("Arithmetic"),
+                "{diagnostic}"
+            );
+        }
+    }
 }
 
 #[test]
