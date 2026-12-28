@@ -63,3 +63,41 @@ pub(super) fn finite(inner: usize, width: usize, ops: &[Operation]) -> bool {
     }
     true
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use Operation::{Broadcast, Map};
+
+    #[test]
+    fn guards_need_both_a_range_and_a_witness() {
+        let shift = Broadcast(Fold::Select(C::GreaterEqual), B::Subtract);
+        let normalize = Broadcast(Fold::Sum, B::Divide);
+        let exp = Map(U::Exp);
+        assert!(finite(
+            1 << 20,
+            1 << 20,
+            &[shift, exp, Map(U::Sqrt), normalize]
+        ));
+        assert!(!finite(8, 16, &[exp, normalize]));
+        assert!(!finite(8, 16, &[shift, exp, Map(U::Cos), normalize]));
+        assert!(!finite(8, 16, &[shift, Map(U::Sqrt)]));
+        assert!(!finite(
+            8,
+            16,
+            &[Broadcast(Fold::Select(C::Less), B::Subtract), exp]
+        ));
+        assert!(!finite(8, 16, &[normalize]));
+    }
+
+    #[test]
+    fn intermediate_overflow_blocks_elision_even_if_a_later_map_is_bounded() {
+        let scale = Broadcast(Fold::Sum, B::Multiply);
+        assert!(finite(17, 25, &[]));
+        assert!(finite(17, 25, &[Map(U::Sin), scale]));
+        assert!(!finite(17, 25, &[scale, Map(U::Sin)]));
+        assert!(!finite(0, 25, &[]));
+        assert!(!finite(1, (1 << 20) + 1, &[]));
+        assert_eq!(f32::from_bits(LIMIT_BITS), 2.0f32.powi(32));
+    }
+}

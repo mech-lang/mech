@@ -164,6 +164,11 @@ def main(driver):
                 check(NORMALIZE, dict(first=first, second=second, third=last),
                       [expected] * n, schedule=schedule, fault=True)
 
+        # A safe first contraction says nothing about the final matrix.
+        bare = SINE.replace("math/sin(x[i,:] ** y)", "(x[i,:] ** y)")
+        overflow = dict(first=left, second=[[1.] * 16] * 64, third=[[3e38] * 24] * 64)
+        check(bare, overflow, [expected] * 96, schedule="stream", fault=True)
+
         # A common row factor can multiply the result too. Exercise this
         # independently of the exponential shift and max-fold proof.
         scaled = SINE.replace("[(math/sin(x[i,:] ** y) ** z)'", """scale(q<[f32]>, kt<[f32]>, v<[f32]>) => (out<[f32]>) :=
