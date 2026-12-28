@@ -502,7 +502,12 @@ impl Frame<'_> {
         Ok(v)
     }
 
-    fn member(&mut self, e: &Expr, k: Option<&Kind>, site: Destination) -> Result<Value> {
+    pub(super) fn member(
+        &mut self,
+        e: &Expr,
+        k: Option<&Kind>,
+        site: Destination,
+    ) -> Result<Value> {
         let v = self.receive(e, k, site)?;
         if matches!(v.kind, Kind::Context(_)) {
             return Err("context cannot be stored in an aggregate".into());

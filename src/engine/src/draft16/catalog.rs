@@ -12,6 +12,27 @@ use mech_core::{
 pub(super) type Selection = (ResolvedOverload, ResolvedOutputSchemaRule);
 
 pub(super) fn argument(value: &Value) -> Result<ResolvedType> {
+    match &value.kind {
+        Kind::Any => project(
+            &Kind::Numeric(
+                value
+                    .number()
+                    .ok_or("unresolved catalog argument")?
+                    .resolved_kind(None)?,
+            ),
+            false,
+        ),
+        k => project(k, false),
+    }
+}
+
+/// Catalog dispatch uses the integer representation. A declared payload
+/// also has to carry the allowed interval through storage and decoding.
+pub(crate) fn declared_type(kind: &Kind) -> Result<ResolvedType> {
+    project(kind, true)
+}
+
+fn project(kind: &Kind, keep_intervals: bool) -> Result<ResolvedType> {
     fn open_extent(dims: &mut Vec<DimensionParameterDeclaration>) -> Result<DimensionExpr> {
         let id =
             DimensionParameterId::new(u32::try_from(dims.len()).map_err(|_| "too many open axes")?);
@@ -24,18 +45,34 @@ pub(super) fn argument(value: &Value) -> Result<ResolvedType> {
         });
         Ok(DimensionExpr::Parameter(id))
     }
-    fn lower(k: &Kind, dims: &mut Vec<DimensionParameterDeclaration>) -> Result<KindExpr> {
+    fn lower(
+        k: &Kind,
+        dims: &mut Vec<DimensionParameterDeclaration>,
+        keep_intervals: bool,
+    ) -> Result<KindExpr> {
+        let mut child = |k| lower(k, dims, keep_intervals);
         match k {
             Kind::String => Ok(BuiltinScalarKind::String.kind_expr()),
             Kind::Bool => Ok(BuiltinScalarKind::Bool.kind_expr()),
             Kind::Numeric(n) if !n.unit.is_scalar() => Err("incompatible dimensions".into()),
+            Kind::Numeric(n) if keep_intervals && n.interval.is_some() => {
+                let base = n
+                    .repr
+                    .builtin()
+                    .ok_or("expected an integer representation")?;
+                n.interval
+                    .as_ref()
+                    .and_then(|b| b.as_interval(&base.schema_body()))
+                    .map(KindExpr::IntegerInterval)
+                    .ok_or_else(|| "invalid integer interval".into())
+            }
             Kind::Numeric(n) => n
                 .repr
                 .builtin()
                 .map(|b| b.kind_expr())
                 .ok_or_else(|| "expected a built-in scalar".into()),
             Kind::Matrix(cell, axes) => {
-                let element = Box::new(lower(cell, dims)?);
+                let element = Box::new(child(cell)?);
                 let mut dimensions = Vec::new();
                 for extent in axes {
                     match extent {
@@ -49,34 +86,36 @@ pub(super) fn argument(value: &Value) -> Result<ResolvedType> {
                 })
             }
             Kind::Set(cell) => Ok(KindExpr::Set {
-                element: Box::new(lower(cell, dims)?),
+                element: Box::new(child(cell)?),
                 cardinality: open_extent(dims)?,
             }),
             Kind::Map(k, v) => Ok(KindExpr::Map {
-                key: Box::new(lower(k, dims)?),
-                value: Box::new(lower(v, dims)?),
+                key: Box::new(child(k)?),
+                value: Box::new(child(v)?),
                 cardinality: open_extent(dims)?,
             }),
-            Kind::Option(cell) => Ok(KindExpr::Option(Box::new(lower(cell, dims)?))),
+            Kind::Option(cell) => Ok(KindExpr::Option(Box::new(child(cell)?))),
             _ => Err(format!("incompatible catalog argument {k:?}")),
         }
     }
     let mut dims = Vec::new();
-    let kind = match &value.kind {
-        Kind::Any => Kind::Numeric(
-            value
-                .number()
-                .ok_or("unresolved catalog argument")?
-                .resolved_kind(None)?,
-        ),
-        k => k.clone(),
-    };
-    let expr = lower(&kind, &mut dims)?;
+    let expr = lower(kind, &mut dims, keep_intervals)?;
     ResolvedType::new(expr, dims.into_boxed_slice()).map_err(|e| e.to_string())
 }
 
 pub(super) fn platform_kind(expr: &KindExpr) -> Result<Kind> {
     match expr {
+        KindExpr::IntegerInterval(interval) => {
+            let repr = BuiltinScalarKind::from_schema_body(&interval.base_body())
+                .and_then(Repr::from_builtin)
+                .ok_or("invalid interval representation")?;
+            let mut number = NumericKind::scalar(repr);
+            number.interval = Some(mech_core::type_system::quantity::Bounds::from_interval(
+                *interval,
+            ));
+            number.validate()?;
+            Ok(Kind::Numeric(number))
+        }
         KindExpr::Named(id) => {
             let scalar = BuiltinScalarKind::from_kind_id(*id).ok_or("unknown catalog scalar")?;
             Ok(match scalar {

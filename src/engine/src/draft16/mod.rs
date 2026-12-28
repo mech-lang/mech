@@ -20,6 +20,7 @@ pub use replacement::SendIntent;
 mod aggregate;
 mod call;
 mod catalog;
+pub(crate) use catalog::declared_type;
 mod eval;
 #[cfg(test)]
 pub use eval::schema as provider_schema;
@@ -104,8 +105,9 @@ impl Interface {
             return Err("unsupported Platform interface version".into());
         }
         identifier(&self.module)?;
-        for name in self.kinds.keys() {
+        for (name, declaration) in &self.kinds {
             identifier(name)?;
+            declaration.kind.validate_tags()?;
         }
         for (name, export) in &self.values {
             identifier(name)?;
@@ -114,6 +116,10 @@ impl Interface {
                     if !f.origin.contains('/') || stores_context(&f.signature.result) {
                         return Err(format!("invalid function export {name}"));
                     }
+                    for input in &f.signature.inputs {
+                        input.kind.validate_tags()?;
+                    }
+                    f.signature.result.validate_tags()?;
                     f.signature.validate()?;
                     f.summary.validate(&f.signature)?;
                 }
@@ -197,6 +203,9 @@ type Instances = BTreeMap<String, Specializations>;
 pub struct Module {
     name: String,
     kinds: Kinds,
+    pub(crate) types: crate::source_semantics::DocumentTypes,
+    pub(crate) declarations: Vec<crate::source_semantics::PendingNominalDeclaration>,
+    pub(crate) imported_enum_qualifiers: BTreeMap<mech_core::NominalKey, String>,
     exports: Interface,
     selections: Vec<String>,
     locations: BTreeMap<String, usize>,
@@ -490,6 +499,9 @@ impl Module {
     pub fn statement_count(&self) -> usize {
         self.globals.len()
     }
+    pub fn nominal_paths(&self) -> impl Iterator<Item = &[String]> {
+        self.declarations.iter().map(|d| d.relative_path.as_ref())
+    }
     pub fn writes(&self) -> Bound {
         self.writes
     }
@@ -588,6 +600,14 @@ impl Program {
             requests.extend(frame.specializations);
         }
         Ok(())
+    }
+
+    pub(crate) fn declarations(
+        &self,
+    ) -> impl Iterator<Item = &crate::source_semantics::PendingNominalDeclaration> {
+        self.modules
+            .values()
+            .flat_map(|module| &module.declarations)
     }
 
     pub fn module(&self, name: &str) -> Option<&Module> {

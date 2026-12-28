@@ -655,18 +655,38 @@ fn on_resolver(
     feed: Option<sample_feed::SampleFeed>,
     check: impl Fn(&mut mech_runtime::MechRuntime),
 ) {
+    on_resolved_input(
+        executor, options, source, config, resolve, feed, None, check,
+    );
+}
+
+// Independent snippets intentionally get distinct nominal origins. Retain the
+// same document for both compilations when comparing a declared enum's key.
+fn on_resolved_input(
+    executor: &GraphNumericBackend,
+    options: Optimizations,
+    source: &str,
+    config: mech_runtime::RuntimeConfig,
+    resolve: impl Fn() -> RuntimeBuilder,
+    feed: Option<sample_feed::SampleFeed>,
+    document: Option<&mech_runtime::SourceDocument>,
+    check: impl Fn(&mut mech_runtime::MechRuntime),
+) {
     let host = |builder| match feed {
         Some(feed) => feed.install(builder),
         None => builder,
     };
     let sources = || host(resolve());
-    let product = sources()
+    let mut compiler = sources()
         .config(config.clone())
         .build_compiler()
         .unwrap()
-        .with_graph_optimizations(options)
-        .compile_source_artifact(source)
-        .unwrap_or_else(|e| panic!("{source}: {e:?}"));
+        .with_graph_optimizations(options);
+    let product = match document {
+        Some(document) => compiler.compile_document_artifact(document),
+        None => compiler.compile_source_artifact(source),
+    }
+    .unwrap_or_else(|e| panic!("{source}: {e:?}"));
     let artifact = product.artifact();
     let bytes = mech_engine::encode_program_artifact_bytecode_v1(artifact).unwrap();
     for route in [Route::Source, Route::Artifact, Route::Bytecode] {
@@ -686,7 +706,10 @@ fn on_resolver(
         executor.reset_stats();
         executor.with(|| {
             let loaded = match route {
-                Route::Source => rt.load_source_program(source, policy),
+                Route::Source => match document {
+                    Some(document) => rt.load_document_program(document, policy),
+                    None => rt.load_source_program(source, policy),
+                },
                 Route::Artifact => rt.load_compiled_program(artifact.clone(), policy),
                 Route::Bytecode => rt.load_bytecode_program(&bytes, policy),
             }
@@ -722,7 +745,7 @@ fn reject_module(options: Optimizations, source: &str, modules: &[(&str, &str)],
         .with_graph_optimizations(options)
         .compile_source_artifact(source)
         .err()
-        .expect("required static rejection");
+        .unwrap_or_else(|| panic!("required static rejection for {source}"));
     let diagnostic = format!("{error:?}");
     assert!(
         diagnostic.contains("CanonicalProgramCompilationError")

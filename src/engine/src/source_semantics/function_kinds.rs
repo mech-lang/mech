@@ -77,12 +77,8 @@ impl SemanticBuilder {
         }
         let schema = |kind: &KindSyntax, optional: bool| {
             let mut dimensions = DimensionEnvironmentBuilder::new();
-            let body = kind_schema_body(
-                kind,
-                &mut dimensions,
-                &self.declared_kinds,
-                &BTreeSet::new(),
-            )?;
+            let body =
+                kind_schema_body(kind, &mut dimensions, &self.types.kinds, &BTreeSet::new())?;
             Ok(SchemaDraft {
                 body: if optional {
                     SchemaBody::Option(Box::new(body))

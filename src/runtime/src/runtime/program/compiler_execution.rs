@@ -179,6 +179,7 @@ impl ProgramCompilerView<'_> {
                 dependencies.push(producer.clone());
             }
             let module = canonical_frontend(doc)
+                .with_imported_enum_qualifiers(context.enum_qualifiers()?)
                 .check_module(
                     &doc.document(),
                     name,
@@ -186,6 +187,7 @@ impl ProgramCompilerView<'_> {
                     Some(Arc::clone(&self.function_catalog)),
                 )
                 .map_err(canonical_compilation_error)?;
+            self.register_nominal_paths(doc, context, module.nominal_paths())?;
             if let Some(uri) = uri {
                 let bytes = module
                     .interface()

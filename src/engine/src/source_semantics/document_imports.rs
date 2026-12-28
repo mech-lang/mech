@@ -147,14 +147,15 @@ impl SemanticBuilder {
                     anchor: SourceSemanticAnchor::for_node(syntax),
                 })?;
         }
-        if imports_sort_order && !self.declared_kinds.contains_key("sequence/sort-order") {
+        if imports_sort_order && !self.types.kinds.contains_key("sequence/sort-order") {
             let schema = SchemaDraft {
                 dimension_parameters: Box::new([]),
                 body: mech_core::sort_order_schema(),
             };
             if let SchemaBody::Enum { variants, .. } = &schema.body {
                 for (ordinal, variant) in variants.iter().enumerate() {
-                    self.declared_variants
+                    self.types
+                        .variants
                         .entry(variant.name.clone())
                         .or_default()
                         .push(DeclaredEnumVariant {
@@ -164,9 +165,11 @@ impl SemanticBuilder {
                         });
                 }
             }
-            self.declared_kinds
+            self.types
+                .kinds
                 .insert("table/sort-order".into(), schema.clone());
-            self.declared_kinds
+            self.types
+                .kinds
                 .insert("sequence/sort-order".into(), schema);
         }
         Ok(())

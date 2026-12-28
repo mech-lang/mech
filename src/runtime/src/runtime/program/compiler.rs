@@ -1905,16 +1905,37 @@ impl<'a> ProgramCompilerView<'a> {
         let Some(origin) = document.nominal_origin() else {
             return Ok(());
         };
-        for (relative_path, _) in canonical_frontend(document)
+        let keys = canonical_frontend(document)
             .declared_nominal_keys(&document.document(), origin)
-            .map_err(|error| canonical_compilation_error(error.to_string()))?
-        {
+            .map_err(|error| canonical_compilation_error(error.to_string()))?;
+        self.register_nominal_paths(
+            document,
+            context,
+            keys.iter().map(|(path, _)| path.as_ref()),
+        )
+    }
+
+    fn register_nominal_paths<'p>(
+        &self,
+        document: &SourceDocument,
+        context: &mut CanonicalGraphCompilation<'_>,
+        paths: impl Iterator<Item = &'p [String]>,
+    ) -> MResult<()> {
+        let Some(origin) = document.nominal_origin() else {
+            return Ok(());
+        };
+        for relative_path in paths {
             let path = origin
                 .segments()
                 .iter()
                 .cloned()
-                .chain(relative_path.into_vec())
+                .chain(relative_path.iter().cloned())
                 .collect::<Vec<_>>();
+            // A root enum has one component. FSM declarations include
+            // the enclosing machine and never qualify an enum constructor.
+            if relative_path.len() == 1 {
+                context.enum_paths.insert(path.clone());
+            }
             let owner = document.nominal_package_id().map(str::to_owned);
             let defining_document = document.source().document();
             if let Some(previous) = context.nominal_owners.get(&path) {
@@ -1929,19 +1950,6 @@ impl<'a> ProgramCompilerView<'a> {
                     .nominal_owners
                     .insert(path, (owner, defining_document));
             }
-        }
-        for name in canonical_frontend(document)
-            .declared_enum_names(&document.document())
-            .map_err(|error| canonical_compilation_error(error.to_string()))?
-        {
-            context.enum_paths.insert(
-                origin
-                    .segments()
-                    .iter()
-                    .cloned()
-                    .chain(std::iter::once(name))
-                    .collect(),
-            );
         }
         Ok(())
     }

@@ -404,28 +404,89 @@ first(p<point(f64)>) => <f64> := p[1].
     }
 }
 
+fn opaque_result(
+    ex: &GraphNumericBackend,
+    opt: Optimizations,
+    modules: &[(&str, &str)],
+    source: &str,
+) -> [u8; 32] {
+    use std::cell::Cell;
+    let saved = Cell::new(None);
+    on_modules(ex, opt, source, Default::default(), modules, |rt| {
+        let result = rt.program_output_value().unwrap().unwrap();
+        let id = result.opaque_identity().expect("nominal result");
+        assert_eq!(result.format_repl_kind(), "opaque");
+        if let Some(previous) = saved.replace(Some(id)) {
+            assert_eq!(id, previous, "{source}");
+        }
+    });
+    saved.get().unwrap()
+}
+
+#[test]
+fn a_refinement_is_not_a_nominal_declaration() {
+    cpu(refinement_identity)
+}
+
+pub fn refinement_identity(ex: &GraphNumericBackend, opt: Optimizations) {
+    let declarations = "<month-number> := <u8:1..=12>\n<month> ::= <month-number>\n<day> ::= <u8:1..=31>\n<+ month\n<+ day";
+    let modules = &[("calendar", declarations), ("other", declarations)];
+    let identity = |source: &str| opaque_result(ex, opt, modules, source);
+    let month = identity("+> calendar/month\nmonth(6)");
+    assert_eq!(
+        month,
+        identity("+> calendar/month\nj<u8:1..=12> := 6\nmonth(j)")
+    );
+    assert_eq!(
+        month,
+        identity("+> calendar/month\n<alias> := <month>\nx<alias> := month(6)\nx")
+    );
+    assert_ne!(month, identity("+> calendar/day\nday(6)"));
+    assert_ne!(month, identity("+> other/month\nmonth(6)"));
+    on_routes(
+        ex,
+        opt,
+        &format!("{declarations}\nx<month-number> := 6\nx"),
+        |rt| {
+            assert!(
+                rt.program_output_value()
+                    .unwrap()
+                    .unwrap()
+                    .opaque_identity()
+                    .is_none()
+            );
+            assert_eq!(output(rt), Data::U8(6));
+        },
+    );
+    for (value, category) in [
+        ("j", "explicit constructor calendar/month"),
+        ("day(6)", "binding x: expected <month>, found <day>"),
+        (
+            "other/month(6)",
+            "binding x: expected <month>, found <other/month>",
+        ),
+    ] {
+        reject_module(
+            opt,
+            &format!(
+                "+> calendar/{{month, day}}\n+> other\nj<u8:1..=12> := 6\nx<month> := {value}\nx"
+            ),
+            modules,
+            category,
+        );
+    }
+}
+
 #[test]
 fn opaque_outputs_keep_type_and_size_arguments_after_alias_expansion() {
     cpu(identities)
 }
 
 pub fn identities(ex: &GraphNumericBackend, opt: Optimizations) {
-    use std::cell::Cell;
     let lib = "<tag(*A, *B, n<u64>)> ::= <u8>\n<+ tag";
     let relay = "+> geo/tag\n<alias(*X, *Y, k<u64>)> := <tag(X, Y, k)>\n<+ tag\n<+ <alias>";
     let modules = &[("geo", lib), ("bridge", relay), ("other", lib)];
-    let identity = |source: &str| {
-        let saved = Cell::new(None);
-        on_modules(ex, opt, source, Default::default(), modules, |rt| {
-            let result = rt.program_output_value().unwrap().unwrap();
-            let id = result.opaque_identity().expect("nominal result");
-            assert_eq!(result.format_repl_kind(), "opaque");
-            if let Some(previous) = saved.replace(Some(id)) {
-                assert_eq!(id, previous, "{source}");
-            }
-        });
-        saved.get().unwrap()
-    };
+    let identity = |source: &str| opaque_result(ex, opt, modules, source);
     let direct = identity("+> geo/tag\nx<tag(f64, u8, 3)> := 5\nx");
     for client in [
         "+> bridge/*\nx<alias(f64, u8, 3)> := 5\nx",
@@ -484,5 +545,300 @@ pub fn arguments(ex: &GraphNumericBackend, opt: Optimizations) {
     ] {
         let source = format!("+> grid/*\na<{bad}> := [1 2 3; 4 5 6; 7 8 9]\na[2]");
         reject_module(opt, &source, modules, reason);
+    }
+}
+
+#[test]
+fn enum_declarations_and_atoms_keep_their_nominal_schema() {
+    cpu(enumerations)
+}
+
+#[test]
+fn enum_payloads_and_linked_provenance() {
+    cpu(constructors)
+}
+
+#[test]
+fn enum_payloads_preserve_aliased_integer_intervals() {
+    cpu(payload_limits)
+}
+
+pub fn payload_limits(ex: &GraphNumericBackend, opt: Optimizations) {
+    use mech_core::snapshot::EnumDraft;
+    for (prefix, reason) in [
+        ("", "integer-interval-violation"),
+        ("d<m> := 1\n", "outside interval"),
+    ] {
+        for declaration in [
+            "<limit> := <u8:1..=12>\n<message> := :data<limit> | :missing",
+            "<message> := :data<u8:1..=12> | :missing",
+        ] {
+            let make = |n| format!("{prefix}{declaration}\nout<message> := :data({n})\nout");
+            rejects(opt, &make(13), reason);
+            on_declared(ex, opt, &make(12), |rt| {
+                assert_eq!(
+                    output(rt),
+                    Data::Enum(EnumDraft {
+                        ordinal: 0,
+                        payload: Some(Box::new(Data::U8(12)))
+                    })
+                );
+            });
+        }
+    }
+}
+
+fn signal_source(name: &str) -> mech_runtime::ResolvedSource {
+    use mech_core::{CanonicalNominalPath, MechSourceCode};
+    use mech_runtime::{ResolvedSource, SourceKind};
+    let source =
+        "<signal> := :idle | :busy\nchosen() => <signal> := :busy.\n<+ <signal>\n<+ chosen";
+    ResolvedSource::new(
+        format!("{name}.mec"),
+        format!("memory:{name}.mec"),
+        MechSourceCode::String(source.to_owned()),
+    )
+    .with_kind(SourceKind::Mech)
+    .retain_source_document(mech_syntax::document::Revision(0), Default::default())
+    .unwrap()
+    .with_nominal_origin(
+        CanonicalNominalPath::new(vec!["pkg".to_owned(), "codes".to_owned()]).unwrap(),
+    )
+    .with_nominal_package_id("pkg@1")
+}
+
+fn enum_key(path: &[&str]) -> mech_core::NominalKey {
+    let path = mech_core::CanonicalNominalPath::new(
+        path.iter().map(|s| s.to_string()).collect::<Vec<_>>(),
+    )
+    .unwrap();
+    mech_core::NominalKey::from_path(mech_core::NominalKind::Enum, &path)
+}
+
+pub fn constructors(ex: &GraphNumericBackend, opt: Optimizations) {
+    use mech_core::snapshot::EnumDraft;
+    let data = |n| {
+        Data::Enum(EnumDraft {
+            ordinal: 0,
+            payload: Some(Box::new(Data::U64(n))),
+        })
+    };
+    for prefix in ["", "d<m> := 1\n"] {
+        for (body, expected) in [
+            (
+                "<message> := :data<count> | :missing\n<count> := <u64>\nout<message> := :data(3)",
+                data(3),
+            ),
+            (
+                "<count> := <u64>\n<message> := :data<count> | :missing\nout<message> := :data(3)",
+                data(3),
+            ),
+            (
+                "out := :sample(3u64)",
+                Data::Tuple(vec![Data::Atom, Data::U64(3)].into()),
+            ),
+        ] {
+            on_declared(ex, opt, &format!("{prefix}{body}\nout"), |rt| {
+                assert_eq!(output(rt), expected)
+            });
+        }
+        let live = "<message> := :data<u64> | :missing\n~n<u64> := 0\n~> tick { n += 1u64 }\nout<message> := :data(n)\nout";
+        on_declared(ex, opt, &format!("{prefix}{live}"), |rt| {
+            assert_eq!(output(rt), data(0));
+            for n in [1, 2] {
+                rt.step_active_program().unwrap();
+                assert_eq!(output(rt), data(n));
+            }
+        });
+    }
+    let resolver =
+        || mech_runtime::InMemorySourceResolver::new().with_source("codes", signal_source("codes"));
+    for expr in ["chosen()", ":signal/busy", ":busy"] {
+        let source =
+            format!("d<m> := 1\n+> codes/{{<signal>, chosen}}\nout<signal> := {expr}\nout");
+        on_resolver(
+            ex,
+            opt,
+            &source,
+            Default::default(),
+            || builder().source_resolver(resolver()),
+            None,
+            |rt| {
+                let snapshot = rt.program_output_value().unwrap().unwrap();
+                let value = snapshot.value();
+                let schemas = value.schemas().unwrap();
+                let schema = schemas.get(value.schema()).unwrap();
+                let mech_core::SchemaBody::Enum { key, .. } = schema.body() else {
+                    panic!("expected signal")
+                };
+                assert_eq!(*key, enum_key(&["pkg", "codes", "signal"]));
+                assert_eq!(
+                    output(rt),
+                    Data::Enum(EnumDraft {
+                        ordinal: 1,
+                        payload: None
+                    })
+                );
+            },
+        );
+    }
+    let product = builder()
+        .source_resolver(resolver())
+        .build_compiler()
+        .unwrap()
+        .with_graph_optimizations(opt)
+        .compile_source_artifact(
+            "d<m> := 1
++> codes/{<signal>, chosen}
+out<signal> := chosen()
+out",
+        )
+        .unwrap();
+    let artifact = product.artifact();
+    let bytes = mech_engine::encode_program_artifact_bytecode_v1(artifact).unwrap();
+    let decoded = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+    let [signal] = decoded.source_nominal_declarations() else {
+        panic!("lost defining declaration")
+    };
+    assert_eq!(signal.relative_path.as_ref(), ["signal"]);
+    let mech_core::SchemaBody::Enum { key, .. } =
+        decoded.schemas().get(signal.schema).unwrap().body()
+    else {
+        panic!("expected defining enum")
+    };
+    assert_eq!(*key, enum_key(&["pkg", "codes", "signal"]));
+    let mut compiler = builder()
+        .source_resolver(resolver().with_source("extra", signal_source("extra")))
+        .build_compiler()
+        .unwrap()
+        .with_graph_optimizations(opt);
+    let error = compiler
+        .compile_source_artifact(
+            "d<m> := 1\n+> codes/{<signal>}\n+> extra/{chosen}\nout<signal> := chosen()\nout",
+        )
+        .err()
+        .expect("two source files cannot own one nominal key");
+    assert!(
+        format!("{error:?}").contains("ambiguous-nominal-declaration-v1"),
+        "{error:?}"
+    );
+}
+
+fn on_declared(
+    ex: &GraphNumericBackend,
+    opt: Optimizations,
+    source: &str,
+    check: impl Fn(&mut mech_runtime::MechRuntime),
+) {
+    let doc = mech_runtime::SourceDocument::parse_resolved(
+        "memory:signals.mec",
+        mech_syntax::document::Revision(0),
+        source,
+        Default::default(),
+    )
+    .unwrap()
+    .with_nominal_origin(mech_core::CanonicalNominalPath::new(vec!["signals".to_owned()]).unwrap());
+    on_resolved_input(
+        ex,
+        opt,
+        source,
+        Default::default(),
+        builder,
+        None,
+        Some(&doc),
+        check,
+    );
+}
+
+pub fn enumerations(ex: &GraphNumericBackend, opt: Optimizations) {
+    use mech_core::{
+        SchemaBody,
+        snapshot::{EnumDraft, OptionDraft},
+    };
+    let signal = "<signal> := :idle | :busy\n";
+    let tag = |ordinal, payload: Option<Data>| {
+        Data::Enum(EnumDraft {
+            ordinal,
+            payload: payload.map(Box::new),
+        })
+    };
+    for prefix in ["", "d<m> := 1\n"] {
+        for (body, ordinal) in [
+            ("out<signal> := :idle", 0),
+            ("out := :busy", 1),
+            ("out := :signal/busy", 1),
+            ("<state> := <signal>\nout<state> := :busy", 1),
+            ("s<signal> := :busy\nout<signal> := s", 1),
+            (
+                "identity(x<signal>) => <signal> := x.\nout := identity(:busy)",
+                1,
+            ),
+            ("<other> := :busy | :idle\nout<signal> := :busy", 1),
+            ("~out<signal> := :idle\n~> tick { out = :busy }", 0),
+        ] {
+            let source = format!("{prefix}{signal}{body}\nout");
+            on_declared(ex, opt, &source, |rt| {
+                let snapshot = rt.program_output_value().unwrap().unwrap();
+                let value = snapshot.value();
+                let schemas = value.schemas().unwrap();
+                let SchemaBody::Enum { key, variants } =
+                    schemas.get(value.schema()).unwrap().body()
+                else {
+                    panic!("expected nominal enum for {source}")
+                };
+                assert_eq!(*key, enum_key(&["signals", "signal"]));
+                assert_eq!(
+                    variants.iter().map(|v| v.name.as_str()).collect::<Vec<_>>(),
+                    ["idle", "busy"]
+                );
+                assert_eq!(output(rt), tag(ordinal, None), "{source}");
+                if body.contains("~>") {
+                    rt.step_active_program().unwrap();
+                    assert_eq!(output(rt), tag(1, None), "{source}");
+                }
+            });
+        }
+        for (source, expected) in [
+            (
+                format!("{signal}out<signal?> := :idle"),
+                Data::Option(OptionDraft {
+                    present: true,
+                    value: Some(Box::new(tag(0, None))),
+                }),
+            ),
+            ("out := :alone".into(), Data::Atom),
+            (
+                "<message> := :data<u64> | :missing\nout<message> := :data(9007199254740993)"
+                    .into(),
+                tag(0, Some(Data::U64(9007199254740993))),
+            ),
+            (
+                "<message> := :data<f64> | :missing\nout<message> := :data(3.5)".into(),
+                tag(0, Some(Data::F64(F64Bits::from_f64(3.5)))),
+            ),
+        ] {
+            on_declared(ex, opt, &format!("{prefix}{source}\nout"), |rt| {
+                assert_eq!(output(rt), expected, "{source}")
+            });
+        }
+        for (bad, reason) in [
+            ("out<signal> := :wrong", "unknown-enum-variant"),
+            (
+                "<other> := :idle | :busy\nout<signal> := :other/idle",
+                "unknown-enum-variant",
+            ),
+            (
+                "<other> := :on | :idle\nout := :idle",
+                "ambiguous-enum-variant",
+            ),
+            ("<other> := :on | :on\nout := 1", "duplicate-enum-variant"),
+            (
+                "<other> := :data<f64> | :end\nout<other> := :data",
+                "missing-enum-payload",
+            ),
+            ("out<signal> := :idle(1)", "unexpected-enum-payload"),
+        ] {
+            rejects(opt, &format!("{prefix}{signal}{bad}\nout"), reason);
+        }
     }
 }

@@ -372,6 +372,12 @@ pub(crate) struct CheckedIteration {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+pub(crate) struct CheckedTag {
+    pub tag: crate::source_semantics::ResolvedTag,
+    pub payload: Option<Kind>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Expr {
     Pipe {
         initial: Box<Expr>,
@@ -383,6 +389,12 @@ pub(crate) enum Expr {
     // fixes its representation. A suffix is a checked conversion site.
     Number(Box<Number>, Option<Box<Kind>>),
     Empty,
+    Tag {
+        name: String,
+        annotation: Option<Box<Kind>>,
+        value: Option<Box<Expr>>,
+        checked: Site<CheckedTag>,
+    },
     Text(String),
     Bool(bool),
     Kind(Box<Kind>),

@@ -53,6 +53,13 @@ pub enum Kind {
         repr: Repr,
         parameters: Vec<(String, Unit)>,
     },
+    /// Canonical Platform tags retain the declaration, including variant
+    /// order and closed payload schemas, across body-free interfaces.
+    Atom(crate::NominalKey),
+    Enum {
+        key: crate::NominalKey,
+        variants: Box<[crate::EnumVariantSchema]>,
+    },
 }
 
 #[cfg_attr(
@@ -98,6 +105,51 @@ impl Access {
 }
 
 impl Kind {
+    /// Preserve the declared variant schema as well as its nominal identity.
+    pub fn tag_kind(schema: &crate::SchemaBody) -> Option<Self> {
+        match schema {
+            crate::SchemaBody::Atom(key) => Some(Self::Atom(*key)),
+            crate::SchemaBody::Enum { key, variants } => Some(Self::Enum {
+                key: *key,
+                variants: variants.clone(),
+            }),
+            _ => None,
+        }
+    }
+
+    pub fn tag_schema(&self) -> Option<crate::SchemaDraft> {
+        let body = match self {
+            Self::Atom(key) => crate::SchemaBody::Atom(*key),
+            Self::Enum { key, variants } => crate::SchemaBody::Enum {
+                key: *key,
+                variants: variants.clone(),
+            },
+            _ => return None,
+        };
+        Some(crate::SchemaDraft {
+            body,
+            dimension_parameters: Box::new([]),
+        })
+    }
+
+    /// Closed tag schemas in a decoded interface must meet the same rules
+    /// as the defining declaration, even below a container or arrow.
+    pub fn validate_tags(&self) -> Result<(), String> {
+        if self.any_kind(&mut |kind| match kind {
+            Self::Enum { variants, .. } => {
+                variants.is_empty()
+                    || kind
+                        .tag_schema()
+                        .is_some_and(|schema| schema.finalize_ref().is_err())
+            }
+            Self::Nominal { repr, .. } => repr.validate_tags().is_err(),
+            _ => false,
+        }) {
+            return Err("invalid enum declaration schema".into());
+        }
+        Ok(())
+    }
+
     pub fn affine(&self) -> bool {
         match self {
             Self::Nominal { affine, repr, .. } => *affine || repr.affine(),
@@ -403,8 +455,13 @@ impl Kinds {
     pub fn reserve_declaration(&mut self, lhs: &str) -> Result<String, String> {
         let left = parse::ascii(lhs);
         let (name, _, _) = Self::declaration_head(&left)?;
-        self.pending.insert(name.to_owned());
+        self.reserve_name(name);
         Ok(name.to_owned())
+    }
+
+    /// Retained declarations such as enums already supply a validated name.
+    pub fn reserve_name(&mut self, name: &str) {
+        self.pending.insert(name.to_owned());
     }
 
     /// Define a kind using either a transparent alias (:=) or a declaration (::=).

@@ -6,7 +6,7 @@ fn bracketed(text: &str) -> Option<&str> {
 }
 
 impl Module {
-    pub(super) fn empty(
+    pub(crate) fn empty(
         name: &str,
         catalog: crate::source_semantics::CatalogScope,
     ) -> Result<Self> {
@@ -14,6 +14,9 @@ impl Module {
         Ok(Self {
             name: name.into(),
             kinds: Kinds::new(name),
+            types: Default::default(),
+            declarations: vec![],
+            imported_enum_qualifiers: Default::default(),
             exports: Interface {
                 version: 16,
                 module: name.into(),
@@ -47,12 +50,14 @@ impl Module {
 
     #[cfg(feature = "compiler")]
     pub(crate) fn collect(
-        name: &str,
+        self,
         members: impl Iterator<Item = mech_syntax::document::SyntaxNode>,
         imports: &[Interface],
-        catalog: crate::source_semantics::CatalogScope,
+        mut declarations: Declarations,
+        mut enums: crate::source_semantics::PendingEnums<'_>,
     ) -> Result<Self> {
         use syntax::Form;
+        let name = self.name.clone();
         // An embedding can supply the same decoded interface more than once.
         // Reject conflicting contracts before looking up any individual item.
         let mut interfaces = BTreeMap::new();
@@ -64,9 +69,11 @@ impl Module {
                 return Err(format!("conflicting interfaces for {key}"));
             }
         }
-        let mut m = Self::empty(name, catalog)?;
+        let mut m = self;
+        for key in enums.names() {
+            m.kinds.reserve_name(key);
+        }
         let mut kinds = vec![];
-        let mut declarations = Declarations::default();
         let mut contexts = vec![];
         let mut handlers = BTreeMap::new();
         let mut globals = vec![];
@@ -126,19 +133,28 @@ impl Module {
         }
         // Resolve alias dependencies only in the defining module. A pass with
         // no successful declaration leaves a cycle or a missing dependency.
-        while !kinds.is_empty() {
-            let before = kinds.len();
+        while !kinds.is_empty() || enums.len() != 0 {
+            let before = kinds.len() + enums.len();
             let mut retry = vec![];
             let mut diagnostics = Vec::new();
+            enums.resolve(
+                &mut m.types,
+                &mut m.declarations,
+                &mut m.kinds,
+                &mut diagnostics,
+            )?;
             for (key, lhs, rhs, nominal, node, line) in kinds {
                 if let Err(error) = m.kinds.declare(&lhs, &rhs, nominal) {
                     diagnostics.push(format!("{name}:{line}: {lhs}: {error}"));
                     retry.push((key, lhs, rhs, nominal, node, line));
                     continue;
                 }
+                let decl = m.kinds.export(&key)?;
+                if enums.len() != 0 || matches!(&decl.kind, Kind::Enum { .. } | Kind::Atom(_)) {
+                    m.types.bind_checked_kind(&key, &decl.kind, &node);
+                }
                 if nominal {
                     let key = key.as_str();
-                    let decl = m.kinds.export(key)?;
                     if stores_context(&decl.kind) {
                         return Err(format!("{lhs} cannot store a context"));
                     }
@@ -157,7 +173,7 @@ impl Module {
                     }
                 }
             }
-            if retry.len() == before {
+            if retry.len() + enums.len() == before {
                 return Err(diagnostics.join("\n"));
             }
             kinds = retry;
@@ -491,6 +507,7 @@ impl Module {
         }
         for (local, kind) in kinds {
             self.kinds.import(&local, kind.clone())?;
+            self.types.bind_checked_kind(&local, &kind.kind, node);
         }
         self.dependencies
             .entry(module)
@@ -654,6 +671,7 @@ impl Closed for Expr {
                 }
                 frame.depth > 0 && frame.module.constants.contains_key(key)
             }
+            Expr::Tag { value, .. } => value.as_deref().is_none_or(closed),
             Expr::Negate(x) => closed(x),
             Expr::Binary(x, _, y, _) => closed(x) && closed(y),
             Expr::Tuple(xs) | Expr::Set(xs) => xs.iter().all(closed),

@@ -2100,7 +2100,7 @@ impl SemanticBuilder {
             let variant_name = if let Some((qualifier, variant)) = variant_name.rsplit_once('/') {
                 // Imported enum values carry their exact schema, although
                 // their defining declaration is not local to this document.
-                let local = self.declared_kinds.get(qualifier);
+                let local = self.types.kinds.get(qualifier);
                 if !local.is_some_and(|schema| schema.body == enum_expected.body)
                     && (local.is_some()
                         || self.imported_enum_qualifiers.get(key).map(String::as_str)

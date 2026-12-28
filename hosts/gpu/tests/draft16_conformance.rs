@@ -116,6 +116,9 @@ fn checked_call_boundaries() {
         catalog_parity::calls(executor, opt);
         catalog_parity::collections(executor, opt);
         catalog_parity::suffixes(executor, opt);
+        namespace_parity::enumerations(executor, opt);
+        namespace_parity::constructors(executor, opt);
+        namespace_parity::payload_limits(executor, opt);
         namespace_parity::selections(executor, opt);
         namespace_parity::reexports(executor, opt);
         namespace_parity::fences(executor, opt);
@@ -125,6 +128,7 @@ fn checked_call_boundaries() {
         namespace_parity::navigation(executor, opt);
         namespace_parity::families(executor, opt);
         namespace_parity::identities(executor, opt);
+        namespace_parity::refinement_identity(executor, opt);
         namespace_parity::arguments(executor, opt);
         specialization_parity::aliases(executor, opt);
         specialization_parity::dependent(executor, opt);

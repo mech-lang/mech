@@ -29,6 +29,17 @@ impl Module {
                 [inner],
             ) => return expr(inner),
             (K::Literal, _) => return self.resolve_literal(n),
+            (K::TupleStruct, _) => {
+                let tag = d::TupleStructSyntax::cast(n.clone()).ok_or_else(|| unsupported(n))?;
+                let name = tag.name().ok_or_else(|| unsupported(n))?;
+                let value = tag.value().ok_or_else(|| unsupported(n))?;
+                Expr::Tag {
+                    name: text(name.syntax())?,
+                    annotation: None,
+                    value: Some(Box::new(expr(value.syntax())?)),
+                    checked: Site::at(n),
+                }
+            }
             (K::Identifier | K::PrefixedContextPath | K::ContextValue, _) => Expr::Name(text(n)?),
             (K::Variable, [id]) => return expr(id),
             (K::NegateFactor, [value]) => Expr::Negate(Box::new(expr(value)?)),
@@ -306,6 +317,18 @@ impl Module {
         let lit = d::LiteralSyntax::cast(n.clone()).ok_or_else(|| unsupported(n))?;
         if let Some((digits, suffix)) = number_parts(&lit)? {
             return self.resolve_number(digits, suffix);
+        }
+        if let Some(Value::Atom(atom)) = lit.value() {
+            let annotation = lit
+                .annotation()
+                .map(|a| self.kinds.resolve(&kirby(a.syntax())?).map(Box::new))
+                .transpose()?;
+            return Ok(Expr::Tag {
+                name: text(atom.syntax())?.trim_start_matches(':').to_owned(),
+                annotation,
+                value: None,
+                checked: Site::at(n),
+            });
         }
         if lit.annotation().is_some() {
             return Err(unsupported(n));

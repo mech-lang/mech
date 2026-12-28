@@ -70,6 +70,8 @@ pub(crate) use declarations::{Declarations, Role};
 
 #[path = "document_lowering.rs"]
 mod document_lowering;
+#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+pub(crate) use document_lowering::PendingEnums;
 
 #[path = "output_projection.rs"]
 mod output_projection;
@@ -3756,17 +3758,243 @@ impl NamedKindPathResolver for BuiltinKindPaths {
     }
 }
 
-#[derive(Clone)]
-struct DeclaredEnumVariant {
+#[derive(Clone, Debug, Default)]
+pub(crate) struct DocumentTypes {
+    kinds: BTreeMap<String, SchemaDraft>,
+    variants: BTreeMap<String, Vec<DeclaredEnumVariant>>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct DeclaredEnumVariant {
     schema: SchemaDraft,
     ordinal: u32,
     payload: Option<SchemaBody>,
 }
 
-struct PendingNominalDeclaration {
+#[derive(Clone, Debug)]
+pub(crate) struct PendingNominalDeclaration {
     document_id: u64,
-    relative_path: Box<[String]>,
+    pub(crate) relative_path: Box<[String]>,
     schema: SchemaDraft,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum ResolvedTag {
+    Atom(NominalKey),
+    Variant(DeclaredEnumVariant),
+}
+
+impl ResolvedTag {
+    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    pub(crate) fn kind(&self) -> mech_core::type_system::kind::Kind {
+        use mech_core::type_system::kind::Kind;
+        match self {
+            Self::Atom(key) => Kind::Atom(*key),
+            Self::Variant(v) => Kind::tag_kind(&v.schema.body).expect("resolved enum variant"),
+        }
+    }
+
+    pub(crate) fn payload(&self) -> Option<&SchemaBody> {
+        match self {
+            Self::Atom(_) => None,
+            Self::Variant(variant) => variant.payload.as_ref(),
+        }
+    }
+}
+
+impl DocumentTypes {
+    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    pub(crate) fn bind_checked_kind(
+        &mut self,
+        name: &str,
+        kind: &crate::draft16::Kind,
+        syntax: &SyntaxNode,
+    ) {
+        // Only closed, storage-preserving declarations are visible at a
+        // native schema boundary. Never erase a unit or a private owner.
+        let schema = kind.tag_schema().or_else(|| {
+            let ty = crate::draft16::declared_type(kind).ok()?;
+            schema_draft_from_resolved::<SchemaDraft>(
+                &ty,
+                SourceSemanticAnchor::for_node(syntax),
+                &[],
+            )
+            .ok()
+        });
+        if let Some(schema) = schema {
+            self.kinds.insert(name.to_owned(), schema);
+        }
+    }
+
+    pub(crate) fn resolve_tag(
+        &self,
+        imported: &BTreeMap<NominalKey, String>,
+        name: &str,
+        expected: Option<&SchemaDraft>,
+        syntax: &SyntaxNode,
+        has_payload: bool,
+    ) -> Result<ResolvedTag, SourceSemanticError> {
+        let anchor = SourceSemanticAnchor::for_node(syntax);
+        if let Some(variant) = self.declared_enum_variant(imported, name, expected, syntax)? {
+            match (has_payload, variant.payload.is_some()) {
+                (false, true) => {
+                    return Err(SourceSemanticError {
+                        code: "source-semantics/missing-enum-payload",
+                        message: format!("enum variant {name} requires a payload"),
+                        anchor,
+                    });
+                }
+                (true, false) => {
+                    return Err(SourceSemanticError {
+                        code: "source-semantics/unexpected-enum-payload",
+                        message: format!("enum variant {name} does not accept a payload"),
+                        anchor,
+                    });
+                }
+                _ => return Ok(ResolvedTag::Variant(variant)),
+            }
+        }
+        let path = CanonicalNominalPath::new(
+            name.split('/')
+                .filter(|segment| !segment.is_empty())
+                .map(str::to_owned)
+                .collect::<Vec<_>>(),
+        )
+        .map_err(|error| internal(anchor, format!("invalid atom path: {error:?}")))?;
+        Ok(ResolvedTag::Atom(NominalKey::from_path(
+            NominalKind::Atom,
+            &path,
+        )))
+    }
+
+    fn declared_enum_variant(
+        &self,
+        imported_enum_qualifiers: &BTreeMap<NominalKey, String>,
+        name: &str,
+        expected: Option<&SchemaDraft>,
+        syntax: &SyntaxNode,
+    ) -> Result<Option<DeclaredEnumVariant>, SourceSemanticError> {
+        let expected_enum = expected.and_then(|expected| match &expected.body {
+            SchemaBody::Enum { .. } => Some(expected.clone()),
+            SchemaBody::Option(payload) if matches!(payload.as_ref(), SchemaBody::Enum { .. }) => {
+                Some(SchemaDraft {
+                    body: payload.as_ref().clone(),
+                    dimension_parameters: expected.dimension_parameters.clone(),
+                })
+            }
+            _ => None,
+        });
+        let qualified_enum = name.contains('/');
+        if qualified_enum && expected_enum.is_none() {
+            // A qualified atom is an enum selector only when its surrounding
+            // value position establishes an enum schema, or its qualifier
+            // names a declared enum. Other full paths remain nominal data,
+            // even when the first segment names a declared non-enum kind.
+            let is_declared_enum = name
+                .rsplit_once('/')
+                .and_then(|(qualifier, _)| self.kinds.get(qualifier))
+                .is_some_and(|schema| matches!(schema.body, SchemaBody::Enum { .. }));
+            if !is_declared_enum {
+                return Ok(None);
+            }
+        }
+        let (name, qualified) = match name.rsplit_once('/') {
+            Some((qualifier, variant)) => match self.kinds.get(qualifier) {
+                Some(schema) if matches!(schema.body, SchemaBody::Enum { .. }) => {
+                    (variant, Some(schema))
+                }
+                Some(_) => {
+                    return Err(SourceSemanticError {
+                        code: "source-semantics/unknown-enum-variant",
+                        message: format!("{qualifier} is not an enum kind"),
+                        anchor: SourceSemanticAnchor::for_node(syntax),
+                    });
+                }
+                // Imports retain the exact enum key. The compiler also
+                // supplies its defining qualifier, so a typo cannot silently
+                // select a same-named variant from that schema.
+                None if expected_enum.as_ref().is_some_and(|schema| {
+                    matches!(&schema.body, SchemaBody::Enum { key, .. }
+                            if imported_enum_qualifiers.get(key).map(String::as_str)
+                                == Some(qualifier))
+                }) =>
+                {
+                    (variant, None)
+                }
+                None if expected_enum.is_some() => {
+                    return Err(SourceSemanticError {
+                        code: "source-semantics/unknown-enum-variant",
+                        message: format!("unknown enum qualifier {qualifier}"),
+                        anchor: SourceSemanticAnchor::for_node(syntax),
+                    });
+                }
+                // Outside an enum context, an undeclared qualifier belongs
+                // to the nominal atom path handled by the caller.
+                None => return Ok(None),
+            },
+            None => (name, None),
+        };
+        if let (Some(expected), Some(qualified)) = (expected_enum.as_ref(), qualified)
+            && expected != qualified
+        {
+            return Err(SourceSemanticError {
+                code: "source-semantics/unknown-enum-variant",
+                message: format!("variant {name} does not belong to the expected enum"),
+                anchor: SourceSemanticAnchor::for_node(syntax),
+            });
+        }
+        let expected = qualified.or(expected_enum.as_ref());
+        // An imported value retains its exact enum schema, even though the
+        // defining root's declaration table is not visible in this root.
+        if let Some(schema) = expected
+            && let SchemaBody::Enum { variants, .. } = &schema.body
+        {
+            return variants
+                .iter()
+                .enumerate()
+                .find(|(_, variant)| variant.name == name)
+                .map(|(ordinal, variant)| {
+                    Some(DeclaredEnumVariant {
+                        schema: schema.clone(),
+                        ordinal: ordinal as u32,
+                        payload: variant.payload.clone(),
+                    })
+                })
+                .ok_or_else(|| SourceSemanticError {
+                    code: "source-semantics/unknown-enum-variant",
+                    message: format!("variant {name} does not belong to the expected enum"),
+                    anchor: SourceSemanticAnchor::for_node(syntax),
+                });
+        }
+        let Some(variants) = self.variants.get(name) else {
+            if qualified_enum {
+                return Err(SourceSemanticError {
+                    code: "source-semantics/unknown-enum-variant",
+                    message: format!("variant {name} does not belong to the expected enum"),
+                    anchor: SourceSemanticAnchor::for_node(syntax),
+                });
+            }
+            return Ok(None);
+        };
+        let selected = variants
+            .iter()
+            .filter(|variant| expected.is_none_or(|expected| expected == &variant.schema))
+            .cloned()
+            .collect::<Vec<_>>();
+        match selected.as_slice() {
+            [] => Err(SourceSemanticError {
+                code: "source-semantics/unknown-enum-variant",
+                message: format!("variant {name} does not belong to the expected enum"),
+                anchor: SourceSemanticAnchor::for_node(syntax),
+            }),
+            [variant] => Ok(Some(variant.clone())),
+            _ => Err(SourceSemanticError {
+                code: "source-semantics/ambiguous-enum-variant",
+                message: format!("variant {name} requires an enum kind annotation"),
+                anchor: SourceSemanticAnchor::for_node(syntax),
+            }),
+        }
+    }
 }
 
 struct SemanticBuilder {
@@ -3785,9 +4013,8 @@ struct SemanticBuilder {
     inputs: Vec<PendingInput>,
     input_by_name: BTreeMap<String, u32>,
     input_declarations: BTreeMap<String, SchemaDraft>,
-    declared_kinds: BTreeMap<String, SchemaDraft>,
+    types: DocumentTypes,
     declaration_schemas: Vec<PendingNominalDeclaration>,
-    declared_variants: BTreeMap<String, Vec<DeclaredEnumVariant>>,
     imported_enum_qualifiers: BTreeMap<NominalKey, String>,
     nodes: Vec<PendingNode>,
     states: Vec<PendingState>,
@@ -3843,11 +4070,7 @@ impl SemanticBuilder {
         &self,
         annotation: &KindAnnotationSyntax,
     ) -> Result<SchemaDraft, SourceSemanticError> {
-        annotation_schema_draft_with_declarations(
-            annotation,
-            &self.declared_kinds,
-            &BTreeSet::new(),
-        )
+        annotation_schema_draft_with_declarations(annotation, &self.types.kinds, &BTreeSet::new())
     }
 
     fn scalar_annotation_schema(
@@ -3860,134 +4083,6 @@ impl SemanticBuilder {
             message: "this value position requires a builtin scalar kind annotation".to_owned(),
             anchor: SourceSemanticAnchor::for_node(annotation.syntax()),
         })
-    }
-
-    fn declared_enum_variant(
-        &self,
-        name: &str,
-        expected: Option<&SchemaDraft>,
-        syntax: &SyntaxNode,
-    ) -> Result<Option<DeclaredEnumVariant>, SourceSemanticError> {
-        let expected_enum = expected.and_then(|expected| match &expected.body {
-            SchemaBody::Enum { .. } => Some(expected.clone()),
-            SchemaBody::Option(payload) if matches!(payload.as_ref(), SchemaBody::Enum { .. }) => {
-                Some(SchemaDraft {
-                    body: payload.as_ref().clone(),
-                    dimension_parameters: expected.dimension_parameters.clone(),
-                })
-            }
-            _ => None,
-        });
-        let qualified_enum = name.contains('/');
-        if qualified_enum && expected_enum.is_none() {
-            // A qualified atom is an enum selector only when its surrounding
-            // value position establishes an enum schema, or its qualifier
-            // names a declared enum. Other full paths remain nominal data,
-            // even when the first segment names a declared non-enum kind.
-            let is_declared_enum = name
-                .rsplit_once('/')
-                .and_then(|(qualifier, _)| self.declared_kinds.get(qualifier))
-                .is_some_and(|schema| matches!(schema.body, SchemaBody::Enum { .. }));
-            if !is_declared_enum {
-                return Ok(None);
-            }
-        }
-        let (name, qualified) = match name.rsplit_once('/') {
-            Some((qualifier, variant)) => match self.declared_kinds.get(qualifier) {
-                Some(schema) if matches!(schema.body, SchemaBody::Enum { .. }) => {
-                    (variant, Some(schema))
-                }
-                Some(_) => {
-                    return Err(SourceSemanticError {
-                        code: "source-semantics/unknown-enum-variant",
-                        message: format!("{qualifier} is not an enum kind"),
-                        anchor: SourceSemanticAnchor::for_node(syntax),
-                    });
-                }
-                // Imports retain the exact enum key. The compiler also
-                // supplies its defining qualifier, so a typo cannot silently
-                // select a same-named variant from that schema.
-                None if expected_enum.as_ref().is_some_and(|schema| {
-                    matches!(&schema.body, SchemaBody::Enum { key, .. }
-                            if self.imported_enum_qualifiers.get(key).map(String::as_str)
-                                == Some(qualifier))
-                }) =>
-                {
-                    (variant, None)
-                }
-                None if expected_enum.is_some() => {
-                    return Err(SourceSemanticError {
-                        code: "source-semantics/unknown-enum-variant",
-                        message: format!("unknown enum qualifier {qualifier}"),
-                        anchor: SourceSemanticAnchor::for_node(syntax),
-                    });
-                }
-                // Outside an enum context, an undeclared qualifier belongs
-                // to the nominal atom path handled by the caller.
-                None => return Ok(None),
-            },
-            None => (name, None),
-        };
-        if let (Some(expected), Some(qualified)) = (expected_enum.as_ref(), qualified)
-            && expected != qualified
-        {
-            return Err(SourceSemanticError {
-                code: "source-semantics/unknown-enum-variant",
-                message: format!("variant {name} does not belong to the expected enum"),
-                anchor: SourceSemanticAnchor::for_node(syntax),
-            });
-        }
-        let expected = qualified.or(expected_enum.as_ref());
-        // An imported value retains its exact enum schema, even though the
-        // defining root's declaration table is not visible in this root.
-        if let Some(schema) = expected
-            && let SchemaBody::Enum { variants, .. } = &schema.body
-        {
-            return variants
-                .iter()
-                .enumerate()
-                .find(|(_, variant)| variant.name == name)
-                .map(|(ordinal, variant)| {
-                    Some(DeclaredEnumVariant {
-                        schema: schema.clone(),
-                        ordinal: ordinal as u32,
-                        payload: variant.payload.clone(),
-                    })
-                })
-                .ok_or_else(|| SourceSemanticError {
-                    code: "source-semantics/unknown-enum-variant",
-                    message: format!("variant {name} does not belong to the expected enum"),
-                    anchor: SourceSemanticAnchor::for_node(syntax),
-                });
-        }
-        let Some(variants) = self.declared_variants.get(name) else {
-            if qualified_enum {
-                return Err(SourceSemanticError {
-                    code: "source-semantics/unknown-enum-variant",
-                    message: format!("variant {name} does not belong to the expected enum"),
-                    anchor: SourceSemanticAnchor::for_node(syntax),
-                });
-            }
-            return Ok(None);
-        };
-        let selected = variants
-            .iter()
-            .filter(|variant| expected.is_none_or(|expected| expected == &variant.schema))
-            .cloned()
-            .collect::<Vec<_>>();
-        match selected.as_slice() {
-            [] => Err(SourceSemanticError {
-                code: "source-semantics/unknown-enum-variant",
-                message: format!("variant {name} does not belong to the expected enum"),
-                anchor: SourceSemanticAnchor::for_node(syntax),
-            }),
-            [variant] => Ok(Some(variant.clone())),
-            _ => Err(SourceSemanticError {
-                code: "source-semantics/ambiguous-enum-variant",
-                message: format!("variant {name} requires an enum kind annotation"),
-                anchor: SourceSemanticAnchor::for_node(syntax),
-            }),
-        }
     }
 
     fn new(anchor: SourceSemanticAnchor) -> Self {
@@ -4005,9 +4100,8 @@ impl SemanticBuilder {
             inputs: Vec::new(),
             input_by_name: BTreeMap::new(),
             input_declarations: BTreeMap::new(),
-            declared_kinds: BTreeMap::new(),
+            types: DocumentTypes::default(),
             declaration_schemas: Vec::new(),
-            declared_variants: BTreeMap::new(),
             imported_enum_qualifiers: BTreeMap::new(),
             nodes: Vec::new(),
             states: Vec::new(),
@@ -6078,7 +6172,7 @@ impl SemanticBuilder {
                 .as_ref()
                 .is_some_and(|s| s.body == SchemaBody::ReifiedType)
             && let (KindExpr::TypeOf(inner), dimensions) =
-                annotation_kind_expr(&annotation, &self.declared_kinds)?
+                annotation_kind_expr(&annotation, &self.types.kinds)?
         {
             let required = Self::reified_data(*inner, dimensions, annotation.syntax())?;
             if !matches!(value, PendingValue::Constant(i) if self.constants[i].data == required) {
@@ -6246,59 +6340,31 @@ impl SemanticBuilder {
                 .map(|annotation| self.annotation_schema_draft(&annotation))
                 .transpose()?;
             let variant_name = source.trim_start_matches(':');
-            if let Some(variant) = self.declared_enum_variant(
+            let tag = self.types.resolve_tag(
+                &self.imported_enum_qualifiers,
                 variant_name,
                 annotation.as_ref().or(contextual),
                 value.syntax(),
-            )? {
-                if variant.payload.is_some() {
-                    return Err(SourceSemanticError {
-                        code: "source-semantics/missing-enum-payload",
-                        message: format!("enum variant {variant_name} requires a payload"),
-                        anchor: SourceSemanticAnchor::for_node(value.syntax()),
-                    });
-                }
-                let enumeration = self.constant_draft(
-                    variant.schema,
-                    ValueDataDraft::Enum(EnumDraft {
-                        ordinal: variant.ordinal,
-                        payload: None,
-                    }),
-                );
-                return match annotation.as_ref().or(contextual) {
-                    Some(expected) => self.conform_schema_draft(
-                        enumeration,
-                        expected,
-                        value.syntax(),
-                        "source-semantics/incompatible-literal-kind",
-                        "enum variant does not satisfy its contextual kind",
-                    ),
-                    None => Ok(enumeration),
-                };
-            }
-            let path = CanonicalNominalPath::new(
-                source
-                    .trim_start_matches(':')
-                    .split('/')
-                    .filter(|segment| !segment.is_empty())
-                    .map(str::to_owned)
-                    .collect::<Vec<_>>(),
-            )
-            .map_err(|error| {
-                internal(
-                    SourceSemanticAnchor::for_node(value.syntax()),
-                    format!("invalid atom path: {error:?}"),
-                )
-            })?;
-            let key = NominalKey::from_path(NominalKind::Atom, &path);
-            let atom = self.constant_exact(SchemaBody::Atom(key), ValueDataDraft::Atom);
-            return match annotation {
-                Some(annotation) => self.conform_schema_draft(
+                false,
+            )?;
+            let (expected, message) = match &tag {
+                ResolvedTag::Variant(_) => (
+                    annotation.as_ref().or(contextual),
+                    "enum variant does not satisfy its contextual kind",
+                ),
+                ResolvedTag::Atom(_) => (
+                    annotation.as_ref(),
+                    "atom literal does not satisfy its exact kind annotation",
+                ),
+            };
+            let atom = self.pack_tag(&tag, None, value.syntax(), variant_name)?;
+            return match expected {
+                Some(kind) => self.conform_schema_draft(
                     atom,
-                    &annotation,
+                    kind,
                     value.syntax(),
                     "source-semantics/incompatible-literal-kind",
-                    "atom literal does not satisfy its exact kind annotation",
+                    message,
                 ),
                 None => Ok(atom),
             };
@@ -6633,7 +6699,7 @@ impl SemanticBuilder {
         kind: &KindAnnotationSyntax,
         annotation: Option<BuiltinSchema>,
     ) -> Result<PendingValue, SourceSemanticError> {
-        let (kind_expr, dimensions) = annotation_kind_expr(kind, &self.declared_kinds)?;
+        let (kind_expr, dimensions) = annotation_kind_expr(kind, &self.types.kinds)?;
         let data = Self::reified_data(kind_expr, dimensions, kind.syntax())?;
         self.exact_literal_constant(annotation, SchemaBody::ReifiedType, data, kind.syntax())
     }
@@ -7858,6 +7924,77 @@ impl SemanticBuilder {
         )
     }
 
+    /// Receive a resolved tag and an already converted payload. The same
+    /// ordinal and schema apply to embedded constants and live graph edges.
+    fn pack_tag(
+        &mut self,
+        tag: &ResolvedTag,
+        payload: Option<PendingValue>,
+        syntax: &SyntaxNode,
+        name: &str,
+    ) -> Result<PendingValue, SourceSemanticError> {
+        let variant = match tag {
+            ResolvedTag::Atom(key) => {
+                let atom = self.constant_exact(SchemaBody::Atom(*key), ValueDataDraft::Atom);
+                return match payload {
+                    Some(value) => self.pack_tuple(vec![atom, value], syntax),
+                    None => Ok(atom),
+                };
+            }
+            ResolvedTag::Variant(variant) => variant,
+        };
+        let data = ValueDataDraft::Enum(EnumDraft {
+            ordinal: variant.ordinal,
+            payload: None,
+        });
+        let Some(value) = payload else {
+            return Ok(self.constant_draft(variant.schema.clone(), data));
+        };
+        let value = match variant.payload.as_ref() {
+            Some(body)
+                if *body != SchemaBody::Dynamic && &self.schema_draft_of(value)?.body != body =>
+            {
+                self.conform_schema_draft(
+                    value,
+                    &SchemaDraft {
+                        body: body.clone(),
+                        dimension_parameters: Box::new([]),
+                    },
+                    syntax,
+                    "source-semantics/incompatible-enum-payload",
+                    "enum payload does not satisfy its declared kind",
+                )?
+            }
+            _ => value,
+        };
+        if let PendingValue::Constant(index) = value {
+            let embedded = self.constants.len();
+            self.constants.push(PendingConstant {
+                schema: variant.schema.clone().into(),
+                data,
+                dynamic_payload: None,
+                embedded_constant: Some((
+                    index,
+                    matches!(variant.payload, Some(SchemaBody::Dynamic))
+                        && !matches!(self.constants[index].schema.body, SchemaBody::Dynamic),
+                )),
+            });
+            return Ok(PendingValue::Constant(embedded));
+        }
+        let ordinal = self.constant(
+            BuiltinSchema::Index,
+            ValueDataDraft::Index(u64::from(variant.ordinal) + 1),
+        );
+        Ok(self.emit_with_schema_draft(
+            "core/enum-pack",
+            vec![ordinal, value],
+            variant.schema.clone(),
+            syntax,
+            "enum-constructor",
+            Some(name.to_owned()),
+        ))
+    }
+
     fn tuple_struct(
         &mut self,
         tuple: &TupleStructSyntax,
@@ -7866,54 +8003,25 @@ impl SemanticBuilder {
         let name = self.required(tuple.name(), tuple.syntax(), "a tuple-structure name")?;
         let value = self.required(tuple.value(), tuple.syntax(), "a tuple-structure value")?;
         let variant_name = node_text(name.syntax())?;
-        if let Some(variant) =
-            self.declared_enum_variant(&variant_name, expected, tuple.syntax())?
-        {
-            let payload = variant.payload.clone().ok_or_else(|| SourceSemanticError {
-                code: "source-semantics/unexpected-enum-payload",
-                message: format!("enum variant {variant_name} does not accept a payload"),
-                anchor: SourceSemanticAnchor::for_node(tuple.syntax()),
-            })?;
+        let tag = self.types.resolve_tag(
+            &self.imported_enum_qualifiers,
+            &variant_name,
+            expected,
+            tuple.syntax(),
+            true,
+        )?;
+        if let Some(payload) = tag.payload() {
             let payload_schema = SchemaDraft {
-                body: payload,
+                body: payload.clone(),
                 dimension_parameters: Box::new([]),
             };
-            let dynamic_payload = matches!(payload_schema.body, SchemaBody::Dynamic);
             let value = self.contextual_expression(
                 &value,
                 Some(&payload_schema),
                 "source-semantics/incompatible-enum-payload",
                 "enum payload does not satisfy its declared kind",
             )?;
-            if let PendingValue::Constant(index) = value {
-                let embedded = self.constants.len();
-                self.constants.push(PendingConstant {
-                    schema: variant.schema.into(),
-                    data: ValueDataDraft::Enum(EnumDraft {
-                        ordinal: variant.ordinal,
-                        payload: None,
-                    }),
-                    dynamic_payload: None,
-                    embedded_constant: Some((
-                        index,
-                        dynamic_payload
-                            && !matches!(self.constants[index].schema.body, SchemaBody::Dynamic),
-                    )),
-                });
-                return Ok(PendingValue::Constant(embedded));
-            }
-            let ordinal = self.constant(
-                BuiltinSchema::Index,
-                ValueDataDraft::Index(u64::from(variant.ordinal) + 1),
-            );
-            return Ok(self.emit_with_schema_draft(
-                "core/enum-pack",
-                vec![ordinal, value],
-                variant.schema,
-                tuple.syntax(),
-                "enum-constructor",
-                Some(variant_name),
-            ));
+            return self.pack_tag(&tag, Some(value), tuple.syntax(), &variant_name);
         }
         let context = expected.and_then(|schema| match &schema.body {
             SchemaBody::Tuple(items) if items.len() == 2 => {
@@ -7927,37 +8035,7 @@ impl SemanticBuilder {
             "source-semantics/incompatible-tuple-struct-kind",
             "tuple-structure payload does not satisfy its declared kind",
         )?;
-        let path = CanonicalNominalPath::new(
-            node_text(name.syntax())?
-                .split('/')
-                .map(str::to_owned)
-                .collect::<Vec<_>>(),
-        )
-        .map_err(|error| {
-            internal(
-                SourceSemanticAnchor::for_node(tuple.syntax()),
-                format!("invalid tuple-structure tag: {error:?}"),
-            )
-        })?;
-        let tag_schema = SchemaBody::Atom(NominalKey::from_path(NominalKind::Atom, &path));
-        let tag = self.constant_exact(tag_schema.clone(), ValueDataDraft::Atom);
-        let mut parameters = Vec::new();
-        let payload = embed_schema_draft(
-            self.schema_draft_of(value)?.as_ref(),
-            &mut parameters,
-            SourceSemanticAnchor::for_node(tuple.syntax()),
-        )?;
-        Ok(self.emit_with_schema_draft(
-            "core/composite-pack",
-            vec![tag, value],
-            SchemaDraft {
-                dimension_parameters: parameters.into_boxed_slice(),
-                body: SchemaBody::Tuple(vec![tag_schema, payload].into_boxed_slice()),
-            },
-            tuple.syntax(),
-            "tuple-struct",
-            None,
-        ))
+        self.pack_tag(&tag, Some(value), tuple.syntax(), &variant_name)
     }
 
     fn slice(&mut self, slice: &SliceSyntax) -> Result<PendingValue, SourceSemanticError> {

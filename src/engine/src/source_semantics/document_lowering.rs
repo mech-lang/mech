@@ -25,6 +25,8 @@ use linked_source_functions::{LinkedSourceFunction, LinkedSourceScope};
 pub(super) mod document_imports;
 #[path = "document_types.rs"]
 mod document_types;
+#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+pub(crate) use document_types::PendingEnums;
 
 enum DocumentUnit {
     // Source imports, context binding and authority belong to the canonical
@@ -62,7 +64,7 @@ struct DeferredInline {
 /// fences. A named or disabled fence owns a different scope.
 fn root_nodes(
     units: Vec<DocumentUnit>,
-    include: impl Fn(&DocumentUnit) -> bool,
+    mut include: impl FnMut(&DocumentUnit) -> bool,
 ) -> impl Iterator<Item = SyntaxNode> {
     let mut pending: Vec<_> = units.into_iter().rev().collect();
     std::iter::from_fn(move || {
@@ -97,7 +99,9 @@ impl CanonicalSourceFrontend {
     /// scalar kirby can name a unit (also inside a matrix or literal suffix).
     /// Only look up kind positions, never expression names or source text.
     pub fn needs_type_environment(&self, document: &DocumentSyntax) -> bool {
-        use mech_syntax::document::{AstNode, KindDefineSyntax, KindScalarSyntax};
+        use mech_syntax::document::{
+            AstNode, EnumDefineSyntax, KindDefineSyntax, KindScalarSyntax,
+        };
         use std::collections::BTreeSet;
         // Collect both sides before resolving a bare name. Local aliases
         // such as <A> shadow built-in units regardless of declaration order.
@@ -108,6 +112,7 @@ impl CanonicalSourceFrontend {
                 return true;
             }
             if let Some(name) = KindDefineSyntax::cast(node.clone()).and_then(|k| k.name())
+                .or_else(|| EnumDefineSyntax::cast(node.clone()).and_then(|k| k.name()))
                 && let Ok(name) = name.syntax().text()
             {
                 declared.insert(name);
@@ -139,12 +144,31 @@ impl CanonicalSourceFrontend {
         let (mut units, mut exports) = (Vec::new(), Vec::new());
         collect_document_units(document.syntax(), &mut units, &mut exports)
             .map_err(|e| e.to_string())?;
-        let members = root_nodes(units, |_| true);
-        crate::draft16::Module::collect(
-            name,
-            members.chain(exports.into_iter().map(|e| e.syntax().clone())),
+        let mut module = crate::draft16::Module::empty(name, CatalogScope::new(catalog)?)?;
+        let mut declarations = Declarations::default();
+        // Enum definitions already have a canonical resolver and a durable
+        // identity. Install that declaration in the same namespace as aliases
+        // and imports before checking any body.
+        let mut enums = Vec::new();
+        let members = root_nodes(units, |unit| match unit {
+            DocumentUnit::Enum(definition) => {
+                enums.push(DocumentUnit::Enum(definition.clone()));
+                false
+            }
+            _ => true,
+        })
+        .collect::<Vec<_>>();
+        let pending =
+            PendingEnums::collect(&enums, self.nominal_origin.as_ref(), &mut declarations)
+                .map_err(|e| e.to_string())?;
+        module.imported_enum_qualifiers = self.imported_enum_qualifiers.clone();
+        module.collect(
+            members
+                .into_iter()
+                .chain(exports.into_iter().map(|e| e.syntax().clone())),
             imports,
-            CatalogScope::new(catalog)?,
+            declarations,
+            pending,
         )
     }
 }
@@ -2468,8 +2492,7 @@ enum OrderedRootExport {
 struct OrderedDocumentScope {
     input_by_name: BTreeMap<String, u32>,
     input_declarations: BTreeMap<String, SchemaDraft>,
-    declared_kinds: BTreeMap<String, SchemaDraft>,
-    declared_variants: BTreeMap<String, Vec<DeclaredEnumVariant>>,
+    types: DocumentTypes,
     bindings: BTreeMap<String, PendingBinding>,
     scope_definitions: BTreeSet<String>,
     external_definitions: BTreeSet<String>,
@@ -2481,8 +2504,7 @@ impl OrderedDocumentScope {
         Self {
             input_by_name: builder.input_by_name.clone(),
             input_declarations: builder.input_declarations.clone(),
-            declared_kinds: builder.declared_kinds.clone(),
-            declared_variants: builder.declared_variants.clone(),
+            types: builder.types.clone(),
             bindings: builder.bindings.clone(),
             scope_definitions: builder.scope_definitions.clone(),
             external_definitions: builder.external_definitions.clone(),
@@ -2493,9 +2515,8 @@ impl OrderedDocumentScope {
     fn activate(&self, builder: &mut SemanticBuilder) {
         builder.input_by_name = self.input_by_name.clone();
         builder.input_declarations = self.input_declarations.clone();
-        builder.declared_kinds = self.declared_kinds.clone();
+        builder.types = self.types.clone();
         builder.document_function_plans.clear();
-        builder.declared_variants = self.declared_variants.clone();
         builder.bindings = self.bindings.clone();
         builder.scope_definitions = self.scope_definitions.clone();
         builder.external_definitions = self.external_definitions.clone();
@@ -2570,8 +2591,7 @@ pub(super) fn compile_ordered_documents(
         builder.local_functions.clear();
         builder.linked_source_functions.clear();
         builder.local_fsms.clear();
-        builder.declared_kinds.clear();
-        builder.declared_variants.clear();
+        builder.types = DocumentTypes::default();
         builder.resource_writes = root.resource_writes.clone();
         builder.resolved_source_modules = root.resolved_modules.clone();
         for schema in root.input_schemas.values() {
@@ -2597,7 +2617,7 @@ pub(super) fn compile_ordered_documents(
                             }
                             // Carry the defining schema, including its dimension binders.
                             // Each annotation instantiates fresh dimensions in the caller.
-                            builder.declared_kinds.insert(name.clone(), schema.clone());
+                            builder.types.kinds.insert(name.clone(), schema.clone());
                             continue;
                         }
                         Some(OrderedRootExport::Function(function)) => {
@@ -2717,7 +2737,7 @@ pub(super) fn compile_ordered_documents(
                 })
             } else if let Some(function) = builder.linked_source_functions.get(&name) {
                 OrderedRootExport::Function(function.clone())
-            } else if let Some(schema) = builder.declared_kinds.get(&name) {
+            } else if let Some(schema) = builder.types.kinds.get(&name) {
                 OrderedRootExport::Kind(schema.clone())
             } else {
                 return Err(internal(anchor, format!("ordered root exports undefined binding {name}")));

@@ -267,6 +267,21 @@ impl Verify<'_> {
 
     fn expr(&mut self, e: &Expr) -> Check {
         match e {
+            Expr::Tag { value, checked, .. } => {
+                let plan = self.record(checked, "tag constructor")?;
+                if plan.payload.is_some() != value.is_some()
+                    || matches!(plan.tag, crate::source_semantics::ResolvedTag::Variant(_))
+                        && plan.tag.payload().is_some() != value.is_some()
+                {
+                    return Err(Failure(
+                        checked.source.clone(),
+                        "inconsistent enum payload".into(),
+                    ));
+                }
+                if let Some(x) = value {
+                    self.expr(x)?;
+                }
+            }
             Expr::Call(_, args, labels, site) => {
                 for x in args {
                     self.expr(x)?;
@@ -466,6 +481,45 @@ impl Program {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(feature = "artifact-codec")]
+    #[test]
+    fn enum_interfaces_validate_declared_and_nested_payload_schemas() {
+        let document = syntax::parse_document(
+            "<state> := :idle | :data<u64>\npass(x<state>) => <state> := x.\n<+ <state>\n<+ pass",
+        )
+        .unwrap();
+        let module = crate::CanonicalSourceFrontend
+            .with_nominal_origin(
+                mech_core::CanonicalNominalPath::new(vec!["source".to_owned()]).unwrap(),
+            )
+            .check_module(&document, "codes", &[], None)
+            .unwrap();
+        let valid = module.interface();
+        let decoded = Interface::decode(&valid.encode().unwrap()).unwrap();
+        assert_eq!(&decoded, valid);
+        for named in [true, false] {
+            let mut bad = decoded.clone();
+            let k = if named {
+                &mut bad.kinds.get_mut("state").unwrap().kind
+            } else {
+                let Export::Function(f) = bad.values.get_mut("pass").unwrap() else {
+                    panic!()
+                };
+                f.signature.result.as_mut()
+            };
+            let Kind::Enum { variants, .. } = k else {
+                panic!()
+            };
+            variants[1].name = variants[0].name.clone();
+            let wire = serde_json::to_vec(&bad).unwrap();
+            assert!(
+                Interface::decode(&wire)
+                    .unwrap_err()
+                    .contains("invalid enum declaration schema")
+            );
+        }
+    }
+
     #[cfg(feature = "artifact-codec")]
     #[test]
     fn interface_keeps_arity_roles_labels_and_dependencies() {

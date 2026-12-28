@@ -35,6 +35,12 @@ impl Kinds {
         Ok(match kind {
             Kind::Any => "*".into(),
             Kind::Bool => "bool".into(),
+            Kind::Atom(_) | Kind::Enum { .. } => self
+                .definitions
+                .iter()
+                .find(|(_, declaration)| declaration.kind == *kind)
+                .map(|(name, _)| name.clone())
+                .ok_or("no visible declaration for this nominal kind")?,
             Kind::String => "string".into(),
             Kind::Parameter(n) => {
                 if self.definitions.get(n).is_some_and(|d| d.kind == *kind) {

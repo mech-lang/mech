@@ -785,6 +785,70 @@ impl<'a> Frame<'a> {
                 }),
                 _ => Err("an empty literal needs an optional destination".into()),
             },
+            Expr::Tag {
+                name,
+                annotation,
+                value,
+                checked,
+            } => {
+                let syntax = checked
+                    .source
+                    .as_ref()
+                    .ok_or("missing constructor location")?;
+                let context = match annotation.as_deref().or(expected) {
+                    Some(Kind::Option(k)) => k.tag_schema(),
+                    Some(k) => k.tag_schema(),
+                    None => None,
+                };
+                let tag = self
+                    .module
+                    .types
+                    .resolve_tag(
+                        &self.module.imported_enum_qualifiers,
+                        name,
+                        context.as_ref(),
+                        syntax,
+                        value.is_some(),
+                    )
+                    .map_err(|e| e.to_string())?;
+                let payload = match (value, tag.payload()) {
+                    (None, None) => None,
+                    (Some(x), Some(body)) => {
+                        let kind = if let Some(k) = Kind::tag_kind(body) {
+                            k
+                        } else {
+                            let ty = mech_core::ResolvedType::from_schema_body(body, &[])
+                                .map_err(|e| e.to_string())?;
+                            catalog::platform_kind(ty.kind())?
+                        };
+                        self.member(x, Some(&kind), Destination::Initializer)?;
+                        Some(kind)
+                    }
+                    (Some(x), None)
+                        if matches!(tag, crate::source_semantics::ResolvedTag::Atom(_)) =>
+                    {
+                        let target = match expected {
+                            Some(Kind::Tuple(fields)) if fields.len() == 2 => fields.get(1),
+                            _ => None,
+                        };
+                        Some(self.member(x, target, Destination::Initializer)?.kind)
+                    }
+                    _ => return Err(format!("unknown enum constructor {name}")),
+                };
+                let result = match (tag.kind(), &payload) {
+                    (atom @ Kind::Atom(_), Some(value)) => Kind::Tuple(vec![atom, value.clone()]),
+                    (kind, _) => kind,
+                };
+                if let Some(explicit) = annotation
+                    && **explicit != result
+                {
+                    return Err(self.module.kind_mismatch(explicit, &result));
+                }
+                if self.recording && self.checking() {
+                    checked.get_or_init(|| Box::new(instruction::CheckedTag { tag, payload }));
+                }
+                Ok(Value::unknown(&result))
+            }
             Expr::Text(s) => Ok(Value::string(s)),
             Expr::Bool(b) => Ok(Value::bool(*b)),
             Expr::Kind(k) => Ok(Value {

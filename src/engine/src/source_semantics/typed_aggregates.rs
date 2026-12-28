@@ -569,6 +569,30 @@ impl Scalars<'_> {
             .aggregates
             .ok_or_else(|| self.error("missing aggregate scope"))?;
         match (expr, kind) {
+            (
+                Expr::Tag {
+                    name,
+                    checked,
+                    value,
+                    ..
+                },
+                Kind::Enum { .. } | Kind::Atom(_) | Kind::Tuple(_),
+            ) => {
+                let plan = checked
+                    .get()
+                    .ok_or_else(|| self.error("missing tag constructor"))?;
+                let payload = value
+                    .as_deref()
+                    .zip(plan.payload.as_ref())
+                    .map(|(x, k)| self.value(module, locals, x, k, Destination::Initializer, slots))
+                    .transpose()?;
+                self.builder.pack_tag(
+                    &plan.tag,
+                    payload,
+                    checked.source.as_ref().unwrap_or(self.syntax),
+                    name,
+                )
+            }
             (_, Kind::Bool) => self.boolean(module, locals, expr, self.depth, slots),
             (Expr::Set(entries), Kind::Set(element)) => {
                 let values = entries
@@ -1185,7 +1209,12 @@ impl<'g> Scalars<'g> {
             && matches!(target, Expr::Name(_))
             && matches!(
                 kind,
-                Kind::Option(_) | Kind::Record(_) | Kind::Table(..) | Kind::Tuple(_)
+                Kind::Option(_)
+                    | Kind::Record(_)
+                    | Kind::Table(..)
+                    | Kind::Tuple(_)
+                    | Kind::Atom(_)
+                    | Kind::Enum { .. }
             )
         {
             return self.value(module, locals, rhs, kind, Destination::Assignment, slots);
@@ -1483,6 +1512,9 @@ impl<'g> Scalars<'g> {
     }
 
     pub(super) fn cell_schema(&self, k: &Kind) -> Result<SchemaDraft> {
+        if let Some(schema) = k.tag_schema() {
+            return Ok(schema);
+        }
         let schema = match k {
             Kind::Option(payload) => {
                 let mut schema = self.cell_schema(payload)?;
@@ -1520,7 +1552,9 @@ impl<'g> Scalars<'g> {
             (Expr::Text(s), Kind::String) => Ok(self
                 .builder
                 .constant(BuiltinSchema::String, ValueDataDraft::String(s.clone()))),
-            (_, Kind::Bool | Kind::Option(_)) => self.value(module, locals, expr, k, site, slots),
+            (_, Kind::Bool | Kind::Option(_) | Kind::Atom(_) | Kind::Enum { .. }) => {
+                self.value(module, locals, expr, k, site, slots)
+            }
             _ => {
                 let k = self.numeric(k)?;
                 let raw = self.expression_in(module, locals, expr, self.depth, slots)?;

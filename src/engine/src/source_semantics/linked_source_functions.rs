@@ -14,8 +14,7 @@ pub(super) struct LinkedSourceScope {
     input_by_name: BTreeMap<String, u32>,
     input_declarations: BTreeMap<String, SchemaDraft>,
     input_schema_overrides: BTreeMap<String, SchemaDraft>,
-    declared_kinds: BTreeMap<String, SchemaDraft>,
-    declared_variants: BTreeMap<String, Vec<DeclaredEnumVariant>>,
+    types: DocumentTypes,
     pub(super) local_functions: BTreeMap<String, document_functions::LocalFunction>,
     pub(super) linked_source_functions: BTreeMap<String, LinkedSourceFunction>,
     local_fsms: BTreeMap<String, document_fsms::DeclaredFsm>,
@@ -43,8 +42,7 @@ impl LinkedSourceScope {
             input_by_name: builder.input_by_name.clone(),
             input_declarations: builder.input_declarations.clone(),
             input_schema_overrides: builder.input_schema_overrides.clone(),
-            declared_kinds: builder.declared_kinds.clone(),
-            declared_variants: builder.declared_variants.clone(),
+            types: builder.types.clone(),
             local_functions: builder.local_functions.clone(),
             linked_source_functions: builder.linked_source_functions.clone(),
             local_fsms: builder.local_fsms.clone(),
@@ -66,8 +64,7 @@ impl LinkedSourceScope {
             &mut self.input_schema_overrides,
             &mut builder.input_schema_overrides,
         );
-        swap(&mut self.declared_kinds, &mut builder.declared_kinds);
-        swap(&mut self.declared_variants, &mut builder.declared_variants);
+        swap(&mut self.types, &mut builder.types);
         swap(&mut self.local_functions, &mut builder.local_functions);
         swap(
             &mut self.linked_source_functions,

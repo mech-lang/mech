@@ -213,7 +213,9 @@ impl Scalars<'_> {
             Kind::Bool => self.boolean(module, locals, expr, self.depth, slots),
             Kind::String => self.text(module, locals, expr, slots),
             Kind::Option(_) => self.optional_store(module, locals, expr, kind, site, slots),
-            Kind::Set(_)
+            Kind::Atom(_)
+            | Kind::Enum { .. }
+            | Kind::Set(_)
             | Kind::Map(..)
             | Kind::Matrix(..)
             | Kind::Table(..)

@@ -139,6 +139,12 @@ impl CanonicalSourceFrontend {
         let module = program
             .module(entry)
             .ok_or_else(|| inliner.unsupported("unlinked entry"))?;
+        // Retain declarations at their defining document, including those
+        // reached only through a dependency or re-export.
+        inliner
+            .builder
+            .declaration_schemas
+            .extend(program.declarations().cloned());
         if module.handlers.len() == 1
             && module.has_handler("tick")
             && module
@@ -389,6 +395,8 @@ impl<'a> Inliner<'a, '_> {
                     && matches!(
                         &checked.kind,
                         Kind::Numeric(_)
+                            | Kind::Atom(_)
+                            | Kind::Enum { .. }
                             | Kind::Bool
                             | Kind::Matrix(..)
                             | Kind::Set(_)
