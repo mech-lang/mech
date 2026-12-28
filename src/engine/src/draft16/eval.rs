@@ -230,10 +230,40 @@ impl<'a> Frame<'a> {
         }
     }
 
-    fn receiver_sizes(&self, axes: &mut [Size]) -> Result<instruction::ReceiverSizes> {
-        let mut plan = instruction::ReceiverSizes::default();
+    fn receiver_sizes(
+        &self,
+        target: &mut Kind,
+        source: &Kind,
+        annotated: bool,
+        path: &mut Vec<usize>,
+        plan: &mut instruction::ReceiverSizes,
+    ) -> Result<()> {
+        let (axes, actual) = match (target, source) {
+            (Kind::Tuple(fields), Kind::Tuple(items)) => {
+                for (index, (field, item)) in fields.iter_mut().zip(items).enumerate() {
+                    path.push(index);
+                    self.receiver_sizes(field, item, annotated, path, plan)?;
+                    path.pop();
+                }
+                return Ok(());
+            }
+            (Kind::Matrix(_, axes), Kind::Matrix(_, actual)) => (axes, actual),
+            _ => return Ok(()),
+        };
+        if axes.is_empty() {
+            axes.clone_from(actual);
+            return Ok(());
+        }
         for (axis, size) in axes.iter_mut().enumerate() {
-            if matches!(size, Size::Any | Size::Fixed(_) | Size::Bind(_)) {
+            // Only an explicitly declared expression refers to the caller's
+            // names. Wildcards keep the producer axis, even inside a tuple.
+            if *size == Size::Any {
+                if let Some(from) = actual.get(axis) {
+                    size.clone_from(from);
+                }
+                continue;
+            }
+            if !annotated || matches!(size, Size::Fixed(_) | Size::Bind(_)) {
                 continue;
             }
             let expected = Extent::resolve(size, &mut |key| {
@@ -262,10 +292,10 @@ impl<'a> Frame<'a> {
                 *size = Size::Fixed(n);
             } else {
                 plan.checks
-                    .push((expected, Extent::ResultAxis(MatrixAxis::new(&[], axis))));
+                    .push((expected, Extent::ResultAxis(MatrixAxis::new(path, axis))));
             }
         }
-        Ok(plan)
+        Ok(())
     }
 
     pub fn statement(&mut self, stmt: &Statement, output: Option<(&str, &Kind)>) -> Result<()> {
@@ -310,24 +340,13 @@ impl<'a> Frame<'a> {
                 if self.recording && self.checking() {
                     let mut kind = dest.unwrap_or(&v.kind).clone();
                     let mut witnesses = instruction::ReceiverSizes::default();
-                    if let (Kind::Matrix(_, expected), Kind::Matrix(_, actual)) =
-                        (&mut kind, &v.kind)
-                    {
-                        // A name inherited from the producer is not a reference
-                        // into the caller. Only resolve explicitly declared axes.
-                        if annotated.is_some() && declared.is_none() {
-                            witnesses = self.receiver_sizes(expected)?;
-                        }
-                        if expected.is_empty() {
-                            expected.clone_from(actual);
-                        } else {
-                            for (to, from) in expected.iter_mut().zip(actual) {
-                                if *to == Size::Any {
-                                    to.clone_from(from);
-                                }
-                            }
-                        }
-                    }
+                    self.receiver_sizes(
+                        &mut kind,
+                        &v.kind,
+                        annotated.is_some() && declared.is_none(),
+                        &mut Vec::new(),
+                        &mut witnesses,
+                    )?;
                     stmt.checked.get_or_init(|| {
                         Box::new(instruction::CheckedValue {
                             kind,

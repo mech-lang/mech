@@ -1748,3 +1748,15 @@ pub fn check_tuple_extents(ex: &GraphNumericBackend, opt: Optimizations) {
         },
     );
 }
+
+#[test]
+fn nested_receiver_extents() {
+    cpu(check_nested_receiver)
+}
+
+pub fn check_nested_receiver(ex: &GraphNumericBackend, opt: Optimizations) {
+    let source = format!(
+        "{KEEP}\n~n<u64> := 3\n{MASK}\na := keep([1 2 3], q)\nv<tuple(bool,matrix(f64,1,n))> := (true,a)\nv.2"
+    );
+    row(ex, opt, &source, false);
+}
