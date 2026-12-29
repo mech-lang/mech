@@ -118,6 +118,9 @@ pub(crate) struct CheckedCall {
     pub target: Dispatch,
     pub functions: Vec<Option<Arc<SelectedFunction>>>,
     pub summary: Summary,
+    /// Lexical caller paths for the observations in summary order. These
+    /// bindings can denote different values after a recursive call.
+    pub observations: Box<[String]>,
     pub signature: Signature,
     pub inputs: Vec<Kind>,
     pub conversions: Vec<Destination>,

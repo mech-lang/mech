@@ -56,6 +56,14 @@ impl Scalar {
     }
 }
 
+/// Lexical arguments and the data edges supplying their read obligations.
+/// Authority never becomes a resident value.
+#[derive(Clone, Copy)]
+struct CallInputs<'a> {
+    values: &'a [Operand<'a>],
+    reads: &'a [(&'a crate::draft16::Requirement, PendingValue)],
+}
+
 pub(super) struct Scalars<'g> {
     pub(super) depth: usize,
     pub(super) aggregates: Option<&'g Scope<'g>>,
@@ -482,10 +490,10 @@ impl Scalars<'_> {
         &mut self,
         slot: &Slot<'_>,
         call: &crate::draft16::CheckedCall,
-        args: &[Operand<'_>],
+        args: CallInputs<'_>,
     ) -> Result<PendingValue> {
         let program = self.program;
-        let depth = self.depth + 1;
+        let depth = self.depth;
         let syntax = self.syntax;
         let emission = &mut *self.emission;
         let body = |builder: &mut SemanticBuilder, emission: &mut Emission, target: Target<'_>| {
@@ -499,15 +507,9 @@ impl Scalars<'_> {
             };
             match target {
                 Target::Source(origin) => {
-                    let (home, f) =
-                        program
-                            .resolve(origin, Some(call), None)
-                            .map_err(|message| {
-                                internal(SourceSemanticAnchor::for_node(syntax), message)
-                            })?;
-                    frame.inline_body(home, f, args, depth, Some(call), None)
+                    frame.invoke_body(Operand::Function(origin, None), call, args)
                 }
-                Target::Host(host) => frame.host_call(host, args),
+                Target::Host(host) => frame.host_call(host, args.values),
             }
         };
         if call.summary.writes == Bound::ZERO {
@@ -706,61 +708,111 @@ impl Scalars<'_> {
                 .or_else(|| self.aggregates.and_then(|s| s.get(name)).copied()),
             _ => None,
         };
-        // The checker has already proved the kind and unit substitutions.
-        // A recursive edge can have different concrete widths from the seed,
-        // so it must bind the active frame, not look up another inline body.
-        if let Dispatch::Linked(id) = &plan.target
-            && self.builder.in_call_frame(id)
-        {
-            self.check_arguments(&plan.sizes.inputs, &values, None)?;
-            let arguments = self.argument_edges(&values)?;
-            let edge = self
-                .builder
-                .emit_recursive_call(id, arguments, self.syntax)?;
-            self.check_arguments(&plan.sizes.returns, &values, Some(edge))?;
-            return Ok(edge);
+        let target = target.ok_or_else(|| self.error(format!("missing target {name}")))?;
+        let mut reads = Vec::with_capacity(plan.observations.len());
+        for (req, path) in plan.summary.observations().zip(&plan.observations) {
+            // Prefer the caller's current formal. A recursive edge may
+            // exchange two arguments of the same kind between visits.
+            let edge = match self.aggregates.and_then(|scope| scope.get(path.as_str())) {
+                Some(Operand::Numeric(edge, _)) => *edge,
+                None if self.depth == 0 => *self
+                    .emission
+                    .samples
+                    .get(path)
+                    .ok_or_else(|| self.error(format!("unbound checked observation {path}")))?,
+                _ => return Err(self.error(format!("missing caller observation {path}"))),
+            };
+            reads.push((req, edge));
         }
-        let (home, body, captures) = match target {
-            Some(Operand::Selector(slot)) => {
-                let invoke = |frame: &mut Scalars<'_>| {
-                    frame.check_arguments(&plan.sizes.inputs, &values, None)?;
-                    frame.selected_call(slot, plan, &values)
-                };
-                return if plan.sizes.inputs.is_empty() {
-                    invoke(self)
-                } else {
-                    self.ordered_value(invoke)
-                };
+        let inputs = CallInputs {
+            values: &values,
+            reads: &reads,
+        };
+        let invoke = |frame: &mut Scalars<'_>| {
+            frame.check_arguments(&plan.sizes.inputs, &values, None)?;
+            match target {
+                Operand::Selector(slot) => frame.selected_call(slot, plan, inputs),
+                _ => frame.invoke_body(target, plan, inputs),
             }
-            Some(Operand::Function(id, instance)) => {
-                let (home, body) = self
+        };
+        if !plan.sizes.inputs.is_empty() || !plan.sizes.returns.is_empty() {
+            self.ordered_value(invoke)
+        } else {
+            invoke(self)
+        }
+    }
+
+    /// Static, forwarded and selector-chosen calls enter the same checked
+    /// body. The caller has evaluated and checked the arguments once.
+    fn invoke_body(
+        &mut self,
+        target: Operand<'_>,
+        plan: &crate::draft16::CheckedCall,
+        inputs: CallInputs<'_>,
+    ) -> Result<PendingValue> {
+        let values = inputs.values;
+        let (home, body, captures) = match target {
+            Operand::Function(id, _) if self.builder.in_call_frame(id) => {
+                // An active frame may accept a new width. Bind its runtime
+                // arguments directly after checking the original formals.
+                let arguments = self.argument_edges(inputs)?;
+                let edge = self
+                    .builder
+                    .emit_recursive_call(id, arguments, self.syntax)?;
+                self.check_arguments(&plan.sizes.returns, values, Some(edge))?;
+                return Ok(edge);
+            }
+            Operand::Function(id, selected) => {
+                let (home, body, summary) = self
                     .program
-                    .resolve(id, Some(plan), instance)
+                    .resolve(id, Some(plan), selected)
                     .map_err(|e| self.error(e))?;
+                if home.is_recursive(&body.name) {
+                    if summary.writes != Bound::ZERO {
+                        return Err(
+                            self.error("recursive provider writes require a dynamic effect frame")
+                        );
+                    }
+                    // Use the specialization's read order at entry, even if
+                    // an open slot admits additional paths. Direct back edges
+                    // carry the same order in their checked summaries.
+                    let reads = summary
+                        .observations()
+                        .map(|req| {
+                            let (_, edge) = inputs
+                                .reads
+                                .iter()
+                                .find(|(r, _)| *r == req)
+                                .ok_or_else(|| self.error("missing recursive observation"))?;
+                            Ok((req, *edge))
+                        })
+                        .collect::<Result<Vec<_>>>()?;
+                    let output = self.recursive_body(
+                        id,
+                        home,
+                        body,
+                        CallInputs {
+                            values,
+                            reads: &reads,
+                        },
+                    )?;
+                    self.check_arguments(&plan.sizes.returns, values, Some(output))?;
+                    return Ok(output);
+                }
                 (home, body, None)
             }
-            Some(Operand::Lambda(home, literal)) => {
+            Operand::Lambda(home, literal) => {
                 if !plan.signature.accepts(&literal.body.signature) {
                     return Err(self.error("incompatible checked lambda"));
                 }
                 (home, &literal.body, Some(&literal.constants))
             }
-            _ => return Err(self.error(format!("missing target {name}"))),
+            _ => return Err(self.error("missing callable body")),
         };
         let invoke = |frame: &mut Scalars<'_>| {
-            frame.check_arguments(&plan.sizes.inputs, &values, None)?;
-            if let Some(Operand::Function(id, _)) = target
-                && home.is_recursive(&body.name)
-            {
-                let output = frame.recursive_body(id, home, body, &values)?;
-                frame.check_arguments(&plan.sizes.returns, &values, Some(output))?;
-                return Ok(output);
-            }
-            frame.inline_body(home, body, &values, frame.depth + 1, Some(plan), captures)
+            frame.inline_body(home, body, inputs, frame.depth + 1, Some(plan), captures)
         };
-        if !plan.sizes.inputs.is_empty()
-            || !plan.sizes.returns.is_empty()
-            || matches!(&body.body, Body::Block(stmts) if stmts.iter().any(|s|matches!(s.form,Form::Assert(..))))
+        if matches!(&body.body, Body::Block(stmts) if stmts.iter().any(|s|matches!(s.form,Form::Assert(..))))
         {
             self.ordered_value(invoke)
         } else {
@@ -768,13 +820,16 @@ impl Scalars<'_> {
         }
     }
 
-    fn argument_edges(&self, values: &[Operand<'_>]) -> Result<Vec<PendingValue>> {
-        values
+    fn argument_edges(&self, inputs: CallInputs<'_>) -> Result<Vec<PendingValue>> {
+        inputs
+            .values
             .iter()
+            .filter(|value| !matches!(value, Operand::Context { .. }))
             .map(|value| match value {
                 Operand::Numeric(edge, _) => Ok(*edge),
                 _ => Err(self.error("recursive argument needs a runtime value")),
             })
+            .chain(inputs.reads.iter().map(|(_, edge)| Ok(*edge)))
             .collect()
     }
 
@@ -802,11 +857,12 @@ impl Scalars<'_> {
         id: &str,
         home: &Module,
         body: &crate::draft16::Function,
-        values: &[Operand<'_>],
+        inputs: CallInputs<'_>,
     ) -> Result<PendingValue> {
         let params = &body.signature.inputs;
-        let fields = params
+        let mut fields = params
             .iter()
+            .filter(|p| !matches!(p.kind, Kind::Context(_)))
             .map(|p| {
                 let name = p
                     .name
@@ -815,7 +871,23 @@ impl Scalars<'_> {
                 Ok((name, self.frame_schema(&p.kind)?))
             })
             .collect::<Result<Vec<_>>>()?;
-        let arguments = self.argument_edges(values)?;
+        let data_count = fields.len();
+        for &(req, _) in inputs.reads {
+            let kind = req
+                .access
+                .payload
+                .as_ref()
+                .ok_or_else(|| self.error("missing observation kind"))?;
+            let formal = params[req.input]
+                .name
+                .as_deref()
+                .ok_or_else(|| self.error("unnamed context input"))?;
+            fields.push((
+                format!("{formal}/{}", req.access.path),
+                self.frame_schema(kind)?,
+            ));
+        }
+        let arguments = self.argument_edges(inputs)?;
         let result = self.frame_schema(&body.signature.result)?;
         let syntax = self.syntax;
         let error = |code, message| SourceSemanticError {
@@ -833,11 +905,33 @@ impl Scalars<'_> {
             &error,
             true,
             |builder, bound| {
-                let args = bound
+                // Restore the original parameter positions for selectors,
+                // dependent sizes and the match subject. Only data edges
+                // occupy slots in the resident recursion frame.
+                let (data, observed) = bound.split_at(data_count);
+                let reads = inputs
+                    .reads
                     .iter()
-                    .zip(params)
-                    .map(|(edge, p)| Operand::Numeric(*edge, &p.kind))
+                    .zip(observed)
+                    .map(|((req, _), edge)| (*req, *edge))
                     .collect::<Vec<_>>();
+                let mut data = data.iter();
+                let args = params
+                    .iter()
+                    .zip(inputs.values)
+                    .map(|(p, argument)| match argument {
+                        Operand::Context { .. } => Ok(*argument),
+                        _ => data
+                            .next()
+                            .map(|edge| Operand::Numeric(*edge, &p.kind))
+                            .ok_or_else(|| {
+                                error(
+                                    "source-semantics/recursive-input",
+                                    "missing recursive argument".into(),
+                                )
+                            }),
+                    })
+                    .collect::<Result<Vec<_>>>()?;
                 let mut frame = Scalars {
                     builder,
                     program: self.program,
@@ -846,7 +940,17 @@ impl Scalars<'_> {
                     aggregates: None,
                     emission: self.emission,
                 };
-                frame.inline_body(home, body, &args, self.depth + 1, None, None)
+                frame.inline_body(
+                    home,
+                    body,
+                    CallInputs {
+                        values: &args,
+                        reads: &reads,
+                    },
+                    self.depth + 1,
+                    None,
+                    None,
+                )
             },
         )
     }
@@ -878,7 +982,7 @@ impl Scalars<'_> {
         &mut self,
         module: &Module,
         f: &crate::draft16::Function,
-        args: &[Operand<'_>],
+        inputs: CallInputs<'_>,
         depth: usize,
         call: Option<&crate::draft16::CheckedCall>,
         captures: Option<&BTreeMap<String, Number>>,
@@ -891,6 +995,7 @@ impl Scalars<'_> {
             .remaining
             .checked_sub(1)
             .ok_or_else(|| self.error("excessive call specialization"))?;
+        let args = inputs.values;
         let empty = crate::draft16::SizeChecks::default();
         let returns = call.map_or(&empty, |c| &c.sizes.returns);
         let mut scope = Scope::new();
@@ -923,32 +1028,18 @@ impl Scalars<'_> {
         }
         // A helper reads its formal view from the same checked observation
         // as its caller. Bind only the exact paths in this call's summary.
-        let mut samples = Vec::new();
-        if let Some(call) = call {
-            for req in &call.summary.requires {
-                if req.access.operation != ":read" {
-                    continue;
-                }
-                let Some(Operand::Context { name, .. }) = args.get(req.input) else {
-                    return Err(self.error("missing context for checked read"));
-                };
-                let formal = f.signature.inputs[req.input]
-                    .name
-                    .as_deref()
-                    .ok_or_else(|| self.error("unnamed context parameter"))?;
-                let path = &req.access.path;
-                let edge = self
-                    .emission
-                    .samples
-                    .get(&format!("{name}/{path}"))
-                    .ok_or_else(|| self.error("unbound checked observation"))?;
-                let kind = req
-                    .access
-                    .payload
-                    .as_ref()
-                    .ok_or_else(|| self.error("untyped checked observation"))?;
-                samples.push((format!("{formal}/{path}"), *edge, kind));
-            }
+        let mut samples = Vec::with_capacity(inputs.reads.len());
+        for &(req, edge) in inputs.reads {
+            let formal = f.signature.inputs[req.input]
+                .name
+                .as_deref()
+                .ok_or_else(|| self.error("unnamed context parameter"))?;
+            let kind = req
+                .access
+                .payload
+                .as_ref()
+                .ok_or_else(|| self.error("untyped checked observation"))?;
+            samples.push((format!("{formal}/{}", req.access.path), edge, kind));
         }
         for (name, edge, kind) in &samples {
             scope.insert(name, Operand::Numeric(*edge, kind));

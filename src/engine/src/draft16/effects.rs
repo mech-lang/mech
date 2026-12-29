@@ -118,6 +118,12 @@ impl Summary {
         Ok(())
     }
 
+    pub(crate) fn observations(&self) -> impl Iterator<Item = &Requirement> {
+        self.requires
+            .iter()
+            .filter(|req| req.recovery == Recovery::Observe)
+    }
+
     pub(super) fn empty() -> Self {
         Self {
             writes: Bound::ZERO,

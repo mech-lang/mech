@@ -135,3 +135,60 @@ fn recursive_write_bounds_survive_exports_and_constant_arguments() {
         }
     }
 }
+
+pub(crate) fn check(executor: &GraphNumericBackend, options: Optimizations) {
+    let source = format!(
+        r#"{CYCLE}+> @out := cli/stdout
+slot<quiet> := pure
+slot(@out, "begin")"#
+    );
+    writer_routes(executor, options, &source, false, |rt, sink, _| {
+        assert_eq!(
+            rt.program_output_value()
+                .unwrap()
+                .unwrap()
+                .value()
+                .canonical_data_draft()
+                .unwrap(),
+            mech_core::ValueDataDraft::String("done".into())
+        );
+        assert!(sink.0.lock().unwrap().is_empty());
+    });
+    let live = format!(
+        r#"{CYCLE}+> @out := cli/stdout
+identity(@o<logger>, s<string>) => <string> := s.
+<+ identity
+~slot<quiet> := identity
+~saved<string> := "initial"
+~> tick {{ saved = slot(@out, "begin") }}
+saved"#
+    );
+    writer_routes(executor, options, &live, false, |rt, sink, _| {
+        for (target, allowed, expected) in [
+            ("pure", true, "done"),
+            ("loud", false, "done"),
+            ("back", true, "done"),
+            ("identity", true, "begin"),
+        ] {
+            assert_eq!(rt.select_callback("slot", "main", target).is_ok(), allowed);
+            rt.step_active_program().unwrap();
+            assert_eq!(
+                rt.root_symbol_value("saved")
+                    .unwrap()
+                    .value()
+                    .canonical_data_draft()
+                    .unwrap(),
+                mech_core::ValueDataDraft::String(expected.into())
+            );
+            assert!(sink.0.lock().unwrap().is_empty());
+        }
+    });
+}
+
+#[test]
+fn quiet_recursion_keeps_authority_out_of_the_call_frame() {
+    for opt in [Optimizations::NONE, Optimizations::ALL] {
+        let executor = GraphNumericBackend::new(None, opt.lanes, opt.lanes);
+        check(&executor, opt);
+    }
+}

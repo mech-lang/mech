@@ -376,6 +376,7 @@ impl Frame<'_> {
                 order: Default::default(),
                 target: Dispatch::Constructor,
                 summary: Summary::empty(),
+                observations: Box::default(),
                 functions: vec![None],
                 inputs: vec![input],
                 conversions: vec![Destination::Argument],
@@ -675,18 +676,19 @@ impl Frame<'_> {
         );
         // Preserve the caller's binding as well as the provider identity.
         // Two views of the same provider may authorize different paths.
-        for req in &summary.requires {
-            if req.access.operation == ":read" {
-                let alias = args
-                    .iter()
-                    .enumerate()
-                    .find_map(|(i, arg)| match arg {
-                        Expr::Name(name) if order.parameter(i) == req.input => Some(name),
-                        _ => None,
-                    })
-                    .ok_or("a read requires a named context input")?;
-                self.flow.observe(&format!("{alias}/{}", req.access.path));
-            }
+        let mut observations = Vec::new();
+        for req in summary.observations() {
+            let alias = args
+                .iter()
+                .enumerate()
+                .find_map(|(i, arg)| match arg {
+                    Expr::Name(name) if order.parameter(i) == req.input => Some(name),
+                    _ => None,
+                })
+                .ok_or("a read requires a named context input")?;
+            let key = format!("{alias}/{}", req.access.path);
+            self.flow.observe(&key);
+            observations.push(key);
         }
         // All argument observations and failing checks precede any transfer.
         for (i, arg) in args.iter().enumerate() {
@@ -719,6 +721,7 @@ impl Frame<'_> {
                     ),
                 },
                 summary: summary.clone(),
+                observations: observations.into_boxed_slice(),
                 functions: order.bind(args.iter().enumerate().map(|(i,arg)| {
                     if matches!(arg,Expr::Name(key) if self.locals.bindings.get(key).is_some_and(|b|b.mutable)){
                         None
@@ -884,6 +887,7 @@ impl Frame<'_> {
                 target,
                 functions: vec![None; values.len()],
                 summary: Summary::empty(),
+                observations: Box::default(),
                 signature: Signature {
                     inputs: inputs
                         .iter()

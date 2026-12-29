@@ -187,3 +187,50 @@ through(f<silent>, @source<reader>) => <m> := f(@source)."#;
         );
     }
 }
+
+/// A recursive parameter denotes a view. Read-only callbacks must carry
+/// the sampled values through recursive edges and through ordinary calls.
+#[test]
+fn recursive_observations_follow_the_current_sample() {
+    cpu(recursive_observation);
+}
+
+pub fn recursive_observation(ex: &GraphNumericBackend, opt: Optimizations) {
+    use super::super::sample_feed::{SampleFeed, one};
+    let feed = SampleFeed {
+        base: "sensor://measurement/sample",
+        fields: &["value"],
+    };
+    let helpers = r#"<reader> := <@{:read(value<m_f64>)}>
+<query> := <(u64, reader) => m_f64>
+<read-only> := <no-writes(query)>
+measure(@input<reader>) => <m> := (@input/value).
+seek(n<u64>, @input<reader>) => <m>
+  ├ (0u64, *) => measure(@input)
+  └ (*, *) => seek(n - 1u64, @input) + 1<m>.
+relay(f<read-only>, @source<reader>, n<u64>) => <m> := f(n, @source)."#;
+    for call in ["seek(n, @feed)", "relay(seek, @feed, n)"] {
+        let source = format!(
+            "@feed := {}{{:read(value<m_f64>)}}\n{helpers}\n~n<u64> := 0\n~out<cm> := 0\n~> tick {{ n += 1u64\n  out = {call} }}\nout",
+            feed.base
+        );
+        on_host(
+            ex,
+            opt,
+            &source,
+            Default::default(),
+            &[],
+            Some(feed),
+            |rt| {
+                for (value, expected) in [(1.25, 225.), (2.5, 450.), (0.25, 325.)] {
+                    one(feed, rt, value).unwrap();
+                    assert_eq!(
+                        output(rt),
+                        Data::F64(F64Bits::from_f64(expected)),
+                        "{source}"
+                    );
+                }
+            },
+        );
+    }
+}

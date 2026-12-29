@@ -107,6 +107,8 @@ fn callback_contracts_survive_all_loaders() {
         parity::callable_forms::captures(executor, options);
         writer_parity::linked_exports::check(executor, options);
         writer_parity::host_callbacks::check(executor, options);
+        writer_parity::write_evidence::check(executor, options);
+        parity::review_composition::checked_activations::recursive_observation(executor, options);
     });
 }
 

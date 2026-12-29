@@ -111,6 +111,9 @@ impl CheckedCall {
         ] {
             conditions.verify(|i| params.get(i).map(|p| &p.kind), result, missing)?;
         }
+        if self.summary.observations().count() != self.observations.len() {
+            return Err("incomplete call observations".into());
+        }
         for requirement in &self.summary.requires {
             if !matches!(params.get(requirement.input).map(|p|&p.kind),Some(Kind::Context(view)) if view.iter().any(|v|v.covers(&requirement.access)))
             {
@@ -291,6 +294,18 @@ impl Verify<'_> {
                 let call = self.record(site, "call")?;
                 call.verify(args.len())
                     .map_err(|msg| Failure(site.source.clone(), msg))?;
+                for (req, path) in call.summary.observations().zip(&call.observations) {
+                    if !args.iter().enumerate().any(|(i, arg)| {
+                        call.order.parameter(i) == req.input
+                            && matches!(arg, Expr::Name(name) if path.strip_prefix(name.as_str())
+                            .and_then(|p|p.strip_prefix('/')) == Some(req.access.path.as_str()))
+                    }) {
+                        return Err(Failure(
+                            site.source.clone(),
+                            "misbound call observation".into(),
+                        ));
+                    }
+                }
                 if (!labels.is_empty() && labels.len() != args.len())
                     || labels.iter().enumerate().any(|(i, label)| {
                         !label.is_empty()
@@ -419,7 +434,7 @@ impl Verified<'_> {
         origin: &str,
         site: Option<&CheckedCall>,
         selected: Option<&Signature>,
-    ) -> Result<(&Module, &Function)> {
+    ) -> Result<(&Module, &Function, &Summary)> {
         let (home, key) = origin.rsplit_once('/').ok_or("missing module origin")?;
         let (module, instances) = self
             .0
@@ -455,8 +470,7 @@ impl Verified<'_> {
                 return Err("incompatible checked callback target".into());
             }
         }
-        let body = &instance.body;
-        Ok((module, body))
+        Ok((module, &instance.body, &instance.summary))
     }
 }
 
@@ -716,6 +730,45 @@ out := take(n,a,b)"#,
             .expect("a partial call plan must never reach graph emission");
         assert_eq!(range, source.range());
         assert!(message.contains(expected), "{message}");
+    }
+
+    #[test]
+    fn call_observations_require_the_checked_context_and_occurrence() {
+        for (replacement, reason) in [
+            (None, "incomplete call observations"),
+            (Some("@other/value"), "misbound call observation"),
+        ] {
+            let mut module = Module::compile(
+                "client",
+                r#"@feed := sensor://measurement/sample{:read(value<m_f64>)}
+<reader> := <@{:read(value<m_f64>)}>
+measure(@input<reader>) => <m> := (@input/value).
+out := measure(@feed)"#,
+                &[],
+            )
+            .unwrap();
+            let Form::Define {
+                value: Expr::Call(_, _, _, site),
+                ..
+            } = &mut module.globals.last_mut().unwrap().form
+            else {
+                panic!()
+            };
+            let source = site.source.clone().unwrap();
+            let mut call = site.get().unwrap().clone();
+            assert_eq!(call.observations.as_ref(), &["@feed/value"]);
+            call.observations = replacement.into_iter().map(str::to_owned).collect();
+            *site = Site::at(&source);
+            site.set(call).unwrap();
+            let mut program = Program::default();
+            program.link(module).unwrap();
+            let (range, message) = program
+                .verify_checked(|node, message| (node.unwrap().range(), message))
+                .err()
+                .expect("changed reads must fail before emission");
+            assert_eq!(range, source.range());
+            assert!(message.contains(reason), "{message}");
+        }
     }
 
     #[test]
