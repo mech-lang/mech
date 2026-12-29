@@ -440,7 +440,7 @@ def check_required_product_seams() -> list[str]:
                 f"{obsolete_resource_surface}"
             )
     coordinator_path = Path(
-        "src/runtime/src/runtime/program/external/coordinator.rs"
+        "src/runtime/src/runtime/program/external/coordinator/mod.rs"
     )
     coordinator = (ROOT / coordinator_path).read_text(encoding="utf-8")
     authority_impls = coordinator.count(

@@ -12,7 +12,7 @@ same twelve events. Draft 16 was opt-in for this measurement.
 The external coordinator used to convert each host update into a canonical
 value and check it against every matching observation. After reserving a
 turn, capture repeated the conversion and schema binding. The coordinator
-now carries the validated values through [one admission](../../../src/runtime/src/runtime/program/external/coordinator.rs).
+now carries the validated values through [one admission](../../../src/runtime/src/runtime/program/external/coordinator/mod.rs).
 Capture consumes that admission. It cannot receive a different packet.
 
 Every observation still checks its own schema, including the actual shape
