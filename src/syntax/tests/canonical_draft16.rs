@@ -142,6 +142,7 @@ fn streaming_edits_keep_the_same_typed_tree() {
         "+> ⟨period⟩ := cal/⟨month⟩\n",
         "<+ <period>\n",
         "x<*> := 1\n",
+        "pop(@q<queue>) => <u64> := @q/in.box/next.\n",
         "x⟨(m / s)_f64⟩ := 3\n",
         "@a := sensor://x/y{:read(row<[u16]>)}\n",
         "s := log(@a , \"x\")\n",
@@ -400,5 +401,26 @@ fn nested_kirbies_stop_before_the_initializer() {
             assert_eq!(checked, annotation);
             assert_eq!(value.text().unwrap(), expression);
         }
+    }
+}
+
+#[test]
+fn a_function_terminator_is_not_part_of_the_final_resource_path() {
+    for (source, expected) in [
+        (
+            "get(@q<in>) => <u64> := @q/data.csv/_first.",
+            "@q/data.csv/_first",
+        ),
+        (
+            "get(@q<in>) => (n<u64>) := n := @q/left.right.\n",
+            "@q/left.right",
+        ),
+        ("get(@q<in>) => <u64>\n  └ * => @q/next.\n", "@q/next"),
+        ("x := @q/in.box.\n", "@q/in.box."),
+        ("get(@q<in>) => <u64> := (@q/next.).", "@q/next."),
+    ] {
+        let doc = retained(source);
+        let path = descendant(doc.syntax(), SyntaxKind::PrefixedContextPath).unwrap();
+        assert_eq!(path.text().unwrap(), expected, "{source}");
     }
 }

@@ -147,6 +147,26 @@ impl Continuation {
                 Frame::Path(marker, before, matched_any) => {
                     let accepted = self.result.accepted();
                     if accepted && parser.offset() != before && !parser.is_halted() {
+                        // The enclosing definition owns a trailing period. A
+                        // period inside an address (and any period outside
+                        // a function) remains literal path text. Wait for
+                        // the next byte at an open stream boundary.
+                        if parser.cursor().starts_with(".")
+                            && parser.state.rules.inside(rules::FUNCTION_DEFINE)
+                        {
+                            match parser.cursor().byte_at(1) {
+                                None if !final_input => {
+                                    self.frames.push(Frame::Path(marker, before, matched_any));
+                                    return Progress::NeedInput;
+                                }
+                                None | Some(b' ' | b'\t' | b'\r' | b'\n' | b';') => {
+                                    marker.complete(parser, SyntaxKind::ContextAddressPath);
+                                    self.result = Attempt::Matched;
+                                    continue;
+                                }
+                                _ => {}
+                            }
+                        }
                         self.frames.push(Frame::Path(marker, parser.offset(), true));
                         self.frames
                             .push(Frame::Call(rules::CONTEXT_ADDRESS_PATH_TOKEN));
