@@ -33,21 +33,44 @@ impl ProgramCompiler {
 }
 
 impl ProgramCompilerView<'_> {
-    /// Resolve one import in the caller's scope. A resolver can expose an
-    /// exact virtual name or a sibling file. Only absence permits fallback.
-    /// Keep admission and referrer identity in the cache key.
+    /// An exact request and a sibling file are separate observations. Remember
+    /// absence for this compilation too, so a later consumer cannot change
+    /// the choice of module. A fresh compilation starts with an empty cache.
+    fn admitted_import(
+        &self,
+        request: SourceRequest,
+        ieee: bool,
+        cache: &mut ImportCache,
+    ) -> MResult<Option<ResolvedSource>> {
+        use std::collections::hash_map::Entry;
+        Ok(match cache.entry(request) {
+            Entry::Occupied(entry) => entry.get().clone(),
+            Entry::Vacant(entry) => {
+                let source = self
+                    .source_resolver
+                    .resolve(entry.key())?
+                    .map(|source| self.admit_resolved_source(source))
+                    .transpose()?
+                    .map(|mut source| {
+                        source.source_document = source
+                            .source_document
+                            .map(|doc| doc.with_ieee_intermediates(ieee));
+                        source
+                    });
+                entry.insert(source).clone()
+            }
+        })
+    }
+
     pub(super) fn resolve_import(
         &self,
         declaration: &SourceImportDeclaration,
         uri: Option<&str>,
         ieee: bool,
-        cache: &mut HashMap<SourceRequest, ResolvedSource>,
+        cache: &mut ImportCache,
     ) -> MResult<Option<ResolvedSource>> {
         let request = source_request_for_import(declaration, uri);
-        if let Some(resolved) = cache.get(&request) {
-            return Ok(Some(resolved.clone()));
-        }
-        let mut resolved = self.source_resolver.resolve(&request)?;
+        let mut resolved = self.admitted_import(request.clone(), ieee, cache)?;
         if resolved.is_none()
             && let Some(name) = declaration.module.as_deref()
             && request.specifier == name
@@ -55,21 +78,26 @@ impl ProgramCompilerView<'_> {
             && name.chars().all(|c| c.is_alphanumeric() || c == '-')
             && !self.function_catalog.has_module(name)
         {
-            resolved = self
-                .source_resolver
-                .resolve(&SourceRequest::import(format!("./{name}.mec"), uri))?;
+            resolved = self.admitted_import(
+                SourceRequest::import(format!("./{name}.mec"), uri),
+                ieee,
+                cache,
+            )?;
         }
-        let Some(resolved) = resolved else {
-            return Ok(None);
-        };
-        // The import cache belongs to one compilation. Apply the root's
-        // arithmetic policy to a private copy, leaving resolver caches intact.
-        let mut source = self.admit_resolved_source(resolved)?;
-        source.source_document = source
-            .source_document
-            .map(|doc| doc.with_ieee_intermediates(ieee));
-        cache.insert(request, source.clone());
-        Ok(Some(source))
+        if resolved.is_none()
+            && let Some(uri) = uri
+            && import_requires_source_dependency(declaration)
+        {
+            return Err(MechError::new(
+                RuntimeModuleDependencyMissingError {
+                    module: uri.to_owned(),
+                    specifier: request.specifier,
+                    referrer: request.referrer,
+                },
+                None,
+            ));
+        }
+        Ok(resolved)
     }
 
     /// Traverse retained module imports once. Preserve the resolved sources

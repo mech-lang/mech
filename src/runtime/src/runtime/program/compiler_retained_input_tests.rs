@@ -19,13 +19,13 @@ struct SharedResolver {
     sources: Arc<Mutex<InMemorySourceResolver>>,
     reads: Arc<AtomicUsize>,
     late_dep_reads: AtomicUsize,
-    detached: bool,
+    delay_dep: bool,
 }
 impl SourceResolver for SharedResolver {
     fn resolve(&self, request: &SourceRequest) -> MResult<Option<ResolvedSource>> {
         self.reads.fetch_add(1, Ordering::SeqCst);
-        // Resolve the namespace only in the existing detached-import pass.
-        if self.detached
+        // Model a module that becomes available between two compiler requests.
+        if self.delay_dep
             && request.specifier == "dep"
             && self.late_dep_reads.fetch_add(1, Ordering::SeqCst) == 0
         {
@@ -38,7 +38,7 @@ fn compiler(
     sources: &Arc<Mutex<InMemorySourceResolver>>,
     reads: &Arc<AtomicUsize>,
     catalog: &Arc<FunctionCatalog>,
-    detached: bool,
+    delay_dep: bool,
 ) -> ProgramCompiler {
     RuntimeBuilder::new()
         .function_catalog(Arc::clone(catalog))
@@ -46,7 +46,7 @@ fn compiler(
             sources: Arc::clone(sources),
             reads: Arc::clone(reads),
             late_dep_reads: AtomicUsize::new(0),
-            detached,
+            delay_dep,
         })
         .build_compiler()
         .unwrap()
@@ -58,6 +58,50 @@ fn assert_decoded_identity(input: &RetainedCanonicalCompilation) {
     let decoded =
         mech_engine::decode_program_artifact_bytecode_v1(input.product().bytecode()).unwrap();
     assert_eq!(decoded.revision(), input.product().artifact().revision());
+}
+
+#[test]
+fn import_absence_is_stable_until_the_next_compilation() {
+    let catalog = mech_stdlib::source_catalog();
+    for roots in [1, 2] {
+        let mut resolver = InMemorySourceResolver::new();
+        for (name, text) in [
+            ("main.mec", "+> dep\nanswer := dep/value\nanswer\n"),
+            ("other.mec", "other := 2\nother\n"),
+            ("dep", "value := 3\n<+ value\n"),
+        ] {
+            resolver.insert_canonical_string(name, text).unwrap();
+        }
+        let sources = Arc::new(Mutex::new(resolver));
+        let reads = Arc::new(AtomicUsize::new(0));
+        let mut compiler = compiler(&sources, &reads, &catalog, true);
+        let requests = [
+            SourceRequest::new("main.mec"),
+            SourceRequest::new("other.mec"),
+        ];
+        // The resolver returns no exact module until its second lookup.
+        // Switching graph builders must not change the first observation.
+        let first = compiler.compile_canonical_roots_retained(&requests[..roots], options());
+        let error = first
+            .err()
+            .expect("a later lookup replaced the missing import");
+        assert!(error.display_message().contains("dep"), "{error:?}");
+        assert_eq!(
+            reads.load(Ordering::SeqCst),
+            roots + 2,
+            "one exact and one sibling probe"
+        );
+        let retry = compiler
+            .compile_canonical_roots_retained(&requests[..roots], options())
+            .unwrap();
+        assert_eq!(retry.sources().dependencies().len(), 1);
+        assert_eq!(
+            retry.sources().dependencies()[0].canonical_uri(),
+            "memory:dep"
+        );
+        assert_decoded_identity(&retry);
+        assert_eq!(reads.load(Ordering::SeqCst), roots * 2 + 3);
+    }
 }
 
 #[test]
@@ -90,14 +134,21 @@ fn retained_compilation_keeps_exact_ordered_and_detached_owners_after_resolver_r
             SourceRequest::new("main.mec"),
             SourceRequest::new("other.mec"),
         ];
+        // One root takes the ordinary detached snapshot path. Multiple
+        // roots bind the same two dependencies as ordered graph exports.
+        let requests = if detached {
+            &requests[..1]
+        } else {
+            &requests[..]
+        };
         let ordinary_reads = Arc::new(AtomicUsize::new(0));
-        let ordinary = compiler(&sources, &ordinary_reads, &catalog, detached)
-            .compile_canonical_roots(&requests, options())
+        let ordinary = compiler(&sources, &ordinary_reads, &catalog, false)
+            .compile_canonical_roots(requests, options())
             .unwrap();
         let reads = Arc::new(AtomicUsize::new(0));
-        let mut compiler = compiler(&sources, &reads, &catalog, detached);
+        let mut compiler = compiler(&sources, &reads, &catalog, false);
         let input = compiler
-            .compile_canonical_roots_retained(&requests, options())
+            .compile_canonical_roots_retained(requests, options())
             .unwrap();
         drop(compiler);
         let before_reads = reads.load(Ordering::SeqCst);
@@ -122,7 +173,7 @@ fn retained_compilation_keeps_exact_ordered_and_detached_owners_after_resolver_r
         let dependencies = input.sources().dependencies();
         assert_eq!(
             roots.iter().map(|s| s.canonical_uri()).collect::<Vec<_>>(),
-            ["memory:main.mec", "memory:other.mec"]
+            ["memory:main.mec", "memory:other.mec"][..requests.len()]
         );
         assert_eq!(
             dependencies
@@ -131,7 +182,8 @@ fn retained_compilation_keeps_exact_ordered_and_detached_owners_after_resolver_r
                 .collect::<Vec<_>>(),
             ["memory:dep", "memory:leaf.mec"]
         );
-        for (source, expected) in roots.iter().chain(dependencies).zip(&expected) {
+        let originals = expected[..requests.len()].iter().chain(&expected[2..]);
+        for (source, expected) in roots.iter().chain(dependencies).zip(originals) {
             assert!(std::ptr::eq(
                 source.document().snapshot(),
                 expected.snapshot()

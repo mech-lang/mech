@@ -730,10 +730,12 @@ fn bind_canonical_live_reads(
     Ok((program, count))
 }
 
+type ImportCache = HashMap<SourceRequest, Option<ResolvedSource>>;
+
 /// One resolution/planning session. Module versions use the same ModuleBuilder
 /// authority as maintained rooted compilation and never enter a runtime store.
 struct CanonicalGraphCompilation<'a> {
-    resolved: HashMap<SourceRequest, ResolvedSource>,
+    resolved: ImportCache,
     options: Option<ModuleBuildOptions<'a>>,
     allow_callable_linking: bool,
     active: Vec<String>,
@@ -1375,7 +1377,7 @@ impl<'a> ProgramCompilerView<'a> {
     fn compile_linked_resolved_roots(
         &self,
         mut resolved: Vec<ResolvedSource>,
-        mut cache: HashMap<SourceRequest, ResolvedSource>,
+        mut cache: ImportCache,
         options: Option<ModuleBuildOptions<'_>>,
     ) -> MResult<(ProgramArtifact, BTreeMap<String, u64>)> {
         use crate::resolver::{CanonicalResolvedImport, SourceScope, canonical_import_values};
@@ -1408,7 +1410,6 @@ impl<'a> ProgramCompilerView<'a> {
         let requested_roots = resolved.len();
         let mut indexes = Vec::new();
         let mut root_imports = Vec::new();
-        let mut detached_indexes = Vec::new();
         let mut ordinal = 0;
         while ordinal < resolved.len() {
             let uri = resolved[ordinal].canonical_uri.clone();
@@ -1419,7 +1420,6 @@ impl<'a> ProgramCompilerView<'a> {
             require_artifact_syntax(document)?;
             self.retain_compilation_source(&uri, document, ordinal < requested_roots);
             let index = document.index_with_diagnostics()?;
-            let mut detached = index.root.clone();
             let mut imports = Vec::new();
             for declaration in index.root.program_imports() {
                 if !import_may_resolve_source_dependency(&declaration) {
@@ -1454,13 +1454,9 @@ impl<'a> ProgramCompilerView<'a> {
                     resolved.push(dependency);
                     identity
                 };
-                detached
-                    .imports
-                    .retain(|item| item.declaration != declaration);
                 imports.push((declaration, dependency_id));
             }
             indexes.push(index);
-            detached_indexes.push(detached);
             root_imports.push(imports);
             ordinal += 1;
         }
@@ -1497,9 +1493,8 @@ impl<'a> ProgramCompilerView<'a> {
             )?;
         }
         let mut context = CanonicalGraphCompilation::new(options);
-        // Ordered roots and recursively compiled detached dependencies share
-        // one nominal namespace, even though their artifacts are built by
-        // different compiler entry points.
+        // The dependency closure and every import occurrence are already
+        // resolved. Keep the same owners for binding and module identity.
         for root in &resolved {
             self.register_nominal_declarations(
                 root.source_document().expect("validated retained root"),
@@ -1514,29 +1509,7 @@ impl<'a> ProgramCompilerView<'a> {
             let root = &resolved[ordinal];
             let document = root.source_document().expect("validated retained root");
             let index = &indexes[ordinal].root;
-            let mut detached = self.canonical_graph_imports(
-                &detached_indexes[ordinal],
-                &root.canonical_uri,
-                ieee,
-                &mut context,
-            )?;
-            let mut imports = detached
-                .iter()
-                .map(|import| CanonicalResolvedImport {
-                    declaration: import.declaration.clone(),
-                    canonical_uri: import.canonical_uri.clone(),
-                    exports: import
-                        .exports
-                        .iter()
-                        .map(|(name, value)| {
-                            (
-                                name.clone(),
-                                CanonicalOrderedImport::Value(value.to_value()),
-                            )
-                        })
-                        .collect(),
-                })
-                .collect::<Vec<_>>();
+            let mut imports = Vec::with_capacity(root_imports[ordinal].len());
             for (declaration, dependency) in &root_imports[ordinal] {
                 let target = &resolved[*dependency];
                 imports.push(CanonicalResolvedImport {
@@ -1557,13 +1530,6 @@ impl<'a> ProgramCompilerView<'a> {
                         })
                         .collect(),
                 });
-                // Module identity depends on the resolved edge and target version,
-                // independently of whether its export is a snapshot or live graph value.
-                detached.push(CanonicalResolvedImport {
-                    declaration: declaration.clone(),
-                    canonical_uri: target.canonical_uri.clone(),
-                    exports: BTreeMap::new(),
-                });
                 context.source_dependencies.insert(
                     target.canonical_uri.clone(),
                     canonical_document_dependency_hash(target.source_document().unwrap())?,
@@ -1579,8 +1545,7 @@ impl<'a> ProgramCompilerView<'a> {
                         .or_else(|| module_namespace_for_import(&import.declaration))
                 })
                 .collect();
-            import_uses.push((ordinal, imports.clone()));
-            let imports = canonical_import_values(index, &SourceScope::Program, &imports)
+            let bindings = canonical_import_values(index, &SourceScope::Program, &imports)
                 .map_err(|error| canonical_compilation_error(error.to_string()))?;
             let mut frontend = self.frontend(document);
             let (schemas, resource_reads, writes, _) =
@@ -1597,10 +1562,11 @@ impl<'a> ProgramCompilerView<'a> {
                 publish_result: ordinal < requested_roots,
                 input_schemas: schemas,
                 resource_writes: writes,
-                imports,
+                imports: bindings,
                 resolved_modules: modules,
             });
-            self.canonical_graph_module_identity(root, &detached, &mut context)?;
+            self.canonical_graph_module_identity(root, &imports, &mut context)?;
+            import_uses.push((ordinal, imports));
         }
         let program = CanonicalSourceFrontend
             .with_ieee_intermediates(ieee)
@@ -2027,10 +1993,10 @@ impl<'a> ProgramCompilerView<'a> {
         Ok(())
     }
 
-    fn canonical_graph_module_identity(
+    fn canonical_graph_module_identity<T>(
         &self,
         resolved: &ResolvedSource,
-        imports: &[crate::resolver::CanonicalResolvedImport],
+        imports: &[crate::resolver::CanonicalResolvedImport<T>],
         context: &mut CanonicalGraphCompilation<'_>,
     ) -> MResult<()> {
         let uri = &resolved.canonical_uri;
@@ -2095,17 +2061,6 @@ impl<'a> ProgramCompilerView<'a> {
             let Some(dependency) =
                 self.resolve_import(&declaration, Some(uri), ieee, &mut context.resolved)?
             else {
-                if import_requires_source_dependency(&declaration) {
-                    let request = source_request_for_import(&declaration, Some(uri));
-                    return Err(MechError::new(
-                        RuntimeModuleDependencyMissingError {
-                            module: uri.to_owned(),
-                            specifier: request.specifier,
-                            referrer: request.referrer,
-                        },
-                        None,
-                    ));
-                }
                 continue;
             };
             let dependency_document = dependency.source_document().ok_or_else(|| {
