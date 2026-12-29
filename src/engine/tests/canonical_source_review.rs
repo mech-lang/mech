@@ -65,15 +65,67 @@ fn definition(source: &str) -> mech_syntax::document::VariableDefineSyntax {
     syntax
 }
 
+// Some producers are followed by a separate finite-result check. Verify
+// the actual publication edge, including the guard's sole operand and shape.
+fn result_producer(
+    compiled: &mech_engine::CanonicalSourceProgram,
+    source: &str,
+    operation: &str,
+    guarded: bool,
+) -> usize {
+    let graph = compiled.program();
+    let last = graph.nodes.len() - 1;
+    let producer = last - usize::from(guarded);
+    let edge = |index| SourceValue::NodeOutput {
+        node: index as u32,
+        output_ordinal: 0,
+    };
+    assert_eq!(graph.outputs[0].source, edge(last), "{source}");
+    if guarded {
+        assert_eq!(
+            graph.nodes[last].inputs.as_ref(),
+            &[edge(producer)],
+            "{source}"
+        );
+    }
+    let matrix = matches!(output(compiled), SchemaBody::Matrix { .. });
+    for index in producer..=last {
+        let expected = if index == producer {
+            operation
+        } else {
+            "core/require-finite"
+        };
+        let node = &graph.nodes[index];
+        assert_eq!(
+            node.operation().unwrap().canonical_name(),
+            expected,
+            "{source}"
+        );
+        assert_eq!(
+            node.outputs.as_ref(),
+            &[SourceNodeOutput::Derived {
+                schema: graph.outputs[0].schema,
+            }],
+            "{source}"
+        );
+        assert_eq!(
+            compiled.contracts()[index].as_ref().unwrap(),
+            &mech_core::maintained_operation_contract(expected, node.inputs.len(), matrix).unwrap(),
+            "{source}"
+        );
+    }
+    producer
+}
+
 #[test]
 fn shared_contracts_preserve_variadic_construction_and_matrix_geometry_in_every_producer_profile() {
-    for (source, operation) in [
-        ("[1 2]", "matrix/horzcat"),
-        ("matrix/horzcat(1,2)", "matrix/horzcat"),
-        ("matrix/vertcat(1,2)", "matrix/vertcat"),
-        ("[1 2] ** [3; 4]", "matrix/matmul"),
-        ("[1 0; 0 1] \\ [2; 3]", "matrix/solve"),
-        ("{1 2}", "set/define"),
+    for (source, operation, guarded) in [
+        ("[1 2]", "matrix/horzcat", false),
+        ("matrix/horzcat(1,2)", "matrix/horzcat", true),
+        ("matrix/vertcat(1,2)", "matrix/vertcat", true),
+        ("[1 2] ** [3; 4]", "matrix/matmul", true),
+        ("[1 0; 0 1] \\ [2; 3]", "matrix/solve", true),
+        ("{1 2}", "set/define", false),
     ] {
         let compiled = compile(source);
         for (node, contract) in compiled.program().nodes.iter().zip(compiled.contracts()) {
@@ -95,23 +147,8 @@ fn shared_contracts_preserve_variadic_construction_and_matrix_geometry_in_every_
                 assert_eq!(contract.as_ref(), Some(&expected), "{source}");
             }
         }
-        let contract = compiled
-            .contracts()
-            .last()
-            .unwrap()
-            .as_ref()
-            .unwrap_or_else(|| panic!("missing {source}: {:?}", compiled.source_map().nodes));
-        assert_eq!(
-            compiled
-                .program()
-                .nodes
-                .last()
-                .unwrap()
-                .operation()
-                .expect("ordinary operation fixture")
-                .canonical_name(),
-            operation
-        );
+        let producer = result_producer(&compiled, source, operation, guarded);
+        let contract = compiled.contracts()[producer].as_ref().unwrap();
         if operation.ends_with("cat") {
             assert!(matches!(
                 contract.inputs,
@@ -1359,9 +1396,8 @@ fn contextual_all_empty_matrix_blocks_receive_element_expectations() {
     assert!(failures.is_empty(), "{failures:?}");
 }
 
-#[test]
-fn c32_arithmetic_has_portable_source_schemas_and_maintained_contracts() {
-    for (source, operation, matrix) in [
+fn c32_arithmetic_cases() -> impl Iterator<Item = (&'static str, &'static str, bool)> {
+    [
         ("1<c32> + 2<c32>", "math/add", false),
         ("math/add(1<c32>,2<c32>)", "math/add", false),
         ("1<c32> - 2<c32>", "math/sub", false),
@@ -1372,7 +1408,25 @@ fn c32_arithmetic_has_portable_source_schemas_and_maintained_contracts() {
         ("math/neg(1<c32>)", "math/neg", false),
         ("left<[c32]:1,2> + right<[c32]:1,2>", "math/add", true),
         ("-(signal<[c32]:1,2>)", "math/neg", true),
-    ] {
+    ]
+    .into_iter()
+    .map(|(source, operation, matrix)| {
+        // The semantic compiler supplies the two scale ports even for
+        // dimensionless complex operands. The source-only profile uses math.
+        let physical = match (cfg!(feature = "semantic-compiler"), operation) {
+            (true, "math/add") => "core/complex-add",
+            (true, "math/sub") => "core/complex-subtract",
+            (true, "math/mul") => "core/complex-product",
+            (true, "math/div") => "core/complex-ratio",
+            _ => operation,
+        };
+        (source, physical, matrix)
+    })
+}
+
+#[test]
+fn c32_arithmetic_has_portable_source_schemas_and_maintained_contracts() {
+    for (source, operation, matrix) in c32_arithmetic_cases() {
         let compiled = compile(source);
         let expected = if matrix {
             SchemaBody::Matrix {
@@ -1387,18 +1441,24 @@ fn c32_arithmetic_has_portable_source_schemas_and_maintained_contracts() {
             SchemaBody::Complex(FloatWidth::W32)
         };
         assert_eq!(output(&compiled), &expected, "{source}");
-        let node = compiled.program().nodes.last().unwrap();
-        assert_eq!(
-            node.operation()
-                .expect("ordinary source operation")
-                .canonical_name(),
-            operation
-        );
-        assert_eq!(
-            compiled.contracts().last().unwrap().as_ref().unwrap(),
-            &mech_core::maintained_operation_contract(operation, node.inputs.len(), matrix)
-                .unwrap()
-        );
+        let scaled = operation.starts_with("core/complex-");
+        let producer = result_producer(&compiled, source, operation, !scaled);
+        let node = &compiled.program().nodes[producer];
+        if scaled {
+            assert_eq!(node.inputs.len(), 4, "{source}");
+            for input in &node.inputs[2..] {
+                let SourceValue::Constant(id) = input else {
+                    panic!("missing scale constant for {source}")
+                };
+                assert!(
+                    matches!(
+                        compiled.constants().get(*id).unwrap().data(),
+                        mech_core::ValueData::U64(1)
+                    ),
+                    "{source}"
+                );
+            }
+        }
         let artifact = compiled.compile_artifact().unwrap();
         let encoded = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
         let decoded = mech_engine::decode_program_artifact_bytecode_v1(&encoded).unwrap();
@@ -1416,16 +1476,17 @@ fn c32_arithmetic_has_portable_source_schemas_and_maintained_contracts() {
                 &expected
             );
             assert_eq!(
-                artifact
-                    .nodes()
-                    .last()
-                    .unwrap()
-                    .as_operation()
-                    .unwrap()
-                    .operation
-                    .canonical_name(),
-                operation
+                artifact.nodes().len(),
+                compiled.program().nodes.len(),
+                "{source}"
             );
+            for (actual, planned) in artifact.nodes().iter().zip(compiled.program().nodes.iter()) {
+                assert_eq!(
+                    actual.as_operation().unwrap().operation.canonical_name(),
+                    planned.operation().unwrap().canonical_name(),
+                    "{source}"
+                );
+            }
         }
     }
 }
@@ -1461,23 +1522,11 @@ fn c32_arithmetic_availability_is_a_resident_target_capability() {
     let mut builder = FunctionCatalogBuilder::new();
     mech_engine::install_intrinsic_resident(&mut builder).unwrap();
     let catalog = builder.build().unwrap();
-    for (source, operation) in [
-        ("1<c32> + 2<c32>", "math/add"),
-        ("math/add(1<c32>,2<c32>)", "math/add"),
-        ("1<c32> - 2<c32>", "math/sub"),
-        ("1<c32> * 2<c32>", "math/mul"),
-        ("1<c32> / 2<c32>", "math/div"),
-        ("1<c32> ^ 2<c32>", "math/pow"),
-        ("-(signal<c32>)", "math/neg"),
-        ("math/neg(1<c32>)", "math/neg"),
-        ("left<[c32]:1,2> + right<[c32]:1,2>", "math/add"),
-        ("-(signal<[c32]:1,2>)", "math/neg"),
-    ] {
+    for (source, operation, _) in c32_arithmetic_cases() {
         let artifact = compile(source).compile_artifact().unwrap();
         let bytes = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
         let decoded = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
         for artifact in [&artifact, &decoded] {
-            let node = NodeId::new((artifact.nodes().len() - 1) as u32);
             let binding = preflight_activation(
                 artifact,
                 &catalog,
@@ -1493,16 +1542,26 @@ fn c32_arithmetic_availability_is_a_resident_target_capability() {
             )
             .unwrap_or_else(|error| panic!("{source}: {error:?}"));
             assert_eq!(binding.concrete_cases, capability.concrete_cases);
-            let case = capability
-                .concrete_cases
-                .iter()
-                .find(|case| case.node == node)
-                .expect("arithmetic node must retain its concrete capability");
-            assert_eq!(case.operation.canonical_name(), operation, "{source}");
-            assert!(
-                case.targets.contains(ExecutionTarget::ResidentCpu),
-                "{source}"
-            );
+            let last = artifact.nodes().len() - 1;
+            let producer = last - usize::from(!operation.starts_with("core/complex-"));
+            for index in producer..=last {
+                let node = NodeId::new(index as u32);
+                let case = capability
+                    .concrete_cases
+                    .iter()
+                    .find(|case| case.node == node)
+                    .expect("every operation must retain its concrete capability");
+                let expected = if index == producer {
+                    operation
+                } else {
+                    "core/require-finite"
+                };
+                assert_eq!(case.operation.canonical_name(), expected, "{source}");
+                assert!(
+                    case.targets.contains(ExecutionTarget::ResidentCpu),
+                    "{source}"
+                );
+            }
         }
     }
 }
