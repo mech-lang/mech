@@ -247,7 +247,8 @@ pub(crate) struct ConstantSource {
 #[derive(Clone, Debug)]
 pub(crate) struct OrderedRoot {
     pub(crate) values: crate::source_semantics::Declarations,
-    predecessors: Vec<OrderedOwner>,
+    ordinal: usize,
+    previous: Option<OrderedOwner>,
 }
 
 #[derive(Clone, Debug)]
@@ -710,10 +711,7 @@ impl Program {
                 continue;
             }
             let closed = |key: &str| module.constant_sources.contains_key(key);
-            if !module
-                .ordered
-                .as_ref()
-                .is_some_and(|m| m.predecessors.is_empty())
+            if !module.follows(None)
                 || !module.handlers.is_empty()
                 || !module.contexts.is_empty()
                 || !module.requirements().is_empty()

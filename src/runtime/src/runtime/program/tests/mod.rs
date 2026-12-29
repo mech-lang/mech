@@ -9928,6 +9928,47 @@ fn ordered_quantities_capture_earlier_closed_values_in_their_defining_scope() {
 }
 
 #[test]
+fn ordered_quantities_follow_closed_captures_through_two_predecessors() {
+    let catalog = mech_stdlib::source_catalog();
+    // All three producers use local statement zero. Lexical order differs
+    // from the order of the modules in the linked program's map.
+    let resolver = InMemorySourceResolver::new()
+        .with_string("z.mec", "seed<m> := 3\n")
+        .with_string("a.mec", "span := seed + 2<m>\n")
+        .with_string(
+            "middle.mec",
+            "measure() => <cm> := seed + span.\nanswer := measure()\n",
+        );
+    let product = RuntimeBuilder::new()
+        .function_catalog(Arc::clone(&catalog))
+        .source_resolver(resolver)
+        .build_compiler()
+        .unwrap()
+        .compile_canonical_roots(
+            &["z.mec", "a.mec", "middle.mec"].map(SourceRequest::new),
+            ModuleBuildOptions::new("test", "v0.4", "native", &[], &[]),
+        )
+        .unwrap();
+    let decoded = decode_program_artifact_bytecode_v1(product.bytecode()).unwrap();
+    for artifact in [product.artifact(), &decoded] {
+        let mut instance = mech_engine::resident::activate(
+            mech_core::ReactiveInstanceId::new(0x84a, 0),
+            artifact,
+            &catalog,
+            &mech_engine::resident::ActivationFacts::default(),
+        )
+        .unwrap();
+        instance.turn(&[]).unwrap();
+        for (index, value) in [3., 5., 800.].into_iter().enumerate() {
+            assert_eq!(
+                canonical_f64(&instance.copied_output(index).unwrap()),
+                value
+            );
+        }
+    }
+}
+
+#[test]
 fn ordered_quantities_deny_capturing_an_earlier_live_value() {
     for first in ["~seed<m> := 3\n", "~state<m> := 3\nseed := state\n"] {
         let resolver = InMemorySourceResolver::new()

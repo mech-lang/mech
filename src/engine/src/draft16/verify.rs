@@ -829,13 +829,11 @@ impl Verify<'_> {
         // Cross-file assignments can depend on a previous root's live
         // bounds. Check the actual predecessor's evidence before counting
         // the intervals introduced by this root.
-        if let Some(root) = &m.ordered
-            && let Some(owner) = root.predecessors.last()
+        if let Some(prior) = self
+            .linked
+            .predecessor(m)
+            .map_err(|why| Failure(Some(m.source.clone()), why))?
         {
-            let prior = self
-                .linked
-                .predecessor(owner)
-                .map_err(|why| Failure(Some(m.source.clone()), why))?;
             for (name, plan) in prior.retained_intervals() {
                 if !m
                     .retained_intervals()
@@ -895,10 +893,18 @@ impl Verified<'_> {
         Some(self.0.get(name)?.0)
     }
 
-    fn predecessor(&self, owner: &OrderedOwner) -> Result<&Module> {
-        self.module(&owner.name)
-            .filter(|module| Arc::ptr_eq(&module.instances, &owner.instances))
-            .ok_or_else(|| "inconsistent ordered predecessor".into())
+    fn predecessor(&self, module: &Module) -> Result<Option<&Module>> {
+        let Some(root) = &module.ordered else {
+            return Ok(None);
+        };
+        let prior = root
+            .previous
+            .as_ref()
+            .and_then(|owner| self.module(&owner.name));
+        if !module.follows(prior) {
+            return Err("inconsistent ordered predecessor".into());
+        }
+        Ok(prior)
     }
 
     /// Only a checked closed initializer in the defining lexical chain
@@ -908,15 +914,12 @@ impl Verified<'_> {
         module: &'a Module,
         source: ConstantSource,
     ) -> Result<(&'a Module, &'a Statement)> {
-        let prior = module
-            .ordered
-            .as_ref()
-            .map_or(&[][..], |ordered| ordered.predecessors.as_slice());
-        let owner = if source.owner == prior.len() {
-            module
-        } else {
-            self.predecessor(prior.get(source.owner).ok_or("invalid capture owner")?)?
-        };
+        // Each verified predecessor has an ordinal exactly one smaller.
+        // Retain one link per root, walking only as far as the producer.
+        let mut owner = module;
+        while owner.ordered.as_ref().map_or(0, |r| r.ordinal) != source.owner {
+            owner = self.predecessor(owner)?.ok_or("invalid capture owner")?;
+        }
         let stmt = owner
             .globals
             .get(source.index)

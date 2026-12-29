@@ -68,18 +68,17 @@ impl Module {
     #[cfg(feature = "compiler")]
     pub(crate) fn ordered_root(&mut self, previous: Option<&Module>) -> Result<()> {
         let mut values = Declarations::default();
-        let mut predecessors = Vec::new();
+        let mut ordinal = 0;
         if let Some(prior) = previous {
             let root = prior
                 .ordered
                 .as_ref()
                 .ok_or("missing ordered predecessor")?;
             values.clone_from(&root.values);
-            predecessors.clone_from(&root.predecessors);
-            predecessors.push(OrderedOwner {
-                name: Arc::from(prior.name.as_str()),
-                instances: Arc::clone(&prior.instances),
-            });
+            ordinal = root
+                .ordinal
+                .checked_add(1)
+                .ok_or("too many ordered roots")?;
             self.constant_sources.clone_from(&prior.constant_sources);
             self.checked.bindings.clone_from(&prior.checked.bindings);
             self.checked
@@ -88,7 +87,11 @@ impl Module {
         }
         self.ordered = Some(OrderedRoot {
             values,
-            predecessors,
+            ordinal,
+            previous: previous.map(|prior| OrderedOwner {
+                name: Arc::from(prior.name.as_str()),
+                instances: Arc::clone(&prior.instances),
+            }),
         });
         Ok(())
     }
@@ -115,9 +118,16 @@ impl Module {
     pub(crate) fn follows(&self, previous: Option<&Module>) -> bool {
         self.ordered
             .as_ref()
-            .is_some_and(|root| match (root.predecessors.last(), previous) {
-                (None, None) => true,
-                (Some(owner), Some(prior)) => Arc::ptr_eq(&owner.instances, &prior.instances),
+            .is_some_and(|root| match (&root.previous, previous) {
+                (None, None) => root.ordinal == 0,
+                (Some(owner), Some(prior)) => {
+                    owner.name.as_ref() == prior.name
+                        && Arc::ptr_eq(&owner.instances, &prior.instances)
+                        && prior
+                            .ordered
+                            .as_ref()
+                            .is_some_and(|p| p.ordinal.checked_add(1) == Some(root.ordinal))
+                }
                 _ => false,
             })
     }
@@ -643,7 +653,7 @@ impl Module {
         // Only immutable, closed initializers can enter the lexical environment
         // of a named function. Never capture a context or a sampled value.
         let mut sources = std::mem::take(&mut self.constant_sources);
-        let owner = self.ordered.as_ref().map_or(0, |r| r.predecessors.len());
+        let owner = self.ordered.as_ref().map_or(0, |r| r.ordinal);
         let mut frame = Frame::new(self, 0);
         for name in sources.keys() {
             if let Some(binding) = self.checked.bindings.get(name)
