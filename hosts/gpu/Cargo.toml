@@ -244,3 +244,7 @@ required-features = ["gps-imu"]
 [[example]]
 name = "fused_qualification"
 required-features = ["canonical-native-program"]
+
+[[example]]
+name = "array_fp32"
+required-features = ["canonical-native-program"]

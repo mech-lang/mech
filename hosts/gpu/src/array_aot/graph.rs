@@ -15,12 +15,20 @@ pub type Id = usize;
 pub enum Expr {
     Input(usize),
     Integer(u64),
+    Field(u64),
+    Logical(bool),
     Float(f64),
     Tag(usize),
     Parameter,
     Call(String, Vec<Id>),
     Recur(Id),
     Match(Id, Vec<Arm>),
+    Generate {
+        range: Id,
+        index: Id,
+        filter: Option<Id>,
+        value: Id,
+    },
     Map {
         range: Id,
         index: Id,
@@ -47,6 +55,7 @@ pub struct Graph<'a> {
     nodes: Vec<Expr>,
     types: Vec<SchemaId>,
     live: Vec<bool>,
+    scalar_maps: bool,
 }
 
 impl<'a> Graph<'a> {
@@ -121,7 +130,11 @@ impl<'a> Graph<'a> {
         Ok((count, index, row, rows))
     }
     fn push(&mut self, e: Expr, ty: SchemaId) -> Result<Id> {
-        require(self.nodes.len() < 512, "array expression budget exceeded")?;
+        let budget = if self.scalar_maps { 8192 } else { 512 };
+        require(
+            self.nodes.len() < budget,
+            "array expression budget exceeded",
+        )?;
         let id = self.nodes.len();
         self.nodes.push(e);
         self.types.push(ty);
@@ -136,7 +149,10 @@ impl<'a> Graph<'a> {
         let v = self.art.constants().get(c).ok_or("missing constant")?;
         let e = match v.data() {
             ValueData::U64(n) => Expr::Integer(*n),
-            ValueData::F64(x) => Expr::Float(x.to_f64()),
+            ValueData::F64(x) if !self.scalar_maps => Expr::Float(x.to_f64()),
+            ValueData::F32(x) if self.scalar_maps => Expr::Float(x.to_f32().into()),
+            ValueData::Id(x) if self.scalar_maps => Expr::Field(*x),
+            ValueData::Bool(x) if self.scalar_maps => Expr::Logical(*x),
             ValueData::Index(i) => Expr::Tag(*i as usize),
             _ => return Err("unsupported constant in array graph".into()),
         };
@@ -156,6 +172,9 @@ impl<'a> Graph<'a> {
         }
     }
     pub fn build(art: &'a ProgramArtifact) -> Result<(Self, Id)> {
+        Self::resolve(art, false)
+    }
+    pub(super) fn resolve(art: &'a ProgramArtifact, scalar_maps: bool) -> Result<(Self, Id)> {
         require(
             art.contracts().iter().all(|c| matches!(c,
                 ResolvedOperationContract::Declared(op) if op.interaction == ExternalInteraction::Pure))
@@ -173,6 +192,7 @@ impl<'a> Graph<'a> {
             nodes: vec![],
             types: vec![],
             live: vec![],
+            scalar_maps,
         };
         let mut slots = BTreeMap::new();
         for (i, x) in art.inputs().iter().enumerate() {
@@ -238,11 +258,14 @@ impl<'a> Graph<'a> {
         }
     }
     fn map(&mut self, c: &ComprehensionDeclaration, inputs: &[Id], ty: SchemaId) -> Result<Id> {
-        let ComprehensionKind::MatrixHorizontalBlocks { rows } = c.kind else {
-            return Err("expected a block comprehension".into());
+        let rows = match c.kind {
+            ComprehensionKind::MatrixHorizontalBlocks { rows } => Some(rows),
+            ComprehensionKind::Matrix if self.scalar_maps => None,
+            _ => return Err("expected a matrix comprehension".into()),
         };
         let mut locals = Vec::new();
         let mut generator = None;
+        let mut filter = None;
         let resolve = |g: &mut Self, v, locals: &[Id]| match v {
             ComprehensionValue::Constant(x) => g.constant(x),
             ComprehensionValue::Input(i) => Ok(inputs[i as usize]),
@@ -267,12 +290,29 @@ impl<'a> Graph<'a> {
                     generator = Some((self.used(range), index));
                     locals.push(index);
                 }
-                _ => return Err("expected one unfiltered row generator".into()),
+                ComprehensionStep::Filter(v)
+                    if rows.is_none() && generator.is_some() && filter.is_none() =>
+                {
+                    let condition = resolve(self, *v, &locals)?;
+                    filter = Some(self.used(condition));
+                }
+                _ => return Err("expected a single matrix generator".into()),
             }
         }
         let (range, index) = generator.ok_or("no generator")?;
         let value = resolve(self, c.yield_value, &locals)?;
         self.used(value);
+        let Some(rows) = rows else {
+            return self.push(
+                Expr::Generate {
+                    range,
+                    index,
+                    filter,
+                    value,
+                },
+                ty,
+            );
+        };
         self.push(
             Expr::Map {
                 range,

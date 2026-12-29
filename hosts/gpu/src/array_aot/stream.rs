@@ -59,6 +59,16 @@ pub(super) fn resolve(
     l: &Layout,
     lanes: usize,
 ) -> Result<(Stream, tile::Expressions)> {
+    resolve_typed(g, root, l, lanes, "f64")
+}
+
+pub(super) fn resolve_typed(
+    g: &Graph,
+    root: Id,
+    l: &Layout,
+    lanes: usize,
+    element: &str,
+) -> Result<(Stream, tile::Expressions)> {
     let (init, [step, stop, done]) = g.cases(root)? else {
         return Err("expected a counted recurrence".into());
     };
@@ -98,7 +108,7 @@ pub(super) fn resolve(
     require(previous == i, "wrong visit counter")?;
     g.integer(one, 1)?;
 
-    let (source, n, width) = l.matrix(g, x, "f64")?;
+    let (source, n, width) = l.matrix(g, x, element)?;
     require(
         width <= 8 && l.inputs.len() == 5,
         "unsupported stream width or signature",
@@ -147,7 +157,7 @@ pub(super) fn resolve(
     }
     require(sources.len() == 1, "expected one source column")?;
     let m = *sources.first().unwrap();
-    let (column, rows, cols) = l.matrix(g, m, "f64")?;
+    let (column, rows, cols) = l.matrix(g, m, element)?;
     require(
         (rows, cols) == (n, 1) && t != bound,
         "incompatible source or loop bounds",
@@ -166,7 +176,7 @@ pub(super) fn resolve(
         width,
         source,
         column,
-        scale: l.scalar(g, dt, "f64")?,
+        scale: l.scalar(g, dt, element)?,
         count: l.scalar(g, bound, "u64")?,
         turns: l.scalar(g, t, "u64")?,
         initial,

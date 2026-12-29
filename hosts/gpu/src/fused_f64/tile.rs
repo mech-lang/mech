@@ -126,6 +126,7 @@ impl<'a> Tile<'a> {
 }
 
 mod metal;
+mod single;
 
 /// Both backends consume the same checked, scalar instruction lists. CPU
 /// groups adjacent destinations into lanes. Metal assigns one per thread.

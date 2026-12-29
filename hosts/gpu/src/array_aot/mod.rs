@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 
 mod bounds;
 mod emit;
+pub mod fp32;
 pub(crate) mod graph;
 mod grid;
 pub mod metal;
