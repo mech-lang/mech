@@ -449,6 +449,34 @@ fn ieee_constants(ex: &GraphNumericBackend, opt: Optimizations) {
 }
 
 #[test]
+fn ieee_quantity_reciprocals_agree_for_literals_and_live_values() {
+    cpu(ieee_quantities);
+}
+
+fn ieee_quantities(ex: &GraphNumericBackend, opt: Optimizations) {
+    for (zero, expected) in [("0.0", 0.0), ("-0.0", -0.0)] {
+        let base = format!("a<m_f64> := 1\n~z<f64> := 1.0\n~> tick {{ z = {zero} }}");
+        let live = format!("{base}\na / (a / z)");
+        on_document(ex, opt, &live, false, |rt| rejects_tick(rt, &live));
+        on_document(ex, opt, &live, true, |rt| {
+            assert_sample(rt, 1.0);
+            rt.step_active_program().unwrap();
+            assert_sample(rt, expected);
+        });
+        let published = format!("{base}\na / z");
+        on_document(ex, opt, &published, true, |rt| rejects_tick(rt, &published));
+        let literal = format!("a<m_f64> := 1\na / (a / {zero})");
+        on_document(ex, opt, &literal, true, |rt| assert_sample(rt, expected));
+    }
+    for (source, expected) in [
+        ("a<cm_f64> := 1.0\na / (a / -0.0)", -0.0),
+        ("a<m_f64> := 1.0e308\na / (a * 2.0)", 0.0),
+    ] {
+        on_document(ex, opt, source, true, |rt| assert_sample(rt, expected));
+    }
+}
+
+#[test]
 fn ieee_arithmetic_preserves_the_sign_of_live_reciprocals() {
     cpu(ieee_reciprocals);
 }
@@ -473,6 +501,7 @@ fn interpreter_preserves_ieee_arithmetic_and_publication_checks() {
 
 pub fn ieee_arithmetic(ex: &GraphNumericBackend, opt: Optimizations) {
     ieee_reciprocals(ex, opt);
+    ieee_quantities(ex, opt);
     ieee_matrix(ex, opt);
     ieee_boundaries(ex, opt);
     ieee_constants(ex, opt);

@@ -407,6 +407,55 @@ fn integer_quantities_choose_operator_before_unit_cancellation() {
 }
 
 #[test]
+fn ieee_quantity_arithmetic_defers_only_the_exceptional_magnitude() {
+    for u in ["m", "cm"] {
+        let large = typed("1e308", F64, u);
+        for (op, rhs, result) in [
+            ("/", lit("0.0"), u),
+            ("/", lit("-0.0"), u),
+            ("/", typed("0", F64, u), "1"),
+            ("*", lit("2.0"), u),
+            ("+", large.clone(), u),
+            ("-", large.negate().unwrap(), u),
+        ] {
+            assert!(large.resolve_binary(op, &rhs, None).is_err());
+            let plan = large
+                .resolve_binary_with_intermediates(op, &rhs, None, true)
+                .unwrap();
+            plan.validate_ports(op).unwrap();
+            assert_eq!(plan.steps, [OperandStep::Keep; 2]);
+            assert!(plan.residual.is_scalar());
+            assert_eq!(plan.result, Number::unknown(kind(F64, result)));
+        }
+    }
+}
+
+#[test]
+fn ieee_quantity_conversions_and_scaled_ratios_stay_checked() {
+    let m = typed("1", F64, "m");
+    let ratio = |n| m.resolve_binary_with_intermediates("/", &typed(n, F64, "cm"), None, true);
+    assert!(ratio("0").is_err());
+    let plan = ratio("1").unwrap();
+    plan.validate_ports("/").unwrap();
+    assert_eq!(plan.residual, unit("m").quotient(&unit("cm")).unwrap());
+    assert_eq!(plan.result.as_f64(), Some(100.0));
+
+    // The conversion to meters overflows before the addition.
+    let km = typed("1e308", F64, "km");
+    assert!(
+        km.resolve_binary_with_intermediates("+", &m, m.kind(), true)
+            .is_err()
+    );
+    for (op, repr) in [("%", F64), ("/", F32), ("/", R64), ("/", U32)] {
+        assert!(
+            typed("1", repr, "m")
+                .resolve_binary_with_intermediates(op, &typed("0", repr, "m"), None, true)
+                .is_err()
+        );
+    }
+}
+
+#[test]
 fn floating_scale_rounding_boundaries_are_observable() {
     let m = kind(F64, "m");
     let ft = Number::literal("1.3", Some(unit("ft"))).unwrap();

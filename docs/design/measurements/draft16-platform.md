@@ -3107,6 +3107,16 @@ gives negative zero. The ordinary mode still rejects both divisors.
 The same controls cover a live zero, NaN from zero divided by zero,
 overflow, checked narrowing and a two-element row.
 
+At `17d3fce889` the unit checker rejected the inner division in
+`a / (a / 0.0)` for `a<m_f64> := 1` even in IEEE mode. A live
+zero in the same expression produced positive zero.
+`ieee_quantity_reciprocals_agree_for_literals_and_live_values`
+checks both zero signs through source, compiled and decoded execution.
+It also checks a centimeter value and an overflowing product in meters.
+Returning the inner quotient still aborts twice and preserves the last
+publication. The core tests keep mixed-scale ratios, overflowing unit
+conversions, remainder and other numeric representations checked.
+
 `document_lowering::compile_document_with_nominal_origin` has no
 remaining callers. Its public entry uses the existing frontend and
 `compile_document`. The document, ordered and mixed lowering functions

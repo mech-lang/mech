@@ -839,6 +839,12 @@ and invalid combinations of infinities give NaN. Reciprocal signs follow
 the operands, including for signed zero. NaN payloads are unspecified.
 Exceptional constants stay as operations in the graph.
 
+The same rule applies to binary64 quantities. If `a<m_f64>` is one
+meter, `a / (a / -0.0)` returns negative zero in IEEE mode whether
+the divisor is a literal or a live value. Converting a unit or applying
+a remaining scale factor, as in meters divided by centimeters, still
+requires a finite result.
+
 An implicit finite check can move to the end of an expression only when
 all intervening uses accept IEEE intermediates. This applies inside a
 pure function, comprehension or control arm. A shared producer with a

@@ -488,35 +488,39 @@ impl Number {
             }
         }
         let promoted = a.repr.promote(b.repr)?;
-        let ieee = evaluation == Evaluation::IeeeIntermediates
-            && promoted == Repr::F64
-            && matches!(op, "+" | "-" | "*" | "/")
-            && a.unit.is_scalar()
-            && b.unit.is_scalar();
-        if !ieee && matches!(op, "/" | "%") {
-            if right.is_zero() || b.bounds().is_some_and(|r| r.lo.is_zero() && r.hi.is_zero()) {
-                return Err("division by zero".into());
-            }
-        }
         let unit = match op {
             "+" | "-" | "%" => {
                 if !a.unit.same_dimension(&b.unit) {
                     return Err("arithmetic requires matching dimensions".into());
                 }
-                if a.unit == b.unit {
+                Ok(if a.unit == b.unit {
                     a.unit.clone()
                 } else {
                     expected
                         .filter(|k| k.unit.same_dimension(&a.unit))
                         .map(|k| k.unit.clone())
                         .unwrap_or_else(|| a.unit.reference())
-                }
+                })
             }
-            "*" => a.unit.product(&b.unit)?,
-            "/" => a.unit.quotient(&b.unit)?,
+            "*" => a.unit.product(&b.unit),
+            "/" => a.unit.quotient(&b.unit),
             _ => return Err(format!("unknown numeric operation {op}").into()),
         };
-        let cancel_scale = unit.is_dimensionless() && !unit.is_scalar();
+        // A dimensioned f64 can use the same arithmetic as a scalar. A
+        // residual scale (e.g. m / cm) requires a checked conversion.
+        let cancel_scale = unit
+            .as_ref()
+            .is_ok_and(|u| u.is_dimensionless() && !u.is_scalar());
+        let ieee = evaluation == Evaluation::IeeeIntermediates
+            && promoted == Repr::F64
+            && matches!(op, "+" | "-" | "*" | "/")
+            && !cancel_scale;
+        if !ieee && matches!(op, "/" | "%") {
+            if right.is_zero() || b.bounds().is_some_and(|r| r.lo.is_zero() && r.hi.is_zero()) {
+                return Err("division by zero".into());
+            }
+        }
+        let unit = unit?;
         let repr = if exact_integer_ratio(op, a, b, cancel_scale) {
             Repr::R64
         } else {
