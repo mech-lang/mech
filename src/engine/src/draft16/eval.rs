@@ -312,23 +312,62 @@ impl<'a> Frame<'a> {
         }
     }
 
+    fn immutable_size(&self, name: &str) -> Option<u64> {
+        let binding = self.locals.bindings.get(name)?;
+        if binding.constant
+            && matches!(&binding.value.kind, Kind::Numeric(k)
+            if k.repr == Repr::U64 && k.unit.is_scalar())
+        {
+            if let Some(uses) = &self.reads {
+                uses.borrow_mut().locals.insert(name.to_owned());
+            }
+            binding.value.number().and_then(Number::as_u64)
+        } else {
+            None
+        }
+    }
+
+    /// Static bounds travel with the numeric kind. Resolve live checks
+    /// against the same argument/axis environment as dependent shapes.
+    fn interval_receiver(
+        &self,
+        declaration: &Kind,
+        plan: &mut instruction::ReceiverSizes,
+    ) -> Result<Kind> {
+        let mut pending = Vec::new();
+        let receiver = declaration.interval_receiver(
+            |key| self.immutable_size(key),
+            |bound, op| {
+                pending.push((self.receiver_witness(bound, None, plan)?, op));
+                Ok(())
+            },
+        )?;
+        let Kind::Numeric(kind) = &receiver else {
+            return Err("an integer receiver needs a concrete representation".into());
+        };
+        for (extent, op) in pending {
+            let operator = CheckedOperation::comparison(op).ok_or("invalid interval comparison")?;
+            // The witness is an integer magnitude in the declared unit.
+            let threshold = NumericKind::new(Repr::U64, kind.unit.clone())?;
+            let compare = CheckedOperation::resolve(
+                operator,
+                &Number::unknown(kind.clone()),
+                &Number::unknown(threshold),
+                None,
+            )
+            .ok_or("unavailable interval comparison")??;
+            plan.intervals.push((extent, compare));
+        }
+        Ok(receiver)
+    }
+
     fn receiver_witness(
         &self,
         size: &Size,
         actual: Option<&Size>,
         plan: &mut instruction::ReceiverSizes,
     ) -> Result<Extent> {
-        let size = size.fold_known(|name| {
-            let binding = self.locals.bindings.get(name)?;
-            if binding.constant
-                && matches!(&binding.value.kind, Kind::Numeric(k)
-                if k.repr == Repr::U64 && k.unit.is_scalar())
-            {
-                binding.value.number().and_then(Number::as_u64)
-            } else {
-                None
-            }
-        })?;
+        let size = size.fold_known(|key| self.immutable_size(key))?;
         if let Some(Size::Fixed(width)) = actual {
             size.require_possible_width(*width, |name| {
                 match &self.locals.bindings.get(name)?.value.kind {
@@ -453,7 +492,19 @@ impl<'a> Frame<'a> {
             } => {
                 let annotated = annotation.as_deref();
                 let declared = output.filter(|(n, _)| n == name).map(|(_, k)| k);
-                let dest = declared.or(annotated);
+                let mut witnesses = instruction::ReceiverSizes::default();
+                let receiver = declared.or(annotated);
+                let resolved = receiver
+                    .filter(|k| matches!(k, Kind::Refinement(..)))
+                    .map(|k| self.interval_receiver(k, &mut witnesses))
+                    .transpose()?;
+                let dest = resolved.as_ref().or(receiver);
+                if !witnesses.intervals.is_empty() {
+                    if *mutable {
+                        return Err("a mutable interval needs fixed endpoints".into());
+                    }
+                    self.flow.may_fail = true;
+                }
                 let site = if declared.is_some() {
                     Destination::Return
                 } else {
@@ -470,11 +521,13 @@ impl<'a> Frame<'a> {
                 }
                 self.transfer(value, &v, name)?;
                 self.note_successor(value, &v.kind, name);
-                let constant =
-                    !*mutable && !v.kind.affine() && v.materialized() && value.constant(self);
+                let constant = witnesses.intervals.is_empty()
+                    && !*mutable
+                    && !v.kind.affine()
+                    && v.materialized()
+                    && value.constant(self);
                 if self.recording && self.checking() {
                     let mut kind = dest.unwrap_or(&v.kind).clone();
-                    let mut witnesses = instruction::ReceiverSizes::default();
                     self.receiver_sizes(
                         &mut kind,
                         &v.kind,

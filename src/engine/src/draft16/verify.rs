@@ -153,6 +153,24 @@ impl Verify<'_> {
                     self.expr(value)?;
                     let receiver = self.record(&s.checked, "receiver")?;
                     let plan = &receiver.witnesses;
+                    for (bound, check) in &plan.intervals {
+                        if !bound.in_scope(|i| plan.sources.get(i).map(|(_, kind)| kind), None) {
+                            return Err(Failure(
+                                s.checked.source.clone(),
+                                "out-of-scope interval witness".into(),
+                            ));
+                        }
+                        if !matches!((&receiver.kind, check),
+                            (Kind::Numeric(k), CheckedOperation::Comparison(_, decision))
+                            if decision.left.kind() == Some(k)
+                                && decision.right.kind().is_some_and(|r| r.unit == k.unit && r.repr == Repr::U64))
+                        {
+                            return Err(Failure(
+                                s.checked.source.clone(),
+                                "invalid interval comparison".into(),
+                            ));
+                        }
+                    }
                     plan.checks
                         .verify(
                             |i| plan.sources.get(i).map(|(_, kind)| kind),
@@ -1208,10 +1226,19 @@ out := measure(@feed)"#,
     }
 
     #[test]
+    fn interval_checks_keep_their_source() {
+        missing_witness("x<u64:1..=n> := 2", "out-of-scope interval witness");
+    }
+
+    #[test]
     fn receiver_checks_keep_their_source() {
+        missing_witness("row<[f64]:1,n> := [1 2]", "out-of-scope extent witness");
+    }
+
+    fn missing_witness(declaration: &str, expected: &str) {
         let mut module = Module::compile(
             "receiver",
-            "~n<u64> := 2\n~> tick { n = 1u64 }\nrow<[f64]:1,n> := [1 2]",
+            &format!("~n<u64> := 2\n~> tick {{ n = 1u64 }}\n{declaration}"),
             &[],
         )
         .unwrap();
@@ -1228,7 +1255,7 @@ out := measure(@feed)"#,
             .err()
             .expect("absent live receiver witness");
         assert_eq!(range, source.range());
-        assert_eq!(reason, "out-of-scope extent witness");
+        assert_eq!(reason, expected);
     }
 
     /// Tamper with an already checked site. No mutation should reach the

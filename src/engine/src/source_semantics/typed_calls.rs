@@ -605,7 +605,7 @@ impl<'a> Inliner<'a, '_> {
             return None;
         };
         let receiver = stmt.checked.get()?;
-        if !receiver.witnesses.checks.is_empty() {
+        if !receiver.witnesses.is_empty() {
             return None;
         }
         let known = module.checked().initializer(name)?;

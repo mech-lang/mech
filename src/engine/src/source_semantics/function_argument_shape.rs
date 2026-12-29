@@ -39,7 +39,7 @@ pub(super) fn tuple(
 }
 
 #[cfg(all(feature = "compiler", not(feature = "no_std")))]
-use crate::draft16::{Extent, MatrixAxis, Size, SizeChecks};
+use crate::draft16::{CheckedOperation, Extent, MatrixAxis, Size, SizeChecks};
 
 #[cfg(all(feature = "compiler", not(feature = "no_std")))]
 type ShapeResult<T> = Result<T, SourceSemanticError>;
@@ -148,6 +148,33 @@ impl SemanticBuilder {
     ) -> ShapeResult<PendingValue> {
         let ordinal = self.constant(BuiltinSchema::U64, ValueDataDraft::U64(member as u64 + 1));
         self.select_values(tuple, vec![Some(ordinal)], syntax)
+    }
+
+    /// Recompute both the shape and integer bounds from the same lexical
+    /// frame. An endpoint may change without a change to the stored operand.
+    pub(super) fn require_receiver(
+        &mut self,
+        plan: &crate::draft16::ReceiverSizes,
+        input: impl Fn(usize) -> Option<PendingValue> + Copy,
+        edge: PendingValue,
+        syntax: &SyntaxNode,
+    ) -> ShapeResult<()> {
+        self.require_extents(&plan.checks, input, Some(edge), syntax)?;
+        for (extent, check) in &plan.intervals {
+            let CheckedOperation::Comparison(op, decision) = check else {
+                return Err(shape_error(syntax, "missing interval comparison plan"));
+            };
+            let bound = self.extent_value(
+                extent,
+                &|i| input(i).ok_or_else(|| shape_error(syntax, "missing interval witness edge")),
+                None,
+                syntax,
+            )?;
+            let valid =
+                self.numeric_comparison(*op, [Some(edge), Some(bound)], decision, syntax)?;
+            self.lexical_assertion(valid, "integer-interval".into(), syntax)?;
+        }
+        Ok(())
     }
 
     /// Resolve each witness against the values at this one call, store

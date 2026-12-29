@@ -165,13 +165,13 @@ impl<'g> Scalars<'g> {
     ) -> Result<PendingValue> {
         let edge = self.value(module, expr, &checked.kind, checked.site)?;
         let plan = &checked.witnesses;
-        if plan.checks.is_empty() {
+        if plan.is_empty() {
             return Ok(edge);
         }
         self.ordered_value(|frame| {
             let scope = frame.scope;
-            frame.builder.require_extents(
-                &plan.checks,
+            frame.builder.require_receiver(
+                plan,
                 |i| {
                     let name = plan.sources.get(i)?.0.as_str();
                     match scope.get(name) {
@@ -179,7 +179,7 @@ impl<'g> Scalars<'g> {
                         _ => None,
                     }
                 },
-                Some(edge),
+                edge,
                 frame.syntax,
             )?;
             Ok(edge)

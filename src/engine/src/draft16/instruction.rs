@@ -70,6 +70,13 @@ pub(crate) struct CheckedValue {
 pub(crate) struct ReceiverSizes {
     pub sources: Vec<(String, Kind)>,
     pub checks: SizeChecks,
+    pub intervals: Vec<(Extent, CheckedOperation)>,
+}
+
+impl ReceiverSizes {
+    pub fn is_empty(&self) -> bool {
+        self.checks.is_empty() && self.intervals.is_empty()
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]

@@ -218,6 +218,8 @@ fn successful_integer_domains_all_executors() {
         promotion_parity::bounds(executor, opt);
         promotion_parity::live_bounds(executor, opt);
         promotion_parity::interval_endpoints(executor, opt);
+        promotion_parity::receiver_intervals(executor, opt);
+        promotion_parity::live_interval(executor, opt);
         promotion_parity::checked_index_guards(executor, opt);
         promotion_parity::reference_dimensions(executor, opt);
         promotion_parity::measurement_roles(executor, opt);

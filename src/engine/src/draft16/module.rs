@@ -532,10 +532,21 @@ impl Module {
                 name,
                 mutable: false,
                 value,
-                ..
+                annotation,
             } = &stmt.form
                 && value.constant(&frame)
             {
+                // A literal with a live receiver depends on that witness.
+                // It cannot be captured as a closed module constant.
+                if let Some(kind) = annotation {
+                    let mut closed = true;
+                    kind.visit_sizes(&mut |name, _| {
+                        closed &= frame.locals.bindings.get(name).is_some_and(|b| b.constant);
+                    });
+                    if !closed {
+                        continue;
+                    }
+                }
                 frame.reads = Some(Default::default());
                 frame.statement(stmt, None)?;
                 let inputs = frame.reads.take().unwrap().into_inner().locals;

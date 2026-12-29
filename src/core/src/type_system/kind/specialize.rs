@@ -286,6 +286,40 @@ fn collect_axes(
 }
 
 impl Kind {
+    /// Resolve a declared interval in a lexical environment. Keep static
+    /// endpoints on the storage kind. A live endpoint is additionally
+    /// required at this receiver, even for an otherwise constant operand.
+    pub fn interval_receiver(
+        &self,
+        known: impl Fn(&str) -> Option<u64>,
+        mut require: impl FnMut(&Size, &'static str) -> Result<(), String>,
+    ) -> Result<Self, String> {
+        let Self::Refinement(base, lower, upper, closed) = self else {
+            return Ok(self.clone());
+        };
+        let Self::Numeric(kind) = base.as_ref() else {
+            return Err("unspecialized interval representation".into());
+        };
+        let lower = lower.fold_known(&known)?;
+        let upper = upper.fold_known(&known)?;
+        let domain = kind.bounds().ok_or("an interval needs an integer domain")?;
+        // Intersect known limits via the ordinary interval constructor. An
+        // absent bound here means that the runtime comparison supplies it.
+        let lo = if lower.value().is_some() {
+            lower
+        } else {
+            require(&lower, ">=")?;
+            Size::Integer(domain.lo)
+        };
+        let (hi, closed) = if upper.value().is_some() {
+            (upper, *closed)
+        } else {
+            require(&upper, if *closed { "<=" } else { "<" })?;
+            (Size::Integer(domain.hi), true)
+        };
+        (**base).clone().interval(lo, hi, closed)
+    }
+
     pub(super) fn interval(self, lo: Size, hi: Size, closed: bool) -> Result<Self, String> {
         match self {
             Self::Numeric(mut n) if n.repr.is_integer() => {
@@ -404,7 +438,9 @@ impl Kind {
         true
     }
 
-    pub(super) fn visit_sizes(&self, visit: &mut impl FnMut(&str, bool)) {
+    /// Report the witnesses that a lexical annotation needs before it
+    /// can be considered a closed initializer.
+    pub fn visit_sizes(&self, visit: &mut impl FnMut(&str, bool)) {
         self.visit(false, &mut |k| {
             match k {
                 Kind::Table(_, rows) => rows.visit(visit),

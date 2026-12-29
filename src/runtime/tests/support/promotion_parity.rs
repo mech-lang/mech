@@ -1250,3 +1250,102 @@ pub fn checked_index_guards(ex: &GraphNumericBackend, opt: Optimizations) {
         rejects(opt, &func, "unproved scaling or refinement");
     }
 }
+
+#[test]
+fn interval_receivers_follow_their_declared_size_witness() {
+    cpu(receiver_intervals)
+}
+
+pub fn receiver_intervals(ex: &GraphNumericBackend, opt: Optimizations) {
+    for prefix in ["", "tag<m> := 1\n"] {
+        let static_width = format!("{prefix}w<u64> := 3\nx<u64:1..=w> := 2\nx");
+        assert_eq!(
+            semantic_key(&static_width, opt),
+            semantic_key("x<u64:1..=3> := 2\nx", opt)
+        );
+        on_routes(ex, opt, &static_width, |rt| {
+            assert_eq!(output(rt), Data::U64(2))
+        });
+        rejects(
+            opt,
+            &static_width.replace(" := 2", " := 4"),
+            "outside interval 1..=3",
+        );
+        rejects(
+            opt,
+            &static_width.replace("w<u64> := 3\n", ""),
+            "missing size witness",
+        );
+        let src = format!(
+            r#"{prefix}get(x<[f64]:1,*n>, i<u64:1..=n>) => <f64> := x[i].
+w<u64> := 3
+~i<u64> := 1
+~> tick {{ i += 1u64 }}
+j<u64:1..=w> := i
+out := get([10 20 30], j)
+out"#
+        );
+        on_routes(ex, opt, &src, |rt| {
+            assert_eq!(output(rt), double(10.));
+            for value in [20., 30.] {
+                rt.step_active_program().unwrap();
+                assert_eq!(output(rt), double(value));
+            }
+            for _ in 0..2 {
+                let why = rt.step_active_program().unwrap_err();
+                assert!(format!("{why:?}").contains("Arithmetic"), "{why:?}");
+                assert_eq!(output(rt), double(30.));
+            }
+        });
+    }
+}
+
+#[test]
+fn a_changed_interval_endpoint_rechecks_an_unchanged_value() {
+    cpu(live_interval)
+}
+
+pub fn live_interval(ex: &GraphNumericBackend, opt: Optimizations) {
+    for (range, kind, number, value) in [
+        ("1..=w", "u64", "3", Data::U64(3)),
+        ("1..w + 1", "u64", "3", Data::U64(3)),
+        ("-1..=w", "i8", "3", Data::I8(3)),
+        ("w..=9", "u64", "3", Data::U64(3)),
+    ] {
+        let lower = range.starts_with("w");
+        let initial = if lower { 2 } else { 4 };
+        let op = if lower { "+" } else { "-" };
+        let src = format!(
+            r#"advance(n<u64>) => <u64> := n {op} 1u64.
+hold(n<u64>) => <u64> := n.
+<+ advance
+<+ hold
+~step<u64 => u64> := advance
+~w<u64> := {initial}
+~> tick {{ w = step(w) }}
+j<{kind}:{range}> := {number}
+j"#
+        );
+        on_routes(ex, opt, &src, |rt| {
+            assert_eq!(output(rt), value, "{src}");
+            rt.step_active_program().unwrap();
+            for _ in 0..2 {
+                let why = rt.step_active_program().unwrap_err();
+                assert!(format!("{why:?}").contains("LexicalIntegrity"), "{why:?}");
+                assert_eq!(output(rt), value);
+                assert_eq!(
+                    rt.root_symbol_value("w")
+                        .unwrap()
+                        .value()
+                        .canonical_data_draft()
+                        .unwrap(),
+                    Data::U64(3)
+                );
+                assert_eq!(rt.resident_staged_effect_count(), Some(0));
+            }
+            rt.select_callback("step", "main", "hold").unwrap();
+            rt.step_active_program().unwrap();
+            assert_eq!(output(rt), value);
+        });
+    }
+}
