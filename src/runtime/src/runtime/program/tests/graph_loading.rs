@@ -576,6 +576,141 @@ fn private_quantity_in_a_value_dependency_preserves_the_importing_document() {
 }
 
 #[test]
+fn relative_alias_imports_keep_open_axes_and_private_names() {
+    use crate::SourceRequest;
+
+    let catalog = mech_stdlib::source_catalog();
+    for prefix in ["", "tag<m> := 1\n"] {
+        let compile = |suffix: &str, body: &str| {
+            let resolver = InMemorySourceResolver::new()
+                .with_string(
+                    "app/main.mec",
+                    format!("+> ./kinds.mec{suffix}\n{prefix}{body}"),
+                )
+                .with_string(
+                    "app/kinds.mec",
+                    "<word> := <u64>\n<row> := <[word]:1,_>\n<+ row\n",
+                );
+            RuntimeBuilder::new()
+                .function_catalog(Arc::clone(&catalog))
+                .source_resolver(resolver)
+                .build_compiler()
+                .unwrap()
+                .compile_canonical_root(SourceRequest::new("app/main.mec"))
+        };
+        for (suffix, kind) in [("", "kinds/row"), ("/row", "row"), ("/*", "row")] {
+            let body = format!(
+                "<local> := <{kind}>\nx<local> := [2u64 3u64]\ny<{kind}> := [7u64]\nx[2] + y[1]"
+            );
+            let product =
+                compile(suffix, &body).unwrap_or_else(|err| panic!("{prefix}{body}: {err:?}"));
+            let decoded = super::decode_program_artifact_bytecode_v1(product.bytecode()).unwrap();
+            for artifact in [product.artifact(), &decoded] {
+                let mut instance = mech_engine::resident::activate(
+                    mech_core::ReactiveInstanceId::new(0x84d, 0),
+                    artifact,
+                    &catalog,
+                    &mech_engine::resident::ActivationFacts::default(),
+                )
+                .unwrap();
+                instance.turn(&[]).unwrap();
+                assert!(matches!(
+                    instance.copied_output(0).unwrap().data(),
+                    ValueData::U64(10)
+                ));
+            }
+        }
+        for source in [
+            "x<word> := 1u64\nx",
+            "<row> := <bool>\ntrue",
+            "x<row> := [1u64; 2u64]\nx",
+        ] {
+            assert!(compile("/*", source).is_err(), "{prefix}{source}");
+        }
+    }
+}
+
+#[test]
+fn relative_callable_imports_keep_the_defining_scope_and_selected_names() {
+    use crate::{ModuleBuildOptions, SourceRequest};
+    let catalog = mech_stdlib::source_catalog();
+    for options in [Optimizations::NONE, Optimizations::ALL] {
+        for extra in ["", "tag<m> := 1\n"] {
+            let compile = |suffix: &str, call: &str| {
+                let root = format!(
+                    "+> ./lib/arith.mec{suffix}\n{extra}scale := 100u64\nanswer := {call}\nanswer"
+                );
+                let resolver = InMemorySourceResolver::new()
+                    .with_string("app/main.mec", root)
+                    .with_string(
+                        "app/lib/arith.mec",
+                        "+> ../shared/step.mec\nscale := 2u64\nhelper(x<u64>) => <u64> := step/increment(x) - 1u64.\ndouble(x<u64>) => <u64> := helper(x) * scale.\n<+ double",
+                    )
+                    .with_string(
+                        "app/shared/step.mec",
+                        "increment(x<u64>) => <u64> := x + 1u64.\n<+ increment",
+                    );
+                RuntimeBuilder::new()
+                    .function_catalog(Arc::clone(&catalog))
+                    .source_resolver(resolver)
+                    .build_compiler()
+                    .unwrap()
+                    .with_graph_optimizations(options)
+                    .compile_canonical_roots_retained(
+                        &[SourceRequest::new("app/main.mec")],
+                        ModuleBuildOptions::new("test", "v0.4", "native", &[], &[]),
+                    )
+            };
+            for (suffix, call) in [
+                ("", "arith/double(5u64)"),
+                ("/double", "double(5u64)"),
+                ("/*", "double(5u64)"),
+            ] {
+                let compiled =
+                    compile(suffix, call).unwrap_or_else(|e| panic!("{extra}{suffix}: {e:?}"));
+                let mut paths = compiled
+                    .sources()
+                    .dependencies()
+                    .iter()
+                    .map(|source| source.canonical_uri())
+                    .collect::<Vec<_>>();
+                paths.sort_unstable();
+                assert_eq!(
+                    paths,
+                    ["memory:app/lib/arith.mec", "memory:app/shared/step.mec"]
+                );
+                let product = compiled.product();
+                let decoded =
+                    super::decode_program_artifact_bytecode_v1(product.bytecode()).unwrap();
+                for artifact in [product.artifact(), &decoded] {
+                    let mut instance = mech_engine::resident::activate(
+                        mech_core::ReactiveInstanceId::new(0x84a, 0),
+                        artifact,
+                        &catalog,
+                        &mech_engine::resident::ActivationFacts::default(),
+                    )
+                    .unwrap();
+                    instance.turn(&[]).unwrap();
+                    assert!(matches!(
+                        instance.copied_output(0).unwrap().data(),
+                        ValueData::U64(10)
+                    ));
+                }
+            }
+            for (suffix, call) in [
+                ("", "double(5u64)"),
+                ("", "arith/helper(5u64)"),
+                ("/*", "helper(5u64)"),
+                ("/double", "step/increment(5u64)"),
+                ("/helper", "helper(5u64)"),
+            ] {
+                assert!(compile(suffix, call).is_err(), "{extra}{suffix}: {call}");
+            }
+        }
+    }
+}
+
+#[test]
 fn callable_imports_do_not_repeat_an_earlier_observation_plan() {
     use crate::{ModuleBuildOptions, SourceRequest};
     let sensor = Sensor::default();
@@ -606,6 +741,54 @@ fn callable_imports_do_not_repeat_an_earlier_observation_plan() {
             super::decode_program_artifact_bytecode_v1(product.product().bytecode()).unwrap();
         assert_eq!(artifact.requirements().len(), 1);
         assert_eq!(artifact.outputs()[0].name, "answer");
+    }
+}
+
+#[test]
+fn relative_callable_imports_distinguish_identical_stems_across_referrers() {
+    use crate::SourceRequest;
+    let catalog = mech_stdlib::source_catalog();
+    for options in [Optimizations::NONE, Optimizations::ALL] {
+        for extra in ["", "tag<m> := 1\n"] {
+            let resolver = InMemorySourceResolver::new()
+                .with_string(
+                    "app/main.mec",
+                    format!("+> ./left/first.mec\n+> ./right/second.mec\n{extra}answer := first/apply(2u64) * 10u64 + second/apply(2u64)\nanswer"),
+                )
+                .with_string("app/left/step.mec","increment(x<u64>) => <u64> := x + 1u64.\n<+ increment")
+                .with_string("app/right/step.mec","increment(x<u64>) => <u64> := x + 5u64.\n<+ increment");
+            let relay = "+> ./step.mec\napply(x<u64>) => <u64> := step/increment(x).\n<+ apply";
+            let mut compiler = RuntimeBuilder::new()
+                .function_catalog(Arc::clone(&catalog))
+                .source_resolver(
+                    resolver
+                        .with_string("app/left/first.mec", relay)
+                        .with_string("app/right/second.mec", relay),
+                )
+                .build_compiler()
+                .unwrap()
+                .with_graph_optimizations(options);
+            let product = compiler
+                .compile_canonical_root(SourceRequest::new("app/main.mec"))
+                .unwrap();
+            assert_eq!(product.source_dependencies().len(), 4);
+            let decoded = super::decode_program_artifact_bytecode_v1(product.bytecode()).unwrap();
+            for artifact in [product.artifact(), &decoded] {
+                let mut instance = mech_engine::resident::activate(
+                    mech_core::ReactiveInstanceId::new(0x84b, 0),
+                    artifact,
+                    &catalog,
+                    &mech_engine::resident::ActivationFacts::default(),
+                )
+                .unwrap();
+                instance.turn(&[]).unwrap();
+                // If the first or last step.mec wins globally this gives 33 or 77.
+                assert!(matches!(
+                    instance.copied_output(0).unwrap().data(),
+                    ValueData::U64(37)
+                ));
+            }
+        }
     }
 }
 
@@ -653,6 +836,56 @@ offset(x<m>) => <m> := x + 2<m>.
         .unwrap();
     assert_eq!(sensor.planned.load(SeqCst), 1);
     assert_eq!(sensor.reads.load(SeqCst), 0);
+}
+
+#[test]
+fn relative_callable_imports_validate_selectors_before_planning_and_keep_samples_live() {
+    use crate::SourceRequest;
+    for options in [Optimizations::NONE, Optimizations::ALL] {
+        for extra in ["", "tag<m> := 1\n"] {
+            let planner = Sensor::default();
+            let compile = |selected: &str| {
+                let root = format!(
+                    "+> ./lib/arith.mec/{selected}\n{extra}@src := test://a/frame{{:read(n)}}\nsample := @src/n\nanswer := {selected}(sample)\nanswer"
+                );
+                let resolver = InMemorySourceResolver::new()
+                    .with_string("app/main.mec", root)
+                    .with_string("app/lib/arith.mec", "hidden(x<f64>) => <f64> := x + x.\ntwice(x<f64>) => <f64> := hidden(x).\n<+ twice");
+                RuntimeBuilder::new()
+                    .function_catalog(mech_stdlib::source_catalog())
+                    .source_resolver(resolver)
+                    .resource_provider(Box::new(planner.clone()))
+                    .build_compiler()
+                    .unwrap()
+                    .with_graph_optimizations(options)
+                    .compile_canonical_root(SourceRequest::new("app/main.mec"))
+            };
+            let error = compile("hidden").unwrap_err();
+            assert!(error.display_message().contains("hidden"), "{error:?}");
+            assert_eq!(planner.planned.load(SeqCst), 0);
+            let product = compile("twice").unwrap();
+            assert_eq!(planner.planned.load(SeqCst), 1);
+            assert_eq!(planner.reads.load(SeqCst), 0);
+            let decoded = super::decode_program_artifact_bytecode_v1(product.bytecode()).unwrap();
+            for artifact in [product.artifact(), &decoded] {
+                assert_eq!(artifact.requirements().len(), 1);
+                let (mut runtime, sensor) = sensor_runtime(None);
+                runtime.set_graph_optimizations(options);
+                runtime
+                    .load_compiled_program(artifact.clone(), Volatile)
+                    .unwrap();
+                for sample in [21.0, 4.0] {
+                    deliver(&mut runtime, &sensor, sample).unwrap();
+                    let result = runtime
+                        .output_value(mech_core::OutputId::new(0))
+                        .unwrap()
+                        .unwrap();
+                    assert_eq!(super::canonical_f64(result.value()), 2.0 * sample);
+                }
+                assert_eq!(sensor.reads.load(SeqCst), 2);
+            }
+        }
+    }
 }
 
 #[test]

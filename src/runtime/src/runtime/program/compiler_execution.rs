@@ -2,7 +2,7 @@
 use super::*;
 
 #[cfg(all(feature = "compiler", not(feature = "no_std")))]
-use mech_engine::draft16::{Interface, Program};
+use mech_engine::draft16::{FileImport, Interface, ModuleImports, ModuleScope, Program};
 #[cfg(all(feature = "compiler", not(feature = "no_std")))]
 use mech_syntax::draft16::identifier;
 
@@ -148,11 +148,10 @@ impl ProgramCompilerView<'_> {
             if !import_may_resolve_source_dependency(&declaration) {
                 continue;
             }
+            // Explicit file selectors were resolved against the retained
+            // dependency graph before any module could ask for a schema.
             let Some(name) = declaration.module.as_deref() else {
-                return Err(canonical_compilation_error(format!(
-                    "unsupported checked import {}",
-                    declaration.specifier
-                )));
+                continue;
             };
             if self.function_catalog.has_module(name) {
                 if let Some(item) = declaration.item.as_deref()
@@ -245,14 +244,30 @@ impl ProgramCompilerView<'_> {
     ) -> MResult<CanonicalSourceProgram> {
         let mut names = BTreeMap::new();
         let mut imports = Vec::with_capacity(documents.units.len());
+        let mut files = Vec::with_capacity(documents.units.len());
         for unit in &documents.units {
             let mut selected = BTreeMap::new();
+            let mut resolved = Vec::new();
+            let mut targets = Vec::new();
             for (declaration, target) in &unit.imports {
                 let Some(name) = declaration.module.as_deref() else {
-                    return Err(canonical_compilation_error(format!(
-                        "unsupported checked import {}",
-                        declaration.specifier
-                    )));
+                    let producer = &documents.units[*target];
+                    let slot = resolved.len();
+                    let uri = producer.owner().canonical_uri.clone();
+                    let exports = producer
+                        .index
+                        .root
+                        .program_exports()
+                        .into_iter()
+                        .map(|export| (export.name.clone(), (slot, export.name)))
+                        .collect();
+                    resolved.push(crate::resolver::CanonicalResolvedImport {
+                        declaration: declaration.clone(),
+                        canonical_uri: uri.clone(),
+                        exports,
+                    });
+                    targets.push((uri, BTreeMap::new()));
+                    continue;
                 };
                 let uri = documents.units[*target].owner().canonical_uri.as_str();
                 if let Some(other) = names.insert(*target, name.to_owned())
@@ -270,13 +285,25 @@ impl ProgramCompilerView<'_> {
                     )));
                 }
             }
+            // A file stem is a local qualifier. The URI attached to the
+            // original occurrence, including its referrer, selects the owner.
+            let bindings = crate::resolver::canonical_import_values(
+                &unit.index.root,
+                &crate::resolver::SourceScope::Program,
+                &resolved,
+            )
+            .map_err(|e| canonical_compilation_error(e.to_string()))?;
+            for (local, (slot, key)) in bindings {
+                targets[slot].1.insert(local, key);
+            }
+            files.push(targets);
             imports.push(selected);
         }
         // Imports own their public names. A file stem is only a preferred
         // private key for an otherwise unnamed root, never its identity.
         let mut used = names.values().cloned().collect::<BTreeSet<_>>();
         let mut next = 0;
-        for id in 0..documents.requested {
+        for id in 0..documents.units.len() {
             names.entry(id).or_insert_with(|| {
                 let mut key = documents.units[id].entry_name().to_owned();
                 while !used.insert(key.clone()) {
@@ -384,24 +411,35 @@ impl ProgramCompilerView<'_> {
             } else {
                 None
             };
-            let module = if ordered {
-                compiler.check_ordered_module_with_read_schemas(
-                    &doc.document(),
-                    name,
-                    &dependencies,
-                    catalog,
-                    previous,
-                    &mut resolve,
-                )
+            let files = std::mem::take(&mut files[id])
+                .into_iter()
+                .map(|(uri, bindings)| {
+                    let interface = interfaces.get(uri.as_str()).ok_or_else(|| {
+                        canonical_compilation_error(format!("unresolved import {uri} from {name}"))
+                    })?;
+                    Ok(FileImport {
+                        interface,
+                        bindings,
+                    })
+                })
+                .collect::<MResult<Vec<_>>>()?;
+            let scope = if ordered {
+                ModuleScope::Ordered(previous)
             } else {
-                compiler.check_module_with_read_schemas(
+                ModuleScope::Independent
+            };
+            let module = compiler
+                .check_resolved_module(
                     &doc.document(),
                     name,
-                    &dependencies,
+                    ModuleImports {
+                        named: &dependencies,
+                        files,
+                    },
                     catalog,
+                    scope,
                     &mut resolve,
                 )
-            }
                 .map_err(|message| {
                     planning_error.unwrap_or_else(|| canonical_compilation_error(message))
                 })?;

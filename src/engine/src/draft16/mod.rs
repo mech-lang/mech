@@ -121,6 +121,25 @@ pub struct Interface {
     pub values: BTreeMap<String, Export>,
 }
 
+/// The resolver selected these lexical names at one retained file import.
+/// Each item is checked against the decoded producer interface. The label
+/// used by the client is independent of the producer's link identity.
+pub struct FileImport<'a> {
+    pub interface: &'a Interface,
+    pub bindings: BTreeMap<String, String>,
+}
+
+#[derive(Default)]
+pub struct ModuleImports<'a> {
+    pub named: &'a [Interface],
+    pub files: Vec<FileImport<'a>>,
+}
+
+pub enum ModuleScope<'a> {
+    Independent,
+    Ordered(Option<&'a Module>),
+}
+
 impl Interface {
     // This is the body-free source contract, independent of graph bytecode.
     const VERSION: u8 = 17;

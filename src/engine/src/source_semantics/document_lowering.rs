@@ -181,15 +181,19 @@ impl CanonicalSourceFrontend {
         name: &str,
         imports: &[crate::draft16::Interface],
         catalog: Option<Arc<mech_core::FunctionCatalog>>,
-        mut resolve: impl FnMut(
-            &str,
-            &str,
-        )
-            -> Result<Option<(String, mech_core::BuiltinScalarKind)>, String>,
+        resolve: impl FnMut(&str, &str) -> Result<Option<(String, BuiltinScalarKind)>, String>,
     ) -> Result<crate::draft16::Module, String> {
-        let module =
-            crate::draft16::Module::empty(name, document.syntax(), CatalogScope::new(catalog)?)?;
-        self.collect_checked_module(document, imports, module, None, None, &mut resolve)
+        self.check_resolved_module(
+            document,
+            name,
+            crate::draft16::ModuleImports {
+                named: imports,
+                ..Default::default()
+            },
+            catalog,
+            crate::draft16::ModuleScope::Independent,
+            resolve,
+        )
     }
 
     /// Check another retained root using the previous requested root's
@@ -203,16 +207,42 @@ impl CanonicalSourceFrontend {
         previous: Option<&crate::draft16::Module>,
         resolve: impl FnMut(&str, &str) -> Result<Option<(String, BuiltinScalarKind)>, String>,
     ) -> Result<crate::draft16::Module, String> {
+        self.check_resolved_module(
+            document,
+            name,
+            crate::draft16::ModuleImports {
+                named: imports,
+                ..Default::default()
+            },
+            catalog,
+            crate::draft16::ModuleScope::Ordered(previous),
+            resolve,
+        )
+    }
+
+    /// Both file and namespace imports refer to the original retained
+    /// declaration. Only ordered roots inherit an earlier value scope.
+    pub fn check_resolved_module(
+        &self,
+        document: &DocumentSyntax,
+        name: &str,
+        imports: crate::draft16::ModuleImports<'_>,
+        catalog: Option<Arc<mech_core::FunctionCatalog>>,
+        scope: crate::draft16::ModuleScope<'_>,
+        resolve: impl FnMut(&str, &str) -> Result<Option<(String, BuiltinScalarKind)>, String>,
+    ) -> Result<crate::draft16::Module, String> {
         let mut module =
             crate::draft16::Module::empty(name, document.syntax(), CatalogScope::new(catalog)?)?;
-        module.ordered_root(previous)?;
+        if let crate::draft16::ModuleScope::Ordered(previous) = scope {
+            module.ordered_root(previous)?;
+        }
         self.collect_checked_module(document, imports, module, None, None, resolve)
     }
 
     pub(super) fn collect_checked_module(
         &self,
         document: &DocumentSyntax,
-        imports: &[crate::draft16::Interface],
+        imports: crate::draft16::ModuleImports<'_>,
         mut module: crate::draft16::Module,
         resolved: Option<&BTreeSet<String>>,
         snapshot: Option<&mut Vec<ExportDeclarationSyntax>>,

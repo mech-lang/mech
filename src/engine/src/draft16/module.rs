@@ -148,7 +148,7 @@ impl Module {
     pub(crate) fn collect(
         self,
         members: impl Iterator<Item = crate::source_semantics::RetainedMember>,
-        imports: &[Interface],
+        imports: ModuleImports<'_>,
         mut declarations: Declarations,
         mut enums: crate::source_semantics::PendingEnums<'_>,
         resolve: &mut ReadResolver<'_>,
@@ -160,7 +160,8 @@ impl Module {
         // An embedding can supply the same decoded interface more than once.
         // Reject conflicting contracts before looking up any individual item.
         let mut interfaces = BTreeMap::new();
-        for interface in imports {
+        let mut files = imports.files.into_iter();
+        for interface in imports.named {
             let key = interface.module.as_str();
             if let Some(previous) = interfaces.insert(key, interface)
                 && previous != interface
@@ -190,6 +191,26 @@ impl Module {
                 }
                 RetainedMember::Declaration(node) => node,
             };
+            if node.kind() == mech_syntax::document::SyntaxKind::ImportDeclaration {
+                let file = files.next().ok_or("unresolved file import")?;
+                let external = file.interface;
+                let selectors = file.bindings.into_iter().map(|(local, key)| {
+                    let local = local.strip_suffix(&key).map_or_else(
+                        || local.clone(),
+                        |prefix| format!("{prefix}{}", bracketed(&key).unwrap_or(&key)),
+                    );
+                    let entry = if !external.values.contains_key(&key)
+                        && external.kinds.contains_key(&key)
+                    {
+                        format!("<{key}>")
+                    } else {
+                        key
+                    };
+                    (local, entry)
+                });
+                m.import_items(external, selectors, &node, &mut declarations)?;
+                continue;
+            }
             let stmt = syntax::retained::statement(&node)?;
             let line = stmt.line;
             match stmt.form {
@@ -231,6 +252,9 @@ impl Module {
                 } => contexts.push((name, provider, view, line)),
                 _ => return Err(format!("{name}:{line}: expected a declaration")),
             }
+        }
+        if files.next().is_some() {
+            return Err("file import does not belong to this document".into());
         }
         // Resolve alias dependencies only in the defining module. A pass with
         // no successful declaration leaves a cycle or a missing dependency.
@@ -592,15 +616,11 @@ impl Module {
         let external = *imports
             .get(module.as_str())
             .ok_or_else(|| format!("missing module for {module}"))?;
-        external.validate()?;
         if qualified || matches!(body, Import::Suffix(m) if m.is_glob()) {
             items.extend(external.kinds.keys().map(|k| format!("<{k}>")));
             items.extend(external.values.keys().cloned());
         }
-        // Plan every selector before exposing either namespace to resolution.
-        // Repeated imports must agree on both the origin and its interface.
-        let mut kinds = Vec::new();
-        let mut values = Vec::new();
+        let mut selected = Vec::with_capacity(items.len());
         for entry in items {
             let kind = bracketed(&entry);
             let key = kind.unwrap_or(&entry);
@@ -609,9 +629,30 @@ impl Module {
                     return Err(format!("selector role mismatch for {text}"));
                 }
                 Some(text) => bracketed(text).unwrap_or(text).to_owned(),
-                None if qualified => format!("{}/{key}", external.module),
+                None if qualified => format!("{module}/{key}"),
                 None => key.to_owned(),
             };
+            selected.push((local, entry));
+        }
+        self.import_items(external, selected, node, declarations)
+    }
+
+    #[cfg(feature = "compiler")]
+    fn import_items(
+        &mut self,
+        external: &Interface,
+        selected: impl IntoIterator<Item = (String, String)>,
+        node: &mech_syntax::document::SyntaxNode,
+        declarations: &mut Declarations,
+    ) -> Result<()> {
+        external.validate()?;
+        // Plan every selector before exposing either namespace to resolution.
+        // Repeated imports must agree on both the origin and its interface.
+        let mut kinds = Vec::new();
+        let mut values = Vec::new();
+        for (local, entry) in selected {
+            let kind = bracketed(&entry);
+            let key = kind.unwrap_or(&entry);
             identifier(&local)?;
             let value = if kind.is_none() {
                 Some(
@@ -651,9 +692,14 @@ impl Module {
             self.kinds.import(&local, kind.clone())?;
             self.types.bind_checked_kind(&local, &kind.kind, node);
         }
-        self.dependencies
-            .entry(module)
-            .or_insert_with(|| external.clone());
+        if self
+            .dependencies
+            .entry(external.module.clone())
+            .or_insert_with(|| external.clone())
+            != external
+        {
+            return Err(format!("conflicting interfaces for {}", external.module));
+        }
         self.symbols.extend(
             values
                 .into_iter()
@@ -913,6 +959,13 @@ impl Module {
                 self.exports
                     .kinds
                     .insert(name.into(), self.kinds.export(name)?);
+            } else if !self.symbols.contains_key(item)
+                && !self.checked.bindings.contains_key(item)
+                && let Ok(alias) = self.kinds.export(item)
+            {
+                // File exports can name an alias without angle brackets.
+                // Publishing an alias grants no constructor or value.
+                self.exports.kinds.insert(item.clone(), alias);
             } else {
                 let symbol = self
                     .symbols

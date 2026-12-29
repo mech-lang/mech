@@ -505,7 +505,7 @@ impl CanonicalSourceFrontend {
         let mut exports = Vec::new();
         let module = self.collect_checked_module(
             document,
-            &[],
+            Default::default(),
             module,
             value_modules,
             (reads.is_some() && value_modules.is_some()).then_some(&mut exports),
