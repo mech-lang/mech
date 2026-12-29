@@ -563,7 +563,10 @@ for untouched sources. Device failures propagate in every mode.
 
 On macOS, a host may register `mech_metal_grid_allocate` and
 `mech_metal_grid_release` with `Heap::share_grid_pages` for the lifetime
-of its private scratch. The bridge binds a live subrange at its byte
+of its private scratch. The heap then retains up to eight mappings.
+Requests no larger than a quarter of a shared buffer use separate
+storage so the next large result can reuse the whole buffer.
+The bridge binds a live subrange at its byte
 offset, borrows whole aligned pages for the duration of a synchronous
 command or stages a copy. The host still executes the source control
 flow, the smallest grids, and ordered scalar reductions. The bridge

@@ -175,7 +175,9 @@ impl Drop for Mapping {
 #[cfg(target_os = "macos")]
 impl LargeScratch {
     pub(super) fn acquire(&mut self, layout: Layout) -> Result<Option<NonNull<u8>>, u64> {
-        const MAX_MAPPINGS: usize = 4;
+        // Device-backed scratch needs room for several scales at once.
+        // Keep the original host-only bound and standalone fallback.
+        let limit = if self.1.is_some() { 8 } else { 4 };
         let bytes = layout.size();
         debug_assert!(layout.align() == 8 && bytes >= LARGE_BYTES && bytes % 8 == 0);
         // Prefer a whole matching mapping before splitting any extent.
@@ -191,7 +193,11 @@ impl LargeScratch {
         // can recover both whole buffers. Otherwise pack
         // the largest mapping first to preserve other exact sizes.
         let paired = matches!(self.0.as_slice(), [a, b, ..] if a.bytes == b.bytes);
-        let mut mappings = self.0.iter_mut();
+        // A small live subrange can force the next large producer to
+        // allocate a second full device buffer. Keep such buffers intact
+        // for reuse while still allowing similarly sized spans to pack.
+        let protect = |m: &Mapping| m.shared.is_some() && bytes <= m.bytes / 4;
+        let mut mappings = self.0.iter_mut().filter(|m| !protect(m));
         let available = if paired {
             mappings.rev().find_map(|m| m.acquire(bytes))
         } else {
@@ -200,18 +206,15 @@ impl LargeScratch {
         if let Some(data) = available {
             return Ok(Some(data));
         }
-        // Drop unused pages before increasing the working set. Additional
+        // Drop other idle mappings before growing the working set. Additional
         // live arrays beyond this bound get standalone mappings.
-        self.0.retain(|m| !m.live.is_empty());
+        self.0.retain(|m| !m.live.is_empty() || protect(m));
         // Only retained mappings have a descriptor to carry the release
         // function. Standalone spans must keep their ordinary backing.
-        let loan = self
-            .1
-            .filter(|_| self.0.len() < MAX_MAPPINGS)
-            .and_then(|pages| {
-                // SAFETY: the caller installed these paired callbacks for the heap.
-                NonNull::new(unsafe { (pages.allocate)(bytes) }).map(|p| (p, pages))
-            });
+        let loan = self.1.filter(|_| self.0.len() < limit).and_then(|pages| {
+            // SAFETY: the caller installed these paired callbacks for the heap.
+            NonNull::new(unsafe { (pages.allocate)(bytes) }).map(|p| (p, pages))
+        });
         let (base, shared) = if let Some((p, pages)) = loan {
             (p, Some(pages))
         } else if let Some(p) = reserve(layout)? {
@@ -219,7 +222,7 @@ impl LargeScratch {
         } else {
             return Ok(None);
         };
-        if self.0.len() < MAX_MAPPINGS {
+        if self.0.len() < limit {
             self.0.push(Mapping {
                 base,
                 shared,
@@ -364,9 +367,13 @@ mod shared_tests {
     use super::*;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
+    const SHARED_BYTES: usize = 4 * LARGE_BYTES;
     static LIVE: AtomicUsize = AtomicUsize::new(0);
 
     unsafe extern "C" fn allocate(bytes: usize) -> *mut u8 {
+        if bytes != SHARED_BYTES {
+            return std::ptr::null_mut();
+        }
         let p = unsafe { std::alloc::alloc(Layout::from_size_align(bytes, 8).unwrap()) };
         if !p.is_null() {
             LIVE.fetch_add(1, Ordering::Relaxed);
@@ -375,7 +382,7 @@ mod shared_tests {
     }
 
     unsafe extern "C" fn release_shared(p: *mut u8) {
-        let layout = Layout::from_size_align(LARGE_BYTES * 2, 8).unwrap();
+        let layout = Layout::from_size_align(SHARED_BYTES, 8).unwrap();
         unsafe { std::alloc::dealloc(p, layout) };
         LIVE.fetch_sub(1, Ordering::Relaxed);
     }
@@ -384,15 +391,27 @@ mod shared_tests {
     fn shared_backing_outlives_reused_subranges() {
         let mut storage = OwnerStorage::default();
         let mut heap = Heap::with_owner_storage(&mut storage);
-        // SAFETY: all callback allocations here have the same 2-block size.
+        // SAFETY: the callback only loans spans of SHARED_BYTES.
         unsafe { heap.share_grid_pages(allocate, release_shared) };
-        let n = LARGE_BYTES / 8;
+        let n = (SHARED_BYTES / 2) / 8;
         let whole = heap.allocate(2 * n, 8, 8, false).unwrap();
         unsafe { heap.release(whole[5] as *mut _) }.unwrap();
         let a = heap.allocate(n, 8, 8, false).unwrap();
         let b = heap.allocate(n, 8, 8, false).unwrap();
         assert_eq!(a[0], whole[0]);
-        assert_eq!(b[0] - a[0], LARGE_BYTES as u64);
+        assert_eq!(b[0] - a[0], (SHARED_BYTES / 2) as u64);
+        // SAFETY: these are distinct live owners of the two halves.
+        unsafe {
+            heap.release(a[5] as *mut _).unwrap();
+            heap.release(b[5] as *mut _).unwrap();
+        }
+        // The callback declines quarter-size loans. A standalone temporary
+        // must neither pin a subrange nor evict the idle device buffer.
+        let small = heap.allocate(n / 2, 8, 8, false).unwrap();
+        assert_ne!(small[0], whole[0]);
+        assert_eq!(LIVE.load(Ordering::Relaxed), 1);
+        let again = heap.allocate(2 * n, 8, 8, false).unwrap();
+        assert_eq!(again[0], whole[0]);
         assert_eq!(LIVE.load(Ordering::Relaxed), 1);
         heap.discard_private();
         assert_eq!(LIVE.load(Ordering::Relaxed), 0);
