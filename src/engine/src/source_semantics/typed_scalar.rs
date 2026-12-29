@@ -1377,6 +1377,10 @@ impl<'g> Scalars<'g> {
                 return Ok(result);
             }
         };
+        let output = match f.outputs.as_slice() {
+            [name] => Some(name.as_str()),
+            _ => None, // Expression body, including a declared tuple of results.
+        };
         for (ordinal, stmt) in statements.iter().enumerate() {
             let mut callee = Scalars {
                 depth,
@@ -1390,7 +1394,7 @@ impl<'g> Scalars<'g> {
                 continue;
             }
             let (binding, result) = callee.lexical_statement(module, stmt, &scope)?;
-            if f.output.as_deref() == binding
+            if output == binding
                 && (binding.is_some() || ordinal + 1 == statements.len())
                 && let Operand::Value(edge, ..) = &result
             {
@@ -1400,7 +1404,7 @@ impl<'g> Scalars<'g> {
             }
             let members = callee.tuple_bindings(module, stmt, &result)?;
             for (name, value) in &members {
-                if f.output.as_deref() == Some(*name)
+                if output == Some(*name)
                     && let Operand::Value(edge, ..) = value
                 {
                     callee.check_arguments(returns, args, Some(*edge))?;

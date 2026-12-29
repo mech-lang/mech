@@ -216,7 +216,7 @@ impl Verify<'_> {
         Ok(record)
     }
 
-    fn block(&mut self, stmts: &[Statement], output: Option<&str>) -> Check {
+    fn block(&mut self, stmts: &[Statement], outputs: Option<&[String]>) -> Check {
         for s in stmts {
             match &s.form {
                 Form::Define { value, .. } | Form::Evaluate(value) => {
@@ -267,7 +267,7 @@ impl Verify<'_> {
                     }
                     for (((name, site), member), field) in names.iter().zip(members).zip(fields) {
                         let target = self.record(site, "tuple binding")?;
-                        let named_result = output == Some(name.as_str());
+                        let named_result = outputs.is_some_and(|names| names.contains(name));
                         if site.source.as_ref().map(|node| node.id()) != Some(member.syntax().id())
                             || !member.syntax().text().is_ok_and(|text| text == *name)
                             || target.write.is_some()
@@ -712,7 +712,7 @@ impl Verify<'_> {
             .map_err(|msg| Failure(None, msg))?;
         let outer = std::mem::replace(&mut self.checks_before_return, summary.checks_before_return);
         match &f.body {
-            Body::Block(stmts) => self.block(stmts, f.output.as_deref())?,
+            Body::Block(stmts) => self.block(stmts, Some(&f.outputs))?,
             Body::Match(arms) => {
                 for arm in arms {
                     if let Some(g) = &arm.guard {

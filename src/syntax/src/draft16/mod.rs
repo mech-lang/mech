@@ -65,6 +65,9 @@ pub struct Function {
     pub inputs: Vec<(String, String)>,
     pub output: Option<String>,
     pub result: String,
+    /// The first result retains its single-output representation above.
+    /// Any following named receivers remain in declaration order.
+    pub additional_outputs: Vec<(String, String)>,
     pub body: Body,
 }
 

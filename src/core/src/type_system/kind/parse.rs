@@ -515,7 +515,7 @@ impl Kinds {
         });
         // An enclosing signature or declaration may bind a size referenced
         // here. Validate once that entire boundary is available.
-        self.callable(fields, result, depth).map(Kind::Function)
+        self.callable(fields, &[result], depth).map(Kind::Function)
     }
 
     /// Resolve retained parameter annotations and a result as a single
@@ -525,6 +525,16 @@ impl Kinds {
         inputs: &[(String, String)],
         result: &str,
     ) -> Result<Signature, String> {
+        self.resolve_signature_outputs(inputs, &[result])
+    }
+
+    /// All output annotations share the input binders. Preserve each
+    /// annotation intact, including commas in shapes and nested tuples.
+    pub fn resolve_signature_outputs(
+        &self,
+        inputs: &[(String, String)],
+        results: &[&str],
+    ) -> Result<Signature, String> {
         let annotations = inputs
             .iter()
             .map(|(_, text)| ascii(text))
@@ -533,7 +543,15 @@ impl Kinds {
             .iter()
             .zip(&annotations)
             .map(|((name, _), text)| Ok((name.as_str(), kirby(text)?)));
-        let signature = self.callable(fields, kirby(&ascii(result))?, 0)?;
+        let outputs = results
+            .iter()
+            .map(|result| ascii(result))
+            .collect::<Vec<_>>();
+        let results = outputs
+            .iter()
+            .map(|text| kirby(text))
+            .collect::<Result<Vec<_>, _>>()?;
+        let signature = self.callable(fields, &results, 0)?;
         signature.validate()?;
         Ok(signature)
     }
@@ -541,7 +559,7 @@ impl Kinds {
     fn callable<'a>(
         &self,
         fields: impl Iterator<Item = Result<(&'a str, &'a str), String>>,
-        result: &str,
+        results: &[&str],
         depth: usize,
     ) -> Result<Signature, String> {
         let mut scope = self.clone();
@@ -552,9 +570,15 @@ impl Kinds {
             scope.bind_parameters(&param.kind)?;
             inputs.push(param);
         }
+        let resolve = |text: &&str| scope.parse(text, depth)?.concrete();
+        let result = match results {
+            [] => return Err("missing result kind".into()),
+            [one] => resolve(one)?,
+            many => Kind::Tuple(many.iter().map(resolve).collect::<Result<_, _>>()?),
+        };
         Ok(Signature {
             inputs,
-            result: Box::new(scope.parse(result, depth)?.concrete()?),
+            result: Box::new(result),
             writes: None,
         })
     }

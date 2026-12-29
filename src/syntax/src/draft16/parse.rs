@@ -266,11 +266,23 @@ pub fn statement(n: &Node) -> Result<Statement> {
             let inputs = args.iter().map(parameter).collect::<Result<_>>()?;
             let mut parts = definition.children();
             let first = parts.next().ok_or_else(|| unsupported(definition))?;
-            let (output, result) = match first.kind() {
-                K::KindAnnotation => (None, kirby(&first)?),
-                K::FunctionOutArgs => {
-                    let (id, kind) = parameter(&only(&first)?)?;
-                    (Some(id), kind)
+            let (output, result, additional_outputs) = match first.kind() {
+                K::KindAnnotation => (None, kirby(&first)?, Vec::new()),
+                K::FunctionOutArg | K::FunctionOutArgs => {
+                    let mut fields = first.children().map(|arg| parameter(&arg));
+                    let (id, kind) = fields.next().ok_or_else(|| unsupported(&first))??;
+                    let mut seen = std::collections::BTreeSet::from([id.clone()]);
+                    let mut rest = Vec::new();
+                    for field in fields {
+                        let (key, annotation) = field?;
+                        if !seen.insert(key.clone()) {
+                            return Err(format!(
+                                "source-semantics/duplicate-function-output: output {key} is declared twice"
+                            ));
+                        }
+                        rest.push((key, annotation));
+                    }
+                    (Some(id), kind, rest)
                 }
                 _ => return Err(unsupported(&first)),
             };
@@ -288,6 +300,7 @@ pub fn statement(n: &Node) -> Result<Statement> {
                 inputs,
                 output,
                 result,
+                additional_outputs,
                 body,
             })
         }

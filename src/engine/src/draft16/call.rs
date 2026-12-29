@@ -142,20 +142,29 @@ impl Frame<'_> {
     pub fn body(&mut self, f: &Function, sig: &Signature) -> Result<Value> {
         match &f.body {
             Body::Block(block) => {
-                if let Some(name) = &f.output {
-                    self.block(block, Some((name, &sig.result)))?;
+                let (statements, tail) = if f.outputs.len() == 1 {
+                    (block.as_slice(), None)
+                } else {
+                    let Some((last, statements)) = block.split_last() else {
+                        return Err("missing return".into());
+                    };
+                    let Form::Evaluate(e) = &last.form else {
+                        return Err("expected a result expression".into());
+                    };
+                    (statements, Some((last, e)))
+                };
+                self.block(statements, Some((&f.outputs, &sig.result)))?;
+                for name in &f.outputs {
                     if !self.locals.bindings.contains_key(name) {
-                        return Err(format!("missing named result {name}"));
+                        return Err(format!(
+                            "source-semantics/undefined-function-output: function {} does not define output {name}",
+                            f.name
+                        ));
                     }
-                    return self.returned(&Expr::Name(name.clone()), sig, None);
                 }
-                let Some((last, statements)) = block.split_last() else {
-                    return Err("missing return".into());
+                let Some((last, e)) = tail else {
+                    return self.returned(&Expr::Name(f.outputs[0].clone()), sig, None);
                 };
-                let Form::Evaluate(e) = &last.form else {
-                    return Err("expected a result expression".into());
-                };
-                self.block(statements, None)?;
                 self.line = last.line;
                 self.returned(e, sig, Some(last))
             }
@@ -253,7 +262,7 @@ impl Frame<'_> {
             name: "<inline>".into(),
             module_inputs: Default::default(),
             signature: signature.clone(),
-            output: None,
+            outputs: Vec::new(),
             body: Body::Block(vec![Statement {
                 line: self.line,
                 form: Form::Evaluate(body.clone()),

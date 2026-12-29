@@ -270,7 +270,11 @@ impl<'a> Frame<'a> {
         Ok(())
     }
 
-    pub fn block(&mut self, statements: &[Statement], output: Option<(&str, &Kind)>) -> Result<()> {
+    pub fn block(
+        &mut self,
+        statements: &[Statement],
+        output: Option<(&[String], &Kind)>,
+    ) -> Result<()> {
         for stmt in statements {
             self.statement(stmt, output)
                 .map_err(|e| format!("line {}: {e}", stmt.line))?;
@@ -466,12 +470,25 @@ impl<'a> Frame<'a> {
         Ok(())
     }
 
-    pub fn statement(&mut self, stmt: &Statement, output: Option<(&str, &Kind)>) -> Result<()> {
+    pub fn statement(
+        &mut self,
+        stmt: &Statement,
+        output: Option<(&[String], &Kind)>,
+    ) -> Result<()> {
         #[cfg(test)]
         if let Some(env) = self.environment {
             env.charge(1)?;
         }
         self.line = stmt.line;
+        let receiver = |name: &str| {
+            let (names, result) = output?;
+            let i = names.iter().position(|key| key == name)?;
+            match (names, result) {
+                ([_], kind) => Some(kind),
+                (_, Kind::Tuple(fields)) => fields.get(i),
+                _ => None,
+            }
+        };
         match &stmt.form {
             Form::Define {
                 name,
@@ -480,7 +497,7 @@ impl<'a> Frame<'a> {
                 value,
             } => {
                 let annotated = annotation.as_deref();
-                let declared = output.filter(|(n, _)| n == name).map(|(_, k)| k);
+                let declared = receiver(name);
                 let mut witnesses = instruction::ReceiverSizes::default();
                 let receiver = declared.or(annotated);
                 let resolved = receiver
@@ -595,13 +612,12 @@ impl<'a> Frame<'a> {
                 self.record_value(stmt, &tuple.kind, Destination::Operand, None);
                 for (index, (name, site)) in names.iter().enumerate() {
                     let mut member = self.element(&tuple, Some(index))?;
-                    let destination =
-                        if let Some((_, result)) = output.filter(|(key, _)| key == name) {
-                            member = self.convert(member, result, Destination::Return)?;
-                            Destination::Return
-                        } else {
-                            Destination::Initializer
-                        };
+                    let destination = if let Some(result) = receiver(name) {
+                        member = self.convert(member, result, Destination::Return)?;
+                        Destination::Return
+                    } else {
+                        Destination::Initializer
+                    };
                     let external =
                         self.depth == 0 && self.module.external_definitions.contains(name);
                     if external {

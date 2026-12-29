@@ -151,6 +151,56 @@ fn independent_argument_diagnostics_before_entry() {
 }
 
 #[test]
+fn named_returns_keep_header_order_and_each_declared_receiver() {
+    cpu(|ex, opt| {
+        let pair = "pair(x<f32>) = (left<f32>, right<f32>) :=\n  right := x + 2f32; left := x.";
+        let one = "twice(x<f32>) = value<f32> :=\n  value := x + x.";
+        for prefix in ["", "tag<m> := 1\n"] {
+            let source = format!("{prefix}{pair}\n\n(a, b) := pair(20f32)\na - b");
+            on_routes(ex, opt, &source, |rt| {
+                assert_eq!(output(rt), Data::F32(F32Bits::from_f32(-2.)));
+            });
+            let source = format!("{prefix}{one}\n\ntwice(21f32)");
+            on_routes(ex, opt, &source, |rt| {
+                assert_eq!(output(rt), Data::F32(F32Bits::from_f32(42.)));
+            });
+            let source = format!(
+                "{prefix}split(x<[f64]:1,2>) = (row<[f64]:1,2>, first<f64>, flag<bool>) :=\n  flag := true; first := x[1]; row := x.\n\n(a, b, ok) := split([3 5])\n(a[2] + b, ok)"
+            );
+            on_routes(ex, opt, &source, |rt| {
+                assert_eq!(
+                    output(rt),
+                    Data::Tuple(vec![bits(8.), Data::Bool(true)].into())
+                );
+            });
+            for (body, reason) in [
+                (
+                    "(a<f32>, a<f32>) :=\n  a := x.",
+                    "duplicate-function-output",
+                ),
+                (
+                    "(a<f32>, b<f32>) :=\n  a := x.",
+                    "undefined-function-output",
+                ),
+            ] {
+                rejects(
+                    opt,
+                    &format!("{prefix}bad(x<f32>) = {body}\n\nbad(1f32)"),
+                    reason,
+                );
+            }
+        }
+        for body in ["far := x; near := 200", "(far, near) := (x, 2<m>)"] {
+            let source =
+                format!("lengths(x<m>) = (near<cm>, far<m>) :=\n  {body}.\n\nlengths(3<m>)");
+            on_routes(ex, opt, &source, |rt| {
+                assert_eq!(output(rt), Data::Tuple(vec![bits(200.), bits(3.)].into()));
+            });
+        }
+    });
+}
+
+#[test]
 fn tuple_destructure_preserves_positions_captures_and_result() {
     cpu(|ex, opt| {
         let mixed = "mix(d<m>, t<s>) => <(m, s)> := (d, t).\n(distance, time) := mix(3<m>, 4<s>)";

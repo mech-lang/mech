@@ -210,7 +210,7 @@ impl Module {
             })
             .map_err(|e| format!("{name}:{line}: {e}"))?;
             calls.insert(f.name.clone(), targets);
-            let f = m.lower_function(f, line)?;
+            let f = m.lower_function(f, line, &node)?;
             m.register_function(f, line)?;
         }
         // Plan potential cycles before fixing any occurrence's size witnesses.
@@ -253,9 +253,12 @@ impl Module {
     #[cfg(feature = "compiler")]
     pub(super) fn signature(&self, f: &syntax::Function, line: usize) -> Result<Signature> {
         let name = &self.name;
+        let results = std::iter::once(f.result.as_str())
+            .chain(f.additional_outputs.iter().map(|(_, kind)| kind.as_str()))
+            .collect::<Vec<_>>();
         let mut signature = self
             .kinds
-            .resolve_signature(&f.inputs, &f.result)
+            .resolve_signature_outputs(&f.inputs, &results)
             .map_err(|e| format!("{name}:{line}: {e}"))?;
         for ((key, _), p) in f.inputs.iter().zip(&signature.inputs) {
             if key.starts_with('@') != matches!(p.kind, Kind::Context(_)) {

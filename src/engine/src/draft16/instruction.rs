@@ -128,7 +128,7 @@ pub(crate) enum Form {
 pub(crate) struct Function {
     pub name: String,
     pub signature: Signature,
-    pub output: Option<String>,
+    pub outputs: Vec<String>,
     pub body: Body,
     /// Indices into the defining module, in dependency order.
     pub module_inputs: BTreeSet<usize>,
@@ -809,9 +809,10 @@ impl Module {
                         operator,
                         value: self.resolve_operand(&value)?,
                     },
-                    S::Function(f) => {
-                        Form::Function(self.lower_function(f, line)?, Site::at(&stmt.node))
-                    }
+                    S::Function(f) => Form::Function(
+                        self.lower_function(f, line, &stmt.node)?,
+                        Site::at(&stmt.node),
+                    ),
                     S::Assert(label, expr) => Form::Assert(label, self.resolve_operand(&expr)?),
                     S::Evaluate(value) => Form::Evaluate(self.resolve_operand(&value)?),
                     _ => return Err(format!("line {line}: expected a value statement")),
@@ -825,10 +826,34 @@ impl Module {
             .collect()
     }
 
-    pub(super) fn lower_function(&self, f: syntax::Function, line: usize) -> Result<Function> {
+    pub(super) fn lower_function(
+        &self,
+        f: syntax::Function,
+        line: usize,
+        declaration: &mech_syntax::document::SyntaxNode,
+    ) -> Result<Function> {
         let signature = self.signature(&f, line)?;
+        let outputs = f
+            .output
+            .into_iter()
+            .chain(f.additional_outputs.into_iter().map(|(name, _)| name))
+            .collect::<Vec<_>>();
         let body = match f.body {
-            syntax::Body::Block(stmts) => Body::Block(self.lower_block(stmts)?),
+            syntax::Body::Block(stmts) => {
+                let mut block = self.lower_block(stmts)?;
+                // Named results are values of the completed block. Check and
+                // emit a single ordinary tuple expression, in header order.
+                if outputs.len() > 1 {
+                    block.push(Statement {
+                        line,
+                        form: Form::Evaluate(Expr::Tuple(
+                            outputs.iter().cloned().map(Expr::Name).collect(),
+                        )),
+                        checked: Site::at(declaration),
+                    });
+                }
+                Body::Block(block)
+            }
             syntax::Body::Match(arms) => Body::Match(
                 arms.into_iter()
                     .map(|arm| {
@@ -850,7 +875,7 @@ impl Module {
         Ok(Function {
             module_inputs: Default::default(),
             name: f.name,
-            output: f.output,
+            outputs,
             signature,
             body,
         })
