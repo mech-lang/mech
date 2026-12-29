@@ -175,7 +175,7 @@ fn compiled_turns(
         for expected in expected {
             instance
                 .turn(&[])
-                .expect("state update must execute and publish");
+                .unwrap_or_else(|err| panic!("{source:?}: state update: {err:?}"));
             let output = instance.copied_output(output).unwrap();
             let ValueData::F64(actual) = output.data() else {
                 panic!("expected a scalar f64 result: {output:?}")
@@ -339,6 +339,20 @@ fn closed_matrix_turns(source: &str, assert_output: impl Fn(&Value)) {
 }
 
 fn variable_matrix_turns(source: &str, turns: &[(Option<[f64; 2]>, (usize, usize), &[f64])]) {
+    variable_matrix_outputs(source, turns, |actual, expected| {
+        let values = matrix_values(actual);
+        assert_eq!(values, expected, "{source:?}");
+        for (value, expected) in values.iter().zip(expected) {
+            assert_eq!(value.to_bits(), expected.to_bits(), "{source:?}");
+        }
+    })
+}
+
+fn variable_matrix_outputs<T>(
+    source: &str,
+    turns: &[(Option<[f64; 2]>, (usize, usize), &[T])],
+    check: impl Fn(&Value, &[T]),
+) {
     let compiled = compiled(source);
     assert_eq!(
         compiled.program().inputs.len(),
@@ -380,7 +394,7 @@ fn variable_matrix_turns(source: &str, turns: &[(Option<[f64; 2]>, (usize, usize
                 .unwrap_or_else(|error| panic!("{source:?}: matrix turn: {error:?}"));
             let actual = instance.copied_output(output).unwrap();
             assert_eq!(matrix_shape(&actual), *expected_shape, "{source:?}");
-            assert_eq!(matrix_values(&actual), *expected_values, "{source:?}");
+            check(&actual, expected_values);
         }
     }
 }
@@ -480,13 +494,22 @@ fn closed_comprehension_kind_conversion_keeps_its_live_shape() {
         node.operation()
             .is_some_and(|operation| operation.canonical_name() == "convert/kind")
     }));
-    variable_matrix_turns(
+    variable_matrix_outputs(
         source,
         &[
-            (Some([1.0, 2.0]), (1, 2), &[2.0, 3.0]),
-            (Some([-1.0, 2.0]), (1, 1), &[3.0]),
+            (Some([1.0, 2.0]), (1, 2), &[2u8, 3]),
+            (Some([-1.0, 2.0]), (1, 1), &[3]),
             (Some([-1.0, -2.0]), (1, 0), &[]),
         ],
+        |actual, expected| {
+            let ValueData::Matrix(row) = actual.data() else {
+                panic!("{actual:?}")
+            };
+            let SequenceView::U8(values) = row.elements() else {
+                panic!("the bare 1 inherits u8 from its peer: {actual:?}")
+            };
+            assert_eq!(values, expected);
+        },
     );
 }
 
@@ -2638,15 +2661,129 @@ fn repeated_compound_overflow_rejects_without_publishing_and_valid_retry_succeed
     }
 }
 
+/// Each failure is checked on both direct and decoded artifacts. Even if
+/// a later occurrence could produce a whole value, the first fractional
+/// store must abort before that occurrence can use a truncated value.
+fn failed_arithmetic_turn(source: &str, successful_turns: usize) {
+    let artifact = compiled(source).compile_artifact().unwrap();
+    let bytes = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
+    for artifact in [
+        artifact,
+        mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap(),
+    ] {
+        let mut catalog = FunctionCatalogBuilder::new();
+        mech_engine::install_intrinsic_resident(&mut catalog).unwrap();
+        let mut instance = activate(
+            ReactiveInstanceId::new(0x59c, 0),
+            &artifact,
+            &catalog.build().unwrap(),
+            &ActivationFacts::default(),
+        )
+        .unwrap_or_else(|err| panic!("{source}: {err:?}"));
+        for _ in 0..successful_turns {
+            instance.turn(&[]).unwrap();
+        }
+        let before = instance.published_state_hash();
+        for _ in 0..2 {
+            let err = instance.turn(&[]).expect_err("invalid store or division");
+            assert!(
+                matches!(
+                    err,
+                    mech_engine::resident::ResidentExecutionError::Kernel {
+                        error: mech_core::ResidentKernelError::Arithmetic,
+                        ..
+                    }
+                ),
+                "{source}: {err:?}"
+            );
+            assert_eq!(instance.published_state_hash(), before, "{source}");
+        }
+    }
+}
+
+#[test]
+fn fractional_promotion_checks_every_selected_occurrence() {
+    for (start, op, rhs) in [
+        (-1, "+=", "0.5"),
+        (2, "*=", "1.5"),
+        (60, "/=", "2.5"),
+        (10, "-=", "2.5"),
+    ] {
+        let source = format!(
+            "~a := [{start}<i32> 20<i32>; 30<i32> 40<i32>]\na[[1 1],:] {op} {rhs}<f64>\na\n"
+        );
+        failed_arithmetic_turn(&source, 0);
+    }
+    for (selection, rhs) in [
+        ("a[[1 2],:]", "[1.5 2.5 3.5]"),
+        ("a[:,[1 2 3]]", "[1.5;2.5]"),
+        ("a[[1 1],:][:,[1 2 3]]", "[1.5;2.5]"),
+        ("a[[1 1],:][:,[1 2 3]]", "[1.5 2.5 3.5]"),
+        ("a[[true;false],:]", "[1.5 2.5 3.5;10.5 20.5 30.5]"),
+        ("a[[2 1],:][[true;false],:]", "[1.5 2.5 3.5;10.5 20.5 30.5]"),
+    ] {
+        failed_arithmetic_turn(
+            &format!(
+                "~a := [10<i32> 20<i32> 30<i32>;40<i32> 50<i32> 60<i32>]\n{selection} += {rhs}\na\n"
+            ),
+            0,
+        );
+    }
+}
+
+#[test]
+fn fractional_literal_cannot_fit_an_integer_peer() {
+    let source = "~a := -1<i32>\na += 0.5\na\n";
+    let err = CanonicalSourceFrontend
+        .compile_document(&document(source))
+        .err()
+        .expect("fractional integer update");
+    assert_eq!(
+        err.code, "source-semantics/non-numeric-arithmetic-kind",
+        "{source}: {err}"
+    );
+    assert!(
+        err.message
+            .contains("fractional result cannot be stored as i32"),
+        "{source}: {err}"
+    );
+
+    for selection in [
+        "a[[1 1],:]",
+        "a[[1 1],:][:,1]",
+        "a[[false true;false false]]",
+    ] {
+        let source = format!("~a := [10<i32> 20<i32>; 30<i32> 40<i32>]\n{selection} += 2.5\na\n");
+        let err = CanonicalSourceFrontend
+            .compile_document(&document(&source))
+            .err()
+            .expect("invalid numeric literal");
+        assert_eq!(
+            err.code, "source-semantics/invalid-number-literal",
+            "{source}: {err}"
+        );
+        assert!(err.message.contains("2.5"), "{source}: {err}");
+    }
+}
+
+#[test]
+fn live_zero_divisor_cannot_publish_infinity() {
+    for initial in ["~a := [-0.0 0.0]", "~a := [0.0 0.0]"] {
+        failed_arithmetic_turn(&format!("{initial}\na[1] += 0.0\n1 / a[1]\n"), 0);
+    }
+}
+
 #[test]
 fn selected_compound_assignment_preserves_arithmetic_before_destination_conversion() {
-    for (target, source) in [("a", "~a := -1<i32>"), ("a[[1]]", "~a := [-1<i32>]")] {
+    // Converting the multiplier first would reject it. The actual product
+    // is an exact integer and must be stored successfully.
+    for (target, source) in [("a", "~a := -2<i32>"), ("a[[1]]", "~a := [-2<i32>]")] {
         let result = if target == "a" { "a" } else { "a[1]" };
         turns(
             &format!(
-                "{source}\n{target} += 0.5\nselected := {result}\nanswer := selected<f64>\nanswer\n"
+                "{source}\n{target} *= 0.5<f64>\nselected := {result}\nanswer := selected<f64>\nanswer\n"
             ),
-            &[0.0],
+            &[-1.0],
         );
     }
 }
@@ -3060,7 +3197,7 @@ fn terminal_logical_updates_do_not_require_a_gather_population_at_activation() {
 #[test]
 fn promoted_repeated_compound_selectors_accumulate_each_occurrence() {
     turns(
-        "~a := [10<i32> 20<i32>; 30<i32> 40<i32>]\na[[1 1],:] += 2.5\nselected := a[1,1]\nanswer := selected<f64>\nanswer\n",
+        "~a := [10<i32> 20<i32>; 30<i32> 40<i32>]\na[[1 1],:] += 2.0<f64>\nselected := a[1,1]\nanswer := selected<f64>\nanswer\n",
         &[14.0, 18.0],
     );
 }
@@ -3076,12 +3213,12 @@ fn nested_repeated_compound_selectors_accumulate_each_occurrence() {
 #[test]
 fn promoted_repeated_updates_use_canonical_conversion_after_each_operation() {
     for (kind, right) in [
-        ("i8", "2.5"),
-        ("i16", "2.5"),
-        ("i32", "2.5"),
-        ("u8", "2.5"),
-        ("u16", "2.5"),
-        ("u32", "2.5"),
+        ("i8", "2.0<f64>"),
+        ("i16", "2.0<f64>"),
+        ("i32", "2.0<f64>"),
+        ("u8", "2.0<f64>"),
+        ("u16", "2.0<f64>"),
+        ("u32", "2.0<f64>"),
         // The maintained Number contract intentionally has no lossless
         // i64/u64/i128/u128 + f64 promotion. Exercise their integer promotions.
         ("i64", "2<i128>"),
@@ -3095,13 +3232,13 @@ fn promoted_repeated_updates_use_canonical_conversion_after_each_operation() {
         turns(&source, &[14.0, 18.0]);
     }
     for (start, operation, right, expected) in [
-        ("-1", "+=", "0.5", 0.0),
-        ("2", "*=", "1.5", 4.0),
-        ("60", "/=", "2.5", 9.0),
-        ("10", "-=", "2.5", 4.0),
+        ("-1", "+=", "1.0<f64>", 1.0),
+        ("4", "*=", "1.5<f64>", 9.0),
+        ("25", "/=", "2.5<f64>", 4.0),
+        ("10", "-=", "2.0<f64>", 6.0),
     ] {
         let source = format!(
-            "~a := [{start}<i32> 20<i32>; 30<i32> 40<i32>]\na[[1 1],:] {operation} {right}\nselected := a[1,1]\nanswer := selected<f64>\nanswer\n"
+            "~a := [{start}<i32> {start}<i32>; 30<i32> 40<i32>]\na[[1 1],:] {operation} {right}\nselected := a[1,1]\nanswer := selected<f64>\nanswer\n"
         );
         turns(&source, &[expected]);
     }
@@ -3127,7 +3264,7 @@ fn nested_compound_updates_keep_row_major_occurrence_order_and_promotions() {
             14.0,
         ),
         (
-            "~a := [10<i32> 20<i32>; 30<i32> 40<i32>]\na[[1 1],:][:,1] += 2.5\nselected := a[1,1]\nanswer := selected<f64>\nanswer\n",
+            "~a := [10<i32> 20<i32>; 30<i32> 40<i32>]\na[[1 1],:][:,1] += 2.0<f64>\nselected := a[1,1]\nanswer := selected<f64>\nanswer\n",
             14.0,
         ),
         (
@@ -3208,7 +3345,7 @@ fn nested_selected_rational_power_keeps_its_integer_exponent_contract() {
 #[test]
 fn promoted_boolean_masks_preserve_canonical_destination_coordinates() {
     turns(
-        "~a := [10<i32> 20<i32>;30<i32>40<i32>]\na[[false true;false false]] += 2.5\nselected := a[1,2]\nanswer := selected<f64>\nanswer\n",
+        "~a := [10<i32> 20<i32>;30<i32>40<i32>]\na[[false true;false false]] += 2.0<f64>\nselected := a[1,2]\nanswer := selected<f64>\nanswer\n",
         &[22.0, 24.0],
     );
 }
@@ -3218,22 +3355,22 @@ fn promoted_selected_updates_preserve_row_and_column_broadcasts() {
     for (selection, rhs, expected) in [
         (
             "a[[1 2],:]",
-            "[1.5 2.5 3.5]",
+            "[1.0 2.0 3.0]",
             [[11, 22, 33, 41, 52, 63], [12, 24, 36, 42, 54, 66]],
         ),
         (
             "a[:,[1 2 3]]",
-            "[1.5;2.5]",
+            "[1.0;2.0]",
             [[11, 21, 31, 42, 52, 62], [12, 22, 32, 44, 54, 64]],
         ),
         (
             "a[[1 1],:][:,[1 2 3]]",
-            "[1.5 2.5 3.5]",
+            "[1.0 2.0 3.0]",
             [[12, 24, 36, 40, 50, 60], [14, 28, 42, 40, 50, 60]],
         ),
         (
             "a[[1 1],:][:,[1 2 3]]",
-            "[1.5;2.5]",
+            "[1.0;2.0]",
             [[13, 23, 33, 40, 50, 60], [16, 26, 36, 40, 50, 60]],
         ),
         (
@@ -3395,52 +3532,43 @@ fn matrix_turns(source: &str, expected: &[Vec<f64>]) {
 
 #[test]
 fn turn_mask_broadcast_uses_live_population_and_preserves_complete_matrices() {
-    for kind in ["i32", "f64"] {
-        for (selection, rhs, thresholds, increments) in [
-            (
-                "a[mask,:]",
-                "[1.5 2.5 3.5]",
-                "[1;2]",
-                [1.5, 2.5, 3.5, 1.5, 2.5, 3.5],
-            ),
-            (
-                "a[:,mask]",
-                "[1.5;2.5]",
-                "[1 2 2]",
-                [1.5, 1.5, 1.5, 2.5, 2.5, 2.5],
-            ),
-            (
-                "a[mask,[1 2 3]]",
-                "[1.5 2.5 3.5]",
-                "[1;2]",
-                [1.5, 2.5, 3.5, 1.5, 2.5, 3.5],
-            ),
-            (
-                "a[mask,:][:,[1 2 3]]",
-                "[1.5 2.5 3.5]",
-                "[1;2]",
-                [1.5, 2.5, 3.5, 1.5, 2.5, 3.5],
-            ),
+    for (selection, columns) in [
+        ("a[mask,:]", false),
+        ("a[:,mask]", true),
+        ("a[mask,[1 2 3]]", false),
+        ("a[mask,:][:,[1 2 3]]", false),
+    ] {
+        let thresholds = if columns { "[1 2 2]" } else { "[1;2]" };
+        for (kind, [a, b, c], rejects_store) in [
+            ("i32", [1.0, 2.0, 3.0], false),
+            ("f64", [1.5, 2.5, 3.5], false),
+            ("i32", [1.5, 2.5, 3.5], true),
         ] {
+            let (rhs, increments) = if columns {
+                (format!("[{a:.1};{b:.1}]"), [a, a, a, b, b, b])
+            } else {
+                (format!("[{a:.1} {b:.1} {c:.1}]"), [a, b, c, a, b, c])
+            };
             let source = format!(
                 "~a := [10<{kind}> 20<{kind}> 30<{kind}>;40<{kind}> 50<{kind}> 60<{kind}>]\n~n := -1\nn += 1\nmask := {thresholds} <= n\n{selection} += {rhs}\na\n"
             );
+            // The empty selection is a no-op. Only the next turn attempts a store.
+            if rejects_store {
+                failed_arithmetic_turn(&source, 1);
+                continue;
+            }
             let initial = vec![10.0, 20.0, 30.0, 40.0, 50.0, 60.0];
             let mut next = initial.clone();
             let mut expected = vec![initial];
             for population in 1..=2 {
                 for index in 0..6 {
-                    let selected = if selection == "a[:,mask]" {
+                    let selected = if columns {
                         index % 3 == 0 || population == 2
                     } else {
                         index < 3 || population == 2
                     };
                     if selected {
-                        next[index] += if kind == "i32" {
-                            f64::trunc(increments[index])
-                        } else {
-                            increments[index]
-                        };
+                        next[index] += increments[index];
                     }
                 }
                 expected.push(next.clone());
@@ -3470,7 +3598,7 @@ fn logical_selected_updates_route_full_base_rhs_by_destination_position() {
         ),
     ] {
         let source = format!(
-            "~a := [10<i32> 20<i32> 30<i32>;40<i32> 50<i32> 60<i32>]\n{masks}\nrhs := [1.5 2.5 3.5;10.5 20.5 30.5]\n{selection} += rhs\na\n"
+            "~a := [10<i32> 20<i32> 30<i32>;40<i32> 50<i32> 60<i32>]\n{masks}\nrhs := [1.0 2.0 3.0;10.0 20.0 30.0]\n{selection} += rhs\na\n"
         );
         matrix_turns(&source, &[expected]);
     }
@@ -3481,17 +3609,17 @@ fn nested_logical_routing_uses_immediate_view_coordinates() {
     for (selection, rhs, expected) in [
         (
             "a[[2 1],:][[true;false],:]",
-            "[1.5 2.5;10.5 20.5]",
+            "[1.0 2.0;10.0 20.0]",
             vec![10.0, 20.0, 31.0, 42.0],
         ),
         (
             "a[:,[2 1]][:,[true false]]",
-            "[1.5 2.5;10.5 20.5]",
+            "[1.0 2.0;10.0 20.0]",
             vec![10.0, 21.0, 30.0, 50.0],
         ),
         (
             "a[[4 1]][[true;false]]",
-            "[1.5;10.5]",
+            "[1.0;10.0]",
             vec![10.0, 20.0, 30.0, 41.0],
         ),
     ] {
@@ -3502,7 +3630,7 @@ fn nested_logical_routing_uses_immediate_view_coordinates() {
     }
     matrix_turns(
         "~a := [10<i32> 20<i32>;30<i32> 40<i32>;50<i32> 60<i32>]\n\
-         rhs := [1.5 2.5;10.5 20.5]\n\
+         rhs := [1.0 2.0;10.0 20.0]\n\
          a[[3 1],:][[true;false],:] += rhs\n\
          a\n",
         &[vec![10.0, 20.0, 30.0, 40.0, 51.0, 62.0]],
@@ -3569,7 +3697,7 @@ fn nested_snapshot_helpers_report_signed_zero_representation_changes() {
     use mech_core::snapshot::{F32Bits, SnapshotValidationContext, ValueDataDraft, ValueDraft};
     use mech_engine::resident::CapturedValueInput;
 
-    let source = "delta := signal<[f32]:1,1>\n~a := [-1<f32> 2<f32>;-1<f32> 2<f32>]\na[[1 2],:][:,1] *= delta\nselected := a[1,1]\nanswer := selected<f64>\n1 / answer\n";
+    let source = "delta := signal<[f32]:1,1>\n~a := [-1<f32> 2<f32>;-1<f32> 2<f32>]\na[[1 2],:][:,1] *= delta\nselected := a[1,1]\nanswer := selected<f64>\nanswer\n";
     let artifact = compiled(source).compile_artifact().unwrap();
     let bytes = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
     for artifact in [
@@ -3585,7 +3713,7 @@ fn nested_snapshot_helpers_report_signed_zero_representation_changes() {
             &ActivationFacts::default(),
         )
         .unwrap();
-        for (delta, expected) in [(0.0_f32, f64::NEG_INFINITY), (-0.0, f64::INFINITY)] {
+        for (delta, expected) in [(0.0_f32, -0.0_f64), (-0.0, 0.0_f64)] {
             let value = ValueDraft {
                 schema: artifact.inputs()[0].schema,
                 shape_values: Box::new([]),
@@ -3628,7 +3756,7 @@ fn review_asymmetric_rectangle_admission() {
         .join(" ");
     turns(
         &format!(
-            "~a := [{row}]\na[[1],[{columns}]] += 2.5\nselected := a[1,1000]\nanswer := selected<f64>\nanswer\n"
+            "~a := [{row}]\na[[1],[{columns}]] += 2.0<f64>\nselected := a[1,1000]\nanswer := selected<f64>\nanswer\n"
         ),
         &[12.0, 14.0],
     );
@@ -3674,7 +3802,7 @@ fn selected_f64_matrix_updates_propagate_signed_zero_changes() {
 
     for selection in ["a[1,:]", "a[:,1]", "a[[1],[1 2]]"] {
         let source = format!(
-            "delta := signal<f64>\n~a := [-0.0 -0.0;-0.0 -0.0]\n{selection} += [delta]\n1 / a[1,1]\n"
+            "delta := signal<f64>\n~a := [-0.0 -0.0;-0.0 -0.0]\n{selection} += [delta]\na[1,1]\n"
         );
         let artifact = compiled(&source).compile_artifact().unwrap();
         let bytes = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
@@ -3716,11 +3844,7 @@ fn selected_f64_matrix_updates_propagate_signed_zero_changes() {
                         .with_retained_state(std::sync::Arc::new(kernel)),
                 );
             }
-            for (delta, expected) in [
-                (-0.0, f64::NEG_INFINITY),
-                (0.0, f64::INFINITY),
-                (-0.0, f64::INFINITY),
-            ] {
+            for (delta, expected) in [(-0.0, -0.0_f64), (0.0, 0.0_f64), (-0.0, 0.0_f64)] {
                 let value = ValueDraft {
                     schema: artifact.inputs()[0].schema,
                     shape_values: Box::new([]),
@@ -3825,14 +3949,10 @@ fn closed_match_converts_dense_matrix_capture_to_snapshot_state() {
         ],
     );
     variable_matrix_turns(
-        "input := signal<[f64]:1,2>\nmatched := (true ? | true => input | false => [0 0])\n~a := [0 0]\na = matched\n[1 / a[1] 1 / a[2]]\n",
+        "input := signal<[f64]:1,2>\nmatched := (true ? | true => input | false => [0 0])\n~a := [0 0]\na = matched\n[a[1] a[2]]\n",
         &[
-            (Some([0.0, 0.0]), (1, 2), &[f64::INFINITY, f64::INFINITY]),
-            (
-                Some([-0.0, 0.0]),
-                (1, 2),
-                &[f64::NEG_INFINITY, f64::INFINITY],
-            ),
+            (Some([0.0, 0.0]), (1, 2), &[0.0_f64, 0.0_f64]),
+            (Some([-0.0, 0.0]), (1, 2), &[-0.0_f64, 0.0_f64]),
         ],
     );
 }
@@ -4266,9 +4386,39 @@ fn runtime_shaped_arithmetic_accepts_dense_matrix_operands_in_both_orders() {
 }
 
 #[test]
+fn known_matrix_widths_reject_incompatible_operations_during_checking() {
+    for (source, code, message) in [
+        (
+            "samples := 1..=3\nvalues := [x | x <- samples]\nvalues + [10 20]\n",
+            "source-semantics/shape-mismatch",
+            "different matrix shapes",
+        ),
+        (
+            "samples := 1..=2\nvalues := [x | x <- samples]\nvalues === [1 2 3]\n",
+            "source-semantics/incompatible-comparison-kinds",
+            "compare/seq",
+        ),
+    ] {
+        let err = CanonicalSourceFrontend
+            .compile_document(&document(source))
+            .err()
+            .expect("known incompatible widths");
+        assert_eq!(err.code, code, "{source}: {err}");
+        assert!(err.message.contains(message), "{source}: {err}");
+    }
+}
+
+#[test]
 fn runtime_shaped_arithmetic_rejects_incompatible_dense_matrix_geometry() {
-    let source = "samples := 1..=3\nvalues := [x | x <- samples]\nvalues + [10 20]\n";
+    let source =
+        "samples := signal<[f64]:1,3>\nvalues := [x | x <- samples, x > 0]\nvalues + [10 20]\n";
     let program = compiled(source);
+    let output = program
+        .document_outputs()
+        .iter()
+        .find(|binding| binding.kind == mech_engine::SourceDocumentOutputKind::Program)
+        .unwrap()
+        .output as usize;
     let artifact = program.compile_artifact().unwrap();
     let encoded = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
     for artifact in [
@@ -4277,16 +4427,50 @@ fn runtime_shaped_arithmetic_rejects_incompatible_dense_matrix_geometry() {
     ] {
         let mut catalog = FunctionCatalogBuilder::new();
         mech_engine::install_intrinsic_resident(&mut catalog).unwrap();
-        assert!(
-            activate(
-                ReactiveInstanceId::new(0x570, 0),
-                &artifact,
-                &catalog.build().unwrap(),
-                &ActivationFacts::default(),
-            )
-            .is_err(),
-            "{source:?}: incompatible live and dense axes must be rejected"
-        );
+        let mut instance = activate(
+            ReactiveInstanceId::new(0x570, 0),
+            &artifact,
+            &catalog.build().unwrap(),
+            &ActivationFacts::default(),
+        )
+        .unwrap();
+        let slot = instance.plan.inputs[0].slot;
+        for (values, expected) in [
+            ([1., 2., -1.], Some([11., 22.])),
+            ([1., 2., 3.], None),
+            ([1., 2., 3.], None),
+            ([3., -1., 4.], Some([13., 24.])),
+        ] {
+            let before = instance.published_state_hash();
+            let result = instance.turn(&[CapturedSignalInput {
+                slot,
+                value: ResidentValueRef::F64(&values),
+            }]);
+            if let Some(expected) = expected {
+                result.expect("compatible width");
+                assert_eq!(
+                    matrix_values(&instance.copied_output(output).unwrap()),
+                    expected
+                );
+            } else {
+                let err = result.expect_err("three values cannot fill two lanes");
+                assert!(
+                    matches!(
+                        err,
+                        mech_engine::resident::ResidentExecutionError::Kernel {
+                            error: mech_core::ResidentKernelError::InvalidShape,
+                            ..
+                        }
+                    ),
+                    "{err:?}"
+                );
+                assert_eq!(instance.published_state_hash(), before);
+                assert_eq!(
+                    matrix_values(&instance.copied_output(output).unwrap()),
+                    [11., 22.]
+                );
+            }
+        }
     }
 }
 
@@ -4341,6 +4525,19 @@ fn runtime_shaped_matrix_dot_accepts_fixed_dense_operands_in_both_orders() {
     turns(
         "samples := 1..=3\nvalues := [sample | sample <- samples]\nresult := matrix/dot([1 2 3], values)\nresult\n",
         &[14.0, 14.0],
+    );
+}
+
+#[test]
+fn snapshot_unary_chain_preserves_the_selected_extents_each_turn() {
+    variable_matrix_turns(
+        "samples := signal<[f64]:1,2>\nvalues := [x | x <- samples, x < 0]\nmagnitudes := math/abs(values)\nrooted := math/sqrt(magnitudes)\nrooted[:]\n",
+        &[
+            (Some([-4., -9.]), (2, 1), &[2., 3.]),
+            (Some([4., 9.]), (0, 1), &[]),
+            (Some([1., -16.]), (1, 1), &[4.]),
+            (Some([-25., -1.]), (2, 1), &[5., 1.]),
+        ],
     );
 }
 
@@ -4567,7 +4764,7 @@ fn runtime_shaped_matrices_use_semantic_strict_equality_with_dense_operands() {
             false,
         ),
         (
-            "samples := 1..=2\nvalues := [x | x <- samples]\nvalues === [1 2 3]\n",
+            "samples := 1..=3\nvalues := [x | x <- samples, x < 3]\nvalues === [1 2 3]\n",
             false,
         ),
         (
@@ -4686,7 +4883,7 @@ fn selected_snapshot_matrix_updates_propagate_signed_zero_changes() {
         Ok(changed)
     }
 
-    let source = "delta := signal<f32>\n~a := [-0.0<f32> -0.0<f32>; -0.0<f32> -0.0<f32>]\na[1,:] += [delta]\n1.0<f32> / a[1,1]\n";
+    let source = "delta := signal<f32>\n~a := [-0.0<f32> -0.0<f32>; -0.0<f32> -0.0<f32>]\na[1,:] += [delta]\na[1,1]\n";
     let compiled = compiled(source);
     let artifact = compiled.compile_artifact().unwrap();
     let bytecode = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
@@ -4731,7 +4928,7 @@ fn selected_snapshot_matrix_updates_propagate_signed_zero_changes() {
                     })),
             );
         }
-        for delta in [-0.0_f32, 0.0_f32, -0.0_f32] {
+        for (delta, expected) in [(-0.0_f32, -0.0_f32), (0.0, 0.0), (-0.0, 0.0)] {
             let value = ValueDraft {
                 schema: artifact.inputs()[0].schema,
                 shape_values: Box::new([]),
@@ -4747,6 +4944,11 @@ fn selected_snapshot_matrix_updates_propagate_signed_zero_changes() {
                 .unwrap()
                 .publish()
                 .unwrap();
+            let output = instance.copied_output(0).unwrap();
+            let ValueData::F32(value) = output.data() else {
+                panic!("{output:?}")
+            };
+            assert_eq!(value.to_f32().to_bits(), expected.to_bits());
         }
     }
 }

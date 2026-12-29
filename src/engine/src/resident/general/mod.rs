@@ -11769,18 +11769,23 @@ fn complete_activation_shape_facts_with_analysis(
         {
             facts.resident_snapshot_slots.insert(output);
         }
-        // Knowing a matrix's axes does not change how a comprehension
-        // published it. Transpose needs matching input/output storage, and
-        // only the snapshot concatenation kernel accepts mixed layouts.
+        // Even with known axes, a comprehension publishes a snapshot.
+        // Unary kernels and the all-elements selection preserve that storage
+        // contract. A range with selectors has a separate gather contract.
         if node.operation.module_path.as_ref() == ["logic"]
             || (node.operation.module_path.as_ref() == ["matrix"]
                 && matches!(
                     node.operation.operation_name.as_str(),
                     "transpose" | "horzcat" | "vertcat"
                 ))
-            || (node.operation.module_path.as_ref() == ["core"]
-                && node.operation.operation_name == "assign"
-                && matches!(output_schema.body(), SchemaBody::Matrix { .. }))
+            || (matches!(output_schema.body(), SchemaBody::Matrix { .. })
+                && (closed_unary_numeric_operation(node.operation).is_some()
+                    || (matches!(
+                        closed_matrix_access_operation(node.operation),
+                        Some(ClosedMatrixAccessOperation::Range)
+                    ) && node.input_bindings.len() == 1)
+                    || (node.operation.module_path.as_ref() == ["core"]
+                        && node.operation.operation_name == "assign")))
         {
             let inputs = node_inputs(artifact, node.node)?;
             if inputs.iter().any(|source| match source {
