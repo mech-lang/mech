@@ -204,9 +204,9 @@ impl Frame<'_> {
         );
         self.specializations.extend(checked.specializations);
         if trips != Some(0) {
-            let total = self.flow.writes().sequence(cost);
-            self.flow.join(checked.flow);
-            self.flow.bound = Some(total);
+            self.flow
+                .add_write(cost, "repeat", callback, self.line, None);
+            self.flow.include(checked.flow);
         }
         #[cfg(test)]
         if self.program.is_some() {

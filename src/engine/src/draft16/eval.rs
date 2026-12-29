@@ -400,7 +400,13 @@ impl<'a> Frame<'a> {
                         );
                     }
                     self.record_value(stmt, &payload.kind, Destination::Argument);
-                    self.flow.add(Bound::Finite(1));
+                    self.flow.add_write(
+                        Bound::Finite(1),
+                        if operator == "=" { "assign" } else { "send" },
+                        path,
+                        stmt.line,
+                        stmt.checked.source.as_ref(),
+                    );
                     #[cfg(test)]
                     if let Some(env) = self.environment {
                         env.before_write(operator == "=")?;
@@ -591,13 +597,23 @@ impl<'a> Frame<'a> {
     ) -> Result<Value> {
         let v = self.expr(expr, expected, site)?;
         if let Some(k) = expected {
-            self.convert(v, k, site)
+            self.convert_from(v, k, site, Some(expr))
         } else {
             v.fixed()
         }
     }
 
-    pub fn convert(&mut self, mut v: Value, target: &Kind, site: Destination) -> Result<Value> {
+    pub fn convert(&mut self, v: Value, target: &Kind, site: Destination) -> Result<Value> {
+        self.convert_from(v, target, site, None)
+    }
+
+    pub(super) fn convert_from(
+        &mut self,
+        mut v: Value,
+        target: &Kind,
+        site: Destination,
+        source: Option<&Expr>,
+    ) -> Result<Value> {
         if unresolved_storage(target) {
             return Err("unresolved wildcard in a value destination".into());
         }
@@ -676,31 +692,7 @@ impl<'a> Frame<'a> {
                 if let Some(limit) = slot.writes
                     && candidate.writes.is_none_or(|count| count > limit)
                 {
-                    let count = candidate.writes.map_or(Bound::Unknown, Bound::Finite);
-                    let source = if let Data::Function(id) = &v.data {
-                        id.origin.as_str()
-                    } else {
-                        "callback"
-                    };
-                    let operations = self
-                        .module
-                        .symbols
-                        .values()
-                        .find_map(|s| match s {
-                            Export::Function(f) if f.origin == source => Some(
-                                f.summary
-                                    .requires
-                                    .iter()
-                                    .map(|r| format!("{}({})", r.access.operation, r.access.path))
-                                    .collect::<Vec<_>>()
-                                    .join(", "),
-                            ),
-                            _ => None,
-                        })
-                        .unwrap_or_default();
-                    return Err(format!(
-                        "write limit {limit} exceeded by {source}, bound {count} from {operations}"
-                    ));
+                    return Err(self.write_limit_error(limit, &candidate, &v, source));
                 }
                 return Err("incompatible callback parameters, transfer modes or result".into());
             }

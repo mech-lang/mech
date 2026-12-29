@@ -1,0 +1,137 @@
+//! The write budget counts evaluation occurrences, not unique permissions.
+use super::*;
+use mech_engine::draft16::{Bound, Interface, Module};
+
+#[test]
+fn repeated_sends_keep_both_write_locations() {
+    let declarations = CLIENT.split_once("~slot").unwrap().0;
+    for opt in [Optimizations::NONE, Optimizations::ALL] {
+        let error = refused(&format!("{declarations}wrong<limited> := twice"), opt);
+        assert!(
+            error.contains("write limit 1 exceeded") && error.contains("bound 2"),
+            "{error}"
+        );
+        assert!(
+            error.contains("send @o/line at line 5") && error.contains("send @o/line at line 6"),
+            "{error}"
+        );
+    }
+}
+
+#[test]
+fn write_diagnostic_keeps_guard_prefix_and_argument_order() {
+    for opt in [Optimizations::NONE, Optimizations::ALL] {
+        let reject = |target| refused(&format!("{BRANCHES}bad<limited> := {target}"), opt);
+        let error = reject("choose");
+        assert!(
+            error.contains("write limit 1 exceeded") && error.contains("bound 2"),
+            "{error}"
+        );
+        let (before, after) = error
+            .split_once("call check")
+            .unwrap_or_else(|| panic!("{error}"));
+        assert!(
+            !before.contains("call log") && after.contains("call log"),
+            "{error}"
+        );
+        let nested = reject("nested");
+        let columns = nested
+            .split("call log at line 3, byte ")
+            .skip(1)
+            .map(|position| {
+                position
+                    .split(|c: char| !c.is_ascii_digit())
+                    .next()
+                    .unwrap()
+                    .parse::<usize>()
+                    .unwrap()
+            })
+            .collect::<Vec<_>>();
+        assert!(
+            matches!(columns.as_slice(), [inner, outer] if inner > outer),
+            "{nested}"
+        );
+        let either = refused(&format!("{BRANCHES}bad<no-writes(writer)> := either"), opt);
+        assert!(
+            either.contains("write limit 0 exceeded") && either.contains("bound 1"),
+            "{either}"
+        );
+        assert_eq!(either.matches("call log").count(), 1, "{either}");
+    }
+}
+
+#[test]
+fn widened_writer_diagnostic_uses_the_advertised_contract() {
+    for opt in [Optimizations::NONE, Optimizations::ALL] {
+        let error = refused(
+            &format!("{BRANCHES}open<writer> := log\nbad<limited> := open"),
+            opt,
+        );
+        assert!(
+            error.contains("write limit 1 exceeded") && error.contains("bound unknown"),
+            "{error}"
+        );
+        assert!(
+            error.contains("open")
+                && error.contains(":write(line)")
+                && !error.contains("relay/log"),
+            "{error}"
+        );
+    }
+}
+
+const CYCLE: &str = r#"+> relay/{<logger>, <quiet>, <limited>, <writer>, log}
+pure(@o<logger>, s<string>) => <string>
+  ├ (*, "done") => s
+  └ (*, *) => back(@o, "done").
+back(@o<logger>, s<string>) => <string> := pure(@o, s).
+loud(@o<logger>, s<string>) => <string>
+  ├ (*, "done") => log(@o, s)
+  └ (*, *) => again(@o, "done").
+again(@o<logger>, s<string>) => <string> := loud(@o, s).
+shallow(@o<logger>, s<string>) => <string> := again(@o, "done").
+<+ pure
+<+ back
+<+ loud
+<+ again
+<+ shallow
+"#;
+
+#[test]
+fn recursive_write_bounds_survive_exports_and_constant_arguments() {
+    let interface = |p: &Module| Interface::decode(&p.interface().encode().unwrap()).unwrap();
+    let relay = interface(&Module::compile("relay", RELAY, &[]).unwrap());
+    let cycle = interface(&Module::compile("cycle", CYCLE, &[relay.clone()]).unwrap());
+    for target in ["pure", "back", "loud", "again", "shallow"] {
+        let silent = matches!(target, "pure" | "back");
+        let expected = if silent { Bound::ZERO } else { Bound::Unknown };
+        assert_eq!(cycle.function(target).unwrap().summary.writes, expected);
+        let signature = |limit| {
+            format!(
+                "+> relay/{{<quiet>, <writer>, <limited>}}\n+> cycle/{{{target}}}\nslot<{limit}> := {target}"
+            )
+        };
+        let client =
+            |limit| Module::compile("client", &signature(limit), &[relay.clone(), cycle.clone()]);
+        client("writer").unwrap();
+        if silent {
+            client("quiet").unwrap();
+        } else {
+            let err = client("limited").unwrap_err();
+            assert!(
+                err.contains("write limit 1 exceeded") && err.contains("bound unknown"),
+                "{err}"
+            );
+            for opt in [Optimizations::NONE, Optimizations::ALL] {
+                let error = refused(
+                    &format!("{CYCLE}bad<writes-at-most(writer, 1000)> := {target}"),
+                    opt,
+                );
+                assert!(
+                    error.contains("write limit 1000 exceeded") && error.contains("bound unknown"),
+                    "{error}"
+                );
+            }
+        }
+    }
+}

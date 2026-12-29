@@ -82,6 +82,9 @@ fn builder(sink: Sink, sources: bool) -> RuntimeBuilder {
     }
 }
 
+#[path = "write_evidence.rs"]
+pub(crate) mod write_evidence;
+
 #[path = "host_callbacks.rs"]
 pub(crate) mod host_callbacks;
 
@@ -930,7 +933,7 @@ bypass(f<limited>, @o<logger>, s<string>) => <string> := log(@o, "bypass").
     });
 }
 
-fn assert_compile_diagnostic(source: &str, options: Optimizations, fragments: &[&str]) {
+fn refused(source: &str, options: Optimizations) -> String {
     let e = builder(Sink::default(), true)
         .build_compiler()
         .unwrap()
@@ -940,9 +943,16 @@ fn assert_compile_diagnostic(source: &str, options: Optimizations, fragments: &[
         .expect("invalid program must be rejected before activation");
     let detail = format!("{e:?}");
     assert!(
-        detail.contains("CanonicalProgramCompilationError")
-            && fragments.iter().all(|fragment| detail.contains(fragment))
-            && !detail.contains("unsupported"),
+        detail.contains("CanonicalProgramCompilationError") && !detail.contains("unsupported"),
+        "{source}\n{detail}"
+    );
+    detail
+}
+
+fn assert_compile_diagnostic(source: &str, options: Optimizations, fragments: &[&str]) {
+    let detail = refused(source, options);
+    assert!(
+        fragments.iter().all(|fragment| detail.contains(fragment)),
         "{source}\n{detail}"
     );
 }

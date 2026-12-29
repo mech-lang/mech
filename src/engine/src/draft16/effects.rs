@@ -211,13 +211,114 @@ pub struct ProviderAccess {
     pub assignment: bool,
 }
 
+/// One contributor to the bound on a maximal path. The public requirements
+/// are a set of permissions, so two writes to one path cannot be recovered
+/// from them. Keep occurrences local to the checked specialization.
+#[derive(Clone, Debug)]
+pub(super) struct WriteSite {
+    action: &'static str,
+    name: Box<str>,
+    line: usize,
+    column: Option<usize>,
+    count: Bound,
+}
+
+impl std::fmt::Display for WriteSite {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} {}", self.action, self.name)?;
+        if self.line > 0 {
+            write!(f, " at line {}", self.line)?;
+            if let Some(column) = self.column {
+                write!(f, ", byte {column}")?;
+            }
+        }
+        if self.count != Bound::Finite(1) {
+            write!(f, " (bound {})", self.count)?;
+        }
+        Ok(())
+    }
+}
+
+impl Frame<'_> {
+    // Attribute only the contract actually checked. In particular, the
+    // current value of a widened slot is not evidence for its next caller.
+    pub(super) fn write_limit_error(
+        &self,
+        limit: u64,
+        candidate: &Signature,
+        value: &Value,
+        source: Option<&Expr>,
+    ) -> String {
+        let bound = candidate.writes.map_or(Bound::Unknown, Bound::Finite);
+        let binding = match source {
+            Some(Expr::Name(name)) => Some(name.as_str()),
+            _ => None,
+        };
+        let target = match &value.data {
+            Data::Function(f) if f.signature.writes == candidate.writes => Some(f.as_ref()),
+            _ => None,
+        };
+        let name = target
+            .map(|f| f.origin.as_str())
+            .or(binding)
+            .unwrap_or("callback");
+        let reason = format!("write limit {limit} exceeded by {name}, bound {bound}");
+        if let Some(f) = target
+            && let Some((home, key)) = f.origin.rsplit_once('/')
+            && home == self.module.name
+            && let Ok(entries) = self.module.instances.read()
+            && let Some(instance) = entries
+                .get(key)
+                .and_then(|versions| versions.resolve(&f.signature))
+            && instance.summary.writes == bound
+            && !instance.writes.is_empty()
+        {
+            let path = instance
+                .writes
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+                .join(" then ");
+            return format!("{reason} from {path}");
+        }
+        // Interfaces expose requirements, never private source locations.
+        // Label this as a view, not as a count of duplicate-free operations.
+        let contract = target.and_then(|f| {
+            self.module
+                .linked_callables()
+                .find(|c| c.origin == f.origin)
+        });
+        let open;
+        let summary = if let Some(c) = contract {
+            &c.summary
+        } else if let Ok(s) = Summary::open(candidate) {
+            open = s;
+            &open
+        } else {
+            return reason;
+        };
+        let paths = summary
+            .requires
+            .iter()
+            .filter(|r| r.recovery != Recovery::Observe)
+            .map(|r| format!("{}({})", r.access.operation, r.access.path))
+            .collect::<Vec<_>>();
+        if paths.is_empty() {
+            reason
+        } else {
+            format!("{reason} with possible {}", paths.join(", "))
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 pub(super) struct Flow {
     pub actions: Vec<ProviderAccess>,
     /// Names of lexical observations in first-use order. The capability
     /// manifest is deduplicated by provider and cannot recover aliases.
     pub observations: Vec<String>,
-    pub bound: Option<Bound>,
+    bound: Option<Bound>,
+    pub sites: Vec<WriteSite>,
     pub calls: BTreeSet<String>,
     pub may_fail: bool,
 }
@@ -225,8 +326,32 @@ impl Flow {
     pub fn writes(&self) -> Bound {
         self.bound.unwrap_or(Bound::ZERO)
     }
-    pub fn add(&mut self, count: Bound) {
+    pub fn add_write(
+        &mut self,
+        count: Bound,
+        action: &'static str,
+        name: &str,
+        line: usize,
+        source: Option<&mech_syntax::document::SyntaxNode>,
+    ) {
+        if count == Bound::ZERO {
+            return;
+        }
+        let (line, column) = source.map_or((line, None), |node| {
+            let (line, column) = node
+                .source()
+                .line_index()
+                .line_and_byte_column(node.range().start);
+            (line + 1, Some(column.0 as usize + 1))
+        });
         self.bound = Some(self.writes().sequence(count));
+        self.sites.push(WriteSite {
+            action,
+            name: name.into(),
+            line,
+            column,
+            count,
+        });
     }
     pub fn access(&mut self, name: &str, access: Access, assignment: bool) {
         let action = ProviderAccess {
@@ -243,11 +368,19 @@ impl Flow {
             self.observations.push(name.to_owned());
         }
     }
-    pub fn join(&mut self, other: Self) {
+    /// Keep one path attaining the maximum. Grants and dependency evidence
+    /// still cover all alternatives, including shorter failing prefixes.
+    pub fn join(&mut self, mut other: Self) {
+        if other.writes() > self.writes() {
+            self.bound = other.bound;
+            self.sites = std::mem::take(&mut other.sites);
+        }
+        self.include(other);
+    }
+    pub fn include(&mut self, other: Self) {
         for name in &other.observations {
             self.observe(name);
         }
-        self.bound = Some(self.writes().max(other.writes()));
         self.calls.extend(other.calls);
         for action in other.actions {
             self.access(&action.provider, action.access, action.assignment);

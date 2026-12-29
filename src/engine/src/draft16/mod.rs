@@ -174,6 +174,7 @@ struct HandlerContract {
 struct CheckedInstance {
     body: Function,
     summary: Summary,
+    writes: Box<[effects::WriteSite]>,
     calls: BTreeSet<String>,
     requests: Vec<(String, Signature)>,
 }

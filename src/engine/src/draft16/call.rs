@@ -25,7 +25,7 @@ impl Frame<'_> {
     fn returned(&mut self, e: &Expr, sig: &Signature, stmt: Option<&Statement>) -> Result<Value> {
         let result = self.expr(e, Some(&sig.result), Destination::Return)?;
         let kind = sig.result_for(&result.size_evidence(&sig.result))?;
-        let converted = self.convert(result, &kind, Destination::Return)?;
+        let converted = self.convert_from(result, &kind, Destination::Return, Some(e))?;
         self.transfer(e, &converted, "return")?;
         if let Some(stmt) = stmt {
             self.record_value(stmt, &kind, Destination::Return);
@@ -77,6 +77,7 @@ impl Frame<'_> {
         let checked = Arc::new(CheckedInstance {
             body: instance,
             summary: self.flow.summary(sig)?,
+            writes: std::mem::take(&mut self.flow.sites).into_boxed_slice(),
             calls: std::mem::take(&mut self.flow.calls),
             requests: std::mem::take(&mut self.specializations),
         });
@@ -342,7 +343,7 @@ impl Frame<'_> {
         &mut self,
         decl: &KindDeclaration,
         args: &[Expr],
-        site: Option<&std::sync::OnceLock<Box<CheckedCall>>>,
+        site: Option<&instruction::Site<CheckedCall>>,
     ) -> Result<Value> {
         let [arg] = args else {
             return Err("a constructor takes exactly one input".into());
@@ -389,7 +390,6 @@ impl Frame<'_> {
 
     fn authorize(&mut self, summary: &Summary, values: &[Value], _open: bool) -> Result<()> {
         self.flow.may_fail |= summary.may_fail;
-        self.flow.add(summary.writes);
         for req in &summary.requires {
             let Some(Value {
                 kind: Kind::Context(view),
@@ -431,7 +431,7 @@ impl Frame<'_> {
         &mut self,
         name: &str,
         args: &[Expr],
-        site: Option<&std::sync::OnceLock<Box<CheckedCall>>>,
+        site: Option<&instruction::Site<CheckedCall>>,
     ) -> Result<Value> {
         self.call_with_receiver(name, args, &[], site, None)
     }
@@ -441,7 +441,7 @@ impl Frame<'_> {
         name: &str,
         args: &[Expr],
         labels: &[String],
-        site: Option<&std::sync::OnceLock<Box<CheckedCall>>>,
+        site: Option<&instruction::Site<CheckedCall>>,
         receiver: Option<(Value, super::catalog::Selection)>,
     ) -> Result<Value> {
         let mut order = crate::source_semantics::ArgumentOrder::default();
@@ -575,7 +575,7 @@ impl Frame<'_> {
             // The expressions have all been visited and specialization is
             // fixed. Independent receiver failures can be reported together
             // without evaluating an argument again or entering the callee.
-            let value = match self.convert(v, &p.kind, site) {
+            let value = match self.convert_from(v, &p.kind, site, Some(expr)) {
                 Ok(value) => value,
                 Err(why) => {
                     let reason = format!("argument {} of {name}: {why}", index + 1);
@@ -666,6 +666,13 @@ impl Frame<'_> {
         }
         let values = order.bind(values);
         self.authorize(&summary, &values, closed.is_none())?;
+        self.flow.add_write(
+            summary.writes,
+            "call",
+            name,
+            self.line,
+            site.and_then(|s| s.source.as_ref()),
+        );
         // Preserve the caller's binding as well as the provider identity.
         // Two views of the same provider may authorize different paths.
         for req in &summary.requires {
@@ -837,7 +844,7 @@ impl Frame<'_> {
         &mut self,
         target: Dispatch,
         args: &[Expr],
-        site: Option<&std::sync::OnceLock<Box<CheckedCall>>>,
+        site: Option<&instruction::Site<CheckedCall>>,
     ) -> Result<Value> {
         // Projections and explicit applications select the same operation.
         // Capture input kinds before consuming the values for constant evidence.
@@ -852,7 +859,7 @@ impl Frame<'_> {
         &mut self,
         target: Dispatch,
         values: Vec<Value>,
-        site: Option<&std::sync::OnceLock<Box<CheckedCall>>>,
+        site: Option<&instruction::Site<CheckedCall>>,
     ) -> Result<Value> {
         let inputs = values.iter().map(|v| v.kind.clone()).collect::<Vec<_>>();
         let result = match target {
