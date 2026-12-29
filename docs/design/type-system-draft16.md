@@ -582,7 +582,20 @@ oracle compiled only into engine unit tests.
 
 The core turn module supplies context path rules, versioned evidence and
 history bounds. The resident coordinator owns provider admission and
-publication. Isolated participant recovery remains a test model.
+publication. Its [synchronous journal](measurements/draft16-platform.md#restart-after-a-lost-reply)
+can recover committed state and interrupted participant decisions on Unix.
+Enable `mech-runtime/resident-recovery`, configure a private directory and a
+byte limit with `create_resident_journal`, then load an external graph using
+`ResidentDurabilityPolicy::SynchronousDurable`. Use `resume_resident_journal`
+with the same revision to restart. The existing `Retained` policy keeps
+its evidence in the running process.
+
+Participants must explicitly support durable decisions. Capabilities whose
+policies can change concurrently must return a shared
+`resident_publication_lock` and hold its write side during each such
+change. The runtime checks current grants again before dispatch. Journal
+recovery does not restore authority. Suspended continuations cannot yet
+be checkpointed.
 
 ## Coverage and boundaries
 

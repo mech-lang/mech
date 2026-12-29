@@ -3,7 +3,7 @@
 ## Work list for PR #1030
 
 <!-- draft16-progress -->
-**73.5% verified** · 208 of 283 groups complete · 26 partial · 49 unverified
+**74.2% verified** · 210 of 283 groups complete · 24 partial · 49 unverified
 
 Each required group in the [case ledger](measurements/draft16-platform.csv)
 counts once. A group earns credit when its parent and **every** recorded
@@ -21,8 +21,10 @@ Together those outcomes earn **one** group (C-0463).
 A failed turn can have several obligations. For C-0559 the odd count must
 abort, preserve one original owner, dispatch nothing, clean up staged
 allocations once and allow an even retry to commit one successor. The combined
-coordinator test now exercises each of those obligations. C-0562 remains
-partial because an uncertain send must also survive process loss.
+coordinator test exercises each obligation. C-0562 earns a separate point.
+If the receiver applied the first of two sends and its reply was lost,
+a restarted host must hold the second send until it resolves the first.
+A fresh process now does so with the synchronous resident journal.
 
 The ledger records the revision of each observation. A newly discovered
 missing case can reopen its group. Even at 283/283, a release would need a
@@ -42,13 +44,13 @@ contribute more. Unverified means the ledger lacks evidence for that group.
 | §§1–2 Syntax, names and modules | 100.0% | 12/12 | 0 | 0 |
 | §3 Parameters and shapes | 28.6% | 2/7 | 3 | 2 |
 | §§4–5 Numbers, units and refinements | 60.0% | 18/30 | 5 | 7 |
-| §§6–9 Calls, authority, ownership and turns | 30.8% | 8/26 | 5 | 13 |
+| §§6–9 Calls, authority, ownership and turns | 34.6% | 9/26 | 4 | 13 |
 | §10 Worked examples | 100.0% | 4/4 | 0 | 0 |
 | §11.1 Revised compiler baseline | 100.0% | 30/30 | 0 | 0 |
 | §§11.2–11.3 Interfaces, syntax and inference | 97.0% | 32/33 | 0 | 1 |
 | §11.4 Numeric and dimensional results | 87.5% | 42/48 | 5 | 1 |
 | §§11.5–11.8 Calls, bounds, names and scope | 78.3% | 36/46 | 2 | 8 |
-| §11.9 Combined cases, recovery and write limits | 56.1% | 23/41 | 5 | 13 |
+| §11.9 Combined cases, recovery and write limits | 58.5% | 24/41 | 4 | 13 |
 | §§12–13 and Appendix A Implementation and migration | 16.7% | 1/6 | 1 | 4 |
 <!-- /draft16-sections -->
 
@@ -70,13 +72,12 @@ evidence. Issue closure and CI checks are tracked separately.
 | [#1036](https://github.com/mech-lang/mech/issues/1036) · 7 left | 56.2% | 9/16 | 4 | 3 |
 | [#1035](https://github.com/mech-lang/mech/issues/1035) · 5 left | 83.9% | 26/31 | 0 | 5 |
 | [#1038](https://github.com/mech-lang/mech/issues/1038) · 4 left | 63.6% | 7/11 | 2 | 2 |
-| [#1040](https://github.com/mech-lang/mech/issues/1040) · 4 left | 55.6% | 5/9 | 3 | 1 |
 | [#1034](https://github.com/mech-lang/mech/issues/1034) · 3 left | 25.0% | 1/4 | 0 | 3 |
+| [#1040](https://github.com/mech-lang/mech/issues/1040) · 3 left | 66.7% | 6/9 | 2 | 1 |
 | [#1044](https://github.com/mech-lang/mech/issues/1044) · 3 left | 0.0% | 0/3 | 1 | 2 |
 | [#1037](https://github.com/mech-lang/mech/issues/1037) · 2 left | 0.0% | 0/2 | 0 | 2 |
 | [#865](https://github.com/mech-lang/mech/issues/865) · 1 left | 83.3% | 5/6 | 0 | 1 |
 | [#1033](https://github.com/mech-lang/mech/issues/1033) · 1 left | 95.0% | 19/20 | 0 | 1 |
-| [#1041](https://github.com/mech-lang/mech/issues/1041) · 1 left | 0.0% | 0/1 | 1 | 0 |
 <!-- /draft16-issues -->
 
 </details>
@@ -110,8 +111,8 @@ column uses the original counts before rounding. The comparison with
 `--since` names every group that advanced or regressed.
 
 To check citations, run `python3 scripts/draft16_progress.py --audit-references`
-in a checkout with the cited Git history. At this checkpoint, 208 groups
-draw on 361 rows from 37 revisions. The audit found 130 distinct Rust
+in a checkout with the cited Git history. At this checkpoint, 210 groups
+draw on 371 rows from 38 revisions. The audit found 141 distinct Rust
 function names at their cited revisions and two CLI control descriptions
 in the migration report. It checks that names can be found. It cannot
 verify the assertions, identify duplicate function names or rerun tests.
@@ -121,18 +122,25 @@ recorded evidence and the work list. Rerun the tests to verify the code.
 
 </details>
 
-**Release checklist.** On 28 December the [tracker](https://github.com/mech-lang/mech/issues/1032)
-had 16 of 38 required issues closed (42.1%). The open work comprises 14
+**Release checklist.** On 29 December the [tracker](https://github.com/mech-lang/mech/issues/1032)
+had 17 of 38 required issues closed (44.7%). The open work comprises 13
 language and qualification issues, five CI issues and three stack issues.
 Four follow-ups are outside that count.
 
-**Current checkpoint.** [Recovering a turn](measurements/draft16-platform.md#recovering-a-turn-with-a-participant-and-two-sends)
-adds five verified groups. Two attempts to store half of 5 m in whole
+**Current checkpoint.** [Restart after a lost reply](measurements/draft16-platform.md#restart-after-a-lost-reply)
+adds two groups. The child process exits at six points around preparation,
+acceptance and dispatch. A fresh runtime opens the journal and loads
+bytecode. The prior owner survives cancellation. The successor survives
+a lost reply, and a later send waits for the first outcome. A competing
+policy update cannot split the decision. Of the 73 groups left, 24 have
+partial results and 49 lack qualifying evidence.
+
+**Earlier checkpoint.** [Recovering a turn](measurements/draft16-platform.md#recovering-a-turn-with-a-participant-and-two-sends)
+added five verified groups. Two attempts to store half of 5 m in whole
 meters each released two staged payloads. Neither sent a message or
 advanced the encoder. Retrying with 6 m stored 3 m and advanced it once.
 The same test ran through source, artifacts and decoded bytecode across
-four executors with both optimization settings. Of the remaining 75 groups,
-26 have partial results and 49 lack qualifying evidence.
+four executors with both optimization settings.
 
 **Previous checkpoint.** [Immediate receivers and set migration](measurements/draft16-platform.md#immediate-receivers-and-set-migration)
 added two groups. Adding 0.5 m to 1 ft directly in centimeters and converting
@@ -196,8 +204,7 @@ cover range, refinement, floating overflow and addition before storage.
 
 The [44 CLI comparisons](measurements/draft16-live-matrices.csv)
 and extra matrix regressions have no separate weight. Of the 41 groups
-in §11.9, 18 remain open, including recovery across process loss and
-additional callback contracts.
+in §11.9, 17 remain open, including additional callback contracts.
 
 ### Verified milestones
 
@@ -246,7 +253,7 @@ additional callback contracts.
 | 3 | [Expressions, places and collections](https://github.com/mech-lang/mech/issues/1036) | Use the same traversal for selections, activated filters, live shape equations, tuple returns and scatter. Complete [numeric boundaries](https://github.com/mech-lang/mech/issues/1043) and [explicit dimensional operations](https://github.com/mech-lang/mech/issues/1037). |
 | 4 | [Calls and ownership](https://github.com/mech-lang/mech/issues/1039) | Unify argument checking and transfer. Test partial moves, valid remainders and invalidated evidence across later versions. |
 | 5 | [Control and callbacks](https://github.com/mech-lang/mech/issues/1042) | Generalize bounded calls, [provider authority](https://github.com/mech-lang/mech/issues/1038) and [selected checks](https://github.com/mech-lang/mech/issues/1071) through normal control blocks and comprehensions. The checked document now shares one emitter with its tick and packet handlers. Finish integrating it with ordinary document calls. |
-| 6 | [Transactions and recovery](https://github.com/mech-lang/mech/issues/1040) | The live coordinator now covers abort, cleanup, revocation, acceptance and interrupted participant replies. Preserve decisions and [uncertain delivery across restart](https://github.com/mech-lang/mech/issues/1041) under the same action identity. |
+| 6 | [Transactions and recovery](https://github.com/mech-lang/mech/issues/1040) | [Uncertain delivery across restart](https://github.com/mech-lang/mech/issues/1041) and decision recovery now have production tests. Verify suspended state, stability and provider redemption across clients. |
 | 7 | [Compiler cutover and qualification](https://github.com/mech-lang/mech/issues/1044) | Remove the document selector and remaining independent typed lowering. Compare source, compiled artifacts and decoded bytes, both optimization settings and applicable executors. Require independent expected outcomes and actual dispatch evidence. |
 
 ### Review stack
@@ -448,7 +455,7 @@ The scalar and row lowerers consume those records. Full occurrence and span
 coverage across all lowering sites is open. The current tests cover
 whole-owner forwarding, positional masks and linked terminal writers.
 Partial moves with remainders, arbitrary fresh size equations, unrestricted
-higher-order effectful functions, foreign participant recovery and a
+higher-order effectful functions, cross-client redemption and a
 readable semantic output schema still need broader implementation and
 qualification. Keep the PR in draft.
 

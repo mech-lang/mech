@@ -9,7 +9,7 @@ requirements. This comparison starts at `ce6b77b561` on
 fetched. The specification date is 21 December 2026. MechScript is deferred.
 
 See the [verification percentage](../draft16-implementation-plan.md#work-list-for-pr-1030) and the
-[turn recovery checks](#recovering-a-turn-with-a-participant-and-two-sends) for the latest results.
+[restart and recovery checks](#restart-after-a-lost-reply) for the latest results.
 
 ## What changed in the compiler
 
@@ -113,7 +113,7 @@ Required static errors are asserted before artifact creation.
 | §10.2 · Generic rate | Exact 5/1 | Caller unit preserved in the quantity fixture |
 | §10.3 · Complex impedance | Compile refusal, unsupported scalar representation | Exact `(11/5, -2/5)` ohms, then `(2.2, -0.4)` after explicit approximation. A live zero current aborts twice and leaves the old result visible. |
 | §10.4 · Clock and scene with a supplied scene value | Host refused admission, time provider unavailable | Snapshot and driven inputs yield 67.5° and 73.5°. Missing scene authority prevents reads and delivery |
-| §11.9.1 · Writer and checked division | 10 → 5, one delivery, second turn aborted | Ordering, retry and grant controls pass. Combined owner, isolated preparation, interrupted cleanup and durable uncertainty remain open |
+| §11.9.1 · Writer and checked division | 10 → 5, one delivery, second turn aborted | Ordering, retry and grant controls pass. See the [combined owner and restart tests](#restart-after-a-lost-reply) for later evidence |
 | §11.9.2 · Linked replacements | Silent activation and steps issued no sends | Nine combinations of quiet, limited and open slots with echo, log and twice have linked selection tests. Arbitrary host replacements remain open |
 | §3.5 · Local filter into fixed state | Failed turn, lexical integrity | Two failed turns preserve the original three lanes. Independent dynamic rectangular axes and tuple witnesses remain open |
 
@@ -2647,6 +2647,181 @@ python3 -B scripts/draft16_progress.py --case C-0416 --case C-0559
 python3 -B scripts/draft16_progress.py --check --audit-references --since 56d3c673a7
 ```
 
+## Restart after a lost reply
+
+The two groups verified on 29 December are S-0875 (the recovery sequence)
+and C-0562 (delivery uncertainty). A program sends `first` and `last`
+around an isolated reservation and a checked division. If the receiver
+applied `first` but the host died before receiving its reply, a fresh
+runtime must recover the committed encoder, hold `last` and avoid blindly
+sending `first` again. These requirements together earn one point for
+C-0562, including the cases without provider deduplication.
+
+### Starting observation and changes
+
+At `fc2d238b8f` a child process exited after applying the first send.
+Loading the same bytecode with `Retained` in a fresh runtime exposed the
+initializer, 1 m (binary64 `0x3ff0000000000000`). The accepted state was
+1.5 m (`0x3ff8000000000000`). The artifact describes the executable graph.
+The running instance had held the only copy of its delivery history.
+`Retained` still has that in-process lifetime. For restart a host can
+now choose `SynchronousDurable`.
+
+| Revision | Responsibility | Production lines | Test lines |
+| --- | --- | ---: | ---: |
+| `ee1dba7ba7` | Share the external publication check between candidate capture and publication. Stage callback selection in the inactive lane and undo on failure. | +244 / −9 | 0 |
+| `d864974901` | Persist decisions in the existing external coordinator. Live preparation and restoration share provider intent, effect materialization, payload accounting and resolution. | +1,147 / −105 | +1 / −1 |
+| `97e9c9983f` | Enable the GPU host test feature and exercise real process exits, bootstrap and clock restoration. | +1 / 0 | +652 / −44 |
+| `83b84991c9` | Serialize independently mutable grants with acceptance. Exercise the competing writer, a busy policy and a denied delivery after reopening. | +111 / −23 | +204 / −8 |
+| `e93c71c4d4` | Enable recovery for the runtime CI owner. | CI +1 / −1 | 0 |
+
+The net comparison `git diff --numstat fc2d238b8f 83b84991c9` has
++1,503 / −137 production and +849 / −45 test lines. Test totals include
+`ledger/tests.rs`. The per-commit counts include lines edited again in
+a later commit. The runtime loader no longer takes a mutable instance
+through `selection_instance`. The coordinator owns selection, and
+`PreparedCallbackSelection` restores the old lane on a failed save.
+The local operation match in `request_write_intent` now delegates to
+`provider::write_intent`. The inlined effect construction in
+`materialize_effects_in` now shares `materialize_effect` with restoration.
+Both paths use `MaterializedEffect::outbox_intent`. Normal recovery and
+cleanup after process loss both use `resolve_participant`.
+
+There is no change to the graph, source rules or bytecode format. The
+journal stores state for one exact program revision. It cannot supply
+missing type checks or replace the program. The retirement audit at
+`83b84991c9` still returns 1 with three files and 14 matches. The ordinary
+and checked document paths, including the outstanding call, aggregate
+and scalar decisions, remain under review.
+
+### Recovery and authority
+
+Enable `mech-runtime/resident-recovery` on a Unix host. Provide a trusted
+private path whose parent already exists and an explicit maximum image
+size. Call `create_resident_journal(path, limit)` on a fresh runtime, then
+use an ordinary external graph loader with `SynchronousDurable`. To recover,
+configure the providers and grants, call `resume_resident_journal(path,
+limit)` and load the same revision. The test uses a bytecode-only runtime
+for both reopens. Opening a second writer, loading a different revision,
+an inadequate size limit, a missing decision or a damaged image fails
+closed. A stale temporary file never substitutes for the decision.
+
+1. Before provider preparation, the coordinator syncs the prior state
+   and the cancellation identities. An interrupted attempt can leave
+   an identity for which preparation never began. A durable participant
+   must handle this cancellation idempotently and refuse a commit without
+   preparation.
+2. Before acceptance, the runtime validates current grants and the
+   prepared turn. Atomic replacement of the synced decision file
+   records the successor, participant commits, receipts and ordered
+   intents. The directory is synced before external work. If that sync
+   fails the coordinator stops until reopened. A participant failure
+   leaves the decision pending.
+3. Before calling a delivery provider the runtime records possible
+   delivery. An unresolved front blocks later sends and new turns.
+   A retry needs fresh authority. Confirmed delivery releases the next
+   action. Confirmed non-delivery permits a policy-eligible retry. An
+   unknown result permits retry only with deduplication under the original
+   action ID and payload key.
+4. A cleanup-only host can call `finish_resident_journal_decisions` with
+   the same artifact and journal after revocation. It can complete only
+   recorded decisions. It cannot choose the action, change the outcome,
+   publish a replacement or send a message.
+
+A grant that changes on another thread must provide the same
+`resident_publication_lock` for every alias. Its writer takes the exclusive
+side to update policy. Admission coalesces shared locks. The coordinator
+holds the read side from final validation through publication and releases
+it before abort, provider commit and delivery. Built-in policies changed
+through the exclusive runtime API need no additional lock. An independent
+authority supplied directly to the coordinator has the corresponding
+`publication_locks` contract. The guarantee depends on host cooperation.
+
+The file has a version marker and an integrity checksum to catch accidental
+corruption. The host must protect confidentiality, prevent replacement
+or rollback of the journal, and supply filesystem locking, atomic rename
+and sync. Each save writes a bounded full image. This design has no
+latency guarantee. The tests interrupt processes on the local filesystem.
+Power loss, distributed failover and a malicious storage owner are outside
+this evidence. The journal rejects suspended continuations. Independent
+clients redeeming a shared right and evidence after suspension remain
+open in [#1040](https://github.com/mech-lang/mech/issues/1040).
+
+### Observations
+
+| Interruption or control | Result |
+| --- | --- |
+| Before creating a reservation, after preparation, or during cancellation | Position 7, 10 m and progress 1 m survive. Cancellation may be repeated, including without the revoked caller. No sends. A new turn commits one successor. |
+| During provider commit | Position 8, 5 m and progress 1.5 m survive. The original decision completes before either send. |
+| Just before applying the first send or just after application | The pending ID, key and uncertainty survive. Revocation prevents even a status query. Without evidence or deduplication both sends wait. After resolution the provider has applied first and last once in order. |
+| Second restart | Restored selection and receipt sequence. No repeated turn or extra delivery. A subsequent tick executes one new addition. |
+| Clock and scene | Two observations and one 67.5° frame before restart. No new observation or send on reopen. The next turn yields 73.5° and advances both sequences. |
+| Interrupted first activation | An early implementation returned an uninitialized session after cancellation. Recovery now finishes cancellation before a new initial turn. A committed initial turn with a lost reply resumes without running again. |
+| Failed replacement | An early implementation blocked the next turn after a failed file write. With the pending path unavailable, the final implementation preserves both the old file and the old target. The next tick stores 5 m. |
+| Grant race | At `97e9c9983f` a competing writer could change a grant between checks, rejecting the turn during publication. The same attempt is now blocked inside the decision. Revocation succeeds at participant commit and stops both deliveries. A denied attempt reopens with zero attempts and no uncertainty. |
+| Busy policy before the decision | The reservation is canceled, the prior owner survives and retry succeeds. |
+| Session-only participant or image over budget | The first fails admission. A 20,000-byte payload with a 16 KiB journal exceeds the limit before publication. The participant cancels once and the old owner reopens. |
+
+The failure-injecting provider records its own side effect separately.
+The child exits with code 76 inside the provider, so Rust cleanup cannot
+run. The parent reconstructs provider evidence from that record. Only
+the production journal restores the graph state, counters and outbox.
+Every process test starts from source, a compiled artifact or decoded
+bytecode with optimization off and on. The backend suite exercised 144 child exits across four executors, two
+settings, three routes and six interruption points.
+
+The four-executor command passed 24 tests on Apple M3. For each executor
+and **each** optimization setting the shared turn cases logged 60 floating
+additions and the restart cases logged 18 more after recovery. There were
+78 host lanes for the interpreter, 78 dispatches each for resident CPU
+and JIT, and 78 Metal dispatches with 78 readbacks. These counts cover
+the instrumented additions. Exact stores, grants, file operations and
+provider callbacks stayed on the host. The clock and the journal admission
+controls run on resident CPU. No standalone or browser execution is
+claimed for these cases.
+
+
+### Reproducing the restart checks
+
+The engine runs passed 1,224 tests in the full build and 537 in the
+compiler-only build. The runtime passed 1,184 with journal support and
+1,176 without it. The runtime CI owner command passed 1,132 of the same
+tests, omitting the 52 constant-binding tests. Each runtime run skipped
+one manual profiler. Four reduced runtime profiles built successfully.
+The backend filter selected 24 cases and excluded 128. These runs overlap.
+The ledger reference audit passed and all ten progress tests passed.
+Both external contract tests passed, including the two compile-fail
+checks on publication authority. The runtime and planner policy checks
+passed along with their 222 tests.
+
+The [hosted run at the start of this change](https://github.com/mech-lang/mech/actions/runs/52449516196)
+recorded 31 successes, 12 failures including dependent checks and two
+skips. The [particle renderer](https://github.com/mech-lang/mech/actions/runs/52449516196/job/162257182887)
+received an extra axis and the [served EKF](https://github.com/mech-lang/mech/actions/runs/52449516196/job/162257182955)
+reported a value outside binary32 range at startup. The browser runs need
+separate reproduction and comparison with the base under [#1044](https://github.com/mech-lang/mech/issues/1044).
+
+Run on Unix with the locked dependencies already available. The hardware
+run used Apple M3 Metal. The CI owner script selects its own feature set.
+
+```sh
+export CARGO_TARGET_DIR="$PWD/target/graph-tests" CARGO_BUILD_JOBS=4 CARGO_INCREMENTAL=0
+export CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0
+cargo test --locked --offline -p mech-runtime --lib --test canonical_constant_binding --test source_acceptance --test draft16_graph --no-default-features --features resident-recovery,full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks --no-fail-fast --target-dir target/graph-tests
+cargo test --locked --offline -p mech-runtime --lib --test canonical_constant_binding --test source_acceptance --test draft16_graph --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks --no-fail-fast --target-dir target/graph-tests
+MECH_REQUIRE_GPU=1 cargo test --offline --locked -p mech-gpu -p mech-stdlib --no-default-features --features mech-gpu/resident-recovery,mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native,mech-gpu/draft16-native,mech-gpu/draft16-gpu --test draft16_conformance --target-dir target/graph-tests --no-fail-fast -- --nocapture --test-threads=1 decision_recovery
+cargo test --locked --offline --target-dir target/graph-tests -p mech-engine --features full_compiler,serde,resident-artifact,mech-core/full --lib --test canonical_source_semantics --test canonical_source_structures --test resident_ekf_artifact_closure --no-fail-fast
+cargo test --locked --offline --target-dir target/graph-tests -p mech-engine --no-default-features --features full_compiler --lib --test memory_runtime --test canonical_source_semantics --no-fail-fast
+cargo check --locked --offline -p mech-runtime --no-default-features --features resident-recovery --target-dir target/graph-tests
+for feat in resident-external canonical-native-resources resident-routing; do echo "Checking $feat"; cargo check --locked --offline --target-dir target/graph-tests -p mech-runtime --no-default-features --features "$feat" || exit 1;done
+python3 -B scripts/run-owner-tests.py --owners mech-runtime
+CARGO_BUILD_JOBS=2 cargo test --locked --offline --target-dir target/graph-tests -p mech-runtime --test resident_external_contract --test resident_external_sealed_api --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks,resident_external_test_support --no-fail-fast
+python3 -B scripts/draft16_progress.py --audit-references --check && python3 -B -m unittest scripts.tests.test_draft16_progress
+python3 -B scripts/check-memory-runtime.py
+python3 -B scripts/check-memory-planner.py
+python3 -B -m unittest scripts.tests.test_check_memory_runtime scripts.tests.test_check_memory_planner
+```
+
 ## Recovering a turn with a participant and two sends
 
 Five more §11.9.1 groups have production evidence at `dbd875723d`. The
@@ -2662,7 +2837,7 @@ addition makes each attempted tick visible to the numeric executor.
 | C-0555 and C-0559 · odd count | At `a102cf0bee`, the odd-store control already aborted and preserved state. There was no measure of released captures. | The first step takes encoder position 7 to 8 and distance 10 m to 5 m. Each of two failures at 5/2 releases both captured payloads and leaves position 8, distance 5 m and progress 1.5 m unchanged. The provider trace stays unchanged. An even retry commits position 9, distance 3 m and progress 2 m. |
 | C-0560 · revoke in prepare | At `a102cf0bee`, the step succeeded. | The final grant check aborts and drops three staged buffers. The reservation is cancelled once, even when the cancellation reply and then a recovery attempt fail. The previous encoder remains available. |
 | C-0561 · revoke in commit | At `a102cf0bee`, both sends could proceed. An interrupted commit left the coordinator poisoned. | The successor remains committed. The undelivered action records authorization denial with zero attempts. Recovery finishes only pending participant decisions. Dispatch waits for a fresh grant. The next push advances from 8 to 9. |
-| C-0562 · lose the first acknowledgment | At `467881547f`, the once-only path delivered both messages. Retrying under the at-least-once policy applied first, first, last. | Unknown delivery holds the queue and prevents another turn. Confirmation releases the second action. Confirmed non-delivery permits a fresh authorized retry when the delivery policy permits retries. A deduplicating provider sees the same ID and key twice and applies the message once. Process restart is open. |
+| C-0562 · lose the first acknowledgment | At `467881547f`, the once-only path delivered both messages. Retrying under the at-least-once policy applied first, first, last. | Unknown delivery holds the queue and prevents another turn. Confirmation releases the second action. Confirmed non-delivery permits a fresh authorized retry when the delivery policy permits retries. A deduplicating provider sees the same ID and key twice and applies the message once. The [later restart tests](#restart-after-a-lost-reply) also recover the original IDs. |
 | C-0563 · missing protocol | Previously there was no way to require idempotent resolution of a preparation. | A host claiming isolated prepare/commit semantics without a resolution handle fails during binding, before a read, stage or delivery. Provider contract queries are effect-free. |
 | Initial publication | At `4b92007a5b`, losing a reply during initial publication discarded the outbox. An interrupted initial commit showed zero accepted turns. | Startup still reports the failure. The runtime retains the coordinator for recovery and counts the published turn once. Pending cleanup blocks unloading until recovery and evidence drain. |
 
@@ -2716,14 +2891,9 @@ load can leave an active coordinator when a decision or delivery remains
 outstanding. The failure phases now distinguish authorization and
 uncertainty.
 
-**Remaining boundary.** These decisions survive an interrupted provider
-call while the coordinator lives. They are still held in memory.
-[#1040](https://github.com/mech-lang/mech/issues/1040) and
-[#1041](https://github.com/mech-lang/mech/issues/1041) need a durable
-decision and delivery record that survives losing the process, including
-the committed owner, original action IDs and pending cleanup. Rebuilding a
-graph from bytecode does not restore that record. C-0562 stays partial.
-Concurrent revocation outside the serialized host turn also needs evidence.
+**Scope at this checkpoint.** The running coordinator retained these
+decisions in memory. The [later restart tests](#restart-after-a-lost-reply)
+also exercise a durable journal and policy changes from another thread.
 
 ### Reproduce the recovery checks
 
@@ -3420,7 +3590,7 @@ corresponding acceptance cases. The tracker separates the following groups.
 * [#1038](https://github.com/mech-lang/mech/issues/1038) · Validate typed provider views, read sharing and grants across every call boundary
 * [#1039](https://github.com/mech-lang/mech/issues/1039) · Track affine fields, valid remainders and live owner versions through control flow
 * [#1040](https://github.com/mech-lang/mech/issues/1040) · Integrate prepared participants and recoverable decisions with resident turns
-* [#1041](https://github.com/mech-lang/mech/issues/1041) · Persist uncertain delivery and hold dependent actions across restart
+* [#1041](https://github.com/mech-lang/mech/issues/1041) · [Verified recovery](#restart-after-a-lost-reply) holds dependent actions across restart.
 * [#1042](https://github.com/mech-lang/mech/issues/1042) · Generalize callback substitution, bounded summaries and host replacement
 * [#1043](https://github.com/mech-lang/mech/issues/1043) · Qualify numeric rounding, refinement and failure boundaries across record and collection uses
 * [#1044](https://github.com/mech-lang/mech/issues/1044) · Qualify public Platform source, bytecode and compiled numeric lowering against the conformance ledger
@@ -3455,10 +3625,9 @@ corresponding acceptance cases. The tracker separates the following groups.
 * [#1060](https://github.com/mech-lang/mech/issues/1060) · Measure device residency and synchronous full-trace EKF separately
 * [#1061](https://github.com/mech-lang/mech/issues/1061) · Keep optional resource and scheduling experiments separate from acceptance
 
-Leave the draft open. The [combined §11.9.1 tests](#recovering-a-turn-with-a-participant-and-two-sends)
-exercise interrupted decisions while the coordinator is alive. C-0562.4
-still requires restoration of a committed successor, unresolved action
-and pending cleanup after the process is lost.
+Leave the draft open. The [combined §11.9.1 tests](#restart-after-a-lost-reply)
+now include process loss. Suspension, cross-client redemption, further
+compiler integration and qualification remain open.
 
 ## Reproduction
 
