@@ -389,6 +389,11 @@ impl MechRuntime {
                 "a program with a compute region must be compiled as a mixed application and installed with a configured compute host",
             ));
         }
+        artifact
+            .check_host_callbacks(&self.function_catalog)
+            .map_err(|message| {
+                route_failure(ResidentRouteFailureClass::SemanticUnsupported, message)
+            })?;
         let external = !artifact.requirements().is_empty();
         #[cfg(feature = "resident-recovery")]
         let journal = if durability == crate::ResidentDurabilityPolicy::SynchronousDurable {

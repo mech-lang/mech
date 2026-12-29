@@ -21,6 +21,7 @@ fn verify(name: &str, backend: impl Fn() -> Option<Box<dyn NumericBackend>>) {
         parity::quantities(&executor, options);
         parity::callbacks(&executor, options);
         writer_parity::writers(&executor, options);
+        writer_parity::host_callbacks::check(&executor, options);
         writer_parity::checked_writer_expressions(&executor, options);
         typed_physics::checked_root(&executor, options);
         typed_physics::ekf(&executor, options);

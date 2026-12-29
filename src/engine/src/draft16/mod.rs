@@ -11,6 +11,9 @@ mod oracle;
 #[cfg(test)]
 pub use oracle::{ExecutionStats, TurnEnvironment};
 mod effects;
+mod host_callback;
+pub(crate) use host_callback::HostCallback;
+pub use host_callback::{HostPayload, HostSend};
 pub(crate) mod guards;
 #[cfg(test)]
 #[path = "../../tests/draft16/replacement.rs"]
@@ -59,6 +62,24 @@ pub struct Callable {
     pub origin: String,
     pub signature: Signature,
     pub summary: Summary,
+}
+
+impl Callable {
+    fn validate(&self, name: &str) -> Result<()> {
+        if !self.origin.contains('/') || stores_context(&self.signature.result) {
+            return Err(format!("invalid function export {name}"));
+        }
+        for input in &self.signature.inputs {
+            input.kind.validate_tags()?;
+        }
+        self.signature.result.validate_tags()?;
+        self.signature.validate()?;
+        self.summary.validate(&self.signature)
+    }
+
+    pub(crate) fn fits_slot(&self, slot: &Signature) -> bool {
+        slot.accepts(&self.signature) && self.summary.check_slot_protocol().is_ok()
+    }
 }
 
 /// An immutable target keeps its declaration's labels and concrete type
@@ -113,17 +134,7 @@ impl Interface {
         for (name, export) in &self.values {
             identifier(name)?;
             match export {
-                Export::Function(f) => {
-                    if !f.origin.contains('/') || stores_context(&f.signature.result) {
-                        return Err(format!("invalid function export {name}"));
-                    }
-                    for input in &f.signature.inputs {
-                        input.kind.validate_tags()?;
-                    }
-                    f.signature.result.validate_tags()?;
-                    f.signature.validate()?;
-                    f.summary.validate(&f.signature)?;
-                }
+                Export::Function(f) => f.validate(name)?,
                 Export::Constructor(d)
                     if self.kinds.get(name) == Some(d)
                         && matches!(&d.kind,Kind::Nominal{origin,..} if origin==d.origin()) =>

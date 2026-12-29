@@ -9670,11 +9670,24 @@ impl SemanticBuilder {
         detail: Option<String>,
     ) -> PendingValue {
         let schema = schema.into();
-        let index = self.nodes.len() as u32;
-        // Keep the operation contract with the selected identity, converted
-        // arguments and exact output schema. Artifact handoff only transports
-        // this binding; it never reselects semantics from a name or feature set.
         let contract = self.source_operation_contract(operation, inputs.len(), &schema);
+        self.emit_bound_operation(operation, inputs, schema, contract, syntax, role, detail)
+    }
+
+    // Keep the operation contract with the selected identity, converted
+    // arguments and exact output schema. Artifact handoff only transports
+    // this binding. It never reselects semantics from a name or feature set.
+    fn emit_bound_operation(
+        &mut self,
+        operation: &str,
+        inputs: Vec<PendingValue>,
+        schema: PendingSchema,
+        contract: Option<OperationContractDeclaration>,
+        syntax: &SyntaxNode,
+        role: &'static str,
+        detail: Option<String>,
+    ) -> PendingValue {
+        let index = self.nodes.len() as u32;
         self.nodes.push(PendingNode {
             body: PendingNodeBody::Operation {
                 contract,

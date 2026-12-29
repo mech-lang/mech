@@ -13371,6 +13371,43 @@ fn evaluate_dimension(
     }
 }
 
+// The operation name binds the slot signature, ordered effects and value
+// port types. A resident factory with only the same spelling is insufficient.
+fn checked_host_binding(operation: &crate::OperationReference, catalog: &FunctionCatalog) -> bool {
+    if operation.module_path.as_ref() != [crate::artifact::HOST_CALLBACK_MODULE] {
+        return true;
+    }
+    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    {
+        catalog
+            .resident_factory(&operation.module_path, &operation.operation_name)
+            .and_then(|entry| entry.lowering_witness::<crate::draft16::HostCallback>())
+            .is_some_and(|host| host.operation == operation.canonical_name())
+    }
+    #[cfg(not(all(feature = "compiler", not(feature = "no_std"))))]
+    {
+        let _ = catalog;
+        false
+    }
+}
+
+impl ProgramArtifact {
+    /// Check all linked targets before any provider is asked for live shapes.
+    pub fn check_host_callbacks(&self, catalog: &FunctionCatalog) -> Result<(), String> {
+        if !self.callback_selectors.is_empty() {
+            for op in self.kernel_operation_references() {
+                if !checked_host_binding(&op, catalog) {
+                    return Err(format!(
+                        "missing verified host callback contract for {}",
+                        op.canonical_name()
+                    ));
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
 fn bind_resident_operation(
     artifact: &ProgramArtifact,
     catalog: &FunctionCatalog,
@@ -13453,6 +13490,12 @@ fn bind_operation_for_target(
                 error: ResidentKernelBindError::InvalidParameters,
             })
         })?;
+    if !checked_host_binding(operation, catalog) {
+        return Err(ResidentActivationError::KernelBind {
+            node: node_id,
+            error: ResidentKernelBindError::UnsupportedContract,
+        });
+    }
     let resident_entry =
         catalog.resident_factory(&operation.module_path, &operation.operation_name);
     let resident_operation = resident_entry.map_or_else(

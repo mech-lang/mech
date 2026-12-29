@@ -428,6 +428,53 @@ impl Scalars<'_> {
         }
     }
 
+    /// Native kernels receive no provider handles. Their sends are ordinary
+    /// guarded graph sites with the same grants, ordinals and failure order
+    /// as a source implementation. The result edge is evaluated only once.
+    fn host_call(&mut self, host: &HostCallback, args: &[Operand<'_>]) -> Result<PendingValue> {
+        let mut values = Vec::new();
+        for arg in args {
+            match arg {
+                Operand::Numeric(edge, _) => values.push(*edge),
+                Operand::Context { .. } => {}
+                _ => return Err(self.error("invalid host callback input")),
+            }
+        }
+        let result = host.callable.signature.result.as_ref();
+        let schema = self.cell_schema(result)?;
+        let contract = mech_core::elementwise_operation_contract(
+            values.len(),
+            mech_core::ChangeDetectionPolicy::KernelReported,
+        );
+        let raw = self.builder.emit_bound_operation(
+            &host.operation,
+            values,
+            schema.into(),
+            Some(contract),
+            self.syntax,
+            "call",
+            Some(host.callable.origin.clone()),
+        );
+        let output = self.builder.require_finite(raw, self.syntax)?;
+        for send in &host.sends {
+            let req = &host.callable.summary.requires[send.requirement];
+            let Some(Operand::Context { provider, name }) = args.get(req.input) else {
+                return Err(self.error("missing host callback context"));
+            };
+            let (edge, kind) = match send.payload {
+                crate::draft16::HostPayload::Result => (output, result),
+                crate::draft16::HostPayload::Argument(index) => {
+                    let Some(Operand::Numeric(edge, kind)) = args.get(index) else {
+                        return Err(self.error("missing host payload argument"));
+                    };
+                    (*edge, *kind)
+                }
+            };
+            self.stage_send(provider, name, &req.access.path, kind, edge)?;
+        }
+        Ok(output)
+    }
+
     /// Alternatives share the caller's already converted argument edges.
     /// Only the chosen target may evaluate a fallible instruction or stage
     /// a send. The declared limit is unchanged by the linked inventory.
@@ -441,10 +488,7 @@ impl Scalars<'_> {
         let depth = self.depth + 1;
         let syntax = self.syntax;
         let emission = &mut *self.emission;
-        let body = |builder: &mut SemanticBuilder, emission: &mut Emission, origin: &str| {
-            let (home, f) = program
-                .resolve(origin, Some(call), None)
-                .map_err(|message| internal(SourceSemanticAnchor::for_node(syntax), message))?;
+        let body = |builder: &mut SemanticBuilder, emission: &mut Emission, target: Target<'_>| {
             let mut frame = Scalars {
                 builder,
                 program,
@@ -453,21 +497,32 @@ impl Scalars<'_> {
                 aggregates: None,
                 emission,
             };
-            frame.inline_body(home, f, args, depth, Some(call), None)
+            match target {
+                Target::Source(origin) => {
+                    let (home, f) =
+                        program
+                            .resolve(origin, Some(call), None)
+                            .map_err(|message| {
+                                internal(SourceSemanticAnchor::for_node(syntax), message)
+                            })?;
+                    frame.inline_body(home, f, args, depth, Some(call), None)
+                }
+                Target::Host(host) => frame.host_call(host, args),
+            }
         };
         if call.summary.writes == Bound::ZERO {
             return self.builder.select_cases(
                 slot.selected,
-                slot.origins.len(),
+                slot.targets.len(),
                 syntax,
-                |builder, i| body(builder, emission, slot.origins[i]),
+                |builder, i| body(builder, emission, slot.targets[i]),
             );
         }
         let prior = emission.writes;
         let parent = emission.guard;
         let mut maximum = Bound::ZERO;
-        let mut results = Vec::with_capacity(slot.origins.len());
-        for (index, origin) in slot.origins.iter().enumerate() {
+        let mut results = Vec::with_capacity(slot.targets.len());
+        for (index, &target) in slot.targets.iter().enumerate() {
             let guard = self
                 .builder
                 .selector_guard(slot.selected, index, parent, syntax)?;
@@ -476,7 +531,7 @@ impl Scalars<'_> {
             let result = self
                 .builder
                 .ordered_region(Region::Guard(guard), syntax, |builder| {
-                    body(builder, emission, origin)
+                    body(builder, emission, target)
                 })?;
             maximum = maximum.max(emission.writes);
             results.push(result);

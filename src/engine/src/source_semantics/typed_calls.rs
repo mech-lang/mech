@@ -7,7 +7,7 @@ use crate::draft16::{
     Body, Bound, CheckedOperation, Destination, Dispatch, Expr, Form, Kind, Module, NumericKind,
     Program, Repr, Size, Statement,
 };
-use crate::draft16::{Optimizations, Signature};
+use crate::draft16::{HostCallback, Optimizations, Signature};
 use mech_core::{ExecutionResourceRequest, ResourceDelivery, ResourceIntent};
 use sha2::{Digest, Sha256};
 
@@ -50,7 +50,28 @@ type Slots<'a> = BTreeMap<&'a str, Slot<'a>>;
 #[derive(Clone)]
 struct Slot<'a> {
     selected: PendingValue,
-    origins: Vec<&'a str>,
+    targets: Vec<Target<'a>>,
+}
+
+/// The same resident selector chooses between compiled bodies and registered
+/// operations. Only a linked source name may be assigned from Mech itself.
+#[derive(Clone, Copy)]
+enum Target<'a> {
+    Source(&'a str),
+    Host(&'a HostCallback),
+}
+
+// Preserve the existing serialized source identities. A tagged host
+// identity can never alias an identically spelled source declaration.
+impl serde::Serialize for Target<'_> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::Source(name) => serializer.serialize_str(name),
+            Self::Host(host) => {
+                serializer.serialize_newtype_variant("Target", 1, "Host", &host.operation)
+            }
+        }
+    }
 }
 
 type Scope<'a> = BTreeMap<&'a str, Operand<'a>>;
@@ -146,9 +167,9 @@ impl<'a> Bindings<'a> {
                         return Err(graph.error("expected a linked replacement"));
                     };
                     let pos = slot
-                        .origins
+                        .targets
                         .iter()
-                        .position(|&n| Some(n) == module.callable_origin(key))
+                        .position(|t| matches!(t, Target::Source(n) if Some(*n) == module.callable_origin(key)))
                         .ok_or_else(|| graph.error("invalid callback replacement"))?;
                     let edge = graph
                         .builder
@@ -249,6 +270,7 @@ impl Emission {
 
 struct Inliner<'a, 'd> {
     modules: &'a crate::draft16::Verified<'a>,
+    hosts: Vec<&'a HostCallback>,
     builder: SemanticBuilder,
     source: &'d SyntaxNode,
     emission: Emission,
@@ -295,7 +317,11 @@ impl CanonicalSourceFrontend {
         })?;
         let mut inliner = Inliner {
             modules: &verified,
-            builder: SemanticBuilder::with_function_catalog(anchor, catalog)?,
+            hosts: catalog
+                .resident_factories()
+                .filter_map(|(_, entry)| entry.lowering_witness::<HostCallback>())
+                .collect(),
+            builder: SemanticBuilder::with_function_catalog(anchor, catalog.clone())?,
             source,
             emission: Emission::new(),
             options,
@@ -331,47 +357,67 @@ impl<'a> Inliner<'a, '_> {
         let first = module
             .callable_origin(initial)
             .ok_or_else(|| self.unsupported("unknown initial callback"))?;
-        let mut origins = Vec::new();
+        let mut choices = Vec::new();
         let mut targets = Vec::new();
-        // Candidate admission is per slot. The initial target and private
-        // assignment targets can run locally but do not become host exports.
-        for f in module.linked_callables() {
+        let mut seen = BTreeSet::new();
+        let linked = module
+            .linked_callables()
+            .map(|f| (f, Target::Source(f.origin.as_str())));
+        let registered = self
+            .hosts
+            .iter()
+            .filter(|host| host.slot == name)
+            .map(|&host| (&host.callable, Target::Host(host)));
+        for (f, target) in linked.chain(registered) {
             let origin = f.origin.as_str();
-            if !signature.accepts(&f.signature)
-                || f.summary.check_slot_protocol().is_err()
-                || origins.contains(&origin)
-            {
-                continue;
-            }
             let (home, key) = origin
                 .rsplit_once('/')
                 .ok_or_else(|| self.unsupported("missing callback origin"))?;
-            let public = self.modules.module(home).is_some_and(|m| {
-                m.interface()
-                    .function(key)
-                    .is_ok_and(|d| d.origin == origin)
-            });
-            let assigned = module.handlers.values().flatten().any(|s| {
-                matches!(&s.form,Form::Update{
-                target:Expr::Name(n),value:Expr::Name(v),..
-            } if n==name && module.callable_origin(v)==Some(origin))
-            });
-            if origin != first && !assigned && !public {
+            let public = match target {
+                Target::Host(_) => {
+                    if self.modules.module(home).is_some() || !seen.insert(origin) {
+                        return Err(self.unsupported("ambiguous host callback origin"));
+                    }
+                    true
+                }
+                Target::Source(_) => {
+                    if !seen.insert(origin) {
+                        continue;
+                    }
+                    let public = self.modules.module(home).is_some_and(|m| {
+                        m.interface()
+                            .function(key)
+                            .is_ok_and(|d| d.origin == origin)
+                    });
+                    let assigned = module.handlers.values().flatten().any(|s| {
+                        matches!(&s.form, Form::Update {
+                            target: Expr::Name(n), value: Expr::Name(v), ..
+                        } if n == name && module.callable_origin(v) == Some(origin))
+                    });
+                    if origin != first && !assigned && !public {
+                        continue;
+                    }
+                    public
+                }
+            };
+            // Name resolution precedes type compatibility. An incompatible
+            // duplicate must not redirect a request to its namesake.
+            if !f.fits_slot(signature) {
                 continue;
             }
-            origins.push(origin);
+            choices.push(target);
             targets.push(public.then(|| (home.to_owned(), key.to_owned())));
         }
-        let start = origins
+        let start = choices
             .iter()
-            .position(|v| *v == first)
+            .position(|v| matches!(v, Target::Source(origin) if *origin == first))
             .ok_or_else(|| self.unsupported("a callback without a compatible contract"))?;
-        origins.swap(0, start);
+        choices.swap(0, start);
         targets.swap(0, start);
-        // An index must not survive a signature change or a reordering of
-        // alternatives during live editing, even when the layout is identical.
+        // A migrated selector must keep the signature, alternative order and
+        // registered effects even when all physical value layouts coincide.
         let contract = Sha256::digest(
-            serde_json::to_vec(&(signature, &origins))
+            serde_json::to_vec(&(signature, &choices))
                 .map_err(|e| self.unsupported(&e.to_string()))?,
         )
         .into();
@@ -384,7 +430,10 @@ impl<'a> Inliner<'a, '_> {
         };
         Ok((
             id,
-            Slot { selected, origins },
+            Slot {
+                selected,
+                targets: choices,
+            },
             CallbackSelector {
                 name: name.into(),
                 contract,
@@ -1025,6 +1074,18 @@ impl<'g> Scalars<'g> {
         let Operand::Context { provider, name } = self.context(module, context)? else {
             unreachable!()
         };
+        self.stage_send(provider, name, path, &checked.kind, payload)?;
+        Ok(true)
+    }
+
+    fn stage_send(
+        &mut self,
+        provider: &str,
+        name: &str,
+        path: &str,
+        kind: &Kind,
+        payload: PendingValue,
+    ) -> Result<(), SourceSemanticError> {
         let site = self
             .emission
             .requirements
@@ -1032,12 +1093,11 @@ impl<'g> Scalars<'g> {
             .position(|r| {
                 r.provider == provider
                     && r.access.path == path
-                    && r.access.payload.as_ref() == Some(&checked.kind)
+                    && r.access.payload.as_ref() == Some(kind)
             })
             .ok_or_else(|| {
                 self.error(format!(
-                    "no checked send for {provider}/{path} with {:?}",
-                    checked.kind
+                    "no checked send for {provider}/{path} with {kind:?}"
                 ))
             })?;
         let name = name.to_owned();
@@ -1053,6 +1113,6 @@ impl<'g> Scalars<'g> {
             .checked_send(provider, &name, path, payload, guard, self.syntax)?;
         self.emission.used.insert(site);
         self.emission.writes = self.emission.writes.sequence(Bound::Finite(1));
-        Ok(true)
+        Ok(())
     }
 }

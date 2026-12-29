@@ -75,6 +75,9 @@ fn builder(sink: Sink, sources: bool) -> RuntimeBuilder {
     }
 }
 
+#[path = "host_callbacks.rs"]
+pub(crate) mod host_callbacks;
+
 const CLIENT: &str = include_str!("../../../../examples/draft16/replaceable.mec");
 
 pub fn writers(executor: &GraphNumericBackend, options: Optimizations) {
@@ -226,7 +229,28 @@ fn writer_routes(
     requires_write: bool,
     check: impl Fn(&mut mech_runtime::MechRuntime, &Sink, &AtomicBool),
 ) {
-    let product = builder(Sink::default(), true)
+    writer_routes_with_catalog(
+        executor,
+        options,
+        source,
+        requires_write,
+        mech_stdlib::source_catalog(),
+        |_| {},
+        check,
+    )
+}
+
+fn writer_routes_with_catalog(
+    executor: &GraphNumericBackend,
+    options: Optimizations,
+    source: &str,
+    requires_write: bool,
+    catalog: Arc<mech_core::FunctionCatalog>,
+    before_load: impl Fn(&mut mech_runtime::MechRuntime),
+    check: impl Fn(&mut mech_runtime::MechRuntime, &Sink, &AtomicBool),
+) {
+    let configured = |sink, sources| builder(sink, sources).function_catalog(catalog.clone());
+    let product = configured(Sink::default(), true)
         .build_compiler()
         .unwrap()
         .with_graph_optimizations(options)
@@ -266,7 +290,7 @@ fn writer_routes(
         };
         executor.with(|| {
             let sink = Sink::default();
-            let new_runtime = || builder(sink.clone(), route == "source").build().unwrap();
+            let new_runtime = || configured(sink.clone(), route == "source").build().unwrap();
             let mut rt = new_runtime();
             let enabled = Arc::new(AtomicBool::new(true));
             if requires_write {
@@ -289,6 +313,7 @@ fn writer_routes(
                 }))
                 .unwrap();
             }
+            before_load(&mut rt);
             let loaded = load(&mut rt).unwrap_or_else(|e| panic!("{route} {source}: {e:?}"));
             assert_eq!(
                 loaded.info.program_revision,

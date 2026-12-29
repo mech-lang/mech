@@ -35,6 +35,12 @@ impl SemanticIdentity {
 pub(crate) type SlotUnitKeys = BTreeMap<CellSlotId, SemanticIdentity>;
 pub(crate) type OpaqueOutputs = BTreeMap<OutputId, [u8; 32]>;
 
+#[cfg(any(
+    feature = "resident-artifact",
+    all(feature = "compiler", not(feature = "no_std"))
+))]
+pub(crate) const HOST_CALLBACK_MODULE: &str = "host-callback";
+
 /// Closed alternatives compiled as ordinary match arms. The selected
 /// one-based index is resident state. Only exported alternatives may be
 /// requested by a host. No function body or provider handle is serialized.
