@@ -311,6 +311,7 @@ pub(super) fn compile_document_with_catalog_and_input_schemas(
 
 pub(super) fn compile_document_with_catalog_and_resources(
     document: &DocumentSyntax,
+    checked_contexts: Option<&Arc<ContextRecords>>,
     nominal_origin: Option<&CanonicalNominalPath>,
     catalog: Arc<mech_core::FunctionCatalog>,
     input_schemas: BTreeMap<String, SchemaDraft>,
@@ -319,6 +320,7 @@ pub(super) fn compile_document_with_catalog_and_resources(
 ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
     compile_document_with_capture_options(
         document,
+        checked_contexts,
         nominal_origin,
         &BTreeMap::new(),
         Some(catalog),
@@ -529,6 +531,7 @@ pub(super) fn compile_document_with_options(
 ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
     compile_document_with_capture_options(
         document,
+        None,
         nominal_origin,
         imported_enum_qualifiers,
         catalog,
@@ -545,6 +548,7 @@ pub(super) fn compile_document_with_options(
 
 pub(super) fn compile_document_with_capture_options(
     document: &DocumentSyntax,
+    checked_contexts: Option<&Arc<ContextRecords>>,
     nominal_origin: Option<&CanonicalNominalPath>,
     imported_enum_qualifiers: &BTreeMap<NominalKey, String>,
     catalog: Option<Arc<mech_core::FunctionCatalog>>,
@@ -562,7 +566,7 @@ pub(super) fn compile_document_with_capture_options(
     let mut exports = Vec::new();
     collect_document_units(document.syntax(), &mut units, &mut exports)?;
     compile_collected_document(
-        ContextRecords::for_document(document, None, &units)?,
+        ContextRecords::for_document(document, checked_contexts, &units)?,
         document.scope_id(),
         anchor,
         nominal_origin,
@@ -2438,10 +2442,10 @@ impl SemanticBuilder {
             let key = format!("={}", self.context_path(&path)?);
             let value = self.emit_resource_write(
                 &key,
+                mech_core::ResourceIntent::Assign,
                 path.syntax(),
                 &expression,
                 syntax,
-                "resource/assign",
             )?;
             return Ok((value, syntax.clone()));
         }
@@ -2661,6 +2665,7 @@ pub(super) fn compile_ordered_documents(
     documents: &[CanonicalOrderedDocument<SchemaDraft>],
     catalog: Arc<mech_core::FunctionCatalog>,
     imported_enum_qualifiers: &BTreeMap<NominalKey, String>,
+    roots: &BTreeMap<usize, CanonicalSourceFrontend>,
 ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
     let first = documents.first().ok_or_else(|| {
         internal(
@@ -2790,6 +2795,13 @@ pub(super) fn compile_ordered_documents(
         let mut units = Vec::new();
         let mut exports = Vec::new();
         collect_document_units(root.document.syntax(), &mut units, &mut exports)?;
+        builder.checked_contexts = ContextRecords::for_document(
+            &root.document,
+            roots
+                .get(&root.identity)
+                .and_then(|root| root.checked_contexts.as_ref()),
+            &units,
+        )?;
         if let Some(origin) = root.nominal_origin.as_ref() {
             let enum_declarations = document_types::enum_declarations(&units)?;
             for (relative_path, _) in nominal_keys_for_units(&units, &enum_declarations, origin)? {

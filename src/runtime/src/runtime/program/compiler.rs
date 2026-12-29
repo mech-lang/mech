@@ -582,7 +582,8 @@ impl ProgramCompiler {
         let view = self.view();
         let context = view.canonical_planning_context(document, inputs)?;
         let names = names.iter().map(|name| (*name).to_owned()).collect();
-        let program = canonical_frontend(document)
+        let program = context
+            .frontend
             .compile_document_with_planning_contract_schema_drafts(
                 &document.document(),
                 Arc::clone(&self.function_catalog),
@@ -779,6 +780,7 @@ impl<'a> CanonicalGraphCompilation<'a> {
 }
 
 struct CanonicalDocumentPlanning {
+    frontend: CanonicalSourceFrontend,
     schemas: BTreeMap<String, mech_core::SchemaDraft>,
     reads: BTreeMap<String, ExecutionResourceRequest>,
     writes: BTreeMap<String, ExecutionResourceRequest>,
@@ -877,9 +879,10 @@ impl<'a> ProgramCompilerView<'a> {
             u64::from(document.source().byte_len().0),
         )?;
         let index = document.index_with_diagnostics()?;
+        let mut frontend = canonical_frontend(document);
         let (input_schemas, resource_reads, resource_writes, planned_reads) =
-            self.canonical_document_resources(&index.root, &document.document())?;
-        let program = canonical_frontend(document)
+            self.canonical_document_resources(&mut frontend, &index.root, &document.document())?;
+        let program = frontend
             .compile_interactive_document_with_planning_contract_schema_drafts(
                 &document.document(),
                 Arc::clone(&self.function_catalog),
@@ -914,8 +917,9 @@ impl<'a> ProgramCompilerView<'a> {
         let index = document.index_with_diagnostics()?;
         #[cfg(all(feature = "compiler", not(feature = "no_std")))]
         require_artifact_syntax(document)?;
+        let mut frontend = canonical_frontend(document);
         let (mut schemas, reads, writes, mut values) =
-            self.canonical_document_resources(&index.root, &document.document())?;
+            self.canonical_document_resources(&mut frontend, &index.root, &document.document())?;
         for (name, input) in inputs {
             if reads.contains_key(name) {
                 return Err(canonical_compilation_error(format!(
@@ -932,6 +936,7 @@ impl<'a> ProgramCompilerView<'a> {
             values.insert(name.clone(), value);
         }
         Ok(CanonicalDocumentPlanning {
+            frontend,
             schemas,
             reads,
             writes,
@@ -1013,7 +1018,8 @@ impl<'a> ProgramCompilerView<'a> {
             u64::from(document.source().byte_len().0),
         )?;
         let context = self.canonical_planning_context(document, inputs)?;
-        let (live, defaults) = canonical_frontend(document)
+        let (live, defaults) = context
+            .frontend
             .compile_document_with_input_defaults(
                 &document.document(),
                 Arc::clone(&self.function_catalog),
@@ -1221,14 +1227,14 @@ impl<'a> ProgramCompilerView<'a> {
                 import.specifier,
             )));
         }
+        let mut frontend = canonical_frontend(document);
         let (input_schemas, resource_reads, resource_writes, _) =
-            self.canonical_document_resources(&index.root, &document.document())?;
+            self.canonical_document_resources(&mut frontend, &index.root, &document.document())?;
         let compile = if interactive {
             CanonicalSourceFrontend::compile_interactive_document_with_catalog_and_resources_schema_drafts
         } else {
             CanonicalSourceFrontend::compile_document_with_catalog_and_resources_schema_drafts
         };
-        let frontend = canonical_frontend(document);
         let program = compile(
             &frontend,
             &document.document(),
@@ -1465,6 +1471,7 @@ impl<'a> ProgramCompilerView<'a> {
         }
         let mut documents = Vec::new();
         let mut import_uses = Vec::new();
+        let mut frontends = BTreeMap::new();
         let mut reads = BTreeMap::new();
         for ordinal in order {
             let root = &resolved[ordinal];
@@ -1537,8 +1544,10 @@ impl<'a> ProgramCompilerView<'a> {
             import_uses.push((ordinal, imports.clone()));
             let imports = canonical_import_values(index, &SourceScope::Program, &imports)
                 .map_err(|error| canonical_compilation_error(error.to_string()))?;
+            let mut frontend = canonical_frontend(document);
             let (schemas, resource_reads, writes, _) =
-                self.canonical_document_resources(index, &document.document())?;
+                self.canonical_document_resources(&mut frontend, index, &document.document())?;
+            frontends.insert(ordinal, frontend);
             for (name, request) in resource_reads {
                 reads.insert(format!("root:{ordinal}/{name}"), request);
             }
@@ -1557,10 +1566,7 @@ impl<'a> ProgramCompilerView<'a> {
         }
         let program = CanonicalSourceFrontend
             .with_imported_enum_qualifiers(context.enum_qualifiers()?)
-            .compile_ordered_documents_with_catalog_schema_drafts(
-                &documents,
-                Arc::clone(&self.function_catalog),
-            )
+            .compile_resolved_documents(&documents, Arc::clone(&self.function_catalog), &frontends)
             .map_err(|error| canonical_compilation_error(error.to_string()))?;
         for (ordinal, imports) in import_uses {
             use mech_syntax::document::AstNode;
@@ -1805,11 +1811,11 @@ impl<'a> ProgramCompilerView<'a> {
             require_artifact_syntax(document)?;
         }
         let imports = self.canonical_graph_imports(&index.root, uri, context)?;
-        let frontend = frontend.with_imported_enum_qualifiers(context.enum_qualifiers()?);
+        let mut frontend = frontend.with_imported_enum_qualifiers(context.enum_qualifiers()?);
         let imported = canonical_import_values(&index.root, &SourceScope::Program, &imports)
             .map_err(|error| canonical_compilation_error(error.to_string()))?;
         let (mut schemas, reads, writes, planned_reads) =
-            self.canonical_document_resources(&index.root, &document.document())?;
+            self.canonical_document_resources(&mut frontend, &index.root, &document.document())?;
         for (name, value) in imported {
             schemas.insert(
                 name,
@@ -2115,6 +2121,7 @@ impl<'a> ProgramCompilerView<'a> {
 
     fn canonical_document_resources(
         &self,
+        frontend: &mut CanonicalSourceFrontend,
         index: &SourceIndex,
         document: &mech_syntax::document::DocumentSyntax,
     ) -> MResult<(
@@ -2123,13 +2130,9 @@ impl<'a> ProgramCompilerView<'a> {
         BTreeMap<String, ExecutionResourceRequest>,
         BTreeMap<String, Value>,
     )> {
-        let mut frontend = CanonicalSourceFrontend;
-        self.canonical_document_resources_with_read_planner(
-            &mut frontend,
-            index,
-            document,
-            |request| self.resources.plan_read(request).map(Some),
-        )
+        self.canonical_document_resources_with_read_planner(frontend, index, document, |request| {
+            self.resources.plan_read(request).map(Some)
+        })
     }
 
     fn canonical_document_resources_with_read_planner(
@@ -2228,6 +2231,15 @@ impl<'a> ProgramCompilerView<'a> {
                     writes.insert(name, request);
                 }
             }
+        }
+        if !reads.is_empty()
+            && writes
+                .values()
+                .any(|req| req.intent == ResourceIntent::Assign)
+        {
+            frontend
+                .resolve_observation_origins(document, &reads)
+                .map_err(|error| canonical_compilation_error(error.to_string()))?;
         }
         // Validate all occurrences before requesting even the first sample.
         for name in observations {

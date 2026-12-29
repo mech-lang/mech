@@ -503,10 +503,7 @@ impl<'a> Inliner<'a, '_> {
             if action.access.operation == ":read" && !action.assignment {
                 continue;
             }
-            if action.assignment
-                || action.access.operation != ":write"
-                || action.access.payload.is_none()
-            {
+            if action.access.operation != ":write" || action.access.payload.is_none() {
                 return Err(self.unsupported("an unsupported or untyped provider operation"));
             }
             self.emission.requirements.push(action.clone());
@@ -518,7 +515,7 @@ impl<'a> Inliner<'a, '_> {
     /// A disabled site contributes a typed requirement but no live intent.
     fn finish_effects(&mut self, module: &Module, limit: Bound) -> Result<(), SourceSemanticError> {
         if self.emission.writes > limit {
-            return Err(self.unsupported("more sends than the checked write bound"));
+            return Err(self.unsupported("more actions than the checked write bound"));
         }
         for (site, action) in self.emission.requirements.iter().enumerate() {
             if self.emission.used.contains(&site) {
@@ -534,14 +531,8 @@ impl<'a> Inliner<'a, '_> {
             let disabled = self
                 .builder
                 .constant(BuiltinSchema::Bool, ValueDataDraft::Bool(false));
-            self.builder.checked_send(
-                provider,
-                alias,
-                &action.access.path,
-                payload,
-                Some(disabled),
-                self.source,
-            )?;
+            self.builder
+                .checked_write(action, alias, payload, Some(disabled), self.source)?;
         }
         self.emission.trigger = None;
         Ok(())
@@ -826,6 +817,20 @@ impl<'a> Inliner<'a, '_> {
                     anchor: SourceSemanticAnchor::for_node(syntax),
                 });
             }
+            if required.iter().any(|other| {
+                other.assignment
+                    && other.provider == provider
+                    && other.access.path == path
+                    && other.access.payload.as_ref() != Some(kind)
+            }) {
+                return Err(SourceSemanticError {
+                    code: "source-semantics/context-payload",
+                    message: format!(
+                        "incompatible assigned and observed kinds for {provider}/{path}"
+                    ),
+                    anchor: SourceSemanticAnchor::for_node(syntax),
+                });
+            }
             let schema = SemanticBuilder::checked_payload_schema(kind, syntax)?;
             if matches!(kind,Kind::Numeric(k) if k.interval.is_some())
                 || matches!(kind,Kind::Matrix(cell,_) if matches!(&**cell,Kind::Numeric(k) if k.interval.is_some()))
@@ -991,31 +996,31 @@ impl SemanticBuilder {
             SemanticBuilder::reified_data(KindExpr::Named(scalar.kind_id()), Box::new([]), syntax)?;
         Ok(self.constant_exact(SchemaBody::ReifiedType, data))
     }
-    fn checked_send(
+    fn checked_write(
         &mut self,
-        provider: &str,
+        action: &crate::draft16::ProviderAccess,
         alias: &str,
-        path: &str,
         payload: PendingValue,
         guard: Option<PendingValue>,
         syntax: &SyntaxNode,
     ) -> Result<(), SourceSemanticError> {
+        let provider = action.provider.as_str();
+        let path = action.access.path.as_str();
         let (uri, name) = terminal(provider).unwrap_or((provider, alias.trim_start_matches('@')));
         self.emit_resource_effect(
             &format!("@{name}/{path}"),
             payload,
             syntax,
-            if guard.is_some() {
-                "resource/send-if"
-            } else {
-                "resource/send"
-            },
             ExecutionResourceRequest {
                 base_uri: uri.into(),
                 path: path.into(),
                 context_name: name.into(),
                 operation: "write".into(),
-                intent: ResourceIntent::Send,
+                intent: if action.assignment {
+                    ResourceIntent::Assign
+                } else {
+                    ResourceIntent::Send
+                },
                 delivery: ResourceDelivery::Snapshot,
             },
             guard,
@@ -1044,6 +1049,42 @@ impl<'g> Scalars<'g> {
         Err(self.error(format!("missing checked context parameter {name}")))
     }
 
+    /// Check each view before using the physical resource identity. A
+    /// caller and its formal context can spell that identity differently.
+    fn read_edge(
+        &mut self,
+        module: &Module,
+        name: &str,
+        sample: PendingValue,
+    ) -> Result<PendingValue, SourceSemanticError> {
+        if !name.starts_with('@') {
+            return Ok(sample);
+        }
+        let (key, path) = name
+            .split_once('/')
+            .ok_or_else(|| self.error("missing observation path"))?;
+        let Operand::Context { provider, .. } = self.context(module, key)? else {
+            unreachable!()
+        };
+        self.observed_value(provider, path, sample)
+    }
+
+    fn observed_value(
+        &mut self,
+        provider: &str,
+        path: &str,
+        sample: PendingValue,
+    ) -> Result<PendingValue, SourceSemanticError> {
+        if self.emission.requirements.iter().any(|action| {
+            action.assignment && action.provider == provider && action.access.path == path
+        }) {
+            return self
+                .builder
+                .current_observation(provider, path, sample, self.syntax);
+        }
+        Ok(sample)
+    }
+
     fn provider_update(
         &mut self,
         module: &Module,
@@ -1051,38 +1092,36 @@ impl<'g> Scalars<'g> {
         statement: &Statement,
         slots: &Slots<'_>,
     ) -> Result<bool, SourceSemanticError> {
-        let Form::Update {
-            target: Expr::Name(target),
-            operator,
-            value,
-            ..
-        } = &statement.form
-        else {
+        let Form::Update { value, .. } = &statement.form else {
             return Ok(false);
         };
-        if operator != "<-" {
+        let Some(checked) = statement.checked.get() else {
             return Ok(false);
-        }
-        let (context, path) = target
-            .split_once('/')
-            .ok_or_else(|| self.error("invalid provider path"))?;
-        let checked = statement
-            .checked
-            .get()
-            .ok_or_else(|| self.error("unchecked send payload"))?;
+        };
+        let Some(write) = &checked.write else {
+            return Ok(false);
+        };
         let payload = self.checked_value(module, locals, value, checked, slots)?;
-        let Operand::Context { provider, name } = self.context(module, context)? else {
+        let Operand::Context { provider, name } = self.context(module, &write.context)? else {
             unreachable!()
         };
-        self.stage_send(provider, name, path, &checked.kind, payload)?;
+        self.stage_write(
+            provider,
+            name,
+            &write.path,
+            write.intent,
+            &checked.kind,
+            payload,
+        )?;
         Ok(true)
     }
 
-    fn stage_send(
+    fn stage_write(
         &mut self,
         provider: &str,
         name: &str,
         path: &str,
+        intent: ResourceIntent,
         kind: &Kind,
         payload: PendingValue,
     ) -> Result<(), SourceSemanticError> {
@@ -1092,16 +1131,15 @@ impl<'g> Scalars<'g> {
             .iter()
             .position(|r| {
                 r.provider == provider
+                    && r.assignment == (intent == ResourceIntent::Assign)
                     && r.access.path == path
                     && r.access.payload.as_ref() == Some(kind)
             })
             .ok_or_else(|| {
                 self.error(format!(
-                    "no checked send for {provider}/{path} with {kind:?}"
+                    "no checked {intent:?} for {provider}/{path} with {kind:?}"
                 ))
             })?;
-        let name = name.to_owned();
-        let provider = self.emission.requirements[site].provider.as_str();
         let guard = self.emission.guard;
         let payload = if let Some(trigger) = &self.emission.trigger {
             self.builder
@@ -1109,8 +1147,13 @@ impl<'g> Scalars<'g> {
         } else {
             payload
         };
-        self.builder
-            .checked_send(provider, &name, path, payload, guard, self.syntax)?;
+        self.builder.checked_write(
+            &self.emission.requirements[site],
+            name,
+            payload,
+            guard,
+            self.syntax,
+        )?;
         self.emission.used.insert(site);
         self.emission.writes = self.emission.writes.sequence(Bound::Finite(1));
         Ok(())

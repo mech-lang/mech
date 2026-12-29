@@ -3607,7 +3607,7 @@ fn classify_nodes(
                 }
             }
             NodeClass::External => {
-                if contract.inputs.len() != 1 + usize::from(node.operation.is_guarded_send())
+                if contract.inputs.len() != 1 + usize::from(node.operation.is_guarded_write())
                     || !contract.outputs.is_empty()
                     || !node.output_bindings.is_empty()
                     || node.requirement.is_none()
@@ -13777,8 +13777,8 @@ fn build_plan(
         };
         if class == NodeClass::External {
             let (source, guard) = match input_sources.as_slice() {
-                [source] if !node.operation.is_guarded_send() => (source, None),
-                [source, predicate] if node.operation.is_guarded_send() => {
+                [source] if !node.operation.is_guarded_write() => (source, None),
+                [source, predicate] if node.operation.is_guarded_write() => {
                     let guard = resolve_read(&layout, *predicate)?;
                     if guard.region().kind != ResidentValueKind::Bool || guard.region().len != 1 {
                         return Err(ResidentActivationError::InvalidExternalNode {

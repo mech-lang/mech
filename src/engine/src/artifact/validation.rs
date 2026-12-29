@@ -830,10 +830,18 @@ fn validate_node_requirement(
         // resident contract is declared. Resident external admission rejects them.
         return Ok(());
     };
-    if node.operation.is_guarded_send()
-        && !(matches!(requirement, Some(ApplicationRequirement::Resource(request))
-            if request.intent == ResourceIntent::Send)
-            && matches!(&contract.interaction, ExternalInteraction::Effect(_))
+    // The protocol is part of the operation identity. Substituting a
+    // different resource requirement must not turn a send into a store.
+    if let Some((intent, guarded)) = node.operation.resource_write()
+        && (!matches!(requirement, Some(ApplicationRequirement::Resource(request)) if request.intent == intent)
+            || contract.inputs.len() != 1 + usize::from(guarded))
+    {
+        return Err(
+            ArtifactBuildError::ApplicationRequirementInteractionMismatch { node: node_id },
+        );
+    }
+    if node.operation.is_guarded_write()
+        && !(matches!(&contract.interaction, ExternalInteraction::Effect(_))
             && matches!(&*contract.inputs, [_, guard]
                 if guard.access == mech_core::AccessMode::Read
                     && guard.delivery == mech_core::DeliveryMode::Signal

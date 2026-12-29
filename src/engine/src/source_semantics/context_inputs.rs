@@ -219,11 +219,7 @@ impl CanonicalSourceFrontend {
         document: &DocumentSyntax,
     ) -> Result<Vec<CanonicalContextRequirement>, SourceSemanticError> {
         self.checked_contexts = None;
-        let mut records = ContextRecords {
-            root: document.syntax().clone(),
-            calls: Default::default(),
-            payloads: Default::default(),
-        };
+        let mut records = ContextRecords::new(document);
         let mut signatures = BTreeMap::new();
         let mut declarations = Declarations::default();
         for function in document
@@ -358,7 +354,7 @@ impl CanonicalSourceFrontend {
                 }
             }
         }
-        if signatures.values().any(|s| !s.views.is_empty()) {
+        if !result.is_empty() || signatures.values().any(|s| !s.views.is_empty()) {
             self.checked_contexts = Some(Arc::new(records));
         }
         Ok(result)

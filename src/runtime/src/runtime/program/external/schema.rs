@@ -20,6 +20,9 @@ pub struct ArtifactResourceSchemaSite<'a> {
     pub requirement: ApplicationRequirementId,
     pub request: &'a ExecutionResourceRequest,
     pub contract: &'a DeclaredOperationContract,
+    /// True for either a conditional send or conditional assignment.
+    pub guarded_write: bool,
+    /// Retained for adapters which distinguish conditional sends.
     pub guarded_send: bool,
     pub schema: &'a Schema,
     pub schema_id: SchemaId,
@@ -101,7 +104,7 @@ pub fn preflight_artifact_resource_schemas(
                 (output.schema, None, Some(*target))
             }
             ResourceIntent::Assign | ResourceIntent::Send => {
-                let arity = 1 + usize::from(operation.operation.is_guarded_send());
+                let arity = 1 + usize::from(operation.operation.is_guarded_write());
                 if contract.inputs.len() != arity {
                     return Err(invalid(
                         node.node,
@@ -135,6 +138,7 @@ pub fn preflight_artifact_resource_schemas(
             requirement,
             request,
             contract,
+            guarded_write: operation.operation.is_guarded_write(),
             guarded_send: operation.operation.is_guarded_send(),
             schema,
             schema_id,
@@ -157,7 +161,7 @@ pub fn validate_artifact_resource_schema_contract(
     provider: Option<&OperationContractDeclaration>,
 ) -> MResult<()> {
     if provider.is_some_and(|provider| {
-        super::provider::contract_matches(site.contract, provider, site.guarded_send)
+        super::provider::contract_matches(site.contract, provider, site.guarded_write)
     }) {
         Ok(())
     } else {

@@ -901,16 +901,17 @@ fn preflight_callback_sites(
 ) -> MResult<()> {
     if !artifact.nodes().iter().any(|n| {
         n.as_operation()
-            .is_some_and(|op| op.operation.is_guarded_send())
+            .is_some_and(|op| op.operation.is_guarded_write())
     }) {
         return Ok(());
     }
     crate::preflight_artifact_resource_schemas(artifact, |site| {
-        if !site.guarded_send {
+        if !site.guarded_write {
             return Ok(crate::ResourceSchemaPreflight::Validated);
         }
         let request = site.request;
-        let intent = RuntimeResourceWriteIntent::Send;
+        let intent = super::external::write_intent(request)
+            .expect("artifact validation requires a guarded write");
         let provider = resources.resident_provider_binding(&request.base_uri)?;
         crate::validate_artifact_resource_schema_contract(
             &site,

@@ -217,12 +217,19 @@ impl<'a> Frame<'a> {
         }
         Ok(())
     }
-    pub(super) fn record_value(&self, stmt: &Statement, kind: &Kind, site: Destination) {
+    pub(super) fn record_value(
+        &self,
+        stmt: &Statement,
+        kind: &Kind,
+        site: Destination,
+        write: Option<Box<instruction::CheckedWrite>>,
+    ) {
         if self.recording && self.checking() {
             stmt.checked.get_or_init(|| {
                 Box::new(instruction::CheckedValue {
                     kind: kind.clone(),
                     site,
+                    write,
                     witnesses: Default::default(),
                     function: None,
                     constant: None,
@@ -352,6 +359,7 @@ impl<'a> Frame<'a> {
                         Box::new(instruction::CheckedValue {
                             kind,
                             site,
+                            write: None,
                             witnesses,
                             function: match &v.data {
                                 Data::Function(f) if !*mutable => Some(f.clone()),
@@ -388,10 +396,14 @@ impl<'a> Frame<'a> {
                 if let Expr::Name(path) = target
                     && path.starts_with('@')
                 {
-                    if !matches!(operator.as_str(), "=" | "<-") {
-                        return Err("unsupported provider update".into());
-                    }
-                    let (_resource, access) = self.access(path, ":write", operator == "=")?;
+                    use mech_core::ResourceIntent;
+                    let intent = match operator.as_str() {
+                        "=" => ResourceIntent::Assign,
+                        "<-" => ResourceIntent::Send,
+                        _ => return Err("unsupported provider update".into()),
+                    };
+                    let assignment = intent == ResourceIntent::Assign;
+                    let (_resource, access) = self.access(path, ":write", assignment)?;
                     let payload =
                         self.receive(value, access.payload.as_ref(), Destination::Argument)?;
                     if payload.kind.affine() {
@@ -399,22 +411,33 @@ impl<'a> Frame<'a> {
                             "external ownership transfer requires isolated preparation".into()
                         );
                     }
-                    self.record_value(stmt, &payload.kind, Destination::Argument);
+                    let (context, _) = path.split_once('/').ok_or("missing provider path")?;
+                    let write = instruction::CheckedWrite {
+                        context: context.into(),
+                        path: access.path.clone(),
+                        intent,
+                    };
+                    self.record_value(
+                        stmt,
+                        &payload.kind,
+                        Destination::Argument,
+                        Some(Box::new(write)),
+                    );
                     self.flow.add_write(
                         Bound::Finite(1),
-                        if operator == "=" { "assign" } else { "send" },
+                        if assignment { "assign" } else { "send" },
                         path,
                         stmt.line,
                         stmt.checked.source.as_ref(),
                     );
                     #[cfg(test)]
                     if let Some(env) = self.environment {
-                        env.before_write(operator == "=")?;
+                        env.before_write(assignment)?;
                     }
                     #[cfg(test)]
                     if let Some(tx) = self.tx.as_mut() {
                         let tag = schema(&payload.kind);
-                        tx.write(&_resource, &access.path, &tag, payload, operator == "=")?;
+                        tx.write(&_resource, &access.path, &tag, payload, assignment)?;
                     }
                     return Ok(());
                 }
@@ -539,7 +562,7 @@ impl<'a> Frame<'a> {
             }
             Form::Evaluate(e) => {
                 let v = self.receive(e, None, Destination::Operand)?;
-                self.record_value(stmt, &v.kind, Destination::Operand);
+                self.record_value(stmt, &v.kind, Destination::Operand, None);
                 self.locals.result_name = match e {
                     Expr::Name(name) => Some(name.clone()),
                     _ => None,

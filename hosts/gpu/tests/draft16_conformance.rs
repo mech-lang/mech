@@ -110,7 +110,14 @@ fn callback_contracts_survive_all_loaders() {
         writer_parity::write_evidence::check(executor, options);
         writer_parity::write_evidence::choice(executor, options);
         writer_parity::write_evidence::checked_target(executor, options);
-        parity::review_composition::checked_activations::inactive_quantity_updates(executor, options);
+        writer_parity::provider_mutations::ordered(executor, options);
+        writer_parity::provider_mutations::guards(executor, options);
+        writer_parity::provider_mutations::retry(executor, options);
+        writer_parity::provider_mutations::aliases(executor, options);
+        writer_parity::provider_mutations::captures(executor, options);
+        parity::review_composition::checked_activations::inactive_quantity_updates(
+            executor, options,
+        );
         parity::counted_calls::counted(executor, options);
         parity::counted_calls::live(executor, options);
         parity::counted_calls::recover(executor, options);

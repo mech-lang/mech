@@ -3,7 +3,6 @@ pub(crate) use document_lowering::{
     document_functions::{function_calls, recursive},
     document_imports::CatalogScope,
 };
-#[cfg(all(feature = "compiler", not(feature = "no_std")))]
 #[path = "ordered_effects.rs"]
 mod ordered_effects;
 #[cfg(all(feature = "compiler", not(feature = "no_std")))]
@@ -271,6 +270,17 @@ impl CanonicalSourceFrontend {
         documents: &[CanonicalOrderedDocument<SchemaDraft>],
         catalog: Arc<mech_core::FunctionCatalog>,
     ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
+        self.compile_resolved_documents(documents, catalog, &BTreeMap::new())
+    }
+
+    /// Retain each root's checked arguments and observation identities
+    /// when multiple documents contribute to one resident graph.
+    pub fn compile_resolved_documents(
+        &self,
+        documents: &[CanonicalOrderedDocument<SchemaDraft>],
+        catalog: Arc<mech_core::FunctionCatalog>,
+        roots: &BTreeMap<usize, Self>,
+    ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
         for root in documents {
             reject_recovered_syntax(&root.document)?;
         }
@@ -278,6 +288,7 @@ impl CanonicalSourceFrontend {
             documents,
             catalog,
             &self.imported_enum_qualifiers,
+            roots,
         )
     }
 }
@@ -335,8 +346,8 @@ pub struct SourceDocumentExport {
 }
 
 /// A predicate controls staging, never the provider's input schema or
-/// protocol. This operation is only supported for a deferred send.
-fn guarded_send_contract(
+/// protocol. This operation is only supported for a deferred write.
+fn guarded_write_contract(
     provider: &OperationContractDeclaration,
 ) -> Option<OperationContractDeclaration> {
     if !matches!(
@@ -529,16 +540,16 @@ impl CanonicalSourceProgram {
                         .map(|requirement| resolver.resolve_external_contract(requirement))
                         .transpose()?
                         .flatten();
-                    if operation.is_guarded_send() {
+                    if operation.is_guarded_write() {
                         let provider = resolved.ok_or_else(|| {
                             mech_core::MechError::new(mech_core::GenericError {
-                                msg: format!("conditional send at node {index} has no provider contract"),
+                                msg: format!("conditional write at node {index} has no provider contract"),
                             }, None)
                         })?;
-                        let full = guarded_send_contract(provider);
+                        let full = guarded_write_contract(provider);
                         return full.map(|d| Some(std::borrow::Cow::Owned(d))).ok_or_else(|| {
                             mech_core::MechError::new(mech_core::GenericError {
-                                msg: format!("conditional send at node {index} requires a deferred provider contract with one input"),
+                                msg: format!("conditional write at node {index} requires a deferred provider contract with one input"),
                             }, None)
                         });
                     }
@@ -884,29 +895,45 @@ impl std::error::Error for SourceSemanticError {}
 
 /// Context arguments stay relative to the enclosing function. The actual
 /// resource is bound at each expansion, even for two calls of the same helper.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 struct CheckedContextCall {
     order: crate::source_semantics::ArgumentOrder,
     names: BTreeMap<usize, String>,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 struct ContextRecords {
     root: SyntaxNode,
+    // Resolved identities only. A read never acquires a write permission
+    // by sharing a URI and path with a writable view.
+    observations: BTreeMap<String, (String, String)>,
     calls: std::collections::HashMap<SourceSemanticAnchor, CheckedContextCall>,
     payloads: std::collections::HashMap<SourceSemanticAnchor, SchemaDraft>,
 }
 
 impl ContextRecords {
+    fn new(document: &DocumentSyntax) -> Self {
+        Self {
+            root: document.syntax().clone(),
+            observations: Default::default(),
+            calls: Default::default(),
+            payloads: Default::default(),
+        }
+    }
+
+    fn belongs_to(&self, document: &DocumentSyntax) -> bool {
+        Arc::ptr_eq(self.root.green(), document.syntax().green())
+            && SourceSemanticAnchor::for_node(&self.root)
+                == SourceSemanticAnchor::for_node(document.syntax())
+    }
+
     fn for_document(
         document: &DocumentSyntax,
         supplied: Option<&Arc<Self>>,
         units: &[document_lowering::DocumentUnit],
     ) -> Result<Option<Arc<Self>>, SourceSemanticError> {
         if let Some(plan) = supplied
-            && Arc::ptr_eq(plan.root.green(), document.syntax().green())
-            && SourceSemanticAnchor::for_node(&plan.root)
-                == SourceSemanticAnchor::for_node(document.syntax())
+            && plan.belongs_to(document)
         {
             return Ok(Some(Arc::clone(plan)));
         }
@@ -954,6 +981,42 @@ impl Default for CanonicalSourceFrontend {
 }
 
 impl CanonicalSourceFrontend {
+    /// Attach resolved provider addresses to this retained document.
+    /// Bindings and grants still have to be checked at their own sites.
+    pub fn resolve_observation_origins(
+        &mut self,
+        document: &DocumentSyntax,
+        reads: &BTreeMap<String, mech_core::ExecutionResourceRequest>,
+    ) -> Result<(), SourceSemanticError> {
+        if self
+            .checked_contexts
+            .as_ref()
+            .is_some_and(|ctx| !ctx.belongs_to(document))
+        {
+            self.checked_contexts = None;
+        }
+        #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+        if self.checked_contexts.is_none() {
+            self.context_requirements(document)?;
+        }
+        let ctx = Arc::make_mut(
+            self.checked_contexts
+                .get_or_insert_with(|| Arc::new(ContextRecords::new(document))),
+        );
+        ctx.observations.clear();
+        for (name, read) in reads {
+            if read.intent != mech_core::ResourceIntent::Read {
+                return Err(internal(
+                    SourceSemanticAnchor::for_node(document.syntax()),
+                    "expected an observation request".into(),
+                ));
+            }
+            ctx.observations
+                .insert(name.clone(), (read.base_uri.clone(), read.path.clone()));
+        }
+        Ok(())
+    }
+
     pub fn with_nominal_origin(&self, origin: CanonicalNominalPath) -> Self {
         Self {
             retained_result_boundary: self.retained_result_boundary,
@@ -1249,8 +1312,17 @@ impl CanonicalSourceFrontend {
         interactive: bool,
     ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
         reject_recovered_syntax(document)?;
+        let mut resolved = self.clone();
+        if !resource_reads.is_empty()
+            && resource_writes
+                .values()
+                .any(|r| r.intent == mech_core::ResourceIntent::Assign)
+        {
+            resolved.resolve_observation_origins(document, &resource_reads)?;
+        }
         let mut program = document_lowering::compile_document_with_catalog_and_resources(
             document,
+            resolved.checked_contexts.as_ref(),
             self.nominal_origin.as_ref(),
             catalog,
             input_schemas,
@@ -1398,6 +1470,7 @@ impl CanonicalSourceFrontend {
         reject_recovered_syntax(document)?;
         document_lowering::compile_document_with_capture_options(
             document,
+            self.checked_contexts.as_ref(),
             self.nominal_origin.as_ref(),
             &self.imported_enum_qualifiers,
             Some(catalog),
@@ -1427,6 +1500,7 @@ impl CanonicalSourceFrontend {
             (!external_definitions.is_empty()).then(output_projection::InputDefaults::default);
         let live = document_lowering::compile_document_with_capture_options(
             document,
+            self.checked_contexts.as_ref(),
             self.nominal_origin.as_ref(),
             &self.imported_enum_qualifiers,
             Some(catalog),
@@ -1461,6 +1535,7 @@ impl CanonicalSourceFrontend {
         reject_recovered_syntax(document)?;
         document_lowering::compile_document_with_capture_options(
             document,
+            self.checked_contexts.as_ref(),
             self.nominal_origin.as_ref(),
             &self.imported_enum_qualifiers,
             Some(catalog),
@@ -6140,6 +6215,37 @@ impl SemanticBuilder {
         Ok(value)
     }
 
+    /// A reference to a sampled path and a value previously bound from
+    /// that sample are different occurrences. Only the former observes a
+    /// preceding assignment. Keep the input and its admission requirement.
+    fn read_context_payload(
+        &mut self,
+        node: &SyntaxNode,
+        value: PendingValue,
+    ) -> Result<PendingValue, SourceSemanticError> {
+        self.check_context_payload(node, value)?;
+        let PendingValue::Input(index) = value else {
+            return Ok(value);
+        };
+        let name = &self.inputs[index as usize].name;
+        if !name.starts_with('@') || self.resource_writes.is_empty() {
+            return Ok(value);
+        }
+        let address = self
+            .checked_contexts
+            .as_ref()
+            .and_then(|ctx| ctx.observations.get(name))
+            .cloned();
+        if let Some((provider, path)) = address {
+            return self.current_observation(&provider, &path, value, node);
+        }
+        // Some embedding APIs provide only writes and closed input schemas.
+        if let Some(req) = self.resource_writes.get(&format!("={name}")).cloned() {
+            return self.current_observation(&req.base_uri, &req.path, value, node);
+        }
+        Ok(value)
+    }
+
     fn context_path(
         &self,
         path: &mech_syntax::document::PrefixedContextPathSyntax,
@@ -6244,7 +6350,7 @@ impl SemanticBuilder {
                     anchor: SourceSemanticAnchor::for_node(variable.syntax()),
                 });
             }
-            return self.check_context_payload(&syntax, PendingValue::Input(index));
+            return self.read_context_payload(&syntax, PendingValue::Input(index));
         }
         let index = u32::try_from(self.inputs.len()).map_err(|_| SourceSemanticError {
             code: "source-semantics/input-identity-exhausted",
@@ -6257,7 +6363,7 @@ impl SemanticBuilder {
             schema: declared.into(),
             anchor: SourceSemanticAnchor::for_node(&syntax),
         });
-        self.check_context_payload(&syntax, PendingValue::Input(index))
+        self.read_context_payload(&syntax, PendingValue::Input(index))
     }
 
     fn contextual_expression(
@@ -8237,7 +8343,7 @@ impl SemanticBuilder {
             SliceStemSyntax::Identifier(value) => self.value_for_name_node(value.syntax())?,
             SliceStemSyntax::Context(value) => {
                 let input = self.input_for_name(self.context_path(&value)?, value.syntax())?;
-                self.check_context_payload(value.syntax(), input)?
+                self.read_context_payload(value.syntax(), input)?
             }
             // The selected result's expectation does not describe its base.
             // Lower the base once through the ordinary factor/catalog path.
@@ -9732,24 +9838,25 @@ impl SemanticBuilder {
             self.required(send.expression(), send.syntax(), "a resource-send value")?;
         self.emit_resource_write(
             &target_name,
+            mech_core::ResourceIntent::Send,
             path.syntax(),
             &expression,
             send.syntax(),
-            "resource/send",
         )
     }
 
     fn emit_resource_write(
         &mut self,
         target_name: &str,
+        intent: mech_core::ResourceIntent,
         path: &SyntaxNode,
         expression: &ExpressionSyntax,
         syntax: &SyntaxNode,
-        operation: &str,
     ) -> Result<PendingValue, SourceSemanticError> {
         let request = self
             .resource_writes
             .get(target_name)
+            .filter(|request| request.intent == intent)
             .cloned()
             .ok_or_else(|| SourceSemanticError {
                 code: "source-semantics/unbound-resource-send",
@@ -9760,18 +9867,7 @@ impl SemanticBuilder {
             })?;
         let (value, _) = self.expression(expression)?;
         self.check_context_payload(path, value)?;
-        self.emit_bound_resource_write(target_name, value, syntax, operation, request)
-    }
-
-    fn emit_bound_resource_write(
-        &mut self,
-        target_name: &str,
-        value: PendingValue,
-        syntax: &SyntaxNode,
-        operation: &str,
-        request: mech_core::ExecutionResourceRequest,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        self.emit_resource_effect(target_name, value, syntax, operation, request, None)
+        self.emit_resource_effect(target_name, value, syntax, request, None)
     }
 
     fn emit_resource_effect(
@@ -9779,17 +9875,29 @@ impl SemanticBuilder {
         target_name: &str,
         value: PendingValue,
         syntax: &SyntaxNode,
-        operation: &str,
         request: mech_core::ExecutionResourceRequest,
         guard: Option<PendingValue>,
     ) -> Result<PendingValue, SourceSemanticError> {
+        use mech_core::ResourceIntent;
+        let operation = match (request.intent, guard.is_some()) {
+            (ResourceIntent::Assign, false) => "resource/assign",
+            (ResourceIntent::Assign, true) => "resource/assign-if",
+            (ResourceIntent::Send, false) => "resource/send",
+            (ResourceIntent::Send, true) => "resource/send-if",
+            (ResourceIntent::Read, _) => {
+                return Err(internal(
+                    SourceSemanticAnchor::for_node(syntax),
+                    "read requirement used as a resource write".into(),
+                ));
+            }
+        };
         value.resolved()?;
         let mut inputs = vec![value];
         let mut contract = crate::function::external::RESOURCE_EFFECT_CONTRACT.clone();
         if let Some(guard) = guard {
             guard.resolved()?;
             inputs.push(guard);
-            contract = guarded_send_contract(&contract).expect("deferred resource send");
+            contract = guarded_write_contract(&contract).expect("deferred resource write");
         }
         self.nodes.push(PendingNode {
             body: PendingNodeBody::Operation {

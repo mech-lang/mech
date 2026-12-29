@@ -170,8 +170,24 @@ impl Verify<'_> {
                 } => {
                     self.expr(target)?;
                     self.expr(value)?;
-                    if operator == "<-" {
-                        self.record(&s.checked, "provider payload")?;
+                    if let Expr::Name(name) = target
+                        && name.starts_with('@')
+                    {
+                        let payload = self.record(&s.checked, "provider payload")?;
+                        if !payload.write.as_ref().is_some_and(|write| {
+                            name.split_once('/') == Some((&*write.context, &*write.path))
+                                && matches!(
+                                    (operator.as_str(), write.intent),
+                                    ("<-", mech_core::ResourceIntent::Send)
+                                        | ("=", mech_core::ResourceIntent::Assign)
+                                )
+                                && payload.site == Destination::Argument
+                        }) {
+                            return Err(Failure(
+                                s.checked.source.clone(),
+                                "inconsistent provider write evidence".into(),
+                            ));
+                        }
                     } else if operator != "=" {
                         self.binary(
                             checked,
@@ -837,6 +853,33 @@ out := measure(@feed)"#,
             assert_eq!(range, source.range());
             assert!(message.contains(reason), "{message}");
         }
+    }
+
+    #[test]
+    fn changed_provider_intent_is_rejected_at_the_original_site() {
+        let mut module = Module::compile(
+            "app",
+            "@p := sensor://panel/main{:write(level<m>)}\n@p/level = 7<m>",
+            &[],
+        )
+        .unwrap();
+        let site = &mut module.globals.last_mut().unwrap().checked;
+        let source = site.source.clone().unwrap();
+        let mut plan = site.get().unwrap().clone();
+        plan.write.as_mut().unwrap().intent = mech_core::ResourceIntent::Send;
+        *site = Site::at(&source);
+        site.set(plan).unwrap();
+        let mut program = Program::default();
+        program.link(module).unwrap();
+        let (range, message) = program
+            .verify_checked(|node, msg| (node.unwrap().range(), msg))
+            .err()
+            .expect("changed provider intent");
+        assert_eq!(range, source.range());
+        assert!(
+            message.contains("inconsistent provider write evidence"),
+            "{message}"
+        );
     }
 
     #[test]

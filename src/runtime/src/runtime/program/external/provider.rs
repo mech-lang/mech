@@ -298,7 +298,7 @@ fn requires_provider_idempotency(interaction: &ExternalInteraction) -> bool {
     )
 }
 
-pub(super) fn write_intent(
+pub(in crate::runtime::program) fn write_intent(
     request: &mech_core::ExecutionResourceRequest,
 ) -> Option<RuntimeResourceWriteIntent> {
     match request.intent {
@@ -325,7 +325,7 @@ pub(super) fn compare_contract(
     };
     let guarded = declaration
         .as_operation()
-        .is_some_and(|op| op.operation.is_guarded_send());
+        .is_some_and(|op| op.operation.is_guarded_write());
     if !contract_matches(artifact_contract, provider, guarded) {
         return Err(contract_mismatch(
             node,
@@ -341,7 +341,7 @@ pub(super) fn contract_matches(
     guarded: bool,
 ) -> bool {
     // Artifact validation and resident admission only allow the second
-    // read-only Bool input for a conditional send. Its provider receives
+    // read-only Bool input for a conditional write. Its provider receives
     // exactly one payload regardless of which branch runs.
     let arity = if guarded
         && artifact.inputs.len() == 2

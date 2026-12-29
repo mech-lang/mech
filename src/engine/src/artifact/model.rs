@@ -229,8 +229,26 @@ pub struct OperationReference {
 impl OperationReference {
     /// The second input gates staging. It is internal to the graph and is
     /// never part of the resource payload or its provider schema.
+    pub fn is_guarded_write(&self) -> bool {
+        self.resource_write().is_some_and(|(_, guarded)| guarded)
+    }
+
     pub fn is_guarded_send(&self) -> bool {
-        self.module_path.as_ref() == ["resource"] && self.operation_name == "send-if"
+        self.resource_write() == Some((mech_core::ResourceIntent::Send, true))
+    }
+
+    pub(crate) fn resource_write(&self) -> Option<(mech_core::ResourceIntent, bool)> {
+        use mech_core::ResourceIntent::{Assign, Send};
+        if !self.module_is(&["resource"]) {
+            return None;
+        }
+        match self.operation_name.as_str() {
+            "assign" => Some((Assign, false)),
+            "assign-if" => Some((Assign, true)),
+            "send" => Some((Send, false)),
+            "send-if" => Some((Send, true)),
+            _ => None,
+        }
     }
 
     pub fn canonical_name(&self) -> String {

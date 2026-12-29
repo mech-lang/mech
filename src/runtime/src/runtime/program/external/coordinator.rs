@@ -1983,9 +1983,7 @@ impl ResidentExternalCoordinator {
                 })
             });
         if conflicting_host_payload {
-            return invalid_coordinator(
-                "recorded replay contains conflicting payloads for one activated host source",
-            );
+            return invalid_coordinator(CONFLICTING_HOST_PAYLOAD);
         }
         if invalid_fact
             || (!mode.admits_trigger_facts() && trigger_count != 0)
@@ -2298,7 +2296,7 @@ impl ResidentExternalCoordinator {
                 } else if let Some(value) = self.bound.observations()[..ordinal]
                     .iter()
                     .enumerate()
-                    .find(|(_, candidate)| observations_share_snapshot(candidate, observation))
+                    .find(|(_, candidate)| observations_share_sample(candidate, observation))
                     .and_then(|(candidate_ordinal, _)| {
                         facts.get(candidate_ordinal).map(|fact| &fact.value)
                     })
@@ -2427,12 +2425,17 @@ impl ResidentExternalCoordinator {
                 .iter()
                 .zip(&self.bound.observations()[..ordinal])
             {
-                if observations_share_snapshot(previous_observation, observation)
-                    && previous_fact.payload_hash != fact.payload_hash
+                if previous_fact.payload_hash != fact.payload_hash
+                    && observations_share_sample(previous_observation, observation)
                 {
-                    return invalid_coordinator(
-                        "replay batch contains conflicting snapshots for one source identity",
-                    );
+                    let reason = if previous_observation.request.context_name
+                        == observation.request.context_name
+                    {
+                        "replay batch contains conflicting snapshots for one source identity"
+                    } else {
+                        CONFLICTING_HOST_PAYLOAD
+                    };
+                    return invalid_coordinator(reason);
                 }
             }
         }
@@ -3354,14 +3357,30 @@ mod live_input_accounting_tests {
     }
 }
 
+const CONFLICTING_HOST_PAYLOAD: &str =
+    "recorded replay contains conflicting payloads for one activated host source";
+
 fn observations_share_snapshot(
     left: &super::BoundResidentObservation,
     right: &super::BoundResidentObservation,
 ) -> bool {
-    left.request == right.request
+    // Persisted snapshots retain the original view identity as well as
+    // the schema. A compatible sample alone cannot justify migration.
+    left.request.context_name == right.request.context_name
+        && observations_share_sample(left, right)
+}
+
+fn observations_share_sample(
+    left: &super::BoundResidentObservation,
+    right: &super::BoundResidentObservation,
+) -> bool {
+    // Admission checks each view independently. Within a turn, two
+    // authorized names for the same observation share one sample.
+    observations_share_host_payload(left, right)
+        && left.request.operation == right.request.operation
+        && left.request.intent == right.request.intent
+        && left.request.delivery == right.request.delivery
         && left.unit == right.unit
-        && left.input.schema_key == right.input.schema_key
-        && left.input.shape == right.input.shape
 }
 
 fn observations_share_host_source(

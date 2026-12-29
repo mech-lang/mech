@@ -526,7 +526,9 @@ impl Scalars<'_> {
                 self.optional_store(module, locals, expr, kind, Destination::Initializer, slots)
             }
             (Expr::Name(name), _) => match scope.get(name.as_str()) {
-                Some(Operand::Numeric(edge, actual)) if *actual == kind => Ok(*edge),
+                Some(Operand::Numeric(edge, actual)) if *actual == kind => {
+                    self.read_edge(module, name, *edge)
+                }
                 Some(Operand::Numeric(edge, Kind::Table(source, Size::Fixed(rows))))
                     if matches!(kind, Kind::Table(..)) =>
                 {
@@ -541,9 +543,10 @@ impl Scalars<'_> {
                         .ok_or_else(|| self.error("excessive table specialization"))?;
                     // Project each column once. Row indices refer to the same
                     // checked, immutable source edge throughout this store.
+                    let current = self.read_edge(module, name, *edge)?;
                     let columns = source
                         .iter()
-                        .map(|(key, _)| self.builder.select_field(*edge, key, self.syntax))
+                        .map(|(key, _)| self.builder.select_field(current, key, self.syntax))
                         .collect::<Result<Vec<_>>>()?;
                     let mut values = Vec::new();
                     for i in 1..=*rows {
@@ -561,7 +564,10 @@ impl Scalars<'_> {
                     }
                     self.store_table(module, source, values, kind)
                 }
-                Some(Operand::Numeric(edge, actual)) => self.store_member(*edge, actual, kind),
+                Some(Operand::Numeric(edge, actual)) => {
+                    let current = self.read_edge(module, name, *edge)?;
+                    self.store_member(current, actual, kind)
+                }
                 _ => Err(self.error("a change of aggregate storage kind")),
             },
             (Expr::Axis(base, axis, index, site), Kind::Matrix(..)) => {

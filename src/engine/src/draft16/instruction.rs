@@ -12,7 +12,17 @@ pub(crate) struct Statement {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+pub(crate) struct CheckedWrite {
+    // The formal is resolved against the caller's view during inlining.
+    // The path and protocol are already fixed at this occurrence.
+    pub context: String,
+    pub path: String,
+    pub intent: mech_core::ResourceIntent,
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct CheckedValue {
+    pub write: Option<Box<CheckedWrite>>,
     pub kind: Kind,
     pub site: Destination,
     pub witnesses: ReceiverSizes,

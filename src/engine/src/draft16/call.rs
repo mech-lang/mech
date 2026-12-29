@@ -28,7 +28,7 @@ impl Frame<'_> {
         let converted = self.convert_from(result, &kind, Destination::Return, Some(e))?;
         self.transfer(e, &converted, "return")?;
         if let Some(stmt) = stmt {
-            self.record_value(stmt, &kind, Destination::Return);
+            self.record_value(stmt, &kind, Destination::Return, None);
         }
         Ok(converted)
     }

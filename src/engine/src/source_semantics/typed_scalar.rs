@@ -239,7 +239,7 @@ impl Scalars<'_> {
             Expr::Text(text) => text.as_str(),
             Expr::Name(key) => match self.aggregates.and_then(|scope| scope.get(key.as_str())) {
                 Some(Operand::Value(edge) | Operand::Numeric(edge, Kind::String)) => {
-                    return Ok(*edge);
+                    return self.read_edge(module, key, *edge);
                 }
                 _ => module
                     .capture(key)
@@ -278,7 +278,7 @@ impl Scalars<'_> {
                 if let Some(Operand::Numeric(edge, Kind::Bool)) =
                     self.aggregates.and_then(|scope| scope.get(key.as_str()))
                 {
-                    return Ok(*edge);
+                    return self.read_edge(module, key, *edge);
                 }
                 if let Some(b) = module.capture(key).and_then(|v| v.boolean()) {
                     return Ok(self
@@ -395,14 +395,20 @@ impl Scalars<'_> {
             }
             Expr::Name(name) => {
                 if let Some(value) = locals.get(name.as_str()) {
-                    return Ok(value.clone());
+                    let mut value = value.clone();
+                    if let Some(edge) = value.edge {
+                        value.edge = Some(self.read_edge(module, name, edge)?);
+                    }
+                    return Ok(value);
                 }
                 if let Some((ctx, path)) = name.split_once('/')
                     && let Some(provider) = module.context_provider(ctx)
                     && let Some(canonical) = module.context_for_provider(provider)
                     && let Some(sample) = locals.get(format!("{canonical}/{path}").as_str())
                 {
-                    return Ok(sample.clone());
+                    let mut current = sample.clone();
+                    current.edge = Some(self.read_edge(module, name, sample.edge())?);
+                    return Ok(current);
                 }
                 if depth > 0
                     && let Some(capture) = module.capture(name)
@@ -478,7 +484,14 @@ impl Scalars<'_> {
                     (*edge, *kind)
                 }
             };
-            self.stage_send(provider, name, &req.access.path, kind, edge)?;
+            self.stage_write(
+                provider,
+                name,
+                &req.access.path,
+                ResourceIntent::Send,
+                kind,
+                edge,
+            )?;
         }
         Ok(output)
     }
@@ -818,6 +831,10 @@ impl Scalars<'_> {
                     .ok_or_else(|| self.error(format!("unbound checked observation {path}")))?,
                 _ => return Err(self.error(format!("missing caller observation {path}"))),
             };
+            let Some(Operand::Context { provider, .. }) = values.get(req.input) else {
+                return Err(self.error("missing context for a checked observation"));
+            };
+            let edge = self.observed_value(provider, &req.access.path, edge)?;
             reads.push((req, edge));
         }
         let inputs = CallInputs {

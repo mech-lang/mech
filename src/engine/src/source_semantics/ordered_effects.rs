@@ -5,6 +5,7 @@ use super::*;
 
 type Result<T> = std::result::Result<T, SourceSemanticError>;
 
+#[cfg(all(feature = "compiler", not(feature = "no_std")))]
 #[derive(Clone, Copy)]
 pub(super) enum Region<'a> {
     Activation(&'a str, PendingValue),
@@ -13,18 +14,66 @@ pub(super) enum Region<'a> {
 }
 
 impl SemanticBuilder {
-    pub(super) fn selector_guard(
+    /// Resolve a read against the ordered prefix of this graph. A nested
+    /// region can renumber the producer, so consult the actual effect
+    /// input rather than retaining an index from the callee's frame.
+    pub(super) fn current_observation(
         &mut self,
-        selector: PendingValue,
-        target: usize,
-        parent: Option<PendingValue>,
+        base_uri: &str,
+        path: &str,
+        sample: PendingValue,
         syntax: &SyntaxNode,
     ) -> Result<PendingValue> {
-        let yes = parent
-            .unwrap_or_else(|| self.constant(BuiltinSchema::Bool, ValueDataDraft::Bool(true)));
-        let no = self.constant(BuiltinSchema::Bool, ValueDataDraft::Bool(false));
-        let case = self.index_pattern(target);
-        self.conditional_edge(selector, case, yes, no, syntax)
+        let mut latest = sample;
+        let mut guarded = Vec::new();
+        for node in self.nodes.iter().rev() {
+            let PendingNodeBody::Operation {
+                requirement: Some(mech_core::ApplicationRequirement::Resource(req)),
+                ..
+            } = &node.body
+            else {
+                continue;
+            };
+            if req.intent != mech_core::ResourceIntent::Assign
+                || req.path != path
+                || req.base_uri != base_uri
+            {
+                continue;
+            }
+            let payload = node.inputs[0];
+            if self.schema_draft_of(payload)? != self.schema_draft_of(sample)? {
+                return Err(SourceSemanticError {
+                    code: "source-semantics/context-payload",
+                    message: format!(
+                        "incompatible assigned and observed schemas for {base_uri}/{path}"
+                    ),
+                    anchor: SourceSemanticAnchor::for_node(syntax),
+                });
+            }
+            if let Some(&predicate) = node.inputs.get(1) {
+                guarded.push((predicate, payload));
+            } else {
+                latest = payload;
+                break;
+            }
+        }
+        if !guarded.is_empty() {
+            let PendingValue::Constant(yes) =
+                self.constant(BuiltinSchema::Bool, ValueDataDraft::Bool(true))
+            else {
+                unreachable!()
+            };
+            for (predicate, payload) in guarded.into_iter().rev() {
+                latest = self.conditional_edge(
+                    predicate,
+                    crate::MatchPattern::Literal(yes),
+                    payload,
+                    latest,
+                    syntax,
+                )?;
+            }
+        }
+        Ok(latest)
     }
 
     /// Select already emitted edges. The test is pure. Observable work
@@ -46,33 +95,6 @@ impl SemanticBuilder {
             syntax,
             |_, i| Ok([matched, otherwise][i]),
         )
-    }
-
-    fn index_pattern(&mut self, index: usize) -> crate::MatchPattern<usize, SchemaDraft> {
-        let PendingValue::Constant(c) =
-            self.constant_exact(SchemaBody::Index, ValueDataDraft::Index(index as u64 + 1))
-        else {
-            unreachable!()
-        };
-        crate::MatchPattern::Literal(c)
-    }
-
-    pub(super) fn select_cases(
-        &mut self,
-        selector: PendingValue,
-        count: usize,
-        syntax: &SyntaxNode,
-        body: impl FnMut(&mut Self, usize) -> Result<PendingValue>,
-    ) -> Result<PendingValue> {
-        let mut cases = Vec::with_capacity(count);
-        for i in 0..count {
-            cases.push(if i + 1 == count {
-                crate::MatchPattern::Wildcard
-            } else {
-                self.index_pattern(i)
-            });
-        }
-        self.case_values(selector, cases, syntax, body)
     }
 
     pub(super) fn case_values(
@@ -117,6 +139,91 @@ impl SemanticBuilder {
             )
         })?;
         Ok(self.push_selected(None, inputs, captures, arms, schema, syntax))
+    }
+
+    pub(super) fn push_selected(
+        &mut self,
+        event: Option<&str>,
+        inputs: Vec<PendingValue>,
+        captures: Vec<(u16, PendingSchema, bool)>,
+        arms: Vec<PendingMatchArm>,
+        schema: SchemaDraft,
+        syntax: &SyntaxNode,
+    ) -> PendingValue {
+        let index = self.nodes.len() as u32;
+        let control = PendingMatch {
+            partial: false,
+            captures,
+            arms,
+        };
+        let role = if event.is_some() {
+            "activation"
+        } else {
+            "match"
+        };
+        self.nodes.push(PendingNode {
+            body: if event.is_some() {
+                PendingNodeBody::Activation(control)
+            } else {
+                PendingNodeBody::Match(control)
+            },
+            inputs,
+            schema: schema.into(),
+            inferable_projection: false,
+            exposes_output: true,
+            state: None,
+            semantic: SourceSemanticNode {
+                operation: role.into(),
+                role,
+                detail: event.map(str::to_owned),
+                anchor: SourceSemanticAnchor::for_node(syntax),
+            },
+        });
+        PendingValue::Node(index)
+    }
+}
+
+#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+impl SemanticBuilder {
+    pub(super) fn selector_guard(
+        &mut self,
+        selector: PendingValue,
+        target: usize,
+        parent: Option<PendingValue>,
+        syntax: &SyntaxNode,
+    ) -> Result<PendingValue> {
+        let yes = parent
+            .unwrap_or_else(|| self.constant(BuiltinSchema::Bool, ValueDataDraft::Bool(true)));
+        let no = self.constant(BuiltinSchema::Bool, ValueDataDraft::Bool(false));
+        let case = self.index_pattern(target);
+        self.conditional_edge(selector, case, yes, no, syntax)
+    }
+
+    fn index_pattern(&mut self, index: usize) -> crate::MatchPattern<usize, SchemaDraft> {
+        let PendingValue::Constant(c) =
+            self.constant_exact(SchemaBody::Index, ValueDataDraft::Index(index as u64 + 1))
+        else {
+            unreachable!()
+        };
+        crate::MatchPattern::Literal(c)
+    }
+
+    pub(super) fn select_cases(
+        &mut self,
+        selector: PendingValue,
+        count: usize,
+        syntax: &SyntaxNode,
+        body: impl FnMut(&mut Self, usize) -> Result<PendingValue>,
+    ) -> Result<PendingValue> {
+        let mut cases = Vec::with_capacity(count);
+        for i in 0..count {
+            cases.push(if i + 1 == count {
+                crate::MatchPattern::Wildcard
+            } else {
+                self.index_pattern(i)
+            });
+        }
+        self.case_values(selector, cases, syntax, body)
     }
 
     /// The disabled branch only supplies storage to an unselected capture or
@@ -333,6 +440,7 @@ impl SemanticBuilder {
     }
 }
 
+#[cfg(all(feature = "compiler", not(feature = "no_std")))]
 fn outer_node(node: &PendingNode) -> bool {
     matches!(
         node.body,
@@ -344,6 +452,7 @@ fn outer_node(node: &PendingNode) -> bool {
     )
 }
 
+#[cfg(all(feature = "compiler", not(feature = "no_std")))]
 fn number_match(control: &mut PendingMatch, next: &mut u32) {
     for arm in &mut control.arms {
         for block in arm.guard.iter_mut().chain(core::iter::once(&mut arm.body)) {
@@ -352,6 +461,7 @@ fn number_match(control: &mut PendingMatch, next: &mut u32) {
     }
 }
 
+#[cfg(all(feature = "compiler", not(feature = "no_std")))]
 fn number_block(block: &mut PendingControlBlock, next: &mut u32) {
     block.id = crate::ControlBlockId(*next);
     *next += 1;
@@ -360,6 +470,7 @@ fn number_block(block: &mut PendingControlBlock, next: &mut u32) {
     }
 }
 
+#[cfg(all(feature = "compiler", not(feature = "no_std")))]
 fn number_operation(op: &mut PendingControlOperationBody, next: &mut u32) {
     match op {
         PendingControlOperationBody::Match(control) => number_match(control, next),
@@ -381,6 +492,7 @@ fn number_operation(op: &mut PendingControlOperationBody, next: &mut u32) {
     }
 }
 
+#[cfg(all(feature = "compiler", not(feature = "no_std")))]
 impl SemanticBuilder {
     /// Each terminal branch has a real activation dependency. The control
     /// captures are pure graph producers, evaluated on demand. The gate
@@ -418,46 +530,5 @@ impl SemanticBuilder {
             syntax,
         );
         Ok(output)
-    }
-
-    pub(super) fn push_selected(
-        &mut self,
-        event: Option<&str>,
-        inputs: Vec<PendingValue>,
-        captures: Vec<(u16, PendingSchema, bool)>,
-        arms: Vec<PendingMatchArm>,
-        schema: SchemaDraft,
-        syntax: &SyntaxNode,
-    ) -> PendingValue {
-        let index = self.nodes.len() as u32;
-        let control = PendingMatch {
-            partial: false,
-            captures,
-            arms,
-        };
-        let role = if event.is_some() {
-            "activation"
-        } else {
-            "match"
-        };
-        self.nodes.push(PendingNode {
-            body: if event.is_some() {
-                PendingNodeBody::Activation(control)
-            } else {
-                PendingNodeBody::Match(control)
-            },
-            inputs,
-            schema: schema.into(),
-            inferable_projection: false,
-            exposes_output: true,
-            state: None,
-            semantic: SourceSemanticNode {
-                operation: role.into(),
-                role,
-                detail: event.map(str::to_owned),
-                anchor: SourceSemanticAnchor::for_node(syntax),
-            },
-        });
-        PendingValue::Node(index)
     }
 }
