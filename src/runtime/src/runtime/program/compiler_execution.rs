@@ -131,6 +131,56 @@ impl ProgramCompilerView<'_> {
         Ok(imports)
     }
 
+    /// A producer may need a host schema before its interface can be
+    /// checked. First reject unavailable imports throughout the closure.
+    /// This pass grants nothing. The decoded interfaces still decide roles,
+    /// constructor visibility, renames and signature compatibility.
+    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    fn preflight_linked_imports(
+        &self,
+        index: &SourceIndex,
+        imports: &BTreeMap<String, String>,
+        exports: &BTreeMap<&str, BTreeSet<String>>,
+    ) -> MResult<()> {
+        for declaration in index.program_imports() {
+            if !import_may_resolve_source_dependency(&declaration) {
+                continue;
+            }
+            let Some(name) = declaration.module.as_deref() else {
+                return Err(canonical_compilation_error(format!(
+                    "unsupported checked import {}",
+                    declaration.specifier
+                )));
+            };
+            if self.function_catalog.has_module(name) {
+                if let Some(item) = declaration.item.as_deref()
+                    && self.function_catalog.module_export(name, item).is_none()
+                {
+                    return Err(canonical_compilation_error(format!(
+                        "module {name} has no function {item}"
+                    )));
+                }
+                continue;
+            }
+            let published = imports
+                .get(name)
+                .and_then(|uri| exports.get(uri.as_str()))
+                .ok_or_else(|| canonical_compilation_error(format!("missing module for {name}")))?;
+            if let Some(item) = declaration.item {
+                let selector = item.replace('⟨', "<").replace('⟩', ">");
+                // A public constructor also publishes its kind. The converse
+                // is false. Do not infer a value export from a bracketed name.
+                let kind = selector.strip_prefix('<').and_then(|s| s.strip_suffix('>'));
+                if !published.contains(&selector) && !kind.is_some_and(|k| published.contains(k)) {
+                    return Err(canonical_compilation_error(format!(
+                        "missing export {selector} from {name}"
+                    )));
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// Only an omitted host payload needs inference. Resolve all lexical
     /// grants first, using the same occurrence walk as ordinary source. Never
     /// sample a declaration alone, a write, or a consuming input.
@@ -221,6 +271,29 @@ impl ProgramCompilerView<'_> {
             .and_then(|r| std::path::Path::new(&r.name).file_stem()?.to_str())
             .filter(|n| identifier(n).is_ok())
             .unwrap_or("main");
+        // Entry imports are checked before its own context declarations.
+        // Only a dependency's schema lookup can get ahead of a later import.
+        let mut before_producer_read = Some(|| {
+            let mut exports = BTreeMap::new();
+            for (_, dependency, selected) in &order {
+                let index = retained_root(dependency)?.index_with_diagnostics()?;
+                self.preflight_linked_imports(&index.root, selected, &exports)?;
+                exports.insert(
+                    dependency.canonical_uri.as_str(),
+                    index
+                        .root
+                        .program_exports()
+                        .into_iter()
+                        .map(|e| e.name)
+                        .collect(),
+                );
+            }
+            self.preflight_linked_imports(
+                &document.index_with_diagnostics()?.root,
+                &imports,
+                &exports,
+            )
+        });
         let mut program = Program::default();
         let mut interfaces: BTreeMap<String, Interface> = BTreeMap::new();
         let mut link = |name: &str,
@@ -252,7 +325,17 @@ impl ProgramCompilerView<'_> {
                     &dependencies,
                     Some(Arc::clone(&self.function_catalog)),
                     |provider, path| {
-                        self.checked_read_schema(doc, &mut reads, context, provider, path)
+                        let admission = if uri.is_some()
+                            && let Some(check) = before_producer_read.take()
+                        {
+                            check()
+                        } else {
+                            Ok(())
+                        };
+                        admission
+                            .and_then(|()| {
+                                self.checked_read_schema(doc, &mut reads, context, provider, path)
+                            })
                             .map_err(|error| {
                                 let message = error.display_message();
                                 planning_error = Some(error);

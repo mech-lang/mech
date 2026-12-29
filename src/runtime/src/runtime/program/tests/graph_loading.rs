@@ -142,6 +142,52 @@ fn sensor_runtime(uses: Option<u64>) -> (MechRuntime, Sensor) {
 }
 
 #[test]
+fn linked_imports_fail_before_an_earlier_producer_can_plan_a_host_observation() {
+    const MEASURES: &str = r#"
+@src := test://a/frame{:read(n)}
+sample := @src/n
+offset(x<m>) => <m> := x + 2<m>.
+<+ offset
+"#;
+    let sensor = Sensor::default();
+    let resolver = InMemorySourceResolver::new()
+        .with_string("./measures.mec", MEASURES)
+        .with_string(
+            "./relay.mec",
+            "+> absent/{lost}\nforward(x<m>) => <m> := x.\n<+ forward",
+        );
+    let mut compiler = RuntimeBuilder::new()
+        .function_catalog(mech_stdlib::source_catalog())
+        .source_resolver(resolver)
+        .resource_provider(Box::new(sensor.clone()))
+        .build_compiler()
+        .unwrap();
+    for (later, expected) in [
+        ("+> absent/{lost}", "absent"),
+        ("+> relay/{forward}", "absent"),
+        ("+> measures/{sample}", "sample"),
+        ("+> math/{nonexistent}", "nonexistent"),
+    ] {
+        let source = format!("+> measures/{{offset}}\n{later}\noffset(4<m>)");
+        let error = compiler
+            .compile_source(&source)
+            .err()
+            .expect("invalid import");
+        assert!(
+            error.display_message().contains(expected),
+            "{later}: {error:?}"
+        );
+        assert_eq!(sensor.planned.load(SeqCst), 0, "{later}");
+        assert_eq!(sensor.reads.load(SeqCst), 0, "{later}");
+    }
+    compiler
+        .compile_source("+> measures/{offset}\noffset(4<m>)")
+        .unwrap();
+    assert_eq!(sensor.planned.load(SeqCst), 1);
+    assert_eq!(sensor.reads.load(SeqCst), 0);
+}
+
+#[test]
 fn checked_host_observation_preserves_the_provider_scalar() {
     let source = "@typed := test://typed/value{:read(data)}\ndistance<m> := 1\nsample := @typed/data\nsample";
     for planned in [
