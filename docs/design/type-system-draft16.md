@@ -10,14 +10,18 @@ source or bytecode. Unsupported programs fail during compilation.
 
 See the [verification percentage and work list](draft16-implementation-plan.md#work-list-for-pr-1030).
 
-**Check the receiver and its inputs.** A named integer witness can bound
-an immutable result, including a live bound that can change each turn.
-If the result no longer fits, the turn aborts before publication. A guard
-such as `i <= 3` can justify passing a positive index to a three-column
-function in the selected arm. Forwarding a dependent interval through a
-generic call and live bounds on mutable slots remain open. Rust callers
-that exhaustively match `ResidentActivationError` should handle
-`LexicalIntegrity` for an assertion that fails in a selected block.
+**Check the receiver and its inputs.** A helper can forward an index
+bounded by its row width. A test such as `i <= row_length` can supply
+the upper bound in the selected arm. A measurement of a different row or
+an earlier version cannot prove the call. A retained value such as
+`~i<u64:1..=limit> := 2` has a standing requirement. When the limit
+changes, a new valid value may replace the old one before any read.
+An invalid read or store fails even if a later update would fix it.
+Publication and state migration check the final pair. Recompile older
+artifacts to include these [checks](measurements/draft16-platform.md#dependent-intervals-across-calls-and-turns).
+The bytecode format is unchanged. Rust callers that exhaustively match
+`ResidentActivationError` should handle `LexicalIntegrity` for a failed
+assertion in a selected block.
 
 **Use explicit measurement operations.** The [Platform examples](measurements/draft16-platform.md#explicit-measurement-library)
 provide named temperature points, differences, angles, phase, roots,

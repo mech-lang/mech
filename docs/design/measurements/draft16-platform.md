@@ -9,6 +9,7 @@ requirements. This comparison starts at `ce6b77b561` on
 fetched. The specification date is 21 December 2026. MechScript is deferred.
 
 See the [verification percentage](../draft16-implementation-plan.md#work-list-for-pr-1030),
+[dependent intervals across calls and turns](#dependent-intervals-across-calls-and-turns),
 [checked intervals and measurement contracts](#checked-intervals-and-measurement-contracts),
 [ordered calls and optional inputs](#ordered-calls-and-optional-inputs),
 [integer ranges and live failures](#integer-ranges-and-live-failures),
@@ -2658,6 +2659,214 @@ python3 -B scripts/draft16_progress.py --case C-0416 --case C-0559
 python3 -B scripts/draft16_progress.py --check --audit-references --since 56d3c673a7
 ```
 
+## Dependent intervals across calls and turns
+
+One requirement in [the ledger](draft16-platform.csv), S-0324, covers all
+of §4.3. An index can pass through a helper that knows only the width of
+its own row. The receiving function can use that index without requiring
+a second annotation or access to the caller's source.
+
+```mech
+get(x<[f64]:1,*n>, i<u64:1..=n>) => <f64> := x[i].
+pick(row<[f64]:1,*m>, j<u64:1..=m>) => <f64> := get(i: j, x: row).
+a := pick([1 2 3], 2u64)
+b := pick([4 5 6 7], 3u64)
+[a b]
+```
+
+The caller can use different names and a different argument order.
+In the [production tests](../../../src/runtime/tests/support/interval_arguments.rs)
+the functions run locally and across a library and a client. Passing
+an index checked against a different row fails even if both widths have
+the same name in their respective modules.
+
+### First observed differences
+
+The starting checkout was `311285ab41` on `codex/type-system-draft16`.
+The native parent was `2c084ec712` and `integration/v0.4` was `b195551e26`.
+The table distinguishes the first observations from additional failures
+found while changing the compiler.
+
+| Program or test | First observation | Result through `47fbdcdd82` |
+| --- | --- | --- |
+| Direct `get` and the helper above | Direct lookup gave 2. The helper stopped during checking at argument 2 of `get`, with `found <u64:1..=m>`. | The two calls give [2, 6], including the imported helper. |
+| `take(width, i)` with `i<u64:1..=width>` | Renaming the actual witness to `w` caused a type error. Reusing the name `width` but passing another variable as the limit incorrectly passed checking of an unused helper. | The valid call publishes 2. The different input fails at argument 2 before emission. |
+| Return `v` as `u64:1..=n` | The first parameter repair still rejected `found <u64>` at the result. | Width 3 admits 2 and rejects constant 4. A live limit falling below 3 aborts twice. Resetting the limit restores the selected result. |
+| `~v<u64:1..=w> := 3` | Compilation required fixed endpoints. A name in the lower position also triggered `unsupported-interval-endpoint`. | Both positions and a computed upper bound use the checked receiver. Invalid seeds fail at activation. The slot can be updated to a valid successor in the same turn. |
+| Migrate 3 to an instance whose new limit is 2 | An intermediate build accepted the pair (2, 3) when refreshing a migrated projection. | Refresh rejects the candidate. A compatible limit of 3 accepts it. The original program still reaches 4. |
+| Use `get(row, index(row, i))`, an alias of its result, or `i <= row_length` | After the initial parameter fix the checker still reported an unproved interval. Folding initially lost the resolved length operation. | The result and a copy reach the same call. Both comparison orders work. A guard on another row or on the other arm gives no proof. |
+| Change a value after measuring the row | A first implementation of return evidence invalidated the returned index even on changing the original integer input. | Incrementing that input still selects 20 then 30. Replacing the measured row revokes the stale proof. |
+| Change a retained index's limit, then pass the index | Checking refused the call even on a change from 3 to 2 with index 2. | That call succeeds. Going from 2 to 1 fails before the call even when a second update would restore the limit. Both failed attempts keep zero and a valid retry publishes 2. |
+| Replaceable callee with a literal actual | A subtraction in a different target gave a static underflow. A first repair still failed on `fractional-integer-store`. | The safe target runs. Only selecting the failing target causes subtraction, division, overflow, a fractional store or an out-of-range store to abort. The original target works again. |
+
+### Which operations can publish
+
+For a measured row [10, 20, 30], an explicit checked binding permits
+the same lookup to run twice and publish 40 and 60 after multiplication by
+two. Attempting index 4 twice keeps 60. Switching the step function to
+restart at 1 publishes 20. The invalid turns perform no multiplication.
+
+[State tests](../../../src/runtime/tests/support/retained_intervals.rs)
+cover a narrower upper bound, a raised lower bound, direct and compound
+stores, a read before repair and a successful simultaneous replacement.
+An invalid store fails at its occurrence even if the next instruction
+would overwrite it. A change to the witness alone makes a check due
+at the first protected read or at publication. A new valid value can
+replace the old one without reading it. The [writer control](../../../src/runtime/tests/support/writer_parity.rs)
+counts zero staged sends if the read fails first, one if a send precedes
+it, and one if only publication discovers the failure. Both failed attempts
+keep the committed pair (3, 3) and the single prior delivery. A successful
+retry adds one delivery.
+
+### Ownership of the decisions
+
+| Commit | Production added / removed | Tests added / removed | Earlier decision and surviving owner |
+| --- | ---: | ---: | --- |
+| `baa7b7f2cc` | 381 / 115 | 255 / 0 | Replaced comparisons of bound names at calls with `CheckedInterval` and formal input positions. Removed the separate `SemanticBuilder::require_receiver` comparison loop. `require_extents` emits the checked obligations for stores and returns. |
+| `267b1d3d6c` | 18 / 3 | 26 / 0 | Replaced a delimiter test with traversal of the retained scalar constraint for either endpoint. |
+| `c4930cd653` | 27 / 1 | 100 / 0 | `SemanticBuilder` keeps selected call inputs out of unconditional constant evaluation. Arithmetic and conversion helpers consult the same evidence. |
+| `60e62a3ac8` | 158 / 31 | 287 / 33 | Removed the fixed-endpoint refusal. The graph uses the receiver on an update, an ordered read and publication. Migration uses the existing integrity constraint on the same predicate. |
+| `47fbdcdd82` | 400 / 55 | 224 / 0 | Removed the independent retained-interval map in `Bindings`. Handler checking and emission consume the declaration's checked plan. `Module::instance` gives closed evaluation and specialization the same resolved sites. Length evidence uses the selected operation and axis. |
+
+The five commits changed 26 files (+1,835/−197) before documentation.
+Test counts include the verifier's in-module negative tests. The three
+remaining `typed_*.rs` files total 4,046 lines (+2,646/−3,354 relative
+to `7e6bf7f6fa`). The verifier rejects a missing retained predicate at
+the declaration before building any graph. This change uses existing graph
+operations and bytecode. Rebuild older artifacts for the new checks.
+The ordinary and checked document environments, traversal of specialized
+bodies and control emission still require consolidation. A successful
+interval test does not establish general evidence reuse after suspension.
+See [#865](https://github.com/mech-lang/mech/issues/865),
+[#1034](https://github.com/mech-lang/mech/issues/1034) and
+[#1043](https://github.com/mech-lang/mech/issues/1043).
+
+### What the test runs establish
+
+At `47fbdcdd82` the 19 focused runtime tests passed. The runtime suite
+had 905 unit tests, 52 constant binding tests, 318 graph tests and 69
+source acceptance tests pass. The manual source profiler was ignored.
+The graph run includes EKF and N-body. An earlier intermediate run
+had one failure in `a_proven_result_can_fill_the_next_parameter` after
+we added a case that changes the original input. The repaired run passed
+all 318 graph tests.
+
+All four selected `draft16_conformance` tests passed with a required
+hardware adapter, 315 filtered. For the checked index and multiplication,
+the trace contained six successful steps per executor across the three
+routes and two optimization settings. Each step executed one host lane
+on the interpreter, one dispatched lane on resident CPU and Cranelift JIT,
+and one dispatch with one readback on Apple M3 Metal. The interval checks
+remain on the host. The test asserts zero host and dispatched arithmetic
+lanes on both failures. The dispatch assertion concerns this designated
+operation only. The run does not qualify standalone physics executables
+or a synchronous full-trace Metal replay.
+
+The ledger gained one group. The reference audit found 314 Rust function
+names and two documented CLI controls across 540 credited rows at 75
+revisions. Eleven progress-tool tests passed. This audit checks references
+and the scoring rules. It does not re-execute historical cases.
+
+| Scope | Result |
+| --- | --- |
+| Selected syntax suites | 622 passed |
+| Core | 488 passed. Separate `no_std` check passed. |
+| Engine, compiler-only | 548 passed |
+| Engine, full | 1,237 passed |
+| Runtime | 1,344 passed. One manual phase profiler ignored. |
+| CLI and host | 209 passed |
+| Native and artifact controls | 21 passed. One explicitly ignored standalone linked-iteration build. |
+| Cross-executor interval and integer selection | 4 passed |
+| GPS/IMU host | 229 passed in the isolated rerun |
+
+The first GPS/IMU run, during concurrent builds before the final interval
+controls, passed 227 tests and missed the host deadline once. With
+optimization off, the interpreter took 1,185 ms at `gps-peak` against
+the 1,000 ms limit. The host rejected publication. After the other builds finished, I ran the freshly built test binary from
+`hosts/gpu` with `MECH_REQUIRE_GPU=1`, `--test-threads=1` and `--nocapture`.
+The full 229-test suite passed in 185.68 seconds. The test program reported
+Apple M3 Metal. This run and the earlier failure used different revisions,
+so the retry cannot isolate the cause of the timing difference.
+No runtime limit changed. These checks measure conformance. They do
+not establish a latency bound.
+
+The [previous CI run](https://github.com/mech-lang/mech/actions/runs/52533992255)
+on `311285ab41` passed 24 jobs and failed six. The [same-binary job](https://github.com/mech-lang/mech/actions/runs/52533992255/job/162534553790)
+had 63 passes, ten failures and two ignored. All ten names and first
+diagnostics matched the [base](https://github.com/mech-lang/mech/actions/runs/51489184203/job/159120607946)
+after normalizing compiler positions, temporary paths and SHAs. Both
+count assertions failed with the same operands, (9, 1) against (2, 1)
+and (11, 2) against (10, 2). The other failures were one missing launcher
+match, three argument mismatches, two invalid range endpoints and two
+local-kind mismatches.
+
+The [public CLI selection](https://github.com/mech-lang/mech/actions/runs/52533992255/job/162534553782),
+[native codegen policy](https://github.com/mech-lang/mech/actions/runs/52533992255/job/162534406097),
+[hosted checkout timeout](https://github.com/mech-lang/mech/actions/runs/52533992255/job/162534553818),
+[Windows checkout path](https://github.com/mech-lang/mech/actions/runs/52533992255/job/162534553566)
+and [formatting check](https://github.com/mech-lang/mech/actions/runs/52533992255/job/162534553457)
+remain separate. Rustfmt on the 26 changed Rust files now reports only
+`frontend.rs`. Its proposed additions and removals match the ones on
+`311285ab41` line for line. The two earlier formatting differences in
+`function_argument_shape.rs` and `measurements.rs` are gone. The CI
+observations above apply to the previous head.
+
+### Comparison and collection keys remain separate checks
+
+For C-0390 I ran ten CLI cases on `47fbdcdd82` with and without
+`--no-opt`, then repeated with `tag<m> := 4` before the declarations.
+Use `mech --no-config run` with the following module. Parentheses
+around the keys distinguish a map from a record with named fields.
+
+```mech
+low<in_f64> := 7
+middle<m_f64> := 0.1778
+high<in_f64> := 7.000000000000001
+keys := {(low): 1, (middle): 2, (high): 3}
+keys
+```
+
+The control with both inch keys without `(middle): 2` produces two entries
+with distinct values, 1 and 3. The mixed literal above, its equivalent
+with explicit unit suffixes and the corresponding set each fail at
+compilation with `incompatible collection element kinds`. Declaring
+`keys<{m_f64: u64}>` on the two-entry control makes both keys round to
+the same value and reports a duplicate. Twelve inches and one foot
+produce a duplicate directly. Opposite signed zeros give one set member
+and a duplicate map key. Looking up `keys{middle}` in the two-entry
+control stops at `unsupported Platform node BraceSubscript`.
+
+Those failures leave heterogeneous grouping and lookup open. The scalar
+ordering control in `check_host_scaling` still passes. See
+[#1043](https://github.com/mech-lang/mech/issues/1043) and
+[#1034](https://github.com/mech-lang/mech/issues/1034).
+
+### Running the interval controls
+
+The graph tests create a fresh runtime for source, an in-memory artifact
+and encoded then decoded bytecode. They repeat with optimizations off and
+on. Compile refusals stop before artifact production. The migration test
+uses the runtime's source and decoded replacement paths. Verifier tests
+modify the checked record before graph construction.
+
+```sh
+export CARGO_TARGET_DIR="$PWD/target/graph-tests" CARGO_INCREMENTAL=0
+export CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_BUILD_JOBS=4
+cargo test --offline --locked -p mech-runtime --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks --test draft16_graph --no-fail-fast -- --nocapture --test-threads=2 interval_arguments retained_intervals selected_arguments live_interval_checks_keep_the_staged_prefix_private
+cargo test --offline --locked --target-dir target/graph-tests -p mech-core --features full --lib
+cargo test --offline --locked -p mech-engine --features full_compiler,serde,resident-artifact,mech-core/full --lib --test canonical_source_semantics --test canonical_source_structures --test resident_ekf_artifact_closure --no-fail-fast
+cargo test --offline --locked -p mech-engine --no-default-features --features full_compiler --lib --test memory_runtime --test canonical_source_semantics --no-fail-fast
+cargo test --offline --locked --target-dir target/graph-tests -p mech-syntax --features compiler,serde --lib --test canonical_recursive_core_schema --test canonical_draft16 --test grammar_correction_ledger --test canonical_application_streaming --test canonical_parser_isolation --test canonical_function_arrows --test canonical_multiline_comprehensions --test canonical_document_classification --no-fail-fast
+cargo test --offline --locked -p mech-runtime --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks --lib --test canonical_constant_binding --test source_acceptance --test draft16_graph --no-fail-fast -- --test-threads=2
+CARGO_BUILD_JOBS=2 MECH_REQUIRE_GPU=1 cargo test --offline --locked -p mech-gpu -p mech-stdlib --no-default-features --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native,mech-gpu/draft16-native,mech-gpu/draft16-gpu --test canonical_artifact_iteration --test canonical_artifact_f64 --test native_artifact_f64_lowering --target-dir target/graph-tests --no-fail-fast -- --nocapture --test-threads=1
+CARGO_BUILD_JOBS=2 MECH_REQUIRE_GPU=1 cargo test --offline --locked -p mech-gpu -p mech-stdlib --no-default-features --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native,mech-gpu/draft16-native,mech-gpu/draft16-gpu --test draft16_conformance --target-dir target/graph-tests --no-fail-fast -- --nocapture --test-threads=1 dependent_intervals_all_executors retained_interval_checks_all_executors selected_argument_checks_all_executors successful_integer_domains_all_executors
+MECH_REQUIRE_GPU=1 cargo test --offline --locked -p mech-gpu --no-default-features --features gps-imu --bin draft16-gps-imu --target-dir target/graph-tests -- --test-threads=1 --nocapture
+MECH_REQUIRE_GPU=1 cargo test --offline --locked --target-dir target/graph-tests -p mech --no-default-features --features run,build,cranelift_build,draft16-native,draft16-gpu,pretty_print --lib --test draft16_run --test mech_cli_host --no-fail-fast -- --test-threads=2
+cargo check --locked --offline --target-dir target/graph-tests -p mech-core --no-default-features --features no_std
+python3 -B scripts/draft16_progress.py --check --audit-references --since 311285ab41
+python3 -B scripts/draft16_progress.py --case S-0324 --case S-0836
+```
+
 ## Checked intervals and measurement contracts
 
 The tests below use fresh runtimes for source, an in-memory artifact and
@@ -2697,10 +2906,9 @@ outcomes were observed after `f7ffbc6f71`.
 | Candidate stays 3 while w changes | Open, closed, lower, upper and signed cases reach 3. Two invalid turns fail a lexical check, stage zero sends and preserve both 3s. Selecting the identity step commits the next turn. |
 | Remove the source from a checked interval | Verification identifies the receiving source range before graph construction. |
 
-S-0324 stays partial. Forwarding an input whose interval depends on another
-symbolic parameter and a mutable slot with live limits need further work.
-An initial check alone cannot constrain future stores or revalidate a
-retained value. Current mutable interval slots require fixed limits.
+At that checkpoint S-0324 stayed partial. The
+[subsequent interval changes](#dependent-intervals-across-calls-and-turns)
+cover symbolic forwarding, mutable slots and revalidation of live limits.
 
 ### Explicit measurement library
 
