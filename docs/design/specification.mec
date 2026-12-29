@@ -2804,8 +2804,8 @@ kind-record := left-brace, whitespace0,
                ?(",…"), whitespace0, right-brace ;
 kind-matrix := left-bracket, kind-with-option, right-bracket,
                ?colon, ?[list-separator, literal] ;
-kind-tuple := left-parenthesis, [list-separator, kind],
-              right-parenthesis ;
+kind-tuple := left-parenthesis, [list-separator, kind-with-option],
+              right-parenthesis, ?(space-tab0, output-operator, space-tab0, kind-with-option) ;
 kind-scalar := identifier, ?(colon, range-expression) ;
 
 expression := application-expression,

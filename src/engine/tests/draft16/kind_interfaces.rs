@@ -87,6 +87,11 @@ fn equivalent_platform_kinds_survive_format_and_independent_import() {
         ("{u64}", "set(u64)"),
         ("{string:u64}", "map(string, u64)"),
         ("(f64, u64)", "tuple(f64, u64)"),
+        ("(i64?, u64)", "tuple(option(i64), u64)"),
+        (
+            "(i64?, u64) ⇒ bool?",
+            "function(inputs(option(i64), u64), option(bool))",
+        ),
         ("{x<f64>, y<f64>}", "record(x<f64>, y<f64>)"),
         ("f64?", "option(f64)"),
         ("<u8>", "kind(u8)"),

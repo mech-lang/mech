@@ -253,7 +253,7 @@ integer-literal	typed-integer|untyped-integer	dot-subscript-int|rational-literal
 intersection	ws0e	set-operator
 invariant-define	assign-operator|define-operator|exclamation|expression|identifier	statement
 join	ws0e	table-operator
-kind	kind-any|kind-atom|kind-empty|kind-kind|kind-map|kind-matrix|kind-record|kind-scalar|kind-set|kind-table|kind-tuple	kind-map|kind-set|kind-tuple|kind-with-option
+kind	kind-any|kind-atom|kind-empty|kind-kind|kind-map|kind-matrix|kind-record|kind-scalar|kind-set|kind-table|kind-tuple	kind-map|kind-set|kind-with-option
 kind-annotation	kind-with-option|left-angle|right-angle	binding|enum-variant-inline-kind|enum-variant-kind|field|fsm|fsm-specification|function-arg|function-define-expression|function-define-match-arms|header-field|kind-define|kind-record|kind-table|literal|var
 kind-any	asterisk	kind
 kind-atom	colon|identifier	kind
@@ -266,8 +266,8 @@ kind-record	identifier|kind-annotation|left-brace|list-separator|right-brace|whi
 kind-scalar	colon|identifier|range-expression	kind
 kind-set	colon|kind|left-brace|literal|right-brace	kind
 kind-table	bar|colon|identifier|kind-annotation|list-separator|literal|space-tab1	kind
-kind-tuple	kind|left-parenthesis|list-separator|right-parenthesis	kind
-kind-with-option	kind|question	kind-annotation|kind-kind|kind-matrix
+kind-tuple	kind-with-option|left-parenthesis|list-separator|output-operator|right-parenthesis|space-tab0	kind
+kind-with-option	kind|question	kind-annotation|kind-kind|kind-matrix|kind-tuple
 l1	l2|logic-operator	formula
 l2	comparison-operator|l3	l1
 l3	add-sub-operator|l4	l2
@@ -365,7 +365,7 @@ option-value	identifier|string	option-mapping
 or	ws0e	logic-operator
 ordered-list	ordered-list-item|sublist	mechdown-list|sublist
 ordered-list-item	number|paragraph-newline|period|ul-subtitle	ordered-list
-output-operator	output-operator-a|output-operator-u	activation-arm|fsm-output|fsm-specification|function-define-expression|function-define-match-arms|function-define-statements|function-match-arm|match-arm
+output-operator	output-operator-a|output-operator-u	activation-arm|fsm-output|fsm-specification|function-define-expression|function-define-match-arms|function-define-statements|function-match-arm|kind-tuple|match-arm
 output-operator-a	whitespace0	output-operator
 output-operator-u	whitespace0	output-operator
 paragraph	idea-sigil|mika-section-close|new-line|paragraph-element	citation|paragraph-newline|section-element
@@ -454,7 +454,7 @@ source-path-component	source-path-component-token	source-mec-path
 source-path-component-token	alpha-token|dash|digit-token|percent|period|underscore	source-path-component
 space	none	identifier-path-segment-emoji|raw-hyperlink|raw-text|space-tab|text|unordered-list-item|whitespace
 space-tab	nbsp|space|tab|thin-space	comment|newline-indent|row-separator|space-tab0|space-tab1|ws0e|ws1e
-space-tab0	space-tab	abstract-el|alignment-separator|blank-line|code-block|code-terminal|error-block|figures-row|float|generator|idea-block|import-alias-operator|info-block|inline-table|inline-table-header|inline-table-row|matrix-column|matrix-row|mechdown-table-header|mechdown-table-row|module-import|parenthetical-term|prompt|question-block|quote-block|row-separator|set-comprehension|subtitle|success-block|table-column|table-header|table-row|table-row2|table-separator|thematic-break|title-front-matter|ul-subtitle|warning-block
+space-tab0	space-tab	abstract-el|alignment-separator|blank-line|code-block|code-terminal|error-block|figures-row|float|generator|idea-block|import-alias-operator|info-block|inline-table|inline-table-header|inline-table-row|kind-tuple|matrix-column|matrix-row|mechdown-table-header|mechdown-table-row|module-import|parenthetical-term|prompt|question-block|quote-block|row-separator|set-comprehension|subtitle|success-block|table-column|table-header|table-row|table-row2|table-separator|thematic-break|title-front-matter|ul-subtitle|warning-block
 space-tab1	space-tab	import-declaration|inline-table-header|kind-table|mechdown-table-row|table-header|table-row|ul-subtitle
 spaced-subtract	raw-subtract|ws1e	subtract
 spread-operator	spread-operator-a|spread-operator-u	pattern-array-token

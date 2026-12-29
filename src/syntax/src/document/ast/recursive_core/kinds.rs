@@ -195,8 +195,16 @@ impl KindTupleSyntax {
     pub fn opening_parenthesis(&self) -> Option<SyntaxToken> {
         direct_token(&self.0, SyntaxKind::LeftParen, 0)
     }
-    pub fn items(&self) -> Vec<KindSyntax> {
+    pub fn item_kinds(&self) -> Vec<KindWithOptionSyntax> {
         children(&self.0)
+    }
+
+    /// Bare kinds for clients that do not need the optional suffix.
+    pub fn items(&self) -> Vec<KindSyntax> {
+        self.item_kinds()
+            .iter()
+            .filter_map(|item| item.kind())
+            .collect()
     }
     pub fn closing_parenthesis(&self) -> Option<SyntaxToken> {
         direct_token(&self.0, SyntaxKind::RightParen, 0)
@@ -204,12 +212,39 @@ impl KindTupleSyntax {
 }
 
 impl KindFunctionSyntax {
+    // Only the direct closing parenthesis separates inputs from the
+    // result. Nested tuple and function kinds own their own delimiters.
+    fn signature_kinds(&self, result: bool) -> impl Iterator<Item = KindWithOptionSyntax> {
+        use crate::document::SyntaxElement;
+        let mut after_parameters = false;
+        self.0
+            .children_with_tokens()
+            .into_iter()
+            .filter_map(move |item| match item {
+                SyntaxElement::Token(t) if t.kind() == SyntaxKind::RightParen => {
+                    after_parameters = true;
+                    None
+                }
+                SyntaxElement::Node(n) if after_parameters == result => {
+                    KindWithOptionSyntax::cast(n)
+                }
+                _ => None,
+            })
+    }
+
+    pub fn parameter_kinds(&self) -> Vec<KindWithOptionSyntax> {
+        self.signature_kinds(false).collect()
+    }
+
+    /// Bare kinds for clients that do not need the optional suffix.
     pub fn parameters(&self) -> Vec<KindSyntax> {
-        children(&self.0)
+        self.signature_kinds(false)
+            .filter_map(|item| item.kind())
+            .collect()
     }
 
     pub fn result(&self) -> Option<KindWithOptionSyntax> {
-        child(&self.0)
+        self.signature_kinds(true).next()
     }
 }
 

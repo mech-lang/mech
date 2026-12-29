@@ -617,7 +617,7 @@ impl KindContinuation {
                         if parser.push_nesting() {
                             self.push(Frame::PopNesting);
                             self.push(Frame::TupleItem(node, false, false));
-                            self.push(Frame::Call(rules::KIND));
+                            self.push(Frame::Call(rules::KIND_WITH_OPTION));
                         } else {
                             self.push(Frame::Nesting(Box::new(NestingContinuation::new())));
                         }
@@ -657,7 +657,7 @@ impl KindContinuation {
                 Frame::TupleSeparator(node, committed) => {
                     if self.result == Attempt::Matched {
                         self.push(Frame::TupleItem(node, committed, true));
-                        self.push(Frame::Call(rules::KIND));
+                        self.push(Frame::Call(rules::KIND_WITH_OPTION));
                     } else {
                         self.push(Frame::TupleClose(committed));
                         self.base(rules::RIGHT_PARENTHESIS);

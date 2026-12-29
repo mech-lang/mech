@@ -10968,9 +10968,9 @@ fn kind_expr(
         }
         KindValueSyntax::Tuple(tuple) => KindExpr::Tuple(
             tuple
-                .items()
+                .item_kinds()
                 .iter()
-                .map(|kind| kind_expr(kind, dimensions, declarations))
+                .map(|kind| kind_with_option_expr(kind, dimensions, declarations))
                 .collect::<Result<Vec<_>, _>>()?
                 .into_boxed_slice(),
         ),
@@ -11241,6 +11241,15 @@ fn annotation_schema_body(
     let kind = annotation
         .kind()
         .ok_or_else(|| missing_kind_child(annotation.syntax(), "kind annotation"))?;
+    optional_schema_body(&kind, dimensions, declarations, pending)
+}
+
+fn optional_schema_body(
+    kind: &mech_syntax::document::KindWithOptionSyntax,
+    dimensions: &mut DimensionEnvironmentBuilder,
+    declarations: &BTreeMap<String, SchemaDraft>,
+    pending: &BTreeSet<String>,
+) -> Result<SchemaBody, SourceSemanticError> {
     let inner = kind
         .kind()
         .ok_or_else(|| missing_kind_child(kind.syntax(), "optional kind"))?;
@@ -11362,16 +11371,7 @@ fn kind_schema_body(
             let element = matrix
                 .element()
                 .ok_or_else(|| missing_kind_child(matrix.syntax(), "matrix element kind"))?;
-            let element_kind = element
-                .kind()
-                .ok_or_else(|| missing_kind_child(element.syntax(), "matrix element kind"))?;
-            let mut element = kind_schema_body(&element_kind, dimensions, declarations, pending)?;
-            if matrix
-                .element()
-                .is_some_and(|element| element.question_mark().is_some())
-            {
-                element = SchemaBody::Option(Box::new(element));
-            }
+            let element = optional_schema_body(&element, dimensions, declarations, pending)?;
             SchemaBody::Matrix {
                 element: Box::new(element),
                 dimensions: matrix_kind_extents(
@@ -11386,9 +11386,9 @@ fn kind_schema_body(
         }
         KindValueSyntax::Tuple(tuple) => SchemaBody::Tuple(
             tuple
-                .items()
+                .item_kinds()
                 .iter()
-                .map(|kind| kind_schema_body(kind, dimensions, declarations, pending))
+                .map(|kind| optional_schema_body(kind, dimensions, declarations, pending))
                 .collect::<Result<Vec<_>, _>>()?
                 .into_boxed_slice(),
         ),

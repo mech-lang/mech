@@ -199,17 +199,22 @@ impl Kinds {
         let depth = depth + 1;
         let parse = |s: &str| self.parse(s, depth);
         let value = |s: &str| parse(s)?.concrete();
-        if let Some((i, _)) = positions(text)?
-            .into_iter()
-            .find(|(i, c)| *c == '=' && text[*i..].starts_with("=>"))
-        {
-            let left = text[..i].trim();
+        // Resolve only an arrow at this boundary. Never normalize the
+        // whole string, which also carries nominal names and typed paths.
+        if let Some((left, result)) = positions(text)?.into_iter().find_map(|(i, c)| {
+            let result = match c {
+                '=' => text[i..].strip_prefix("=>")?,
+                '⇒' => text[i..].strip_prefix('⇒')?,
+                _ => return None,
+            };
+            Some((text[..i].trim(), result.trim()))
+        }) {
             let args = if let Some(group) = wrapped(left, '(', ')')? {
                 split(group, ',')?
             } else {
                 vec![left]
             };
-            return self.signature(&args, text[i + 2..].trim(), depth);
+            return self.signature(&args, result, depth);
         }
         // Parameter and nominal declaration parsing consume their own
         // mode marker. No other kind occurrence can introduce a transfer.

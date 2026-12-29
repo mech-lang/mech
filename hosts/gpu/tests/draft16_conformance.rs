@@ -109,6 +109,7 @@ fn counted_provider_stages_all_executors() {
         writer_parity::write_evidence::ordered_stage(executor, opt);
         writer_parity::write_evidence::cleanup(executor, opt);
         writer_parity::write_evidence::guarded_product(executor, opt);
+        parity::composable_options::optional_positions(executor, opt);
         parity::counted_calls::arguments(executor, opt);
     });
 }

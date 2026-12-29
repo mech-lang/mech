@@ -156,3 +156,32 @@ pub(crate) fn counted_options(ex: &GraphNumericBackend, opt: Optimizations) {
         });
     }
 }
+
+#[test]
+fn optional_inputs_preserve_their_tag_in_tuples_and_callback_parameters() {
+    review_composition::cpu(optional_positions);
+}
+
+pub(crate) fn optional_positions(ex: &GraphNumericBackend, opt: Optimizations) {
+    for prefix in ["", "d<m> := 1\n"] {
+        for (seed, expected) in [("_", None), ("9i64", Some(9))] {
+            for (inputs, result) in [("(i64?) => i64?", "i64?"), ("(i64?) ⇒ i64?", "i64?")] {
+                let source = format!(
+                    "{prefix}pass(x<i64?>) => <{result}> := x.\napply(f<{inputs}>, x<i64?>) => <{result}> := f(x).\nitem<i64?> := {seed}\nout := apply(pass, item)\nout"
+                );
+                on_routes(ex, opt, &source, |rt| {
+                    assert_eq!(output(rt), optional(expected), "{source}")
+                });
+            }
+            let source =
+                format!("{prefix}item<i64?> := {seed}\nout<(i64?, u64)> := (item, 3u64)\nout");
+            on_routes(ex, opt, &source, |rt| {
+                assert_eq!(
+                    output(rt),
+                    Data::Tuple(Box::new([optional(expected), Data::U64(3)])),
+                    "{source}"
+                )
+            });
+        }
+    }
+}

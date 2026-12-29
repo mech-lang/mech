@@ -155,6 +155,7 @@ fn grammar_correction_ledger_is_well_formed_and_applied_to_the_canonical_grammar
                 | "MATCH-001"
                 | "COUNT-001"
                 | "COUNT-002"
+                | "KIND-001"
                 | "ADDRESS-002"
                 | "TITLE-001"
                 | "LIST-001"
@@ -168,6 +169,7 @@ fn grammar_correction_ledger_is_well_formed_and_applied_to_the_canonical_grammar
         "MATCH-001",
         "COUNT-001",
         "COUNT-002",
+        "KIND-001",
         "ADDRESS-002",
         "TITLE-001",
         "LIST-001",
@@ -186,6 +188,10 @@ fn grammar_correction_ledger_is_well_formed_and_applied_to_the_canonical_grammar
     assert!(rules.contains("application-operator"));
     assert!(rules.contains("application-stage"));
     assert!(has_count_choice_and_stage(&specification));
+    assert_eq!(
+        canonical_rule_body(&specification, "kind-tuple").as_deref(),
+        Some("left-parenthesis,[list-separator,kind-with-option],right-parenthesis,?(space-tab0,output-operator,space-tab0,kind-with-option)")
+    );
     assert_eq!(
         canonical_rule_body(&specification, "identifier").as_deref(),
         Some("(alpha-token|emoji),*(alpha-token|digit-token|identifier-symbol|emoji)")

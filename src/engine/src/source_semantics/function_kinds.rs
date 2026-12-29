@@ -75,33 +75,28 @@ impl SemanticBuilder {
         if optional.question_mark().is_some() {
             return Err(function_kind_storage_error(annotation.syntax()));
         }
-        let schema = |kind: &KindSyntax, optional: bool| {
+        let schema = |kind: &mech_syntax::document::KindWithOptionSyntax| {
             let mut dimensions = DimensionEnvironmentBuilder::new();
             let body =
-                kind_schema_body(kind, &mut dimensions, &self.types.kinds, &BTreeSet::new())?;
+                optional_schema_body(kind, &mut dimensions, &self.types.kinds, &BTreeSet::new())?;
             Ok(SchemaDraft {
-                body: if optional {
-                    SchemaBody::Option(Box::new(body))
-                } else {
-                    body
-                },
+                body,
                 dimension_parameters: dimensions.into_declarations(),
             })
         };
         let parameters = function
-            .parameters()
+            .parameter_kinds()
             .iter()
-            .map(|kind| schema(kind, false))
+            .map(schema)
             .collect::<Result<_, SourceSemanticError>>()?;
         let result = self.required(
             function.result(),
             function.syntax(),
             "a function result kind",
         )?;
-        let inner = self.required(result.kind(), result.syntax(), "a function result kind")?;
         Ok(Some(FunctionKind {
             parameters,
-            result: schema(&inner, result.question_mark().is_some())?,
+            result: schema(&result)?,
         }))
     }
 

@@ -424,3 +424,36 @@ fn a_function_terminator_is_not_part_of_the_final_resource_path() {
         assert_eq!(path.text().unwrap(), expected, "{source}");
     }
 }
+
+#[test]
+fn tuple_fields_and_function_parameters_own_their_option_suffixes() {
+    for source in [
+        "<step> := <(i64?, u8, f64?) => bool>",
+        "<step> := ⟨(i64?, u8, f64?) ⇒ bool⟩",
+    ] {
+        let doc = retained(source);
+        let arrow = descendant(doc.syntax(), SyntaxKind::KindFunction).unwrap();
+        let signature = KindFunctionSyntax::cast(arrow).unwrap();
+        assert_eq!(signature.parameters().len(), 3);
+        let inputs = signature.parameter_kinds();
+        assert_eq!(
+            inputs
+                .iter()
+                .map(|x| x.question_mark().is_some())
+                .collect::<Vec<_>>(),
+            [true, false, true]
+        );
+        let result = signature.result().unwrap();
+        assert_eq!(result.syntax().text().unwrap(), "bool");
+        assert!(result.question_mark().is_none());
+    }
+    for source in ["v<(i64?, u8)> := (_, 2u8)", "v⟨(i64?, u8)⟩ := (_, 2u8)"] {
+        let doc = retained(source);
+        let tuple = descendant(doc.syntax(), SyntaxKind::KindTuple).unwrap();
+        let tuple = KindTupleSyntax::cast(tuple).unwrap();
+        assert_eq!(tuple.items().len(), 2);
+        let fields = tuple.item_kinds();
+        assert!(fields[0].question_mark().is_some());
+        assert!(fields[1].question_mark().is_none());
+    }
+}

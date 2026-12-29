@@ -706,46 +706,53 @@ skip(@o<logger>, x<i64?>) => (r<report>) :=
   r = slot(@out, 9i64)
 }
 r"#;
-    writer_routes(ex, opt, source, true, |rt, sink, _| {
-        use mech_core::ValueDataDraft as D;
-        let check = |rt: &mech_runtime::MechRuntime, a, b, item: Option<i64>| {
-            let data = rt
-                .program_output_value()
-                .unwrap()
-                .unwrap()
-                .value()
-                .canonical_data_draft()
-                .unwrap();
-            let field = |name: &str, value| mech_core::snapshot::NamedValueDraft {
-                name: name.to_owned(),
-                value,
+    for program in [
+        source.to_owned(),
+        source
+            .replace("<item-kind> := <i64?>\n", "")
+            .replace("logger, item-kind", "logger, i64?"),
+    ] {
+        writer_routes(ex, opt, &program, true, |rt, sink, _| {
+            use mech_core::ValueDataDraft as D;
+            let check = |rt: &mech_runtime::MechRuntime, a, b, item: Option<i64>| {
+                let data = rt
+                    .program_output_value()
+                    .unwrap()
+                    .unwrap()
+                    .value()
+                    .canonical_data_draft()
+                    .unwrap();
+                let field = |name: &str, value| mech_core::snapshot::NamedValueDraft {
+                    name: name.to_owned(),
+                    value,
+                };
+                assert_eq!(
+                    data,
+                    D::Record(Box::new([
+                        field(
+                            "info",
+                            D::Record(Box::new([
+                                field("first", D::U8(a)),
+                                field("last", D::I16(b))
+                            ]))
+                        ),
+                        field(
+                            "item",
+                            D::Option(mech_core::snapshot::OptionDraft {
+                                present: item.is_some(),
+                                value: item.map(|v| Box::new(D::I64(v)))
+                            })
+                        )
+                    ]))
+                );
             };
-            assert_eq!(
-                data,
-                D::Record(Box::new([
-                    field(
-                        "info",
-                        D::Record(Box::new([
-                            field("first", D::U8(a)),
-                            field("last", D::I16(b))
-                        ]))
-                    ),
-                    field(
-                        "item",
-                        D::Option(mech_core::snapshot::OptionDraft {
-                            present: item.is_some(),
-                            value: item.map(|v| Box::new(D::I64(v)))
-                        })
-                    )
-                ]))
-            );
-        };
-        check(rt, 1, -2, None);
-        rt.step_active_program().unwrap();
-        check(rt, 3, -4, Some(9));
-        rt.select_callback("slot", "main", "skip").unwrap();
-        rt.step_active_program().unwrap();
-        check(rt, 5, -6, None);
-        assert_eq!(sink.0.lock().unwrap().concat(), "accept\nskip\n");
-    });
+            check(rt, 1, -2, None);
+            rt.step_active_program().unwrap();
+            check(rt, 3, -4, Some(9));
+            rt.select_callback("slot", "main", "skip").unwrap();
+            rt.step_active_program().unwrap();
+            check(rt, 5, -6, None);
+            assert_eq!(sink.0.lock().unwrap().concat(), "accept\nskip\n");
+        });
+    }
 }
