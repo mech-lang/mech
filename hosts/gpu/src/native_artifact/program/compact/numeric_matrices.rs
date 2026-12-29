@@ -402,6 +402,24 @@ impl View {
         Self::validate(b, data, len, capacity, rows, columns, error);
         Self { data, len, capacity, rows, columns, owner }
     }
+    fn check_finite(&self, b: &mut FunctionBuilder<'_>, error: Block) {
+        let scan = b.create_block();
+        let done = b.create_block();
+        b.append_block_param(scan, types::I64);
+        let zero = b.ins().iconst(types::I64, 0);
+        b.ins().brif(self.len, scan, &[zero.into()], done, &[]);
+        b.switch_to_block(scan);
+        let index = b.block_params(scan)[0];
+        let offset = b.ins().ishl_imm(index, 3);
+        let address = b.ins().iadd(self.data, offset);
+        let bits = b.ins().load(types::I64, MemFlags::new(), address, 0);
+        crate::native_artifact::compiler::primitive(b, NativeScalarOp::F64RequireFinite, &[bits], error);
+        let next = b.ins().iadd_imm(index, 1);
+        let more = b.ins().icmp(IntCC::UnsignedLessThan, next, self.len);
+        b.ins().brif(more, scan, &[next.into()], done, &[]);
+        b.switch_to_block(done);
+    }
+
     fn disjoint(&self, b: &mut FunctionBuilder<'_>, peer: &Self) -> Value {
         // The complete current spans passed the overflow check.
         let source_bytes = b.ins().ishl_imm(self.len, 3);
@@ -441,6 +459,30 @@ impl View {
         let address = b.ins().band(address, in_range);
         guard(b, address, error, INVALID);
     }
+}
+
+/// Validate the initialized span at the checked source edge. A later operation
+/// can turn an infinity into a finite value, so checking only at publication
+/// would change the first failing operation.
+pub(super) fn require_finite(
+    b: &mut FunctionBuilder<'_>,
+    words: &Words,
+    layout: &Layout,
+    source: Source,
+    output: Source,
+    error: Block,
+) -> Result<(), NativeCompileError> {
+    let view = View::read(b, words, layout, source, error)?;
+    view.check_finite(b, error);
+    // Forward the descriptor only after every check has succeeded. OwnerFlow
+    // handles transfer or retention just as for a source copy.
+    arrays::write(
+        words,
+        b,
+        layout.slot(output.get()),
+        &[view.data, view.len, view.capacity, view.rows, view.columns, view.owner],
+    );
+    Ok(())
 }
 
 enum Operand {
@@ -915,4 +957,55 @@ pub(super) fn emit(
         b.switch_to_block(done);
     }
     Ok(())
+}
+
+#[test]
+fn checked_matrix_scans_only_initialized_words_and_reports_arithmetic_before_publication() {
+    use crate::native_artifact::abi::STATUS_ARITHMETIC;
+    use cranelift_codegen::ir::AbiParam;
+    use cranelift_frontend::FunctionBuilderContext;
+    use cranelift_jit::{JITBuilder, JITModule};
+    use cranelift_module::{Linkage, Module, default_libcall_names};
+
+    let mut module = JITModule::new(JITBuilder::new(default_libcall_names()).unwrap());
+    let mut context = module.make_context();
+    context.func.signature = module.make_signature();
+    context.func.signature.params = vec![AbiParam::new(types::I64); 2];
+    context.func.signature.returns.push(AbiParam::new(types::I64));
+    let mut fb = FunctionBuilderContext::new();
+    let mut b = FunctionBuilder::new(&mut context.func, &mut fb);
+    let entry = b.create_block();
+    b.append_block_params_for_function_params(entry);
+    b.switch_to_block(entry);
+    let [data, len] = <[Value; 2]>::try_from(b.block_params(entry)).unwrap();
+    let error = b.create_block();
+    let status = b.append_block_param(error, types::I64);
+    let zero = b.ins().iconst(types::I64, 0);
+    let one = b.ins().iconst(types::I64, 1);
+    let view = View::from_lanes(&mut b, [data, len, len, one, len, zero], error);
+    view.check_finite(&mut b, error);
+    b.ins().return_(&[zero]);
+    b.switch_to_block(error);
+    b.ins().return_(&[status]);
+    b.seal_all_blocks();
+    b.finalize();
+    let id = module
+        .declare_function("checked_span", Linkage::Local, &context.func.signature)
+        .unwrap();
+    module.define_function(id, &mut context).unwrap();
+    module.finalize_definitions().unwrap();
+    // SAFETY: the module stays alive, and each slice covers exactly the
+    // initialized span passed to this two-word native entry.
+    let entry: unsafe extern "C" fn(*const u64, u64) -> u64 =
+        unsafe { std::mem::transmute(module.get_finalized_function(id)) };
+    let check = |xs: &[u64]| unsafe { entry(xs.as_ptr(), xs.len() as u64) };
+    assert_eq!(check(&[]), 0);
+    for bad in [f64::INFINITY.to_bits(), f64::NEG_INFINITY.to_bits(), 0x7ff0_0000_0000_0001] {
+        let mut words = [(-0.0_f64).to_bits(), f64::MAX.to_bits(), bad];
+        assert_eq!(check(&words[..2]), 0);
+        assert_eq!(check(&words), STATUS_ARITHMETIC);
+        words.swap(0, 2);
+        assert_eq!(check(&words), STATUS_ARITHMETIC);
+        assert_eq!(check(&words[1..]), 0);
+    }
 }

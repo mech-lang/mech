@@ -463,7 +463,10 @@ fn define_entry<M: Module>(
         .iter()
         .enumerate()
         .any(|(site, recipe)| {
-            flow.reachable[site] && matches!(recipe, Recipe::Buffer { .. } | Recipe::Numeric { .. })
+            flow.reachable[site] && matches!(
+                recipe,
+                Recipe::Buffer { .. } | Recipe::Numeric { .. } | Recipe::RequireFiniteMatrix { .. }
+            )
         })
         || !plan.collections().is_empty();
     for (site, recipe) in actions.iter().enumerate() {
@@ -1987,6 +1990,11 @@ fn define_entry<M: Module>(
                         let bits = b.ins().bitcast(types::I64, MemFlags::new(), result);
                         words.write(b, layout.slot(output.get()), bits);
                     }
+                    Recipe::RequireFiniteMatrix { source, output } => {
+                        super::numeric_matrices::require_finite(
+                            b, &words, layout, *source, *output, error,
+                        )?;
+                    }
                     Recipe::Pending(_) => {
                         return Err(backend("compact unresolved operation passed preflight"));
                     }
@@ -2849,6 +2857,7 @@ fn define_entry<M: Module>(
                         Recipe::Buffer{operation,operands,output} => format!("Buffer {operation:?} {operands:?} {output:?}"),
                         Recipe::Numeric{operation,operands,output} => format!("Numeric {operation:?} {operands:?} {output:?}"),
                         Recipe::F64Math{operation,operands,output} => format!("F64{operation:?} {operands:?} {output:?}"),
+                        Recipe::RequireFiniteMatrix{source,output} => format!("MatrixRequireFinite {source:?} {output:?}"),
                         Recipe::Pending(op) => format!("Pending {op:?}"),
                         Recipe::None => "Scalar/control".to_owned(),
                     },

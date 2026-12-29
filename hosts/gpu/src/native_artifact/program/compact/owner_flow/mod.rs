@@ -149,6 +149,12 @@ impl OwnerFlow {
                             }
                         }
                     }
+                    Recipe::RequireFiniteMatrix { source, output } => {
+                        // Even a dead result must check the entire source before
+                        // its owner can retire. The result aliases that owner.
+                        uses[site].extend(owners(source.get()));
+                        copy(source.get(), output.get(), 0)?;
+                    }
                     Recipe::Read { source, .. } => uses[site].extend(owners(source.get())),
                     Recipe::Buffer { operands, .. } | Recipe::Numeric { operands, .. } => {
                         // Includes the helper's owner inspection and all source
