@@ -112,10 +112,12 @@ The command defaults to the unchanged shipped one-million-particle source.
 test adapter used by CI. A bounded software-GPU run can be requested with
 `--particle-count`; it copies the same project under `target`, changes only the
 canonical particle-count declaration, and leaves the checked-in application
-untouched. CI uses 16,384 lanes (256 workgroups) because GitHub's software
-adapter accepts but does not finish its first one-million-lane dispatch within
-the browser gate's two-minute deadline. The CI run retains the same two-turn
-lifecycle, backpressure, input, zero-readback, error, and disposal assertions.
+untouched. CI uses 16,384 particles because GitHub's software adapter
+exceeded the browser deadline at full size. The GPU path keeps every
+position and velocity on device. Before publishing the next generation it
+reads an eight-byte integrity record covering all checked operations. The
+smoke test verifies that transfer separately and requires zero particle
+output bytes, along with backpressure, input, error and disposal checks.
 
 ## Full-size acceptance
 

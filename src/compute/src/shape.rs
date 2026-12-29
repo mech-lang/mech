@@ -380,6 +380,10 @@ fn dimensions_for_extents(schema: &Schema, extents: &[u64]) -> Option<Box<[u64]>
 
 fn lowering_dimensions(lowering: ElementwiseLowering, inputs: &[Box<[u64]>]) -> Option<Box<[u64]>> {
     match lowering {
+        ElementwiseLowering::RequireFinite => match inputs {
+            [input] => Some(input.clone()),
+            _ => None,
+        },
         ElementwiseLowering::Apply(_) => {
             let mut rows = 1_u64;
             let mut columns = 1_u64;

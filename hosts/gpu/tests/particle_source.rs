@@ -260,6 +260,132 @@ fn compiler_product_runs_through_the_backend_neutral_cpu_session() {
 
 #[cfg(feature = "native")]
 #[test]
+fn checked_elementwise_dispatch_rejects_hidden_overflow_and_recovers() {
+    use mech_compute::{ComputeDispatchDisposition, ComputeInputUpdate};
+    // Overflow in lane 1 would be hidden by the reciprocal. In lane 0 a
+    // different check fails later. Both lanes must reject the same candidate.
+    let artifact = compile_source(
+        "~state := [1f32 1f32]\nx := host-x\nnext := state + 1f32\nsquare := x * x\ninverse := next / square\nstate = next\n(state, inverse)\n",
+        [(
+            "host-x",
+            RuntimeHostInputValue::F32Matrix {
+                rows: 1,
+                columns: 2,
+                values: vec![2.0, 4.0],
+            },
+        )],
+    );
+    let encoded = encode_program_artifact_sections(&artifact).unwrap();
+    let decoded = decode_program_artifact_sections(&encoded).unwrap();
+    let tensor = |pair: [f32; 2]| ComputeValue::TensorF32 {
+        dimensions: vec![1, 2].into(),
+        layout: TensorLayout::RowMajor,
+        values: pair.into(),
+    };
+    let registry = native_compute_backend_registry();
+    let mut first_failure = None;
+    for artifact in [&artifact, &decoded] {
+        let kernel = ComputeLowerer.compile(artifact).unwrap();
+        let program = kernel.compute_program();
+        let interface = program.interface();
+        let port = interface.input_named("x").unwrap().id;
+        let inputs = ComputeInitializerSet::new(BTreeMap::from([(port, tensor([2.0, 4.0]))]));
+        let turn = ComputeDispatchRequest::new(NonZeroU32::MIN);
+        for backend in ["cpu-scalar", "wgpu"] {
+            let request = BackendRequest::parse(backend).unwrap();
+            let factory = match registry.resolve(
+                &request,
+                ComputePlatform::Native,
+                ComputePlacement::Compute,
+                program,
+            ) {
+                Ok(factory) => factory,
+                Err(error) if backend == "wgpu" && error.to_string().contains("adapter") => {
+                    unavailable_gpu("elementwise rollback", &error);
+                    continue;
+                }
+                Err(error) => panic!("{backend}: {error}"),
+            };
+            let executable = factory.compile(program).unwrap();
+            let mut session = executable.create_session(&inputs).unwrap();
+            assert_eq!(session.dispatch(&turn).unwrap().completed_turns, 1);
+            let snapshot = session.read_outputs(&ComputeOutputSelection::All).unwrap();
+            let states = interface.outputs[0].id;
+            let inverses = interface.outputs[1].id;
+            assert_eq!(snapshot.values[&states], tensor([2.0; 2]));
+            assert_eq!(snapshot.values[&inverses], tensor([0.5, 0.125]));
+
+            for (attempt, pair) in [(2, [4.0, f32::MAX]), (3, [0.0, f32::MAX]), (4, [0.0, 2.0])] {
+                session
+                    .update_inputs(&[ComputeInputUpdate {
+                        port,
+                        value: tensor(pair),
+                    }])
+                    .unwrap();
+                let report = session.dispatch(&turn).unwrap();
+                assert_eq!(
+                    report.disposition,
+                    ComputeDispatchDisposition::Rejected,
+                    "{backend}"
+                );
+                assert_eq!(report.completed_turns, 0);
+                assert_eq!(report.fault_count, attempt - 1);
+                let fault = report.last_fault.unwrap();
+                assert_eq!(fault.attempted_turn, u128::from(attempt));
+                assert!(fault.constraint.contains("nonfinite arithmetic result"));
+                let first = first_failure.get_or_insert_with(|| fault.constraint.clone());
+                assert_eq!(
+                    &fault.constraint == first,
+                    attempt != 4,
+                    "{backend}: {fault:?}"
+                );
+                let after = session.read_outputs(&ComputeOutputSelection::All).unwrap();
+                assert_eq!(
+                    after.values, snapshot.values,
+                    "{backend}: partial publication"
+                );
+            }
+
+            // At 2^-63 the square is the smallest normal binary32. Three
+            // divided by that value fits, four overflows. Retain the first
+            // candidate of the pair even when the second one fails.
+            session
+                .update_inputs(&[ComputeInputUpdate {
+                    port,
+                    value: tensor([1.0, f32::from_bits(0x20000000)]),
+                }])
+                .unwrap();
+            let batch = session
+                .dispatch(&ComputeDispatchRequest::new(NonZeroU32::new(2).unwrap()))
+                .unwrap();
+            assert_eq!(batch.disposition, ComputeDispatchDisposition::Rejected);
+            assert_eq!(batch.completed_turns, 1);
+            assert_eq!(batch.last_fault.unwrap().attempted_turn, 6);
+            let prefix = session.read_outputs(&ComputeOutputSelection::All).unwrap();
+            assert_eq!(prefix.values[&states], tensor([3.0; 2]));
+            assert_eq!(
+                prefix.values[&inverses],
+                tensor([3.0, f32::from_bits(0x7f400000)])
+            );
+
+            session
+                .update_inputs(&[ComputeInputUpdate {
+                    port,
+                    value: tensor([1.0, 2.0]),
+                }])
+                .unwrap();
+            let retry = session.dispatch(&turn).unwrap();
+            assert_eq!(retry.completed_turns, 1);
+            assert_eq!(retry.fault_count, 4);
+            let after = session.read_outputs(&ComputeOutputSelection::All).unwrap();
+            assert_eq!(after.values[&states], tensor([4.0; 2]));
+            assert_eq!(after.values[&inverses], tensor([4.0, 1.0]));
+        }
+    }
+}
+
+#[cfg(feature = "native")]
+#[test]
 fn particle_source_and_bytecode_share_cpu_and_wgpu_results() {
     let artifact = compile_source(STANDALONE_PARTICLE_SOURCE, []);
     let encoded = encode_program_artifact_sections(&artifact).unwrap();
@@ -578,7 +704,13 @@ fn particle_program_is_lowered_from_mech_to_fused_wgsl() {
         .expect("particle kernel must produce a physical GPU execution plan");
     assert_eq!(plan.kernel_kind, GpuPlanKernelKind::Elementwise);
     assert_eq!(plan.wgsl, program.wgsl());
-    assert_eq!(plan.bindings.len(), program.bindings().len());
+    assert_eq!(plan.bindings.len(), program.bindings().len() + 1);
+    assert_eq!(
+        plan.bindings.last().unwrap().role,
+        GpuExecutionBindingRole::IntegrityFault
+    );
+    assert_eq!(plan.bindings.last().unwrap().elements, 2);
+    assert!(!plan.constraints.is_empty());
     assert_eq!(plan.states.len(), 2);
     assert_eq!(plan.physical_outputs.len(), 2);
     assert!(

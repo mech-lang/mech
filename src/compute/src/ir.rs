@@ -75,6 +75,7 @@ impl ElementwiseOperation {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ElementwiseLowering {
+    RequireFinite,
     Apply(ElementwiseOperation),
     Concatenate(ConcatenationAxis),
 }
@@ -82,6 +83,7 @@ pub enum ElementwiseLowering {
 impl ElementwiseLowering {
     pub const fn fixed_arity(self) -> Option<usize> {
         match self {
+            Self::RequireFinite => Some(1),
             Self::Apply(operation) => Some(operation.arity()),
             Self::Concatenate(_) => None,
         }
@@ -111,6 +113,13 @@ impl ConcatenationInput {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum ElementwiseInstruction {
+    /// A checked edge keeps its own position even if a later instruction
+    /// would bring the value back into the finite domain.
+    RequireFinite {
+        input: ArtifactSource,
+        output: CellSlotId,
+        elements: u64,
+    },
     Apply {
         operation: ElementwiseOperation,
         inputs: Box<[ArtifactSource]>,
@@ -126,15 +135,48 @@ pub enum ElementwiseInstruction {
     },
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct NonFiniteElement {
+    pub output: CellSlotId,
+    pub index: usize,
+}
+
+impl From<NonFiniteElement> for String {
+    fn from(error: NonFiniteElement) -> String {
+        format!(
+            "nonfinite value at compute slot {} element {}",
+            error.output.get(),
+            error.index
+        )
+    }
+}
+
 impl ElementwiseInstruction {
     /// Executes one admitted instruction using the caller's source layout.
     /// Activation and recurring CPU execution share this numeric interpreter.
-    pub fn evaluate_into<E>(
+    pub fn evaluate_into<E: From<NonFiniteElement>>(
         &self,
         values: &mut Vec<f32>,
         mut read: impl FnMut(ArtifactSource, usize, usize) -> Result<f32, E>,
     ) -> Result<(), E> {
         match self {
+            Self::RequireFinite {
+                input,
+                output,
+                elements,
+            } => {
+                for index in 0..*elements as usize {
+                    let value = read(*input, index, *elements as usize)?;
+                    if !value.is_finite() {
+                        return Err(NonFiniteElement {
+                            output: *output,
+                            index,
+                        }
+                        .into());
+                    }
+                    values.push(value);
+                }
+            }
             Self::Apply {
                 operation,
                 inputs,
@@ -167,13 +209,15 @@ impl ElementwiseInstruction {
 
     pub const fn output(&self) -> CellSlotId {
         match self {
-            Self::Apply { output, .. } | Self::Concatenate { output, .. } => *output,
+            Self::RequireFinite { output, .. }
+            | Self::Apply { output, .. }
+            | Self::Concatenate { output, .. } => *output,
         }
     }
 
     pub fn elements(&self) -> u64 {
         match self {
-            Self::Apply { elements, .. } => *elements,
+            Self::RequireFinite { elements, .. } | Self::Apply { elements, .. } => *elements,
             Self::Concatenate { rows, columns, .. } => rows
                 .checked_mul(*columns)
                 .expect("validated concatenation element count"),
@@ -182,7 +226,7 @@ impl ElementwiseInstruction {
 
     pub fn concat_source_at(&self, index: u64) -> Option<(ArtifactSource, u64, u64)> {
         match self {
-            Self::Apply { .. } => None,
+            Self::RequireFinite { .. } | Self::Apply { .. } => None,
             Self::Concatenate {
                 axis,
                 inputs,
@@ -255,6 +299,7 @@ pub fn display_operation(operation: &OperationReference) -> String {
 
 pub fn elementwise_lowering(operation: &OperationReference) -> Option<ElementwiseLowering> {
     match display_operation(operation).as_str() {
+        "core/require-finite" => Some(ElementwiseLowering::RequireFinite),
         "core/assign" => Some(ElementwiseLowering::Apply(ElementwiseOperation::Identity)),
         "math/add" => Some(ElementwiseLowering::Apply(ElementwiseOperation::Binary(
             BinaryOperation::Add,

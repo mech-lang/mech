@@ -187,19 +187,7 @@ impl<'a> ComputeActivationValues<'a> {
             values
                 .try_reserve_exact(count)
                 .map_err(|_| "activation allocation failed")?;
-            if operation == "core/require-finite" {
-                let [source] = inputs.as_slice() else {
-                    return Err("finite activation check requires one input".into());
-                };
-                let source = &self.values[source];
-                if (source.rows, source.columns) != (rows, columns) {
-                    return Err("finite activation check cannot change shape".into());
-                }
-                if !source.values.iter().all(|x| x.is_finite()) {
-                    return Err("nonfinite value in compute initializer".into());
-                }
-                values.extend_from_slice(&source.values);
-            } else if let Some(mode) = node.operation.resolved_range_mode() {
+            if let Some(mode) = node.operation.resolved_range_mode() {
                 let endpoints = inputs
                     .iter()
                     .map(|input| {
@@ -236,6 +224,23 @@ impl<'a> ComputeActivationValues<'a> {
                 match elementwise_lowering(&node.operation)
                     .ok_or_else(|| format!("unsupported activation operation {operation}"))?
                 {
+                    ElementwiseLowering::RequireFinite => {
+                        let [input] = inputs.as_slice() else {
+                            return Err("finite activation check requires one input".into());
+                        };
+                        let source = &self.values[input];
+                        if (source.rows, source.columns) != (rows, columns) {
+                            return Err("finite activation check cannot change shape".into());
+                        }
+                        ElementwiseInstruction::RequireFinite {
+                            input: *input,
+                            output: slot,
+                            elements: count as u64,
+                        }
+                        .evaluate_into(&mut values, |_, index, _| {
+                            Ok::<_, String>(source.values[index])
+                        })?;
+                    }
                     ElementwiseLowering::Apply(operation) => {
                         if inputs.len() != operation.arity() {
                             return Err("activation operation arity mismatch".into());
