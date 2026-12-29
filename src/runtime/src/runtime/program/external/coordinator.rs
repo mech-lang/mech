@@ -50,6 +50,27 @@ mod recovery;
 #[cfg(feature = "resident-recovery")]
 pub(crate) use recovery::{JournalLocation, OpeningJournal};
 
+/// Collected once at admission. A single mutable policy can authorize
+/// many paths. Avoid acquiring a lock a second time behind a queued writer.
+#[derive(Clone, Default)]
+struct PublicationLocks(Option<Arc<[Arc<std::sync::RwLock<()>>]>>);
+
+impl PublicationLocks {
+    fn bind(authority: Option<&dyn ResidentExternalAuthority>) -> MResult<Self> {
+        let Some(authority) = authority else {
+            return Ok(Self::default());
+        };
+        let mut locks = crate::runtime::extension::invoke_extension(
+            "resident authority",
+            "publication_locks",
+            || authority.publication_locks(),
+        )?;
+        locks.sort_unstable_by_key(Arc::as_ptr);
+        locks.dedup_by(|a, b| Arc::ptr_eq(a, b));
+        Ok(Self((!locks.is_empty()).then(|| locks.into())))
+    }
+}
+
 const MAX_FAILURE_MESSAGE_BYTES: usize = 256;
 const MAX_FAILURE_KIND_BYTES: usize = 64;
 
@@ -209,6 +230,7 @@ pub struct ResidentExternalCoordinator {
     layout_generation: mech_core::LayoutGeneration,
     artifact: Arc<ProgramArtifact>,
     authority: Option<Box<dyn ResidentExternalAuthority>>,
+    publication_locks: PublicationLocks,
     replay_bootstrap: ResidentExternalReplayBootstrap,
     replay_loading_phase: ResidentExternalReplayLoadingPhase,
     bound: BoundResidentExternalPlan,
@@ -342,6 +364,7 @@ impl ResidentExternalCoordinator {
             ));
         }
         let live = authority.is_some();
+        let publication_locks = PublicationLocks::bind(authority.as_deref())?;
         if artifact.revision() != instance.plan.program_revision {
             return Err(MechError::new(
                 ResidentExternalCoordinatorInvalid {
@@ -410,6 +433,7 @@ impl ResidentExternalCoordinator {
             layout_generation,
             artifact,
             authority,
+            publication_locks,
             replay_loading_phase: if live {
                 ResidentExternalReplayLoadingPhase::Complete
             } else if replay_bootstrap.initial_publication_required {
@@ -488,6 +512,8 @@ impl ResidentExternalCoordinator {
                 "cannot replace a callback during a turn or pending delivery",
             );
         }
+        let locks = self.publication_locks.clone();
+        let _authorized = self.authorize_publication(&locks)?;
         let mut instance = self.instance.take().expect("resident instance is present");
         let result = instance
             .prepare_callback_selection(slot, module, export)
@@ -2110,24 +2136,32 @@ impl ResidentExternalCoordinator {
             );
         }
 
-        if let Err(error) = prepublication(&prepared_turn).and_then(|()| self.authorize_turn()) {
-            let mut cleanup = journal.compensate_applied_reverse();
-            cleanup.extend(journal.abort_all());
-            prepared_turn.abort();
-            drop(prepared_outbox);
-            return self.reject_with_cleanup(
-                &materialized,
-                receipt_permit,
-                turn,
-                transaction,
-                rejected_evidence,
-                before_epoch,
-                mode,
-                TurnFailurePhase::Publication,
-                error,
-                cleanup,
-            );
-        }
+        // A revoker may run during preparation. Pin all shared policies
+        // through the decision, and release them before provider callbacks.
+        let locks = self.publication_locks.clone();
+        let approval = match prepublication(&prepared_turn)
+            .and_then(|()| self.authorize_publication(&locks))
+        {
+            Ok(guards) => guards,
+            Err(error) => {
+                let mut cleanup = journal.compensate_applied_reverse();
+                cleanup.extend(journal.abort_all());
+                prepared_turn.abort();
+                drop(prepared_outbox);
+                return self.reject_with_cleanup(
+                    &materialized,
+                    receipt_permit,
+                    turn,
+                    transaction,
+                    rejected_evidence,
+                    before_epoch,
+                    mode,
+                    TurnFailurePhase::Publication,
+                    error,
+                    cleanup,
+                );
+            }
+        };
 
         #[cfg(feature = "runtime_bench_probes")]
         let _phase = enter(Phase::Publication);
@@ -2147,13 +2181,18 @@ impl ResidentExternalCoordinator {
                 // Dropping the unpublished turn also discards its candidate.
                 self.publish_prepared(turn, prepared_turn)?;
                 Ok(receipt)
-            })
-            .map_err(|error| {
+            });
+        let prepared_receipt = match prepared_receipt {
+            Ok(receipt) => receipt,
+            Err(error) => {
+                drop(approval);
                 let mut cleanup = journal.compensate_applied_reverse();
                 cleanup.extend(journal.abort_all());
-                self.record_cleanup_failure(turn, &materialized, cleanup)
-                    .unwrap_or(error)
-            })?;
+                return Err(self
+                    .record_cleanup_failure(turn, &materialized, cleanup)
+                    .unwrap_or(error));
+            }
+        };
         self.remember_published_inputs();
         let receipt_sequence = self.append_live_receipt(prepared_receipt);
         if let Some(prepared) = prepared_outbox {
@@ -2164,6 +2203,7 @@ impl ResidentExternalCoordinator {
                 .saturating_add(1);
         }
 
+        drop(approval);
         #[cfg(feature = "runtime_bench_probes")]
         let _phase = enter(Phase::Delivery);
         #[cfg(feature = "resident-recovery")]
@@ -3146,6 +3186,24 @@ impl ResidentExternalCoordinator {
             .get(id)
             .ok_or_else(|| invalid_value("missing external requirement".into()))?;
         authority.authorize(requirement)
+    }
+
+    fn authorize_publication<'a>(
+        &self,
+        locks: &'a PublicationLocks,
+    ) -> MResult<Vec<std::sync::RwLockReadGuard<'a, ()>>> {
+        let mut guards = Vec::new();
+        if let Some(shared) = &locks.0 {
+            guards.reserve(shared.len());
+            for lock in shared.iter() {
+                // Do not wait on a host writer while holding other locks.
+                guards.push(lock.try_read().map_err(|_| {
+                    invalid_value("resident grant policy is changing or poisoned".into())
+                })?);
+            }
+        }
+        self.authorize_turn()?;
+        Ok(guards)
     }
 
     fn authorize_turn(&self) -> MResult<()> {

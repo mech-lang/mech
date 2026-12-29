@@ -7,6 +7,12 @@ use mech_core::{
 
 pub trait ResidentExternalAuthority: core::fmt::Debug {
     fn authorize(&self, requirement: &ApplicationRequirement) -> MResult<()>;
+
+    /// Authorities whose policy can change concurrently must supply every
+    /// shared publication lock. Purely local authorities need none.
+    fn publication_locks(&self) -> MResult<Vec<std::sync::Arc<std::sync::RwLock<()>>>> {
+        Ok(Vec::new())
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default)]

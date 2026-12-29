@@ -505,3 +505,50 @@ fn durable_failed_selection_preserves_the_old_target() {
     drop(rt);
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn durable_reopen_keeps_a_denied_dispatch_separate_from_uncertainty() {
+    let host = install(Delivery::Retryable);
+    let dir = temp("grant");
+    let limit = 4 * 1024 * 1024;
+    let mut rt = authorized(&host, true);
+    rt.create_resident_journal(&dir, limit).unwrap();
+    rt.load_source_program(PROGRAM, SynchronousDurable).unwrap();
+    host.trace.lock().unwrap().race_publication = true;
+    let err = rt.step_active_program().unwrap_err();
+    assert!(
+        format!("{err:?}").contains("accepted-with-delivery-failures"),
+        "{err:?}"
+    );
+    check(&rt, 8, 5);
+    let first = rt.pending_resident_delivery().unwrap().id;
+    drop(rt);
+    assert!(host.trace.lock().unwrap().applied.is_empty());
+    let mut denied = authorized(&host, true);
+    denied.resume_resident_journal(&dir, limit).unwrap();
+    assert!(
+        denied
+            .load_source_program(PROGRAM, SynchronousDurable)
+            .is_err()
+    );
+    assert!(host.trace.lock().unwrap().applied.is_empty());
+    drop(denied);
+    host.enabled.store(true, Ordering::SeqCst);
+    let mut rt = authorized(&host, true);
+    rt.resume_resident_journal(&dir, limit).unwrap();
+    rt.load_source_program(PROGRAM, SynchronousDurable).unwrap();
+    let pending = rt.pending_resident_delivery().unwrap();
+    assert_eq!(pending.id, first);
+    assert_eq!(
+        pending.last_failure,
+        Some(mech_runtime::RuntimeEffectFailurePhase::Authorize)
+    );
+    assert!(!pending.uncertain);
+    assert_eq!(pending.attempts, 0);
+    assert!(rt.retry_resident_outbox().unwrap().is_empty());
+    assert_eq!(host.trace.lock().unwrap().applied, ["first", "last"]);
+    assert_eq!(host.trace.lock().unwrap().query_count, 0);
+    check(&rt, 8, 5);
+    drop(rt);
+    fs::remove_dir_all(dir).unwrap();
+}

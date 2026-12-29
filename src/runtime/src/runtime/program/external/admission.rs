@@ -28,6 +28,21 @@ pub(crate) struct ResidentAdmissionProof {
 }
 
 impl ResidentExternalAuthority for ResidentAdmissionProof {
+    fn publication_locks(&self) -> MResult<Vec<Arc<std::sync::RwLock<()>>>> {
+        let mut locks = Vec::new();
+        for grant in self.grants.iter() {
+            let lock = crate::runtime::extension::invoke_extension_value(
+                "capability",
+                "resident_publication_lock",
+                || grant.admitted.resident_publication_lock(),
+            )?;
+            if let Some(lock) = lock {
+                locks.push(lock);
+            }
+        }
+        Ok(locks)
+    }
+
     fn authorize(&self, requirement: &ApplicationRequirement) -> MResult<()> {
         let index = self
             .grants

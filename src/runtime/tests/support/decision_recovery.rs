@@ -1,4 +1,6 @@
 //! Test the live coordinator, including after a bytecode-only installation.
+#[path = "publication.rs"]
+mod publication;
 use super::writer_parity::MutableResidentCapability;
 use mech_core::{
     ExternalInteraction, GenericError, MResult, MechError, OperationContractDeclaration,
@@ -83,6 +85,7 @@ struct Trace {
     applied: Vec<String>,
     revoke_prepare: bool,
     revoke_commit: bool,
+    race_publication: bool,
     revoke_first: bool,
     interrupt_commit: bool,
     interrupt_abort: bool,
@@ -100,6 +103,7 @@ struct Provider {
     recoverable: bool,
     enabled: Arc<AtomicBool>,
     trace: Arc<Mutex<Trace>>,
+    race: Arc<publication::Race>,
     cut: Option<fn(&str, RuntimeEffectId, &str)>,
 }
 
@@ -264,6 +268,9 @@ impl RuntimeTransactionalEffect for Reservation {
         if let Some(cut) = self.0.cut {
             cut("prepare", self.1, &trace.reservations[&self.1].0);
         }
+        if trace.race_publication {
+            self.0.race.armed.store(true, Ordering::SeqCst);
+        }
         if trace.revoke_prepare {
             self.0.enabled.store(false, Ordering::SeqCst);
         }
@@ -291,6 +298,12 @@ impl RuntimeTransactionalEffect for Reservation {
             return Err(fault("commit interrupted"));
         }
         trace.decide(self.1, RuntimeParticipantDecision::Commit);
+        if trace.race_publication {
+            assert!(
+                self.0.race.try_revoke(&self.0.enabled),
+                "policy lock held over provider commit"
+            );
+        }
         if trace.revoke_commit {
             self.0.enabled.store(false, Ordering::SeqCst);
         }
@@ -361,6 +374,7 @@ fn install(delivery: Delivery) -> Provider {
         recoverable: true,
         enabled: Arc::new(AtomicBool::new(true)),
         trace: Default::default(),
+        race: Default::default(),
         cut: None,
     }
 }
@@ -397,14 +411,17 @@ fn authorized(host: &Provider, source: bool) -> MechRuntime {
     let mut rt = builder(host, source).build().unwrap();
     let subject = rt.runtime_context().unwrap().subject().to_owned();
     for (id, base) in [(791, "stdout"), (792, "stderr")] {
-        rt.grant_capability(Arc::new(MutableResidentCapability {
-            capability: BasicCapability::from_keys(
-                CapabilityId(id),
-                subject.clone(),
-                format!("cli://cli/{base}/line"),
-                ["write"],
-            ),
-            enabled: host.enabled.clone(),
+        rt.grant_capability(Arc::new(publication::Grant {
+            race: host.race.clone(),
+            inner: MutableResidentCapability {
+                capability: BasicCapability::from_keys(
+                    CapabilityId(id),
+                    subject.clone(),
+                    format!("cli://cli/{base}/line"),
+                    ["write"],
+                ),
+                enabled: host.enabled.clone(),
+            },
         }))
         .unwrap();
     }
