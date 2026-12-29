@@ -1988,6 +1988,12 @@ pub fn check_unit_declarations(ex: &GraphNumericBackend, opt: Optimizations) {
     }
     for (definitions, source, expected) in [
         ("<span> ::= 3<ft>", "x<m_r64> := 1<span>", ratio(1143, 1250)),
+        ("<half> ::= 1/2<m>", "x<m_r64> := 1<half>", ratio(1, 2)),
+        (
+            "<double-area> ::= 2<m ^ 2>",
+            "x<(m ^ 2)_r64> := 1<double-area>",
+            ratio(2, 1),
+        ),
         (derived, "x<m^2_r64> := 1<ft ^ 2>", ratio(145161, 1562500)),
         (
             "<information> ::= <dimension>\n<bit> ::= <unit(information)>\n<byte> ::= 8<bit>",
@@ -2014,6 +2020,16 @@ pub fn check_unit_declarations(ex: &GraphNumericBackend, opt: Optimizations) {
         ),
         ("<u> ::= 0<m>", "unit scale must be a positive rational"),
         ("<u> ::= -1<m>", "unit scale must be a positive rational"),
+        // Both attempts at an implicit sqrt(2) meter scale have length
+        // dimension. The unit exponent itself must be an integer.
+        (
+            "<double-area> ::= 2<m ^ 2>\n<diagonal> ::= 1<double-area ^ (1/2)>",
+            "expected an integer power, found '(1/2)'",
+        ),
+        (
+            "<double-area> ::= 2<m ^ 2>\n<diagonal> := <double-area ^ 0.5>",
+            "expected an integer power, found '0.5'",
+        ),
         (
             "<info> ::= <dimension>\n<bit> ::= <unit(info)>\n<octet> ::= <unit(info)>",
             "competing reference unit",

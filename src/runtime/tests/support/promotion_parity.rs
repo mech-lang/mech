@@ -59,6 +59,34 @@ pub fn domains(ex: &GraphNumericBackend, opt: Optimizations) {
 }
 
 #[test]
+fn operand_intervals_and_receiving_intervals_remain_distinct() {
+    cpu(|ex, opt| {
+        for prefix in ["", "distance<m> := 1\n"] {
+            let operands = format!("{prefix}x<u8:1..=10> := 8\ny<u8:1..=10> := 3");
+            let inferred = format!("{operands}\na := x + y\na");
+            let declared = |bounds: &str| format!("{prefix}a<u8:{bounds}> := 11\na");
+            let sum = semantic_key(&inferred, opt);
+            assert_eq!(sum, semantic_key(&declared("2..=20"), opt));
+            assert_ne!(sum, semantic_key(&declared("11..=11"), opt));
+            on_routes(ex, opt, &inferred, |rt| {
+                assert_eq!(output(rt), Data::U8(11))
+            });
+            rejects(
+                opt,
+                &format!("{operands}\na<u8:1..=10> := x + y\na"),
+                "value outside interval 1..=10",
+            );
+            // A wider destination cannot authorize wraparound of the u8 operation.
+            rejects(
+                opt,
+                &format!("{prefix}a<u16> := 255u8 + 1u8\na"),
+                "no valid result in u8",
+            );
+        }
+    });
+}
+
+#[test]
 fn no_implicit_loss_even_when_the_values_fit() {
     for opt in [Optimizations::NONE, Optimizations::ALL] {
         for prefix in ["", "tag<m> := 1\n"] {
