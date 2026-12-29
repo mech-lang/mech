@@ -957,6 +957,71 @@ dec(x<f64>) => <f64> := x - 1.
 }
 
 #[test]
+fn terminal_views_share_the_checked_write_contract_across_aliases() {
+    use crate::{
+        CanonicalSourceFrontend, decode_program_artifact_bytecode_v1,
+        encode_program_artifact_bytecode_v1,
+    };
+    use mech_core::{ApplicationRequirement, FunctionCatalog, ResourceDelivery, ResourceIntent};
+
+    let frontend = CanonicalSourceFrontend::default();
+    for stream in ["stdout", "stderr"] {
+        let canonical = format!("cli://cli/{stream}");
+        for key in [
+            format!("cli/{stream}"),
+            format!("cli://{stream}"),
+            canonical.clone(),
+        ] {
+            let binding = if key.contains("://") {
+                format!("@stream := {key}{{:write(line), :write(text)}}")
+            } else {
+                format!("+> @stream := {key}")
+            };
+            for path in ["line", "text"] {
+                let view = format!("{binding}\n@sink := @stream{{:write({path})}}");
+                let source = format!("{view}\n@sink/{path} <- \"sent\"\nresult := 1");
+                let doc = mech_syntax::draft16::parse_document(&source).unwrap();
+                let checked = frontend.check_module(&doc, "app", &[], None).unwrap();
+                assert_eq!(checked.requirements()[0].provider, key);
+                let mut program = Program::default();
+                program.link(checked).unwrap();
+                let graph = frontend
+                    .compile_checked_calls(
+                        &doc,
+                        &program,
+                        "app",
+                        std::sync::Arc::new(FunctionCatalog::empty()),
+                    )
+                    .unwrap();
+                let artifact = graph.compile_artifact().unwrap();
+                let bytes = encode_program_artifact_bytecode_v1(&artifact).unwrap();
+                let decoded = decode_program_artifact_bytecode_v1(&bytes).unwrap();
+                assert_eq!(decoded.requirements(), artifact.requirements());
+                assert_eq!(artifact.requirements().len(), 1);
+                let (_, ApplicationRequirement::Resource(request)) =
+                    artifact.requirements().iter().next().unwrap()
+                else {
+                    panic!("expected a terminal request");
+                };
+                assert_eq!(request.base_uri, canonical);
+                assert_eq!(request.context_name, stream);
+                assert_eq!(request.path, path);
+                assert_eq!(request.operation, "write");
+                assert_eq!(request.intent, ResourceIntent::Send);
+                assert_eq!(request.delivery, ResourceDelivery::Snapshot);
+
+                let assignment = source.replace("<-", "=");
+                let error = Module::compile("app", &assignment, &[]).unwrap_err();
+                assert!(error.contains("send-only"), "{source}: {error}");
+            }
+        }
+    }
+    let unrelated = "@sink := other://cli/stderr{:write(line)}\n@sink/line <- \"x\"";
+    let error = Module::compile("app", unrelated, &[]).unwrap_err();
+    assert!(error.contains("has no schema"), "{error}");
+}
+
+#[test]
 fn closed_callbacks_compile_to_ordered_send_edges_in_canonical_bytecode() {
     use crate::{
         CanonicalSourceFrontend, decode_program_artifact_bytecode_v1,
@@ -1049,7 +1114,10 @@ answer := forward(twice, @out, record-line(one, @out, "x"))
     )
     .unwrap();
     assert_eq!(decoded.requirements(), artifact.requirements());
-    assert_eq!(decoded.callback_selectors(), replaceable.callback_selectors());
+    assert_eq!(
+        decoded.callback_selectors(),
+        replaceable.callback_selectors()
+    );
     assert_eq!(decoded.callback_selectors().len(), 1);
     let slot = decoded.callback_selectors().values().next().unwrap();
     assert_eq!(slot.name, "slot");

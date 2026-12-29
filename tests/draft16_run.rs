@@ -91,6 +91,34 @@ fn check_only_does_not_read_live_arguments_and_run_preserves_payload_flags() {
 }
 
 #[test]
+fn terminal_sends_keep_their_stream_when_an_unrelated_store_has_units() {
+    for stream in ["stdout", "stderr"] {
+        for base in [format!("cli://{stream}"), format!("cli://cli/{stream}")] {
+            for result in ["result := 1", "result<m_u32> := 1"] {
+                let source = format!(
+                    "@stream := {base}{{:write(line), :write(text)}}\n@sink := @stream{{:write(line)}}\n@sink/line <- \"sent\"\n{result}"
+                );
+                for flags in [&[][..], &["--no-opt"]] {
+                    let args = [flags, &[source.as_str()]].concat();
+                    let checked = check(&args);
+                    assert!(checked.stderr.is_empty(), "{source}: {checked:?}");
+                    assert!(success(checked).is_empty());
+                    let sent = run(&args);
+                    assert!(sent.status.success(), "{source}: {sent:?}");
+                    let (out, err) = if stream == "stdout" {
+                        ("sent\n", "")
+                    } else {
+                        ("", "sent\n")
+                    };
+                    assert_eq!(sent.stdout, out.as_bytes(), "{source}");
+                    assert_eq!(sent.stderr, err.as_bytes(), "{source}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn fixed_optional_rows_check_declared_axes_even_when_absent() {
     for flags in [&[][..], &["--no-opt"]] {
         for rows in ["[1 2]", "_"] {

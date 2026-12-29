@@ -260,20 +260,20 @@ pub struct Summary {
     obligations: CallObligations,
 }
 
+/// Keep source names for checking and link identity. Only the compiled
+/// request carries the terminal provider's canonical base and stream.
+pub(super) fn cli_output(provider: &str) -> Option<(&'static str, &'static str)> {
+    match provider {
+        "cli/stdout" | "cli://stdout" | "cli://cli/stdout" => Some(("cli://cli/stdout", "stdout")),
+        "cli/stderr" | "cli://stderr" | "cli://cli/stderr" => Some(("cli://cli/stderr", "stderr")),
+        _ => None,
+    }
+}
+
 /// A terminal stream supports ordered sends. An assignment would also
 /// replace the readable sample and requires a different host protocol.
 pub(super) fn check_protocol(provider: &str, action: ProviderAction) -> Result<()> {
-    if action == ProviderAction::Assign
-        && matches!(
-            provider,
-            "cli/stdout"
-                | "cli://stdout"
-                | "cli://cli/stdout"
-                | "cli/stderr"
-                | "cli://stderr"
-                | "cli://cli/stderr"
-        )
-    {
+    if action == ProviderAction::Assign && cli_output(provider).is_some() {
         return Err(format!(
             "{provider} is send-only. Use <- instead of assignment"
         ));
@@ -451,6 +451,34 @@ pub struct ProviderAccess {
     pub provider: String,
     pub access: Access,
     pub protocol: ProviderAction,
+}
+
+impl ProviderAccess {
+    /// Form the requirement from the verified protocol, including an
+    /// unselected target whose grant must still be present at admission.
+    pub(crate) fn request(&self, alias: &str) -> Result<mech_core::ExecutionResourceRequest> {
+        use mech_core::ResourceDelivery;
+        if self.access.operation != self.protocol.operation() {
+            return Err("provider operation differs from its checked protocol".into());
+        }
+        check_protocol(&self.provider, self.protocol)?;
+        let source = (self.provider.as_str(), alias.trim_start_matches('@'));
+        let (base, name) = match self.protocol {
+            ProviderAction::Send => cli_output(&self.provider).unwrap_or(source),
+            _ => source,
+        };
+        Ok(mech_core::ExecutionResourceRequest {
+            base_uri: base.into(),
+            path: self.access.path.clone(),
+            context_name: name.into(),
+            operation: self.access.operation.trim_start_matches(':').into(),
+            intent: self.protocol.intent(),
+            delivery: match self.protocol {
+                ProviderAction::Sample => ResourceDelivery::Live,
+                _ => ResourceDelivery::Snapshot,
+            },
+        })
+    }
 }
 
 /// One contributor to the bound on a maximal path. The public requirements

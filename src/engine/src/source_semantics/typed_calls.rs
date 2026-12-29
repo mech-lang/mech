@@ -8,7 +8,7 @@ use crate::draft16::{
     Program, ProviderAction, Repr, Size, Statement,
 };
 use crate::draft16::{HostCallback, Optimizations, Signature};
-use mech_core::{ExecutionResourceRequest, ResourceDelivery, ResourceIntent};
+use mech_core::{ExecutionResourceRequest, ResourceIntent};
 use sha2::{Digest, Sha256};
 
 #[derive(Clone)]
@@ -369,14 +369,6 @@ struct Inliner<'a, 'd> {
     source: &'d SyntaxNode,
     emission: Emission,
     options: Optimizations,
-}
-
-fn terminal(provider: &str) -> Option<(&'static str, &'static str)> {
-    match provider {
-        "cli/stdout" | "cli://stdout" | "cli://cli/stdout" => Some(("cli://cli/stdout", "stdout")),
-        "cli/stderr" | "cli://stderr" | "cli://cli/stderr" => Some(("cli://cli/stderr", "stderr")),
-        _ => None,
-    }
 }
 
 impl CanonicalSourceFrontend {
@@ -949,21 +941,10 @@ impl<'a> Inliner<'a, '_> {
                 *edge
             } else {
                 let edge = self.builder.observation_edge(name, schema, syntax)?;
-                observed.insert(
-                    name.clone(),
-                    (
-                        edge,
-                        kind,
-                        ExecutionResourceRequest {
-                            base_uri: provider.into(),
-                            path: path.into(),
-                            context_name: ctx.trim_start_matches('@').into(),
-                            operation: "read".into(),
-                            intent: ResourceIntent::Read,
-                            delivery: ResourceDelivery::Live,
-                        },
-                    ),
-                );
+                let request = access
+                    .request(ctx)
+                    .map_err(|message| internal(SourceSemanticAnchor::for_node(syntax), message))?;
+                observed.insert(name.clone(), (edge, kind, request));
                 edge
             };
             env.bind_edge(name, edge, kind);
@@ -1094,16 +1075,16 @@ impl SemanticBuilder {
             )
         })?;
         let schema = Self::checked_payload_schema(kind, syntax)?;
-        let path = action.access.path.as_str();
-        let name = alias.trim_start_matches('@');
-        let request = ExecutionResourceRequest {
-            base_uri: action.provider.clone(),
-            path: path.into(),
-            context_name: name.into(),
-            operation: "consume".into(),
-            intent: action.protocol.intent(),
-            delivery: ResourceDelivery::Snapshot,
-        };
+        let request = action
+            .request(alias)
+            .map_err(|message| internal(SourceSemanticAnchor::for_node(syntax), message))?;
+        if request.intent != ResourceIntent::Consume {
+            return Err(internal(
+                SourceSemanticAnchor::for_node(syntax),
+                "expected a checked consuming input".into(),
+            ));
+        }
+        let label = format!("@{}/{}", request.context_name, request.path);
         guard.resolved()?;
         Ok(self.emit_bound_result(
             "resource/consume",
@@ -1113,7 +1094,7 @@ impl SemanticBuilder {
             Some(mech_core::ApplicationRequirement::Resource(request)),
             syntax,
             "resource",
-            Some(format!("@{name}/{path}")),
+            Some(label),
         ))
     }
 
@@ -1125,29 +1106,23 @@ impl SemanticBuilder {
         guard: Option<PendingValue>,
         syntax: &SyntaxNode,
     ) -> Result<(), SourceSemanticError> {
-        let provider = action.provider.as_str();
-        let path = action.access.path.as_str();
-        let (uri, name) = terminal(provider).unwrap_or((provider, alias.trim_start_matches('@')));
+        let request = action
+            .request(alias)
+            .map_err(|message| internal(SourceSemanticAnchor::for_node(syntax), message))?;
+        if !matches!(
+            request.intent,
+            ResourceIntent::Send | ResourceIntent::Assign
+        ) {
+            return Err(internal(
+                SourceSemanticAnchor::for_node(syntax),
+                "a provider observation or take cannot be a deferred write".into(),
+            ));
+        }
         self.emit_resource_effect(
-            &format!("@{name}/{path}"),
+            &format!("@{}/{}", request.context_name, request.path),
             payload,
             syntax,
-            ExecutionResourceRequest {
-                base_uri: uri.into(),
-                path: path.into(),
-                context_name: name.into(),
-                operation: "write".into(),
-                intent: match action.protocol.intent() {
-                    write @ (ResourceIntent::Send | ResourceIntent::Assign) => write,
-                    _ => {
-                        return Err(internal(
-                            SourceSemanticAnchor::for_node(syntax),
-                            "a provider observation or take cannot be a deferred write".into(),
-                        ));
-                    }
-                },
-                delivery: ResourceDelivery::Snapshot,
-            },
+            request,
             guard,
         )?;
         Ok(())

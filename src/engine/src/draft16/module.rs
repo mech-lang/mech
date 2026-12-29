@@ -319,11 +319,10 @@ impl Module {
             for a in &mut access {
                 if a.payload.is_none() {
                     a.payload = match (provider, a.operation.as_str()) {
-                        ("cli://cli/args" | "cli://args", ":read")
-                        | (
-                            "cli/stdout" | "cli://cli/stdout" | "cli://stdout" | "cli://cli/stderr",
-                            ":write",
-                        ) => Some(Kind::String),
+                        ("cli://cli/args" | "cli://args", ":read") => Some(Kind::String),
+                        (_, ":write") if effects::cli_output(provider).is_some() => {
+                            Some(Kind::String)
+                        }
                         ("time://clock/clock", ":read") => {
                             Some(Kind::Numeric(NumericKind::scalar(Repr::F64)))
                         }
@@ -383,14 +382,16 @@ impl Module {
                 "{root}/{}",
                 text(item.item().ok_or("missing provider item")?.syntax())?
             );
-            let port = |operation: &str, path: &str| Access {
+            let port = |operation: &str, path: &str, payload| Access {
                 operation: operation.into(),
                 path: path.into(),
-                payload: Some(Kind::String),
+                payload,
             };
             let view = match selector.as_str() {
-                "cli/stdout" | "cli/stderr" => vec![port(":write", "line"), port(":write", "text")],
-                "cli/args" | "cli/env" => vec![port(":read", "*")],
+                output if effects::cli_output(output).is_some() => {
+                    vec![port(":write", "line", None), port(":write", "text", None)]
+                }
+                "cli/args" | "cli/env" => vec![port(":read", "*", Some(Kind::String))],
                 _ => return Err(format!("unresolved provider {selector}")),
             };
             return self.bind_view(name, &selector, view);
