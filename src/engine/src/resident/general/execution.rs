@@ -343,6 +343,12 @@ impl MechErrorKind for ResidentEffectPayloadError {
     }
 }
 
+#[cfg(feature = "resident-recovery")]
+#[path = "recovery.rs"]
+mod recovery;
+#[cfg(feature = "resident-recovery")]
+pub use recovery::ResidentCheckpoint;
+
 #[must_use = "prepared resident turns must be published or aborted"]
 pub struct PreparedResidentTurn<'a> {
     instance: Option<&'a mut ReactiveInstance>,
@@ -481,6 +487,11 @@ impl PreparedResidentTurn<'_> {
     where
         A: ResidentExternalPublicationAuthority,
     {
+        self.check_external_publication()?;
+        Ok(self.publish_inner())
+    }
+
+    fn check_external_publication(&self) -> Result<(), ResidentExecutionError> {
         let instance = self
             .instance
             .as_deref()
@@ -488,7 +499,7 @@ impl PreparedResidentTurn<'_> {
         if !instance.plan.has_external_steps() && !instance.plan.has_observation_inputs() {
             return Err(ResidentExecutionError::ExternalPublicationUnauthorized);
         }
-        Ok(self.publish_inner())
+        Ok(())
     }
 
     fn publish_inner(&mut self) -> ResidentTurnSummary {

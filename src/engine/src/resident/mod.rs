@@ -89,15 +89,19 @@ pub(crate) use workspace::*;
 
 #[cfg(feature = "resident-artifact")]
 pub use crate::resident_value_adapter::{OpaqueOutput, PublishedValue};
+#[cfg(feature = "resident-recovery")]
+#[doc(hidden)]
+pub use general::ResidentCheckpoint;
 #[cfg(feature = "resident-artifact")]
 pub use general::{
     ActivationFacts, CapturedSignalInput, CapturedValueInput, ConcreteExecutionCase,
-    OperationUnavailableForTarget, PreparedResidentTurn, ReactiveInstance, ResidentActivationError,
-    ResidentActivationOptions, ResidentContinuationScheduler, ResidentContinuationWakeup,
-    ResidentExecutionError, ResidentExternalAdmission, ResidentExternalPublicationAuthority,
-    ResidentIntegrityMode, ResidentTurnSummary, ResidentValueBorrow, StateMigrationMapping,
-    activate, activate_with_options, canonical_resource_activation_required,
-    canonical_resource_effect_order, preflight_resident_target,
+    OperationUnavailableForTarget, PreparedCallbackSelection, PreparedResidentTurn,
+    ReactiveInstance, ResidentActivationError, ResidentActivationOptions,
+    ResidentContinuationScheduler, ResidentContinuationWakeup, ResidentExecutionError,
+    ResidentExternalAdmission, ResidentExternalPublicationAuthority, ResidentIntegrityMode,
+    ResidentTurnSummary, ResidentValueBorrow, StateMigrationMapping, activate,
+    activate_with_options, canonical_resource_activation_required, canonical_resource_effect_order,
+    preflight_resident_target,
 };
 
 #[cfg(feature = "resident-artifact")]

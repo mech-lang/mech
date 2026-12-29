@@ -1731,6 +1731,38 @@ impl ResidentContinuationScheduler {
 #[doc(hidden)]
 pub unsafe trait ResidentExternalPublicationAuthority {}
 
+/// Only the inactive selector lane is written. A failed checkpoint must
+/// leave readers and the next turn on the previously committed target.
+#[doc(hidden)]
+#[must_use]
+pub struct PreparedCallbackSelection<'a> {
+    instance: &'a mut ReactiveInstance,
+    slot: CellSlotId,
+    rollback: Option<[Option<InstanceEpoch>; 2]>,
+}
+
+impl PreparedCallbackSelection<'_> {
+    pub fn commit(mut self) {
+        self.rollback = None;
+    }
+
+    #[cfg(feature = "resident-recovery")]
+    pub fn checkpoint(
+        &self,
+        authority: &impl ResidentExternalPublicationAuthority,
+    ) -> mech_core::MResult<ResidentCheckpoint> {
+        self.instance.checkpoint_published(authority)
+    }
+}
+
+impl Drop for PreparedCallbackSelection<'_> {
+    fn drop(&mut self) {
+        if let Some(epochs) = self.rollback {
+            self.instance.state.version_mut(self.slot).epochs = epochs;
+        }
+    }
+}
+
 impl ReactiveInstance {
     pub(crate) fn memory_budget(&self) -> Option<mech_core::ManagedMemoryBudget> {
         self._managed_memory.domain().memory_budget()
@@ -1848,6 +1880,18 @@ impl ReactiveInstance {
         module: &str,
         export: &str,
     ) -> Result<(), ResidentActivationError> {
+        self.prepare_callback_selection(name, module, export)?
+            .commit();
+        Ok(())
+    }
+
+    #[doc(hidden)]
+    pub fn prepare_callback_selection(
+        &mut self,
+        name: &str,
+        module: &str,
+        export: &str,
+    ) -> Result<PreparedCallbackSelection<'_>, ResidentActivationError> {
         if self.candidate_active {
             return Err(ResidentActivationError::ActiveCandidate);
         }
@@ -1878,8 +1922,12 @@ impl ReactiveInstance {
         *tag = target as u64 + 1;
         let mut epochs = [None, None];
         epochs[next] = Some(epoch);
-        self.state.version_mut(slot).epochs = epochs;
-        Ok(())
+        let prior = std::mem::replace(&mut self.state.version_mut(slot).epochs, epochs);
+        Ok(PreparedCallbackSelection {
+            instance: self,
+            slot,
+            rollback: Some(prior),
+        })
     }
 
     pub fn state_borrow(&self, slot: CellSlotId) -> Option<ResidentValueBorrow<'_>> {
