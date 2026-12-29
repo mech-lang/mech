@@ -256,3 +256,63 @@ first"#
         );
     });
 }
+
+// An effect at the index makes the number and order of evaluations
+// observable even if the arithmetic or the final store fails.
+#[test]
+fn indexed_quantity_assignment_evaluates_one_target_and_stops_at_the_first_error() {
+    for opt in [Optimizations::NONE, Optimizations::ALL] {
+        let ex = GraphNumericBackend::new(None, opt.lanes, opt.lanes);
+        checked_target(&ex, opt);
+    }
+}
+
+pub(crate) fn checked_target(ex: &GraphNumericBackend, opt: Optimizations) {
+    for (update, bad, initial, valid) in [
+        ("/=", 0, 6u32, 3),
+        ("/=", 4, 6, 3),
+        ("*=", 3, 2_000_000_000, 4_000_000_000),
+    ] {
+        let source = format!(
+            r#"+> @out := cli/stdout
+<logger> := <@{{:write(line<string>)}}>
+pick(@o<logger>) => (i<u64>) :=
+  @o/line <- "index"
+  i := 2u64.
+fail(x<u32>) => <u32> := {bad}u32.
+two(x<u32>) => <u32> := 2u32.
+<+ fail
+<+ two
+~operand<u32 => u32> := fail
+~d<[m_u32]:1,2> := [7 {initial}]
+~> tick {{
+  d[pick(@out)] {update} operand(0u32)
+  @out/line <- "after"
+}}
+d[2]"#
+        );
+        writer_routes(ex, opt, &source, true, |rt, sink, _| {
+            let read = |rt: &mech_runtime::MechRuntime| {
+                rt.program_output_value()
+                    .unwrap()
+                    .unwrap()
+                    .value()
+                    .canonical_data_draft()
+                    .unwrap()
+            };
+            let row = rt.root_symbol_value("d").unwrap();
+            for _ in 0..2 {
+                let e = rt.step_active_program().unwrap_err();
+                assert!(format!("{e:?}").contains("Arithmetic"), "{source}\n{e:?}");
+                assert_eq!(rt.resident_staged_effect_count(), Some(1));
+                assert!(sink.0.lock().unwrap().is_empty());
+                assert_eq!(rt.root_symbol_value("d").unwrap(), row);
+                assert_eq!(read(rt), mech_core::ValueDataDraft::U32(initial));
+            }
+            rt.select_callback("operand", "main", "two").unwrap();
+            rt.step_active_program().unwrap();
+            assert_eq!(read(rt), mech_core::ValueDataDraft::U32(valid));
+            assert_eq!(sink.0.lock().unwrap().concat(), "index\nafter\n");
+        });
+    }
+}
