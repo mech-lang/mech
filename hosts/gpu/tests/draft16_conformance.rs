@@ -232,6 +232,15 @@ fn dependent_intervals_all_executors() {
 }
 
 #[test]
+fn selected_argument_checks_all_executors() {
+    use parity::review_composition::selected_arguments;
+    each_numeric_executor(|_, executor, opt| {
+        selected_arguments::selected(executor, opt);
+        selected_arguments::conditional_store(executor, opt);
+    });
+}
+
+#[test]
 fn successful_integer_domains_all_executors() {
     use parity::review_composition::promotion_parity;
     each_numeric_executor(|_, executor, opt| {

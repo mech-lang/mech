@@ -796,7 +796,21 @@ impl<'g> Scalars<'g> {
         let invoke = |frame: &mut Scalars<'_>| {
             frame.check_arguments(&plan.sizes.inputs, &values, None)?;
             match target {
-                Operand::Selector(slot) => frame.selected_call(&slot, plan, inputs),
+                Operand::Selector(slot) => {
+                    // Preserve the call's checked parameter domains. The same
+                    // literal can be safe in one target and fail in another.
+                    let start = frame.builder.conditional_inputs.len();
+                    frame
+                        .builder
+                        .conditional_inputs
+                        .extend(values.iter().filter_map(|v| match v {
+                            Operand::Value(edge, ..) => Some(*edge),
+                            _ => None,
+                        }));
+                    let result = frame.selected_call(&slot, plan, inputs);
+                    frame.builder.conditional_inputs.truncate(start);
+                    result
+                }
                 _ => frame.invoke_body(target, plan, inputs),
             }
         };

@@ -578,6 +578,11 @@ impl SemanticBuilder {
     }
 
     pub(super) fn numeric_evidence(&self, source: PendingValue) -> Option<&ValueDataDraft> {
+        // Constants from the caller still supply the actual operand edges,
+        // but cannot establish an unconditional failure in a selected body.
+        if self.conditional_inputs.contains(&source) {
+            return None;
+        }
         match source {
             PendingValue::Constant(mut id) => {
                 // An embedded payload is stored by index until the constant
@@ -1207,6 +1212,9 @@ impl SemanticBuilder {
         let mut needs_guard = true;
         if arithmetic
             && let [PendingValue::Constant(a), PendingValue::Constant(b)] = inputs.as_slice()
+            && inputs
+                .iter()
+                .all(|edge| self.numeric_evidence(*edge).is_some())
         {
             let (a, b) = (&self.constants[*a], &self.constants[*b]);
             // Preserve the operation's own rounding point for the next

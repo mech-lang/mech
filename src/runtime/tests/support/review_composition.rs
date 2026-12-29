@@ -21,6 +21,8 @@ pub mod namespace_parity;
 pub mod promotion_parity;
 #[path = "scaled_arguments.rs"]
 pub mod scaled_arguments;
+#[path = "selected_arguments.rs"]
+pub mod selected_arguments;
 #[path = "size_identity.rs"]
 pub mod size_identity;
 #[path = "specialization_parity.rs"]

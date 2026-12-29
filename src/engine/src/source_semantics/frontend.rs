@@ -4331,6 +4331,9 @@ struct SemanticBuilder {
     function_environment: Option<crate::FunctionEnvironment>,
     input_schema_overrides: BTreeMap<String, SchemaDraft>,
     control_depth: usize,
+    // When a selector is live, even a constant actual is a parameter of
+    // each potential target. Keep this scope nested just like control blocks.
+    conditional_inputs: Vec<PendingValue>,
     match_depth: usize,
     comprehension_depth: usize,
     local_mutation_depth: usize,
@@ -4422,6 +4425,7 @@ impl SemanticBuilder {
             function_environment: None,
             input_schema_overrides: BTreeMap::new(),
             control_depth: 0,
+            conditional_inputs: Vec::new(),
             match_depth: 0,
             comprehension_depth: 0,
             local_mutation_depth: 0,
