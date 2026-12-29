@@ -185,7 +185,11 @@ fn power(a: Kind, exponent: &str) -> Result<Kind, String> {
 fn matrix(element: Kind, axes: &[&str]) -> Result<Kind, String> {
     let axes = axes
         .iter()
-        .map(|axis| Size::parse(axis))
+        .map(|&axis| match axis {
+            // An open axis in a source declaration supplies no named witness.
+            "_" => Ok(Size::Any),
+            _ => Size::parse(axis),
+        })
         .collect::<Result<_, _>>()?;
     Ok(Kind::Matrix(Box::new(element.concrete()?), axes))
 }

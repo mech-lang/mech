@@ -52,6 +52,28 @@ fn kirbies_normalize_before_kind_comparison() {
 }
 
 #[test]
+fn an_open_matrix_axis_keeps_the_other_extents_and_element_kind() {
+    let mut producer = Kinds::new("kinds");
+    producer.declare("<word>", "<u64>", false).unwrap();
+    producer.declare("<row>", "<[word]:1, _>", false).unwrap();
+    let mut client = Kinds::new("client");
+    client
+        .import("row", producer.export("row").unwrap())
+        .unwrap();
+    let row = client.resolve("<row>").unwrap();
+    assert_eq!(row, client.resolve("<matrix(u64,1,*)>").unwrap());
+    for actual in ["<[u64]:1,0>", "<[u64]:1,3>"] {
+        assert!(row.accepts(&client.resolve(actual).unwrap()), "{actual}");
+    }
+    for actual in ["<[u64]:2,3>", "<[u64]:3>", "<[u32]:1,3>"] {
+        assert!(!row.accepts(&client.resolve(actual).unwrap()), "{actual}");
+    }
+    for invalid in ["<[u64]:1,_ + 1>", "<[u64]:1,*_>", "<u64:0..=_>"] {
+        assert!(client.resolve(invalid).is_err(), "{invalid}");
+    }
+}
+
+#[test]
 fn a_pending_declaration_masks_the_prelude_only_in_its_own_scope() {
     let mut k = Kinds::new("measure");
     let foot = k.resolve("<ft>").unwrap();
