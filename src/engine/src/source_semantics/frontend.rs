@@ -138,7 +138,7 @@ pub struct SourceSemanticAnchor {
 }
 
 impl SourceSemanticAnchor {
-    fn for_node(node: &SyntaxNode) -> Self {
+    pub(crate) fn for_node(node: &SyntaxNode) -> Self {
         Self {
             document: node.source().document(),
             revision: node.source().revision(),

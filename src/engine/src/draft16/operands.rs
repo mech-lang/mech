@@ -268,6 +268,20 @@ impl Module {
                 }
                 value
             }
+            (K::ArrayPattern, _) => {
+                let array = d::ArrayPatternSyntax::cast(n.clone()).ok_or_else(|| unsupported(n))?;
+                let row = array
+                    .elements()
+                    .into_iter()
+                    .map(|element| {
+                        if element.rest().is_some() {
+                            return Err("array values cannot contain a spread or rest item".into());
+                        }
+                        expr(element.pattern().ok_or_else(|| unsupported(n))?.syntax())
+                    })
+                    .collect::<Result<_>>()?;
+                Expr::Matrix(vec![row])
+            }
             (K::Matrix, rows) => Expr::Matrix(rows.iter().map(list).collect::<Result<_>>()?),
             (K::Tuple, _) => Expr::Tuple(list(n)?),
             (K::Set, _) => Expr::Set(list(n)?, Site::at(n)),

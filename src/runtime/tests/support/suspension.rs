@@ -55,38 +55,14 @@ pub fn changed_row(ex: &GraphNumericBackend, opt: Optimizations) {
         let good = format!("{prefix}{machine}\n#Window({ROW}, 5u64)\n");
         on_declared(ex, opt, &good, |rt| assert_eq!(output(rt), Data::U64(5)));
         let source = format!("{prefix}{machine}\n#Window({ROW}, 8u64)\n");
-        let compiled = builder()
-            .build_compiler()
-            .unwrap()
-            .with_graph_optimizations(opt)
-            .compile_source_artifact(&source)
-            .unwrap();
-        let artifact = compiled.artifact();
-        let bytes = mech_engine::encode_program_artifact_bytecode_v1(artifact).unwrap();
-        for route in [Route::Source, Route::Artifact, Route::Bytecode] {
-            let mut rt = builder().build().unwrap();
-            rt.set_graph_optimizations(opt);
-            ex.with(|| {
-                let error = match route {
-                    Route::Source => rt.load_source_program(&source, Retained),
-                    Route::Artifact => rt.load_compiled_program(artifact.clone(), Retained),
-                    Route::Bytecode => rt.load_bytecode_program(&bytes, Retained),
-                }
-                .unwrap_err();
-                let diagnostic = format!("{error:?}");
-                assert!(
-                    diagnostic.contains("ActivationFailure: resident continuation failed")
-                        && diagnostic.contains("IndexOutOfRange { index: 8, upper_bound: 5 }"),
-                    "{route:?} {error:?}"
-                );
-                assert!(rt.program_output_value().unwrap().is_none());
-                let loaded = rt.load_source_program(&good, Retained).unwrap();
-                assert_eq!(
-                    loaded.initial_value.value().canonical_data_draft().unwrap(),
-                    Data::U64(5)
-                );
-            });
-        }
+        failed_resume(
+            ex,
+            opt,
+            &source,
+            "IndexOutOfRange { index: 8, upper_bound: 5 }",
+            &good,
+            Data::U64(5),
+        );
     }
 }
 
@@ -114,4 +90,258 @@ fn a_machine_resolves_declared_aliases_before_its_arguments() {
             on_declared(ex, opt, &source, |rt| assert_eq!(output(rt), Data::U64(8)));
         }
     });
+}
+
+const MEASURE: &str = r#"#Measure(distance<cm_u32>) => <cm_u32>
+  | :Start(distance<cm_u32>)
+  | :Saved(distance<cm_u32>).
+#Measure(distance) -> :Start(distance)
+  :Start(x) ~> :Saved(x)
+  :Saved(x) => x.
+#Measure(100<cm_u32>)"#;
+const GUARDED: &str = r#"whole(x<m_u32>) => <m_u32> := x.
+#Measure(distance<cm_u32>) => <m_u32>
+  | :Start(distance<cm_u32>)
+  | :Saved(distance<cm_u32>).
+#Measure(distance) -> :Start(distance)
+  :Start(x) ~> :Saved(x)
+  :Saved(x)
+    ├ x % 100<cm_u32> == 0 => whole(x)
+    └ * => 0.
+#Measure(100<cm_u32>)"#;
+
+#[test]
+fn measured_continuations_keep_their_declared_kind() {
+    cpu(measured);
+}
+
+pub fn measured(ex: &GraphNumericBackend, opt: Optimizations) {
+    let alias = format!(
+        "<reading> := <cm_u32>\n{}",
+        MEASURE.replace("cm_u32", "reading")
+    );
+    for code in [MEASURE, &alias] {
+        on_declared(ex, opt, code, |rt| assert_eq!(output(rt), Data::U32(100)));
+        assert_eq!(
+            semantic_key(code, opt),
+            semantic_key("x<cm_u32> := 100", opt)
+        );
+    }
+    let scaled = r#"#Measure(distance<cm_f64>) => <m_f64>
+  | :Start(distance<cm_f64>)
+  | :Saved(distance<cm_f64>).
+#Measure(distance) -> :Start(distance)
+  :Start(x) ~> :Saved(x + 50<cm>)
+  :Saved(x) => x.
+#Measure(100<cm_f64>)"#;
+    let local = scaled.replace(
+        ":Start(x) ~> :Saved(x + 50<cm>)",
+        ":Start(x)\n    -> offset<cm> := 25\n    -> {shifted := x + offset\n        result := shifted + offset}\n    ~> :Saved(result)",
+    );
+    for code in [scaled.to_owned(), scaled.replace("~>", "->"), local] {
+        on_declared(ex, opt, &code, |rt| {
+            assert_eq!(output(rt), Data::F64(F64Bits::from_f64(1.5)));
+        });
+        assert_eq!(semantic_key(&code, opt), semantic_key("x<m> := 1.5", opt));
+    }
+}
+
+#[test]
+fn function_and_state_arms_share_the_local_store() {
+    cpu(local_steps);
+}
+
+pub fn local_steps(ex: &GraphNumericBackend, opt: Optimizations) {
+    let function = r#"convert(x<cm>) => <m> :=
+  ~d<cm> := x
+  d += 25<cm>
+  d += 25<cm>
+  d.
+convert(100<cm>)"#;
+    let machine = r#"#Convert(input<cm>) => <m>
+  | :Start(input<cm>)
+  | :Saved(value<cm>).
+#Convert(x) -> :Start(x)
+  :Start(x)
+    -> ~d<cm> := x
+    -> d += 25<cm>
+    -> d += 25<cm>
+    ~> :Saved(d)
+  :Saved(d) => d.
+#Convert(100<cm>)"#;
+    let expected = semantic_key("x<m> := 1.5", opt);
+    for code in [function, machine] {
+        on_declared(ex, opt, code, |rt| assert_eq!(output(rt), bits(1.5)));
+        assert_eq!(semantic_key(code, opt), expected);
+        rejects(
+            opt,
+            &code.replacen("25<cm>", "25<s>", 1),
+            "arithmetic requires matching dimensions",
+        );
+    }
+}
+
+#[test]
+fn the_resumed_guard_only_proves_its_own_payload() {
+    cpu(guarded_units);
+}
+
+pub fn guarded_units(ex: &GraphNumericBackend, opt: Optimizations) {
+    for (next, want) in [("x", 1), ("101<cm_u32>", 0), ("200<cm_u32>", 2)] {
+        let src = GUARDED.replace("~> :Saved(x)", &format!("~> :Saved({next})"));
+        on_declared(ex, opt, &src, |rt| assert_eq!(output(rt), Data::U32(want)));
+        assert_eq!(semantic_key(&src, opt), semantic_key("x<m_u32> := 1", opt));
+    }
+}
+
+#[test]
+fn machine_dimensions_are_checked_before_graph_emission() {
+    for opt in [Optimizations::NONE, Optimizations::ALL] {
+        for source in [
+            MEASURE.replace("#Measure(100<cm_u32>)", "#Measure(1<s_u32>)"),
+            MEASURE.replace("~> :Saved(x)", "~> :Saved(1<s_u32>)"),
+            MEASURE.replace("=> x.", "=> 1<s_u32>."),
+        ] {
+            rejects(opt, &source, "incompatible dimensions");
+        }
+        rejects(
+            opt,
+            &MEASURE.replace("~> :Saved(x)", "~> :Saved(x + 1<s_u32>)"),
+            "arithmetic requires matching dimensions",
+        );
+    }
+}
+
+#[test]
+fn a_guard_never_proves_the_next_state_or_a_sibling_arm() {
+    let crossing = r#"whole(x<m_u32>) => <m_u32> := x.
+#Measure(distance<cm_u32>) => <m_u32>
+  | :Start(distance<cm_u32>)
+  | :Saved(distance<cm_u32>).
+#Measure(distance) -> :Start(distance)
+  :Start(x)
+    ├ x % 100<cm_u32> == 0 ~> :Saved(101<cm_u32>)
+    └ * => 0
+  :Saved(x) => whole(x).
+#Measure(100<cm_u32>)"#;
+    for opt in [Optimizations::NONE, Optimizations::ALL] {
+        for source in [
+            crossing.to_owned(),
+            GUARDED.replace("% 100<cm_u32>", "% 10<cm_u32>"),
+            GUARDED.replace("└ * => 0.", "└ * => whole(x)."),
+        ] {
+            rejects(opt, &source, "unproved scaling or refinement");
+        }
+    }
+}
+
+#[test]
+fn a_binding_after_resumption_checks_the_current_distance() {
+    cpu(checked_resume);
+}
+
+pub fn checked_resume(ex: &GraphNumericBackend, opt: Optimizations) {
+    let source = r#"whole(x<m_u32>) => <m_u32> := x.
+checked(c<cm_u32>) => <m_u32> :=
+  meters<m_u32> := c
+  whole(meters).
+#Measure(distance<cm_u32>) => <m_u32>
+  | :Start(distance<cm_u32>)
+  | :Saved(distance<cm_u32>).
+#Measure(distance) -> :Start(distance)
+  :Start(x) ~> :Saved(x)
+  :Saved(x) => checked(x).
+#Measure(100<cm_u32>)"#;
+    let bad = source.replace("~> :Saved(x)", "~> :Saved(x + 1<cm_u32>)");
+    failed_resume(ex, opt, &bad, "Arithmetic", source, Data::U32(1));
+}
+
+#[test]
+fn a_measured_rational_must_fit_after_reduction() {
+    cpu(rational_resume);
+}
+
+pub fn rational_resume(ex: &GraphNumericBackend, opt: Optimizations) {
+    let direct = "meter(x<m_r64>) => <m_r64> := x.\nc<cm_r64> := 25\nout := meter(c)\nout";
+    let valid = Data::Rational64 {
+        numerator: 1,
+        denominator: 4,
+    };
+    on_routes(ex, opt, direct, |rt| assert_eq!(output(rt), valid));
+    rejects(
+        opt,
+        &direct.replace("c<cm_r64>", "~c<cm_r64>"),
+        "unproved scaling or refinement",
+    );
+    rejects(
+        opt,
+        &direct.replace("25", "1/9223372036854775807"),
+        "reduced rational exceeds r64",
+    );
+    let checked = r#"meter(x<m_r64>) => <m_r64> := x.
+#Convert(distance<cm_r64>) => <m_r64>
+  | :Start(distance<cm_r64>)
+  | :Saved(distance<cm_r64>).
+#Convert(d) -> :Start(d)
+  :Start(x) ~> :Saved(x)
+  :Saved(x)
+    -> {meters<m_r64> := x}
+    => meter(meters).
+c<cm_r64> := 25
+#Convert(c)"#;
+    let implicit = checked.replace(
+        "    -> {meters<m_r64> := x}\n    => meter(meters)",
+        "    => meter(x)",
+    );
+    rejects(opt, &implicit, "unproved scaling or refinement");
+    let bad = checked.replace("25", "1/9223372036854775807");
+    failed_resume(ex, opt, &bad, "Arithmetic", checked, valid);
+}
+
+fn failed_resume(
+    ex: &GraphNumericBackend,
+    opt: Optimizations,
+    bad: &str,
+    reason: &str,
+    good: &str,
+    want: Data,
+) {
+    let mut compiler = builder()
+        .build_compiler()
+        .unwrap()
+        .with_graph_optimizations(opt);
+    let programs = [bad, good].map(|source| {
+        let compiled = compiler
+            .compile_source_artifact(source)
+            .unwrap_or_else(|e| panic!("{source}: {e:?}"));
+        let artifact = compiled.artifact();
+        let bytes = mech_engine::encode_program_artifact_bytecode_v1(artifact).unwrap();
+        (source, artifact.clone(), bytes)
+    });
+    for route in [Route::Source, Route::Artifact, Route::Bytecode] {
+        let mut rt = builder().build().unwrap();
+        rt.set_graph_optimizations(opt);
+        ex.with(|| {
+            for (i, (source, artifact, bytes)) in [0, 0, 1].map(|i| (i, &programs[i])) {
+                let load = match route {
+                    Route::Source => rt.load_source_program(source, Retained),
+                    Route::Artifact => rt.load_compiled_program(artifact.clone(), Retained),
+                    Route::Bytecode => rt.load_bytecode_program(bytes, Retained),
+                };
+                if i == 1 {
+                    load.unwrap();
+                    assert_eq!(output(&rt), want);
+                    continue;
+                }
+                let error = load.unwrap_err();
+                let diagnostic = format!("{error:?}");
+                assert!(
+                    diagnostic.contains("ActivationFailure: resident continuation failed")
+                        && diagnostic.contains(reason),
+                    "{route:?} {error:?}"
+                );
+                assert!(rt.program_output_value().unwrap().is_none());
+            }
+        });
+    }
 }

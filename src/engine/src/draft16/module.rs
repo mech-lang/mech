@@ -16,6 +16,7 @@ impl Module {
             kinds: Kinds::new(name),
             types: Default::default(),
             machines: Default::default(),
+            machine_values: Default::default(),
             declarations: vec![],
             imported_enum_qualifiers: Default::default(),
             exports: Interface {
@@ -616,6 +617,11 @@ impl Module {
         if !stable {
             return Err("unable to establish recursive function effects".into());
         }
+        let mut values = MachineValues::default();
+        for (machine, _) in self.machines.values() {
+            machine.check_operands(self, &mut values, &mut requests)?;
+        }
+        self.machine_values = values;
         let mut frame = Frame::new(self, 0);
         // Resolve mutable reads against the declared kind. The dependency
         // pass determines which equations consume the new version.

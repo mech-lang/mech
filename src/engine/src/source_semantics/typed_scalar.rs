@@ -728,12 +728,118 @@ impl<'g> Scalars<'g> {
                     _ => Err(self.error("invalid machine argument")),
                 })
                 .collect::<Result<Vec<_>>>()?;
-            let result = self.builder.checked_machine(machine, arguments, syntax)?;
+            let (program, emission, depth) = (self.program, &mut *self.emission, self.depth + 1);
+            let result =
+                self.builder
+                    .checked_machine(machine, arguments, syntax, |builder, node| {
+                        let anchor = SourceSemanticAnchor::for_node(node);
+                        let checked = caller.machine_values.get(&anchor).ok_or_else(|| {
+                            internal(anchor, "missing checked machine operand".into())
+                        })?;
+                        let mut scope = Scope::new();
+                        for (name, kind) in checked.bindings.iter() {
+                            let Some(PendingBinding::Value(edge)) = builder.bindings.get(name)
+                            else {
+                                return Err(internal(
+                                    anchor,
+                                    format!("missing machine input {name}"),
+                                ));
+                            };
+                            scope.insert(name, Operand::Value(*edge, kind, None));
+                        }
+                        let mut child = Scalars {
+                            depth,
+                            scope: &scope,
+                            builder,
+                            program,
+                            syntax: node,
+                            emission,
+                        };
+                        let (binding, result) =
+                            child.lexical_statement(caller, &checked.statement, &scope)?;
+                        let Operand::Value(edge, ..) = result else {
+                            return Err(child.error("a machine payload requires a stored value"));
+                        };
+                        if let Some(name) = binding {
+                            child
+                                .builder
+                                .bindings
+                                .insert(name.to_owned(), PendingBinding::Value(edge));
+                        }
+                        Ok(edge)
+                    })?;
             self.check_arguments(&plan.sizes.returns, &values, Some(result))?;
             return Ok(result);
         }
         let target = Self::call_target(name, plan, self.scope);
         self.invoke(name, plan, values, target)
+    }
+
+    /// Function bodies and machine arms share one receiver and one
+    /// implementation of local updates. Only the enclosing control block
+    /// decides where a binding lives and which edge becomes its result.
+    fn lexical_statement<'a>(
+        &mut self,
+        module: &'a Module,
+        stmt: &'a Statement,
+        scope: &Scope<'a>,
+    ) -> Result<(Option<&'a str>, Operand<'a>)> {
+        let (expr, binding) = match &stmt.form {
+            Form::Function(function, site) => {
+                let literal = site
+                    .get()
+                    .ok_or_else(|| self.error("unchecked local function"))?;
+                let target = Operand::lambda(module, literal, scope, self.syntax)?;
+                return Ok((Some(&function.name), target));
+            }
+            Form::Evaluate(expr) => (expr, None),
+            Form::Define { name, value, .. } => (value, Some(name.as_str())),
+            Form::Update {
+                target,
+                operator,
+                value,
+                checked,
+            } => {
+                let name = match target {
+                    Expr::Name(name) => name.as_str(),
+                    _ => {
+                        aggregates::address(target)
+                            .ok_or_else(|| self.error("missing local place"))?
+                            .0
+                    }
+                };
+                let Some(Operand::Value(current, kind, _)) = scope.get(name) else {
+                    return Err(self.error("invalid local update"));
+                };
+                let edge = self.updated_value(
+                    module,
+                    target,
+                    operator,
+                    value,
+                    *current,
+                    kind,
+                    checked.get().map(Box::as_ref),
+                )?;
+                return Ok((Some(name), Operand::Value(edge, kind, None)));
+            }
+            Form::Assert(label, expr) => {
+                let edge = self.value(module, expr, &Kind::Bool, Destination::Operand)?;
+                self.builder
+                    .lexical_assertion(edge, label.clone(), self.syntax)?;
+                return Ok((None, Operand::Value(edge, &Kind::Bool, None)));
+            }
+        };
+        let checked = stmt
+            .checked
+            .get()
+            .ok_or_else(|| self.error("missing checked local value"))?;
+        if binding.is_some()
+            && let Some(target) = Operand::declared(module, stmt, expr, scope, self.syntax)?
+        {
+            return Ok((binding, target));
+        }
+        let edge = self.checked_value(module, expr, checked)?;
+        Ok((binding, Operand::binding(edge, checked)))
     }
 
     fn call_target<'a>(
@@ -1236,52 +1342,17 @@ impl<'g> Scalars<'g> {
             if callee.provider_update(module, stmt)? {
                 continue;
             }
-            let (expr, binding) = match &stmt.form {
-                Form::Function(function, site) => {
-                    let literal = site
-                        .get()
-                        .ok_or_else(|| callee.error("unchecked local function"))?;
-                    let target = Operand::lambda(module, literal, &scope, callee.syntax)?;
-                    scope.insert(&function.name, target);
-                    continue;
-                }
-                Form::Evaluate(expr) => (expr, None),
-                Form::Define {
-                    name,
-                    mutable: false,
-                    value,
-                    ..
-                } => (value, Some(name.as_str())),
-                Form::Assert(label, condition) => {
-                    let edge =
-                        callee.value(module, condition, &Kind::Bool, Destination::Operand)?;
-                    callee
-                        .builder
-                        .lexical_assertion(edge, label.clone(), callee.syntax)?;
-                    continue;
-                }
-                _ => return Err(callee.error("unsupported function-local update")),
-            };
-            let checked = stmt
-                .checked
-                .get()
-                .ok_or_else(|| callee.error("missing checked function value"))?;
-            if let Some(name) = binding
-                && let Some(target) = Operand::declared(module, stmt, expr, &scope, callee.syntax)?
-            {
-                scope.insert(name, target);
-                continue;
-            }
-            let edge = callee.checked_value(module, expr, checked)?;
+            let (binding, result) = callee.lexical_statement(module, stmt, &scope)?;
             if f.output.as_deref() == binding
                 && (binding.is_some() || ordinal + 1 == statements.len())
+                && let Operand::Value(edge, ..) = &result
             {
                 // A named result can be consumed by a subsequent statement.
-                callee.check_arguments(returns, args, Some(edge))?;
-                last = Some(edge);
+                callee.check_arguments(returns, args, Some(*edge))?;
+                last = Some(*edge);
             }
             if let Some(name) = binding {
-                scope.insert(name, Operand::binding(edge, checked));
+                scope.insert(name, result);
             }
         }
         last.ok_or_else(|| self.error("missing checked function result"))

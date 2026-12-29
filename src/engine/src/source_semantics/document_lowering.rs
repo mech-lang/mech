@@ -199,6 +199,7 @@ impl CanonicalSourceFrontend {
                             .map_or(&[], CanonicalNominalPath::segments),
                         &mut module.declarations,
                         &mut resolved,
+                        Some(&module.kinds),
                     )
                     .map_err(|e| e.to_string())?;
                 for (name, machine) in resolved {

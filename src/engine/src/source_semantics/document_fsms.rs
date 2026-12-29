@@ -26,13 +26,31 @@ pub(super) fn fsm_nominal_key(
 #[derive(Clone, Debug)]
 struct DeclaredFsmParameter {
     name: String,
+    port: MachinePort,
+}
+
+/// A quantity and its magnitude have the same physical layout. Retain the
+/// declaration for the semantic pass, including across suspended transitions.
+#[derive(Clone, Debug)]
+struct MachinePort {
     schema: SchemaDraft,
+    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    kind: Option<crate::draft16::Kind>,
+}
+
+#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+impl MachinePort {
+    fn kind(&self) -> Result<&crate::draft16::Kind, String> {
+        self.kind
+            .as_ref()
+            .ok_or_else(|| "missing checked machine port".into())
+    }
 }
 
 #[derive(Clone, Debug)]
 struct DeclaredFsmState {
     ordinal: u32,
-    fields: Box<[SchemaDraft]>,
+    fields: Box<[MachinePort]>,
     payload: Option<SchemaDraft>,
 }
 
@@ -41,11 +59,116 @@ pub(crate) struct DeclaredFsm {
     name: String,
     parameters: Vec<DeclaredFsmParameter>,
     implementation_parameters: Vec<String>,
-    output: SchemaDraft,
+    output: MachinePort,
     state_schema: SchemaDraft,
     states: BTreeMap<String, DeclaredFsmState>,
     implementation: mech_syntax::document::FsmImplementationSyntax,
     suspends: bool,
+}
+
+#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+impl DeclaredFsm {
+    fn check_next_state(
+        &self,
+        arm: &mut crate::draft16::MachineArm<'_, '_>,
+        value: Option<FsmValueSyntax>,
+    ) -> Result<(), String> {
+        let pattern = value
+            .and_then(|v| v.pattern())
+            .ok_or("missing machine state")?;
+        let (name, state, items) = self.state(&pattern, false).map_err(|e| e.to_string())?;
+        if state.fields.len() != items.len() {
+            return Err(format!(
+                "FSM state {name} requires {} payloads, received {}",
+                state.fields.len(),
+                items.len()
+            ));
+        }
+        for (item, port) in items.iter().zip(&state.fields) {
+            arm.receive(
+                item.syntax(),
+                port.kind()?,
+                crate::draft16::Destination::Argument,
+            )?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn check_operands(
+        &self,
+        module: &crate::draft16::Module,
+        values: &mut crate::draft16::MachineValues,
+        requests: &mut Vec<(String, crate::draft16::Signature)>,
+    ) -> Result<(), String> {
+        use crate::draft16::{Destination, Kind, MachineArm};
+        let parameters = self
+            .implementation_parameters
+            .iter()
+            .zip(&self.parameters)
+            .map(|(name, param)| Ok((name.clone(), param.port.kind()?.clone())))
+            .collect::<Result<BTreeMap<_, _>, String>>()?;
+        let mut start = MachineArm::new(module, parameters.clone(), values)?;
+        self.check_next_state(&mut start, self.implementation.start())?;
+        start.finish(requests)?;
+        for arm in self.control_arms().map_err(|e| e.to_string())? {
+            let (_, state, items) = self.state(&arm.pattern, true).map_err(|e| e.to_string())?;
+            let mut scope = parameters.clone();
+            for (item, port) in items.iter().zip(&state.fields) {
+                let mut bindings = Vec::new();
+                collect_pattern_bindings(item, &mut bindings).map_err(|e| e.to_string())?;
+                if !bindings.is_empty()
+                    && !matches!(item.value(), Some(PatternValueSyntax::Expression(_)))
+                {
+                    return Err("destructured machine payload needs component kinds".into());
+                }
+                for binding in bindings {
+                    scope.insert(binding.name, port.kind()?.clone());
+                }
+            }
+            // Pattern bindings shadow input labels. Each guard starts with
+            // declared payloads, including on a second visit to this state.
+            let mut checked = MachineArm::new(module, scope, values)?;
+            if let Some(guard) = arm.guard {
+                checked.receive(guard.syntax(), &Kind::Bool, Destination::Operand)?;
+            }
+            for step in arm.transitions {
+                match step {
+                    FsmBodyTransitionSyntax::State(t) => {
+                        self.check_next_state(&mut checked, t.value())?
+                    }
+                    FsmBodyTransitionSyntax::Async(t) => {
+                        self.check_next_state(&mut checked, t.value())?
+                    }
+                    FsmBodyTransitionSyntax::Output(t) => {
+                        let pattern = t
+                            .value()
+                            .and_then(|v| v.pattern())
+                            .ok_or("missing machine output")?;
+                        checked.receive(
+                            pattern.syntax(),
+                            self.output.kind()?,
+                            Destination::Return,
+                        )?;
+                    }
+                    FsmBodyTransitionSyntax::Statement(t) => {
+                        let node = t
+                            .statement()
+                            .and_then(|s| s.syntax().children().next())
+                            .ok_or("missing machine statement")?;
+                        checked.statement(&node)?;
+                    }
+                    FsmBodyTransitionSyntax::Block(t) => {
+                        for item in t.items() {
+                            checked
+                                .statement(&item.value().ok_or("missing machine block item")?)?;
+                        }
+                    }
+                }
+            }
+            checked.finish(requests)?;
+        }
+        Ok(())
+    }
 }
 
 impl DeclaredFsm {
@@ -71,6 +194,136 @@ impl DeclaredFsm {
             })
     }
 
+    fn control_arms(&self) -> Result<Vec<FsmControlArm>, SourceSemanticError> {
+        let mut output = Vec::new();
+        for arm in self.implementation.arms() {
+            match arm.body() {
+                Some(FsmArmBodySyntax::Transition(transition)) => {
+                    let pattern = transition.pattern().ok_or_else(|| {
+                        internal(
+                            SourceSemanticAnchor::for_node(transition.syntax()),
+                            "FSM transition has no state pattern".to_owned(),
+                        )
+                    })?;
+                    output.push(FsmControlArm {
+                        pattern,
+                        guard: None,
+                        transitions: transition.transitions(),
+                        syntax: transition.syntax().clone(),
+                    });
+                }
+                Some(FsmArmBodySyntax::Guard(guarded)) => {
+                    let pattern = guarded.pattern().ok_or_else(|| {
+                        internal(
+                            SourceSemanticAnchor::for_node(guarded.syntax()),
+                            "FSM guarded transition has no state pattern".to_owned(),
+                        )
+                    })?;
+                    for guard in guarded.guards() {
+                        let condition = guard.condition().ok_or_else(|| {
+                            internal(
+                                SourceSemanticAnchor::for_node(guard.syntax()),
+                                "FSM guard has no condition".to_owned(),
+                            )
+                        })?;
+                        let condition = match required_child(
+                            condition.value(),
+                            condition.syntax(),
+                            "an FSM guard condition",
+                        )? {
+                            PatternValueSyntax::Wildcard(_) => None,
+                            PatternValueSyntax::Expression(expression) => Some(expression),
+                            _ => {
+                                return Err(SourceSemanticError {
+                                    code: "source-semantics/invalid-fsm-guard",
+                                    message: "FSM guards require Boolean expressions or a wildcard"
+                                        .to_owned(),
+                                    anchor: SourceSemanticAnchor::for_node(condition.syntax()),
+                                });
+                            }
+                        };
+                        output.push(FsmControlArm {
+                            pattern: pattern.clone(),
+                            guard: condition,
+                            transitions: guard.transitions(),
+                            syntax: guard.syntax().clone(),
+                        });
+                    }
+                }
+                Some(FsmArmBodySyntax::Comment(_)) => {}
+                None => {
+                    return Err(internal(
+                        SourceSemanticAnchor::for_node(arm.syntax()),
+                        "FSM arm has no selected body".to_owned(),
+                    ));
+                }
+            }
+        }
+        Ok(output)
+    }
+
+    fn state(
+        &self,
+        pattern: &PatternSyntax,
+        matching: bool,
+    ) -> Result<(String, &DeclaredFsmState, Vec<PatternSyntax>), SourceSemanticError> {
+        let (code, invalid) = if matching {
+            (
+                "source-semantics/invalid-fsm-state-pattern",
+                "FSM arms require a declared state pattern",
+            )
+        } else {
+            (
+                "source-semantics/invalid-fsm-state-value",
+                "FSM transitions require a declared state constructor",
+            )
+        };
+        let body = required_child(pattern.value(), pattern.syntax(), "an FSM state pattern")?;
+        let (name, items) = match body {
+            PatternValueSyntax::AtomStruct(value) => (
+                required_child(value.name(), value.syntax(), "an FSM state name")?,
+                value.items(),
+            ),
+            PatternValueSyntax::TupleStruct(value) => (
+                required_child(value.name(), value.syntax(), "an FSM state name")?,
+                value.items(),
+            ),
+            PatternValueSyntax::Expression(expression) => {
+                let name = standalone_atom(&expression).ok_or_else(|| SourceSemanticError {
+                    code,
+                    message: invalid.to_owned(),
+                    anchor: SourceSemanticAnchor::for_node(expression.syntax()),
+                })?;
+                (name, Vec::new())
+            }
+            _ => {
+                return Err(SourceSemanticError {
+                    code,
+                    message: invalid.to_owned(),
+                    anchor: SourceSemanticAnchor::for_node(pattern.syntax()),
+                });
+            }
+        };
+        let name = node_text(name.syntax())?;
+        let state = self.states.get(&name).ok_or_else(|| SourceSemanticError {
+            code: "source-semantics/unknown-fsm-state",
+            message: format!("FSM {} has no state {name}", self.name),
+            anchor: SourceSemanticAnchor::for_node(pattern.syntax()),
+        })?;
+        if matching && state.fields.len() != items.len() {
+            return Err(SourceSemanticError {
+                code,
+                message: format!(
+                    "FSM state {name} requires {} payload patterns, received {}",
+                    state.fields.len(),
+                    items.len()
+                ),
+                anchor: SourceSemanticAnchor::for_node(pattern.syntax()),
+            });
+        }
+        Ok((name, state, items))
+    }
+
     fn can_suspend(implementation: &mech_syntax::document::FsmImplementationSyntax) -> bool {
         let pauses =
             |step: &FsmBodyTransitionSyntax| matches!(step, FsmBodyTransitionSyntax::Async(_));
@@ -87,14 +340,6 @@ impl DeclaredFsm {
     #[cfg(all(feature = "compiler", not(feature = "no_std")))]
     pub(crate) fn signature(&self) -> Result<crate::draft16::Signature, String> {
         use crate::draft16::{Param, Signature};
-        let kind = |schema: &SchemaDraft| {
-            let ty = mech_core::ResolvedType::from_schema_body(
-                &schema.body,
-                &schema.dimension_parameters,
-            )
-            .map_err(|e| e.to_string())?;
-            crate::draft16::platform_kind(ty.kind())
-        };
         Ok(Signature {
             inputs: self
                 .parameters
@@ -102,12 +347,12 @@ impl DeclaredFsm {
                 .map(|param| {
                     Ok(Param {
                         name: Some(param.name.clone()),
-                        kind: kind(&param.schema)?,
+                        kind: param.port.kind()?.clone(),
                         consume: false,
                     })
                 })
                 .collect::<Result<Vec<_>, String>>()?,
-            result: Box::new(kind(&self.output)?),
+            result: Box::new(self.output.kind()?.clone()),
             writes: Some(0),
         })
     }
@@ -162,6 +407,16 @@ fn standalone_atom(expression: &ExpressionSyntax) -> Option<IdentifierSyntax> {
     find(expression.syntax(), expression.syntax().range())
 }
 
+// The control builder owns pattern matching, captures, suspension and
+// publication for both document entry points. A resolved module supplies
+// the ordinary checked expression emitter for its retained occurrences.
+type MachineEmitter<'a> = Option<
+    &'a mut dyn FnMut(
+        &mut SemanticBuilder,
+        &SyntaxNode,
+    ) -> Result<PendingValue, SourceSemanticError>,
+>;
+
 impl SemanticBuilder {
     pub(super) fn declare_document_fsm_input_annotations(
         &mut self,
@@ -183,7 +438,7 @@ impl SemanticBuilder {
         let mut implementation_bindings = document_bindings.clone();
         implementation_bindings.extend(machine.implementation_parameters.iter().cloned());
 
-        for arm in self.fsm_control_arms(&machine)? {
+        for arm in machine.control_arms()? {
             self.declare_pattern_input_annotations(&arm.pattern, &implementation_bindings)?;
             let mut arm_bindings = implementation_bindings.clone();
             let mut pattern_bindings = Vec::new();
@@ -272,6 +527,8 @@ impl SemanticBuilder {
             nominal_namespace,
             &mut self.declaration_schemas,
             &mut self.local_fsms,
+            #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+            None,
         )
     }
 }
@@ -283,9 +540,36 @@ impl DocumentTypes {
         nominal_namespace: &[String],
         declarations: &mut Vec<PendingNominalDeclaration>,
         machines: &mut BTreeMap<String, DeclaredFsm>,
+        #[cfg(all(feature = "compiler", not(feature = "no_std")))] kinds: Option<
+            &crate::draft16::Kinds,
+        >,
     ) -> Result<(), SourceSemanticError> {
-        let annotation_schema = |annotation: &KindAnnotationSyntax| {
-            annotation_schema_draft_with_declarations(annotation, &self.kinds, &BTreeSet::new())
+        let port = |annotation: &KindAnnotationSyntax| -> Result<MachinePort, SourceSemanticError> {
+            #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+            if let Some(kinds) = kinds {
+                let syntax = annotation.syntax();
+                let kind = mech_syntax::draft16::retained::kirby(syntax)
+                    .and_then(|k| kinds.resolve(&k))
+                    .map_err(|message| SourceSemanticError {
+                        code: "source-semantics/invalid-machine-kind",
+                        message,
+                        anchor: SourceSemanticAnchor::for_node(syntax),
+                    })?;
+                let schema = SemanticBuilder::checked_payload_schema(&kind, syntax)?;
+                return Ok(MachinePort {
+                    schema,
+                    kind: Some(kind),
+                });
+            }
+            Ok(MachinePort {
+                schema: annotation_schema_draft_with_declarations(
+                    annotation,
+                    &self.kinds,
+                    &BTreeSet::new(),
+                )?,
+                #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+                kind: None,
+            })
         };
         let mut specifications = BTreeMap::new();
         let mut implementations = BTreeMap::new();
@@ -373,7 +657,7 @@ impl DocumentTypes {
                     })?;
                     Ok(DeclaredFsmParameter {
                         name,
-                        schema: annotation_schema(&annotation)?,
+                        port: port(&annotation)?,
                     })
                 })
                 .collect::<Result<Vec<_>, SourceSemanticError>>()?;
@@ -411,7 +695,7 @@ impl DocumentTypes {
                 message: format!("FSM {name} requires an output kind"),
                 anchor: SourceSemanticAnchor::for_node(specification.syntax()),
             })?;
-            let output = annotation_schema(&output)?;
+            let output = port(&output)?;
             let key = fsm_nominal_key(nominal_namespace, &name).map_err(|error| {
                 internal(
                     SourceSemanticAnchor::for_node(specification.syntax()),
@@ -439,18 +723,18 @@ impl DocumentTypes {
                                 message: format!("FSM state {state_name} requires typed payloads"),
                                 anchor: SourceSemanticAnchor::for_node(variable.syntax()),
                             })?;
-                        annotation_schema(&annotation)
+                        port(&annotation)
                     })
                     .collect::<Result<Vec<_>, SourceSemanticError>>()?;
                 let anchor = SourceSemanticAnchor::for_node(state.syntax());
                 let payload = match fields.as_slice() {
                     [] => None,
-                    [field] => Some(field.clone()),
+                    [field] => Some(field.schema.clone()),
                     fields => {
                         let mut dimensions = Vec::new();
                         let items = fields
                             .iter()
-                            .map(|field| embed_schema_draft(field, &mut dimensions, anchor))
+                            .map(|field| embed_schema_draft(&field.schema, &mut dimensions, anchor))
                             .collect::<Result<Box<[_]>, _>>()?;
                         Some(SchemaDraft {
                             body: SchemaBody::Tuple(items),
@@ -547,9 +831,13 @@ impl SemanticBuilder {
         machine: &DeclaredFsm,
         values: Vec<PendingValue>,
         syntax: &SyntaxNode,
+        mut emit: impl FnMut(
+            &mut SemanticBuilder,
+            &SyntaxNode,
+        ) -> Result<PendingValue, SourceSemanticError>,
     ) -> Result<PendingValue, SourceSemanticError> {
         self.check_machine_context(machine, syntax)?;
-        self.emit_machine(machine.clone(), values, syntax)
+        self.emit_machine(machine, values, syntax, &mut Some(&mut emit))
     }
 
     pub(in crate::source_semantics) fn inline_document_fsm(
@@ -569,13 +857,6 @@ impl SemanticBuilder {
             }
             return Ok(None);
         };
-        if self.active_fsms.iter().any(|active| active == &name) {
-            return Err(SourceSemanticError {
-                code: "source-semantics/recursive-fsm-invocation",
-                message: format!("FSM {name} recursively invokes an active FSM declaration"),
-                anchor: SourceSemanticAnchor::for_node(pipe.syntax()),
-            });
-        }
         if !pipe.stages().is_empty() {
             return Err(SourceSemanticError {
                 code: "source-semantics/declared-fsm-pipe-stages",
@@ -603,13 +884,13 @@ impl SemanticBuilder {
             let value = self.expression(expression)?.0;
             values.push(self.conform_schema_draft(
                 value,
-                &machine.parameters[order.parameter(i)].schema,
+                &machine.parameters[order.parameter(i)].port.schema,
                 expression.syntax(),
                 "source-semantics/incompatible-fsm-argument",
                 "FSM argument does not satisfy its declared kind",
             )?);
         }
-        self.emit_machine(machine, order.bind(values), pipe.syntax())
+        self.emit_machine(&machine, order.bind(values), pipe.syntax(), &mut None)
             .map(Some)
     }
 
@@ -618,6 +899,20 @@ impl SemanticBuilder {
         machine: &DeclaredFsm,
         syntax: &SyntaxNode,
     ) -> Result<(), SourceSemanticError> {
+        if self
+            .active_fsms
+            .iter()
+            .any(|active| active == &machine.name)
+        {
+            return Err(SourceSemanticError {
+                code: "source-semantics/recursive-fsm-invocation",
+                message: format!(
+                    "FSM {} recursively invokes an active FSM declaration",
+                    machine.name
+                ),
+                anchor: SourceSemanticAnchor::for_node(syntax),
+            });
+        }
         if !self.active_functions.is_empty() || self.enclosing_function_depth != 0 {
             machine.require_function_call(syntax)?;
         }
@@ -635,11 +930,12 @@ impl SemanticBuilder {
 
     /// The declaration and each argument have already been checked. Only
     /// lexical capture, control flow and continuation storage remain.
-    pub(in crate::source_semantics) fn emit_machine(
+    fn emit_machine(
         &mut self,
-        machine: DeclaredFsm,
+        machine: &DeclaredFsm,
         selected: Vec<PendingValue>,
         syntax: &SyntaxNode,
+        emit: &mut MachineEmitter<'_>,
     ) -> Result<PendingValue, SourceSemanticError> {
         let saved_bindings = self.bindings.clone();
         let saved_definitions = std::mem::replace(
@@ -664,8 +960,8 @@ impl SemanticBuilder {
                     format!("FSM {} implementation has no start state", machine.name),
                 )
             })?;
-            let start = self.fsm_declared_state_value(&machine, &start)?;
-            self.lower_declared_fsm_match(&machine, start, syntax)
+            let start = self.fsm_declared_state_value(machine, &start, emit)?;
+            self.lower_declared_fsm_match(machine, start, syntax, emit)
         })();
         self.active_fsms.pop();
         self.bindings = saved_bindings;
@@ -922,52 +1218,36 @@ impl SemanticBuilder {
         ))
     }
 
+    fn machine_payload(
+        &mut self,
+        emit: &mut MachineEmitter<'_>,
+        pattern: &PatternSyntax,
+        expected: &SchemaDraft,
+        code: &'static str,
+        message: &'static str,
+    ) -> Result<PendingValue, SourceSemanticError> {
+        if let Some(checked) = emit {
+            let edge = checked(self, pattern.syntax())?;
+            self.conform_schema_draft(edge, expected, pattern.syntax(), code, message)
+        } else {
+            self.lower_declared_fsm_value(pattern, expected, code, message)
+        }
+    }
+
     fn fsm_declared_state_value(
         &mut self,
         machine: &DeclaredFsm,
         value: &FsmValueSyntax,
+        emit: &mut MachineEmitter<'_>,
     ) -> Result<PendingValue, SourceSemanticError> {
         let pattern = self.required(value.pattern(), value.syntax(), "an FSM state value")?;
-        let body = self.required(pattern.value(), pattern.syntax(), "an FSM state value")?;
-        let (name, items) = match body {
-            PatternValueSyntax::AtomStruct(value) => (
-                self.required(value.name(), value.syntax(), "an FSM state name")?,
-                value.items(),
-            ),
-            PatternValueSyntax::TupleStruct(value) => (
-                self.required(value.name(), value.syntax(), "an FSM state name")?,
-                value.items(),
-            ),
-            PatternValueSyntax::Expression(expression) => {
-                let name = standalone_atom(&expression).ok_or_else(|| SourceSemanticError {
-                    code: "source-semantics/invalid-fsm-state-value",
-                    message: "FSM transitions require a declared state constructor".to_owned(),
-                    anchor: SourceSemanticAnchor::for_node(expression.syntax()),
-                })?;
-                (name, Vec::new())
-            }
-            _ => {
-                return Err(SourceSemanticError {
-                    code: "source-semantics/invalid-fsm-state-value",
-                    message: "FSM transitions require a declared state constructor".to_owned(),
-                    anchor: SourceSemanticAnchor::for_node(pattern.syntax()),
-                });
-            }
-        };
-        let name = node_text(name.syntax())?;
-        let state = machine
-            .states
-            .get(&name)
-            .ok_or_else(|| SourceSemanticError {
-                code: "source-semantics/unknown-fsm-state",
-                message: format!("FSM {} has no state {name}", machine.name),
-                anchor: SourceSemanticAnchor::for_node(pattern.syntax()),
-            })?;
+        let (name, state, items) = machine.state(&pattern, false)?;
         let payload = match (state.fields.as_ref(), items.as_slice()) {
             ([], []) => None,
-            ([field], [item]) => Some(self.lower_declared_fsm_value(
+            ([field], [item]) => Some(self.machine_payload(
+                emit,
                 item,
-                field,
+                &field.schema,
                 "source-semantics/incompatible-fsm-state-payload",
                 "FSM state payload does not satisfy its declared kind",
             )?),
@@ -987,9 +1267,10 @@ impl SemanticBuilder {
                     .iter()
                     .zip(fields)
                     .map(|(item, field)| {
-                        self.lower_declared_fsm_value(
+                        self.machine_payload(
+                            emit,
                             item,
-                            field,
+                            &field.schema,
                             "source-semantics/incompatible-fsm-state-payload",
                             "FSM state payload does not satisfy its declared kind",
                         )
@@ -1024,7 +1305,7 @@ impl SemanticBuilder {
             && machine.state_schema.dimension_parameters.is_empty()
         {
             let wrap_dynamic = matches!(state.fields.as_ref(), [field] if
-                matches!(field.body, SchemaBody::Dynamic))
+                matches!(field.schema.body, SchemaBody::Dynamic))
                 && !matches!(self.constants[payload].schema.body, SchemaBody::Dynamic);
             let embedded = self.constants.len();
             self.constants.push(PendingConstant {
@@ -1065,85 +1346,16 @@ impl SemanticBuilder {
         &mut self,
         machine: &DeclaredFsm,
         value: &FsmValueSyntax,
+        emit: &mut MachineEmitter<'_>,
     ) -> Result<PendingValue, SourceSemanticError> {
         let pattern = self.required(value.pattern(), value.syntax(), "an FSM output value")?;
-        self.lower_declared_fsm_value(
+        self.machine_payload(
+            emit,
             &pattern,
-            &machine.output,
+            &machine.output.schema,
             "source-semantics/incompatible-fsm-output",
             "FSM output does not satisfy its declared kind",
         )
-    }
-
-    fn fsm_control_arms(
-        &self,
-        machine: &DeclaredFsm,
-    ) -> Result<Vec<FsmControlArm>, SourceSemanticError> {
-        let mut output = Vec::new();
-        for arm in machine.implementation.arms() {
-            match arm.body() {
-                Some(FsmArmBodySyntax::Transition(transition)) => {
-                    let pattern = transition.pattern().ok_or_else(|| {
-                        internal(
-                            SourceSemanticAnchor::for_node(transition.syntax()),
-                            "FSM transition has no state pattern".to_owned(),
-                        )
-                    })?;
-                    output.push(FsmControlArm {
-                        pattern,
-                        guard: None,
-                        transitions: transition.transitions(),
-                        syntax: transition.syntax().clone(),
-                    });
-                }
-                Some(FsmArmBodySyntax::Guard(guarded)) => {
-                    let pattern = guarded.pattern().ok_or_else(|| {
-                        internal(
-                            SourceSemanticAnchor::for_node(guarded.syntax()),
-                            "FSM guarded transition has no state pattern".to_owned(),
-                        )
-                    })?;
-                    for guard in guarded.guards() {
-                        let condition = guard.condition().ok_or_else(|| {
-                            internal(
-                                SourceSemanticAnchor::for_node(guard.syntax()),
-                                "FSM guard has no condition".to_owned(),
-                            )
-                        })?;
-                        let condition = match self.required(
-                            condition.value(),
-                            condition.syntax(),
-                            "an FSM guard condition",
-                        )? {
-                            PatternValueSyntax::Wildcard(_) => None,
-                            PatternValueSyntax::Expression(expression) => Some(expression),
-                            _ => {
-                                return Err(SourceSemanticError {
-                                    code: "source-semantics/invalid-fsm-guard",
-                                    message: "FSM guards require Boolean expressions or a wildcard"
-                                        .to_owned(),
-                                    anchor: SourceSemanticAnchor::for_node(condition.syntax()),
-                                });
-                            }
-                        };
-                        output.push(FsmControlArm {
-                            pattern: pattern.clone(),
-                            guard: condition,
-                            transitions: guard.transitions(),
-                            syntax: guard.syntax().clone(),
-                        });
-                    }
-                }
-                Some(FsmArmBodySyntax::Comment(_)) => {}
-                None => {
-                    return Err(internal(
-                        SourceSemanticAnchor::for_node(arm.syntax()),
-                        "FSM arm has no selected body".to_owned(),
-                    ));
-                }
-            }
-        }
-        Ok(output)
     }
 
     fn fsm_state_pattern(
@@ -1153,56 +1365,11 @@ impl SemanticBuilder {
         binding_start: usize,
         names: &mut BTreeMap<String, PendingValue>,
     ) -> Result<comprehension::SourcePattern, SourceSemanticError> {
-        let body = self.required(pattern.value(), pattern.syntax(), "an FSM state pattern")?;
-        let (name, items) = match body {
-            PatternValueSyntax::AtomStruct(value) => (
-                self.required(value.name(), value.syntax(), "an FSM state name")?,
-                value.items(),
-            ),
-            PatternValueSyntax::TupleStruct(value) => (
-                self.required(value.name(), value.syntax(), "an FSM state name")?,
-                value.items(),
-            ),
-            PatternValueSyntax::Expression(expression) => {
-                let name = standalone_atom(&expression).ok_or_else(|| SourceSemanticError {
-                    code: "source-semantics/invalid-fsm-state-pattern",
-                    message: "FSM arms require a declared state pattern".to_owned(),
-                    anchor: SourceSemanticAnchor::for_node(expression.syntax()),
-                })?;
-                (name, Vec::new())
-            }
-            _ => {
-                return Err(SourceSemanticError {
-                    code: "source-semantics/invalid-fsm-state-pattern",
-                    message: "FSM arms require a declared state pattern".to_owned(),
-                    anchor: SourceSemanticAnchor::for_node(pattern.syntax()),
-                });
-            }
-        };
-        let name = node_text(name.syntax())?;
-        let state = machine
-            .states
-            .get(&name)
-            .ok_or_else(|| SourceSemanticError {
-                code: "source-semantics/unknown-fsm-state",
-                message: format!("FSM {} has no state {name}", machine.name),
-                anchor: SourceSemanticAnchor::for_node(pattern.syntax()),
-            })?;
-        if state.fields.len() != items.len() {
-            return Err(SourceSemanticError {
-                code: "source-semantics/invalid-fsm-state-pattern",
-                message: format!(
-                    "FSM state {name} requires {} payload patterns, received {}",
-                    state.fields.len(),
-                    items.len()
-                ),
-                anchor: SourceSemanticAnchor::for_node(pattern.syntax()),
-            });
-        }
+        let (_, state, items) = machine.state(pattern, true)?;
         let payloads = items
             .iter()
             .zip(&state.fields)
-            .map(|(item, field)| self.collection_pattern(item, field, binding_start, names))
+            .map(|(item, field)| self.collection_pattern(item, &field.schema, binding_start, names))
             .collect::<Result<Vec<_>, _>>()?;
         let payload = match payloads.as_slice() {
             [] => None,
@@ -1222,8 +1389,9 @@ impl SemanticBuilder {
         machine: &DeclaredFsm,
         scrutinee: PendingValue,
         syntax: &SyntaxNode,
+        emit: &mut MachineEmitter<'_>,
     ) -> Result<PendingValue, SourceSemanticError> {
-        let arms = self.fsm_control_arms(machine)?;
+        let arms = machine.control_arms()?;
         let mut inputs = vec![scrutinee];
         let mut captures = Vec::new();
         let mut lowered = Vec::new();
@@ -1264,14 +1432,17 @@ impl SemanticBuilder {
                         &mut captures,
                     )?);
                 let guard = if let Some(condition) = &arm.guard {
-                    let (block, schema) = self.control_block(
-                        condition,
+                    let (block, schema) = self.control_block_with(
+                        condition.syntax(),
                         &pattern,
                         &pattern_bindings,
                         scrutinee,
                         &mut inputs,
                         &mut captures,
-                        None,
+                        |builder| match emit {
+                            Some(checked) => checked(builder, condition.syntax()),
+                            None => Ok(builder.expression(condition)?.0),
+                        },
                     )?;
                     if schema.body != SchemaBody::Bool {
                         return Err(SourceSemanticError {
@@ -1298,6 +1469,7 @@ impl SemanticBuilder {
                             machine,
                             &transitions,
                             &arm.syntax,
+                            emit,
                         );
                         builder.local_mutation_depth -= 1;
                         result
@@ -1305,16 +1477,20 @@ impl SemanticBuilder {
                 )?;
                 // A projection from a state payload may still carry dimension
                 // declarations that are absent from its result kind.
-                if schema != machine.output
+                if schema != machine.output.schema
                     && !schema.finalize_ref().is_ok_and(|actual| {
-                        machine.output.finalize_ref().is_ok_and(|expected| actual == expected)
+                        machine
+                            .output
+                            .schema
+                            .finalize_ref()
+                            .is_ok_and(|expected| actual == expected)
                     })
                 {
                     return Err(SourceSemanticError {
                         code: "source-semantics/incompatible-fsm-output",
                         message: format!(
                             "FSM transition returns {:?}, expected {:?}",
-                            schema, machine.output
+                            schema, machine.output.schema
                         ),
                         anchor: SourceSemanticAnchor::for_node(&arm.syntax),
                     });
@@ -1357,8 +1533,10 @@ impl SemanticBuilder {
                         for (field_ordinal, (binder, field)) in
                             binders.into_iter().zip(&state.fields).enumerate()
                         {
-                            if !matches!(field.body, SchemaBody::UnsignedInteger(IntegerWidth::W64))
-                                || binder.is_empty()
+                            if !matches!(
+                                field.schema.body,
+                                SchemaBody::UnsignedInteger(IntegerWidth::W64)
+                            ) || binder.is_empty()
                                 || !binder
                                     .chars()
                                     .all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
@@ -1404,7 +1582,7 @@ impl SemanticBuilder {
             }),
             inferable_projection: false,
             inputs,
-            schema: machine.output.clone().into(),
+            schema: machine.output.schema.clone().into(),
             exposes_output: true,
             state: None,
             semantic: SourceSemanticNode {
@@ -1422,6 +1600,7 @@ impl SemanticBuilder {
         machine: &DeclaredFsm,
         transitions: &[FsmBodyTransitionSyntax],
         syntax: &SyntaxNode,
+        emit: &mut MachineEmitter<'_>,
     ) -> Result<PendingValue, SourceSemanticError> {
         let mut result = None;
         for (transition_index, transition) in transitions.iter().enumerate() {
@@ -1445,7 +1624,7 @@ impl SemanticBuilder {
                         statement.syntax(),
                         "an FSM transition statement body",
                     )?;
-                    self.lower_fsm_code_item(&item)?;
+                    self.lower_fsm_code_item(&item, emit)?;
                     continue;
                 }
                 FsmBodyTransitionSyntax::Block(transition) => {
@@ -1463,7 +1642,7 @@ impl SemanticBuilder {
                             item.syntax(),
                             "an FSM transition block item",
                         )?;
-                        self.lower_fsm_code_item(&value)?;
+                        self.lower_fsm_code_item(&value, emit)?;
                     }
                     continue;
                 }
@@ -1486,12 +1665,12 @@ impl SemanticBuilder {
                     }
                     let value =
                         self.required(transition.value(), transition.syntax(), "an FSM output")?;
-                    let value = self.fsm_output_value(machine, &value)?;
+                    let value = self.fsm_output_value(machine, &value, emit)?;
                     self.nodes.push(PendingNode {
                         body: PendingNodeBody::Publish,
                         inferable_projection: false,
                         inputs: vec![value],
-                        schema: machine.output.clone().into(),
+                        schema: machine.output.schema.clone().into(),
                         exposes_output: false,
                         state: None,
                         semantic: SourceSemanticNode {
@@ -1519,13 +1698,13 @@ impl SemanticBuilder {
                         transition.syntax(),
                         "an FSM next state",
                     )?;
-                    let state = self.fsm_declared_state_value(machine, &value)?;
+                    let state = self.fsm_declared_state_value(machine, &value, emit)?;
                     let index = self.nodes.len() as u32;
                     self.nodes.push(PendingNode {
                         body: PendingNodeBody::RecursiveCall(0),
                         inferable_projection: false,
                         inputs: vec![state],
-                        schema: machine.output.clone().into(),
+                        schema: machine.output.schema.clone().into(),
                         exposes_output: true,
                         state: None,
                         semantic: SourceSemanticNode {
@@ -1540,7 +1719,7 @@ impl SemanticBuilder {
                 FsmBodyTransitionSyntax::Output(transition) => {
                     let value =
                         self.required(transition.value(), transition.syntax(), "an FSM output")?;
-                    self.fsm_output_value(machine, &value)?
+                    self.fsm_output_value(machine, &value, emit)?
                 }
                 FsmBodyTransitionSyntax::Async(transition) => {
                     let value = self.required(
@@ -1548,13 +1727,13 @@ impl SemanticBuilder {
                         transition.syntax(),
                         "an FSM suspended state",
                     )?;
-                    let state = self.fsm_declared_state_value(machine, &value)?;
+                    let state = self.fsm_declared_state_value(machine, &value, emit)?;
                     let index = self.nodes.len() as u32;
                     self.nodes.push(PendingNode {
                         body: PendingNodeBody::Suspend,
                         inferable_projection: false,
                         inputs: vec![state],
-                        schema: machine.output.clone().into(),
+                        schema: machine.output.schema.clone().into(),
                         exposes_output: false,
                         state: None,
                         semantic: SourceSemanticNode {
@@ -1581,7 +1760,11 @@ impl SemanticBuilder {
     fn lower_fsm_code_item(
         &mut self,
         item: &SyntaxNode,
+        emit: &mut MachineEmitter<'_>,
     ) -> Result<PendingValue, SourceSemanticError> {
+        if let Some(checked) = emit {
+            return checked(self, item);
+        }
         let value = match item.kind() {
             mech_syntax::document::SyntaxKind::Statement => {
                 let child = self.required(
@@ -1589,7 +1772,7 @@ impl SemanticBuilder {
                     item,
                     "an FSM transition statement body",
                 )?;
-                return self.lower_fsm_code_item(&child);
+                return self.lower_fsm_code_item(&child, emit);
             }
             mech_syntax::document::SyntaxKind::VariableDefine => {
                 self.definition(

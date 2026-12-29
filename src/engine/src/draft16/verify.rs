@@ -637,6 +637,9 @@ impl Verify<'_> {
     }
 
     fn module(&mut self, m: &Module, instances: &Instances) -> Check {
+        for operand in m.machine_values.values() {
+            self.block(std::slice::from_ref(&operand.statement))?;
+        }
         self.block(&m.globals)?;
         // These are the same plans reused at activation and after state
         // migration. Do not emit a state whose predicate has been dropped

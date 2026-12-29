@@ -294,6 +294,22 @@ fn successful_integer_domains_all_executors() {
 }
 
 #[test]
+fn measured_continuations_all_executors() {
+    use parity::review_composition::suspension;
+    each_numeric_executor(|name, executor, opt| {
+        suspension::measured(executor, opt);
+        suspension::local_steps(executor, opt);
+        // Each load resets the counters. Read the arithmetic probe before
+        // exact rational checks replace its sample.
+        eprintln!("{name} {opt:?} suspended sum {:?}", executor.stats());
+        suspension::guarded_units(executor, opt);
+        suspension::checked_resume(executor, opt);
+        suspension::rational_resume(executor, opt);
+        eprintln!("{name} {opt:?} rational conversion {:?}", executor.stats());
+    });
+}
+
+#[test]
 fn owner_and_selector_versions_all_executors() {
     use parity::review_composition::{ownership_parity, specialization_parity, suspension};
     each_numeric_executor(|name, executor, opt| {

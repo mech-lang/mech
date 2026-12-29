@@ -23,11 +23,13 @@ pub use replacement::SendIntent;
 mod aggregate;
 mod call;
 mod catalog;
-pub(crate) use catalog::{declared_type, platform_kind};
+pub(crate) use catalog::declared_type;
 mod eval;
 #[cfg(test)]
 pub use eval::schema as provider_schema;
 mod instruction;
+mod machine;
+pub(crate) use machine::{MachineArm, MachineValues};
 mod module;
 mod operands;
 mod turn;
@@ -230,8 +232,9 @@ type Instances = BTreeMap<String, Specializations>;
 #[derive(Clone, Debug)]
 pub struct Module {
     name: String,
-    kinds: Kinds,
+    pub(crate) kinds: Kinds,
     pub(crate) types: crate::source_semantics::DocumentTypes,
+    pub(crate) machine_values: MachineValues,
     pub(crate) machines: BTreeMap<String, (crate::source_semantics::DeclaredFsm, Signature)>,
     pub(crate) declarations: Vec<crate::source_semantics::PendingNominalDeclaration>,
     pub(crate) imported_enum_qualifiers: BTreeMap<mech_core::NominalKey, String>,
