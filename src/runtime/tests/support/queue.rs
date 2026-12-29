@@ -214,6 +214,37 @@ fn on_routes(
 }
 
 #[test]
+fn tuple_destructure_consumes_once_and_rolls_back_both_members() {
+    let source = r#"@queue := feed://system/queue{:consume(next<u64>)}
+~last<u64> := 0
+~> tick {
+  (item, bonus) := (@queue/next, 2u64)
+  last = item + bonus
+  positive! := item > 0u64
+}
+last"#;
+    routes(source, |rt, q, _| {
+        rt.step_active_program().unwrap();
+        assert_eq!(last(rt), 9);
+        for _ in 0..2 {
+            let error = rt.step_active_program().unwrap_err();
+            assert!(
+                format!("{error:?}").contains("LexicalIntegrity"),
+                "{error:?}"
+            );
+            assert_eq!(last(rt), 9);
+        }
+        let state = q.state.lock().unwrap();
+        assert_eq!(state.items, VecDeque::from([0, 23, 45]));
+        assert!(state.pending.is_empty());
+        assert_eq!(
+            state.prepared.iter().map(|v| v.1).collect::<Vec<_>>(),
+            [7, 0, 0]
+        );
+    });
+}
+
+#[test]
 fn a_checked_reply_is_consumed_only_on_acceptance() {
     use RuntimeParticipantDecision::*;
     routes(PROGRAM, |rt, q, _| {

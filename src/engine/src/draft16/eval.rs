@@ -575,6 +575,64 @@ impl<'a> Frame<'a> {
                 self.locals.result_name = Some(name.clone());
                 self.locals.last = Some(v);
             }
+            Form::Destructure { names, value } => {
+                let tuple = self.receive(value, None, Destination::Operand)?;
+                let Kind::Tuple(fields) = self.repr(&tuple.kind)? else {
+                    return Err("tuple destructuring requires a tuple value".into());
+                };
+                if names.len() > fields.len() {
+                    return Err("tuple destructuring has more names than tuple elements".into());
+                }
+                if stores_context(&tuple.kind) || tuple.kind.has_parameters() {
+                    return Err("tuple destructuring requires a concrete stored value".into());
+                }
+                let closed = !tuple.kind.affine() && value.constant(self);
+                // Copyable fields only observe the source. Moving any number
+                // of disjoint affine members consumes its owner exactly once.
+                if fields.iter().take(names.len()).any(Kind::affine) {
+                    self.transfer(value, &tuple, "tuple destructuring")?;
+                }
+                self.record_value(stmt, &tuple.kind, Destination::Operand, None);
+                for (index, (name, site)) in names.iter().enumerate() {
+                    let mut member = self.element(&tuple, Some(index))?;
+                    let destination =
+                        if let Some((_, result)) = output.filter(|(key, _)| key == name) {
+                            member = self.convert(member, result, Destination::Return)?;
+                            Destination::Return
+                        } else {
+                            Destination::Initializer
+                        };
+                    let external =
+                        self.depth == 0 && self.module.external_definitions.contains(name);
+                    if external {
+                        if member.kind.affine() || member.kind.has_nominal_payload() {
+                            return Err(format!("invalid host input definition {name}"));
+                        }
+                        member = Value::unknown(&member.kind);
+                    }
+                    let constant = closed && !external && member.materialized();
+                    if self.recording && self.checking() {
+                        site.get_or_init(|| {
+                            Box::new(CheckedValue {
+                                kind: member.kind.clone(),
+                                site: destination,
+                                write: None,
+                                witnesses: Default::default(),
+                                function: None,
+                                constant: member
+                                    .number()
+                                    .filter(|_| constant && matches!(member.kind, Kind::Numeric(_)))
+                                    .cloned()
+                                    .map(Box::new),
+                            })
+                        });
+                    }
+                    self.bind(name, member, false, false)?;
+                    self.locals.bindings.get_mut(name).unwrap().constant = constant;
+                }
+                self.locals.result_name = None;
+                self.locals.last = Some(tuple);
+            }
             Form::Update {
                 target,
                 operator,
@@ -1446,7 +1504,7 @@ impl Module {
         Ok(None)
     }
 
-    fn owns_origin(&self, origin: &str) -> bool {
+    pub(super) fn owns_origin(&self, origin: &str) -> bool {
         origin
             .rsplit_once('/')
             .is_some_and(|(home, _)| home == self.name)

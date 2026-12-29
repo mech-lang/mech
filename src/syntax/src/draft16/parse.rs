@@ -176,6 +176,23 @@ pub fn statement(n: &Node) -> Result<Statement> {
             Form::Handler { event, statements }
         }
         (K::InvariantDefine, [name, rhs]) => Form::Assert(text(name)?, rhs.clone()),
+        (K::TupleDestructure, _) => {
+            let tuple = d::TupleDestructureSyntax::cast(n.clone()).ok_or_else(|| unsupported(n))?;
+            let names = tuple
+                .names()
+                .into_iter()
+                .map(|name| {
+                    let key = text(name.syntax())?;
+                    identifier(&key)?;
+                    Ok((key, name.syntax().clone()))
+                })
+                .collect::<Result<Vec<_>>>()?;
+            let rhs = tuple.value().ok_or_else(|| unsupported(n))?;
+            Form::Destructure {
+                names,
+                value: rhs.syntax().clone(),
+            }
+        }
         (K::VariableDefine, [target, rhs]) => {
             let (name, annotation) = binding(target)?;
             Form::Define {

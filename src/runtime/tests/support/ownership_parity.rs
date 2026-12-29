@@ -291,6 +291,22 @@ move(x<*T!>) => <T> := x.
 pair<bundle> := {first: ticket({value: 3u64}), other: ticket({value: 11u64})}"#;
 
 #[test]
+fn tuple_destructure_transfers_the_owner_once_for_disjoint_members() {
+    cpu(|ex, opt| {
+        let source = format!("{PAIR}\np := (pair.first, pair.other)\n(a, b) := p");
+        on_routes(ex, opt, &format!("{source}\nfinish(a) + finish(b)"), |rt| {
+            assert_eq!(output(rt), Data::U64(14));
+        });
+        rejects(opt, &format!("{source}\nfinish(p[1])"), "stale owner p");
+        rejects(
+            opt,
+            &format!("{source}\nfinish(a) + finish(a)"),
+            "stale owner a",
+        );
+    });
+}
+
+#[test]
 fn a_second_projection_needs_an_explicit_remainder() {
     for opt in [Optimizations::NONE, Optimizations::ALL] {
         for body in [

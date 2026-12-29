@@ -2527,6 +2527,21 @@ fn fence_presentation(
 }
 
 impl SemanticBuilder {
+    /// Every binding reads the same tuple edge. Tuple syntax uses a
+    /// zero-based position, whereas the selection primitive is one-based.
+    pub(super) fn destructured_member(
+        &mut self,
+        value: PendingValue,
+        ordinal: usize,
+        syntax: &SyntaxNode,
+    ) -> Result<PendingValue, SourceSemanticError> {
+        let selector = self.constant_exact(
+            SchemaBody::Index,
+            ValueDataDraft::Index((ordinal + 1) as u64),
+        );
+        self.select_values(value, vec![Some(selector)], syntax)
+    }
+
     pub(super) fn document_tuple_destructure(
         &mut self,
         syntax: &SyntaxNode,
@@ -2564,11 +2579,7 @@ impl SemanticBuilder {
         }
         for (ordinal, name) in names.iter().enumerate() {
             let text = node_text(name.syntax())?;
-            let selector = self.constant_exact(
-                SchemaBody::Index,
-                ValueDataDraft::Index((ordinal + 1) as u64),
-            );
-            let mut selected = self.select_values(value, vec![Some(selector)], name.syntax())?;
+            let mut selected = self.destructured_member(value, ordinal, name.syntax())?;
             if self.external_definitions.contains(&text) {
                 let schema = self.schema_draft_of(selected)?;
                 let index = u32::try_from(self.inputs.len()).map_err(|_| {

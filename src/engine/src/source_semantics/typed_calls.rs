@@ -210,7 +210,7 @@ impl<'a> Bindings<'a> {
             return Ok(None);
         }
         let (name, expr) = match &statement.form {
-            Form::Evaluate(v) => (None, v),
+            Form::Evaluate(v) | Form::Destructure { value: v, .. } => (None, v),
             Form::Define {
                 name,
                 value,
@@ -324,6 +324,9 @@ impl<'a> Bindings<'a> {
         };
         if let Some(name) = name {
             self.values.insert(name, value.clone());
+        } else if matches!(statement.form, Form::Destructure { .. }) {
+            let members = graph.tuple_bindings(module, statement, &value)?;
+            self.values.extend(members);
         }
         Ok(Some(value))
     }
@@ -971,6 +974,27 @@ impl<'a> Inliner<'a, '_> {
                     && (*mutable || !module.handlers.is_empty() || published.contains(name))
                 {
                     bindings.push((name.as_str(), edge, key));
+                }
+            }
+            if let Form::Destructure { names, .. } = &stmt.form {
+                for (name, _) in names {
+                    let Some(Operand::Value(edge, kind, _)) = env.values.get(name.as_str()) else {
+                        return Err(self.unsupported("missing tuple member"));
+                    };
+                    let key = aggregates::storage_key(kind);
+                    if (module.external_definitions.contains(name) || published.contains(name))
+                        && (kind.affine() || key.is_some())
+                    {
+                        return Err(self.unsupported(&format!(
+                            "host port {name} would lose its checked kind"
+                        )));
+                    }
+                    if !kind.has_nominal_payload()
+                        && !kind.affine()
+                        && (!module.handlers.is_empty() || published.contains(name))
+                    {
+                        bindings.push((name.as_str(), *edge, key));
+                    }
                 }
             }
             if let Operand::Value(edge, kind, _) = operand {

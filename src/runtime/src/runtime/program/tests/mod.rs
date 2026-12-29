@@ -8724,6 +8724,25 @@ fn canonical_resource_defaults_do_not_create_unselected_live_observations() {
 }
 
 #[test]
+fn tuple_destructure_keeps_its_bindings_with_an_unrelated_quantity() {
+    let mut compiler = RuntimeBuilder::new()
+        .function_catalog(mech_stdlib::source_native_plan_catalog())
+        .build_compiler()
+        .unwrap();
+    for prefix in ["", "d<m> := 1\n"] {
+        let document = canonical_planning_test_document(&format!(
+            "{prefix}(a, b) := (1f32, 2f32)\nanswer := a + b\n"
+        ));
+        assert_eq!(
+            compiler
+                .evaluate_static_document_symbols(&document, &["answer"])
+                .unwrap(),
+            BTreeMap::from([("answer".to_owned(), RuntimeHostInputValue::F32(3.0))])
+        );
+    }
+}
+
+#[test]
 fn canonical_tuple_destructure_consumes_local_function_outputs() {
     let mut compiler = RuntimeBuilder::new()
         .function_catalog(mech_stdlib::source_native_plan_catalog())

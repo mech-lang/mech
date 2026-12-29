@@ -757,6 +757,16 @@ impl<'g> Scalars<'g> {
                         let Operand::Value(edge, ..) = result else {
                             return Err(child.error("a machine payload requires a stored value"));
                         };
+                        let members = child.tuple_bindings(caller, &checked.statement, &result)?;
+                        for (name, member) in members {
+                            let Operand::Value(selected, ..) = member else {
+                                return Err(child.error("missing machine tuple member"));
+                            };
+                            child
+                                .builder
+                                .bindings
+                                .insert(name.to_owned(), PendingBinding::Value(selected));
+                        }
                         if let Some(name) = binding {
                             child
                                 .builder
@@ -769,6 +779,67 @@ impl<'g> Scalars<'g> {
             return Ok(result);
         }
         self.invoke(name, plan, values, target, syntax)
+    }
+
+    /// Projections are consumers of the statement result, never a second
+    /// evaluation of the producer or a binding in the source namespace.
+    pub(super) fn tuple_bindings<'a>(
+        &mut self,
+        module: &'a Module,
+        statement: &'a Statement,
+        tuple: &Operand<'a>,
+    ) -> Result<Vec<(&'a str, Operand<'a>)>> {
+        let Form::Destructure { names, .. } = &statement.form else {
+            return Ok(Vec::new());
+        };
+        let Operand::Value(edge, kind, _) = tuple else {
+            return Err(self.error("missing tuple producer"));
+        };
+        let kind = match *kind {
+            Kind::Nominal { repr, .. } => repr.as_ref(),
+            kind => kind,
+        };
+        let Kind::Tuple(fields) = kind else {
+            return Err(self.error("missing tuple fields"));
+        };
+        self.emission.remaining = self
+            .emission
+            .remaining
+            .checked_sub(names.len())
+            .ok_or_else(|| self.error("excessive tuple specialization"))?;
+        let mut bindings = Vec::with_capacity(names.len());
+        for (ordinal, (name, site)) in names.iter().enumerate() {
+            let checked = site
+                .get()
+                .ok_or_else(|| self.error("missing checked tuple binding"))?;
+            let syntax = site.source.as_ref().unwrap_or(self.syntax);
+            let start = self.builder.nodes.len();
+            let mut member = self.builder.destructured_member(*edge, ordinal, syntax)?;
+            if checked.site == Destination::Return {
+                member = self.receive_edge(
+                    module,
+                    Operand::Value(member, &fields[ordinal], None),
+                    &checked.kind,
+                    checked.site,
+                )?;
+            }
+            if self.depth == 0 && module.external_definitions.contains(name) {
+                // Only this projection is a default. Other members and the
+                // tuple statement result continue to use the producer.
+                member = self.builder.external_definition(
+                    name,
+                    member,
+                    syntax,
+                    syntax,
+                    start,
+                    self.builder.states.len(),
+                    self.builder.constraints.len(),
+                    self.builder.outputs.len(),
+                )?;
+            }
+            bindings.push((name.as_str(), Operand::binding(member, checked)));
+        }
+        Ok(bindings)
     }
 
     /// Function bodies and machine arms share one receiver and one
@@ -788,7 +859,7 @@ impl<'g> Scalars<'g> {
                 let target = Operand::lambda(module, literal, scope, self.syntax)?;
                 return Ok((Some(&function.name), target));
             }
-            Form::Evaluate(expr) => (expr, None),
+            Form::Evaluate(expr) | Form::Destructure { value: expr, .. } => (expr, None),
             Form::Define { name, value, .. } => (value, Some(name.as_str())),
             Form::Update {
                 target,
@@ -1242,19 +1313,12 @@ impl<'g> Scalars<'g> {
                 .globals
                 .get(*index)
                 .ok_or_else(|| self.error("invalid constant source"))?;
-            let Form::Define {
-                name,
-                value,
-                mutable: false,
-                ..
-            } = &stmt.form
-            else {
+            if !matches!(
+                &stmt.form,
+                Form::Define { mutable: false, .. } | Form::Destructure { .. }
+            ) {
                 return Err(self.error("invalid constant binding"));
-            };
-            let checked = stmt
-                .checked
-                .get()
-                .ok_or_else(|| self.error("missing constant receiver"))?;
+            }
             let mut declaration = Scalars {
                 depth,
                 builder: self.builder,
@@ -1263,8 +1327,12 @@ impl<'g> Scalars<'g> {
                 syntax: stmt.checked.source.as_ref().unwrap_or(self.syntax),
                 emission: self.emission,
             };
-            let edge = declaration.checked_value(module, value, checked)?;
-            scope.insert(name.as_str(), Operand::binding(edge, checked));
+            let (binding, result) = declaration.lexical_statement(module, stmt, &scope)?;
+            let members = declaration.tuple_bindings(module, stmt, &result)?;
+            scope.extend(members);
+            if let Some(name) = binding {
+                scope.insert(name, result);
+            }
         }
         if let Some(closure) = captures {
             scope.extend(closure);
@@ -1341,6 +1409,16 @@ impl<'g> Scalars<'g> {
                 callee.check_arguments(returns, args, Some(*edge))?;
                 last = Some(*edge);
             }
+            let members = callee.tuple_bindings(module, stmt, &result)?;
+            for (name, value) in &members {
+                if f.output.as_deref() == Some(*name)
+                    && let Operand::Value(edge, ..) = value
+                {
+                    callee.check_arguments(returns, args, Some(*edge))?;
+                    last = Some(*edge);
+                }
+            }
+            scope.extend(members);
             if let Some(name) = binding {
                 scope.insert(name, result);
             }

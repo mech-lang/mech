@@ -90,6 +90,11 @@ pub(crate) enum Form {
         mutable: bool,
         value: Expr,
     },
+    // One producer, with a separate receiving site for each written name.
+    Destructure {
+        names: Vec<(String, Site<CheckedValue>)>,
+        value: Expr,
+    },
     Update {
         target: Expr,
         operator: String,
@@ -763,6 +768,13 @@ impl Module {
                             .map(|k| self.kinds.resolve(&k).map(Box::new))
                             .transpose()?,
                         mutable,
+                        value: self.resolve_operand(&value)?,
+                    },
+                    S::Destructure { names, value } => Form::Destructure {
+                        names: names
+                            .into_iter()
+                            .map(|(name, node)| (name, Site::at(&node)))
+                            .collect(),
                         value: self.resolve_operand(&value)?,
                     },
                     S::Update {

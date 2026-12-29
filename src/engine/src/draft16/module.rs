@@ -135,7 +135,13 @@ impl Module {
                     view,
                 } => contexts.push((name, provider, view, line)),
                 _ => {
-                    if let Form::Define { name: key, .. } = &stmt.form {
+                    if let Form::Destructure { names, .. } = &stmt.form {
+                        for (key, source) in names {
+                            declarations
+                                .bind(key, Role::Value, None, source)
+                                .map_err(|e| format!("{name}:{line}: {e}"))?;
+                        }
+                    } else if let Form::Define { name: key, .. } = &stmt.form {
                         declarations
                             .bind(key, Role::Value, None, &stmt.node)
                             .map_err(|e| format!("{name}:{line}: {e}"))?;
@@ -566,6 +572,21 @@ impl Module {
         frame.recording = false;
         let mut sources = BTreeMap::new();
         for (index, stmt) in self.globals.iter().enumerate() {
+            // Several captured members can share the same producer. The
+            // specialization worklist deduplicates by statement index.
+            if let Form::Destructure { names, value } = &stmt.form
+                && value.constant(&frame)
+            {
+                frame.reads = Some(Default::default());
+                frame.statement(stmt, None)?;
+                let inputs = frame.reads.take().unwrap().into_inner().locals;
+                for (name, _) in names {
+                    if frame.locals.bindings[name].constant {
+                        sources.insert(name.clone(), (index, inputs.clone()));
+                    }
+                }
+                continue;
+            }
             if let Form::Define {
                 name,
                 mutable: false,

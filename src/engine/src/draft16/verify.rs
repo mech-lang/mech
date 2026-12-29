@@ -216,7 +216,7 @@ impl Verify<'_> {
         Ok(record)
     }
 
-    fn block(&mut self, stmts: &[Statement]) -> Check {
+    fn block(&mut self, stmts: &[Statement], output: Option<&str>) -> Check {
         for s in stmts {
             match &s.form {
                 Form::Define { value, .. } | Form::Evaluate(value) => {
@@ -230,6 +230,60 @@ impl Verify<'_> {
                             "missing receiver witness",
                         )
                         .map_err(|msg| Failure(s.checked.source.clone(), msg))?;
+                }
+                Form::Destructure { names, value } => {
+                    use mech_syntax::document::{AstNode, TupleDestructureSyntax};
+                    self.expr(value)?;
+                    let tuple = self.record(&s.checked, "tuple receiver")?;
+                    let error =
+                        || Failure(s.checked.source.clone(), "invalid tuple receiver".into());
+                    let source = s
+                        .checked
+                        .source
+                        .clone()
+                        .and_then(TupleDestructureSyntax::cast)
+                        .ok_or_else(error)?;
+                    let members = source.names();
+                    let base = match &tuple.kind {
+                        Kind::Nominal { origin, repr, .. }
+                            if self
+                                .linked
+                                .module(self.module)
+                                .is_some_and(|m| m.owns_origin(origin)) =>
+                        {
+                            repr.as_ref()
+                        }
+                        kind => kind,
+                    };
+                    let Kind::Tuple(fields) = base else {
+                        return Err(error());
+                    };
+                    if tuple.site != Destination::Operand
+                        || names.len() != members.len()
+                        || names.len() > fields.len()
+                        || tuple.write.is_some()
+                    {
+                        return Err(error());
+                    }
+                    for (((name, site), member), field) in names.iter().zip(members).zip(fields) {
+                        let target = self.record(site, "tuple binding")?;
+                        let named_result = output == Some(name.as_str());
+                        if site.source.as_ref().map(|node| node.id()) != Some(member.syntax().id())
+                            || !member.syntax().text().is_ok_and(|text| text == *name)
+                            || target.write.is_some()
+                            || !target.witnesses.is_empty()
+                            || if named_result {
+                                target.site != Destination::Return
+                            } else {
+                                target.site != Destination::Initializer || &target.kind != field
+                            }
+                        {
+                            return Err(Failure(
+                                Some(member.syntax().clone()),
+                                "inconsistent tuple binding".into(),
+                            ));
+                        }
+                    }
                 }
                 Form::Update {
                     target,
@@ -658,7 +712,7 @@ impl Verify<'_> {
             .map_err(|msg| Failure(None, msg))?;
         let outer = std::mem::replace(&mut self.checks_before_return, summary.checks_before_return);
         match &f.body {
-            Body::Block(stmts) => self.block(stmts)?,
+            Body::Block(stmts) => self.block(stmts, f.output.as_deref())?,
             Body::Match(arms) => {
                 for arm in arms {
                     if let Some(g) = &arm.guard {
@@ -674,9 +728,9 @@ impl Verify<'_> {
 
     fn module(&mut self, m: &Module, instances: &Instances) -> Check {
         for operand in m.machine_values.values() {
-            self.block(std::slice::from_ref(&operand.statement))?;
+            self.block(std::slice::from_ref(&operand.statement), None)?;
         }
-        self.block(&m.globals)?;
+        self.block(&m.globals, None)?;
         // These are the same plans reused at activation and after state
         // migration. Do not emit a state whose predicate has been dropped
         // or rebound to a different witness since declaration checking.
@@ -707,7 +761,7 @@ impl Verify<'_> {
             return Err(Failure(None, "unexpected retained interval".into()));
         }
         for stmts in m.handlers.values() {
-            self.block(stmts)?;
+            self.block(stmts, None)?;
         }
         for f in instances.values().flat_map(|set| &set.bodies) {
             self.function(&f.body, &f.summary)?;
@@ -1560,6 +1614,24 @@ out := pick(width,j)"#,
                 assert!(message.contains("negation"), "{message}");
             }
         }
+    }
+
+    #[test]
+    fn tuple_bindings_must_match_the_retained_occurrences() {
+        let mut module = Module::compile("pairs", "(x, y) := (1<m>, 2<m>)", &[]).unwrap();
+        let Form::Destructure { names, .. } = &mut module.globals[0].form else {
+            panic!("expected tuple bindings")
+        };
+        let first = names[0].1.source.as_ref().unwrap().range();
+        names.swap(0, 1);
+        let mut program = Program::default();
+        program.link(module).unwrap();
+        let (range, message) = program
+            .verify_checked(|node, msg| (node.unwrap().range(), msg))
+            .err()
+            .expect("a reordered tuple binding must fail before graph emission");
+        assert_eq!(range, first);
+        assert_eq!(message, "inconsistent tuple binding");
     }
 
     #[test]

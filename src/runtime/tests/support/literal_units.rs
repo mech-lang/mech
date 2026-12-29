@@ -151,6 +151,44 @@ fn independent_argument_diagnostics_before_entry() {
 }
 
 #[test]
+fn tuple_destructure_preserves_positions_captures_and_result() {
+    cpu(|ex, opt| {
+        let mixed = "mix(d<m>, t<s>) => <(m, s)> := (d, t).\n(distance, time) := mix(3<m>, 4<s>)";
+        on_routes(ex, opt, mixed, |rt| {
+            assert_eq!(output(rt), Data::Tuple(vec![bits(3.), bits(4.)].into()));
+        });
+        let converted = format!("{mixed}\nresult<cm> := distance\nresult");
+        on_routes(ex, opt, &converted, |rt| assert_eq!(output(rt), bits(300.)));
+        rejects(
+            opt,
+            &format!("{mixed}\nresult<m> := time"),
+            "incompatible dimensions",
+        );
+        let local = r#"(offset, step) := (1<m>, 2<m>)
+shift(p<(m, s)>) => <m> :=
+  (distance, time) := p
+  distance + offset + step.
+shift((4<m>, 5<s>))"#;
+        on_routes(ex, opt, local, |rt| assert_eq!(output(rt), bits(7.)));
+        let partial = "(a, b) := (2<m>, 5<m>, true)\na + b";
+        on_routes(ex, opt, partial, |rt| assert_eq!(output(rt), bits(7.)));
+        rejects(opt, "(a, b) := 1<m>", "requires a tuple value");
+        rejects(
+            opt,
+            "(a, b, c) := (2<m>, 5<m>)",
+            "more names than tuple elements",
+        );
+        let hidden = "<box> ::= <(m,s)>\nwrap() => <box> := box((1<m>, 2<s>)).\n<+ wrap";
+        reject_module(
+            opt,
+            "+> hidden/wrap\n(x, y) := wrap()",
+            &[("hidden", hidden)],
+            "cannot inspect opaque",
+        );
+    });
+}
+
+#[test]
 fn tuple_quantities_use_canonical_positions() {
     cpu(tuple_positions)
 }

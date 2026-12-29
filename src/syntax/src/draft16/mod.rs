@@ -46,6 +46,10 @@ pub enum Form {
         mutable: bool,
         value: SyntaxNode,
     },
+    Destructure {
+        names: Vec<(String, SyntaxNode)>,
+        value: SyntaxNode,
+    },
     Update {
         target: SyntaxNode,
         operator: String,

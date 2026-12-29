@@ -9,10 +9,11 @@ impl Module {
     pub(super) fn composed_handlers(&self) -> Vec<(String, Vec<String>)> {
         let packet = |name: &str| {
             name != "tick"
-                && !self
-                    .globals
-                    .iter()
-                    .any(|s| matches!(&s.form, Form::Define { name: key, .. } if key == name))
+                && !self.globals.iter().any(|s| match &s.form {
+                    Form::Define { name: key, .. } => key == name,
+                    Form::Destructure { names, .. } => names.iter().any(|(key, _)| key == name),
+                    _ => false,
+                })
         };
         let mut aliases = Vec::new();
         for (name, _) in &self.schedule {
