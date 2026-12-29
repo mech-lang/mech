@@ -196,3 +196,107 @@ count"#;
         });
     });
 }
+
+/// One 3x1 binary64 addition at identical representations and scales.
+/// Compare work as well as results. An executor's wall time is not semantic.
+#[test]
+fn matching_unit_columns_share_dispatch_failure_and_retry() {
+    let program = r#"+> @out := cli/stdout
+step(x<f64>) => <[KIND]:3,1> := [4;5;0].
+bad(x<f64>) => <[KIND]:3,1> := [4;5;1e308].
+reset(x<f64>) => <[KIND]:3,1> := [4;5;-1e308].
+<+ step
+<+ bad
+<+ reset
+~pick<f64 => [KIND]:3,1> := step
+~a<[KIND]:3,1> := [1;2;1e308]
+~> tick {
+  @out/line <- "start"
+  a = a + pick(0.0)
+  @out/line <- "done"
+}
+a"#;
+    crate::each_recovery_executor(|ex, opt| {
+        let run = |kind: &str| {
+            let source = program.replace("KIND", kind);
+            let trace = std::cell::RefCell::new(Vec::new());
+            writer_routes(ex, opt, &source, true, |rt, sink, _| {
+                let column = |a, b, c| {
+                    Data::Matrix(
+                        [a, b, c]
+                            .into_iter()
+                            .map(|x| Data::F64(F64Bits::from_f64(x)))
+                            .collect(),
+                    )
+                };
+                let initial = column(5., 7., 1e308);
+                let mut accepted = rt.program_execution_info().resident_accepted_turns;
+                let mut lines = String::new();
+                for which in ["step", "bad", "bad", "reset"] {
+                    rt.select_callback("pick", "main", which).unwrap();
+                    ex.reset_stats();
+                    let result = rt.step_active_program();
+                    let mut stats = ex.stats();
+                    assert_eq!(stats.calls, [1, 0, 0, 0], "{stats:?}");
+                    assert_eq!(stats.binary_plans, if opt.lanes { 1 } else { 3 });
+                    let fault = if which == "bad" {
+                        let error = result.expect_err("third lane overflows");
+                        assert!(error.kind_message().contains("Arithmetic"), "{error:?}");
+                        assert_eq!(rt.resident_staged_effect_count(), Some(1));
+                        let fault = ex.take_error().expect("numeric error");
+                        if ex.name() == "native" {
+                            assert!(fault.ends_with("at element 3"), "{fault}");
+                        }
+                        Some(fault)
+                    } else {
+                        result.unwrap();
+                        accepted += 1;
+                        lines.push_str("start\ndone\n");
+                        if ex.name() == "interpreter" {
+                            assert_eq!((stats.host_lanes, stats.dispatched_lanes), (3, 0));
+                        } else {
+                            assert_eq!((stats.host_lanes, stats.dispatched_lanes), (0, 3));
+                            assert_eq!(stats.dispatched_kernels, stats.binary_plans);
+                        }
+                        assert_eq!(
+                            stats.device_readbacks,
+                            if ex.name() == "gpu" {
+                                stats.binary_plans
+                            } else {
+                                0
+                            }
+                        );
+                        None
+                    };
+                    assert_eq!(
+                        rt.program_execution_info().resident_accepted_turns,
+                        accepted
+                    );
+                    assert_eq!(sink.0.lock().unwrap().concat(), lines);
+                    let value = rt
+                        .program_output_value()
+                        .unwrap()
+                        .unwrap()
+                        .value()
+                        .canonical_data_draft()
+                        .unwrap();
+                    assert_eq!(
+                        value,
+                        if which == "reset" {
+                            column(9., 12., 0.)
+                        } else {
+                            initial.clone()
+                        }
+                    );
+                    stats.device_dispatch_time = Default::default();
+                    stats.device_readback_time = Default::default();
+                    trace.borrow_mut().push((stats, fault));
+                }
+            });
+            trace.into_inner()
+        };
+        let plain = run("f64");
+        assert_eq!(plain.len(), 12);
+        assert_eq!(plain, run("m"), "{} {opt:?}", ex.name());
+    });
+}
