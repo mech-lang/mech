@@ -166,7 +166,7 @@ impl SemanticBuilder {
         input: impl Fn(usize) -> Option<PendingValue>,
         result: Option<PendingValue>,
         syntax: &SyntaxNode,
-    ) -> ShapeResult<()> {
+    ) -> ShapeResult<Option<PendingValue>> {
         let get = |i| input(i).ok_or_else(|| shape_error(syntax, "missing size witness edge"));
         for (a, b) in checks.pairs().map_err(|e| shape_error(syntax, e))? {
             // Compare the original edges before materializing a length
@@ -189,6 +189,7 @@ impl SemanticBuilder {
                 self.lexical_assertion(equal, "row-width".to_owned(), syntax)?;
             }
         }
+        let mut predicate = None;
         if let Some(plan) = &checks.interval {
             let edge =
                 result.ok_or_else(|| shape_error(syntax, "missing checked interval value"))?;
@@ -200,9 +201,12 @@ impl SemanticBuilder {
                 let valid =
                     self.numeric_comparison(*op, [Some(edge), Some(bound)], decision, syntax)?;
                 self.lexical_assertion(valid, "integer-interval".into(), syntax)?;
+                predicate = Some(valid);
             }
         }
-        Ok(())
+        // The last predicate can only be returned after every preceding
+        // lexical assertion has succeeded, including the other endpoint.
+        Ok(predicate)
     }
 }
 

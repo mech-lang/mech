@@ -164,26 +164,81 @@ impl<'g> Scalars<'g> {
         checked: &crate::draft16::CheckedValue,
     ) -> Result<PendingValue> {
         let edge = self.value(module, expr, &checked.kind, checked.site)?;
-        let plan = &checked.witnesses;
+        self.require_receiver(edge, &checked.witnesses)
+    }
+
+    pub(super) fn require_receiver(
+        &mut self,
+        edge: PendingValue,
+        plan: &crate::draft16::ReceiverSizes,
+    ) -> Result<PendingValue> {
         if plan.is_empty() {
             return Ok(edge);
         }
         self.ordered_value(|frame| {
-            let scope = frame.scope;
-            frame.builder.require_extents(
-                &plan.checks,
-                |i| {
-                    let name = plan.sources.get(i)?.0.as_str();
-                    match scope.get(name) {
-                        Some(Operand::Value(edge, ..)) => Some(*edge),
-                        _ => None,
-                    }
-                },
-                Some(edge),
-                frame.syntax,
-            )?;
+            frame.check_receiver(edge, plan)?;
             Ok(edge)
         })
+    }
+
+    fn check_receiver(
+        &mut self,
+        edge: PendingValue,
+        plan: &crate::draft16::ReceiverSizes,
+    ) -> Result<Option<PendingValue>> {
+        let scope = self.scope;
+        self.builder.require_extents(
+            &plan.checks,
+            |i| {
+                let name = plan.sources.get(i)?.0.as_str();
+                match scope.get(name) {
+                    Some(Operand::Value(edge, ..)) => Some(*edge),
+                    _ => None,
+                }
+            },
+            Some(edge),
+            self.syntax,
+        )
+    }
+
+    /// Migration can combine a restored value with a reset witness without
+    /// running a handler. Register the same ordered check as a publication
+    /// constraint so projection refresh observes the complete candidate.
+    pub(super) fn retain_interval(
+        &mut self,
+        name: &str,
+        edge: PendingValue,
+        plan: &crate::draft16::ReceiverSizes,
+    ) -> Result<()> {
+        let value = self.ordered_value(|frame| {
+            frame
+                .check_receiver(edge, plan)?
+                .ok_or_else(|| frame.error("missing retained interval predicate"))
+        })?;
+        self.builder.constraints.push(PendingConstraint {
+            name: format!("integer-interval/{name}"),
+            value,
+        });
+        Ok(())
+    }
+
+    /// Changing a bound invalidates the previous check. A plain replacement
+    /// need not observe the old value. Check the current version at its first
+    /// read, or before it can leave the activation if there was no read.
+    pub(super) fn read_retained(&mut self, key: &str, edge: PendingValue) -> Result<PendingValue> {
+        if self.depth == 0
+            && let Some(plan) = self.emission.pending.get(key).cloned()
+        {
+            let edge = self.require_receiver(edge, &plan)?;
+            // A check inside a nested arm may be skipped. Only an
+            // unconditional read in the document or handler discharges it.
+            let block_depth = usize::from(self.emission.trigger.is_some());
+            if self.emission.guard.is_none() && self.builder.control_depth == block_depth {
+                self.emission.pending.remove(key);
+            }
+            return Ok(edge);
+        }
+        Ok(edge)
     }
 
     /// These expressions already have a checked source kind. Resolve the
@@ -194,10 +249,14 @@ impl<'g> Scalars<'g> {
     {
         let (edge, kind) = match expr {
             Expr::Name(key) => {
-                let Some(value @ Operand::Value(..)) = self.scope.get(key.as_str()) else {
+                let Some(Operand::Value(edge, kind, known)) = self.scope.get(key.as_str()) else {
                     return Err(self.error(format!("missing checked value {key}")));
                 };
-                return Ok(Some(value.clone()));
+                return Ok(Some(Operand::Value(
+                    self.read_retained(key, *edge)?,
+                    kind,
+                    *known,
+                )));
             }
             Expr::Port(path, site) => self.port_value(module, path, site.get().map(Box::as_ref))?,
             Expr::Field(..) => self.select_cell(module, expr)?,

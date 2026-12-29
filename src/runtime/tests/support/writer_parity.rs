@@ -1151,3 +1151,56 @@ results[2]"#,
         assert!(sink.0.lock().unwrap().is_empty());
     });
 }
+
+#[test]
+fn live_interval_checks_keep_the_staged_prefix_private() {
+    for opt in [Optimizations::NONE, Optimizations::ALL] {
+        let executor = GraphNumericBackend::new(
+            Some(Box::new(mech_engine::resident::ResidentBackend::default())),
+            opt.lanes,
+            opt.lanes,
+        );
+        retained_interval_writes(&executor, opt);
+    }
+}
+
+pub fn retained_interval_writes(executor: &GraphNumericBackend, options: Optimizations) {
+    let state = r#"shrink(x<u64>) => <u64> := x - 1u64.
+hold(x<u64>) => <u64> := x.
+<+ shrink
+<+ hold
+~step<u64 => u64> := shrink
+~w<u64> := 4
+~v<u64:1..=w> := 3"#;
+    for (body, staged) in [
+        ("w = step(w)\n  seen := v\n  slot(@out, \"x\")", 0),
+        ("slot(@out, \"x\")\n  w = step(w)\n  seen := v", 1),
+        ("slot(@out, \"x\")\n  w = step(w)", 1),
+    ] {
+        let source = CLIENT
+            .replace("slot(@out, \"x\")", body)
+            .replace("~> tick", &format!("{state}\n~> tick"));
+        writer_routes(executor, options, &source, true, |rt, sink, _| {
+            rt.select_callback("slot", "relay", "log").unwrap();
+            rt.step_active_program().unwrap();
+            for _ in 0..2 {
+                let error = rt.step_active_program().unwrap_err();
+                assert!(
+                    format!("{error:?}").contains("LexicalIntegrity"),
+                    "{error:?}"
+                );
+                assert_eq!(rt.resident_staged_effect_count(), Some(staged), "{source}");
+                assert_eq!(sink.0.lock().unwrap().concat(), "x\n");
+                for key in ["w", "v"] {
+                    assert!(matches!(
+                        rt.root_symbol_value(key).unwrap().value().data(),
+                        mech_core::ValueData::U64(3)
+                    ));
+                }
+            }
+            rt.select_callback("step", "main", "hold").unwrap();
+            rt.step_active_program().unwrap();
+            assert_eq!(sink.0.lock().unwrap().concat(), "x\nx\n");
+        });
+    }
+}

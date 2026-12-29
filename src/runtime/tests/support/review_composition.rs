@@ -19,6 +19,8 @@ pub mod measurements;
 pub mod namespace_parity;
 #[path = "promotion_parity.rs"]
 pub mod promotion_parity;
+#[path = "retained_intervals.rs"]
+pub mod retained_intervals;
 #[path = "scaled_arguments.rs"]
 pub mod scaled_arguments;
 #[path = "selected_arguments.rs"]
@@ -39,6 +41,44 @@ pub(crate) fn cpu(probe: impl Fn(&GraphNumericBackend, Optimizations)) {
             opt.lanes,
         );
         probe(&executor, opt);
+    }
+}
+
+fn rejects_activation(
+    ex: &GraphNumericBackend,
+    opt: Optimizations,
+    client: &str,
+    modules: &[(&str, &str)],
+    category: &str,
+) {
+    let artifact = module_builder(modules)
+        .build_compiler()
+        .unwrap()
+        .with_graph_optimizations(opt)
+        .compile_source_artifact(client)
+        .unwrap();
+    let wire = mech_engine::encode_program_artifact_bytecode_v1(artifact.artifact()).unwrap();
+    for route in [Route::Source, Route::Artifact, Route::Bytecode] {
+        let mut rt = if matches!(route, Route::Source) {
+            module_builder(modules)
+        } else {
+            builder()
+        }
+        .build()
+        .unwrap();
+        rt.set_graph_optimizations(opt);
+        ex.with(|| {
+            let err = match route {
+                Route::Source => rt.load_source_program(client, Retained),
+                Route::Artifact => rt.load_compiled_program(artifact.artifact().clone(), Retained),
+                Route::Bytecode => rt.load_bytecode_program(&wire, Retained),
+            }
+            .err()
+            .unwrap_or_else(|| panic!("{route:?}: published {client}"));
+            let why = format!("{err:?}");
+            assert!(why.contains(category), "{route:?} {client} {why}");
+            assert!(rt.program_output_value().unwrap().is_none());
+        });
     }
 }
 

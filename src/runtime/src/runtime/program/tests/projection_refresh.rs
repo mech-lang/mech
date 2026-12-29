@@ -1022,3 +1022,40 @@ fn opaque_results_survive_replacement_and_reject_lost_contracts() {
         assert!(format!("{err:?}").contains("graph revision"), "{err:?}");
     }
 }
+
+#[cfg(all(feature = "full_compiler", not(feature = "no_std")))]
+#[test]
+fn replacing_an_interval_witness_validates_the_migrated_value() {
+    let source =
+        |width| format!("~w<u64> := {width}\n~v<u64:1..=w> := 2\n~> tick {{ v += 1u64 }}\nv");
+    let check = |runtime: &crate::MechRuntime, expected| {
+        assert!(
+            matches!(runtime.root_symbol_value("v").unwrap().value().data(),
+                ValueData::U64(value) if *value == expected)
+        );
+    };
+    for decoded in [false, true] {
+        let mut previous = load(&source(4), decoded);
+        previous.step_active_program().unwrap();
+        check(&previous, 3);
+        let mut compatible = load(&source(3), decoded);
+        compatible
+            .preserve_compatible_resident_state_from(&previous, &BTreeSet::new())
+            .unwrap();
+        check(&compatible, 3);
+        let mut narrowed = load(&source(2), decoded);
+        let result = narrowed.preserve_compatible_resident_state_from(&previous, &BTreeSet::new());
+        if result.is_ok() {
+            panic!(
+                "unexpected migration: w={:?}, v={:?}",
+                narrowed.root_symbol_value("w").unwrap().value().data(),
+                narrowed.root_symbol_value("v").unwrap().value().data()
+            );
+        }
+        let error = result.unwrap_err();
+        assert!(error.display_message().contains("Integrity"), "{error:?}");
+        check(&previous, 3);
+        previous.step_active_program().unwrap();
+        check(&previous, 4);
+    }
+}

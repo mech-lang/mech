@@ -500,9 +500,6 @@ impl<'a> Frame<'a> {
                     .transpose()?;
                 let dest = resolved.as_ref().or(receiver);
                 if witnesses.checks.interval.is_some() {
-                    if *mutable {
-                        return Err("a mutable interval needs fixed endpoints".into());
-                    }
                     self.flow.may_fail = true;
                 }
                 let site = if declared.is_some() {

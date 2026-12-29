@@ -47,8 +47,12 @@ fn temperature_points_and_differences_have_distinct_contracts() {
 pub fn temperatures(ex: &GraphNumericBackend, opt: Optimizations) {
     for (expr, n, d) in [
         ("celsius-reading(in-celsius(fahrenheit(32r64)))", 0, 1),
-        ("y<K_r64> := 180<degree-F_r64>
-y", 100, 1),
+        (
+            "y<K_r64> := 180<degree-F_r64>
+y",
+            100,
+            1,
+        ),
         (
             "difference(in-celsius(fahrenheit(212r64)), in-celsius(fahrenheit(32r64)))",
             100,
@@ -262,37 +266,7 @@ pub fn preconditions(ex: &GraphNumericBackend, opt: Optimizations) {
         // A separately compiled caller sees only the signature. The
         // invariant travels with the body and must run before publication.
         let client = format!("+> {module}/*\n{expr}");
-        let artifact = module_builder(MODULES)
-            .build_compiler()
-            .unwrap()
-            .with_graph_optimizations(opt)
-            .compile_source_artifact(&client)
-            .unwrap();
-        let wire = mech_engine::encode_program_artifact_bytecode_v1(artifact.artifact()).unwrap();
-        for route in [Route::Source, Route::Artifact, Route::Bytecode] {
-            let mut rt = if matches!(route, Route::Source) {
-                module_builder(MODULES)
-            } else {
-                builder()
-            }
-            .build()
-            .unwrap();
-            rt.set_graph_optimizations(opt);
-            ex.with(|| {
-                let err = match route {
-                    Route::Source => rt.load_source_program(&client, Retained),
-                    Route::Artifact => {
-                        rt.load_compiled_program(artifact.artifact().clone(), Retained)
-                    }
-                    Route::Bytecode => rt.load_bytecode_program(&wire, Retained),
-                }
-                .err()
-                .unwrap_or_else(|| panic!("{route:?}: published {expr}"));
-                let why = format!("{err:?}");
-                assert!(why.contains("LexicalIntegrity"), "{route:?} {expr} {why}");
-                assert!(rt.program_output_value().unwrap().is_none());
-            });
-        }
+        rejects_activation(ex, opt, &client, MODULES, "LexicalIntegrity");
     }
 }
 

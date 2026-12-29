@@ -233,15 +233,17 @@ impl Scalars<'_> {
         inputs: &[Operand<'_>],
         result: Option<PendingValue>,
     ) -> Result<()> {
-        self.builder.require_extents(
-            checks,
-            |i| match inputs.get(i)? {
-                Operand::Value(edge, ..) => Some(*edge),
-                _ => None,
-            },
-            result,
-            self.syntax,
-        )
+        self.builder
+            .require_extents(
+                checks,
+                |i| match inputs.get(i)? {
+                    Operand::Value(edge, ..) => Some(*edge),
+                    _ => None,
+                },
+                result,
+                self.syntax,
+            )
+            .map(|_| ())
     }
 
     /// Reuse one producer edge. Its physical schema cannot distinguish

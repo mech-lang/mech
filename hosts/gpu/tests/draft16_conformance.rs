@@ -241,6 +241,18 @@ fn selected_argument_checks_all_executors() {
 }
 
 #[test]
+fn retained_interval_checks_all_executors() {
+    use parity::review_composition::retained_intervals as intervals;
+    each_numeric_executor(|_, executor, opt| {
+        intervals::retained(executor, opt);
+        intervals::overwritten(executor, opt);
+        intervals::candidate(executor, opt);
+        intervals::seed(executor, opt);
+        writer_parity::retained_interval_writes(executor, opt);
+    });
+}
+
+#[test]
 fn successful_integer_domains_all_executors() {
     use parity::review_composition::promotion_parity;
     each_numeric_executor(|_, executor, opt| {

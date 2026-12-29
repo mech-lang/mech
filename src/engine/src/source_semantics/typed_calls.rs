@@ -153,11 +153,36 @@ type Scope<'a> = BTreeMap<&'a str, Operand<'a>>;
 struct Bindings<'a> {
     values: Scope<'a>,
     states: BTreeMap<&'a str, u32>,
+    intervals: BTreeMap<&'a str, Arc<crate::draft16::ReceiverSizes>>,
 }
 
 impl<'a> Bindings<'a> {
     fn bind_edge(&mut self, name: &'a str, edge: PendingValue, kind: &'a Kind) {
         self.values.insert(name, Operand::Value(edge, kind, None));
+    }
+
+    fn check_publication(
+        &self,
+        builder: &mut SemanticBuilder,
+        program: &crate::draft16::Verified<'_>,
+        emission: &mut Emission,
+        syntax: &SyntaxNode,
+    ) -> Result<(), SourceSemanticError> {
+        for (name, plan) in std::mem::take(&mut emission.pending) {
+            let mut graph = Scalars {
+                depth: 0,
+                scope: &self.values,
+                builder,
+                program,
+                syntax,
+                emission,
+            };
+            let Some(Operand::Value(edge, ..)) = self.values.get(name.as_str()) else {
+                return Err(graph.error("missing retained interval value"));
+            };
+            graph.require_receiver(*edge, &plan)?;
+        }
+        Ok(())
     }
 
     /// Resolve each operation from the checked statement, including when
@@ -250,7 +275,12 @@ impl<'a> Bindings<'a> {
                 let Some(Operand::Value(current, kind, _)) = self.values.get(root).cloned() else {
                     return Err(graph.error("invalid state update"));
                 };
-                let next = graph.updated_value(
+                let current = if operator == "=" {
+                    current
+                } else {
+                    graph.read_retained(root, current)?
+                };
+                let mut next = graph.updated_value(
                     module,
                     target,
                     operator,
@@ -259,6 +289,15 @@ impl<'a> Bindings<'a> {
                     kind,
                     checked.get().map(Box::as_ref),
                 )?;
+                if let Some(plan) = self.intervals.get(root) {
+                    next = graph.require_receiver(next, plan)?;
+                    graph.emission.pending.remove(root);
+                }
+                for (name, plan) in &self.intervals {
+                    if plan.sources.iter().any(|(source, _)| source == root) {
+                        graph.emission.pending.insert((*name).into(), plan.clone());
+                    }
+                }
                 writes.insert(state, next);
                 self.bind_edge(root, next, kind);
                 return Ok(Some(Operand::Value(next, kind, None)));
@@ -276,6 +315,13 @@ impl<'a> Bindings<'a> {
         } else {
             let edge = match initializer {
                 Some(edge) => edge,
+                // The seed is used once. A live check must read the actual
+                // state slot, never compare the seed with a later bound.
+                None if checked.witnesses.checks.interval.is_some()
+                    && matches!(statement.form, Form::Define { mutable: true, .. }) =>
+                {
+                    graph.value(module, expr, &checked.kind, checked.site)?
+                }
                 None => graph.checked_value(module, expr, checked)?,
             };
             Operand::binding(edge, checked)
@@ -294,6 +340,7 @@ struct Emission {
     requirements: Vec<crate::draft16::ProviderAccess>,
     used: BTreeSet<usize>,
     samples: BTreeMap<String, PendingValue>,
+    pending: BTreeMap<String, Arc<crate::draft16::ReceiverSizes>>,
     writes: Bound,
     guard: Option<PendingValue>,
     trigger: Option<Trigger>,
@@ -311,6 +358,7 @@ impl Emission {
             requirements: Vec::new(),
             used: BTreeSet::new(),
             samples: BTreeMap::new(),
+            pending: BTreeMap::new(),
             writes: Bound::ZERO,
             guard: None,
             trigger: None,
@@ -755,6 +803,21 @@ impl<'a> Inliner<'a, '_> {
                     };
                     env.states.insert(name, id);
                     env.bind_edge(name, edge, kind);
+                    if let Some(plan) = stmt.checked.get().map(|v| &v.witnesses)
+                        && plan.checks.interval.is_some()
+                    {
+                        let plan = Arc::new(plan.clone());
+                        env.intervals.insert(name, plan.clone());
+                        let mut graph = Scalars {
+                            depth: 0,
+                            scope: &env.values,
+                            builder: &mut self.builder,
+                            program: self.modules,
+                            syntax,
+                            emission: &mut self.emission,
+                        };
+                        graph.retain_interval(name, edge, &plan)?;
+                    }
                     self.emission.samples.insert(name.to_owned(), edge);
                     operand = Operand::Value(edge, kind, None);
                     if let Some(key) = key {
@@ -780,6 +843,7 @@ impl<'a> Inliner<'a, '_> {
         if handlers.next().is_some() || module.requirements().iter().any(|r| !covered.contains(r)) {
             return Err(self.unsupported("unaccounted activation or provider access"));
         }
+        env.check_publication(&mut self.builder, self.modules, &mut self.emission, source)?;
         for (state, edge) in writes {
             let writer = self.builder.states[state as usize].producer_node as usize;
             self.builder.nodes[writer].inputs[0] = edge;
@@ -973,6 +1037,7 @@ impl<'a> Inliner<'a, '_> {
                             None,
                         )?;
                     }
+                    frame.check_publication(builder, self.modules, &mut self.emission, syntax)?;
                     builder.claim_activation_states(
                         &candidates.keys().copied().collect::<Vec<_>>(),
                         syntax,
