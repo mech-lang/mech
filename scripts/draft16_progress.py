@@ -338,7 +338,8 @@ def main():
         previous = at_revision(args.since)
         print(f"At {args.since}  {score(previous)}")
         gain = list(current.values()).count("complete") - list(previous.values()).count("complete")
-        print(f"Change  {gain:+d} groups ({100 * gain / len(current):+.1f} percentage points)")
+        unit = "group" if abs(gain) == 1 else "groups"
+        print(f"Change  {gain:+d} {unit} ({100 * gain / len(current):+.1f} percentage points)")
         for name in sorted(current):
             if previous[name] != current[name]:
                 print(f"{name}  {previous[name]} → {current[name]}")

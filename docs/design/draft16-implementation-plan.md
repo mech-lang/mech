@@ -3,7 +3,7 @@
 ## Work list for PR #1030
 
 <!-- draft16-progress -->
-**85.9% verified** · 243 of 283 groups complete · 15 partial · 25 unverified
+**86.2% verified** · 244 of 283 groups complete · 16 partial · 23 unverified
 
 Each required group in the [case ledger](measurements/draft16-platform.csv)
 counts once. A group earns credit when its parent and **every** recorded
@@ -56,7 +56,7 @@ contribute more. Unverified means the ledger lacks evidence for that group.
 | §§1–2 Syntax, names and modules | 100.0% | 12/12 | 0 | 0 |
 | §3 Parameters and shapes | 100.0% | 7/7 | 0 | 0 |
 | §§4–5 Numbers, units and refinements | 66.7% | 20/30 | 5 | 5 |
-| §§6–9 Calls, authority, ownership and turns | 50.0% | 13/26 | 4 | 9 |
+| §§6–9 Calls, authority, ownership and turns | 53.8% | 14/26 | 5 | 7 |
 | §10 Worked examples | 100.0% | 4/4 | 0 | 0 |
 | §11.1 Revised compiler baseline | 100.0% | 30/30 | 0 | 0 |
 | §§11.2–11.3 Interfaces, syntax and inference | 100.0% | 33/33 | 0 | 0 |
@@ -80,14 +80,13 @@ evidence. Issue closure and CI checks are tracked separately.
 | --- | ---: | ---: | ---: | ---: |
 | [#1043](https://github.com/mech-lang/mech/issues/1043) · 12 left | 89.3% | 100/112 | 8 | 4 |
 | [#1039](https://github.com/mech-lang/mech/issues/1039) · 9 left | 35.7% | 5/14 | 1 | 8 |
-| [#1042](https://github.com/mech-lang/mech/issues/1042) · 5 left | 84.8% | 28/33 | 3 | 2 |
+| [#1042](https://github.com/mech-lang/mech/issues/1042) · 5 left | 84.8% | 28/33 | 4 | 1 |
 | [#1034](https://github.com/mech-lang/mech/issues/1034) · 3 left | 25.0% | 1/4 | 0 | 3 |
 | [#1040](https://github.com/mech-lang/mech/issues/1040) · 3 left | 66.7% | 6/9 | 2 | 1 |
 | [#1044](https://github.com/mech-lang/mech/issues/1044) · 3 left | 0.0% | 0/3 | 1 | 2 |
 | [#1037](https://github.com/mech-lang/mech/issues/1037) · 2 left | 0.0% | 0/2 | 0 | 2 |
 | [#865](https://github.com/mech-lang/mech/issues/865) · 1 left | 83.3% | 5/6 | 0 | 1 |
 | [#1033](https://github.com/mech-lang/mech/issues/1033) · 1 left | 95.0% | 19/20 | 0 | 1 |
-| [#1035](https://github.com/mech-lang/mech/issues/1035) · 1 left | 96.8% | 30/31 | 0 | 1 |
 <!-- /draft16-issues -->
 
 </details>
@@ -114,9 +113,8 @@ observations and missing checks.
 | S-0571 · §5.7.2 | partial | Reject unsafe live unit conversions without evidence | [#1043](https://github.com/mech-lang/mech/issues/1043) |
 | S-0594 · §5.8 | unverified | Use positive rational scales only for implicit linear conversion | [#1037](https://github.com/mech-lang/mech/issues/1037) |
 | S-0598 · §5.9 | unverified | Supply explicit operations for nonmultiplicative transformations | [#1037](https://github.com/mech-lang/mech/issues/1037) |
-| S-0654 · §6.4 | unverified | Infer ordered obligations and retain public bounds | [#1042](https://github.com/mech-lang/mech/issues/1042) |
+| S-0654 · §6.4 | partial | Infer ordered obligations and retain public bounds | [#1042](https://github.com/mech-lang/mech/issues/1042) |
 | S-0664 · §6.4.1 | partial | Count prefixes, alternatives, repetition and recursive groups | [#1042](https://github.com/mech-lang/mech/issues/1042) |
-| S-0678 · §6.4.2 | unverified | Reject missing exported evidence before activation | [#1035](https://github.com/mech-lang/mech/issues/1035) |
 | S-0785 · §8 | unverified | Transfer exactly once and invalidate stale owners | [#1039](https://github.com/mech-lang/mech/issues/1039) |
 | S-0804 · §8.2 | unverified | Validate all ownership exits | [#1039](https://github.com/mech-lang/mech/issues/1039) |
 | S-0808 · §8.3 | unverified | Check outstanding observations before entry | [#1039](https://github.com/mech-lang/mech/issues/1039) |
@@ -177,8 +175,8 @@ column uses the original counts before rounding. The comparison with
 `--since` names every group that advanced or regressed.
 
 To check citations, run `python3 scripts/draft16_progress.py --audit-references`
-in a checkout with the cited Git history. At this checkpoint, 243 groups
-draw on 453 rows from 55 revisions. The audit found 219 distinct Rust
+in a checkout with the cited Git history. At this checkpoint, 244 groups
+draw on 461 rows from 56 revisions. The audit found 226 distinct Rust
 function names at their cited revisions and two CLI control descriptions
 in the migration report. It checks that names can be found. It cannot
 verify the assertions, identify duplicate function names or rerun tests.
@@ -189,19 +187,27 @@ recorded evidence and the work list. Rerun the tests to verify the code.
 </details>
 
 **Release checklist.** On 29 December the [tracker](https://github.com/mech-lang/mech/issues/1032)
-had 18 of 38 required issues closed (47.4%). The open work comprises 12
+had 19 of 38 required issues closed (50.0%). The open work comprises 11
 language and qualification issues, five CI issues and three stack issues.
 Four follow-ups are outside that count.
 
-**Current checkpoint.** [Kind arguments and lexical captures](measurements/draft16-platform.md#kind-arguments-and-lexical-captures)
+**Current checkpoint.** [What a client can check without the body](measurements/draft16-platform.md#what-a-client-can-check-without-the-body)
+completes S-0678. A separately compiled caller can rely on the order of
+a guard, an assignment and an observation. A missing provider requirement
+or a changed ownership mode prevents admission. Both arms of a row result
+now agree on storage even when only one arm builds a collection. All 31
+groups assigned to [#1035](https://github.com/mech-lang/mech/issues/1035)
+have evidence. [#1042](https://github.com/mech-lang/mech/issues/1042)
+still needs a live queue operation, recovery and full write accounting.
+
+**Earlier checkpoint.** [Kind arguments and lexical captures](measurements/draft16-platform.md#kind-arguments-and-lexical-captures)
 adds four groups. An imported function that reads its own [2 3] m row
 still returns 9 m when adding 4 m, even if the caller uses the same
 name for [11 12] m. Passing a kind into two specializations retains the
 exact integer and the unit. A stale owner in the second call on a line
 is reported at that call. Reordering imports preserves both the error
-and the last successful delivery. [#1035](https://github.com/mech-lang/mech/issues/1035)
-has 30 of 31 groups verified. Its open group covers mandatory evidence
-at module boundaries.
+and the last successful delivery. At that checkpoint 30 of 31 groups for
+module boundaries had evidence.
 
 **Earlier checkpoint.** [Public sizes across opaque calls](measurements/draft16-platform.md#public-sizes-across-opaque-calls)
 adds seven groups. A caller can demand two equal widths while the module
@@ -374,7 +380,7 @@ in §11.9, 17 remain open, including additional callback contracts.
 | Order | Work | What still needs proof |
 | --- | --- | --- |
 | **1 · In progress** | [Checked operations](https://github.com/mech-lang/mech/issues/1034) | Ordinary scalar and linked arithmetic share a planner and emitters. Extend the same checks to the remaining catalog calls, receiver conversions, indexed updates and verifier exits. Compare [range evidence](https://github.com/mech-lang/mech/issues/1070), failure order and public schemas. |
-| **2 · In progress** | [Names and modules](https://github.com/mech-lang/mech/issues/1035) | Use the same environment across [document forms and imports](https://github.com/mech-lang/mech/issues/1033), including mixed roots, enum matches and interactive edits. Verify required dependencies, recovery, scheduling and successor evidence across decoded interfaces. |
+| **2 · In progress** | [Document forms and imports](https://github.com/mech-lang/mech/issues/1033) | The [exported interface cases](https://github.com/mech-lang/mech/issues/1035) have evidence for all 31 groups. Use the same environment across mixed roots, enum matches and interactive edits. Check the remaining document forms through the common frontend. |
 | 3 | [Expressions, places and collections](https://github.com/mech-lang/mech/issues/1036) | Use the same traversal for selections, activated filters, live shape equations, tuple returns and scatter. Complete [numeric boundaries](https://github.com/mech-lang/mech/issues/1043) and [explicit dimensional operations](https://github.com/mech-lang/mech/issues/1037). |
 | 4 | [Calls and ownership](https://github.com/mech-lang/mech/issues/1039) | Unify argument checking and transfer. Test partial moves, valid remainders and invalidated evidence across later versions. |
 | 5 | [Control and callbacks](https://github.com/mech-lang/mech/issues/1042) | Generalize bounded calls, [provider authority](https://github.com/mech-lang/mech/issues/1038) and [selected checks](https://github.com/mech-lang/mech/issues/1071) through normal control blocks and comprehensions. The checked document now shares one emitter with its tick and packet handlers. Finish integrating it with ordinary document calls. |

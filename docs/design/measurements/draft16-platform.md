@@ -9,6 +9,7 @@ requirements. This comparison starts at `ce6b77b561` on
 fetched. The specification date is 21 December 2026. MechScript is deferred.
 
 See the [verification percentage](../draft16-implementation-plan.md#work-list-for-pr-1030),
+[exported call obligations](#what-a-client-can-check-without-the-body),
 [kind arguments and lexical captures](#kind-arguments-and-lexical-captures),
 [public sizes across opaque calls](#public-sizes-across-opaque-calls),
 [matrix storage and numeric receivers](#matrix-storage-and-numeric-receivers),
@@ -2652,6 +2653,158 @@ python3 -B scripts/draft16_progress.py --case C-0416 --case C-0559
 python3 -B scripts/draft16_progress.py --check --audit-references --since 56d3c673a7
 ```
 
+## What a client can check without the body
+
+S-0678 contributes one of 283 groups. The user-visible behavior is easiest
+to see when the caller and the producer order their inputs differently.
+Here the panel is the first input to `both` and the second input to
+`forward`. The latter lives in the client module.
+
+```mech
++> controls/{both, measure}
+<panel> := <@{:read(level<m>), :write(level<m>), :write(event<m>)}>
+forward(x<m>, @p<panel>) => <m> := both(@p, x) + measure(@p).
+<+ forward
+```
+
+The provider initially reports 3 m. With `x` equal to 4 m, `both`
+sends 4 m on `event`, assigns 4 m to `level` and returns the new
+level. The next observation sees the assignment. The sum must be
+8 m. Reusing the old sample would give 7 m. The test checks one
+physical observation and both deliveries, including the operation on
+each path and their order. Separate source, artifact and decoded runtimes
+use both graph optimization settings. Only the source loader gets the
+modules.
+
+### Before and after
+
+The first two probes ran at `1f698ecff8`. Their clients had only decoded
+interfaces. Linking against the real provider body already stopped the
+five modified provider contracts. The regression concerned what a
+client could admit before that link. No unauthorized delivery was observed.
+
+| Change under test | Earlier result | At `6b01ccd538` |
+| --- | --- | --- |
+| Drop the only read, a read alongside writes or one of two writes. Change assignment into send or remove possible failure. | All five interfaces decoded and the independent client compiled. | All five fail interface admission. |
+| Change a consuming input to an observation. | The edited interface decoded. | Decode rejects the conflict with the input obligations. |
+| Remove only the pre-return check from a forwarded call while retaining possible failure. | The verifier at `db86d6af84` admitted the modified record. The original unmodified program already ran correctly. | Verification refuses the substitution at the source call. |
+| Select zero for a divisor guarded in an imported function. | The working program stopped at the guard. | Two attempts stage one send apiece, execute no division, deliver nothing and keep 10 m. Restoring two commits 5 m and delivers both sends once. |
+| Return a comprehension from a function with an invariant. | During migration the resident copy required a dense destination for a snapshot. The same failure appeared for `map(same, xs)` when its callback carried an order obligation. | Both return the row [1 2 3]. |
+| Choose between an existing dense row and a comprehension. | After fixing the layout, conversion still requested a kernel stage on a control node. The planner returned `DescriptorMismatch` and activation reported `InvalidShape`. | Activation returns [1 2 3]. The next turn returns [2 3 4]. |
+| Admit a converted result with four retained nodes still live. | The control block had no kernel transaction to grow. | Exactly 48 bytes, three elements and six retained nodes suffice in the budget test. Reducing any one by one fails. Missing kernel storage still fails ordinary admission. |
+
+The last three controls do not add points. The issue with dense and
+snapshot storage surfaced in the new ordering implementation. These
+observations do not attribute that failure to the starting branch.
+
+### How the check travels
+
+- A source interface at revision 17 retains the access mode of every
+  input, result ownership, provider ports and their positions in the
+  context view, scheduling class and pre-return checks. Each port refers
+  to its typed requirement for the path and request or reply. A read
+  depends on the input version. A transfer consumes it and the caller
+  must supply a successor for a retained place. Permissions and live
+  recovery remain the host's responsibility.
+- Validation checks that these obligations agree with the signature
+  and summary. Linking still needs the actual producer or a trusted
+  host binding. Internal consistency alone cannot authenticate a
+  substituted export. Revision 16 type and constructor exports still
+  decode. Recompile older producers that export functions. Executable
+  bytecode, the graph version and the coordinator do not change.
+- The checker records whether a result depends on an assertion, including
+  through a forwarded call. The verifier compares every selected
+  implementation and lambda with its contract. An open call reserves the
+  possibility of a check. The graph uses the selected instance's evidence
+  to order its result before the next consumer.
+- A match with a collection yield can publish every arm into a snapshot.
+  Dense targets require an exact physical layout. The memory planner
+  charges the owned output and live control storage together. Kernel
+  calls and transaction stages retain their existing validation.
+
+| Commit | Production +/− | Tests +/− | Decision removed or replaced |
+| --- | ---: | ---: | --- |
+| [4f9d228bd0](https://github.com/mech-lang/mech/commit/4f9d228bd0ea230f35fdb2a962e1d55ffacfbc3c) | 307/105 | 208/1 | The call uses checked input modes. Linking and emission share one test for whether the contract covers the selected implementation. |
+| [db86d6af84](https://github.com/mech-lang/mech/commit/db86d6af844d0f549fa99cd63bbd67574bc0e721) | 108/63 | 99/10 | Forwarding, host admission and effect emission use the checked operation. They no longer reconstruct it from a path and an assignment flag. |
+| [5450701f81](https://github.com/mech-lang/mech/commit/5450701f8145e1943c4d092ef0eca15d0b206306) | 88/13 | 91/0 | Top-level and nested control outputs follow their actual yields. All three sites that attach arms check the same copy contract. |
+| [6b01ccd538](https://github.com/mech-lang/mech/commit/6b01ccd538190fe8cd22158b227e0f8ee0ed5c6b) | 74/22 | 62/14 | Removed the emitter's search for assertions in function bodies. The caller and verifier consume the checked result order. |
+
+These are per-commit counts including inline Rust tests, before documentation.
+The retirement audit still reports 14 references and three `typed_*.rs`
+files with 4,046 lines, up eight since the preceding checkpoint. Ordinary
+and linked source still collect operands separately. The document route,
+remaining expression traversal and ordinary function resolution remain
+open in [#1034](https://github.com/mech-lang/mech/issues/1034).
+
+An exported consuming callback must preserve a prepared, isolated
+operation and a write bound. Tests reject tampering with the operation,
+grant, recovery or isolation on decode. A live destructive read still
+needs an executor and a participant. S-0654 and C-0586 stay partial
+in [#1042](https://github.com/mech-lang/mech/issues/1042).
+
+### Execution and release checks
+
+The runtime and owner commands at [6b01ccd538](https://github.com/mech-lang/mech/commit/6b01ccd538190fe8cd22158b227e0f8ee0ed5c6b)
+passed 487 core tests, 542 compiler-only engine tests, 1,393 full engine tests,
+903 runtime unit tests, 238 graph tests and 69 source acceptance tests.
+The manual runtime profiler was ignored. The separate core `no_std` and
+three engine feature builds passed. The syntax suites passed 609 tests
+before the last resident changes. The runtime suite includes the N-body
+and EKF regressions. This run did not repeat the 4,096-frame qualification.
+
+At the [starting head](https://github.com/mech-lang/mech/actions/runs/52491483277/job/162390887508)
+the same-binary job reported 63 passes, 10 failures and two ignored tests.
+The [base](https://github.com/mech-lang/mech/actions/runs/51489184203/job/159120607946)
+had 62 passes, 10 failures and two ignored tests. Each of the ten names
+and diagnostics matched after excluding compiler line numbers. That
+comparison covers only this job. The starting run also failed the
+native policy, static architecture and public CLI jobs and two checkouts.
+One job was cancelled. The review gates stay open.
+
+The CLI run passed 158 library, 20 Draft 16 run and 31 host tests. The
+backend run passed 21 artifact and lowering tests. The standalone
+iteration qualification was ignored. Four selected conformance tests
+passed with hardware required. The other 227 were filtered by name.
+
+For each optimization setting, the decoded forwarding case counted one
+addition on each executor. The interpreter reported one host lane and
+zero kernel dispatches. Resident CPU and native JIT each dispatched one
+kernel for one lane. Apple M3 Metal dispatched one kernel and read back
+one result. The captured row control counted two additions in each run
+and two readbacks on Metal. All eight executor and optimization pairs
+matched these counts. The host handled grants, control flow and the provider.
+
+The GPS/IMU binary passed 172 tests. Its replay reported successful source
+and decoded checks on interpreter, resident CPU, native JIT and Apple M3
+Metal with optimization disabled and enabled. The progress script passed
+11 tests. Its separate reference check found 461 credited rows across 56
+revisions, 226 Rust test names and two CLI controls. That check locates
+the evidence. It does not rerun every cited test at the current revision.
+
+### Reproducing the exported contract checks
+
+The following commands use the cached dependencies on the test machine.
+Remove `--offline` on a fresh checkout. Use an Apple Metal host to
+reproduce the hardware counts.
+
+```sh
+export CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=2 CARGO_PROFILE_TEST_DEBUG=0 CARGO_PROFILE_DEV_DEBUG=0
+export CARGO_TARGET_DIR="$PWD/target/graph-tests"
+cargo test --locked --offline -p mech-runtime --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks --lib --test source_acceptance --test draft16_graph --no-fail-fast -- --test-threads=3
+cargo check --locked --offline -p mech-core --no-default-features --features no_std
+cargo test --locked --offline -p mech-core --features full --lib
+cargo test --locked --offline -p mech-engine --no-default-features --features full_compiler --no-fail-fast --lib --test memory_runtime --test canonical_source_semantics
+cargo test --locked --offline -p mech-engine --features full_compiler,serde,resident-artifact,mech-core/full --no-fail-fast --lib --test canonical_source_semantics --test canonical_source_structures --test resident_ekf_artifact_closure --test program_artifact_contract --test canonical_document_state
+for fs in resident-artifact source full_compiler; do cargo check --locked --offline -p mech-engine --no-default-features --features "$fs";done
+cargo test --offline --locked -p mech-syntax --features compiler,serde --lib --test canonical_draft16 --test canonical_parser_isolation --test canonical_function_arrows --test canonical_multiline_comprehensions --test canonical_document_classification --no-fail-fast
+CARGO_BUILD_JOBS=2 MECH_REQUIRE_GPU=1 cargo test --offline --locked -p mech-gpu -p mech-stdlib --no-default-features --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native,mech-gpu/draft16-native,mech-gpu/draft16-gpu --test canonical_artifact_iteration --test canonical_artifact_f64 --test native_artifact_f64_lowering --target-dir target/graph-tests --no-fail-fast -- --nocapture --test-threads=1
+CARGO_BUILD_JOBS=2 MECH_REQUIRE_GPU=1 cargo test --offline --locked -p mech-gpu -p mech-stdlib --no-default-features --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native,mech-gpu/draft16-native,mech-gpu/draft16-gpu --test draft16_conformance --target-dir target/graph-tests --no-fail-fast -- --nocapture --test-threads=1 callback_contracts_survive_all_loaders unit_and_shape_boundaries_all_executors live_float_edges_all_executors checked_call_boundaries
+MECH_REQUIRE_GPU=1 cargo test --offline --locked --target-dir target/graph-tests -p mech --no-default-features --features run,build,cranelift_build,draft16-native,draft16-gpu,pretty_print --lib --test draft16_run --test mech_cli_host --no-fail-fast -- --test-threads=2
+MECH_REQUIRE_GPU=1 cargo test --offline --locked -p mech-gpu --no-default-features --features gps-imu --bin draft16-gps-imu --target-dir target/graph-tests -- --test-threads=1 --nocapture
+python3 -B scripts/draft16_progress.py --case S-0678 --case C-0586
+python3 -B scripts/draft16_progress.py --check --audit-references --since 1f698ecff8
+```
+
 ## Kind arguments and lexical captures
 
 The client can pass a kind as an argument, store a returned kind and
@@ -2711,8 +2864,8 @@ The three remaining `typed_*.rs` files grew from 3,987 to 4,038 lines
 The retirement audit still finds 14 references and exits 1. Separate
 document eligibility decisions, the linked checker and separate scalar
 and aggregate traversal remain under [#1034](https://github.com/mech-lang/mech/issues/1034).
-The four groups bring [#1035](https://github.com/mech-lang/mech/issues/1035)
-to 30 of 31. S-0678 remains open. These cases do not prove that all
+The four groups brought [#1035](https://github.com/mech-lang/mech/issues/1035)
+to 30 of 31. S-0678 stayed open until the [next checkpoint](#what-a-client-can-check-without-the-body). These cases alone do not prove that all
 mandatory scheduling, isolation, recovery and successor obligations cross
 module boundaries or that every missing obligation prevents admission.
 

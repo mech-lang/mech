@@ -9,6 +9,18 @@ and lowers operations, checks, state and provider requirements to a
 source or bytecode. Unsupported programs fail during compilation.
 
 See the [verification percentage and work list](draft16-implementation-plan.md#work-list-for-pr-1030).
+
+**Rebuild exported functions and their clients.** The [source interface](measurements/draft16-platform.md#what-a-client-can-check-without-the-body)
+uses revision 17. Revision 16 exports of types and constructors alone
+still decode. When importing a function, use a checked producer's
+`Interface` and its `Callable` for host registration. A summary now owns
+a private plan. Rust integrations that inspected `ProviderAccess.assignment`
+should match `ProviderAccess.protocol` on `ProviderAction` instead.
+A sample, send, assignment and consuming operation have different contracts.
+A consuming operation needs isolated preparation. Its interface can be
+checked, but the resident graph still refuses to run it.
+The executable graph and bytecode formats are unchanged by this migration.
+
 The [declaration migration](measurements/draft16-platform.md#declarations-and-decoded-interfaces)
 removes `CanonicalTypedModule` and `lower_typed_module`. Embedders with a
 retained document now call `CanonicalSourceFrontend::check_module` with
@@ -52,7 +64,8 @@ A trailing independent output declared before a tick now observes the
 candidate state. An equation the handler reads keeps its input position.
 Numeric rows and scalars share operand conversion and comparison plans.
 Check build diagnostics for invalid constant lanes that used to fail
-during activation. The artifact and interface encodings are unchanged.
+during activation. This matrix change preserves both encodings. The separate
+function export migration above requires a producer rebuild.
 [Live matrices and call boundaries](measurements/draft16-platform.md#live-matrices-and-call-boundaries)
 extend checked conversions, comparisons and arithmetic to two live matrix
 operands. A declaration's initial magnitude cannot prove a later implicit
