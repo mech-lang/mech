@@ -3,7 +3,7 @@
 ## Work list for PR #1030
 
 <!-- draft16-progress -->
-**71.7% verified** · 203 of 283 groups complete · 22 partial · 58 unverified
+**73.5% verified** · 208 of 283 groups complete · 26 partial · 49 unverified
 
 Each required group in the [case ledger](measurements/draft16-platform.csv)
 counts once. A group earns credit when its parent and **every** recorded
@@ -20,8 +20,9 @@ Together those outcomes earn **one** group (C-0463).
 
 A failed turn can have several obligations. For C-0559 the odd count must
 abort, preserve one original owner, dispatch nothing, clean up staged
-allocations once and allow an even retry to commit one successor. A passing
-rollback test alone cannot earn this group.
+allocations once and allow an even retry to commit one successor. The combined
+coordinator test now exercises each of those obligations. C-0562 remains
+partial because an uncertain send must also survive process loss.
 
 The ledger records the revision of each observation. A newly discovered
 missing case can reopen its group. Even at 283/283, a release would need a
@@ -41,13 +42,13 @@ contribute more. Unverified means the ledger lacks evidence for that group.
 | §§1–2 Syntax, names and modules | 100.0% | 12/12 | 0 | 0 |
 | §3 Parameters and shapes | 28.6% | 2/7 | 3 | 2 |
 | §§4–5 Numbers, units and refinements | 60.0% | 18/30 | 5 | 7 |
-| §§6–9 Calls, authority, ownership and turns | 30.8% | 8/26 | 1 | 17 |
+| §§6–9 Calls, authority, ownership and turns | 30.8% | 8/26 | 5 | 13 |
 | §10 Worked examples | 100.0% | 4/4 | 0 | 0 |
 | §11.1 Revised compiler baseline | 100.0% | 30/30 | 0 | 0 |
 | §§11.2–11.3 Interfaces, syntax and inference | 97.0% | 32/33 | 0 | 1 |
 | §11.4 Numeric and dimensional results | 87.5% | 42/48 | 5 | 1 |
 | §§11.5–11.8 Calls, bounds, names and scope | 78.3% | 36/46 | 2 | 8 |
-| §11.9 Combined cases, recovery and write limits | 43.9% | 18/41 | 5 | 18 |
+| §11.9 Combined cases, recovery and write limits | 56.1% | 23/41 | 5 | 13 |
 | §§12–13 and Appendix A Implementation and migration | 16.7% | 1/6 | 1 | 4 |
 <!-- /draft16-sections -->
 
@@ -65,17 +66,17 @@ evidence. Issue closure and CI checks are tracked separately.
 | --- | ---: | ---: | ---: | ---: |
 | [#1043](https://github.com/mech-lang/mech/issues/1043) · 18 left | 83.9% | 94/112 | 10 | 8 |
 | [#1042](https://github.com/mech-lang/mech/issues/1042) · 17 left | 48.5% | 16/33 | 4 | 13 |
-| [#1039](https://github.com/mech-lang/mech/issues/1039) · 9 left | 35.7% | 5/14 | 0 | 9 |
-| [#1040](https://github.com/mech-lang/mech/issues/1040) · 9 left | 0.0% | 0/9 | 1 | 8 |
+| [#1039](https://github.com/mech-lang/mech/issues/1039) · 9 left | 35.7% | 5/14 | 1 | 8 |
 | [#1036](https://github.com/mech-lang/mech/issues/1036) · 7 left | 56.2% | 9/16 | 4 | 3 |
 | [#1035](https://github.com/mech-lang/mech/issues/1035) · 5 left | 83.9% | 26/31 | 0 | 5 |
 | [#1038](https://github.com/mech-lang/mech/issues/1038) · 4 left | 63.6% | 7/11 | 2 | 2 |
+| [#1040](https://github.com/mech-lang/mech/issues/1040) · 4 left | 55.6% | 5/9 | 3 | 1 |
 | [#1034](https://github.com/mech-lang/mech/issues/1034) · 3 left | 25.0% | 1/4 | 0 | 3 |
 | [#1044](https://github.com/mech-lang/mech/issues/1044) · 3 left | 0.0% | 0/3 | 1 | 2 |
 | [#1037](https://github.com/mech-lang/mech/issues/1037) · 2 left | 0.0% | 0/2 | 0 | 2 |
 | [#865](https://github.com/mech-lang/mech/issues/865) · 1 left | 83.3% | 5/6 | 0 | 1 |
 | [#1033](https://github.com/mech-lang/mech/issues/1033) · 1 left | 95.0% | 19/20 | 0 | 1 |
-| [#1041](https://github.com/mech-lang/mech/issues/1041) · 1 left | 0.0% | 0/1 | 0 | 1 |
+| [#1041](https://github.com/mech-lang/mech/issues/1041) · 1 left | 0.0% | 0/1 | 1 | 0 |
 <!-- /draft16-issues -->
 
 </details>
@@ -109,8 +110,8 @@ column uses the original counts before rounding. The comparison with
 `--since` names every group that advanced or regressed.
 
 To check citations, run `python3 scripts/draft16_progress.py --audit-references`
-in a checkout with the cited Git history. At this checkpoint, 203 groups
-draw on 345 rows from 36 revisions. The audit found 120 distinct Rust
+in a checkout with the cited Git history. At this checkpoint, 208 groups
+draw on 361 rows from 37 revisions. The audit found 130 distinct Rust
 function names at their cited revisions and two CLI control descriptions
 in the migration report. It checks that names can be found. It cannot
 verify the assertions, identify duplicate function names or rerun tests.
@@ -121,22 +122,28 @@ recorded evidence and the work list. Rerun the tests to verify the code.
 </details>
 
 **Release checklist.** On 28 December the [tracker](https://github.com/mech-lang/mech/issues/1032)
-had 15 of 38 required issues closed (39.5%). The open work comprises 14
-language and qualification issues, six CI issues and three stack issues.
+had 16 of 38 required issues closed (42.1%). The open work comprises 14
+language and qualification issues, five CI issues and three stack issues.
 Four follow-ups are outside that count.
 
-**Current checkpoint.** [Immediate receivers and set migration](measurements/draft16-platform.md#immediate-receivers-and-set-migration)
-add two groups. Adding 0.5 m to 1 ft directly in centimeters and converting
+**Current checkpoint.** [Recovering a turn](measurements/draft16-platform.md#recovering-a-turn-with-a-participant-and-two-sends)
+adds five verified groups. Two attempts to store half of 5 m in whole
+meters each released two staged payloads. Neither sent a message or
+advanced the encoder. Retrying with 6 m stored 3 m and advanced it once.
+The same test ran through source, artifacts and decoded bytecode across
+four executors with both optimization settings. Of the remaining 75 groups,
+26 have partial results and 49 lack qualifying evidence.
+
+**Previous checkpoint.** [Immediate receivers and set migration](measurements/draft16-platform.md#immediate-receivers-and-set-migration)
+added two groups. Adding 0.5 m to 1 ft directly in centimeters and converting
 the sum from meters differ by one binary64 step. The checked cases also
-distinguish an obsolete set operation ID from a rebuilt artifact. The
-remaining 80 groups include 22 with partial results and 58 without
-qualifying evidence.
+distinguish an obsolete set operation ID from a rebuilt artifact.
 
 [Distribution and module layout](measurements/draft16-platform.md#distribution-and-module-layout)
-now pass the local static checks. The latest GPS/IMU run passed 118 tests.
-The live arithmetic control ran on the interpreter, resident CPU, JIT and
-Apple M3 Metal. These checks add confidence in existing behavior and leave
-the count of verified groups unchanged.
+passed local checks. The [hosted distribution job](https://github.com/mech-lang/mech/actions/runs/52444783361/job/162236577043)
+also passed. The previous GPS/IMU run passed 118 tests. The live arithmetic
+control ran on the interpreter, resident CPU, JIT and Apple M3 Metal.
+These reruns earned no additional language credit.
 
 The [unit and width update](measurements/draft16-platform.md#scoped-unit-names-and-live-widths)
 previously added seven groups. A centimeter result stored as binary32
@@ -188,9 +195,9 @@ All of this evidence counts together as C-0481. The other four groups
 cover range, refinement, floating overflow and addition before storage.
 
 The [44 CLI comparisons](measurements/draft16-live-matrices.csv)
-and extra matrix regressions have no separate weight. §11.9 still has
-23 groups open, including recovery and callback contracts. In particular,
-the combined ownership and delivery example above remains unverified.
+and extra matrix regressions have no separate weight. Of the 41 groups
+in §11.9, 18 remain open, including recovery across process loss and
+additional callback contracts.
 
 ### Verified milestones
 
@@ -239,7 +246,7 @@ the combined ownership and delivery example above remains unverified.
 | 3 | [Expressions, places and collections](https://github.com/mech-lang/mech/issues/1036) | Use the same traversal for selections, activated filters, live shape equations, tuple returns and scatter. Complete [numeric boundaries](https://github.com/mech-lang/mech/issues/1043) and [explicit dimensional operations](https://github.com/mech-lang/mech/issues/1037). |
 | 4 | [Calls and ownership](https://github.com/mech-lang/mech/issues/1039) | Unify argument checking and transfer. Test partial moves, valid remainders and invalidated evidence across later versions. |
 | 5 | [Control and callbacks](https://github.com/mech-lang/mech/issues/1042) | Generalize bounded calls, [provider authority](https://github.com/mech-lang/mech/issues/1038) and [selected checks](https://github.com/mech-lang/mech/issues/1071) through normal control blocks and comprehensions. The checked document now shares one emitter with its tick and packet handlers. Finish integrating it with ordinary document calls. |
-| 6 | [Transactions and recovery](https://github.com/mech-lang/mech/issues/1040) | Run §11.9.1 through a real participant. Verify abort, cleanup, revocation, acceptance, [uncertain delivery and restart](https://github.com/mech-lang/mech/issues/1041) under the same action identity. |
+| 6 | [Transactions and recovery](https://github.com/mech-lang/mech/issues/1040) | The live coordinator now covers abort, cleanup, revocation, acceptance and interrupted participant replies. Preserve decisions and [uncertain delivery across restart](https://github.com/mech-lang/mech/issues/1041) under the same action identity. |
 | 7 | [Compiler cutover and qualification](https://github.com/mech-lang/mech/issues/1044) | Remove the document selector and remaining independent typed lowering. Compare source, compiled artifacts and decoded bytes, both optimization settings and applicable executors. Require independent expected outcomes and actual dispatch evidence. |
 
 ### Review stack

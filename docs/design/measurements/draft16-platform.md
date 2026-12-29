@@ -9,7 +9,7 @@ requirements. This comparison starts at `ce6b77b561` on
 fetched. The specification date is 21 December 2026. MechScript is deferred.
 
 See the [verification percentage](../draft16-implementation-plan.md#work-list-for-pr-1030) and the
-[receiver, set and distribution checks](#immediate-receivers-and-set-migration) for the latest results.
+[turn recovery checks](#recovering-a-turn-with-a-participant-and-two-sends) for the latest results.
 
 ## What changed in the compiler
 
@@ -2647,6 +2647,118 @@ python3 -B scripts/draft16_progress.py --case C-0416 --case C-0559
 python3 -B scripts/draft16_progress.py --check --audit-references --since 56d3c673a7
 ```
 
+## Recovering a turn with a participant and two sends
+
+Five more §11.9.1 groups have production evidence at `dbd875723d`. The
+[combined tests](../../../src/runtime/tests/support/decision_recovery.rs)
+use the live coordinator and a provider that loses replies or interrupts a
+decision. The program transfers a private encoder to `push`, forwards a
+message through an imported `log`, stages a reservation, halves a live
+whole-meter distance and forwards a second message. A live binary64
+addition makes each attempted tick visible to the numeric executor.
+
+| Probe | Before | Observed after the change |
+| --- | --- | --- |
+| C-0555 and C-0559 · odd count | At `a102cf0bee`, the odd-store control already aborted and preserved state. There was no measure of released captures. | The first step takes encoder position 7 to 8 and distance 10 m to 5 m. Each of two failures at 5/2 releases both captured payloads and leaves position 8, distance 5 m and progress 1.5 m unchanged. The provider trace stays unchanged. An even retry commits position 9, distance 3 m and progress 2 m. |
+| C-0560 · revoke in prepare | At `a102cf0bee`, the step succeeded. | The final grant check aborts and drops three staged buffers. The reservation is cancelled once, even when the cancellation reply and then a recovery attempt fail. The previous encoder remains available. |
+| C-0561 · revoke in commit | At `a102cf0bee`, both sends could proceed. An interrupted commit left the coordinator poisoned. | The successor remains committed. The undelivered action records authorization denial with zero attempts. Recovery finishes only pending participant decisions. Dispatch waits for a fresh grant. The next push advances from 8 to 9. |
+| C-0562 · lose the first acknowledgment | At `467881547f`, the once-only path delivered both messages. Retrying under the at-least-once policy applied first, first, last. | Unknown delivery holds the queue and prevents another turn. Confirmation releases the second action. Confirmed non-delivery permits a fresh authorized retry when the delivery policy permits retries. A deduplicating provider sees the same ID and key twice and applies the message once. Process restart is open. |
+| C-0563 · missing protocol | Previously there was no way to require idempotent resolution of a preparation. | A host claiming isolated prepare/commit semantics without a resolution handle fails during binding, before a read, stage or delivery. Provider contract queries are effect-free. |
+| Initial publication | At `4b92007a5b`, losing a reply during initial publication discarded the outbox. An interrupted initial commit showed zero accepted turns. | Startup still reports the failure. The runtime retains the coordinator for recovery and counts the published turn once. Pending cleanup blocks unloading until recovery and evidence drain. |
+
+The startup fixture imports the same relay as the tick program. A first
+attempt using only CLI imports failed earlier because the test host had no
+CLI module manifest. That refusal supplied no delivery evidence.
+
+### Which work ran where
+
+All 15 scenarios ran on each executor with graph optimizations disabled
+and enabled. Each used a fresh runtime for source, a compiled artifact and
+decoded bytecode. The last two runtimes had no source resolver. This makes
+360 scenario runs. One scenario rejects binding and three exercise
+initialization failures. The other 11 include a live floating addition,
+including on attempts later discarded. The table totals those additions
+over the three load routes **per optimization setting**. Both settings
+gave the same counts.
+
+| Executor | Additions | Host lanes | Kernel dispatches | Device readbacks |
+| --- | ---: | ---: | ---: | ---: |
+| Interpreter | 51 | 51 | 0 | 0 |
+| Resident CPU | 51 | 0 | 51 | 0 |
+| Native JIT | 51 | 0 | 51 | 0 |
+| Apple M3 Metal | 51 | 0 | 51 | 51 |
+
+The resident graph handles ownership, checked integral stores, provider
+access, publication and retry on the host. The count verifies dispatch
+of the binary64 addition. It gives no standalone AOT or latency result.
+
+### Changes to existing components
+
+| Commit | Production +/− | Tests +/− | Change |
+| --- | ---: | ---: | --- |
+| `e4cdd71799` | 123/52 | 390/3 | Keep the admitted grant handles. Replace the live flag with live authority and revalidate before publication and dispatch. |
+| `467881547f` | 185/32 | 260/19 | Reuse prepared effect IDs and keys for failed decisions. Remove the assumption that all failed cleanups are permanently unrecoverable. |
+| `4b92007a5b` | 187/25 | 201/7 | Replace unconditional discard or retry on an ambiguous error with evidence from the provider. Preserve the pending identity and status on the existing FIFO. |
+| `40dde4671c` | 99/73 | 120/8 | Share startup outcome accounting across initial, provider and continuation turns. Use the same recovery condition at load and unload. |
+| `b47c5b879f` | 95/84 | 2/0 | Keep activated site indexes in the workspace. Remove duplicated site metadata, the separate site search and cleanup based only on executed guards. The engine file totals include the budget unit test. |
+| `dbd875723d` | 0/0 | 76/14 | Share the coordinator scenarios between runtime and backend tests. |
+
+No parser, type rule, artifact field or bytecode version changed. The
+three remaining `typed_*.rs` files and semantic routing are still open.
+The public Rust coordinator constructor now requires a cloneable, static
+authority. Revocable clones must observe the same live policy. Isolated
+providers must supply `resident_participant`. A provider that cannot
+confirm delivery may leave `resident_delivery_status` at its conservative
+default. The host can inspect `pending_resident_delivery`, finish recorded
+decisions with `recover_resident_participants` and use
+`retry_resident_outbox` to attempt authorized delivery. An error during
+load can leave an active coordinator when a decision or delivery remains
+outstanding. The failure phases now distinguish authorization and
+uncertainty.
+
+**Remaining boundary.** These decisions survive an interrupted provider
+call while the coordinator lives. They are still held in memory.
+[#1040](https://github.com/mech-lang/mech/issues/1040) and
+[#1041](https://github.com/mech-lang/mech/issues/1041) need a durable
+decision and delivery record that survives losing the process, including
+the committed owner, original action IDs and pending cleanup. Rebuilding a
+graph from bytecode does not restore that record. C-0562 stays partial.
+Concurrent revocation outside the serialized host turn also needs evidence.
+
+### Reproduce the recovery checks
+
+Use the pinned toolchain from the repository root. Run the profiles
+separately. The shared test selector is `decision_recovery`.
+
+```sh
+export CARGO_INCREMENTAL=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_PROFILE_DEV_DEBUG=0
+export CARGO_BUILD_JOBS=4
+cargo test --offline --locked --target-dir target/graph-tests -p mech-runtime --test draft16_graph --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks -- decision_recovery --nocapture --test-threads=1
+MECH_REQUIRE_GPU=1 cargo test --offline --locked -p mech-gpu -p mech-stdlib --no-default-features --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native,mech-gpu/draft16-native,mech-gpu/draft16-gpu --test draft16_conformance --target-dir target/graph-tests --no-fail-fast -- --nocapture --test-threads=1 decision_recovery
+cargo test --locked --offline -p mech-runtime --lib --test canonical_constant_binding --test source_acceptance --test draft16_graph --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks --no-fail-fast --target-dir target/graph-tests
+cargo test --locked --offline --target-dir target/graph-tests -p mech-engine --features full_compiler,serde,resident-artifact,mech-core/full --lib --test canonical_source_semantics --test canonical_source_structures --test resident_ekf_artifact_closure --no-fail-fast
+cargo test --locked --offline --target-dir target/graph-tests -p mech-engine --no-default-features --features full_compiler --lib --test memory_runtime --test canonical_source_semantics --no-fail-fast
+for feat in resident-external canonical-native-resources resident-routing; do echo "Checking $feat"; cargo check --locked --offline --target-dir target/graph-tests -p mech-runtime --no-default-features --features "$feat" || exit 1;done
+CARGO_BUILD_JOBS=2 cargo test --locked --offline --target-dir target/graph-tests -p mech-runtime --test resident_external_contract --test resident_external_sealed_api --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks,resident_external_test_support --no-fail-fast
+```
+
+The full engine profile passed 1,224 tests. The compiler-only profile
+passed 537. All three reduced runtime configurations compiled. The
+runtime run passed 1,174 tests with one manual admission profiler ignored.
+The 15 shared backend tests passed with Metal required. The resident
+contract test and the sealed API test both passed in the isolated run,
+including both compile-fail checks.
+
+Two earlier runs had failures. In a concurrent build the sealed API test
+reported that the two negative fixtures compiled. The isolated run above
+rejected them. The first full runtime run at `dbd875723d` failed
+`server_workspace_session_poll_without_events_is_empty` because the
+poll contained an event. That test passed alone and in the full rerun
+with no edits. The causes of these differences are undetermined. This
+checkpoint did not rerun the browser, standalone code generation, CLI or
+full physics and GPS/IMU backend sweeps.
+
+
 ## Distribution and module layout
 
 The [hosted job at ebddc57cd3](https://github.com/mech-lang/mech/actions/runs/52441369773/job/162225305120)
@@ -3330,7 +3442,7 @@ corresponding acceptance cases. The tracker separates the following groups.
 * [#1063](https://github.com/mech-lang/mech/issues/1063) · Closed after loader and CLI parity. Publish the checked program result ahead of interactive tick bindings
 * [#1051](https://github.com/mech-lang/mech/issues/1051) · Closed after local and hosted checks. Classify all maintained text and radix functions in standard compiler tests
 * [#1052](https://github.com/mech-lang/mech/issues/1052) · Restore native code generation and mutation policy checks
-* [#1053](https://github.com/mech-lang/mech/issues/1053) · Restore standard distribution feature closure
+* [#1053](https://github.com/mech-lang/mech/issues/1053) · Closed after the [hosted distribution run](https://github.com/mech-lang/mech/actions/runs/52444783361/job/162236577043) passed.
 * [#1054](https://github.com/mech-lang/mech/issues/1054) · Restore full CI checkouts across Windows and hosted native jobs
 * [#1055](https://github.com/mech-lang/mech/issues/1055) · Reconcile standalone same-binary failures and native CLI selection
 * [#1056](https://github.com/mech-lang/mech/issues/1056) · Reproduce registry resolution for the native build owner
@@ -3343,11 +3455,10 @@ corresponding acceptance cases. The tracker separates the following groups.
 * [#1060](https://github.com/mech-lang/mech/issues/1060) · Measure device residency and synchronous full-trace EKF separately
 * [#1061](https://github.com/mech-lang/mech/issues/1061) · Keep optional resource and scheduling experiments separate from acceptance
 
-Leave the draft open. In particular, a working two-party writer, a
-resource estimate, or an engine-only oracle result cannot discharge the
-combined §11.9.1 test. The missing sequence includes an affine successor,
-a forwarded send, an isolated reservation, revocation on both sides of the
-decision, cleanup exactly once and recovery after uncertain delivery.
+Leave the draft open. The [combined §11.9.1 tests](#recovering-a-turn-with-a-participant-and-two-sends)
+exercise interrupted decisions while the coordinator is alive. C-0562.4
+still requires restoration of a committed successor, unresolved action
+and pending cleanup after the process is lost.
 
 ## Reproduction
 
