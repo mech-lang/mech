@@ -3258,6 +3258,52 @@ cargo test --offline --locked --target-dir target/graph-tests -p mech --no-defau
 cargo test --locked --offline -p mech-runtime --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks --lib --test canonical_config_profile -- compiler_float_intermediates
 ```
 
+### Arithmetic defaults on native and browser hosts
+
+At `5ad8ba8306`, `browser_source_compiler` replaces the separate bundle
+and server builder chains that had access only to host settings. When no
+project asset exists, explicit serve paths expose only the compiler option
+in the config response. A real project asset takes precedence. Project
+loading and edits use the source setting on private copies. Existing
+resolver revisions, bytecode and browser host authority remain intact.
+The server and bundle tests passed. The WASM crate's project and edit
+test passed on the host under both the browser project and compute
+profiles. The hosted JIT example passed ten tests. Deployments need a
+rebuilt WASM package that recognizes the field. Configured edits use
+`served_project_authority`.
+
+At `3ea167da6b`, `validate_options` no longer rejects every explicit
+configuration for managed Cranelift. `validate_prepared_build_config`
+accepts a compiler-only file. It shares `has_host_configuration` with the
+compact backend. The managed host still rejects runtime, run and host
+sections alongside that setting. Launch permissions stay separate.
+Before the change, native option validation refused a compiler-only file.
+The new test plans a native source artifact with it, rejects an explicit
+checked override at division by zero and exercises mixed config refusals.
+The CLI passed 162 library, 23 Draft 16 and 31 host tests.
+
+For each row run `git diff --numstat BASE HEAD`.
+
+| Base | Head | Production | Tests | Docs |
+| --- | --- | ---: | ---: | ---: |
+| `1c96bdafd4` | `5ad8ba8306` | +87/−13 | +141/−6 | 0 |
+| `6868664b55` | `3ea167da6b` | +23/−14 | +38/−0 | +8/−5 |
+
+```sh
+cargo test --locked --offline -p mech --no-default-features --features serve,bundle_web --lib -- browser_compiler_defaults
+cargo test --locked --offline -p mech-wasm --no-default-features --features browser_project --lib -- browser_compiler_defaults
+cargo test --locked --offline -p mech-wasm --no-default-features --features browser_compute_canary --lib -- browser_compiler_defaults
+cargo test --offline --locked --target-dir target/graph-tests -p mech --no-default-features --features run,build,cranelift_build,draft16-native,draft16-gpu,pretty_print,standard_compiler --example hosted_jit
+cargo test --offline --locked --target-dir target/graph-tests -p mech --no-default-features --features run,build,cranelift_build,draft16-native,draft16-gpu,pretty_print --lib --test draft16_run --test mech_cli_host --no-fail-fast -- --test-threads=2
+```
+
+With `x<f64> := -1010.583223419007` and
+`1.0 / (1.0 + math/exp(0.0 - x))`, `mech run logistic.mec` produced
+zero using the IEEE project setting. Passing `--float-intermediates checked`
+stopped activation with an arithmetic error at node 2. After
+`mech build --emit bytecode -o logistic.mecb logistic.mec`, switching
+the project to checked still yielded zero from `mech run logistic.mecb`.
+
 ## Measurements as collection keys
 
 One more requirement, C-0390 in §11.4.3, concerns a difference you can
@@ -5327,6 +5373,58 @@ files total 4,080 lines. `needs_type_environment` still selects a document
 path, `lower_linked_types` still returns an optional program and the ordinary
 and checked expression and call traversals still differ. Dependency, explicit
 input, mixed and multi-root targets still need separate qualification.
+
+### Pipeline calls and producer schema requests
+
+The pipeline control for [#1034](https://github.com/mech-lang/mech/issues/1034)
+reproduced a missing check with `4.0 |> math/div(_, 0.0)`. At `6868664b55`,
+`apply_callable` uses `emit_checked_operation` after resolving the catalog
+call. Its raw `emit_with_schema_draft` call is gone. Both positions reject
+a known zero divisor before graph publication. With a live argument, the
+direct and piped graphs use the same primitive and finite-result guard in
+checked and IEEE modes. The engine rerun passed 1,331 tests. All 48
+source review tests passed with resident execution enabled.
+
+At `cb0d624a2a`, a read in an imported producer could request one schema
+before `+> absent/{lost}` failed in the client. At `8d528d9ce8`,
+`preflight_linked_imports` checks module and export availability across
+the already resolved documents before the first producer request.
+It uses the retained indices and the configured catalog without reloading
+files. Missing direct and transitive modules, a private export and an unknown
+catalog function now fail with zero requests. The valid import plans once.
+There are no live reads in any case. Decoded interfaces still decide roles,
+renames, signatures and constructor rights. This test covers availability
+and leaves later declaration and context errors open for review.
+
+| Base | Head | Production | Tests |
+| --- | --- | ---: | ---: |
+| `5ad8ba8306` | `6868664b55` | +3/−1 | +25/−0 |
+| `3ea167da6b` | `8d528d9ce8` | +84/−1 | +46/−0 |
+| `8d528d9ce8` | `89c17f56fe` | +4/−0 | 0 |
+
+The source-only profile failed compilation under denied warnings because
+`quantity_key_schema` was built without either caller. At `89c17f56fe`,
+its feature conditions match the checked collection and resident quantity
+modules. The physical encoding is unchanged. All 32 source-only review
+tests passed afterwards. Each of the five build profiles below passed.
+
+The runtime rerun including the producer control passed 918 library, 49
+configuration, 52 constant binding, 362 graph and 69 source acceptance
+tests. One profiler stayed ignored. Run `git diff --numstat BASE HEAD`
+for each pair. The same retirement check still reports the three files
+and 13 references. The remaining document selection and body traversal
+work keeps C-0603 partial.
+
+```sh
+cargo test --locked --offline -p mech-engine --features full_compiler,serde,resident-artifact,mech-core/full --lib --test canonical_source_review --test canonical_source_semantics --test canonical_source_structures --test resident_ekf_artifact_closure --test canonical_source_completion --no-fail-fast
+cargo test --locked --offline -p mech-engine --features full_compiler,full_source,serde,resident-artifact,mech-core/full --test canonical_source_review
+cargo test --locked --offline -p mech-engine --no-default-features --features full_source --test canonical_source_review
+cargo test --locked --offline -p mech-runtime --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks --lib --test draft16_graph --test canonical_constant_binding --test source_acceptance --test canonical_config_profile --no-fail-fast
+for features in source resident-artifact resident-artifact,quantity-arithmetic compiler full_compiler
+do
+  cargo check --locked --offline -p mech-engine --no-default-features --features "$features" || exit 1
+done
+```
 
 ### CI before the provider changes
 
