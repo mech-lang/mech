@@ -31,12 +31,23 @@ SETUP = {
     "C-0368": "C-0373", "C-0488": "C-0502", "C-0516": "C-0514",
     "C-0533": "C-0531", "C-0569": "C-0567",
 }
-COMPLETE = {
-    "published", "compile rejection", "turn abort", "required admission rejection",
-    "published and compile rejection", "published and turn abort",
-    "compile rejection and turn abort", "published, compile rejection and turn abort",
-    "regression passed",
+# Each stage is a ledger value. Composite stages supply multiple observations
+# for one requirement. Keep the scoring and reporting vocabularies together.
+OUTCOMES = {
+    "published": "Result published",
+    "compile rejection": "Compile rejection",
+    "required admission rejection": "Admission rejection",
+    "turn abort": "Turn aborted",
+    "regression passed": "Regression passed",
 }
+STAGES = {
+    **{name: (name,) for name in OUTCOMES},
+    "published and compile rejection": ("published", "compile rejection"),
+    "published and turn abort": ("published", "turn abort"),
+    "compile rejection and turn abort": ("compile rejection", "turn abort"),
+    "published, compile rejection and turn abort": ("published", "compile rejection", "turn abort"),
+}
+COMPLETE = frozenset(STAGES)
 
 
 def group_for(locator):
@@ -99,6 +110,22 @@ def case_report(rows, groups, locator):
             lines.append(f"  {label}  {row['test_or_related_control']}")
         if row["revision"]:
             lines.append(f"  Revision  {row['revision']}")
+    return "\n".join(lines)
+
+
+def outcome_table(rows, groups):
+    """Describe what the existing score covers without changing its denominator."""
+    observed = {stage: set() for stage in OUTCOMES}
+    for row in rows:
+        group = group_for(row["locator"])
+        if groups.get(group) == "complete":
+            for stage in STAGES[row["stage"]]:
+                observed[stage].add(group)
+    total = sum(status == "complete" for status in groups.values())
+    lines = ["| Observed outcome | Completed groups |", "| --- | ---: |"]
+    lines.extend(f"| {label} | {len(observed[name])} |" for name, label in OUTCOMES.items())
+    lines.extend(["", f"These rows overlap. Each of the {total} distinct completed groups "
+                  "earns one point, even when it covers several outcomes."])
     return "\n".join(lines)
 
 
@@ -300,6 +327,8 @@ def main():
                         help="check credited references in Git history and the migration report")
     parser.add_argument("--since", metavar="REV", help="compare with an earlier ledger")
     parser.add_argument("--history", action="store_true", help="show coverage at each ledger revision")
+    parser.add_argument("--by-outcome", action="store_true",
+                        help="count completed requirements by observed outcome, allowing overlap")
     parser.add_argument("--by-section", action="store_true", help="show the work list by area")
     parser.add_argument("--by-issue", action="store_true", help="rank issues by groups remaining")
     parser.add_argument("--remaining", action="store_true", help="list requirements for open groups")
@@ -323,6 +352,8 @@ def main():
             print(case_report(rows, current, locator))
         except ValueError as error:
             parser.error(str(error))
+    if args.by_outcome:
+        print(outcome_table(rows, current))
     if args.by_section:
         print(table)
     if args.by_issue:
@@ -351,6 +382,7 @@ def main():
         if matches != 1:
             parser.error("Expected exactly one work list progress marker")
         for marker, content in (
+            ("outcomes", outcome_table(rows, current)),
             ("sections", table),
             ("issues", issue_table(rows, current)),
             ("remaining", remaining_table(rows, current)),

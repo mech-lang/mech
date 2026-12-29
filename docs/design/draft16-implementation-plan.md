@@ -51,6 +51,29 @@ fresh run on the proposed revision, review of the shared compiler path,
 backend qualification and green integration checks.
 
 <details>
+<summary>What did the tests demonstrate?</summary>
+
+<!-- draft16-outcomes -->
+| Observed outcome | Completed groups |
+| --- | ---: |
+| Result published | 224 |
+| Compile rejection | 151 |
+| Admission rejection | 11 |
+| Turn aborted | 51 |
+| Regression passed | 28 |
+
+These rows overlap. Each of the 270 distinct completed groups earns one point, even when it covers several outcomes.
+<!-- /draft16-outcomes -->
+
+The stages come from the [ledger](measurements/draft16-platform.csv).
+For example, a valid store, a rejected constant and an aborted live
+store can belong to one requirement. A regression records a control
+such as a formatting or compiler check. To inspect individual cases, run
+`python3 scripts/draft16_progress.py --by-outcome --case C-0559`.
+
+</details>
+
+<details>
 <summary>Verification by section</summary>
 
 Each group appears under the section containing its assertion. The overall

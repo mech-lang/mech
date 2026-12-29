@@ -6,7 +6,7 @@ import unittest
 
 from scripts.draft16_progress import (
     LEDGER, PLAN, ROOT, SETUP, audit_references, breakdown, case_report, history_table,
-    issue_table, progress, remaining_table, score, section_table,
+    issue_table, outcome_table, progress, remaining_table, score, section_table,
 )
 
 
@@ -38,6 +38,30 @@ class ProgressTests(unittest.TestCase):
         for name in ("C-0559.999", "P-170", "C-0113"):
             with self.assertRaisesRegex(ValueError, name):
                 case_report(rows, groups, name)
+
+    def test_outcomes_count_whole_groups_once_per_stage(self):
+        groups = {"C-0201": "complete", "S-0324": "partial", "S-0854": "unverified",
+                  "C-0559": "complete", "C-0587": "complete"}
+        rows = [
+            dict(locator="C-0195", stage="published"),  # setup of C-0201
+            dict(locator="C-0201", stage="published and compile rejection"),
+            dict(locator="C-0201.1", stage="compile rejection"),
+            dict(locator="C-0559", stage="published and turn abort"),
+            dict(locator="C-0587", stage="published, compile rejection and turn abort"),
+            dict(locator="C-0587.a", stage="required admission rejection"),
+            dict(locator="S-0324.1", stage="published and turn abort"),
+            dict(locator="S-0854", stage="unverified"),
+            dict(locator="P-170", stage="published"),
+        ]
+        table = outcome_table(rows, groups)
+        self.assertIn("| Result published | 3 |", table)
+        self.assertIn("| Compile rejection | 2 |", table)
+        self.assertIn("| Admission rejection | 1 |", table)
+        self.assertIn("| Turn aborted | 2 |", table)
+        self.assertIn("| Regression passed | 0 |", table)
+        self.assertIn("3 distinct completed groups", table)
+        self.assertIn(outcome_table(self.rows.values(), progress(self.rows.values())),
+                      PLAN.read_text(encoding="utf-8"))
 
     def test_audit_checks_each_reference_at_its_own_revision(self):
         rows = [
