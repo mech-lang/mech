@@ -221,6 +221,7 @@ pub struct ResidentExternalCoordinator {
     latest_live_input_byte_limit: usize,
     durability: ResidentDurabilityPolicy,
     health: ResidentExternalHealth,
+    unresolved: std::collections::VecDeque<(RuntimeEffectId, String)>,
     published_state_hash: u64,
     next_turn: u64,
     next_input: u64,
@@ -425,6 +426,7 @@ impl ResidentExternalCoordinator {
             latest_live_input_byte_limit: limits.input_bytes,
             durability,
             health: ResidentExternalHealth::Healthy,
+            unresolved: Default::default(),
             published_state_hash,
             next_turn: 1,
             next_input: 1,
@@ -1976,6 +1978,7 @@ impl ResidentExternalCoordinator {
             prepared_turn.abort();
             drop(outbox_permit);
             return self.reject_with_cleanup(
+                &materialized,
                 receipt_permit,
                 turn,
                 transaction,
@@ -1994,6 +1997,7 @@ impl ResidentExternalCoordinator {
                 let cleanup = journal.abort_all();
                 prepared_turn.abort();
                 return self.reject_with_cleanup(
+                    &materialized,
                     receipt_permit,
                     turn,
                     transaction,
@@ -2007,16 +2011,12 @@ impl ResidentExternalCoordinator {
             }
         };
 
-        if let Some(workspace) = self.effect_workspace.as_mut() {
-            materialized.clear();
-            *workspace = materialized;
-        }
-
         if let Err(step) = journal.prepare_transactional() {
             let cleanup = journal.abort_all();
             prepared_turn.abort();
             drop(prepared_outbox);
             return self.reject_with_cleanup(
+                &materialized,
                 receipt_permit,
                 turn,
                 transaction,
@@ -2034,6 +2034,7 @@ impl ResidentExternalCoordinator {
             prepared_turn.abort();
             drop(prepared_outbox);
             return self.reject_with_cleanup(
+                &materialized,
                 receipt_permit,
                 turn,
                 transaction,
@@ -2052,6 +2053,7 @@ impl ResidentExternalCoordinator {
             prepared_turn.abort();
             drop(prepared_outbox);
             return self.reject_with_cleanup(
+                &materialized,
                 receipt_permit,
                 turn,
                 transaction,
@@ -2066,32 +2068,21 @@ impl ResidentExternalCoordinator {
 
         #[cfg(feature = "runtime_bench_probes")]
         let _phase = enter(Phase::Publication);
-        let prepared_receipt = match self.prepare_live_receipt(receipt_permit, header, || {
-            self.accepted_receipt_body(rejected_evidence, summary, mode)
-        }) {
-            Ok(prepared) => prepared,
-            Err(error) => {
+        let prepared_receipt = self
+            .prepare_live_receipt(receipt_permit, header, || {
+                self.accepted_receipt_body(rejected_evidence, summary, mode)
+            })
+            .and_then(|receipt| {
+                // Dropping the unpublished turn also discards its candidate.
+                self.publish_prepared(turn, prepared_turn)?;
+                Ok(receipt)
+            })
+            .map_err(|error| {
                 let mut cleanup = journal.compensate_applied_reverse();
                 cleanup.extend(journal.abort_all());
-                prepared_turn.abort();
-                drop(prepared_outbox);
-                if cleanup.is_empty() {
-                    return Err(error);
-                }
-                self.health = ResidentExternalHealth::PoisonedPrepublicationCleanup {
-                    turn,
-                    failure_hash: failures_hash(&cleanup),
-                };
-                return Err(MechError::new(
-                    ResidentExternalCleanupFailed {
-                        turn,
-                        failures: cleanup,
-                    },
-                    None,
-                ));
-            }
-        };
-        self.publish_prepared(turn, prepared_turn)?;
+                self.record_cleanup_failure(turn, &materialized, cleanup)
+                    .unwrap_or(error)
+            })?;
         self.remember_published_inputs();
         let receipt_sequence = self.append_live_receipt(prepared_receipt);
         if let Some(prepared) = prepared_outbox {
@@ -2111,6 +2102,7 @@ impl ResidentExternalCoordinator {
                 .into_iter()
                 .map(|failure| failure.failure)
                 .collect::<Vec<_>>();
+            self.retain_failed_participants(&materialized, &failures);
             self.health = ResidentExternalHealth::PoisonedPostpublicationCommit {
                 turn,
                 failure_hash: failures_hash(&failures),
@@ -2122,6 +2114,10 @@ impl ResidentExternalCoordinator {
             });
         }
 
+        if let Some(workspace) = self.effect_workspace.as_mut() {
+            materialized.clear();
+            *workspace = materialized;
+        }
         let delivery_failures = self.deliver_fifo(Some((transaction, &mut journal)))?;
         Ok(ResidentExternalTurnOutcome::Accepted {
             turn,
@@ -2605,7 +2601,81 @@ impl ResidentExternalCoordinator {
         deliver_prepared_after_commit(id, &mut prepared).map_err(RetainedDeliveryFailure::Delivery)
     }
 
+    // Only participants with an admitted recovery contract may be retried.
+    // Never reinterpret indeterminate compensation as an isolated abort.
+    fn retain_failed_participants(
+        &mut self,
+        effects: &[MaterializedEffect],
+        failures: &[RuntimeEffectFailure],
+    ) {
+        debug_assert!(self.unresolved.is_empty());
+        for failure in failures {
+            let Some(effect) = effects.iter().find(|e| e.id == failure.effect_id) else {
+                self.unresolved.clear();
+                return;
+            };
+            if !effect.bound.requires_participant()
+                || !matches!(
+                    failure.phase,
+                    crate::RuntimeEffectFailurePhase::Commit
+                        | crate::RuntimeEffectFailurePhase::Abort
+                )
+            {
+                self.unresolved.clear();
+                return;
+            }
+            self.unresolved
+                .push_back((effect.id, effect.idempotency_key.clone()));
+        }
+    }
+
+    /// Complete only outstanding decisions. No graph execution, fresh
+    /// reservation, authorization grant or deferred dispatch occurs here.
+    pub fn recover_participants(&mut self) -> MResult<()> {
+        use crate::RuntimeParticipantDecision;
+        self.ensure_live_bindings()?;
+        let decision = match self.health {
+            ResidentExternalHealth::Healthy => return Ok(()),
+            ResidentExternalHealth::PoisonedPostpublicationCommit { .. } => {
+                RuntimeParticipantDecision::Commit
+            }
+            ResidentExternalHealth::PoisonedPrepublicationCleanup { .. } => {
+                RuntimeParticipantDecision::Abort
+            }
+            ResidentExternalHealth::PoisonedRetainedEffectCleanup { .. } => {
+                return self.ensure_healthy();
+            }
+        };
+        if self.unresolved.is_empty() {
+            return self.ensure_healthy();
+        }
+        while let Some((id, key)) = self.unresolved.front() {
+            let effect = self
+                .bound
+                .effects()
+                .iter()
+                .find(|site| u64::from(site.ordinal) == id.sequence)
+                .ok_or_else(|| invalid_value("missing participant site".into()))?;
+            let binding = effect
+                .provider_binding
+                .as_ref()
+                .ok_or_else(|| invalid_value("missing participant provider".into()))?;
+            let participant = binding
+                .participant(request_write_intent(effect)?)?
+                .ok_or_else(|| invalid_value("provider lacks isolated decision recovery".into()))?;
+            crate::runtime::extension::invoke_extension(
+                format_args!("resource provider `{}`", binding.scheme()),
+                "resolve",
+                || participant.resolve(*id, key, decision),
+            )?;
+            self.unresolved.pop_front();
+        }
+        self.health = ResidentExternalHealth::Healthy;
+        Ok(())
+    }
+
     pub fn retry_outbox(&mut self) -> MResult<Box<[RuntimeEffectFailure]>> {
+        self.recover_participants()?;
         self.ensure_healthy()?;
         self.ensure_live_bindings()?;
         Ok(self.deliver_fifo(None)?.into_boxed_slice())
@@ -2764,6 +2834,7 @@ impl ResidentExternalCoordinator {
 
     fn reject_with_cleanup(
         &mut self,
+        materialized: &[MaterializedEffect],
         permit: LedgerPermit,
         turn: TurnId,
         transaction: TransactionId,
@@ -2774,6 +2845,8 @@ impl ResidentExternalCoordinator {
         error: MechError,
         cleanup: Vec<RuntimeEffectFailure>,
     ) -> MResult<ResidentExternalTurnOutcome> {
+        // Retain outstanding decisions even if recording the rejection fails.
+        let cleanup_error = self.record_cleanup_failure(turn, materialized, cleanup);
         let outcome = self.append_rejected(
             permit,
             turn,
@@ -2783,15 +2856,28 @@ impl ResidentExternalCoordinator {
             mode,
             phase,
             error,
-        )?;
-        if cleanup.is_empty() {
-            return Ok(outcome);
+        );
+        match cleanup_error {
+            Some(error) => Err(error),
+            None => outcome,
         }
+    }
+
+    fn record_cleanup_failure(
+        &mut self,
+        turn: TurnId,
+        materialized: &[MaterializedEffect],
+        cleanup: Vec<RuntimeEffectFailure>,
+    ) -> Option<MechError> {
+        if cleanup.is_empty() {
+            return None;
+        }
+        self.retain_failed_participants(materialized, &cleanup);
         self.health = ResidentExternalHealth::PoisonedPrepublicationCleanup {
             turn,
             failure_hash: failures_hash(&cleanup),
         };
-        Err(MechError::new(
+        Some(MechError::new(
             ResidentExternalCleanupFailed {
                 turn,
                 failures: cleanup,

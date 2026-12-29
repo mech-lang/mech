@@ -216,7 +216,31 @@ struct EffectProvider {
     protocol: ProviderProtocol,
 }
 
+impl crate::RuntimeParticipantRecovery for EffectProvider {
+    fn resolve(
+        &self,
+        id: crate::RuntimeEffectId,
+        key: &str,
+        decision: crate::RuntimeParticipantDecision,
+    ) -> MResult<()> {
+        let mut trace = self.trace.lock().unwrap();
+        assert!(trace.prepared.contains(&(id, key.to_owned())));
+        trace.lifecycle.push(match decision {
+            crate::RuntimeParticipantDecision::Abort => "recover abort",
+            crate::RuntimeParticipantDecision::Commit => "recover commit",
+        });
+        Ok(())
+    }
+}
+
 impl RuntimeResourceProvider for EffectProvider {
+    fn resident_participant(
+        &self,
+        _: RuntimeResourceWriteIntent,
+    ) -> Option<&dyn crate::RuntimeParticipantRecovery> {
+        matches!(self.protocol, ProviderProtocol::Transactional).then_some(self)
+    }
+
     fn scheme(&self) -> &str {
         "test-resource"
     }

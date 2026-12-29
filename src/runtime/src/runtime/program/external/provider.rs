@@ -67,6 +67,17 @@ pub struct BoundResidentEffect {
     pub(crate) provider_binding: Option<RuntimeResidentProviderBinding>,
 }
 
+impl BoundResidentEffect {
+    pub(super) fn requires_participant(&self) -> bool {
+        matches!(
+            &self.interaction,
+            ExternalInteraction::TransactionalExternal(mech_core::TransactionalExternalContract {
+                protocol: mech_core::TransactionalEffectProtocol::PrepareCommit,
+            })
+        )
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct BoundResidentExternalPlan {
     pub(super) intent_bound: usize,
@@ -125,6 +136,9 @@ pub fn bind_external_requirements(
                 contract_mismatch(effect.node, "provider has no semantic write contract")
             })?;
         compare_contract(artifact, effect.node, provider_contract)?;
+        if effect.requires_participant() && provider_binding.participant(intent)?.is_none() {
+            return invalid_binding(effect.node, "provider lacks isolated decision recovery");
+        }
         if requires_provider_idempotency(&effect.interaction)
             && !provider_binding.supports_idempotency(intent)?
         {

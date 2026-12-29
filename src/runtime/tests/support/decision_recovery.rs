@@ -1,16 +1,17 @@
 //! Test the live coordinator, including after a bytecode-only installation.
 use super::writer_parity::MutableResidentCapability;
 use mech_core::{
-    ExternalInteraction, MResult, OperationContractDeclaration, TransactionalEffectProtocol,
-    TransactionalExternalContract, Value, ValueData, ValueDataDraft,
+    ExternalInteraction, GenericError, MResult, MechError, OperationContractDeclaration,
+    TransactionalEffectProtocol, TransactionalExternalContract, Value, ValueData, ValueDataDraft,
 };
 use mech_engine::draft16::Optimizations;
 use mech_runtime::{
     BasicCapability, CapabilityId, InMemorySourceResolver, MechRuntime, PreparedRuntimeEffect,
-    ResidentDurabilityPolicy::Retained, RuntimeAfterCommitEffect, RuntimeBuilder,
-    RuntimeEffectMetadata, RuntimeEffectSource, RuntimeResourceProvider,
-    RuntimeResourceReadRequest, RuntimeResourceWriteIntent, RuntimeResourceWritePreflightRequest,
-    RuntimeResourceWriteRequest, RuntimeTransactionalEffect, compute_effect_contract,
+    ResidentDurabilityPolicy::Retained, RuntimeAfterCommitEffect, RuntimeBuilder, RuntimeEffectId,
+    RuntimeEffectMetadata, RuntimeEffectSource, RuntimeParticipantDecision,
+    RuntimeParticipantRecovery, RuntimeResourceProvider, RuntimeResourceReadRequest,
+    RuntimeResourceWriteIntent, RuntimeResourceWritePreflightRequest, RuntimeResourceWriteRequest,
+    RuntimeTransactionalEffect, compute_effect_contract,
 };
 use std::sync::{
     Arc, LazyLock, Mutex,
@@ -58,11 +59,18 @@ struct Trace {
     revoke_prepare: bool,
     revoke_commit: bool,
     revoke_first: bool,
+    interrupt_commit: bool,
+    interrupt_abort: bool,
+    interrupt_resolution: bool,
+    reservations:
+        std::collections::BTreeMap<RuntimeEffectId, (String, Option<RuntimeParticipantDecision>)>,
+    resolved: Vec<(RuntimeEffectId, RuntimeParticipantDecision)>,
 }
 
 #[derive(Clone, Debug)]
 struct Provider {
     reservation: bool,
+    recoverable: bool,
     enabled: Arc<AtomicBool>,
     trace: Arc<Mutex<Trace>>,
 }
@@ -99,6 +107,13 @@ impl RuntimeResourceProvider for Provider {
         assert_eq!(req.path, "line");
         Ok(())
     }
+    fn resident_participant(
+        &self,
+        _: RuntimeResourceWriteIntent,
+    ) -> Option<&dyn RuntimeParticipantRecovery> {
+        (self.reservation && self.recoverable).then_some(self)
+    }
+
     fn prepare_write(&self, req: RuntimeResourceWriteRequest) -> MResult<PreparedRuntimeEffect> {
         let ValueData::String(text) = req.value.data() else {
             panic!("expected string")
@@ -106,7 +121,17 @@ impl RuntimeResourceProvider for Provider {
         let mut trace = self.trace.lock().unwrap();
         trace.events.push(format!("stage {text}"));
         if self.reservation {
-            Ok(PreparedRuntimeEffect::Transactional(Box::new(self.clone())))
+            let id = req.effect_id;
+            assert!(
+                trace
+                    .reservations
+                    .insert(id, (req.idempotency_key, None))
+                    .is_none()
+            );
+            Ok(PreparedRuntimeEffect::Transactional(Box::new(Reservation(
+                self.clone(),
+                id,
+            ))))
         } else {
             Ok(PreparedRuntimeEffect::AfterCommit(Box::new(Send(
                 self.clone(),
@@ -125,28 +150,81 @@ fn metadata() -> RuntimeEffectMetadata {
     )
 }
 
-impl RuntimeTransactionalEffect for Provider {
+fn fault(msg: &str) -> MechError {
+    MechError::new(GenericError { msg: msg.into() }, None)
+}
+
+impl Trace {
+    fn decide(&mut self, id: RuntimeEffectId, decision: RuntimeParticipantDecision) {
+        let (_, entry) = self
+            .reservations
+            .get_mut(&id)
+            .expect("existing preparation");
+        if let Some(prior) = entry {
+            assert_eq!(*prior, decision);
+            return;
+        }
+        *entry = Some(decision);
+        self.events.push(
+            match decision {
+                RuntimeParticipantDecision::Abort => "abort",
+                RuntimeParticipantDecision::Commit => "commit",
+            }
+            .into(),
+        );
+    }
+}
+
+impl RuntimeParticipantRecovery for Provider {
+    fn resolve(
+        &self,
+        id: RuntimeEffectId,
+        key: &str,
+        decision: RuntimeParticipantDecision,
+    ) -> MResult<()> {
+        let mut trace = self.trace.lock().unwrap();
+        assert_eq!(trace.reservations[&id].0, key);
+        trace.resolved.push((id, decision));
+        if std::mem::take(&mut trace.interrupt_resolution) {
+            return Err(fault("resolution interrupted"));
+        }
+        trace.decide(id, decision);
+        Ok(())
+    }
+}
+
+#[derive(Debug)]
+struct Reservation(Provider, RuntimeEffectId);
+impl RuntimeTransactionalEffect for Reservation {
     fn metadata(&self) -> RuntimeEffectMetadata {
         metadata()
     }
     fn prepare(&mut self) -> MResult<()> {
-        let mut trace = self.trace.lock().unwrap();
+        let mut trace = self.0.trace.lock().unwrap();
         trace.events.push("prepare".into());
         if trace.revoke_prepare {
-            self.enabled.store(false, Ordering::SeqCst);
+            self.0.enabled.store(false, Ordering::SeqCst);
         }
         Ok(())
     }
     fn abort(&mut self) -> MResult<()> {
-        let mut trace = self.trace.lock().unwrap();
-        trace.events.push("abort".into());
+        let mut trace = self.0.trace.lock().unwrap();
+        // The cancellation took effect but its acknowledgment was lost.
+        trace.decide(self.1, RuntimeParticipantDecision::Abort);
+        if std::mem::take(&mut trace.interrupt_abort) {
+            return Err(fault("abort interrupted"));
+        }
         Ok(())
     }
     fn commit(&mut self) -> MResult<()> {
-        let mut trace = self.trace.lock().unwrap();
-        trace.events.push("commit".into());
+        let mut trace = self.0.trace.lock().unwrap();
+        if std::mem::take(&mut trace.interrupt_commit) {
+            trace.events.push("commit interrupted".into());
+            return Err(fault("commit interrupted"));
+        }
+        trace.decide(self.1, RuntimeParticipantDecision::Commit);
         if trace.revoke_commit {
-            self.enabled.store(false, Ordering::SeqCst);
+            self.0.enabled.store(false, Ordering::SeqCst);
         }
         Ok(())
     }
@@ -190,21 +268,29 @@ fn builder(host: &Provider, source: bool) -> RuntimeBuilder {
 fn install() -> Provider {
     Provider {
         reservation: false,
+        recoverable: true,
         enabled: Arc::new(AtomicBool::new(true)),
         trace: Default::default(),
     }
 }
 
 fn routes(test: impl Fn(&mut MechRuntime, &Provider)) {
+    run(PROGRAM, true, test)
+}
+
+fn run(program: &str, recoverable: bool, test: impl Fn(&mut MechRuntime, &Provider)) {
     for options in [Optimizations::NONE, Optimizations::ALL] {
         let mut compiler = builder(&install(), true)
             .build_compiler()
             .unwrap()
             .with_graph_optimizations(options);
-        let product = compiler.compile_source_artifact(PROGRAM).unwrap();
+        let product = compiler.compile_source_artifact(program).unwrap();
         let bytes = mech_engine::encode_program_artifact_bytecode_v1(product.artifact()).unwrap();
         for route in ["source", "artifact", "bytecode"] {
-            let host = install();
+            let host = Provider {
+                recoverable,
+                ..install()
+            };
             let mut rt = builder(&host, route == "source").build().unwrap();
             rt.set_graph_optimizations(options);
             let subject = rt.runtime_context().unwrap().subject().to_owned();
@@ -221,11 +307,20 @@ fn routes(test: impl Fn(&mut MechRuntime, &Provider)) {
                 .unwrap();
             }
             let result = match route {
-                "source" => rt.load_source_program(PROGRAM, Retained),
+                "source" => rt.load_source_program(program, Retained),
                 "artifact" => rt.load_compiled_program(product.artifact().clone(), Retained),
                 _ => rt.load_bytecode_program(&bytes, Retained),
+            };
+            if !recoverable {
+                let err = result.err().expect("missing prepare/commit recovery");
+                assert!(
+                    format!("{err:?}").contains("lacks isolated decision recovery"),
+                    "{route}: {err:?}"
+                );
+                assert!(host.trace.lock().unwrap().events.is_empty());
+                continue;
             }
-            .unwrap_or_else(|err| panic!("{route}: {err:?}"));
+            let result = result.unwrap_or_else(|err| panic!("{route}: {err:?}"));
             assert_eq!(
                 result.info.program_revision,
                 Some(product.artifact().revision())
@@ -378,6 +473,128 @@ fn dispatch_checks_the_next_grant_even_in_one_batch() {
         assert_eq!(
             &host.trace.lock().unwrap().events[6..],
             ["stage last", "deliver last"]
+        );
+        check(rt, 8, 5);
+    })
+}
+
+#[test]
+fn isolated_mutation_requires_decision_recovery_at_binding() {
+    run(PROGRAM, false, |_, _| panic!("unexpected execution"));
+}
+
+#[test]
+fn interrupted_commit_resumes_before_dispatch() {
+    routes(|rt, host| {
+        host.trace.lock().unwrap().interrupt_commit = true;
+        let err = rt.step_active_program().unwrap_err();
+        assert!(
+            format!("{err:?}").contains("published-indeterminate"),
+            "{err:?}"
+        );
+        check(rt, 8, 5);
+        assert_eq!(
+            host.trace.lock().unwrap().events.last().unwrap(),
+            "commit interrupted"
+        );
+        assert!(rt.step_active_program().is_err());
+        host.enabled.store(false, Ordering::SeqCst);
+        rt.recover_resident_participants().unwrap();
+        rt.recover_resident_participants().unwrap();
+        assert!(rt.retry_resident_outbox().is_err());
+        check(rt, 8, 5);
+        assert_eq!(host.trace.lock().unwrap().events.last().unwrap(), "commit");
+        host.enabled.store(true, Ordering::SeqCst);
+        assert!(rt.retry_resident_outbox().unwrap().is_empty());
+        assert!(rt.retry_resident_outbox().unwrap().is_empty());
+        let trace = host.trace.lock().unwrap();
+        assert_eq!(trace.resolved.len(), 1);
+        assert_eq!(trace.resolved[0].1, RuntimeParticipantDecision::Commit);
+        assert_eq!(
+            &trace.events[6..],
+            ["stage first", "deliver first", "stage last", "deliver last"]
+        );
+        check(rt, 8, 5);
+    })
+}
+
+#[test]
+fn cleanup_survives_repeated_interruption_and_revocation() {
+    routes(|rt, host| {
+        {
+            let mut trace = host.trace.lock().unwrap();
+            trace.interrupt_abort = true;
+            trace.revoke_prepare = true;
+            trace.interrupt_resolution = true;
+        }
+        let err = rt.step_active_program().unwrap_err();
+        assert_eq!(err.kind_name(), "ResidentExternalCleanupFailed");
+        check(rt, 7, 10);
+        assert!(!host.enabled.load(Ordering::SeqCst));
+        assert!(
+            format!("{:?}", rt.recover_resident_participants().unwrap_err())
+                .contains("resolution interrupted")
+        );
+        rt.recover_resident_participants().unwrap();
+        rt.recover_resident_participants().unwrap();
+        {
+            let mut trace = host.trace.lock().unwrap();
+            assert_eq!(trace.resolved.len(), 2);
+            assert_eq!(trace.resolved[0], trace.resolved[1]);
+            assert_eq!(trace.resolved[0].1, RuntimeParticipantDecision::Abort);
+            assert_eq!(&trace.events[3..], ["prepare", "abort"]);
+            trace.revoke_prepare = false;
+        }
+        host.enabled.store(true, Ordering::SeqCst);
+        rt.step_active_program().unwrap();
+        check(rt, 8, 5);
+        assert_eq!(
+            &host.trace.lock().unwrap().events[8..],
+            ["prepare", "commit", "deliver first", "deliver last"]
+        );
+    })
+}
+
+#[test]
+fn a_completed_participant_is_not_resolved_again() {
+    let two = PROGRAM.replace(
+        r#"@reserve/line <- "reserve""#,
+        "@reserve/line <- \"one\"\n  @reserve/line <- \"two\"",
+    );
+    run(&two, true, |rt, host| {
+        host.trace.lock().unwrap().interrupt_commit = true;
+        let failure = rt.step_active_program().unwrap_err();
+        assert!(format!("{failure:?}").contains("published-indeterminate"));
+        let pending = {
+            let trace = host.trace.lock().unwrap();
+            assert_eq!(trace.reservations.len(), 2);
+            let ids = trace
+                .reservations
+                .iter()
+                .filter_map(|(id, (_, d))| d.is_none().then_some(*id))
+                .collect::<Vec<_>>();
+            assert_eq!(ids.len(), 1);
+            ids[0]
+        };
+        assert!(rt.retry_resident_outbox().unwrap().is_empty());
+        let trace = host.trace.lock().unwrap();
+        assert_eq!(
+            trace.resolved,
+            [(pending, RuntimeParticipantDecision::Commit)]
+        );
+        assert!(
+            trace
+                .reservations
+                .values()
+                .all(|(_, decision)| *decision == Some(RuntimeParticipantDecision::Commit))
+        );
+        assert_eq!(
+            trace
+                .events
+                .iter()
+                .filter(|e| e.as_str() == "commit")
+                .count(),
+            2
         );
         check(rt, 8, 5);
     })

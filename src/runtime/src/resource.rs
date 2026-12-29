@@ -104,6 +104,27 @@ pub struct RuntimeResourceWriteRequest {
     pub idempotency_key: String,
 }
 
+/// The decision is final before this operation is called, even if the
+/// original grant has since been revoked. Recovery may only finish the
+/// matching prepared operation. It must never create a new reservation.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum RuntimeParticipantDecision {
+    Abort,
+    Commit,
+}
+
+pub trait RuntimeParticipantRecovery {
+    /// Resolve the original preparation idempotently. Providers must reject
+    /// unknown identities and conflicting decisions. A lost reply may cause
+    /// another call with the same identity and decision.
+    fn resolve(
+        &self,
+        id: crate::RuntimeEffectId,
+        idempotency_key: &str,
+        decision: RuntimeParticipantDecision,
+    ) -> MResult<()>;
+}
+
 pub trait RuntimeResourceProvider: std::fmt::Debug {
     fn scheme(&self) -> &str;
 
@@ -240,6 +261,15 @@ pub trait RuntimeResourceProvider: std::fmt::Debug {
         ))
     }
 
+    /// Required at live binding for isolated prepare/commit operations.
+    /// Returning this handle is an effect-free protocol declaration.
+    fn resident_participant(
+        &self,
+        _intent: RuntimeResourceWriteIntent,
+    ) -> Option<&dyn RuntimeParticipantRecovery> {
+        None
+    }
+
     fn supports_resident_idempotency(&self, _intent: RuntimeResourceWriteIntent) -> bool {
         false
     }
@@ -316,6 +346,17 @@ impl RuntimeResidentProviderBinding {
             format_args!("resource provider `{}`", self.scheme),
             "observation_requires_input_driver",
             || self.provider.observation_requires_input_driver(request),
+        )
+    }
+
+    pub(crate) fn participant(
+        &self,
+        intent: RuntimeResourceWriteIntent,
+    ) -> MResult<Option<&dyn RuntimeParticipantRecovery>> {
+        invoke_extension_value(
+            format_args!("resource provider `{}`", self.scheme),
+            "resident_participant",
+            || self.provider.resident_participant(intent),
         )
     }
 

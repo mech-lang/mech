@@ -102,7 +102,19 @@ impl MechRuntime {
         Ok(evidence)
     }
 
+    /// Finish a recorded cancellation or commitment even after revocation.
+    /// Sending deferred messages is a separate, freshly authorized operation.
+    pub fn recover_resident_participants(&mut self) -> MResult<()> {
+        let ActiveProgramExecution::ResidentExternal(execution) = &mut self.active_program else {
+            return Err(invalid_active_program(
+                "participant recovery requires an active external resident program",
+            ));
+        };
+        execution.coordinator.recover_participants()
+    }
+
     pub fn retry_resident_outbox(&mut self) -> MResult<Box<[crate::RuntimeEffectFailure]>> {
+        self.recover_resident_participants()?;
         self.revalidate_active_resident_grants()?;
         let ActiveProgramExecution::ResidentExternal(execution) = &mut self.active_program else {
             return Err(invalid_active_program(
