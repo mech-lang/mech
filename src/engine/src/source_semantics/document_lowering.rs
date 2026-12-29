@@ -70,12 +70,27 @@ struct DeferredInline {
     comment: bool,
 }
 
+/// Preserve the collector's distinction between declarations and executable
+/// syntax until the module's imports and aliases have been resolved.
+pub(crate) enum RetainedMember {
+    Declaration(SyntaxNode),
+    Executable(SyntaxNode),
+}
+
+impl RetainedMember {
+    fn into_node(self) -> SyntaxNode {
+        match self {
+            Self::Declaration(node) | Self::Executable(node) => node,
+        }
+    }
+}
+
 /// Walk executable root units in written order, including participating
 /// fences. A named or disabled fence owns a different scope.
 fn root_nodes(
     units: Vec<DocumentUnit>,
     mut include: impl FnMut(&DocumentUnit) -> bool,
-) -> impl Iterator<Item = SyntaxNode> {
+) -> impl Iterator<Item = RetainedMember> {
     let mut pending: Vec<_> = units.into_iter().rev().collect();
     std::iter::from_fn(move || {
         loop {
@@ -87,18 +102,21 @@ fn root_nodes(
                 unit if !include(&unit) => continue,
                 DocumentUnit::Import(n) => n.syntax().clone(),
                 DocumentUnit::Kind(n) => n.syntax().clone(),
-                DocumentUnit::Function(n)
-                | DocumentUnit::Statement(n)
-                | DocumentUnit::ResolverDeclaration(n) => n,
-                DocumentUnit::ResourceSend(n) => n.syntax().clone(),
-                DocumentUnit::Invariant(n) => n.syntax().clone(),
+                DocumentUnit::Function(n) | DocumentUnit::ResolverDeclaration(n) => n,
+                DocumentUnit::Statement(n) => return Some(RetainedMember::Executable(n)),
+                DocumentUnit::ResourceSend(n) => {
+                    return Some(RetainedMember::Executable(n.syntax().clone()));
+                }
+                DocumentUnit::Invariant(n) => {
+                    return Some(RetainedMember::Executable(n.syntax().clone()));
+                }
                 DocumentUnit::Activation(n) => n.syntax().clone(),
                 DocumentUnit::FsmSpecification(n) => n.syntax().clone(),
                 DocumentUnit::FsmImplementation(n) => n.syntax().clone(),
                 DocumentUnit::Enum(n) => n.syntax().clone(),
                 DocumentUnit::Inline(n) | DocumentUnit::Comment(n) => n.syntax().clone(),
             };
-            return Some(node);
+            return Some(RetainedMember::Declaration(node));
         }
     })
 }
@@ -238,9 +256,11 @@ impl CanonicalSourceFrontend {
         module.imported_enum_qualifiers = self.imported_enum_qualifiers.clone();
         module.ieee_intermediates = self.ieee_intermediates;
         module.collect(
-            members
-                .into_iter()
-                .chain(exports.into_iter().map(|e| e.syntax().clone())),
+            members.into_iter().chain(
+                exports
+                    .into_iter()
+                    .map(|e| RetainedMember::Declaration(e.syntax().clone())),
+            ),
             imports,
             declarations,
             pending,
@@ -274,7 +294,11 @@ pub(super) fn root_statement_nodes(
 ) -> Result<Vec<SyntaxNode>, SourceSemanticError> {
     let mut units = Vec::new();
     collect_document_units(document.syntax(), &mut units, &mut Vec::new())?;
-    Ok(root_nodes(units, |unit| matches!(unit, DocumentUnit::Statement(_))).collect())
+    Ok(
+        root_nodes(units, |unit| matches!(unit, DocumentUnit::Statement(_)))
+            .map(RetainedMember::into_node)
+            .collect(),
+    )
 }
 
 pub(super) fn root_state_mutation_names(

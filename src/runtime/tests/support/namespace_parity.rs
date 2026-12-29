@@ -227,6 +227,31 @@ fn ordinary_declarations_share_the_same_conflict_check() {
 }
 
 #[test]
+fn local_conflicts_preserve_binding_ranges_across_unrelated_declarations() {
+    cpu(|_, opt| {
+        for body in [
+            "rate<u8> := 2\nrate := 3u8",
+            "rate := 2u8\n(total, rate) := (1u8, 3u8)",
+            "```mech\n(rate, total) := (2u8, 1u8)\n```\n\n```mech:hidden\nrate<u8> := 3\n```",
+        ] {
+            let ranges = body
+                .match_indices("rate")
+                .map(|(start, stem)| format!("bytes {start}..{})", start + stem.len()))
+                .collect::<Vec<_>>();
+            assert_eq!(ranges.len(), 2);
+            for suffix in ["", "tag<m> := 1\n"] {
+                conflict(
+                    opt,
+                    &format!("{body}\n\n{suffix}1"),
+                    &[],
+                    &["value rate", &ranges[0], &ranges[1]],
+                );
+            }
+        }
+    });
+}
+
+#[test]
 fn root_code_fences_keep_declarations_and_ignore_inactive_scopes() {
     cpu(fences)
 }

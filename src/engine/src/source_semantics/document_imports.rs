@@ -2,6 +2,17 @@
 use super::*;
 use mech_syntax::document::{CanonicalModuleImportBodySyntax, ModuleImportSyntax};
 
+impl Declarations {
+    pub(crate) fn bind_function(
+        &mut self,
+        function: &SyntaxNode,
+    ) -> Result<String, SourceSemanticError> {
+        let name = document_functions::source_function_name(function)?;
+        self.bind(&name, Role::Function, None, function)?;
+        Ok(name)
+    }
+}
+
 impl SemanticBuilder {
     pub(super) fn register_document_names(
         &mut self,
@@ -22,8 +33,7 @@ impl SemanticBuilder {
         for unit in units {
             match unit {
                 DocumentUnit::Function(function) => {
-                    let name = document_functions::source_function_name(function)?;
-                    names.bind(&name, Role::Function, None, function)?;
+                    let name = names.bind_function(function)?;
                     if self.linked_source_functions.contains_key(&name) {
                         return Err(SourceSemanticError {
                             code: "source-semantics/conflicting-function-import",
@@ -43,23 +53,7 @@ impl SemanticBuilder {
                         },
                     );
                 }
-                DocumentUnit::Statement(node) => {
-                    if let Some(stem) = VariableDefineSyntax::cast(node.clone())
-                        .and_then(|d| d.variable())
-                        .and_then(|v| v.stem())
-                    {
-                        names.bind(&node_text(stem.syntax())?, Role::Value, None, stem.syntax())?;
-                    } else if let Some(tuple) = TupleDestructureSyntax::cast(node.clone()) {
-                        for item in tuple.names() {
-                            names.bind(
-                                &node_text(item.syntax())?,
-                                Role::Value,
-                                None,
-                                item.syntax(),
-                            )?;
-                        }
-                    }
-                }
+                DocumentUnit::Statement(node) => names.bind_values(node)?,
                 DocumentUnit::Import(import) => {
                     self.register_module_import(import, names, resolved)?
                 }

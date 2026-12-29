@@ -771,59 +771,61 @@ impl Expr {
 impl Module {
     pub(super) fn lower_block(&self, body: Vec<syntax::Statement>) -> Result<Vec<Statement>> {
         body.into_iter()
-            .map(|stmt| {
-                use syntax::Form as S;
-                let line = stmt.line;
-                let form = match stmt.form {
-                    S::Define {
-                        name,
-                        annotation,
-                        mutable,
-                        value,
-                    } => Form::Define {
-                        name,
-                        annotation: annotation
-                            .map(|k| self.kinds.resolve(&k).map(Box::new))
-                            .transpose()?,
-                        mutable,
-                        value: self.resolve_operand(&value)?,
-                    },
-                    S::Destructure { names, value } => Form::Destructure {
-                        names: names
-                            .into_iter()
-                            .map(|(name, node)| (name, Site::at(&node)))
-                            .collect(),
-                        value: self.resolve_operand(&value)?,
-                    },
-                    S::Update {
-                        target,
-                        operator,
-                        value,
-                    } => Form::Update {
-                        target: match self.resolve_operand(&target)? {
-                            // Writes carry the selected protocol on their statement.
-                            Expr::Port(path, _) => Expr::Name(path),
-                            other => other,
-                        },
-                        checked: Site::at(&stmt.node),
-                        operator,
-                        value: self.resolve_operand(&value)?,
-                    },
-                    S::Function(f) => Form::Function(
-                        self.lower_function(f, line, &stmt.node)?,
-                        Site::at(&stmt.node),
-                    ),
-                    S::Assert(label, expr) => Form::Assert(label, self.resolve_operand(&expr)?),
-                    S::Evaluate(value) => Form::Evaluate(self.resolve_operand(&value)?),
-                    _ => return Err(format!("line {line}: expected a value statement")),
-                };
-                Ok(Statement {
-                    line,
-                    form,
-                    checked: Site::at(&stmt.node),
-                })
-            })
+            .map(|stmt| self.lower_statement(stmt))
             .collect()
+    }
+
+    pub(super) fn lower_statement(&self, stmt: syntax::Statement) -> Result<Statement> {
+        use syntax::Form as S;
+        let line = stmt.line;
+        let form = match stmt.form {
+            S::Define {
+                name,
+                annotation,
+                mutable,
+                value,
+            } => Form::Define {
+                name,
+                annotation: annotation
+                    .map(|k| self.kinds.resolve(&k).map(Box::new))
+                    .transpose()?,
+                mutable,
+                value: self.resolve_operand(&value)?,
+            },
+            S::Destructure { names, value } => Form::Destructure {
+                names: names
+                    .into_iter()
+                    .map(|(name, node)| (name, Site::at(&node)))
+                    .collect(),
+                value: self.resolve_operand(&value)?,
+            },
+            S::Update {
+                target,
+                operator,
+                value,
+            } => Form::Update {
+                target: match self.resolve_operand(&target)? {
+                    // Writes carry the selected protocol on their statement.
+                    Expr::Port(path, _) => Expr::Name(path),
+                    other => other,
+                },
+                checked: Site::at(&stmt.node),
+                operator,
+                value: self.resolve_operand(&value)?,
+            },
+            S::Function(f) => Form::Function(
+                self.lower_function(f, line, &stmt.node)?,
+                Site::at(&stmt.node),
+            ),
+            S::Assert(label, expr) => Form::Assert(label, self.resolve_operand(&expr)?),
+            S::Evaluate(value) => Form::Evaluate(self.resolve_operand(&value)?),
+            _ => return Err(format!("line {line}: expected a value statement")),
+        };
+        Ok(Statement {
+            line,
+            form,
+            checked: Site::at(&stmt.node),
+        })
     }
 
     pub(super) fn lower_function(

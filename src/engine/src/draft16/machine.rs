@@ -79,9 +79,7 @@ impl<'m, 'a> MachineArm<'m, 'a> {
         let statement = self
             .frame
             .module
-            .lower_block(vec![syntax::retained::statement(node)?])?
-            .pop()
-            .ok_or("missing machine statement")?;
+            .lower_statement(syntax::retained::statement(node)?)?;
         self.frame.statement(&statement, None)?;
         let mut after = self.bindings.clone();
         for (name, _, site) in statement.definitions() {

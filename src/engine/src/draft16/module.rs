@@ -109,13 +109,14 @@ impl Module {
     #[cfg(feature = "compiler")]
     pub(crate) fn collect(
         self,
-        members: impl Iterator<Item = mech_syntax::document::SyntaxNode>,
+        members: impl Iterator<Item = crate::source_semantics::RetainedMember>,
         imports: &[Interface],
         mut declarations: Declarations,
         mut enums: crate::source_semantics::PendingEnums<'_>,
         resolve: &mut ReadResolver<'_>,
         resolve_machines: impl FnOnce(&mut Self) -> Result<()>,
     ) -> Result<Self> {
+        use crate::source_semantics::RetainedMember;
         use syntax::Form;
         let name = self.name.clone();
         // An embedding can supply the same decoded interface more than once.
@@ -139,7 +140,18 @@ impl Module {
         let mut globals = vec![];
         let mut functions = vec![];
         let mut calls = BTreeMap::new();
-        for node in members {
+        for member in members {
+            let node = match member {
+                RetainedMember::Executable(node) => {
+                    declarations.bind_values(&node).map_err(|error| {
+                        let line = node.source().line_index().line_of(node.range().start) + 1;
+                        format!("{name}:{line}: {error}")
+                    })?;
+                    globals.push(node);
+                    continue;
+                }
+                RetainedMember::Declaration(node) => node,
+            };
             let stmt = syntax::retained::statement(&node)?;
             let line = stmt.line;
             match stmt.form {
@@ -170,7 +182,7 @@ impl Module {
                 }
                 Form::Function(f) => {
                     declarations
-                        .bind(&f.name, Role::Function, None, &stmt.node)
+                        .bind_function(&stmt.node)
                         .map_err(|e| format!("{name}:{line}: {e}"))?;
                     functions.push((f, line, stmt.node));
                 }
@@ -179,20 +191,7 @@ impl Module {
                     provider,
                     view,
                 } => contexts.push((name, provider, view, line)),
-                _ => {
-                    if let Form::Destructure { names, .. } = &stmt.form {
-                        for (key, source) in names {
-                            declarations
-                                .bind(key, Role::Value, None, source)
-                                .map_err(|e| format!("{name}:{line}: {e}"))?;
-                        }
-                    } else if let Form::Define { name: key, .. } = &stmt.form {
-                        declarations
-                            .bind(key, Role::Value, None, &stmt.node)
-                            .map_err(|e| format!("{name}:{line}: {e}"))?;
-                    }
-                    globals.push(stmt);
-                }
+                _ => return Err(format!("{name}:{line}: expected a declaration")),
             }
         }
         if m.ordered.is_some()
@@ -272,7 +271,10 @@ impl Module {
             .filter(|key| recursive(key, |name| calls.get(name)))
             .cloned()
             .collect();
-        m.globals = m.lower_block(globals)?;
+        m.globals = globals
+            .iter()
+            .map(|node| m.lower_statement(syntax::retained::statement(node)?))
+            .collect::<Result<_>>()?;
         for (event, body) in handlers {
             let body = m.lower_block(body)?;
             m.handlers.insert(event, body);

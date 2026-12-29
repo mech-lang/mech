@@ -78,7 +78,7 @@ pub(crate) use declarations::{Declarations, Role};
 mod document_lowering;
 use document_lowering::document_functions::{CallArgument, ResolvedDocumentCall};
 #[cfg(all(feature = "compiler", not(feature = "no_std")))]
-pub(crate) use document_lowering::{PendingEnums, document_fsms::DeclaredFsm};
+pub(crate) use document_lowering::{PendingEnums, RetainedMember, document_fsms::DeclaredFsm};
 
 #[path = "output_projection.rs"]
 mod output_projection;

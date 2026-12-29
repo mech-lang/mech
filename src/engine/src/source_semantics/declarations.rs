@@ -2,6 +2,7 @@
 //! A kind and a callable may share a spelling. Importing a constructor
 //! claims both entries, but a kind import never grants construction.
 use super::*;
+use mech_syntax::document::TupleDestructureSyntax;
 
 #[derive(Debug, Clone, Copy, Eq, PartialEq)]
 pub(crate) enum Role {
@@ -52,6 +53,23 @@ impl Declarations {
         self.kinds.clear();
         self.values.retain(|_, decl| decl.role == Role::Value);
         self
+    }
+
+    /// Bind the retained identifiers in source order. Diagnostics highlight
+    /// each stem and leave its annotation and initializer outside the range.
+    pub(crate) fn bind_values(&mut self, node: &SyntaxNode) -> Result<(), SourceSemanticError> {
+        let mut bind = |stem: &SyntaxNode| self.bind(&node_text(stem)?, Role::Value, None, stem);
+        if let Some(stem) = VariableDefineSyntax::cast(node.clone())
+            .and_then(|d| d.variable())
+            .and_then(|v| v.stem())
+        {
+            bind(stem.syntax())?;
+        } else if let Some(tuple) = TupleDestructureSyntax::cast(node.clone()) {
+            for item in tuple.names() {
+                bind(item.syntax())?;
+            }
+        }
+        Ok(())
     }
 
     /// Only imports of the same declaration *and role* are idempotent.
