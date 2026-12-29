@@ -2,7 +2,7 @@
 //! a read. A context parameter denotes a view, never a global of the same name.
 use super::*;
 use mech_core::{ResourceIntent, type_system::kind::Access};
-use mech_syntax::document::{ContextSendSyntax, PrefixedContextPathSyntax};
+use mech_syntax::document::{ApplicationStageSyntax, ContextSendSyntax, PrefixedContextPathSyntax};
 
 /// Passing a view requires authority over the whole declared view. Only
 /// operations reachable through that argument request a provider observation.
@@ -154,14 +154,21 @@ fn operation(
 }
 
 fn call_inputs(
-    call: &FunctionCallSyntax,
+    syntax: &SyntaxNode,
     scope: &str,
     signatures: &BTreeMap<String, Signature>,
     uses: &mut Uses,
     records: &mut ContextRecords,
     arguments: &mut BTreeSet<mech_syntax::document::TextSize>,
 ) -> Result<(), SourceSemanticError> {
-    let name = required_child(call.function(), call.syntax(), "a function name")?;
+    let direct = FunctionCallSyntax::cast(syntax.clone());
+    let stage = ApplicationStageSyntax::cast(syntax.clone());
+    let function = match (&direct, &stage) {
+        (Some(call), _) => call.function(),
+        (_, Some(stage)) => stage.function(),
+        _ => return Ok(()),
+    };
+    let name = required_child(function, syntax, "a function name")?;
     let name = node_text(name.syntax())?;
     let Some(signature) = signatures.get(&name) else {
         return Ok(());
@@ -173,21 +180,31 @@ fn call_inputs(
     {
         return Ok(());
     }
-    let (names, values) = call_arguments(call.arguments().as_ref(), false)?;
+    let (names, values) = if let Some(call) = direct {
+        let (names, values) = call_arguments(call.arguments().as_ref(), false)?;
+        (
+            names.into_boxed_slice(),
+            values.into_iter().map(Some).collect::<Vec<_>>(),
+        )
+    } else {
+        let args = application::application_arguments(&stage.expect("application stage"))?;
+        (args.names, args.values)
+    };
     let order = crate::source_semantics::ArgumentOrder::resolve(
         &name,
         signature.parameters.iter().map(|n| Some(n.as_str())),
         &names,
     )
-    .map_err(|(code, message)| callable_error(call.syntax(), code, message))?;
+    .map_err(|(code, message)| callable_error(syntax, code, message))?;
     let mut actuals = BTreeMap::new();
     for (index, value) in values.iter().enumerate() {
         let formal = &signature.parameters[order.parameter(index)];
         let Some(required) = signature.views.get(formal) else {
             continue;
         };
-        let actual = context_argument(formal, Some(value), call.syntax())?;
-        arguments.insert(value.syntax().range().start);
+        let actual = context_argument(formal, value.as_ref(), syntax)?;
+        let site = value.as_ref().map_or(syntax, AstNode::syntax);
+        arguments.insert(site.range().start);
         if let Some(caller) = signatures.get(scope)
             && !caller.views.get(&actual).is_some_and(|provided| {
                 required
@@ -196,7 +213,7 @@ fn call_inputs(
             })
         {
             return Err(callable_error(
-                value.syntax(),
+                site,
                 "source-semantics/context-view",
                 format!("@{actual} cannot provide the view of {name} parameter @{formal}"),
             ));
@@ -205,7 +222,7 @@ fn call_inputs(
         uses.record(scope, actual, Use::Forward(name.clone(), formal.clone()));
     }
     records.calls.insert(
-        SourceSemanticAnchor::for_node(call.syntax()),
+        SourceSemanticAnchor::for_node(syntax),
         CheckedContextCall {
             order,
             names: actuals,
@@ -306,16 +323,14 @@ impl CanonicalSourceFrontend {
                 )?;
                 continue;
             }
-            if let Some(call) = FunctionCallSyntax::cast(node.clone()) {
-                call_inputs(
-                    &call,
-                    scope,
-                    &signatures,
-                    &mut uses,
-                    &mut records,
-                    &mut arguments,
-                )?;
-            }
+            call_inputs(
+                &node,
+                scope,
+                &signatures,
+                &mut uses,
+                &mut records,
+                &mut arguments,
+            )?;
             if node.kind() == SyntaxKind::ContextValue && !arguments.remove(&node.range().start) {
                 return Err(context_value_error(&node));
             }

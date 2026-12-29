@@ -669,9 +669,8 @@ impl<'g> Scalars<'g> {
         plan: &crate::draft16::CheckedCall,
         syntax: &SyntaxNode,
     ) -> Result<PendingValue> {
-        let mut values = Vec::with_capacity(args.len());
-        for (source, arg) in args.iter().enumerate() {
-            let i = plan.order.parameter(source);
+        let target = Self::call_target(name, plan, self.scope);
+        let values = plan.order.evaluate(args, |i, arg| {
             let param = plan
                 .sizes
                 .interval(i)
@@ -680,8 +679,7 @@ impl<'g> Scalars<'g> {
                 let Expr::Name(key) = arg else {
                     return Err(self.error("expected a context argument"));
                 };
-                values.push(self.context(caller, key)?);
-                continue;
+                return self.context(caller, key);
             }
             if matches!(param, Kind::Function(..)) {
                 let target = match arg {
@@ -701,8 +699,7 @@ impl<'g> Scalars<'g> {
                         })
                         .ok_or_else(|| self.error("missing checked function argument"))?,
                 };
-                values.push(target);
-                continue;
+                return Ok(target);
             }
             let from = &plan.inputs[i];
             let site = plan.conversions[i];
@@ -712,9 +709,8 @@ impl<'g> Scalars<'g> {
             } else {
                 self.value(caller, arg, param, site)?
             };
-            values.push(Operand::Value(edge, param, None));
-        }
-        let values = plan.order.bind(values);
+            Ok(Operand::Value(edge, param, None))
+        })?;
         if plan.target == Dispatch::Machine {
             let (machine, _) = caller
                 .machines
@@ -771,7 +767,6 @@ impl<'g> Scalars<'g> {
             self.check_arguments(&plan.sizes.returns, &values, Some(result))?;
             return Ok(result);
         }
-        let target = Self::call_target(name, plan, self.scope);
         self.invoke(name, plan, values, target, syntax)
     }
 

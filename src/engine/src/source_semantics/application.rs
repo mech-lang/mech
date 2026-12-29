@@ -53,7 +53,7 @@ pub(crate) fn application_arguments(
 }
 
 enum ApplicationCallable {
-    Document(String),
+    Document(Box<ResolvedDocumentCall>),
     Catalog {
         name: String,
         declaration: mech_core::FunctionTypeDeclaration,
@@ -175,12 +175,16 @@ fn generalized_carrier(schema: &SchemaDraft) -> SchemaDraft {
 
 impl SemanticBuilder {
     fn application_callable(
-        &self,
+        &mut self,
         name: &str,
+        arguments: &StageArguments,
+        stage: &SyntaxNode,
         syntax: &SyntaxNode,
     ) -> Result<ApplicationCallable, SourceSemanticError> {
         if self.has_document_callable(name) {
-            return Ok(ApplicationCallable::Document(name.to_owned()));
+            let call = self.resolve_document_call(name, &arguments.names, stage)?;
+            call.carrier_schema(arguments.carrier, stage)?;
+            return Ok(ApplicationCallable::Document(Box::new(call)));
         }
         if self.resolved_source_modules.iter().any(|module| {
             name.strip_prefix(module)
@@ -205,15 +209,25 @@ impl SemanticBuilder {
         arguments: &StageArguments,
         syntax: &SyntaxNode,
     ) -> Result<PendingValue, SourceSemanticError> {
-        let mut inputs = Vec::with_capacity(arguments.values.len());
-        let contexts = match callable {
-            ApplicationCallable::Document(_) => Vec::new(),
-            ApplicationCallable::Catalog { declaration, .. } => declared_call_argument_contexts(
-                declaration,
-                &arguments.names,
-                SourceSemanticAnchor::for_node(syntax),
-            ),
+        let (name, declaration) = match callable {
+            ApplicationCallable::Document(call) => {
+                return self.emit_document_call(
+                    call,
+                    arguments.values.iter().map(|argument| match argument {
+                        Some(expr) => CallArgument::Expression(expr),
+                        None => CallArgument::Value(input),
+                    }),
+                    syntax,
+                );
+            }
+            ApplicationCallable::Catalog { name, declaration } => (name, declaration),
         };
+        let mut inputs = Vec::with_capacity(arguments.values.len());
+        let contexts = declared_call_argument_contexts(
+            declaration,
+            &arguments.names,
+            SourceSemanticAnchor::for_node(syntax),
+        );
         for (i, argument) in arguments.values.iter().enumerate() {
             inputs.push(match argument {
                 Some(expr) => {
@@ -229,11 +243,6 @@ impl SemanticBuilder {
                 None => input,
             });
         }
-        match callable {
-            ApplicationCallable::Document(name) => {
-                self.inline_document_function(name, inputs, &arguments.names, syntax)
-            }
-            ApplicationCallable::Catalog { name, declaration } => {
                 if arguments.names.iter().any(|label| !label.is_empty()) {
                     return Err(SourceSemanticError {
                         code: "source-semantics/invalid-call-argument",
@@ -246,8 +255,6 @@ impl SemanticBuilder {
                 // Preserve the direct and linked call's checked numeric boundary,
                 // including inside a counted stage.
                 self.emit_checked_operation(name, inputs, output, syntax, "application", None)
-            }
-        }
     }
 
     pub(super) fn application(
@@ -259,9 +266,11 @@ impl SemanticBuilder {
         for stage in &stages {
             let function = self.required(stage.function(), stage.syntax(), "a unary callable")?;
             let name = node_text(function.syntax())?;
-            let callable = self.application_callable(&name, function.syntax())?;
+            let arguments = application_arguments(stage)?;
+            let callable =
+                self.application_callable(&name, &arguments, stage.syntax(), function.syntax())?;
             let count = application_count(stage)?;
-            resolved.push((callable, count, stage, application_arguments(stage)?));
+            resolved.push((callable, count, stage, arguments));
         }
         let seed = self.required(
             application.seed(),
@@ -272,6 +281,10 @@ impl SemanticBuilder {
         // follows normal call contextual typing; explicit literal suffixes and
         // annotations keep their existing authority.
         let seed_context = match resolved.first() {
+            Some((ApplicationCallable::Document(call), _, stage, arguments)) => Some(
+                call.carrier_schema(arguments.carrier, stage.syntax())?
+                    .clone(),
+            ),
             Some((ApplicationCallable::Catalog { declaration, .. }, _, stage, arguments)) => {
                 declared_call_argument_contexts(
                     declaration,
@@ -295,15 +308,10 @@ impl SemanticBuilder {
                 Some(count) => {
                     let count = count.try_map(|x| self.expression_body_with_expected(&x, None))?;
                     let parameter = match &callable {
-                        ApplicationCallable::Document(name)
+                        ApplicationCallable::Document(call)
                             if matches!(count, ApplicationCount::Literal(_)) =>
                         {
-                            Some(self.application_parameter_schema(
-                                name,
-                                &arguments.names,
-                                arguments.carrier,
-                                syntax,
-                            )?)
+                            Some(call.carrier_schema(arguments.carrier, syntax)?.clone())
                         }
                         _ => None,
                     };

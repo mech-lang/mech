@@ -15,7 +15,7 @@ pub(in super::super) mod context_inputs;
 mod recursive_statements;
 #[path = "function_kinds.rs"]
 mod function_kinds;
-pub(in super::super) use function_kinds::SourceCallable;
+pub(in super::super) use function_kinds::{CallArgument, ResolvedDocumentCall, SourceCallable};
 pub(in super::super) use function_kinds::callable_kind_accepts;
 use function_kinds::{FunctionKind, callable_error, statement_function_result};
 
@@ -791,94 +791,10 @@ impl SemanticBuilder {
             || annotation_shape_identity::equivalent(actual, parameter))
     }
 
-    pub(in super::super) fn application_parameter_schema(
+    fn emit_document_body(
         &mut self,
         name: &str,
-        names: &[String],
-        carrier: usize,
-        syntax: &SyntaxNode,
-    ) -> Result<SchemaDraft, SourceSemanticError> {
-        let arity = |n| {
-            callable_error(
-                syntax,
-                "source-semantics/incompatible-call-arity",
-                format!(
-                    "application supplies {} arguments but {name} has {n} parameters",
-                    names.len()
-                ),
-            )
-        };
-        if let Some(function) = self.bound_source_callable(name) {
-            let params = &function.kind.parameters;
-            if params.len() != names.len() {
-                return Err(arity(params.len()));
-            }
-            return Ok(params[carrier].clone());
-        }
-        if let Some(function) = self.linked_source_functions.get(name).cloned() {
-            return function.in_defining_scope(self, |builder, name| {
-                builder.application_parameter_schema(name, names, carrier, syntax)
-            });
-        }
-        let plan = self.document_function_plan(name)?;
-        if plan.parameter_order.len() != names.len() {
-            return Err(arity(plan.parameter_order.len()));
-        }
-        let order = crate::source_semantics::ArgumentOrder::resolve(
-            name,
-            plan.parameter_order.iter().map(|p| Some(p.as_str())),
-            names,
-        )
-        .map_err(|(code, message)| callable_error(syntax, code, message))?;
-        let input = &plan.parameter_order[order.parameter(carrier)];
-        plan.parameters
-            .iter()
-            .find(|(name, _)| name == input)
-            .map(|(_, schema)| schema.clone())
-            .ok_or_else(|| {
-                callable_error(
-                    syntax,
-                    "source-semantics/invalid-application-carrier",
-                    "a carried value requires a data parameter".into(),
-                )
-            })
-    }
-
-    pub(in super::super) fn inline_document_function(
-        &mut self,
-        name: &str,
-        inputs: Vec<PendingValue>,
-        names: &[String],
-        call: &SyntaxNode,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        if let Some(function) = self.bound_source_callable(name).cloned() {
-            return self.invoke_callback(&function, inputs, names, call);
-        }
-        let Some(plan) = self.document_call_plan(name)? else {
-            return Err(callable_error(
-                call,
-                "source-semantics/unknown-function",
-                format!("unknown function {name}"),
-            ));
-        };
-        let order = crate::source_semantics::ArgumentOrder::resolve(
-            name,
-            plan.parameter_order.iter().map(|p| Some(p.as_str())),
-            names,
-        )
-        .map_err(|(code, message)| callable_error(call, code, message))?;
-        self.inline_document_function_with_callbacks(
-            name,
-            order.bind(inputs),
-            BTreeMap::new(),
-            BTreeMap::new(),
-            call,
-        )
-    }
-
-    fn inline_document_function_with_callbacks(
-        &mut self,
-        name: &str,
+        plan: &DocumentFunctionPlan,
         inputs: Vec<PendingValue>,
         callbacks: BTreeMap<String, SourceCallable>,
         contexts: BTreeMap<String, String>,
@@ -889,14 +805,6 @@ impl SemanticBuilder {
             message,
             anchor: SourceSemanticAnchor::for_node(call),
         };
-        if let Some(function) = self.linked_source_functions.get(name).cloned() {
-            return function.in_defining_scope(self, |builder, name| {
-                builder.inline_document_function_with_callbacks(
-                    name, inputs, callbacks, contexts, call,
-                )
-            });
-        }
-        let plan = self.document_function_plan(name)?;
         if callbacks.len() != plan.function_parameters.len()
             || contexts.len() != plan.context_parameters.len()
             || inputs.len() != plan.parameters.len()

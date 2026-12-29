@@ -76,6 +76,7 @@ pub(crate) use declarations::{Declarations, Role};
 
 #[path = "document_lowering.rs"]
 mod document_lowering;
+use document_lowering::document_functions::{CallArgument, ResolvedDocumentCall};
 #[cfg(all(feature = "compiler", not(feature = "no_std")))]
 pub(crate) use document_lowering::{PendingEnums, document_fsms::DeclaredFsm};
 
@@ -898,7 +899,7 @@ impl std::error::Error for SourceSemanticError {}
 
 /// Context arguments stay relative to the enclosing function. The actual
 /// resource is bound at each expansion, even for two calls of the same helper.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 struct CheckedContextCall {
     order: crate::source_semantics::ArgumentOrder,
     names: BTreeMap<usize, String>,
@@ -5689,16 +5690,15 @@ impl SemanticBuilder {
                     return self.map_replace_call(receiver, &values, &names, syntax);
                 }
             }
-            if let Some(plan) = self.document_call_plan(function_name)? {
-                return self.invoke_document_call(
-                    function_name,
-                    &plan,
-                    receiver,
-                    &values,
-                    &names,
-                    syntax,
-                );
-            }
+            let call = self.resolve_document_call(function_name, &names, syntax)?;
+            return self.emit_document_call(
+                &call,
+                receiver
+                    .into_iter()
+                    .map(CallArgument::Value)
+                    .chain(values.iter().map(CallArgument::Expression)),
+                syntax,
+            );
         }
         #[cfg(feature = "semantic-compiler")]
         let component = match &selected {
@@ -5713,15 +5713,7 @@ impl SemanticBuilder {
             meta.parameter_names = Some(["primary","primary-order","secondary","secondary-order"].into_iter().map(String::from).collect());
         }
         let contexts = declaration.as_ref().map_or_else(
-            || {
-                let mut contexts = vec![None; names.len()];
-                if let Some(callback) = self.bound_source_callable(function_name) {
-                    for (context, parameter) in contexts.iter_mut().zip(&callback.kind.parameters) {
-                        *context = Some(parameter.clone());
-                    }
-                }
-                contexts
-            },
+            || vec![None; names.len()],
             |(_, declaration)| {
                 declared_call_argument_contexts(
                     declaration,
@@ -5843,7 +5835,10 @@ impl SemanticBuilder {
             };
             self.emit_checked_operation(&function_name, inputs, output, syntax, "call", detail)
         } else {
-            self.inline_document_function(function_name, inputs, &names, syntax)
+            Err(internal(
+                SourceSemanticAnchor::for_node(syntax),
+                "missing resolved call declaration".into(),
+            ))
         }
     }
 

@@ -327,7 +327,20 @@ fn canonical_mixed_binds_only_called_function_resource_reads() {
         "answer := peek(@compute) + tick(@clock) + tick(@clock)\nanswer",
     );
     let named = forwarded.replace("relay(1, @clock)", "relay(sensor: @clock, offset: 1)");
-    for program in [sampled, called, forwarded, named, typed, repeated] {
+    let piped = forwarded.replace("relay(1, @clock)", "1 |> relay(_, @clock)");
+    let counted = forwarded.replace("relay(1, @clock)", "1 |2> relay(sensor: @clock, offset: _)");
+    let invalid = forwarded.replace("relay(1, @clock)", "1 |> relay(1, _)");
+    let (result, planned) = compile(&invalid);
+    assert!(
+        result
+            .unwrap_err()
+            .display_message()
+            .contains("context-argument")
+    );
+    assert_eq!(planned, 0);
+    for program in [
+        sampled, called, forwarded, named, piped, counted, typed, repeated,
+    ] {
         let (result, planned) = compile(&program);
         let called = result.unwrap_or_else(|err| panic!("{program}\n{err:?}"));
         assert_eq!(planned, 1);

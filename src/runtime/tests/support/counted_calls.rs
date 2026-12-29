@@ -133,6 +133,59 @@ fn counted_calls_preserve_a_zero_bound_through_a_live_count() {
 }
 
 #[test]
+fn document_and_checked_stages_bind_callbacks_like_direct_calls() {
+    review_composition::cpu(|ex, opt| {
+        for prefix in ["", "tag<m> := 1\n"] {
+            for signature in ["(f64) => f64", "f64 => f64"] {
+                let prelude = format!(
+                    "{prefix}next(x<f64>) => <f64> := x + 1.0.\napply(f<{signature}>, x<f64>) => <f64> := f(x)."
+                );
+                for (stage, expected) in [
+                    ("apply(next, 3.0)", 4.0),
+                    ("3.0 |> apply(next, _)", 4.0),
+                    ("3.0 |> apply(x: _, f: next)", 4.0),
+                    ("3.0 |0> apply(next, _)", 3.0),
+                    ("3.0 |2> apply(f: next, x: _)", 5.0),
+                    ("3.0 |[2]> apply(next, _)", 5.0),
+                ] {
+                    let source = format!("{prelude}\nout := {stage}\nout");
+                    on_routes(ex, opt, &source, |rt| {
+                        assert_eq!(
+                            output(rt),
+                            Data::F64(F64Bits::from_f64(expected)),
+                            "{source}"
+                        );
+                    });
+                }
+            }
+        }
+    });
+}
+
+#[test]
+fn document_stage_checks_the_callback_and_carried_parameter_even_at_zero_trips() {
+    let prefix = "bad(x<bool>) => <bool> := x.\napply(f<(f64) => f64>, x<f64>) => <f64> := f(x).";
+    for opt in [Optimizations::NONE, Optimizations::ALL] {
+        for stage in [
+            "apply(bad, 3.0)",
+            "3.0 |> apply(bad, _)",
+            "3.0 |0> apply(x: _, f: bad)",
+        ] {
+            rejects(
+                opt,
+                &format!("{prefix}\nout := {stage}\nout"),
+                "incompatible-function-kind",
+            );
+        }
+        rejects(
+            opt,
+            &format!("{prefix}\nout := 3.0 |0> apply(_, 3.0)\nout"),
+            "invalid-application-carrier",
+        );
+    }
+}
+
+#[test]
 fn counted_stages_keep_explicit_parameters_in_source_order() {
     review_composition::cpu(arguments);
 }

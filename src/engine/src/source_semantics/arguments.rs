@@ -89,6 +89,22 @@ impl ArgumentOrder {
                     .all(|(i, &n)| n < arity && !self.0[..i].contains(&n))
     }
 
+    /// Evaluate in source order, with each formal's context, before moving
+    /// the results to declaration order. A caller can supply a produced edge
+    /// (receiver or pipeline carrier) in place of a source expression.
+    pub(crate) fn evaluate<A, T, E>(
+        &self,
+        arguments: impl IntoIterator<Item = A>,
+        mut lower: impl FnMut(usize, A) -> Result<T, E>,
+    ) -> Result<Vec<T>, E> {
+        let values = arguments
+            .into_iter()
+            .enumerate()
+            .map(|(source, argument)| lower(self.parameter(source), argument))
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(self.bind(values))
+    }
+
     /// Move each evaluated argument to its parameter without cloning values.
     pub(crate) fn bind<T>(&self, mut values: Vec<T>) -> Vec<T> {
         if self.0.is_empty() {

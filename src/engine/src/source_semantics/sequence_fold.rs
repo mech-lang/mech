@@ -114,6 +114,7 @@ impl SemanticBuilder {
             "source-semantics/incompatible-fold-seed",
             "fold seed does not satisfy the accumulator kind",
         )?;
+        let step_call = ResolvedDocumentCall::callback(step.clone());
         self.ordered_fold(
             sequence,
             seed,
@@ -121,10 +122,9 @@ impl SemanticBuilder {
             syntax,
             |builder, state, index| {
                 let element = builder.select_values(sequence, vec![Some(index)], syntax)?;
-                builder.invoke_callback(
-                    &step,
-                    vec![state, element],
-                    &[String::new(), String::new()],
+                builder.emit_document_call(
+                    &step_call,
+                    [CallArgument::Value(state), CallArgument::Value(element)],
                     syntax,
                 )
             },
