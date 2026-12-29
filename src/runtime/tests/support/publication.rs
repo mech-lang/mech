@@ -8,6 +8,7 @@ use std::sync::{RwLock, TryLockError};
 pub(super) struct Race {
     gate: Arc<RwLock<()>>,
     pub(super) armed: AtomicBool,
+    pub(super) audit_authority: AtomicBool,
     blocked: AtomicBool,
 }
 
@@ -34,6 +35,7 @@ impl Race {
 pub(super) struct Grant {
     pub(super) inner: MutableResidentCapability,
     pub(super) race: Arc<Race>,
+    pub(super) trace: Arc<Mutex<Trace>>,
 }
 
 impl Capability for Grant {
@@ -54,6 +56,20 @@ impl Capability for Grant {
     }
     fn preview_check(&self, req: &CapabilityRequest) -> MResult<CapabilityDecision> {
         let decision = self.inner.preview_check(req)?;
+        if self.race.audit_authority.load(Ordering::SeqCst)
+            && req.resource == self.inner.capability.resource
+        {
+            let decision = if decision.allowed {
+                "authorize"
+            } else {
+                "deny"
+            };
+            self.trace
+                .lock()
+                .unwrap()
+                .events
+                .push(format!("{decision} {} {}", req.operation, req.resource));
+        }
         if self.race.armed.swap(false, Ordering::SeqCst) {
             let blocked = !self.race.try_revoke(&self.inner.enabled);
             self.race.blocked.store(blocked, Ordering::SeqCst);

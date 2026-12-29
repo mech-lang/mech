@@ -61,8 +61,8 @@ impl mech_terminal::CliBackend for Sink {
     }
 }
 
-const RELAY: &str = include_str!("../../../../examples/draft16/relay.mec");
-const FORWARDER: &str = include_str!("../../../../tests/fixtures/draft16/client.mec");
+pub(super) const RELAY: &str = include_str!("../../../../examples/draft16/relay.mec");
+pub(super) const FORWARDER: &str = include_str!("../../../../tests/fixtures/draft16/client.mec");
 const GUARDS: &str = r#"checked(n<f64>) => <f64> :=
   allowed! := n > 0
   n.

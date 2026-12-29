@@ -1,7 +1,7 @@
 //! Test the live coordinator, including after a bytecode-only installation.
 #[path = "publication.rs"]
 mod publication;
-use super::writer_parity::MutableResidentCapability;
+use super::writer_parity::{FORWARDER, MutableResidentCapability, RELAY};
 use mech_core::{
     ExternalInteraction, GenericError, MResult, MechError, OperationContractDeclaration,
     TransactionalEffectProtocol, TransactionalExternalContract, Value, ValueData, ValueDataDraft,
@@ -358,10 +358,11 @@ fn builder(host: &Provider, source: bool) -> RuntimeBuilder {
             ..host.clone()
         }));
     if source {
-        b.source_resolver(InMemorySourceResolver::new().with_string(
-            "./relay.mec",
-            include_str!("../../../../examples/draft16/relay.mec"),
-        ))
+        b.source_resolver(
+            InMemorySourceResolver::new()
+                .with_string("./relay.mec", RELAY)
+                .with_string("./client.mec", FORWARDER),
+        )
     } else {
         b
     }
@@ -413,6 +414,7 @@ fn authorized(host: &Provider, source: bool) -> MechRuntime {
     for (id, base) in [(791, "stdout"), (792, "stderr")] {
         rt.grant_capability(Arc::new(publication::Grant {
             race: host.race.clone(),
+            trace: host.trace.clone(),
             inner: MutableResidentCapability {
                 capability: BasicCapability::from_keys(
                     CapabilityId(id),
@@ -530,6 +532,99 @@ fn check(rt: &MechRuntime, position: u64, distance: u32) {
             .unwrap(),
         ValueDataDraft::U32(distance)
     );
+}
+
+// §11.9.1. Keep the local forwarder as a control in the other tests.
+// Here the caller sees only the exported log and forward functions.
+#[test]
+fn separately_compiled_relay_preserves_authorization_and_participant_order() {
+    use mech_engine::draft16::{Interface, Module};
+
+    let source = PROGRAM
+        .replace(
+            "+> relay/{<logger>, <writer>, log, emit}",
+            "+> relay/{log}\n+> client/{forward}",
+        )
+        .replace(
+            "forward(f<writer>, @dest<logger>, s<string>) => <string> :=\n  emit(f, @dest, s).\n",
+            "",
+        );
+    // Drop the producer before checking its client. The public compiler
+    // independently resolves this same closure for graph execution below.
+    let export = |name: &str, source: &str, imports: &[Interface]| {
+        let producer = Module::compile(name, source, imports).unwrap();
+        Interface::decode(&producer.interface().encode().unwrap()).unwrap()
+    };
+    let relay = export("relay", RELAY, &[]);
+    let client = export("client", FORWARDER, std::slice::from_ref(&relay));
+    Module::compile("main", &source, &[relay, client]).unwrap();
+
+    fn verify(events: &[String], accepted: bool) {
+        const OUT: &str = "authorize write cli://cli/stdout/line";
+        const RESERVE: &str = "authorize write cli://cli/stderr/line";
+        let events = events.iter().map(String::as_str).collect::<Vec<_>>();
+        let (before, decision) =
+            events.split_at(events.iter().position(|e| *e == "prepare").unwrap());
+        // Admission can recheck a grant more than once. Each physical
+        // operation still requires its own permission immediately before use.
+        let staging = [
+            OUT,
+            "stage first",
+            RESERVE,
+            "stage reserve",
+            OUT,
+            "stage last",
+        ];
+        let admission = before
+            .strip_suffix(&staging)
+            .expect("ordered, authorized staging");
+        assert!(admission.contains(&OUT) && admission.contains(&RESERVE));
+        assert!(admission.iter().all(|e| [OUT, RESERVE].contains(e)));
+        if accepted {
+            let (checks, committed) =
+                decision.split_at(decision.iter().position(|e| *e == "commit").unwrap());
+            let mut grants = checks[1..].to_vec();
+            grants.sort_unstable();
+            assert_eq!(grants, [RESERVE, OUT]);
+            assert_eq!(
+                committed,
+                ["commit", OUT, "deliver first", OUT, "deliver last"]
+            );
+        } else {
+            assert!(matches!(
+                decision,
+                [
+                    "prepare",
+                    "deny write cli://cli/stderr/line" | "deny write cli://cli/stdout/line",
+                    "abort"
+                ]
+            ));
+        }
+    }
+
+    run(&source, true, |rt, host| {
+        host.race.audit_authority.store(true, Ordering::SeqCst);
+        host.trace.lock().unwrap().revoke_prepare = true;
+        let failure = rt.step_active_program().unwrap_err();
+        assert!(
+            format!("{failure:?}").contains("resident authorization denied"),
+            "{failure:?}"
+        );
+        check(rt, 7, 10);
+        {
+            let mut trace = host.trace.lock().unwrap();
+            assert!(trace.applied.is_empty());
+            verify(&trace.events, false);
+            trace.events.clear();
+            trace.revoke_prepare = false;
+        }
+        host.enabled.store(true, Ordering::SeqCst);
+        rt.step_active_program().unwrap();
+        check(rt, 8, 5);
+        let trace = host.trace.lock().unwrap();
+        verify(&trace.events, true);
+        assert_eq!(trace.applied, ["first", "last"]);
+    });
 }
 
 #[test]
