@@ -632,6 +632,44 @@ pub mod __mech_native {
     for_each_set_runtime_factory!(export_set_runtime_factory);
 }
 
+#[cfg(all(test, feature = "size", feature = "u64", feature = "native-plan"))]
+#[test]
+fn size_factory_plan_supplies_the_result_representation() {
+    use mech_core::{FunctionValueRepresentation, RuntimeFunctionId, RuntimeFunctionSignature};
+
+    let mut builder = FunctionCatalogBuilder::new();
+    install_runtime(&mut builder).unwrap();
+    let catalog = builder.build().unwrap();
+    let id = RuntimeFunctionId::from_name("SetSizeFxn");
+    let entry = catalog.runtime_entry(id).unwrap();
+    assert_eq!(
+        entry.signature(),
+        RuntimeFunctionSignature::unary(
+            FunctionValueRepresentation::U64,
+            FunctionValueRepresentation::Set,
+        )
+    );
+    let linkage = entry.native_linkage.as_ref().unwrap();
+    assert_eq!(
+        linkage.installer_path,
+        "mech_set::__mech_native::install_set_size_fxn"
+    );
+    assert_eq!(
+        linkage.cargo_features,
+        ["native-link", "runtime", "set", "size", "u64"]
+    );
+}
+
+#[cfg(all(test, feature = "size", feature = "u64", feature = "native-link"))]
+#[test]
+fn size_installer_links_with_its_declared_features() {
+    let mut builder = FunctionCatalogBuilder::new();
+    crate::__mech_native::install_set_size_fxn(&mut builder).unwrap();
+    let catalog = builder.build().unwrap();
+    let id = mech_core::RuntimeFunctionId::from_name("SetSizeFxn");
+    assert!(catalog.runtime_entry(id).is_some());
+}
+
 #[cfg(all(
     test,
     feature = "source",

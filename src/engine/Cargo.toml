@@ -230,9 +230,8 @@ access = ["functions"]
 assign = ["functions"]
 convert = ["functions"]
 pure_text = ["functions", "string"]
-# Canonical word cells use the always-available value codec. The legacy typed
-# port fast path is gated separately by the engine's u64 feature.
-integer_bits = ["functions"]
+# Fixed-size and canonical word cells use the same operation contract.
+integer_bits = ["functions", "mech-core/word-ports"]
 map_ops = ["functions", "map", "string", "bool"]
 sequence_sort = ["functions", "string"]
 sequence_buffers = ["functions"]

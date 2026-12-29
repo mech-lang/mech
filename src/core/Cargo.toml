@@ -100,7 +100,10 @@ floats = ["num-traits", "numbers"]
 u8 = ["unsigned_ints"]
 u16 = ["unsigned_ints"]
 u32 = ["unsigned_ints"]
-u64 = ["unsigned_ints"]
+# Fixed-word intrinsics also bind u64 ports in distributions that omit
+# general unsigned arithmetic. Port support alone selects no operations.
+word-ports = []
+u64 = ["unsigned_ints", "word-ports"]
 u128 = ["unsigned_ints"]
 i8 = ["signed_ints"]
 i16 = ["signed_ints"]

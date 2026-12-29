@@ -15,12 +15,12 @@ const EXPECTED_SOURCE_ENABLED_RUNTIME_FACTORIES: usize = 9_731;
 const EXPECTED_SOURCE_ENABLED_RUNTIME_SURFACE_DIGEST: &str =
     "ab6547f38932ef29a675a3aef0e6c11a6db59e7fc712adc2f4a51bb85b961793";
 #[cfg(all(feature = "standard_compiler", not(feature = "full_compiler")))]
-const EXPECTED_STANDARD_COMPILER_RUNTIME_FACTORIES: usize = 1_436;
+const EXPECTED_STANDARD_COMPILER_RUNTIME_FACTORIES: usize = 1_428;
 #[cfg(all(feature = "standard_compiler", not(feature = "full_compiler")))]
-const EXPECTED_STANDARD_SOURCE_SPECIALIZERS: usize = 84;
+const EXPECTED_STANDARD_SOURCE_SPECIALIZERS: usize = 76;
 #[cfg(all(feature = "standard_compiler", not(feature = "full_compiler")))]
 const EXPECTED_STANDARD_COMPILER_RUNTIME_SURFACE_DIGEST: &str =
-    "8b610427b26103004f1867812925f67a1593decc76c10cb889f91e2a842ed832";
+    "a5c6a86ad547f744aeb16abb17ccd4a2faa54509d58b69e7fc1715e165a49bde";
 #[cfg(all(feature = "full_source", not(feature = "full_compiler")))]
 const EXPECTED_FULL_SOURCE_RUNTIME_FACTORIES: usize = 15_708;
 #[cfg(all(feature = "full_source", not(feature = "full_compiler")))]
@@ -63,6 +63,17 @@ const EXPECTED_PRE_BITS_FULL_COMPILER_RUNTIME_SURFACE_DIGEST: &str =
     "212841acea6678f2aa5699b4da758e581955e4045bf3470cd766d1ec43561374";
 
 static CATALOG_TEST_LOCK: Mutex<()> = Mutex::new(());
+
+#[cfg(any(feature = "full_runtime", feature = "standard_compiler"))]
+#[path = "support/text_and_radix.rs"]
+mod text_and_radix;
+
+#[cfg(any(feature = "full_runtime", feature = "standard_compiler"))]
+fn is_text_or_radix_factory(name: &str) -> bool {
+    text_and_radix::FACTORIES
+        .iter()
+        .any(|(factory, _)| *factory == name)
+}
 
 // These factories were added after the frozen runtime and distribution
 // surfaces. Their signatures and contracts are checked below.
@@ -135,6 +146,45 @@ fn is_exp_factory(name: &str) -> bool {
     name == "math/exp" || name.starts_with("MathExpF32") || name.starts_with("MathExpF64")
 }
 
+// An operation can supply more than one factory (for instance, scalar and
+// matrix exponentials). Project exactly the checked additions from the frozen
+// predecessor without hiding a change to any other identity.
+#[cfg(any(feature = "full_runtime", feature = "standard_compiler"))]
+fn added_factory(name: &str) -> bool {
+    is_bits_factory(name)
+        || is_exp_factory(name)
+        || is_text_or_radix_factory(name)
+        || SORT_AND_SUM_FACTORY_ADDITIONS.contains(&name)
+}
+
+#[cfg(any(feature = "full_runtime", feature = "standard_compiler"))]
+fn assert_added_factories(catalog: &FunctionCatalog) -> usize {
+    assert_bits_factories(catalog);
+    for (name, signature) in text_and_radix::FACTORIES {
+        let id = mech_core::RuntimeFunctionId::from_name(name);
+        let entry = catalog
+            .runtime_entry(id)
+            .unwrap_or_else(|| panic!("missing factory {name}"));
+        assert_eq!(entry.name, name);
+        assert_eq!(entry.signature(), signature, "{name}");
+    }
+    for name in SORT_AND_SUM_FACTORY_ADDITIONS {
+        let id = mech_core::RuntimeFunctionId::from_name(name);
+        assert_eq!(catalog.runtime_entry(id).unwrap().name, name);
+    }
+    BITS_FACTORIES.len()
+        + SORT_AND_SUM_FACTORY_ADDITIONS.len()
+        + text_and_radix::FACTORIES.len()
+        + assert_exp_factories(catalog)
+}
+
+#[cfg(any(feature = "full_runtime", feature = "standard_compiler"))]
+const ADDITIONAL_MODULE_OPERATIONS: usize =
+    BITS_FACTORIES.len() + text_and_radix::FACTORIES.len() + 1; // math/exp
+
+#[cfg(any(feature = "full_runtime", feature = "standard_compiler"))]
+const SORT_AND_SUM_OPERATIONS: [&str; 2] = ["table/sort-indices", "stats/sum"];
+
 /// Verify the additive exponential surface before projecting the retained
 /// catalog onto a predecessor fingerprint.
 #[cfg(any(feature = "full_runtime", feature = "standard_compiler"))]
@@ -171,7 +221,10 @@ fn assert_exp_factories(catalog: &FunctionCatalog) -> usize {
     }
     assert!(expected_count > 0);
     assert_eq!(
-        catalog.runtime_entries().filter(|entry| is_exp_factory(&entry.name)).count(),
+        catalog
+            .runtime_entries()
+            .filter(|entry| is_exp_factory(&entry.name))
+            .count(),
         expected_count,
     );
     expected_count
@@ -189,14 +242,9 @@ fn assert_exp_export(catalog: &FunctionCatalog) {
 
 #[cfg(feature = "full_runtime")]
 fn pre_bits_runtime_surface_digest(catalog: &FunctionCatalog) -> String {
-    assert_bits_factories(catalog);
-    assert_exp_factories(catalog);
     let mut entries = catalog
         .runtime_entries()
-        .filter(|entry| {
-            !is_bits_factory(&entry.name) && !is_exp_factory(&entry.name)
-                && !SORT_AND_SUM_FACTORY_ADDITIONS.contains(&entry.name.as_str())
-        })
+        .filter(|entry| !added_factory(&entry.name))
         .map(|entry| format!("{}\t{}\n", id_hex(entry.id.raw()), entry.name))
         .collect::<Vec<_>>();
     entries.sort();
@@ -416,6 +464,7 @@ fn retained_runtime_surface_digest(catalog: &FunctionCatalog) -> String {
                 && !additions.iter().any(|(name, ..)| entry.name == *name)
                 && !map_additions.contains(&entry.name.as_str())
                 && !collection_text_additions.contains(&entry.name.as_str())
+                && !is_text_or_radix_factory(&entry.name)
         })
         .map(|entry| format!("{}\t{}\n", id_hex(entry.id.raw()), entry.name))
         .collect::<Vec<_>>();
@@ -425,6 +474,7 @@ fn retained_runtime_surface_digest(catalog: &FunctionCatalog) -> String {
             + exp_additions
             + map_additions.len()
             + collection_text_additions.len()
+            + text_and_radix::FACTORIES.len()
             + BITS_FACTORIES.len(),
         catalog.runtime_factory_count()
     );
@@ -877,14 +927,12 @@ fn assert_pure_text_source_exports(catalog: &FunctionCatalog) {
     let additions = [
         ("number", "format"),
         ("number", "parse-u64"),
-        ("number", "format-radix"),
-        ("text", "split"),
-        ("text", "split-once"),
-        ("text", "byte-length"),
-        ("text", "replace"),
         ("sequence", "length"),
     ];
-    for (module, item) in additions {
+    for (module, item) in additions
+        .into_iter()
+        .chain(text_and_radix::FACTORIES.map(|(name, _)| name.split_once('/').unwrap()))
+    {
         let name = format!("{module}/{item}");
         let operation = mech_core::OperationId::from_name(&name);
         assert!(
@@ -912,8 +960,7 @@ fn assert_standard_compiler_surface(catalog: &FunctionCatalog) {
     assert_exp_export(catalog);
     assert_eq!(
         catalog.runtime_factory_count(),
-        EXPECTED_STANDARD_COMPILER_RUNTIME_FACTORIES + BITS_FACTORIES.len()
-            + assert_exp_factories(catalog) + 1
+        EXPECTED_STANDARD_COMPILER_RUNTIME_FACTORIES + assert_added_factories(catalog)
     );
     assert_eq!(
         retained_runtime_surface_digest(catalog),
@@ -921,7 +968,9 @@ fn assert_standard_compiler_surface(catalog: &FunctionCatalog) {
     );
     assert_eq!(
         catalog.specializer_count(),
-        EXPECTED_STANDARD_SOURCE_SPECIALIZERS + BITS_FACTORIES.len() + 1
+        EXPECTED_STANDARD_SOURCE_SPECIALIZERS
+            + SORT_AND_SUM_OPERATIONS.len()
+            + ADDITIONAL_MODULE_OPERATIONS
     );
 }
 
@@ -978,14 +1027,11 @@ fn distribution_size_report_catalog_counts() {
         // but every predecessor factory identity must remain unchanged.
         #[cfg(any(feature = "full_runtime", feature = "standard_compiler"))]
         if let Ok(expected) = std::env::var("MECH_EXPECT_PRE_WORD_MAP_RUNTIME_SURFACE_DIGEST") {
-            assert_bits_factories(&catalog);
-            let exp_additions = assert_exp_factories(&catalog);
+            let additions = assert_added_factories(&catalog);
             let mut retained = catalog
                 .runtime_entries()
                 .filter(|entry| {
-                    !is_bits_factory(&entry.name)
-                        && !is_exp_factory(&entry.name)
-                        && !SORT_AND_SUM_FACTORY_ADDITIONS.contains(&entry.name.as_str())
+                    !added_factory(&entry.name)
                         && !matches!(
                             entry.name.as_str(),
                             "map/new" | "map/insert" | "map/contains-key"
@@ -993,10 +1039,9 @@ fn distribution_size_report_catalog_counts() {
                 })
                 .map(|entry| format!("{}\t{}\n", id_hex(entry.id.raw()), entry.name))
                 .collect::<Vec<_>>();
-            assert_eq!(
-                runtime_factory_count - retained.len(),
-                BITS_FACTORIES.len() + 3 + SORT_AND_SUM_FACTORY_ADDITIONS.len() + exp_additions
-            );
+            // map/new, map/insert and map/contains-key also postdate
+            // the distribution predecessor.
+            assert_eq!(runtime_factory_count - retained.len(), additions + 3);
             let expected_count = std::env::var("MECH_EXPECT_PRE_WORD_MAP_RUNTIME_FACTORY_COUNT")
                 .unwrap()
                 .parse::<usize>()
@@ -1013,8 +1058,21 @@ fn distribution_size_report_catalog_counts() {
                     .unwrap()
                     .parse::<usize>()
                     .unwrap();
-            let exp_source = catalog.specializer(mech_core::OperationId::from_name("math/exp")).is_some();
-            assert_eq!(catalog.specializer_count(), expected_source + BITS_FACTORIES.len() + 3 + 2 + usize::from(exp_source));
+            for name in SORT_AND_SUM_OPERATIONS
+                .into_iter()
+                .chain(["math/exp"])
+                .chain(text_and_radix::FACTORIES.map(|(name, _)| name))
+            {
+                let id = mech_core::OperationId::from_name(name);
+                assert!(
+                    catalog.specializer(id).is_some(),
+                    "missing {name} specializer"
+                );
+            }
+            assert_eq!(
+                catalog.specializer_count(),
+                expected_source + 3 + SORT_AND_SUM_OPERATIONS.len() + ADDITIONAL_MODULE_OPERATIONS
+            );
         }
 
         if let Ok(expected) = std::env::var("MECH_EXPECT_RUNTIME_FACTORY_COUNT") {
@@ -1081,10 +1139,7 @@ fn frozen_runtime_surface() -> BTreeMap<String, String> {
 fn assert_runtime_surface(catalog: &FunctionCatalog) {
     assert_map_runtime_additions(catalog);
     assert_collection_text_runtime_additions(catalog);
-    assert_bits_factories(catalog);
-    let count = catalog.runtime_factory_count()
-        - BITS_FACTORIES.len()
-        - SORT_AND_SUM_FACTORY_ADDITIONS.len() - assert_exp_factories(catalog);
+    let count = catalog.runtime_factory_count() - assert_added_factories(catalog);
     let retained = retained_runtime_surface_digest(catalog);
     #[cfg(feature = "full_source")]
     if count == EXPECTED_SOURCE_ENABLED_RUNTIME_FACTORIES {
@@ -1093,16 +1148,14 @@ fn assert_runtime_surface(catalog: &FunctionCatalog) {
             EXPECTED_PRE_BITS_SOURCE_ENABLED_RUNTIME_SURFACE_DIGEST
         );
         assert_eq!(
-            retained,
-            EXPECTED_SOURCE_ENABLED_RUNTIME_SURFACE_DIGEST,
+            retained, EXPECTED_SOURCE_ENABLED_RUNTIME_SURFACE_DIGEST,
             "source-enabled runtime catalog diverged from its frozen contract",
         );
         return;
     }
     if count == EXPECTED_EXTENDED_RUNTIME_FACTORIES {
         assert_eq!(
-            retained,
-            EXPECTED_EXTENDED_RUNTIME_SURFACE_DIGEST,
+            retained, EXPECTED_EXTENDED_RUNTIME_SURFACE_DIGEST,
             "extended runtime catalog diverged from the exhaustive all-features contract",
         );
         return;
@@ -1121,9 +1174,7 @@ fn assert_runtime_surface(catalog: &FunctionCatalog) {
     let actual = catalog
         .runtime_entries()
         .filter(|entry| {
-            !is_bits_factory(&entry.name)
-                && !is_exp_factory(&entry.name)
-                && !SORT_AND_SUM_FACTORY_ADDITIONS.contains(&entry.name.as_str())
+            !added_factory(&entry.name)
                 && !matches!(
                     entry.name.as_str(),
                     "map/new" | "map/insert" | "map/contains-key"
@@ -1151,7 +1202,7 @@ fn assert_source_runtime_surface(
 ) {
     assert_eq!(
         catalog.runtime_factory_count(),
-        expected_count + BITS_FACTORIES.len() + SORT_AND_SUM_FACTORY_ADDITIONS.len() + assert_exp_factories(catalog)
+        expected_count + assert_added_factories(catalog)
     );
     #[cfg(feature = "full_compiler")]
     assert_eq!(
@@ -1182,7 +1233,7 @@ fn assert_source_surface(catalog: &FunctionCatalog) {
     assert_exp_export(catalog);
     assert_eq!(
         catalog.specializer_count(),
-        EXPECTED_NAMED_SPECIALIZERS + BITS_FACTORIES.len() + 1
+        EXPECTED_NAMED_SPECIALIZERS + ADDITIONAL_MODULE_OPERATIONS
     );
     assert_eq!(
         catalog.intrinsic_specializer_count(),
@@ -1190,7 +1241,7 @@ fn assert_source_surface(catalog: &FunctionCatalog) {
     );
     assert_eq!(
         catalog.all_exports().len(),
-        EXPECTED_ALL_EXPORTS + BITS_FACTORIES.len() + 1
+        EXPECTED_ALL_EXPORTS + ADDITIONAL_MODULE_OPERATIONS
     );
     assert_eq!(
         catalog
@@ -1208,6 +1259,7 @@ fn assert_source_surface(catalog: &FunctionCatalog) {
         .filter(|entry| {
             !is_bits_factory(entry.operation.canonical_name.as_ref())
                 && entry.operation.canonical_name.as_ref() != "math/exp"
+                && !is_text_or_radix_factory(&entry.operation.canonical_name)
                 && !matches!(
                     entry.operation.canonical_name.as_ref(),
                     "map/new" | "map/insert" | "map/contains-key"
@@ -1245,6 +1297,7 @@ fn assert_source_surface(catalog: &FunctionCatalog) {
         .filter(|export| {
             !is_bits_factory(&export.canonical_name)
                 && export.canonical_name != "math/exp"
+                && !is_text_or_radix_factory(&export.canonical_name)
                 && !matches!(
                     export.canonical_name.as_str(),
                     "map/new" | "map/insert" | "map/contains-key"

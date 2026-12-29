@@ -1,4 +1,8 @@
 #[cfg(any(feature = "standard_compiler", feature = "full_compiler"))]
+#[path = "support/text_and_radix.rs"]
+mod text_and_radix;
+
+#[cfg(any(feature = "standard_compiler", feature = "full_compiler"))]
 use mech_core::{ExecutionTarget, ImplementationMemoryClass, OperationId, RuntimeBindingSelector};
 
 #[cfg(any(feature = "standard_compiler", feature = "full_compiler"))]
@@ -375,18 +379,8 @@ fn ordinary_map_additions_have_exact_aggregate_families_and_memory_classes() {
 #[cfg(any(feature = "standard_compiler", feature = "full_compiler"))]
 #[test]
 fn text_and_radix_signatures_agree_with_both_classifiers() {
-    use mech_core::{
-        FunctionValueRepresentation::{AnyValue as V, String as Text},
-        RuntimeFunctionSignature as S,
-    };
     let catalog = mech_stdlib::source_catalog();
-    for (name, signature) in [
-        ("text/split", S::unary(V, V)),
-        ("text/split-once", S::binary(V, V, V)),
-        ("text/replace", S::ternary(V, V, V, V)),
-        ("text/byte-length", S::unary(V, Text)),
-        ("number/format-radix", S::binary(V, V, V)),
-    ] {
+    for (name, signature) in text_and_radix::FACTORIES {
         let entry = catalog.runtime_entries().find(|e| e.name == name).unwrap();
         assert_eq!(entry.signature(), signature, "{name}");
         assert_eq!(managed_source_family(name, false), Some("F03"));

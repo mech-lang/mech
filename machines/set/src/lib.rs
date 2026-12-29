@@ -35,7 +35,7 @@ use mech_core::*;
     feature = "modify",
     feature = "operations",
     feature = "relations",
-    feature = "setdata"
+    all(feature = "size", feature = "u64")
 ))]
 mod canonical;
 #[cfg(any(

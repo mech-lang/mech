@@ -148,8 +148,9 @@ def catalog_surface(profile: str, selected_features: set[str]) -> dict[str, obje
         )
     if not selected_features.intersection({"standard_compiler", "full_runtime"}):
         raise DistributionContractError(f"{profile} graph omitted its predecessor catalog proof")
-    # Preserve the frozen catalog before the eleven word and three map
-    # additions; refreshing its current snapshot must not hide other drift.
+    # Keep the pre-word/map identities frozen. The catalog test verifies
+    # later word, map, sorting, math and text additions before excluding them
+    # from this comparison. The distribution snapshot includes all of them.
     predecessors = {
         "standard": (1709, 79, "b92424ab874c3ee4eb968e50ce8d73a3ef4dcfdd7a05f1ae65fd3ab9676e4c8f"),
         "full": (15709, 129, "2ab905a5774fbe6fccc6ce7c5df3a3a5d7536d136816d0b10be26cd4e2438923"),
