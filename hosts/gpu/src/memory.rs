@@ -1520,3 +1520,6 @@ mod tests {
         assert_eq!(memory.allocations()[0].submission_pins, 0);
     }
 }
+
+#[cfg(all(test, feature = "native"))]
+mod device_readers;
