@@ -2262,6 +2262,13 @@ pub enum ResidentActivationError {
     ActivationKernel {
         node: NodeId,
     },
+    /// A selected block failed an assertion before the first publication.
+    /// Keep the same occurrence identity as a failure on a later turn.
+    LexicalIntegrity {
+        node: NodeId,
+        block: crate::ControlBlockId,
+        local: u32,
+    },
     ActivationKernelExecution {
         node: NodeId,
         error: ResidentKernelError,
@@ -2475,6 +2482,7 @@ fn resident_activation_error_node(
         | ResidentActivationError::InvalidExternalNode { node }
         | ResidentActivationError::MissingResidentFactory { node }
         | ResidentActivationError::KernelBind { node, .. }
+        | ResidentActivationError::LexicalIntegrity { node, .. }
         | ResidentActivationError::ActivationKernel { node }
         | ResidentActivationError::ActivationKernelExecution { node, .. }
         | ResidentActivationError::InvalidDependency { node } => Some(*node),
@@ -3051,6 +3059,9 @@ fn realize_resident_plan(
                 .map_err(|error| match error {
                     ResidentExecutionError::MemoryRuntime { error } => {
                         ResidentActivationError::MemoryRuntime { error }
+                    }
+                    ResidentExecutionError::LexicalIntegrity { node, block, local } => {
+                        ResidentActivationError::LexicalIntegrity { node, block, local }
                     }
                     _ => ResidentActivationError::ActivationKernel { node },
                 })?;

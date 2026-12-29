@@ -42,6 +42,7 @@ pub(crate) fn activation_failure(error: ResidentActivationError) -> mech_core::M
         | MemoryRuntime { .. }
         | StaticSelectorResolutionLimit { .. }
         | KernelBind { .. }
+        | LexicalIntegrity { .. }
         | ActivationKernel { .. }
         | ActivationKernelExecution { .. }
         | ActiveCandidate
