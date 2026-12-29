@@ -232,15 +232,14 @@ impl Scalars<'_> {
     ) -> Result<PendingValue> {
         let text = match expr {
             Expr::Text(text) => text.as_str(),
-            Expr::Name(key) => match self.aggregates.and_then(|scope| scope.get(key.as_str())) {
-                Some(Operand::Value(edge) | Operand::Numeric(edge, Kind::String)) => {
-                    return self.read_edge(module, key, *edge);
-                }
-                _ => module
-                    .capture(key)
-                    .and_then(|v| v.text())
-                    .ok_or_else(|| self.error(format!("unknown text value {key}")))?,
-            },
+            Expr::Name(key) => {
+                let Some(Operand::Numeric(edge, Kind::String)) =
+                    self.aggregates.and_then(|scope| scope.get(key.as_str()))
+                else {
+                    return Err(self.error(format!("unknown text value {key}")));
+                };
+                return self.read_edge(module, key, *edge);
+            }
             _ if expr.is_invocation() => {
                 return Ok(self.invocation(module, locals, expr, slots)?.0);
             }
@@ -274,11 +273,6 @@ impl Scalars<'_> {
                     self.aggregates.and_then(|scope| scope.get(key.as_str()))
                 {
                     return self.read_edge(module, key, *edge);
-                }
-                if let Some(b) = module.capture(key).and_then(|v| v.boolean()) {
-                    return Ok(self
-                        .builder
-                        .constant(BuiltinSchema::Bool, ValueDataDraft::Bool(b)));
                 }
                 return Err(self.error(format!("unknown Boolean {key}")));
             }
@@ -429,17 +423,6 @@ impl Scalars<'_> {
                     let mut current = sample.clone();
                     current.edge = Some(self.read_edge(module, name, sample.edge())?);
                     return Ok(current);
-                }
-                if depth > 0
-                    && let Some(capture) = module.capture(name)
-                    && let Kind::Numeric(_) = capture.kind()
-                    && let Some(number) = capture.number()
-                {
-                    return Ok(Scalar {
-                        number: number.clone(),
-                        edge: Some(self.constant(number)?),
-                        nominal: None,
-                    });
                 }
                 Err(self.error(format!("unknown scalar {name}")))
             }
@@ -711,11 +694,14 @@ impl Scalars<'_> {
             }
             if matches!(param, Kind::Function(..)) {
                 let target = match arg {
-                    Expr::Lambda(_, _, site) => Operand::Lambda(
+                    Expr::Lambda(_, _, site) => Operand::lambda(
                         caller,
                         site.get()
                             .ok_or_else(|| self.error("missing checked lambda"))?,
-                    ),
+                        self.aggregates,
+                        locals,
+                        self.syntax,
+                    )?,
                     _ => plan.functions[i]
                         .as_deref()
                         .map(Operand::function)
@@ -724,7 +710,7 @@ impl Scalars<'_> {
                             slots
                                 .get(key.as_str())
                                 .map(Operand::Selector)
-                                .or_else(|| self.aggregates?.get(key.as_str()).copied())
+                                .or_else(|| self.aggregates?.get(key.as_str()).cloned())
                         })
                         .ok_or_else(|| self.error("missing checked function argument"))?,
                 };
@@ -756,7 +742,7 @@ impl Scalars<'_> {
             Dispatch::Slot(_) => slots
                 .get(name)
                 .map(Operand::Selector)
-                .or_else(|| scope.and_then(|s| s.get(name)).copied()),
+                .or_else(|| scope.and_then(|s| s.get(name)).cloned()),
             _ => None,
         }
     }
@@ -938,11 +924,11 @@ impl Scalars<'_> {
                 }
                 (home, body, None)
             }
-            Operand::Lambda(home, literal) => {
+            Operand::Lambda(home, literal, closure) => {
                 if !plan.signature.accepts(&literal.body.signature) {
                     return Err(self.error("incompatible checked lambda"));
                 }
-                (home, &literal.body, Some(&literal.constants))
+                (home, &literal.body, Some(*closure))
             }
             _ => return Err(self.error("missing callable body")),
         };
@@ -1057,7 +1043,7 @@ impl Scalars<'_> {
                     .iter()
                     .zip(inputs.values)
                     .map(|(p, argument)| match argument {
-                        Operand::Context { .. } => Ok(*argument),
+                        Operand::Context { .. } => Ok(argument.clone()),
                         _ => data
                             .next()
                             .map(|edge| Operand::Numeric(*edge, &p.kind))
@@ -1122,7 +1108,7 @@ impl Scalars<'_> {
         inputs: CallInputs<'_>,
         depth: usize,
         call: Option<&crate::draft16::CheckedCall>,
-        captures: Option<&BTreeMap<String, Number>>,
+        captures: Option<Closure<'_>>,
     ) -> Result<PendingValue> {
         if depth > 32 {
             return Err(self.error("excessive function specialization depth"));
@@ -1135,30 +1121,56 @@ impl Scalars<'_> {
         let args = inputs.values;
         let empty = crate::draft16::SizeChecks::default();
         let returns = call.map_or(&empty, |c| &c.sizes.returns);
+        // Emit only the closed declarations selected by this specialization.
+        // Neither a caller's bindings nor a nested formal can shadow an input
+        // of the defining module while its initializer is being emitted.
         let mut scope = Scope::new();
         let mut locals = Locals::new();
-        // Bind lexical constants first. A formal with the same name shadows
-        // its outer binding, including when called through another module.
-        if let Some(captures) = captures {
-            for (name, number) in captures {
-                locals.insert(
-                    name.as_str(),
-                    Scalar {
-                        number: number.clone(),
-                        edge: None,
-                        nominal: None,
-                    },
-                );
+        let slots = Slots::new();
+        for index in &f.module_inputs {
+            let stmt = module
+                .globals
+                .get(*index)
+                .ok_or_else(|| self.error("invalid constant source"))?;
+            let Form::Define {
+                name,
+                value,
+                mutable: false,
+                ..
+            } = &stmt.form
+            else {
+                return Err(self.error("invalid constant binding"));
+            };
+            let checked = stmt
+                .checked
+                .get()
+                .ok_or_else(|| self.error("missing constant receiver"))?;
+            let mut declaration = Scalars {
+                depth,
+                builder: self.builder,
+                aggregates: Some(&scope),
+                program: self.program,
+                syntax: stmt.checked.source.as_ref().unwrap_or(self.syntax),
+                emission: self.emission,
+            };
+            let edge = declaration.checked_value(module, &locals, value, checked, &slots)?;
+            scope.insert(name.as_str(), Operand::Numeric(edge, &checked.kind));
+            if let Some(scalar) = Scalar::binding(edge, checked) {
+                locals.insert(name.as_str(), scalar);
             }
         }
-        for (param, &argument) in f.signature.inputs.iter().zip(args) {
+        if let Some(closure) = captures {
+            scope.extend(closure.values);
+            locals.extend(closure.numbers);
+        }
+        for (param, argument) in f.signature.inputs.iter().zip(args) {
             let key = param
                 .name
                 .as_deref()
                 .ok_or_else(|| self.error("unnamed function input"))?;
-            scope.insert(key, argument);
+            scope.insert(key, argument.clone());
             if let Operand::Numeric(edge, _) = argument
-                && let Some(value) = Scalar::declared(edge, &param.kind)
+                && let Some(value) = Scalar::declared(*edge, &param.kind)
             {
                 locals.insert(key, value);
             }
@@ -1185,7 +1197,6 @@ impl Scalars<'_> {
             }
         }
         let mut last = None;
-        let slots = BTreeMap::new();
         let statements = match &f.body {
             Body::Block(statements) => statements,
             Body::Match(arms) => {
@@ -1215,6 +1226,15 @@ impl Scalars<'_> {
                 continue;
             }
             let (expr, binding) = match &stmt.form {
+                Form::Function(function, site) => {
+                    let literal = site
+                        .get()
+                        .ok_or_else(|| callee.error("unchecked local function"))?;
+                    let target =
+                        Operand::lambda(module, literal, Some(&scope), &locals, callee.syntax)?;
+                    scope.insert(&function.name, target);
+                    continue;
+                }
                 Form::Evaluate(expr) => (expr, None),
                 Form::Define {
                     name,
@@ -1235,6 +1255,13 @@ impl Scalars<'_> {
                 .checked
                 .get()
                 .ok_or_else(|| callee.error("missing checked function value"))?;
+            if let Some(name) = binding
+                && let Some(target) =
+                    Operand::declared(module, stmt, expr, Some(&scope), &locals, callee.syntax)?
+            {
+                scope.insert(name, target);
+                continue;
+            }
             let edge = callee.checked_value(module, &locals, expr, checked, &slots)?;
             if f.output.as_deref() == binding
                 && (binding.is_some() || ordinal + 1 == statements.len())

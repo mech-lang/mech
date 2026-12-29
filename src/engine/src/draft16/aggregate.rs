@@ -89,18 +89,6 @@ impl Frame<'_> {
         }
     }
 
-    fn indexed_binding(&self, name: &str) -> Option<&Value> {
-        if let Some(b) = self.locals.bindings.get(name) {
-            return Some(&b.value);
-        }
-        if let Some(capture) = self.captures.get(name) {
-            return capture.as_ref();
-        }
-        (self.depth != 0)
-            .then(|| self.module.constants.get(name))
-            .flatten()
-    }
-
     pub(super) fn axis_value(
         &mut self,
         base: &Expr,
@@ -187,16 +175,14 @@ impl Frame<'_> {
         // only shape metadata across that call, then borrow the live binding
         // and copy just the selected element.
         if let Expr::Name(name) = base
-            && let Some(value) = self.indexed_binding(name)
+            && let Some(value) = self.borrow_value(name)?
         {
             self.ensure_live_place(base)?;
             let kind = value.kind.clone();
             let len = value.items().map(<[_]>::len);
             let i = self.index_parts(index, &kind, len)?;
             self.ensure_live_place(base)?;
-            let value = self
-                .indexed_binding(name)
-                .ok_or("missing indexed binding")?;
+            let value = self.borrow_value(name)?.ok_or("missing indexed binding")?;
             let result = self.selected(value, &i)?;
             self.record_selection(site, &kind, Some(&i), &result.kind);
             return Ok(result);

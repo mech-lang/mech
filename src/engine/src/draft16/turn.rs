@@ -102,7 +102,7 @@ impl Module {
             // output equations above it that are independent of those inputs
             // observe the candidate on the same turn, as equations below do.
             // Keep the entire input prefix, including transitive producers.
-            let mut reads = frame.reads.take().unwrap().into_inner();
+            let mut reads = frame.reads.take().unwrap().into_inner().locals;
             reads.insert(event.clone());
             let entry = crate::source_semantics::activation_entry(
                 &self.globals[..self.handler_positions[event]],
@@ -204,9 +204,12 @@ impl Frame<'_> {
             .unwrap_or_default();
         let result = checked.checked_call(callback, std::slice::from_ref(&arg), Some(&step))?;
         if let (Some(reads), Some(used)) = (&self.reads, checked.reads) {
-            reads
-                .borrow_mut()
-                .extend(used.into_inner().into_iter().filter(|name| name != &key));
+            let mut used = used.into_inner();
+            used.locals.remove(&key);
+            let mut reads = reads.borrow_mut();
+            reads.locals.append(&mut used.locals);
+            reads.captures.append(&mut used.captures);
+            reads.module.append(&mut used.module);
         }
         if !carrier.accepts(&result.kind) {
             return Err("iteration must preserve the input kind".into());

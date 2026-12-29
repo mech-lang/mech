@@ -247,6 +247,8 @@ pub struct Module {
     #[cfg(test)]
     instance: Arc<()>,
     constants: BTreeMap<String, Value>,
+    // Defining declaration and its direct immutable dependencies.
+    constant_sources: BTreeMap<String, (usize, BTreeSet<String>)>,
     checked: State,
     writes: Bound,
 }
@@ -451,9 +453,19 @@ impl Module {
     pub fn interface(&self) -> &Interface {
         &self.exports
     }
-    /// Only closed, copyable values admitted by lexical capture checking.
-    pub(crate) fn capture(&self, name: &str) -> Option<&Value> {
-        self.constants.get(name)
+    /// Select the closed initializers required by this body, including their
+    /// transitive inputs. Declaration order is topological for constants.
+    fn constant_inputs(&self, names: impl Iterator<Item = String>) -> BTreeSet<usize> {
+        let mut pending = names.collect::<Vec<_>>();
+        let mut selected = BTreeSet::new();
+        while let Some(name) = pending.pop() {
+            if let Some((index, inputs)) = self.constant_sources.get(&name)
+                && selected.insert(*index)
+            {
+                pending.extend(inputs.iter().cloned());
+            }
+        }
+        selected
     }
 
     pub fn checked(&self) -> &State {
@@ -645,6 +657,15 @@ impl Program {
 // A blocked name shadows an outer constant without retaining its value.
 type Captures = BTreeMap<String, Option<Value>>;
 
+/// Preserve the binding selected at the read, even if a later declaration
+/// shadows its spelling. Activation planning consumes only local inputs.
+#[derive(Default)]
+struct Reads {
+    locals: BTreeSet<String>,
+    captures: BTreeSet<String>,
+    module: BTreeSet<String>,
+}
+
 struct Frame<'a> {
     captures: Captures,
     module: &'a Module,
@@ -657,7 +678,7 @@ struct Frame<'a> {
     depth: usize,
     selecting: bool,
     recording: bool,
-    reads: Option<std::cell::RefCell<BTreeSet<String>>>,
+    reads: Option<std::cell::RefCell<Reads>>,
     size_axes: BTreeMap<String, (String, MatrixAxis)>,
     #[cfg(test)]
     optimized: bool,

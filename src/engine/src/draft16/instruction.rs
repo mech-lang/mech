@@ -52,7 +52,7 @@ pub(crate) enum Form {
         value: Expr,
         checked: Site<CheckedBinary>,
     },
-    Function(Function),
+    Function(Function, Site<CheckedLambda>),
     Assert(String, Expr),
     Evaluate(Expr),
 }
@@ -63,6 +63,8 @@ pub(crate) struct Function {
     pub signature: Signature,
     pub output: Option<String>,
     pub body: Body,
+    /// Indices into the defining module, in dependency order.
+    pub module_inputs: BTreeSet<usize>,
 }
 
 /// A literal has no exported name. Its body and captured constants belong
@@ -70,7 +72,9 @@ pub(crate) struct Function {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct CheckedLambda {
     pub body: Function,
-    pub constants: BTreeMap<String, Number>,
+    /// Only free names proven to be immutable, closed and copyable. The
+    /// enclosing specialization supplies their already checked data edges.
+    pub constants: BTreeSet<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -499,7 +503,9 @@ impl Module {
                         operator,
                         value: self.resolve_operand(&value)?,
                     },
-                    S::Function(f) => Form::Function(self.lower_function(f, line)?),
+                    S::Function(f) => {
+                        Form::Function(self.lower_function(f, line)?, Site::at(&stmt.node))
+                    }
                     S::Assert(label, expr) => Form::Assert(label, self.resolve_operand(&expr)?),
                     S::Evaluate(value) => Form::Evaluate(self.resolve_operand(&value)?),
                     _ => return Err(format!("line {line}: expected a value statement")),
@@ -536,6 +542,7 @@ impl Module {
             ),
         };
         Ok(Function {
+            module_inputs: Default::default(),
             name: f.name,
             output: f.output,
             signature,

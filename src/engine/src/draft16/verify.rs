@@ -192,8 +192,10 @@ impl Verify<'_> {
                     }
                 }
                 Form::Assert(_, guard) => self.expr(guard)?,
-                // Each specialized body is visited from the instance cache.
-                Form::Function(_) => {}
+                Form::Function(_, site) => {
+                    let local = self.record(site, "local function")?;
+                    self.function(&local.body)?;
+                }
             }
         }
         Ok(())

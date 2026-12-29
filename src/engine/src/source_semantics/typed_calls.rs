@@ -11,17 +11,56 @@ use crate::draft16::{HostCallback, Optimizations, Signature};
 use mech_core::{ExecutionResourceRequest, ResourceDelivery, ResourceIntent};
 use sha2::{Digest, Sha256};
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 enum Operand<'a> {
     Value(PendingValue),
     Numeric(PendingValue, &'a Kind),
     Function(&'a str, Option<&'a crate::draft16::Signature>),
-    Lambda(&'a Module, &'a crate::draft16::CheckedLambda),
+    Lambda(
+        &'a Module,
+        &'a crate::draft16::CheckedLambda,
+        Box<Closure<'a>>,
+    ),
     Selector(&'a Slot<'a>),
-    Context { provider: &'a str, name: &'a str },
+    Context {
+        provider: &'a str,
+        name: &'a str,
+    },
+}
+
+/// Lexical data available when a function literal is formed. Never copy
+/// the caller's slot, context, or retained state environment into a body.
+#[derive(Clone, Default)]
+struct Closure<'a> {
+    values: Scope<'a>,
+    numbers: Locals<'a>,
 }
 
 impl<'a> Operand<'a> {
+    fn lambda(
+        home: &'a Module,
+        checked: &'a crate::draft16::CheckedLambda,
+        scope: Option<&Scope<'a>>,
+        numbers: &Locals<'_>,
+        syntax: &SyntaxNode,
+    ) -> Result<Self, SourceSemanticError> {
+        let mut closure = Closure::default();
+        for name in &checked.constants {
+            let key = name.as_str();
+            let Some(value @ Operand::Numeric(..)) = scope.and_then(|s| s.get(key)) else {
+                return Err(internal(
+                    SourceSemanticAnchor::for_node(syntax),
+                    format!("missing checked capture {name}"),
+                ));
+            };
+            closure.values.insert(key, value.clone());
+            if let Some(value) = numbers.get(key) {
+                closure.numbers.insert(key, value.clone());
+            }
+        }
+        Ok(Self::Lambda(home, checked, Box::new(closure)))
+    }
+
     fn function(target: &'a crate::draft16::SelectedFunction) -> Self {
         Self::Function(&target.origin, Some(&target.signature))
     }
@@ -29,13 +68,28 @@ impl<'a> Operand<'a> {
     // The checker only supplies a target for an immutable closed binding.
     // Neither the presence of a handler nor a call's result type can turn
     // such a binding into a replaceable host selector.
-    fn bound(statement: &'a Statement) -> Option<Self> {
-        statement
+    fn declared(
+        module: &'a Module,
+        statement: &'a Statement,
+        value: &'a Expr,
+        scope: Option<&Scope<'a>>,
+        numbers: &Locals<'_>,
+        syntax: &SyntaxNode,
+    ) -> Result<Option<Self>, SourceSemanticError> {
+        if let Expr::Lambda(_, _, site) = value {
+            let literal = site.get().ok_or_else(|| {
+                internal(
+                    SourceSemanticAnchor::for_node(syntax),
+                    "missing checked function literal".into(),
+                )
+            })?;
+            return Self::lambda(module, literal, scope, numbers, syntax).map(Some);
+        }
+        Ok(statement
             .checked
-            .get()?
-            .function
-            .as_deref()
-            .map(Self::function)
+            .get()
+            .and_then(|checked| checked.function.as_deref())
+            .map(Self::function))
     }
 }
 
@@ -178,7 +232,7 @@ impl<'a> Bindings<'a> {
                     slot.selected = edge;
                     return Ok(None);
                 }
-                let Some(Operand::Numeric(current, kind)) = self.values.get(root).copied() else {
+                let Some(Operand::Numeric(current, kind)) = self.values.get(root).cloned() else {
                     return Err(graph.error("invalid state update"));
                 };
                 let next = graph.updated_value(
@@ -202,21 +256,23 @@ impl<'a> Bindings<'a> {
             .checked
             .get()
             .ok_or_else(|| graph.error("missing checked receiver"))?;
-        let value = if let Some(target) = Operand::bound(statement) {
+        let value = if let Some(target) = Operand::declared(
+            module,
+            statement,
+            expr,
+            Some(&self.values),
+            &self.numbers,
+            syntax,
+        )? {
             target
-        } else if let Expr::Lambda(_, _, site) = expr {
-            Operand::Lambda(
-                module,
-                site.get().ok_or_else(|| graph.error("unchecked lambda"))?,
-            )
         } else if let Expr::Kind(kind) = expr {
             Operand::Value(graph.builder.reified_kind(kind, syntax)?)
         } else if matches!(checked.kind, Kind::Meta(_))
             && let Expr::Name(key) = expr
         {
-            *self
-                .values
+            self.values
                 .get(key.as_str())
+                .cloned()
                 .ok_or_else(|| graph.error("unresolved kind value"))?
         } else {
             let edge = match initializer {
@@ -231,7 +287,7 @@ impl<'a> Bindings<'a> {
             Operand::Numeric(edge, &checked.kind)
         };
         if let Some(name) = name {
-            self.values.insert(name, value);
+            self.values.insert(name, value.clone());
         }
         Ok(Some(value))
     }
@@ -1038,7 +1094,9 @@ impl<'g> Scalars<'g> {
     where
         'g: 'v,
     {
-        if let Some(&value @ Operand::Context { .. }) = self.aggregates.and_then(|s| s.get(name)) {
+        if let Some(value @ Operand::Context { .. }) =
+            self.aggregates.and_then(|s| s.get(name)).cloned()
+        {
             return Ok(value);
         }
         if self.depth == 0

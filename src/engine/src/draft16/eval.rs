@@ -127,30 +127,41 @@ impl<'a> Frame<'a> {
         Ok(())
     }
 
-    pub fn read(&self, name: &str) -> Result<Value> {
-        if let Some(b) = self.locals.bindings.get(name) {
-            if let Some(reads) = &self.reads {
-                reads.borrow_mut().insert(name.to_owned());
+    /// Borrowing an aggregate for selection has exactly the same lexical
+    /// dependencies and move checks as reading the whole binding.
+    pub(super) fn borrow_value(&self, name: &str) -> Result<Option<&Value>> {
+        let mut used = self.reads.as_ref().map(|reads| reads.borrow_mut());
+        let value = if let Some(b) = self.locals.bindings.get(name) {
+            if let Some(reads) = &mut used {
+                reads.locals.insert(name.to_owned());
             }
             if let Some(reason) = &b.moved {
                 return Err(format!("stale owner {name}, transferred {reason}"));
             }
-            return Ok(b.value.clone());
-        }
-        if let Some(capture) = self.captures.get(name) {
-            if let Some(reads) = &self.reads {
-                reads.borrow_mut().insert(name.to_owned());
+            &b.value
+        } else if let Some(capture) = self.captures.get(name) {
+            if let Some(reads) = &mut used {
+                reads.captures.insert(name.to_owned());
             }
-            return capture.clone().ok_or_else(|| {
+            capture.as_ref().ok_or_else(|| {
                 format!("cannot capture {name}. Pass live values and contexts explicitly")
-            });
-        }
-        if self.depth == 0 {
-            if let Some(v) = self.module.contexts.get(name) {
-                return Ok(v.clone());
+            })?
+        } else if self.depth == 0 {
+            return Ok(self.module.contexts.get(name));
+        } else if let Some(value) = self.module.constants.get(name) {
+            if let Some(reads) = &mut used {
+                reads.module.insert(name.to_owned());
             }
-        } else if let Some(v) = self.module.constants.get(name) {
-            return Ok(v.clone());
+            value
+        } else {
+            return Ok(None);
+        };
+        Ok(Some(value))
+    }
+
+    pub fn read(&self, name: &str) -> Result<Value> {
+        if let Some(value) = self.borrow_value(name)? {
+            return Ok(value.clone());
         }
         if let Some(Export::Function(f)) = self.module.symbols.get(name) {
             return Ok(Value {
@@ -597,12 +608,12 @@ impl<'a> Frame<'a> {
                 self.locals.result_name = Some(name.to_owned());
                 self.locals.last = Some(next);
             }
-            Form::Function(function) => {
+            Form::Function(function, site) => {
                 let signature = function.signature.clone();
                 if Kind::Function(signature.clone()).has_parameters() {
                     return Err("a nested function needs concrete parameter kinds".into());
                 }
-                let value = self.inline(function.clone(), signature, None)?;
+                let value = self.inline(function.clone(), signature, site)?;
                 self.bind(&function.name, value, false, false)?;
             }
             Form::Assert(label, condition) => {

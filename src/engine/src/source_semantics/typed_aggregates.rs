@@ -1047,10 +1047,8 @@ impl<'g> Scalars<'g> {
                 return self.store_optional_payload(edge, source, payload, site);
             }
             Expr::Name(name)
-                if let Some(Operand::Numeric(edge, Kind::Option(source))) = self
-                    .aggregates
-                    .and_then(|scope| scope.get(name.as_str()))
-                    .copied() =>
+                if let Some(&Operand::Numeric(edge, Kind::Option(source))) =
+                    self.aggregates.and_then(|scope| scope.get(name.as_str())) =>
             {
                 return self.store_optional_payload(edge, source, payload, site);
             }
@@ -1270,8 +1268,8 @@ impl<'g> Scalars<'g> {
         // Select the physical column directly for t.key[i] and t[i].key.
         // Only a whole-column expression needs the logical row transpose.
         let (column, kind, index, parent) = if let Some((name, Some(key), index)) = address(expr)
-            && let Some(Operand::Numeric(table, Kind::Table(..))) =
-                self.aggregates.and_then(|scope| scope.get(name)).copied()
+            && let Some(&Operand::Numeric(table, Kind::Table(..))) =
+                self.aggregates.and_then(|scope| scope.get(name))
             && let Expr::Field(_, _, site) | Expr::Index(_, _, site) = expr
         {
             let plan = site

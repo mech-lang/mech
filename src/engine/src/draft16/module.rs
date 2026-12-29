@@ -45,6 +45,7 @@ impl Module {
             global_observations: vec![],
             globals: vec![],
             constants: BTreeMap::new(),
+            constant_sources: BTreeMap::new(),
             checked: State::default(),
             writes: Bound::ZERO,
         })
@@ -522,15 +523,22 @@ impl Module {
         // This preparatory walk discovers captures. The definitive pass
         // records calls only after recursive effect summaries stabilize.
         frame.recording = false;
-        for stmt in &self.globals {
+        let mut sources = BTreeMap::new();
+        for (index, stmt) in self.globals.iter().enumerate() {
             if let Form::Define {
+                name,
                 mutable: false,
                 value,
                 ..
             } = &stmt.form
                 && value.constant(&frame)
             {
+                frame.reads = Some(Default::default());
                 frame.statement(stmt, None)?;
+                let inputs = frame.reads.take().unwrap().into_inner().locals;
+                if frame.locals.bindings[name].constant {
+                    sources.insert(name.clone(), (index, inputs));
+                }
             }
         }
         let mut constants = BTreeMap::new();
@@ -540,6 +548,7 @@ impl Module {
             }
         }
         self.constants = constants;
+        self.constant_sources = sources;
         let mut graph = BTreeMap::<String, BTreeSet<String>>::new();
         let mut stable = false;
         let mut requests = vec![];

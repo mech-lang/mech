@@ -70,7 +70,10 @@ impl Frame<'_> {
                 });
         }
         self.recording = true;
+        self.reads = Some(Default::default());
         self.body(&instance, sig)?;
+        let used = self.reads.take().unwrap().into_inner();
+        instance.module_inputs = self.module.constant_inputs(used.module.into_iter());
         self.recording = false;
         let checked = Arc::new(CheckedInstance {
             body: instance,
@@ -205,6 +208,7 @@ impl Frame<'_> {
         }
         let function = Function {
             name: "<inline>".into(),
+            module_inputs: Default::default(),
             signature: signature.clone(),
             output: None,
             body: Body::Block(vec![Statement {
@@ -217,14 +221,14 @@ impl Frame<'_> {
                     .unwrap_or_default(),
             }]),
         };
-        self.inline(function, signature, Some(site))
+        self.inline(function, signature, site)
     }
 
     pub(super) fn inline(
         &mut self,
         function: Function,
         mut signature: Signature,
-        site: Option<&instruction::Site<CheckedLambda>>,
+        site: &instruction::Site<CheckedLambda>,
     ) -> Result<Value> {
         let mut captures = self.captures.clone();
         for (name, binding) in &self.locals.bindings {
@@ -237,7 +241,7 @@ impl Frame<'_> {
         inner.captures = captures.clone();
         inner.active = self.active.clone();
         inner.parameters(&signature, None)?;
-        inner.recording = site.is_some() && self.recording && self.checking();
+        inner.recording = self.recording && self.checking();
         if inner.recording {
             inner.reads = Some(Default::default());
         }
@@ -246,24 +250,28 @@ impl Frame<'_> {
         let summary = inner.flow.summary(&signature)?;
         summary.check_slot_protocol()?;
         signature.writes = summary.writes.limit();
-        if let (Some(site), Some(reads)) = (site, inner.reads) {
+        if let Some(reads) = inner.reads {
+            let Reads {
+                captures: constants,
+                module: module_inputs,
+                ..
+            } = reads.into_inner();
+            // A nested literal may be the only reader. Relay its free names
+            // up to the frame that owns each declaration.
+            if let Some(parent) = &self.reads {
+                let mut parent = parent.borrow_mut();
+                for name in &constants {
+                    if self.locals.bindings.contains_key(name) {
+                        parent.locals.insert(name.clone());
+                    } else {
+                        parent.captures.insert(name.clone());
+                    }
+                }
+            }
             site.get_or_init(|| {
                 let mut body = function.clone();
                 body.signature = signature.clone();
-                let constants = reads
-                    .into_inner()
-                    .into_iter()
-                    .filter_map(|name| {
-                        if inner.locals.bindings.contains_key(&name) {
-                            return None;
-                        }
-                        let value = captures.get(&name)?.as_ref()?;
-                        if !matches!(value.kind(), Kind::Numeric(_)) {
-                            return None;
-                        }
-                        Some((name, value.number()?.clone()))
-                    })
-                    .collect();
+                body.module_inputs = self.module.constant_inputs(module_inputs.into_iter());
                 Box::new(CheckedLambda { body, constants })
             });
         }
