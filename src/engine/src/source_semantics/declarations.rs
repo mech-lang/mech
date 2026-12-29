@@ -51,7 +51,8 @@ impl Declarations {
     #[cfg(all(feature = "compiler", not(feature = "no_std")))]
     pub(crate) fn into_ordered_values(mut self) -> Self {
         self.kinds.clear();
-        self.values.retain(|_, decl| decl.role == Role::Value);
+        self.values
+            .retain(|_, decl| decl.role == Role::Value && decl.origin.is_none());
         self
     }
 

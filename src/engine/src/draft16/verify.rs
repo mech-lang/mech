@@ -870,6 +870,26 @@ impl Verify<'_> {
     }
 
     fn module(&mut self, m: &Module, instances: &Instances) -> Check {
+        // A checked import is a read-only view of the exact port selected
+        // from the producer. Private names and changed receivers are invalid
+        // even when another export happens to have the same physical schema.
+        for (local, (owner, key)) in &m.value_imports {
+            let port = m.dependencies.get(owner).and_then(|i| i.values.get(key));
+            let producer = self
+                .linked
+                .module(owner)
+                .and_then(|p| p.interface().values.get(key));
+            let binding = m.checked.bindings.get(local);
+            if port != producer
+                || !matches!((port, binding),
+                (Some(Export::Value(kind)), Some(b)) if !b.mutable && &b.value.kind == kind)
+            {
+                return Err(Failure(
+                    Some(m.source.clone()),
+                    format!("invalid imported value {owner}/{key} as {local}"),
+                ));
+            }
+        }
         for operand in m.machine_values.values() {
             self.block(std::slice::from_ref(&operand.statement), None)?;
         }
@@ -1074,6 +1094,61 @@ impl Program {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(feature = "artifact-codec")]
+    #[test]
+    fn decoded_value_exports_pin_the_producer_and_exclude_write_authority() {
+        let producer = |expr| {
+            Module::compile(
+                "data",
+                &format!("~reading := {expr}\nsecret := 2u64\n<+ reading"),
+                &[],
+            )
+            .unwrap()
+        };
+        let source = producer("41u64");
+        let interface = Interface::decode(&source.interface().encode().unwrap()).unwrap();
+        assert!(matches!(interface.values["reading"], Export::Value(_)));
+        assert!(!interface.values.contains_key("secret"));
+        let check = |body: &str| {
+            Module::compile(
+                "app",
+                &format!("+> data\n{body}"),
+                std::slice::from_ref(&interface),
+            )
+        };
+        assert!(check("data/secret").is_err());
+        assert!(check("data/reading = 2u64").is_err());
+        let mut program = Program::default();
+        program.link(producer("true")).unwrap();
+        let error = program
+            .link(check("data/reading + 1u64").unwrap())
+            .unwrap_err();
+        assert!(
+            error.contains("incompatible implementation of data"),
+            "{error}"
+        );
+        let mut damaged = check("data/reading + 1u64").unwrap();
+        damaged.value_imports.get_mut("data/reading").unwrap().1 = "secret".into();
+        let mut bad = Program::default();
+        bad.link(producer("41u64")).unwrap();
+        bad.link(damaged).unwrap();
+        assert!(
+            bad.verify_checked(|_, why| why)
+                .err()
+                .unwrap()
+                .contains("data/secret")
+        );
+        let mut obsolete = interface.clone();
+        obsolete.version = 17;
+        assert!(obsolete.encode().is_err());
+        let mut program = Program::default();
+        program.link(source).unwrap();
+        program.link(check("data/reading + 1u64").unwrap()).unwrap();
+        assert!(program.verify_checked(|_, why| why).is_ok());
+        let owned = "<ticket!> ::= <u64>\nx := ticket(1u64)\n<+ x";
+        assert!(Module::compile("tokens", owned, &[]).is_err());
+    }
+
     #[cfg(feature = "artifact-codec")]
     #[test]
     fn enum_interfaces_validate_declared_and_nested_payload_schemas() {

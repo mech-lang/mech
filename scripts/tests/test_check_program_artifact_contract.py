@@ -191,9 +191,17 @@ class ProgramArtifactContractTests(unittest.TestCase):
             ("fn check_source_modules(", "canonical_document_requests"),
             ("fn check_source_modules(", "&requests[id]"),
             ("fn check_source_modules(", "Interface::decode(&bytes)"),
-            ("fn check_source_modules(", "check_ordered_module_with_read_schemas"),
+            ("fn check_source_modules(", "producer.owner().canonical_uri"),
+            ("fn check_source_modules(", "canonical_import_values"),
+            ("fn check_source_modules(", "targets[slot]"),
+            ("fn check_source_modules(", "std::mem::take(&mut files[id])"),
+            ("fn check_source_modules(", "FileImport {"),
+            ("fn check_source_modules(", "ModuleScope::Ordered(previous)"),
+            ("fn check_source_modules(", "ModuleScope::Independent"),
+            ("fn check_source_modules(", "check_resolved_module"),
+            ("fn check_source_modules(", "named: &dependencies"),
             ("fn check_source_modules(", "roots.push"),
-            ("fn check_source_modules(", "compile_checked_roots"),
+            ("fn check_source_modules(", "compile_resolved_sources"),
         ):
             with self.subTest(owner=owner, token=token):
                 self.assert_owner_rejects(owner, token, "unchecked", "compiler_execution.rs")

@@ -23,6 +23,7 @@ impl Module {
             inlines: BTreeMap::new(),
             ieee_intermediates: false,
             host_inputs: BTreeMap::new(),
+            value_imports: BTreeMap::new(),
             external_definitions: BTreeSet::new(),
             planning_reads: None,
             kinds: Kinds::new(name),
@@ -89,7 +90,10 @@ impl Module {
                     .checked
                     .bindings
                     .iter()
-                    .filter(|(_, binding)| !matches!(binding.value.kind, Kind::Function(_)))
+                    .filter(|(name, binding)| {
+                        !prior.value_imports.contains_key(*name)
+                            && !matches!(binding.value.kind, Kind::Function(_))
+                    })
                     .map(|(name, binding)| (name.clone(), binding.clone())),
             );
             self.checked
@@ -668,6 +672,15 @@ impl Module {
                 let (role, origin) = match value {
                     Export::Function(call) => (Role::Function, call.origin.as_str()),
                     Export::Constructor(decl) => (Role::Constructor, decl.origin()),
+                    Export::Value(_) => {
+                        let origin = format!("{}/{key}", external.module);
+                        declarations
+                            .bind(&local, Role::Value, Some(&origin), node)
+                            .map_err(|e| e.to_string())?;
+                        self.value_imports
+                            .insert(local, (external.module.clone(), key.to_owned()));
+                        continue;
+                    }
                 };
                 declarations
                     .bind(&local, role, Some(origin), node)
@@ -848,6 +861,16 @@ impl Module {
         // Imports, constructors and host input slots remain module-local.
         let inherited = std::mem::take(&mut self.checked);
         let mut frame = Frame::with_live_globals(self, inherited)?;
+        for (name, (owner, key)) in &self.value_imports {
+            let Some(Export::Value(kind)) = self
+                .dependencies
+                .get(owner)
+                .and_then(|interface| interface.values.get(key))
+            else {
+                return Err(format!("missing value {owner}/{key}"));
+            };
+            frame.bind(name, Value::unknown(kind), false, false)?;
+        }
         if !self.host_inputs.is_empty() {
             for (name, kind) in &self.host_inputs {
                 frame.bind(name, Value::unknown(kind), false, false)?;
@@ -959,8 +982,15 @@ impl Module {
                 self.exports
                     .kinds
                     .insert(name.into(), self.kinds.export(name)?);
+            } else if let Some(binding) = self.checked.bindings.get(item) {
+                if binding.moved.is_some() || binding.value.kind.affine() {
+                    return Err(format!("cannot export owned value {item} as a shared edge"));
+                }
+                self.exports.version = Interface::VALUE_VERSION;
+                self.exports
+                    .values
+                    .insert(item.clone(), Export::Value(binding.value.kind.clone()));
             } else if !self.symbols.contains_key(item)
-                && !self.checked.bindings.contains_key(item)
                 && let Ok(alias) = self.kinds.export(item)
             {
                 // File exports can name an alias without angle brackets.

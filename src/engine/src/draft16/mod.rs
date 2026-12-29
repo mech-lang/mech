@@ -109,6 +109,9 @@ impl From<&Callable> for SelectedFunction {
 pub enum Export {
     Function(Callable),
     Constructor(KindDeclaration),
+    /// A graph value grants read access to its producing edge. Ownership,
+    /// activation and write handles remain in the defining document.
+    Value(Kind),
 }
 
 /// Body-free data. The host must establish the provenance of an interface;
@@ -143,6 +146,9 @@ pub enum ModuleScope<'a> {
 impl Interface {
     // This is the body-free source contract, independent of graph bytecode.
     const VERSION: u8 = 17;
+    // Keep the v17 form for callers that exchange only functions and
+    // constructors. A live value port requires a reader that understands it.
+    const VALUE_VERSION: u8 = 18;
 
     pub fn function(&self, name: &str) -> Result<&Callable> {
         match self.values.get(name) {
@@ -151,7 +157,16 @@ impl Interface {
         }
     }
     fn validate(&self) -> Result<()> {
-        if self.version != Self::VERSION
+        let version = if self
+            .values
+            .values()
+            .any(|export| matches!(export, Export::Value(_)))
+        {
+            Self::VALUE_VERSION
+        } else {
+            Self::VERSION
+        };
+        if self.version != version
             && !(self.version == 16
                 && self
                     .values
@@ -170,12 +185,20 @@ impl Interface {
             identifier(name)?;
             match export {
                 Export::Function(f) => f.validate(name)?,
+                Export::Value(kind)
+                    if !kind.affine()
+                        && !stores_context(kind)
+                        && !matches!(kind, Kind::Function(_)) =>
+                {
+                    kind.validate_tags()?
+                }
                 Export::Constructor(d)
                     if self.kinds.get(name) == Some(d)
                         && matches!(&d.kind,Kind::Nominal{origin,..} if origin==d.origin()) =>
                 {
                     ()
                 }
+                Export::Value(_) => return Err(format!("invalid value export {name}")),
                 _ => return Err(format!("invalid constructor export {name}")),
             }
         }
@@ -292,6 +315,8 @@ pub struct Module {
     // Only the entry has host bindings. Neither a supplied sample nor a
     // declaration default is evidence about a subsequent turn.
     pub(crate) host_inputs: BTreeMap<String, Kind>,
+    // Lexical name to (defining module, public export).
+    pub(crate) value_imports: BTreeMap<String, (String, String)>,
     pub(crate) external_definitions: BTreeSet<String>,
     // A detached projection keeps the exact authorized requests until its
     // live and initializer dependencies have been separated.

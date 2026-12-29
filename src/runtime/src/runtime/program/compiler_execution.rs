@@ -314,7 +314,8 @@ impl ProgramCompilerView<'_> {
             });
         }
         let ordered = documents.requested > 1;
-        let mut roots = Vec::with_capacity(documents.requested);
+        let mut roots = Vec::with_capacity(documents.units.len());
+        let mut prior = None;
         let mut reads = None;
         let mut program = Program::default();
         let mut interfaces: BTreeMap<&str, Interface> = BTreeMap::new();
@@ -399,18 +400,16 @@ impl ProgramCompilerView<'_> {
             let catalog = Some(Arc::clone(&self.function_catalog));
             // Only caller roots contribute outputs and lexical values.
             // Dependencies are checked in a fresh scope.
+            // The dependency order controls evaluation. The request index
+            // controls output placement even if a later request runs first.
             let previous = if id < documents.requested {
-                if id != roots.len() {
-                    return Err(canonical_compilation_error(
-                        "an ordered checked root cannot depend on a later root",
-                    ));
-                }
-                roots.push((id, name, doc.document()));
-                id.checked_sub(1)
-                    .and_then(|prior| program.module(&names[&prior]))
+                let previous = prior.and_then(|key: &str| program.module(key));
+                prior = Some(name);
+                previous
             } else {
                 None
             };
+            roots.push((id, name, doc.document()));
             let files = std::mem::take(&mut files[id])
                 .into_iter()
                 .map(|(uri, bindings)| {
@@ -458,7 +457,13 @@ impl ProgramCompilerView<'_> {
         }
         let catalog = Arc::clone(&self.function_catalog);
         frontend
-            .compile_checked_roots(&roots, &program, catalog, self.graph_options)
+            .compile_resolved_sources(
+                &roots,
+                documents.requested,
+                &program,
+                catalog,
+                self.graph_options,
+            )
             .map_err(|e| canonical_compilation_error(e.to_string()))
     }
 

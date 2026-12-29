@@ -576,6 +576,76 @@ fn private_quantity_in_a_value_dependency_preserves_the_importing_document() {
 }
 
 #[test]
+fn relative_value_imports_share_a_live_producer_and_keep_caller_order() {
+    use crate::{ModuleBuildOptions, SourceRequest};
+    for options in [Optimizations::NONE, Optimizations::ALL] {
+        for prefix in ["", "tag<m> := 1\n"] {
+            for ordered in [false, true] {
+                let planner = Sensor::default();
+                let resolver = InMemorySourceResolver::new()
+                    .with_string("dep.mec", "@src := test://a/frame{:read(n)}\nreading := @src/n\n<+ reading\nreading")
+                    .with_string("middle.mec", "+> ./dep.mec\nrelay := dep/reading\n<+ relay\nrelay")
+                    .with_string("mathops.mec", "twice(x<f64>) => <f64> := x + x.\n<+ twice")
+                    .with_string("main.mec", format!("+> ./mathops.mec/twice\n+> ./middle.mec\n+> ./dep.mec\n{prefix}answer := twice(middle/relay) + dep/reading\nanswer"));
+                let mut compiler = RuntimeBuilder::new()
+                    .function_catalog(mech_stdlib::source_catalog())
+                    .source_resolver(resolver)
+                    .resource_provider(Box::new(planner.clone()))
+                    .build_compiler()
+                    .unwrap()
+                    .with_graph_optimizations(options);
+                let requests = ["main.mec", "dep.mec"].map(SourceRequest::new);
+                let product = compiler
+                    .compile_canonical_roots(
+                        &requests[..if ordered { 2 } else { 1 }],
+                        ModuleBuildOptions::new("test", "v0.4", "native", &[], &[]),
+                    )
+                    .unwrap_or_else(|e| panic!("{ordered} {prefix}: {e:?}"));
+                assert_eq!(planner.planned.load(SeqCst), 1);
+                assert_eq!(planner.reads.load(SeqCst), 0);
+                let decoded =
+                    super::decode_program_artifact_bytecode_v1(product.bytecode()).unwrap();
+                for artifact in [product.artifact(), &decoded] {
+                    assert_eq!(artifact.requirements().len(), 1);
+                    if ordered {
+                        assert_eq!(
+                            artifact
+                                .outputs()
+                                .iter()
+                                .map(|o| o.name.as_str())
+                                .collect::<Vec<_>>(),
+                            ["answer", "reading"]
+                        );
+                    }
+                    let (mut runtime, sensor) = sensor_runtime(None);
+                    runtime.set_graph_optimizations(options);
+                    runtime
+                        .load_compiled_program(artifact.clone(), Volatile)
+                        .unwrap();
+                    for sample in [21., 4.] {
+                        deliver(&mut runtime, &sensor, sample).unwrap();
+                        let output = |id| {
+                            super::canonical_f64(
+                                runtime
+                                    .output_value(mech_core::OutputId::new(id))
+                                    .unwrap()
+                                    .unwrap()
+                                    .value(),
+                            )
+                        };
+                        assert_eq!(output(0), 3. * sample);
+                        if ordered {
+                            assert_eq!(output(1), sample);
+                        }
+                    }
+                    assert_eq!(sensor.reads.load(SeqCst), 2);
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn relative_alias_imports_keep_open_axes_and_private_names() {
     use crate::SourceRequest;
 
