@@ -119,6 +119,19 @@ impl<T> ResolvedBinary<T> {
     }
 }
 
+// These operations combine integer magnitudes with an exact ratio and
+// check the reduced result. Neither input has to fit r64 on its own.
+fn exact_integer_ratio(op: &str, a: &NumericKind, b: &NumericKind, cancelled: bool) -> bool {
+    a.repr.is_integer()
+        && b.repr.is_integer()
+        && (cancelled
+            || match op {
+                "+" | "-" => a.unit != b.unit,
+                "/" => !a.unit.is_scalar() || !b.unit.is_scalar(),
+                _ => false,
+            })
+}
+
 impl ResolvedBinary<Number> {
     /// Check the connections between an occurrence's resolved ports. This
     /// uses only the recorded representations and units, never magnitudes,
@@ -138,13 +151,7 @@ impl ResolvedBinary<Number> {
             return Ok(());
         }
         let unit = match op {
-            "^" if a.unit.is_scalar()
-                && b.unit.is_scalar()
-                && a.repr.lossless_to(result.repr)
-                && b.repr.lossless_to(result.repr) =>
-            {
-                Unit::one()
-            }
+            "^" if a.unit.is_scalar() && b.unit.is_scalar() => Unit::one(),
             "+" | "-"
                 if a.unit.same_dimension(&result.unit) && b.unit.same_dimension(&result.unit) =>
             {
@@ -165,6 +172,16 @@ impl ResolvedBinary<Number> {
         }
         if self.steps != [a, b].map(|kind| OperandStep::required(op, kind, result, cancelled)) {
             return Err("inconsistent operand conversion".into());
+        }
+        // A step can agree with a forged result kind and still narrow an
+        // operand. Check the recorded ports even for Scale and Keep.
+        let valid = if exact_integer_ratio(op, a, b, cancelled) {
+            result.repr == Repr::R64
+        } else {
+            a.repr.lossless_to(result.repr) && b.repr.lossless_to(result.repr)
+        };
+        if !valid {
+            return Err("incompatible arithmetic representations".into());
         }
         Ok(())
     }
@@ -445,8 +462,6 @@ impl Number {
             }
         }
         let promoted = a.repr.promote(b.repr)?;
-        let mut repr = promoted;
-        let dimensional = !a.unit.is_scalar() || !b.unit.is_scalar();
         if matches!(op, "/" | "%") {
             if right.is_zero() || b.bounds().is_some_and(|r| r.lo.is_zero() && r.hi.is_zero()) {
                 return Err("division by zero".into());
@@ -460,9 +475,6 @@ impl Number {
                 if a.unit == b.unit {
                     a.unit.clone()
                 } else {
-                    if repr.is_integer() {
-                        repr = Repr::R64;
-                    }
                     expected
                         .filter(|k| k.unit.same_dimension(&a.unit))
                         .map(|k| k.unit.clone())
@@ -470,18 +482,15 @@ impl Number {
                 }
             }
             "*" => a.unit.product(&b.unit)?,
-            "/" => {
-                if dimensional && repr.is_integer() {
-                    repr = Repr::R64;
-                }
-                a.unit.quotient(&b.unit)?
-            }
+            "/" => a.unit.quotient(&b.unit)?,
             _ => return Err(format!("unknown numeric operation {op}").into()),
         };
         let cancel_scale = unit.is_dimensionless() && !unit.is_scalar();
-        if cancel_scale && repr.is_integer() {
-            repr = Repr::R64;
-        }
+        let repr = if exact_integer_ratio(op, a, b, cancel_scale) {
+            Repr::R64
+        } else {
+            promoted
+        };
         let mut result = NumericKind::new(
             repr,
             if cancel_scale {

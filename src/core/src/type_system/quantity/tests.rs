@@ -790,6 +790,40 @@ fn operand_steps_preserve_arithmetic_and_comparison_boundaries() {
 }
 
 #[test]
+fn matching_steps_cannot_authorize_narrower_arithmetic_ports() {
+    use OperandStep::*;
+    for (op, unit, result, steps) in [
+        ("+", "m", "m", [Keep, Promote(F32)]),
+        ("+", "cm", "m", [Keep, Scale]),
+        ("/", "cm", "1", [Keep, Keep]),
+    ] {
+        let mut plan = Number::unknown(kind(F32, "m"))
+            .resolve_binary(op, &Number::unknown(kind(F64, unit)), None)
+            .unwrap();
+        plan.validate_ports(op).unwrap();
+        // A receiving f32 store may round the f64 result. Changing the
+        // operation itself to f32 would move that rounding before the store.
+        plan.result = Number::unknown(kind(F32, result));
+        plan.steps = steps;
+        assert_eq!(
+            plan.validate_ports(op).unwrap_err(),
+            "incompatible arithmetic representations"
+        );
+    }
+}
+
+#[test]
+fn exact_integer_ratios_check_the_reduced_result_instead_of_narrowing_operands() {
+    let wide = typed("18446744073709551615", U64, "m");
+    let mut ratio = wide.resolve_binary("/", &wide, None).unwrap();
+    assert_eq!(ratio.result.as_u64(), Some(1));
+    assert_eq!(ratio.result.kind().unwrap().repr, R64);
+    ratio.validate_ports("/").unwrap();
+    ratio.result = Number::unknown(kind(U64, "1"));
+    assert!(ratio.validate_ports("/").is_err());
+}
+
+#[test]
 fn selected_integer_guards_use_exact_represented_thresholds() {
     let mut cm = kind(I32, "cm");
     cm.interval = Some(Bounds::new(-10, 10));
