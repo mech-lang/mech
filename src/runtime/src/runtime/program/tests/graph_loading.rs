@@ -142,6 +142,41 @@ fn sensor_runtime(uses: Option<u64>) -> (MechRuntime, Sensor) {
 }
 
 #[test]
+fn interactive_write_preflight_reuses_the_observation_plan() {
+    use crate::{SourceRequest, SourceResolver};
+    let source = "@src := test://a/frame{:read(n)}\n\
+                  @scene := scene://orbit/frame{:write(points)}\n\
+                  value := @src/n\n@scene/points <- [value; value]\nvalue\n";
+    let sensor = Sensor::default();
+    let resolver = InMemorySourceResolver::new().with_string("main.mec", source);
+    let root = resolver
+        .resolve(&SourceRequest::new("main.mec"))
+        .unwrap()
+        .unwrap();
+    let mut compiler = RuntimeBuilder::new()
+        .function_catalog(mech_stdlib::source_native_plan_catalog())
+        .source_resolver(resolver)
+        .resource_provider(Box::new(sensor.clone()))
+        .resource_provider(Box::new(super::ProductSceneProvider {
+            trace: Default::default(),
+            contract: super::ProductSceneContract::AtMostOnce,
+            prepare_delay: std::time::Duration::ZERO,
+        }))
+        .build_compiler()
+        .unwrap();
+    let document = super::canonical_planning_test_document(source);
+    compiler
+        .plan_interactive_document(&document, &Default::default())
+        .unwrap();
+    assert_eq!(sensor.planned.swap(0, SeqCst), 1, "inline");
+    compiler
+        .plan_canonical_interactive_resolved_root(root)
+        .unwrap();
+    assert_eq!(sensor.planned.load(SeqCst), 1, "rooted");
+    assert_eq!(sensor.reads.load(SeqCst), 0);
+}
+
+#[test]
 fn callable_imports_do_not_repeat_an_earlier_observation_plan() {
     use crate::{ModuleBuildOptions, SourceRequest};
     let sensor = Sensor::default();

@@ -9844,11 +9844,16 @@ fn canonical_missing_provider_keeps_the_public_route_failure_class() {
     );
 }
 
-fn assert_ordered_quantities(first: &str, second: &str, expected: [(&str, f64); 2]) {
+fn assert_ordered_quantities(
+    paths: [&str; 2],
+    first: &str,
+    second: &str,
+    expected: [(&str, f64); 2],
+) {
     let catalog = mech_stdlib::source_catalog();
     let resolver = InMemorySourceResolver::new()
-        .with_string("first.mec", first)
-        .with_string("second.mec", second)
+        .with_string(paths[0], first)
+        .with_string(paths[1], second)
         .with_string(
             "./measures.mec",
             "seed<m> := 5\nmeasure() => <cm> := seed.\n<+ measure\n",
@@ -9860,10 +9865,7 @@ fn assert_ordered_quantities(first: &str, second: &str, expected: [(&str, f64); 
         .unwrap();
     let product = compiler
         .compile_canonical_roots(
-            &[
-                SourceRequest::new("first.mec"),
-                SourceRequest::new("second.mec"),
-            ],
+            &paths.map(SourceRequest::new),
             ModuleBuildOptions::new("test", "v0.4", "native", &[], &[]),
         )
         .unwrap();
@@ -9900,9 +9902,29 @@ fn assert_ordered_quantities(first: &str, second: &str, expected: [(&str, f64); 
 #[test]
 fn ordered_quantities_keep_the_prior_binding_and_its_dimension() {
     assert_ordered_quantities(
+        ["first.mec", "second.mec"],
         "seed<m> := 3\n",
         "answer<cm> := seed\n",
         [("x<m> := 3", 3.), ("x<cm> := 300", 300.)],
+    );
+}
+
+#[test]
+fn ordered_quantities_distinguish_paths_that_share_a_module_stem() {
+    for paths in [["a/demo.mec", "b/demo.mec"], ["a/1.mec", "b/2.mec"]] {
+        assert_ordered_quantities(
+            paths,
+            "seed<m> := 3\n",
+            "answer<cm> := seed\n",
+            [("x<m> := 3", 3.), ("x<cm> := 300", 300.)],
+        );
+    }
+    // The import owns the public module name, even when a root shares it.
+    assert_ordered_quantities(
+        ["measures.mec", "second.mec"],
+        "seed := 3\n",
+        "+> measures/{measure}\nanswer := measure()\n",
+        [("x := 3", 3.), ("x<cm> := 500", 500.)],
     );
 }
 
@@ -9911,6 +9933,7 @@ fn ordered_quantities_resolve_hidden_function_in_its_defining_scope() {
     // Neither root contains a unit annotation. The imported function must
     // capture the dependency's seed without publishing it or replacing ours.
     assert_ordered_quantities(
+        ["first.mec", "second.mec"],
         "seed := 3\n",
         "+> measures/{measure}\nanswer := measure()\n",
         [("x := 3", 3.), ("x<cm> := 500", 500.)],

@@ -1118,7 +1118,7 @@ impl<'a> ProgramCompilerView<'a> {
             .bind_input_constants(&constants)
             .map_err(|error| canonical_compilation_error(error.to_string()))?;
         if !initialization {
-            self.validate_canonical_planning_candidate(&program, &BTreeMap::new())?;
+            self.validate_canonical_planning_candidate(&program, 0, &BTreeMap::new())?;
             for name in external {
                 if !program
                     .program()
@@ -1189,6 +1189,7 @@ impl<'a> ProgramCompilerView<'a> {
     fn validate_canonical_planning_candidate(
         &self,
         program: &CanonicalSourceProgram,
+        planned_read_prefix: usize,
         checked_reads: &BTreeMap<ExecutionResourceRequest, Value>,
     ) -> MResult<ArtifactResourceSchemaPreflightReport> {
         self.validate_canonical_planning_step_limit(program)?;
@@ -1198,7 +1199,7 @@ impl<'a> ProgramCompilerView<'a> {
         let artifact = program.compile_artifact_with_external_contracts(
             &ResidentExternalContractResolver::new(self.resources),
         )?;
-        self.preflight_canonical_artifact(&artifact, 0, checked_reads)
+        self.preflight_canonical_artifact(&artifact, planned_read_prefix, checked_reads)
     }
 
     fn has_canonical_resource_write(program: &CanonicalSourceProgram) -> bool {
@@ -1642,7 +1643,7 @@ impl<'a> ProgramCompilerView<'a> {
         compute = compute
             .bind_input_constants(&bindings)
             .map_err(|error| canonical_compilation_error(error.to_string()))?;
-        self.validate_canonical_planning_candidate(&compute, &BTreeMap::new())?;
+        self.validate_canonical_planning_candidate(&compute, 0, &BTreeMap::new())?;
         for (name, request) in reads {
             if compute
                 .program()
@@ -1752,7 +1753,11 @@ impl<'a> ProgramCompilerView<'a> {
         };
         self.validate_canonical_planning_step_limit(&result.0)?;
         if matches!(purpose, CanonicalGraphPurpose::RetainedPlan(_)) {
-            self.validate_canonical_planning_candidate(&result.0, &context.checked_reads)?;
+            self.validate_canonical_planning_candidate(
+                &result.0,
+                result.1,
+                &context.checked_reads,
+            )?;
         }
         Ok(result)
     }
@@ -1831,7 +1836,7 @@ impl<'a> ProgramCompilerView<'a> {
             )
             .map_err(|error| canonical_compilation_error(error.to_string()))?;
         if purpose == CanonicalGraphPurpose::Dependency {
-            self.validate_canonical_planning_candidate(&program, &context.checked_reads)?;
+            self.validate_canonical_planning_candidate(&program, 0, &context.checked_reads)?;
             let bindings = program
                 .program()
                 .inputs

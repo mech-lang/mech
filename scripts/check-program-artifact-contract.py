@@ -294,7 +294,7 @@ def validate_import_resolution(documents: str, execution: str) -> list[str]:
             "program.link(module)",
             "letcatalog=Arc::clone(&self.function_catalog);",
             ".compile_checked_roots(&roots,&program,catalog,self.graph_options)",
-            ".compile_checked_graph(&documents.units[0].document.document(),&program,names[&0],catalog,self.graph_options)",
+            ".compile_checked_graph(&documents.units[0].document.document(),&program,&names[&0],catalog,self.graph_options)",
         ),
     }, forbidden=(".plan_read(", ".read(", ".resolve_import(", ".resolve_documents("),
        single=(".source_resolver.resolve(",)))
@@ -378,7 +378,7 @@ def validate_canonical_compilation_product(program: str, runtime_compiler: str) 
             "self.lower_document_bindings(first,frontend,requests,imports,context,purpose,interactive)?",
             "self.validate_canonical_planning_step_limit(&result.0)?;",
             "ifmatches!(purpose,CanonicalGraphPurpose::RetainedPlan(_)){"
-            "self.validate_canonical_planning_candidate(&result.0,&context.checked_reads)?;}",
+            "self.validate_canonical_planning_candidate(&result.0,result.1,&context.checked_reads)?;}",
             "Ok(result)",
         ),
         "fn lower_document_bindings(": (
@@ -388,7 +388,7 @@ def validate_canonical_compilation_product(program: str, runtime_compiler: str) 
             "letprogram=compile(&frontend,&document.document(),Arc::clone(&self.function_catalog),",
             ".bind_resolved_imports(&imports)",
             "ifpurpose==CanonicalGraphPurpose::Dependency{",
-            "self.validate_canonical_planning_candidate(&program,&context.checked_reads)?;",
+            "self.validate_canonical_planning_candidate(&program,0,&context.checked_reads)?;",
             live,
         ),
         "fn compile_linked_resolved_roots(": (
@@ -401,6 +401,7 @@ def validate_canonical_compilation_product(program: str, runtime_compiler: str) 
         ),
         "fn validate_canonical_planning_candidate(": (
             "self.validate_canonical_planning_step_limit(program)?;",
+            "self.preflight_canonical_artifact(&artifact,planned_read_prefix,checked_reads)",
         ),
         "fn validate_canonical_planning_step_limit(": (
             "ifprogram.program().nodes.len()>self.max_planning_steps{returnErr(",

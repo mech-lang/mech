@@ -222,7 +222,7 @@ impl ProgramCompilerView<'_> {
                     )));
                 };
                 let uri = documents.units[*target].owner().canonical_uri.as_str();
-                if let Some(other) = names.insert(*target, name)
+                if let Some(other) = names.insert(*target, name.to_owned())
                     && other != name
                 {
                     return Err(canonical_compilation_error(format!(
@@ -239,14 +239,24 @@ impl ProgramCompilerView<'_> {
             }
             imports.push(selected);
         }
+        // Imports own their public names. A file stem is only a preferred
+        // private key for an otherwise unnamed root, never its identity.
+        let mut used = names.values().cloned().collect::<BTreeSet<_>>();
+        let mut next = 0;
         for id in 0..documents.requested {
             names.entry(id).or_insert_with(|| {
-                documents.units[id]
+                let mut key = documents.units[id]
                     .source
                     .as_ref()
                     .and_then(|r| std::path::Path::new(&r.name).file_stem()?.to_str())
                     .filter(|n| identifier(n).is_ok())
                     .unwrap_or("main")
+                    .to_owned();
+                while !used.insert(key.clone()) {
+                    key = format!("root-{next}");
+                    next += 1;
+                }
+                key
             });
         }
         let ordered = documents.requested > 1;
@@ -257,7 +267,7 @@ impl ProgramCompilerView<'_> {
         for &id in &documents.order {
             let unit = &documents.units[id];
             let doc = &unit.document;
-            let name = names[&id];
+            let name = names[&id].as_str();
             let dependencies = imports[id]
                 .iter()
                 .map(|(dep, uri)| {
@@ -338,7 +348,7 @@ impl ProgramCompilerView<'_> {
                     }
                     roots.push((id, name, doc.document()));
                     id.checked_sub(1)
-                        .and_then(|prior| program.module(names[&prior]))
+                        .and_then(|prior| program.module(&names[&prior]))
                 } else {
                     None
                 };
@@ -382,7 +392,7 @@ impl ProgramCompilerView<'_> {
             frontend.compile_checked_graph(
                 &documents.units[0].document.document(),
                 &program,
-                names[&0],
+                &names[&0],
                 catalog,
                 self.graph_options,
             )
