@@ -15,8 +15,8 @@ mod stencil_pair;
 pub(in crate::native_artifact::program::codegen) use stencil_pair::{SplitLiteral, StencilPair, prove_alternating};
 pub(in crate::native_artifact::program) use selected_row::Recipe as SelectedRow;
 use crate::native_artifact::compiler::f64_arithmetic;
-use super::super::numeric_phase_magnitude::ExactScales;
 use cranelift_codegen::ir::{ConstantData, Endianness};
+use super::super::numeric_phase_magnitude::ExactScales;
 use crate::native_artifact::program::codegen::numeric_map::selection::Selection;
 use crate::native_artifact::program::prepare::numeric_maps::dots::{
     CellPath, CellProgram, CellValue, Grouping,

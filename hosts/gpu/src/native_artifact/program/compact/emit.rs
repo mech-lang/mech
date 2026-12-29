@@ -1767,8 +1767,13 @@ fn define_entry<M: Module>(
             first_rectangle_sites = first_rectangles.iter().map(|proof| proof.header).collect::<Vec<_>>();
             let mut last_layout = None;
             b.ins().jump(blocks[cfg_entry].unwrap(), &[]);
-            if remaining[cfg_entry] == 0 {
-                b.seal_block(blocks[cfg_entry].unwrap());
+            // A direct tail route can bypass every incoming edge to a source
+            // block. Like the entry, these blocks have no pending predecessor
+            // to trigger sealing during emission.
+            for (site, &block) in blocks.iter().enumerate() {
+                if remaining[site] == 0 && source_routes[site] == site && let Some(block) = block {
+                    b.seal_block(block);
+                }
             }
             seal_auxiliary(&mut b, &source_blocks, entry, None, &mut last_layout);
             // One shared action/settlement implementation serves both the

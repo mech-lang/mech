@@ -304,7 +304,7 @@ pub(super) fn emit_band(
         let row1 = b.ins().iadd(row0, pitch);
         let row2 = b.ins().iadd(row1, pitch);
         let row3 = b.ins().iadd(row2, pitch);
-        let sums = paired_terms::emit_four_contiguous_streams(
+        let sums = paired_terms::emit_contiguous_streams::<4>(
             b, [row0, row1, row2, row3], right, inner,
         );
         let destination = address(b, output, at_row);
