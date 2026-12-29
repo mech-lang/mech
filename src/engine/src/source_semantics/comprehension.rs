@@ -1236,7 +1236,7 @@ impl SemanticBuilder {
     /// Compile an already resolved generator into the same lexical step
     /// stream used by document comprehensions. Captures, limits, shape
     /// publication and packed-loop eligibility stay with that stream.
-    #[cfg(feature = "semantic-compiler")]
+    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
     pub(super) fn resolved_row(
         &mut self,
         source: PendingValue,
