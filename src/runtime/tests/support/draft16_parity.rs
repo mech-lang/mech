@@ -21,7 +21,7 @@ pub(crate) mod callable_forms;
 #[path = "counted_calls.rs"]
 pub(crate) mod counted_calls;
 #[path = "composable_options.rs"]
-mod composable_options;
+pub(crate) mod composable_options;
 #[path = "composable_rows.rs"]
 mod composable_rows;
 #[path = "platform_composition.rs"]

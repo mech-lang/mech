@@ -141,3 +141,18 @@ x"#;
         "incompatible dimensions",
     );
 }
+
+#[test]
+fn an_optional_result_of_a_counted_call_keeps_its_existing_tag() {
+    review_composition::cpu(counted_options);
+}
+
+pub(crate) fn counted_options(ex: &GraphNumericBackend, opt: Optimizations) {
+    for (seed, expected) in [("2.0", Some(2)), ("_", None)] {
+        let source =
+            format!("hold(x<f64?>) => <f64?> := x.\np<f64?> := {seed}\nx<i64?> := p |2> hold\nx");
+        on_routes(ex, opt, &source, |rt| {
+            assert_eq!(output(rt), optional(expected))
+        });
+    }
+}

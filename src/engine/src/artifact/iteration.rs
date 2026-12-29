@@ -40,7 +40,7 @@ pub struct IterationDeclaration<C = OperationContractId> {
     pub body: ControlBlock<C>,
 }
 
-fn scalar(body: &SchemaBody) -> bool {
+pub(crate) fn is_iteration_scalar(body: &SchemaBody) -> bool {
     matches!(
         body,
         SchemaBody::Bool
@@ -52,7 +52,7 @@ fn scalar(body: &SchemaBody) -> bool {
     )
 }
 
-// A whole-value iteration can carry a canonical product snapshot. Its
+// A whole-value iteration can carry a canonical structured snapshot. Its
 // components have the same leaf restrictions as individual carriers.
 // Elementwise iteration still requires a scalar body.
 fn supported_body(body: &SchemaBody) -> bool {
@@ -60,17 +60,18 @@ fn supported_body(body: &SchemaBody) -> bool {
         SchemaBody::Matrix {
             element,
             dimensions,
-        } => dimensions.len() == 2 && scalar(element),
+        } => dimensions.len() == 2 && is_iteration_scalar(element),
         SchemaBody::Record(fields) => fields.iter().all(|field| supported_body(&field.schema)),
         SchemaBody::Tuple(items) => items.iter().all(supported_body),
-        _ => scalar(body),
+        SchemaBody::Option(payload) => supported_body(payload),
+        _ => is_iteration_scalar(body),
     }
 }
 
 pub(crate) fn is_iteration_carrier_schema(schema: &Schema) -> bool {
     supported_body(schema.body())
         && schema.dimension_parameters().iter().all(|parameter| {
-            !scalar(schema.body()) && parameter.lifetime() == DimensionLifetime::Turn
+            !is_iteration_scalar(schema.body()) && parameter.lifetime() == DimensionLifetime::Turn
         })
 }
 
@@ -265,7 +266,7 @@ pub(super) fn validate_iteration_inner(
                 if is_iteration_count_element(element) && dimensions.len() == 2)
                 || !is_iteration_carrier_schema(count)
                 || !carrier.dimension_parameters().is_empty()
-                || !scalar(carrier.body())
+                || !is_iteration_scalar(carrier.body())
             {
                 return Err(invalid(
                     "element counts require a numeric matrix and scalar body",

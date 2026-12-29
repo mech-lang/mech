@@ -35,19 +35,24 @@ impl Scalar {
         Some(scalar)
     }
 
-    pub(super) fn declared(edge: PendingValue, kind: &Kind) -> Option<Self> {
-        match kind {
-            Kind::Numeric(k) => Some(Self::stored(edge, k)),
-            Kind::Nominal { repr, .. } => {
-                let Kind::Numeric(k) = repr.as_ref() else {
-                    return None;
-                };
-                let mut scalar = Self::stored(edge, k);
-                scalar.nominal = Some(Box::new(kind.clone()));
-                Some(scalar)
-            }
-            _ => None,
+    fn representation(kind: &Kind) -> Option<&NumericKind> {
+        let storage = match kind {
+            Kind::Nominal { repr, .. } => repr.as_ref(),
+            _ => kind,
+        };
+        if let Kind::Numeric(k) = storage {
+            Some(k)
+        } else {
+            None
         }
+    }
+
+    pub(super) fn declared(edge: PendingValue, kind: &Kind) -> Option<Self> {
+        let mut scalar = Self::stored(edge, Self::representation(kind)?);
+        if matches!(kind, Kind::Nominal { .. }) {
+            scalar.nominal = Some(Box::new(kind.clone()));
+        }
+        Some(scalar)
     }
 
     pub(super) fn edge(&self) -> PendingValue {
@@ -72,7 +77,7 @@ pub(super) struct Scalars<'g> {
     pub(super) emission: &'g mut Emission,
 }
 
-impl Scalars<'_> {
+impl<'g> Scalars<'g> {
     pub(super) fn error(&self, reason: impl Into<String>) -> SourceSemanticError {
         SourceSemanticError {
             code: "source-semantics/unsupported-checked-call",
@@ -93,10 +98,7 @@ impl Scalars<'_> {
     }
 
     pub(super) fn representation<'k>(&self, kind: &'k Kind) -> Result<&'k NumericKind> {
-        match kind {
-            Kind::Nominal { repr, .. } => self.numeric(repr),
-            _ => self.numeric(kind),
-        }
+        Scalar::representation(kind).ok_or_else(|| self.error("expected a numeric scalar kind"))
     }
 
     pub(super) fn convert_kind(
@@ -184,6 +186,30 @@ impl Scalars<'_> {
         })
     }
 
+    /// These expressions already have a checked source kind. Resolve the
+    /// producer once, independently of the type or presence of its receiver.
+    fn producer<'a>(&mut self, module: &Module, expr: &'a Expr) -> Result<Option<Operand<'a>>>
+    where
+        'g: 'a,
+    {
+        let (edge, kind) = match expr {
+            Expr::Name(key) => {
+                let Some(value @ Operand::Value(..)) = self.scope.get(key.as_str()) else {
+                    return Err(self.error(format!("missing checked value {key}")));
+                };
+                return Ok(Some(value.clone()));
+            }
+            Expr::Port(path, site) => self.port_value(module, path, site.get().map(Box::as_ref))?,
+            Expr::Field(..) => self.select_cell(module, expr)?,
+            Expr::Index(_, _, site) if site.get().is_some_and(|s| s.indices.is_none()) => {
+                self.select_cell(module, expr)?
+            }
+            _ if expr.is_invocation() => self.invocation(module, expr)?,
+            _ => return Ok(None),
+        };
+        Ok(Some(Operand::Value(edge, kind, None)))
+    }
+
     pub(super) fn value(
         &mut self,
         module: &Module,
@@ -191,92 +217,74 @@ impl Scalars<'_> {
         kind: &Kind,
         site: Destination,
     ) -> Result<PendingValue> {
-        match kind {
-            Kind::Nominal { repr, .. }
-                if matches!(
-                    repr.as_ref(),
-                    Kind::Matrix(..) | Kind::Record(_) | Kind::Table(..) | Kind::Tuple(_)
-                ) =>
+        if let Some(source @ Operand::Value(_, from, _)) = self.producer(module, expr)? {
+            if let Kind::Option(payload) = kind
+                && !matches!(from, Kind::Option(_))
             {
-                self.aggregate(module, expr, kind)
+                let edge = self.receive_edge(module, source, payload, site)?;
+                return self.conform_optional(edge, payload);
             }
-            Kind::Bool => self.boolean(module, expr, self.depth),
-            Kind::String | Kind::Meta(_) => self.exact_value(module, expr, kind),
-            Kind::Option(_) => self.optional_store(module, expr, kind, site),
-            Kind::Atom(_)
-            | Kind::Enum { .. }
-            | Kind::Set(_)
-            | Kind::Map(..)
-            | Kind::Matrix(..)
-            | Kind::Table(..)
-            | Kind::Record(_)
-            | Kind::Tuple(_) => self.aggregate(module, expr, kind),
-            _ => {
-                let raw = self.expression_in(module, expr, self.depth)?;
+            return self.receive_edge(module, source, kind, site);
+        }
+        match (expr, kind) {
+            (Expr::Text(text), Kind::String) => Ok(self
+                .builder
+                .constant(BuiltinSchema::String, ValueDataDraft::String(text.clone()))),
+            (Expr::Bool(b), Kind::Bool) => Ok(self
+                .builder
+                .constant(BuiltinSchema::Bool, ValueDataDraft::Bool(*b))),
+            (Expr::Kind(value), Kind::Meta(inner)) if inner == value => {
+                self.builder.checked_kind_value(value, self.syntax)
+            }
+            (_, Kind::Bool) => self.comparison(module, expr),
+            (_, Kind::Option(payload)) => {
+                let edge = if matches!(expr, Expr::Empty) {
+                    PendingValue::UnresolvedEmpty(SourceSemanticAnchor::for_node(self.syntax))
+                } else {
+                    self.value(module, expr, payload, site)?
+                };
+                self.conform_optional(edge, payload)
+            }
+            _ if Scalar::representation(kind).is_some() => {
+                let raw = self.expression_in(module, expr)?;
                 Ok(self.convert_kind(module, raw, kind, site)?.edge())
             }
+            _ => self.aggregate(module, expr, kind),
         }
     }
 
-    /// These values have no magnitude conversion. Check the source edge
-    /// against its resolved receiver even for selections and forwarded calls.
-    fn exact_value(&mut self, module: &Module, expr: &Expr, kind: &Kind) -> Result<PendingValue> {
-        let (edge, actual) = match expr {
-            Expr::Port(path, site) => self.port_value(module, path, site.get().map(Box::as_ref))?,
-            Expr::Name(key) => {
-                let Some(Operand::Value(edge, actual, _)) = self.scope.get(key.as_str()) else {
-                    return Err(self.error(format!("missing checked value {key}")));
-                };
-                (*edge, *actual)
-            }
-            _ if expr.is_invocation() => self.invocation(module, expr)?,
-            Expr::Index(..) | Expr::Field(..) => self.select_cell(module, expr)?,
-            Expr::Text(text) if *kind == Kind::String => {
-                return Ok(self
-                    .builder
-                    .constant(BuiltinSchema::String, ValueDataDraft::String(text.clone())));
-            }
-            Expr::Bool(b) if *kind == Kind::Bool => {
-                return Ok(self
-                    .builder
-                    .constant(BuiltinSchema::Bool, ValueDataDraft::Bool(*b)));
-            }
-            Expr::Kind(value) if matches!(kind, Kind::Meta(inner) if inner == value) => {
-                return self.builder.checked_kind_value(value, self.syntax);
-            }
-            _ => return Err(self.error("missing exact-value operand")),
-        };
-        if actual != kind {
-            return Err(self.error("inconsistent checked value kind"));
-        }
-        Ok(edge)
-    }
-
-    pub(super) fn boolean(
+    fn receive_edge(
         &mut self,
         module: &Module,
-        expr: &Expr,
-        depth: usize,
+        value: Operand<'_>,
+        kind: &Kind,
+        site: Destination,
     ) -> Result<PendingValue> {
+        if let Some(raw) = Scalar::binding(&value) {
+            return Ok(self.convert_kind(module, raw, kind, site)?.edge());
+        }
+        let Operand::Value(edge, from, _) = value else {
+            return Err(self.error("missing stored value"));
+        };
+        self.store_member(module, edge, from, kind, site)
+    }
+
+    fn comparison(&mut self, module: &Module, expr: &Expr) -> Result<PendingValue> {
         let Expr::Binary(lhs, _, rhs, site) = expr else {
-            return self.exact_value(module, expr, &Kind::Bool);
+            return Err(self.error("missing comparison operands"));
         };
         let checked = site
             .get()
             .ok_or_else(|| self.error("missing comparison site"))?;
         if let Some(CheckedOperation::Equality(op)) = &checked.operation {
-            let mut operand = |value: &Expr| match &checked.left {
-                Kind::Bool => self.boolean(module, value, depth),
-                _ => self.exact_value(module, value, &Kind::String),
-            };
-            let a = operand(lhs)?;
-            let b = operand(rhs)?;
+            let a = self.value(module, lhs, &checked.left, Destination::Operand)?;
+            let b = self.value(module, rhs, &checked.right, Destination::Operand)?;
             return self
                 .builder
                 .emit_resolved_comparison(*op, [a, b], self.syntax);
         }
-        let left = self.expression_in(module, lhs, depth)?;
-        let right = self.expression_in(module, rhs, depth)?;
+        let left = self.expression_in(module, lhs)?;
+        let right = self.expression_in(module, rhs)?;
         let Some(CheckedOperation::Comparison(op, comparison)) = &checked.operation else {
             return Err(self.error("missing numeric comparison plan"));
         };
@@ -336,13 +344,7 @@ impl Scalars<'_> {
         Ok(Scalar::stored(edge, k))
     }
 
-    pub(super) fn expression_in(
-        &mut self,
-        module: &Module,
-        expr: &Expr,
-        depth: usize,
-    ) -> Result<Scalar> {
-        let depth = depth.max(self.depth);
+    pub(super) fn expression_in(&mut self, module: &Module, expr: &Expr) -> Result<Scalar> {
         self.emission.remaining = self
             .emission
             .remaining
@@ -364,27 +366,13 @@ impl Scalars<'_> {
                 };
                 self.convert_kind(module, raw, suffix, Destination::Initializer)
             }
-            Expr::Index(..) | Expr::Field(..) => {
-                let (cell, kind) = self.select_cell(module, expr)?;
-                Scalar::declared(cell, kind).ok_or_else(|| self.error("a nonnumeric cell"))
-            }
-            Expr::Port(path, site) => {
-                let (edge, kind) = self.port_value(module, path, site.get().map(Box::as_ref))?;
-                Scalar::declared(edge, kind)
-                    .ok_or_else(|| self.error("a nonnumeric provider input"))
-            }
-            Expr::Name(name) => self
-                .scope
-                .get(name.as_str())
-                .and_then(Scalar::binding)
-                .ok_or_else(|| self.error(format!("unknown scalar {name}"))),
             Expr::Negate(inner, site) => {
                 let (edge, result) = self.lower_negation(module, inner, site)?;
                 Ok(Scalar::stored(edge, self.numeric(result)?))
             }
             Expr::Binary(x, op, y, checked) => {
-                let a = self.expression_in(module, x, depth)?;
-                let b = self.expression_in(module, y, depth)?;
+                let a = self.expression_in(module, x)?;
+                let b = self.expression_in(module, y)?;
                 if let Some(CheckedOperation::Arithmetic(operator, plan)) =
                     checked.get().and_then(|s| s.operation.as_ref())
                 {
@@ -392,12 +380,11 @@ impl Scalars<'_> {
                 }
                 Err(self.error(format!("missing checked arithmetic plan for {op}")))
             }
-            _ if expr.is_invocation() && depth < 32 => {
-                let (edge, result) = self.invocation(module, expr)?;
-                Scalar::declared(edge, result)
-                    .ok_or_else(|| self.error("a non-numeric call result used as a scalar"))
-            }
-            _ => Err(self.error("unsupported scalar expression or recursive call")),
+            _ => self
+                .producer(module, expr)?
+                .as_ref()
+                .and_then(Scalar::binding)
+                .ok_or_else(|| self.error("missing checked arithmetic operand")),
         }
     }
 
@@ -591,7 +578,13 @@ impl Scalars<'_> {
                             body.convert_kind(module, raw, parameter, step.conversions[0])?
                                 .edge()
                         } else {
-                            body.store_member(edge, carrier, parameter)?
+                            body.store_member(
+                                module,
+                                edge,
+                                carrier,
+                                parameter,
+                                step.conversions[0],
+                            )?
                         };
                         let result = body.invoke(
                             callback,
@@ -599,7 +592,13 @@ impl Scalars<'_> {
                             vec![Operand::Value(argument, parameter, None)],
                             target,
                         )?;
-                        body.store_member(result, &step.signature.result, carrier)
+                        body.store_member(
+                            module,
+                            result,
+                            &step.signature.result,
+                            carrier,
+                            Destination::Return,
+                        )
                     },
                 )?;
                 return Ok((result, &repeat.seed));
@@ -1172,7 +1171,8 @@ impl Scalars<'_> {
                     ..
                 } => (value, Some(name.as_str())),
                 Form::Assert(label, condition) => {
-                    let edge = callee.boolean(module, condition, depth)?;
+                    let edge =
+                        callee.value(module, condition, &Kind::Bool, Destination::Operand)?;
                     callee
                         .builder
                         .lexical_assertion(edge, label.clone(), callee.syntax)?;
@@ -1291,7 +1291,7 @@ impl Scalars<'_> {
                     emission,
                 };
                 if guard {
-                    frame.boolean(module, expr, depth)
+                    frame.value(module, expr, &Kind::Bool, Destination::Operand)
                 } else {
                     frame.value(module, expr, &signature.result, Destination::Return)
                 }

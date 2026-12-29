@@ -373,12 +373,12 @@ impl ReactiveInstance {
             _ => &source_layout.shape_instance,
         };
         let (shape, elements) = match source_schema.body() {
-            // A product is one value. The compatibility check requires
+            // A structured carrier is one value. The compatibility check requires
             // identical schemas, so the validated snapshot supplies every
             // nested extent. Its retained bytes and nodes are metered below.
-            mech_core::SchemaBody::Record(_) | mech_core::SchemaBody::Tuple(_) => {
-                (source_shape.clone(), 1)
-            }
+            mech_core::SchemaBody::Record(_)
+            | mech_core::SchemaBody::Tuple(_)
+            | mech_core::SchemaBody::Option(_) => (source_shape.clone(), 1),
             mech_core::SchemaBody::Matrix { dimensions, .. } => {
                 let extents = [
                     source_shape

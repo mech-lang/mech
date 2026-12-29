@@ -477,3 +477,36 @@ after"#;
         })
     });
 }
+
+#[test]
+fn a_generic_or_inline_body_must_transfer_each_specialized_owner_once() {
+    let seed = format!("{ENCODER}\norigin := encoder({{position: 7u64, dictionary: [1u8 2u8]}})");
+    cpu(|ex, opt| {
+        for take in [
+            "take(x<*T!>) => <T> := x.",
+            "take<encoder! => encoder> := (x<encoder!>) => x",
+        ] {
+            let source = format!("{seed}\n{take}\nnext := take(origin)\nout := finish(next)\nout");
+            on_routes(ex, opt, &source, |rt| assert_eq!(output(rt), Data::U64(7)));
+            rejects(
+                opt,
+                &source.replace("finish(next)", "finish(origin)"),
+                "stale owner origin",
+            );
+        }
+        for (decl, reason) in [
+            ("same(x<*T>) => <T> := x.", "cannot transfer observed x"),
+            ("same(x<*T!>) => <tuple(T,T)> := (x,x).", "stale owner x"),
+            (
+                "same<encoder => encoder> := (x<encoder>) => x",
+                "cannot transfer observed x",
+            ),
+        ] {
+            rejects(
+                opt,
+                &format!("{seed}\n{decl}\ncopy := same(origin)"),
+                reason,
+            );
+        }
+    });
+}

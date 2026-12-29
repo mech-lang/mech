@@ -300,10 +300,7 @@ impl SemanticBuilder {
             || (!elementwise && !crate::iteration_carrier_compatible(&seed_type, &carrier_type))
             || (elementwise
                 && (!crate::is_iteration_carrier_schema(&seed_type)
-                    || matches!(
-                        seed_type.body(),
-                        SchemaBody::Record(_) | SchemaBody::Tuple(_)
-                    )))
+                    || !crate::is_iteration_scalar(carrier_type.body())))
         {
             return Err(error());
         }

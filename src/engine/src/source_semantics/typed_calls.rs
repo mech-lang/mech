@@ -203,7 +203,7 @@ impl<'a> Bindings<'a> {
                 (Some(name.as_str()), value)
             }
             Form::Assert(label, condition) => {
-                let edge = graph.boolean(module, condition, 0)?;
+                let edge = graph.value(module, condition, &Kind::Bool, Destination::Operand)?;
                 graph
                     .builder
                     .assert_condition(edge, format!("{label}!"), syntax)?;
@@ -1147,7 +1147,7 @@ impl<'g> Scalars<'g> {
             _ => return Err(self.error("expected a checked provider input")),
         };
         let edge = if let Some(source) = &plan.validate_from {
-            self.store_member(edge, source, &plan.kind)?
+            self.store_member(module, edge, source, &plan.kind, Destination::Assignment)?
         } else {
             edge
         };

@@ -495,5 +495,43 @@ d"#;
             assert_eq!(output(rt), Data::F64(F64Bits::from_f64(expected)));
         }
         assert_eq!(ex.stats().dispatched_lanes + ex.stats().host_lanes, 3);
+        assert_float_dispatch(ex);
     });
+}
+
+#[test]
+fn table_receivers_preserve_column_conversions_across_calls_and_selections() {
+    cpu(table_results);
+}
+
+pub fn table_results(ex: &GraphNumericBackend, opt: Optimizations) {
+    let library = r#"<readings> := <| distance<ft> duration<s> |:2>
+identity(t<readings>) => <readings> := t."#;
+    let exported = format!("{library}\n<+ identity");
+    for (header, modules) in [
+        (library, vec![]),
+        ("+> helpers/identity", vec![("helpers", exported.as_str())]),
+    ] {
+        for operand in ["raw", "identity(raw)", "identity(identity(raw))", "pair.1"] {
+            let text = format!(
+                r#"{header}
+<journey> := <| distance<m> duration<s> |:2>
+~raw := | distance<ft> duration<s> | 100 10 | 200 10 |
+~> tick {{ raw[2].distance += 100<ft> }}
+pair := (raw, false)
+trip<journey> := {operand}
+speed<(m / s)_f64> := trip[2].distance / trip[2].duration
+speed"#
+            );
+            on_modules(ex, opt, &text, Default::default(), &modules, |rt| {
+                let bits = |v| Data::F64(F64Bits::from_f64(f64::from_bits(v)));
+                assert_eq!(output(rt), bits(0x4018624dd2f1a9fc), "{text}");
+                ex.reset_stats();
+                rt.step_active_program().unwrap();
+                assert_eq!(output(rt), bits(0x402249ba5e353f7d), "{text}");
+                assert_eq!(ex.stats().calls[3], 1);
+                assert_float_dispatch(ex);
+            });
+        }
+    }
 }

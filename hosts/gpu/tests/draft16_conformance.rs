@@ -187,6 +187,9 @@ fn owner_and_selector_versions_all_executors() {
         ownership_parity::selected_transfers(executor, opt);
         ownership_parity::owner_iterations(executor, opt);
         specialization_parity::live_aliases(executor, opt);
+        parity::composable_options::counted_options(executor, opt);
+        specialization_parity::table_results(executor, opt);
+        eprintln!("{name} {opt:?} returned table {:?}", executor.stats());
         specialization_parity::saved_selector(executor, opt);
         eprintln!("{name} {opt:?} saved selector {:?}", executor.stats());
     });
