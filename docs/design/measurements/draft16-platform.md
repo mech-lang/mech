@@ -6300,6 +6300,147 @@ verification. Repository formatting failed, including files changed
 on this branch. Two static jobs were cancelled. These hosted results
 apply only to `497089da23`.
 
+### Dormant handlers and dependent row generators
+
+This part of [#1034](https://github.com/mech-lang/mech/issues/1034)
+starts at `4f0a9e847a`. In a pair of value dependencies the only
+difference was the private declaration `tag<m> := 1`. It made the
+compiler reject an otherwise valid export with a tick handler. With
+two row generators it failed at the second generator. Both failures
+preceded artifact construction.
+
+#### Importing an initial value
+
+At `224b9c3bba`, `Module::collect` no longer rejects every handler when
+planning reads are present. `CanonicalSourceFrontend::collect_checked_module`
+knows whether it is planning explicit host inputs or taking the
+initial value of a dependency. It rejects a detached host handler
+before requesting schemas from the provider. A value dependency
+checks the body and uses the initial snapshot. A tick and a true
+trigger both leave the exported 7 unchanged through another turn in
+the importing program, with the original and decoded artifacts.
+A bad update in that dormant handler still fails during checking.
+
+#### Checking and emitting a product
+
+At `c0eaa6330d`, `Module::resolve_operand` retains the ordered generators
+and an optional final predicate. The old single source in
+`CheckedIteration` is gone. The checker binds each item before
+checking the next source. `CheckedIteration::fixed_product` multiplies
+known extents without enumerating a product. A filter or an unknown
+axis keeps a live width. The language oracle can traverse dependent
+sources with concrete values in tests. The runtime charges the
+ordinary collection budget.
+
+The first source was outside the write check. An external write
+there passed the checker even though a write in the result was
+forbidden. Its effects now join the body for that check. Writes in
+either source and repeated transfers of an outer owner are rejected.
+The verifier initially missed a corrupted element when two inputs
+had different names. `Frame::element` and `Verify::expr` now use
+`element_kind` for the relationship between each collection and
+its binding. Six mutations of the source count, collection, element,
+name, item and total width stop at the comprehension before emission.
+
+The aggregate emitter dropped its only call to `Scalars::iteration`
+and removed that single-source helper. `SemanticBuilder::resolved_row` accepts a sequence of events.
+The outer source is evaluated once. `row_generator` puts later
+sources inside the lexical scope of the preceding bindings.
+`collection_bind_pattern` creates local identities for both paths.
+`constant_yields` replaces the two fixed-width calculations in the
+builder. `matrix_schema` and `finish_collection` own the physical
+shape, captures, filtering and publication.
+
+Crossing [1, 2] with itself gives [11, 12, 21, 22] for
+`10 * x + y`. Constructing the second source from two copies of
+`x` gives [11, 11, 22, 22]. Selecting `x < y` gives one column
+and zero columns respectively. Direct and decoded results agree
+with both optimization settings and both versions of the dependency.
+Under a 16 step limit, crossing a four-cell input with itself fails
+during planning. The same compiler returns 2 for a single cell
+before and after that failure.
+
+#### What still needs a common implementation
+
+Two experiments in a separate checkout tested whether routing could
+already be removed. At `4f0a9e847a`, sending every linked graph
+through the checked path in `compile_canonical_graph_document`
+gave 1,682 passes and 16 failures with the runtime command below.
+Eleven rejected relative imports. One missed an exported value, one
+lost the nominal collision diagnostic, two failed on graph search
+declarations and one failed lexical integrity at activation after
+a live mask change. Routing all exports through the checked path in
+`compile_projection` exposed the handler refusal. That experiment
+passed 1,699 runtime tests with the handler change, yet a separate
+two-generator dependency still failed. Neither routing experiment
+is included in the branch.
+
+The checked row cases here cover distinct names in lexical order
+and one optional trailing guard. Ordinary scheduling, repeated
+patterns, interleaved filters, later requested imports and the
+remaining expression, call and aggregate traversal still need
+review. The pinned `7e6bf7f6fa` inventory has seven files and
+4,754 lines. The retirement audit exits 1 with three files and
+4,633 lines. Its seven references are the environment predicate,
+its two runtime callers, the checked call wrapper and handoff,
+the checked graph entry and a compatibility test. C-0603 remains
+partial.
+
+#### Counts and verification at c0eaa6330d
+
+`git diff --numstat BASE HEAD -- src scripts` gives these totals.
+Test counts include the inline test modules and the test-only
+oracle and instrumentation blocks in `aggregate.rs`.
+
+| Base | Head | Production | Tests |
+| --- | --- | ---: | ---: |
+| `4f0a9e847a` | `224b9c3bba` | +12/−3 | +43/−0 |
+| `224b9c3bba` | `c0eaa6330d` | +432/−273 | +241/−23 |
+| `4f0a9e847a` | `c0eaa6330d` | +444/−276 | +284/−23 |
+
+The engine passed 1,349 tests, the runtime passed 1,701 and
+the CLI passed 216. One manual runtime profiler was ignored.
+The 389 graph tests took 124.04 seconds in total. Both architecture
+checks, 78 mutation tests and seven feature profiles passed. The
+reference audit checked 577 rows from 88 revisions in completed
+groups. The five additional partial rows name six controls. All six
+were located at their cited revisions and in the passing logs.
+
+```sh
+export MECH_REQUIRE_GPU=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_PROFILE_DEV_DEBUG=0
+cargo test --locked --offline -p mech-engine --features full_compiler,serde,resident-artifact,mech-core/full --lib --test canonical_source_review --test canonical_source_semantics --test canonical_source_structures --test resident_ekf_artifact_closure --test canonical_source_completion --test canonical_call_literal_context --no-fail-fast
+cargo test --locked --offline -p mech-runtime --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks,compute --test canonical_mixed_resource_planning --lib --test draft16_graph --test canonical_constant_binding --test source_acceptance --test canonical_config_profile --test canonical_call_visibility --test canonical_declaration_handoff --test canonical_source_index --test canonical_document_outputs --test canonical_document_render --test source_document --no-fail-fast
+cargo test --offline --locked -p mech --no-default-features --features run,build,cranelift_build,draft16-native,draft16-gpu,pretty_print --lib --test draft16_run --test mech_cli_host --no-fail-fast -- --test-threads=2
+for features in source resident-artifact resident-artifact,quantity-arithmetic compiler full_compiler
+do
+  cargo check --locked --offline -p mech-engine --no-default-features --features "$features" || exit 1
+done
+for features in full_source full_compiler
+do
+  cargo check --locked --offline -p mech-runtime --no-default-features --features "$features" || exit 1
+done
+python3 -B scripts/check-program-artifact-contract.py
+python3 -B scripts/check-type-system.py
+python3 -B -m unittest scripts.tests.test_check_program_artifact_contract scripts.tests.test_check_type_system
+python3 scripts/draft16_progress.py --check --audit-references
+git ls-tree -r --name-only 7e6bf7f6fa -- src/engine/src/source_semantics/ | grep '/typed_.*\.rs$'
+python3 "$HANDOFF/landing/stack_audit.py" --retirement HEAD
+```
+
+In the [hosted run for the baseline](https://github.com/mech-lang/mech/actions/runs/52634854555)
+the [same-binary policy tests](https://github.com/mech-lang/mech/actions/runs/52634854555/job/162882334141)
+recorded 63 passes, ten failures and two ignored tests
+([#1055](https://github.com/mech-lang/mech/issues/1055)).
+[Formatting](https://github.com/mech-lang/mech/actions/runs/52634854555/job/162882333850)
+failed before the architecture checks. The
+[codegen guard](https://github.com/mech-lang/mech/actions/runs/52634854555/job/162882227279)
+matched benchmark data and the thin-process template.
+[Windows](https://github.com/mech-lang/mech/actions/runs/52634854555/job/162882333966)
+hit the path limit. The
+[hosted native job](https://github.com/mech-lang/mech/actions/runs/52634854555/job/162882334083)
+timed out at checkout after two minutes. These results apply to
+`4f0a9e847a`.
+
 ### CI before the provider changes
 
 The [pull request run](https://github.com/mech-lang/mech/actions/runs/52577337185)
