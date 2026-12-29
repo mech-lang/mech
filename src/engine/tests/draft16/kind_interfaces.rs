@@ -196,6 +196,73 @@ fn transfer_and_nested_bounds_cross_an_interface_without_a_body() {
 }
 
 #[test]
+fn older_type_exports_preserve_silence_and_unknown_use_independently() {
+    use mech_engine::draft16::Bound;
+
+    // Keep the version 16 type-only layout independent of today's encoder.
+    // An unbounded writer's null limit must never become a proof of silence.
+    let old = br#"{
+        "version": 16, "module": "views", "values": {},
+        "kinds": {
+            "writer": {
+                "origin": "views/writer", "parameters": [],
+                "kind": {"Function": {
+                    "inputs": [
+                        {"name": null, "consume": false, "kind": {"Context": [
+                            {"operation": ":write", "path": "line", "payload": "String"}
+                        ]}},
+                        {"name": null, "consume": false, "kind": "String"}
+                    ],
+                    "result": "String", "writes": null
+                }}
+            },
+            "quiet": {
+                "origin": "views/quiet", "parameters": [],
+                "kind": {"Function": {
+                    "inputs": [
+                        {"name": null, "consume": false, "kind": {"Context": [
+                            {"operation": ":write", "path": "line", "payload": "String"}
+                        ]}},
+                        {"name": null, "consume": false, "kind": "String"}
+                    ],
+                    "result": "String", "writes": 0
+                }}
+            }
+        }
+    }"#;
+    let producer = Module::compile(
+        "views",
+        "<writer> := <(@{:write(line<string>)}, string) => string>\n\
+         <quiet> := <no-writes(writer)>\n<+ <writer>\n<+ <quiet>",
+        &[],
+    )
+    .unwrap();
+    let prior = Interface::decode(old).unwrap();
+    let current = producer.interface();
+    assert_eq!(prior.kinds, current.kinds);
+    let client = r#"+> views/{<writer>, <quiet>}
+<logger> := <@{:write(line<string>)}>
+forward(f<writer>, @dest<logger>, s<string>) => <string> := f(@dest, s).
+observe(f<quiet>, @dest<logger>, s<string>) => <string> := f(@dest, s).
+<+ forward
+<+ observe"#;
+    for api in [current, &prior] {
+        let client = Module::compile("client", client, std::slice::from_ref(api)).unwrap();
+        let exported = Interface::decode(&client.interface().encode().unwrap()).unwrap();
+        let open = &exported.function("forward").unwrap().summary;
+        assert_eq!(open.writes, Bound::Unknown);
+        let [write] = open.requires.as_slice() else {
+            panic!("expected one open writer requirement")
+        };
+        assert_eq!(write.access.path, "line");
+        assert_eq!(write.access.payload, Some(Kind::String));
+        let quiet = &exported.function("observe").unwrap().summary;
+        assert_eq!(quiet.writes, Bound::ZERO);
+        assert!(quiet.requires.is_empty());
+    }
+}
+
+#[test]
 fn duplicate_decoded_interfaces_must_identify_one_producer() {
     let a = checked("<u8>");
     let b = checked("<u16>");
