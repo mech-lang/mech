@@ -73,7 +73,14 @@ fn project(kind: &Kind, keep_intervals: bool) -> Result<ResolvedType> {
                 .ok_or_else(|| "expected a built-in scalar".into()),
             Kind::Matrix(cell, axes) => {
                 let element = Box::new(child(cell)?);
-                let mut dimensions = Vec::new();
+                // Platform [T] leaves the two matrix axes open independently.
+                // A zero-axis schema would make an alias differ from its expansion.
+                let axes = if axes.is_empty() {
+                    &[Size::Any, Size::Any][..]
+                } else {
+                    axes.as_slice()
+                };
+                let mut dimensions = Vec::with_capacity(axes.len());
                 for extent in axes {
                     match extent {
                         Size::Fixed(n) => dimensions.push(DimensionExpr::Constant(*n)),
@@ -103,7 +110,7 @@ fn project(kind: &Kind, keep_intervals: bool) -> Result<ResolvedType> {
     ResolvedType::new(expr, dims.into_boxed_slice()).map_err(|e| e.to_string())
 }
 
-pub(super) fn platform_kind(expr: &KindExpr) -> Result<Kind> {
+pub(crate) fn platform_kind(expr: &KindExpr) -> Result<Kind> {
     match expr {
         KindExpr::IntegerInterval(interval) => {
             let repr = BuiltinScalarKind::from_schema_body(&interval.base_body())

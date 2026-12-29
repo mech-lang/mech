@@ -23,21 +23,21 @@ pub(super) fn fsm_nominal_key(
     Ok(NominalKey::from_path(NominalKind::Enum, &path))
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 struct DeclaredFsmParameter {
     name: String,
     schema: SchemaDraft,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 struct DeclaredFsmState {
     ordinal: u32,
     fields: Box<[SchemaDraft]>,
     payload: Option<SchemaDraft>,
 }
 
-#[derive(Clone)]
-pub(in crate::source_semantics) struct DeclaredFsm {
+#[derive(Clone, Debug)]
+pub(crate) struct DeclaredFsm {
     name: String,
     parameters: Vec<DeclaredFsmParameter>,
     implementation_parameters: Vec<String>,
@@ -45,6 +45,72 @@ pub(in crate::source_semantics) struct DeclaredFsm {
     state_schema: SchemaDraft,
     states: BTreeMap<String, DeclaredFsmState>,
     implementation: mech_syntax::document::FsmImplementationSyntax,
+    suspends: bool,
+}
+
+impl DeclaredFsm {
+    pub(crate) fn require_synchronous(&self) -> Result<(), String> {
+        if self.suspends {
+            return Err(format!(
+                "machine {} cannot suspend inside a function",
+                self.name
+            ));
+        }
+        Ok(())
+    }
+
+    pub(super) fn require_function_call(
+        &self,
+        syntax: &SyntaxNode,
+    ) -> Result<(), SourceSemanticError> {
+        self.require_synchronous()
+            .map_err(|message| SourceSemanticError {
+                code: "source-semantics/function-suspension",
+                message,
+                anchor: SourceSemanticAnchor::for_node(syntax),
+            })
+    }
+
+    fn can_suspend(implementation: &mech_syntax::document::FsmImplementationSyntax) -> bool {
+        let pauses =
+            |step: &FsmBodyTransitionSyntax| matches!(step, FsmBodyTransitionSyntax::Async(_));
+        implementation.arms().iter().any(|arm| match arm.body() {
+            Some(FsmArmBodySyntax::Transition(body)) => body.transitions().iter().any(pauses),
+            Some(FsmArmBodySyntax::Guard(arms)) => arms
+                .guards()
+                .iter()
+                .any(|g| g.transitions().iter().any(pauses)),
+            Some(FsmArmBodySyntax::Comment(_)) | None => false,
+        })
+    }
+
+    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    pub(crate) fn signature(&self) -> Result<crate::draft16::Signature, String> {
+        use crate::draft16::{Param, Signature};
+        let kind = |schema: &SchemaDraft| {
+            let ty = mech_core::ResolvedType::from_schema_body(
+                &schema.body,
+                &schema.dimension_parameters,
+            )
+            .map_err(|e| e.to_string())?;
+            crate::draft16::platform_kind(ty.kind())
+        };
+        Ok(Signature {
+            inputs: self
+                .parameters
+                .iter()
+                .map(|param| {
+                    Ok(Param {
+                        name: Some(param.name.clone()),
+                        kind: kind(&param.schema)?,
+                        consume: false,
+                    })
+                })
+                .collect::<Result<Vec<_>, String>>()?,
+            result: Box::new(kind(&self.output)?),
+            writes: Some(0),
+        })
+    }
 }
 
 #[derive(Clone)]
@@ -201,6 +267,26 @@ impl SemanticBuilder {
         units: &[DocumentUnit],
         nominal_namespace: &[String],
     ) -> Result<(), SourceSemanticError> {
+        self.types.resolve_document_fsms(
+            units,
+            nominal_namespace,
+            &mut self.declaration_schemas,
+            &mut self.local_fsms,
+        )
+    }
+}
+
+impl DocumentTypes {
+    pub(super) fn resolve_document_fsms(
+        &self,
+        units: &[DocumentUnit],
+        nominal_namespace: &[String],
+        declarations: &mut Vec<PendingNominalDeclaration>,
+        machines: &mut BTreeMap<String, DeclaredFsm>,
+    ) -> Result<(), SourceSemanticError> {
+        let annotation_schema = |annotation: &KindAnnotationSyntax| {
+            annotation_schema_draft_with_declarations(annotation, &self.kinds, &BTreeSet::new())
+        };
         let mut specifications = BTreeMap::new();
         let mut implementations = BTreeMap::new();
         fn collect(
@@ -287,7 +373,7 @@ impl SemanticBuilder {
                     })?;
                     Ok(DeclaredFsmParameter {
                         name,
-                        schema: self.annotation_schema_draft(&annotation)?,
+                        schema: annotation_schema(&annotation)?,
                     })
                 })
                 .collect::<Result<Vec<_>, SourceSemanticError>>()?;
@@ -325,7 +411,7 @@ impl SemanticBuilder {
                 message: format!("FSM {name} requires an output kind"),
                 anchor: SourceSemanticAnchor::for_node(specification.syntax()),
             })?;
-            let output = self.annotation_schema_draft(&output)?;
+            let output = annotation_schema(&output)?;
             let key = fsm_nominal_key(nominal_namespace, &name).map_err(|error| {
                 internal(
                     SourceSemanticAnchor::for_node(specification.syntax()),
@@ -353,7 +439,7 @@ impl SemanticBuilder {
                                 message: format!("FSM state {state_name} requires typed payloads"),
                                 anchor: SourceSemanticAnchor::for_node(variable.syntax()),
                             })?;
-                        self.annotation_schema_draft(&annotation)
+                        annotation_schema(&annotation)
                     })
                     .collect::<Result<Vec<_>, SourceSemanticError>>()?;
                 let anchor = SourceSemanticAnchor::for_node(state.syntax());
@@ -410,14 +496,14 @@ impl SemanticBuilder {
                 },
                 dimension_parameters: state_dimensions.into_boxed_slice(),
             };
-            self.declaration_schemas.push(PendingNominalDeclaration {
+            declarations.push(PendingNominalDeclaration {
                 document_id: SourceSemanticAnchor::for_node(specification.syntax())
                     .document
                     .0,
                 relative_path: vec!["fsm".to_owned(), name.clone()].into_boxed_slice(),
                 schema: state_schema.clone(),
             });
-            self.local_fsms.insert(
+            machines.insert(
                 name.clone(),
                 DeclaredFsm {
                     name,
@@ -426,6 +512,7 @@ impl SemanticBuilder {
                     output,
                     state_schema,
                     states,
+                    suspends: DeclaredFsm::can_suspend(&implementation),
                     implementation,
                 },
             );
@@ -438,6 +525,31 @@ impl SemanticBuilder {
             });
         }
         Ok(())
+    }
+}
+impl SemanticBuilder {
+    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    pub(in crate::source_semantics) fn install_machines(
+        &mut self,
+        module: &crate::draft16::Module,
+    ) {
+        self.local_fsms.extend(
+            module
+                .machines
+                .iter()
+                .map(|(key, (fsm, _))| (key.clone(), fsm.clone())),
+        );
+    }
+
+    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    pub(in crate::source_semantics) fn checked_machine(
+        &mut self,
+        machine: &DeclaredFsm,
+        values: Vec<PendingValue>,
+        syntax: &SyntaxNode,
+    ) -> Result<PendingValue, SourceSemanticError> {
+        self.check_machine_context(machine, syntax)?;
+        self.emit_machine(machine.clone(), values, syntax)
     }
 
     pub(in crate::source_semantics) fn inline_document_fsm(
@@ -471,89 +583,64 @@ impl SemanticBuilder {
                 anchor: SourceSemanticAnchor::for_node(pipe.syntax()),
             });
         }
-        if self.control_depth > 0
-            && self.fsm_control_arms(&machine)?.iter().any(|arm| {
-                arm.transitions
-                    .iter()
-                    .any(|transition| matches!(transition, FsmBodyTransitionSyntax::Async(_)))
-            })
-        {
+        self.check_machine_context(&machine, pipe.syntax())?;
+        let (labels, expressions) = ordered_arguments(
+            instance.arguments().into_iter().flat_map(|a| a.arguments()),
+            false,
+        )?;
+        let order = crate::source_semantics::ArgumentOrder::machine(
+            &name,
+            machine.parameters.iter().map(|p| Some(p.name.as_str())),
+            &labels,
+        )
+        .map_err(|(code, message)| SourceSemanticError {
+            code,
+            message,
+            anchor: SourceSemanticAnchor::for_node(instance.syntax()),
+        })?;
+        let mut values = Vec::with_capacity(expressions.len());
+        for (i, expression) in expressions.iter().enumerate() {
+            let value = self.expression(expression)?.0;
+            values.push(self.conform_schema_draft(
+                value,
+                &machine.parameters[order.parameter(i)].schema,
+                expression.syntax(),
+                "source-semantics/incompatible-fsm-argument",
+                "FSM argument does not satisfy its declared kind",
+            )?);
+        }
+        self.emit_machine(machine, order.bind(values), pipe.syntax())
+            .map(Some)
+    }
+
+    fn check_machine_context(
+        &self,
+        machine: &DeclaredFsm,
+        syntax: &SyntaxNode,
+    ) -> Result<(), SourceSemanticError> {
+        if !self.active_functions.is_empty() || self.enclosing_function_depth != 0 {
+            machine.require_function_call(syntax)?;
+        }
+        if self.control_depth > 0 && machine.suspends {
             return Err(SourceSemanticError {
                 code: "source-semantics/unsupported-nested-fsm-suspension",
                 message:
                     "an FSM with a suspended transition cannot run inside another FSM control block"
                         .to_owned(),
-                anchor: SourceSemanticAnchor::for_node(pipe.syntax()),
+                anchor: SourceSemanticAnchor::for_node(syntax),
             });
         }
-        let mut selected = vec![None; machine.parameters.len()];
-        if let Some(arguments) = instance.arguments() {
-            for argument in arguments.arguments() {
-                let anchor = SourceSemanticAnchor::for_node(argument.syntax());
-                let (supplied_name, expression) = match argument {
-                    AnyCallArgumentSyntax::Positional(argument) => (
-                        None,
-                        self.required(argument.value(), argument.syntax(), "an FSM argument")?,
-                    ),
-                    AnyCallArgumentSyntax::Bound(argument) => {
-                        let supplied = self.required(
-                            argument.name(),
-                            argument.syntax(),
-                            "an FSM argument name",
-                        )?;
-                        (
-                            Some(node_text(supplied.syntax())?),
-                            self.required(argument.value(), argument.syntax(), "an FSM argument")?,
-                        )
-                    }
-                };
-                let ordinal = supplied_name.as_ref().map_or_else(
-                    || selected.iter().position(Option::is_none),
-                    |supplied| {
-                        machine
-                            .parameters
-                            .iter()
-                            .position(|parameter| &parameter.name == supplied)
-                    },
-                );
-                let Some(ordinal) = ordinal else {
-                    return Err(SourceSemanticError {
-                        code: "source-semantics/unknown-fsm-argument",
-                        message: supplied_name.map_or_else(
-                            || format!("FSM {} received too many arguments", machine.name),
-                            |name| format!("FSM {} has no parameter {name}", machine.name),
-                        ),
-                        anchor,
-                    });
-                };
-                if selected[ordinal].is_some() {
-                    return Err(SourceSemanticError {
-                        code: "source-semantics/duplicate-fsm-argument",
-                        message: format!(
-                            "FSM parameter {} is supplied more than once",
-                            machine.parameters[ordinal].name
-                        ),
-                        anchor,
-                    });
-                }
-                let value = self.expression(&expression)?.0;
-                selected[ordinal] = Some(self.conform_schema_draft(
-                    value,
-                    &machine.parameters[ordinal].schema,
-                    expression.syntax(),
-                    "source-semantics/incompatible-fsm-argument",
-                    "FSM argument does not satisfy its declared kind",
-                )?);
-            }
-        }
-        let selected = selected
-            .into_iter()
-            .collect::<Option<Vec<_>>>()
-            .ok_or_else(|| SourceSemanticError {
-                code: "source-semantics/missing-fsm-argument",
-                message: format!("FSM {} requires all declared arguments", machine.name),
-                anchor: SourceSemanticAnchor::for_node(instance.syntax()),
-            })?;
+        Ok(())
+    }
+
+    /// The declaration and each argument have already been checked. Only
+    /// lexical capture, control flow and continuation storage remain.
+    pub(in crate::source_semantics) fn emit_machine(
+        &mut self,
+        machine: DeclaredFsm,
+        selected: Vec<PendingValue>,
+        syntax: &SyntaxNode,
+    ) -> Result<PendingValue, SourceSemanticError> {
         let saved_bindings = self.bindings.clone();
         let saved_definitions = std::mem::replace(
             &mut self.scope_definitions,
@@ -569,7 +656,7 @@ impl SemanticBuilder {
             self.bindings
                 .insert(parameter.clone(), PendingBinding::Value(value));
         }
-        self.active_fsms.push(name);
+        self.active_fsms.push(machine.name.clone());
         let result = (|| {
             let start = machine.implementation.start().ok_or_else(|| {
                 internal(
@@ -578,12 +665,12 @@ impl SemanticBuilder {
                 )
             })?;
             let start = self.fsm_declared_state_value(&machine, &start)?;
-            self.lower_declared_fsm_match(&machine, start, pipe.syntax())
+            self.lower_declared_fsm_match(&machine, start, syntax)
         })();
         self.active_fsms.pop();
         self.bindings = saved_bindings;
         self.scope_definitions = saved_definitions;
-        result.map(Some)
+        result
     }
 
     fn lower_declared_fsm_value(

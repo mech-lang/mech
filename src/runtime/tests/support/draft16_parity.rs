@@ -689,6 +689,32 @@ fn on_resolver(
     );
 }
 
+fn on_declared(
+    ex: &GraphNumericBackend,
+    opt: Optimizations,
+    source: &str,
+    check: impl Fn(&mut mech_runtime::MechRuntime),
+) {
+    let doc = mech_runtime::SourceDocument::parse_resolved(
+        "memory:signals.mec",
+        mech_syntax::document::Revision(0),
+        source,
+        Default::default(),
+    )
+    .unwrap()
+    .with_nominal_origin(mech_core::CanonicalNominalPath::new(vec!["signals".to_owned()]).unwrap());
+    on_resolved_input(
+        ex,
+        opt,
+        source,
+        Default::default(),
+        builder,
+        None,
+        Some(&doc),
+        check,
+    );
+}
+
 // Independent snippets intentionally get distinct nominal origins. Retain the
 // same document for both compilations when comparing a declared enum's key.
 fn on_resolved_input(

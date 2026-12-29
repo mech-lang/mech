@@ -15,6 +15,7 @@ impl Module {
             name: name.into(),
             kinds: Kinds::new(name),
             types: Default::default(),
+            machines: Default::default(),
             declarations: vec![],
             imported_enum_qualifiers: Default::default(),
             exports: Interface {
@@ -58,6 +59,7 @@ impl Module {
         imports: &[Interface],
         mut declarations: Declarations,
         mut enums: crate::source_semantics::PendingEnums<'_>,
+        resolve_machines: impl FnOnce(&mut Self) -> Result<()>,
     ) -> Result<Self> {
         use syntax::Form;
         let name = self.name.clone();
@@ -115,10 +117,7 @@ impl Module {
                     declarations
                         .bind(&f.name, Role::Function, None, &stmt.node)
                         .map_err(|e| format!("{name}:{line}: {e}"))?;
-                    let targets = crate::source_semantics::function_calls(&stmt.node)
-                        .map_err(|e| format!("{name}:{line}: {e}"))?;
-                    calls.insert(f.name.clone(), targets);
-                    functions.push((f, line));
+                    functions.push((f, line, stmt.node));
                 }
                 Form::Context {
                     name,
@@ -154,9 +153,7 @@ impl Module {
                     continue;
                 }
                 let decl = m.kinds.export(&key)?;
-                if enums.len() != 0 || matches!(&decl.kind, Kind::Enum { .. } | Kind::Atom(_)) {
-                    m.types.bind_checked_kind(&key, &decl.kind, &node);
-                }
+                m.types.bind_checked_kind(&key, &decl.kind, &node);
                 if nominal {
                     let key = key.as_str();
                     if stores_context(&decl.kind) {
@@ -182,12 +179,18 @@ impl Module {
             }
             kinds = retry;
         }
+        resolve_machines(&mut m)?;
         // Payloads may name units or aliases declared in this module.
         for (key, provider, view, line) in contexts {
             m.context(&key, &provider, &view)
                 .map_err(|e| format!("{name}:{line}: {e}"))?;
         }
-        for (f, line) in functions {
+        for (f, line, node) in functions {
+            let targets = crate::source_semantics::function_calls(&node, |key| {
+                m.machines.get(key).map(|(machine, _)| machine)
+            })
+            .map_err(|e| format!("{name}:{line}: {e}"))?;
+            calls.insert(f.name.clone(), targets);
             let f = m.lower_function(f, line)?;
             m.register_function(f, line)?;
         }

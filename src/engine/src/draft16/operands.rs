@@ -160,19 +160,41 @@ impl Module {
                 }
                 value
             }
-            (K::FunctionCall, [name, arguments]) => {
-                let arguments = d::ArgumentListSyntax::cast(arguments.clone())
-                    .ok_or_else(|| unsupported(arguments))?;
-                let (names, values) =
-                    crate::source_semantics::call_arguments(Some(&arguments), false)
-                        .map_err(|e| e.to_string())?;
-                let labels = if names.iter().all(String::is_empty) {
+            (K::FunctionCall | K::FsmPipe, _) => {
+                let (name, arguments) = match parts {
+                    [name, arguments] if n.kind() == K::FunctionCall => {
+                        let list = d::ArgumentListSyntax::cast(arguments.clone())
+                            .ok_or_else(|| unsupported(arguments))?;
+                        (text(name)?, list.arguments())
+                    }
+                    _ => {
+                        let pipe =
+                            d::FsmPipeSyntax::cast(n.clone()).ok_or_else(|| unsupported(n))?;
+                        if !pipe.stages().is_empty() {
+                            return Err(
+                                "a declared FSM invocation cannot append an undeclared pipe".into(),
+                            );
+                        }
+                        let instance = pipe.instance().ok_or_else(|| unsupported(n))?;
+                        let name = instance.name().ok_or_else(|| unsupported(n))?;
+                        (
+                            text(name.syntax())?,
+                            instance
+                                .arguments()
+                                .map(|a| a.arguments())
+                                .unwrap_or_default(),
+                        )
+                    }
+                };
+                let (names, values) = crate::source_semantics::ordered_arguments(arguments, false)
+                    .map_err(|e| e.to_string())?;
+                let labels = if n.kind() != K::FsmPipe && names.iter().all(String::is_empty) {
                     Box::default()
                 } else {
                     names.into_boxed_slice()
                 };
                 Expr::Call(
-                    text(name)?,
+                    name,
                     values
                         .iter()
                         .map(|v| expr(v.syntax()))

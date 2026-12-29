@@ -160,6 +160,7 @@ pub(crate) struct CheckedCatalog {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Dispatch {
     Constructor,
+    Machine,
     Catalog(Arc<CheckedCatalog>),
     Length,
     Component(crate::numeric_storage::Component),
@@ -181,6 +182,14 @@ pub(crate) struct CheckedCall {
     pub inputs: Vec<Kind>,
     pub conversions: Vec<Destination>,
     pub sizes: CallSizes,
+}
+
+impl Site<CheckedCall> {
+    pub(super) fn is_machine(&self) -> bool {
+        self.source
+            .as_ref()
+            .is_some_and(|n| n.kind() == mech_syntax::document::SyntaxKind::FsmPipe)
+    }
 }
 
 /// The matrix may be nested inside an input or return value. A path refers

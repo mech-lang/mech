@@ -77,7 +77,7 @@ pub(crate) use declarations::{Declarations, Role};
 #[path = "document_lowering.rs"]
 mod document_lowering;
 #[cfg(all(feature = "compiler", not(feature = "no_std")))]
-pub(crate) use document_lowering::PendingEnums;
+pub(crate) use document_lowering::{PendingEnums, document_fsms::DeclaredFsm};
 
 #[path = "output_projection.rs"]
 mod output_projection;
@@ -12135,15 +12135,24 @@ pub(crate) fn call_arguments(
     arguments: Option<&ArgumentListSyntax>,
     has_receiver: bool,
 ) -> Result<(Vec<String>, Vec<ExpressionSyntax>), SourceSemanticError> {
+    ordered_arguments(
+        arguments
+            .into_iter()
+            .flat_map(ArgumentListSyntax::arguments),
+        has_receiver,
+    )
+}
+
+pub(crate) fn ordered_arguments(
+    arguments: impl IntoIterator<Item = AnyCallArgumentSyntax>,
+    has_receiver: bool,
+) -> Result<(Vec<String>, Vec<ExpressionSyntax>), SourceSemanticError> {
     let mut values = Vec::new();
     let mut names = Vec::new();
     if has_receiver {
         names.push(String::new());
     }
-    for argument in arguments
-        .into_iter()
-        .flat_map(ArgumentListSyntax::arguments)
-    {
+    for argument in arguments {
         match argument {
             AnyCallArgumentSyntax::Positional(argument) => {
                 let value =

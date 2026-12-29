@@ -182,8 +182,10 @@ fn unit_and_shape_boundaries_all_executors() {
 
 #[test]
 fn owner_and_selector_versions_all_executors() {
-    use parity::review_composition::{ownership_parity, specialization_parity};
+    use parity::review_composition::{ownership_parity, specialization_parity, suspension};
     each_numeric_executor(|name, executor, opt| {
+        suspension::held_row(executor, opt);
+        suspension::changed_row(executor, opt);
         ownership_parity::selected_transfers(executor, opt);
         ownership_parity::owner_iterations(executor, opt);
         specialization_parity::live_aliases(executor, opt);

@@ -191,16 +191,31 @@ fn call_names(node: &SyntaxNode) -> Result<Vec<String>, SourceSemanticError> {
 /// Only calls to declarations in this lexical environment can close a
 /// cycle. Calls through parameters are checked against the parameter's
 /// contract, even when its name also denotes a module function.
-pub(crate) fn function_calls(node: &SyntaxNode) -> Result<BTreeSet<String>, SourceSemanticError> {
-    fn collect(node: &SyntaxNode, calls: &mut BTreeSet<String>) -> Result<(), SourceSemanticError> {
+pub(crate) fn function_calls<'a>(
+    node: &SyntaxNode,
+    machine: impl Fn(&str) -> Option<&'a super::document_fsms::DeclaredFsm>,
+) -> Result<BTreeSet<String>, SourceSemanticError> {
+    fn collect<'a>(
+        node: &SyntaxNode,
+        calls: &mut BTreeSet<String>,
+        machine: &impl Fn(&str) -> Option<&'a super::document_fsms::DeclaredFsm>,
+    ) -> Result<(), SourceSemanticError> {
         calls.extend(call_names(node)?);
+        // Suspension is a declaration error even if this function has no
+        // callers or its generic body is never specialized.
+        if let Some(call) = FsmPipeSyntax::cast(node.clone())
+            && let Some(name) = call.instance().and_then(|instance| instance.name())
+            && let Some(decl) = machine(&node_text(name.syntax())?)
+        {
+            decl.require_function_call(node)?;
+        }
         for child in node.children() {
-            collect(&child, calls)?;
+            collect(&child, calls, machine)?;
         }
         Ok(())
     }
     let mut calls = BTreeSet::new();
-    collect(node, &mut calls)?;
+    collect(node, &mut calls, &machine)?;
     for input in node
         .children()
         .filter(|n| n.kind() == SyntaxKind::FunctionArg)

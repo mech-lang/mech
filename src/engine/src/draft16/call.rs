@@ -453,7 +453,23 @@ impl Frame<'_> {
         receiver: Option<(Value, super::catalog::Selection)>,
     ) -> Result<Value> {
         let mut order = crate::source_semantics::ArgumentOrder::default();
-        if !labels.is_empty()
+        // Machines have their own declaration namespace. A same-named
+        // function, parameter or catalog entry cannot shadow an FSM call.
+        let machine = if site.is_some_and(instruction::Site::is_machine) {
+            let (machine, signature) = self
+                .module
+                .machines
+                .get(name)
+                .ok_or_else(|| format!("unknown machine {name}"))?;
+            if self.depth > 0 {
+                machine.require_synchronous()?;
+            }
+            Some(signature)
+        } else {
+            None
+        };
+        if machine.is_none()
+            && !labels.is_empty()
             && !self.locals.bindings.contains_key(name)
             && !self.captures.contains_key(name)
             && !matches!(self.module.symbols.get(name), Some(Export::Function(_)))
@@ -462,10 +478,13 @@ impl Frame<'_> {
                 "source-semantics/invalid-call-argument: {name} has no named parameters"
             ));
         }
-        if let Some(Export::Constructor(decl)) = self.module.symbols.get(name) {
+        if machine.is_none()
+            && let Some(Export::Constructor(decl)) = self.module.symbols.get(name)
+        {
             return self.construct(decl, args, site);
         }
-        let operation = if !self.module.symbols.contains_key(name)
+        let operation = if machine.is_none()
+            && !self.module.symbols.contains_key(name)
             && !self.locals.bindings.contains_key(name)
             && !self.captures.contains_key(name)
         {
@@ -515,16 +534,21 @@ impl Frame<'_> {
             catalog = Some(checked);
             Value::unknown(&Kind::Function(signature))
         } else {
-            let target = self.read(name)?;
+            let target = match machine {
+                Some(sig) => Value::unknown(&Kind::Function(sig.clone())),
+                None => self.read(name)?,
+            };
             let Kind::Function(signature) = &target.kind else {
                 return Err(format!("{name} is not callable"));
             };
-            if !labels.is_empty() {
-                order = crate::source_semantics::ArgumentOrder::resolve(
-                    name,
-                    signature.inputs.iter().map(|p| p.name.as_deref()),
-                    labels,
-                )
+            if machine.is_some() || !labels.is_empty() {
+                use crate::source_semantics::ArgumentOrder;
+                let params = signature.inputs.iter().map(|p| p.name.as_deref());
+                order = if machine.is_some() {
+                    ArgumentOrder::machine(name, params, labels)
+                } else {
+                    ArgumentOrder::resolve(name, params, labels)
+                }
                 .map_err(|(code, message)| format!("{code}: {message}"))?;
             } else if signature.inputs.len() != args.len() {
                 return Err(format!("incorrect arity for {name}"));
@@ -624,7 +648,7 @@ impl Frame<'_> {
         if !failures.is_empty() {
             return Err(failures.join("\n"));
         }
-        let closed = if self.locals.bindings.contains_key(name) {
+        let closed = if machine.is_some() || self.locals.bindings.contains_key(name) {
             None
         } else {
             match self.module.symbols.get(name) {
@@ -642,7 +666,7 @@ impl Frame<'_> {
         } else {
             None
         };
-        let summary = if catalog.is_some() {
+        let summary = if machine.is_some() || catalog.is_some() {
             Summary::local(&specialized, true)?
         } else if let Some(f) = closed {
             if self.module.functions.contains_key(name) {
@@ -722,6 +746,7 @@ impl Frame<'_> {
             let checked = CheckedCall {
                 target: match &catalog {
                     Some(operation) => Dispatch::Catalog(Arc::clone(operation)),
+                    None if machine.is_some() => Dispatch::Machine,
                     // A current slot value can be known after an assignment.
                     // Its selector and guard still belong to this invocation.
                     None => closed.map_or_else(

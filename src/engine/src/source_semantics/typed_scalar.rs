@@ -613,7 +613,13 @@ impl<'g> Scalars<'g> {
         let call = site
             .get()
             .ok_or_else(|| self.error(format!("missing checked call {name}")))?;
-        let edge = self.checked_call(module, name, args, call)?;
+        let edge = self.checked_call(
+            module,
+            name,
+            args,
+            call,
+            site.source.as_ref().unwrap_or(self.syntax),
+        )?;
         Ok((edge, &call.signature.result))
     }
 
@@ -625,6 +631,7 @@ impl<'g> Scalars<'g> {
         name: &str,
         args: &[Expr],
         plan: &crate::draft16::CheckedCall,
+        syntax: &SyntaxNode,
     ) -> Result<PendingValue> {
         let mut values = Vec::with_capacity(args.len());
         for (source, arg) in args.iter().enumerate() {
@@ -668,8 +675,26 @@ impl<'g> Scalars<'g> {
             };
             values.push(Operand::Value(edge, param, None));
         }
+        let values = plan.order.bind(values);
+        if plan.target == Dispatch::Machine {
+            let (machine, _) = caller
+                .machines
+                .get(name)
+                .ok_or_else(|| self.error("missing machine declaration"))?;
+            self.check_arguments(&plan.sizes.inputs, &values, None)?;
+            let arguments = values
+                .iter()
+                .map(|v| match v {
+                    Operand::Value(edge, ..) => Ok(*edge),
+                    _ => Err(self.error("invalid machine argument")),
+                })
+                .collect::<Result<Vec<_>>>()?;
+            let result = self.builder.checked_machine(machine, arguments, syntax)?;
+            self.check_arguments(&plan.sizes.returns, &values, Some(result))?;
+            return Ok(result);
+        }
         let target = Self::call_target(name, plan, self.scope);
-        self.invoke(name, plan, plan.order.bind(values), target)
+        self.invoke(name, plan, values, target)
     }
 
     fn call_target<'a>(

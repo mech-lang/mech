@@ -2756,5 +2756,8 @@ pub fn check_initial_version(ex: &GraphNumericBackend, opt: Optimizations) {
 #[path = "checked_activations.rs"]
 pub mod checked_activations;
 
+#[path = "suspension.rs"]
+pub mod suspension;
+
 #[path = "ownership_parity.rs"]
 pub mod ownership_parity;

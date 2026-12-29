@@ -160,7 +160,16 @@ impl CanonicalSourceFrontend {
         // identity. Install that declaration in the same namespace as aliases
         // and imports before checking any body.
         let mut enums = Vec::new();
+        let mut machines = Vec::new();
         let members = root_nodes(units, |unit| match unit {
+            DocumentUnit::FsmSpecification(n) => {
+                machines.push(DocumentUnit::FsmSpecification(n.clone()));
+                false
+            }
+            DocumentUnit::FsmImplementation(n) => {
+                machines.push(DocumentUnit::FsmImplementation(n.clone()));
+                false
+            }
             DocumentUnit::Enum(definition) => {
                 enums.push(DocumentUnit::Enum(definition.clone()));
                 false
@@ -179,6 +188,25 @@ impl CanonicalSourceFrontend {
             imports,
             declarations,
             pending,
+            |module| {
+                let mut resolved = BTreeMap::new();
+                module
+                    .types
+                    .resolve_document_fsms(
+                        &machines,
+                        self.nominal_origin
+                            .as_ref()
+                            .map_or(&[], CanonicalNominalPath::segments),
+                        &mut module.declarations,
+                        &mut resolved,
+                    )
+                    .map_err(|e| e.to_string())?;
+                for (name, machine) in resolved {
+                    let signature = machine.signature()?;
+                    module.machines.insert(name, (machine, signature));
+                }
+                Ok(())
+            },
         )
     }
 }
@@ -1936,7 +1964,10 @@ impl SemanticBuilder {
                 continue;
             }
             let mut reads = local_references(self, activation.syntax(), local_bindings)?;
-            reads.extend(document_functions::function_calls(activation.syntax())?);
+            reads.extend(document_functions::function_calls(
+                activation.syntax(),
+                |_| None,
+            )?);
             let entry =
                 crate::source_semantics::activation_entry(&units[..position], &reads, |unit| {
                     let DocumentUnit::Statement(node) = unit else {

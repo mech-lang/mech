@@ -23,7 +23,7 @@ pub use replacement::SendIntent;
 mod aggregate;
 mod call;
 mod catalog;
-pub(crate) use catalog::declared_type;
+pub(crate) use catalog::{declared_type, platform_kind};
 mod eval;
 #[cfg(test)]
 pub use eval::schema as provider_schema;
@@ -232,6 +232,7 @@ pub struct Module {
     name: String,
     kinds: Kinds,
     pub(crate) types: crate::source_semantics::DocumentTypes,
+    pub(crate) machines: BTreeMap<String, (crate::source_semantics::DeclaredFsm, Signature)>,
     pub(crate) declarations: Vec<crate::source_semantics::PendingNominalDeclaration>,
     pub(crate) imported_enum_qualifiers: BTreeMap<mech_core::NominalKey, String>,
     exports: Interface,

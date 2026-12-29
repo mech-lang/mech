@@ -724,32 +724,6 @@ out",
     );
 }
 
-fn on_declared(
-    ex: &GraphNumericBackend,
-    opt: Optimizations,
-    source: &str,
-    check: impl Fn(&mut mech_runtime::MechRuntime),
-) {
-    let doc = mech_runtime::SourceDocument::parse_resolved(
-        "memory:signals.mec",
-        mech_syntax::document::Revision(0),
-        source,
-        Default::default(),
-    )
-    .unwrap()
-    .with_nominal_origin(mech_core::CanonicalNominalPath::new(vec!["signals".to_owned()]).unwrap());
-    on_resolved_input(
-        ex,
-        opt,
-        source,
-        Default::default(),
-        builder,
-        None,
-        Some(&doc),
-        check,
-    );
-}
-
 pub fn enumerations(ex: &GraphNumericBackend, opt: Optimizations) {
     use mech_core::{
         SchemaBody,

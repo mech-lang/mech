@@ -323,11 +323,33 @@ impl Verify<'_> {
                     self.expr(x)?;
                 }
             }
-            Expr::Call(_, args, labels, site) => {
+            Expr::Call(name, args, labels, site) => {
                 for x in args {
                     self.expr(x)?;
                 }
                 let call = self.record(site, "call")?;
+                let machine = site.is_machine();
+                if machine != matches!(call.target, Dispatch::Machine) {
+                    return Err(Failure(
+                        site.source.clone(),
+                        "misbound machine dispatch".into(),
+                    ));
+                }
+                if machine {
+                    let declared = self
+                        .linked
+                        .module(self.module)
+                        .and_then(|m| m.machines.get(name));
+                    if !declared.is_some_and(|(_, signature)| signature == &call.signature)
+                        || call.summary.writes != Bound::ZERO
+                        || !call.summary.requires.is_empty()
+                    {
+                        return Err(Failure(
+                            site.source.clone(),
+                            "inconsistent machine contract".into(),
+                        ));
+                    }
+                }
                 self.call(call, args.len())
                     .map_err(|msg| Failure(site.source.clone(), msg))?;
                 for (req, path) in call.summary.observations().zip(&call.observations) {
@@ -776,6 +798,39 @@ mod tests {
                 _ => selection.outputs = Box::default(),
             }
             assert!(call.verify(1).unwrap_err().contains("catalog"), "{missing}");
+        }
+    }
+
+    #[test]
+    fn machine_contract_and_invocation_must_agree_before_emission() {
+        let source = "#Wait(i<u64>) => <u64>\n  | :Ready(i<u64>).\n#Wait(i) -> :Ready(i)\n  :Ready(j) => j.\nout := #Wait(3u64)\n";
+        for change_target in [true, false] {
+            let mut module = Module::compile("app", source, &[]).unwrap();
+            let Form::Define {
+                value: Expr::Call(_, _, _, site),
+                ..
+            } = &mut module.globals.last_mut().unwrap().form
+            else {
+                panic!()
+            };
+            let node = site.source.clone().unwrap();
+            let mut call = site.get().unwrap().clone();
+            let reason = if change_target {
+                call.target = Dispatch::Length;
+                "misbound machine dispatch"
+            } else {
+                call.signature.result = Box::new(Kind::Bool);
+                "inconsistent machine contract"
+            };
+            *site = Site::at(&node);
+            site.set(call).unwrap();
+            let mut program = Program::default();
+            program.link(module).unwrap();
+            let failure = program
+                .verify_checked(|n, message| (n.unwrap().range(), message))
+                .err()
+                .expect("machine evidence must agree with the declaration");
+            assert_eq!(failure, (node.range(), reason.to_owned()));
         }
     }
 

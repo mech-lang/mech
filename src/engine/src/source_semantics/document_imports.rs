@@ -37,7 +37,9 @@ impl SemanticBuilder {
                         name,
                         document_functions::LocalFunction {
                             syntax: function.clone(),
-                            calls: document_functions::function_calls(function)?,
+                            calls: document_functions::function_calls(function, |key| {
+                                self.local_fsms.get(key)
+                            })?,
                         },
                     );
                 }

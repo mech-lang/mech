@@ -47,6 +47,23 @@ impl ArgumentOrder {
         Ok(Self(ordinals.into_boxed_slice()))
     }
 
+    pub(crate) fn machine<'a>(
+        name: &str,
+        parameters: impl ExactSizeIterator<Item = Option<&'a str>>,
+        names: &[String],
+    ) -> Result<Self, (&'static str, String)> {
+        Self::resolve(name, parameters, names).map_err(|(code, message)| {
+            let code = match code {
+                "source-semantics/duplicate-call-argument" => {
+                    "source-semantics/duplicate-fsm-argument"
+                }
+                "source-semantics/missing-call-argument" => "source-semantics/missing-fsm-argument",
+                _ => "source-semantics/unknown-fsm-argument",
+            };
+            (code, message)
+        })
+    }
+
     pub(crate) fn parameter(&self, source: usize) -> usize {
         self.0.get(source).copied().unwrap_or(source)
     }

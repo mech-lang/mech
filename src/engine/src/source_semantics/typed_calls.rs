@@ -385,6 +385,7 @@ impl CanonicalSourceFrontend {
             .builder
             .declaration_schemas
             .extend(program.declarations().cloned());
+        inliner.builder.install_machines(module);
         inliner.builder.collection_identities = options.tagging;
         inliner.emit_document(document, module)
     }
