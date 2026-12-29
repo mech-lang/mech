@@ -350,21 +350,21 @@ impl ProgramCompilerView<'_> {
                 })
             };
             let catalog = Some(Arc::clone(&self.function_catalog));
+            // Only caller roots contribute outputs and lexical values.
+            // Dependencies are checked in a fresh scope.
+            let previous = if id < documents.requested {
+                if id != roots.len() {
+                    return Err(canonical_compilation_error(
+                        "an ordered checked root cannot depend on a later root",
+                    ));
+                }
+                roots.push((id, name, doc.document()));
+                id.checked_sub(1)
+                    .and_then(|prior| program.module(&names[&prior]))
+            } else {
+                None
+            };
             let module = if ordered {
-                // Check hidden producers in their own lexical scope. Only
-                // caller roots can supply names to a subsequent root.
-                let previous = if id < documents.requested {
-                    if id != roots.len() {
-                        return Err(canonical_compilation_error(
-                            "an ordered checked root cannot depend on a later root",
-                        ));
-                    }
-                    roots.push((id, name, doc.document()));
-                    id.checked_sub(1)
-                        .and_then(|prior| program.module(&names[&prior]))
-                } else {
-                    None
-                };
                 compiler.check_ordered_module_with_read_schemas(
                     &doc.document(),
                     name,
@@ -399,18 +399,9 @@ impl ProgramCompilerView<'_> {
             program.link(module).map_err(canonical_compilation_error)?;
         }
         let catalog = Arc::clone(&self.function_catalog);
-        if ordered {
-            frontend.compile_checked_roots(&roots, &program, catalog, self.graph_options)
-        } else {
-            frontend.compile_checked_graph(
-                &documents.units[0].document.document(),
-                &program,
-                &names[&0],
-                catalog,
-                self.graph_options,
-            )
-        }
-        .map_err(|e| canonical_compilation_error(e.to_string()))
+        frontend
+            .compile_checked_roots(&roots, &program, catalog, self.graph_options)
+            .map_err(|e| canonical_compilation_error(e.to_string()))
     }
 
     pub(in crate::runtime::program) fn compile_inline_executable(

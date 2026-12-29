@@ -835,7 +835,7 @@ impl Verify<'_> {
             let prior = self
                 .linked
                 .predecessor(owner)
-                .map_err(|why| Failure(Some(root.source.clone()), why))?;
+                .map_err(|why| Failure(Some(m.source.clone()), why))?;
             for (name, plan) in prior.retained_intervals() {
                 if !m
                     .retained_intervals()
@@ -843,7 +843,7 @@ impl Verify<'_> {
                     .is_some_and(|inherited| Arc::ptr_eq(inherited, plan))
                 {
                     return Err(Failure(
-                        Some(root.source.clone()),
+                        Some(m.source.clone()),
                         format!("inconsistent inherited interval for {name}"),
                     ));
                 }

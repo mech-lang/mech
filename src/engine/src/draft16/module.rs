@@ -11,11 +11,13 @@ fn bracketed(text: &str) -> Option<&str> {
 impl Module {
     pub(crate) fn empty(
         name: &str,
+        source: &mech_syntax::document::SyntaxNode,
         catalog: crate::source_semantics::CatalogScope,
     ) -> Result<Self> {
         identifier(name)?;
         Ok(Self {
             name: name.into(),
+            source: source.clone(),
             ordered: None,
             fences: Vec::new(),
             ieee_intermediates: false,
@@ -64,11 +66,7 @@ impl Module {
     }
 
     #[cfg(feature = "compiler")]
-    pub(crate) fn ordered_root(
-        &mut self,
-        source: &mech_syntax::document::SyntaxNode,
-        previous: Option<&Module>,
-    ) -> Result<()> {
+    pub(crate) fn ordered_root(&mut self, previous: Option<&Module>) -> Result<()> {
         let mut values = Declarations::default();
         let mut predecessors = Vec::new();
         if let Some(prior) = previous {
@@ -89,7 +87,6 @@ impl Module {
                 .clone_from(&prior.checked.retained_intervals);
         }
         self.ordered = Some(OrderedRoot {
-            source: source.clone(),
             values,
             predecessors,
         });
@@ -97,21 +94,32 @@ impl Module {
     }
 
     #[cfg(feature = "compiler")]
-    pub(crate) fn follows(
-        &self,
-        source: &mech_syntax::document::SyntaxNode,
-        previous: Option<&Module>,
-    ) -> bool {
-        self.ordered.as_ref().is_some_and(|root| {
-            Arc::ptr_eq(root.source.green(), source.green())
-                && root.source.source().document() == source.source().document()
-                && root.source.source().revision() == source.source().revision()
-                && match (root.predecessors.last(), previous) {
-                    (None, None) => true,
-                    (Some(owner), Some(prior)) => Arc::ptr_eq(&owner.instances, &prior.instances),
-                    _ => false,
-                }
-        })
+    pub(crate) fn matches_source(&self, source: &mech_syntax::document::SyntaxNode) -> bool {
+        let recorded = self.source.source();
+        let supplied = source.source();
+        let same_tree = Arc::ptr_eq(self.source.green(), source.green());
+        // String callers may parse identical source again. Parser-local ids
+        // and revisions alone also match unrelated inputs of the same size.
+        recorded.document() == supplied.document()
+            && recorded.revision() == supplied.revision()
+            && self.source.range() == source.range()
+            && (same_tree || self.ordered.is_none())
+            && ((same_tree && source.has_clean_parse() && self.source.has_clean_parse())
+                || recorded
+                    .chunks()
+                    .flat_map(str::bytes)
+                    .eq(supplied.chunks().flat_map(str::bytes)))
+    }
+
+    #[cfg(feature = "compiler")]
+    pub(crate) fn follows(&self, previous: Option<&Module>) -> bool {
+        self.ordered
+            .as_ref()
+            .is_some_and(|root| match (root.predecessors.last(), previous) {
+                (None, None) => true,
+                (Some(owner), Some(prior)) => Arc::ptr_eq(&owner.instances, &prior.instances),
+                _ => false,
+            })
     }
 
     #[cfg(feature = "compiler")]

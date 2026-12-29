@@ -187,7 +187,8 @@ impl CanonicalSourceFrontend {
         )
             -> Result<Option<(String, mech_core::BuiltinScalarKind)>, String>,
     ) -> Result<crate::draft16::Module, String> {
-        let module = crate::draft16::Module::empty(name, CatalogScope::new(catalog)?)?;
+        let module =
+            crate::draft16::Module::empty(name, document.syntax(), CatalogScope::new(catalog)?)?;
         self.collect_checked_module(document, imports, module, None, None, &mut resolve)
     }
 
@@ -202,8 +203,9 @@ impl CanonicalSourceFrontend {
         previous: Option<&crate::draft16::Module>,
         resolve: impl FnMut(&str, &str) -> Result<Option<(String, BuiltinScalarKind)>, String>,
     ) -> Result<crate::draft16::Module, String> {
-        let mut module = crate::draft16::Module::empty(name, CatalogScope::new(catalog)?)?;
-        module.ordered_root(document.syntax(), previous)?;
+        let mut module =
+            crate::draft16::Module::empty(name, document.syntax(), CatalogScope::new(catalog)?)?;
+        module.ordered_root(previous)?;
         self.collect_checked_module(document, imports, module, None, None, resolve)
     }
 

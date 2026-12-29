@@ -474,7 +474,11 @@ impl CanonicalSourceFrontend {
         value_modules: Option<&BTreeSet<String>>,
         resolve: impl FnMut(&str, &str) -> Result<Option<(String, BuiltinScalarKind)>, String>,
     ) -> Result<(CanonicalSourceProgram, Option<CanonicalSourceProgram>), String> {
-        let mut module = Module::empty(entry, CatalogScope::new(Some(catalog.clone()))?)?;
+        let mut module = Module::empty(
+            entry,
+            document.syntax(),
+            CatalogScope::new(Some(catalog.clone()))?,
+        )?;
         for (name, schema) in schemas {
             let ty = ResolvedType::from_schema_body(&schema.body, &schema.dimension_parameters)
                 .map_err(|e| e.to_string())?;
@@ -548,14 +552,7 @@ impl CanonicalSourceFrontend {
         catalog: Arc<mech_core::FunctionCatalog>,
         options: crate::draft16::Optimizations,
     ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
-        self.emit_checked_graph(
-            &[(0, entry, document.clone())],
-            program,
-            catalog,
-            options,
-            Publication::Document(&BTreeSet::new(), &[]),
-            None,
-        )
+        self.compile_checked_roots(&[(0, entry, document.clone())], program, catalog, options)
     }
 
     /// Requested roots in caller order. Hidden modules are linked through
@@ -567,7 +564,14 @@ impl CanonicalSourceFrontend {
         catalog: Arc<mech_core::FunctionCatalog>,
         options: Optimizations,
     ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
-        self.emit_checked_graph(roots, program, catalog, options, Publication::Ordered, None)
+        let empty = BTreeSet::new();
+        let publication = match roots {
+            [(0, name, _)] if program.module(name).is_some_and(|m| m.ordered.is_none()) => {
+                Publication::Document(&empty, &[])
+            }
+            _ => Publication::Ordered,
+        };
+        self.emit_checked_graph(roots, program, catalog, options, publication, None)
     }
 
     fn emit_checked_graph(
@@ -589,11 +593,19 @@ impl CanonicalSourceFrontend {
             let module = program
                 .module(name)
                 .ok_or_else(|| internal(site, format!("unlinked entry {name}")))?;
+            if !module.matches_source(document.syntax())
+                || module.ieee_intermediates != self.ieee_intermediates
+            {
+                return Err(SourceSemanticError {
+                    code: "source-semantics/stale-module",
+                    message: format!("recheck {name} after changing its source or float policy"),
+                    anchor: site,
+                });
+            }
             match publication {
                 Publication::Ordered
                     if *identity == ordinal
-                        && module.follows(document.syntax(), previous)
-                        && module.ieee_intermediates == self.ieee_intermediates
+                        && module.follows(previous)
                         && self.retained_result_boundary.is_none() => {}
                 Publication::Document(..) if module.ordered.is_none() => {}
                 _ => return Err(internal(site, format!("inconsistent ordered root {name}"))),

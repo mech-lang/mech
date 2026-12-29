@@ -246,13 +246,13 @@ pub(crate) struct ConstantSource {
 
 #[derive(Clone, Debug)]
 pub(crate) struct OrderedRoot {
-    pub(crate) source: mech_syntax::document::SyntaxNode,
     pub(crate) values: crate::source_semantics::Declarations,
     predecessors: Vec<OrderedOwner>,
 }
 
 #[derive(Clone, Debug)]
 pub struct Module {
+    pub(crate) source: mech_syntax::document::SyntaxNode,
     pub(crate) ordered: Option<OrderedRoot>,
     // Participating root fences in source order, including hidden results.
     pub(crate) fences: Vec<(mech_syntax::document::SyntaxNode, bool)>,

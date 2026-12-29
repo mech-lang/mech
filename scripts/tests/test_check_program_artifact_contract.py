@@ -188,7 +188,7 @@ class ProgramArtifactContractTests(unittest.TestCase):
             ("fn check_source_modules(", "&requests[id]"),
             ("fn check_source_modules(", "Interface::decode(&bytes)"),
             ("fn check_source_modules(", "check_ordered_module_with_read_schemas"),
-            ("fn check_source_modules(", "compile_checked_graph"),
+            ("fn check_source_modules(", "roots.push"),
             ("fn check_source_modules(", "compile_checked_roots"),
         ):
             with self.subTest(owner=owner, token=token):

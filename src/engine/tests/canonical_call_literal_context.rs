@@ -334,6 +334,59 @@ fn numeric_operator_rejects_catalog_observation_with_identical_types() {
 
 #[cfg(all(feature = "compiler", not(feature = "no_std")))]
 #[test]
+fn linked_emission_rejects_substituting_an_unchecked_document() {
+    use mech_engine::draft16::{Optimizations, Program};
+
+    let source = "+> fixture\nx := fixture/unsigned(12u64)";
+    let parse = |text: &str| mech_syntax::draft16::parse_document(text).unwrap();
+    let frontend = CanonicalSourceFrontend::default();
+    let mut program = Program::default();
+    let original = parse(source);
+    program
+        .link(
+            frontend
+                .check_module(&original, "app", &[], Some(catalog()))
+                .unwrap(),
+        )
+        .unwrap();
+
+    // String clients can parse the same source separately. Both parser
+    // calls start with the same document id and revision, even after an edit.
+    for options in [Optimizations::NONE, Optimizations::ALL] {
+        let emit = |tree: &DocumentSyntax| {
+            frontend.compile_checked_graph(tree, &program, "app", catalog(), options)
+        };
+        emit(&original).unwrap();
+        emit(&parse(source)).unwrap();
+        let replacement = parse(&source.replace("12u64", "99u64"));
+        let error = emit(&replacement)
+            .err()
+            .expect("the same-length edit must be checked before graph construction");
+        assert_eq!(error.code, "source-semantics/stale-module");
+        // A host-created root may reuse the original green tree with
+        // a different backing snapshot. It has no parser identity proof.
+        let rebuilt = DocumentSyntax::cast(mech_syntax::document::SyntaxNode::new_root(
+            original.syntax().green().clone(),
+            replacement.syntax().source().clone(),
+        ))
+        .unwrap();
+        assert!(emit(&rebuilt).is_err());
+        let policy_error = CanonicalSourceFrontend::default()
+            .with_ieee_intermediates(true)
+            .compile_checked_roots(
+                &[(0, "app", original.clone())],
+                &program,
+                catalog(),
+                options,
+            )
+            .err()
+            .expect("changing the float policy requires a fresh check");
+        assert_eq!(policy_error.code, "source-semantics/stale-module");
+    }
+}
+
+#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+#[test]
 fn checked_catalog_replacement_must_keep_the_selected_export_declaration_and_contract() {
     use mech_core::{ObservationContract, ObservationReplayPolicy};
     use mech_engine::draft16::Program;
