@@ -337,12 +337,38 @@ class MemoryPlannerCheckerTests(unittest.TestCase):
             ("derive_selected_turn_memory(source, node, Cow::Owned(facts), allocations, transactions)",
              "plan_resident_turn_with_text"),
             ("plan_turn_memory_with_facts(plan, node, Cow::Owned(facts))", "plan_resident_turn_with_text"),
-            ("plan.budget_violations = violations.into_boxed_slice();", "apply_observed_turn_demand"),
         ):
             with self.subTest(edge=edge):
                 root = self.fixture()
                 self.replace(root, path, edge, "use_stale_result")
                 self.assert_failure(root, f"deferred budget closure: {name}")
+
+    def test_observed_demand_and_final_output_must_reach_refinement(self):
+        for args in ("plan.borrow(), Default::default(), final_output", "plan.borrow(), observed, None"):
+            with self.subTest(args=args):
+                root = self.fixture()
+                self.replace(root, "src/engine/src/memory_planner/turn.rs",
+                             "plan.borrow(), observed, final_output", args)
+                self.assert_failure(root, "deferred budget closure: apply_observed_turn_demand")
+
+    def test_refinement_must_charge_current_work_and_return_actual_violations(self):
+        for old, new in (
+            ("implementation.unwrap_or(call.implementation_memory)", "call.implementation_memory"),
+            ("demand = checked_demand_add(complete.demand, facts.additional_demand)?", "demand = base.demand"),
+            ("let output_bytes = base.output_bytes.max(observed.persistent_bytes)", "let output_bytes = base.output_bytes"),
+            ("a.capacity_bytes == b.capacity_bytes", "true"),
+            ("a.alignment == b.alignment", "true"),
+            ("a.payload_block_capacity == b.payload_block_capacity", "true"),
+            ("base.arenas.clone()\n    } else {\n        place_allocations(&mut allocations)?",
+             "base.arenas.clone()\n    } else {\n        Box::new([])"),
+            ("base.budget_limits,", "Default::default(),"),
+            ("budget_limits: base.budget_limits,", "budget_limits: Default::default(),"),
+            ("budget_violations: violations.into_boxed_slice(),", "budget_violations: Box::new([]),"),
+        ):
+            with self.subTest(edge=old):
+                root = self.fixture()
+                self.replace(root, "src/engine/src/memory_planner/turn.rs", old, new)
+                self.assert_failure(root, "deferred budget closure: refine_turn_demand base.budget_limits")
 
     def test_call_and_aggregate_budget_scopes_cannot_be_collapsed(self):
         for helper in (

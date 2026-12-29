@@ -422,7 +422,6 @@ def failures(root: Path) -> list[str]:
     for required in (
         "resolved_footprints",
         "published_footprints",
-        "place_allocations(&mut allocations)",
         "apply_observed_turn_demand",
         "grow_transaction_family",
         "grow_transaction_stage_total",
@@ -472,6 +471,7 @@ def failures(root: Path) -> list[str]:
         "derive_selected_turn_memory(plan,node,facts,allocations,value_transactions)",
     ) or not in_order(
         selected,
+        "letarenas=place_allocations(&mutallocations)?;",
         "budget_violations.extend(mech_core::evaluate_call_memory_budget(MemoryObjectOwner::NodeOutput"
         "{node,port:0},demand,output_bytes,storage_buffer_bytes,plan.budget_limits))",
         "budget_limits:plan.budget_limits,budget_violations:budget_violations.into_boxed_slice()",
@@ -485,32 +485,47 @@ def failures(root: Path) -> list[str]:
     if (
         not in_order(
             selected,
-            "letresolved_call=derive_node_turn_call(call,&regions,node,&facts)?",
+            "letresolved_call=derive_node_turn_call(call,&regions,node,&facts,call.implementation_memory)?",
             "refresh_turn_allocations(&mutallocations,call,&resolved_call,node,&facts)?",
             "demand=checked_demand_add(demand,resolved_call.demand)?",
         )
         or "CallFootprints::Node{node,entries:&facts.resolved_footprints}" not in node_call
         or "facts.published_footprints.get(&(node,ordinal))" not in node_call
         or not all(
-            f"derive_turn_call(template,regions,footprints,Some({published}))" in node_call
+            f"derive_turn_call(template,implementation,regions,footprints,Some({published}))" in node_call
             for published in ("&[]", "&[published(0)]", "&published")
         )
         or not in_order(
             resolve,
-            "mech_core::resolve_call_memory_with_footprints("
-            "template,&template.bound_call,resolved,published,regions,&target)?",
+            "mech_core::resolve_call_memory_for_implementation("
+            "template,&template.bound_call,resolved,published,regions,&target,implementation)?",
             "call.target.limits=template.target.limits;",
         )
     ):
         found.append("turn planning omits deferred budget closure: derive_node_turn_call")
 
+    # Packed publication supplies an implementation override directly. All
+    # other measurements forward the complete observation without an override.
+    if turn_body("apply_observed_turn_demand") != "refine_turn_demand(plan.borrow(),observed,final_output,None)":
+        found.append("turn planning omits deferred budget closure: apply_observed_turn_demand")
     if not in_order(
-        turn_body("apply_observed_turn_demand"),
-        "mech_core::evaluate_call_memory_budget(MemoryObjectOwner::NodeOutput{node:plan.node,port:0},"
-        "plan.demand,plan.output_bytes,plan.storage_buffer_bytes,plan.budget_limits).into_vec()",
-        "plan.budget_violations=violations.into_boxed_slice()",
+        turn_body("refine_turn_demand"),
+        "letcomplete=derive_node_turn_call(call,&call.output_regions,base.node,&facts,"
+        "implementation.unwrap_or(call.implementation_memory))?",
+        "refresh_turn_allocations(&mutallocations,call,&complete,base.node,&facts)?",
+        "demand=checked_demand_add(complete.demand,facts.additional_demand)?",
+        "letobserved=checked_demand_add(observed,facts.additional_demand)?",
+        "demand=demand_max(demand,observed);",
+        "letoutput_bytes=base.output_bytes.max(observed.persistent_bytes);",
+        "if!base.arenas.is_empty()&&allocations.iter().zip(&base.allocations).all(|(a,b)|{"
+        "a.capacity_bytes==b.capacity_bytes&&a.alignment==b.alignment"
+        "&&a.payload_block_capacity==b.payload_block_capacity})"
+        "{base.arenas.clone()}else{place_allocations(&mutallocations)?}",
+        "letmutviolations=mech_core::evaluate_call_memory_budget(MemoryObjectOwner::NodeOutput"
+        "{node:base.node,port:0},demand,output_bytes,storage_buffer_bytes,base.budget_limits).into_vec()",
+        "budget_limits:base.budget_limits,budget_violations:violations.into_boxed_slice()",
     ):
-        found.append("turn planning omits deferred budget closure: apply_observed_turn_demand plan.budget_limits")
+        found.append("turn planning omits deferred budget closure: refine_turn_demand base.budget_limits")
     for name, output in (
         ("check_turn_planning_progress", "plan.output_bytes"),
         ("try_admit_fixed_turn_memory", "plan.output_bytes.max(observed.persistent_bytes)"),
