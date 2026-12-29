@@ -4,7 +4,6 @@ use mech_core::{
     ExternalInteraction, GenericError, MResult, MechError, OperationContractDeclaration,
     TransactionalEffectProtocol, TransactionalExternalContract, Value, ValueData, ValueDataDraft,
 };
-use mech_engine::draft16::Optimizations;
 use mech_runtime::{
     BasicCapability, CapabilityId, InMemorySourceResolver, MechRuntime, PreparedRuntimeEffect,
     ResidentDurabilityPolicy::Retained, RuntimeAfterCommitEffect, RuntimeBuilder, RuntimeEffectId,
@@ -34,7 +33,9 @@ increment(n<m_u32>) => <m_u32> := n + 1<m_u32>.
 ~adjust<m_u32 => m_u32> := unchanged
 ~state<encoder> := encoder({position: 7u64, dictionary: [1u8 2u8]})
 ~d<m_u32> := 10
+~progress<m_f64> := 1
 ~> tick {
+  progress += 0.5<m>
   state = push(state, 1u64)
   forward(log, @out, "first")
   @reserve/line <- "reserve"
@@ -371,7 +372,7 @@ fn loads(
     before: impl Fn(&Provider),
     inspect: impl Fn(&mut MechRuntime, &Provider, MResult<mech_runtime::RuntimeProgramLoadOutcome>),
 ) {
-    for options in [Optimizations::NONE, Optimizations::ALL] {
+    super::each_recovery_executor(|executor, options| {
         let mut compiler = builder(&install(delivery), true)
             .build_compiler()
             .unwrap()
@@ -399,11 +400,11 @@ fn loads(
                 .unwrap();
             }
             before(&host);
-            let result = match route {
+            let result = executor.with(|| match route {
                 "source" => rt.load_source_program(program, Retained),
                 "artifact" => rt.load_compiled_program(product.artifact().clone(), Retained),
                 _ => rt.load_bytecode_program(&bytes, Retained),
-            };
+            });
             if !recoverable {
                 let err = result.err().expect("missing prepare/commit recovery");
                 assert!(
@@ -419,13 +420,49 @@ fn loads(
                     Some(product.artifact().revision())
                 );
             }
-            inspect(&mut rt, &host, result);
+            let active_tick = result.is_ok();
+            executor.reset_stats();
+            executor.with(|| inspect(&mut rt, &host, result));
+            if active_tick {
+                // Every tick attempts exactly one eligible floating addition.
+                // Provider actions and checked exact stores stay on the host.
+                let stats = executor.stats();
+                assert!(stats.calls[0] > 0, "{route} {stats:?}");
+                let adds = stats.calls[0];
+                assert_eq!(stats.calls, [adds, 0, 0, 0]);
+                let (host, dispatched) = if executor.name() == "interpreter" {
+                    (adds, 0)
+                } else {
+                    (0, adds)
+                };
+                assert_eq!(
+                    (stats.host_lanes, stats.dispatched_lanes),
+                    (host, dispatched)
+                );
+                assert_eq!(stats.dispatched_kernels, dispatched);
+                eprintln!(
+                    "recovery {} opt={} {route} adds={adds} host={host} dispatch={dispatched} readbacks={}",
+                    executor.name(),
+                    options.lanes,
+                    stats.device_readbacks
+                );
+            }
         }
-    }
+    })
 }
 
 fn check(rt: &MechRuntime, position: u64, distance: u32) {
     assert!(rt.root_symbol_value("state").is_err());
+    assert_eq!(
+        rt.root_symbol_value("progress")
+            .unwrap()
+            .value()
+            .canonical_data_draft()
+            .unwrap(),
+        ValueDataDraft::F64(mech_core::snapshot::F64Bits::from_f64(
+            1.0 + (position - 7) as f64 * 0.5
+        ))
+    );
     assert_eq!(
         rt.program_output_value()
             .unwrap()
@@ -487,7 +524,12 @@ fn revoked_before_acceptance_cancels_the_reservation() {
     routes(|rt, host| {
         host.trace.lock().unwrap().revoke_prepare = true;
         let err = rt.step_active_program().unwrap_err();
-        assert!(format!("{err:?}").contains("uthoriz"), "{err:?}");
+        assert!(
+            format!("{err:?}").contains("resident authorization denied"),
+            "{err:?}"
+        );
+        assert_eq!(rt.resident_discarded_effect_payloads(), Some(3));
+        assert!(rt.pending_resident_delivery().is_none());
         check(rt, 7, 10);
         assert_eq!(
             host.trace.lock().unwrap().events,
@@ -537,14 +579,27 @@ fn revoked_after_acceptance_blocks_delivery_only() {
         );
         assert!(rt.retry_resident_outbox().is_err());
         host.enabled.store(true, Ordering::SeqCst);
+        let pending = rt.pending_resident_delivery().unwrap();
+        assert_eq!(
+            pending.last_failure,
+            Some(mech_runtime::RuntimeEffectFailurePhase::Authorize)
+        );
+        assert_eq!(pending.attempts, 0);
+        assert!(!pending.uncertain);
         assert!(rt.select_callback("adjust", "main", "increment").is_err());
         assert!(rt.retry_resident_outbox().unwrap().is_empty());
         check(rt, 8, 5);
-        let events = &host.trace.lock().unwrap().events;
-        assert_eq!(
-            &events[5..],
-            ["stage first", "deliver first", "stage last", "deliver last"]
-        );
+        {
+            let mut trace = host.trace.lock().unwrap();
+            assert_eq!(
+                &trace.events[5..],
+                ["stage first", "deliver first", "stage last", "deliver last"]
+            );
+            trace.revoke_commit = false;
+        }
+        rt.select_callback("adjust", "main", "increment").unwrap();
+        rt.step_active_program().unwrap();
+        check(rt, 9, 3);
     })
 }
 

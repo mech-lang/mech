@@ -19,8 +19,7 @@ pub mod specialization_parity;
 #[path = "literal_units.rs"]
 pub mod literal_units;
 
-type Probe = fn(&GraphNumericBackend, Optimizations);
-fn cpu(probe: Probe) {
+pub(crate) fn cpu(probe: impl Fn(&GraphNumericBackend, Optimizations)) {
     for opt in [Optimizations::NONE, Optimizations::ALL] {
         let executor = GraphNumericBackend::new(
             Some(Box::new(ResidentBackend::default())),

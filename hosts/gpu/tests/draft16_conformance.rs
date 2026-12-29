@@ -1,5 +1,7 @@
 //! Exercise production code across numeric executors. The same expectations
 //! are also used by the CPU-only runtime suite and the GPS/IMU replay.
+#[path = "../../../src/runtime/tests/support/decision_recovery.rs"]
+mod decision_recovery;
 #[path = "../../../src/runtime/tests/support/draft16_parity.rs"]
 mod parity;
 #[path = "../../../src/runtime/tests/support/typed_physics.rs"]
@@ -67,6 +69,10 @@ fn gpu_source_and_bytecode() {
     if hardware().is_some() {
         verify("gpu", hardware);
     }
+}
+
+fn each_recovery_executor(probe: impl Fn(&GraphNumericBackend, Optimizations)) {
+    each_numeric_executor(|_, executor, opt| probe(executor, opt));
 }
 
 fn each_numeric_executor(probe: impl Fn(&str, &GraphNumericBackend, Optimizations)) {

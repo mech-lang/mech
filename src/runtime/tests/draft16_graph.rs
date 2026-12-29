@@ -5,6 +5,8 @@
     not(feature = "no_std")
 ))]
 
+use parity::review_composition::cpu as each_recovery_executor;
+
 #[path = "support/decision_recovery.rs"]
 mod decision_recovery;
 
