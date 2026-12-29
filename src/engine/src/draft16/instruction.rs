@@ -279,35 +279,33 @@ impl CallSizes {
             .map(|(i, (a, b))| (Some(i), &a.kind, &b.kind));
         let output = (None, declared.result.as_ref(), specialized.result.as_ref());
         for (input, formal, resolved) in inputs.chain([output]) {
-            formal.visit_matrix_pairs(resolved, |path, axes, concrete| {
-                for (axis, (size, extent)) in axes.iter().zip(concrete).enumerate() {
-                    // The argument or return store enforces each fixed axis.
-                    // It can witness a live scalar without measuring the row.
-                    let actual = match (input, extent) {
-                        (_, Size::Fixed(n)) => Extent::Constant(*n),
-                        (Some(i), _) => Extent::InputAxis(i, MatrixAxis::new(path, axis)),
-                        (None, _) => Extent::ResultAxis(MatrixAxis::new(path, axis)),
+            formal.visit_extent_pairs(resolved, |path, axis, size, extent| {
+                // The argument or return store enforces each fixed axis.
+                // It can witness a live scalar without measuring the row.
+                let actual = match (input, extent) {
+                    (_, Size::Fixed(n)) => Extent::Constant(*n),
+                    (Some(i), _) => Extent::InputAxis(i, MatrixAxis::new(path, axis)),
+                    (None, _) => Extent::ResultAxis(MatrixAxis::new(path, axis)),
+                };
+                let name = match size {
+                    Size::Bind(name) | Size::Name(name) => name,
+                    Size::Any | Size::Fixed(_) => return,
+                    _ if matches!(extent, Size::Fixed(_)) => return,
+                    _ => {
+                        computed.push((input, actual, size));
+                        return;
+                    }
+                };
+                let witness = witnesses.entry(name).or_insert_with(|| actual.clone());
+                if *witness != actual {
+                    let list = if input.is_some() {
+                        &mut checks.inputs
+                    } else {
+                        &mut checks.returns
                     };
-                    let name = match size {
-                        Size::Bind(name) | Size::Name(name) => name,
-                        Size::Any | Size::Fixed(_) => continue,
-                        _ if matches!(extent, Size::Fixed(_)) => continue,
-                        _ => {
-                            computed.push((input, actual, size));
-                            continue;
-                        }
-                    };
-                    let witness = witnesses.entry(name).or_insert_with(|| actual.clone());
-                    if *witness != actual {
-                        let list = if input.is_some() {
-                            &mut checks.inputs
-                        } else {
-                            &mut checks.returns
-                        };
-                        list.require(actual.clone(), witness.clone());
-                        if matches!(actual, Extent::Constant(_)) {
-                            *witness = actual;
-                        }
+                    list.require(actual.clone(), witness.clone());
+                    if matches!(actual, Extent::Constant(_)) {
+                        *witness = actual;
                     }
                 }
             });

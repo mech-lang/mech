@@ -15,17 +15,12 @@ impl Extent {
         input: impl Fn(usize) -> Option<&'a Kind> + Copy,
         output: Option<&Kind>,
     ) -> bool {
-        fn axis(mut kind: &Kind, location: &MatrixAxis) -> bool {
-            for &index in &location.members {
-                let Kind::Tuple(fields) = kind else {
-                    return false;
-                };
-                let Some(field) = fields.get(index) else {
-                    return false;
-                };
-                kind = field;
-            }
-            matches!(kind,Kind::Matrix(_,axes) if location.axis < axes.len())
+        fn axis(kind: &Kind, location: &MatrixAxis) -> bool {
+            let mut visible = false;
+            kind.visit_extent_pairs(kind, |path, axis, _, _| {
+                visible |= location.members.as_ref() == path && location.axis == axis;
+            });
+            visible
         }
         match self {
             Self::Scalar(i) => {

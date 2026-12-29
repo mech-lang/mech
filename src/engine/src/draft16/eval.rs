@@ -238,6 +238,41 @@ impl<'a> Frame<'a> {
         }
     }
 
+    fn receiver_witness(
+        &self,
+        size: &Size,
+        plan: &mut instruction::ReceiverSizes,
+    ) -> Result<Extent> {
+        Extent::resolve(size, &mut |key| {
+            let i = plan.sources.len();
+            if let Some(binding) = self.locals.bindings.get(key) {
+                if !matches!(&binding.value.kind, Kind::Numeric(k)
+                    if k.repr == Repr::U64 && k.unit.is_scalar())
+                {
+                    return Err(format!("expected a u64 size witness '{key}'"));
+                }
+                if binding.constant
+                    && let Some(n) = binding.value.number().and_then(Number::as_u64)
+                {
+                    return Ok(Extent::Constant(n));
+                }
+                plan.sources.push((key.clone(), binding.value.kind.clone()));
+                Ok(Extent::Scalar(i))
+            } else if let Some((input, axis)) = self.size_axes.get(key) {
+                let source = self
+                    .locals
+                    .bindings
+                    .get(input)
+                    .ok_or_else(|| format!("missing source for size witness '{key}'"))?;
+                plan.sources
+                    .push((input.clone(), source.value.kind.clone()));
+                Ok(Extent::InputAxis(i, axis.clone()))
+            } else {
+                Err(format!("missing size witness '{key}'"))
+            }
+        })
+    }
+
     fn receiver_sizes(
         &self,
         target: &mut Kind,
@@ -254,6 +289,31 @@ impl<'a> Frame<'a> {
                     path.pop();
                 }
                 return Ok(());
+            }
+            (nominal @ Kind::Nominal { .. }, origin @ Kind::Nominal { .. }) if annotated => {
+                // The represented matrix is private. Only dimensions exposed
+                // by the family are valid witnesses in the receiver's scope.
+                let mut checked = Ok(());
+                nominal.visit_extent_pairs(origin, |members, axis, size, actual| {
+                    if checked.is_err()
+                        || matches!(size, Size::Fixed(_) | Size::Bind(_) | Size::Any)
+                    {
+                        return;
+                    }
+                    checked = self.receiver_witness(size, plan).and_then(|expected| {
+                        if let (Extent::Constant(n), Size::Fixed(m)) = (&expected, actual) {
+                            if n != m {
+                                return Err(format!("shape mismatch: expected {n}, found {m}"));
+                            }
+                        } else {
+                            let location =
+                                MatrixAxis::new(&[path.as_slice(), members].concat(), axis);
+                            plan.checks.require(Extent::ResultAxis(location), expected);
+                        }
+                        Ok(())
+                    });
+                });
+                return checked;
             }
             (Kind::Matrix(_, axes), Kind::Matrix(_, actual)) => (axes, actual),
             _ => return Ok(()),
@@ -274,34 +334,7 @@ impl<'a> Frame<'a> {
             if !annotated || matches!(size, Size::Fixed(_) | Size::Bind(_)) {
                 continue;
             }
-            let expected = Extent::resolve(size, &mut |key| {
-                let i = plan.sources.len();
-                if let Some(binding) = self.locals.bindings.get(key) {
-                    if !matches!(&binding.value.kind, Kind::Numeric(k)
-                        if k.repr == Repr::U64 && k.unit.is_scalar())
-                    {
-                        return Err(format!("expected a u64 size witness '{key}'"));
-                    }
-                    if binding.constant
-                        && let Some(n) = binding.value.number().and_then(Number::as_u64)
-                    {
-                        return Ok(Extent::Constant(n));
-                    }
-                    plan.sources.push((key.clone(), binding.value.kind.clone()));
-                    Ok(Extent::Scalar(i))
-                } else if let Some((input, axis)) = self.size_axes.get(key) {
-                    let source = self
-                        .locals
-                        .bindings
-                        .get(input)
-                        .ok_or_else(|| format!("missing source for size witness '{key}'"))?;
-                    plan.sources
-                        .push((input.clone(), source.value.kind.clone()));
-                    Ok(Extent::InputAxis(i, axis.clone()))
-                } else {
-                    Err(format!("missing size witness '{key}'"))
-                }
-            })?;
+            let expected = self.receiver_witness(size, plan)?;
             if let Extent::Constant(n) = expected {
                 *size = Size::Fixed(n);
             } else {
@@ -730,7 +763,13 @@ impl<'a> Frame<'a> {
             return self.convert_aggregate(v, target, site);
         }
         if !target.accepts(&v.kind) {
-            return Err(self.module.kind_mismatch(target, &v.kind));
+            if !target.can_check_nominal_sizes(&v.kind) {
+                return Err(self.module.kind_mismatch(target, &v.kind));
+            }
+            // Keep the producer axes until the receiving boundary has
+            // checked them. Retagging now would manufacture size evidence.
+            self.flow.may_fail = true;
+            return Ok(v);
         }
         v.kind = target.clone();
         Ok(v)

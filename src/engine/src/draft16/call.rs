@@ -61,13 +61,11 @@ impl Frame<'_> {
             let Some(input) = &param.name else { continue };
             param
                 .kind
-                .visit_matrix_pairs(&resolved.kind, |path, axes, _| {
-                    for (axis, size) in axes.iter().enumerate() {
-                        if let Size::Bind(name) = size {
-                            self.size_axes
-                                .entry(name.clone())
-                                .or_insert_with(|| (input.clone(), MatrixAxis::new(path, axis)));
-                        }
+                .visit_extent_pairs(&resolved.kind, |path, axis, size, _| {
+                    if let Size::Bind(name) = size {
+                        self.size_axes
+                            .entry(name.clone())
+                            .or_insert_with(|| (input.clone(), MatrixAxis::new(path, axis)));
                     }
                 });
         }

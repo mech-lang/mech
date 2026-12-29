@@ -390,6 +390,11 @@ impl Scalars<'_> {
                 .convert(Scalar::stored(edge, a), b, Destination::Assignment)?
                 .edge()),
             (Kind::Matrix(..), Kind::Matrix(..)) => self.store_matrix(edge, from, to),
+            (Kind::Nominal { repr: source, .. }, Kind::Nominal { repr: target, .. })
+                if to.can_check_nominal_sizes(from) =>
+            {
+                self.store_member(edge, source, target)
+            }
             (Kind::Matrix(a, _), Kind::Set(b)) if a == b && !a.affine() => {
                 let target = self.cell_schema(to)?;
                 self.builder.conform_schema_draft(

@@ -440,6 +440,32 @@ fn nominal_sizes_and_decoded_templates_keep_their_identity() {
 }
 
 #[test]
+fn only_public_physical_sizes_witness_live_nominal_equality() {
+    let mut k = Kinds::new("warehouse");
+    k.declare("<panel(*T,r<u64>,c<u64>)>", "<[T]:r,c>", true)
+        .unwrap();
+    k.declare("<copy(*T,r<u64>,c<u64>)>", "<[T]:r,c>", true)
+        .unwrap();
+    k.declare("<tag(n<u64>)>", "<[f64]:1,5>", true).unwrap();
+    let a = k.resolve("<panel(f64,*m,*n)>").unwrap();
+    let b = k.resolve("<panel(f64,2,3)>").unwrap();
+    let mut axes = vec![];
+    a.visit_extent_pairs(&b, |path, i, _, v| {
+        assert!(path.is_empty());
+        axes.push((i, v.clone()));
+    });
+    assert_eq!(axes, vec![(0, Size::Fixed(2)), (1, Size::Fixed(3))]);
+    assert!(a.can_check_nominal_sizes(&b));
+    assert!(!a.accepts(&b));
+    for other in ["copy(f64,2,3)", "panel(f32,2,3)", "panel(f64,3,2)"] {
+        let wrong = k.resolve(&format!("<{other}>")).unwrap();
+        assert!(!b.can_check_nominal_sizes(&wrong));
+    }
+    let tag = k.resolve("<tag(*n)>").unwrap();
+    assert!(!tag.can_check_nominal_sizes(&k.resolve("<tag(5)>").unwrap()));
+}
+
+#[test]
 fn reject_wrong_roles_and_duplicate_binders() {
     let k = Kinds::new("main");
     for invalid in [

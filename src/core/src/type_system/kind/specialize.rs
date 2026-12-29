@@ -155,11 +155,9 @@ impl Substitution {
     /// Only observable axes are witnesses. Keep each open dimension live
     /// for the call's equality checks. Never infer one from a missing payload.
     fn observe_axes(&mut self, declared: &Kind, actual: &Kind) {
-        declared.visit_matrix_pairs(actual, |_, axes, extents| {
-            for (axis, extent) in axes.iter().zip(extents) {
-                if let (Size::Bind(name) | Size::Name(name), Size::Any) = (axis, extent) {
-                    self.sizes.entry(name.clone()).or_insert(Size::Any);
-                }
+        declared.visit_extent_pairs(actual, |_, _, axis, extent| {
+            if let (Size::Bind(name) | Size::Name(name), Size::Any) = (axis, extent) {
+                self.sizes.entry(name.clone()).or_insert(Size::Any);
             }
         });
     }
@@ -306,33 +304,104 @@ impl Kind {
         }
     }
 
-    /// Pair each directly observable matrix with its counterpart in a concrete
-    /// kind. Tuple positions are zero based here, even for a single member.
-    /// Optional and opaque payloads are not unconditional size witnesses.
-    pub fn visit_matrix_pairs<'a>(
+    /// Visit the axes that can witness sizes for a call. A tuple member
+    /// has a projection path. A nominal wrapper has no extra physical slot,
+    /// but exposes only its own size arguments. A missing optional payload
+    /// cannot witness a size.
+    pub fn visit_extent_pairs<'a>(
         &'a self,
         other: &Self,
-        mut visit: impl FnMut(&[usize], &'a [Size], &[Size]),
+        mut visit: impl FnMut(&[usize], usize, &'a Size, &Size),
     ) {
         fn walk<'a>(
             formal: &'a Kind,
             concrete: &Kind,
             path: &mut Vec<usize>,
-            visit: &mut impl FnMut(&[usize], &'a [Size], &[Size]),
+            public: Option<(&[Size], &[Size])>,
+            visit: &mut impl FnMut(&[usize], usize, &'a Size, &Size),
         ) {
             match (formal, concrete) {
-                (Kind::Matrix(_, axes), Kind::Matrix(_, observed)) => visit(path, axes, observed),
+                (Kind::Matrix(_, axes), Kind::Matrix(_, observed)) => {
+                    for (axis, (a, b)) in axes.iter().zip(observed).enumerate() {
+                        if public
+                            .is_none_or(|(xs, ys)| xs.iter().zip(ys).any(|pair| pair == (a, b)))
+                        {
+                            visit(path, axis, a, b);
+                        }
+                    }
+                }
                 (Kind::Tuple(fields), Kind::Tuple(values)) => {
                     for (i, (field, value)) in fields.iter().zip(values).enumerate() {
                         path.push(i);
-                        walk(field, value, path, visit);
+                        walk(field, value, path, public, visit);
                         path.pop();
                     }
+                }
+                (
+                    Kind::Nominal {
+                        origin: a,
+                        sizes: xs,
+                        repr: x,
+                        ..
+                    },
+                    Kind::Nominal {
+                        origin: b,
+                        sizes: ys,
+                        repr: y,
+                        ..
+                    },
+                ) if a == b && !xs.is_empty() && public.is_none() => {
+                    walk(x, y, path, Some((xs, ys)), visit);
                 }
                 _ => {}
             }
         }
-        walk(self, other, &mut Vec::new(), &mut visit);
+        walk(self, other, &mut Vec::new(), None, &mut visit);
+    }
+
+    /// A checked size equality may relate two instances of one nominal
+    /// family. It never changes the family's type arguments or grants an
+    /// inspection right. Every differing parameter must have physical
+    /// evidence. A phantom parameter cannot be checked by measuring storage.
+    pub fn can_check_nominal_sizes(&self, other: &Self) -> bool {
+        let (
+            Self::Nominal {
+                origin: a,
+                args: x,
+                sizes: xs,
+                affine: p,
+                ..
+            },
+            Self::Nominal {
+                origin: b,
+                args: y,
+                sizes: ys,
+                affine: q,
+                ..
+            },
+        ) = (self, other)
+        else {
+            return false;
+        };
+        if xs == ys || a != b || x != y || p != q || xs.len() != ys.len() {
+            return false;
+        }
+        for (expected, actual) in xs.iter().zip(ys) {
+            if expected == actual {
+                continue;
+            }
+            if matches!((expected, actual), (Size::Fixed(_), Size::Fixed(_))) {
+                return false;
+            }
+            let mut observable = false;
+            self.visit_extent_pairs(other, |_, _, left, right| {
+                observable |= (left, right) == (expected, actual);
+            });
+            if !observable {
+                return false;
+            }
+        }
+        true
     }
 
     pub(super) fn visit_sizes(&self, visit: &mut impl FnMut(&str, bool)) {
