@@ -171,6 +171,17 @@ fn callback_contracts_survive_all_loaders() {
 }
 
 #[test]
+fn record_receivers_all_executors() {
+    use parity::review_composition::numeric_receivers;
+    each_numeric_executor(|_, ex, opt| {
+        numeric_receivers::complex(ex, opt);
+        numeric_receivers::integral(ex, opt);
+        numeric_receivers::exact_product(ex, opt);
+        numeric_receivers::reduced_scale(ex, opt);
+    });
+}
+
+#[test]
 fn live_float_edges_all_executors() {
     each_numeric_executor(|name, executor, opt| {
         parity::review_composition::check_refined_comparisons(executor, opt);
