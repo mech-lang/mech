@@ -24,7 +24,8 @@ See the [verification percentage](../draft16-implementation-plan.md#work-list-fo
 [public sizes across opaque calls](#public-sizes-across-opaque-calls),
 [matrix storage and numeric receivers](#matrix-storage-and-numeric-receivers),
 [provider assignments and shared observations](#provider-assignments-and-shared-observations),
-[counted calls and recursive observations](#counted-calls-and-recursive-observations) and
+[counted calls and recursive observations](#counted-calls-and-recursive-observations),
+[ordered evidence and linked source identity](#ordered-evidence-and-linked-source-identity) and
 [restart and recovery checks](#restart-after-a-lost-reply) for the latest results.
 
 ## What changed in the compiler
@@ -5909,6 +5910,216 @@ failed its public CLI inventory check. It selected 101 tests and
 expected three. All 101 names match the expected list on the local
 #1029 rehearsal at `63d62d9512`. The live parent still needs that
 repair and a new qualification run.
+
+### Ordered evidence and linked source identity
+
+This series extends [#1034](https://github.com/mech-lang/mech/issues/1034)
+and the intermediate arithmetic checks in
+[#1075](https://github.com/mech-lang/mech/issues/1075). C-0603 remains
+partial. The controls compare direct and decoded artifacts and use
+`tag<m> := 1` or an equivalent private binding where the declarations
+should have no effect.
+
+#### Places and publication
+
+* At `be4715fcd2`, `record.value += 2u32` could stop during checking
+  with an invalid assignment target after adding the tag. At
+  `e88ec3f9a4`, `Frame::update_cell` checks direct record destinations
+  and both table cell spellings. It checks the receiver again after
+  evaluating the right side. `Scalars::updated_value` addresses the
+  field on the current version through `SemanticBuilder::addressed_field`.
+  The sibling survives. Successive turns give 8, 10 and 12. A direct
+  store gives 7. A meter plus 25 cm gives 1.25 m. A substituted field
+  with the same kind used to pass verification and now fails.
+* Exact field equality also rejected a valid two-column read under
+  a declared wildcard width. At `e205caa0cb`, `Verify::field` checks
+  the selected name against the retained selector and the result against
+  the member. Reading a stored pair through either `[u32]:1,*` or
+  `[u32]` yields `3u32`. A changed height or element kind and a narrowed
+  write destination all fail before graph emission.
+* Ordered checked documents previously rejected participating fences.
+  A single document could lose its second output. At `8e25ddebd6`,
+  `root_nodes` retains fence owners and output flags. The ordinary and
+  checked paths both use `SemanticBuilder::publish_document_slot`.
+  A pair of roots gives 4, 7, 3 and 7 including presentation outputs.
+  A visible affine owner is rejected. Hidden results stay private,
+  named and disabled fences stay outside the root, and a visible final
+  result is published once.
+
+#### Ordered state, effects and captures
+
+* At `645824d467`, a requested root can use the existing observation
+  and activation machinery. The blanket provider and handler rejection
+  in `Module::collect` is gone. Both paths qualify inputs through
+  `ordered_input_name`. `emit_documents` drops previous resource aliases
+  at the root boundary. A later file inherits the sampled value. A new
+  direct access needs its own grant. Live samples 41 and 9 yield 42
+  and 10, with one plan and no live reads during compilation. Three
+  ticks advance the earlier value through 1, 2 and 3 and the later
+  result through 2, 3 and 4.
+* `Program::ordered_dependencies` rejects a hidden handler or context
+  instead of dropping it. Checking only the file asking for a schema
+  still allowed an earlier file to plan once. At `11aa61d664`,
+  `check_source_modules` checks every hidden ordered dependency through
+  `DocumentUnit::require_declaration_dependency` before the first lookup.
+  The first read now has zero provider plans and zero live samples
+  for a later hidden handler, annotated view or inferred view.
+* A later file carrying `~v<u64:1..=n>` previously failed verification
+  with an unexpected interval. A subsequent assignment to `n` also
+  exposed a missing evidence dependency. `Frame::with_live_globals`
+  seeds the incoming versions for both handlers and ordered roots.
+  The verifier checks the original predecessor's retained plans before
+  local declarations. Deleting an inherited plan fails verification.
+  Lowering the bound from 4 to 3 succeeds. Both attempts to lower it
+  to 2 fail and leave 3 published.
+* A named function previously reported an unknown `seed` from an
+  earlier file. `ConstantSource` pairs a defining ordinal with a local
+  statement. `Verified::constant_source` checks the producer before
+  `Scalars::inline_body` replays its initializer in the defining module.
+  This replaces replay by an index into the current module. The
+  function converts 3 m to 300 cm. A tuple, a local constant and
+  a separate hidden seed yield 1,100 cm. A mutable binding and an
+  immutable alias of a live value are both denied.
+* At `316de6407f`, each root retains one predecessor link and its
+  ordinal. This removes the growing vector of all prior identities
+  at every root. `Module::follows` checks name, instance identity and
+  consecutive ordinals. Three roots requested in order z, a, middle
+  yield 3, 5 and 800. Each defines a producer at local statement zero.
+
+#### Source identity and arithmetic policy
+
+A client could check `fixture/unsigned(12u64)` then supply
+`fixture/unsigned(99u64)` with the same document id and revision.
+At `72e5c69a0d`, `Module` retains the checked root for every entry.
+`check_source_modules` has one call to `compile_checked_roots` for
+single and ordered publication. Its independent call to
+`compile_checked_graph` is gone. The public single-document methods
+remain compatibility delegates. They do no type selection.
+`Module::matches_source` accepts the same retained occurrence and
+allows an identical reparse for a single module. A replacement snapshot,
+a same-length edit and an incompatible intermediate float policy fail
+before emission. Ordered roots still require their retained tree.
+
+The first engine run also accepted a newly added mismatched-policy
+control against the earlier library. At `78295e1b71`, `Program::link`
+checks intermediate float policies on dependency edges before requesting
+specializations. Both directions fail and both corrected clients link
+without replacing the program. The interface encoding is unchanged.
+
+#### Review boundaries
+
+The table uses `git diff --numstat BASE HEAD -- src scripts`. Test
+counts include the verifier's inline tests. Production includes the
+architecture checker. The last row compares the endpoints.
+
+| Base | Head | Production and checker | Tests |
+| --- | --- | ---: | ---: |
+| `be4715fcd2` | `e88ec3f9a4` | +109/−35 | +72/−0 |
+| `e88ec3f9a4` | `8e25ddebd6` | +97/−51 | +131/−0 |
+| `8e25ddebd6` | `645824d467` | +186/−57 | +260/−0 |
+| `645824d467` | `8500c54d59` | +5/−4 | +0/−0 |
+| `8500c54d59` | `e205caa0cb` | +68/−40 | +67/−28 |
+| `e205caa0cb` | `72e5c69a0d` | +79/−66 | +54/−1 |
+| `72e5c69a0d` | `316de6407f` | +46/−35 | +41/−0 |
+| `316de6407f` | `11aa61d664` | +36/−8 | +8/−1 |
+| `11aa61d664` | `78295e1b71` | +12/−2 | +32/−0 |
+| `be4715fcd2` | `78295e1b71` | +553/−213 | +636/−1 |
+
+#### Local checks
+
+The final local runs at `78295e1b71` passed 1,345 engine, 1,587 runtime
+and 216 CLI tests. The runtime skipped one manual source-admission
+profiler. Both architecture checks, 76 mutation tests and seven feature
+profiles passed. The reference audit covered 577 rows in completed
+groups. All 18 controls on the ten new rows were checked separately
+against their recorded revisions and execution logs.
+
+The source-only profile repair passed 14 full-source catalog cases,
+93 WASM tests and 56 scene tests. The browser release used the Rust
+fallback for wasm-bindgen. Node validated the module and its project
+exports before and after stripping debug names. These are local results.
+
+```sh
+export MECH_REQUIRE_GPU=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_PROFILE_DEV_DEBUG=0
+cargo test --locked --offline -p mech-engine --features full_compiler,serde,resident-artifact,mech-core/full --lib --test canonical_source_review --test canonical_source_semantics --test canonical_source_structures --test resident_ekf_artifact_closure --test canonical_source_completion --test canonical_call_literal_context --no-fail-fast
+cargo test --locked --offline -p mech-runtime --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks,compute --test canonical_mixed_resource_planning --lib --test draft16_graph --test canonical_constant_binding --test source_acceptance --test canonical_config_profile --test canonical_call_visibility --test canonical_declaration_handoff --test canonical_source_index --no-fail-fast
+cargo test --offline --locked -p mech --no-default-features --features run,build,cranelift_build,draft16-native,draft16-gpu,pretty_print --lib --test draft16_run --test mech_cli_host --no-fail-fast -- --test-threads=2
+for features in source resident-artifact resident-artifact,quantity-arithmetic compiler full_compiler
+do
+  cargo check --locked --offline -p mech-engine --no-default-features --features "$features" || exit 1
+done
+for features in full_source full_compiler
+do
+  cargo check --locked --offline -p mech-runtime --no-default-features --features "$features" || exit 1
+done
+python3 -B scripts/check-program-artifact-contract.py
+python3 -B scripts/check-type-system.py
+python3 -B -m unittest scripts.tests.test_check_program_artifact_contract scripts.tests.test_check_type_system
+python3 scripts/draft16_progress.py --check --audit-references
+cargo +nightly-2026-03-03 run --locked --offline --manifest-path tests/fixtures/full-source-runtime/Cargo.toml
+cargo test --locked --offline -p mech-wasm --no-default-features --features browser_project
+cargo test --locked --offline -p mech-scene --all-features
+out=$(mktemp -d)
+wasm-pack build src/wasm --target web --out-dir "$out" --no-default-features --features browser_project --locked
+python3 -B - "$out" <<'PY'
+from pathlib import Path
+import runpy,sys
+tools=runpy.run_path("scripts/build-wasm.py")
+pkg=Path(sys.argv[1])
+glue=(pkg/"mech_wasm.js").read_text()
+assert all(export in glue for export in tools["PROFILES"]["browser"][1])
+tools["strip_debug_names"](pkg/"mech_wasm_bg.wasm")
+PY
+cd "$out" && node --input-type=module <<'JS'
+import { readFileSync } from 'node:fs';
+import assert from 'node:assert/strict';
+import { initSync, WasmDocument, WasmProject } from './mech_wasm.js';
+const code = readFileSync('mech_wasm_bg.wasm');
+assert(WebAssembly.validate(code));
+initSync({module: code});
+assert.equal(typeof WasmDocument, 'function');
+assert.equal(typeof WasmProject.validateStaticSources, 'function');
+assert.equal(WasmProject.supportsServedDocumentProvenance(), true);
+console.log('WebAssembly validated, loaded and verified project exports', code.byteLength);
+JS
+```
+
+#### Hosted checks and remaining compiler work
+
+The [previous hosted run](https://github.com/mech-lang/mech/actions/runs/52627017383)
+checked merge `c69ba9b198` with base `2c084ec712` and head
+`be4715fcd2`. Of 45 jobs, 31 passed, 13 failed including three
+summary jobs, and one was skipped. The native plan passed.
+The full-source fixture, scene, browser standard and
+WASM owner logs each reported the unused `planned` parameter at
+`compiler.rs:1023` in builds without the compiler. This regression
+came from the new projection API. At `8500c54d59` the optional cache
+parameter is named `_planned` and the architecture check still
+requires that exact cache at schema lookup. No lint was disabled.
+
+The [same-binary job](https://github.com/mech-lang/mech/actions/runs/52627017383/job/162856092821)
+passed 63, failed ten and ignored two. All ten names and individual
+diagnostics or value pairs matched the
+[earlier base](https://github.com/mech-lang/mech/actions/runs/51489184203/job/159120607946)
+after accounting for the compiler location moving from line 139 to
+140. This comparison cannot establish a common cause. The public CLI
+job selected 101 unique names and expected three. All 101 match the
+local parent rehearsal at `63d62d9512`. Native codegen and static
+formatting failed. Windows hit the path length limit and hosted native
+checkout timed out at two minutes. These checks remain open.
+
+The retirement audit returned 1 at each checkpoint. The pinned seven
+files at `7e6bf7f6fa` contained 4,754 lines. At `78295e1b71` the
+remaining three contain 4,572 lines, up 73 since `be4715fcd2`.
+One of seven references is a test. `needs_type_environment` still
+selects a checker in `compile_projection` and
+`compile_canonical_graph_document`. The checked inliner remains.
+Scalar, collection and call emission still have independent decisions
+in `typed_scalar.rs`, `typed_aggregates.rs` and `typed_calls.rs`.
+Ordered checked roots still restrict callback bindings, inline and
+comment presentation, imports from later requested roots and live
+evaluation of hidden dependencies. Direct record fields are covered.
+Nested record updates still need separate verification.
 
 ### CI before the provider changes
 
