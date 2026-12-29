@@ -3,7 +3,7 @@
 ## Work list for PR #1030
 
 <!-- draft16-progress -->
-**96.8% verified** · 274 of 283 groups complete · 7 partial · 2 unverified
+**97.5% verified** · 276 of 283 groups complete · 5 partial · 2 unverified
 
 Each required group in the [case ledger](measurements/draft16-platform.csv)
 counts once. A group earns credit when its parent and **every** recorded
@@ -39,10 +39,10 @@ through a replaceable slot. Now `"x" |3> slot(@out, _)` delivers three
 lines with three records. Two records fail reservation. Each of the two
 linked writers has a separate send site on each iteration.
 
-**What still earns zero?** S-0867 covers the lifetime of storage readers.
-Two pinned readers survive failed turns, a committed retry and unload.
-The asynchronous device and turn arena cases still need evidence.
-Compare `python3 scripts/draft16_progress.py --case S-0854 --case S-0867`.
+**What still earns zero?** S-0830 covers stability and publication.
+The journal restores a held sample and its pending actions. Suspended
+captures still need a complete stability check. Compare these cases
+with `python3 scripts/draft16_progress.py --case S-0830 --case S-0867`.
 
 The ledger records the revision of each observation. A newly discovered
 missing case can reopen its group. Even at 283/283, a release would need a
@@ -55,13 +55,13 @@ backend qualification and green integration checks.
 <!-- draft16-outcomes -->
 | Observed outcome | Completed groups |
 | --- | ---: |
-| Result published | 228 |
-| Compile rejection | 155 |
+| Result published | 230 |
+| Compile rejection | 156 |
 | Admission rejection | 11 |
-| Turn aborted | 55 |
-| Regression passed | 29 |
+| Turn aborted | 57 |
+| Regression passed | 30 |
 
-These rows overlap. Each of the 274 distinct completed groups earns one point, even when it covers several outcomes.
+These rows overlap. Each of the 276 distinct completed groups earns one point, even when it covers several outcomes.
 <!-- /draft16-outcomes -->
 
 The stages come from the [ledger](measurements/draft16-platform.csv).
@@ -85,7 +85,7 @@ contribute more. Unverified means the ledger lacks evidence for that group.
 | §§1–2 Syntax, names and modules | 100.0% | 12/12 | 0 | 0 |
 | §3 Parameters and shapes | 100.0% | 7/7 | 0 | 0 |
 | §§4–5 Numbers, units and refinements | 90.0% | 27/30 | 3 | 0 |
-| §§6–9 Calls, authority, ownership and turns | 88.5% | 23/26 | 3 | 0 |
+| §§6–9 Calls, authority, ownership and turns | 96.2% | 25/26 | 1 | 0 |
 | §10 Worked examples | 100.0% | 4/4 | 0 | 0 |
 | §11.1 Revised compiler baseline | 100.0% | 30/30 | 0 | 0 |
 | §§11.2–11.3 Interfaces, syntax and inference | 100.0% | 33/33 | 0 | 0 |
@@ -108,9 +108,8 @@ evidence. Issue closure and CI checks are tracked separately.
 | Issue | Verified | Complete | Partial | Unverified |
 | --- | ---: | ---: | ---: | ---: |
 | [#1043](https://github.com/mech-lang/mech/issues/1043) · 3 left | 97.3% | 109/112 | 3 | 0 |
-| [#1034](https://github.com/mech-lang/mech/issues/1034) · 2 left | 50.0% | 2/4 | 1 | 1 |
 | [#1044](https://github.com/mech-lang/mech/issues/1044) · 2 left | 33.3% | 1/3 | 1 | 1 |
-| [#1039](https://github.com/mech-lang/mech/issues/1039) · 1 left | 92.9% | 13/14 | 1 | 0 |
+| [#1034](https://github.com/mech-lang/mech/issues/1034) · 1 left | 75.0% | 3/4 | 0 | 1 |
 | [#1040](https://github.com/mech-lang/mech/issues/1040) · 1 left | 88.9% | 8/9 | 1 | 0 |
 <!-- /draft16-issues -->
 
@@ -132,8 +131,6 @@ observations and missing checks.
 | S-0377 · §4.7 | partial | Enforce finite results, gradual underflow, ties to even and signed zero | [#1043](https://github.com/mech-lang/mech/issues/1043) |
 | S-0552 · §5.7 | partial | Respect store, operand and call boundaries | [#1043](https://github.com/mech-lang/mech/issues/1043) |
 | S-0830 · §9 | partial | Commit compatible state and ordered actions together | [#1040](https://github.com/mech-lang/mech/issues/1040) |
-| S-0836 · §9.1 | partial | Invalidate observation evidence when its version changes | [#1034](https://github.com/mech-lang/mech/issues/1034) |
-| S-0867 · §9.4 | partial | Keep rollback storage separate from logical ownership | [#1039](https://github.com/mech-lang/mech/issues/1039) |
 | C-0603 · §12.2 | unverified | Enforce conversions, witnesses, ownership and provider access before use | [#1034](https://github.com/mech-lang/mech/issues/1034) |
 | C-0610 · §12.3 | partial | Verify all execution observations including matching-unit code generation | [#1044](https://github.com/mech-lang/mech/issues/1044) |
 | C-0653 · §13.1 | unverified | Require identical observations from source and wire | [#1044](https://github.com/mech-lang/mech/issues/1044) |
@@ -185,11 +182,20 @@ had 19 of 38 required issues closed (50.0%). The open work comprises 11
 language and qualification issues, five CI issues and three stack issues.
 Four follow-ups are outside that count.
 
-**Current checkpoint.** [One saved ticket](measurements/draft16-platform.md#cli-suspended-ticket)
+**Current checkpoint.** [Optional lane grouping](measurements/draft16-platform.md#optional-lane-grouping)
+completes S-0836. Changing the divisor while keeping the same row shape
+can change which error comes first. Both schedules preserve the error
+order, the previous result and the order of the writes on retry.
+
+**Earlier checkpoint.** [Lifetime of physical readers](measurements/draft16-platform.md#lifetime-of-physical-readers)
+completes S-0867. Two device submissions keep storage reserved after
+the owner goes away. A reusable arena offset cannot back a retained
+output. A snapshot of dedicated storage stays readable.
+
+**Earlier checkpoint.** [One saved ticket](measurements/draft16-platform.md#cli-suspended-ticket)
 completes S-0854. A suspended machine returns 7. Consuming its ticket
 twice fails during compilation. Aborting a resume leaves the original
 ticket available. A committed successor rejects the previous wakeup.
-Optional scheduling decisions in S-0836 remain open.
 
 **Earlier checkpoint.** [Measurements across suspension](measurements/draft16-platform.md#measurements-across-suspension)
 complete S-0571. A machine can save a reading in centimeters, then prove

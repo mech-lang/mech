@@ -3001,6 +3001,223 @@ cargo test --offline --locked --target-dir target/graph-tests -p mech --no-defau
 cargo test --offline --locked -p mech-gpu -p mech-stdlib --no-default-features --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native,mech-gpu/draft16-native,mech-gpu/draft16-gpu --test draft16_conformance --no-fail-fast -- --nocapture --test-threads=1 suspended_ticket_all_executors measured_continuations_all_executors owner_and_selector_versions_all_executors
 ```
 
+### Lifetime of physical readers
+
+[The physical storage case](https://github.com/mech-lang/mech/issues/1039)
+adds two checks to the pinned-reader and rollback tests. Both originally
+failed in the memory domain. At `ff478edcf8` both pass, including the
+control for retaining a dedicated region.
+
+* `MemoryDomain::register_device_allocation` used to check only the
+  device owner's pin. A second registration could take the handle
+  after owner drop with two reads outstanding. The same admission check
+  now includes submission pins. After two submissions the first
+  completion leaves one pin. Only the second permits reuse.
+* `prepare_publication_with_authority` used to accept an initialized
+  span even when a later plan point could overwrite its offset. A live
+  read of 11 blocks the second plan point. Once that read ends, preparing
+  publication directly from the reusable slot now fails. The next
+  incarnation can safely hold 22. A dedicated turn allocation can still
+  be retained. Its snapshot reads 41 after retirement.
+
+The Apple M3 Metal test issues two actual eight-byte copies. It waits
+for the first completion and defers reaping it until the second copy
+has been submitted. Closing the producer leaves two submission pins.
+Reaping the first completion leaves eight bytes in flight, one pin and
+zero collectible allocations. Reaping the second frees the last pin.
+Collection reclaims one allocation and both readbacks contain the
+original eight bytes. The test orders observations explicitly and does
+not use elapsed time as evidence of device completion.
+
+```sh
+cargo test --offline --locked -p mech-core --features full --lib --test memory_runtime --no-fail-fast -- --test-threads=2
+cargo test --offline --locked -p mech-gpu --features native --lib retired_device_storage_waits_for_the_last_submitted_reader -- --ignored --nocapture
+```
+
+All 491 core and 51 memory tests passed. The explicit hardware test
+passed on Metal. The device and publication gates keep their existing
+callers. `git diff --numstat 14c58c723c ff478edcf8` gives +21/−1 in
+production and +349/−0 in tests, including module declarations. The
+three remaining typed frontend files are unaffected.
+
+### Optional lane grouping
+
+The [selector](../../../src/runtime/tests/support/optional_scheduling.rs)
+and [writer](../../../src/runtime/tests/support/scheduled_writes.rs)
+checks for [#1034](https://github.com/mech-lang/mech/issues/1034)
+complete S-0836 at `30ef0aadf3`. With the same shape on every turn, a
+selection of positions 1, 4 and 5 succeeds. Selecting 1, 2 and 3
+overflows before reaching a zero divisor. Selecting 1, 3 and 4 hits
+zero first. Each failure repeats twice without advancing the accepted
+count. Selecting 4, 5 and 6 then gives `[-0.5 -0 0.8]`. The earlier
+snapshot stays readable. The guarded scalar body skips the unselected
+divisions.
+
+Previously, native execution reported element 1 for the second element
+of the materialized row when grouping was disabled. The graph dispatcher
+now passes its starting offset to `NumericBackend::execute_at`. The native
+backend includes that offset in its error. Other implementations keep
+their existing `execute` method. Both schedules report element 2 for
+the row and element 1 within each separate scalar operation. The grouped
+row uses one binary plan with two hoisted lanes. The sequential row uses
+three plans on success and stops after two on failure.
+
+A replacement callback switches denominators between turns. On either
+fault the first write has been staged but neither line reaches the sink.
+Retry publishes the new row and appends exactly `start` then `done`.
+The runs use source, compiled artifacts and decoded bytecode on the
+interpreter, resident CPU, Cranelift and Apple M3 Metal.
+
+At `12300904d9` the stale GPU test using the removed `Program::run`
+interface was replaced by `typed_gpu_turn_commits_only_after_successful_readback`
+on the production graph. Its helper `typed_turn_after_readback` keeps
+the previously published 6 and the prior matrix while overflow prevents
+another line reaching the terminal. A signed-zero retry succeeds.
+The measured binary32 lane remains 6. Successful turns dispatch four
+lanes to Metal in four kernels or two grouped kernels, with one readback
+per dispatch.
+
+### Binary64 intermediates and checked outputs
+
+[The overflow example](https://github.com/mech-lang/mech/issues/1075)
+uses one source expression in both modes. At `4920bf4e27` a live input
+of −1010.583223419007 stopped the checked execution at the result of
+`math/exp`. With the new source option, arithmetic inside this
+expression may produce infinity. The subsequent reciprocal returns
+positive zero. At zero both modes return 0.5. The source and
+[scope rules](../type-system-draft16.md#explicit-ieee-intermediates)
+describe where finite values are required.
+
+The control `checked_logistic_aborts_at_exp_and_recovers` publishes 1
+before attempting the overflow twice. Only the subtraction starts
+before each exponential check fails. Both times the published value
+stays 1, the accepted turn count stays fixed and no actions are staged.
+The next zero input publishes 0.5. Under the opt-in, both the local
+function and its direct expression give positive zero. Publishing the
+exponential itself still fails. The tests compare binary64 bits across
+source, artifact and bytecode, with optimization disabled and enabled.
+
+The compiler used to reject `1.0 / (1.0 / 0.0)` at the inner divisor.
+`Number::plan_binary` keeps the operand and result kinds of an eligible
+exceptional constant and defers its value to the graph. A nonfinite
+value cannot become an artifact constant. The expression now publishes
+positive zero in IEEE mode. Changing the denominator to negative zero
+gives negative zero. The ordinary mode still rejects both divisors.
+The same controls cover a live zero, NaN from zero divided by zero,
+overflow, checked narrowing and a two-element row.
+
+`document_lowering::compile_document_with_nominal_origin` has no
+remaining callers. Its public entry uses the existing frontend and
+`compile_document`. The document, ordered and mixed lowering functions
+carry that frontend's policy. `CheckedOperation::resolve` uses the same
+core planner in the ordinary builder and the checked call environment.
+`SemanticBuilder::emit_numeric_operation` marks only its own implicit
+guards. `ieee_guards` checks all consumers, including captures and
+publications. The compiler uses that decision before numbering the
+outer graph, comprehension locals and control blocks. The hidden-layer
+regression would fail if the guard stayed inside the comprehension
+or moved past its yield.
+
+`core/ieee-add`, `core/ieee-sub`, `core/ieee-mul` and `core/ieee-div`
+bind the existing binary64 scalar and broadcast implementations.
+The ordinary operations and `core/require-finite` retain their checks.
+Artifact validation follows the dependency order and rejects an
+unguarded output, state binding, activation initializer, constraint,
+unrelated consumer or block yield. The bytecode control rewires an
+output to bypass a guard while keeping the guard in the graph.
+`NumericBackend::execute_ieee` makes unsupported execution explicit.
+The native JIT distinguishes checked and IEEE cache entries, and the
+CLI reports the executor's reason on failure. The hardware GPU path
+declines the IEEE binary operations. Integer admission, unit conversion,
+resource limits and stored finite checks still apply.
+
+To run the command-line control, save the following as `activation.mec`.
+
+```mech
++> math
+logistic(value<f64>) => (activation<f64>) :=
+  activation := 1.0 / (1.0 + math/exp(0.0 - value)).
+
+~x<f64> := -1010.583223419007
+logistic(x)
+```
+
+```sh
+mech --no-config run --backend resident --max-live-turns 1 activation.mec
+mech --no-config run --backend resident --max-live-turns 1 --float-intermediates ieee activation.mec
+mech --no-config build --float-intermediates ieee --emit bytecode -o activation.mecb activation.mec
+mech --no-config run --max-live-turns 1 activation.mecb
+```
+
+Repeat the source runs with `--no-opt` and with `interpreter`, `native`
+and `gpu`. The first three support the IEEE expression. The GPU reports
+`gpu does not support IEEE floating-point intermediates`. Passing a
+mode to a bytecode run fails. Rebuild the source to change its mode.
+
+#### Backprop against strict C
+
+The [frozen MachSuite programs](https://github.com/mech-lang/mech/tree/a2909ed87524921c55d0f2dac15c3967e55f723a/docs/design/measurements/machsuite/programs/cases/backprop)
+ran unchanged with 41, 163 and 326 training examples. The test combined
+the production sources of `30ef0aadf3` and [#1020](https://github.com/mech-lang/mech/pull/1020)
+at `4920bf4e27` locally. The [input and build record](draft16-backprop/provenance.json)
+includes the source comparison, C options and packet digests.
+
+* All 12 [checked executions](draft16-backprop/checked-rejections.csv)
+  returned status 1 at origin 79, the finite check immediately after
+  the exponential at 78. None produced a result.
+* All 12 [IEEE executions](draft16-backprop/ieee-qualification.csv)
+  matched strict C bit for bit. Each size ran both the original and
+  decoded program at entry and across the whole call. Each warmup and
+  verification result contains 5,251 binary64 words. The two passes give
+  126,024 comparisons. All six original and decoded object pairs
+  have matching digests across the two arithmetic policies.
+
+Build the maintained example on that combined tree. For each size, run
+these commands in its case directory with `driver` pointing to the built
+example. Repeat without the option for the checked control.
+
+```sh
+cargo build --offline --locked --profile dev -p mech-gpu --features canonical-native-program,draft16-native,serde_json/float_roundtrip --example polybench_qualification
+"$driver" --float-intermediates ieee main.mec typed-inputs.json 0 emit-compact=entry.o
+"$driver" --float-intermediates ieee main.mec typed-inputs.json 0 emit-compact-decoded=decoded.o
+```
+
+Link each object with the matching compact runtime and the MachSuite
+`entry.rs`, `whole.rs` and `packets.rs` harnesses. Compare both outputs
+to the strict C worker built with `-O3 -mcpu=native -fno-fast-math -ffp-contract=off`.
+These are correctness runs with no timing samples. The evidence for
+[#1075](https://github.com/mech-lang/mech/issues/1075) carries no
+additional Draft 16 group credit.
+
+#### Change sizes and remaining compiler work
+
+The following counts use `git diff --numstat <revision>^ <revision>`
+with inline tests counted alongside test files.
+
+| Revision | Production lines added / removed | Test lines added / removed | Documentation lines added / removed |
+| --- | ---: | ---: | ---: |
+| `12300904d9` | 9 / 6 (formatting) | 86 / 78 | 0 / 0 |
+| `90afa993ca` | 1290 / 295 | 1292 / 2 | 74 / 0 |
+| `30ef0aadf3` | 52 / 11 | 256 / 0 | 0 / 0 |
+
+At `30ef0aadf3`, 1,242 engine tests, 1,378 runtime tests and
+551 compiler-only checks passed. The manual runtime profiler was
+ignored. On Apple M3 the focused conformance suite passed eight tests
+plus three backend controls. The ledger audit checked 563 rows across
+82 revisions, 347 Rust names and three documented CLI controls.
+The 12 progress tests passed.
+
+The retirement audit at `30ef0aadf3` still lists
+`typed_scalar.rs`, `typed_aggregates.rs` and `typed_calls.rs`.
+Its 14 references include `needs_type_environment`,
+`require_artifact_syntax`, `lower_linked_types` and
+`compile_checked_calls` and `compile_checked_graph`. Unifying the remaining emission paths
+and qualifying the integrated stack remain open.
+
+```sh
+MECH_REQUIRE_GPU=1 cargo test --offline --locked -p mech-gpu -p mech-stdlib --no-default-features --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native,mech-gpu/draft16-native,mech-gpu/draft16-gpu --test draft16_conformance --lib --no-fail-fast -- --nocapture --test-threads=1 ieee_intermediates_all_executors draft16_native::tests typed_gpu_turn_commits_only_after_successful_readback a_failed_float_turn nonfinite_host_packets live_selection_ gpu_binary_rounding selected_quotient_retains scheduled_writes_all_executors
+```
+
 ## Measurements as collection keys
 
 One more requirement, C-0390 in §11.4.3, concerns a difference you can
@@ -3756,10 +3973,9 @@ The loop test holds a reader on the original byte row `[1 2]` and another
 on the first committed row `[3 4]`. Each attempt advances a private
 encoder twice and then checks a whole-meter store. Two failed attempts
 preserve 9 and 5 m. Retry advances to 11 and `[5 6]`. Both older readers
-still see their own bytes after unload. This provides partial evidence
-for S-0867. Asynchronous readers and general arena non-escape remain open.
-S-0836 also remains partial for reuse of versioned evidence across all
-dependencies.
+still see their own bytes after unload. See [lifetime of physical readers](#lifetime-of-physical-readers)
+for the subsequent device and arena checks in S-0867.
+See [optional lane grouping](#optional-lane-grouping) for S-0836.
 
 The [selector and receiver tests](../../../src/runtime/tests/support/specialization_parity.rs)
 forward aliases through nested functions. A live table cell changes from

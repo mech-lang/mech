@@ -1,0 +1,115 @@
+{
+  "frozen_commit": "a2909ed87524921c55d0f2dac15c3967e55f723a",
+  "draft16_head": "30ef0aadf3cb847f004a4a28393fd386b3a8f93d",
+  "ieee_implementation_commit": "90afa993ca971cd640af7f2babcfbe27aba7e77e",
+  "overlay_base": "14c58c723c28a5d007a15b6a4126129f56b425c7",
+  "production_and_tests_merge_tree": "0eaca68c58ad18d07c245e379447eb87edad8ba5",
+  "machsuite_head": "4920bf4e2773c4e80d03dc81babee1cea83bb7e2",
+  "production_base_tree": "c498baf60e85336a7f01670a99de6e8a9cedc485",
+  "production_overlay_tree": "a16e1daf8185a2cd9741a7ffb6363f9595cb0fd6",
+  "production_tree_note": "The scratch mix overlays 46 maintained driver and production sources on the 14c58c723c and 4920bf4e27 merge. Compared with the 30ef0aadf3 and 4920bf4e27 merge, every production source matches. Only documents, tests and a cfg(test) declaration differ.",
+  "maintained_example_sha256": "f327297c8e07457838508f3f45839fca11bd8252e5f95a8e26ffea0156fd2d7e",
+  "contracts": {
+    "checked": "default",
+    "ieee": "--float-intermediates ieee"
+  },
+  "driver_features": [
+    "canonical-native-program",
+    "draft16-native",
+    "serde_json/float_roundtrip"
+  ],
+  "overlay_sha256": "8b0eb659b5a90b2b0183345306ff5ba9f73058e87f23683fd2ae25caf9ab7138",
+  "ieee_validation_sha256": "4829e438f10028af60688d04a09be5aaae6a5849fa4e0a2b62c68067e76c6a34",
+  "driver_patch_sha256": "56a9a2bd0bd1e4ae5e820c74e1dc9d0ef4ab27636378e3428dd840e945b4ed60",
+  "driver_sha256": "30bad31ec9b2598fb5ca58e9473e029249ae9668c00ce1fca7fdd4b855eaa36e",
+  "driver_profile": "dev, no incremental, no debuginfo, jobs=2",
+  "rustc": "rustc 1.96.0-nightly (ec818fda3 2026-03-02)",
+  "C_kernel_commit": "6236e593012cb86b0d2f08d9fb9ba0411ff989b4",
+  "C_flags": "-O3 -mcpu=native -fno-fast-math -ffp-contract=off",
+  "native_symbol": "mech_compact_closed_v2",
+  "timing_samples": 0,
+  "shapes": [
+    [
+      64,
+      13
+    ],
+    [
+      64,
+      64
+    ],
+    [
+      3,
+      64
+    ],
+    [
+      64,
+      1
+    ],
+    [
+      64,
+      1
+    ],
+    [
+      3,
+      1
+    ]
+  ],
+  "output_hash_encoding": "SHA-256 of 5251 big-endian binary64 words in fixture order",
+  "cases": {
+    "small": {
+      "rows": 41,
+      "main.mec_sha256": "0de78e5939a8893e0725225664c4797717be4f81cfaf7487452d4d221c29288b",
+      "typed-inputs.json_sha256": "9c1aefb971a269600dd77070f267152cb48c3949b30b4a8b78da64837391df8d",
+      "typed-fixture.json_sha256": "ce332869e19539c92d2b296000a03c78b90c4e11735ba0d265baec6918a1c66a",
+      "backprop.c_sha256": "70a2fd94cd50dedb0e5d8ae0203490e65cb4a97083190ca4622c1b934324bcfa",
+      "backprop.h_sha256": "09f9989994bc14e80eb3b0db73c21ef00b6740c57df768ff3197ea24cd4c52c7",
+      "input.data_sha256": "3910247bce6bb1befe5f05a5d63689c670a676f3366f985c584cf22daf570924",
+      "c-worker_sha256": "d1eeb31063846b1b42bc0a811985e4988811703e718e77d464dba62efaaba8a6",
+      "original/entry.rs_sha256": "fec054710f8c65a9be3a8331c4ce6710df9b828f18e4443632b3d6c7a98f39e1",
+      "original/whole.rs_sha256": "0c8369dbfaafff14e67b868482d827c99bff78a3b855d22c6427eed7ecfbf83e",
+      "original/packets.rs_sha256": "9a3bce9aefe641ab02eb0b154f05e05d679a3659e0973797a799550b6cbb0499",
+      "output_sha256": "6f21d53fe03e943225190b005bf7831b7913e0d29c09d25656aaa1f82d4f6949"
+    },
+    "stock": {
+      "rows": 163,
+      "main.mec_sha256": "6cec3d926ecd7850aad9af2489f0561baa3c4e6ea3d79221ef30a81d8b6eece8",
+      "typed-inputs.json_sha256": "1bb2f72b5096af2d27f31029e4859c08ade91ac247fd690010927ed4425d66da",
+      "typed-fixture.json_sha256": "46897224546e4da972e02178f170f2f6112abcf8be3bf10a0c3f40fb875f1469",
+      "backprop.c_sha256": "70a2fd94cd50dedb0e5d8ae0203490e65cb4a97083190ca4622c1b934324bcfa",
+      "backprop.h_sha256": "19e329ea7ebc6e5aed6ba6635ded865da15af43aa488100b40050eb6518690d3",
+      "input.data_sha256": "56ac1f83221b51b4913a052529d734ef27542790f882838e3e60d1f2cd9c0dfa",
+      "c-worker_sha256": "eef6d254edbbdc8a50be719c7bd314995376f6a52234f6870fce2324ac997769",
+      "original/entry.rs_sha256": "fec054710f8c65a9be3a8331c4ce6710df9b828f18e4443632b3d6c7a98f39e1",
+      "original/whole.rs_sha256": "0c8369dbfaafff14e67b868482d827c99bff78a3b855d22c6427eed7ecfbf83e",
+      "original/packets.rs_sha256": "5a8ce2e8fc0e872e38e98a0a15dc291e7a84de2dc504e12d87263708c22b3324",
+      "output_sha256": "906156489d924d674cc3a6a1b1e005aaa3c5fd75c83a7181499d2e2eac24918f"
+    },
+    "large": {
+      "rows": 326,
+      "main.mec_sha256": "6c9559b4050f636cad927cbb564430e7bc34e45b7378a4b82ed7eb602ba4a1bc",
+      "typed-inputs.json_sha256": "1f74019d1761ed734192d051763629a0cdc6b354802a582b469ec5f98f226618",
+      "typed-fixture.json_sha256": "0b17f4717d65062363a14c04714b39fe1706e49193e4e011c484d4017ac75c9c",
+      "backprop.c_sha256": "70a2fd94cd50dedb0e5d8ae0203490e65cb4a97083190ca4622c1b934324bcfa",
+      "backprop.h_sha256": "b506ca31080b982cce1e3b02d9aabc01e25238baaac0c4916c78e32c6430ae37",
+      "input.data_sha256": "0dcdca87f6086cccc10f731c69175a1bfe48338ecec5428266d80ade05877bfa",
+      "c-worker_sha256": "acae8b9b72237a374eb7f1969203f9726df00e5c45ec22ffbd5c28712cf36633",
+      "original/entry.rs_sha256": "fec054710f8c65a9be3a8331c4ce6710df9b828f18e4443632b3d6c7a98f39e1",
+      "original/whole.rs_sha256": "0c8369dbfaafff14e67b868482d827c99bff78a3b855d22c6427eed7ecfbf83e",
+      "original/packets.rs_sha256": "ba4aca266f1108a5a66a5fbada4d388a668541d95360797c02fb6ec3a6d0d28a",
+      "output_sha256": "6a1ff49abbc9da0440fe8bdc92066a069f83b0a5bc631322c66a56814516a4ea"
+    }
+  },
+  "reduced_logistic": {
+    "source_sha256": "4399b658e529ddf73b9ca94a5f78f5357220ce532b4b3de74e60f4e639f4502d",
+    "outputs": {
+      "checked@0.0": "3fe0000000000000",
+      "checked@-1010.583223419007": "Kernel { node: NodeId(3), error: Arithmetic }",
+      "ieee@0.0": "3fe0000000000000",
+      "ieee@-1010.583223419007": "0000000000000000"
+    }
+  },
+  "checked_rejections": 12,
+  "ieee_exact_matches": 12,
+  "ieee_f64_words_verified": 126024,
+  "original_decoded_object_hashes_equal": true
+}
