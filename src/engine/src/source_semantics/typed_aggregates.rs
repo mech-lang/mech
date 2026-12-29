@@ -652,7 +652,7 @@ struct CellAddress<'a> {
     kind: &'a Kind,
     column: PendingValue,
     selector: PendingValue,
-    parent: Option<(PendingValue, &'a str)>,
+    parent: Option<AssignmentPlace>,
 }
 
 impl<'g> Scalars<'g> {
@@ -696,7 +696,7 @@ impl<'g> Scalars<'g> {
         self.builder
             .ordered_fold(index, current, &schema, syntax, |builder, state, pos| {
                 let ordinal = builder.select_values(index, vec![Some(pos)], syntax)?;
-                let (old, _, selectors, operation) = builder.document_assignment_selection(
+                let (old, _, place) = builder.document_assignment_selection(
                     state,
                     vec![Some(ordinal)],
                     syntax,
@@ -719,14 +719,7 @@ impl<'g> Scalars<'g> {
                 };
                 let value = step.lower_binary(Scalar::stored(old, k), rhs, operator, plan)?;
                 let stored = step.convert(value, k, Destination::Compound)?.edge();
-                Ok(step.builder.emit_addressed_update(
-                    state,
-                    stored,
-                    selectors,
-                    operation,
-                    schema.clone(),
-                    syntax,
-                ))
+                step.builder.emit_addressed_update(place, stored, syntax)
             })
     }
 
@@ -800,7 +793,7 @@ impl<'g> Scalars<'g> {
             Some((name, right.edge()))
         };
         let index = selector.ok_or_else(|| self.error("missing matrix selector"))?;
-        let (_, _, selectors, operation) = self.builder.document_assignment_selection(
+        let (_, _, place) = self.builder.document_assignment_selection(
             current,
             vec![Some(index)],
             self.syntax,
@@ -808,25 +801,13 @@ impl<'g> Scalars<'g> {
         )?;
         let Some((arithmetic, replacement)) = update else {
             let replacement = self.value(module, rhs, target_kind, Destination::Assignment)?;
-            let output = self.builder.schema_draft_of(current)?;
-            return Ok(Some(self.builder.emit_addressed_update(
-                current,
-                replacement,
-                selectors,
-                operation,
-                output,
-                self.syntax,
-            )));
+            return self
+                .builder
+                .emit_addressed_update(place, replacement, self.syntax)
+                .map(Some);
         };
         self.builder
-            .emit_resolved_indexed_compound(
-                current,
-                replacement,
-                selectors,
-                operation,
-                arithmetic,
-                self.syntax,
-            )
+            .emit_resolved_indexed_compound(place, replacement, arithmetic, self.syntax)
             .map(Some)
     }
 
@@ -856,17 +837,14 @@ impl<'g> Scalars<'g> {
             (Some(current), kind)
         } else {
             let cell = self.cell_address(module, target)?;
-            if let Some((table, key)) = cell.parent {
-                let field = self.builder.field_key(key);
-                layers.push((table, vec![field], "core/assign/collection-entry"));
-            }
-            let (old, _, selectors, operation) = self.builder.document_assignment_selection(
+            layers.extend(cell.parent);
+            let (old, _, place) = self.builder.document_assignment_selection(
                 cell.column,
                 vec![Some(cell.selector)],
                 self.syntax,
                 op != "=",
             )?;
-            layers.push((cell.column, selectors, operation));
+            layers.push(place);
             (old, cell.kind)
         };
         let mut value = if op == "=" {
@@ -881,18 +859,12 @@ impl<'g> Scalars<'g> {
                 return Err(self.error("missing checked compound operation"));
             };
             let result = self.lower_binary(Scalar::stored(old, k), operand, *operator, plan)?;
-            self.convert(result, k, Destination::Assignment)?.edge()
+            self.convert(result, k, Destination::Compound)?.edge()
         };
-        for (base, selectors, operation) in layers.into_iter().rev() {
-            let schema = self.builder.schema_draft_of(base)?;
-            value = self.builder.emit_addressed_update(
-                base,
-                value,
-                selectors,
-                operation,
-                schema,
-                self.syntax,
-            );
+        for place in layers.into_iter().rev() {
+            value = self
+                .builder
+                .emit_addressed_update(place, value, self.syntax)?;
         }
         Ok(value)
     }
@@ -1122,8 +1094,8 @@ impl<'g> Scalars<'g> {
                 .get()
                 .ok_or_else(|| self.error("missing checked table cell"))?;
             let table = self.value(module, base, &producer.base, Destination::Operand)?;
-            let column = self.builder.select_field(table, key, self.syntax)?;
-            (column, &plan.result, index, Some((table, key)))
+            let (column, place) = self.builder.addressed_field(table, key, self.syntax)?;
+            (column, &plan.result, index, Some(place))
         } else if let Expr::Index(base, index, site) = expr
             && let Some(plan) = site.get()
             && (matches!(plan.base, Kind::Matrix(..) | Kind::Tuple(_) | Kind::Map(..))

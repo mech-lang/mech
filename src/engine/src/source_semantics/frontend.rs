@@ -239,6 +239,14 @@ struct PendingSelection {
     schema: SchemaDraft,
 }
 
+/// A store targets a specific version of the containing value. Keep its
+/// resolved selector edges together through RHS evaluation and writeback.
+struct AssignmentPlace {
+    base: PendingValue,
+    selectors: Vec<PendingValue>,
+    operation: &'static str,
+}
+
 impl CanonicalSourceFrontend {
     /// Lower retained roots into one graph in dependency order and publish
     /// their results in caller order. No root text is joined or reparsed.
@@ -8597,6 +8605,16 @@ impl SemanticBuilder {
         name: &str,
         syntax: &SyntaxNode,
     ) -> Result<PendingValue, SourceSemanticError> {
+        self.project_field(source, name, syntax)
+            .map(|(value, _)| value)
+    }
+
+    fn project_field(
+        &mut self,
+        source: PendingValue,
+        name: &str,
+        syntax: &SyntaxNode,
+    ) -> Result<(PendingValue, PendingValue), SourceSemanticError> {
         let mut schema = self.schema_draft_of(source)?.into_owned();
         let body = match &schema.body {
             SchemaBody::Record(fields) => fields
@@ -8639,7 +8657,7 @@ impl SemanticBuilder {
             anchor: SourceSemanticAnchor::for_node(syntax),
         })?;
         let selector = self.field_key(name);
-        Ok(self.emit_with_schema_draft(
+        let value = self.emit_with_schema_draft(
             "access/column",
             vec![source, selector],
             SchemaDraft {
@@ -8649,7 +8667,8 @@ impl SemanticBuilder {
             syntax,
             "slice",
             None,
-        ))
+        );
+        Ok((value, selector))
     }
 
     fn select_values(

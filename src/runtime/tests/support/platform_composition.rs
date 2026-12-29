@@ -59,6 +59,7 @@ via<cm_f64> := middle
 pub fn check(ex: &GraphNumericBackend, opt: Optimizations) {
     opaque_scan(ex, opt);
     checked_scatter(ex, opt);
+    checked_table_writeback(ex, opt);
     checked_record_maps(ex, opt);
     captured_iteration(ex, opt);
     static_axes(ex, opt);
@@ -303,6 +304,28 @@ pair(a,b)"#,
             &format!("measure(x<[m]:1,{axis}>) => <m> := x[1].\na<[m]:1,3> := [1 2 3]\nmeasure(a)"),
             "missing a direct size witness",
         );
+    }
+}
+
+// A column projection and its parent writeback must both refer to the
+// current candidate table. The second store can fail after the first one.
+fn checked_table_writeback(ex: &GraphNumericBackend, opt: Optimizations) {
+    let row = |a, b| Data::Matrix(Box::new([Data::U32(a), Data::U32(b)]));
+    for (first, second) in [("t[1].d", "t.d[2]"), ("t.d[1]", "t[2].d")] {
+        let source = format!(
+            "~t := | d<m_u32> | 10 | 6 |\n~> tick {{\n  {first} += 100<cm_u32>\n  {second} /= 2u32\n}}\n[t[1].d t.d[2]]"
+        );
+        on_routes(ex, opt, &source, |rt| {
+            assert_eq!(output(rt), row(10, 6));
+            rt.step_active_program().unwrap();
+            assert_eq!(output(rt), row(11, 3));
+            for _ in 0..2 {
+                let error = rt.step_active_program().expect_err("fractional distance");
+                assert!(format!("{error:?}").contains("Arithmetic"), "{error:?}");
+                assert_eq!(output(rt), row(11, 3));
+                assert_eq!(rt.resident_staged_effect_count(), Some(0));
+            }
+        });
     }
 }
 
