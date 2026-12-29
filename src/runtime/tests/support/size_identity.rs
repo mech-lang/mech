@@ -339,6 +339,23 @@ maybe(flag,a,b)"#
 
 // These programs have no user invariants. Each local assertion in the
 // difference between the two graphs must come from a width obligation.
+#[test]
+fn known_indices_need_no_separate_width_assertion() {
+    cpu(|ex, opt| {
+        for (args, initial, next) in [("xs, 1u64", 1., 4.), ("i: 3u64, x: xs", 3., 6.)] {
+            let source = format!(
+                "get(x<[f64]:1,*n>, i<u64:1..=n>) => <f64> := x[i].\n~xs<[f64]:1,3> := [1 2 3]\n~> tick {{ xs = [4 5 6] }}\nout := get({args})\nout"
+            );
+            assert_width_checks(opt, &source, 0);
+            on_routes(ex, opt, &source, |rt| {
+                assert_eq!(output(rt), bits(initial));
+                rt.step_active_program().unwrap();
+                assert_eq!(output(rt), bits(next));
+            });
+        }
+    })
+}
+
 fn assert_width_checks(opt: Optimizations, source: &str, expected: usize) {
     use mech_engine::{ControlOperationBody, ExecutableNodeBody, MatchDeclaration};
     fn guards(control: &MatchDeclaration) -> usize {
