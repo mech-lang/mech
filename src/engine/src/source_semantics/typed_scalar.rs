@@ -800,14 +800,9 @@ impl<'g> Scalars<'g> {
                 value,
                 checked,
             } => {
-                let name = match target {
-                    Expr::Name(name) => name.as_str(),
-                    _ => {
-                        aggregates::address(target)
-                            .ok_or_else(|| self.error("missing local place"))?
-                            .0
-                    }
-                };
+                let name = target
+                    .place_root()
+                    .ok_or_else(|| self.error("missing local place"))?;
                 let Some(Operand::Value(current, kind, _)) = scope.get(name) else {
                     return Err(self.error("invalid local update"));
                 };

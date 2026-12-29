@@ -760,7 +760,7 @@ impl Frame<'_> {
         for (i, (arg, v)) in args.iter().zip(&values).enumerate() {
             let consumes = summary.consumes(order.parameter(i));
             if v.kind.affine()
-                && let Some(root) = Self::place_root(arg)
+                && let Some(root) = arg.place_root()
             {
                 self.ensure_live_place(arg)?;
                 if let Some(consumed) = owners.insert(root, consumes)

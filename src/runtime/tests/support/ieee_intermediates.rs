@@ -494,6 +494,19 @@ fn ieee_matrix(ex: &GraphNumericBackend, opt: Optimizations) {
             Data::Matrix([1.0, -0.0].map(|v| Data::F64(F64Bits::from_f64(v))).into())
         );
     });
+    // A scalar body lifted over the same matrix uses one publication
+    // boundary per yield, including when written as a pattern arm.
+    for body in [":= 1.0 / (1.0 / n).", "\n  | n => 1.0 / (1.0 / n)."] {
+        let lifted = format!("restore(n<f64>) => <f64> {body}\n{matrix}\nrestore(x)");
+        on_document(ex, opt, &lifted, true, |rt| {
+            assert_row(rt, &[1.0, 2.0]);
+            rt.step_active_program().unwrap();
+            assert_row(rt, &[1.0, -0.0]);
+        });
+        on_document(ex, opt, &lifted, false, |rt| rejects_tick(rt, &lifted));
+        let nonfinite = lifted.replace("1.0 / (1.0 / n)", "1.0 / n");
+        on_document(ex, opt, &nonfinite, true, |rt| rejects_tick(rt, &nonfinite));
+    }
     let boundary = format!("{matrix}\n1.0 / x");
     for ieee in [false, true] {
         on_document(ex, opt, &boundary, ieee, |rt| rejects_tick(rt, &boundary));

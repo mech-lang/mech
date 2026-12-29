@@ -512,6 +512,22 @@ identity(t<readings>) => <readings> := t."#;
         (library, vec![]),
         ("+> helpers/identity", vec![("helpers", exported.as_str())]),
     ] {
+        let text = format!(
+            r#"{header}
+~raw := | distance<ft> duration<s> | 100 10 | 200 10 |
+~> tick {{ raw[2].distance += 100<ft> }}
+pair := (raw, false)
+out<[m]:1,4> := [identity(raw)[2].distance identity(raw).distance[2] pair.1[2].distance pair.1.distance[2]]
+out"#
+        );
+        on_modules(ex, opt, &text, Default::default(), &modules, |rt| {
+            assert_row(rt, &[60.96; 4]);
+            let pinned = rt.program_output_value().unwrap().unwrap();
+            let before = output(rt);
+            rt.step_active_program().unwrap();
+            assert_row(rt, &[91.44; 4]);
+            assert_eq!(pinned.value().canonical_data_draft().unwrap(), before);
+        });
         for operand in ["raw", "identity(raw)", "identity(identity(raw))", "pair.1"] {
             let text = format!(
                 r#"{header}

@@ -239,10 +239,7 @@ impl<'a> Bindings<'a> {
                 value,
                 checked,
             } => {
-                let root = match target {
-                    Expr::Name(key) => key.as_str(),
-                    _ => aggregates::address(target).map(|p| p.0).unwrap_or_default(),
-                };
+                let root = target.place_root().unwrap_or_default();
                 let Some(&state) = self.states.get(root) else {
                     return Err(graph.error("an update without a retained owner"));
                 };

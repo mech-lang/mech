@@ -146,16 +146,10 @@ impl Frame<'_> {
         rhs: &Expr,
         checked: &std::sync::OnceLock<Box<CheckedBinary>>,
     ) -> Result<bool> {
-        let (base, key, index, first, last) = match target {
-            Expr::Field(base, key, field) if let Expr::Index(table, i, site) = base.as_ref() => {
-                (table, key, i, site, field)
-            }
-            Expr::Index(base, i, site) if let Expr::Field(table, key, field) = base.as_ref() => {
-                (table, key, i, field, site)
-            }
-            _ => return Ok(false),
+        let Some((base, key, index, first, last)) = target.table_cell() else {
+            return Ok(false);
         };
-        let Expr::Name(name) = base.as_ref() else {
+        let Expr::Name(name) = base else {
             return Err("expected a mutable table".into());
         };
         let mut table = self.read(name)?;

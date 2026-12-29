@@ -828,6 +828,36 @@ impl Module {
 }
 
 impl Expr {
+    pub(crate) fn place_root(&self) -> Option<&str> {
+        let mut root = self;
+        while let Expr::Index(parent, _, _)
+        | Expr::Axis(parent, _, _, _)
+        | Expr::Field(parent, ..) = root
+        {
+            root = parent;
+        }
+        match root {
+            Expr::Name(name) => Some(name),
+            _ => None,
+        }
+    }
+
+    /// Both spellings address the same physical column and row. Keep the
+    /// selection sites in source order because their intermediate types differ.
+    pub(crate) fn table_cell(
+        &self,
+    ) -> Option<(&Self, &str, &Self, &SelectionSite, &SelectionSite)> {
+        match self {
+            Self::Field(base, key, field) if let Self::Index(table, i, site) = base.as_ref() => {
+                Some((table, key, i, site, field))
+            }
+            Self::Index(base, i, site) if let Self::Field(table, key, field) = base.as_ref() => {
+                Some((table, key, i, field, site))
+            }
+            _ => None,
+        }
+    }
+
     pub(crate) fn is_invocation(&self) -> bool {
         matches!(self, Self::Call(..) | Self::Project(..) | Self::Pipe { .. })
     }

@@ -403,6 +403,44 @@ fn rectangular_witnesses_follow_the_selected_version() {
 }
 
 pub fn check_rectangular_witnesses(ex: &GraphNumericBackend, opt: Optimizations) {
+    let gather = r#"indexed(x<[m]:1,6>, picks<[u64]:*h,*w>) => <[m]:h,w> := x[picks].
+xs<[m]:1,6> := [10 20 30 40 50 60]
+~sel<[u64]:*,*> := [6 2 4; 1 5 3]
+~> tick { sel = [2 4; 5 1; 2 6] }
+out := indexed(xs,sel)
+out"#;
+    for expression in ["xs[sel]", "indexed(xs,sel)"] {
+        let source = gather.replace("indexed(xs,sel)", expression);
+        let original = [60., 20., 40., 10., 50., 30.];
+        for (next, axes, expected) in [
+            (
+                "[2 4; 5 1; 2 6]",
+                [3, 2],
+                &[20., 40., 50., 10., 20., 60.][..],
+            ),
+            ("[]", [1, 0], &[][..]),
+        ] {
+            let src = source.replace("[2 4; 5 1; 2 6]", next);
+            on_routes(ex, opt, &src, |rt| {
+                assert_rectangle(rt, [2, 3], &original);
+                let pinned = rt.program_output_value().unwrap().unwrap();
+                let before = output(rt);
+                rt.step_active_program().unwrap();
+                assert_rectangle(rt, axes, expected);
+                assert_eq!(pinned.value().canonical_data_draft().unwrap(), before);
+            });
+        }
+        let late = source.replace("2 6]", "2 7]");
+        on_routes(ex, opt, &late, |rt| {
+            assert_rectangle(rt, [2, 3], &original);
+            for _ in 0..2 {
+                let err = rt.step_active_program().expect_err("invalid last ordinal");
+                assert!(format!("{err:?}").contains("IndexOutOfRange"), "{err:?}");
+                assert_rectangle(rt, [2, 3], &original);
+                assert_eq!(rt.resident_staged_effect_count(), Some(0));
+            }
+        });
+    }
     let body = "~b<[f64]:*,*> := [1 2 3;4 5 6]\n~> tick { b = [7 8;9 10;11 12] }";
     let check = |source: &str, changes: bool| {
         on_routes(ex, opt, source, |rt| {

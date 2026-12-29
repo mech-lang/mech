@@ -215,24 +215,10 @@ impl<'a> Frame<'a> {
             "unknown name {name}. Pass live values and contexts explicitly"
         ))
     }
-    pub(super) fn place_root(expr: &Expr) -> Option<&str> {
-        let mut root = expr;
-        while let Expr::Index(parent, _, _)
-        | Expr::Axis(parent, _, _, _)
-        | Expr::Field(parent, ..) = root
-        {
-            root = parent;
-        }
-        match root {
-            Expr::Name(name) => Some(name),
-            _ => None,
-        }
-    }
-
     // An indexed target or outstanding observation needs the original
     // owner until its use, even if evaluation retained a copy of its data.
     pub(super) fn ensure_live_place(&self, expr: &Expr) -> Result<()> {
-        if let Some(name) = Self::place_root(expr)
+        if let Some(name) = expr.place_root()
             && let Some(b) = self.locals.bindings.get(name)
             && let Some(reason) = &b.moved
         {
@@ -245,7 +231,7 @@ impl<'a> Frame<'a> {
         if !value.kind.affine() {
             return Ok(());
         }
-        if let Some(name) = Self::place_root(expr) {
+        if let Some(name) = expr.place_root() {
             self.transfer_root(name, successor)?;
         }
         Ok(())

@@ -470,24 +470,22 @@ impl Scalars<'_> {
                     .ok_or_else(|| self.error("missing gather indices"))?;
                 let data = self.value(module, base, &plan.base, Destination::Operand)?;
                 let indices = self.value(module, idx, index_kind, Destination::Operand)?;
-                // Flat access produces a column. Preserve the index axes on
-                // the resulting edge, including when it enters retained state.
+                // A row selecting from a row can use a single column slice.
+                // Otherwise map the checked scalar selection over the original
+                // selector matrix. Flattening would erase the live axes.
                 let row = |k: &Kind| matches!(k, Kind::Matrix(_, axes) if matches!(axes.as_slice(), [Size::Fixed(1), _]));
-                let edge = if row(&plan.result) && row(&plan.base) {
+                let syntax = self.syntax;
+                let edge = if self.builder.collection_identities
+                    && row(&plan.result)
+                    && row(&plan.base)
+                {
                     self.builder
-                        .select_values(data, vec![None, Some(indices)], self.syntax)?
+                        .select_values(data, vec![None, Some(indices)], syntax)?
                 } else {
-                    let flat =
-                        self.builder
-                            .select_values(data, vec![Some(indices)], self.syntax)?;
-                    if row(&plan.result) {
-                        self.builder.transpose_value(flat, self.syntax)?
-                    } else if matches!(&plan.result,Kind::Matrix(_, axes) if matches!(axes.as_slice(), [_, Size::Fixed(1)]))
-                    {
-                        flat
-                    } else {
-                        return Err(self.error("a gather requiring a rectangular reshape"));
-                    }
+                    self.builder
+                        .lift_matrix(indices, "gather", syntax, |builder, ordinal| {
+                            builder.select_values(data, vec![Some(ordinal)], syntax)
+                        })?
                 };
                 self.store_matrix(edge, &plan.result, kind)
             }
@@ -655,23 +653,6 @@ struct CellAddress<'a> {
     column: PendingValue,
     selector: PendingValue,
     parent: Option<(PendingValue, &'a str)>,
-}
-
-pub(super) fn address(expr: &Expr) -> Option<(&str, Option<&str>, &Expr)> {
-    let (base, field, index) = match expr {
-        Expr::Index(base, index, _) => match base.as_ref() {
-            Expr::Field(parent, key, _) => (parent, Some(key.as_str()), index),
-            _ => (base, None, index),
-        },
-        Expr::Field(base, key, _) if let Expr::Index(parent, index, _) = base.as_ref() => {
-            (parent, Some(key.as_str()), index)
-        }
-        _ => return None,
-    };
-    let Expr::Name(name) = base.as_ref() else {
-        return None;
-    };
-    Some((name, field, index))
 }
 
 impl<'g> Scalars<'g> {
@@ -876,9 +857,7 @@ impl<'g> Scalars<'g> {
         } else {
             let cell = self.cell_address(module, target)?;
             if let Some((table, key)) = cell.parent {
-                let field = self
-                    .builder
-                    .constant_exact(SchemaBody::Id, ValueDataDraft::Id(mech_core::hash_str(key)));
+                let field = self.builder.field_key(key);
                 layers.push((table, vec![field], "core/assign/collection-entry"));
             }
             let (old, _, selectors, operation) = self.builder.document_assignment_selection(
@@ -1129,13 +1108,15 @@ impl<'g> Scalars<'g> {
     {
         // Select the physical column directly for t.key[i] and t[i].key.
         // Only a whole-column expression needs the logical row transpose.
-        let (column, kind, index, parent) = if let Some((name, Some(key), index)) = address(expr)
-            && let Some(&Operand::Value(table, Kind::Table(..), _)) = self.scope.get(name)
-            && let Expr::Field(_, _, site) | Expr::Index(_, _, site) = expr
+        let (column, kind, index, parent) = if let Some((base, key, index, first, last)) =
+            expr.table_cell()
+            && let Some(producer) = first.get()
+            && matches!(producer.base, Kind::Table(..))
         {
-            let plan = site
+            let plan = last
                 .get()
                 .ok_or_else(|| self.error("missing checked table cell"))?;
+            let table = self.value(module, base, &producer.base, Destination::Operand)?;
             let column = self.builder.select_field(table, key, self.syntax)?;
             (column, &plan.result, index, Some((table, key)))
         } else if let Expr::Index(base, index, site) = expr

@@ -305,7 +305,7 @@ impl SemanticBuilder {
             );
             self.finish_collection(
                 syntax,
-                "matrix/comprehension",
+                SourceSemanticNode::collection(syntax, "matrix/comprehension"),
                 id,
                 start,
                 events,

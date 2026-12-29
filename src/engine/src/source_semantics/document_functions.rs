@@ -1,9 +1,6 @@
 //! Local function calls expand into the same canonical operation graph as their caller.
 
-use super::comprehension::{
-    PendingCollectionValue, PendingComprehensionOperation, PendingComprehensionStep,
-    canonical_component_schema_draft,
-};
+use super::comprehension::{Qualifier, canonical_component_schema_draft};
 use super::*;
 use mech_syntax::document::{
     ApplicationExpressionSyntax, ComprehensionQualifierSyntax, ComprehensionQualifierValueSyntax,
@@ -165,9 +162,8 @@ enum PatternLiftOutput {
 
 struct PatternLift {
     id: crate::ControlBlockId,
-    start: usize,
+    binding: u32,
     source: PendingValue,
-    element: SchemaDraft,
     output: PatternLiftOutput,
 }
 
@@ -1178,27 +1174,34 @@ impl SemanticBuilder {
         )
     }
 
-    /// Lift an optional-element match through the same shape-preserving generator
-    /// used by scalar pattern functions. The scrutinee is evaluated only once.
-    pub(in crate::source_semantics) fn lift_optional_match(
+    /// Map one closed element per input element. The generator carries
+    /// both live axes, including on turns with no elements.
+    pub(in crate::source_semantics) fn lift_matrix(
         &mut self,
         source: PendingValue,
-        source_schema: SchemaDraft,
-        element: &SchemaDraft,
-        arms: &[SourceMatchArm],
+        name: &str,
         syntax: &SyntaxNode,
+        lower: impl FnOnce(&mut Self, PendingValue) -> Result<PendingValue, SourceSemanticError>,
     ) -> Result<PendingValue, SourceSemanticError> {
+        let source_schema = self.schema_draft_of(source)?.into_owned();
+        let SchemaBody::Matrix { element, .. } = &source_schema.body else {
+            return Err(internal(
+                SourceSemanticAnchor::for_node(syntax),
+                "expected a matrix generator".to_owned(),
+            ));
+        };
+        let element = canonical_component_schema_draft(&source_schema, element, syntax)?;
         let (lift, item) = self.begin_pattern_lift(
             source,
-            element,
+            &element,
             PatternLiftOutput::Matrix { source_schema },
             syntax,
         )?;
         self.comprehension_depth += 1;
-        let result = self.lower_match_expression(item, arms, syntax, false, None, false);
+        let result = lower(self, item);
         self.comprehension_depth -= 1;
         self.control_depth -= 1;
-        result.and_then(|result| self.finish_pattern_lift(lift, result, "match", syntax))
+        result.and_then(|result| self.finish_pattern_lift(lift, result, name, syntax))
     }
 
     fn begin_pattern_lift(
@@ -1216,47 +1219,18 @@ impl SemanticBuilder {
                 anchor: SourceSemanticAnchor::for_node(call),
             });
         }
-        self.begin_control_tree();
-        let id = self.next_control_block;
-        self.next_control_block = id
-            .checked_add(1)
-            .filter(|id| *id as usize <= crate::MAX_CONTROL_BLOCKS)
-            .ok_or_else(|| SourceSemanticError {
-                code: "source-semantics/unsupported-function-body",
-                message: "collection-lifted function exhausted control block identities".to_owned(),
-                anchor: SourceSemanticAnchor::for_node(call),
-            })?;
+        let id = self.collection_block_id(call)?;
+        let binding =
+            self.collection_binding(element.clone(), false, "collection-binding", call)?;
         self.control_depth += 1;
-        let start = self.nodes.len();
-        let binding = PendingValue::Node(u32::try_from(start).map_err(|_| {
-            internal(
-                SourceSemanticAnchor::for_node(call),
-                "collection-lifted function exhausted node identities".to_owned(),
-            )
-        })?);
-        self.nodes.push(PendingNode {
-            body: PendingNodeBody::CollectionBinding,
-            inferable_projection: false,
-            inputs: Vec::new(),
-            schema: element.clone().into(),
-            exposes_output: true,
-            state: None,
-            semantic: SourceSemanticNode {
-                operation: String::new(),
-                role: "collection-binding",
-                detail: Some("collection-lifted function element".to_owned()),
-                anchor: SourceSemanticAnchor::for_node(call),
-            },
-        });
         Ok((
             PatternLift {
-                id: crate::ControlBlockId(id),
-                start,
+                id,
+                binding,
                 source,
-                element: element.clone(),
                 output,
             },
-            binding,
+            PendingValue::Node(binding),
         ))
     }
 
@@ -1299,93 +1273,6 @@ impl SemanticBuilder {
             }
         }
 
-        let mut inputs = Vec::new();
-        let mut capture =
-            |value: PendingValue| -> Result<PendingCollectionValue, SourceSemanticError> {
-                match value {
-                    PendingValue::Constant(id) => Ok(PendingCollectionValue::Constant(id)),
-                    PendingValue::Node(index) if index as usize >= lift.start => {
-                        Ok(PendingCollectionValue::Local(index - lift.start as u32))
-                    }
-                    PendingValue::UnresolvedEmpty(anchor) => Err(unresolved_empty(anchor)),
-                    _ => {
-                        let ordinal = match inputs.iter().position(|existing| *existing == value) {
-                            Some(ordinal) => ordinal,
-                            None => {
-                                inputs.push(value);
-                                inputs.len() - 1
-                            }
-                        };
-                        Ok(PendingCollectionValue::Input(
-                            u16::try_from(ordinal).map_err(|_| SourceSemanticError {
-                                code: "source-semantics/unsupported-function-body",
-                                message: "collection-lifted function has too many captures"
-                                    .to_owned(),
-                                anchor: SourceSemanticAnchor::for_node(call),
-                            })?,
-                        ))
-                    }
-                }
-            };
-        let source = capture(lift.source)?;
-        let yield_value = capture(result)?;
-        let mut steps = vec![PendingComprehensionStep::Generator {
-            source,
-            pattern: crate::CollectionPattern::Bind {
-                local: 0,
-                schema: lift.element,
-            },
-        }];
-        for (offset, node) in self.nodes.split_off(lift.start).into_iter().enumerate() {
-            let body = match node.body {
-                PendingNodeBody::CollectionBinding => continue,
-                PendingNodeBody::Operation {
-                    operation,
-                    contract: Some(contract),
-                    requirement: None,
-                    ..
-                } if node.state.is_none()
-                    && contract.interaction == mech_core::ExternalInteraction::Pure =>
-                {
-                    PendingControlOperationBody::Operation {
-                        operation,
-                        contract,
-                    }
-                }
-                PendingNodeBody::Match(control) if node.state.is_none() => {
-                    PendingControlOperationBody::Match(control)
-                }
-                PendingNodeBody::Comprehension(control) if node.state.is_none() => {
-                    PendingControlOperationBody::Comprehension(control)
-                }
-                PendingNodeBody::Iteration(control) if node.state.is_none() => {
-                    PendingControlOperationBody::Iteration(control)
-                }
-                PendingNodeBody::LocalAssert if node.state.is_none() => {
-                    PendingControlOperationBody::Assert
-                }
-                _ => {
-                    return Err(SourceSemanticError {
-                        code: "source-semantics/unsupported-function-body",
-                        message: "collection-lifted functions require pure element operations"
-                            .to_owned(),
-                        anchor: SourceSemanticAnchor::for_node(call),
-                    });
-                }
-            };
-            steps.push(PendingComprehensionStep::Operation(
-                PendingComprehensionOperation {
-                    local: offset as u32,
-                    body,
-                    inputs: node
-                        .inputs
-                        .into_iter()
-                        .map(&mut capture)
-                        .collect::<Result<Box<[_]>, _>>()?,
-                    schema: node.schema.into(),
-                },
-            ));
-        }
         let (kind, operation, schema) = match lift.output {
             PatternLiftOutput::Set { upper_bound } => (
                 crate::ComprehensionKind::Set,
@@ -1415,27 +1302,32 @@ impl SemanticBuilder {
                 )
             }
         };
-        let node = self.nodes.len() as u32;
-        self.nodes.push(PendingNode {
-            body: PendingNodeBody::Comprehension(PendingComprehension {
-                id: lift.id,
-                kind,
-                steps: steps.into_boxed_slice(),
-                yield_value,
-            }),
-            inferable_projection: false,
-            inputs,
-            schema: schema.into(),
-            exposes_output: true,
-            state: None,
-            semantic: SourceSemanticNode {
+        // The binding precedes every operation in the lifted body. Let the
+        // common collection scheduler resolve captures and assign local IDs.
+        let start = lift.binding as usize;
+        let generator = Qualifier::Generator {
+            source: lift.source,
+            pattern: crate::CollectionPattern::Bind {
+                local: 0,
+                schema: PendingValue::Node(lift.binding),
+            },
+        };
+        self.finish_collection(
+            call,
+            SourceSemanticNode {
                 operation: operation.to_owned(),
                 role: "function-lift",
                 detail: Some(name.to_owned()),
                 anchor: SourceSemanticAnchor::for_node(call),
             },
-        });
-        Ok(PendingValue::Node(node))
+            lift.id,
+            start,
+            vec![(start + 1, generator)],
+            kind,
+            schema.into(),
+            result,
+            None,
+        )
     }
 
     fn inline_statement_function_body(

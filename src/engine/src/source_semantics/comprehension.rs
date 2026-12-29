@@ -78,7 +78,18 @@ pub(super) enum CollectionYield {
     MapEntry(MapEntrySyntax),
 }
 
-enum Qualifier {
+impl SourceSemanticNode {
+    fn collection(syntax: &SyntaxNode, operation: &str) -> Self {
+        Self {
+            operation: operation.to_owned(),
+            role: "comprehension",
+            detail: None,
+            anchor: SourceSemanticAnchor::for_node(syntax),
+        }
+    }
+}
+
+pub(super) enum Qualifier {
     Generator {
         source: PendingValue,
         pattern: SourcePattern,
@@ -378,8 +389,7 @@ impl SemanticBuilder {
     ) -> Result<PendingValue, SourceSemanticError> {
         let id = self.collection_block_id(syntax)?;
         Ok(self.emit_collection(
-            syntax,
-            "matrix/comprehension",
+            SourceSemanticNode::collection(syntax, "matrix/comprehension"),
             vec![value],
             output.into(),
             PendingComprehension {
@@ -516,8 +526,7 @@ impl SemanticBuilder {
             )?;
             let id = self.collection_block_id(syntax)?;
             vectors.push(self.emit_collection(
-                syntax,
-                "matrix/comprehension",
+                SourceSemanticNode::collection(syntax, "matrix/comprehension"),
                 vec![value],
                 vector.into(),
                 PendingComprehension {
@@ -1152,7 +1161,17 @@ impl SemanticBuilder {
             }
         }
         .into();
-        self.finish_collection(syntax, operation, id, start, events, kind, output, result, row_source)
+        self.finish_collection(
+            syntax,
+            SourceSemanticNode::collection(syntax, operation),
+            id,
+            start,
+            events,
+            kind,
+            output,
+            result,
+            row_source,
+        )
     }
 
     /// A lexical edge is removed after its block has captured the binding
@@ -1313,7 +1332,7 @@ impl SemanticBuilder {
         };
         self.finish_collection(
             syntax,
-            "matrix/comprehension",
+            SourceSemanticNode::collection(syntax, "matrix/comprehension"),
             id,
             start,
             events,
@@ -1324,10 +1343,10 @@ impl SemanticBuilder {
         )
     }
 
-    fn finish_collection(
+    pub(super) fn finish_collection(
         &mut self,
         syntax: &SyntaxNode,
-        operation: &'static str,
+        semantic: SourceSemanticNode,
         id: crate::ControlBlockId,
         start: usize,
         events: Vec<(usize, Qualifier)>,
@@ -1617,8 +1636,7 @@ impl SemanticBuilder {
         }
         steps.extend(events.map(|(_, event)| event));
         Ok(self.emit_collection(
-            syntax,
-            operation,
+            semantic,
             inputs,
             output,
             PendingComprehension {
@@ -1708,10 +1726,9 @@ impl SemanticBuilder {
         Some((index, *source))
     }
 
-    pub(super) fn emit_collection(
+    fn emit_collection(
         &mut self,
-        syntax: &SyntaxNode,
-        operation: &'static str,
+        semantic: SourceSemanticNode,
         inputs: Vec<PendingValue>,
         output: PendingSchema,
         control: PendingComprehension,
@@ -1724,12 +1741,7 @@ impl SemanticBuilder {
             schema: output,
             exposes_output: true,
             state: None,
-            semantic: SourceSemanticNode {
-                operation: operation.to_owned(),
-                role: "comprehension",
-                detail: None,
-                anchor: SourceSemanticAnchor::for_node(syntax),
-            },
+            semantic,
         });
         PendingValue::Node(node)
     }

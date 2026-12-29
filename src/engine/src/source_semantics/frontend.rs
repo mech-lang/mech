@@ -12844,8 +12844,9 @@ impl SemanticBuilder {
             && arms.iter().any(|arm| arm.pattern.as_ref().is_some_and(|p| {
                 matches!(p.value(), Some(PatternValueSyntax::Expression(ref e)) if is_absence_pattern(e))
             })) {
-            let element = comprehension::canonical_component_schema_draft(&source, element, syntax)?;
-            return self.lift_optional_match(scrutinee,source.into_owned(),&element,&arms,syntax);
+            return self.lift_matrix(scrutinee, "match", syntax, |builder, item| {
+                builder.lower_match_expression(item, &arms, syntax, false, None, false)
+            });
         }
         self.lower_match_expression(scrutinee, &arms, syntax, false, expected_result, false)
     }
