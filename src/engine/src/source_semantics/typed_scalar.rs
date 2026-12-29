@@ -170,8 +170,8 @@ impl<'g> Scalars<'g> {
         }
         self.ordered_value(|frame| {
             let scope = frame.scope;
-            frame.builder.require_receiver(
-                plan,
+            frame.builder.require_extents(
+                &plan.checks,
                 |i| {
                     let name = plan.sources.get(i)?.0.as_str();
                     match scope.get(name) {
@@ -179,7 +179,7 @@ impl<'g> Scalars<'g> {
                         _ => None,
                     }
                 },
-                edge,
+                Some(edge),
                 frame.syntax,
             )?;
             Ok(edge)
@@ -597,7 +597,7 @@ impl<'g> Scalars<'g> {
             call,
             site.source.as_ref().unwrap_or(self.syntax),
         )?;
-        Ok((edge, &call.signature.result))
+        Ok((edge, call.sizes.returns.storage(&call.signature.result)))
     }
 
     /// Lower each actual once in caller order. Only its converted edge
@@ -613,7 +613,10 @@ impl<'g> Scalars<'g> {
         let mut values = Vec::with_capacity(args.len());
         for (source, arg) in args.iter().enumerate() {
             let i = plan.order.parameter(source);
-            let param = &plan.signature.inputs[i].kind;
+            let param = plan
+                .sizes
+                .interval(i)
+                .map_or(&plan.signature.inputs[i].kind, |p| &p.storage);
             if matches!(param, Kind::Context(_)) {
                 let Expr::Name(key) = arg else {
                     return Err(self.error("expected a context argument"));
@@ -1105,6 +1108,9 @@ impl<'g> Scalars<'g> {
             let value = match argument {
                 // The implementation can accept a wider interval. Do not
                 // leak a caller's constant or a narrower selector contract.
+                Operand::Value(edge, storage, _) if matches!(param.kind, Kind::Refinement(..)) => {
+                    Operand::Value(*edge, storage, None)
+                }
                 Operand::Value(edge, ..) => Operand::Value(*edge, &param.kind, None),
                 other => other.clone(),
             };
@@ -1135,6 +1141,7 @@ impl<'g> Scalars<'g> {
                 let result = self.match_result(
                     module,
                     &f.signature,
+                    returns.storage(&f.signature.result),
                     &scope,
                     arms,
                     depth,
@@ -1216,6 +1223,7 @@ impl Scalars<'_> {
         &mut self,
         module: &Module,
         signature: &crate::draft16::Signature,
+        result: &Kind,
         scope: &Scope<'_>,
         alternatives: &[crate::draft16::Arm],
         depth: usize,
@@ -1295,7 +1303,7 @@ impl Scalars<'_> {
                 if guard {
                     frame.value(module, expr, &Kind::Bool, Destination::Operand)
                 } else {
-                    frame.value(module, expr, &signature.result, Destination::Return)
+                    frame.value(module, expr, result, Destination::Return)
                 }
             };
         // A pure match can remain a single control node. Ordered provider

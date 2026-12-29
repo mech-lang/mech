@@ -69,9 +69,47 @@ impl Frame<'_> {
                     }
                 });
         }
+        // Materialize the proven domain for arithmetic inside the body.
+        // The exposed signature and the cache key keep their binders.
+        // A scalar argument can acquire a static value at a call site
+        // without becoming a constant in the checked body.
+        for (param, resolved) in template.signature.inputs.iter().zip(&sig.inputs) {
+            let Some(key) = &param.name else { continue };
+            let Kind::Refinement(_, lo, hi, closed) = &param.kind else {
+                continue;
+            };
+            let mut plan = ReceiverSizes::default();
+            let base = match &resolved.kind {
+                Kind::Refinement(base, ..) => base.clone(),
+                Kind::Numeric(k) => Box::new(Kind::Numeric(k.clone())),
+                _ => return Err("invalid interval parameter".into()),
+            };
+            let domain = self.interval_receiver(
+                &Kind::Refinement(base, lo.clone(), hi.clone(), *closed),
+                &mut plan,
+            )?;
+            self.locals
+                .bindings
+                .get_mut(key)
+                .ok_or("missing interval input")?
+                .value = Value::unknown(&domain);
+            self.facts.checked_interval(key, plan)?;
+        }
         self.recording = true;
         self.reads = Some(Default::default());
-        self.body(&instance, sig)?;
+        // The call boundary checks the selected output against the
+        // actual scalar and axis arguments. Its body supplies the static
+        // receiver conversion, even for a result from a match arm.
+        let mut storage = std::borrow::Cow::Borrowed(sig);
+        if let Kind::Refinement(base, ..) = sig.result.as_ref()
+            && let Kind::Refinement(_, lo, hi, closed) = template.signature.result.as_ref()
+        {
+            let declared = Kind::Refinement(base.clone(), lo.clone(), hi.clone(), *closed);
+            *storage.to_mut().result =
+                declared.interval_receiver(|k| self.immutable_size(k), |_, _| Ok(()))?;
+            self.flow.may_fail = true;
+        }
+        self.body(&instance, &storage)?;
         let used = self.reads.take().unwrap().into_inner();
         instance.module_inputs = self.module.constant_inputs(used.module.into_iter());
         self.recording = false;
@@ -604,13 +642,30 @@ impl Frame<'_> {
                 "a context requires an explicit context parameter and cannot escape a call".into(),
             );
         }
+        let obligations = CallSizes::collect(signature, &specialized, &sizes)?;
+        let positions = (!obligations.intervals.is_empty())
+            .then(|| order.bind(args.iter().collect::<Vec<_>>()));
         let mut conversions = Vec::with_capacity(args.len());
         let mut values = Vec::with_capacity(args.len());
         let mut failures = Vec::new();
         for (index, (v, expr)) in raw.into_iter().zip(args).enumerate() {
-            let p = &specialized.inputs[order.parameter(index)];
-            let site = self.facts.argument_site(expr, &v.kind, &p.kind);
-            let exact = matches!((&v.kind, &p.kind), (Kind::Numeric(from), Kind::Numeric(to))
+            let position = order.parameter(index);
+            let destination = if let Some(interval) = obligations.interval(position) {
+                if !self.facts.admits_interval(
+                    expr,
+                    &v.kind,
+                    interval,
+                    positions.as_deref().unwrap_or_default(),
+                ) {
+                    failures.push(format!("argument {} of {name}: unproved interval for this size witness. Use a checked binding before the call", index + 1));
+                    continue;
+                }
+                &interval.storage
+            } else {
+                &specialized.inputs[position].kind
+            };
+            let site = self.facts.argument_site(expr, &v.kind, destination);
+            let exact = matches!((&v.kind, destination), (Kind::Numeric(from), Kind::Numeric(to))
                 if (from.unit != to.unit || to.interval.is_some())
                 && (to.repr.is_integer() || to.repr == Repr::R64)
                 && v.number().is_some_and(Number::is_known)
@@ -618,7 +673,7 @@ impl Frame<'_> {
             // The expressions have all been visited and specialization is
             // fixed. Independent receiver failures can be reported together
             // without evaluating an argument again or entering the callee.
-            let value = match self.convert_from(v, &p.kind, site, Some(expr)) {
+            let value = match self.convert_from(v, destination, site, Some(expr)) {
                 Ok(value) => value,
                 Err(why) => {
                     let reason = format!("argument {} of {name}: {why}", index + 1);
@@ -744,11 +799,12 @@ impl Frame<'_> {
             }
         }
 
+        let result_kind = obligations.returns.storage(&specialized.result).clone();
         if self.recording
             && self.checking()
             && let Some(record) = site
         {
-            let sizes = instruction::CallSizes::collect(signature, &specialized, &sizes)?;
+            let sizes = obligations;
             self.flow.may_fail |= !sizes.inputs.is_empty() || !sizes.returns.is_empty();
             let origin = |value: &Value| match &value.data {
                 Data::Function(key) => Some(key.clone()),
@@ -787,7 +843,7 @@ impl Frame<'_> {
             }
         }
         if let Some(call) = catalog {
-            let mut result = Value::unknown(&specialized.result);
+            let mut result = Value::unknown(&result_kind);
             // These facts do not select a signature. In particular a keys
             // projection has the catalog's ordered row kind up to the store.
             match (call.export.canonical_name.as_str(), values.as_slice()) {
@@ -815,7 +871,7 @@ impl Frame<'_> {
                 || summary.writes != Bound::ZERO
                 || values.iter().any(|v| !v.materialized()))
         {
-            return Ok(Value::unknown(&specialized.result));
+            return Ok(Value::unknown(&result_kind));
         }
         #[cfg(test)]
         if let Some(env) = self.environment {
@@ -831,7 +887,7 @@ impl Frame<'_> {
                 let id = &target.origin;
                 let (module, key) = id.rsplit_once('/').ok_or("invalid callable origin")?;
                 let Some(module) = self.defining_module(module) else {
-                    return Ok(Value::unknown(&specialized.result));
+                    return Ok(Value::unknown(&result_kind));
                 };
                 (
                     module,

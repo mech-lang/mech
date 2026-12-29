@@ -7,6 +7,8 @@ use mech_engine::resident::ResidentBackend;
 pub mod catalog_parity;
 #[path = "declaration_identity.rs"]
 pub mod declaration_identity;
+#[path = "interval_arguments.rs"]
+pub mod interval_arguments;
 #[path = "lexical_constants.rs"]
 pub mod lexical_constants;
 #[path = "matrix_lanes.rs"]

@@ -41,7 +41,7 @@ pub use effects::{Bound, ProviderAccess, ProviderAction, Recovery, Requirement, 
 #[cfg(test)]
 pub use host::{Capability, Delivery, Host, Operation};
 pub(crate) use instruction::{
-    Arm, Body, CheckedBinary, CheckedCall, CheckedIteration, CheckedLambda, CheckedRead,
+    Arm, Body, CallSizes, CheckedBinary, CheckedCall, CheckedIteration, CheckedLambda, CheckedRead,
     CheckedRepeat, CheckedUnary, CheckedValue, Dispatch, Expr, Extent, Form, Function, MatrixAxis,
     ReceiverSizes, SizeChecks, Statement, UnarySite,
 };

@@ -312,7 +312,22 @@ impl<'a> Frame<'a> {
         }
     }
 
-    fn immutable_size(&self, name: &str) -> Option<u64> {
+    pub(super) fn immutable_size(&self, name: &str) -> Option<u64> {
+        if let Some((input, location)) = self.size_axes.get(name) {
+            // The resolved formal can have replaced a lexical binder by
+            // a fixed axis. Only its declared extent is evidence here.
+            let kind = &self.locals.bindings.get(input)?.value.kind;
+            let mut fixed = None;
+            kind.visit_extent_pairs(kind, |path, axis, _, observed| {
+                if axis == location.axis
+                    && location.members.as_ref() == path
+                    && let Size::Fixed(n) = observed
+                {
+                    fixed = Some(*n);
+                }
+            });
+            return fixed;
+        }
         let binding = self.locals.bindings.get(name)?;
         if binding.constant
             && matches!(&binding.value.kind, Kind::Numeric(k)
@@ -329,34 +344,19 @@ impl<'a> Frame<'a> {
 
     /// Static bounds travel with the numeric kind. Resolve live checks
     /// against the same argument/axis environment as dependent shapes.
-    fn interval_receiver(
+    pub(super) fn interval_receiver(
         &self,
         declaration: &Kind,
         plan: &mut instruction::ReceiverSizes,
     ) -> Result<Kind> {
-        let mut pending = Vec::new();
-        let receiver = declaration.interval_receiver(
+        let interval = instruction::CheckedInterval::resolve(
+            declaration,
             |key| self.immutable_size(key),
-            |bound, op| {
-                pending.push((self.receiver_witness(bound, None, plan)?, op));
-                Ok(())
-            },
+            |term| self.receiver_witness(term, None, plan),
         )?;
-        let Kind::Numeric(kind) = &receiver else {
-            return Err("an integer receiver needs a concrete representation".into());
-        };
-        for (extent, op) in pending {
-            let operator = CheckedOperation::comparison(op).ok_or("invalid interval comparison")?;
-            // The witness is an integer magnitude in the declared unit.
-            let threshold = NumericKind::new(Repr::U64, kind.unit.clone())?;
-            let compare = CheckedOperation::resolve(
-                operator,
-                &Number::unknown(kind.clone()),
-                &Number::unknown(threshold),
-                None,
-            )
-            .ok_or("unavailable interval comparison")??;
-            plan.intervals.push((extent, compare));
+        let receiver = interval.storage.clone();
+        if !interval.bounds.is_empty() {
+            plan.checks.interval = Some(Box::new(interval));
         }
         Ok(receiver)
     }
@@ -499,7 +499,7 @@ impl<'a> Frame<'a> {
                     .map(|k| self.interval_receiver(k, &mut witnesses))
                     .transpose()?;
                 let dest = resolved.as_ref().or(receiver);
-                if !witnesses.intervals.is_empty() {
+                if witnesses.checks.interval.is_some() {
                     if *mutable {
                         return Err("a mutable interval needs fixed endpoints".into());
                     }
@@ -521,11 +521,12 @@ impl<'a> Frame<'a> {
                 }
                 self.transfer(value, &v, name)?;
                 self.note_successor(value, &v.kind, name);
-                let constant = witnesses.intervals.is_empty()
+                let constant = witnesses.checks.interval.is_none()
                     && !*mutable
                     && !v.kind.affine()
                     && v.materialized()
                     && value.constant(self);
+                let proof = (witnesses.checks.interval.is_some()).then(|| witnesses.clone());
                 if self.recording && self.checking() {
                     let mut kind = dest.unwrap_or(&v.kind).clone();
                     self.receiver_sizes(
@@ -556,6 +557,9 @@ impl<'a> Frame<'a> {
                 #[cfg(test)]
                 let v = self.snapshot_value(v, *mutable);
                 self.bind(name, v.clone(), *mutable, false)?;
+                if let Some(plan) = proof {
+                    self.facts.checked_interval(name, plan)?;
+                }
                 let binding = self.locals.bindings.get_mut(name).unwrap();
                 binding.constant = constant;
                 if *mutable

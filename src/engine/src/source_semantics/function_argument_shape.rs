@@ -17,10 +17,17 @@ pub(super) fn embed(
 /// A recursive statement body keeps its declared varying shape across visits.
 /// The seed's row extent or set cardinality must not become the frame's kind.
 pub(super) fn keeps_recursive_declaration(schema: &SchemaDraft) -> bool {
-    schema.dimension_parameters.iter().any(|axis| axis.lifetime == DimensionLifetime::Turn)
-        || matches!(schema.body, SchemaBody::Set {
-            cardinality: CardinalitySpec::Dynamic { upper_bound: None }, ..
-        })
+    schema
+        .dimension_parameters
+        .iter()
+        .any(|axis| axis.lifetime == DimensionLifetime::Turn)
+        || matches!(
+            schema.body,
+            SchemaBody::Set {
+                cardinality: CardinalitySpec::Dynamic { upper_bound: None },
+                ..
+            }
+        )
 }
 
 pub(super) fn tuple(
@@ -150,33 +157,6 @@ impl SemanticBuilder {
         self.select_values(tuple, vec![Some(ordinal)], syntax)
     }
 
-    /// Recompute both the shape and integer bounds from the same lexical
-    /// frame. An endpoint may change without a change to the stored operand.
-    pub(super) fn require_receiver(
-        &mut self,
-        plan: &crate::draft16::ReceiverSizes,
-        input: impl Fn(usize) -> Option<PendingValue> + Copy,
-        edge: PendingValue,
-        syntax: &SyntaxNode,
-    ) -> ShapeResult<()> {
-        self.require_extents(&plan.checks, input, Some(edge), syntax)?;
-        for (extent, check) in &plan.intervals {
-            let CheckedOperation::Comparison(op, decision) = check else {
-                return Err(shape_error(syntax, "missing interval comparison plan"));
-            };
-            let bound = self.extent_value(
-                extent,
-                &|i| input(i).ok_or_else(|| shape_error(syntax, "missing interval witness edge")),
-                None,
-                syntax,
-            )?;
-            let valid =
-                self.numeric_comparison(*op, [Some(edge), Some(bound)], decision, syntax)?;
-            self.lexical_assertion(valid, "integer-interval".into(), syntax)?;
-        }
-        Ok(())
-    }
-
     /// Resolve each witness against the values at this one call, store
     /// or scatter. Identity is local to a control block and occurrence,
     /// never to an axis spelling, a sample value, or the previous turn.
@@ -207,6 +187,19 @@ impl SemanticBuilder {
                     syntax,
                 )?;
                 self.lexical_assertion(equal, "row-width".to_owned(), syntax)?;
+            }
+        }
+        if let Some(plan) = &checks.interval {
+            let edge =
+                result.ok_or_else(|| shape_error(syntax, "missing checked interval value"))?;
+            for (extent, check) in &plan.bounds {
+                let CheckedOperation::Comparison(op, decision) = check else {
+                    return Err(shape_error(syntax, "missing interval comparison plan"));
+                };
+                let bound = self.extent_value(extent, &get, None, syntax)?;
+                let valid =
+                    self.numeric_comparison(*op, [Some(edge), Some(bound)], decision, syntax)?;
+                self.lexical_assertion(valid, "integer-interval".into(), syntax)?;
             }
         }
         Ok(())

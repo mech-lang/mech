@@ -7,8 +7,17 @@ use mech_core::{DimensionLifetime, type_system::turn::Evidence};
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Facts {
-    evidence: Evidence<String, String>,
+    evidence: Evidence<Proof, String>,
     integers: BTreeMap<String, IntegerGuard>,
+    intervals: BTreeMap<String, Arc<ReceiverSizes>>,
+}
+
+/// A later guard can prove a new fact about the index. It cannot
+/// refresh an expired proof about a different value, such as its limit.
+#[derive(Clone, Debug, Eq, PartialEq, Ord, PartialOrd)]
+enum Proof {
+    Guard(String),
+    Interval(String),
 }
 
 impl Frame<'_> {
@@ -51,15 +60,68 @@ impl Facts {
     }
 
     fn record(&mut self, key: &str, fact: IntegerGuard) -> Result<()> {
-        self.evidence.record(key.into(), [key.into()])?;
+        self.evidence
+            .record(Proof::Guard(key.into()), [key.into()])?;
         self.integers.insert(key.into(), fact);
         Ok(())
+    }
+
+    pub fn checked_interval(&mut self, key: &str, plan: ReceiverSizes) -> Result<()> {
+        if plan.checks.interval.is_some() {
+            let uses = std::iter::once(key.to_owned())
+                .chain(plan.sources.iter().map(|(name, _)| name.clone()));
+            self.evidence.record(Proof::Interval(key.into()), uses)?;
+            self.intervals.insert(key.into(), Arc::new(plan));
+        }
+        Ok(())
+    }
+
+    /// Match a callee's ordered input positions to the actual places in
+    /// this frame. Independent rows with equal widths or matching binder
+    /// names are not evidence. An exclusive upper bound implies an
+    /// inclusive one at the same endpoint.
+    pub fn admits_interval(
+        &self,
+        arg: &Expr,
+        kind: &Kind,
+        target: &instruction::CheckedInterval,
+        inputs: &[&Expr],
+    ) -> bool {
+        use mech_syntax::document::CanonicalOperator::{LessThan, LessThanEqual};
+        if target.bounds.is_empty() {
+            return true;
+        }
+        let (Expr::Name(key), Kind::Numeric(source), Kind::Numeric(dest)) =
+            (arg, kind, &target.storage)
+        else {
+            return false;
+        };
+        let Some(plan) = self.intervals.get(key) else {
+            return false;
+        };
+        if source.unit != dest.unit || !self.evidence.holds(&Proof::Interval(key.clone())) {
+            return false;
+        }
+        let same = |local: usize, param: usize| matches!((plan.sources.get(local), inputs.get(param)), (Some((bound,_)),Some(Expr::Name(name))) if bound == name);
+        let Some(interval) = &plan.checks.interval else {
+            return false;
+        };
+        target.bounds.iter().all(|(required, relation)| {
+            let CheckedOperation::Comparison(op, _) = relation else {
+                return false;
+            };
+            interval.bounds.iter().any(|(actual, test)| {
+                matches!(test, CheckedOperation::Comparison(proven, _) if
+                    (proven == op || (*proven == LessThan && *op == LessThanEqual))
+                    && actual.same_witness(required, &same))
+            })
+        })
     }
 
     pub fn argument_site(&self, expr: &Expr, source: &Kind, dest: &Kind) -> Destination {
         if let (Expr::Name(key), Kind::Numeric(a), Kind::Numeric(b)) = (expr, source, dest)
             && let Some(fact) = self.integers.get(key)
-            && self.evidence.holds(key)
+            && self.evidence.holds(&Proof::Guard(key.clone()))
             && fact.proves_argument(a, b)
         {
             // Discharge the static obligation only. The actual magnitude

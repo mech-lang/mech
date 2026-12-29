@@ -220,6 +220,18 @@ fn explicit_measurements_all_executors() {
 }
 
 #[test]
+fn dependent_intervals_all_executors() {
+    use parity::review_composition::interval_arguments as intervals;
+    each_numeric_executor(|_, executor, opt| {
+        intervals::forwarded(executor, opt);
+        intervals::local_index(executor, opt);
+        intervals::scalar(executor, opt);
+        intervals::results(executor, opt);
+        intervals::live_return(executor, opt);
+    });
+}
+
+#[test]
 fn successful_integer_domains_all_executors() {
     use parity::review_composition::promotion_parity;
     each_numeric_executor(|_, executor, opt| {

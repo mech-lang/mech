@@ -372,21 +372,7 @@ impl Frame<'_> {
         if matches!(i.kind, Kind::Nominal { .. }) {
             return Err("a nominal value is not an integer selector".into());
         }
-        let Some(n) = i.number() else {
-            if let Kind::Refinement(base, Size::Fixed(1), Size::Name(n), true) = &i.kind
-                && matches!(&**base,Kind::Numeric(k) if k.repr==Repr::U64)
-                && match self.repr(kind)? {
-                    Kind::Matrix(_, axes) => {
-                        matches!(axes.as_slice(),[Size::Fixed(1),Size::Bind(w)|Size::Name(w)] if n==w)
-                    }
-                    Kind::Table(_, Size::Bind(w) | Size::Name(w)) => n == w,
-                    _ => false,
-                }
-            {
-                return Ok(None);
-            }
-            return Err("expected an integer selector".into());
-        };
+        let n = i.number().ok_or("expected an integer selector")?;
         let n = n.resolve(Some(&NumericKind::scalar(Repr::U64)))?;
         if !matches!(n.kind(),Some(k) if k.repr.is_integer() && k.unit.is_scalar()) {
             return Err("expected an integer selector".into());

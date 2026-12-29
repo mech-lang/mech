@@ -34,6 +34,56 @@ impl Extent {
     }
 }
 
+impl instruction::CheckedInterval {
+    fn verify<'a>(
+        &self,
+        input: impl Fn(usize) -> Option<&'a Kind> + Copy,
+        destination: &Kind,
+    ) -> Result<()> {
+        use mech_syntax::document::CanonicalOperator::{GreaterThanEqual, LessThan, LessThanEqual};
+        let Kind::Numeric(storage) = &self.storage else {
+            return Err("invalid interval representation".into());
+        };
+        let mut lower = false;
+        let mut upper = None;
+        for (extent, op) in &self.bounds {
+            if !extent.in_scope(input, None) {
+                return Err("out-of-scope interval witness".into());
+            }
+            let CheckedOperation::Comparison(operator, comparison) = op else {
+                return Err("invalid interval comparison".into());
+            };
+            if comparison.left.kind() != Some(storage)
+                || !comparison
+                    .right
+                    .kind()
+                    .is_some_and(|r| r.unit == storage.unit && r.repr == Repr::U64)
+            {
+                return Err("invalid interval comparison".into());
+            }
+            match operator {
+                GreaterThanEqual if !lower => lower = true,
+                LessThan | LessThanEqual if upper.is_none() => {
+                    upper = Some(*operator == LessThanEqual)
+                }
+                _ => return Err("invalid interval polarity".into()),
+            }
+        }
+        if let Kind::Refinement(base, lo, hi, closed) = destination {
+            let live = |term: &Size| !matches!(term, Size::Fixed(_) | Size::Integer(_));
+            if !base.accepts(&self.storage)
+                || lower != live(lo)
+                || upper != live(hi).then_some(*closed)
+            {
+                return Err("incomplete interval evidence".into());
+            }
+        } else if &self.storage != destination || self.bounds.is_empty() {
+            return Err("inconsistent interval receiver".into());
+        }
+        Ok(())
+    }
+}
+
 impl SizeChecks {
     fn verify<'a>(
         &self,
@@ -41,6 +91,11 @@ impl SizeChecks {
         output: Option<&Kind>,
         missing: &str,
     ) -> Result<()> {
+        if let Some(plan) = &self.interval {
+            plan.verify(input, output.ok_or(missing)?)?;
+        } else if matches!(output, Some(Kind::Refinement(..))) {
+            return Err("missing result interval".into());
+        }
         for (witness, target) in self.pairs().map_err(|_| missing)? {
             if !witness.in_scope(input, output) || !target.in_scope(input, output) {
                 return Err("out-of-scope extent witness".into());
@@ -66,6 +121,21 @@ impl CheckedCall {
         }
         if !self.order.valid_for(count) {
             return Err("invalid call argument permutation".into());
+        }
+        let mut intervals = self.sizes.intervals.iter();
+        for (i, p) in params.iter().enumerate() {
+            if matches!(p.kind, Kind::Refinement(..)) {
+                let Some((position, plan)) = intervals.next() else {
+                    return Err("missing input interval".into());
+                };
+                if *position != i {
+                    return Err("misbound input interval".into());
+                }
+                plan.verify(|j| params.get(j).map(|p| &p.kind), &p.kind)?;
+            }
+        }
+        if intervals.next().is_some() {
+            return Err("unexpected input interval".into());
         }
         if let Dispatch::Catalog(call) = &self.target {
             let selected = &call.overload;
@@ -153,24 +223,6 @@ impl Verify<'_> {
                     self.expr(value)?;
                     let receiver = self.record(&s.checked, "receiver")?;
                     let plan = &receiver.witnesses;
-                    for (bound, check) in &plan.intervals {
-                        if !bound.in_scope(|i| plan.sources.get(i).map(|(_, kind)| kind), None) {
-                            return Err(Failure(
-                                s.checked.source.clone(),
-                                "out-of-scope interval witness".into(),
-                            ));
-                        }
-                        if !matches!((&receiver.kind, check),
-                            (Kind::Numeric(k), CheckedOperation::Comparison(_, decision))
-                            if decision.left.kind() == Some(k)
-                                && decision.right.kind().is_some_and(|r| r.unit == k.unit && r.repr == Repr::U64))
-                        {
-                            return Err(Failure(
-                                s.checked.source.clone(),
-                                "invalid interval comparison".into(),
-                            ));
-                        }
-                    }
                     plan.checks
                         .verify(
                             |i| plan.sources.get(i).map(|(_, kind)| kind),
@@ -1183,6 +1235,55 @@ out := measure(@feed)"#,
             .expect("missing named argument mapping");
         assert_eq!(range, source.range());
         assert!(message.contains("misbound named argument"), "{message}");
+    }
+
+    #[test]
+    fn missing_or_corrupted_intervals_stop_before_emission() {
+        for (damage, expected) in [
+            ("input", "missing input interval"),
+            ("predicate", "incomplete interval evidence"),
+            ("result", "missing result interval"),
+            ("witness", "out-of-scope interval witness"),
+        ] {
+            let mut module = Module::compile(
+                "index",
+                r#"pick(w<u64>, i<u64:1..=w>) => <u64:1..=w> := i.
+~width<u64> := 4
+j<u64:1..=width> := 2
+out := pick(width,j)"#,
+                &[],
+            )
+            .unwrap();
+            let Form::Define {
+                value: Expr::Call(_, _, _, site),
+                ..
+            } = &mut module.globals.last_mut().unwrap().form
+            else {
+                panic!()
+            };
+            let source = site.source.clone().unwrap();
+            let mut call = site.get().unwrap().clone();
+            call.verify(2).unwrap();
+            match damage {
+                "input" => call.sizes.intervals.clear(),
+                "predicate" => call.sizes.intervals[0].1.bounds.clear(),
+                "result" => call.sizes.returns.interval = None,
+                "witness" => {
+                    call.sizes.returns.interval.as_mut().unwrap().bounds[0].0 = Extent::Scalar(2)
+                }
+                _ => unreachable!(),
+            }
+            *site = Site::at(&source);
+            site.set(call).unwrap();
+            let mut program = Program::default();
+            program.link(module).unwrap();
+            let (range, message) = program
+                .verify_checked(|node, msg| (node.unwrap().range(), msg))
+                .err()
+                .expect("a damaged interval must not reach graph emission");
+            assert_eq!(range, source.range());
+            assert!(message.contains(expected), "{message}");
+        }
     }
 
     #[test]

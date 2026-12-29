@@ -70,12 +70,11 @@ pub(crate) struct CheckedValue {
 pub(crate) struct ReceiverSizes {
     pub sources: Vec<(String, Kind)>,
     pub checks: SizeChecks,
-    pub intervals: Vec<(Extent, CheckedOperation)>,
 }
 
 impl ReceiverSizes {
     pub fn is_empty(&self) -> bool {
-        self.checks.is_empty() && self.intervals.is_empty()
+        self.checks.is_empty()
     }
 }
 
@@ -249,6 +248,18 @@ pub(crate) enum Extent {
 }
 
 impl Extent {
+    pub(super) fn same_witness(&self, other: &Self, same: &impl Fn(usize, usize) -> bool) -> bool {
+        match (self, other) {
+            (Self::Constant(a), Self::Constant(b)) => a == b,
+            (Self::Scalar(a), Self::Scalar(b)) => same(*a, *b),
+            (Self::InputAxis(a, x), Self::InputAxis(b, y)) => x == y && same(*a, *b),
+            (Self::Computed(x, a), Self::Computed(y, b)) => {
+                x == y && a.iter().zip(b.iter()).all(|(i, j)| i.same_witness(j, same))
+            }
+            _ => false,
+        }
+    }
+
     pub(super) fn resolve(
         term: &Size,
         lookup: &mut impl FnMut(&String) -> Result<Self>,
@@ -278,16 +289,21 @@ impl Extent {
 pub(crate) struct SizeChecks {
     pub(super) targets: Vec<Extent>,
     pub(super) witnesses: Vec<Extent>,
+    pub interval: Option<Box<CheckedInterval>>,
 }
 
 impl SizeChecks {
+    pub(crate) fn storage<'a>(&'a self, declared: &'a Kind) -> &'a Kind {
+        self.interval.as_ref().map_or(declared, |v| &v.storage)
+    }
+
     pub(crate) fn require(&mut self, target: Extent, witness: Extent) {
         self.targets.push(target);
         self.witnesses.push(witness);
     }
 
     pub fn is_empty(&self) -> bool {
-        self.targets.is_empty() && self.witnesses.is_empty()
+        self.targets.is_empty() && self.witnesses.is_empty() && self.interval.is_none()
     }
 
     pub fn pairs(&self) -> Result<impl ExactSizeIterator<Item = (&Extent, &Extent)>> {
@@ -302,6 +318,53 @@ impl SizeChecks {
 pub(crate) struct CallSizes {
     pub inputs: SizeChecks,
     pub returns: SizeChecks,
+    /// An implicit argument needs a proof, never a speculative runtime
+    /// range check. These extents refer to positions in the callee.
+    pub intervals: Vec<(usize, CheckedInterval)>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct CheckedInterval {
+    pub storage: Kind,
+    pub bounds: Vec<(Extent, CheckedOperation)>,
+}
+
+impl CheckedInterval {
+    /// Resolve each endpoint once per receiving occurrence. An implicit
+    /// argument proves the comparisons statically. A store or result
+    /// enforces them against the actual value on its executing path.
+    pub(super) fn resolve(
+        declaration: &Kind,
+        known: impl Fn(&str) -> Option<u64>,
+        mut resolve: impl FnMut(&Size) -> Result<Extent>,
+    ) -> Result<Self> {
+        let mut pending = Vec::new();
+        let receiver = declaration.interval_receiver(known, |bound, op| {
+            pending.push((resolve(bound)?, op));
+            Ok(())
+        })?;
+        let Kind::Numeric(kind) = &receiver else {
+            return Err("an integer receiver needs a concrete representation".into());
+        };
+        let mut bounds = Vec::new();
+        for (extent, op) in pending {
+            let operator = CheckedOperation::comparison(op).ok_or("invalid interval comparison")?;
+            // The witness is an integer magnitude in the declared unit.
+            let threshold = NumericKind::new(Repr::U64, kind.unit.clone())?;
+            let compare = CheckedOperation::resolve(
+                operator,
+                &Number::unknown(kind.clone()),
+                &Number::unknown(threshold),
+                None,
+            )
+            .ok_or("unavailable interval comparison")??;
+            bounds.push((extent, compare));
+        }
+        Ok(Self {
+            storage: receiver,
+            bounds,
+        })
+    }
 }
 
 impl CallSizes {
@@ -322,7 +385,7 @@ impl CallSizes {
                     .get(name)
                     .copied()
                     .map_or(Extent::Scalar(i), Extent::Constant);
-                witnesses.insert(name, value);
+                witnesses.insert(name.as_str(), value);
             }
         }
         let mut checks = Self::default();
@@ -351,7 +414,9 @@ impl CallSizes {
                         return;
                     }
                 };
-                let witness = witnesses.entry(name).or_insert_with(|| actual.clone());
+                let witness = witnesses
+                    .entry(name.as_str())
+                    .or_insert_with(|| actual.clone());
                 if *witness != actual {
                     let list = if input.is_some() {
                         &mut checks.inputs
@@ -359,7 +424,7 @@ impl CallSizes {
                         &mut checks.returns
                     };
                     list.require(actual.clone(), witness.clone());
-                    if matches!(actual, Extent::Constant(_)) {
+                    if input.is_some() && matches!(actual, Extent::Constant(_)) {
                         *witness = actual;
                     }
                 }
@@ -377,13 +442,53 @@ impl CallSizes {
                 actual,
                 Extent::resolve(term, &mut |name| {
                     witnesses
-                        .get(name)
+                        .get(name.as_str())
                         .cloned()
                         .ok_or_else(|| format!("missing live size witness for '{name}'"))
                 })?,
             );
         }
+        // Use the original signature to bind each term. A specialized
+        // reference can contain a caller spelling or an anonymous axis.
+        let interval = |declared: &Kind, actual: &Kind| -> Result<Option<CheckedInterval>> {
+            let Kind::Refinement(base, ..) = actual else {
+                return Ok(None);
+            };
+            let Kind::Refinement(_, lo, hi, closed) = declared else {
+                return Err("a dependent interval needs a declared witness".into());
+            };
+            let formal = Kind::Refinement(base.clone(), lo.clone(), hi.clone(), *closed);
+            CheckedInterval::resolve(
+                &formal,
+                |key| match witnesses.get(key) {
+                    Some(Extent::Constant(n)) => Some(*n),
+                    _ => None,
+                },
+                |term| {
+                    Extent::resolve(term, &mut |key| {
+                        witnesses
+                            .get(key.as_str())
+                            .cloned()
+                            .ok_or_else(|| format!("missing interval witness '{key}'"))
+                    })
+                },
+            )
+            .map(Some)
+        };
+        for (i, (p, actual)) in declared.inputs.iter().zip(&specialized.inputs).enumerate() {
+            if let Some(plan) = interval(&p.kind, &actual.kind)? {
+                checks.intervals.push((i, plan));
+            }
+        }
+        checks.returns.interval = interval(&declared.result, &specialized.result)?.map(Box::new);
         Ok(checks)
+    }
+
+    pub fn interval(&self, i: usize) -> Option<&CheckedInterval> {
+        self.intervals
+            .iter()
+            .find(|(index, _)| *index == i)
+            .map(|(_, plan)| plan)
     }
 }
 
