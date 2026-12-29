@@ -923,10 +923,14 @@ impl<'a, 'd> Inliner<'a, 'd> {
         self.builder.input_defaults = projection.as_ref().map(|_| Default::default());
         for (identity, &(module, document)) in entries.iter().enumerate() {
             if matches!(publication, Publication::Ordered) {
-                // The next root inherits computed values and state, never
-                // the previous file's grants or its observation aliases.
+                // Match the ordered checker's data scope. A selector stays
+                // in the graph for replacement through its original targets,
+                // but the next file cannot read or write it by alias.
                 edges.root = Some(identity);
-                env.values.retain(|name, _| !name.starts_with('@'));
+                env.values.retain(|name, operand| {
+                    !name.starts_with('@') && matches!(operand, Operand::Value(..))
+                });
+                env.states.retain(|name, _| env.values.contains_key(*name));
                 self.emission
                     .samples
                     .retain(|name, _| !name.starts_with('@'));

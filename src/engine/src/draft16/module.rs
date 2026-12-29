@@ -80,7 +80,17 @@ impl Module {
                 .checked_add(1)
                 .ok_or("too many ordered roots")?;
             self.constant_sources.clone_from(&prior.constant_sources);
-            self.checked.bindings.clone_from(&prior.checked.bindings);
+            // Retain lexical names for duplicate diagnostics, but only
+            // continue data and owner versions into the next root. Callable
+            // aliases and selectors belong to their declaring document.
+            self.checked.bindings.extend(
+                prior
+                    .checked
+                    .bindings
+                    .iter()
+                    .filter(|(_, binding)| !matches!(binding.value.kind, Kind::Function(_)))
+                    .map(|(name, binding)| (name.clone(), binding.clone())),
+            );
             self.checked
                 .retained_intervals
                 .clone_from(&prior.checked.retained_intervals);
@@ -301,11 +311,16 @@ impl Module {
         }
         m.check().map_err(|e| format!("{name}: {e}"))?;
         if let Some(root) = &mut m.ordered {
-            if m.checked
-                .bindings
-                .values()
-                .any(|binding| matches!(binding.value.kind, Kind::Function(_)))
-            {
+            // A local callable is a checked dispatch target, never a
+            // physical result. Reject explicit callable expressions even
+            // when an earlier statement could supply a data edge.
+            if m.globals.iter().any(|stmt| {
+                matches!(stmt.form, super::Form::Evaluate(_))
+                    && stmt
+                        .checked
+                        .get()
+                        .is_some_and(|v| matches!(v.kind, Kind::Function(_)))
+            }) {
                 return Err("ordered roots cannot publish a callback binding".into());
             }
             root.values = declarations.into_ordered_values();

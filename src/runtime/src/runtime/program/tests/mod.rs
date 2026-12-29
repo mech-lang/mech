@@ -9899,6 +9899,83 @@ fn assert_ordered_quantities(
     }
 }
 
+fn ordered_callback_product(
+    first: &str,
+    second: &str,
+) -> MResult<mech_engine::ProgramCompilationProduct> {
+    RuntimeBuilder::new()
+        .function_catalog(mech_stdlib::source_catalog())
+        .source_resolver(
+            InMemorySourceResolver::new()
+                .with_string("first.mec", first)
+                .with_string("second.mec", second),
+        )
+        .build_compiler()?
+        .compile_canonical_roots(
+            &["first.mec", "second.mec"].map(SourceRequest::new),
+            ModuleBuildOptions::new("test", "v0.4", "native", &[], &[]),
+        )
+}
+
+#[test]
+fn ordered_callbacks_publish_results_without_leaking_callable_authority() {
+    let catalog = mech_stdlib::source_catalog();
+    for prefix in ["", "tag<m> := 1\n"] {
+        let first =
+            format!("{prefix}inc(x<f64>) => <f64> := x + 1.\nsaved := inc\nseed := saved(40.0)");
+        let product = ordered_callback_product(&first, "answer := seed + 1.0").unwrap();
+        let decoded = decode_program_artifact_bytecode_v1(product.bytecode()).unwrap();
+        for artifact in [product.artifact(), &decoded] {
+            assert!(artifact.inputs().is_empty());
+            assert_eq!(artifact.outputs().len(), 2);
+            let mut instance = mech_engine::resident::activate(
+                mech_core::ReactiveInstanceId::new(0x84b, 0),
+                artifact,
+                &catalog,
+                &mech_engine::resident::ActivationFacts::default(),
+            )
+            .unwrap();
+            instance.turn(&[]).unwrap();
+            assert_eq!(canonical_f64(&instance.copied_output(0).unwrap()), 41.);
+            assert_eq!(canonical_f64(&instance.copied_output(1).unwrap()), 42.);
+        }
+        for second in ["answer := saved(1.0)", "answer := inc(1.0)"] {
+            assert!(
+                ordered_callback_product(&first, second).is_err(),
+                "{second}"
+            );
+        }
+    }
+    let published = "tag<m> := 1\ninc(x<f64>) => <f64> := x + 1.\nsaved := inc\nsaved";
+    let error = ordered_callback_product(published, "answer := 1.0").unwrap_err();
+    assert!(error.display_message().contains("callback"), "{error:?}");
+}
+
+#[test]
+fn ordered_callbacks_keep_the_selector_and_its_original_replacement_contract() {
+    let first = "inc(x<m>) => <m> := x + 1<m>.\ntwice(x<m>) => <m> := x * 2.\n<+ inc\n<+ twice\n~slot<m => m> := inc\nsaved := slot\nseed := saved(2<m>)";
+    let second = "other(x<m>) => <m> := x * 3.\n<+ other\nanswer<cm> := seed";
+    let product = ordered_callback_product(first, second).unwrap();
+    let catalog = mech_stdlib::source_catalog();
+    let decoded = decode_program_artifact_bytecode_v1(product.bytecode()).unwrap();
+    for artifact in [product.artifact(), &decoded] {
+        let mut instance = mech_engine::resident::activate(
+            mech_core::ReactiveInstanceId::new(0x84c, 0),
+            artifact,
+            &catalog,
+            &mech_engine::resident::ActivationFacts::default(),
+        )
+        .unwrap();
+        instance.turn(&[]).unwrap();
+        assert_eq!(canonical_f64(&instance.copied_output(1).unwrap()), 300.);
+        instance.select_callback("slot", "first", "twice").unwrap();
+        assert!(instance.select_callback("slot", "second", "other").is_err());
+        instance.turn(&[]).unwrap();
+        assert_eq!(canonical_f64(&instance.copied_output(1).unwrap()), 400.);
+    }
+    assert!(ordered_callback_product(first, "answer := slot(1<m>)").is_err());
+}
+
 #[test]
 fn ordered_quantities_keep_the_prior_binding_and_its_dimension() {
     assert_ordered_quantities(
