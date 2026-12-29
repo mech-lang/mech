@@ -9,6 +9,7 @@ requirements. This comparison starts at `ce6b77b561` on
 fetched. The specification date is 21 December 2026. MechScript is deferred.
 
 See the [verification percentage](../draft16-implementation-plan.md#work-list-for-pr-1030),
+[measurements across suspension](#measurements-across-suspension),
 [powers of measured values](#powers-of-measured-values),
 [measurements as collection keys](#measurements-as-collection-keys),
 [dependent intervals across calls and turns](#dependent-intervals-across-calls-and-turns),
@@ -2790,32 +2791,148 @@ cargo +nightly-2026-03-03 run --locked --offline --manifest-path tests/fixtures/
 python3 -B scripts/draft16_progress.py --check --by-outcome --case S-0509
 ```
 
-### A remaining gap at a suspended machine
+## Measurements across suspension
 
-A quantity in a machine declaration still fails before the transition.
-Use this example with `mech --no-config run`, then repeat with
-`--no-opt`.
+The checked machine at `cddc6fff01` uses its declared units before and after
+a suspended transition. [#1034](https://github.com/mech-lang/mech/issues/1034)
+still covers other evidence that can change during a suspension.
 
 ```mech
-#Measure(distance<cm_u32>) => <cm_u32>
+whole(x<m_u32>) => <m_u32> := x.
+#Measure(distance<cm_u32>) => <m_u32>
   | :Start(distance<cm_u32>)
   | :Saved(distance<cm_u32>).
 #Measure(distance) -> :Start(distance)
   :Start(x) ~> :Saved(x)
-  :Saved(x) => x.
+  :Saved(x)
+    ├ x % 100<cm_u32> == 0 => whole(x)
+    └ * => 0.
 #Measure(100<cm_u32>)
 ```
 
-The machine should publish 100 centimeters after resuming. Replacing the
-quantity with `u32` and using `100u32` returns 100. With `cm_u32` the
-compiler reports `source-semantics/missing-typed-child` and
-`canonical kind is missing`. Neither result demonstrates a checked unit
-conversion after resumption. Machine declarations still collect physical
-schemas in `document_fsms.rs`. Recovering a function signature from those
-schemas alone cannot restore a unit. The repair needs to keep the semantic
-kind through parameter binding, state transitions and publication.
-S-0836 and S-0571 remain open. See [#1034](https://github.com/mech-lang/mech/issues/1034)
-and [#1043](https://github.com/mech-lang/mech/issues/1043).
+The result is one meter. Changing the saved payload to 101 centimeters
+selects the fallback. Changing it to 200 gives two meters. Put the guard
+on the first state instead and the compiler rejects an implicit call in
+the second state. Both patterns bind a variable named `x`. Only the value
+matched by the guard has a proof of divisibility. To validate an unknown
+value as whole meters at runtime, first store it in an explicit binding
+such as `meters<m_u32> := x`.
+
+| Production probe | Before | After |
+| --- | --- | --- |
+| Preserve the input, including through a kind alias | At `a7a0540923` the `u32` control returned 100. The declaration with `cm_u32` failed with “canonical kind is missing”. | The alias and the direct declaration both return 100. The decoded result kind matches the centimeter declaration. |
+| Add 50 cm and return meters | Retaining only the signature got past the original declaration. The body still rejected `cm` in the addition. | The immediate and suspended transitions return 1.5 m. A pair of local definitions in a block gives the same answer. |
+| Pass time instead of length | Missing kind information could mask a dimension error. | Entry, transition and return reject incompatible dimensions. The sum rejects mismatched operands. |
+| Add 25 cm twice to a local quantity | The helper alone stopped at `unsupported function-local update`. | The helper and the machine arm both publish 1.5 m. Replacing the first increment by 25 seconds rejects both at the addition. |
+| Pass a resumed integer distance | The guarded program stopped at the machine declaration. | Only the selected guard permits the call. Divisibility by ten is insufficient. A checked store of 101 cm fails on both attempts before publication. A fresh load of 100 cm on the same runtime succeeds. |
+| Pass a rational distance | A direct 25 cm call already produced 1/4 m. The implicit live form already failed to prove fit. | A checked binding after suspension also produces exactly 1/4 m. A denominator of 9223372036854775807 fits in centimeters but scaling 1 over that denominator to meters exceeds the reduced limit. The closed call fails at compilation. Both live attempts fail during the continuation, with no visible result. A valid reload succeeds. |
+
+**What counts toward the percentage.** S-0571 combines these admission
+cases with the existing lossless argument, refinement, shape and entry
+checks. The related S-0836 group stays partial. This run checks the
+current row and measurement, with no claim for a suspended affine capture.
+A failed first load has no published program. Recovery here loads a valid
+program into the same runtime. Retrying an accepted turn after a crash has
+separate recovery tests.
+
+### Compiler and compatibility
+
+The declaration retains the checked kind alongside each physical schema.
+This removes signature reconstruction from erased schemas. State construction
+and matching use the same payload layout. Each arm starts with fresh
+symbolic bindings, then the checker applies its own guard. The verifier
+checks the existing statement records before graph construction. Local
+definitions and updates use the same emitter inside functions and machine
+arms. The existing match, capture, suspension, and publication operations
+still own execution. There is no new bytecode format or runtime operation.
+
+Relative to `a7a0540923`, the compiler diff adds 651 lines and removes
+258, including moving the existing arm collector to the declaration.
+Tests add 278 lines and remove 32. The three `typed_*.rs` files total
+4,184 lines, up 71. The function-only statement match and repeated state
+constructor decoding are gone. The checked module still supplies its own
+expression emitter to the shared control builder. Ordinary documents
+without that environment still use schema-based emission. Destructuring
+measured payloads into component bindings and capturing affine owners
+across suspension remain open.
+
+### Reproduction and limits
+
+```sh
+cargo test --locked -p mech-runtime --no-default-features \
+  --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks \
+  --test draft16_graph -- suspension::
+MECH_REQUIRE_GPU=1 cargo test --locked -p mech-gpu -p mech-stdlib --no-default-features \
+  --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native,mech-gpu/draft16-native,mech-gpu/draft16-gpu \
+  --test draft16_conformance -- measured_continuations_all_executors --nocapture --test-threads=1
+python3 -B scripts/draft16_progress.py --case S-0571 --case S-0836
+```
+
+In both optimization modes the 12 suspension tests check failures at
+compilation or execute the positive and live cases with a fresh loader
+for source, a compiled artifact and encoded then decoded bytecode. For a
+failed load the test checks that the host has no output before the next
+attempt. The public CLI also returns 100 for the saved centimeter value
+and 1 for the guarded meter call in both modes. Removing the guard makes
+the call fail at compilation with the missing scaling proof.
+
+The three selected backend tests passed with hardware required on Apple M3.
+The harness resets the counters per load. On the decoded local-update case
+with optimization off and on the interpreter ran two host additions.
+Resident CPU, native JIT and Metal each dispatched two binary64 additions,
+with two device readbacks on Metal. The exact rational case recorded zero
+floating dispatches. It uses host conversion and control flow.
+
+The runtime suites passed 1,359 tests, including 333 graph tests, with
+one manual admission profiler ignored. CLI and host suites passed 209.
+Core passed 489 and its separate `no_std` check. The full engine passed
+1,238. The compiler-only engine passed 549 and the selected syntax
+suites passed 613. The browser project passed the
+`wasm32-unknown-unknown` compile check. This run did not qualify standalone
+machine AOT or rerun the full physics workloads on a device.
+
+The progress audit checked 554 rows at 78 revisions, 328 Rust function
+names and two documented CLI controls for completed groups. All 12
+progress-script tests passed. Run
+`python3 -B scripts/draft16_progress.py --check --audit-references --since a7a0540923`
+to reproduce the change of one group.
+
+On the starting head, [the same-binary job](https://github.com/mech-lang/mech/actions/runs/52558743750/job/162620200637)
+recorded 63 passes, ten failures and two ignored tests. All ten test names
+and their normalized leading diagnostics match the [base run](https://github.com/mech-lang/mech/actions/runs/51489184203/job/159120607946).
+[Public CLI selection](https://github.com/mech-lang/mech/actions/runs/52558743750/job/162620200648)
+failed separately. Its workflow lists every ignored test and its checker
+expects three. Replaying the 101 listed names against the checker at
+`2c084ec712`, `a7a0540923` and `cddc6fff01` reproduced the same selection
+error. All three revisions have identical blobs for the workflow, checker
+and public test file. That replay checked the list only. It did not
+execute the ignored public build cases or validate a new native build.
+
+### CLI suspended ticket
+
+The following [#1039](https://github.com/mech-lang/mech/issues/1039) control
+keeps S-0854 partial. At `cddc6fff01`, run the program with
+`mech --no-config run --max-live-turns 1` and repeat with `--no-opt`.
+The first two lines
+and `finish(ticket({id: 7u64}))` alone return 7. The complete machine
+should also return 7. Replacing `finish(x)` with `finish(x) + finish(x)`
+must fail at the second use.
+
+```mech
+<ticket!> ::= <{id<u64>}>
+finish(t<ticket!>) => <u64> := t.id.
+#Hold() => <u64>
+  | :Start(t<ticket>)
+  | :Saved(t<ticket>).
+#Hold() -> :Start(ticket({id: 7u64}))
+  :Start(x) ~> :Saved(x)
+  :Saved(x) => finish(x).
+#Hold()
+```
+
+Both machine variants fail earlier with `unsupported payload kind Nominal`.
+The checker cannot yet demonstrate unique transfer through the saved field.
+Neither outcome counts as evidence for a correct ownership decision.
 
 ## Measurements as collection keys
 

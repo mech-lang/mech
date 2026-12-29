@@ -10,6 +10,14 @@ source or bytecode. Unsupported programs fail during compilation.
 
 See the [verification percentage and work list](draft16-implementation-plan.md#work-list-for-pr-1030).
 
+**Measured machine inputs and outputs.** A machine can retain a length
+in centimeters and return meters. State fields keep their declared units
+when a continuation resumes. Check a conversion on the resumed value.
+An earlier guard alone does not establish that a new reading still fits.
+Functions and machine arms use the same local assignment rules. Existing
+bytecode loads as before. Recompile a source module to use the new checks.
+See [the guard and conversion examples](measurements/draft16-platform.md#measurements-across-suspension).
+
 **Integer powers.** A quantity needs a fixed, dimensionless integer
 exponent. For example, `side<cm_u32> := 10` followed by
 `area<(m ^ 2)_r64> := side ^ 2` gives exactly 1/100 square meter. The
