@@ -2011,21 +2011,10 @@ fn block_broadcast_dimensions(input: &[u64], output: &[u64]) -> bool {
 }
 
 fn format_wgsl_f32(value: f32) -> String {
-    if value.is_nan() {
-        return "bitcast<f32>(0x7fc00000u)".to_owned();
-    }
-    if value == f32::INFINITY {
-        return "bitcast<f32>(0x7f800000u)".to_owned();
-    }
-    if value == f32::NEG_INFINITY {
-        return "bitcast<f32>(0xff800000u)".to_owned();
-    }
-    let formatted = value.to_string();
-    if formatted.contains(['.', 'e', 'E']) {
-        formatted
-    } else {
-        format!("{formatted}.0")
-    }
+    // The source compiler already rounded this constant. A shortest decimal
+    // (for example 3.4028235e38) may exceed WGSL's abstract-float conversion
+    // range even when it would round to a finite f32. Carry the bits directly.
+    format!("bitcast<f32>(0x{:08x}u)", value.to_bits())
 }
 
 fn cpu_source_value(
@@ -2075,6 +2064,38 @@ fn broadcast_index(source_elements: usize, index: usize, consumer_elements: usiz
 mod tests {
     use super::*;
     use mech_core::ConstantId;
+
+    #[cfg(feature = "native")]
+    #[test]
+    fn shader_constants_retain_the_selected_binary32_bits() {
+        // WGSL type-checks a decimal as an abstract float before narrowing.
+        // A shortest round-trip decimal can exceed the largest finite f32.
+        for bits in [
+            0x7f7fffff, 0xff7fffff, 0x3f800001, 0x3dcccccd, 0, 0x80000000, 1, 0x80000001,
+            0x007fffff, 0x00800000,
+        ] {
+            let literal = format_wgsl_f32(f32::from_bits(bits));
+            let source = format!("fn value() -> f32 {{ return {literal}; }}");
+            let module = wgpu::naga::front::wgsl::parse_str(&source)
+                .unwrap_or_else(|error| panic!("{}", error.emit_to_string(&source)));
+            use wgpu::naga::valid::{Capabilities, ValidationFlags, Validator};
+            Validator::new(ValidationFlags::all(), Capabilities::empty())
+                .validate(&module)
+                .unwrap();
+            let encoded = match literal.strip_prefix("bitcast<f32>(0x") {
+                Some(word) => u32::from_str_radix(word.strip_suffix("u)").unwrap(), 16).unwrap(),
+                None => {
+                    let value = literal.parse::<f64>().unwrap();
+                    assert!(
+                        value.abs() <= f64::from(f32::MAX),
+                        "{literal} is outside binary32"
+                    );
+                    (value as f32).to_bits()
+                }
+            };
+            assert_eq!(encoded, bits);
+        }
+    }
 
     fn concat_program(
         axis: ConcatenationAxis,
