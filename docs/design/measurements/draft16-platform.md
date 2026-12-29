@@ -9,6 +9,7 @@ requirements. This comparison starts at `ce6b77b561` on
 fetched. The specification date is 21 December 2026. MechScript is deferred.
 
 See the [verification percentage](../draft16-implementation-plan.md#work-list-for-pr-1030),
+[powers of measured values](#powers-of-measured-values),
 [measurements as collection keys](#measurements-as-collection-keys),
 [dependent intervals across calls and turns](#dependent-intervals-across-calls-and-turns),
 [checked intervals and measurement contracts](#checked-intervals-and-measurement-contracts),
@@ -2660,6 +2661,162 @@ python3 -B scripts/draft16_progress.py --case C-0416 --case C-0559
 python3 -B scripts/draft16_progress.py --check --audit-references --since 56d3c673a7
 ```
 
+## Powers of measured values
+
+S-0509 in §5.6 earns one point for all the cases below. The result of
+raising a measured value depends on the unit, its scale and the
+representation. A declaration of a square-meter receiver cannot rescue
+an incorrect intermediate operation.
+
+```mech
+area(x<m>) => <(m ^ 2)_f64> := x ^ 2.
+~d<m> := 10
+~> tick { d += 1<m> }
+x := area(d)
+x
+```
+
+| Program or change | Observation at `5f73cd70a4` | Result at `b243f3d0fb` |
+| --- | --- | --- |
+| Square a length | `d * d` returned 100. `d ^ 2` stopped at graph construction with a missing checked arithmetic plan. | The product, power, named exponent and helper all publish 100 then 121. Each result has the same semantic key as square meters. |
+| Square an f32 row of centimeters | Graph construction lacked a matrix lane plan. | The row goes from [100, 400] to [100, 900] in square centimeters. |
+| Raise a typed base to 3 | `2u32 ^ 3` returned binary64 8. An unrelated quantity could prevent compilation entirely. | The integer and binary32 variants return 8 in the original representation with either document. |
+| Use a mutable exponent on a length | Without a handler the initializer could reach emission as evidence, failing there for a missing plan. | Checking rejects a mutable exponent even before the first change. The ordinary floating power with live exponent still works. |
+| Change a fixed proof into a live i32 slot | The first implementation of the new operation allowed this edit during validation. | Validation rejects the altered graph at the power node. The decoded calculation also checks the actual exponent before use. |
+
+A centimeter base of 10 squared and stored in square meters is exactly
+1/100. At 20 the result is 1/25. The reciprocal of a whole meter value
+uses a rational representation. The complex square of 3 + 4i feet has
+components −7 and 24 in square feet. Cubing represented binary64 0.3
+meters gives `0x3f9ba5e353f7ced8` in cubic meters. Rounding the square
+first would increment the low bit. An odd power preserves negative zero.
+A guarded reciprocal skips the zero input and returns 1/4 on the next
+turn. The tests use independent expected magnitudes and compare semantic
+keys to explicitly declared result kinds.
+
+On an unsigned eight-bit base, a known 16 meters squared fails at
+compilation. The live test begins with 15. Two attempts to change it
+to 16 fail with an arithmetic error. Both leave 225 visible with zero
+staged effects. Selecting the valid callback then publishes 144.
+The [writer tests](../../../src/runtime/tests/support/writer_parity.rs)
+exercise delivery separately.
+
+### Shared arithmetic and compatibility
+
+| Commit | Added | Removed | Change |
+| --- | ---: | ---: | --- |
+| `e033c0bde9` | 20 | 29 | Removed the full-compiler kind dependency from numeric emission. The existing aggregate schema builder owns the physical shape of a mixed key. |
+| `b243f3d0fb` | 657 | 55 | Includes 338 lines of tests. Removed the two value-only power shortcuts and the ordinary compound-assignment bypass. |
+
+The core now records the exponent with the operand steps in the existing
+binary decision. Matrix and scalar lowering use that decision. Static
+checks retain exact magnitudes until the operation rounds. A named
+mutable sample cannot determine the unit of future results. The existing
+catalog implements dimensionless floating powers with compatible operands
+and its scalar rational/integer signature. An intermediate build replaced
+both, changing the 4,096-turn N-body trajectory and leaving two closed
+mask shapes unresolved. Restoring those kernels restored the original
+expectations without modifying either test.
+
+The shared resident numeric kernel implements `core/quantity-power` for
+fixed powers that need it. It receives the represented input, the actual
+exponent and a constant i32 witness. Validation checks the witness in
+ordinary nodes, control blocks, iterations and comprehensions. The
+kernel charges for scratch space and work before constructing the result.
+The existing bytecode and graph layouts are unchanged. An older runtime
+needs a binding for the new operation to execute such a graph.
+
+The three remaining `typed_*.rs` files contain 4,113 lines. Their combined
+diff since `7e6bf7f6fa` is +2,713/−3,354. Source traversal, module routing
+and some call and destination decisions still differ between the
+ordinary and linked compilers. [#1034](https://github.com/mech-lang/mech/issues/1034)
+tracks that work.
+
+### Verification of powers and the browser build
+
+The runtime passed 1,352 tests. That includes 905 library cases, 52
+constant-binding cases, 326 Draft 16 graph tests and 69 source acceptance
+cases. The only ignored test was the manual source-admission profiler.
+The five tests in `quantity_powers.rs` include a wire validation probe.
+The four execution cases exercise the public loader, compiled graph
+and decoded bytes with both optimization settings. Static rejections
+occur before artifact creation. The core passed 489 tests, the full
+engine 1,238 and the compiler-only profile 549. The CLI and host suites
+passed 209 tests. The CLI printed `f64 100` for the square of 10 meters
+and `r64 1/100` for 10 whole centimeters squared and stored in square
+meters. It printed `u32 8` for `2u32 ^ 3` both with and without an
+unrelated meter binding. Each command was run with and without
+`--no-opt`. Semantic keys are checked by the graph tests.
+
+Four targeted backend tests passed with hardware required on an Apple M3.
+The interpreter, resident CPU, native JIT and Metal configurations agreed
+on the powers, key operations, floating and shape cases. Exact fixed
+powers run in the shared host kernel. A separate filtered dot product
+reported five host lanes in the interpreter and five dispatched lanes
+each for resident, native and Metal. Optimization reduced dispatches
+from five to two for each of the latter three. Metal readbacks went from
+five to two. These counters apply only to that control. Standalone
+compilation of the new operation and a full synchronous Metal EKF trace
+remain unverified.
+
+The [standard browser](https://github.com/mech-lang/mech/actions/runs/52552080668/job/162599269245),
+[isolated full source](https://github.com/mech-lang/mech/actions/runs/52552080668/job/162599269198)
+and [native planning](https://github.com/mech-lang/mech/actions/runs/52552080668/job/162599269533)
+jobs at `5f73cd70a4` all reported E0432 and E0433 in
+`numeric_emission.rs`. I reproduced both errors using the
+`browser_project` feature and the wasm32 target. The same check and
+standard WASM build succeeded after the import repair. The separate
+browser compute canary passed on the CPU and software WebGPU. The
+isolated full-source fixture passed its 14 catalog cases with its own
+locked dependency graph. Native planning still needs an independent
+rerun.
+The [same-binary job](https://github.com/mech-lang/mech/actions/runs/52552080668/job/162599269399)
+had 63 passes, ten failures and two ignored tests. Each failure matched
+a name and normalized first diagnostic in the
+[base job](https://github.com/mech-lang/mech/actions/runs/51489184203/job/159120607946).
+
+The ledger audit found 323 named Rust functions and two CLI controls
+across 550 credited rows with references to 77 revisions. It checks
+citations, independently of test execution. The counter passed all 12
+unit tests. The release checklist remains separate.
+
+```sh
+cargo test --offline --locked -p mech-runtime --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks --test draft16_graph -- quantity_powers
+CARGO_BUILD_JOBS=2 MECH_REQUIRE_GPU=1 cargo test --offline --locked -p mech-gpu -p mech-stdlib --no-default-features --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native,mech-gpu/draft16-native,mech-gpu/draft16-gpu --test draft16_conformance --target-dir target/graph-tests --no-fail-fast -- --nocapture --test-threads=1 quantity_powers_all_executors map_keys_all_executors live_float_edges_all_executors unit_and_shape_boundaries_all_executors
+python3 scripts/build-wasm.py --profile browser --locked
+python3 scripts/build-wasm.py --profile browser-compute-canary --locked
+python3 scripts/smoke-canonical-compute-browser.py --software-adapter
+cargo +nightly-2026-03-03 run --locked --offline --manifest-path tests/fixtures/full-source-runtime/Cargo.toml
+python3 -B scripts/draft16_progress.py --check --by-outcome --case S-0509
+```
+
+### A remaining gap at a suspended machine
+
+A quantity in a machine declaration still fails before the transition.
+Use this example with `mech --no-config run`, then repeat with
+`--no-opt`.
+
+```mech
+#Measure(distance<cm_u32>) => <cm_u32>
+  | :Start(distance<cm_u32>)
+  | :Saved(distance<cm_u32>).
+#Measure(distance) -> :Start(distance)
+  :Start(x) ~> :Saved(x)
+  :Saved(x) => x.
+#Measure(100<cm_u32>)
+```
+
+The machine should publish 100 centimeters after resuming. Replacing the
+quantity with `u32` and using `100u32` returns 100. With `cm_u32` the
+compiler reports `source-semantics/missing-typed-child` and
+`canonical kind is missing`. Neither result demonstrates a checked unit
+conversion after resumption. Machine declarations still collect physical
+schemas in `document_fsms.rs`. Recovering a function signature from those
+schemas alone cannot restore a unit. The repair needs to keep the semantic
+kind through parameter binding, state transitions and publication.
+S-0836 and S-0571 remain open. See [#1034](https://github.com/mech-lang/mech/issues/1034)
+and [#1043](https://github.com/mech-lang/mech/issues/1043).
+
 ## Measurements as collection keys
 
 One more requirement, C-0390 in §11.4.3, concerns a difference you can
@@ -2777,9 +2934,10 @@ centimeter values raised to the same power stopped with `missing matrix
 lane plan`. The ordinary expression `2 ^ 3` returned 8. The same expression
 after an unrelated meter declaration hit the scalar refusal. By contrast,
 a time-valued exponent and a live exponent on a length were rejected
-during checking. The checker currently returns a value for the fixed
-power without recording the operand decision the graph needs. This
-group remains open in [#1043](https://github.com/mech-lang/mech/issues/1043).
+during checking. At that checkpoint the checker returned a value for the fixed
+power without recording the operand decision the graph needed.
+[Power checks and compatibility](#powers-of-measured-values) records the
+subsequent repair for S-0509 in [#1043](https://github.com/mech-lang/mech/issues/1043).
 
 On the [previous CI run](https://github.com/mech-lang/mech/actions/runs/52546067200/job/162578142899),
 the same-binary job recorded 63 passes, ten failures and two ignored

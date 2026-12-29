@@ -3,7 +3,7 @@
 ## Work list for PR #1030
 
 <!-- draft16-progress -->
-**95.8% verified** · 271 of 283 groups complete · 10 partial · 2 unverified
+**96.1% verified** · 272 of 283 groups complete · 9 partial · 2 unverified
 
 Each required group in the [case ledger](measurements/draft16-platform.csv)
 counts once. A group earns credit when its parent and **every** recorded
@@ -56,13 +56,13 @@ backend qualification and green integration checks.
 <!-- draft16-outcomes -->
 | Observed outcome | Completed groups |
 | --- | ---: |
-| Result published | 225 |
-| Compile rejection | 152 |
+| Result published | 226 |
+| Compile rejection | 153 |
 | Admission rejection | 11 |
-| Turn aborted | 52 |
-| Regression passed | 28 |
+| Turn aborted | 53 |
+| Regression passed | 29 |
 
-These rows overlap. Each of the 271 distinct completed groups earns one point, even when it covers several outcomes.
+These rows overlap. Each of the 272 distinct completed groups earns one point, even when it covers several outcomes.
 <!-- /draft16-outcomes -->
 
 The stages come from the [ledger](measurements/draft16-platform.csv).
@@ -85,7 +85,7 @@ contribute more. Unverified means the ledger lacks evidence for that group.
 | --- | ---: | ---: | ---: | ---: |
 | §§1–2 Syntax, names and modules | 100.0% | 12/12 | 0 | 0 |
 | §3 Parameters and shapes | 100.0% | 7/7 | 0 | 0 |
-| §§4–5 Numbers, units and refinements | 83.3% | 25/30 | 5 | 0 |
+| §§4–5 Numbers, units and refinements | 86.7% | 26/30 | 4 | 0 |
 | §§6–9 Calls, authority, ownership and turns | 84.6% | 22/26 | 4 | 0 |
 | §10 Worked examples | 100.0% | 4/4 | 0 | 0 |
 | §11.1 Revised compiler baseline | 100.0% | 30/30 | 0 | 0 |
@@ -108,7 +108,7 @@ evidence. Issue closure and CI checks are tracked separately.
 <!-- draft16-issues -->
 | Issue | Verified | Complete | Partial | Unverified |
 | --- | ---: | ---: | ---: | ---: |
-| [#1043](https://github.com/mech-lang/mech/issues/1043) · 5 left | 95.5% | 107/112 | 5 | 0 |
+| [#1043](https://github.com/mech-lang/mech/issues/1043) · 4 left | 96.4% | 108/112 | 4 | 0 |
 | [#1034](https://github.com/mech-lang/mech/issues/1034) · 2 left | 50.0% | 2/4 | 1 | 1 |
 | [#1039](https://github.com/mech-lang/mech/issues/1039) · 2 left | 85.7% | 12/14 | 2 | 0 |
 | [#1044](https://github.com/mech-lang/mech/issues/1044) · 2 left | 33.3% | 1/3 | 1 | 1 |
@@ -131,7 +131,6 @@ observations and missing checks.
 | --- | --- | --- | --- |
 | S-0263 · §4.2 | partial | Round only at the receiving boundary | [#1043](https://github.com/mech-lang/mech/issues/1043) |
 | S-0377 · §4.7 | partial | Enforce finite results, gradual underflow, ties to even and signed zero | [#1043](https://github.com/mech-lang/mech/issues/1043) |
-| S-0509 · §5.6 | partial | Select units at the operation boundary | [#1043](https://github.com/mech-lang/mech/issues/1043) |
 | S-0552 · §5.7 | partial | Respect store, operand and call boundaries | [#1043](https://github.com/mech-lang/mech/issues/1043) |
 | S-0571 · §5.7.2 | partial | Reject unsafe live unit conversions without evidence | [#1043](https://github.com/mech-lang/mech/issues/1043) |
 | S-0830 · §9 | partial | Commit compatible state and ordered actions together | [#1040](https://github.com/mech-lang/mech/issues/1040) |
@@ -189,7 +188,16 @@ had 19 of 38 required issues closed (50.0%). The open work comprises 11
 language and qualification issues, five CI issues and three stack issues.
 Four follow-ups are outside that count.
 
-**Current checkpoint.** [Measurements as collection keys](measurements/draft16-platform.md#measurements-as-collection-keys)
+**Current checkpoint.** [Powers of measured values](measurements/draft16-platform.md#powers-of-measured-values)
+earn one group, S-0509. Squaring a side of 15 meters gives an area of
+225 square meters. In an unsigned eight-bit result, 16 meters would
+overflow. The turn fails twice and both times readers still see 225.
+A valid retry with 12 meters publishes 144. The tests also cover what a
+caller can depend on when the result unit changes, from square centimeters
+to square meters or from meters to inverse meters. See
+`python3 scripts/draft16_progress.py --case S-0509`.
+
+**Earlier checkpoint.** [Measurements as collection keys](measurements/draft16-platform.md#measurements-as-collection-keys)
 earn one group, C-0390. A map can keep three nearby inch and meter values
 apart until a programmer chooses a storage unit. Converting them all to
 binary64 meters deliberately loses that distinction. Checking scalar

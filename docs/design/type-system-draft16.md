@@ -10,6 +10,15 @@ source or bytecode. Unsupported programs fail during compilation.
 
 See the [verification percentage and work list](draft16-implementation-plan.md#work-list-for-pr-1030).
 
+**Integer powers.** A quantity needs a fixed, dimensionless integer
+exponent. For example, `side<cm_u32> := 10` followed by
+`area<(m ^ 2)_r64> := side ^ 2` gives exactly 1/100 square meter. The
+exponent determines the unit of the result. A changing exponent is
+invalid even if its current value is 2. Use an immutable expression.
+Existing scalar and row syntax stays the same. Graphs that use the new
+`core/quantity-power` primitive require a runtime with that operation.
+See [power checks and compatibility](measurements/draft16-platform.md#powers-of-measured-values).
+
 **Use the same equality for measurement keys and comparisons.** An
 inferred map can distinguish three lengths that would round to the same
 binary64 number in meters. Use `keys{distance}` or `keys[distance]`.
