@@ -9,6 +9,7 @@ requirements. This comparison starts at `ce6b77b561` on
 fetched. The specification date is 21 December 2026. MechScript is deferred.
 
 See the [verification percentage](../draft16-implementation-plan.md#work-list-for-pr-1030),
+[source and serialized clients](#source-and-serialized-clients),
 [measurements across suspension](#measurements-across-suspension),
 [powers of measured values](#powers-of-measured-values),
 [measurements as collection keys](#measurements-as-collection-keys),
@@ -4928,6 +4929,176 @@ MECH_REQUIRE_GPU=1 cargo test --offline --locked -p mech-gpu -p mech-stdlib --no
 MECH_REQUIRE_GPU=1 cargo test --offline --locked -p mech-gpu -p mech-stdlib --no-default-features --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native,mech-gpu/draft16-native,mech-gpu/draft16-gpu --test draft16_conformance -- --test-threads=1 --nocapture matching_unit_columns_share_dispatch_failure_and_retry
 python3 -B scripts/check-type-system.py
 python3 -B -m unittest scripts.tests.test_check_type_system
+```
+
+## Source and serialized clients
+
+At `155173065b` and `0ec6613d8e`,
+`source_and_serialized_exports_produce_the_same_checked_turn` checks
+a relay, its separately compiled forwarding client and a caller. For
+one build each consumer takes its supplier's interface directly. For
+the other it takes an encoded and decoded copy. Each build links the
+implementations only after the clients have checked. Both supply
+the same host and participant contracts to the artifact compiler.
+
+* Both builds reject the same four clients with identical diagnostics.
+  A client moves the same encoder twice, passes an integer as text,
+  adds seconds to meters or supplies a read-only argument source to
+  a writer.
+* At each optimization setting the two valid builds produce identical
+  bytecode. Loading each copy initializes progress to the binary64
+  representation of 0.39624 m from 1.3 ft. Rounding the open literal
+  to binary64 feet first would change the result by one bit.
+* Selecting `increment` makes the distance odd. Both attempts fail
+  at division after staging two effects. Selecting `unchanged` allows
+  preparation. Revoking the write grant there aborts the reservation.
+  All three failures retain one encoder at position 7 and distance
+  10. No line reaches the receiver.
+* Restoring the grant lets the same turn advance to position 8,
+  distance 5 and progress increased by 0.5 m. It delivers `first`
+  then `last`. The two provider event sequences compare equal.
+
+This covers C-0653 for [#1044](https://github.com/mech-lang/mech/issues/1044).
+The separate `separately_compiled_relay_preserves_authorization_and_participant_order`
+control records authorization before and after preparation, across
+source installation, the original artifact and decoded bytecode.
+
+### Live collections and grouped expressions
+
+At `a614f9cfd3`, a scalar function lifted over a matrix uses the same
+collection binding, block numbering, capture calculation and finalization
+as an ordinary comprehension. This fixes an
+[#1075](https://github.com/mech-lang/mech/issues/1075) discrepancy.
+With IEEE intermediates, lifting `1.0 / (1.0 / n)` over a row containing
+negative zero failed for an expression body and succeeded for a pattern
+arm. Now both forms yield `[1.0, -0.0]` on that turn. Checked division
+still fails. Yielding the inner reciprocal itself fails under both
+policies. The finite boundary applies to every lane.
+
+The same change shares the table cell and root lookup for a field
+and an index. `identity(raw)[2].distance` and `pair.1[2].distance`
+used to fail where selecting the column first succeeded. The two
+receivers read 60.96 m and then 91.44 m after the update. Rectangular
+gathers use the existing matrix lift. The controls distinguish 2 × 3
+and 3 × 2 with six elements, an empty selection and a bad last index.
+The previous publication survives failure and retry.
+
+At `71059a9a2f` the parser checks whether a grouped value continues
+through an infix operator before committing to a tuple pattern.
+Previously a state machine result containing `(seed + copy) / signal`
+left the division unparsed. The parser regression checks streamed
+input, bounded parsing and tuple controls. The suspended computation
+uses that expression on resume.
+
+At `ce0af07302` the declared axes of a tuple are preserved when
+checking an optional argument. This alone left a reproducible
+`InvalidOutput` at activation. The wrapper used width zero even
+with a present two-element matrix. Folded and live constructors now
+use the enum payload shape calculation and enforce the same limits
+on shape changes. The centimeter row in the present tuple changes from
+`[100, 200]` to `[300, 400, 500]`, with the earlier snapshot intact.
+The absent control stays absent across the same edit.
+
+### Shared document planning
+
+Before `a70dfaec4f`, an inline interactive document lost the selected
+prefix result that a rooted compilation retained. Both paths now use
+`compile_canonical_graph_document` and `finish_source_artifact`.
+The duplicate `lower_document_graph` implementation is gone. Both
+interactive products publish the captured 41 and final 42 after
+loading bytecode. The ordinary document exposes no captured result.
+A detached import fails before the first provider plan or read.
+
+At `10a10ffb4b` the maps for units, opaque outputs and callback
+selectors are private. Crate-local readers borrow them. The artifact
+checker now tests both document entry points and verifies all three
+maps contribute to the program revision. No public query or encoding
+changed. The artifact check and 26 tests passed.
+
+The retirement audit still reports 13 references and three files
+totaling 4,122 lines at this revision. The common document traversal
+still selects a type environment. Checked calls, aggregates and
+scalar operations still have separate lowering code. Full compiler
+consolidation remains open in [#1034](https://github.com/mech-lang/mech/issues/1034).
+
+| Revision | Production added / removed | Tests added / removed | Other changes |
+| --- | ---: | ---: | --- |
+| `155173065b` | 0 / 0 | 124 / 9 | Direct and serialized interfaces |
+| `a614f9cfd3` | 141 / 253 | 67 / 0 | Places, lifts and gathers |
+| `71059a9a2f` | 35 / 1 | 25 / 1 | Grouped state results |
+| `ce0af07302` | 89 / 18 | 30 / 0 | Optional tuples |
+| `0ec6613d8e` | 0 / 0 | 14 / 0 | Access and revocation |
+| `a70dfaec4f` | 51 / 73 | 82 / 2 | Artifact checker +30 / −9 |
+| `10a10ffb4b` | 27 / 15 | 22 / 3 | Checker and manifest +29 / −1 |
+
+### Matching columns and live bounds
+
+At `f22fb09830` the live comparison checks the resolved ports as well
+as operation names. Both add inputs, the add output and both sides of
+the finite guard are closed 3 × 1 binary64 matrices. No dimension
+parameters remain. The saved artifact has the same node, binding and
+contract tables as the original. A control node inserted in place of
+an ordinary operation would fail the check.
+
+For each executor and optimizer setting, the four-turn traces compare
+equal across all three loaders and both unit choices. The test checks
+accepted and rejected turn counts, first error, retained results,
+staged prefix, delivered lines and numeric work. Without the write
+grant the three loaders refuse the program before any delivery. A
+missing requirements table is a decode error. See
+[the live callback](#matching-columns-under-a-live-callback) for the
+per-executor lane counts. The interpreter executes three host lanes.
+Resident CPU, native JIT and Metal dispatch all three. Only Metal
+records device readbacks.
+
+Repeating the [standalone inspection](#standalone-matching-unit-columns)
+with the CLI built from `10a10ffb4b` gave four identical results of
+`3 1 5 7 9` and identical 179-line Apple arm64 kernel disassemblies.
+Each contained one `fadd` and one `fadd.2d`. The closed executable
+check and the live state test cover different targets. Compact
+standalone code still refuses the retained initializer. The inspection
+provides no timing measurements.
+
+The same test commit adds 69 lines and removes 19, including the
+index controls for C-0603. Both a local and a returned index require
+one live upper-bound assertion in the original and decoded graph.
+The read adds no second lexical assertion. When the index is 8 and
+the current row shrinks from ten cells to five, the selected branch
+changes the result from 8 to 0. That guard needs no additional lexical
+assertion. Reusing evidence after writing a new row is a compile error.
+The paired `dot` controls in C-0398 check zero assertions for a shared
+width and one for independent widths. These observations cover lexical
+checks. They do not remove bounds checks on physical selectors.
+
+### Reproducing this comparison
+
+The syntax run passed 614 checks. The first runtime run reached
+`InvalidOutput` on the new tuple. With that correction, 911 library
+checks, 52 constant-binding checks, 361 graph checks and 69 source
+acceptance checks passed. One manual profiler is ignored. After the
+artifact field changes, the five engine suites passed 1,280 tests and
+the CLI passed 213. The four strengthened runtime comparisons passed
+separately. Twelve focused conformance checks passed with Apple M3
+Metal required, including both relay tests, lifted binary64 arithmetic,
+optional tuples, restored state and the matching columns. The IEEE
+test expects refusal on unsupported GPU operations.
+
+Use the pinned toolchain and the [standalone recipe](#standalone-matching-unit-columns).
+The following commands run the checks independently from the repository root.
+
+```sh
+export CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=4 CARGO_PROFILE_TEST_DEBUG=0 CARGO_PROFILE_DEV_DEBUG=0
+export CARGO_TARGET_DIR="$PWD/target/graph-tests" MECH_REQUIRE_GPU=1
+cargo test --offline --locked --target-dir target/browser-check82 -p mech-syntax --features compiler,serde --lib --test canonical_draft16 --test canonical_parser_isolation --test canonical_function_arrows --test canonical_multiline_comprehensions --test canonical_document_classification --no-fail-fast -- --test-threads=2
+cargo test --target-dir target/browser-check82 --offline --locked -p mech-engine --features full_compiler,serde,resident-artifact,mech-core/full --lib --test canonical_source_semantics --test canonical_source_structures --test resident_ekf_artifact_closure --test canonical_source_completion --no-fail-fast -- --test-threads=2
+cargo test --offline --locked -p mech-runtime --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks --lib --test canonical_constant_binding --test source_acceptance --test draft16_graph --no-fail-fast -- --test-threads=2
+cargo test --target-dir target/browser-check82 --locked --offline -p mech-runtime --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks --test draft16_graph -- --test-threads=2 same_scale_columns_erase_units_at_the_arithmetic_boundary matching_unit_columns_share_dispatch_failure_and_retry indexing_a_changing_row_observes_the_checked_width selected_index_guards_depend_on_the_tested_axis
+cargo test --offline --locked --target-dir target/graph-tests -p mech --no-default-features --features run,build,cranelift_build,draft16-native,draft16-gpu,pretty_print --lib --test draft16_run --test mech_cli_host --no-fail-fast -- --test-threads=2
+cargo test --offline --locked -p mech-gpu -p mech-stdlib --no-default-features --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native,mech-gpu/draft16-native,mech-gpu/draft16-gpu --test draft16_conformance -- --test-threads=1 source_and_serialized_exports_produce_the_same_checked_turn separately_compiled_relay_preserves_authorization_and_participant_order matching_unit_columns_share_dispatch_failure_and_retry table_receivers_preserve_column_conversions_across_calls_and_selections rectangular_witnesses_follow_the_selected_version suspended_resume_guard_all_executors ieee_matrix_arithmetic_checks_every_published_lane ieee_intermediates_all_executors optional_rectangular_witnesses_come_from_present_payloads indexing_a_changing_row_observes_the_checked_width selected_index_guards_depend_on_the_tested_axis retained_arguments_and_saved_payloads
+python3 -B scripts/check-program-artifact-contract.py
+python3 -B -m unittest discover -s scripts/tests -p 'test_check_program_artifact_contract.py'
+python3 -B scripts/check-type-system.py
+python3 -B scripts/check-rust-module-layout.py
 ```
 
 ## Provider assignments and shared observations

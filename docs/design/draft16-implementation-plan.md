@@ -3,7 +3,7 @@
 ## Work list for PR #1030
 
 <!-- draft16-progress -->
-**98.9% verified** · 280 of 283 groups complete · 1 partial · 2 unverified
+**99.6% verified** · 282 of 283 groups complete · 1 partial · 0 unverified
 
 Each required group in the [case ledger](measurements/draft16-platform.csv)
 counts once. A group earns credit when its parent and **every** recorded
@@ -56,13 +56,13 @@ backend qualification and green integration checks.
 <!-- draft16-outcomes -->
 | Observed outcome | Completed groups |
 | --- | ---: |
-| Result published | 234 |
-| Compile rejection | 158 |
-| Admission rejection | 12 |
-| Turn aborted | 61 |
+| Result published | 236 |
+| Compile rejection | 159 |
+| Admission rejection | 13 |
+| Turn aborted | 63 |
 | Regression passed | 30 |
 
-These rows overlap. Each of the 280 distinct completed groups earns one point, even when it covers several outcomes.
+These rows overlap. Each of the 282 distinct completed groups earns one point, even when it covers several outcomes.
 <!-- /draft16-outcomes -->
 
 The stages come from the [ledger](measurements/draft16-platform.csv).
@@ -93,7 +93,7 @@ contribute more. Unverified means the ledger lacks evidence for that group.
 | §11.4 Numeric and dimensional results | 100.0% | 48/48 | 0 | 0 |
 | §§11.5–11.8 Calls, bounds, names and scope | 100.0% | 46/46 | 0 | 0 |
 | §11.9 Combined cases, recovery and write limits | 100.0% | 41/41 | 0 | 0 |
-| §§12–13 and Appendix A Implementation and migration | 50.0% | 3/6 | 1 | 2 |
+| §§12–13 and Appendix A Implementation and migration | 83.3% | 5/6 | 1 | 0 |
 <!-- /draft16-sections -->
 
 </details>
@@ -108,8 +108,7 @@ evidence. Issue closure and CI checks are tracked separately.
 <!-- draft16-issues -->
 | Issue | Verified | Complete | Partial | Unverified |
 | --- | ---: | ---: | ---: | ---: |
-| [#1044](https://github.com/mech-lang/mech/issues/1044) · 2 left | 33.3% | 1/3 | 1 | 1 |
-| [#1034](https://github.com/mech-lang/mech/issues/1034) · 1 left | 75.0% | 3/4 | 0 | 1 |
+| [#1034](https://github.com/mech-lang/mech/issues/1034) · 1 left | 75.0% | 3/4 | 1 | 0 |
 <!-- /draft16-issues -->
 
 </details>
@@ -126,9 +125,7 @@ observations and missing checks.
 <!-- draft16-remaining -->
 | Group | Evidence | Required behavior | Issue |
 | --- | --- | --- | --- |
-| C-0603 · §12.2 | unverified | Enforce conversions, witnesses, ownership and provider access before use | [#1034](https://github.com/mech-lang/mech/issues/1034) |
-| C-0610 · §12.3 | partial | Verify all execution observations including matching-unit code generation | [#1044](https://github.com/mech-lang/mech/issues/1044) |
-| C-0653 · §13.1 | unverified | Require identical observations from source and wire | [#1044](https://github.com/mech-lang/mech/issues/1044) |
+| C-0603 · §12.2 | partial | Enforce conversions, witnesses, ownership and provider access before use | [#1034](https://github.com/mech-lang/mech/issues/1034) |
 <!-- /draft16-remaining -->
 
 </details>
@@ -177,7 +174,14 @@ had 19 of 38 required issues closed (50.0%). The open work comprises 11
 language and qualification issues, five CI issues and three stack issues.
 Four follow-ups are outside that count.
 
-**Current checkpoint.** [Input admission](measurements/draft16-platform.md#admission-of-finite-input-values)
+**Current checkpoint.** [Source and serialized clients](measurements/draft16-platform.md#source-and-serialized-clients)
+give the same decisions, owner, rollback and ordered delivery for C-0653.
+[Matching columns](measurements/draft16-platform.md#matching-columns-and-live-bounds)
+complete C-0610. All four standalone kernels match on Apple arm64.
+The live index probes are partial evidence for C-0603. A common
+document planner still dispatches to separate checking paths.
+
+**Earlier checkpoint.** [Input admission](measurements/draft16-platform.md#admission-of-finite-input-values)
 and [stability across a failed resume](measurements/draft16-platform.md#stability-across-a-failed-resume)
 complete S-0377 and S-0830. Invalid samples leave a good queued
 value intact. A retry sees the current guard and the saved arguments.
