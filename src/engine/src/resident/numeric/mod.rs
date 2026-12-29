@@ -3422,6 +3422,22 @@ fn snapshot_output_metadata(request: &ResidentKernelBindRequest<'_>) -> Resident
     }
 }
 
+/// A proven scalar result may expose a refinement without changing the
+/// physical operation. Check the complete port schemas so that a 1x1
+/// matrix or a differently refined input cannot impersonate the base kind.
+/// Snapshot finalization still validates the produced value.
+fn refined_scalar_result(
+    request: &ResidentKernelBindRequest<'_>,
+    output_element: &SchemaBody,
+) -> bool {
+    matches!(output_element, SchemaBody::IntegerInterval(interval)
+        if interval.is_valid()
+            && request.schemas.get(request.output.schema_id)
+                .is_some_and(|s| s.body() == output_element)
+            && request.inputs.iter().all(|p| request.schemas.get(p.schema_id)
+                .is_some_and(|s| s.body() == &interval.base_body())))
+}
+
 fn bind_snapshot_numeric_binary(
     request: &ResidentKernelBindRequest<'_>,
     arithmetic: SemanticArithmetic,
@@ -3471,17 +3487,8 @@ fn bind_snapshot_numeric_binary(
         && left_element == &SchemaBody::Rational64
         && right_element == &SchemaBody::SignedInteger(mech_core::IntegerWidth::W32)
         && output_element == &SchemaBody::Rational64;
-    // With a proven scalar receiver the compiler can bind its interval
-    // directly to the arithmetic result. Both operands still use the exact
-    // base kind. Snapshot finalization validates the result even on decode.
-    // Do not admit an interval input or a 1x1 matrix as a plain scalar.
-    let refined_result = matches!(output_element, SchemaBody::IntegerInterval(interval)
-        if interval.is_valid()
-            && !matches!(arithmetic, SemanticArithmetic::Power)
-            && request.schemas.get(request.output.schema_id)
-                .is_some_and(|s| s.body() == output_element)
-            && [left, right].iter().all(|p| request.schemas.get(p.schema_id)
-                .is_some_and(|s| s.body() == &interval.base_body())));
+    let refined_result = !matches!(arithmetic, SemanticArithmetic::Power)
+        && refined_scalar_result(request, output_element);
     // The existing same-interval addition contract is a separate case.
     let scalar_interval_add = arithmetic == SemanticArithmetic::Add
         && matches!(output_element, SchemaBody::IntegerInterval(interval) if interval.is_valid())
@@ -3616,9 +3623,9 @@ fn bind_snapshot_numeric_negate(
     }
     let (input_element, input_shape) = comparison_logical_layout(request, input)?;
     let (output_element, output_shape) = comparison_logical_layout(request, &request.output)?;
-    if input_element != output_element
-        || input_shape != output_shape
-        || !snapshot_negate_element_supported(output_element)
+    if input_shape != output_shape
+        || !snapshot_negate_element_supported(input_element)
+        || (input_element != output_element && !refined_scalar_result(request, output_element))
     {
         return Err(ResidentKernelBindError::UnsupportedLayout);
     }
@@ -24467,6 +24474,85 @@ mod tests {
         }
         .finalize(&SnapshotValidationContext::new(schemas))
         .unwrap()
+    }
+
+    #[test]
+    fn negation_accepts_only_the_scalar_base_of_a_refined_output() {
+        let base = SchemaBody::SignedInteger(IntegerWidth::W8);
+        let interval = SchemaBody::IntegerInterval(mech_core::IntegerInterval::Signed {
+            width: IntegerWidth::W8,
+            lower: -2,
+            upper: 3,
+            upper_inclusive: true,
+        });
+        let matrix = |element| SchemaBody::Matrix {
+            element: Box::new(element),
+            dimensions: vec![mech_core::DimensionExpr::Constant(1); 2].into_boxed_slice(),
+        };
+        let (schemas, ids) = test_schema_table([
+            base.clone(),
+            interval.clone(),
+            matrix(base),
+            matrix(interval),
+            SchemaBody::SignedInteger(IntegerWidth::W16),
+            SchemaBody::UnsignedInteger(IntegerWidth::W8),
+        ]);
+        let bind = |input, output| {
+            let contract = test_contract(
+                &[input],
+                output,
+                OutputConstruction::FullWrite {
+                    shape: ShapeRule::SameAsInput { input: 0 },
+                },
+                AccessMode::Write,
+                AliasPolicy::NoAlias,
+                if output == ids[3] {
+                    ChangeDetectionPolicy::KernelReported
+                } else {
+                    ChangeDetectionPolicy::ExactScalar
+                },
+            );
+            let port = |id| {
+                test_layout(
+                    &schemas,
+                    id,
+                    ResidentValueKind::Snapshot,
+                    ResidentShape::SCALAR,
+                )
+            };
+            bind_negate(&ResidentKernelBindRequest {
+                contract: &contract,
+                schemas: &schemas,
+                inputs: &[port(input)],
+                output: port(output),
+            })
+        };
+        for (input, output) in [(1, 1), (2, 1), (0, 3), (4, 1), (5, 1)] {
+            assert!(matches!(
+                bind(ids[input], ids[output]),
+                Err(ResidentKernelBindError::UnsupportedLayout)
+            ));
+        }
+        let kernel = bind(ids[0], ids[1]).unwrap();
+        let mut output = [None];
+        for (x, expected) in [
+            (-3, Ok(true)),
+            (-4, Err(ResidentKernelError::InvalidOutput)),
+            (i8::MIN, Err(ResidentKernelError::Arithmetic)),
+        ] {
+            let value = [Some(test_value(&schemas, ids[0], ValueDataDraft::I8(x)))];
+            let inputs = [ResidentValueRef::Snapshot(&value)];
+            assert_eq!(
+                kernel.execute(&Inputs(&inputs), ResidentValueMut::Snapshot(&mut output)),
+                expected
+            );
+            let result = output[0].as_ref().unwrap();
+            assert_eq!(result.schema(), ids[1]);
+            assert_eq!(
+                result.canonical_data_draft().unwrap(),
+                ValueDataDraft::I8(3)
+            );
+        }
     }
 
     #[test]

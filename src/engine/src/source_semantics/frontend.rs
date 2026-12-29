@@ -5563,7 +5563,7 @@ impl SemanticBuilder {
                     let operand =
                         self.required(value.operand(), value.syntax(), "a unary operand")?;
                     let operand = self.factor(&operand)?;
-                    self.emit_negation(operand, value.syntax())?
+                    self.negate_operand(operand, value.syntax())?
                 }
             }
             FactorValueSyntax::Not(value) => {

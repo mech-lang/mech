@@ -320,9 +320,11 @@ impl<'g> Scalars<'g> {
             .get()
             .ok_or_else(|| self.error("missing checked negation"))?;
         let operand = self.value(module, inner, &plan.operand, Destination::Operand)?;
-        let edge = self
-            .builder
-            .emit_negation(operand, site.source.as_ref().unwrap_or(self.syntax))?;
+        let syntax = site.source.as_ref().unwrap_or(self.syntax);
+        let edge = match &plan.result {
+            Kind::Numeric(k) => self.builder.emit_resolved_negation(operand, k, syntax)?,
+            _ => self.builder.emit_negation(operand, syntax)?,
+        };
         Ok((edge, &plan.result))
     }
 

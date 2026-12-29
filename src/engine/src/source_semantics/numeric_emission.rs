@@ -215,6 +215,15 @@ impl SemanticBuilder {
         let kind = magnitude
             .kind()
             .ok_or_else(|| failure(syntax, "missing checked operand kind"))?;
+        self.checked_numeric_edge(edge, kind, syntax)
+    }
+
+    pub(super) fn checked_numeric_edge(
+        &mut self,
+        edge: PendingValue,
+        kind: &NumericKind,
+        syntax: &SyntaxNode,
+    ) -> Result<PendingValue> {
         let schema = self.schema_draft_of(edge)?;
         let body = match &schema.body {
             SchemaBody::IntegerInterval(i) => &i.base_body(),

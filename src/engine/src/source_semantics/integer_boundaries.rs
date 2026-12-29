@@ -22,7 +22,7 @@ fn violation(syntax: &SyntaxNode, message: String) -> SourceSemanticError {
     }
 }
 
-fn base(body: &SchemaBody) -> Option<SchemaBody> {
+pub(super) fn base(body: &SchemaBody) -> Option<SchemaBody> {
     match body {
         SchemaBody::SignedInteger(_) | SchemaBody::UnsignedInteger(_) => Some(body.clone()),
         SchemaBody::IntegerInterval(range) => Some(range.base_body()),

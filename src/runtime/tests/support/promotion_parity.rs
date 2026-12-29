@@ -932,3 +932,182 @@ times<[s_f32]:1,3> := [-3 0.0 4]
         );
     });
 }
+
+#[test]
+fn checked_bounds_survive_intersection_and_decoding() {
+    cpu(bounds)
+}
+
+pub fn bounds(ex: &GraphNumericBackend, opt: Optimizations) {
+    // Compare both the result and its entire successful domain. The constants
+    // alone cannot distinguish an inferred interval from a singleton.
+    for prefix in ["", "tag<m> := 1\n"] {
+        for (inputs, expr, expected, value) in [
+            (
+                "x<u8:1..5> := 4\ny<u8:1..5> := 4",
+                "x + y",
+                "<u8:2..=8> := 8",
+                Data::U8(8),
+            ),
+            (
+                "x<u8:200..=255> := 200\ny<u8:1..=10> := 1",
+                "x + y",
+                "<u8:201..=255> := 201",
+                Data::U8(201),
+            ),
+            (
+                "x<u8:2..=5> := 5\ny<u8:4..=7> := 4",
+                "x - y",
+                "<u8:0..=1> := 1",
+                Data::U8(1),
+            ),
+            (
+                "x<i8:-3..=2> := -3\ny<i8:-4..=5> := 5",
+                "x * y",
+                "<i8:-15..=12> := -15",
+                Data::I8(-15),
+            ),
+            ("x<i8:-3..=2> := 2", "-x", "<i8:-2..=3> := -2", Data::I8(-2)),
+            (
+                "x<i8:-9..=4> := -9\ny<i8:-3..=2> := 2",
+                "x / y",
+                "<i8:-9..=9> := -4",
+                Data::I8(-4),
+            ),
+            (
+                "x<i8:-9..=4> := -8\ny<i8:-3..=2> := -3",
+                "x % y",
+                "<i8:-2..=2> := -2",
+                Data::I8(-2),
+            ),
+        ] {
+            let source = format!("{prefix}{inputs}\nout := {expr}\nout");
+            on_routes(ex, opt, &source, |rt| {
+                assert_eq!(output(rt), value, "{source}")
+            });
+            let declared = format!("{prefix}out{expected}\nout");
+            assert_eq!(
+                semantic_key(&source, opt),
+                semantic_key(&declared, opt),
+                "{source} expected {expected}"
+            );
+        }
+    }
+}
+
+#[test]
+fn checked_bounds_never_authorize_live_wraparound() {
+    cpu(live_bounds)
+}
+
+pub fn live_bounds(ex: &GraphNumericBackend, opt: Optimizations) {
+    for prefix in ["", "tag<m> := 1\n"] {
+        for (kind, step, inputs, expr, first, last, committed) in [
+            (
+                "u8",
+                "+",
+                "~x<u8:200..=255> := 244\ny<u8:1..=10> := 10",
+                "x + y",
+                Data::U8(254),
+                Data::U8(255),
+                Data::U8(245),
+            ),
+            (
+                "u8",
+                "-",
+                "~x<u8:2..=5> := 5\ny<u8:4..=7> := 4",
+                "x - y",
+                Data::U8(1),
+                Data::U8(0),
+                Data::U8(4),
+            ),
+            (
+                "i8",
+                "-",
+                "~x<i8:-128..=-126> := -126",
+                "-x",
+                Data::I8(126),
+                Data::I8(127),
+                Data::I8(-127),
+            ),
+            (
+                "i8",
+                "-",
+                "~x<i8:-128..=-126> := -126\ny<i8> := -1",
+                "x / y",
+                Data::I8(126),
+                Data::I8(127),
+                Data::I8(-127),
+            ),
+            (
+                "i8",
+                "-",
+                "~x<i8:-128..=-126> := -126\ny<i8> := -1",
+                "x % y",
+                Data::I8(0),
+                Data::I8(0),
+                Data::I8(-127),
+            ),
+        ] {
+            let source = format!(
+                r#"{prefix}advance(v<{kind}>) => <{kind}> := v {step} 1{kind}.
+hold(v<{kind}>) => <{kind}> := v.
+<+ advance
+<+ hold
+~step<{kind} => {kind}> := advance
+{inputs}
+~> tick {{ x = step(x) }}
+out := {expr}
+out"#
+            );
+            on_routes(ex, opt, &source, |rt| {
+                let check = |rt: &mech_runtime::MechRuntime| {
+                    assert_eq!(output(rt), last, "{source}");
+                    assert_eq!(
+                        rt.root_symbol_value("x")
+                            .unwrap()
+                            .value()
+                            .canonical_data_draft()
+                            .unwrap(),
+                        committed,
+                        "{source}"
+                    );
+                };
+                assert_eq!(output(rt), first);
+                rt.step_active_program().unwrap();
+                check(rt);
+                for _ in 0..2 {
+                    let error = rt.step_active_program().expect_err(&source);
+                    assert!(
+                        format!("{error:?}").contains("Arithmetic"),
+                        "{source} {error:?}"
+                    );
+                    check(rt);
+                    assert_eq!(rt.resident_staged_effect_count(), Some(0));
+                }
+                rt.select_callback("step", "main", "hold").unwrap();
+                rt.step_active_program().unwrap();
+                check(rt);
+            });
+        }
+    }
+}
+
+#[test]
+fn checked_bounds_reject_divisor_domains_with_no_valid_pair() {
+    for opt in [Optimizations::NONE, Optimizations::ALL] {
+        for prefix in ["", "tag<m> := 1\n"] {
+            for op in ["/", "%"] {
+                for (divisor, reason) in [
+                    ("<i8:0..=0> := 0", "division by zero"),
+                    ("<i8:-1..=0> := -1", "division overflow"),
+                ] {
+                    let source = format!(
+                        "{prefix}~x<i8:-128..=-128> := -128\n~y{divisor}\nout := x {op} y\nout"
+                    );
+                    rejects(opt, &source, reason);
+                }
+            }
+        }
+    }
+}

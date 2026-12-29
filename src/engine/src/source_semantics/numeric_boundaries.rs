@@ -235,6 +235,103 @@ impl SemanticBuilder {
         Ok(Some(Number::unknown(k)))
     }
 
+    pub(super) fn negate_operand(
+        &mut self,
+        operand: PendingValue,
+        syntax: &SyntaxNode,
+    ) -> Result<PendingValue, SourceSemanticError> {
+        #[cfg(feature = "semantic-compiler")]
+        if let Some(base) = integer::base(&self.schema_draft(operand)?.body)
+            && let Some(input) = self.numeric_input(operand)?
+        {
+            let result = input.negate().map_err(|message| SourceSemanticError {
+                code: if matches!(base, SchemaBody::UnsignedInteger(_)) {
+                    "source-semantics/non-negatable-kind"
+                } else {
+                    "source-semantics/integer-interval-violation"
+                },
+                anchor: SourceSemanticAnchor::for_node(syntax),
+                message,
+            })?;
+            let kind = result.kind().ok_or_else(|| {
+                internal(
+                    SourceSemanticAnchor::for_node(syntax),
+                    "missing negation result kind".into(),
+                )
+            })?;
+            let edge = self.emit_resolved_negation(operand, kind, syntax)?;
+            return self.refine_numeric_result(edge, &result, [Some(operand)], syntax);
+        }
+        self.emit_negation(operand, syntax)
+    }
+
+    /// Checked integer arguments retain their refinements up to the physical
+    /// kernel. The negated domain describes only successful executions.
+    #[cfg(feature = "semantic-compiler")]
+    pub(super) fn emit_resolved_negation(
+        &mut self,
+        operand: PendingValue,
+        result: &NumericKind,
+        syntax: &SyntaxNode,
+    ) -> Result<PendingValue, SourceSemanticError> {
+        let operand = self.checked_numeric_edge(operand, result, syntax)?;
+        let edge = self.emit_negation(operand, syntax)?;
+        self.record_result_domain(edge, result);
+        Ok(edge)
+    }
+
+    #[cfg(feature = "semantic-compiler")]
+    fn record_result_domain(&mut self, edge: PendingValue, result: &NumericKind) {
+        if let Some(bounds) = &result.interval
+            && let PendingValue::Node(index) = edge
+            && let PendingNodeBody::Operation { facts, .. } = &mut self.nodes[index as usize].body
+        {
+            facts.range = Some(Box::new(bounds.clone()));
+        }
+    }
+
+    #[cfg(feature = "semantic-compiler")]
+    fn refine_numeric_result<const N: usize>(
+        &mut self,
+        edge: PendingValue,
+        result: &Number,
+        edges: [Option<PendingValue>; N],
+        syntax: &SyntaxNode,
+    ) -> Result<PendingValue, SourceSemanticError> {
+        if matches!(self.schema_draft_of(edge)?.body, SchemaBody::Matrix { .. }) {
+            return Ok(edge);
+        }
+        if let Some(value) = crate::numeric_storage::data(result) {
+            self.record_numeric_evidence(edge, value);
+        }
+        // Interval arguments expose the successful domain in the
+        // public schema. The physical kernel consumes base integers.
+        if let Some(bounds) = result.kind().and_then(|kind| kind.interval.as_ref())
+            && edges.into_iter().flatten().any(|input| {
+                self.schema_draft(input)
+                    .is_ok_and(|s| matches!(s.body, SchemaBody::IntegerInterval(_)))
+            })
+        {
+            let base = self.schema_draft_of(edge)?;
+            let interval = bounds.as_interval(&base.body).ok_or_else(|| {
+                internal(
+                    SourceSemanticAnchor::for_node(syntax),
+                    "invalid operation interval".to_owned(),
+                )
+            })?;
+            self.integer_view(
+                edge,
+                &SchemaDraft {
+                    body: SchemaBody::IntegerInterval(interval),
+                    dimension_parameters: Box::new([]),
+                },
+                syntax,
+            )
+        } else {
+            Ok(edge)
+        }
+    }
+
     #[cfg(feature = "semantic-compiler")]
     fn numeric_pair(
         &mut self,
@@ -301,45 +398,8 @@ impl SemanticBuilder {
                 self.numeric_comparison(op, edges, &plan, syntax)?
             }
             CheckedOperation::Arithmetic(op, plan) => {
-                let k = plan.result.kind().ok_or_else(|| {
-                    internal(
-                        SourceSemanticAnchor::for_node(syntax),
-                        "missing numeric result kind".to_owned(),
-                    )
-                })?;
                 let edge = self.numeric_arithmetic(op, edges, &plan, syntax)?;
-                if matches!(self.schema_draft_of(edge)?.body, SchemaBody::Matrix { .. }) {
-                    return Ok(Some(edge));
-                }
-                if let Some(value) = crate::numeric_storage::data(&plan.result) {
-                    self.record_numeric_evidence(edge, value);
-                }
-                // Interval arguments expose the successful domain in the
-                // public schema. The physical kernel consumes base integers.
-                if let Some(bounds) = &k.interval
-                    && edges.into_iter().flatten().any(|input| {
-                        self.schema_draft(input)
-                            .is_ok_and(|s| matches!(s.body, SchemaBody::IntegerInterval(_)))
-                    })
-                {
-                    let base = self.schema_draft_of(edge)?;
-                    let interval = bounds.as_interval(&base.body).ok_or_else(|| {
-                        internal(
-                            SourceSemanticAnchor::for_node(syntax),
-                            "invalid operation interval".to_owned(),
-                        )
-                    })?;
-                    self.integer_view(
-                        edge,
-                        &SchemaDraft {
-                            body: SchemaBody::IntegerInterval(interval),
-                            dimension_parameters: Box::new([]),
-                        },
-                        syntax,
-                    )?
-                } else {
-                    edge
-                }
+                self.refine_numeric_result(edge, &plan.result, edges, syntax)?
             }
             #[cfg(all(feature = "compiler", not(feature = "no_std")))]
             CheckedOperation::Equality(_) => unreachable!(),
@@ -727,12 +787,8 @@ impl SemanticBuilder {
             "operator",
             None,
         )?;
-        if scalar
-            && let Some(bounds) = &result.interval
-            && let PendingValue::Node(index) = edge
-            && let PendingNodeBody::Operation { facts, .. } = &mut self.nodes[index as usize].body
-        {
-            facts.range = Some(Box::new(bounds.clone()));
+        if scalar {
+            self.record_result_domain(edge, result);
         }
         Ok(edge)
     }

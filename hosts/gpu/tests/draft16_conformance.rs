@@ -181,6 +181,15 @@ fn unit_and_shape_boundaries_all_executors() {
 }
 
 #[test]
+fn successful_integer_domains_all_executors() {
+    use parity::review_composition::promotion_parity;
+    each_numeric_executor(|_, executor, opt| {
+        promotion_parity::bounds(executor, opt);
+        promotion_parity::live_bounds(executor, opt);
+    });
+}
+
+#[test]
 fn owner_and_selector_versions_all_executors() {
     use parity::review_composition::{ownership_parity, specialization_parity, suspension};
     each_numeric_executor(|name, executor, opt| {
