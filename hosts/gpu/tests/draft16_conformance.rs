@@ -115,6 +115,13 @@ fn counted_provider_stages_all_executors() {
 }
 
 #[test]
+fn map_keys_all_executors() {
+    each_numeric_executor(|_, ex, opt| {
+        parity::review_composition::quantity_keys::access(ex, opt);
+    });
+}
+
+#[test]
 fn callback_contracts_survive_all_loaders() {
     each_numeric_executor(|_, executor, options| {
         parity::retained_text(executor, options);

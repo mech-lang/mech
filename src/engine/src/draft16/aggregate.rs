@@ -7,6 +7,7 @@ use super::*;
 /// A selector is evaluated once. For a gather the selector axes, not the
 /// source extent, describe the result. A missing offset needs a live check.
 pub(super) enum Selection {
+    Key(Box<Value>),
     Scalar(Option<usize>),
     Indices {
         kind: Kind,
@@ -247,6 +248,25 @@ impl Frame<'_> {
 
     pub(super) fn selected(&self, value: &Value, selector: &Selection) -> Result<Value> {
         match selector {
+            Selection::Key(key) => {
+                let Kind::Map(_, result) = self.repr(&value.kind)? else {
+                    return Err("expected a map".into());
+                };
+                // A map stores its keys and values in corresponding halves.
+                // A miss is a fallible access on the executing path, even
+                // when the compiler has enough information to predict it.
+                if let Some(items) = value.items()
+                    && key.materialized()
+                {
+                    let (keys, values) = items.split_at(items.len() / 2);
+                    for (candidate, selected) in keys.iter().zip(values) {
+                        if candidate.materialized() && equal(candidate, key)? {
+                            return Ok(selected.clone());
+                        }
+                    }
+                }
+                Ok(Value::unknown(result))
+            }
             Selection::Scalar(i) => self.element(value, *i),
             Selection::Indices { kind, offsets } => {
                 let Kind::Matrix(_, axes) = kind else {
@@ -313,6 +333,26 @@ impl Frame<'_> {
     }
 
     fn index_parts(&mut self, index: &Expr, kind: &Kind, len: Option<usize>) -> Result<Selection> {
+        if let Kind::Map(key, _) = self.repr(kind)? {
+            // A key is a comparison operand, never a one-based ordinal.
+            // Resolve an open literal next to its peer without retagging
+            // an already represented magnitude or extracting a nominal.
+            let value = self.expr(index, None, Destination::Operand)?;
+            let key = match (key.as_ref(), &value.kind, value.number()) {
+                (Kind::Numeric(peer), Kind::Numeric(_) | Kind::Any, Some(n)) => {
+                    let plan = Number::unknown(peer.clone()).resolve_comparison("==", n)?;
+                    let actual = plan.right.kind().ok_or("unresolved map key")?;
+                    if actual.unit != peer.unit || actual.repr != peer.repr {
+                        return Err("map lookup needs an exact key representation".into());
+                    }
+                    Value::numeric(plan.right)
+                }
+                (Kind::Bool | Kind::String, actual, _) if actual == key.as_ref() => value,
+                _ => return Err("incompatible map key".into()),
+            };
+            self.flow.may_fail = true;
+            return Ok(Selection::Key(Box::new(key)));
+        }
         // A directly received literal index list has the same ordinal
         // context as a single open selector. Never retag a stored matrix,
         // an annotated element or a result of arithmetic as an ordinal.

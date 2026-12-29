@@ -625,12 +625,12 @@ impl Scalars<'_> {
     }
 }
 
-/// Matrix cells and both table cell spellings share a single ordinal edge.
+/// Matrix, table and map access use one checked selector edge per cell.
 /// A table update also needs its parent to write the changed column back.
 struct CellAddress<'a> {
     kind: &'a Kind,
     column: PendingValue,
-    ordinal: PendingValue,
+    selector: PendingValue,
     parent: Option<(PendingValue, &'a str)>,
 }
 
@@ -860,7 +860,7 @@ impl<'g> Scalars<'g> {
             }
             let (old, _, selectors, operation) = self.builder.document_assignment_selection(
                 cell.column,
-                vec![Some(cell.ordinal)],
+                vec![Some(cell.selector)],
                 self.syntax,
                 op != "=",
             )?;
@@ -1116,7 +1116,7 @@ impl<'g> Scalars<'g> {
         let cell = self.cell_address(module, expr)?;
         let value =
             self.builder
-                .select_values(cell.column, vec![Some(cell.ordinal)], self.syntax)?;
+                .select_values(cell.column, vec![Some(cell.selector)], self.syntax)?;
         Ok((value, cell.kind))
     }
 
@@ -1137,7 +1137,7 @@ impl<'g> Scalars<'g> {
             (column, &plan.result, index, Some((table, key)))
         } else if let Expr::Index(base, index, site) = expr
             && let Some(plan) = site.get()
-            && (matches!(plan.base, Kind::Matrix(..) | Kind::Tuple(_))
+            && (matches!(plan.base, Kind::Matrix(..) | Kind::Tuple(_) | Kind::Map(..))
                 || matches!(&plan.base,Kind::Nominal{repr,..} if matches!(repr.as_ref(),Kind::Matrix(..) | Kind::Tuple(_))))
             && plan.indices.is_none()
         {
@@ -1146,7 +1146,13 @@ impl<'g> Scalars<'g> {
         } else {
             return Err(self.error("unsupported cell selection"));
         };
-        let ordinal = match expr {
+        let selector = match expr {
+            Expr::Index(_, _, site)
+                if let Some(plan) = site.get()
+                    && let Kind::Map(key, _) = &plan.base =>
+            {
+                self.value(module, index, key, Destination::Operand)?
+            }
             Expr::Index(_, _, site) if let Some(i) = site.get().and_then(|p| p.tuple_ordinal) => {
                 self.builder
                     .constant(BuiltinSchema::U64, ValueDataDraft::U64(i))
@@ -1156,7 +1162,7 @@ impl<'g> Scalars<'g> {
         Ok(CellAddress {
             kind,
             column,
-            ordinal,
+            selector,
             parent,
         })
     }

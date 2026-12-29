@@ -110,7 +110,7 @@ impl Module {
                                             Site::at(&sub),
                                         )
                                     }
-                                    K::BracketSubscript => Expr::Index(
+                                    K::BracketSubscript | K::BraceSubscript => Expr::Index(
                                         Box::new(value),
                                         Box::new(expr(&item)?),
                                         Site::at(&sub),
