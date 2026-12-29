@@ -6121,6 +6121,32 @@ comment presentation, imports from later requested roots and live
 evaluation of hidden dependencies. Direct record fields are covered.
 Nested record updates still need separate verification.
 
+### Reusing a checked source tree
+
+At `497089da23`, a host could pair a tree parsed from `1 + 2` with
+the backing text for `12u64`. The document id, revision, byte range
+and text matched. Both inputs were five bytes long. The admission
+check accepted the substitution. This reproduces acceptance of a
+stale root. The test makes no claim that an incorrect value ran.
+
+At `742fcb2210`, `Module::matches_source` allows a different tree
+only for two clean parser roots in the single-document case.
+`compile_checked_roots` still admits a host wrapper around the same
+retained tree with identical bytes. It rejects both mixed pairs before
+calling the graph builder, with or without optimizations. The fresh
+clean parse and original source still pass. There was no additional
+caller to migrate. The range adds five lines and removes four in
+production, and adds 18 test lines. It extends the source control in
+[#1034](https://github.com/mech-lang/mech/issues/1034).
+
+The [commands above](#ordered-evidence-and-linked-source-identity)
+passed 1,345 engine, 1,587 runtime and 216 CLI tests at the code
+revision, with one manual profiler ignored. Both architecture checks,
+76 mutation tests and seven feature checks passed. The ledger audit
+checked 577 credited rows. The new partial row was cross-checked with
+the source at `742fcb2210` and the engine log. The retirement audit
+still found the same three files and seven references.
+
 ### CI before the provider changes
 
 The [pull request run](https://github.com/mech-lang/mech/actions/runs/52577337185)
