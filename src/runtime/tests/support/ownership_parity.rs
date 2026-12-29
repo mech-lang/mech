@@ -283,3 +283,61 @@ packet := {{payload: {{owner: e}}, seq: 3u64}}"#
         }
     });
 }
+
+const PAIR: &str = r#"<ticket!> ::= <{value<u64>}>
+<bundle> := <{first<ticket>, other<ticket>}>
+finish(x<ticket!>) => <u64> := x.value.
+move(x<*T!>) => <T> := x.
+pair<bundle> := {first: ticket({value: 3u64}), other: ticket({value: 11u64})}"#;
+
+#[test]
+fn a_second_projection_needs_an_explicit_remainder() {
+    for opt in [Optimizations::NONE, Optimizations::ALL] {
+        for body in [
+            "a := pair.first\nb := pair.other",
+            "a := move(pair.first)\nb := finish(pair.other)",
+            "n := finish(pair.first)\nx := pair.other.value",
+            "a := move(pair.first)\nx := move(pair)",
+            "a := {whole: pair, part: pair.first}",
+            "a := {part: pair.first, whole: pair}",
+            "a := {part: pair.first, rest: move(pair)}",
+        ] {
+            rejects(opt, &format!("{PAIR}\n{body}"), "stale owner pair");
+        }
+    }
+}
+
+#[test]
+fn a_product_can_return_disjoint_fields_as_one_successor() {
+    let source = format!(
+        r#"{PAIR}
+<parts> := <{{taken<ticket>, rest<{{spare<ticket>}}>}}>
+split(p<bundle!>) => <parts> := {{taken: p.first, rest: {{spare: p.other}}}}.
+p := split(pair)
+first := p.taken.value
+result := first + finish(p.rest.spare)
+result"#
+    );
+    cpu(|ex, opt| {
+        on_routes(ex, opt, &source, |rt| assert_eq!(output(rt), Data::U64(14)));
+        for (path, alias) in [("p.group", "p.group.first"), ("p.group.first", "p.group")] {
+            let source =
+                format!("{PAIR}\np := {{group: pair}}\nx := {{piece: {path}, rest: {alias}}}");
+            rejects(opt, &source, "overlapping fields");
+        }
+        rejects(
+            opt,
+            &source.replace("split(p<bundle!>", "split(p<bundle>"),
+            "cannot transfer observed p",
+        );
+        rejects(opt, &source.replace("p.other", "p.first"), "stale owner p");
+        rejects(
+            opt,
+            &source.replace(
+                "first + finish(p.rest.spare)",
+                "finish(p.rest.spare) + p.taken.value",
+            ),
+            "stale owner p",
+        );
+    });
+}

@@ -204,23 +204,29 @@ impl<'a> Frame<'a> {
             return Ok(());
         }
         if let Some(name) = Self::place_root(expr) {
-            let b = self
-                .locals
-                .bindings
-                .get_mut(name)
-                .ok_or_else(|| format!("cannot transfer {name}"))?;
-            if b.borrowed {
-                return Err(format!(
-                    "cannot transfer observed {name}. Mark its input kind with !"
-                ));
-            }
-            if let Some(cause) = &b.moved {
-                return Err(format!("stale owner {name}, already transferred {cause}"));
-            }
-            b.moved = Some(format!("on line {} to {successor}", self.line));
+            self.transfer_root(name, successor)?;
         }
         Ok(())
     }
+
+    pub(super) fn transfer_root(&mut self, name: &str, successor: &str) -> Result<()> {
+        let b = self
+            .locals
+            .bindings
+            .get_mut(name)
+            .ok_or_else(|| format!("cannot transfer {name}"))?;
+        if b.borrowed {
+            return Err(format!(
+                "cannot transfer observed {name}. Mark its input kind with !"
+            ));
+        }
+        if let Some(cause) = &b.moved {
+            return Err(format!("stale owner {name}, already transferred {cause}"));
+        }
+        b.moved = Some(format!("on line {} to {successor}", self.line));
+        Ok(())
+    }
+
     pub fn block(&mut self, statements: &[Statement], output: Option<(&str, &Kind)>) -> Result<()> {
         for stmt in statements {
             self.statement(stmt, output)
@@ -710,6 +716,16 @@ impl<'a> Frame<'a> {
         site: Destination,
     ) -> Result<Value> {
         let v = self.expr(expr, expected, site)?;
+        self.finish_receiver(expr, v, expected, site)
+    }
+
+    pub(super) fn finish_receiver(
+        &mut self,
+        expr: &Expr,
+        v: Value,
+        expected: Option<&Kind>,
+        site: Destination,
+    ) -> Result<Value> {
         if let Some(k) = expected {
             self.convert_from(v, k, site, Some(expr))
         } else {
@@ -1077,9 +1093,7 @@ impl<'a> Frame<'a> {
             Expr::Project(name, key, site) => self.project(name, key, site),
             // Only the literal receives payload guidance. A name or call
             // producing an option keeps its tag until the receiving edge.
-            Expr::Matrix(_) | Expr::Tuple(_) | Expr::Record(_)
-                if let Some(Kind::Option(payload)) = expected =>
-            {
+            Expr::Matrix(_) if let Some(Kind::Option(payload)) = expected => {
                 self.aggregate(expr, Some(payload), site)
             }
             _ => self.aggregate(expr, expected, site),

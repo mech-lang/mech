@@ -14,6 +14,45 @@ pub(super) enum Selection {
     },
 }
 
+/// A record or tuple is constructed as a single value. Its direct field
+/// projections can partition an input into disjoint owners. A claim on a
+/// field excludes all descendants and every ancestor, in either order.
+/// Only static field names participate. A live index cannot prove disjointness.
+#[derive(Default)]
+struct Parts<'e> {
+    taken: bool,
+    fields: BTreeMap<&'e str, Parts<'e>>,
+}
+
+impl<'e> Parts<'e> {
+    fn claim(&mut self, mut e: &'e Expr) -> Result<bool> {
+        let mut path = Vec::new();
+        while let Expr::Field(base, key, _) = e {
+            path.push(key.as_str());
+            e = base;
+        }
+        let Expr::Name(root) = e else {
+            return Ok(false);
+        };
+        if path.is_empty() {
+            return Ok(false);
+        }
+        let conflict = || format!("stale owner {root}, overlapping fields in one aggregate");
+        let mut branch = self.fields.entry(root).or_default();
+        for field in path.into_iter().rev() {
+            if branch.taken {
+                return Err(conflict());
+            }
+            branch = branch.fields.entry(field).or_default();
+        }
+        if branch.taken || !branch.fields.is_empty() {
+            return Err(conflict());
+        }
+        branch.taken = true;
+        Ok(true)
+    }
+}
+
 fn common(items: &[Value]) -> Result<Kind> {
     let mut k = items.first().map_or(Kind::Any, |v| v.kind.clone());
     for x in items.iter().skip(1) {
@@ -494,13 +533,83 @@ impl Frame<'_> {
         k: Option<&Kind>,
         site: Destination,
     ) -> Result<Value> {
+        self.store_member(e, k, site, None)
+    }
+
+    fn store_member<'e>(
+        &mut self,
+        e: &'e Expr,
+        k: Option<&Kind>,
+        site: Destination,
+        parts: Option<&mut Parts<'e>>,
+    ) -> Result<Value> {
+        if matches!(e, Expr::Tuple(_) | Expr::Record(_))
+            && let Some(parts) = parts
+        {
+            let nested = self.product(e, k, site, parts)?;
+            return self.finish_receiver(e, nested, k, site);
+        }
         let v = self.receive(e, k, site)?;
         if matches!(v.kind, Kind::Context(_)) {
             return Err("context cannot be stored in an aggregate".into());
         }
+        if v.kind.affine()
+            && let Some(parts) = parts
+            && parts.claim(e).map_err(|err| e.diagnostic(err))?
+        {
+            return Ok(v);
+        }
         self.transfer(e, &v, "aggregate")?;
         Ok(v)
     }
+
+    fn product<'e>(
+        &mut self,
+        expr: &'e Expr,
+        hint: Option<&Kind>,
+        site: Destination,
+        parts: &mut Parts<'e>,
+    ) -> Result<Value> {
+        let hint = match hint {
+            Some(Kind::Option(payload)) => Some(payload.as_ref()),
+            other => other,
+        };
+        let mut member = |e: &'e Expr, k: Option<&Kind>| self.store_member(e, k, site, Some(parts));
+        let mut items = Vec::new();
+        let kind = match expr {
+            Expr::Tuple(entries) => {
+                for (i, entry) in entries.iter().enumerate() {
+                    let k = match hint {
+                        Some(Kind::Tuple(fields)) => fields.get(i),
+                        _ => None,
+                    };
+                    items.push(member(entry, k)?);
+                }
+                Kind::Tuple(items.iter().map(|v| v.kind.clone()).collect())
+            }
+            Expr::Record(entries) => {
+                let mut fields = vec![];
+                for (name, e) in entries {
+                    let k = match hint {
+                        Some(Kind::Record(fields)) => {
+                            fields.iter().find(|f| f.0 == *name).map(|f| &f.1)
+                        }
+                        _ => None,
+                    };
+                    let v = member(e, k)?;
+                    fields.push((name.clone(), v.kind.clone()));
+                    items.push(v);
+                }
+                Kind::Record(fields)
+            }
+            _ => unreachable!(),
+        };
+        Ok(Value {
+            kind,
+            data: Data::Items(items),
+        })
+    }
+
     pub fn aggregate(&mut self, e: &Expr, hint: Option<&Kind>, site: Destination) -> Result<Value> {
         let mut items = vec![];
         let kind = match e {
@@ -549,30 +658,15 @@ impl Frame<'_> {
                     ],
                 )
             }
-            Expr::Tuple(entries) => {
-                for (i, entry) in entries.iter().enumerate() {
-                    let k = match hint {
-                        Some(Kind::Tuple(fields)) => fields.get(i),
-                        _ => None,
-                    };
-                    items.push(self.member(entry, k, site)?);
+            Expr::Record(_) | Expr::Tuple(_) => {
+                let mut parts = Parts::default();
+                let result = self.product(e, hint, site, &mut parts)?;
+                // A nested call may have consumed a pending root. Commit
+                // exactly once per root and recheck liveness at this boundary.
+                for name in parts.fields.keys() {
+                    self.transfer_root(name, "aggregate")?;
                 }
-                Kind::Tuple(items.iter().map(|v| v.kind.clone()).collect())
-            }
-            Expr::Record(entries) => {
-                let mut fields = vec![];
-                for (name, e) in entries {
-                    let k = match hint {
-                        Some(Kind::Record(fields)) => {
-                            fields.iter().find(|f| f.0 == *name).map(|f| &f.1)
-                        }
-                        _ => None,
-                    };
-                    let v = self.member(e, k, site)?;
-                    fields.push((name.clone(), v.kind.clone()));
-                    items.push(v);
-                }
-                Kind::Record(fields)
+                return Ok(result);
             }
             Expr::Set(entries) => {
                 for e in entries {
