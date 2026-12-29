@@ -5426,6 +5426,132 @@ do
 done
 ```
 
+### Calls, table rows and detached inputs
+
+These are additional [#1034](https://github.com/mech-lang/mech/issues/1034)
+controls for C-0603. The tests change one aspect of a program and compare
+the observed result and failure phase.
+
+* At `57442275e4`, retaining `picked := t[i]` failed at graph construction
+  with `unsupported cell selection`. Both spellings of a direct cell worked.
+  At `f68d416b6c`, `Scalars::resolve_cell` replaces `CellAddress` and
+  `cell_address`. Reads use the ordinary field and value selectors. Stores
+  use `document_assignment_selection`. Table conversion and record projection
+  share `table_columns` and `select_table_cells`. The retained row and both
+  direct spellings give the same values. Selecting row 3 twice leaves
+  `[4, 5]` visible and zero effects staged. This covers row reads and
+  individual cell updates. Whole-row stores remain separate.
+* At `2d3af49bd8`, `Scalars::invoke` and unary receiver projection use
+  `emit_resolved_catalog_call` to check the current declaration and contract
+  against the selected overload. Only the linked call must also confirm
+  its exact export. Replacing a catalog with an equivalent one succeeds.
+  Altering its alias, parameter metadata or observation contract fails
+  before publication. A missing export previously highlighted the entire
+  definition. Its diagnostic now spans just `math/sqrt(a / 1<m>)`.
+* At `4a9bf1eb64`, ordinary calls, named callbacks, folds and stages share
+  `ResolvedDocumentCall` and `emit_document_call`. This removes
+  `application_parameter_schema`, `document_call_plan`, `invoke_callback`,
+  `invoke_document_call` and both `inline_document_function` entry points.
+  The target retains its declaration and lexical scope. The declaration
+  and the callback's public signature can differ. `ArgumentOrder::evaluate`
+  also serves `Scalars::checked_call`. It evaluates expressions in source
+  order before applying the parameter permutation. Previously
+  `3.0 |> apply(next, _)` failed with a missing argument for the parenthesized
+  callback signature. Both spellings now execute directly and in zero,
+  fixed and computed counts. Context preflight includes stages. The mixed
+  resource control plans one real observation for a forwarded view and
+  zero for a missing explicit context.
+* At `ae71843841`, `plan_document_inputs` replaces `canonical_planning_context`
+  for static symbols and initialization. A pure document containing a meter
+  declaration previously failed the artifact syntax gate on both surfaces.
+  The checked collector now binds host values as unknowns and both graph
+  builders share `external_definition` and `publish_input_defaults`. With
+  a zero default, the live denominator 50 produces 0.5 after decoding.
+  A static request for the implicit result used to erase a unit.
+  `named_output` shares the precedence of lexical and synthesized names
+  with compute projections. A lexical scalar named `result` remains
+  selectable. `state_keys` replaces `state_units` and `private_states`.
+  A discarded binding no longer prevents artifact construction, and a
+  retained internal state keeps its identity after ordinal remapping.
+  Checked input planning still rejects detached provider contexts,
+  handlers and representations the host cannot express.
+* At `f5e78c5e21`, `CatalogCall` and `emit_catalog_call` replace separate
+  direct and pipeline binders. The old context scan and the second
+  permutation in `invoke_source_call` are gone. The compiler used to
+  report that `math/sub` had no named parameters in a pipeline.
+  Both carrier positions now execute on three signal values after decoding.
+  Unknown, duplicate, missing, excess and unavailable labels fail during
+  binding with the same categories as direct calls.
+* The [CLI job](https://github.com/mech-lang/mech/actions/runs/52610850409/job/162800548123)
+  failed its inventory test before it could run the public CLI cases.
+  At `b47f6d9344`, the inventory requires evidence for
+  `managed_compiler_defaults_do_not_grant_launch_authority`. All nine
+  inventory tests passed locally. This adds a required test to the
+  existing checker. The separate public selection issue remains in
+  [#1055](https://github.com/mech-lang/mech/issues/1055).
+
+* At `299ce18ad2`, `admitted_import` retains exact and sibling requests
+  separately by referrer for one compilation. Previously a miss during
+  the initial walk could turn into a successful import during binding.
+  Single and ordered roots now make one exact request and one sibling
+  request before failing. A fresh compilation sees the new module.
+  `compile_linked_resolved_roots` drops `detached_indexes`, its second
+  `canonical_graph_imports` walk and the extra empty export maps.
+  `canonical_graph_module_identity` reads the resolved edges used for
+  binding. Different referrers still check for changes at a shared URI.
+  The retained-source test now uses the real single-root snapshot path
+  and the ordered path instead of making the second lookup succeed.
+
+Each row records `git diff --numstat BASE HEAD`. The production column
+includes the one change to CI tooling. The last row measures the final
+difference including lines changed more than once during these commits.
+
+| Base | Head | Production | Tests |
+| --- | --- | ---: | ---: |
+| `57442275e4` | `f68d416b6c` | +121/−84 | +42/−0 |
+| `f68d416b6c` | `2d3af49bd8` | +100/−67 | +88/−1 |
+| `2d3af49bd8` | `b47f6d9344` | +1/−0 | 0 |
+| `b47f6d9344` | `4a9bf1eb64` | +274/−281 | +67/−1 |
+| `4a9bf1eb64` | `ae71843841` | +384/−187 | +187/−0 |
+| `ae71843841` | `f5e78c5e21` | +207/−249 | +22/−0 |
+| `f5e78c5e21` | `299ce18ad2` | +63/−80 | +63/−11 |
+| `57442275e4` | `299ce18ad2` | +1,112/−910 | +469/−13 |
+
+At `f5e78c5e21`, the engine suite passed 1,337 tests. The separate source
+reviews passed 48 with resident execution and 32 with source only.
+All five engine feature checks from the previous section passed.
+The runtime suite at `299ce18ad2` passed 1,546 tests, with one manual
+timing profiler ignored. All 216 CLI tests passed. The test sets overlap.
+
+```sh
+cargo test --locked --offline -p mech-engine --features full_compiler,serde,resident-artifact,mech-core/full --lib --test canonical_source_review --test canonical_source_semantics --test canonical_source_structures --test resident_ekf_artifact_closure --test canonical_source_completion --test canonical_call_literal_context --no-fail-fast
+cargo test --locked --offline -p mech-engine --features full_compiler,full_source,serde,resident-artifact,mech-core/full --test canonical_source_review
+cargo test --locked --offline -p mech-engine --no-default-features --features full_source --test canonical_source_review
+cargo test --locked --offline -p mech-runtime --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks,compute --test canonical_mixed_resource_planning --lib --test draft16_graph --test canonical_constant_binding --test source_acceptance --test canonical_config_profile --test canonical_call_visibility --test canonical_declaration_handoff --test canonical_source_index --no-fail-fast
+cargo test --offline --locked --target-dir target/graph-tests -p mech --no-default-features --features run,build,cranelift_build,draft16-native,draft16-gpu,pretty_print --lib --test draft16_run --test mech_cli_host --no-fail-fast -- --test-threads=2
+python3 -m unittest scripts.tests.test_canonical_cli_ci
+python3 scripts/draft16_progress.py --check --audit-references
+```
+
+The retirement audit returned 1 at every checkpoint. The inventory at
+`7e6bf7f6fa` is 4,754 lines. At `299ce18ad2` it covers 4,198 lines in
+three files and 14 references, including the new state projection test.
+`needs_type_environment` still selects checked lowering. Ordered and
+detached dependencies still use `require_artifact_syntax`. The graph
+builder for linked bodies still makes independent decisions about
+expression emission, ownership and schedules. The new tests leave
+C-0603 partial.
+
+The earlier [hosted run on `57442275e4`](https://github.com/mech-lang/mech/actions/runs/52610850409)
+also failed the same-binary controls with 63 passes, 10 failures
+and two ignored tests. The [preceding run](https://github.com/mech-lang/mech/actions/runs/52594563059)
+had the same 1,436 code generation policy hits and 29 overlong Windows
+paths. The formatter reported 3,295 hunks across the same 356 files.
+Hosted application checkout exceeded two minutes again. The static
+summary inherited the architecture failure. The CLI inventory correction
+above addresses one failure in that run. The remaining jobs still need
+qualification on the accepted stack.
+
 ### CI before the provider changes
 
 The [pull request run](https://github.com/mech-lang/mech/actions/runs/52577337185)
