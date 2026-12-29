@@ -1063,5 +1063,26 @@ answer := forward(twice, @out, record-line(one, @out, "x"))
             .unwrap();
     assert_eq!(decoded.requirements(), artifact.requirements());
     assert_eq!(decoded.nodes(), silent.nodes());
-    assert!(compile("~slot<limited> := log\nslot(@out, \"x\")").is_err());
+    // A document-level mutable binding now uses the same checked selector
+    // as a call inside a handler. Only compatible exports can be installed.
+    let replaceable = compile("~slot<limited> := log\nslot(@out, \"x\")")
+        .unwrap()
+        .compile_artifact()
+        .unwrap();
+    let decoded = decode_program_artifact_bytecode_v1(
+        &encode_program_artifact_bytecode_v1(&replaceable).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(decoded.requirements(), artifact.requirements());
+    assert_eq!(decoded.callback_selectors, replaceable.callback_selectors);
+    assert_eq!(decoded.callback_selectors.len(), 1);
+    let slot = decoded.callback_selectors.values().next().unwrap();
+    assert_eq!(slot.name, "slot");
+    assert_eq!(
+        slot.targets.as_ref(),
+        &[
+            Some(("relay".into(), "log".into())),
+            Some(("client".into(), "echo".into()))
+        ]
+    );
 }

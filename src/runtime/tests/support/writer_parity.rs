@@ -96,6 +96,27 @@ log(@out, "hi")"#
             );
         });
     }
+    // A root send executes on load. Selecting a different implementation
+    // cannot replay that turn. The tick cases below drive subsequent calls.
+    for (initial, expected) in [("log", "x\n"), ("echo", "")] {
+        let root_call = format!(
+            "{}~slot<limited> := {initial}\nslot(@out, \"x\")",
+            CLIENT.split_once("~slot").unwrap().0
+        );
+        writer_routes(executor, options, &root_call, true, |rt, sink, _| {
+            let output = || sink.0.lock().unwrap().concat();
+            assert_eq!(output(), expected);
+            let value = rt.program_output_value().unwrap().unwrap();
+            assert_eq!(
+                value.value().canonical_data_draft().unwrap(),
+                mech_core::ValueDataDraft::String("x".into())
+            );
+            rt.select_callback("slot", "main", "echo").unwrap();
+            rt.select_callback("slot", "relay", "log").unwrap();
+            assert!(rt.select_callback("slot", "main", "twice").is_err());
+            assert_eq!(output(), expected);
+        });
+    }
     limited_authority(executor, options);
     guarded_delivery(executor, options);
     rollback(executor, options);
