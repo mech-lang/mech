@@ -96,6 +96,7 @@ log(@out, "hi")"#
             );
         });
     }
+    limited_authority(executor, options);
     guarded_delivery(executor, options);
     rollback(executor, options);
     independent_arguments(executor, options);
@@ -153,6 +154,48 @@ log(@out, "hi")"#
             },
         );
     }
+}
+
+fn limited_authority(executor: &GraphNumericBackend, options: Optimizations) {
+    let declarations = CLIENT.split_once("~slot").unwrap().0;
+    for (path, payload, reason) in [
+        ("other", "s", "does not permit :write at other"),
+        ("line", "5u64", "string"),
+    ] {
+        let source = format!(
+            "{declarations}bad(@dest<logger>, s<string>) => (result<string>) :=\n  @dest/{path} <- {payload}\n  result := s.\nslot<limited> := bad"
+        );
+        assert_compile_diagnostic(&source, options, &[reason]);
+    }
+    let read_only = format!(
+        "{declarations}@readonly := sensor://station/sample{{:read(line<string>)}}\nslot<limited> := log\nslot(@readonly, \"x\")"
+    );
+    assert_compile_diagnostic(
+        &read_only,
+        options,
+        &[
+            "argument 1 of slot",
+            ":write(line<string>)",
+            ":read(line<string>)",
+        ],
+    );
+    let active = CLIENT.replace("~slot<limited> := echo", "~slot<limited> := log");
+    writer_routes(executor, options, &active, true, |rt, sink, enabled| {
+        rt.step_active_program().unwrap();
+        assert_eq!(sink.0.lock().unwrap().concat(), "x\n");
+        enabled.store(false, Ordering::SeqCst);
+        for _ in 0..2 {
+            let error = rt.step_active_program().unwrap_err();
+            assert!(
+                format!("{error:?}").contains("AuthorizationDenied"),
+                "{error:?}"
+            );
+            assert_eq!(sink.0.lock().unwrap().concat(), "x\n");
+        }
+        enabled.store(true, Ordering::SeqCst);
+        rt.step_active_program().unwrap();
+        assert_eq!(sink.0.lock().unwrap().concat(), "x\nx\n");
+    });
 }
 
 fn writer_routes(

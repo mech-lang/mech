@@ -114,9 +114,14 @@ fn canonical_f64_matrix(value: &Value) -> Vec<f64> {
 struct MutableResidentCapability {
     capability: BasicCapability,
     enabled: Arc<AtomicBool>,
+    finite: Arc<AtomicBool>,
 }
 
 impl Capability for MutableResidentCapability {
+    fn max_uses(&self) -> Option<u64> {
+        self.finite.load(Ordering::SeqCst).then_some(5)
+    }
+
     fn id(&self) -> CapabilityId {
         self.capability.id()
     }
@@ -158,6 +163,7 @@ fn replace_with_mutable_capability(
         .grant_capability(Arc::new(MutableResidentCapability {
             capability: BasicCapability::from_keys(replacement, subject, resource, operations),
             enabled: enabled.clone(),
+            finite: Arc::default(),
         }))
         .unwrap();
     enabled

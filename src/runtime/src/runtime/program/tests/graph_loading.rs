@@ -148,6 +148,75 @@ const TURN: &str = r#"
 }
 "#;
 #[test]
+fn finite_use_changes_block_observation_before_provider_access() {
+    use std::sync::atomic::AtomicBool;
+    for opt in [Optimizations::NONE, Optimizations::ALL] {
+        let planning = Sensor::default();
+        let mut compiler = RuntimeBuilder::new()
+            .function_catalog(mech_stdlib::source_catalog())
+            .resource_provider(Box::new(planning.clone()))
+            .build_compiler()
+            .unwrap()
+            .with_graph_optimizations(opt);
+        let product = compiler.compile_source_artifact(TURN).unwrap();
+        assert_eq!(planning.planned.load(SeqCst), 0);
+        assert_eq!(planning.reads.load(SeqCst), 0);
+        let bytes = super::encode_program_artifact_bytecode_v1(product.artifact()).unwrap();
+        for route in ["source", "artifact", "bytecode"] {
+            let load = |rt: &mut MechRuntime| {
+                rt.set_graph_optimizations(opt);
+                match route {
+                    "source" => rt.load_source_program(TURN, Volatile),
+                    "artifact" => rt.load_compiled_program(product.artifact().clone(), Volatile),
+                    _ => rt.load_bytecode_program(&bytes, Volatile),
+                }
+            };
+            let (mut denied, sensor) = sensor_runtime(Some(5));
+            let error = load(&mut denied).unwrap_err();
+            assert!(
+                error.kind_message().contains("finite-use capabilities"),
+                "{error:?}"
+            );
+            assert_eq!(sensor.planned.load(SeqCst), 0);
+            assert_eq!(sensor.reads.load(SeqCst), 0);
+
+            let (mut rt, sensor) = sensor_runtime(None);
+            rt.revoke_capability(CapabilityId(410)).unwrap();
+            let finite = Arc::new(AtomicBool::new(false));
+            rt.grant_capability(Arc::new(super::MutableResidentCapability {
+                capability: BasicCapability::from_keys(
+                    CapabilityId(411),
+                    rt.runtime_context().unwrap().subject,
+                    "test://a/frame/n",
+                    ["read"],
+                ),
+                enabled: Arc::new(AtomicBool::new(true)),
+                finite: finite.clone(),
+            }))
+            .unwrap();
+            load(&mut rt).unwrap();
+            deliver(&mut rt, &sensor, 2.).unwrap();
+            assert_eq!(value(&rt, "total"), 3.5);
+            finite.store(true, SeqCst);
+            for _ in 0..2 {
+                let error = deliver(&mut rt, &sensor, 1.).unwrap_err();
+                assert!(
+                    error.kind_message().contains("finite-use capabilities"),
+                    "{error:?}"
+                );
+                assert_eq!(sensor.planned.load(SeqCst), 0);
+                assert_eq!(sensor.reads.load(SeqCst), 1);
+                assert_eq!(value(&rt, "total"), 3.5);
+            }
+            finite.store(false, SeqCst);
+            deliver(&mut rt, &sensor, 1.).unwrap();
+            assert_eq!(sensor.reads.load(SeqCst), 2);
+            assert_eq!(value(&rt, "total"), 4.5);
+        }
+    }
+}
+
+#[test]
 fn lazy_samples_rollback_retry_and_admission() {
     let (mut limited, sensor) = sensor_runtime(Some(5));
     assert!(limited.load_source_program(TURN, Volatile).is_err());
