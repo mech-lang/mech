@@ -312,6 +312,13 @@ impl State {
 }
 
 #[derive(Clone, Debug)]
+struct OwnerMove {
+    line: usize,
+    receiver: String,
+    successor: Option<String>,
+}
+
+#[derive(Clone, Debug)]
 struct Binding {
     value: Value,
     initial: Option<Box<Value>>,
@@ -321,7 +328,7 @@ struct Binding {
     mutable: bool,
     borrowed: bool,
     constant: bool,
-    moved: Option<String>,
+    moved: Option<Box<OwnerMove>>,
     line: usize,
 }
 

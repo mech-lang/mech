@@ -27,7 +27,7 @@ fn observations_end_before_transfer_through_a_nominal_alias() {
         rejects(
             options,
             &source.replace("pass(e<encoder!>", "pass(e<encoder>"),
-            "cannot transfer observed e. Mark its input kind with !",
+            "cannot transfer observed e. Mark its input kind with ! as e<encoder!>",
         );
         rejects(
             options,
@@ -204,7 +204,7 @@ seen"#
 fn exclusive_arms_and_failed_guards_obey_the_same_transfer_rule() {
     let choose = r#"choose(e<encoder!>, direct<bool>) => <u64>
   ├ (*, true) => finish(e)
-  └ (*, *) => finish(pass(e))."#;
+  └ (*, *) => finish(pass(e)) + 1u64."#;
     let source = format!(
         "{ENCODER}\n{choose}\n~flag<bool> := true\n~> tick {{ flag = false }}\ne := encoder({{position: 9u64, dictionary: [1u8]}})\nout := choose(e, flag)\nout"
     );
@@ -212,7 +212,7 @@ fn exclusive_arms_and_failed_guards_obey_the_same_transfer_rule() {
         on_routes(ex, opt, &source, |rt| {
             assert_eq!(output(rt), Data::U64(9));
             rt.step_active_program().unwrap();
-            assert_eq!(output(rt), Data::U64(9));
+            assert_eq!(output(rt), Data::U64(10));
         });
         for edit in [
             "(*, *) if finish(e) == 1u64 => 1u64",
@@ -434,5 +434,46 @@ xs"#
         rt.unload_active_program().unwrap();
         assert_eq!(seed.value().canonical_data_draft().unwrap(), row(1));
         assert_eq!(pinned.value().canonical_data_draft().unwrap(), row(3));
+    });
+}
+
+#[test]
+fn transferred_input_diagnostic_names_the_available_successor() {
+    let source = format!(
+        r#"{ENCODER}
+push(e<encoder!>, data<[u8]>) => <encoder> :=
+  encoder({{position: e.position + 1u64, dictionary: data}}).
+a := encoder({{position: 0u64, dictionary: [1u8 2u8]}})
+b := a
+before := position(b)
+c := push(b, [2u8 3u8])
+d := push(c, [3u8 4u8])
+count := finish(d)
+count"#
+    );
+    cpu(|ex, opt| {
+        on_routes(ex, opt, &source, |rt| assert_eq!(output(rt), Data::U64(2)));
+        rejects(
+            opt,
+            &source.replace("d := push(c", "d := push(b"),
+            "stale owner b, transferred on line 14 to push. Use c instead",
+        );
+    });
+}
+
+#[test]
+fn whole_tuple_iteration_preserves_the_schema_and_order_of_its_members() {
+    let source = r#"<reading> := <tuple(m_u32,s_u32)>
+next(x<reading>) => <reading> := (x.1 + 2<m_u32>, x.2 + 1<s_u32>).
+seed<reading> := (10, 2)
+after := seed |3> next
+after"#;
+    cpu(|ex, opt| {
+        on_routes(ex, opt, source, |rt| {
+            assert_eq!(
+                output(rt),
+                Data::Tuple(vec![Data::U32(16), Data::U32(5)].into())
+            );
+        })
     });
 }

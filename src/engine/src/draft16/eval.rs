@@ -127,6 +127,48 @@ impl<'a> Frame<'a> {
         Ok(())
     }
 
+    fn stale_owner(&self, name: &str, taken: &OwnerMove) -> String {
+        let mut reason = format!(
+            "stale owner {name}, transferred on line {} to {}",
+            taken.line, taken.receiver
+        );
+        if let Some(next) = &taken.successor
+            && self.locals.get(next).is_some()
+        {
+            reason.push_str(&format!(". Use {next} instead"));
+        }
+        reason
+    }
+
+    // A name can be offered as a correction only for an unambiguous
+    // whole-owner move. Never guess from the callee name, argument order
+    // or a projected field. This is a hint, never evidence of ownership.
+    fn note_successor(&mut self, value: &Expr, kind: &Kind, next: &str) {
+        if !kind.affine() {
+            return;
+        }
+        let input = match value {
+            Expr::Name(input) => input,
+            Expr::Call(_, args, _, site) if let Some(call) = site.get() => {
+                let mut taken = args
+                    .iter()
+                    .enumerate()
+                    .filter(|(i, _)| call.summary.consumes(call.order.parameter(*i)));
+                let (Some((_, Expr::Name(input))), None) = (taken.next(), taken.next()) else {
+                    return;
+                };
+                input
+            }
+            _ => return,
+        };
+        if let Some(binding) = self.locals.bindings.get_mut(input)
+            && &binding.value.kind == kind
+            && let Some(taken) = &mut binding.moved
+        {
+            taken.successor = Some(next.to_owned());
+        }
+    }
+
     /// Borrowing an aggregate for selection has exactly the same lexical
     /// dependencies and move checks as reading the whole binding.
     pub(super) fn borrow_value(&self, name: &str) -> Result<Option<&Value>> {
@@ -136,7 +178,7 @@ impl<'a> Frame<'a> {
                 reads.locals.insert(name.to_owned());
             }
             if let Some(reason) = &b.moved {
-                return Err(format!("stale owner {name}, transferred {reason}"));
+                return Err(self.stale_owner(name, reason));
             }
             &b.value
         } else if let Some(capture) = self.captures.get(name) {
@@ -194,7 +236,7 @@ impl<'a> Frame<'a> {
             && let Some(b) = self.locals.bindings.get(name)
             && let Some(reason) = &b.moved
         {
-            return Err(format!("stale owner {name}, transferred {reason}"));
+            return Err(self.stale_owner(name, reason));
         }
         Ok(())
     }
@@ -210,20 +252,35 @@ impl<'a> Frame<'a> {
     }
 
     pub(super) fn transfer_root(&mut self, name: &str, successor: &str) -> Result<()> {
+        if let Some(cause) = self
+            .locals
+            .bindings
+            .get(name)
+            .and_then(|b| b.moved.as_deref())
+        {
+            return Err(self.stale_owner(name, cause));
+        }
         let b = self
             .locals
             .bindings
             .get_mut(name)
             .ok_or_else(|| format!("cannot transfer {name}"))?;
         if b.borrowed {
-            return Err(format!(
-                "cannot transfer observed {name}. Mark its input kind with !"
-            ));
+            let mut message =
+                format!("cannot transfer observed {name}. Mark its input kind with !");
+            if let Kind::Nominal { origin, .. } = &b.value.kind
+                && let Some((_, local)) = origin.rsplit_once('/')
+                && self.module.kinds.lookup(local).as_ref() == Ok(&b.value.kind)
+            {
+                message.push_str(&format!(" as {name}<{local}!>"));
+            }
+            return Err(message);
         }
-        if let Some(cause) = &b.moved {
-            return Err(format!("stale owner {name}, already transferred {cause}"));
-        }
-        b.moved = Some(format!("on line {} to {successor}", self.line));
+        b.moved = Some(Box::new(OwnerMove {
+            line: self.line,
+            receiver: successor.to_owned(),
+            successor: None,
+        }));
         Ok(())
     }
 
@@ -412,6 +469,7 @@ impl<'a> Frame<'a> {
                     return Err(format!("missing specialization for {name}"));
                 }
                 self.transfer(value, &v, name)?;
+                self.note_successor(value, &v.kind, name);
                 let constant =
                     !*mutable && !v.kind.affine() && v.materialized() && value.constant(self);
                 if self.recording && self.checking() {
