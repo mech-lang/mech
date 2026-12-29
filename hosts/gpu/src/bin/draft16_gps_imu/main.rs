@@ -2,15 +2,11 @@
 //! Timed turns include acquisition, packet admission, commit and delivery.
 //! A separate replay measures allocation traffic with the same pinned reader.
 #[allow(dead_code)]
-#[path = "../../../../src/core/tests/support/allocation_probe.rs"]
+#[path = "../../../../../src/core/tests/support/allocation_probe.rs"]
 mod allocation_probe;
-#[path = "draft16_gps_imu/boundaries.rs"]
 mod boundaries;
-#[path = "draft16_gps_imu/common.rs"]
 mod common;
-#[path = "draft16_gps_imu/graph_sensor.rs"]
 mod graph_sensor;
-#[path = "draft16_gps_imu/sensor.rs"]
 mod sensor;
 
 use common::*;
@@ -477,7 +473,7 @@ mod tests {
 }
 
 #[cfg(test)]
-#[path = "../../../../src/runtime/tests/support/draft16_parity.rs"]
+#[path = "../../../../../src/runtime/tests/support/draft16_parity.rs"]
 mod graph_parity;
 
 #[cfg(test)]

@@ -217,7 +217,7 @@ python3 scripts/summarize-gps-imu.py graph.csv
 python3 scripts/summarize-gps-imu.py --backend resident docs/design/measurements/gps-imu-reference-resident-apple-m3.csv
 ```
 
-The [graph harness](../../../hosts/gpu/src/bin/draft16_gps_imu.rs) checks
+The [graph harness](../../../hosts/gpu/src/bin/draft16_gps_imu/main.rs) checks
 source first. Each timed instance compiles the source, encodes the graph,
 loads the bytes, then warms once. A separate warmed instance measures
 allocation requests, including reallocation requests. Time covers packet

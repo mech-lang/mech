@@ -521,7 +521,7 @@ The [production fixture](../../src/runtime/tests/support/draft16_parity.rs)
 runs through the public compiler, then activates both source and decoded
 bytecode. It compares scalar kinds, stored bits, successful updates and
 publication after a rejected turn with optimizations enabled and disabled.
-The [four-executor harness](../../hosts/gpu/src/bin/draft16_gps_imu.rs)
+The [four-executor harness](../../hosts/gpu/src/bin/draft16_gps_imu/main.rs)
 also checks selection of linked writers in event handlers.
 
 | Boundary | Cases covered |
@@ -554,7 +554,7 @@ does not update the performance claims.
 The [source and bytecode suite](../../src/runtime/tests/support/draft16_parity.rs)
 tests the five programs that failed graph compilation at `97c62530d3`.
 Full builds now use Draft 16 by default. The same test runs through
-the [four-executor harness](../../hosts/gpu/src/bin/draft16_gps_imu.rs)
+the [four-executor harness](../../hosts/gpu/src/bin/draft16_gps_imu/main.rs)
 with Mech optimization disabled and enabled.
 
 | Program | Required result | Resident implementation |

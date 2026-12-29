@@ -49,7 +49,7 @@ In the [first run](gps-imu-single-session-apple-m3.csv) at `ea2d81f647`,
 the GPU had one scratch session. Its optimized replay took 183.89 ms versus
 156.18 ms with optimizations disabled, a paired **12.1% regression**. The IMU
 alternates subtraction, multiplication and addition, and the GPS handler
-uses division. The [current cache](../../../hosts/gpu/src/draft16_gpu.rs) at
+uses division. The [current cache](../../../hosts/gpu/src/draft16_gpu/mod.rs) at
 `359074bee2` retains up to four completed sessions keyed by operation,
 precision and lane count. Both operands are uploaded on every use. It
 limits the combined footprint per operand to 1 MiB when retaining multiple

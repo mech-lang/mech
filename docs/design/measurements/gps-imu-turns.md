@@ -23,7 +23,7 @@ It applies to ordinary resident host packets too.
 
 ## Exclusive costs on the resident CPU
 
-The [profile driver](../../../hosts/gpu/src/bin/draft16_gps_imu.rs) ran
+The [profile driver](../../../hosts/gpu/src/bin/draft16_gps_imu/main.rs) ran
 the same optimized [program](../../../examples/draft16/gps-imu.mec) before
 (`01db139b7a`) and after (`4c6289a72b`) changing admission. Each of the 31
 pairs used two new processes, with the order reversed on even rounds.

@@ -101,7 +101,7 @@ the unchanged [GPS/IMU program](../../../examples/draft16/gps-imu.mec) imports
 checks the callback, provider paths and state kinds, then emits ordinary
 resident inputs, activations, arithmetic, a [comprehension](https://github.com/mech-lang/mech/blob/6f85132342d28d3d944090dc9990a58b9667d5e8/src/engine/src/source_semantics/typed_filter.rs),
 state writers, length projections, a constraint and a deferred send.
-The [harness](../../../hosts/gpu/src/bin/draft16_gps_imu.rs) encodes the graph,
+The [harness](../../../hosts/gpu/src/bin/draft16_gps_imu/main.rs) encodes the graph,
 loads those bytes into a fresh runtime and checks the revision, external
 resident route, three observations, one effect and absence of a reference
 session. A separate source run checks the same trace with the normal

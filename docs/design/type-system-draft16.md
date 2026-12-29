@@ -478,7 +478,7 @@ target/debug/mech run --backend resident --runtime-info examples/draft16/matrix.
 
 ## Running a GPS/IMU host
 
-The [benchmark](../../hosts/gpu/src/bin/draft16_gps_imu.rs) compiles the
+The [benchmark](../../hosts/gpu/src/bin/draft16_gps_imu/main.rs) compiles the
 [Mech source](../../examples/draft16/gps-imu.mec) and its relay import,
 encodes the resident artifact and loads the bytes into a new runtime. The
 [driver](../../hosts/gpu/src/bin/draft16_gps_imu/graph_sensor.rs) authorizes

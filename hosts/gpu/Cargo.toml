@@ -235,5 +235,5 @@ required-features = ["canonical-native-program"]
 
 [[bin]]
 name = "draft16-gps-imu"
-path = "src/bin/draft16_gps_imu.rs"
+path = "src/bin/draft16_gps_imu/main.rs"
 required-features = ["gps-imu"]

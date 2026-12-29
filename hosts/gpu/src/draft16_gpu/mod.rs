@@ -50,7 +50,7 @@ impl Kernel {
             wgsl: format!(
                 "const OP = {op}u;\nconst WIDE = {};\nconst WORKGROUP = {WORKGROUP_SIZE}u;\n{}",
                 self.wide,
-                include_str!("draft16_gpu/float.wgsl")
+                include_str!("float.wgsl")
             ),
             workgroup_size: WORKGROUP_SIZE,
             dispatch_elements: self.elements,
