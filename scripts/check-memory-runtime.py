@@ -1244,14 +1244,26 @@ def failures(root: Path) -> list[str]:
     if program_memory is None or not re.search(r"\bdomain\s*:\s*MemoryDomain\b", program_memory):
         found.append("ManagedProgramMemory does not own one ordinary program memory session")
     activation_source = rust_code(sources.get("src/engine/src/resident/general/mod.rs", ""))
-    activations = list(function_bodies(activation_source, "activate_internal"))
-    activation = re.sub(r"\s+", "", activations[0]) if activations else ""
+    # Both entry points must retain the caller's budget until the checked
+    # plan is realized. Constants, state and workspace share that one domain.
+    direct = unique_function_code(activation_source, "activate_internal")
+    prepare = unique_function_code(activation_source, "prepare_resident_activation")
+    prepared = unique_function_code(activation_source, "realize")
+    realize = unique_function_code(activation_source, "realize_resident_plan")
+    capture = "letmemory_budget=options.memory_budget.clone();"
     if (
-        "ManagedProgramMemory::realize_with_memory_budget(&plan.memory_plan,memory_budget.as_ref())" not in activation
-        or "TypedResidentArena::allocate_from_plan(&plan.memory_plan,ResidentStorageClass::Constant,&managed_memory,)" not in activation
-        or "StateArena::new(&plan.memory_plan,&plan.slots,&managed_memory)" not in activation
-        or "TurnWorkspace::new(&plan,&managed_memory)" not in activation
-        or "_managed_memory:managed_memory" not in activation
+        not direct.startswith(capture)
+        or "letplan=build_plan(" not in direct
+        or not direct.endswith("realize_resident_plan(id,artifact,plan,memory_budget)")
+        or capture not in prepare
+        or "letpreflight=preflight_resident_target(artifact,catalog,facts,options)?;" not in prepare
+        or "plan:preflight.plan,memory_budget," not in prepare
+        or not prepared.endswith("realize_resident_plan(id,self.artifact,self.plan,self.memory_budget)")
+        or "ManagedProgramMemory::realize_with_memory_budget(&plan.memory_plan,memory_budget.as_ref())" not in realize
+        or "TypedResidentArena::allocate_from_plan(&plan.memory_plan,ResidentStorageClass::Constant,&managed_memory,)" not in realize
+        or "StateArena::new(&plan.memory_plan,&plan.slots,&managed_memory)" not in realize
+        or "TurnWorkspace::new(&plan,&managed_memory)" not in realize
+        or "_managed_memory:managed_memory" not in realize
     ):
         found.append("source constants and state do not share the retained program memory session")
     conversion_execution = rust_code(sources.get("src/engine/src/intrinsics/kind_conversion.rs", ""))

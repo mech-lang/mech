@@ -467,6 +467,21 @@ fn new_invocation(invocation: FunctionInvocation) -> MResult<Box<dyn MechFunctio
         )
         self.assert_failure(root, "does not own one ordinary program memory session")
 
+    def test_activation_must_keep_the_budget_on_both_routes(self):
+        path = "src/engine/src/resident/general/mod.rs"
+        for old, new in (
+            ("realize_resident_plan(id, artifact, plan, memory_budget)",
+             "realize_resident_plan(id, artifact, plan, None)"),
+            ("plan: preflight.plan,\n        memory_budget,", "plan: preflight.plan,\n        memory_budget: None,"),
+            ("realize_resident_plan(id, self.artifact, self.plan, self.memory_budget)",
+             "realize_resident_plan(id, self.artifact, self.plan, None)"),
+            ("&plan.memory_plan, memory_budget.as_ref()", "&plan.memory_plan, None"),
+        ):
+            with self.subTest(edge=old):
+                root = self.fixture()
+                self.replace(root, path, old, new)
+                self.assert_failure(root, "do not share the retained program memory session")
+
     def test_29_source_constants_cannot_create_per_value_sessions(self):
         root = self.fixture()
         self.replace(

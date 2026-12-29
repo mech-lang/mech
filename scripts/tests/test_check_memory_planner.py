@@ -148,6 +148,14 @@ class MemoryPlannerCheckerTests(unittest.TestCase):
         )
         self.assert_failure(root, "MechFunctionFactory omits implementation_memory_class")
 
+    def test_only_trait_implementations_declare_a_memory_class(self):
+        source = """
+            fn register<F>(key: impl Into<String>) where F: MechFunctionFactory {}
+            impl<T> crate::MechFunctionFactory for Typed<T> where T: Sized { fn create() {} }
+        """
+        blocks = list(CHECKER.impl_blocks(source, "MechFunctionFactory"))
+        self.assertEqual([block.strip() for block in blocks], ["fn create() {}"])
+
     def test_13_specialized_function_without_call_plan_fails(self):
         root = self.fixture()
         self.replace(
@@ -293,7 +301,7 @@ class MemoryPlannerCheckerTests(unittest.TestCase):
         root = self.fixture()
         path = "src/engine/src/memory_planner/turn.rs"
         source = (root / path).read_text()
-        start = source.index("fn derive_turn_memory(")
+        start = source.index("fn derive_selected_turn_memory(")
         prefix, body = source[:start], source[start:]
         self.assertIn("plan.budget_limits,", body)
         self.write(root, path, prefix + body.replace("plan.budget_limits,", "Default::default(),", 1))
@@ -320,6 +328,21 @@ class MemoryPlannerCheckerTests(unittest.TestCase):
                 self.assertIn("derive_turn_memory(", body)
                 self.write(root, path, prefix + body.replace("derive_turn_memory(", "skip_turn_derivation(", 1))
                 self.assert_failure(root, f"deferred budget closure: {entry}")
+
+    def test_each_selection_route_must_use_current_facts_and_limits(self):
+        path = "src/engine/src/memory_planner/turn.rs"
+        for edge, name in (
+            ("plan_turn_memory_with_facts(plan, node, Cow::Borrowed(facts))", "plan_turn_memory"),
+            ("derive_selected_turn_memory(plan, node, facts, allocations, value_transactions)", "derive_turn_memory"),
+            ("derive_selected_turn_memory(source, node, Cow::Owned(facts), allocations, transactions)",
+             "plan_resident_turn_with_text"),
+            ("plan_turn_memory_with_facts(plan, node, Cow::Owned(facts))", "plan_resident_turn_with_text"),
+            ("plan.budget_violations = violations.into_boxed_slice();", "apply_observed_turn_demand"),
+        ):
+            with self.subTest(edge=edge):
+                root = self.fixture()
+                self.replace(root, path, edge, "use_stale_result")
+                self.assert_failure(root, f"deferred budget closure: {name}")
 
     def test_call_and_aggregate_budget_scopes_cannot_be_collapsed(self):
         for helper in (
@@ -361,8 +384,8 @@ class MemoryPlannerCheckerTests(unittest.TestCase):
         self.replace(
             root,
             "src/engine/src/resident/general/mod.rs",
-            "fn finalize_resident_backing_footprints",
-            "fn skip_resident_backing_footprints",
+            "finalize_resident_current_footprints(&mut activated.memory_plan, &footprints)",
+            "finalize_resident_current_footprints(&mut activated.memory_plan, &Default::default())",
         )
         self.assert_failure(root, "live footprint lifecycle")
 
@@ -377,11 +400,30 @@ class MemoryPlannerCheckerTests(unittest.TestCase):
         self.assert_failure(root, "bypass global identity")
 
     def test_28_deferred_call_demand_resolution_fails(self):
-        root = self.fixture()
-        path = "src/engine/src/memory_planner/turn.rs"
-        source = (root / path).read_text().replace("resolve_current_call_memory", "lost_deferred_resolution")
-        self.write(root, path, source)
-        self.assert_failure(root, "turn planning omits deferred budget closure: resolve_current_call_memory")
+        for edge in (
+            "derive_node_turn_call(",
+            "entries: &facts.resolved_footprints,",
+            "Some(&[published(0)])",
+            "Some(&published)",
+            "call.target.limits = template.target.limits;",
+            "checked_demand_add(demand, resolved_call.demand)",
+        ):
+            with self.subTest(edge=edge):
+                root = self.fixture()
+                self.replace(root, "src/engine/src/memory_planner/turn.rs", edge, "lost_deferred_resolution")
+                self.assert_failure(root, "deferred budget closure: derive_node_turn_call")
+
+    def test_live_footprints_must_reach_admission(self):
+        path = "src/engine/src/resident/general/mod.rs"
+        for edge in (
+            "finalize_and_audit_resident_backings(",
+            "footprints.insert(allocation.owner.clone(), footprint)",
+            "let plan = &activated.memory_plan;\n    ensure_resident_plan_admitted(plan)?;",
+        ):
+            with self.subTest(edge=edge):
+                root = self.fixture()
+                self.replace(root, path, edge, "bypass_activation_check")
+                self.assert_failure(root, "live footprint lifecycle")
 
     def test_29_turn_replacement_fails(self):
         root = self.fixture()
@@ -505,7 +547,7 @@ class MemoryPlannerCheckerTests(unittest.TestCase):
         self.replace(
             root,
             "src/engine/src/memory_planner/turn.rs",
-            ".chain(&call_transactions)",
+            ".chain(call_transactions)",
             ".chain(&[])",
         )
         self.assert_failure(root, "loses remapped call transaction stages")
@@ -546,14 +588,15 @@ class MemoryPlannerCheckerTests(unittest.TestCase):
         self.assert_failure(root, "live Resident measurement is incomplete: published_footprints")
 
     def test_41_call_timeline_cannot_use_node_identity(self):
-        root = self.fixture()
-        self.replace(
-            root,
-            "src/engine/src/memory_planner/program.rs",
-            "template.node_points(node)?",
-            "schedule_points(node.get())?",
-        )
-        self.assert_failure(root, "scheduled call remapping")
+        path = "src/engine/src/memory_planner/program.rs"
+        for entry in ("instantiate_program_memory_plan_with_target_overrides", "attach_resident_call_memory_template"):
+            with self.subTest(entry=entry):
+                root = self.fixture()
+                source = (root / path).read_text()
+                offset = source.index("template.node_points(node)?", source.index(f"fn {entry}("))
+                self.write(root, path, source[:offset] + "schedule_points(node.get())?" +
+                           source[offset + len("template.node_points(node)?"):])
+                self.assert_failure(root, f"scheduled call remapping in {entry}")
 
     def test_fixed_turn_admission_keeps_actual_target_limits(self):
         root = self.fixture()
