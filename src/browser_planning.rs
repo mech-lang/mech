@@ -43,6 +43,21 @@ pub fn configured_browser_compiler_builder(
     Ok(builder)
 }
 
+pub(crate) fn browser_source_compiler(
+    hosts: &[HostInstanceConfig],
+    runtime: RuntimeConfig,
+    defaults: mech_runtime::CompilerConfigPatch,
+    resolver: mech_runtime::InMemorySourceResolver,
+) -> MResult<mech_runtime::ProgramCompiler> {
+    let compiler = configured_browser_compiler_builder(hosts, runtime)?
+        .source_resolver(resolver)
+        .build_compiler()?;
+    Ok(match defaults.ieee_intermediates {
+        Some(enabled) => compiler.with_ieee_intermediates(enabled),
+        None => compiler,
+    })
+}
+
 enum CompiledBrowserDocument {
     Standard(mech_engine::ProgramCompilationProduct),
     #[cfg(feature = "compute_backends_native")]

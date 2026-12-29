@@ -142,12 +142,12 @@ fn bundle_web_project_with_admission_timeout(
     let mut prepared_files = Vec::new();
     let (resolver, documents, resolutions) =
         planning::retained_sources(&options.source_paths, &base_dir, &project_dir)?;
-    let mut compiler = crate::configured_browser_compiler_builder(
+    let mut compiler = crate::browser_planning::browser_source_compiler(
         &options.loaded_config.document.hosts,
         runtime_config,
-    )?
-    .source_resolver(resolver)
-    .build_compiler()?;
+        options.loaded_config.document.compiler,
+        resolver,
+    )?;
     for source_path in &options.source_paths {
         let logical_source_path = source_path;
         let read_source_path = source_path.canonicalize()?;
@@ -1426,12 +1426,13 @@ export default async function init() {}
             &loaded.document.runtime,
         )
         .unwrap();
-        let mut compiler =
-            crate::configured_browser_compiler_builder(&loaded.document.hosts, runtime_config)
-                .unwrap()
-                .source_resolver(resolver)
-                .build_compiler()
-                .unwrap();
+        let mut compiler = crate::browser_planning::browser_source_compiler(
+            &loaded.document.hosts,
+            runtime_config,
+            loaded.document.compiler,
+            resolver,
+        )
+        .unwrap();
         let uri = "bundle:///demo.mec";
         crate::browser_planning::compile_browser_document_bundle(
             &mut compiler,
@@ -1446,6 +1447,32 @@ export default async function init() {}
             &fs::read_to_string(out.join("code/demo.mec")).unwrap(),
         )
         .unwrap()
+    }
+
+    #[test]
+    fn browser_compiler_defaults_reach_the_planned_artifact() {
+        let root = temp_root("browser-compiler-defaults");
+        let loaded = write_demo_project(&root);
+        let paths = [root.join("demo.mec")];
+        fs::write(&paths[0], "1.0 / (1.0 / 0.0)\n").unwrap();
+        fs::write(
+            &loaded.path,
+            r#"config := {compiler: {float-intermediates: "ieee"}}"#,
+        )
+        .unwrap();
+        let loaded = crate::load_mech_config_path(loaded.path, None).unwrap();
+        let bundle = compile_test_bundle(&root, &loaded, &paths);
+        let mut runtime = mech_runtime::RuntimeBuilder::new()
+            .function_catalog(mech_stdlib::source_catalog())
+            .build()
+            .unwrap();
+        let durability = runtime.config().resident_durability;
+        runtime
+            .load_bytecode_program(&bundle.bytecode, durability)
+            .unwrap();
+        let output = runtime.program_output_value().unwrap().unwrap();
+        assert!(matches!(output.value().data(), ValueData::F64(x) if x.bits() == 0));
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
