@@ -97,9 +97,9 @@ result in each replay. All configurations finish 63 f64 result lanes.
 
 At [commit 6f85132342](https://github.com/mech-lang/mech/commit/6f85132342d28d3d944090dc9990a58b9667d5e8),
 the unchanged [GPS/IMU program](../../../examples/draft16/gps-imu.mec) imports
-[relay](../../../examples/draft16/relay.mec). The [compiler](../../../src/engine/src/source_semantics/typed_events.rs)
+[relay](../../../examples/draft16/relay.mec). The [compiler](https://github.com/mech-lang/mech/blob/6f85132342d28d3d944090dc9990a58b9667d5e8/src/engine/src/source_semantics/typed_events.rs)
 checks the callback, provider paths and state kinds, then emits ordinary
-resident inputs, activations, arithmetic, a [comprehension](../../../src/engine/src/source_semantics/typed_filter.rs),
+resident inputs, activations, arithmetic, a [comprehension](https://github.com/mech-lang/mech/blob/6f85132342d28d3d944090dc9990a58b9667d5e8/src/engine/src/source_semantics/typed_filter.rs),
 state writers, length projections, a constraint and a deferred send.
 The [harness](../../../hosts/gpu/src/bin/draft16_gps_imu.rs) encodes the graph,
 loads those bytes into a fresh runtime and checks the revision, external

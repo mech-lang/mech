@@ -3,7 +3,7 @@
 ## Work list for PR #1030
 
 <!-- draft16-progress -->
-**66.4% verified** · 188 of 283 groups complete · 23 partial · 72 unverified
+**67.5% verified** · 191 of 283 groups complete · 24 partial · 68 unverified
 
 Each required group in the [case ledger](measurements/draft16-platform.csv)
 counts once. A group earns credit when its parent and **every** recorded
@@ -46,8 +46,8 @@ contribute more. Unverified means the ledger lacks evidence for that group.
 | §11.1 Revised compiler baseline | 100.0% | 30/30 | 0 | 0 |
 | §§11.2–11.3 Interfaces, syntax and inference | 78.8% | 26/33 | 1 | 6 |
 | §11.4 Numeric and dimensional results | 87.5% | 42/48 | 5 | 1 |
-| §§11.5–11.8 Calls, bounds, names and scope | 69.6% | 32/46 | 2 | 12 |
-| §11.9 Combined cases, recovery and write limits | 41.5% | 17/41 | 4 | 20 |
+| §§11.5–11.8 Calls, bounds, names and scope | 73.9% | 34/46 | 2 | 10 |
+| §11.9 Combined cases, recovery and write limits | 43.9% | 18/41 | 5 | 18 |
 | §§12–13 and Appendix A Implementation and migration | 0.0% | 0/6 | 1 | 5 |
 <!-- /draft16-sections -->
 
@@ -63,15 +63,15 @@ evidence. Issue closure and CI checks are tracked separately.
 <!-- draft16-issues -->
 | Issue | Verified | Complete | Partial | Unverified |
 | --- | ---: | ---: | ---: | ---: |
-| [#1042](https://github.com/mech-lang/mech/issues/1042) · 19 left | 42.4% | 14/33 | 3 | 16 |
 | [#1043](https://github.com/mech-lang/mech/issues/1043) · 19 left | 83.0% | 93/112 | 11 | 8 |
+| [#1042](https://github.com/mech-lang/mech/issues/1042) · 17 left | 48.5% | 16/33 | 4 | 13 |
 | [#1039](https://github.com/mech-lang/mech/issues/1039) · 12 left | 14.3% | 2/14 | 0 | 12 |
 | [#1040](https://github.com/mech-lang/mech/issues/1040) · 9 left | 0.0% | 0/9 | 1 | 8 |
 | [#1033](https://github.com/mech-lang/mech/issues/1033) · 7 left | 65.0% | 13/20 | 1 | 6 |
 | [#1036](https://github.com/mech-lang/mech/issues/1036) · 7 left | 56.2% | 9/16 | 4 | 3 |
 | [#1035](https://github.com/mech-lang/mech/issues/1035) · 5 left | 83.9% | 26/31 | 0 | 5 |
-| [#1038](https://github.com/mech-lang/mech/issues/1038) · 5 left | 54.5% | 6/11 | 2 | 3 |
 | [#1034](https://github.com/mech-lang/mech/issues/1034) · 4 left | 0.0% | 0/4 | 0 | 4 |
+| [#1038](https://github.com/mech-lang/mech/issues/1038) · 4 left | 63.6% | 7/11 | 2 | 2 |
 | [#1044](https://github.com/mech-lang/mech/issues/1044) · 3 left | 0.0% | 0/3 | 1 | 2 |
 | [#1037](https://github.com/mech-lang/mech/issues/1037) · 2 left | 0.0% | 0/2 | 0 | 2 |
 | [#865](https://github.com/mech-lang/mech/issues/865) · 1 left | 83.3% | 5/6 | 0 | 1 |
@@ -126,7 +126,15 @@ had 15 of 38 required issues closed (39.5%). The open work comprises 14
 language and qualification issues, six CI issues and three stack issues.
 Four follow-ups are outside that count.
 
-**Current checkpoint.** [Callback results, guards and delivery](measurements/draft16-platform.md#callback-results-guards-and-delivery)
+**Current checkpoint.** [Checked activations and host limits](measurements/draft16-platform.md#checked-activations-and-host-limits)
+add three groups for writer restrictions, finite-use grants and delivery
+budgets. A one-send writer can satisfy its contract and still exceed the
+host byte budget. A 100 KiB message failed at 96 KiB and delivered at
+256 KiB. C-0588 also requires the right path, payload and live grant.
+C-0586 stays partial until removing an item from a provider queue has
+evidence for both the write and its recovery protocol.
+
+**Earlier checkpoint.** [Callback results, guards and delivery](measurements/draft16-platform.md#callback-results-guards-and-delivery)
 add nine verified groups. A function can send a line, return a quantity
 and let the caller continue arithmetic on it. If a live store fails
 after two sends, both were staged and neither is delivered. Moving the
@@ -207,7 +215,7 @@ the combined ownership and delivery example above remains unverified.
 | **2 · In progress** | [Names and modules](https://github.com/mech-lang/mech/issues/1035) | Use the same environment across [document forms and imports](https://github.com/mech-lang/mech/issues/1033), including mixed roots, enum matches and interactive edits. Complete capture and missing-evidence checks across decoded interfaces. |
 | 3 | [Expressions, places and collections](https://github.com/mech-lang/mech/issues/1036) | Use the same traversal for selections, activated filters, live shape equations, tuple returns and scatter. Complete [numeric boundaries](https://github.com/mech-lang/mech/issues/1043) and [explicit dimensional operations](https://github.com/mech-lang/mech/issues/1037). |
 | 4 | [Calls and ownership](https://github.com/mech-lang/mech/issues/1039) | Unify argument checking and transfer. Test partial moves, valid remainders and invalidated evidence across later versions. |
-| 5 | [Control and callbacks](https://github.com/mech-lang/mech/issues/1042) | Generalize bounded calls, [provider authority](https://github.com/mech-lang/mech/issues/1038) and [selected checks](https://github.com/mech-lang/mech/issues/1071) through normal control blocks and comprehensions. Remove handler-specific expression compilation. |
+| 5 | [Control and callbacks](https://github.com/mech-lang/mech/issues/1042) | Generalize bounded calls, [provider authority](https://github.com/mech-lang/mech/issues/1038) and [selected checks](https://github.com/mech-lang/mech/issues/1071) through normal control blocks and comprehensions. The checked document now shares one emitter with its tick and packet handlers. Finish integrating it with ordinary document calls. |
 | 6 | [Transactions and recovery](https://github.com/mech-lang/mech/issues/1040) | Run §11.9.1 through a real participant. Verify abort, cleanup, revocation, acceptance, [uncertain delivery and restart](https://github.com/mech-lang/mech/issues/1041) under the same action identity. |
 | 7 | [Compiler cutover and qualification](https://github.com/mech-lang/mech/issues/1044) | Remove the document selector and remaining independent typed lowering. Compare source, compiled artifacts and decoded bytes, both optimization settings and applicable executors. Require independent expected outcomes and actual dispatch evidence. |
 

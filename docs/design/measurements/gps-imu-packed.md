@@ -171,7 +171,7 @@ resident set size.
 
 ## Correctness checks
 
-- The [event lowerer](../../../src/engine/src/source_semantics/typed_events.rs)
+- The [event lowerer](https://github.com/mech-lang/mech/blob/b6696d26cdbf2347134230a10408579b227936fd/src/engine/src/source_semantics/typed_events.rs)
   retains the u16 row unit through aliases, filter results and same-turn
   reads. It emits a checked ratio at a differently scaled store. The
   [resident check](../../../src/engine/src/resident/numeric/checked_boundary.rs)

@@ -9,7 +9,7 @@ requirements. This comparison starts at `ce6b77b561` on
 fetched. The specification date is 21 December 2026. MechScript is deferred.
 
 See the [verification percentage](../draft16-implementation-plan.md#work-list-for-pr-1030) and the
-[callback checks](#callback-results-guards-and-delivery) for the latest results.
+[activation and host checks](#checked-activations-and-host-limits) for the latest results.
 
 ## What changed in the compiler
 
@@ -2499,6 +2499,107 @@ python3 -B scripts/draft16_progress.py --case C-0587 --case C-0559
 python3 -B -m unittest scripts.tests.test_draft16_progress
 ```
 
+</details>
+
+## Checked activations and host limits
+
+**191 of 283 required groups have evidence (67.5%).** Three groups
+advanced since `fe7f7a5553`. Another 24 groups have partial evidence and
+68 are unverified. A group can include several distinct obligations.
+The [writer tests](../../../src/runtime/tests/support/writer_parity.rs)
+and the [capacity tests](../../../src/runtime/src/runtime/program/tests/writer_capacity.rs)
+show what one group means in practice.
+
+| Group | What the caller can rely on |
+| --- | --- |
+| C-0410 · Writer restrictions | The compiler rejects implicit output capture, a read-only argument and a callback with possible writes in a comprehension. A write-free callback runs. A live grant denial blocks a previously installed writer. |
+| C-0465 · Finite-use grants | Compiled access rejects a five-use grant before provider planning or sampling. Changing a previously valid grant blocked two attempts while the published sample stayed at 3.5. After authorization returned, the next read published 4.5. |
+| C-0588 · Authority and bytes | A one-write callback cannot change the path or payload kind, or bypass live denial. One 100 KiB send failed under 96 KiB and delivered once under 256 KiB. All four subcases count together. |
+| C-0586 · Partial | A read through a write-free callback costs zero writes. Removing a queued item still needs a production test for one write and the recovery protocol. This group earns no credit yet. |
+
+The larger budget originally failed in external preparation. The ledger
+compared 102,621 measured bytes to a 65,897-byte estimate even when the
+outbox had room. The retained outbox now asks the live ledger permit to
+cover the measured bytes before binding the batch. Reservations by other
+callers and retained records still consume space. Two denied attempts left
+the record limit intact. Releasing the competing reservation allowed the
+retry. Only byte coverage can grow.
+
+### What changed in the graph
+
+| Commit | Production +/− | Tests +/− | Change |
+| --- | ---: | ---: | --- |
+| `b779edbc88` | 1,011/1,318 | 395/17 | Removed the independent tick and packet statement compilers and separate initializer, update and observation schema decisions. Document values, local bindings and clocked statements now use the same checked emitter. |
+| `9632b3c0bf` | 7/3 | 60/0 | Reused the live permit for measured delivery sizes. Kept site IDs, grant validation, record limits and publication order. |
+| `a15a82c493` | 0/0 | 118/0 | Added tests for provider calls under a changing grant and for path, payload and write restrictions. |
+| `0d9dbc027e` | 0/0 | 43/1 | Replaced the old document callback refusal with a decoded selector check. Both initial targets return the string. Only the logging target sends on load. Selecting a new target never replays the turn. |
+
+The [document emitter](../../../src/engine/src/source_semantics/typed_calls.rs)
+shares state ownership, trigger checks, ordered captures, constraint
+publication and result selection with the ordinary builder. The graph
+revision, bytecode envelope, resident coordinator and execution defaults
+are unchanged. Composed packet handlers still require evidence that their
+blocks occur in the same order and scope and that observations can be
+assigned unambiguously.
+
+The [activation controls](../../../src/runtime/tests/support/checked_activations.rs)
+cover source, compiled artifacts and decoded bytecode with optimizations
+disabled and enabled. Each live route gets a fresh runtime.
+
+| Case | Starting point or issue found during migration | Verified behavior |
+| --- | --- | --- |
+| Tick and idle sibling | At `fe7f7a5553`, the extra unit and sibling took a path that reported `unsupported event value`. The plain and single-tick controls passed. | Both sibling orders, with or without the unit, give 358, 359, 0. |
+| Independent clocks | Four handlers hit the old composition restriction. A competing writer missed the ownership diagnostic. | Four local scopes produce totals 0, 11 and 22. A conflicting writer and a trigger write fail at compilation for their respective reasons. |
+| History | An intermediate build overwrote a row before a lagging reader captured it. | All candidate reads precede group publication. Both declaration orders give 123, 212, 321, 432. |
+| Observations | The intermediate compiler lost read evidence across arguments and initially assumed every packet was a row. | Direct and forwarded reads convert 1.25 and 2.5 m to 125 and 250 cm. The former blanket matrix refusal test now checks both declared axes before and after decoding. Live 2×3 and 3×2 inputs preserve orientation. An incompatible shape leaves the previous epoch and output intact until correction. |
+| Publication | The intermediate document constraint failed to preserve the requested result. A private final owner could expose an earlier output. | The public value starts at 1, advances to 2 and stays there on two failures. An untransferred owner as the final output is a compile error. |
+| Packet guard | The combined handler and a fourth activation exercise a failure before a later division. | The failing guard preserves prior state and delivery history. A valid sample commits. |
+
+The compiler and runtime changes total +1,018/−1,321 in production
+and +616/−18 in tests. The `typed_*.rs` subset changed +737/−1,146.
+The three remaining `typed_*.rs` files contain 3,745 lines, down 409 from
+4,154 at `fe7f7a5553`. The retirement audit still exits 1 with 14 matches.
+Ordinary and checked documents still have separate entry points. Module
+discovery, checked calls, scalar and aggregate lowering still have decisions
+to consolidate. Assignment visibility, partial owner moves, queue
+consumption and durable recovery remain open.
+
+### Checks on the activation change
+
+The compiler-only profile passed 536 tests. The resident engine profile
+passed 1,261. The resident-only and core `no_std` checks passed.
+All 13 mixed resource planning cases passed. The runtime profile passed
+1,180 tests and skipped only the manual source-admission profiler.
+All 128 graph tests passed again after extending the document callback
+case.
+The GPS/IMU binary passed 110 tests. Its executor comparison covered
+the interpreter, resident CPU, native JIT and Apple M3 Metal with both
+optimization settings. In the live journey control, two eligible lanes
+ran on the host interpreter. Each other backend dispatched two kernels.
+Metal recorded two readbacks. The host handled observation, authorization,
+scaling, staging and publication.
+
+The ledger audit found the cited references for 307 credited rows across
+32 revisions. These rows include subcases and extra controls. Only the
+283 fixed groups enter the percentage. All ten counter tests passed.
+
+<details>
+<summary>Reproduce the activation and budget checks</summary>
+
+```sh
+export CARGO_INCREMENTAL=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_BUILD_JOBS=4
+cargo test --locked --offline -p mech-runtime --lib --test canonical_constant_binding --test canonical_call_visibility --test canonical_declaration_handoff --test source_acceptance --test draft16_graph --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks --no-fail-fast --target-dir target/graph-tests -- --test-threads=3
+cargo test --offline --locked -p mech-engine --lib --test memory_runtime --test canonical_source_semantics --no-default-features --features full_compiler --target-dir target/graph-tests --no-fail-fast
+cargo test --locked --offline --target-dir target/graph-tests -p mech-engine --features full_compiler,serde,resident-artifact,mech-core/full --lib --test canonical_source_semantics --test canonical_source_structures --test resident_ekf_artifact_closure --test canonical_source_completion --no-fail-fast
+cargo check --locked --offline --target-dir target/graph-tests -p mech-core --no-default-features --features no_std
+cargo check --offline --locked -p mech-engine --no-default-features --features resident-artifact --target-dir target/graph-tests
+cargo test --locked --offline -p mech-runtime --test canonical_mixed_resource_planning --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks,compute --no-fail-fast --target-dir target/graph-tests
+MECH_REQUIRE_GPU=1 cargo test --offline --locked -p mech-gpu --no-default-features --features gps-imu --bin draft16-gps-imu --target-dir target/graph-tests -- --test-threads=1 --nocapture
+MECH_REQUIRE_GPU=1 cargo test --offline --locked -p mech-gpu -p mech-stdlib --no-default-features --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native,mech-gpu/draft16-native,mech-gpu/draft16-gpu --test canonical_artifact_f64 --test native_artifact_f64_lowering --test draft16_conformance --target-dir target/graph-tests --no-fail-fast -- --nocapture --test-threads=1
+python3 -B -m unittest scripts/tests/test_draft16_progress.py
+python3 -B scripts/draft16_progress.py --check --audit-references --since fe7f7a5553
+python3 -B scripts/draft16_progress.py --case C-0588 --case C-0586
+```
 </details>
 
 ## Test evidence for this series

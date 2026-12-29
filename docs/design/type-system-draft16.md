@@ -726,9 +726,12 @@ kinds. The CLI displays `<opaque>`. Two different values of one kind have
 the same key and can compare unequal. Use an exported accessor to read a
 public projection. A consuming affine export needs a transfer boundary.
 
-The [packet handler lowering](../../src/engine/src/source_semantics/typed_events.rs)
-binds the observed paths and schedules handlers. Packet assignments now
-use the same checked expression and collection emitters as linked functions.
+The [checked document emitter](../../src/engine/src/source_semantics/typed_calls.rs)
+binds observations and emits declarations, ticks and independent handlers
+in one traversal. Rebuild mixed-trigger programs to use this scheduling
+and to retain both axes of a rectangular observation. Each mutable state
+has one activation writer. Every history reader captures its candidate
+before the group publishes. See the [activation tests](measurements/draft16-platform.md#checked-activations-and-host-limits).
 For example, the following retained row changes units on the right operand
 before addition.
 
@@ -745,8 +748,7 @@ An operand measured in seconds fails the dimension check. Some conversions
 still need fixed axes, and elementwise updates requiring a differently
 represented accumulator need a checked store on every visit.
 
-A pure scalar [tick handler](../../src/engine/src/source_semantics/typed_tick.rs)
-can invoke a mutable scalar callback. The compiler builds one lazy match
+A tick handler can invoke a mutable scalar callback. The compiler builds one lazy match
 arm per admitted target. The selected index lives in a retained slot.
 Use `MechRuntime::select_callback(slot, module, export)` between
 turns to select a compatible linked export. An incompatible target leaves
@@ -770,7 +772,10 @@ the record counts within each case and takes their maximum across
 proven exclusive cases of one stable selector. The ledger applies the
 same grouping independently to the host's byte estimates. Independent
 selectors and unknown guards pay the sum. Physical sites keep their
-own ordinals and payload regions. Each actual payload still has to fit.
+own ordinals and payload regions. At preparation, a payload larger than
+its estimate can use unreserved bytes. Its record count remains bounded.
+A change to a document-level callback takes effect on the next invocation.
+Selecting a target cannot replay a send that already ran at load time.
 
 Event handlers can also send a typed scalar directly to a compatible
 provider. Multiple independent triggers can share one artifact. The GPS example's `status` slot can switch
