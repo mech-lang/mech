@@ -208,4 +208,5 @@ pub(in crate::artifact) fn raw_local(value: ComprehensionValue, unchecked: &[boo
 }
 
 #[cfg(test)]
+#[path = "ieee_validation_tests.rs"]
 mod tests;

@@ -1,3 +1,4 @@
+#[path = "ieee_validation.rs"]
 pub(super) mod ieee;
 
 use std::collections::{BTreeMap, BTreeSet};

@@ -1522,4 +1522,5 @@ mod tests {
 }
 
 #[cfg(all(test, feature = "native"))]
+#[path = "memory_device_readers.rs"]
 mod device_readers;
