@@ -9,7 +9,7 @@ requirements. This comparison starts at `ce6b77b561` on
 fetched. The specification date is 21 December 2026. MechScript is deferred.
 
 See the [verification percentage](../draft16-implementation-plan.md#work-list-for-pr-1030) and the
-[unit and width checks](#scoped-unit-names-and-live-widths) for the latest results.
+[receiver, set and distribution checks](#immediate-receivers-and-set-migration) for the latest results.
 
 ## What changed in the compiler
 
@@ -2647,6 +2647,143 @@ python3 -B scripts/draft16_progress.py --case C-0416 --case C-0559
 python3 -B scripts/draft16_progress.py --check --audit-references --since 56d3c673a7
 ```
 
+## Immediate receivers and set migration
+
+The [progress report](../draft16-implementation-plan.md#work-list-for-pr-1030)
+moved from 201 to 203 of 283 groups (71.7%). These two groups cover
+different kinds of evidence. S-0104 depends on the exact value a program
+publishes. C-0710 requires a diagnostic for obsolete operation identities
+as well as successful execution of newly built artifacts. Both refer to
+specific revisions. A green test at one revision cannot establish the
+status of every other case on a later revision.
+
+### Which unit decides the rounding
+
+```mech
+a<m> := 0.5
+~b<ft> := 1
+~> tick { b = 2<ft> }
+direct<cm> := (a + b)
+intermediate := a + b
+converted<cm> := intermediate
+```
+
+The parentheses preserve the receiver. The named intermediate starts its
+own calculation in meters. The results differ by one step, so the test compares binary64 bits on both sides of the tick.
+
+| Centimeter output | 1 ft | 2 ft |
+| --- | --- | --- |
+| Direct | `0x40541eb851eb851f` | `0x405bbd70a3d70a3e` |
+| Via meters | `0x40541eb851eb851e` | `0x405bbd70a3d70a3d` |
+
+The independent calculation rounds the foot operand after scaling by
+762/25 for the first row and 381/1250 for the second. In the second row
+it rounds the sum in meters before multiplying by 100. At `3d96e90ad3`
+the direct case also passed for selected function results, optional
+payloads, tuples, records, matrices and table cells. A further operation or
+a function argument stops the guidance. A plain update gives the assigned
+sum a receiver. In `v += (a + b)` the addition inside the parentheses
+is an operand, so only the outer addition uses the destination.
+
+The initial test used a scalar wildcard in a two-input function and was
+correctly rejected for failing to match all inputs. The corrected tuple
+patterns passed. This group extends coverage of existing behavior.
+
+### Loading a migrated program
+
+The set tests exercise explicit `set/proper-subset`, the infix `⊊` and
+`set/not-equals`. With both optimization settings, replacing the operation
+identity in a valid bytecode envelope with either old ID causes
+`StaleOperationIdentity` at decode and public load. The diagnostic identifies
+the replacement. The same runtime accepts rebuilt bytes and publishes
+true. The source catalog and native installers agree on the canonical names.
+The tests also check the diagnostic byte offset for a forbidden separator,
+`counts_keys` as a projection, `1_000` as 1000, the wildcard, `m_f64` and
+an unchanged provider path ending in `_value`. No wire fields changed.
+Rebuild stale artifacts from migrated sources.
+
+### Distribution checks
+
+The standard check on `f1a1733405` reproduced the forbidden `u64` features
+in both `mech-set` and `mech-core`. The first edge came from the set size
+operation in #1029 at `0d3ea8d105`. Removing it exposed a separate dependency
+in the fixed-word port implementation and old catalog fingerprints.
+
+| Commit | Added | Removed | Change | Remaining limit |
+| --- | ---: | ---: | --- | --- |
+| `48bb440a3b` | 211 | 133 | Set operations share one specialization helper. Explicit size selection and native signatures request their result representation. Word ports work independently of general unsigned arithmetic. | Generated native applications and other distribution targets need their own checks. |
+| `3d0f1ccaab` | 112 | 0 | Verify native installation, stale IDs, decode and rebuild. | This exercises two migrated operations. |
+| `3d96e90ad3` | 68 | 2 | Exercise receiver and identifier rules on the shared graph harness. | Separate document and checked-module paths remain. |
+
+The five text and radix operations now have a shared comparison fixture.
+The standard and full checks retain the earlier catalog digests and check
+the added signatures before comparing the current totals. The standard
+distribution still excludes general `u64` arithmetic.
+
+| Distribution | Runtime factories before → after | Source specializers before → after |
+| --- | ---: | ---: |
+| Standard | 1,723 → 1,736 | 93 → 102 |
+| Full | 15,723 → 15,740 | 143 → 152 |
+
+Both distribution checks passed locally. The standard library ran 15
+managed-function tests and three standard profile tests. The full profile
+binary passed its three tests. The set crate passed one isolated native
+plan test, one isolated native link test and ten combined tests. Its
+`size`, `source,size,u64` and `standard_compiler` configurations compiled
+with zero tests selected.
+
+The local rehearsal kept #1001 at `4360a9540d` and moved the prerequisite
+fixes to #1029. The first native build exposed six warnings treated as
+errors. After scoping the helpers to their callers, `7a0d187d7b` passed the
+standard distribution check and the 18 standard library tests. The
+cumulative Draft 16 candidate `097529c318` preserved the exact patch from
+`c5c826a04a` to `3d96e90ad3` against the previous local candidate. Replaying
+the 15 array commits produced `1898e6f926`. Its patch over the new parent
+matched the earlier 148-file array patch byte for byte. The updated layers
+passed the planner and runtime memory checks. The source branches retained their history. The fresh execution results below are for #1030 on its public
+parent. The local candidates still need final execution and review.
+
+### Reproducing the receiver and distribution checks
+
+The `pull_request` [run for the previous head](https://github.com/mech-lang/mech/actions/runs/52436598867)
+checked out test merge `229319d5f1` with parents `2c084ec712` and
+`f1a1733405`. Its [distribution failure](https://github.com/mech-lang/mech/actions/runs/52436598867/job/162209196259)
+predates the repairs above. Comparing rustfmt's proposed edits in all 20
+touched Rust files with that source head showed no new formatting changes.
+Eight files under `machines/set` still have pre-existing edits. The standard
+library profile test file now passes formatting.
+
+At `3d96e90ad3`, full core passed 483 tests, the isolated semantic compiler
+passed 389, and the core `no_std` and resident-only engine checks compiled.
+The runtime graph passed 136 tests, including the orbit and EKF controls.
+The focused hardware test ran the new expressions from source, compiled
+artifacts and decoded bytes with optimizations off and on. The final live
+sum reported one host lane for the interpreter and one kernel with one
+lane for each of resident CPU, native JIT and Apple M3 Metal. Metal
+reported one readback. These counters describe the designated sum.
+They do not attribute host work for scaling and packaging to the device.
+All six canonical f64 artifact tests and three native f64 lowering tests
+also passed. Full-trace EKF runs, latency qualification and standalone
+physics builds are separate from these checks.
+
+```sh
+python3 -B scripts/draft16_progress.py --case S-0104 --case C-0710
+python3 -B scripts/check-distribution-contracts.py --profile standard
+python3 -B scripts/check-distribution-contracts.py --profile full
+cargo test --locked --offline -p mech-stdlib --test profile_contracts --test managed_functions --no-default-features --features standard_compiler
+for feature in native-plan,runtime,set,size,u64 native-link,runtime,set,size,u64 size source,size,u64 standard_compiler full_compiler,native-link,native-plan
+do
+  cargo test --locked --offline --manifest-path machines/set/Cargo.toml --no-default-features --lib --features "$feature"
+done
+cargo test --offline --locked --target-dir target/graph-tests -p mech-core --features full --lib
+cargo check --locked --offline --target-dir target/graph-tests -p mech-core --no-default-features --features no_std
+cargo check --offline --locked -p mech-engine --no-default-features --features resident-artifact --target-dir target/graph-tests
+cargo test --offline --locked --target-dir target/graph-tests -p mech-core --no-default-features --features semantic-compiler --lib
+cargo test --locked --offline -p mech-runtime --test draft16_graph --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks --no-fail-fast --target-dir target/graph-tests -- --test-threads=3
+MECH_REQUIRE_GPU=1 cargo test --offline --locked -p mech-gpu -p mech-stdlib --no-default-features --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native,mech-gpu/draft16-native,mech-gpu/draft16-gpu --test draft16_conformance --target-dir target/graph-tests --no-fail-fast -- unit_and_shape_boundaries_all_executors --nocapture --test-threads=1
+MECH_REQUIRE_GPU=1 cargo test --offline --locked -p mech-gpu -p mech-stdlib --no-default-features --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native,mech-gpu/draft16-native,mech-gpu/draft16-gpu --test canonical_artifact_f64 --test native_artifact_f64_lowering --target-dir target/graph-tests --no-fail-fast -- --nocapture --test-threads=1
+```
+
 ## Scoped unit names and live widths
 
 **201 of 283 groups verified (71.0%).** Seven more groups have evidence
@@ -2955,6 +3092,16 @@ do not establish identical underlying causes.
 | `thin::standalone_fuses_split_rows_with_numeric_pair_and_label_consumers` | source-semantics/incompatible-local-kind: local value does not satisfy its occurrence annotation |
 | `thin::standalone_reuses_pair_projection_sets_and_private_membership` | source-semantics/invalid-range-endpoint-kind: range endpoints require a range-endpoint kind |
 | `thin::standalone_unwraps_and_destructures_tuple_rows_in_generators` | source-semantics/incompatible-local-kind: local value does not satisfy its occurrence annotation |
+
+A repeat comparison at `f1a1733405` checked the
+[same-binary failures](https://github.com/mech-lang/mech/actions/runs/52436598867/job/162209196436)
+individually. All ten messages or value pairs above matched the base again.
+The job had 63 passes, ten failures and two ignored cases. The
+[public CLI selection](https://github.com/mech-lang/mech/actions/runs/52436598867/job/162209196434)
+listed the same 101 names in the same order as the
+[base selection](https://github.com/mech-lang/mech/actions/runs/51489184203/job/159120607940).
+The three-name manifest still fails before qualification. This comparison
+does not execute the 101 programs or close #1055.
 
 The base and initial head public CLI jobs listed the same 101 ignored test
 names. Replaying the public selection checker reproduced the mismatch

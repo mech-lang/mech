@@ -847,6 +847,12 @@ and the Mech optimization setting are independent.
 
 ## Source and artifact migration
 
+For the two renamed set operations, update the source and rebuild the
+artifact. Loading an old operation ID reports `StaleOperationIdentity`
+and the canonical replacement. Preserve underscores in projections,
+quantity annotations, digit separators and resource paths. See the
+[decode, rebuild and native tests](measurements/draft16-platform.md#loading-a-migrated-program).
+
 Rebuild expressions that mix refined integers or a real value and an
 imaginary literal. Ordinary expressions now use the same checked scalar
 operator plans as linked modules. For example, `x<r64> := 1/3` followed

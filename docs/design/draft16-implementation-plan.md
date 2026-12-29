@@ -3,7 +3,7 @@
 ## Work list for PR #1030
 
 <!-- draft16-progress -->
-**71.0% verified** · 201 of 283 groups complete · 22 partial · 60 unverified
+**71.7% verified** · 203 of 283 groups complete · 22 partial · 58 unverified
 
 Each required group in the [case ledger](measurements/draft16-platform.csv)
 counts once. A group earns credit when its parent and **every** recorded
@@ -38,7 +38,7 @@ contribute more. Unverified means the ledger lacks evidence for that group.
 <!-- draft16-sections -->
 | Scope | Verified | Complete | Partial | Unverified |
 | --- | ---: | ---: | ---: | ---: |
-| §§1–2 Syntax, names and modules | 91.7% | 11/12 | 0 | 1 |
+| §§1–2 Syntax, names and modules | 100.0% | 12/12 | 0 | 0 |
 | §3 Parameters and shapes | 28.6% | 2/7 | 3 | 2 |
 | §§4–5 Numbers, units and refinements | 60.0% | 18/30 | 5 | 7 |
 | §§6–9 Calls, authority, ownership and turns | 30.8% | 8/26 | 1 | 17 |
@@ -48,7 +48,7 @@ contribute more. Unverified means the ledger lacks evidence for that group.
 | §11.4 Numeric and dimensional results | 87.5% | 42/48 | 5 | 1 |
 | §§11.5–11.8 Calls, bounds, names and scope | 78.3% | 36/46 | 2 | 8 |
 | §11.9 Combined cases, recovery and write limits | 43.9% | 18/41 | 5 | 18 |
-| §§12–13 and Appendix A Implementation and migration | 0.0% | 0/6 | 1 | 5 |
+| §§12–13 and Appendix A Implementation and migration | 16.7% | 1/6 | 1 | 4 |
 <!-- /draft16-sections -->
 
 </details>
@@ -69,12 +69,11 @@ evidence. Issue closure and CI checks are tracked separately.
 | [#1040](https://github.com/mech-lang/mech/issues/1040) · 9 left | 0.0% | 0/9 | 1 | 8 |
 | [#1036](https://github.com/mech-lang/mech/issues/1036) · 7 left | 56.2% | 9/16 | 4 | 3 |
 | [#1035](https://github.com/mech-lang/mech/issues/1035) · 5 left | 83.9% | 26/31 | 0 | 5 |
-| [#1034](https://github.com/mech-lang/mech/issues/1034) · 4 left | 0.0% | 0/4 | 0 | 4 |
 | [#1038](https://github.com/mech-lang/mech/issues/1038) · 4 left | 63.6% | 7/11 | 2 | 2 |
+| [#1034](https://github.com/mech-lang/mech/issues/1034) · 3 left | 25.0% | 1/4 | 0 | 3 |
 | [#1044](https://github.com/mech-lang/mech/issues/1044) · 3 left | 0.0% | 0/3 | 1 | 2 |
 | [#1037](https://github.com/mech-lang/mech/issues/1037) · 2 left | 0.0% | 0/2 | 0 | 2 |
 | [#865](https://github.com/mech-lang/mech/issues/865) · 1 left | 83.3% | 5/6 | 0 | 1 |
-| [#1028](https://github.com/mech-lang/mech/issues/1028) · 1 left | 83.3% | 5/6 | 0 | 1 |
 | [#1033](https://github.com/mech-lang/mech/issues/1033) · 1 left | 95.0% | 19/20 | 0 | 1 |
 | [#1041](https://github.com/mech-lang/mech/issues/1041) · 1 left | 0.0% | 0/1 | 0 | 1 |
 <!-- /draft16-issues -->
@@ -110,8 +109,8 @@ column uses the original counts before rounding. The comparison with
 `--since` names every group that advanced or regressed.
 
 To check citations, run `python3 scripts/draft16_progress.py --audit-references`
-in a checkout with the cited Git history. At this checkpoint, 201 groups
-draw on 335 rows from 34 revisions. The audit found 116 distinct Rust
+in a checkout with the cited Git history. At this checkpoint, 203 groups
+draw on 345 rows from 36 revisions. The audit found 120 distinct Rust
 function names at their cited revisions and two CLI control descriptions
 in the migration report. It checks that names can be found. It cannot
 verify the assertions, identify duplicate function names or rerun tests.
@@ -126,12 +125,16 @@ had 15 of 38 required issues closed (39.5%). The open work comprises 14
 language and qualification issues, six CI issues and three stack issues.
 Four follow-ups are outside that count.
 
-**Current checkpoint.** The [unit and width update](measurements/draft16-platform.md#scoped-unit-names-and-live-widths)
-adds seven groups. A program can add 0.5 m to 1 ft and store 80.48 cm
-with the expected binary32 rounding. Passing that result through a
-binary64 function preserves the rounded value. The same check ran on
-four executors with graph optimizations off and on. The remaining 82
-groups include 22 with partial results and 60 without qualifying evidence.
+**Current checkpoint.** [Immediate receivers and set migration](measurements/draft16-platform.md#immediate-receivers-and-set-migration)
+add two groups. Adding 0.5 m to 1 ft directly in centimeters and converting
+the sum from meters differ by one binary64 step. The checked cases also
+distinguish an obsolete set operation ID from a rebuilt artifact. The
+remaining 80 groups include 22 with partial results and 58 without
+qualifying evidence.
+
+The [unit and width update](measurements/draft16-platform.md#scoped-unit-names-and-live-widths)
+previously added seven groups. A centimeter result stored as binary32
+retains that rounding when a function widens it to binary64.
 
 **Prior checkpoint.** [Ownership across a failed turn](measurements/draft16-platform.md#observable-ownership-across-a-failed-turn)
 adds three groups for transfer markers, the encoder calls and a retained
