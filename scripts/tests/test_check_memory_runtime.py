@@ -1161,7 +1161,7 @@ impl MechFunctionImpl for Bypass {
         root = self.fixture()
         self.replace(
             root,
-            "src/engine/src/resident/composite.rs",
+            "src/engine/src/resident/composite/mod.rs",
             ".admit()?\n    .into_plan();\n    let dynamic_constructor;",
             ".into_plan();\n    let dynamic_constructor;",
         )
@@ -1171,7 +1171,7 @@ impl MechFunctionImpl for Bypass {
         root = self.fixture()
         self.replace(
             root,
-            "src/engine/src/resident/composite.rs",
+            "src/engine/src/resident/composite/mod.rs",
             "let admitted_children = super::budget::PreparedKernel::new(",
             "let _early = current_constructor(plan, inputs)?;\n    let admitted_children = super::budget::PreparedKernel::new(",
         )

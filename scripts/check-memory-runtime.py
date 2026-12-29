@@ -42,7 +42,7 @@ REQUIRED = (
     "src/engine/src/memory_planner/resident.rs",
     "src/engine/src/resident/general/mod.rs",
     "src/engine/src/intrinsics/kind_conversion.rs",
-    "src/engine/src/resident/composite.rs",
+    "src/engine/src/resident/composite/mod.rs",
     "src/engine/src/intrinsics/define.rs",
     "src/engine/src/intrinsics/constructors.rs",
     "src/engine/src/intrinsics/table_ops.rs",
@@ -1345,7 +1345,7 @@ def failures(root: Path) -> list[str]:
     ):
         found.append("conversion footprint ignores target payload expansion")
 
-    composite = rust_code(sources.get("src/engine/src/resident/composite.rs", ""))
+    composite = rust_code(sources.get("src/engine/src/resident/composite/mod.rs", ""))
     packs = list(function_bodies(composite, "composite_pack"))
     pack = packs[0] if packs else ""
     admission = pack.find(".admit()?")

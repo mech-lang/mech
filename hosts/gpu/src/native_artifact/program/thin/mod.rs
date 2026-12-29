@@ -7,14 +7,10 @@ use mech_core::FunctionCatalog;
 use mech_engine::ProgramArtifact;
 use mech_engine::native_artifact::lower_native_program_artifact_with_definition_table_limit;
 
-#[path = "thin/emit.rs"]
 mod emit;
-#[path = "thin/lower.rs"]
 mod lower;
-#[path = "thin/optimize.rs"]
 mod optimize;
 #[cfg(feature = "canonical-native-program-host")]
-#[path = "thin/hosted_text_jit.rs"]
 mod hosted_text_jit;
 #[cfg(feature = "canonical-native-program-host")]
 pub use hosted_text_jit::{HostedTextInterpreter, HostedTextJit};

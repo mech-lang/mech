@@ -78,7 +78,6 @@ struct CompositeTablePlan {
 }
 
 #[cfg(all(test, feature = "native-artifact"))]
-#[path = "composite_closed_constructor_tests.rs"]
 mod closed_constructor_tests;
 
 #[derive(Clone, Debug)]
