@@ -186,24 +186,55 @@ fn alias_views_are_checked_before_sharing_an_observation() {
         "@seconds/millisecond + @all/millisecond",
         "@all/second + @seconds/millisecond",
     ] {
-        let trace = Log::default();
-        let error = RuntimeBuilder::new()
-            .function_catalog(mech_stdlib::source_catalog())
-            .resource_provider(Box::new(Clock {
+        for extra in ["", "tag<m_u32> := 1\n"] {
+            for options in [Optimizations::NONE, Optimizations::ALL] {
+                let trace = Log::default();
+                let error = scene_builder(&Clock {
+                    trace: trace.clone(),
+                    driven: false,
+                })
+                .build_compiler()
+                .unwrap()
+                .with_graph_optimizations(options)
+                .compile_source_artifact(&format!("{views}{extra}x := {expression}\nx"))
+                .unwrap_err();
+                let msg = error.display_message();
+                assert!(
+                    msg.contains("@seconds")
+                        && msg.contains("millisecond")
+                        && msg.contains("permit"),
+                    "{msg}"
+                );
+                let trace = trace.lock().unwrap();
+                assert!(trace.plans.is_empty() && trace.reads.is_empty());
+            }
+        }
+    }
+    // A legal alias pair must still share the actual observation.
+    for extra in ["", "tag<m_u32> := 1\n"] {
+        let source = format!("{views}{extra}x := @all/second + @seconds/second\nx");
+        for options in [Optimizations::NONE, Optimizations::ALL] {
+            let trace = Log::default();
+            let mut rt = scene_builder(&Clock {
                 trace: trace.clone(),
                 driven: false,
-            }))
-            .build_compiler()
-            .unwrap()
-            .compile_source_artifact(&format!("{views}x := {expression}\nx"))
-            .unwrap_err();
-        let msg = error.display_message();
-        assert!(
-            msg.contains("@seconds") && msg.contains("millisecond") && msg.contains("permit"),
-            "{msg}"
-        );
-        let trace = trace.lock().unwrap();
-        assert!(trace.plans.is_empty() && trace.reads.is_empty());
+            })
+            .build()
+            .unwrap();
+            rt.set_graph_optimizations(options);
+            grant_scene(&mut rt, false);
+            rt.load_source_program(&source, Retained).unwrap();
+            assert_eq!(trace.lock().unwrap().reads, ["second"]);
+            assert_eq!(
+                rt.program_output_value()
+                    .unwrap()
+                    .unwrap()
+                    .value()
+                    .canonical_data_draft()
+                    .unwrap(),
+                mech_core::ValueDataDraft::F64(mech_core::snapshot::F64Bits::from_f64(22.0))
+            );
+        }
     }
     // Both views permit second. Only the wider view permits millisecond.
     let program = format!(
