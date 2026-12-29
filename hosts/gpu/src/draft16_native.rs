@@ -56,13 +56,34 @@ impl NumericBackend for NativeBackend {
         right: FloatSlice<'_>,
         optimized: bool,
     ) -> Result<Option<FloatOutput>, String> {
+        self.execute_at(op, left, right, optimized, 0)
+    }
+
+    fn execute_at(
+        &self,
+        op: FloatOp,
+        left: FloatSlice<'_>,
+        right: FloatSlice<'_>,
+        optimized: bool,
+        lane_offset: usize,
+    ) -> Result<Option<FloatOutput>, String> {
         Ok(Some(match (left, right) {
-            (FloatSlice::F32(a), FloatSlice::F32(b)) => {
-                FloatOutput::F32(self.single.run(op, a, b, optimized, FloatPolicy::Checked)?)
-            }
-            (FloatSlice::F64(a), FloatSlice::F64(b)) => {
-                FloatOutput::F64(self.double.run(op, a, b, optimized, FloatPolicy::Checked)?)
-            }
+            (FloatSlice::F32(a), FloatSlice::F32(b)) => FloatOutput::F32(self.single.run(
+                op,
+                a,
+                b,
+                optimized,
+                FloatPolicy::Checked,
+                lane_offset,
+            )?),
+            (FloatSlice::F64(a), FloatSlice::F64(b)) => FloatOutput::F64(self.double.run(
+                op,
+                a,
+                b,
+                optimized,
+                FloatPolicy::Checked,
+                lane_offset,
+            )?),
             _ => return Err("native operands must have the same floating width".into()),
         }))
     }
@@ -83,6 +104,7 @@ impl NumericBackend for NativeBackend {
             b,
             optimized,
             FloatPolicy::Ieee,
+            0,
         )?)))
     }
 }
@@ -143,6 +165,7 @@ impl<T: Lane> Cache<T> {
         right: &[T],
         optimized: bool,
         policy: FloatPolicy,
+        lane_offset: usize,
     ) -> Result<Vec<T>, String> {
         if left.len() != right.len() {
             return Err("native operands must have equal extents".into());
@@ -184,7 +207,10 @@ impl<T: Lane> Cache<T> {
             } else {
                 "non-finite floating value"
             };
-            return Err(format!("{reason} at element {}", written + 1));
+            let element = lane_offset
+                .checked_add(written + 1)
+                .ok_or("native element index overflow")?;
+            return Err(format!("{reason} at element {element}"));
         }
         // SAFETY: Only the loop's success exit returns n. It stores exactly
         // one T for each of the n lanes before advancing the index.
@@ -395,6 +421,16 @@ mod tests {
                     );
                     let fault = run(FloatOp::Div, &[6.0, 1.0, 2.0], &[2.0, -0.0, 0.0]).unwrap_err();
                     assert!(fault.contains("division by zero at element 2"), "{fault}");
+                    let shifted = native
+                        .execute_at(
+                            FloatOp::Div,
+                            FloatSlice::$variant(&[6.0, 1.0]),
+                            FloatSlice::$variant(&[2.0, -0.0]),
+                            optimized,
+                            4,
+                        )
+                        .unwrap_err();
+                    assert_eq!(shifted, "division by zero at element 6");
                     assert!(
                         run(FloatOp::Mul, &[1.0, <$t>::MAX], &[2.0, 2.0])
                             .unwrap_err()

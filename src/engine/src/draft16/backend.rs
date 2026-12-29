@@ -38,6 +38,20 @@ pub trait NumericBackend {
         optimized: bool,
     ) -> Result<Option<FloatOutput>, String>;
 
+    /// Execute a checked slice of a larger operation. The offset counts
+    /// preceding lanes so element diagnostics survive a change in batch size.
+    /// Backends without lane diagnostics can use the ordinary entry point.
+    fn execute_at(
+        &self,
+        op: FloatOp,
+        left: FloatSlice<'_>,
+        right: FloatSlice<'_>,
+        optimized: bool,
+        _lane_offset: usize,
+    ) -> Result<Option<FloatOutput>, String> {
+        self.execute(op, left, right, optimized)
+    }
+
     /// One IEEE operation per lane, including infinities, NaNs and signed
     /// zero. Only explicit IEEE graph nodes request this entry point. A
     /// checked device must decline instead of substituting its own policy.

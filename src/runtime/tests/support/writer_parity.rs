@@ -92,6 +92,9 @@ fn builder(sink: Sink, sources: bool) -> RuntimeBuilder {
 #[path = "provider_mutations.rs"]
 pub(crate) mod provider_mutations;
 
+#[path = "scheduled_writes.rs"]
+pub(crate) mod scheduled_writes;
+
 #[path = "write_evidence.rs"]
 pub(crate) mod write_evidence;
 

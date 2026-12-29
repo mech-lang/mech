@@ -19,6 +19,8 @@ pub mod matrix_lanes;
 pub mod measurements;
 #[path = "namespace_parity.rs"]
 pub mod namespace_parity;
+#[path = "optional_scheduling.rs"]
+pub mod optional_scheduling;
 #[path = "promotion_parity.rs"]
 pub mod promotion_parity;
 #[path = "quantity_keys.rs"]

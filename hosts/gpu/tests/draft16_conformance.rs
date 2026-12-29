@@ -102,6 +102,11 @@ fn each_numeric_executor(probe: impl Fn(&str, &GraphNumericBackend, Optimization
 }
 
 #[test]
+fn live_selection_schedules_all_executors() {
+    each_recovery_executor(parity::review_composition::optional_scheduling::live_selection);
+}
+
+#[test]
 fn counted_provider_stages_all_executors() {
     each_numeric_executor(|_, executor, opt| {
         writer_parity::write_evidence::repeated(executor, opt);
@@ -112,6 +117,11 @@ fn counted_provider_stages_all_executors() {
         parity::composable_options::optional_positions(executor, opt);
         parity::counted_calls::arguments(executor, opt);
     });
+}
+
+#[test]
+fn scheduled_writes_all_executors() {
+    each_recovery_executor(writer_parity::scheduled_writes::scheduled_writes);
 }
 
 #[test]

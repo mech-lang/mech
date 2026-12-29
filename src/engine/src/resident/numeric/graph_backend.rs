@@ -116,6 +116,7 @@ impl GraphNumericBackend {
         ieee: bool,
         left: &[f64],
         right: &[f64],
+        lane_offset: usize,
     ) -> Result<Vec<f64>, ResidentKernelError> {
         self.record(|s| {
             s.binary_plans += 1;
@@ -129,7 +130,7 @@ impl GraphNumericBackend {
             let result = if ieee {
                 backend.execute_ieee(op, a, b, self.0.optimized)
             } else {
-                backend.execute(op, a, b, self.0.optimized)
+                backend.execute_at(op, a, b, self.0.optimized, lane_offset)
             }
             .map_err(|message| self.fail(message))?;
             let Some(FloatOutput::F64(values)) = result else {
@@ -226,13 +227,13 @@ pub(super) fn dispatch(
         let mut output = buffer(len)?;
         for index in 0..len {
             let (x, y) = pair(index)?;
-            output.push(policy.batch(op, ieee, &[x], &[y])?[0]);
+            output.push(policy.batch(op, ieee, &[x], &[y], index)?[0]);
         }
         return Ok(Some(output));
     }
     if len == 1 {
         let (x, y) = pair(0)?;
-        return policy.batch(op, ieee, &[x], &[y]).map(Some);
+        return policy.batch(op, ieee, &[x], &[y], 0).map(Some);
     }
     let mut left = buffer(len)?;
     let mut right = buffer(len)?;
@@ -241,7 +242,7 @@ pub(super) fn dispatch(
         left.push(x);
         right.push(y);
     }
-    policy.batch(op, ieee, &left, &right).map(Some)
+    policy.batch(op, ieee, &left, &right, 0).map(Some)
 }
 
 #[cfg(test)]
