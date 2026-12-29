@@ -1,5 +1,50 @@
 use super::*;
 
+/// Promotion fails for the complete pair of representations, regardless
+/// of their current values. Keep the operand order for source diagnostics.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum BinaryError {
+    NoPromotion { left: Repr, right: Repr },
+    Invalid(String),
+}
+
+impl From<&str> for BinaryError {
+    fn from(message: &str) -> Self {
+        Self::Invalid(message.into())
+    }
+}
+
+impl From<String> for BinaryError {
+    fn from(message: String) -> Self {
+        Self::Invalid(message)
+    }
+}
+
+impl fmt::Display for BinaryError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NoPromotion { left, right } => write!(
+                f,
+                "no lossless promotion for {} and {}",
+                left.name(),
+                right.name()
+            ),
+            Self::Invalid(message) => f.write_str(message),
+        }
+    }
+}
+
+impl core::error::Error for BinaryError {}
+
+impl From<BinaryError> for String {
+    fn from(error: BinaryError) -> Self {
+        match error {
+            BinaryError::Invalid(message) => message,
+            _ => error.to_string(),
+        }
+    }
+}
+
 /// An operation is offloadable only after literal typing, promotion and
 /// conversion to the arithmetic unit. Exact cancellation stays indivisible.
 pub enum BinaryPlan {
@@ -208,7 +253,7 @@ impl Number {
         &self,
         op: &str,
         rhs: &Self,
-    ) -> Result<ResolvedBinary<Option<bool>>, String> {
+    ) -> Result<ResolvedBinary<Option<bool>>, BinaryError> {
         let (left, right) = self.operands(rhs, None, op)?;
         let (a, b) = (left.kind().unwrap(), right.kind().unwrap());
         let repr = a.repr.promote(b.repr)?;
@@ -222,7 +267,7 @@ impl Number {
             op,
             "==" | "=" | "!=" | "≠" | "<" | "<=" | "≤" | ">" | ">=" | "≥"
         ) {
-            return Err(format!("unknown comparison {op}"));
+            return Err(format!("unknown comparison {op}").into());
         }
         let result = left
             .comparison_key()
@@ -267,7 +312,7 @@ impl Number {
         op: &str,
         rhs: &Self,
         expected: Option<&NumericKind>,
-    ) -> Result<ResolvedBinary<Number>, String> {
+    ) -> Result<ResolvedBinary<Number>, BinaryError> {
         Ok(self
             .plan_binary(op, rhs, expected, false)?
             .map(|plan| match plan {
@@ -335,7 +380,7 @@ impl Number {
         rhs: &Self,
         expected: Option<&NumericKind>,
         lower: bool,
-    ) -> Result<ResolvedBinary<BinaryPlan>, String> {
+    ) -> Result<ResolvedBinary<BinaryPlan>, BinaryError> {
         let (left, right) = self.operands(rhs, expected, op)?;
         let (a, b) = (left.kind().unwrap(), right.kind().unwrap());
         if op == "%" {
@@ -387,7 +432,7 @@ impl Number {
                 }
                 a.unit.quotient(&b.unit)?
             }
-            _ => return Err(format!("unknown numeric operation {op}")),
+            _ => return Err(format!("unknown numeric operation {op}").into()),
         };
         let cancel_scale = unit.is_dimensionless() && !unit.is_scalar();
         if cancel_scale && repr.is_integer() {

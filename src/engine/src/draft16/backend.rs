@@ -191,7 +191,7 @@ impl Frame<'_> {
         y: &Value,
         dest: Option<&Kind>,
         record: Option<&mut Option<super::CheckedOperation>>,
-    ) -> super::Result<Value> {
+    ) -> super::BinaryResult<Value> {
         let operand = |v: &Value| match &v.kind {
             Kind::Matrix(k, _) => Ok(Value::unknown(k)),
             _ if v.number().is_some() => Ok(v.clone()),

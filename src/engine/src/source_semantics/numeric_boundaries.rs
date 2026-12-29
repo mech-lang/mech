@@ -117,14 +117,27 @@ pub(super) fn representation(body: &SchemaBody) -> Option<BuiltinSchema> {
 /// operand. Expressions, including folded values, already have an edge.
 #[derive(Clone, Copy)]
 pub(super) enum Operand<'a> {
-    Edge(PendingValue),
+    Edge {
+        value: PendingValue,
+        #[cfg(feature = "semantic-compiler")]
+        source: Option<&'a FormulaSyntax>,
+    },
     Literal(&'a FormulaSyntax),
 }
 
 impl Operand<'_> {
+    /// Accumulated operations and synthesized reads have no single source operand.
+    pub(super) fn derived(value: PendingValue) -> Self {
+        Self::Edge {
+            value,
+            #[cfg(feature = "semantic-compiler")]
+            source: None,
+        }
+    }
+
     fn edge(self) -> Option<PendingValue> {
         match self {
-            Self::Edge(edge) => Some(edge),
+            Self::Edge { value, .. } => Some(value),
             Self::Literal(_) => None,
         }
     }
@@ -226,7 +239,7 @@ impl SemanticBuilder {
     fn numeric_pair(
         &mut self,
         operator: CanonicalOperator,
-        edges: [Option<PendingValue>; 2],
+        operands: [Operand<'_>; 2],
         a: &Number,
         b: &Number,
         expected: Option<ExpectedSchema<'_>>,
@@ -240,7 +253,20 @@ impl SemanticBuilder {
         let Some(decision) = CheckedOperation::resolve(operator, a, b, receiver.as_ref()) else {
             return Ok(None);
         };
-        let checked = decision.map_err(|message| {
+        let edges = operands.map(Operand::edge);
+        let checked = decision.map_err(|error| {
+            let message = CheckedOperation::diagnostic(error, |index| {
+                let Operand::Edge {
+                    source: Some(expression),
+                    ..
+                } = operands[index]
+                else {
+                    return None;
+                };
+                node_text(expression.syntax())
+                    .ok()
+                    .map(|s| s.trim().to_owned())
+            });
             let code = match message.as_str() {
                 "division by zero" | "remainder by zero" => "source-semantics/zero-divisor",
                 "floating overflow" => "source-semantics/non-finite-result",
@@ -328,7 +354,11 @@ impl SemanticBuilder {
         if open_number(expression.syntax()) {
             Ok(Operand::Literal(expression))
         } else {
-            self.formula(expression).map(Operand::Edge)
+            self.formula(expression).map(|value| Operand::Edge {
+                value,
+                #[cfg(feature = "semantic-compiler")]
+                source: Some(expression),
+            })
         }
     }
 
@@ -345,27 +375,21 @@ impl SemanticBuilder {
         #[cfg(feature = "semantic-compiler")]
         {
             let input = |operand| match operand {
-                Operand::Edge(edge) => self.numeric_input(edge),
+                Operand::Edge { value, .. } => self.numeric_input(value),
                 Operand::Literal(node) => {
                     Ok(literal_source(node.syntax()).and_then(|s| Number::literal(&s, None).ok()))
                 }
             };
             if let (Some(left), Some(right)) = (input(a)?, input(b)?)
-                && let Some(result) = self.numeric_pair(
-                    operator,
-                    [a.edge(), b.edge()],
-                    &left,
-                    &right,
-                    expected,
-                    syntax,
-                )?
+                && let Some(result) =
+                    self.numeric_pair(operator, inputs, &left, &right, expected, syntax)?
             {
                 return Ok(result);
             }
         }
         let mut materialize = |operand, other: Operand<'_>| -> Result<_, SourceSemanticError> {
             match operand {
-                Operand::Edge(value) => Ok(value),
+                Operand::Edge { value, .. } => Ok(value),
                 Operand::Literal(node) => {
                     let repr = match other.edge() {
                         Some(peer) => representation(&self.schema_draft_of(peer)?.body),
@@ -399,7 +423,7 @@ impl SemanticBuilder {
             && let Some(ExpressionBodySyntax::Formula(rhs)) = expression.body()
         {
             let operand = self.operand(&rhs)?;
-            return self.infix_operands(op, [Operand::Edge(current), operand], None, syntax);
+            return self.infix_operands(op, [Operand::derived(current), operand], None, syntax);
         }
         let rhs = self.store_input(expression, target, true)?;
         self.emit_operator(op, current, rhs, syntax)

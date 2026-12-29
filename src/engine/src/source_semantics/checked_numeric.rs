@@ -2,7 +2,7 @@
 //! chooses an operator. Only the core planner resolves its two operands.
 #[cfg(feature = "no_std")]
 use alloc::string::String;
-use mech_core::type_system::quantity::{Number, NumericKind, ResolvedBinary};
+use mech_core::type_system::quantity::{BinaryError, Number, NumericKind, ResolvedBinary};
 use mech_syntax::document::CanonicalOperator as Op;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -35,7 +35,7 @@ macro_rules! numeric_operators {
                 left: &Number,
                 right: &Number,
                 expected: Option<&NumericKind>,
-            ) -> Option<Result<Self, String>> {
+            ) -> Option<Result<Self, BinaryError>> {
                 match operator {
                     $($(Op::$op => Some($resolve(left, $text, right, expected)
                         .map(|plan| Self::$variant(operator, plan))),)+)+
@@ -46,12 +46,41 @@ macro_rules! numeric_operators {
     };
 }
 
+impl CheckedOperation {
+    /// The core error retains the failed domains in operand order. Look up
+    /// the offending occurrence only on failure, never by comparing values
+    /// (different variables can have the same value or graph edge).
+    pub(crate) fn diagnostic(
+        error: BinaryError,
+        operand: impl FnOnce(usize) -> Option<String>,
+    ) -> String {
+        let BinaryError::NoPromotion { left, right } = error else {
+            return error.into();
+        };
+        let (index, source, target) = match (left, right) {
+            (a, b) if a.is_integer() && b.is_float() => (0, a, b),
+            (a, b) if a.is_float() && b.is_integer() => (1, b, a),
+            _ => return error.into(),
+        };
+        let source = source.name();
+        let target = target.name();
+        let name = operand(index)
+            .filter(|text| {
+                !text.is_empty() && text.len() <= 64 && !text.contains(char::is_whitespace)
+            })
+            .unwrap_or_else(|| format!("the {source} operand"));
+        format!(
+            "{error}. Some {source} values lose precision in {target}. Convert {name} explicitly if rounding is intended."
+        )
+    }
+}
+
 fn comparison(
     left: &Number,
     op: &str,
     right: &Number,
     _: Option<&NumericKind>,
-) -> Result<ResolvedBinary<Option<bool>>, String> {
+) -> Result<ResolvedBinary<Option<bool>>, BinaryError> {
     left.resolve_comparison(op, right)
 }
 

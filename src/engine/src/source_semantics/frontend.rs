@@ -4847,7 +4847,7 @@ impl SemanticBuilder {
             let left_literal = accumulated.is_none().then(|| first.syntax());
             if numeric {
                 let left = match accumulated {
-                    Some(edge) => numeric_boundaries::Operand::Edge(edge),
+                    Some(edge) => numeric_boundaries::Operand::derived(edge),
                     None => self.operand(&first)?,
                 };
                 let right = self.operand(&rhs)?;
@@ -4926,7 +4926,7 @@ impl SemanticBuilder {
     ) -> Result<PendingValue, SourceSemanticError> {
         self.infix_operands(
             operator,
-            [lhs, rhs].map(numeric_boundaries::Operand::Edge),
+            [lhs, rhs].map(numeric_boundaries::Operand::derived),
             None,
             syntax,
         )

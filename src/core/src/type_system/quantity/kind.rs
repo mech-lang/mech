@@ -93,7 +93,7 @@ impl Repr {
         }
     }
 
-    pub fn promote(self, other: Self) -> Result<Self, String> {
+    pub fn promote(self, other: Self) -> Result<Self, BinaryError> {
         use Repr::*;
         let (a, b) = (self.component(), other.component());
         let result = a
@@ -101,12 +101,9 @@ impl Repr {
             .zip(b.builtin())
             .and_then(|(a, b)| promoted_scalar(a, b))
             .and_then(Self::from_builtin)
-            .ok_or_else(|| {
-                format!(
-                    "no lossless promotion for {} and {}",
-                    self.name(),
-                    other.name()
-                )
+            .ok_or(BinaryError::NoPromotion {
+                left: self,
+                right: other,
             })?;
         if self.is_complex() || other.is_complex() {
             match result {

@@ -21,7 +21,7 @@ mod operations;
 pub use bounds::Bounds;
 use exact::{Magnitude, Real, checked_power};
 pub use kind::{NumericKind, Repr, Unit};
-pub use operations::{BinaryPlan, OperandStep, ResolvedBinary};
+pub use operations::{BinaryError, BinaryPlan, OperandStep, ResolvedBinary};
 
 /// The two independent expectation channels of §1.5. Compound applies only
 /// to the outer operation; nested operands start with Operand.

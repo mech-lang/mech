@@ -87,6 +87,31 @@ fn operand_intervals_and_receiving_intervals_remain_distinct() {
 }
 
 #[test]
+fn precision_diagnostic_identifies_the_operand_that_would_round() {
+    for opt in [Optimizations::NONE, Optimizations::ALL] {
+        for prefix in ["", "distance<m> := 1\n"] {
+            for (name, kind, other) in [("wide", "u64", "f64"), ("offset", "i64", "f32")] {
+                for expr in [format!("{name} + y"), format!("y - {name}")] {
+                    for bindings in [
+                        format!("{name}<{kind}> := 1\ny<{other}> := 2"),
+                        format!("{name}<[{kind}]:1,2> := [1 2]\ny<[{other}]:1,2> := [2 3]"),
+                    ] {
+                        let message = format!(
+                            "Some {kind} values lose precision in {other}. Convert {name} explicitly if rounding is intended."
+                        );
+                        rejects(
+                            opt,
+                            &format!("{prefix}{bindings}\nout := {expr}\nout"),
+                            &message,
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn no_implicit_loss_even_when_the_values_fit() {
     for opt in [Optimizations::NONE, Optimizations::ALL] {
         for prefix in ["", "tag<m> := 1\n"] {

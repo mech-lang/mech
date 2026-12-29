@@ -891,6 +891,14 @@ impl<'a> Frame<'a> {
                     base.as_ref()
                 };
                 self.check_binary(resolved, &left, op, &right, dest)
+                    .map_err(|error| {
+                        CheckedOperation::diagnostic(error, |index| {
+                            match [x.as_ref(), y.as_ref()][index] {
+                                Expr::Name(name) => Some(name.clone()),
+                                _ => None,
+                            }
+                        })
+                    })
             }
             Expr::Call(name, args, labels, plan) => {
                 self.call_with_receiver(name, args, labels, Some(plan), None)
@@ -938,7 +946,7 @@ impl<'a> Frame<'a> {
         op: &str,
         right: &Value,
         dest: Option<&Kind>,
-    ) -> Result<Value> {
+    ) -> BinaryResult<Value> {
         let mut operation = None;
         let record = self.recording && self.checking() && site.get().is_none();
         let result =
@@ -969,7 +977,7 @@ impl<'a> Frame<'a> {
     }
 
     pub fn binary(&mut self, x: &Value, op: &str, y: &Value, dest: Option<&Kind>) -> Result<Value> {
-        self.binary_with_plan(x, op, y, dest, None)
+        Ok(self.binary_with_plan(x, op, y, dest, None)?)
     }
     pub(super) fn binary_with_plan(
         &mut self,
@@ -978,7 +986,7 @@ impl<'a> Frame<'a> {
         y: &Value,
         dest: Option<&Kind>,
         record: Option<&mut Option<CheckedOperation>>,
-    ) -> Result<Value> {
+    ) -> BinaryResult<Value> {
         if matches!(x.kind, Kind::Nominal { .. }) || matches!(y.kind, Kind::Nominal { .. }) {
             return Err("nominal arithmetic requires explicit unwrapping".into());
         }
@@ -1001,12 +1009,16 @@ impl<'a> Frame<'a> {
             return Ok(Value::bool(equal == (op == "==")));
         }
         if let (Some(a), Some(b)) = (x.number(), y.number()) {
-            let comparison = CheckedOperation::comparison(op);
-            if let Some(operator) = comparison.or_else(|| {
-                record
-                    .as_ref()
-                    .and_then(|_| CheckedOperation::arithmetic(op))
-            }) {
+            // Constant evaluation and specialization can visit the same site
+            // without owning its record. Both need the full operand decision.
+            let operator = CheckedOperation::comparison(op).or_else(|| {
+                if self.checking() {
+                    CheckedOperation::arithmetic(op)
+                } else {
+                    None
+                }
+            });
+            if let Some(operator) = operator {
                 let plan = CheckedOperation::resolve(operator, a, b, dest.and_then(numeric))
                     .ok_or_else(|| format!("unsupported numeric operation {op}"))??;
                 let result = match &plan {
@@ -1025,7 +1037,7 @@ impl<'a> Frame<'a> {
                 return Ok(result);
             }
             if matches!(op, ".." | "..=") {
-                return self.range(a, op, b);
+                return Ok(self.range(a, op, b)?);
             }
             self.flow.may_fail |= !a.is_known() || !b.is_known();
             let target = dest.and_then(numeric);
@@ -1042,7 +1054,7 @@ impl<'a> Frame<'a> {
                     return Ok(Value::numeric(product));
                 }
                 if program.backend.is_some() {
-                    return program.scalar(op, a, b, target, self.optimized);
+                    return Ok(program.scalar(op, a, b, target, self.optimized)?);
                 }
                 program.record(|s| s.host_lanes += 1);
             }
@@ -1057,7 +1069,7 @@ impl<'a> Frame<'a> {
         if matches!(x.kind, Kind::Matrix(..)) || matches!(y.kind, Kind::Matrix(..)) {
             return self.matrix_binary(x, op, y, dest, record);
         }
-        Err(format!("no {op} operation for these operands"))
+        Err(format!("no {op} operation for these operands").into())
     }
 }
 
