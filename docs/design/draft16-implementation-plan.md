@@ -132,6 +132,12 @@ distinguish an obsolete set operation ID from a rebuilt artifact. The
 remaining 80 groups include 22 with partial results and 58 without
 qualifying evidence.
 
+[Distribution and module layout](measurements/draft16-platform.md#distribution-and-module-layout)
+now pass the local static checks. The latest GPS/IMU run passed 118 tests.
+The live arithmetic control ran on the interpreter, resident CPU, JIT and
+Apple M3 Metal. These checks add confidence in existing behavior and leave
+the count of verified groups unchanged.
+
 The [unit and width update](measurements/draft16-platform.md#scoped-unit-names-and-live-widths)
 previously added seven groups. A centimeter result stored as binary32
 retains that rounding when a function widens it to binary64.

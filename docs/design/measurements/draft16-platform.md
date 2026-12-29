@@ -2647,6 +2647,97 @@ python3 -B scripts/draft16_progress.py --case C-0416 --case C-0559
 python3 -B scripts/draft16_progress.py --check --audit-references --since 56d3c673a7
 ```
 
+## Distribution and module layout
+
+The [hosted job at ebddc57cd3](https://github.com/mech-lang/mech/actions/runs/52441369773/job/162225305120)
+got past the distribution feature checks and ran out of time. On the same
+revision the local static job reached the layout check and found **13**
+Rust modules with a file and a directory using the same stem. The
+reproduction included all 3,638 tracked Rust files and the inputs to the
+static checks. It omitted large generated GPU fixtures. No job budget,
+feature requirement or policy exception changed.
+
+| Commit | Changes | Effect |
+|---|---|---|
+| `33e71fd196` | +1/−1 in 4 files | Move compact code generation modules and keep pair tests beside their parent. |
+| `09c6419fd8` | +4/−9 in 8 files | Move native and resident modules. Keep memory checks and their mutation tests on the moved sources. |
+| `311a3f9cd6` | +11/−15 in 12 files | Move semantic modules and the Metal kernel. Cargo still exposes the GPS/IMU driver under its existing name. |
+| `d41b9ec45a` | +50/−6 in 2 files | Inspect the preceding Rust path member locally and discard completed import groups as the scan advances. |
+
+The static distribution script, packaging and host catalog checks passed
+at both `311a3f9cd6` and `d41b9ec45a`. Repeatedly scanning a file from its
+start for each import took 104.189 seconds in the retired-namespace check
+at the first revision. The same check took 3.835 seconds at the second.
+These are single local observations under varying load. The scanner
+agreed with the previous path expression in 138,450 generated comparisons.
+All 21 quarantine tests passed before and after, including a new case that
+checks exact line numbers after nested imports. Four layout tests passed.
+The hosted time limit still needs a fresh result.
+
+### Execution checks
+
+* Before the moves, the full Draft 16 hardware suite passed 122 cases.
+  Six opt-in cases were ignored, covering four full EKF traces, synchronous
+  latency and hardware replay. The two native f64 targets passed six and
+  three cases.
+* After the moves, 483 core, 1,262 engine, 163 memory runtime mutation
+  and 118 GPS/IMU tests passed. The packet test ran source and decoded
+  artifacts with optimizations off and on. The native program host and
+  sequence CLI compiled together.
+* The focused unit and shape test passed on `d41b9ec45a`. For both
+  optimization settings the final live sum used one host lane on the
+  interpreter, one dispatched lane each on resident CPU and native JIT,
+  and one dispatched lane with one readback on Apple M3 Metal.
+  This test selected one case and filtered out 127.
+
+No language rule, graph, bytecode or compiler routing decision changed.
+The score remains **203/283**. Repeating a check on another revision or
+executor cannot close another group.
+
+### Local review candidates
+
+The four local candidates start at `b195551e26`. Each passed the layout
+check and `git diff --check` against its previous local candidate. The
+changes below are cumulative against that preceding rehearsal. No other
+PR branch was updated.
+
+| PR | Previous local tip | New local tip | Files | Lines |
+|---|---|---|---:|---:|
+| #1001 | `4360a9540d` | `274afa1bc6` | 4 | +50/−6 |
+| #1029 | `7a0d187d7b` | `0655beea5c` | 12 | +54/−15 |
+| #1030 | `097529c318` | `e094bb600b` | 24 | +65/−30 |
+| #1031 | `1898e6f926` | `f1b69093b1` | 35 | +67/−40 |
+
+The array layer needed nine additional module moves. The unsafe boundary
+audit produced the same first failure and identical output at both array
+tips. It stops at `hosts/gpu/build.rs`. Rebuild and runtime qualification
+of the cumulative candidates remain open. The execution counts above
+refer to the PR branch.
+
+The [same-binary job](https://github.com/mech-lang/mech/actions/runs/52441369773/job/162225305444)
+reported 63 passes, ten failures and two ignored cases. All ten names and
+leading diagnostics or value pairs matched the [base comparison](https://github.com/mech-lang/mech/issues/1055).
+The [CLI job](https://github.com/mech-lang/mech/actions/runs/52441369773/job/162225305510)
+and [base job](https://github.com/mech-lang/mech/actions/runs/51489184203/job/159120607940)
+listed the same 101 public tests in order. Selection failed against a
+three-name contract before execution. Both causes remain open.
+
+```sh
+python3 -B -m unittest scripts.tests.test_rust_module_layout scripts.tests.test_check_compiler_planning_quarantine
+python3 -B scripts/check-distribution-packaging.py
+python3 -B scripts/check-native-host-catalog.py
+bash scripts/check-static-distribution-profiles.sh static
+python3 -B scripts/check-memory-planner.py
+python3 -B scripts/check-memory-runtime.py
+python3 -B -m unittest scripts.tests.test_check_memory_runtime
+cargo test --offline --locked --target-dir target/graph-tests -p mech-core --features full --lib
+cargo test --locked --offline --target-dir target/graph-tests -p mech-engine --features full_compiler,serde,resident-artifact,mech-core/full --lib --test canonical_source_semantics --test canonical_source_structures --test resident_ekf_artifact_closure --test canonical_source_completion --no-fail-fast
+cargo check --offline --locked --target-dir target/graph-tests -p mech-gpu --no-default-features --features canonical-native-program-host,sequence-cli --lib
+MECH_REQUIRE_GPU=1 cargo test --offline --locked -p mech-gpu --no-default-features --features gps-imu --bin draft16-gps-imu --target-dir target/graph-tests -- --test-threads=1 --nocapture
+MECH_REQUIRE_GPU=1 cargo test --offline --locked -p mech-gpu -p mech-stdlib --no-default-features --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native,mech-gpu/draft16-native,mech-gpu/draft16-gpu --test draft16_conformance --target-dir target/graph-tests --no-fail-fast -- unit_and_shape_boundaries_all_executors --nocapture --test-threads=1
+sh scripts/check-unsafe-boundaries.sh
+```
+
 ## Immediate receivers and set migration
 
 The [progress report](../draft16-implementation-plan.md#work-list-for-pr-1030)
