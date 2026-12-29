@@ -47,6 +47,9 @@ impl Kinds {
                     format!("*{n}")
                 }
             }
+            Kind::QuantityKey(_) => {
+                return Err("an inferred mixed quantity key has no single source unit".into());
+            }
             Kind::Numeric(number) => {
                 let mut text = self.quantity_text(&number.unit, number.repr)?;
                 if let Some(bounds) = &number.interval {

@@ -25,6 +25,13 @@ pub(in crate::source_semantics) fn storage_key(kind: &Kind) -> Option<[u8; 32]> 
             hash.update(serde_json::to_vec(kind).expect("serializable checked kind"));
             Some(hash.finalize().into())
         }
+        Kind::QuantityKey(k) => {
+            let mut hash = Sha256::new();
+            hash.update(b"mech-quantity-key-v1");
+            hash.update(numeric_boundaries::unit_key(k));
+            hash.update(k.repr.name().as_bytes());
+            Some(hash.finalize().into())
+        }
         Kind::Numeric(k) if k.repr == Repr::Cr64 => Some(numeric_boundaries::complex_key(k)),
         Kind::Numeric(k) if !k.unit.is_scalar() || k.interval.is_some() => {
             Some(numeric_boundaries::unit_key(k))
@@ -362,21 +369,37 @@ impl Scalars<'_> {
                     name,
                 )
             }
-            (Expr::Set(entries), Kind::Set(element)) => {
+            (Expr::Set(entries, checked), Kind::Set(element)) => {
+                let plan = checked
+                    .get()
+                    .filter(|p| &p.domain == element.as_ref())
+                    .ok_or_else(|| self.error("missing checked set keys"))?;
                 let values = entries
                     .iter()
-                    .map(|e| {
-                        self.value(module, e, element, Destination::Initializer)
+                    .zip(&plan.inputs)
+                    .map(|(e, projection)| {
+                        self.key_value(module, e, element, projection, Destination::Initializer)
                             .map(Some)
                     })
                     .collect::<Result<Vec<_>>>()?;
                 self.builder.pack_set(values, self.syntax)
             }
-            (Expr::Map { entries, .. }, Kind::Map(k, v)) => {
+            (
+                Expr::Map {
+                    entries, checked, ..
+                },
+                Kind::Map(k, v),
+            ) => {
+                let plan = checked
+                    .get()
+                    .filter(|p| &p.domain == k.as_ref())
+                    .ok_or_else(|| self.error("missing checked map keys"))?;
                 let values = entries
                     .iter()
-                    .map(|(key, value)| {
-                        let a = self.value(module, key, k, Destination::Initializer)?;
+                    .zip(&plan.inputs)
+                    .map(|((key, value), projection)| {
+                        let a =
+                            self.key_value(module, key, k, projection, Destination::Initializer)?;
                         let b = self.value(module, value, v, Destination::Initializer)?;
                         Ok((a, b))
                     })
@@ -1079,6 +1102,22 @@ impl<'g> Scalars<'g> {
         SemanticBuilder::checked_payload_schema(k, self.syntax)
     }
 
+    fn key_value(
+        &mut self,
+        module: &Module,
+        expr: &Expr,
+        domain: &Kind,
+        projection: &crate::draft16::CheckedKey,
+        site: Destination,
+    ) -> Result<PendingValue> {
+        let crate::draft16::CheckedKey::Exact(source) = projection else {
+            return self.value(module, expr, domain, site);
+        };
+        let edge = self.value(module, expr, &Kind::Numeric(source.as_ref().clone()), site)?;
+        self.builder
+            .emit_quantity_key(edge, source, domain, self.syntax)
+    }
+
     fn index_ordinal(&mut self, module: &Module, index: &Expr) -> Result<PendingValue> {
         let selector = NumericKind::scalar(Repr::U64);
         let ordinal = self.expression_in(module, index)?;
@@ -1151,7 +1190,11 @@ impl<'g> Scalars<'g> {
                 if let Some(plan) = site.get()
                     && let Kind::Map(key, _) = &plan.base =>
             {
-                self.value(module, index, key, Destination::Operand)?
+                let projection = plan
+                    .key
+                    .as_ref()
+                    .ok_or_else(|| self.error("missing map key"))?;
+                self.key_value(module, index, key, projection, Destination::Operand)?
             }
             Expr::Index(_, _, site) if let Some(i) = site.get().and_then(|p| p.tuple_ordinal) => {
                 self.builder

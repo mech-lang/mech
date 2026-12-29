@@ -385,6 +385,16 @@ impl<'de> serde::Deserialize<'de> for NumericKind {
 }
 
 impl NumericKind {
+    /// A comparison requires a lossless common representation. It never
+    /// converts either represented magnitude to the other unit.
+    pub fn comparison_repr(&self, other: &Self) -> Result<Repr, BinaryError> {
+        let repr = self.repr.promote(other.repr)?;
+        if !self.unit.same_dimension(&other.unit) {
+            return Err("cannot compare different dimensions".into());
+        }
+        Ok(repr)
+    }
+
     pub fn new(repr: Repr, unit: Unit) -> Result<Self, String> {
         let result = Self {
             repr,

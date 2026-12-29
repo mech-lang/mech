@@ -3,7 +3,6 @@
 //! Ordinary tuples do not acquire arithmetic or promotion by structural match.
 #[cfg(all(feature = "no_std", not(feature = "std")))]
 use alloc::{boxed::Box, string::String};
-#[cfg(feature = "semantic-compiler")]
 use mech_core::SchemaBody;
 use mech_core::{
     ValueDataDraft as Data,
@@ -19,6 +18,51 @@ pub(crate) fn schema(repr: Repr) -> SchemaBody {
         debug_assert_eq!(repr, Repr::Cr64);
         SchemaBody::Tuple(Box::new([SchemaBody::Rational64, SchemaBody::Rational64]))
     }
+}
+
+/// A mixed-scale key has no single lossless scalar store. Use the normal
+/// tuple codec and key ordering for both reduced components. Each has a
+/// sign, binary exponent, three numerator limbs and an odd denominator.
+pub(crate) fn quantity_key_schema() -> SchemaBody {
+    use SchemaBody::{Bool, SignedInteger as I, UnsignedInteger as U};
+    use mech_core::IntegerWidth::{W32, W64, W128};
+    let part = || SchemaBody::Tuple(Box::new([Bool, I(W32), U(W64), U(W64), U(W64), U(W128)]));
+    SchemaBody::Tuple(Box::new([part(), part()]))
+}
+
+#[cfg(feature = "resident-artifact")]
+pub(crate) fn quantity_key(x: &Number, scale: (u64, u64)) -> Option<Data> {
+    use mech_core::type_system::quantity::BigRational;
+    fn component(q: BigRational) -> Option<Data> {
+        // Removing powers of two keeps even a subnormal in the same
+        // layout. At most 128+64 numerator and 64+64 denominator bits
+        // remain after multiplying by the scale. Reduced zero is 0/1.
+        let negative = q.numer() < &0.into();
+        let n = q.numer().magnitude();
+        let d = q.denom().magnitude();
+        let a = i32::try_from(n.trailing_zeros().unwrap_or(0)).ok()?;
+        let b = i32::try_from(d.trailing_zeros()?).ok()?;
+        let coefficient = n >> a as usize;
+        let denominator = u128::try_from(d >> b as usize).ok()?;
+        let mut words = coefficient.iter_u64_digits();
+        let [lo, mid, hi] = core::array::from_fn(|_| Data::U64(words.next().unwrap_or(0)));
+        if words.next().is_some() {
+            return None;
+        }
+        Some(Data::Tuple(Box::new([
+            Data::Bool(negative),
+            Data::I32(a - b),
+            hi,
+            mid,
+            lo,
+            Data::U128(denominator),
+        ])))
+    }
+    let [real, imaginary] = x.represented_key(scale)?;
+    Some(Data::Tuple(Box::new([
+        component(real)?,
+        component(imaginary)?,
+    ])))
 }
 
 pub(crate) fn data(number: &Number) -> Option<Data> {

@@ -241,8 +241,22 @@ impl Number {
     /// and hashing use exact represented components in reference units.
     pub fn comparison_key(&self) -> Option<(Unit, BigRational, BigRational)> {
         let unit = &self.kind()?.unit;
-        let value = self.value.as_ref()?.scale(unit.scale());
-        Some((unit.reference(), value.re.exact, value.im.exact))
+        let [real, imaginary] = self.exact_components(unit.scale())?;
+        Some((unit.reference(), real, imaginary))
+    }
+
+    fn exact_components(&self, factor: &BigRational) -> Option<[BigRational; 2]> {
+        let value = self.value.as_ref()?.scale(factor);
+        Some([value.re.exact, value.im.exact])
+    }
+
+    /// The same reduced components after lowering the unit to a ratio.
+    /// No target representation or intermediate float enters equality.
+    pub fn represented_key(&self, (n, d): (u64, u64)) -> Option<[BigRational; 2]> {
+        if n == 0 || d == 0 {
+            return None;
+        }
+        self.exact_components(&BigRational::new(n.into(), d.into()))
     }
 
     pub fn compare(&self, op: &str, rhs: &Self) -> Result<Option<bool>, String> {
@@ -256,10 +270,7 @@ impl Number {
     ) -> Result<ResolvedBinary<Option<bool>>, BinaryError> {
         let (left, right) = self.operands(rhs, None, op)?;
         let (a, b) = (left.kind().unwrap(), right.kind().unwrap());
-        let repr = a.repr.promote(b.repr)?;
-        if !a.unit.same_dimension(&b.unit) {
-            return Err("cannot compare different dimensions".into());
-        }
+        let repr = a.comparison_repr(b)?;
         if repr.is_complex() && !matches!(op, "==" | "=" | "!=" | "≠") {
             return Err("complex values admit equality only".into());
         }
@@ -560,15 +571,9 @@ impl Number {
 
     /// Compare both represented components without a scaling round trip.
     pub fn represented_equal(&self, rhs: &Self, (n, d): (u64, u64)) -> Option<bool> {
-        if n == 0 || d == 0 {
-            return None;
-        }
-        let a = self
-            .value
-            .as_ref()?
-            .scale(&BigRational::new(n.into(), d.into()));
+        let [real, imaginary] = self.represented_key((n, d))?;
         let b = rhs.value.as_ref()?;
-        Some(a.re.exact == b.re.exact && a.im.exact == b.im.exact)
+        Some(real == b.re.exact && imaginary == b.im.exact)
     }
 
     pub fn complex(real: &Self, imaginary: &Self, dest: &NumericKind) -> Result<Self, String> {

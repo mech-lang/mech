@@ -492,6 +492,14 @@ fn exact_comparisons_do_not_convert_to_a_shared_float() {
     let inches = typed("12", F64, "in");
     let foot = typed("1", F64, "ft");
     assert_eq!(inches.comparison_key(), foot.comparison_key());
+    let (_, re, im) = inches.comparison_key().unwrap();
+    assert_eq!(inches.represented_key((127, 5000)), Some([re, im]));
+    assert_eq!(
+        inches.represented_key((127, 5000)),
+        foot.represented_key((381, 1250))
+    );
+    assert_eq!(inches.represented_key((0, 1)), None);
+    assert_eq!(inches.represented_key((1, 0)), None);
     assert_eq!(
         foot.compare("<", &typed("0.3048", F64, "m")).unwrap(),
         Some(true)

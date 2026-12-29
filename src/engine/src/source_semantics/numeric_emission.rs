@@ -65,6 +65,33 @@ impl SemanticBuilder {
         Ok(self.constant_exact(crate::numeric_storage::schema(k.repr), data))
     }
 
+    pub(super) fn emit_quantity_key(
+        &mut self,
+        edge: PendingValue,
+        source: &NumericKind,
+        domain: &crate::draft16::Kind,
+        syntax: &SyntaxNode,
+    ) -> Result<PendingValue> {
+        use crate::draft16::Kind;
+        let (target, body) = match domain {
+            Kind::QuantityKey(k) => (k, crate::numeric_storage::quantity_key_schema()),
+            Kind::Numeric(k) => (k, crate::numeric_storage::schema(k.repr)),
+            _ => return Err(failure(syntax, "invalid numeric key domain")),
+        };
+        let [n, d] = self.numeric_scale(&source.unit, &target.unit, syntax)?;
+        Ok(self.emit_with_schema_draft(
+            "core/quantity-key",
+            vec![edge, n, d],
+            SchemaDraft {
+                body,
+                dimension_parameters: Box::new([]),
+            },
+            syntax,
+            "key",
+            None,
+        ))
+    }
+
     pub(super) fn numeric_scale(
         &mut self,
         from: &Unit,

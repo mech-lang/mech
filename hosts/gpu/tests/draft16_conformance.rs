@@ -118,6 +118,8 @@ fn counted_provider_stages_all_executors() {
 fn map_keys_all_executors() {
     each_numeric_executor(|_, ex, opt| {
         parity::review_composition::quantity_keys::access(ex, opt);
+        parity::review_composition::quantity_keys::mixed(ex, opt);
+        parity::review_composition::quantity_keys::collision(ex, opt);
     });
 }
 

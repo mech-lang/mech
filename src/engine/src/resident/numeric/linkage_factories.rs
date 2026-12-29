@@ -826,6 +826,7 @@ complex_factories! {
     NUMERIC_COMPLEX_PRODUCT, "complex-product", product;
     NUMERIC_COMPLEX_RATIO, "complex-ratio", ratio;
     NUMERIC_COMPLEX_CONVERT, "complex-convert", convert;
+    NUMERIC_QUANTITY_KEY, "quantity-key", key;
     NUMERIC_COMPLEX_EQUAL, "complex-equal", equal;
     NUMERIC_COMPLEX_NOT_EQUAL, "complex-not-equal", not_equal;
     NUMERIC_COMPLEX_REAL, "complex-real", real;

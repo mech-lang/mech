@@ -376,6 +376,17 @@ impl Verify<'_> {
         Ok(())
     }
 
+    fn keys(&mut self, site: &Site<CheckedKeys>, count: usize) -> Check {
+        let keys = self.record(site, "key projections")?;
+        if keys.inputs.len() != count || !keys.inputs.iter().all(|p| p.covers(&keys.domain)) {
+            return Err(Failure(
+                site.source.clone(),
+                "inconsistent key projections".into(),
+            ));
+        }
+        Ok(())
+    }
+
     fn expr(&mut self, e: &Expr) -> Check {
         match e {
             Expr::Tag { value, checked, .. } => {
@@ -464,7 +475,23 @@ impl Verify<'_> {
             Expr::Index(x, i, site) | Expr::Axis(x, _, i, site) => {
                 self.expr(x)?;
                 self.expr(i)?;
-                self.record(site, "selection")?;
+                let plan = self.record(site, "selection")?;
+                match (&plan.base, &plan.key) {
+                    (Kind::Map(key, result), Some(p))
+                        if p.covers(key)
+                            && plan.indices.is_none()
+                            && &plan.result == result.as_ref() =>
+                    {
+                        ()
+                    }
+                    (Kind::Map(..), _) | (_, Some(_)) => {
+                        return Err(Failure(
+                            site.source.clone(),
+                            "inconsistent map selection".into(),
+                        ));
+                    }
+                    _ => (),
+                }
             }
             Expr::Binary(x, operator, y, site) => {
                 self.expr(x)?;
@@ -490,7 +517,10 @@ impl Verify<'_> {
                     self.expr(x)?;
                 }
             }
-            Expr::Set(xs) | Expr::Tuple(xs) => {
+            Expr::Set(xs, _) | Expr::Tuple(xs) => {
+                if let Expr::Set(_, checked) = e {
+                    self.keys(checked, xs.len())?;
+                }
                 for x in xs {
                     self.expr(x)?;
                 }
@@ -500,7 +530,10 @@ impl Verify<'_> {
                     self.expr(x)?;
                 }
             }
-            Expr::Map { entries, .. } => {
+            Expr::Map {
+                entries, checked, ..
+            } => {
+                self.keys(checked, entries.len())?;
                 for (k, v) in entries {
                     self.expr(k)?;
                     self.expr(v)?;
@@ -1234,6 +1267,31 @@ out := measure(@feed)"#,
             message.contains("inconsistent provider write evidence"),
             "{message}"
         );
+    }
+
+    #[test]
+    fn a_mixed_key_projection_cannot_disappear_before_packing() {
+        let mut module = Module::compile("keys", "out := {1<m>: 1, 1<ft>: 2}", &[]).unwrap();
+        let Form::Define {
+            value: Expr::Map { checked, .. },
+            ..
+        } = &mut module.globals.last_mut().unwrap().form
+        else {
+            panic!()
+        };
+        let source = checked.source.clone().unwrap();
+        let mut plan = checked.get().unwrap().clone();
+        plan.inputs[1] = CheckedKey::Stored;
+        *checked = Site::at(&source);
+        checked.set(plan).unwrap();
+        let mut program = Program::default();
+        program.link(module).unwrap();
+        let (range, msg) = program
+            .verify_checked(|node, msg| (node.unwrap().range(), msg))
+            .err()
+            .expect("dropped comparison scale");
+        assert_eq!(range, source.range());
+        assert!(msg.contains("inconsistent key projections"), "{msg}");
     }
 
     #[test]

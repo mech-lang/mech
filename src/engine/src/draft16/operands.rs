@@ -270,7 +270,7 @@ impl Module {
             }
             (K::Matrix, rows) => Expr::Matrix(rows.iter().map(list).collect::<Result<_>>()?),
             (K::Tuple, _) => Expr::Tuple(list(n)?),
-            (K::Set, _) => Expr::Set(list(n)?),
+            (K::Set, _) => Expr::Set(list(n)?, Site::at(n)),
             (K::Record, entries) => Expr::Record(
                 entries
                     .iter()
@@ -284,6 +284,7 @@ impl Module {
                     .collect::<Result<_>>()?,
             ),
             (K::Map, entries) => Expr::Map {
+                checked: Site::at(n),
                 entries: entries
                     .iter()
                     .map(|e| {

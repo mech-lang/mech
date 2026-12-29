@@ -57,6 +57,10 @@ pub enum Kind {
         key: crate::NominalKey,
         variants: Box<[crate::EnumVariantSchema]>,
     },
+    /// Inferred equality domain of keys with distinct storage units. The
+    /// reference unit carries the dimension. The representation is the
+    /// comparison peer for open queries, never a store for the keys.
+    QuantityKey(NumericKind),
 }
 
 #[cfg_attr(

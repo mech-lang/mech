@@ -7,7 +7,7 @@ use super::*;
 /// A selector is evaluated once. For a gather the selector axes, not the
 /// source extent, describe the result. A missing offset needs a live check.
 pub(super) enum Selection {
-    Key(Box<Value>),
+    Key(Box<Value>, CheckedKey),
     Scalar(Option<usize>),
     Indices {
         kind: Kind,
@@ -84,39 +84,40 @@ fn equal(a: &Value, b: &Value) -> Result<bool> {
     }
 }
 
-fn unique(items: &[Value]) -> Result<()> {
-    for (i, x) in items.iter().enumerate() {
-        for y in &items[..i] {
-            if equal(x, y)? {
-                return Err("duplicate key".into());
-            }
+/// The same known-key equality applies to sets and maps. Live candidates
+/// still need the physical packer's per-turn check.
+fn distinct(items: &mut Vec<Value>, element: &Kind) -> Result<()> {
+    match element {
+        Kind::Numeric(_) | Kind::QuantityKey(_) => {
+            let mut keys = BTreeSet::new();
+            items.retain(|v| {
+                v.number()
+                    .and_then(Number::comparison_key)
+                    .is_none_or(|k| keys.insert(k))
+            });
         }
+        Kind::String => {
+            let mut keys = BTreeSet::new();
+            items.retain(|v| v.text().is_none_or(|x| keys.insert(x.to_owned())));
+        }
+        Kind::Bool => {
+            let mut keys = BTreeSet::new();
+            items.retain(|v| v.boolean().is_none_or(|x| keys.insert(x)));
+        }
+        Kind::Nominal { .. } if items.len() > 1 => {
+            return Err("nominal equality requires an explicit operation".into());
+        }
+        _ if items.len() > 1 => return Err("expected comparable keys".into()),
+        _ => {}
     }
     Ok(())
 }
 
 fn set_data(mut items: Vec<Value>, element: &Kind) -> Result<Data> {
-    // Keep the first representative in source order. The size of
-    // a set containing live elements is not known until this turn.
     if !items.iter().all(Value::materialized) {
         return Ok(Data::Unknown);
     }
-    match element {
-        Kind::Numeric(_) => {
-            let mut keys = BTreeSet::new();
-            items.retain(|v| keys.insert(v.number().unwrap().comparison_key().unwrap()));
-        }
-        Kind::String => {
-            let mut keys = BTreeSet::new();
-            items.retain(|v| keys.insert(v.text().unwrap().to_owned()));
-        }
-        Kind::Bool => {
-            let mut keys = BTreeSet::new();
-            items.retain(|v| keys.insert(v.boolean().unwrap()));
-        }
-        _ if items.len() > 1 => return Err("expected comparable set elements".into()),
-        _ => {}
-    }
+    distinct(&mut items, element)?;
     Ok(Data::Items(items))
 }
 
@@ -189,6 +190,10 @@ impl Frame<'_> {
             site.get_or_init(|| {
                 Box::new(instruction::CheckedSelection {
                     base: base.clone(),
+                    key: match selection {
+                        Some(Selection::Key(_, plan)) => Some(plan.clone()),
+                        _ => None,
+                    },
                     indices: match selection {
                         Some(Selection::Indices { kind, .. }) => Some(kind.clone()),
                         _ => None,
@@ -248,7 +253,7 @@ impl Frame<'_> {
 
     pub(super) fn selected(&self, value: &Value, selector: &Selection) -> Result<Value> {
         match selector {
-            Selection::Key(key) => {
+            Selection::Key(key, _) => {
                 let Kind::Map(_, result) = self.repr(&value.kind)? else {
                     return Err("expected a map".into());
                 };
@@ -338,20 +343,31 @@ impl Frame<'_> {
             // Resolve an open literal next to its peer without retagging
             // an already represented magnitude or extracting a nominal.
             let value = self.expr(index, None, Destination::Operand)?;
-            let key = match (key.as_ref(), &value.kind, value.number()) {
-                (Kind::Numeric(peer), Kind::Numeric(_) | Kind::Any, Some(n)) => {
+            let (key, projection) = match (key.as_ref(), &value.kind, value.number()) {
+                (
+                    Kind::Numeric(peer) | Kind::QuantityKey(peer),
+                    Kind::Numeric(_) | Kind::Any,
+                    Some(n),
+                ) => {
                     let plan = Number::unknown(peer.clone()).resolve_comparison("==", n)?;
                     let actual = plan.right.kind().ok_or("unresolved map key")?;
-                    if actual.unit != peer.unit || actual.repr != peer.repr {
-                        return Err("map lookup needs an exact key representation".into());
-                    }
-                    Value::numeric(plan.right)
+                    let projection = if matches!(key.as_ref(), Kind::QuantityKey(_))
+                        || actual.unit != peer.unit
+                        || actual.repr != peer.repr
+                    {
+                        CheckedKey::Exact(Box::new(actual.clone()))
+                    } else {
+                        CheckedKey::Stored
+                    };
+                    (Value::numeric(plan.right), projection)
                 }
-                (Kind::Bool | Kind::String, actual, _) if actual == key.as_ref() => value,
+                (Kind::Bool | Kind::String, actual, _) if actual == key.as_ref() => {
+                    (value, CheckedKey::Stored)
+                }
                 _ => return Err("incompatible map key".into()),
             };
             self.flow.may_fail = true;
-            return Ok(Selection::Key(Box::new(key)));
+            return Ok(Selection::Key(Box::new(key), projection));
         }
         // A directly received literal index list has the same ordinal
         // context as a single open selector. Never retag a stored matrix,
@@ -636,6 +652,45 @@ impl Frame<'_> {
         })
     }
 
+    fn key_domain(&self, keys: &[Value], site: &instruction::Site<CheckedKeys>) -> Result<Kind> {
+        // Ordinary homogeneous keys stay in their declared storage. Where
+        // there is no common store, require the same numeric compatibility
+        // as equality and retain each operand's scale. No element supplies
+        // a rounding destination for a sibling.
+        let plan = if let Some(Value {
+            kind: Kind::Numeric(first),
+            ..
+        }) = keys.first()
+            && keys.iter().any(|x| {
+                matches!(&x.kind, Kind::Numeric(n)
+                if first.unit != n.unit || first.repr != n.repr)
+            }) {
+            let mut peer = first.clone();
+            let mut inputs = Vec::with_capacity(keys.len());
+            for x in keys {
+                let Kind::Numeric(k) = &x.kind else {
+                    return Err("incompatible collection element kinds".into());
+                };
+                peer.repr = peer.comparison_repr(k)?;
+                inputs.push(CheckedKey::Exact(Box::new(k.clone())));
+            }
+            CheckedKeys {
+                domain: Kind::QuantityKey(NumericKind::new(peer.repr, peer.unit.reference())?),
+                inputs,
+            }
+        } else {
+            CheckedKeys {
+                domain: common(keys)?,
+                inputs: vec![CheckedKey::Stored; keys.len()],
+            }
+        };
+        let domain = plan.domain.clone();
+        if self.recording && self.checking() {
+            site.get_or_init(|| Box::new(plan));
+        }
+        Ok(domain)
+    }
+
     pub fn aggregate(&mut self, e: &Expr, hint: Option<&Kind>, site: Destination) -> Result<Value> {
         let mut items = vec![];
         let kind = match e {
@@ -694,11 +749,19 @@ impl Frame<'_> {
                 }
                 return Ok(result);
             }
-            Expr::Set(entries) => {
+            Expr::Set(entries, checked) => {
+                let destination = match hint {
+                    Some(Kind::Set(element))
+                        if !matches!(element.as_ref(), Kind::QuantityKey(_)) =>
+                    {
+                        Some(element.as_ref())
+                    }
+                    _ => None,
+                };
                 for e in entries {
-                    items.push(self.member(e, None, site)?);
+                    items.push(self.member(e, destination, site)?);
                 }
-                let element = common(&items)?;
+                let element = self.key_domain(&items, checked)?;
                 return Ok(Value {
                     data: set_data(items, &element)?,
                     kind: Kind::Set(Box::new(element)),
@@ -706,11 +769,15 @@ impl Frame<'_> {
             }
             Expr::Map {
                 entries,
+                checked,
                 unsigned_counts,
             } => {
                 let count_kind = Kind::Numeric(NumericKind::scalar(Repr::U64));
                 let (key_kind, value_kind) = match hint {
-                    Some(Kind::Map(k, v)) => (Some(k.as_ref()), Some(v.as_ref())),
+                    Some(Kind::Map(k, v)) => (
+                        (!matches!(k.as_ref(), Kind::QuantityKey(_))).then_some(k.as_ref()),
+                        Some(v.as_ref()),
+                    ),
                     _ => (None, unsigned_counts.then_some(&count_kind)),
                 };
                 let mut values = vec![];
@@ -722,8 +789,13 @@ impl Frame<'_> {
                     items.push(key);
                     values.push(self.member(value, value_kind, site)?);
                 }
-                unique(&items)?;
-                let kind = Kind::Map(Box::new(common(&items)?), Box::new(common(&values)?));
+                let domain = self.key_domain(&items, checked)?;
+                distinct(&mut items, &domain)?;
+                if items.len() != values.len() {
+                    return Err("duplicate key".into());
+                }
+                self.flow.may_fail |= !items.iter().all(Value::materialized);
+                let kind = Kind::Map(Box::new(domain), Box::new(common(&values)?));
                 items.extend(values);
                 kind
             }

@@ -510,8 +510,36 @@ impl CallSizes {
     }
 }
 
+/// A collection member uses its storage boundary. An exact key
+/// keeps its original representation until the comparison projection.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum CheckedKey {
+    Stored,
+    Exact(Box<NumericKind>),
+}
+
+impl CheckedKey {
+    pub(super) fn covers(&self, domain: &Kind) -> bool {
+        match (self, domain) {
+            (Self::Stored, Kind::QuantityKey(_)) => false,
+            (Self::Stored, _) => true,
+            (Self::Exact(input), Kind::QuantityKey(target) | Kind::Numeric(target)) => {
+                input.comparison_repr(target).is_ok()
+            }
+            _ => false,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct CheckedKeys {
+    pub domain: Kind,
+    pub inputs: Vec<CheckedKey>,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct CheckedSelection {
+    pub key: Option<CheckedKey>,
     pub base: Kind,
     /// A matrix index gathers, a scalar index selects a single ordinal.
     pub indices: Option<Kind>,
@@ -652,8 +680,9 @@ pub(crate) enum Expr {
         rows: Vec<Vec<Expr>>,
     },
     Record(Vec<(String, Expr)>),
-    Set(Vec<Expr>),
+    Set(Vec<Expr>, Site<CheckedKeys>),
     Map {
+        checked: Site<CheckedKeys>,
         entries: Vec<(Expr, Expr)>,
         unsigned_counts: bool,
     },

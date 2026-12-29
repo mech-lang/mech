@@ -5830,6 +5830,7 @@ fn closed_producer_disposition(
                     | "quantity-ratio"
                     | "quantity-product"
                     | "quantity-compare"
+                    | "quantity-key"
                     | "quantity-integer"
                     | "require-whole"
             )

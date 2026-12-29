@@ -1,4 +1,4 @@
-//! Checked complex primitives. The compiler has already fixed the
+//! Checked exact component operations. The compiler has already fixed the
 //! representation of each operand, the operation and its remaining scale.
 //! No unit names, syntax or specialization records reach these kernels.
 use super::*;
@@ -24,6 +24,7 @@ enum Primitive {
     Binary(&'static str),
     Convert,
     Equal(bool),
+    Key,
     Component(Component),
 }
 
@@ -36,7 +37,7 @@ impl Primitive {
         let unsupported = ResidentKernelBindError::UnsupportedLayout;
         let arity = match self {
             Self::Binary(_) | Self::Equal(_) => 4,
-            Self::Convert => 3,
+            Self::Convert | Self::Key => 3,
             _ => 1,
         };
         validate_full_write(
@@ -60,6 +61,14 @@ impl Primitive {
         let first = repr(&request.inputs[0]).ok_or(ResidentKernelBindError::UnsupportedLayout)?;
         let target = repr(&request.output);
         let valid = match self {
+            Self::Key => {
+                !lanes::snapshot_matrix(request, &request.inputs[0])
+                    && !lanes::snapshot_matrix(request, &request.output)
+                    && (target.is_some()
+                        || (request.output.kind == ResidentValueKind::Snapshot
+                            && lanes::element(request, &request.output)
+                                == Some(&crate::numeric_storage::quantity_key_schema())))
+            }
             Self::Equal(_) => {
                 (request.output.kind == ResidentValueKind::Bool
                     || lanes::snapshot_matrix(request, &request.output))
@@ -101,11 +110,13 @@ impl Primitive {
         // Scratch is reused for each lane. A binary64 primitive operates on
         // at most 2,150 denominator bits before the next rounding point.
         // Reserve scratch before constructing any exact intermediates.
+        let key = matches!(self, Self::Key);
         PreparedKernel::new(
             (),
             budget::resident_cost! {
-                compute_work: 512, comparison_work: 2, output_elements: 2,
-                output_bytes: 256, retained_nodes: 3, temporary_bytes: 32 * 1024,
+                compute_work: 512, comparison_work: 2, output_elements: if key { 12 } else { 2 },
+                output_bytes: if key { 1024 } else { 256 },
+                retained_nodes: if key { 15 } else { 3 }, temporary_bytes: 32 * 1024,
                 ..budget::KernelCostEstimate::default()
             },
         )
@@ -136,9 +147,25 @@ impl Primitive {
                     .ok_or(ResidentKernelError::Arithmetic)?;
                 return Ok(ValueDataDraft::Bool(same == equal));
             }
+            if key && repr.is_none() {
+                return crate::numeric_storage::quantity_key(&x, scale)
+                    .ok_or(ResidentKernelError::Arithmetic);
+            }
             let repr = repr.ok_or(ResidentKernelError::InvalidOutput)?;
             let result = match self {
                 Self::Binary(op) => x.represented_binary(op, &y()?, repr, scale),
+                Self::Key => {
+                    // For a map with one declared storage unit the only
+                    // possible hit is an exactly representable query. A
+                    // rounded neighbour is a miss, never a substitute.
+                    let candidate = x
+                        .represented_scale(repr, scale)
+                        .map_err(|_| ResidentKernelError::InvalidInput)?;
+                    if x.represented_equal(&candidate, scale) != Some(true) {
+                        return Err(ResidentKernelError::InvalidInput);
+                    }
+                    Ok(candidate)
+                }
                 Self::Convert => x.represented_scale(repr, scale),
                 Self::Component(op) => op.apply(&x),
                 Self::Equal(_) => unreachable!(),
@@ -182,6 +209,7 @@ binder!(subtract, Primitive::Binary("-"));
 binder!(product, Primitive::Binary("*"));
 binder!(ratio, Primitive::Binary("/"));
 binder!(convert, Primitive::Convert);
+binder!(key, Primitive::Key);
 binder!(equal, Primitive::Equal(true));
 binder!(not_equal, Primitive::Equal(false));
 binder!(real, Primitive::Component(Component::Real));
