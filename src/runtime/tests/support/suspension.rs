@@ -411,3 +411,114 @@ fn failed_resume(
         });
     }
 }
+
+#[test]
+fn retained_arguments_and_saved_payloads_survive_a_changing_resume_guard() {
+    cpu(resume_guard);
+}
+
+pub fn resume_guard(ex: &GraphNumericBackend, opt: Optimizations) {
+    use mech_core::{ReactiveInstanceId, ResidentValueRef};
+    use mech_engine::resident::{ActivationFacts, CapturedSignalInput, ReactiveInstance, activate};
+
+    // The argument comes from a different producer than the live port.
+    // The first publication and saved payload depend on the same argument.
+    let source = r#"#Held(seed<f64>) => <f64>
+  | :Start
+  | :Saved(copy<f64>).
+#Held(seed) -> :Start
+  :Start
+    => seed
+    ~> :Saved(seed + 1.0)
+  :Saved(copy)
+    ├ signal < 0.0 => seed + copy - signal
+    └ * => seed / signal + copy / signal.
+derived := signal<f64> + 1.0
+#Held(derived)
+"#;
+    let product = builder()
+        .build_compiler()
+        .unwrap()
+        .with_graph_optimizations(opt)
+        .compile_source_artifact(source)
+        .unwrap();
+    let artifact = product.artifact();
+    let bytes = mech_engine::encode_program_artifact_bytecode_v1(artifact).unwrap();
+    let decoded = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+    let catalog = mech_stdlib::source_catalog();
+    for (ordinal, graph) in [artifact, &decoded].into_iter().enumerate() {
+        ex.with(|| {
+            let mut instance = activate(
+                ReactiveInstanceId::new(0x830, 1 + ordinal as u32),
+                graph,
+                &catalog,
+                &ActivationFacts::default(),
+            )
+            .unwrap();
+            assert_eq!(instance.plan.inputs.len(), 1);
+            let slot = instance.plan.inputs[0].slot;
+            let published = |rt: &ReactiveInstance| {
+                rt.copied_output(0).unwrap().canonical_data_draft().unwrap()
+            };
+            instance
+                .turn(&[CapturedSignalInput {
+                    slot,
+                    value: ResidentValueRef::F64(&[10.0]),
+                }])
+                .unwrap();
+            assert_eq!(published(&instance), bits(11.));
+            let first = instance.copied_output(0).unwrap();
+            let saved = instance.continuation_wakeup().unwrap();
+            let epoch = instance.published_epoch();
+            let unchanged = |rt: &ReactiveInstance| {
+                assert_eq!(rt.published_epoch(), epoch);
+                assert_eq!(rt.ready_continuation_count(), 1);
+                assert!(rt.accepts_continuation_wakeup(saved));
+                assert_eq!(published(rt), bits(11.));
+            };
+
+            // A valid candidate uses (11 + 12) / 2. Aborting it preserves
+            // the original argument, saved payload and wakeup together.
+            let candidate = instance
+                .prepare_continuation_turn(&[CapturedSignalInput {
+                    slot,
+                    value: ResidentValueRef::F64(&[2.]),
+                }])
+                .unwrap();
+            assert_eq!(
+                candidate
+                    .copied_output(0)
+                    .unwrap()
+                    .canonical_data_draft()
+                    .unwrap(),
+                bits(11.5)
+            );
+            candidate.abort();
+            unchanged(&instance);
+            for x in [0.0, -0.0] {
+                let error = instance
+                    .prepare_continuation_turn(&[CapturedSignalInput {
+                        slot,
+                        value: ResidentValueRef::F64(&[x]),
+                    }])
+                    .err()
+                    .expect("zero divisor in selected arm");
+                assert!(format!("{error:?}").contains("Arithmetic"), "{error:?}");
+                unchanged(&instance);
+            }
+            // The live guard now takes the other arm, still using 11 and 12.
+            instance
+                .prepare_continuation_turn(&[CapturedSignalInput {
+                    slot,
+                    value: ResidentValueRef::F64(&[-2.]),
+                }])
+                .unwrap()
+                .publish()
+                .unwrap();
+            assert_eq!(published(&instance), bits(25.));
+            assert!(!instance.has_suspended_continuation());
+            assert!(!instance.accepts_continuation_wakeup(saved));
+            assert_eq!(first.canonical_data_draft().unwrap(), bits(11.));
+        });
+    }
+}

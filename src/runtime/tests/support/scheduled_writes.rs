@@ -115,3 +115,84 @@ pub(crate) fn scheduled_writes(ex: &GraphNumericBackend, opt: Optimizations) {
         );
     });
 }
+
+#[test]
+fn staged_lines_follow_the_match_subject_guard_and_saved_selector() {
+    crate::each_recovery_executor(|ex, opt| {
+        let program = r#"+> @out := cli/stdout
+increment(x<u64>) => <u64> := x + 1u64.
+double(x<u64>) => <u64> := x * 2u64.
+zero(n<f64>) => <f64> := 0.0.
+two(n<f64>) => <f64> := 2.0.
+<+ zero
+<+ two
+describe(x<u64>, previous<u64>) => <string>
+  ├ (2u64, *) => "two"
+  ├ (*, *) if x == previous => "same"
+  ├ (*, *) if previous == 2u64 => "advanced"
+  └ (*, *) => "doubled".
+~step<u64 => u64> := increment
+~factor<f64 => f64> := zero
+~count<u64> := 2
+~distance<m> := 20
+~> tick {
+  old := count
+  saved := step
+  step = double
+  @out/line <- describe(count, old)
+  count = saved(count)
+  @out/line <- describe(count, old)
+  distance /= factor(0.0)
+  @out/line <- "done"
+}
+count"#;
+        writer_routes(ex, opt, program, true, |rt, sink, _| {
+            let check = |rt: &mech_runtime::MechRuntime, n: u64, d: f64, lines: &str| {
+                assert_eq!(
+                    rt.program_output_value()
+                        .unwrap()
+                        .unwrap()
+                        .value()
+                        .canonical_data_draft()
+                        .unwrap(),
+                    Data::U64(n)
+                );
+                assert_eq!(
+                    rt.root_symbol_value("distance")
+                        .unwrap()
+                        .value()
+                        .canonical_data_draft()
+                        .unwrap(),
+                    Data::F64(F64Bits::from_f64(d))
+                );
+                assert_eq!(sink.0.lock().unwrap().concat(), lines);
+            };
+            let prefix = "two\nadvanced\ndone\n";
+            let all = "two\nadvanced\ndone\nsame\ndoubled\ndone\n";
+            // Abort after both descriptions and both edits. The first
+            // successful attempt must still call increment, then commit
+            // the replacement for the next turn.
+            for (n, d, lines, next, delivered) in
+                [(2, 20., "", 3, prefix), (3, 10., prefix, 6, all)]
+            {
+                rt.select_callback("factor", "main", "zero").unwrap();
+                let accepted = rt.program_execution_info().resident_accepted_turns;
+                for _ in 0..2 {
+                    ex.reset_stats();
+                    let err = rt.step_active_program().expect_err("division by zero");
+                    assert!(err.kind_message().contains("Arithmetic"), "{err:?}");
+                    assert_eq!(ex.stats().calls[3], 1);
+                    assert_eq!(rt.resident_staged_effect_count(), Some(2));
+                    assert_eq!(
+                        rt.program_execution_info().resident_accepted_turns,
+                        accepted
+                    );
+                    check(rt, n, d, lines);
+                }
+                rt.select_callback("factor", "main", "two").unwrap();
+                rt.step_active_program().unwrap();
+                check(rt, next, d / 2.0, delivered);
+            }
+        });
+    });
+}

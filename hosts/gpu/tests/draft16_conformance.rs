@@ -341,6 +341,11 @@ fn ieee_intermediates_all_executors() {
 }
 
 #[test]
+fn suspended_resume_guard_all_executors() {
+    each_recovery_executor(parity::review_composition::suspension::resume_guard);
+}
+
+#[test]
 fn suspended_ticket_all_executors() {
     each_numeric_executor(|name, executor, opt| {
         parity::review_composition::suspension::saved_ticket(executor, opt);
