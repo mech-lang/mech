@@ -397,7 +397,7 @@ impl Frame<'_> {
 
     fn authorize(&mut self, summary: &Summary, values: &[Value], _open: bool) -> Result<()> {
         self.flow.may_fail |= summary.may_fail;
-        for req in &summary.requires {
+        for (req, action) in summary.accesses() {
             let Some(Value {
                 kind: Kind::Context(view),
                 data: Data::Context(id),
@@ -409,8 +409,8 @@ impl Frame<'_> {
             if !view.iter().any(|clause| clause.covers(a)) {
                 return Err(format!("context does not permit {}", a.path));
             }
-            effects::check_protocol(id, req.assignment)?;
-            self.flow.access(id, a.clone(), req.assignment);
+            effects::check_protocol(id, action)?;
+            self.flow.access(id, a.clone(), action);
             #[cfg(test)]
             if _open && let Some(tx) = self.tx.as_mut() {
                 let op = match req.recovery {

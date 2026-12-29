@@ -5,7 +5,7 @@ use super::*;
 use crate::artifact::CallbackSelector;
 use crate::draft16::{
     Body, Bound, CheckedOperation, Destination, Dispatch, Expr, Form, Kind, Module, NumericKind,
-    Program, Repr, Size, Statement,
+    Program, ProviderAction, Repr, Size, Statement,
 };
 use crate::draft16::{HostCallback, Optimizations, Signature};
 use mech_core::{ExecutionResourceRequest, ResourceDelivery, ResourceIntent};
@@ -546,13 +546,15 @@ impl<'a> Inliner<'a, '_> {
         self.emission.writes = Bound::ZERO;
         self.emission.trigger = trigger;
         for action in requirements {
-            if action.access.operation == ":read" && !action.assignment {
-                continue;
+            match action.protocol {
+                ProviderAction::Sample => continue,
+                ProviderAction::Take => {
+                    return Err(self.unsupported("a consuming input without isolated preparation"));
+                }
+                ProviderAction::Assign | ProviderAction::Send => {
+                    self.emission.requirements.push(action.clone());
+                }
             }
-            if action.access.operation != ":write" || action.access.payload.is_none() {
-                return Err(self.unsupported("an unsupported or untyped provider operation"));
-            }
-            self.emission.requirements.push(action.clone());
         }
         Ok(())
     }
@@ -842,9 +844,8 @@ impl<'a> Inliner<'a, '_> {
                 .enumerate()
                 .find(|(_, r)| {
                     r.provider == provider
-                        && r.access.operation == ":read"
+                        && r.protocol == ProviderAction::Sample
                         && r.access.path == path
-                        && !r.assignment
                 })
                 .ok_or_else(|| self.unsupported("an observation outside its checked view"))?;
             let kind = access
@@ -863,7 +864,7 @@ impl<'a> Inliner<'a, '_> {
                 });
             }
             if required.iter().any(|other| {
-                other.assignment
+                other.protocol == ProviderAction::Assign
                     && other.provider == provider
                     && other.access.path == path
                     && other.access.payload.as_ref() != Some(kind)
@@ -914,7 +915,7 @@ impl<'a> Inliner<'a, '_> {
         if required
             .iter()
             .enumerate()
-            .any(|(i, r)| r.access.operation == ":read" && !reads.contains(&i))
+            .any(|(i, r)| r.protocol == ProviderAction::Sample && !reads.contains(&i))
         {
             return Err(self.unsupported("a read without checked observation evidence"));
         }
@@ -1039,10 +1040,14 @@ impl SemanticBuilder {
                 path: path.into(),
                 context_name: name.into(),
                 operation: "write".into(),
-                intent: if action.assignment {
-                    ResourceIntent::Assign
-                } else {
-                    ResourceIntent::Send
+                intent: match action.protocol.intent() {
+                    Some(write @ (ResourceIntent::Send | ResourceIntent::Assign)) => write,
+                    _ => {
+                        return Err(internal(
+                            SourceSemanticAnchor::for_node(syntax),
+                            "a provider observation or take cannot be a deferred write".into(),
+                        ));
+                    }
                 },
                 delivery: ResourceDelivery::Snapshot,
             },
@@ -1101,7 +1106,9 @@ impl<'g> Scalars<'g> {
         sample: PendingValue,
     ) -> Result<PendingValue, SourceSemanticError> {
         if self.emission.requirements.iter().any(|action| {
-            action.assignment && action.provider == provider && action.access.path == path
+            action.protocol == ProviderAction::Assign
+                && action.provider == provider
+                && action.access.path == path
         }) {
             return self
                 .builder
@@ -1156,7 +1163,7 @@ impl<'g> Scalars<'g> {
             .iter()
             .position(|r| {
                 r.provider == provider
-                    && r.assignment == (intent == ResourceIntent::Assign)
+                    && r.protocol.intent() == Some(intent)
                     && r.access.path == path
                     && r.access.payload.as_ref() == Some(kind)
             })

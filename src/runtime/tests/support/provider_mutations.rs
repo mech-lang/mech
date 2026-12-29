@@ -139,7 +139,7 @@ fn routes(
     program: &str,
     check: impl Fn(&mut MechRuntime, &Panel),
 ) {
-    run(ex, opt, program, false, check)
+    run(ex, opt, program, false, &[], check)
 }
 
 fn run(
@@ -147,20 +147,31 @@ fn run(
     opt: Optimizations,
     program: &str,
     driven: bool,
+    imports: &[(&str, &str)],
     check: impl Fn(&mut MechRuntime, &Panel),
 ) {
-    let build = |mut panel: Panel| {
+    let build = |mut panel: Panel, source: bool| {
         panel.driven = driven;
         let builder = RuntimeBuilder::new()
             .function_catalog(mech_stdlib::source_catalog())
             .resource_provider(Box::new(panel));
+        let builder = if source && !imports.is_empty() {
+            let resolver = imports
+                .iter()
+                .fold(InMemorySourceResolver::new(), |r, &(uri, body)| {
+                    r.with_string(uri, body)
+                });
+            builder.source_resolver(resolver)
+        } else {
+            builder
+        };
         if driven {
             builder.input_driver(INPUT)
         } else {
             builder
         }
     };
-    let product = build(Panel::default())
+    let product = build(Panel::default(), true)
         .build_compiler()
         .unwrap()
         .with_graph_optimizations(opt)
@@ -171,7 +182,7 @@ fn run(
         ex.with(|| {
             let panel = Panel::default();
             panel.trace.lock().unwrap().level = 3.;
-            let mut rt = build(panel.clone()).build().unwrap();
+            let mut rt = build(panel.clone(), route == "source").build().unwrap();
             rt.set_graph_optimizations(opt);
             authorize(&mut rt, &panel, true);
             ex.reset_stats();
@@ -295,20 +306,52 @@ fn repeated_assignments_count_occurrences_separately_from_permissions() {
     }
 }
 
+fn controls() -> String {
+    format!(
+        r#"{MUTATIONS}measure(@p<panel>) => <m> := (@p/level).
+<+ measure"#
+    )
+}
+
+const FORWARD: &str = "+> controls/{both, measure}\n<panel> := <@{:read(level<m>), :write(level<m>), :write(event<m>)}>\nforward(x<m>, @p<panel>) => <m> := both(@p, x) + measure(@p).\n<+ forward";
+
+#[test]
+fn forwarded_provider_actions_bind_the_actual_context_after_decode() {
+    cpu(forwarded)
+}
+
+pub(crate) fn forwarded(ex: &GraphNumericBackend, opt: Optimizations) {
+    let source = controls();
+    let imports = [
+        ("./controls.mec", source.as_str()),
+        ("./client.mec", FORWARD),
+    ];
+    let program = format!("+> client/{{forward}}\n{PORTS}out := forward(4<m>, @panel)\nout");
+    run(ex, opt, &program, false, &imports, |rt, panel| {
+        // The sample initially holds 3 m. Both the result of the assignment
+        // and the subsequent, separately compiled observation must see 4 m.
+        assert_eq!(value(rt), 8.);
+        let s = panel.trace.lock().unwrap();
+        assert_eq!(s.reads, 1);
+        assert_eq!(
+            s.delivered,
+            [(Send, "event".into(), 4.), (Assign, "level".into(), 4.)]
+        );
+        crate::parity::assert_float_dispatch(ex);
+    });
+}
+
 /// A second write path must not make a missing first path admissible.
 /// Keep the original client and the changed interfaces independent.
 #[test]
 fn a_decoded_summary_must_preserve_each_provider_obligation() {
     use mech_engine::draft16::{Interface, Module, Program};
-    let source = format!(
-        r#"{MUTATIONS}measure(@p<panel>) => <m> := (@p/level).
-<+ measure"#
-    );
+    let source = controls();
     let declaring = || Module::compile("controls", &source, &[]).unwrap();
     let module = declaring();
     let bytes = module.interface().encode().unwrap();
     let api = Interface::decode(&bytes).unwrap();
-    let forward = "+> controls/{both, measure}\n<panel> := <@{:read(level<m>), :write(level<m>), :write(event<m>)}>\nforward(x<m>, @p<panel>) => <m> := both(@p, x) + measure(@p).\n<+ forward";
+    let forward = FORWARD;
     let client = |api| Module::compile("client", forward, &[api]);
     let checked = client(api.clone()).unwrap();
     let call = checked.interface().function("forward").unwrap();
@@ -438,6 +481,47 @@ fn decoded_call_ports_bind_the_grant_and_recovery_to_each_input() {
 }
 
 #[test]
+fn consuming_provider_contracts_require_isolation_even_through_forwarding() {
+    use mech_engine::draft16::{Bound, Interface, Module, Recovery};
+    let source = r#"<queue> := <@{:consume(next<u64>)}>
+<take> := <writes-at-most((@q<queue>) => u64, 1)>
+pop(f<take>, @source<queue>) => <u64> := f(@source).
+<+ pop"#;
+    let producer = Module::compile("queue", source, &[]).unwrap();
+    let bytes = producer.interface().encode().unwrap();
+    let public = Interface::decode(&bytes).unwrap();
+    let summary = &public.function("pop").unwrap().summary;
+    assert_eq!(summary.writes, Bound::Finite(1));
+    let [req] = summary.requires.as_slice() else {
+        panic!("expected one take")
+    };
+    assert_eq!((req.input, req.access.path.as_str()), (1, "next"));
+    assert_eq!(req.recovery, Recovery::Prepared);
+    let wire: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    let evidence = &wire["values"]["pop"]["Function"]["summary"]["obligations"];
+    assert_eq!(evidence["ports"][0]["action"], "Take");
+    assert_eq!(evidence["schedule"], "Isolated");
+    for (pointer, replacement) in [
+        ("/obligations/schedule", "InTurn"),
+        ("/obligations/ports/0/action", "Sample"),
+        ("/requires/0/recovery", "Observe"),
+        ("/requires/0/access/operation", ":read"),
+    ] {
+        let mut changed = wire.clone();
+        *changed["values"]["pop"]["Function"]["summary"]
+            .pointer_mut(pointer)
+            .unwrap() = replacement.into();
+        let error = Interface::decode(&serde_json::to_vec(&changed).unwrap()).expect_err(pointer);
+        let diagnostic = match pointer {
+            "/requires/0/recovery" => "Take requires Prepared recovery",
+            "/requires/0/access/operation" => "invalid access evidence for next",
+            _ => "obligations",
+        };
+        assert!(error.contains(diagnostic), "{pointer}: {error}");
+    }
+}
+
+#[test]
 fn version_sixteen_type_only_exports_need_no_call_evidence() {
     use mech_engine::draft16::{Interface, Module};
     let module = Module::compile("tags", "<tag> ::= <u8>\n<+ tag", &[]).unwrap();
@@ -501,7 +585,7 @@ once(x<u32>) => <u32> := 1u32.
 }}
 seen"#
     );
-    run(ex, opt, &program, true, |rt, p| {
+    run(ex, opt, &program, true, &[], |rt, p| {
         let advance = |rt: &mut MechRuntime| {
             let observed = p.trace.lock().unwrap().level;
             one(INPUT, rt, observed)

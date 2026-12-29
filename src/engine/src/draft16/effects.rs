@@ -81,7 +81,7 @@ struct ProviderPort {
 /// The payload of a sample or take is a reply. A send or assignment has
 /// a request and no reply. Assignment also changes the next observation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-enum ProviderAction {
+pub enum ProviderAction {
     Sample,
     Send,
     Assign,
@@ -97,6 +97,26 @@ impl ProviderAction {
             (":consume", false) => Ok(Self::Take),
             (op, true) => Err(format!("invalid assignment protocol for {op}")),
             (op, false) => Err(format!("missing recovery contract for {op}")),
+        }
+    }
+
+    pub(super) fn operation(self) -> &'static str {
+        match self {
+            Self::Sample => ":read",
+            Self::Send | Self::Assign => ":write",
+            Self::Take => ":consume",
+        }
+    }
+
+    /// A consuming input needs a participant. It cannot be represented
+    /// by a read, an assignment or a deferred send.
+    pub fn intent(self) -> Option<mech_core::ResourceIntent> {
+        use mech_core::ResourceIntent;
+        match self {
+            Self::Sample => Some(ResourceIntent::Read),
+            Self::Send => Some(ResourceIntent::Send),
+            Self::Assign => Some(ResourceIntent::Assign),
+            Self::Take => None,
         }
     }
 
@@ -180,9 +200,16 @@ impl CallObligations {
                 .iter()
                 .position(|c| c.covers(&req.access))
                 .ok_or_else(invalid)?;
+            if action.recovery() != req.recovery {
+                return Err(format!(
+                    "{}: {action:?} requires {:?} recovery, got {:?}",
+                    invalid(),
+                    action.recovery(),
+                    req.recovery
+                ));
+            }
             if req.access.payload.is_none()
-                || action.recovery() != req.recovery
-                || writes == Bound::ZERO && req.recovery != Recovery::Observe
+                || writes == Bound::ZERO && action != ProviderAction::Sample
             {
                 return Err(invalid());
             }
@@ -227,8 +254,8 @@ pub struct Summary {
 
 /// A terminal stream supports ordered sends. An assignment would also
 /// replace the readable sample and requires a different host protocol.
-pub(super) fn check_protocol(provider: &str, assignment: bool) -> Result<()> {
-    if assignment
+pub(super) fn check_protocol(provider: &str, action: ProviderAction) -> Result<()> {
+    if action == ProviderAction::Assign
         && matches!(
             provider,
             "cli/stdout"
@@ -260,10 +287,18 @@ impl Summary {
         Ok(())
     }
 
-    pub(crate) fn observations(&self) -> impl Iterator<Item = &Requirement> {
+    /// Checked at interface admission and again before graph emission.
+    /// Forwarding changes the binding, never the access protocol.
+    pub(super) fn accesses(&self) -> impl Iterator<Item = (&Requirement, ProviderAction)> {
         self.requires
             .iter()
-            .filter(|req| req.recovery == Recovery::Observe)
+            .zip(&self.obligations.ports)
+            .map(|(req, port)| (req, port.action))
+    }
+
+    pub(crate) fn observations(&self) -> impl Iterator<Item = &Requirement> {
+        self.accesses()
+            .filter_map(|(req, op)| (op == ProviderAction::Sample).then_some(req))
     }
 
     fn checked(
@@ -331,19 +366,8 @@ impl Summary {
         if sig.writes != self.writes.limit() {
             return Err("write evidence disagrees with signature".into());
         }
-        if self.writes != Bound::ZERO {
-            if sig.open_write_bound() == Some(0) {
-                return Err("write evidence has no writable input".into());
-            }
-            let direct=sig.inputs.iter().any(|p| matches!(&p.kind, Kind::Context(view) if view.iter().any(|a| a.operation!=":read")));
-            if direct
-                && !self
-                    .requires
-                    .iter()
-                    .any(|r| r.recovery != Recovery::Observe)
-            {
-                return Err("missing typed path for a possible provider mutation".into());
-            }
+        if self.writes != Bound::ZERO && sig.open_write_bound() == Some(0) {
+            return Err("write evidence has no writable input".into());
         }
         self.verify_obligations(sig)
     }
@@ -368,6 +392,20 @@ impl Summary {
 
     pub(super) fn verify_obligations(&self, sig: &Signature) -> Result<()> {
         let expected = CallObligations::resolve(sig, self.writes, &self.requires, self.may_fail)?;
+        // Inspect the resolved actions only after validating the path,
+        // protocol and recovery of every supplied requirement.
+        if self.writes != Bound::ZERO
+            && sig.inputs.iter().any(|p| {
+                matches!(&p.kind, Kind::Context(view)
+                if view.iter().any(|a| a.operation != ":read"))
+            })
+            && !expected
+                .ports
+                .iter()
+                .any(|p| p.action != ProviderAction::Sample)
+        {
+            return Err("missing typed path for a possible provider mutation".into());
+        }
         if expected.inputs != self.obligations.inputs {
             return Err("call obligations disagree with transfer modes".into());
         }
@@ -393,7 +431,7 @@ impl Summary {
 pub struct ProviderAccess {
     pub provider: String,
     pub access: Access,
-    pub assignment: bool,
+    pub protocol: ProviderAction,
 }
 
 /// One contributor to the bound on a maximal path. The public requirements
@@ -535,11 +573,11 @@ impl Flow {
             count,
         });
     }
-    pub fn access(&mut self, name: &str, access: Access, assignment: bool) {
+    pub fn access(&mut self, name: &str, access: Access, protocol: ProviderAction) {
         let action = ProviderAccess {
             provider: name.to_owned(),
             access,
-            assignment,
+            protocol,
         };
         if !self.actions.contains(&action) {
             self.actions.push(action);
@@ -565,7 +603,7 @@ impl Flow {
         }
         self.calls.extend(other.calls);
         for action in other.actions {
-            self.access(&action.provider, action.access, action.assignment);
+            self.access(&action.provider, action.access, action.protocol);
         }
         self.may_fail |= other.may_fail;
     }
@@ -574,7 +612,7 @@ impl Flow {
         for ProviderAccess {
             provider: name,
             access,
-            assignment,
+            protocol,
         } in &self.actions
         {
             let input = sig
@@ -585,8 +623,8 @@ impl Flow {
             let req = Requirement {
                 input,
                 access: access.clone(),
-                recovery: ProviderAction::resolve(access, *assignment)?.recovery(),
-                assignment: *assignment,
+                recovery: protocol.recovery(),
+                assignment: *protocol == ProviderAction::Assign,
             };
             if !requires.contains(&req) {
                 requires.push(req);

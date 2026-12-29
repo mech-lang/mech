@@ -37,7 +37,7 @@ pub(crate) use verify::Verified;
 use crate::source_semantics::ApplicationCount;
 pub(crate) use crate::source_semantics::CheckedOperation;
 use effects::Flow;
-pub use effects::{Bound, ProviderAccess, Recovery, Requirement, Summary};
+pub use effects::{Bound, ProviderAccess, ProviderAction, Recovery, Requirement, Summary};
 #[cfg(test)]
 pub use host::{Capability, Delivery, Host, Operation};
 pub(crate) use instruction::{

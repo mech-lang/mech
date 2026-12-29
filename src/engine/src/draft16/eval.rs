@@ -459,14 +459,14 @@ impl<'a> Frame<'a> {
                 if let Expr::Name(path) = target
                     && path.starts_with('@')
                 {
-                    use mech_core::ResourceIntent;
-                    let intent = match operator.as_str() {
-                        "=" => ResourceIntent::Assign,
-                        "<-" => ResourceIntent::Send,
+                    let action = match operator.as_str() {
+                        "=" => ProviderAction::Assign,
+                        "<-" => ProviderAction::Send,
                         _ => return Err("unsupported provider update".into()),
                     };
-                    let assignment = intent == ResourceIntent::Assign;
-                    let (_resource, access) = self.access(path, ":write", assignment)?;
+                    let assignment = action == ProviderAction::Assign;
+                    let intent = action.intent().ok_or("expected a provider write")?;
+                    let (_resource, access) = self.access(path, action)?;
                     let payload =
                         self.receive(value, access.payload.as_ref(), Destination::Argument)?;
                     if payload.kind.affine() {
@@ -636,7 +636,8 @@ impl<'a> Frame<'a> {
         Ok(())
     }
 
-    pub fn access(&mut self, path: &str, op: &str, assignment: bool) -> Result<(String, Access)> {
+    fn access(&mut self, path: &str, action: ProviderAction) -> Result<(String, Access)> {
+        let op = action.operation();
         let (name, key) = path.split_once('/').ok_or("missing provider path")?;
         let Value {
             kind: Kind::Context(view),
@@ -655,7 +656,7 @@ impl<'a> Frame<'a> {
                 if matches!(
                     resource.as_str(),
                     "cli/args" | "cli://args" | "cli://cli/args"
-                ) && op == ":read"
+                ) && action == ProviderAction::Sample
                     && key == "count"
                 {
                     actual.payload = Some(Kind::Numeric(NumericKind::scalar(Repr::U64)));
@@ -663,11 +664,11 @@ impl<'a> Frame<'a> {
                 if actual.payload.is_none() {
                     return Err(format!("no schema for {path}"));
                 }
-                effects::check_protocol(&resource, assignment)?;
-                if op == ":read" {
+                effects::check_protocol(&resource, action)?;
+                if action == ProviderAction::Sample {
                     self.flow.observe(path);
                 }
-                self.flow.access(&resource, actual.clone(), assignment);
+                self.flow.access(&resource, actual.clone(), action);
                 self.flow.may_fail = true;
                 return Ok((resource, actual));
             }
@@ -837,7 +838,7 @@ impl<'a> Frame<'a> {
         }
         let value = match expr {
             Expr::Name(name) if name.starts_with('@') && name.contains('/') => {
-                let (_resource, access) = self.access(name, ":read", false)?;
+                let (_resource, access) = self.access(name, ProviderAction::Sample)?;
                 let kind = access.payload.as_ref().unwrap();
                 #[cfg(test)]
                 if let Some(tx) = self.tx.as_mut() {

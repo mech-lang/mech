@@ -76,9 +76,8 @@ impl Callable {
             );
         }
         let requirements = &self.summary.requires;
-        for req in requirements {
-            if req.recovery != Recovery::Deferred
-                || req.access.operation != ":write"
+        for (req, action) in self.summary.accesses() {
+            if action != ProviderAction::Send
                 || req.access.path.is_empty()
                 || req.access.path.contains('*')
             {

@@ -216,6 +216,11 @@ fn checked_call_boundaries() {
         namespace_parity::refinement_identity(executor, opt);
         namespace_parity::arguments(executor, opt);
         writer_parity::linked_exports::owners(executor, opt);
+        writer_parity::provider_mutations::forwarded(executor, opt);
+        eprintln!(
+            "{name} {opt:?} decoded forwarded provider {:?}",
+            executor.stats()
+        );
         declaration_identity::kind_arguments(executor, opt);
         declaration_identity::imported_kinds(executor, opt);
         declaration_identity::returned_kind(executor, opt);
