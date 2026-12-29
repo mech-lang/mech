@@ -403,6 +403,24 @@ fn linked_emission_rejects_substituting_an_unchecked_document() {
         ))
         .unwrap();
         assert!(emit(&rebuilt).is_err());
+        // The reverse pairing is stale too. The bytes match the checked
+        // input, but the caller's tree describes an addition, not a literal.
+        let other = parse(&source.replace("12u64", "1 + 2"));
+        let wrong_tree = DocumentSyntax::cast(mech_syntax::document::SyntaxNode::new_root(
+            other.syntax().green().clone(),
+            original.syntax().source().clone(),
+        ))
+        .unwrap();
+        let error = emit(&wrong_tree)
+            .err()
+            .expect("matching text cannot authenticate a different host-built tree");
+        assert_eq!(error.code, "source-semantics/stale-module");
+        let restored = DocumentSyntax::cast(mech_syntax::document::SyntaxNode::new_root(
+            original.syntax().green().clone(),
+            original.syntax().source().clone(),
+        ))
+        .unwrap();
+        emit(&restored).unwrap();
         let policy_error = CanonicalSourceFrontend::default()
             .with_ieee_intermediates(true)
             .compile_checked_roots(

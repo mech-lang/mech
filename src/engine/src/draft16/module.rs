@@ -101,13 +101,14 @@ impl Module {
         let recorded = self.source.source();
         let supplied = source.source();
         let same_tree = Arc::ptr_eq(self.source.green(), source.green());
-        // String callers may parse identical source again. Parser-local ids
-        // and revisions alone also match unrelated inputs of the same size.
+        // Only parser-backed roots can establish equivalent trees by text.
+        // Hosts can pair a different tree with the same source snapshot.
+        let both_parsed = self.source.has_clean_parse() && source.has_clean_parse();
         recorded.document() == supplied.document()
             && recorded.revision() == supplied.revision()
             && self.source.range() == source.range()
-            && (same_tree || self.ordered.is_none())
-            && ((same_tree && source.has_clean_parse() && self.source.has_clean_parse())
+            && (same_tree || (both_parsed && self.ordered.is_none()))
+            && ((same_tree && both_parsed)
                 || recorded
                     .chunks()
                     .flat_map(str::bytes)
