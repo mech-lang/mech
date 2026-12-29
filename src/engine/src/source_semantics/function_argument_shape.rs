@@ -147,16 +147,6 @@ impl SemanticBuilder {
         }
     }
 
-    pub(super) fn tuple_member(
-        &mut self,
-        tuple: PendingValue,
-        member: usize,
-        syntax: &SyntaxNode,
-    ) -> ShapeResult<PendingValue> {
-        let ordinal = self.constant(BuiltinSchema::U64, ValueDataDraft::U64(member as u64 + 1));
-        self.select_values(tuple, vec![Some(ordinal)], syntax)
-    }
-
     /// Resolve each witness against the values at this one call, store
     /// or scatter. Identity is local to a control block and occurrence,
     /// never to an axis spelling, a sample value, or the previous turn.

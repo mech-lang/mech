@@ -11,6 +11,24 @@ pub(crate) struct Statement {
     pub checked: Site<CheckedValue>,
 }
 
+impl Statement {
+    /// Names introduced by this statement, in source order. The producer
+    /// of a destructuring statement is never itself a declaration.
+    pub(crate) fn definitions(&self) -> impl Iterator<Item = (&String, bool, &Site<CheckedValue>)> {
+        let single = match &self.form {
+            Form::Define { name, mutable, .. } => Some((name, *mutable, &self.checked)),
+            _ => None,
+        };
+        let members = match &self.form {
+            Form::Destructure { names, .. } => names.as_slice(),
+            _ => &[],
+        };
+        single
+            .into_iter()
+            .chain(members.iter().map(|(name, site)| (name, false, site)))
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct CheckedRead {
     pub action: ProviderAction,

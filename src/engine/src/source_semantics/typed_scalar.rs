@@ -813,28 +813,17 @@ impl<'g> Scalars<'g> {
                 .get()
                 .ok_or_else(|| self.error("missing checked tuple binding"))?;
             let syntax = site.source.as_ref().unwrap_or(self.syntax);
-            let start = self.builder.nodes.len();
-            let mut member = self.builder.destructured_member(*edge, ordinal, syntax)?;
+            let external = (self.depth == 0 && module.external_definitions.contains(name))
+                .then_some(name.as_str());
+            let mut member = self
+                .builder
+                .destructured_member(*edge, ordinal, syntax, external)?;
             if checked.site == Destination::Return {
                 member = self.receive_edge(
                     module,
                     Operand::Value(member, &fields[ordinal], None),
                     &checked.kind,
                     checked.site,
-                )?;
-            }
-            if self.depth == 0 && module.external_definitions.contains(name) {
-                // Only this projection is a default. Other members and the
-                // tuple statement result continue to use the producer.
-                member = self.builder.external_definition(
-                    name,
-                    member,
-                    syntax,
-                    syntax,
-                    start,
-                    self.builder.states.len(),
-                    self.builder.constraints.len(),
-                    self.builder.outputs.len(),
                 )?;
             }
             bindings.push((name.as_str(), Operand::binding(member, checked)));

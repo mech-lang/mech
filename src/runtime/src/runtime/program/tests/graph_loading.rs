@@ -220,6 +220,12 @@ fn explicit_inputs_keep_live_ports_and_defaults_across_checked_quantities() {
             ("port", "next := port + 2f32\nnext", 40., 52.),
             (
                 "sample",
+                "(port, step) := (sample + 2f32, 3f32)\nnext := port + step\nnext",
+                42.,
+                53.,
+            ),
+            (
+                "sample",
                 "port := sample + 2f32\nnext := port + 2f32\nnext",
                 42.,
                 52.,

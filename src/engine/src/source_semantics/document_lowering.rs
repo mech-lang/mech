@@ -2529,7 +2529,7 @@ fn fence_presentation(
 impl SemanticBuilder {
     /// Every binding reads the same tuple edge. Tuple syntax uses a
     /// zero-based position, whereas the selection primitive is one-based.
-    pub(super) fn destructured_member(
+    pub(super) fn tuple_member(
         &mut self,
         value: PendingValue,
         ordinal: usize,
@@ -2540,6 +2540,32 @@ impl SemanticBuilder {
             ValueDataDraft::Index((ordinal + 1) as u64),
         );
         self.select_values(value, vec![Some(selector)], syntax)
+    }
+
+    /// The tuple may also be the document result, or feed another binding.
+    /// Only the selected member is a default for an external port.
+    pub(super) fn destructured_member(
+        &mut self,
+        value: PendingValue,
+        ordinal: usize,
+        syntax: &SyntaxNode,
+        external: Option<&str>,
+    ) -> Result<PendingValue, SourceSemanticError> {
+        let start = self.nodes.len();
+        let member = self.tuple_member(value, ordinal, syntax)?;
+        let Some(name) = external else {
+            return Ok(member);
+        };
+        self.external_definition(
+            name,
+            member,
+            syntax,
+            syntax,
+            start,
+            self.states.len(),
+            self.constraints.len(),
+            self.outputs.len(),
+        )
     }
 
     pub(super) fn document_tuple_destructure(
@@ -2579,23 +2605,11 @@ impl SemanticBuilder {
         }
         for (ordinal, name) in names.iter().enumerate() {
             let text = node_text(name.syntax())?;
-            let mut selected = self.destructured_member(value, ordinal, name.syntax())?;
-            if self.external_definitions.contains(&text) {
-                let schema = self.schema_draft_of(selected)?;
-                let index = u32::try_from(self.inputs.len()).map_err(|_| {
-                    internal(
-                        SourceSemanticAnchor::for_node(syntax),
-                        "input identity exhausted".to_owned(),
-                    )
-                })?;
-                self.input_by_name.insert(text.clone(), index);
-                self.inputs.push(PendingInput {
-                    name: text.clone(),
-                    schema,
-                    anchor: SourceSemanticAnchor::for_node(name.syntax()),
-                });
-                selected = PendingValue::Input(index);
-            }
+            let external = self
+                .external_definitions
+                .contains(&text)
+                .then_some(text.as_str());
+            let selected = self.destructured_member(value, ordinal, name.syntax(), external)?;
             self.scope_definitions.insert(text.clone());
             self.bindings.insert(text, PendingBinding::Value(selected));
         }

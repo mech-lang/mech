@@ -923,10 +923,22 @@ impl<'a> Inliner<'a, '_> {
             else {
                 continue;
             };
-            if let Form::Define { name, mutable, .. } = &stmt.form
-                && let Operand::Value(mut edge, ..) = operand
-            {
-                let kind = self.binding_kind(module, stmt)?;
+            for (name, mutable, _) in stmt.definitions() {
+                let value = env
+                    .values
+                    .get(name.as_str())
+                    .ok_or_else(|| self.unsupported("missing checked binding"))?;
+                let &Operand::Value(mut edge, declared, _) = value else {
+                    if matches!(stmt.form, Form::Destructure { .. }) {
+                        return Err(self.unsupported("missing tuple member"));
+                    }
+                    continue;
+                };
+                let kind = if mutable {
+                    self.binding_kind(module, stmt)?
+                } else {
+                    declared
+                };
                 let key = aggregates::storage_key(kind);
                 let external = module.external_definitions.contains(name);
                 if (external || published.contains(name)) && (kind.affine() || key.is_some()) {
@@ -934,13 +946,15 @@ impl<'a> Inliner<'a, '_> {
                         self.unsupported(&format!("host port {name} would lose its checked kind"))
                     );
                 }
-                if external {
+                // Destructured defaults apply to individual projections.
+                // Their producer remains the document result.
+                if external && matches!(stmt.form, Form::Define { .. }) {
                     edge = self.builder.external_definition(
                         name, edge, syntax, syntax, start.0, start.1, start.2, start.3,
                     )?;
                     env.bind_edge(name, edge, kind);
                     operand = Operand::Value(edge, kind, None);
-                } else if *mutable {
+                } else if mutable {
                     edge = self.retained_value(name, edge, kind)?;
                     let PendingValue::State(id) = edge else {
                         unreachable!()
@@ -971,30 +985,9 @@ impl<'a> Inliner<'a, '_> {
                 }
                 if !kind.has_nominal_payload()
                     && !kind.affine()
-                    && (*mutable || !module.handlers.is_empty() || published.contains(name))
+                    && (mutable || !module.handlers.is_empty() || published.contains(name))
                 {
                     bindings.push((name.as_str(), edge, key));
-                }
-            }
-            if let Form::Destructure { names, .. } = &stmt.form {
-                for (name, _) in names {
-                    let Some(Operand::Value(edge, kind, _)) = env.values.get(name.as_str()) else {
-                        return Err(self.unsupported("missing tuple member"));
-                    };
-                    let key = aggregates::storage_key(kind);
-                    if (module.external_definitions.contains(name) || published.contains(name))
-                        && (kind.affine() || key.is_some())
-                    {
-                        return Err(self.unsupported(&format!(
-                            "host port {name} would lose its checked kind"
-                        )));
-                    }
-                    if !kind.has_nominal_payload()
-                        && !kind.affine()
-                        && (!module.handlers.is_empty() || published.contains(name))
-                    {
-                        bindings.push((name.as_str(), *edge, key));
-                    }
                 }
             }
             if let Operand::Value(edge, kind, _) = operand {

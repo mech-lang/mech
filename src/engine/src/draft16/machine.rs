@@ -83,33 +83,13 @@ impl<'m, 'a> MachineArm<'m, 'a> {
             .pop()
             .ok_or("missing machine statement")?;
         self.frame.statement(&statement, None)?;
-        if let Form::Destructure { names, .. } = &statement.form {
-            let mut after = self.bindings.clone();
-            for (name, site) in names {
-                let field = site.get().ok_or("unresolved machine tuple binding")?;
-                Arc::make_mut(&mut after).insert(name.clone(), field.kind.clone());
-            }
-            self.record(node, statement)?;
-            self.bindings = after;
-            return Ok(());
+        let mut after = self.bindings.clone();
+        for (name, _, site) in statement.definitions() {
+            let field = site.get().ok_or("unresolved machine local")?;
+            Arc::make_mut(&mut after).insert(name.clone(), field.kind.clone());
         }
-        let binding = if let Form::Define { name, .. } = &statement.form {
-            Some((
-                name.clone(),
-                statement
-                    .checked
-                    .get()
-                    .ok_or("unresolved machine local")?
-                    .kind
-                    .clone(),
-            ))
-        } else {
-            None
-        };
         self.record(node, statement)?;
-        if let Some((name, kind)) = binding {
-            Arc::make_mut(&mut self.bindings).insert(name, kind);
-        }
+        self.bindings = after;
         Ok(())
     }
 

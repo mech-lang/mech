@@ -572,46 +572,43 @@ impl Module {
         frame.recording = false;
         let mut sources = BTreeMap::new();
         for (index, stmt) in self.globals.iter().enumerate() {
-            // Several captured members can share the same producer. The
-            // specialization worklist deduplicates by statement index.
-            if let Form::Destructure { names, value } = &stmt.form
-                && value.constant(&frame)
-            {
-                frame.reads = Some(Default::default());
-                frame.statement(stmt, None)?;
-                let inputs = frame.reads.take().unwrap().into_inner().locals;
-                for (name, _) in names {
-                    if frame.locals.bindings[name].constant {
-                        sources.insert(name.clone(), (index, inputs.clone()));
-                    }
-                }
+            let (value, annotation) = match &stmt.form {
+                Form::Define {
+                    mutable: false,
+                    value,
+                    annotation,
+                    ..
+                } => (value, annotation.as_deref()),
+                Form::Destructure { value, .. } => (value, None),
+                _ => continue,
+            };
+            if !value.constant(&frame) {
                 continue;
             }
-            if let Form::Define {
-                name,
-                mutable: false,
-                value,
-                annotation,
-            } = &stmt.form
-                && value.constant(&frame)
-            {
-                // A literal with a live receiver depends on that witness.
-                // It cannot be captured as a closed module constant.
-                if let Some(kind) = annotation {
-                    let mut closed = true;
-                    kind.visit_sizes(&mut |name, _| {
-                        closed &= frame.locals.bindings.get(name).is_some_and(|b| b.constant);
-                    });
-                    if !closed {
-                        continue;
-                    }
+            // A literal with a live receiver depends on that witness.
+            // It cannot be captured as a closed module constant.
+            if let Some(kind) = annotation {
+                let mut closed = true;
+                kind.visit_sizes(&mut |name, _| {
+                    closed &= frame.locals.bindings.get(name).is_some_and(|b| b.constant);
+                });
+                if !closed {
+                    continue;
                 }
-                frame.reads = Some(Default::default());
-                frame.statement(stmt, None)?;
-                let inputs = frame.reads.take().unwrap().into_inner().locals;
-                if frame.locals.bindings[name].constant {
-                    sources.insert(name.clone(), (index, inputs));
+            }
+            frame.reads = Some(Default::default());
+            frame.statement(stmt, None)?;
+            let inputs = frame.reads.take().unwrap().into_inner().locals;
+            // Several captured names can refer to the same producer. The
+            // specialization worklist deduplicates by statement index.
+            let mut names = stmt
+                .definitions()
+                .filter(|(name, ..)| frame.locals.bindings[*name].constant);
+            if let Some((first, ..)) = names.next() {
+                for (name, ..) in names {
+                    sources.insert(name.clone(), (index, inputs.clone()));
                 }
+                sources.insert(first.clone(), (index, inputs));
             }
         }
         let mut constants = BTreeMap::new();
