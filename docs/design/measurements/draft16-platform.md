@@ -9,7 +9,7 @@ requirements. This comparison starts at `ce6b77b561` on
 fetched. The specification date is 21 December 2026. MechScript is deferred.
 
 See the [verification percentage](../draft16-implementation-plan.md#work-list-for-pr-1030) and the
-[ownership checks](#observable-ownership-across-a-failed-turn) for the latest results.
+[unit and width checks](#scoped-unit-names-and-live-widths) for the latest results.
 
 ## What changed in the compiler
 
@@ -2647,6 +2647,189 @@ python3 -B scripts/draft16_progress.py --case C-0416 --case C-0559
 python3 -B scripts/draft16_progress.py --check --audit-references --since 56d3c673a7
 ```
 
+## Scoped unit names and live widths
+
+**201 of 283 groups verified (71.0%).** Seven more groups have evidence
+at `091552941e`. One example demonstrates why a group can require several
+assertions. For C-0190, a programmer can add meters to feet, store the
+sum as centimeters in binary32, then pass the stored value to a function
+that widens it. The two operations must round in the right order.
+
+```mech
+widen(x<cm_f32>) => <cm_f64> := x.
+~a<m_f64> := 0.5
+~b<ft_f64> := 1
+~> tick {
+  a = -2.1336<m>
+  b = 7<ft>
+}
+d<cm_f32> := a + b
+result := widen(d)
+result
+```
+
+| Inputs | Stored centimeter bits | Bits after widening |
+| --- | --- | --- |
+| 0.5 m and 1 ft | `0x42a0f5c3` | `0x40541eb860000000` |
+| Stored −2.1336 m and 7 ft | `0x29000000` | `0x3d20000000000000` |
+
+The first exact sum is 80.48 cm. Rounding both operands early
+would give `0x42a0f5c2`. The second sum leaves 2⁻⁴⁵ cm when the stored
+binary64 operands are converted to centimeters and added. Adding them in
+meters first would give zero. Both operand orders passed. Separate output
+checks compared the decoded semantic keys with declared centimeter controls.
+
+### What changed for the seven groups
+
+| Groups | Observation |
+| --- | --- |
+| S-0411, C-0214, C-0216 | A local declaration of `m/s` can hide the prelude spelling while `m / s` still computes velocity. Before the repair, formatting that quotient with the name reserved reported “no unambiguous spelling for this kind in the current scope”. Checking and formatting now use one scoped lookup. With the name bound to feet per second, 1 in the named unit converted to 0.3048 m/s and 1 in the quotient to 1 m/s. One-sided whitespace failed. Squared velocity and acceleration retained distinct keys. |
+| C-0190 | The live sums above agreed through the public loader, direct artifact and decoded bytecode. |
+| C-0191 | Shape and unit annotations parsed before name resolution, including unknown qualified names. |
+| C-0201 | A body-free interface preserved an optional 1×8 row of complex rationals. Local and imported `scale` doubled a filtered row to `[2 4 6]`, then `[2 6]` after only the mask changed. The kind mismatch and inversion of a live double width without a direct witness failed during checking. |
+| C-0221 | The 20 reference scales agreed with independent base-unit expressions, including 1397/3125 for miles per hour in meters per second. |
+
+C-0195, C-0207 and C-0223 are setup rows. The eight new subcases also
+carry no extra weight. Only the formatting failure above was reproduced
+as a new defect in these seven groups. The other observations extend the
+coverage of existing behaviors. The runtime supplies `m/s` in the prelude,
+so the no-alias controls use a masked name in core and `stride/period`
+on the public loader.
+
+### Shared lookup and compiler dependencies
+
+| Revision | Added | Removed | Responsibility |
+| --- | ---: | ---: | --- |
+| `091552941e` | 339 | 42 | Of these, 38 added and 38 removed lines in production core centralize name precedence and template arity. The formatter no longer selects a spelling using a second lookup policy. The remaining changes are tests. |
+| `c5c826a04a` | 45 | 59 | Core's semantic compiler owns kind parsing, template construction, size parsing and formatting validation. Removing the second feature gate keeps these together. The existing compiler alias still works. Tests separate snapshot decoding from installing concrete cell backings. |
+
+There is no bytecode or interface format change. The core
+semantic compiler already included the compilation context. That context
+needs the bound call and memory plan types even when no bytecode generator
+is present. An isolated `semantic-compiler` check produced the same 11
+missing-type diagnostics on `b195551e26`, `2c084ec712` and `572a4febff`.
+Adding `functions` explicitly passed on the first two and exposed a
+dead-code error for `Formal::Kind` and `Formal::Size` on the third. The
+dependency is now declared at the consumer. Both configurations compile.
+
+The first minimal library test build also found fixture dependencies on
+disabled storage features. After separating those dependencies, the
+bytecode fixture built an empty pool and tried to return an uninitialized
+register. It now exercises all 15 wire tags in every tested profile.
+The empty register batch test still runs without floating storage.
+
+### Checks for names and sizes
+
+The [shared runtime cases](../../../src/runtime/tests/support/promotion_parity.rs)
+and [width controls](../../../src/runtime/tests/support/review_composition.rs)
+run with optimizations off and on. The focused executor test ran source,
+compiled and decoded programs on the interpreter, resident CPU, native JIT
+and Apple M3 Metal. The last live sum observed one host lane in the
+interpreter and one kernel processing one lane on each other executor.
+Metal recorded one readback. Conversion and publication remain host work.
+The result applies to that operation only.
+
+At `091552941e`, the compiler-only engine selection passed 537 tests,
+the resident-enabled engine selection passed 1,262 and the runtime
+selection passed 1,186 with one ignored profiler on rerun. The first
+runtime run had one failure in
+`server_workspace_session_poll_without_events_is_empty`. It passed 12
+isolated repeats, a serial library run and the full parallel rerun.
+The focused syntax run passed 609 before the core change. The full core
+library passed 483. These selections overlap with package checks.
+
+At `c5c826a04a` the isolated core library passed 389 tests, 440 with
+`f64`, 446 with `f64,matrixd` and 483 with `full`. The package owner's
+all-features selection passed 582. Both the `no_std` core and
+resident-only engine checks passed. The syntax owner selection passed 593 with seven
+filtered by its `--skip large_` argument. The GPU owner selection passed
+seven memory tests. The compiler planning isolation and type/memory
+boundary checks passed.
+
+```sh
+cargo check --locked --offline --target-dir target/graph-tests -p mech-core --no-default-features --features semantic-compiler
+cargo test --locked --offline --target-dir target/graph-tests -p mech-core --no-default-features --features semantic-compiler --lib
+cargo test --locked --offline --target-dir target/graph-tests -p mech-core --no-default-features --features semantic-compiler,f64 --lib
+cargo test --locked --offline --target-dir target/graph-tests -p mech-core --no-default-features --features semantic-compiler,f64,matrixd --lib
+cargo test --offline --locked --target-dir target/graph-tests -p mech-core --features full --lib
+cargo check --locked --offline --target-dir target/graph-tests -p mech-core --no-default-features --features no_std
+cargo check --offline --locked -p mech-engine --no-default-features --features resident-artifact --target-dir target/graph-tests
+cargo test --offline --locked -p mech-engine --lib --test memory_runtime --test canonical_source_semantics --no-default-features --features full_compiler --target-dir target/graph-tests --no-fail-fast
+cargo test --locked --offline --target-dir target/graph-tests -p mech-engine --features full_compiler,serde,resident-artifact,mech-core/full --lib --test canonical_source_semantics --test canonical_source_structures --test resident_ekf_artifact_closure --test canonical_source_completion --no-fail-fast
+cargo test --locked --offline -p mech-runtime --lib --test canonical_constant_binding --test canonical_call_visibility --test canonical_declaration_handoff --test source_acceptance --test draft16_graph --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks --no-fail-fast --target-dir target/graph-tests
+MECH_REQUIRE_GPU=1 cargo test --offline --locked -p mech-gpu -p mech-stdlib --no-default-features --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native,mech-gpu/draft16-native,mech-gpu/draft16-gpu --test draft16_conformance --target-dir target/graph-tests --no-fail-fast -- unit_and_shape_boundaries_all_executors --nocapture --test-threads=1
+cargo test --locked --offline -p mech-runtime --test draft16_graph --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks --no-fail-fast --target-dir target/graph-tests
+cargo test --locked --offline -p mech-core --lib --test type_memory_contract --test binop_factory_inventory --test storage_capability --test operation_memory_requirement --test type_memory_boundary --test memory_runtime --test memory_safety --all-features
+cargo test --locked --offline -p mech-syntax --lib --test document_streaming_complexity --test document_streaming_boundaries --test document_streaming_storage --test document_streaming_lifecycle --test document_streaming_recovery --test document_streaming_resources --test document_streaming_publication --no-default-features --features full -- --skip large_
+cargo test --locked --offline -p mech-gpu --test memory_plan --test memory_runtime
+```
+
+### Memory checks across the review stack
+
+The planning and runtime checks failed on `572a4febff` with ten and two
+findings respectively. The same checks on the PR parent had nine and two
+findings. The earliest frozen-owner mismatch was present on #1001 and
+absent on `b195551e26`. The revised checks follow both frozen snapshot
+constructors, scheduled calls and their current budget and allocation
+paths. Mutations still need to fail when a writer loses its transaction
+stage, budget limits are bypassed or either placement disappears.
+
+Commits `c7168678bf`, `0a48176875`, `b7b62c1f5e` and `a9c9b9ccb0`
+changed the audits and tests by 309 added and 69 removed lines. They
+changed no runtime behavior. The scanner, planner and runtime suites
+passed 9, 59 and 163 tests. The work list and reference tools passed
+10 tests. The reviewer still needs to inspect the three remaining
+`typed_*` files and 14 source matches. The formatter consolidation
+leaves independent expression, call and control decisions open.
+
+```sh
+python3 -B scripts/check-memory-planner.py
+python3 -B scripts/check-memory-runtime.py
+python3 -B scripts/check-type-memory-boundary.py
+python3 -B -m unittest scripts.tests.test_rust_source scripts.tests.test_check_memory_planner scripts.tests.test_check_memory_runtime scripts.tests.test_draft16_progress
+```
+
+The following are local cumulative candidates. No upstream stack branch
+was rewritten. The compiler delta and the following array delta each
+matched the expected binary patch byte for byte. The comparison used
+`git diff --binary --full-index --no-renames` against the previous
+compiler rehearsal and its array child. The full cumulative whitespace
+check found 311 diagnostics in 59 pre-existing PolyBench fixture files.
+Both of the last two individual layers passed the whitespace check.
+
+| PR | Local commit | Tree | Observation |
+| --- | --- | --- | --- |
+| #1001 | `4360a9540d` | `73caeee00dafdf81b3170d1986acd9a0219fd0c3` | Both memory checks passed. Existing generated qualification logs still have whitespace diagnostics. |
+| #1029 | `a99a0f8d76` | `7dbbc5a476947769f3cadf7d749698d60cc3fd17` | Both memory checks passed. |
+| #1030 | `97f2a920b3` | `db3e37582909f4935443a46814d4d98ecc0127c7` | Rebuilt the engine and runtime here. All 134 graph tests passed. |
+| #1031 | `e383ffd49f` | `e9bfce57b5cc8799a6455029a2f5a40f12d75587` | All 134 graph tests passed on a fresh build of the engine and runtime, including the array physics controls. |
+
+The first array invocation reused the previous test executable. Its result
+is excluded. The counted run recompiled both `mech-engine` and
+`mech-runtime` in the array worktree. Use a distinct Cargo target directory
+for each layer or verify a fresh build before attributing any results.
+
+The [standard distribution check](https://github.com/mech-lang/mech/issues/1053)
+remains open. The dependency path is `standard_operations` → `setdata_default`
+→ `size` → `mech-set/u64` → `mech-core/u64`. The standard check passed on
+`b195551e26`. It rejected the same two packages on `2c084ec712`,
+`572a4febff` and `c5c826a04a`. The direct edge from `size` first
+appears in the native parent at `0d3ea8d105`. Generation of a standalone
+size factory still needs its unsigned output representation. Track the
+catalog and generated package separately in #1053.
+
+```sh
+python3 -B scripts/check-distribution-contracts.py
+cargo tree --locked --offline -p mech -e features,no-dev --target all -i mech-set
+```
+
+The [previous hosted run](https://github.com/mech-lang/mech/actions/runs/52429946046)
+on `572a4febff` ended with 19 successes, ten failures and one cancellation.
+Its same-binary job had 63 passes, ten failures and two ignored cases.
+The memory checks above cover only part of that run. The open items
+include implementation of partial moves and external recovery, compiler
+consolidation, final backend qualification and review of all four layers.
+
 ## Test evidence for this series
 
 The counts are per invocation, including overlapping controls. Do not sum
@@ -2863,7 +3046,7 @@ cargo test --locked -p mech-runtime --test draft16_graph --no-default-features \
   --target-dir target/graph-tests -- proven_integer_receivers revised_compiler_baseline
 ```
 
-The ledger has 613 rows, including 180 marked unverified. It keeps all
+The ledger keeps all
 307 source locators, including context, examples and
 deferred experiments. Suffixes split compound requirements. Rows beginning
 with `P-` record narrower executable probes. Counts of rows cannot be read

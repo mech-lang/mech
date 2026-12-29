@@ -17,6 +17,15 @@ entry points `Module::compile` and `Module::compile_with_catalog` still work.
 The syntax adapter's `Form::Import` now carries the canonical import body
 with its original nodes. Use its module, alias and item accessors.
 
+In a unit expression, `m/s` looks up one name and `m / s` computes a
+quotient. The formatter now honors the same pending and imported names
+as the checker. A local declaration can shadow a prelude abbreviation.
+See the [unit and width checks](measurements/draft16-platform.md#scoped-unit-names-and-live-widths).
+Embedders using `mech-core/semantic-compiler` get the same scoped kind
+operations as `mech-core/compiler`. The former now includes the function
+contracts needed by the compilation context. The generator remains a
+separate engine dependency. These changes preserve encoded data.
+
 Recompile sources to get the new diagnostics. A value and a function in
 the same value namespace cannot share a name. Import a constructor under
 a new name, for example `+> birth-month := calendar/month`. [Enum declarations](measurements/draft16-platform.md#nominal-identity-and-enum-declarations)
