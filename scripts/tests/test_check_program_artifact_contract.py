@@ -64,9 +64,22 @@ class ProgramArtifactContractTests(unittest.TestCase):
         failures = CHECKER.validate_canonical_compilation_product(program, changed)
         self.assertTrue(any("obtain the canonical document artifact" in failure for failure in failures), failures)
 
+    def test_inline_and_rooted_artifacts_share_planning_and_finalization(self) -> None:
+        program, runtime = self.canonical_product_sources()
+        self.assertEqual(CHECKER.validate_canonical_compilation_product(program, runtime), [])
+        for owner in ("fn canonical_document_artifact_with_projection(", "fn compile_canonical_resolved_root_artifact("):
+            body = CHECKER.function_body(runtime, owner)
+            self.assertIsNotNone(body)
+            for call in ("compile_canonical_graph_document", "finish_source_artifact"):
+                with self.subTest(owner=owner, call=call):
+                    self.assertIn(call, body)
+                    changed = runtime.replace(body, body.replace(call, "alternate", 1), 1)
+                    failures = CHECKER.validate_canonical_compilation_product(program, changed)
+                    self.assertTrue(any(owner in f and call in f for f in failures), failures)
+
     def test_document_compilation_retains_the_selected_function_catalog(self) -> None:
         program, runtime = self.canonical_product_sources()
-        preparation = CHECKER.function_body(runtime, "fn canonical_document_artifact_with_projection(")
+        preparation = CHECKER.function_body(runtime, "fn compile_canonical_graph_document(")
         self.assertIsNotNone(preparation)
         self.assertIn("Arc::clone(&self.function_catalog)", preparation)
         changed = runtime.replace(preparation, preparation.replace("Arc::clone(&self.function_catalog)", "default_catalog()", 1), 1)
@@ -75,8 +88,9 @@ class ProgramArtifactContractTests(unittest.TestCase):
 
     def test_document_compilation_retains_external_contract_resolution(self) -> None:
         program, runtime = self.canonical_product_sources()
-        preparation = CHECKER.function_body(runtime, "fn canonical_document_artifact_with_projection(")
+        preparation = CHECKER.function_body(runtime, "fn finish_source_artifact(")
         self.assertIsNotNone(preparation)
+        self.assertIn("compile_artifact_with_external_contracts", preparation)
         changed = runtime.replace(preparation, preparation.replace("compile_artifact_with_external_contracts", "compile_artifact", 1), 1)
         failures = CHECKER.validate_canonical_compilation_product(program, changed)
         self.assertTrue(any("compile_artifact_with_external_contracts" in failure for failure in failures), failures)

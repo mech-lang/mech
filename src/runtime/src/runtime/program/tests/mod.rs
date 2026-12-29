@@ -9178,6 +9178,57 @@ fn canonical_uncalled_functions_do_not_bind_resource_inputs() {
 }
 
 #[test]
+fn inline_and_rooted_interactive_artifacts_retain_the_same_prefix_result() {
+    let prefix = "first := 41.0\nfirst\n";
+    let source = format!("{prefix}later := first + 1.0\nlater\n");
+    let document = canonical_planning_test_document(&source);
+    let mut resolver = InMemorySourceResolver::new();
+    resolver
+        .insert_canonical_string("main.mec", &source)
+        .unwrap();
+    let mut compiler = RuntimeBuilder::new()
+        .function_catalog(mech_stdlib::source_native_plan_catalog())
+        .source_resolver(resolver)
+        .build_compiler()
+        .unwrap()
+        .with_retained_result_boundary(mech_syntax::document::TextSize(prefix.len() as u32));
+
+    for product in [
+        compiler.compile_interactive_document(&document).unwrap(),
+        compiler
+            .compile_canonical_interactive_root(SourceRequest::new("main.mec"))
+            .unwrap(),
+    ] {
+        let mut accepted = runtime();
+        accepted
+            .load_bytecode_program(
+                product.bytecode(),
+                crate::ResidentDurabilityPolicy::Volatile,
+            )
+            .unwrap();
+        for (name, expected) in [("document:captured-result", 41.0), ("result", 42.0)] {
+            let id = accepted
+                .published_outputs()
+                .into_iter()
+                .find_map(|(id, label)| (label == name).then_some(id))
+                .unwrap_or_else(|| panic!("missing {name}"));
+            assert_eq!(
+                canonical_f64(accepted.output_value(id).unwrap().unwrap().value()),
+                expected
+            );
+        }
+    }
+    let ordinary = compiler.compile_document(&document).unwrap();
+    assert!(
+        !ordinary
+            .artifact()
+            .outputs()
+            .iter()
+            .any(|output| output.name == "document:captured-result")
+    );
+}
+
+#[test]
 fn canonical_resolved_and_rooted_interactive_compilation_preserve_revision_and_symbols() {
     let mut resolver = InMemorySourceResolver::new();
     resolver
@@ -9583,6 +9634,21 @@ fn canonical_interactive_resource_planning_does_not_execute_host_effects() {
         .build_compiler()
         .unwrap();
     let source = "@clock := test://clock/tick{:read(delta-seconds)}\n@scene := scene://orbit/frame{:write(points)}\nanswer := @clock/delta-seconds\n@scene/points <- [answer; answer]\n";
+    let detached = canonical_planning_test_document(&format!("+> ./dep.mec\n{source}"));
+    for result in [
+        compiler.compile_document(&detached),
+        compiler.compile_interactive_document(&detached),
+    ] {
+        let error = result.err().expect("value imports require a rooted source");
+        assert!(
+            error
+                .kind_message()
+                .contains("requires rooted source compilation")
+        );
+    }
+    assert_eq!(plans.load(Ordering::SeqCst), 0);
+    assert_eq!(reads.load(Ordering::SeqCst), 0);
+
     let document = canonical_planning_test_document(source);
     for product in [
         compiler.compile_document(&document).unwrap(),

@@ -201,16 +201,37 @@ def validate_canonical_compilation_product(program: str, runtime_compiler: str) 
     artifact = function_body(runtime_compiler, "fn canonical_document_artifact(")
     if "self.canonical_document_artifact_with_projection(document,false)" not in re.sub(r"\s+", "", artifact or ""):
         failures.append("normal document artifact path does not select the retained canonical preparation owner")
-    preparation = function_body(runtime_compiler, "fn canonical_document_artifact_with_projection(")
-    compact_preparation = re.sub(r"\s+", "", preparation or "")
-    for required in (
-        "CanonicalSourceFrontend::compile_document_with_catalog_and_resources",
-        "CanonicalSourceFrontend::compile_interactive_document_with_catalog_and_resources",
-        "Arc::clone(&self.function_catalog)",
-        "program.compile_artifact_with_external_contracts(&ResidentExternalContractResolver::new(self.resources,))",
+
+    for owner, requirements in (
+        ("fn canonical_document_artifact_with_projection(", (
+            "let(program,planned_reads)=self.compile_canonical_graph_document("
+            "document,None,&mutCanonicalGraphCompilation::new(None),CanonicalGraphPurpose::Artifact,interactive,)?;",
+            "self.finish_source_artifact(&program,planned_reads)",
+        )),
+        ("fn compile_canonical_resolved_root_artifact(", (
+            "let(program,planned_reads)=matchself.compile_canonical_graph_document("
+            "retained_root(&resolved)?,Some(&resolved),&mutcontext,CanonicalGraphPurpose::Artifact,interactive,)",
+            "letartifact=self.finish_source_artifact(&program,planned_reads)?;",
+            "Ok((artifact,context.source_dependencies))",
+        )),
+        ("fn compile_canonical_graph_document(", (
+            "CanonicalSourceFrontend::compile_document_with_planning_contract_schema_drafts",
+            "CanonicalSourceFrontend::compile_interactive_document_with_planning_contract_schema_drafts",
+            "self.canonical_document_resources(&mutfrontend,&index.root,&document.document())?",
+            "letprogram=compile(&frontend,&document.document(),Arc::clone(&self.function_catalog),",
+            "self.validate_canonical_planning_step_limit(&program)?",
+            "bind_canonical_live_reads(program,reads)?",
+        )),
+        ("fn finish_source_artifact(", (
+            "letartifact=program.compile_artifact_with_external_contracts(&ResidentExternalContractResolver::new(self.resources,))",
+            "ifSelf::has_canonical_resource_write(program){self.preflight_canonical_artifact(&artifact,planned_reads)?;}",
+            "Ok(artifact)",
+        )),
     ):
-        if required not in compact_preparation:
-            failures.append(f"canonical document artifact preparation is missing {required}")
+        body = re.sub(r"\s+", "", function_body(runtime_compiler, owner) or "")
+        for required in requirements:
+            if required not in body:
+                failures.append(f"canonical document artifact preparation in {owner} is missing {required}")
     return failures
 
 

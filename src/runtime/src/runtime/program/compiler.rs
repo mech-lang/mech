@@ -56,6 +56,11 @@ use crate::{
 
 use super::{ResidentRouteFailure, ResidentRouteFailureClass, route_failure};
 
+fn retained_root(root: &ResolvedSource) -> MResult<&SourceDocument> {
+    root.source_document()
+        .ok_or_else(|| canonical_compilation_error("canonical root has no retained document"))
+}
+
 fn canonical_frontend(document: &SourceDocument) -> CanonicalSourceFrontend {
     document.canonical_frontend()
 }
@@ -486,7 +491,8 @@ impl ProgramCompiler {
         let view = self.view();
         let resolved = view.admit_resolved_source(resolved)?;
         view.compile_canonical_graph_document(
-            &resolved,
+            retained_root(&resolved)?,
+            Some(&resolved),
             &mut CanonicalGraphCompilation::new(None),
             CanonicalGraphPurpose::RetainedPlan,
             true,
@@ -1235,55 +1241,14 @@ impl<'a> ProgramCompilerView<'a> {
             self.max_source_bytes,
             u64::from(document.source().byte_len().0),
         )?;
-        let (program, planned_reads) = self.lower_document_graph(document, interactive)?;
+        let (program, planned_reads) = self.compile_canonical_graph_document(
+            document,
+            None,
+            &mut CanonicalGraphCompilation::new(None),
+            CanonicalGraphPurpose::Artifact,
+            interactive,
+        )?;
         self.finish_source_artifact(&program, planned_reads)
-    }
-
-    fn lower_document_graph(
-        &self,
-        document: &SourceDocument,
-        interactive: bool,
-    ) -> MResult<(CanonicalSourceProgram, usize)> {
-        let index = document.index_with_diagnostics()?;
-        #[cfg(all(feature = "compiler", not(feature = "no_std")))]
-        if let Some(program) =
-            self.lower_linked_types(document, None, &mut CanonicalGraphCompilation::new(None))?
-        {
-            return Ok((program, 0));
-        }
-        if let Some(import) = index
-            .root
-            .program_imports()
-            .into_iter()
-            .find(import_requires_source_dependency)
-        {
-            // This entry point has a retained document, but no resolver-owned
-            // URI/referrer. Required dependencies belong to the rooted graph
-            // compiler; a declaration-only artifact must not bypass resolution.
-            return Err(canonical_compilation_error(format!(
-                "declared source import {:?} requires rooted source compilation",
-                import.specifier,
-            )));
-        }
-        let mut frontend = self.frontend(document);
-        let (input_schemas, resource_reads, resource_writes, _) =
-            self.canonical_document_resources(&mut frontend, &index.root, &document.document())?;
-        let compile = if interactive {
-            CanonicalSourceFrontend::compile_interactive_document_with_catalog_and_resources_schema_drafts
-        } else {
-            CanonicalSourceFrontend::compile_document_with_catalog_and_resources_schema_drafts
-        };
-        let program = compile(
-            &frontend,
-            &document.document(),
-            Arc::clone(&self.function_catalog),
-            input_schemas,
-            BTreeMap::new(),
-            resource_writes,
-        )
-        .map_err(|error| canonical_compilation_error(error.to_string()))?;
-        self.validate_canonical_planning_step_limit(&program)?;
-        bind_canonical_live_reads(program, resource_reads)
     }
 
     /// The only artifact boundary for inline and rooted documents. Both
@@ -1811,7 +1776,8 @@ impl<'a> ProgramCompilerView<'a> {
         let mut context = CanonicalGraphCompilation::new(options);
         context.allow_callable_linking = !interactive;
         let (program, planned_reads) = match self.compile_canonical_graph_document(
-            &resolved,
+            retained_root(&resolved)?,
+            Some(&resolved),
             &mut context,
             CanonicalGraphPurpose::Artifact,
             interactive,
@@ -1833,16 +1799,14 @@ impl<'a> ProgramCompilerView<'a> {
 
     fn compile_canonical_graph_document(
         &self,
-        resolved: &ResolvedSource,
+        document: &SourceDocument,
+        resolved: Option<&ResolvedSource>,
         context: &mut CanonicalGraphCompilation<'_>,
         purpose: CanonicalGraphPurpose,
         interactive: bool,
     ) -> MResult<(CanonicalSourceProgram, usize)> {
         use crate::resolver::{CanonicalDocumentCompilation, SourceScope, canonical_import_values};
-        let uri = &resolved.canonical_uri;
-        let document = resolved.source_document().ok_or_else(|| {
-            canonical_compilation_error("canonical root has no retained document")
-        })?;
+        let index = document.index_with_diagnostics()?;
         let mut frontend = self.frontend(document);
         if interactive && context.active.is_empty() {
             if let Some(boundary) = self.retained_result_boundary {
@@ -1852,24 +1816,40 @@ impl<'a> ProgramCompilerView<'a> {
         #[cfg(all(feature = "compiler", not(feature = "no_std")))]
         if purpose == CanonicalGraphPurpose::Artifact
             && context.active.is_empty()
-            && let Some(program) = self.lower_linked_types(document, Some(resolved), context)?
+            && let Some(program) = self.lower_linked_types(document, resolved, context)?
         {
             return Ok((program, 0));
         }
         self.register_nominal_declarations(document, context)?;
-        if context.active.iter().any(|entry| entry == uri) {
-            return Err(canonical_compilation_error(format!(
-                "canonical source dependency cycle at {uri}"
-            )));
-        }
-        context.active.push(uri.to_owned());
-        let index = document.index_with_diagnostics()?;
         #[cfg(all(feature = "compiler", not(feature = "no_std")))]
         if purpose != CanonicalGraphPurpose::Artifact {
             require_artifact_syntax(document)?;
         }
-        let imports =
-            self.canonical_graph_imports(&index.root, uri, document.ieee_intermediates(), context)?;
+        let imports = if let Some(resolved) = resolved {
+            let uri = &resolved.canonical_uri;
+            if context.active.iter().any(|entry| entry == uri) {
+                return Err(canonical_compilation_error(format!(
+                    "canonical source dependency cycle at {uri}"
+                )));
+            }
+            context.active.push(uri.to_owned());
+            self.canonical_graph_imports(&index.root, uri, document.ieee_intermediates(), context)?
+        } else {
+            // A detached document cannot supply a resolver-owned referrer
+            // for value imports. Reject before preparing provider contracts.
+            if let Some(import) = index
+                .root
+                .program_imports()
+                .into_iter()
+                .find(import_requires_source_dependency)
+            {
+                return Err(canonical_compilation_error(format!(
+                    "declared source import {:?} requires rooted source compilation",
+                    import.specifier,
+                )));
+            }
+            Vec::new()
+        };
         let mut frontend = frontend.with_imported_enum_qualifiers(context.enum_qualifiers()?);
         let imported = canonical_import_values(&index.root, &SourceScope::Program, &imports)
             .map_err(|error| canonical_compilation_error(error.to_string()))?;
@@ -1950,8 +1930,10 @@ impl<'a> ProgramCompilerView<'a> {
         } else {
             (program, planned_read_prefix) = bind_canonical_live_reads(program, reads)?;
         }
-        self.canonical_graph_module_identity(resolved, &imports, context)?;
-        context.active.pop();
+        if let Some(resolved) = resolved {
+            self.canonical_graph_module_identity(resolved, &imports, context)?;
+            context.active.pop();
+        }
         Ok((program, planned_read_prefix))
     }
 
@@ -2121,7 +2103,8 @@ impl<'a> ProgramCompilerView<'a> {
                     false,
                 );
                 let (program, _) = self.compile_canonical_graph_document(
-                    &dependency,
+                    dependency_document,
+                    Some(&dependency),
                     context,
                     CanonicalGraphPurpose::Dependency,
                     false,

@@ -32,11 +32,6 @@ impl ProgramCompiler {
     }
 }
 
-fn retained_root(root: &ResolvedSource) -> MResult<&SourceDocument> {
-    root.source_document()
-        .ok_or_else(|| canonical_compilation_error("canonical root has no retained document"))
-}
-
 impl ProgramCompilerView<'_> {
     /// Resolve one import in the caller's scope. A resolver can expose an
     /// exact virtual name or a sibling file. Only absence permits fallback.
