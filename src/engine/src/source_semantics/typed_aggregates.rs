@@ -1114,8 +1114,20 @@ impl<'g> Scalars<'g> {
             return self.value(module, expr, domain, site);
         };
         let edge = self.value(module, expr, &Kind::Numeric(source.as_ref().clone()), site)?;
-        self.builder
-            .emit_quantity_key(edge, source, domain, self.syntax)
+        let (Kind::QuantityKey(target) | Kind::Numeric(target)) = domain else {
+            return Err(self.error("invalid numeric key domain"));
+        };
+        let [n, d] = self
+            .builder
+            .numeric_scale(&source.unit, &target.unit, self.syntax)?;
+        Ok(self.builder.emit_with_schema_draft(
+            "core/quantity-key",
+            vec![edge, n, d],
+            self.cell_schema(domain)?,
+            self.syntax,
+            "key",
+            None,
+        ))
     }
 
     fn index_ordinal(&mut self, module: &Module, index: &Expr) -> Result<PendingValue> {
@@ -1244,6 +1256,12 @@ impl SemanticBuilder {
             Kind::String => BuiltinSchema::String,
             Kind::Bool => BuiltinSchema::Bool,
             Kind::Numeric(number) => return Ok(Self::numeric_schema(number.repr)),
+            Kind::QuantityKey(_) => {
+                return Ok(SchemaDraft {
+                    body: crate::numeric_storage::quantity_key_schema(),
+                    dimension_parameters: Box::new([]),
+                });
+            }
             Kind::Meta(_) => {
                 return Ok(SchemaDraft {
                     body: SchemaBody::ReifiedType,
