@@ -271,13 +271,14 @@ class TypeSystemCheckerTests(unittest.TestCase):
 
     def test_formula_routing_checks_both_numeric_and_catalog_decisions(self):
         sources = {p: (REPOSITORY / p).read_text(encoding="utf-8") for p in CHECKER.REQUIRED}
+        self.assertEqual(CHECKER.operator_failures(sources), [])
         for module, call in (
             ("frontend", "infix_operands"),
             ("frontend", "resolve_maintained_call(name,"),
             ("frontend", "emit_checked_operation(name,"),
             ("numeric_boundaries", "CheckedOperation::resolve"),
             ("numeric_emission", "verify_resolved_operator"),
-            ("checked_numeric", "Number::resolve_binary"),
+            ("checked_numeric", "Number::resolve_binary_with_intermediates"),
         ):
             with self.subTest(call=call):
                 path = f"src/engine/src/source_semantics/{module}.rs"
@@ -287,9 +288,24 @@ class TypeSystemCheckerTests(unittest.TestCase):
                 failures = CHECKER.operator_failures({**sources, path: changed})
                 self.assertTrue(any("formula +" in failure for failure in failures), failures)
 
+    def test_formula_numeric_branch_cannot_bypass_or_repeat_planning(self):
+        sources = {p: (REPOSITORY / p).read_text(encoding="utf-8") for p in CHECKER.REQUIRED}
+        path = "src/engine/src/source_semantics/checked_numeric.rs"
+        changed = sources[path].replace("Number::resolve_binary_with_intermediates", "Number::resolve_binary")
+        self.assertIn("formula + does not select the core numeric planner",
+                      CHECKER.operator_failures({**sources, path: changed}))
+
+        path = "src/engine/src/source_semantics/numeric_boundaries.rs"
+        for call in ("CheckedOperation::resolve", "Number::resolve_binary",
+                     "a.resolve_binary_with_intermediates", "a.binary"):
+            with self.subTest(call=call):
+                changed = sources[path].replace("let Some(decision) =", f"{call}(); let Some(decision) =")
+                self.assertIn("formula + must resolve numeric operands exactly once",
+                              CHECKER.operator_failures({**sources, path: changed}))
+
     def test_formula_numeric_branch_cannot_probe_storage(self):
         root = self.fixture()
-        call = "let Some(decision) = CheckedOperation::resolve"
+        call = "let Some(decision) ="
         self.replace(
             root, "src/engine/src/source_semantics/numeric_boundaries.rs",
             call, "a.representation();\n        " + call,

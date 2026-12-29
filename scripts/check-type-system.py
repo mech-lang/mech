@@ -187,13 +187,20 @@ def operator_failures(sources: dict[str, str]) -> list[str]:
 
     pair = route("numeric_boundaries", "numeric_pair", "CheckedOperation::resolve",
                  "numeric_arithmetic")
-    if not re.search(r"\barithmetic\s*\(\s*Arithmetic\s*,\s*Number::resolve_binary\s*\)"
+    if not re.search(r"\barithmetic\s*\(\s*Arithmetic\s*,\s*"
+                     r"Number::resolve_binary_with_intermediates\s*\)"
                      r"\s*\{[^}]*\bAdd\s*=>", files["checked_numeric"]):
         failures.append("formula + does not select the core numeric planner")
     arithmetic = route("numeric_emission", "numeric_arithmetic", "emit_resolved_arithmetic",
                        "verify_resolved_operator", "numeric_result")
-    route("numeric_boundaries", "emit_resolved_arithmetic", "verify_resolved_operator",
-          "emit_numeric_operation")
+    emission = route("numeric_boundaries", "emit_resolved_arithmetic", "verify_resolved_operator",
+                     "emit_numeric_operation")
+    # The checked decision owns the plan. Neither routing nor emission
+    # may re-plan the operands through a second call or a direct Number API.
+    routing = "\n".join((front, infix, pair, arithmetic, emission))
+    if (len(re.findall(r"\bCheckedOperation::resolve\s*\(", routing)) != 1
+            or re.search(r"\b(?:binary|resolve_binary(?:_with_intermediates)?)\s*\(", routing)):
+        failures.append("formula + must resolve numeric operands exactly once")
     route("numeric_boundaries", "verify_resolved_operator", "verify_checked_declaration")
 
     # The schema helper representation(&schema.body) describes a literal's
