@@ -114,9 +114,17 @@ pub enum RuntimeParticipantDecision {
 }
 
 pub trait RuntimeParticipantRecovery {
-    /// Resolve the original preparation idempotently. Providers must reject
-    /// unknown identities and conflicting decisions. A lost reply may cause
-    /// another call with the same identity and decision.
+    /// A restart-capable participant persists resolved identities. It can
+    /// also prove absence when cancellation races the original preparation.
+    /// Opting in means an Abort for a never-created preparation is an
+    /// idempotent no-op. A matching Commit must still require preparation.
+    fn supports_durable_decisions(&self) -> bool {
+        false
+    }
+
+    /// Resolve the original preparation idempotently. Reject mismatched
+    /// identities, unprepared commits and conflicting decisions. A lost
+    /// reply may cause another call with the same identity and decision.
     fn resolve(
         &self,
         id: crate::RuntimeEffectId,

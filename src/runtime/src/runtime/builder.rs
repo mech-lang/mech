@@ -331,6 +331,8 @@ impl RuntimeBuilder {
             program_execution_info: Default::default(),
             #[cfg(feature = "resident-routing")]
             next_resident_instance: 1,
+            #[cfg(feature = "resident-recovery")]
+            resident_journal: None,
             #[cfg(feature = "resident-routing")]
             resident_memory_budget,
             #[cfg(feature = "resident-routing")]

@@ -68,6 +68,11 @@ pub(crate) fn unsupported_route(reason: impl Into<String>) -> mech_core::MechErr
 }
 
 pub(crate) fn ensure_supported_durability(policy: ResidentDurabilityPolicy) -> MResult<()> {
+    #[cfg(feature = "resident-recovery")]
+    if policy == ResidentDurabilityPolicy::SynchronousDurable {
+        // The loader also requires an exclusive journal and an external plan.
+        return Ok(());
+    }
     if matches!(
         policy,
         ResidentDurabilityPolicy::Volatile | ResidentDurabilityPolicy::Retained
@@ -99,6 +104,8 @@ impl MechRuntime {
         while let Some(receipt) = execution.coordinator.release_next_receipt() {
             evidence.receipts.push(receipt);
         }
+        #[cfg(feature = "resident-recovery")]
+        execution.coordinator.save_progress()?;
         Ok(evidence)
     }
 

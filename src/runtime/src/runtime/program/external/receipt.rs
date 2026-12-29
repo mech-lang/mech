@@ -4,6 +4,10 @@ use mech_core::{
 
 use crate::turn_record::{AccountedRecord, OwnedTurnRecord, sealed::Sealed};
 
+#[cfg_attr(
+    feature = "resident-recovery",
+    derive(serde::Serialize, serde::Deserialize)
+)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u8)]
 pub enum ResidentExternalTurnMode {
@@ -25,6 +29,10 @@ impl ResidentExternalTurnMode {
     }
 }
 
+#[cfg_attr(
+    feature = "resident-recovery",
+    derive(serde::Serialize, serde::Deserialize)
+)]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ResidentTurnReceiptV1 {
     pub version: u16,

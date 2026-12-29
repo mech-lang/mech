@@ -45,6 +45,11 @@ use crate::runtime::effect_journal::{
     RuntimeEffectJournal, deliver_prepared_after_commit, validate_prepared_after_commit,
 };
 
+#[cfg(feature = "resident-recovery")]
+mod recovery;
+#[cfg(feature = "resident-recovery")]
+pub(crate) use recovery::{JournalLocation, OpeningJournal};
+
 const MAX_FAILURE_MESSAGE_BYTES: usize = 256;
 const MAX_FAILURE_KIND_BYTES: usize = 64;
 
@@ -195,6 +200,8 @@ pub struct ResidentExternalCoordinator {
     // the number of distinct effect sites, never their payload sizes.
     effect_workspace: Option<Vec<MaterializedEffect>>,
     instance: Option<ReactiveInstance>,
+    #[cfg(feature = "resident-recovery")]
+    recovery: Option<recovery::Journal>,
     publication_authority: RuntimeResidentPublicationAuthority,
     instance_id: ReactiveInstanceId,
     program_revision: ProgramRevision,
@@ -393,6 +400,8 @@ impl ResidentExternalCoordinator {
         let pending_live_input_bytes = vec![0; bound.observations().len()];
         Ok(Self {
             instance: Some(instance),
+            #[cfg(feature = "resident-recovery")]
+            recovery: None,
             effect_workspace: None,
             publication_authority,
             instance_id,
@@ -466,17 +475,35 @@ impl ResidentExternalCoordinator {
     /// Selection changes the next turn's dispatch. Never change the active
     /// implementation under a prepared turn or outstanding delivery.
     #[cfg(feature = "resident-routing")]
-    pub(crate) fn selection_instance(&mut self) -> MResult<&mut ReactiveInstance> {
+    pub(crate) fn select_callback(
+        &mut self,
+        slot: &str,
+        module: &str,
+        export: &str,
+        incompatible: impl FnOnce(mech_engine::resident::ResidentActivationError) -> MechError,
+    ) -> MResult<()> {
         self.ensure_healthy()?;
         if self.has_active_candidate() || self.pending_outbox_count() != 0 {
             return invalid_coordinator(
                 "cannot replace a callback during a turn or pending delivery",
             );
         }
-        Ok(self
-            .instance
-            .as_mut()
-            .expect("resident instance is present"))
+        let mut instance = self.instance.take().expect("resident instance is present");
+        let result = instance
+            .prepare_callback_selection(slot, module, export)
+            .map_err(incompatible)
+            .and_then(|choice| {
+                #[cfg(feature = "resident-recovery")]
+                self.save_selection(&choice)?;
+                choice.commit();
+                Ok(())
+            });
+        self.instance = Some(instance);
+        result?;
+        self.published_state_hash = self.instance().published_state_hash();
+        #[cfg(feature = "resident-recovery")]
+        self.check_store()?;
+        Ok(())
     }
 
     #[cfg(feature = "resident-routing-source")]
@@ -736,7 +763,7 @@ impl ResidentExternalCoordinator {
         self.install_pending_live_input_replacements(replacements)
     }
 
-    #[cfg(feature = "resident-routing-source")]
+    #[cfg(any(feature = "resident-routing-source", feature = "resident-recovery"))]
     fn install_live_input_replacements(
         &mut self,
         replacements: Vec<(usize, Value, usize)>,
@@ -805,7 +832,7 @@ impl ResidentExternalCoordinator {
         Ok(())
     }
 
-    #[cfg(feature = "resident-routing-source")]
+    #[cfg(any(feature = "resident-routing-source", feature = "resident-recovery"))]
     fn install_published_live_input_replacements(
         &mut self,
         replacements: Vec<(usize, Value, usize)>,
@@ -1995,6 +2022,21 @@ impl ResidentExternalCoordinator {
         let summary = prepared_turn.summary();
         let header = accepted_header(turn, transaction, rejected_evidence.input_range);
         let mut journal = RuntimeEffectJournal::new();
+        #[cfg(feature = "resident-recovery")]
+        if let Err(error) = self.before_prepare(&materialized) {
+            prepared_turn.abort();
+            drop(outbox_permit);
+            return self.append_rejected(
+                receipt_permit,
+                turn,
+                transaction,
+                rejected_evidence,
+                before_epoch,
+                mode,
+                TurnFailurePhase::Recording,
+                error,
+            );
+        }
         if let Err(failure) = self.prepare_provider_effects(&materialized, &mut journal) {
             prepared_turn.abort();
             drop(outbox_permit);
@@ -2094,6 +2136,14 @@ impl ResidentExternalCoordinator {
                 self.accepted_receipt_body(rejected_evidence, summary, mode)
             })
             .and_then(|receipt| {
+                #[cfg(feature = "resident-recovery")]
+                self.before_publish(
+                    turn,
+                    &prepared_turn,
+                    &materialized,
+                    &receipt,
+                    prepared_outbox.as_ref(),
+                )?;
                 // Dropping the unpublished turn also discards its candidate.
                 self.publish_prepared(turn, prepared_turn)?;
                 Ok(receipt)
@@ -2116,6 +2166,8 @@ impl ResidentExternalCoordinator {
 
         #[cfg(feature = "runtime_bench_probes")]
         let _phase = enter(Phase::Delivery);
+        #[cfg(feature = "resident-recovery")]
+        self.check_store()?;
         let commit = journal.commit_transactional();
         if !commit.failures.is_empty() {
             let failures = commit
@@ -2128,6 +2180,8 @@ impl ResidentExternalCoordinator {
                 turn,
                 failure_hash: failures_hash(&failures),
             };
+            #[cfg(feature = "resident-recovery")]
+            self.save_progress()?;
             return Ok(ResidentExternalTurnOutcome::PublishedIndeterminate {
                 turn,
                 receipt_sequence,
@@ -2153,7 +2207,7 @@ impl ResidentExternalCoordinator {
         mode: ResidentExternalTurnMode,
     ) -> Result<LiveInputBatch, CaptureFailure> {
         let mut facts: Vec<LiveInputFact> = Vec::with_capacity(self.bound.observations().len());
-        let retain_history = self.durability == ResidentDurabilityPolicy::Retained;
+        let retain_history = self.durability != ResidentDurabilityPolicy::Volatile;
         for (ordinal, observation) in self.bound.observations().iter().enumerate() {
             let fact = (|| -> MResult<LiveInputFact> {
                 let sequence_value = self
@@ -2419,25 +2473,7 @@ impl ResidentExternalCoordinator {
         let mut ordinary = Vec::with_capacity(self.bound.ordinary_effect_count());
         for effect in effects {
             if let Some(delivery) = resident_outbox_policy(&effect.bound.interaction)? {
-                ordinary.push(OwnedEffectIntent {
-                    id: OutboxEffectId {
-                        turn_id: effect.turn,
-                        ordinal: effect.bound.ordinal,
-                    },
-                    operation: effect.bound.request.operation.clone(),
-                    target: format!(
-                        "{}#{}",
-                        effect.bound.request.base_uri, effect.bound.request.path
-                    ),
-                    payload: ResidentOutboxPayload::new(
-                        effect.bound.requirement,
-                        effect.value.clone(),
-                        effect.payload_hash,
-                        effect.retained_bytes,
-                    ),
-                    idempotency_key: effect.idempotency_key.clone(),
-                    delivery,
-                });
+                ordinary.push(effect.outbox_intent(delivery));
             }
         }
         if ordinary.is_empty() {
@@ -2570,6 +2606,8 @@ impl ResidentExternalCoordinator {
                     }
                 }
             }
+            #[cfg(feature = "resident-recovery")]
+            self.before_delivery()?;
             let result = self
                 .authorize_dispatch(id, front.payload.requirement)
                 .and_then(|()| match current.as_mut() {
@@ -2647,6 +2685,8 @@ impl ResidentExternalCoordinator {
                 }
             }
         }
+        #[cfg(feature = "resident-recovery")]
+        self.save_progress()?;
         Ok(failures)
     }
 
@@ -2735,6 +2775,8 @@ impl ResidentExternalCoordinator {
     /// reservation, authorization grant or deferred dispatch occurs here.
     pub fn recover_participants(&mut self) -> MResult<()> {
         use crate::RuntimeParticipantDecision;
+        #[cfg(feature = "resident-recovery")]
+        self.check_store()?;
         self.ensure_live_bindings()?;
         let decision = match self.health {
             ResidentExternalHealth::Healthy => return Ok(()),
@@ -2762,15 +2804,10 @@ impl ResidentExternalCoordinator {
                 .provider_binding
                 .as_ref()
                 .ok_or_else(|| invalid_value("missing participant provider".into()))?;
-            let participant = binding
-                .participant(request_write_intent(effect)?)?
-                .ok_or_else(|| invalid_value("provider lacks isolated decision recovery".into()))?;
-            crate::runtime::extension::invoke_extension(
-                format_args!("resource provider `{}`", binding.scheme()),
-                "resolve",
-                || participant.resolve(*id, key, decision),
-            )?;
+            resolve_participant(binding, request_write_intent(effect)?, *id, key, decision)?;
             self.unresolved.pop_front();
+            #[cfg(feature = "resident-recovery")]
+            self.save_progress()?;
         }
         self.health = ResidentExternalHealth::Healthy;
         Ok(())
@@ -2930,6 +2967,8 @@ impl ResidentExternalCoordinator {
         })?;
         let receipt_sequence = self.append_live_receipt(prepared);
         self.last_rejected_turn = Some(turn);
+        #[cfg(feature = "resident-recovery")]
+        self.save_rejection()?;
         Ok(ResidentExternalTurnOutcome::Rejected {
             turn,
             receipt_sequence,
@@ -3082,6 +3121,8 @@ impl ResidentExternalCoordinator {
     }
 
     fn ensure_healthy(&self) -> MResult<()> {
+        #[cfg(feature = "resident-recovery")]
+        self.check_store()?;
         if self.health == ResidentExternalHealth::Healthy {
             Ok(())
         } else {
@@ -3450,6 +3491,34 @@ impl ProviderPreparationFailure {
     }
 }
 
+impl MaterializedEffect {
+    fn outbox_intent(
+        &self,
+        delivery: OutboxDeliveryPolicy,
+    ) -> OwnedEffectIntent<ResidentOutboxPayload> {
+        let effect = self;
+        OwnedEffectIntent {
+            id: OutboxEffectId {
+                turn_id: effect.turn,
+                ordinal: effect.bound.ordinal,
+            },
+            operation: effect.bound.request.operation.clone(),
+            target: format!(
+                "{}#{}",
+                effect.bound.request.base_uri, effect.bound.request.path
+            ),
+            payload: ResidentOutboxPayload::new(
+                effect.bound.requirement,
+                effect.value.clone(),
+                effect.payload_hash,
+                effect.retained_bytes,
+            ),
+            idempotency_key: effect.idempotency_key.clone(),
+            delivery,
+        }
+    }
+}
+
 fn materialize_effects(
     prepared: &PreparedResidentTurn<'_>,
     artifact: &ProgramArtifact,
@@ -3482,42 +3551,52 @@ fn materialize_effects_in(
                 )
             })?;
         let value = prepared.materialize_effect_payload(intent.ordinal)?;
-        let value_schemas = value
-            .schemas()
-            .ok_or_else(|| invalid_value("effect payload lost its schema table".to_owned()))?;
-        let payload_hash = value
-            .value_hash(&value_schemas)
-            .map_err(|error| invalid_value(format!("effect payload hash failed: {error:?}")))?;
-        let retained_bytes = value
-            .canonical_payload_len(&value_schemas)
-            .map_err(|error| invalid_value(format!("effect payload encoding failed: {error:?}")))?
-            .checked_add(core::mem::size_of::<ResidentOutboxPayload>())
-            .ok_or_else(|| invalid_value("effect payload byte accounting overflows".to_owned()))?;
-        let requirement = artifact
-            .requirements()
-            .get(binding.requirement)
-            .ok_or_else(|| {
-                invalid_value("effect requirement disappeared from artifact".to_owned())
-            })?;
-        let idempotency_key = resident_idempotency_key(
-            instance,
-            artifact.revision(),
-            turn,
-            intent.ordinal,
-            requirement,
-            payload_hash,
-        )?;
-        effects.push(MaterializedEffect {
-            turn,
-            id: resident_effect_id(instance, turn, intent.ordinal),
-            bound: binding.clone(),
-            value,
-            payload_hash,
-            idempotency_key,
-            retained_bytes,
-        });
+        effects.push(materialize_effect(
+            binding, value, artifact, instance, turn,
+        )?);
     }
     Ok(effects)
+}
+
+fn materialize_effect(
+    binding: &BoundResidentEffect,
+    value: Value,
+    artifact: &ProgramArtifact,
+    instance: ReactiveInstanceId,
+    turn: TurnId,
+) -> MResult<MaterializedEffect> {
+    let value_schemas = value
+        .schemas()
+        .ok_or_else(|| invalid_value("effect payload lost its schema table".to_owned()))?;
+    let payload_hash = value
+        .value_hash(&value_schemas)
+        .map_err(|error| invalid_value(format!("effect payload hash failed: {error:?}")))?;
+    let retained_bytes = value
+        .canonical_payload_len(&value_schemas)
+        .map_err(|error| invalid_value(format!("effect payload encoding failed: {error:?}")))?
+        .checked_add(core::mem::size_of::<ResidentOutboxPayload>())
+        .ok_or_else(|| invalid_value("effect payload byte accounting overflows".to_owned()))?;
+    let requirement = artifact
+        .requirements()
+        .get(binding.requirement)
+        .ok_or_else(|| invalid_value("effect requirement disappeared from artifact".to_owned()))?;
+    let idempotency_key = resident_idempotency_key(
+        instance,
+        artifact.revision(),
+        turn,
+        binding.ordinal,
+        requirement,
+        payload_hash,
+    )?;
+    Ok(MaterializedEffect {
+        turn,
+        id: resident_effect_id(instance, turn, binding.ordinal),
+        bound: binding.clone(),
+        value,
+        payload_hash,
+        idempotency_key,
+        retained_bytes,
+    })
 }
 
 fn effect_batch_hash(effects: &[MaterializedEffect]) -> [u8; 32] {
@@ -3532,12 +3611,26 @@ fn effect_batch_hash(effects: &[MaterializedEffect]) -> [u8; 32] {
     *hash.finalize().as_bytes()
 }
 
+fn resolve_participant(
+    binding: &crate::resource::RuntimeResidentProviderBinding,
+    intent: RuntimeResourceWriteIntent,
+    id: RuntimeEffectId,
+    key: &str,
+    decision: crate::RuntimeParticipantDecision,
+) -> MResult<()> {
+    let participant = binding
+        .participant(intent)?
+        .ok_or_else(|| invalid_value("provider lacks isolated decision recovery".into()))?;
+    crate::runtime::extension::invoke_extension(
+        format_args!("resource provider `{}`", binding.scheme()),
+        "resolve",
+        || participant.resolve(id, key, decision),
+    )
+}
+
 fn request_write_intent(effect: &BoundResidentEffect) -> MResult<RuntimeResourceWriteIntent> {
-    match effect.request.intent {
-        mech_core::ResourceIntent::Assign => Ok(RuntimeResourceWriteIntent::Assign),
-        mech_core::ResourceIntent::Send => Ok(RuntimeResourceWriteIntent::Send),
-        mech_core::ResourceIntent::Read => invalid_coordinator("effect requirement is not a write"),
-    }
+    super::provider::write_intent(&effect.request)
+        .ok_or_else(|| invalid_value("effect requirement is not a write".into()))
 }
 
 fn prepared_protocol_matches(

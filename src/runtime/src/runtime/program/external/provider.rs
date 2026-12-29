@@ -240,7 +240,7 @@ pub fn bind_replay_requirements(
     })
 }
 
-fn resource_requirement(
+pub(super) fn resource_requirement(
     artifact: &ProgramArtifact,
     id: ApplicationRequirementId,
     node: NodeId,
@@ -298,7 +298,7 @@ fn requires_provider_idempotency(interaction: &ExternalInteraction) -> bool {
     )
 }
 
-fn write_intent(
+pub(super) fn write_intent(
     request: &mech_core::ExecutionResourceRequest,
 ) -> Option<RuntimeResourceWriteIntent> {
     match request.intent {
@@ -308,7 +308,7 @@ fn write_intent(
     }
 }
 
-fn compare_contract(
+pub(super) fn compare_contract(
     artifact: &ProgramArtifact,
     node: NodeId,
     provider: &OperationContractDeclaration,

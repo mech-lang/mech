@@ -130,6 +130,11 @@ impl CapacityController {
         })
     }
 
+    #[cfg(feature = "resident-recovery")]
+    pub(super) fn next_sequence(&self) -> MResult<LedgerSequence> {
+        self.lock().sequences.peek()
+    }
+
     pub(crate) const fn identity(&self) -> u64 {
         self.identity
     }
@@ -355,8 +360,8 @@ impl CapacityController {
         self.lock().generation = generation;
     }
 
-    #[cfg(test)]
-    pub(super) fn set_sequence_for_test(&self, next: NonZeroU64) {
+    #[cfg(any(test, feature = "resident-recovery"))]
+    pub(super) fn set_next_sequence(&self, next: NonZeroU64) {
         self.lock().sequences = CheckedSequenceAllocator::starting_at(next);
     }
 

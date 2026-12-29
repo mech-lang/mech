@@ -23,6 +23,15 @@ pub struct PreparedOutboxBatch<P> {
 }
 
 impl<P> PreparedOutboxBatch<P> {
+    #[cfg(feature = "resident-recovery")]
+    pub(crate) fn iter(&self) -> impl Iterator<Item = &OwnedEffectIntent<P>> {
+        self.effects
+            .as_deref()
+            .expect("prepared outbox entries")
+            .iter()
+            .map(|(_, intent)| intent)
+    }
+
     fn into_parts(mut self) -> (CapacityReservation, Vec<(usize, OwnedEffectIntent<P>)>) {
         let reservation = self
             .reservation

@@ -70,24 +70,27 @@ impl MechRuntime {
     #[cfg(feature = "resident-routing")]
     pub fn select_callback(&mut self, slot: &str, module: &str, export: &str) -> MResult<()> {
         self.revalidate_active_resident_grants()?;
-        let instance = match &mut self.active_program {
-            ActiveProgramExecution::ResidentPure(active) => &mut active.instance,
-            ActiveProgramExecution::ResidentExternal(active) => {
-                preflight_callback_sites(&self.resources, &active.artifact)?;
-                active.coordinator.selection_instance()?
-            }
-            ActiveProgramExecution::None => {
-                return Err(invalid_active_program(
-                    "callback selection requires an active program",
-                ));
-            }
-        };
-        instance.select_callback(slot, module, export).map_err(|_| {
+        let incompatible = |_| {
             route_failure(
                 ResidentRouteFailureClass::SemanticUnsupported,
                 format!("no compatible linked replacement {module}/{export} for {slot}"),
             )
-        })
+        };
+        match &mut self.active_program {
+            ActiveProgramExecution::ResidentPure(active) => active
+                .instance
+                .select_callback(slot, module, export)
+                .map_err(incompatible),
+            ActiveProgramExecution::ResidentExternal(active) => {
+                preflight_callback_sites(&self.resources, &active.artifact)?;
+                active
+                    .coordinator
+                    .select_callback(slot, module, export, incompatible)
+            }
+            ActiveProgramExecution::None => Err(invalid_active_program(
+                "callback selection requires an active program",
+            )),
+        }
     }
 
     #[cfg(feature = "resident-routing-source")]
@@ -387,6 +390,32 @@ impl MechRuntime {
             ));
         }
         let external = !artifact.requirements().is_empty();
+        #[cfg(feature = "resident-recovery")]
+        let journal = if durability == crate::ResidentDurabilityPolicy::SynchronousDurable {
+            if !external {
+                return Err(route_failure(
+                    ResidentRouteFailureClass::InternalFailure,
+                    "synchronous durability requires a resident external coordinator",
+                ));
+            }
+            let location = self.resident_journal.take().ok_or_else(|| {
+                route_failure(
+                    ResidentRouteFailureClass::InternalFailure,
+                    "configure a resident recovery journal before loading",
+                )
+            })?;
+            Some(super::external::OpeningJournal::open(
+                location,
+                artifact.revision(),
+            )?)
+        } else {
+            if self.resident_journal.is_some() {
+                return Err(invalid_active_program(
+                    "a configured journal requires synchronous durability",
+                ));
+            }
+            None
+        };
         let activation_options = ResidentActivationOptions {
             memory_budget: self.resident_memory_budget.clone(),
             integrity: ResidentIntegrityMode::Checked,
@@ -473,7 +502,13 @@ impl MechRuntime {
             });
         }
 
+        #[cfg(not(feature = "resident-recovery"))]
         let instance_id = self.allocate_resident_instance()?;
+        #[cfg(feature = "resident-recovery")]
+        let instance_id = match &journal {
+            Some(opening) => opening.instance(),
+            None => self.allocate_resident_instance()?,
+        };
         let mut instance = prepared_activation
             .realize(instance_id)
             .map_err(|error| activation_failure_for_artifact(&artifact, error))?;
@@ -500,6 +535,14 @@ impl MechRuntime {
         let prepared_initial;
         let active = if external {
             let authority = authority.expect("external authority was built");
+            // Restoration reuses normal retained binding. The journal
+            // upgrades it before the first observation or publication.
+            #[cfg(feature = "resident-recovery")]
+            let durability = if journal.is_some() {
+                crate::ResidentDurabilityPolicy::Retained
+            } else {
+                durability
+            };
             let mut coordinator = ResidentExternalCoordinator::new_live(
                 instance,
                 Arc::clone(&artifact),
@@ -511,7 +554,18 @@ impl MechRuntime {
             let trigger_sources = coordinator.trigger_sources()?;
             let input_sources = coordinator.input_sources()?;
             self.ensure_exact_resident_input_drivers(&input_sources)?;
-            let bootstrap = self.bootstrap_external(&mut coordinator, &mut info, initial_output);
+            #[cfg(feature = "resident-recovery")]
+            let restored = match journal {
+                Some(opening) => coordinator.attach_journal(opening, &mut info)?,
+                None => false,
+            };
+            #[cfg(not(feature = "resident-recovery"))]
+            let restored = false;
+            let bootstrap = if restored {
+                Ok(None)
+            } else {
+                self.bootstrap_external(&mut coordinator, &mut info, initial_output)
+            };
             let retain = coordinator.needs_recovery();
             let execution = ActiveProgramExecution::ResidentExternal(ResidentExternalExecution {
                 artifact,
