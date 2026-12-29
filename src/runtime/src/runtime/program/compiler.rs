@@ -783,6 +783,38 @@ impl<'a> CanonicalGraphCompilation<'a> {
     }
 }
 
+struct CanonicalDocumentRequests {
+    reads: BTreeMap<String, ExecutionResourceRequest>,
+    writes: BTreeMap<String, ExecutionResourceRequest>,
+    observations: Vec<String>,
+}
+
+impl CanonicalDocumentRequests {
+    fn plan(
+        &self,
+        mut plan_read: impl FnMut(RuntimeResourceReadRequest) -> MResult<Option<Value>>,
+    ) -> MResult<(
+        BTreeMap<String, mech_core::SchemaDraft>,
+        BTreeMap<String, Value>,
+    )> {
+        let mut schemas = BTreeMap::new();
+        let mut samples = BTreeMap::new();
+        for name in &self.observations {
+            let request = &self.reads[name];
+            let read = RuntimeResourceReadRequest {
+                base_uri: request.base_uri.clone(),
+                path: request.path.clone(),
+                context_name: request.context_name.clone(),
+            };
+            if let Some(value) = plan_read(read).map_err(classify_source_planning)? {
+                schemas.insert(name.clone(), canonical_planned_read_schema(&value)?);
+                samples.insert(name.clone(), value);
+            }
+        }
+        Ok((schemas, samples))
+    }
+}
+
 struct CanonicalDocumentPlanning {
     reads: BTreeMap<String, ExecutionResourceRequest>,
     values: BTreeMap<String, Value>,
@@ -946,23 +978,14 @@ impl<'a> ProgramCompilerView<'a> {
         let checked = frontend.needs_type_environment(&document.document());
         #[cfg(not(all(feature = "compiler", not(feature = "no_std"))))]
         let checked = false;
-        // Check every lexical grant before looking up even one payload.
-        // Checked observations have a declared kind or request inference
-        // during collection, after the module imports have been admitted.
-        let (mut schemas, reads, writes, mut values) = self
-            .canonical_document_resources_with_read_planner(
-                &mut frontend,
-                &index.root,
-                &document.document(),
-                |request| {
-                    if checked {
-                        Ok(None)
-                    } else {
-                        self.resources.plan_read(request).map(Some)
-                    }
-                },
-            )?;
-        if checked && !writes.is_empty() {
+        // A detached value must never shadow a provider. Check the
+        // complete input set before requesting even an ordinary sample.
+        let requests =
+            self.canonical_document_requests(&mut frontend, &index.root, &document.document())?;
+        let reads = &requests.reads;
+        let mut schemas = BTreeMap::new();
+        let mut values = BTreeMap::new();
+        if checked && !requests.writes.is_empty() {
             return Err(canonical_compilation_error(
                 "detached projections cannot stage provider writes",
             ));
@@ -1008,9 +1031,9 @@ impl<'a> ProgramCompilerView<'a> {
                     external,
                     published.unwrap_or(&BTreeSet::new()),
                     self.graph_options,
-                    &reads,
+                    reads,
                     |provider, path| {
-                        self.checked_observation_schema(&reads, &mut planned, provider, path)
+                        self.checked_observation_schema(reads, &mut planned, provider, path)
                             .map_err(|error| {
                                 let message = error.display_message();
                                 planning_error = Some(error);
@@ -1039,9 +1062,24 @@ impl<'a> ProgramCompilerView<'a> {
                     values.insert(input.name.clone(), value.clone());
                 }
             }
-            return Ok((CanonicalDocumentPlanning { reads, values }, live, defaults));
+            return Ok((
+                CanonicalDocumentPlanning {
+                    reads: requests.reads,
+                    values,
+                },
+                live,
+                defaults,
+            ));
         }
-        let context = CanonicalDocumentPlanning { reads, values };
+        let (read_schemas, samples) =
+            requests.plan(|read| self.resources.plan_read(read).map(Some))?;
+        schemas.extend(read_schemas);
+        values.extend(samples);
+        let writes = requests.writes;
+        let context = CanonicalDocumentPlanning {
+            reads: requests.reads,
+            values,
+        };
         let (live, defaults) = if let Some(names) = published {
             frontend
                 .compile_document_with_planning_contract_schema_drafts(
@@ -2216,13 +2254,27 @@ impl<'a> ProgramCompilerView<'a> {
         frontend: &mut CanonicalSourceFrontend,
         index: &SourceIndex,
         document: &mech_syntax::document::DocumentSyntax,
-        mut plan_read: impl FnMut(RuntimeResourceReadRequest) -> MResult<Option<Value>>,
+        plan_read: impl FnMut(RuntimeResourceReadRequest) -> MResult<Option<Value>>,
     ) -> MResult<(
         BTreeMap<String, mech_core::SchemaDraft>,
         BTreeMap<String, ExecutionResourceRequest>,
         BTreeMap<String, ExecutionResourceRequest>,
         BTreeMap<String, Value>,
     )> {
+        let requests = self.canonical_document_requests(frontend, index, document)?;
+        let (schemas, samples) = requests.plan(plan_read)?;
+        Ok((schemas, requests.reads, requests.writes, samples))
+    }
+
+    /// Resolve lexical grants and occurrence order without touching a
+    /// provider. Retain the frontend's checked context records alongside
+    /// these requests when planning is deferred.
+    fn canonical_document_requests(
+        &self,
+        frontend: &mut CanonicalSourceFrontend,
+        index: &SourceIndex,
+        document: &mech_syntax::document::DocumentSyntax,
+    ) -> MResult<CanonicalDocumentRequests> {
         use mech_core::type_system::context_path::path_covers;
         use mech_engine::CanonicalContextRequirement::{Operation, View};
 
@@ -2233,11 +2285,9 @@ impl<'a> ProgramCompilerView<'a> {
         let requirements = frontend
             .context_requirements(document)
             .map_err(|e| canonical_compilation_error(e.to_string()))?;
-        let mut input_schemas = BTreeMap::new();
         let mut reads = BTreeMap::new();
         let mut writes = BTreeMap::new();
         let mut observations = Vec::new();
-        let mut planned_reads = BTreeMap::new();
         for requirement in requirements {
             let context = match &requirement {
                 View { context, .. } | Operation { context, .. } => context,
@@ -2323,21 +2373,11 @@ impl<'a> ProgramCompilerView<'a> {
                 .resolve_observation_origins(document, &reads)
                 .map_err(|error| canonical_compilation_error(error.to_string()))?;
         }
-        // Validate all occurrences before requesting even the first sample.
-        for name in observations {
-            let request = &reads[&name];
-            let read = RuntimeResourceReadRequest {
-                base_uri: request.base_uri.clone(),
-                path: request.path.clone(),
-                context_name: request.context_name.clone(),
-            };
-            if let Some(value) = plan_read(read).map_err(classify_source_planning)? {
-                input_schemas.insert(name.clone(), canonical_planned_read_schema(&value)?);
-                planned_reads.insert(name, value);
-            }
-        }
-
-        Ok((input_schemas, reads, writes, planned_reads))
+        Ok(CanonicalDocumentRequests {
+            reads,
+            writes,
+            observations,
+        })
     }
 
     #[cfg(feature = "compute")]

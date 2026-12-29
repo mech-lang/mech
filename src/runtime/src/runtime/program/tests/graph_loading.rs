@@ -326,6 +326,46 @@ fn checked_explicit_inputs_project_only_reachable_state_identities() {
 }
 
 #[test]
+fn detached_grants_reject_conflicting_inputs_before_planning_observations() {
+    use crate::RuntimeHostInputValue::F64;
+    use std::collections::{BTreeMap, BTreeSet};
+    let sensor = Sensor::default();
+    let mut compiler = RuntimeBuilder::new()
+        .function_catalog(mech_stdlib::source_native_plan_catalog())
+        .resource_provider(Box::new(sensor.clone()))
+        .build_compiler()
+        .unwrap();
+    for prefix in ["", "distance<m> := 1\n"] {
+        let doc = super::canonical_planning_test_document(&format!(
+            "@src := test://a/frame{{:read(n)}}\n{prefix}answer := @src/n + port\nanswer"
+        ));
+        let supplied = BTreeMap::from([("port".to_owned(), F64(2.0))]);
+        let mut conflict = supplied.clone();
+        conflict.insert("@src/n".to_owned(), F64(5.0));
+        for (inputs, external) in [
+            (&supplied, BTreeSet::from(["@src/n".to_owned()])),
+            (&conflict, BTreeSet::new()),
+        ] {
+            let error = compiler
+                .compile_document_artifact_with_inputs(&doc, inputs, &external)
+                .err()
+                .expect("host input must not shadow a read");
+            assert!(error.display_message().contains("conflicts"), "{error:?}");
+            assert_eq!(sensor.planned.load(SeqCst), 0);
+            assert_eq!(sensor.reads.load(SeqCst), 0);
+        }
+        let invalid = BTreeMap::from([("port".to_owned(), F64(f64::NAN))]);
+        assert!(
+            compiler
+                .evaluate_static_document_symbols_with_inputs(&doc, &invalid, &["answer"])
+                .is_err()
+        );
+        assert_eq!(sensor.planned.load(SeqCst), 0);
+        assert_eq!(sensor.reads.load(SeqCst), 0);
+    }
+}
+
+#[test]
 fn explicit_inputs_ignore_unused_contexts_and_require_grants_before_planning() {
     use crate::RuntimeHostInputValue::F64;
     use std::collections::{BTreeMap, BTreeSet};
