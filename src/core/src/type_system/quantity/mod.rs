@@ -18,7 +18,7 @@ mod bounds;
 mod exact;
 mod kind;
 mod operations;
-pub use bounds::Bounds;
+pub use bounds::{Bounds, IntegerGuard};
 use exact::{Magnitude, Real, checked_power};
 pub use kind::{NumericKind, Repr, Unit};
 pub use operations::{BinaryError, BinaryPlan, OperandStep, ResolvedBinary};
@@ -323,6 +323,15 @@ impl Number {
     /// scale ratio is applied once, then the destination conversion rounds
     /// or checks fit. Literal arguments have no earlier rounding point.
     pub fn convert(&self, dest: &NumericKind, site: Destination) -> Result<Self, String> {
+        self.convert_with_multiple(dest, site, None)
+    }
+
+    fn convert_with_multiple(
+        &self,
+        dest: &NumericKind,
+        site: Destination,
+        multiple: Option<u64>,
+    ) -> Result<Self, String> {
         dest.validate()?;
         if dest.bounds().is_some_and(|b| b.is_empty()) {
             return Err("empty destination interval".into());
@@ -353,7 +362,7 @@ impl Number {
             return Self::checked(dest.clone(), Some(value.scale(&ratio)));
         }
         let kind = self.kind().ok_or("literal has no value")?;
-        Self::check_live_conversion(kind, dest, &ratio, site)?;
+        Self::check_live_conversion(kind, dest, &ratio, site, multiple)?;
         Ok(Self::unknown(dest.clone()))
     }
 
@@ -362,6 +371,7 @@ impl Number {
         dest: &NumericKind,
         ratio: &BigRational,
         site: Destination,
+        multiple: Option<u64>,
     ) -> Result<(), String> {
         let implicit = site == Destination::Argument;
         let required = "unproved scaling or refinement. Use a checked binding before the call";
@@ -389,10 +399,12 @@ impl Number {
                 if inputs.intersect(&outputs).is_empty() {
                     return Err("no scaled integer in the destination interval".into());
                 }
-                if implicit
-                    && (!inputs.is_subset_of(&outputs)
-                        || (!ratio.is_integer() && bounds.lo != bounds.hi))
-                {
+                // A successful remainder check can prove the lattice
+                // membership. It cannot remove the separate range check.
+                let whole = ratio.is_integer()
+                    || bounds.lo == bounds.hi
+                    || multiple.is_some_and(|n| (BigInt::from(n) % ratio.denom()).is_zero());
+                if implicit && (!inputs.is_subset_of(&outputs) || !whole) {
                     return Err(required.into());
                 }
             } else if implicit {

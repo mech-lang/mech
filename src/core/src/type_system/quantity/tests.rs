@@ -736,3 +736,49 @@ fn operand_steps_preserve_arithmetic_and_comparison_boundaries() {
     assert_eq!(concrete.steps, sum.steps);
     assert_eq!(concrete.result.as_f64(), Some(1.25));
 }
+
+#[test]
+fn selected_integer_guards_use_exact_represented_thresholds() {
+    let mut cm = kind(I32, "cm");
+    cm.interval = Some(Bounds::new(-10, 10));
+    let live = Number::unknown(cm.clone());
+    for (millimeters, op, reversed, lo, hi) in [
+        ("30", "<", ">", -10, 2),
+        ("31", "<", ">", -10, 3),
+        ("30", "<=", ">=", -10, 3),
+        ("-30", ">", "<", -2, 10),
+        ("-31", ">", "<", -3, 10),
+        ("-30", ">=", "<=", -3, 10),
+        ("-30", "==", "==", -3, -3),
+        ("100", "!=", "!=", -10, 9),
+    ] {
+        let boundary = typed(millimeters, I32, "mm");
+        for (left, right, operator, side) in [
+            (&live, &boundary, op, true),
+            (&boundary, &live, reversed, false),
+        ] {
+            let comparison = left.resolve_comparison(operator, right).unwrap();
+            let guard = comparison.integer_guard(operator, side).unwrap();
+            let mut destination = cm.clone();
+            destination.interval = Some(Bounds::new(lo, hi));
+            assert!(guard.proves_argument(&cm, &destination));
+            destination.interval = Some(Bounds::new(lo + 1, hi));
+            assert!(!guard.proves_argument(&cm, &destination));
+            destination.interval = Some(Bounds::new(lo, hi - 1));
+            assert!(!guard.proves_argument(&cm, &destination));
+            // A runtime bound cannot change the representation rule.
+            assert!(!guard.proves_argument(&cm, &kind(I8, "cm")));
+            assert!(!guard.proves_argument(&cm, &kind(I32, "s")));
+        }
+    }
+
+    let mut positive = kind(U32, "cm");
+    positive.interval = Some(Bounds::new(0, 1000));
+    let mut meters = kind(U32, "m");
+    let guard = IntegerGuard::MultipleOf(100);
+    assert!(guard.proves_argument(&positive, &meters));
+    assert!(!IntegerGuard::MultipleOf(10).proves_argument(&positive, &meters));
+    assert!(!IntegerGuard::MultipleOf(0).proves_argument(&positive, &meters));
+    meters.interval = Some(Bounds::new(0, 9));
+    assert!(!guard.proves_argument(&positive, &meters));
+}

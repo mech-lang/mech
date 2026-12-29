@@ -199,6 +199,10 @@ fn successful_integer_domains_all_executors() {
     each_numeric_executor(|_, executor, opt| {
         promotion_parity::bounds(executor, opt);
         promotion_parity::live_bounds(executor, opt);
+        promotion_parity::interval_endpoints(executor, opt);
+        promotion_parity::checked_index_guards(executor, opt);
+        promotion_parity::reference_dimensions(executor, opt);
+        promotion_parity::measurement_roles(executor, opt);
     });
 }
 

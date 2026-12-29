@@ -1,24 +1,25 @@
-//! Static facts introduced by a successful guard. Facts never survive a
-//! replacement of their subject or escape to a sibling match arm.
+//! Facts belong to one selected arm and to the observed version of a place.
+//! Never treat a guard's current result as evidence in another specialization.
+use super::module::Closed;
 use super::*;
-use mech_core::type_system::quantity::{BigInt, BigRational};
+use mech_core::type_system::quantity::IntegerGuard;
 use mech_core::{DimensionLifetime, type_system::turn::Evidence};
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Facts {
-    evidence: Evidence<(String, u64), String>,
-    divisors: BTreeMap<String, u64>,
+    evidence: Evidence<String, String>,
+    integers: BTreeMap<String, IntegerGuard>,
 }
 
-impl Facts {
-    pub fn update(&mut self, key: &str) {
-        self.evidence.update(key.into(), DimensionLifetime::Turn);
-    }
-    pub fn enter(&mut self, guard: &Expr) -> Result<()> {
-        // The guard has already been type checked (including equal scales
-        // for remainder). Inspect its syntax without evaluating it again.
-        if let Expr::Binary(left, comparison, right, _) = guard
-            && comparison == "=="
+impl Frame<'_> {
+    pub(super) fn enter_guard(&mut self, guard: &Expr) -> Result<()> {
+        let Expr::Binary(left, comparison, right, checked) = guard else {
+            return Ok(());
+        };
+        // Only the selected arm sees this evidence. Use the operands of
+        // this specialization, never a previous turn's sample. No expression
+        // is evaluated again to find a bound.
+        if comparison == "=="
             && matches!(right.as_ref(),Expr::Number(zero,_) if zero.is_zero())
             && let Expr::Binary(value, op, divisor, _) = left.as_ref()
             && op == "%"
@@ -27,46 +28,45 @@ impl Facts {
             && let Some(multiple) = number.as_u64()
             && multiple != 0
         {
-            self.evidence
-                .record((key.clone(), multiple), [key.clone()])?;
-            self.divisors.insert(key.clone(), multiple);
+            self.facts.record(key, IntegerGuard::MultipleOf(multiple))?;
+        } else if let Some(CheckedOperation::Comparison(_, plan)) =
+            checked.get().and_then(|b| b.operation.as_ref())
+        {
+            for (subject, bound, on_left) in [(left, right, true), (right, left, false)] {
+                if let Expr::Name(key) = subject.as_ref()
+                    && bound.constant(self)
+                    && let Some(fact) = plan.integer_guard(comparison, on_left)
+                {
+                    self.facts.record(key, fact)?;
+                }
+            }
         }
         Ok(())
     }
+}
+
+impl Facts {
+    pub fn update(&mut self, key: &str) {
+        self.evidence.update(key.into(), DimensionLifetime::Turn);
+    }
+
+    fn record(&mut self, key: &str, fact: IntegerGuard) -> Result<()> {
+        self.evidence.record(key.into(), [key.into()])?;
+        self.integers.insert(key.into(), fact);
+        Ok(())
+    }
+
     pub fn argument_site(&self, expr: &Expr, source: &Kind, dest: &Kind) -> Destination {
-        if self.proves_scale(expr, source, dest) {
-            // Only the static obligation is discharged. The resulting edge
-            // still checks the actual magnitude at the call boundary.
+        if let (Expr::Name(key), Kind::Numeric(a), Kind::Numeric(b)) = (expr, source, dest)
+            && let Some(fact) = self.integers.get(key)
+            && self.evidence.holds(key)
+            && fact.proves_argument(a, b)
+        {
+            // Discharge the static obligation only. The actual magnitude
+            // still passes through the checked receiver before entry.
             Destination::Assignment
         } else {
             Destination::Argument
         }
-    }
-
-    fn proves_scale(&self, expr: &Expr, source: &Kind, dest: &Kind) -> bool {
-        let (Expr::Name(key), Kind::Numeric(a), Kind::Numeric(b)) = (expr, source, dest) else {
-            return false;
-        };
-        let Some(&multiple) = self.divisors.get(key) else {
-            return false;
-        };
-        if !self.evidence.holds(&(key.clone(), multiple))
-            || !a.unit.same_dimension(&b.unit)
-            || !a.repr.lossless_to(b.repr)
-            || !a.repr.is_integer()
-            || !b.repr.is_integer()
-        {
-            return false;
-        }
-        let ratio = a.unit.scale() / b.unit.scale();
-        if BigInt::from(multiple) % ratio.denom() != BigInt::from(0) {
-            return false;
-        }
-        let (Some(before), Some(after)) = (a.bounds(), b.bounds()) else {
-            return false;
-        };
-        let scale = |n| BigRational::from_integer(n) * &ratio;
-        after.contains(&scale(before.lo).ceil().to_integer())
-            && after.contains(&scale(before.hi).floor().to_integer())
     }
 }

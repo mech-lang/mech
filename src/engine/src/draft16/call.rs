@@ -157,7 +157,7 @@ impl Frame<'_> {
                     let saved = self.locals.clone();
                     let prior = self.facts.clone();
                     if let Some(guard) = &arm.guard {
-                        self.facts.enter(guard)?;
+                        self.enter_guard(guard)?;
                     }
                     let v = self.returned(&arm.value, sig, None)?;
                     if self.selecting {

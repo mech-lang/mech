@@ -1111,3 +1111,142 @@ fn checked_bounds_reject_divisor_domains_with_no_valid_pair() {
         }
     }
 }
+
+// The scalar bits cannot distinguish these reference quantities. Both
+// their decoded identity and the conversion into each reference matter.
+#[test]
+fn reference_dimensions_keep_their_identity_after_erasure() {
+    cpu(reference_dimensions);
+}
+
+pub fn reference_dimensions(ex: &GraphNumericBackend, opt: Optimizations) {
+    let mut identities = std::collections::BTreeSet::new();
+    for name in ["m", "s", "kg", "K", "A", "mol", "cd"] {
+        let direct = format!("distance<{name}_f64> := 10\ndistance");
+        let reference = semantic_key(&direct, opt);
+        assert!(identities.insert(reference), "duplicate dimension {name}");
+        for src in [direct, format!("alias<quantity({name}, f64)> := 10\nalias")] {
+            assert_eq!(semantic_key(&src, opt), reference, "{src}");
+            on_routes(ex, opt, &src, |rt| {
+                assert_eq!(output(rt), double(10.0), "{src}");
+            });
+        }
+        let changing = format!(
+            "<portion> ::= 1/10<{name}>\n~x<portion> := 100\ny<{name}> := x\n~> tick {{ x += 5<portion> }}\ny"
+        );
+        assert_eq!(semantic_key(&changing, opt), reference);
+        on_routes(ex, opt, &changing, |rt| {
+            assert_eq!(output(rt), double(10.0));
+            rt.step_active_program().unwrap();
+            assert_eq!(output(rt), double(10.5), "{changing}");
+        });
+    }
+    rejects(
+        opt,
+        "mass<kg> := 10\ndistance<m> := mass",
+        "incompatible dimensions",
+    );
+}
+
+#[test]
+fn equal_dimensions_do_not_erase_a_nominal_measurement() {
+    cpu(measurement_roles)
+}
+
+pub fn measurement_roles(ex: &GraphNumericBackend, opt: Optimizations) {
+    // N m and J have the same dimension. Only a declared operation on
+    // the selected quantity can supply its application-specific role.
+    let defs = "<torque> ::= <(N * m)_r64>\n<energy> ::= <J_r64>\nwork(x<energy>) => (out<J_r64>) :=\n  raw<J_r64> := x\n  out := raw.";
+    for (input, n, d) in [("1<J>", 1, 1), ("1<N * m>", 1, 1), ("1<N * ft>", 381, 1250)] {
+        let src = format!("{defs}\nresult := work(energy({input}))\nresult");
+        on_routes(ex, opt, &src, |rt| {
+            assert_eq!(
+                output(rt),
+                Data::Rational64 {
+                    numerator: n,
+                    denominator: d
+                },
+                "{src}"
+            );
+        });
+    }
+    rejects(
+        opt,
+        &format!("{defs}\nwork(torque(1<N * m>))"),
+        "expected main/energy, found main/torque",
+    );
+}
+
+#[test]
+fn interval_endpoints_check_the_receiver_at_each_boundary() {
+    cpu(interval_endpoints)
+}
+
+pub fn interval_endpoints(ex: &GraphNumericBackend, opt: Optimizations) {
+    for prefix in ["", "distance<m> := 1\n"] {
+        for (range, low, high) in [("-3..2", -3i8, 1i8), ("-3..=2", -3, 2)] {
+            let make =
+                |n| format!("{prefix}a<i8:{range}> := {n}\nb<i8:-4..=4> := a\nc<i8> := b\nc");
+            for n in [low, high] {
+                let source = make(n);
+                on_routes(ex, opt, &source, |rt| {
+                    assert_eq!(output(rt), Data::I8(n), "{source}");
+                });
+            }
+            for n in [low - 1, high + 1] {
+                rejects(
+                    opt,
+                    &make(n),
+                    if prefix.is_empty() {
+                        "integer-interval-violation"
+                    } else {
+                        "outside interval"
+                    },
+                );
+            }
+        }
+    }
+    rejects(
+        opt,
+        "distance<m> := 1\nx<u8:1..1> := 1\nx",
+        "empty destination interval",
+    );
+    rejects(
+        opt,
+        "distance<m> := 1\nx := [2 3]\nx[4294967296u64]",
+        "selector outside 1..=u32::MAX",
+    );
+}
+
+#[test]
+fn comparison_proofs_guard_only_the_selected_call() {
+    cpu(checked_index_guards)
+}
+
+pub fn checked_index_guards(ex: &GraphNumericBackend, opt: Optimizations) {
+    let get = "get(xs<[f64]:1,*n>, i<u64:1..=n>) => <f64> := xs[i].";
+    for guard in ["i <= 3", "3 >= i", "i < 4", "4 > i"] {
+        let func = format!(
+            "{get}\nprobe(i<u64:1..=10>) => <f64>\n  ├ * if {guard} => get([10 20 30], i)\n  └ * => 0."
+        );
+        let source =
+            format!("{func}\n~i<u64:1..=10> := 2\n~> tick {{ i += 1u64 }}\nout := probe(i)\nout");
+        on_routes(ex, opt, &source, |rt| {
+            assert_eq!(output(rt), double(20.), "{source}");
+            for expected in [30., 0., 0.] {
+                rt.step_active_program().unwrap();
+                assert_eq!(output(rt), double(expected), "{source}");
+            }
+        });
+    }
+    for (guard, taken, fallback) in [
+        ("i <= 4", "get([10 20 30], i)", "0"),
+        ("i <= 3", "0", "get([10 20 30], i)"),
+        ("i <= 3", "get([10 20], i)", "0"),
+    ] {
+        let func = format!(
+            "{get}\nprobe(i<u64:1..=10>) => <f64>\n  ├ * if {guard} => {taken}\n  └ * => {fallback}.\nprobe(2u64)"
+        );
+        rejects(opt, &func, "unproved scaling or refinement");
+    }
+}

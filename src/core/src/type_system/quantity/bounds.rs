@@ -8,6 +8,68 @@ pub struct Bounds {
     pub hi: BigInt,
 }
 
+/// What the caller proved about one live integer on a selected control path.
+/// This evidence never changes the storage kind or the domain required for
+/// lossless parameter passage.
+#[derive(Clone, Debug)]
+pub enum IntegerGuard {
+    MultipleOf(u64),
+    Interval(Bounds),
+}
+
+impl IntegerGuard {
+    /// Retain the ordinary call planner, including representation containment.
+    /// Only integrality or a narrower input interval can come from the guard.
+    pub fn proves_argument(&self, from: &NumericKind, to: &NumericKind) -> bool {
+        let Some(domain) = from.bounds() else {
+            return false;
+        };
+        if !to.repr.is_integer() {
+            return false;
+        }
+        let mut source = from.clone();
+        let mut multiple = None;
+        match self {
+            Self::Interval(range) => source.interval = Some(domain.intersect(range)),
+            Self::MultipleOf(0) => return false,
+            Self::MultipleOf(n) => multiple = Some(*n),
+        }
+        Number::unknown(source)
+            .convert_with_multiple(to, Destination::Argument, multiple)
+            .is_ok()
+    }
+}
+
+impl ResolvedBinary<Option<bool>> {
+    /// Intersect the integer operand's domain with the true branch of the
+    /// checked comparison. The threshold is an exact represented quantity,
+    /// even for a floating operand or a different scale. Strict comparison
+    /// excludes the boundary only when that boundary is itself integral.
+    pub fn integer_guard(&self, op: &str, subject_on_left: bool) -> Option<IntegerGuard> {
+        let (subject, threshold) = if subject_on_left {
+            (&self.left, &self.right)
+        } else {
+            (&self.right, &self.left)
+        };
+        let kind = subject.kind()?;
+        let mut range = kind.bounds()?;
+        let limit = threshold.as_rational()? * threshold.kind()?.unit.scale() / kind.unit.scale();
+        let floor = limit.floor().to_integer();
+        let ceil = limit.ceil().to_integer();
+        match (op, subject_on_left) {
+            ("<", true) | (">", false) => range.hi = range.hi.min(ceil - 1),
+            ("<=" | "≤", true) | (">=" | "≥", false) => range.hi = range.hi.min(floor),
+            (">", true) | ("<", false) => range.lo = range.lo.max(floor + 1),
+            (">=" | "≥", true) | ("<=" | "≤", false) => range.lo = range.lo.max(ceil),
+            ("==" | "=", _) => range = range.intersect(&Bounds::new(ceil, floor)),
+            ("!=" | "≠", _) if floor == ceil && range.lo == floor => range.lo += 1,
+            ("!=" | "≠", _) if floor == ceil && range.hi == floor => range.hi -= 1,
+            _ => return None,
+        }
+        (!range.is_empty()).then_some(IntegerGuard::Interval(range))
+    }
+}
+
 impl Bounds {
     /// A schema can use an exclusive upper endpoint. Arithmetic always
     /// uses inclusive mathematical bounds, including at the limits of i128.
