@@ -8,7 +8,6 @@ impl Kinds {
     /// representation or silently replace an unknown scale by its reference.
     pub fn format(&self, kind: &Kind) -> Result<String, String> {
         let text = format!("<{}>", self.render(kind, false)?);
-        #[cfg(feature = "compiler")]
         if self.suffix(&text).as_ref() != Ok(kind) {
             return Err("no unambiguous spelling for this kind in the current scope".into());
         }
@@ -16,7 +15,6 @@ impl Kinds {
     }
 
     /// Preserve the difference between an open suffix and a fixed quantity.
-    #[cfg(feature = "compiler")]
     pub fn format_annotation(&self, source: &str) -> Result<String, String> {
         self.format(&self.suffix(source)?)
     }

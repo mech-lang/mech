@@ -81,3 +81,12 @@ fn cloned_plan_shares_storage_and_clear_removes_all_indexes() {
     }
     assert_eq!(clone.len(), 0);
 }
+
+#[test]
+fn reactive_register_commit_empty_pending_set_is_noop() {
+    let mut plan = ReactivePlan::new();
+    assert_eq!(
+        plan.commit_pending_registers(&[]).unwrap(),
+        super::super::ReactiveRegisterCommitOutcome::default(),
+    );
+}

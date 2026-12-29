@@ -2,15 +2,12 @@
 //! Aliases and selective imports never parse another module's source in the caller.
 
 mod format;
-#[cfg(feature = "compiler")]
 mod parse;
 mod size;
 mod specialize;
 
 use crate::type_system::quantity::{NumericKind, Repr, Unit};
-use std::collections::BTreeMap;
-#[cfg(feature = "compiler")]
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub use size::Size;
 use specialize::Substitution;
@@ -210,7 +207,6 @@ impl Kind {
         }
     }
 
-    #[cfg(feature = "compiler")]
     fn concrete(self) -> Result<Self, String> {
         match self {
             Self::Unit(unit) => Ok(Self::Numeric(NumericKind::new(Repr::F64, unit)?)),
@@ -295,7 +291,6 @@ pub struct Kinds {
     definitions: BTreeMap<String, KindDeclaration>,
     // An unresolved declaration shadows the prelude throughout its module.
     // This is a compiler scope property, never part of a decoded kind.
-    #[cfg(feature = "compiler")]
     pending: BTreeSet<String>,
     unit_parameters: BTreeMap<String, Unit>,
 }
@@ -305,7 +300,6 @@ impl Kinds {
         Self {
             module: module.into(),
             definitions: BTreeMap::new(),
-            #[cfg(feature = "compiler")]
             pending: BTreeSet::new(),
             unit_parameters: BTreeMap::new(),
         }
@@ -328,7 +322,6 @@ impl Kinds {
                 ));
             }
         } else {
-            #[cfg(feature = "compiler")]
             self.pending.remove(name);
             self.definitions.insert(name.to_owned(), declaration);
         }
@@ -371,7 +364,6 @@ impl Kinds {
             _ if self.unit_parameters.contains_key(name) => {
                 Ok(Kind::Unit(Unit::base(&format!("*{name}"))))
             }
-            #[cfg(feature = "compiler")]
             _ if self.pending.contains(name) => Err(format!("unresolved local kind '{name}'")),
             _ if let Some(repr) = Repr::parse(name) => Ok(Kind::Numeric(NumericKind::scalar(repr))),
             _ if let Some(unit) = Unit::builtin(name) => Ok(Kind::Unit(unit)),
@@ -410,10 +402,7 @@ impl Kinds {
         });
         result
     }
-}
 
-#[cfg(feature = "compiler")]
-impl Kinds {
     pub fn lookup(&self, name: &str) -> Result<Kind, String> {
         self.parse(name, 0)?.concrete()
     }
@@ -649,5 +638,5 @@ fn dimension(name: &str) -> Option<Unit> {
     .then(|| Unit::base(name))
 }
 
-#[cfg(all(test, feature = "compiler"))]
+#[cfg(test)]
 mod tests;

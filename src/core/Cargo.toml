@@ -65,8 +65,10 @@ baselib = ["bool", "string",
     ]
 
 quantity-arithmetic = ["dep:num-bigint", "num-rational", "num-traits"]
-semantic-compiler = ["program", "quantity-arithmetic"]
-compiler = ["semantic-compiler", "functions"]
+# CompileCtx keeps the selected BoundCall and CallMemoryPlan even when
+# the frontend never requests a bytecode generator.
+semantic-compiler = ["program", "functions", "quantity-arithmetic"]
+compiler = ["semantic-compiler"]
 program = ["crc32fast", "byteorder"]
 native-plan = ["functions"]
 native-link = []
