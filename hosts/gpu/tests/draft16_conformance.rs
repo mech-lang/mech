@@ -293,6 +293,16 @@ fn successful_integer_domains_all_executors() {
     });
 }
 
+#[cfg(feature = "draft16-gpu")]
+#[test]
+fn typed_gpu_turn_commits_only_after_successful_readback() {
+    for opt in [Optimizations::NONE, Optimizations::ALL] {
+        let Some(gpu) = hardware() else { return };
+        let executor = GraphNumericBackend::new(Some(gpu), opt.lanes, opt.lanes);
+        writer_parity::typed_turn_after_readback(&executor, opt);
+    }
+}
+
 #[test]
 fn suspended_ticket_all_executors() {
     each_numeric_executor(|name, executor, opt| {

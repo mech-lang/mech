@@ -364,6 +364,82 @@ fn writer_routes_in(
     }
 }
 
+#[test]
+fn a_failed_float_turn_does_not_deliver_the_staged_line() {
+    for opt in [Optimizations::NONE, Optimizations::ALL] {
+        typed_turn_after_readback(&GraphNumericBackend::new(None, opt.lanes, opt.lanes), opt);
+    }
+}
+
+/// Exercise the production graph and real provider staging. The measured
+/// f32 row checks storage. The f64 row and sample exercise device dispatch.
+pub fn typed_turn_after_readback(executor: &GraphNumericBackend, options: Optimizations) {
+    let source = r#"+> @out := cli/stdout
+three(n<f64>) => <f64> := 3.0.
+maximum(n<f64>) => <f64> := 1.7976931348623157e308.
+negative(n<f64>) => <f64> := -0.0.
+<+ three
+<+ maximum
+<+ negative
+~signal<f64 => f64> := three
+~row<[m_f32]:1,3> := [1 2 3]
+~scaled<[m_f32]:1,3> := [0 0 0]
+~lanes<[f64]:1,3> := [1 2 3]
+~result<f64> := 0.0
+~> tick {
+  scaled = row * 2
+  lanes = lanes * 2.0
+  @out/line <- "ok"
+  result = signal(0.0) * 2.0
+}
+result"#;
+    writer_routes(executor, options, source, true, |rt, sink, _| {
+        for (name, expected, last, count) in [
+            ("three", 6.0_f64, 6.0_f64, 1),
+            ("maximum", 6.0, 6.0, 1),
+            ("negative", -0.0, 12.0, 2),
+        ] {
+            rt.select_callback("signal", "main", name).unwrap();
+            executor.reset_stats();
+            let turn = rt.step_active_program();
+            if name == "maximum" {
+                let error = turn.err().expect("overflow must abort before delivery");
+                assert!(error.kind_message().contains("Arithmetic"), "{error:?}");
+                assert_eq!(rt.resident_staged_effect_count(), Some(1));
+            } else {
+                turn.unwrap();
+                if executor.name() == "gpu" {
+                    let stats = executor.stats();
+                    assert_eq!(stats.dispatched_lanes, 4, "{stats:?}");
+                    assert_eq!(stats.dispatched_kernels, if options.lanes { 2 } else { 4 });
+                    assert_eq!(stats.device_readbacks, stats.dispatched_kernels);
+                }
+            }
+            assert_eq!(
+                sink.0.lock().unwrap().concat(),
+                "ok
+"
+                .repeat(count)
+            );
+            let read = |key: &str| {
+                rt.root_symbol_value(key)
+                    .unwrap()
+                    .value()
+                    .canonical_data_draft()
+                    .unwrap()
+            };
+            use mech_core::ValueDataDraft as Data;
+            assert!(matches!(read("result"), Data::F64(v) if v.bits() == expected.to_bits()));
+            assert!(
+                matches!(read("scaled"), Data::Matrix(v) if matches!(v[2], Data::F32(x) if x.to_f32() == 6.0))
+            );
+            assert!(
+                matches!(read("lanes"), Data::Matrix(v) if matches!(v[2], Data::F64(x) if x.to_f64() == last))
+            );
+        }
+    });
+}
+
 // Force two different failure modes to be possible at the same visit.
 // A zero divisor must reach the invariant after staging the first intent.
 fn guarded_delivery(executor: &GraphNumericBackend, options: Optimizations) {

@@ -460,12 +460,15 @@ impl PreparedResidentTurn<'_> {
             .continuation_candidates
             .iter()
             .any(Option::is_some)
-            || instance.ready_continuations.iter().any(|(continuation, _)| {
-                !bit_is_set(
-                    &instance.workspace.completed_continuations,
-                    continuation.get() as usize,
-                )
-            })
+            || instance
+                .ready_continuations
+                .iter()
+                .any(|(continuation, _)| {
+                    !bit_is_set(
+                        &instance.workspace.completed_continuations,
+                        continuation.get() as usize,
+                    )
+                })
     }
 
     /// Publishes an ordinary pure resident turn.
