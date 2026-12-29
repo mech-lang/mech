@@ -7,6 +7,9 @@ use mech_engine::{
 };
 use mech_runtime::MechRuntime;
 
+#[path = "decimal_steps.rs"]
+pub(super) mod decimals;
+
 #[path = "ekf_trace.rs"]
 pub(super) mod trace;
 

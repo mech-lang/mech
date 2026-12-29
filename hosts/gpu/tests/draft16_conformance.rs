@@ -194,6 +194,14 @@ fn unit_and_shape_boundaries_all_executors() {
 }
 
 #[test]
+fn decimal_steps_all_executors() {
+    each_numeric_executor(|_, executor, opt| {
+        typed_physics::decimals::models(executor, opt);
+        typed_physics::decimals::particles(executor, opt);
+    });
+}
+
+#[test]
 fn explicit_measurements_all_executors() {
     use parity::review_composition::measurements;
     each_numeric_executor(|name, executor, opt| {
