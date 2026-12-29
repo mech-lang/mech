@@ -1,0 +1,31 @@
+-- Each named temperature scale has its own zero point. Linear differences use K.
+<celsius> ::= <r64>
+<fahrenheit> ::= <r64>
+<degree-F> ::= 5/9<K>
+<degree-C> := <K>
+
+celsius-reading(p<celsius>) => (out<r64>) :=
+  t<r64> := p
+  out := t.
+fahrenheit-reading(p<fahrenheit>) => (out<r64>) :=
+  t<r64> := p
+  out := t.
+in-celsius(p<fahrenheit>) => <celsius> :=
+  celsius((fahrenheit-reading(p) - 32r64) * 5/9).
+in-fahrenheit(p<celsius>) => <fahrenheit> :=
+  fahrenheit(celsius-reading(p) * 9/5 + 32r64).
+difference(a<celsius>, b<celsius>) => <K_r64> :=
+  (celsius-reading(a) - celsius-reading(b)) * 1<K_r64>.
+shift(p<celsius>, d<K_r64>) => <celsius> :=
+  celsius(celsius-reading(p) + d / 1<K_r64>).
+
+<+ celsius
+<+ fahrenheit
+<+ <degree-F>
+<+ <degree-C>
+<+ celsius-reading
+<+ fahrenheit-reading
+<+ in-celsius
+<+ in-fahrenheit
+<+ difference
+<+ shift

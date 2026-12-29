@@ -11,6 +11,8 @@ pub mod declaration_identity;
 pub mod lexical_constants;
 #[path = "matrix_lanes.rs"]
 pub mod matrix_lanes;
+#[path = "measurements.rs"]
+pub mod measurements;
 #[path = "namespace_parity.rs"]
 pub mod namespace_parity;
 #[path = "promotion_parity.rs"]

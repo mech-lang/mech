@@ -194,6 +194,24 @@ fn unit_and_shape_boundaries_all_executors() {
 }
 
 #[test]
+fn explicit_measurements_all_executors() {
+    use parity::review_composition::measurements;
+    each_numeric_executor(|name, executor, opt| {
+        measurements::temperatures(executor, opt);
+        measurements::frames_and_rates(executor, opt);
+        measurements::angles(executor, opt);
+        measurements::levels(executor, opt);
+        measurements::preconditions(executor, opt);
+        measurements::live(executor, opt);
+        eprintln!(
+            "decoded amplitude retry {name} optimized={} {:?}",
+            opt.lanes,
+            executor.stats()
+        );
+    });
+}
+
+#[test]
 fn successful_integer_domains_all_executors() {
     use parity::review_composition::promotion_parity;
     each_numeric_executor(|_, executor, opt| {

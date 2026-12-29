@@ -1,0 +1,34 @@
++> math
+
+-- dBm uses 1 mW. dBV uses a 1 V RMS amplitude reference.
+-- The amplitude formula assumes the same impedance for both signals.
+<mW> ::= 0.001<W>
+<dBm> ::= <f64>
+<dBV> ::= <f64>
+
+power-level(p<W>) => (out<dBm>) :=
+  positive-power! := p > 0
+  out := dBm(10.0 * math/log10(p / 1<mW>)).
+amplitude-level(v<V>) => (out<dBV>) :=
+  positive-rms! := v > 0
+  out := dBV(20.0 * math/log10(v / 1<V>)).
+power-reading(level<dBm>) => (out<f64>) :=
+  value<f64> := level
+  out := value.
+amplitude-reading(level<dBV>) => (out<f64>) :=
+  value<f64> := level
+  out := value.
+power(level<dBm>) => <W> :=
+  math/pow(10.0, power-reading(level) / 10.0) * 1<mW>.
+combine-power(a<dBm>, b<dBm>) => <dBm> :=
+  power-level(power(a) + power(b)).
+
+<+ <mW>
+<+ <dBm>
+<+ <dBV>
+<+ power-level
+<+ amplitude-level
+<+ power-reading
+<+ amplitude-reading
+<+ power
+<+ combine-power

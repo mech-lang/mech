@@ -1,0 +1,39 @@
++> math
++> angles/{<rad>}
+
+-- atan2 can return -pi for a negative signed zero on the branch cut.
+-- Make the negative real axis map to +pi for either zero.
+on-axis(x<f64>) => <rad>
+  ├ * if x < 0.0 => 3.141592653589793<rad>
+  └ * => 0<rad>.
+principal(y<f64>, x<f64>) => <rad>
+  ├ (*, *) if y == 0.0 => on-axis(x)
+  └ (*, *) => math/atan2(y, x) * 1<rad>.
+phase(z<c64>) => (out<rad>) :=
+  nonzero! := z != 0i
+  out := principal(imag(z), real(z)).
+
+larger(a<f64>, b<f64>) => <f64>
+  ├ (*, *) if a > b => a
+  └ (*, *) => b.
+-- Normalize before squaring to keep finite large and tiny inputs.
+polar-root(z<c64>, n<u32>) => (out<c64>) :=
+  a := real(z)
+  b := imag(z)
+  scale := larger(math/abs(a), math/abs(b))
+  x := a / scale
+  y := b / scale
+  inverse := 1.0<f64> / n
+  radius := math/pow(scale, inverse) * math/pow(x * x + y * y, 0.5 * inverse)
+  theta := phase(z) / 1<rad> * inverse
+  out := radius * (math/cos(theta) + 1i * math/sin(theta)).
+root-value(z<c64>, n<u32>) => <c64>
+  ├ (*, *) if z == 0i => 0i
+  ├ (*, *) if n == 1u32 => z
+  └ (*, *) => polar-root(z, n).
+principal-root(z<c64>, n<u32>) => (out<c64>) :=
+  positive-order! := n > 0u32
+  out := root-value(z, n).
+
+<+ phase
+<+ principal-root
