@@ -125,6 +125,7 @@ struct ProviderTrace {
     fail_prepare: bool,
     fail_prepare_at: Option<usize>,
     delivery_failures_remaining: usize,
+    refused: Vec<(crate::RuntimeEffectId, String)>,
     transactional_prepare_fail: bool,
     transactional_commit_fail: bool,
     transactional_abort_fail: bool,
@@ -291,6 +292,19 @@ impl RuntimeResourceProvider for EffectProvider {
             }
         }
     }
+    fn resident_delivery_status(
+        &self,
+        id: crate::RuntimeEffectId,
+        key: &str,
+    ) -> MResult<crate::RuntimeDeliveryStatus> {
+        // The injected refusal occurs before the fixture applies anything.
+        let trace = self.trace.lock().unwrap();
+        Ok(if trace.refused.contains(&(id, key.to_owned())) {
+            crate::RuntimeDeliveryStatus::NotDelivered
+        } else {
+            crate::RuntimeDeliveryStatus::Unknown
+        })
+    }
     fn supports_resident_idempotency(&self, _intent: RuntimeResourceWriteIntent) -> bool {
         self.protocol != ProviderProtocol::AfterCommitNoIdempotency
     }
@@ -327,9 +341,8 @@ impl RuntimeResourceProvider for EffectProvider {
         if let ValueData::F64(value) = request.value.data() {
             trace.prepared_f64.push(value.to_f64());
         }
-        trace
-            .prepared
-            .push((request.effect_id, request.idempotency_key));
+        let identity = (request.effect_id, request.idempotency_key);
+        trace.prepared.push(identity.clone());
         if trace.fail_prepare || trace.fail_prepare_at == Some(trace.prepared.len()) {
             return Err(test_error("injected provider preparation failure"));
         }
@@ -342,6 +355,7 @@ impl RuntimeResourceProvider for EffectProvider {
             | ProviderProtocol::AfterCommitAtMostOnceDistinct
             | ProviderProtocol::AfterCommitAtLeastOnce => {
                 PreparedRuntimeEffect::AfterCommit(Box::new(SceneDelivery {
+                    identity,
                     trace: self.trace.clone(),
                 }))
             }
@@ -352,6 +366,7 @@ impl RuntimeResourceProvider for EffectProvider {
                     }))
                 } else {
                     PreparedRuntimeEffect::AfterCommit(Box::new(SceneDelivery {
+                        identity,
                         trace: self.trace.clone(),
                     }))
                 }
@@ -372,6 +387,7 @@ impl RuntimeResourceProvider for EffectProvider {
 
 #[derive(Debug)]
 struct SceneDelivery {
+    identity: (crate::RuntimeEffectId, String),
     trace: Arc<Mutex<ProviderTrace>>,
 }
 
@@ -394,6 +410,7 @@ impl RuntimeAfterCommitEffect for SceneDelivery {
         trace.lifecycle.push("deliver");
         if trace.delivery_failures_remaining > 0 {
             trace.delivery_failures_remaining -= 1;
+            trace.refused.push(self.identity.clone());
             return Err(test_error("injected delivery failure"));
         }
         Ok(())

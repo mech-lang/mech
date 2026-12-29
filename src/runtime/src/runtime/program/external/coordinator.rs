@@ -137,8 +137,7 @@ enum RetainedDeliveryFailure {
         failure: RuntimeEffectFailure,
         cleanup: Vec<RuntimeEffectFailure>,
     },
-    /// A provider delivery handle was invoked and returned an error. Only this
-    /// ambiguous attempt is terminal for AtMostOnce.
+    /// The provider was invoked. The outcome needs independent evidence.
     Delivery(RuntimeEffectFailure),
 }
 
@@ -606,6 +605,17 @@ impl ResidentExternalCoordinator {
 
     pub fn outbox(&self) -> impl Iterator<Item = &OwnedEffectIntent<ResidentOutboxPayload>> {
         self.outbox.iter()
+    }
+
+    pub fn pending_delivery(&self) -> Option<super::ResidentPendingDelivery<'_>> {
+        let front = self.outbox.front()?;
+        Some(super::ResidentPendingDelivery {
+            id: resident_effect_id(self.instance_id, front.id.turn_id, front.id.ordinal),
+            idempotency_key: &front.idempotency_key,
+            attempts: front.payload.attempts,
+            uncertain: front.payload.uncertain,
+            last_failure: front.payload.last_failure,
+        })
     }
 
     pub fn pending_outbox_count(&self) -> usize {
@@ -1119,6 +1129,12 @@ impl ResidentExternalCoordinator {
 
     fn reserve_live_turn(&mut self) -> MResult<ResidentExternalTurnAdmission> {
         self.ensure_healthy()?;
+        if let Some(pending) = self.pending_delivery().filter(|p| p.uncertain) {
+            return Err(invalid_value(format!(
+                "delivery of {} is uncertain; resolve the outbox before another turn",
+                pending.id
+            )));
+        }
         self.authorize_turn()?;
         let before_epoch = self.instance().published_epoch();
         let input_permit = if self.bound.observations().is_empty() {
@@ -2449,6 +2465,45 @@ impl ResidentExternalCoordinator {
             })
     }
 
+    // A fresh query is a provider access too. The result never authorizes
+    // dispatch. A retry still has to pass authorization after the query.
+    fn delivery_status(&self, id: RuntimeEffectId) -> MResult<crate::RuntimeDeliveryStatus> {
+        let front = self.outbox.front().expect("attempted delivery");
+        self.authorize(front.payload.requirement)?;
+        let site = self.outbox_site(front)?;
+        let provider = site
+            .provider_binding
+            .as_ref()
+            .ok_or_else(|| invalid_value("retained effect has no provider binding".into()))?;
+        provider.delivery_status(id, &front.idempotency_key)
+    }
+
+    fn outbox_site(
+        &self,
+        front: &OwnedEffectIntent<ResidentOutboxPayload>,
+    ) -> MResult<&BoundResidentEffect> {
+        self.bound
+            .effects()
+            .iter()
+            .find(|site| {
+                site.ordinal == front.id.ordinal && site.requirement == front.payload.requirement
+            })
+            .ok_or_else(|| invalid_value("missing bound resident outbox effect".into()))
+    }
+
+    fn can_deduplicate(&self, front: &OwnedEffectIntent<ResidentOutboxPayload>) -> MResult<bool> {
+        if front.delivery == OutboxDeliveryPolicy::AtMostOnce {
+            return Ok(false);
+        }
+        self.authorize(front.payload.requirement)?;
+        let site = self.outbox_site(front)?;
+        let provider = site
+            .provider_binding
+            .as_ref()
+            .ok_or_else(|| invalid_value("retained effect has no provider binding".into()))?;
+        provider.supports_idempotency(request_write_intent(site)?)
+    }
+
     fn deliver_fifo(
         &mut self,
         mut current: Option<(TransactionId, &mut RuntimeEffectJournal)>,
@@ -2459,15 +2514,12 @@ impl ResidentExternalCoordinator {
                 break;
             };
             let front_turn = front.id.turn_id;
-            let effect_ordinal = front.id.ordinal;
             let delivery = front.delivery;
-            let is_scene = self.bound.effects().iter().any(|effect| {
-                effect.ordinal == effect_ordinal
-                    && effect
-                        .provider_binding
-                        .as_ref()
-                        .is_some_and(|binding| binding.scheme() == "scene")
-            });
+            let is_scene = self
+                .outbox_site(front)?
+                .provider_binding
+                .as_ref()
+                .is_some_and(|binding| binding.scheme() == "scene");
             if front_turn.get() > self.published_through_turn {
                 self.structural_probe.effects_delivered_before_publication = self
                     .structural_probe
@@ -2481,6 +2533,38 @@ impl ResidentExternalCoordinator {
                     .saturating_add(1);
             }
             let id = resident_effect_id(self.instance_id, front_turn, front.id.ordinal);
+            use crate::{RuntimeDeliveryStatus, RuntimeEffectFailurePhase};
+            if front.payload.uncertain {
+                match self.delivery_status(id)? {
+                    RuntimeDeliveryStatus::Delivered => {
+                        self.outbox.acknowledge_front();
+                        continue;
+                    }
+                    RuntimeDeliveryStatus::NotDelivered
+                        if delivery == OutboxDeliveryPolicy::AtMostOnce =>
+                    {
+                        failures.push(RuntimeEffectFailure {
+                            effect_id: id,
+                            phase: RuntimeEffectFailurePhase::Deliver,
+                            message: "provider confirmed non-delivery of an at-most-once effect"
+                                .into(),
+                        });
+                        self.outbox.acknowledge_front();
+                        continue;
+                    }
+                    RuntimeDeliveryStatus::NotDelivered => (),
+                    RuntimeDeliveryStatus::Unknown if self.can_deduplicate(front)? => (),
+                    RuntimeDeliveryStatus::Unknown => {
+                        failures.push(RuntimeEffectFailure {
+                            effect_id: id,
+                            phase: RuntimeEffectFailurePhase::Uncertain,
+                            message: "waiting for delivery evidence or provider deduplication"
+                                .into(),
+                        });
+                        break;
+                    }
+                }
+            }
             let result = self
                 .authorize_dispatch(id, front.payload.requirement)
                 .and_then(|()| match current.as_mut() {
@@ -2508,6 +2592,11 @@ impl ResidentExternalCoordinator {
                     self.outbox.acknowledge_front();
                 }
                 Err(RetainedDeliveryFailure::Preparation { failure, cleanup }) => {
+                    self.outbox
+                        .front_mut()
+                        .expect("pending delivery")
+                        .payload
+                        .last_failure = Some(failure.phase);
                     failures.push(failure);
                     if !cleanup.is_empty() {
                         self.health = ResidentExternalHealth::PoisonedRetainedEffectCleanup {
@@ -2524,18 +2613,29 @@ impl ResidentExternalCoordinator {
                     }
                     break;
                 }
-                Err(RetainedDeliveryFailure::Delivery(failure)) => {
-                    failures.push(failure);
-                    match delivery {
-                        OutboxDeliveryPolicy::AtMostOnce => {
+                Err(RetainedDeliveryFailure::Delivery(mut failure)) => {
+                    // A failed query, including revocation, leaves the action
+                    // unresolved. Never let a later send pass that action.
+                    let status = self.delivery_status(id).unwrap_or_default();
+                    let payload = &mut self.outbox.front_mut().expect("attempted delivery").payload;
+                    payload.attempts = payload.attempts.saturating_add(1);
+                    payload.uncertain = status == RuntimeDeliveryStatus::Unknown;
+                    if payload.uncertain {
+                        failure.phase = RuntimeEffectFailurePhase::Uncertain;
+                    }
+                    payload.last_failure = Some(failure.phase);
+                    match status {
+                        RuntimeDeliveryStatus::Delivered => {
                             self.outbox.acknowledge_front();
                         }
-                        OutboxDeliveryPolicy::AtLeastOnce
-                        | OutboxDeliveryPolicy::IdempotentRetry
-                        | OutboxDeliveryPolicy::ProviderTransactional => {
-                            if let Some(front) = self.outbox.front_mut() {
-                                front.payload.attempts = front.payload.attempts.saturating_add(1);
-                            }
+                        RuntimeDeliveryStatus::NotDelivered
+                            if delivery == OutboxDeliveryPolicy::AtMostOnce =>
+                        {
+                            failures.push(failure);
+                            self.outbox.acknowledge_front();
+                        }
+                        _ => {
+                            failures.push(failure);
                             break;
                         }
                     }
@@ -2551,10 +2651,7 @@ impl ResidentExternalCoordinator {
     ) -> Result<(), RetainedDeliveryFailure> {
         let front = self.outbox.front().expect("retained outbox front");
         let bound = self
-            .bound
-            .effects()
-            .iter()
-            .find(|effect| effect.ordinal == front.id.ordinal)
+            .outbox_site(front)
             .expect("bound resident outbox effect");
         let prepared = (|| -> MResult<PreparedRuntimeEffect> {
             let intent = request_write_intent(bound)?;
@@ -2676,6 +2773,10 @@ impl ResidentExternalCoordinator {
 
     pub fn retry_outbox(&mut self) -> MResult<Box<[RuntimeEffectFailure]>> {
         self.recover_participants()?;
+        self.retry_after_recovery()
+    }
+
+    pub(in crate::runtime::program) fn retry_after_recovery(&mut self) -> MResult<Box<[RuntimeEffectFailure]>> {
         self.ensure_healthy()?;
         self.ensure_live_bindings()?;
         Ok(self.deliver_fifo(None)?.into_boxed_slice())

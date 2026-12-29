@@ -45,6 +45,23 @@ increment(n<m_u32>) => <m_u32> := n + 1<m_u32>.
 seen := position(state)
 seen"#;
 
+#[derive(Default, Clone, Copy, Debug, Eq, PartialEq)]
+enum Delivery {
+    #[default]
+    Once,
+    Retryable,
+    Deduplicated,
+}
+
+static RETRYABLE: LazyLock<OperationContractDeclaration> =
+    LazyLock::new(|| OperationContractDeclaration {
+        interaction: ExternalInteraction::Effect(mech_core::EffectContract {
+            delivery: mech_core::EffectDeliveryPolicy::AtLeastOnce,
+            idempotency: mech_core::IdempotencyRequirement::Optional,
+        }),
+        ..compute_effect_contract().clone()
+    });
+
 static RESERVATION: LazyLock<OperationContractDeclaration> =
     LazyLock::new(|| OperationContractDeclaration {
         interaction: ExternalInteraction::TransactionalExternal(TransactionalExternalContract {
@@ -56,6 +73,13 @@ static RESERVATION: LazyLock<OperationContractDeclaration> =
 #[derive(Default, Debug)]
 struct Trace {
     events: Vec<String>,
+    lose_ack: bool,
+    refuse_first: bool,
+    proof: mech_runtime::RuntimeDeliveryStatus,
+    query_count: usize,
+    revoke_query: bool,
+    first_attempts: Vec<(RuntimeEffectId, String)>,
+    applied: Vec<String>,
     revoke_prepare: bool,
     revoke_commit: bool,
     revoke_first: bool,
@@ -70,6 +94,7 @@ struct Trace {
 #[derive(Clone, Debug)]
 struct Provider {
     reservation: bool,
+    delivery: Delivery,
     recoverable: bool,
     enabled: Arc<AtomicBool>,
     trace: Arc<Mutex<Trace>>,
@@ -96,9 +121,28 @@ impl RuntimeResourceProvider for Provider {
         assert_eq!(intent, RuntimeResourceWriteIntent::Send);
         Some(if self.reservation {
             &RESERVATION
+        } else if self.delivery != Delivery::Once {
+            &RETRYABLE
         } else {
             compute_effect_contract()
         })
+    }
+    fn resident_delivery_status(
+        &self,
+        id: RuntimeEffectId,
+        key: &str,
+    ) -> MResult<mech_runtime::RuntimeDeliveryStatus> {
+        assert!(self.enabled.load(Ordering::SeqCst));
+        let mut trace = self.trace.lock().unwrap();
+        assert_eq!(trace.first_attempts[0], (id, key.to_owned()));
+        trace.query_count += 1;
+        if trace.revoke_query {
+            self.enabled.store(false, Ordering::SeqCst);
+        }
+        Ok(trace.proof)
+    }
+    fn supports_resident_idempotency(&self, _: RuntimeResourceWriteIntent) -> bool {
+        self.delivery == Delivery::Deduplicated
     }
     fn read(&self, _: RuntimeResourceReadRequest) -> MResult<Value> {
         panic!("unexpected observation")
@@ -136,6 +180,8 @@ impl RuntimeResourceProvider for Provider {
             Ok(PreparedRuntimeEffect::AfterCommit(Box::new(Send(
                 self.clone(),
                 text.to_string(),
+                req.effect_id,
+                req.idempotency_key,
             ))))
         }
     }
@@ -231,7 +277,7 @@ impl RuntimeTransactionalEffect for Reservation {
 }
 
 #[derive(Debug)]
-struct Send(Provider, String);
+struct Send(Provider, String, RuntimeEffectId, String);
 
 impl RuntimeAfterCommitEffect for Send {
     fn metadata(&self) -> RuntimeEffectMetadata {
@@ -240,6 +286,21 @@ impl RuntimeAfterCommitEffect for Send {
     fn deliver(&mut self) -> MResult<()> {
         let mut trace = self.0.trace.lock().unwrap();
         trace.events.push(format!("deliver {}", self.1));
+        if self.1 == "first" {
+            let attempt = (self.2, self.3.clone());
+            let duplicate = trace.first_attempts.contains(&attempt);
+            trace.first_attempts.push(attempt);
+            if duplicate && self.0.delivery == Delivery::Deduplicated {
+                return Ok(());
+            }
+        }
+        if std::mem::take(&mut trace.refuse_first) {
+            return Err(fault("failed before delivery"));
+        }
+        trace.applied.push(self.1.clone());
+        if std::mem::take(&mut trace.lose_ack) {
+            return Err(fault("acknowledgment lost"));
+        }
         if trace.revoke_first && self.1 == "first" {
             self.0.enabled.store(false, Ordering::SeqCst);
         }
@@ -265,8 +326,9 @@ fn builder(host: &Provider, source: bool) -> RuntimeBuilder {
     }
 }
 
-fn install() -> Provider {
+fn install(delivery: Delivery) -> Provider {
     Provider {
+        delivery,
         reservation: false,
         recoverable: true,
         enabled: Arc::new(AtomicBool::new(true)),
@@ -279,8 +341,17 @@ fn routes(test: impl Fn(&mut MechRuntime, &Provider)) {
 }
 
 fn run(program: &str, recoverable: bool, test: impl Fn(&mut MechRuntime, &Provider)) {
+    run_with_delivery(program, recoverable, Delivery::Once, test)
+}
+
+fn run_with_delivery(
+    program: &str,
+    recoverable: bool,
+    delivery: Delivery,
+    test: impl Fn(&mut MechRuntime, &Provider),
+) {
     for options in [Optimizations::NONE, Optimizations::ALL] {
-        let mut compiler = builder(&install(), true)
+        let mut compiler = builder(&install(delivery), true)
             .build_compiler()
             .unwrap()
             .with_graph_optimizations(options);
@@ -289,7 +360,7 @@ fn run(program: &str, recoverable: bool, test: impl Fn(&mut MechRuntime, &Provid
         for route in ["source", "artifact", "bytecode"] {
             let host = Provider {
                 recoverable,
-                ..install()
+                ..install(delivery)
             };
             let mut rt = builder(&host, route == "source").build().unwrap();
             rt.set_graph_optimizations(options);
@@ -598,4 +669,110 @@ fn a_completed_participant_is_not_resolved_again() {
         );
         check(rt, 8, 5);
     })
+}
+
+fn lose_first_reply(rt: &mut MechRuntime, host: &Provider) {
+    host.trace.lock().unwrap().lose_ack = true;
+    let err = rt.step_active_program().unwrap_err();
+    assert!(
+        format!("{err:?}").contains("acknowledgment lost"),
+        "{err:?}"
+    );
+    check(rt, 8, 5);
+    let pending = rt.pending_resident_delivery().unwrap();
+    assert!(pending.uncertain);
+    assert_eq!(pending.attempts, 1);
+    assert_eq!(
+        pending.last_failure,
+        Some(mech_runtime::RuntimeEffectFailurePhase::Uncertain)
+    );
+    let trace = host.trace.lock().unwrap();
+    assert_eq!(trace.applied, ["first"]);
+    assert_eq!(
+        trace.first_attempts[0],
+        (pending.id, pending.idempotency_key.to_owned())
+    );
+}
+
+#[test]
+fn a_lost_acknowledgment_holds_the_next_action() {
+    routes(|rt, host| {
+        lose_first_reply(rt, host);
+        let before = host.trace.lock().unwrap().events.clone();
+        host.enabled.store(false, Ordering::SeqCst);
+        assert!(rt.retry_resident_outbox().is_err());
+        assert_eq!(host.trace.lock().unwrap().query_count, 1);
+        host.enabled.store(true, Ordering::SeqCst);
+        for _ in 0..2 {
+            let failures = rt.retry_resident_outbox().unwrap();
+            assert_eq!(
+                failures[0].phase,
+                mech_runtime::RuntimeEffectFailurePhase::Uncertain
+            );
+            assert!(rt.step_active_program().is_err());
+            assert_eq!(host.trace.lock().unwrap().events, before);
+            check(rt, 8, 5);
+        }
+        host.trace.lock().unwrap().proof = mech_runtime::RuntimeDeliveryStatus::Delivered;
+        assert!(rt.retry_resident_outbox().unwrap().is_empty());
+        assert!(rt.pending_resident_delivery().is_none());
+        let trace = host.trace.lock().unwrap();
+        assert_eq!(trace.first_attempts.len(), 1);
+        assert_eq!(trace.applied, ["first", "last"]);
+        check(rt, 8, 5);
+    })
+}
+
+#[test]
+fn retryable_delivery_does_not_blindly_resend() {
+    run_with_delivery(PROGRAM, true, Delivery::Retryable, |rt, host| {
+        lose_first_reply(rt, host);
+        let result = rt.retry_resident_outbox().unwrap();
+        assert_eq!(host.trace.lock().unwrap().applied, ["first"]);
+        assert_eq!(result.len(), 1);
+    });
+}
+
+#[test]
+fn deduplication_uses_the_same_identity_and_payload_key() {
+    run_with_delivery(PROGRAM, true, Delivery::Deduplicated, |rt, host| {
+        lose_first_reply(rt, host);
+        assert!(rt.retry_resident_outbox().unwrap().is_empty());
+        let trace = host.trace.lock().unwrap();
+        assert_eq!(trace.applied, ["first", "last"]);
+        assert_eq!(trace.first_attempts.len(), 2);
+        assert_eq!(trace.first_attempts[0], trace.first_attempts[1]);
+        check(rt, 8, 5);
+    });
+}
+
+#[test]
+fn proof_of_non_delivery_allows_an_authorized_retry() {
+    run_with_delivery(PROGRAM, true, Delivery::Retryable, |rt, host| {
+        host.trace.lock().unwrap().refuse_first = true;
+        let error = rt.step_active_program().unwrap_err();
+        assert!(format!("{error:?}").contains("failed before delivery"));
+        check(rt, 8, 5);
+        assert!(rt.pending_resident_delivery().unwrap().uncertain);
+        {
+            let mut trace = host.trace.lock().unwrap();
+            assert!(trace.applied.is_empty());
+            trace.proof = mech_runtime::RuntimeDeliveryStatus::NotDelivered;
+            trace.revoke_query = true;
+        }
+        let failure = rt.retry_resident_outbox().unwrap();
+        assert_eq!(
+            failure[0].phase,
+            mech_runtime::RuntimeEffectFailurePhase::Authorize
+        );
+        assert_eq!(rt.pending_resident_delivery().unwrap().attempts, 1);
+        host.trace.lock().unwrap().revoke_query = false;
+        host.enabled.store(true, Ordering::SeqCst);
+        assert!(rt.retry_resident_outbox().unwrap().is_empty());
+        let trace = host.trace.lock().unwrap();
+        assert_eq!(trace.applied, ["first", "last"]);
+        assert_eq!(trace.first_attempts.len(), 2);
+        assert_eq!(trace.first_attempts[0], trace.first_attempts[1]);
+        check(rt, 8, 5);
+    });
 }

@@ -10,12 +10,25 @@ use crate::{
     turn_record::{AccountedRecord, TurnId, sealed::Sealed},
 };
 
+/// The oldest deferred operation, without exposing retained payload storage.
+/// A later denial or failed preparation does not clear an earlier uncertainty.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ResidentPendingDelivery<'a> {
+    pub id: RuntimeEffectId,
+    pub idempotency_key: &'a str,
+    pub attempts: u32,
+    pub uncertain: bool,
+    pub last_failure: Option<crate::RuntimeEffectFailurePhase>,
+}
+
 #[derive(Clone, Debug)]
 pub struct ResidentOutboxPayload {
     pub requirement: ApplicationRequirementId,
     pub value: Value,
     pub payload_hash: ValueHash,
     pub attempts: u32,
+    pub(super) uncertain: bool,
+    pub(super) last_failure: Option<crate::RuntimeEffectFailurePhase>,
     retained_bytes: usize,
 }
 
@@ -31,6 +44,8 @@ impl ResidentOutboxPayload {
             value,
             payload_hash,
             attempts: 0,
+            uncertain: false,
+            last_failure: None,
             retained_bytes,
         }
     }

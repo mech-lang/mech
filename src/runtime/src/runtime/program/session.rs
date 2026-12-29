@@ -102,6 +102,16 @@ impl MechRuntime {
         Ok(evidence)
     }
 
+    /// Inspect a pending send without preparing it or consuming a retry.
+    pub fn pending_resident_delivery(&self) -> Option<crate::ResidentPendingDelivery<'_>> {
+        match &self.active_program {
+            ActiveProgramExecution::ResidentExternal(execution) => {
+                execution.coordinator.pending_delivery()
+            }
+            _ => None,
+        }
+    }
+
     /// Finish a recorded cancellation or commitment even after revocation.
     /// Sending deferred messages is a separate, freshly authorized operation.
     pub fn recover_resident_participants(&mut self) -> MResult<()> {
@@ -121,7 +131,7 @@ impl MechRuntime {
                 "resident outbox retry requires an active external resident program",
             ));
         };
-        execution.coordinator.retry_outbox()
+        execution.coordinator.retry_after_recovery()
     }
 
     /// Advances the active program through its owning execution route.

@@ -125,6 +125,17 @@ pub trait RuntimeParticipantRecovery {
     ) -> MResult<()>;
 }
 
+/// Provider evidence about one previously attempted delivery. An error or
+/// timeout by itself is never proof that the receiver did nothing.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum RuntimeDeliveryStatus {
+    #[default]
+    Unknown,
+    Delivered,
+    /// The attempt did not take effect and cannot do so in the future.
+    NotDelivered,
+}
+
 pub trait RuntimeResourceProvider: std::fmt::Debug {
     fn scheme(&self) -> &str;
 
@@ -270,6 +281,18 @@ pub trait RuntimeResourceProvider: std::fmt::Debug {
         None
     }
 
+    /// Inspect the original ID and key without issuing another operation.
+    /// Only return a definitive answer for that exact identity.
+    fn resident_delivery_status(
+        &self,
+        _id: crate::RuntimeEffectId,
+        _idempotency_key: &str,
+    ) -> MResult<RuntimeDeliveryStatus> {
+        Ok(RuntimeDeliveryStatus::Unknown)
+    }
+
+    /// A true answer guarantees deduplication against earlier attempts with
+    /// the same effect ID and idempotency key, including lost acknowledgments.
     fn supports_resident_idempotency(&self, _intent: RuntimeResourceWriteIntent) -> bool {
         false
     }
@@ -357,6 +380,18 @@ impl RuntimeResidentProviderBinding {
             format_args!("resource provider `{}`", self.scheme),
             "resident_participant",
             || self.provider.resident_participant(intent),
+        )
+    }
+
+    pub(crate) fn delivery_status(
+        &self,
+        id: crate::RuntimeEffectId,
+        key: &str,
+    ) -> MResult<RuntimeDeliveryStatus> {
+        invoke_extension(
+            format_args!("resource provider `{}`", self.scheme),
+            "resident_delivery_status",
+            || self.provider.resident_delivery_status(id, key),
         )
     }
 
