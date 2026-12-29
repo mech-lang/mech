@@ -431,6 +431,21 @@ export such as `<+ <scan>` without granting constructor or inspection rights.
 An imported constructor preserves its declaring module and its argument
 checks. A result axis `*k` binds the actual size of the selected return on
 each invocation. An input-dependent axis must still equal its witness.
+
+A bare constructor import binds the value and its result kind atomically.
+A bracketed import selects the kind alone. Report a conflict at both
+declarations. Re-exporting a binding preserves its origin and access.
+For a projection, resolve the receiver first and require one visible
+pure unary operation with the requested member name. An alias for a
+call leaves that member name unchanged.
+
+Function kinds associate to the right. Preserve the number of inputs,
+their transfer modes, references to earlier inputs and the result kind.
+For example, `<(n<u64>) => [f64]:1,n>` promises the supplied width.
+A replacement must accept every permitted input and preserve the promised
+result and write limit. A limit of zero also admits a silent body with
+an explicit context input.
+
 See `docs/reference/kind.mec` and the Draft 16 conformance ledger for
 notation and current compiler coverage.
 

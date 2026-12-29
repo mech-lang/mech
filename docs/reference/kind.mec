@@ -45,6 +45,21 @@ An input `encoder!` transfers its owner. A matrix parameter of width `*n`
 can supply the width `n` to another position in the same call. A fresh
 result binder takes its width from the returned row.
 
+A slash inside `m/s` belongs to one name. Spaces in `m / s` ask the
+compiler to divide two units. An underscore in `counts_keys` selects a
+projection. It has a separate role in the quantity kind `m_f64`. Use
+hyphens between words in a user identifier, as in `set/proper-subset`.
+
+Importing `+> calendar/<month>` gives the kind alone. Importing
+`+> calendar/month` gives both the constructor and its result kind when
+the module exports the constructor. Neither import exposes the private
+representation. Keep the same identity and access through a re-export.
+
+The function kind `<(x<[f64]:1,*n>, i<u64:1..=n>) => f64>` ties the
+second input to the width of the first. In a callback slot,
+`writes-at-most(writer, 1)` limits the whole call, including its helpers.
+The call still needs a compatible context and the host's grant.
+
 The production case ledger in `docs/design/measurements/draft16-platform.csv`
 tracks which combinations work across modules and bytecode.
 
