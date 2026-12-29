@@ -11,6 +11,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = ROOT / "tests/architecture/program-artifact/boundary.json"
+# These maps contribute to ProgramRevision and the wire representation.
+# Raw selectors and semantic identities are private to the engine.
+ENGINE_CONTRACTS = {
+    "slot_units": "SlotUnitKeys",
+    "opaque_outputs": "OpaqueOutputs",
+    "callback_selectors": "CallbackSelectors",
+}
 
 
 def struct_body(source: str, name: str) -> str | None:
@@ -66,6 +73,11 @@ def validate_model(source: str, manifest: dict[str, object]) -> list[str]:
     if public_fields(body):
         failures.append("finalized ProgramArtifact fields must be private")
     for field in durable_fields:
+        if field in ENGINE_CONTRACTS:
+            signature = f"pub(crate) fn {field}(&self) -> &{ENGINE_CONTRACTS[field]}"
+            if (function_body(source, signature) or "").strip() != f"&self.{field}":
+                failures.append(f"ProgramArtifact requires a private borrowed accessor for {field}")
+            continue
         if re.search(rf"pub\s+(?:const\s+)?fn\s+{re.escape(field)}\s*\(&self\)", source) is None:
             failures.append(f"ProgramArtifact read-only accessor {field}() is missing")
     for sidecar in sidecars:
@@ -99,6 +111,18 @@ def validate_model(source: str, manifest: dict[str, object]) -> list[str]:
     for token in manifest["forbidden_artifact_tokens"]:
         if token in node or token in operation:
             failures.append(f"NodeDeclaration contains forbidden runtime token {token}")
+    return failures
+
+
+def validate_semantic_contracts(manifest: dict[str, object], encoding: str) -> list[str]:
+    failures: list[str] = []
+    preparation = function_body(encoding, "fn program_artifact_revision(") or ""
+    revision = function_body(encoding, "fn revision(") or ""
+    for field in ENGINE_CONTRACTS:
+        if field not in manifest["artifact_fields"]:
+            failures.append(f"durable contract {field} must be listed in artifact_fields")
+        if f"{field}: artifact.{field}()" not in preparation or f"in draft.{field} {{" not in revision:
+            failures.append(f"ProgramRevision must include {field}")
     return failures
 
 
@@ -306,6 +330,7 @@ def run(root: Path = ROOT) -> list[str]:
     encoding = (root / "src/engine/src/artifact/encoding.rs").read_text()
     snapshot_data = (root / "src/core/src/snapshot/data.rs").read_text()
     failures.extend(validate_model(model, manifest))
+    failures.extend(validate_semantic_contracts(manifest, encoding))
     failures.extend(validate_source_compiler(compiler))
     failures.extend(validate_reified_kind_canonicality(snapshot_data))
     failures.extend(validate_bytecode_sections(sections, manifest["bytecode_sections"]))

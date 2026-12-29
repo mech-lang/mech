@@ -100,7 +100,7 @@ fn guard(
                 // State can change during the turn. Only group reads of the
                 // same committed callback before its successor is installed.
                 SlotRole::State
-                    if read < written && artifact.callback_selectors.contains_key(&slot) => {}
+                    if read < written && artifact.callback_selectors().contains_key(&slot) => {}
                 // A materialized argument is immutable after its unique SSA
                 // producer. Use the snapshot's own identity, even if two
                 // snapshots were taken from the same mutable binding.

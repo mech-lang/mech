@@ -472,9 +472,9 @@ pub(super) fn program_artifact_revision(
         constraints: artifact.constraints(),
         compute_regions: artifact.compute_regions(),
         source_nominal_declarations: declarations,
-        slot_units: &artifact.slot_units,
-        opaque_outputs: &artifact.opaque_outputs,
-        callback_selectors: &artifact.callback_selectors,
+        slot_units: artifact.slot_units(),
+        opaque_outputs: artifact.opaque_outputs(),
+        callback_selectors: artifact.callback_selectors(),
     })
 }
 

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import re
 import sys
 import unittest
@@ -232,6 +233,24 @@ fn structurally_valid_noncanonical_dimensions_are_rejected() {}
         crate::resident::Cache,
     hints: std::collections::BTreeMap<u64, u64>,
 """), ["cache", "hints"])
+
+    def test_semantic_contracts_are_private_borrows_and_part_of_revision(self) -> None:
+        manifest = json.loads(CHECKER.MANIFEST.read_text())
+        model = (ROOT / "src/engine/src/artifact/model.rs").read_text()
+        encoding = (ROOT / "src/engine/src/artifact/encoding.rs").read_text()
+        for field in ("slot_units", "opaque_outputs", "callback_selectors"):
+            with self.subTest(field=field):
+                method = f"pub(crate) fn {field}("
+                for changed in (
+                    model.replace(method, f"pub fn {field}("),
+                    model.replace(f"&self.{field}", "&self.other"),
+                ):
+                    self.assertTrue(any(field in f for f in CHECKER.validate_model(changed, manifest)))
+                omitted = encoding.replace(f"artifact.{field}()", "&Default::default()")
+                skipped = encoding.replace(f"in draft.{field} {{", "in empty {")
+                for changed in (omitted, skipped):
+                    failures = CHECKER.validate_semantic_contracts(manifest, changed)
+                    self.assertTrue(any(field in f for f in failures), failures)
 
     def test_internal_cache_accessor_keeps_its_declared_visibility(self) -> None:
         manifest = {

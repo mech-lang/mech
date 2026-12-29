@@ -13485,7 +13485,7 @@ fn checked_host_binding(operation: &crate::OperationReference, catalog: &Functio
 impl ProgramArtifact {
     /// Check all linked targets before any provider is asked for live shapes.
     pub fn check_host_callbacks(&self, catalog: &FunctionCatalog) -> Result<(), String> {
-        if !self.callback_selectors.is_empty() {
+        if !self.callback_selectors().is_empty() {
             for op in self.kernel_operation_references() {
                 if !checked_host_binding(&op, catalog) {
                     return Err(format!(
@@ -14921,8 +14921,8 @@ fn build_plan(
         structural_projections,
         constant_regions: layout.constant_regions,
         state_slots,
-        slot_units: artifact.slot_units.clone(),
-        callback_selectors: artifact.callback_selectors.clone(),
+        slot_units: artifact.slot_units().clone(),
+        callback_selectors: artifact.callback_selectors().clone(),
         rmw_state_slots,
         state_hash_seed,
     };

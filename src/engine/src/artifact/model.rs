@@ -663,11 +663,11 @@ pub struct ProgramArtifact {
     source_nominal_declarations: Box<[SourceNominalDeclaration]>,
     // Kept out of physical storage. A runtime without the semantic compiler
     // still has to distinguish mg from kg when installing an edited program.
-    pub(crate) slot_units: SlotUnitKeys,
+    slot_units: SlotUnitKeys,
     // Multiple publications can share a slot. A public projection must
     // never change the contract of the backing state or its other views.
-    pub(crate) opaque_outputs: OpaqueOutputs,
-    pub(crate) callback_selectors: CallbackSelectors,
+    opaque_outputs: OpaqueOutputs,
+    callback_selectors: CallbackSelectors,
     // Current-process compiler planning evidence. This is intentionally not
     // part of ProgramArtifactDraft, ProgramRevision, or bytecode-v1 encoding.
     slot_shape_hints: BTreeMap<CellSlotId, ShapeInstance>,
@@ -833,6 +833,18 @@ impl ProgramArtifact {
             }
             _ => None,
         }
+    }
+
+    pub(crate) fn slot_units(&self) -> &SlotUnitKeys {
+        &self.slot_units
+    }
+
+    pub(crate) fn opaque_outputs(&self) -> &OpaqueOutputs {
+        &self.opaque_outputs
+    }
+
+    pub(crate) fn callback_selectors(&self) -> &CallbackSelectors {
+        &self.callback_selectors
     }
 
     /// Identity of the normalized dimension and scale for migration. Legacy

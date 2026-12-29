@@ -587,17 +587,17 @@ pub fn encode_program_artifact_sections(
                 SlotRole::Derived => 3,
                 SlotRole::Output => 4,
             },
-            state_unit: match artifact.slot_units.get(&slot.slot) {
+            state_unit: match artifact.slot_units().get(&slot.slot) {
                 Some(&super::SemanticIdentity::Public(key)) if slot.role == SlotRole::State => {
                     Some(key)
                 }
                 _ => None,
             },
-            opaque_state: match artifact.slot_units.get(&slot.slot) {
+            opaque_state: match artifact.slot_units().get(&slot.slot) {
                 Some(&super::SemanticIdentity::Opaque(key)) => Some(key),
                 _ => None,
             },
-            callback: artifact.callback_selectors.get(&slot.slot).cloned(),
+            callback: artifact.callback_selectors().get(&slot.slot).cloned(),
             observation_unit: artifact
                 .slot_unit_key(slot.slot)
                 .filter(|_| matches!(slot.role, SlotRole::Derived | SlotRole::Output)),
@@ -607,7 +607,7 @@ pub fn encode_program_artifact_sections(
             }),
         })
         .collect::<Vec<_>>();
-    let revision = wire_graph_revision(&slots, !artifact.opaque_outputs.is_empty());
+    let revision = wire_graph_revision(&slots, !artifact.opaque_outputs().is_empty());
     let producers = artifact
         .slots()
         .iter()

@@ -1049,9 +1049,9 @@ answer := forward(twice, @out, record-line(one, @out, "x"))
     )
     .unwrap();
     assert_eq!(decoded.requirements(), artifact.requirements());
-    assert_eq!(decoded.callback_selectors, replaceable.callback_selectors);
-    assert_eq!(decoded.callback_selectors.len(), 1);
-    let slot = decoded.callback_selectors.values().next().unwrap();
+    assert_eq!(decoded.callback_selectors(), replaceable.callback_selectors());
+    assert_eq!(decoded.callback_selectors().len(), 1);
+    let slot = decoded.callback_selectors().values().next().unwrap();
     assert_eq!(slot.name, "slot");
     assert_eq!(
         slot.targets.as_ref(),
