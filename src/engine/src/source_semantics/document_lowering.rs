@@ -924,17 +924,31 @@ fn compile_collected_document(
         }
     }
     if let Some(defaults) = &mut builder.input_defaults {
-        if defaults.inputs.len() != external_definitions.len() {
-            let missing = external_definitions
-                .iter()
-                .find(|name| !defaults.outputs.iter().any(|out| &out.name == *name));
-            return Err(SourceSemanticError {
-                code: "source-semantics/unknown-published-binding",
-                message: format!(
-                    "no default for requested compute input {}",
-                    missing.map_or("?", String::as_str)
-                ),
-                anchor,
+        let mut missing = external_definitions.iter().collect::<BTreeSet<_>>();
+        for output in &defaults.outputs {
+            missing.remove(&output.name);
+        }
+        for name in missing {
+            // A referenced host input has no definition to lower. Keep its
+            // input edge in both projections. Initialization binds the supplied
+            // sample, while live turns still read the current value.
+            let Some(&ordinal) = builder
+                .input_by_name
+                .get(name)
+                .filter(|_| builder.input_schema_overrides.contains_key(name))
+            else {
+                return Err(SourceSemanticError {
+                    code: "source-semantics/unknown-published-binding",
+                    message: format!("no default for requested compute input {name}"),
+                    anchor,
+                });
+            };
+            defaults.inputs.push(ordinal as usize);
+            defaults.outputs.push(PendingOutput {
+                name: name.clone(),
+                interactive_symbol: None,
+                source: PendingValue::Input(ordinal),
+                anchor: builder.inputs[ordinal as usize].anchor,
             });
         }
         builder.outputs.append(&mut defaults.outputs);

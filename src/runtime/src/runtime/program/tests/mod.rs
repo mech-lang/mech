@@ -8191,6 +8191,45 @@ fn assert_live_port(artifact: &mech_engine::ProgramArtifact, expected: f32) {
 }
 
 #[test]
+fn canonical_host_input_can_be_live_without_an_alias() {
+    let document = canonical_planning_test_document("next := port + 2f32\nnext\n");
+    let mut compiler = RuntimeBuilder::new()
+        .function_catalog(mech_stdlib::source_native_plan_catalog())
+        .build_compiler()
+        .unwrap();
+    let supplied = BTreeMap::from([("port".to_owned(), RuntimeHostInputValue::F32(40.0))]);
+    let external = BTreeSet::from(["port".to_owned()]);
+    let (product, initializers) = compiler
+        .compile_document_artifact_with_input_initializers(&document, &supplied, &external)
+        .unwrap();
+    assert_eq!(initializers, supplied);
+    assert_live_port(product.artifact(), 52.0);
+    let bytes = mech_engine::encode_program_artifact_sections(product.artifact()).unwrap();
+    let decoded = mech_engine::decode_program_artifact_sections(&bytes).unwrap();
+    assert_live_port(&decoded, 52.0);
+
+    // Projection still requires a source or a host initializer and a live edge.
+    let unused = canonical_planning_test_document("next := 2f32\nnext\n");
+    for (source, values) in [(&unused, &supplied), (&document, &BTreeMap::new())] {
+        let err = compiler
+            .compile_document_artifact_with_input_initializers(source, values, &external)
+            .unwrap_err();
+        assert!(err.display_message().contains("port"), "{err:?}");
+    }
+
+    let chained = canonical_planning_test_document("offset := port + 2f32\nport + offset\n");
+    let (_, defaults) = compiler
+        .compile_document_artifact_with_input_initializers(
+            &chained,
+            &supplied,
+            &BTreeSet::from(["port".to_owned(), "offset".to_owned()]),
+        )
+        .unwrap();
+    assert_eq!(defaults["port"], RuntimeHostInputValue::F32(40.0));
+    assert_eq!(defaults["offset"], RuntimeHostInputValue::F32(42.0));
+}
+
+#[test]
 fn canonical_host_default_does_not_replace_a_live_divisor() {
     let document = canonical_planning_test_document("port := 0f32\nnext := 25f32 / port\nnext\n");
     let mut compiler = RuntimeBuilder::new()
