@@ -1,0 +1,384 @@
+//! Test the live coordinator, including after a bytecode-only installation.
+use super::writer_parity::MutableResidentCapability;
+use mech_core::{
+    ExternalInteraction, MResult, OperationContractDeclaration, TransactionalEffectProtocol,
+    TransactionalExternalContract, Value, ValueData, ValueDataDraft,
+};
+use mech_engine::draft16::Optimizations;
+use mech_runtime::{
+    BasicCapability, CapabilityId, InMemorySourceResolver, MechRuntime, PreparedRuntimeEffect,
+    ResidentDurabilityPolicy::Retained, RuntimeAfterCommitEffect, RuntimeBuilder,
+    RuntimeEffectMetadata, RuntimeEffectSource, RuntimeResourceProvider,
+    RuntimeResourceReadRequest, RuntimeResourceWriteIntent, RuntimeResourceWritePreflightRequest,
+    RuntimeResourceWriteRequest, RuntimeTransactionalEffect, compute_effect_contract,
+};
+use std::sync::{
+    Arc, LazyLock, Mutex,
+    atomic::{AtomicBool, Ordering},
+};
+
+const PROGRAM: &str = r#"+> relay/{<logger>, <writer>, log, emit}
++> @out := cli/stdout
++> @reserve := cli/stderr
+<encoder!> ::= <{position<u64>, dictionary<[u8]>}>
+push(e<encoder!>, chunk<u64>) => <encoder> :=
+  encoder({position: e.position + chunk, dictionary: e.dictionary}).
+position(e<encoder>) => <u64> := e.position.
+forward(f<writer>, @dest<logger>, s<string>) => <string> :=
+  emit(f, @dest, s).
+unchanged(n<m_u32>) => <m_u32> := n.
+increment(n<m_u32>) => <m_u32> := n + 1<m_u32>.
+<+ unchanged
+<+ increment
+~adjust<m_u32 => m_u32> := unchanged
+~state<encoder> := encoder({position: 7u64, dictionary: [1u8 2u8]})
+~d<m_u32> := 10
+~> tick {
+  state = push(state, 1u64)
+  forward(log, @out, "first")
+  @reserve/line <- "reserve"
+  d = adjust(d)
+  d /= 2
+  forward(log, @out, "last")
+}
+seen := position(state)
+seen"#;
+
+static RESERVATION: LazyLock<OperationContractDeclaration> =
+    LazyLock::new(|| OperationContractDeclaration {
+        interaction: ExternalInteraction::TransactionalExternal(TransactionalExternalContract {
+            protocol: TransactionalEffectProtocol::PrepareCommit,
+        }),
+        ..compute_effect_contract().clone()
+    });
+
+#[derive(Default, Debug)]
+struct Trace {
+    events: Vec<String>,
+    revoke_prepare: bool,
+    revoke_commit: bool,
+    revoke_first: bool,
+}
+
+#[derive(Clone, Debug)]
+struct Provider {
+    reservation: bool,
+    enabled: Arc<AtomicBool>,
+    trace: Arc<Mutex<Trace>>,
+}
+
+impl RuntimeResourceProvider for Provider {
+    fn scheme(&self) -> &str {
+        "cli"
+    }
+    fn base_uris(&self) -> Vec<String> {
+        vec![
+            if self.reservation {
+                "cli://cli/stderr"
+            } else {
+                "cli://cli/stdout"
+            }
+            .into(),
+        ]
+    }
+    fn semantic_write_contract(
+        &self,
+        intent: RuntimeResourceWriteIntent,
+    ) -> Option<&'static OperationContractDeclaration> {
+        assert_eq!(intent, RuntimeResourceWriteIntent::Send);
+        Some(if self.reservation {
+            &RESERVATION
+        } else {
+            compute_effect_contract()
+        })
+    }
+    fn read(&self, _: RuntimeResourceReadRequest) -> MResult<Value> {
+        panic!("unexpected observation")
+    }
+    fn preflight_write(&self, req: RuntimeResourceWritePreflightRequest) -> MResult<()> {
+        assert_eq!(req.path, "line");
+        Ok(())
+    }
+    fn prepare_write(&self, req: RuntimeResourceWriteRequest) -> MResult<PreparedRuntimeEffect> {
+        let ValueData::String(text) = req.value.data() else {
+            panic!("expected string")
+        };
+        let mut trace = self.trace.lock().unwrap();
+        trace.events.push(format!("stage {text}"));
+        if self.reservation {
+            Ok(PreparedRuntimeEffect::Transactional(Box::new(self.clone())))
+        } else {
+            Ok(PreparedRuntimeEffect::AfterCommit(Box::new(Send(
+                self.clone(),
+                text.to_string(),
+            ))))
+        }
+    }
+}
+
+fn metadata() -> RuntimeEffectMetadata {
+    RuntimeEffectMetadata::new(
+        RuntimeEffectSource::ResourceProvider {
+            scheme: "cli".into(),
+        },
+        "line",
+    )
+}
+
+impl RuntimeTransactionalEffect for Provider {
+    fn metadata(&self) -> RuntimeEffectMetadata {
+        metadata()
+    }
+    fn prepare(&mut self) -> MResult<()> {
+        let mut trace = self.trace.lock().unwrap();
+        trace.events.push("prepare".into());
+        if trace.revoke_prepare {
+            self.enabled.store(false, Ordering::SeqCst);
+        }
+        Ok(())
+    }
+    fn abort(&mut self) -> MResult<()> {
+        let mut trace = self.trace.lock().unwrap();
+        trace.events.push("abort".into());
+        Ok(())
+    }
+    fn commit(&mut self) -> MResult<()> {
+        let mut trace = self.trace.lock().unwrap();
+        trace.events.push("commit".into());
+        if trace.revoke_commit {
+            self.enabled.store(false, Ordering::SeqCst);
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug)]
+struct Send(Provider, String);
+
+impl RuntimeAfterCommitEffect for Send {
+    fn metadata(&self) -> RuntimeEffectMetadata {
+        metadata()
+    }
+    fn deliver(&mut self) -> MResult<()> {
+        let mut trace = self.0.trace.lock().unwrap();
+        trace.events.push(format!("deliver {}", self.1));
+        if trace.revoke_first && self.1 == "first" {
+            self.0.enabled.store(false, Ordering::SeqCst);
+        }
+        Ok(())
+    }
+}
+
+fn builder(host: &Provider, source: bool) -> RuntimeBuilder {
+    let b = RuntimeBuilder::new()
+        .function_catalog(mech_stdlib::source_catalog())
+        .resource_provider(Box::new(host.clone()))
+        .resource_provider(Box::new(Provider {
+            reservation: true,
+            ..host.clone()
+        }));
+    if source {
+        b.source_resolver(InMemorySourceResolver::new().with_string(
+            "./relay.mec",
+            include_str!("../../../../examples/draft16/relay.mec"),
+        ))
+    } else {
+        b
+    }
+}
+
+fn install() -> Provider {
+    Provider {
+        reservation: false,
+        enabled: Arc::new(AtomicBool::new(true)),
+        trace: Default::default(),
+    }
+}
+
+fn routes(test: impl Fn(&mut MechRuntime, &Provider)) {
+    for options in [Optimizations::NONE, Optimizations::ALL] {
+        let mut compiler = builder(&install(), true)
+            .build_compiler()
+            .unwrap()
+            .with_graph_optimizations(options);
+        let product = compiler.compile_source_artifact(PROGRAM).unwrap();
+        let bytes = mech_engine::encode_program_artifact_bytecode_v1(product.artifact()).unwrap();
+        for route in ["source", "artifact", "bytecode"] {
+            let host = install();
+            let mut rt = builder(&host, route == "source").build().unwrap();
+            rt.set_graph_optimizations(options);
+            let subject = rt.runtime_context().unwrap().subject().to_owned();
+            for (id, base) in [(791, "stdout"), (792, "stderr")] {
+                rt.grant_capability(Arc::new(MutableResidentCapability {
+                    capability: BasicCapability::from_keys(
+                        CapabilityId(id),
+                        subject.clone(),
+                        format!("cli://cli/{base}/line"),
+                        ["write"],
+                    ),
+                    enabled: host.enabled.clone(),
+                }))
+                .unwrap();
+            }
+            let result = match route {
+                "source" => rt.load_source_program(PROGRAM, Retained),
+                "artifact" => rt.load_compiled_program(product.artifact().clone(), Retained),
+                _ => rt.load_bytecode_program(&bytes, Retained),
+            }
+            .unwrap_or_else(|err| panic!("{route}: {err:?}"));
+            assert_eq!(
+                result.info.program_revision,
+                Some(product.artifact().revision())
+            );
+            assert!(host.trace.lock().unwrap().events.is_empty());
+            check(&rt, 7, 10);
+            test(&mut rt, &host);
+        }
+    }
+}
+
+fn check(rt: &MechRuntime, position: u64, distance: u32) {
+    assert!(rt.root_symbol_value("state").is_err());
+    assert_eq!(
+        rt.program_output_value()
+            .unwrap()
+            .unwrap()
+            .value()
+            .canonical_data_draft()
+            .unwrap(),
+        ValueDataDraft::U64(position)
+    );
+    assert_eq!(
+        rt.root_symbol_value("d")
+            .unwrap()
+            .value()
+            .canonical_data_draft()
+            .unwrap(),
+        ValueDataDraft::U32(distance)
+    );
+}
+
+#[test]
+fn a_failed_live_store_discards_the_staged_owner_and_intents() {
+    routes(|rt, host| {
+        rt.step_active_program().unwrap();
+        check(rt, 8, 5);
+        let trace = host.trace.lock().unwrap().events.clone();
+        assert_eq!(
+            trace,
+            [
+                "stage first",
+                "stage reserve",
+                "stage last",
+                "prepare",
+                "commit",
+                "deliver first",
+                "deliver last"
+            ]
+        );
+        for _ in 0..2 {
+            let err = rt.step_active_program().unwrap_err();
+            assert!(format!("{err:?}").contains("Arithmetic"), "{err:?}");
+            assert_eq!(rt.resident_staged_effect_count(), Some(2));
+            check(rt, 8, 5);
+            assert_eq!(host.trace.lock().unwrap().events, trace);
+        }
+        rt.select_callback("adjust", "main", "increment").unwrap();
+        rt.step_active_program().unwrap();
+        check(rt, 9, 3);
+        assert_eq!(
+            host.trace.lock().unwrap().events,
+            [trace.clone(), trace].concat()
+        );
+    });
+}
+
+#[test]
+fn revoked_before_acceptance_cancels_the_reservation() {
+    routes(|rt, host| {
+        host.trace.lock().unwrap().revoke_prepare = true;
+        let err = rt.step_active_program().unwrap_err();
+        assert!(format!("{err:?}").contains("uthoriz"), "{err:?}");
+        check(rt, 7, 10);
+        assert_eq!(
+            host.trace.lock().unwrap().events,
+            [
+                "stage first",
+                "stage reserve",
+                "stage last",
+                "prepare",
+                "abort"
+            ]
+        );
+        assert!(rt.retry_resident_outbox().is_err());
+        host.trace.lock().unwrap().revoke_prepare = false;
+        host.enabled.store(true, Ordering::SeqCst);
+        assert!(rt.retry_resident_outbox().unwrap().is_empty());
+        rt.step_active_program().unwrap();
+        check(rt, 8, 5);
+        let events = &host.trace.lock().unwrap().events;
+        assert_eq!(events.iter().filter(|e| *e == "abort").count(), 1);
+        assert_eq!(events.iter().filter(|e| *e == "commit").count(), 1);
+        assert_eq!(
+            &events[events.len() - 2..],
+            ["deliver first", "deliver last"]
+        );
+    })
+}
+
+#[test]
+fn revoked_after_acceptance_blocks_delivery_only() {
+    routes(|rt, host| {
+        host.trace.lock().unwrap().revoke_commit = true;
+        let err = rt.step_active_program().unwrap_err();
+        assert!(
+            format!("{err:?}").contains("accepted-with-delivery-failures"),
+            "{err:?}"
+        );
+        check(rt, 8, 5);
+        assert_eq!(
+            host.trace.lock().unwrap().events,
+            [
+                "stage first",
+                "stage reserve",
+                "stage last",
+                "prepare",
+                "commit"
+            ]
+        );
+        assert!(rt.retry_resident_outbox().is_err());
+        host.enabled.store(true, Ordering::SeqCst);
+        assert!(rt.select_callback("adjust", "main", "increment").is_err());
+        assert!(rt.retry_resident_outbox().unwrap().is_empty());
+        check(rt, 8, 5);
+        let events = &host.trace.lock().unwrap().events;
+        assert_eq!(
+            &events[5..],
+            ["stage first", "deliver first", "stage last", "deliver last"]
+        );
+    })
+}
+
+#[test]
+fn dispatch_checks_the_next_grant_even_in_one_batch() {
+    routes(|rt, host| {
+        host.trace.lock().unwrap().revoke_first = true;
+        let err = rt.step_active_program().unwrap_err();
+        assert!(
+            format!("{err:?}").contains("resident authorization denied"),
+            "{err:?}"
+        );
+        check(rt, 8, 5);
+        assert_eq!(
+            host.trace.lock().unwrap().events.last().unwrap(),
+            "deliver first"
+        );
+        host.enabled.store(true, Ordering::SeqCst);
+        assert!(rt.retry_resident_outbox().unwrap().is_empty());
+        assert_eq!(
+            &host.trace.lock().unwrap().events[6..],
+            ["stage last", "deliver last"]
+        );
+        check(rt, 8, 5);
+    })
+}

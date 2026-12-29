@@ -12,9 +12,9 @@ use std::sync::{
 };
 
 #[derive(Debug)]
-struct MutableResidentCapability {
-    capability: BasicCapability,
-    enabled: Arc<AtomicBool>,
+pub(super) struct MutableResidentCapability {
+    pub(super) capability: BasicCapability,
+    pub(super) enabled: Arc<AtomicBool>,
 }
 
 impl Capability for MutableResidentCapability {

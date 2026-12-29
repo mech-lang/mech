@@ -4,6 +4,7 @@ use mech_core::{
 use mech_engine::ApplicationRequirementTable;
 #[cfg(feature = "resident-routing")]
 use mech_engine::ProgramArtifact;
+use std::sync::Arc;
 
 use crate::{
     CapabilityId, CapabilityRequest, ResidentExternalAuthority, RuntimeAuthorityScope,
@@ -17,33 +18,65 @@ pub(crate) struct ResidentAdmissionGrant {
     requirement: ApplicationRequirement,
     request: CapabilityRequest,
     capability: CapabilityId,
+    admitted: Arc<dyn crate::Capability>,
     authority_scope: RuntimeAuthorityScope,
 }
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct ResidentAdmissionProof {
-    grants: Box<[ResidentAdmissionGrant]>,
+    grants: Arc<[ResidentAdmissionGrant]>,
 }
 
 impl ResidentExternalAuthority for ResidentAdmissionProof {
     fn authorize(&self, requirement: &ApplicationRequirement) -> MResult<()> {
-        // Grants preserve the validated requirement table's canonical order.
-        if self
+        let index = self
             .grants
             .binary_search_by(|grant| {
                 compare_application_requirements(&grant.requirement, requirement)
             })
-            .is_ok()
-        {
-            Ok(())
-        } else {
-            Err(MechError::new(
-                ResidentGrantInvalid {
-                    reason: "requirement is absent from the admitted resident grant set".to_owned(),
-                },
-                None,
-            ))
+            .map_err(|_| {
+                MechError::new(
+                    ResidentGrantInvalid {
+                        reason: "requirement is absent from the admitted resident grant set"
+                            .to_owned(),
+                    },
+                    None,
+                )
+            })?;
+        // Runtime admission pins the kernel selection for the exclusive turn.
+        // Provider code can still revoke the capability's own live policy.
+        let grant = &self.grants[index];
+        grant.check_identity_and_limit()?;
+        let decision =
+            crate::runtime::extension::invoke_extension("capability", "preview_check", || {
+                grant.admitted.preview_check(&grant.request)
+            })?;
+        if !decision.allowed {
+            return Err(denied(format!(
+                "resident authorization denied for {requirement:?}"
+            )));
         }
+        Ok(())
+    }
+}
+
+impl ResidentAdmissionGrant {
+    fn check_identity_and_limit(&self) -> MResult<()> {
+        if !self.authority_scope.contains(self.capability) {
+            return Err(denied(
+                "stored authority scope no longer contains its capability",
+            ));
+        }
+        let max_uses =
+            crate::runtime::extension::invoke_extension_value("capability", "max_uses", || {
+                self.admitted.max_uses()
+            })?;
+        if max_uses.is_some() {
+            return Err(denied(
+                "finite-use capabilities cannot authorize a resident session",
+            ));
+        }
+        Ok(())
     }
 }
 
@@ -53,25 +86,14 @@ impl ResidentAdmissionProof {
         let _phase = mech_engine::resident::turn_profile::enter(
             mech_engine::resident::turn_profile::Phase::Grants,
         );
-        for grant in &self.grants {
-            if !grant.authority_scope.contains(grant.capability) {
-                return Err(denied(
-                    "stored authority scope no longer contains its capability",
-                ));
-            }
+        for grant in self.grants.iter() {
             let capability = runtime
                 .get_capability(grant.capability)?
                 .ok_or_else(|| denied("stored capability is no longer available"))?;
-            let max_uses = crate::runtime::extension::invoke_extension_value(
-                "capability",
-                "max_uses",
-                || capability.max_uses(),
-            )?;
-            if max_uses.is_some() {
-                return Err(denied(
-                    "finite-use capabilities cannot authorize a resident session",
-                ));
+            if !Arc::ptr_eq(&grant.admitted, &capability) {
+                return Err(denied("stored capability was replaced"));
             }
+            grant.check_identity_and_limit()?;
             let mut context = runtime.runtime_context()?;
             context.authority = RuntimeAuthorityScope::allow_list([grant.capability]);
             let selected = runtime
@@ -150,11 +172,12 @@ impl MechRuntime {
                 requirement: requirement.clone(),
                 request,
                 capability,
+                admitted,
                 authority_scope: context.authority.clone(),
             });
         }
         let grant_set = ResidentAdmissionProof {
-            grants: grants.into_boxed_slice(),
+            grants: grants.into(),
         };
         grant_set.revalidate(self)?;
         Ok(grant_set)

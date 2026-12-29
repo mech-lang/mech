@@ -5,6 +5,9 @@
     not(feature = "no_std")
 ))]
 
+#[path = "support/decision_recovery.rs"]
+mod decision_recovery;
+
 #[path = "support/clock_scene.rs"]
 mod clock_scene;
 

@@ -202,7 +202,7 @@ pub struct ResidentExternalCoordinator {
     plan_generation: mech_core::PlanGeneration,
     layout_generation: mech_core::LayoutGeneration,
     artifact: Arc<ProgramArtifact>,
-    live: bool,
+    authority: Option<Box<dyn ResidentExternalAuthority>>,
     replay_bootstrap: ResidentExternalReplayBootstrap,
     replay_loading_phase: ResidentExternalReplayLoadingPhase,
     bound: BoundResidentExternalPlan,
@@ -258,11 +258,13 @@ impl ResidentExternalCoordinator {
         self.effect_workspace = enabled.then(|| Vec::with_capacity(self.bound.intent_bound));
     }
 
+    /// Keep a live authority for the whole session. Clones of a revocable
+    /// authority must observe the same policy changes as the original.
     pub fn new_live(
         instance: ReactiveInstance,
         artifact: Arc<ProgramArtifact>,
         providers: &RuntimeResourceRegistry,
-        authority: &dyn ResidentExternalAuthority,
+        authority: &(impl ResidentExternalAuthority + Clone + 'static),
         durability: ResidentDurabilityPolicy,
         limits: ResidentExternalLimits,
     ) -> MResult<Self> {
@@ -270,7 +272,7 @@ impl ResidentExternalCoordinator {
         let mut coordinator = Self::from_bound(
             instance,
             artifact,
-            true,
+            Some(Box::new(authority.clone())),
             ResidentExternalReplayBootstrap::default(),
             bound,
             durability,
@@ -306,7 +308,7 @@ impl ResidentExternalCoordinator {
         Self::from_bound(
             instance,
             artifact,
-            false,
+            None,
             replay_bootstrap,
             bound,
             durability,
@@ -317,7 +319,7 @@ impl ResidentExternalCoordinator {
     fn from_bound(
         instance: ReactiveInstance,
         artifact: Arc<ProgramArtifact>,
-        live: bool,
+        authority: Option<Box<dyn ResidentExternalAuthority>>,
         replay_bootstrap: ResidentExternalReplayBootstrap,
         bound: BoundResidentExternalPlan,
         durability: ResidentDurabilityPolicy,
@@ -332,6 +334,7 @@ impl ResidentExternalCoordinator {
                 None,
             ));
         }
+        let live = authority.is_some();
         if artifact.revision() != instance.plan.program_revision {
             return Err(MechError::new(
                 ResidentExternalCoordinatorInvalid {
@@ -397,7 +400,7 @@ impl ResidentExternalCoordinator {
             plan_generation,
             layout_generation,
             artifact,
-            live,
+            authority,
             replay_loading_phase: if live {
                 ResidentExternalReplayLoadingPhase::Complete
             } else if replay_bootstrap.initial_publication_required {
@@ -1114,6 +1117,7 @@ impl ResidentExternalCoordinator {
 
     fn reserve_live_turn(&mut self) -> MResult<ResidentExternalTurnAdmission> {
         self.ensure_healthy()?;
+        self.authorize_turn()?;
         let before_epoch = self.instance().published_epoch();
         let input_permit = if self.bound.observations().is_empty() {
             None
@@ -1351,7 +1355,7 @@ impl ResidentExternalCoordinator {
         record: ResidentTurnRecord,
     ) -> MResult<ResidentExternalTurnOutcome> {
         self.ensure_healthy()?;
-        if self.live {
+        if self.authority.is_some() {
             return invalid_coordinator("recorded replay requires an offline coordinator");
         }
         if self.replay_loading_phase == ResidentExternalReplayLoadingPhase::Failed {
@@ -2042,7 +2046,7 @@ impl ResidentExternalCoordinator {
             );
         }
 
-        if let Err(error) = prepublication(&prepared_turn) {
+        if let Err(error) = prepublication(&prepared_turn).and_then(|()| self.authorize_turn()) {
             let mut cleanup = journal.compensate_applied_reverse();
             cleanup.extend(journal.abort_all());
             prepared_turn.abort();
@@ -2194,6 +2198,7 @@ impl ResidentExternalCoordinator {
                         observation.provider_binding.as_ref().ok_or_else(|| {
                             invalid_value("live observation has no provider binding".to_owned())
                         })?;
+                    self.authorize(observation.requirement)?;
                     let source_value = provider_binding.read(RuntimeResourceReadRequest {
                         base_uri: observation.request.base_uri.clone(),
                         path: observation.request.path.clone(),
@@ -2335,6 +2340,7 @@ impl ResidentExternalCoordinator {
                 .as_ref()
                 .is_some_and(|binding| binding.scheme() == "scene");
             let result = (|| -> MResult<PreparedRuntimeEffect> {
+                self.authorize(effect.bound.requirement)?;
                 let intent = request_write_intent(&effect.bound)?;
                 let value = effect.value.clone();
                 let provider_binding = effect.bound.provider_binding.as_ref().ok_or_else(|| {
@@ -2431,6 +2437,22 @@ impl ResidentExternalCoordinator {
         self.outbox.prepare_batch(permit, ordinary).map(Some)
     }
 
+    fn authorize_dispatch(
+        &self,
+        id: RuntimeEffectId,
+        requirement: mech_core::ApplicationRequirementId,
+    ) -> Result<(), RetainedDeliveryFailure> {
+        self.authorize(requirement)
+            .map_err(|error| RetainedDeliveryFailure::Preparation {
+                failure: RuntimeEffectFailure {
+                    effect_id: id,
+                    phase: crate::RuntimeEffectFailurePhase::Authorize,
+                    message: format!("{error:?}"),
+                },
+                cleanup: Vec::new(),
+            })
+    }
+
     fn deliver_fifo(
         &mut self,
         mut current: Option<(TransactionId, &mut RuntimeEffectJournal)>,
@@ -2463,20 +2485,22 @@ impl ResidentExternalCoordinator {
                     .saturating_add(1);
             }
             let id = resident_effect_id(self.instance_id, front_turn, front.id.ordinal);
-            let result = match current.as_mut() {
-                Some((transaction, journal)) if *transaction == id.transaction => journal
-                    .validate_after_commit_exact(id)
-                    .map_err(|failure| RetainedDeliveryFailure::Preparation {
-                        failure: failure.failure,
-                        cleanup: failure.cleanup,
-                    })
-                    .and_then(|()| {
-                        journal
-                            .deliver_after_commit_exact(id)
-                            .map_err(RetainedDeliveryFailure::Delivery)
-                    }),
-                _ => self.prepare_retained_delivery(id),
-            };
+            let result = self
+                .authorize_dispatch(id, front.payload.requirement)
+                .and_then(|()| match current.as_mut() {
+                    Some((transaction, journal)) if *transaction == id.transaction => journal
+                        .validate_after_commit_exact(id)
+                        .map_err(|failure| RetainedDeliveryFailure::Preparation {
+                            failure: failure.failure,
+                            cleanup: failure.cleanup,
+                        })
+                        .and_then(|()| {
+                            journal
+                                .deliver_after_commit_exact(id)
+                                .map_err(RetainedDeliveryFailure::Delivery)
+                        }),
+                    _ => self.prepare_retained_delivery(id),
+                });
             match result {
                 Ok(()) => {
                     if is_scene {
@@ -2576,6 +2600,8 @@ impl ResidentExternalCoordinator {
                 cleanup: failure.cleanup,
             }
         })?;
+        // A retained provider can change its policy during re-preparation.
+        self.authorize_dispatch(id, front.payload.requirement)?;
         deliver_prepared_after_commit(id, &mut prepared).map_err(RetainedDeliveryFailure::Delivery)
     }
 
@@ -2876,8 +2902,29 @@ impl ResidentExternalCoordinator {
         }
     }
 
+    fn authorize(&self, id: mech_core::ApplicationRequirementId) -> MResult<()> {
+        let authority = self
+            .authority
+            .as_deref()
+            .ok_or_else(|| invalid_value("offline coordinator has no live authority".into()))?;
+        let requirement = self
+            .artifact
+            .requirements()
+            .get(id)
+            .ok_or_else(|| invalid_value("missing external requirement".into()))?;
+        authority.authorize(requirement)
+    }
+
+    fn authorize_turn(&self) -> MResult<()> {
+        // Include requirements of unselected callback alternatives.
+        for (id, _) in self.artifact.requirements().iter() {
+            self.authorize(id)?;
+        }
+        Ok(())
+    }
+
     fn ensure_live_bindings(&self) -> MResult<()> {
-        if self.live
+        if self.authority.is_some()
             && self
                 .bound
                 .observations()
