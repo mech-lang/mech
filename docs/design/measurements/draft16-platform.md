@@ -9,6 +9,7 @@ requirements. This comparison starts at `ce6b77b561` on
 fetched. The specification date is 21 December 2026. MechScript is deferred.
 
 See the [verification percentage](../draft16-implementation-plan.md#work-list-for-pr-1030),
+[consuming inputs](#consuming-provider-inputs-in-a-resident-turn),
 [exported call obligations](#what-a-client-can-check-without-the-body),
 [kind arguments and lexical captures](#kind-arguments-and-lexical-captures),
 [public sizes across opaque calls](#public-sizes-across-opaque-calls),
@@ -2521,7 +2522,7 @@ show what one group means in practice.
 | C-0410 · Writer restrictions | The compiler rejects implicit output capture, a read-only argument and a callback with possible writes in a comprehension. A write-free callback runs. A live grant denial blocks a previously installed writer. |
 | C-0465 · Finite-use grants | Compiled access rejects a five-use grant before provider planning or sampling. Changing a previously valid grant blocked two attempts while the published sample stayed at 3.5. After authorization returned, the next read published 4.5. |
 | C-0588 · Authority and bytes | A one-write callback cannot change the path or payload kind, or bypass live denial. One 100 KiB send failed under 96 KiB and delivered once under 256 KiB. All four subcases count together. |
-| C-0586 · Partial | A read through a write-free callback costs zero writes. Removing a queued item still needs a production test for one write and the recovery protocol. This group earns no credit yet. |
+| C-0586 · Partial at this revision | A read through a write-free callback costs zero writes. [Removal and recovery evidence](#consuming-provider-inputs-in-a-resident-turn) came later. |
 
 The larger budget originally failed in external preparation. The ledger
 compared 102,621 measured bytes to a 65,897-byte estimate even when the
@@ -2653,6 +2654,172 @@ python3 -B scripts/draft16_progress.py --case C-0416 --case C-0559
 python3 -B scripts/draft16_progress.py --check --audit-references --since 56d3c673a7
 ```
 
+## Consuming provider inputs in a resident turn
+
+One group, C-0586, asks whether a program can look at a sample without
+spending a write and safely take an item from a queue when it does spend
+a write. The [queue tests](../../../src/runtime/tests/support/queue.rs)
+exercise both the public write count and the live operation.
+[Restart tests](../../../src/runtime/tests/support/queue_restart.rs)
+kill a child process inside the participant.
+
+```mech
+<queue> := <@{:consume(next<u64>)}>
+pop(@q<queue>) => <u64> := @q/next.
+pair(@q<queue>) => <u64> := pop(@q) + pop(@q).
+<+ pop
+<+ pair
+```
+
+At `dc19e70e17`, checking the library failed with
+`@q does not permit :read at next.`. The live program failed at the
+same stage at `next`. The first fix separated the final period from
+the path. Once the checker retained the consuming mode, the decoded
+library charged one write to `pop` and two to `pair` on the same path.
+Graph emission still refused a consuming input without isolated preparation.
+An intermediate implementation also accepted zero from a port promising
+`1..=10`. The final operation checks the physical response against the
+declared refinement before any use.
+
+| Check at `7e5e27e5f6` | Result |
+| --- | --- |
+| Authority and protocol | A read grant or a provider without isolated recovery failed admission before preparation. An unselected arm left the item untouched. |
+| A failed invariant and retry | Starting with 7, 0, 23, 45, the first tick committed 7. Two failed ticks each staged one take and left 7 published with 0 still at the front. Switching the checked callback to increment committed 1. Only 23 and 45 remained. |
+| Two reads of the same path | The two sums were 7 and 68. Each turn used two distinct participant identities and no outbox record. Replaying the receipts offline needed no provider. |
+| Reply checks | Wrong storage or a value outside the declared interval stopped the turn. A failed cancellation retained its identity for recovery. |
+| Process interruption | With a synchronous Unix journal and decoded bytecode, stopping inside preparation or cancellation restored 0 and aborted the reservation. Stopping inside commit restored 7 and completed the same decision. Both optimization settings passed. |
+| Numeric work | The program took 7 mm and divided by 2. The exact binary64 result was 3.5 mm. The interpreter executed one host lane. Resident CPU, native JIT and Apple M3 Metal each dispatched one lane. Provider and transaction work remained on the host. |
+
+### Migration and compatibility
+
+| Commit | Production +/− | Tests +/− | Change |
+| --- | ---: | ---: | --- |
+| [0d18697318](https://github.com/mech-lang/mech/commit/0d186973183ce753c5250442fe9dff9409156687) | 27/0 | 22/0 | The canonical context path parser distinguishes a terminal function stop from an internal period. Streamed input keeps its continuation. |
+| [7e5e27e5f6](https://github.com/mech-lang/mech/commit/7e5e27e5f66343c83754ecf2ca4f685aa6a1ad29) | 1,096/297 | 589/3 | The checked port occurrence chooses sample or take. Numeric, Boolean and aggregate callers share `port_value`. Removed `read_edge` and the duplicate resource tag decoder. |
+
+The four value-input turn entry points share `prepare_turn_with_replies`.
+The same scheduler checks suspended dependencies, meters work and profiles
+each external step. On a selected `resource/consume` step the coordinator
+saves the cancellation obligation before accessing a participating provider,
+rechecks authority and validates the reply. The existing transaction journal
+owns the final decision. The operation retains its original ordinal across
+abort cleanup, restart and retry of that decision.
+
+Artifact bytecode v1 adds resource intent tag 4. Earlier decoders reject
+that tag. Existing intent numbers stay fixed. The verifier checks the
+Boolean gate, declared interaction, reply contract and resource operation
+together. The receipt stores a byte-accounted canonical reply for each
+take. The serialized list defaults to empty for older receipts. Hosts
+matching the public resource intent enums must handle `Consume`. A
+participating host supplies `resident_consumer` and implements
+`RuntimeConsumingParticipant` with recoverable decisions. Standalone
+native resource binding does not support this operation.
+
+The three remaining `typed_*.rs` files gained 189 lines and lost 102
+relative to `dc19e70e17`. They now total 4,133. The retirement audit
+still exits 1 with 14 references. Ordinary and linked documents still
+choose different expression traversal and call-resolution machinery.
+See [#1034](https://github.com/mech-lang/mech/issues/1034).
+S-0654 still needs evidence that the checker charges any external actions
+issued by program-defined cleanup. Resolving a provider cancellation
+tests a different obligation.
+
+### Separately compiled relay and client
+
+C-0546 had no combined trace. The independent export tests checked the
+callback contract, and the recovery test defined its own forwarder.
+[9a23994ac4](https://github.com/mech-lang/mech/commit/9a23994ac418e02a191c9265a5e0e1deb68c3c29)
+added 118 test lines and removed seven. The
+[combined test](../../../src/runtime/tests/support/decision_recovery.rs)
+drops the producer before compiling each client from decoded interfaces.
+It then loads the same module closure through the production compiler.
+Only the source route has access to a source resolver. The compiled
+artifact and decoded bytecode routes start fresh.
+
+| Turn | Ordered observations | Published state |
+| --- | --- | --- |
+| Revoke during preparation | Check both grants. Authorize and stage the first send, reservation and last send individually. Prepare the reservation. Deny publication and abort. Nothing arrives. | Encoder position 7 and 10 m |
+| Restore grants and retry | Repeat authorized staging. Prepare, validate both grants, commit and authorize each delivery. The receiver gets first, then last. | Encoder position 8 and 5 m |
+
+All three routes passed with optimizations off and on. Each pair of
+turns attempted two floating additions. The interpreter ran two host
+lanes. Resident CPU and native JIT issued two dispatches apiece. Metal
+on Apple M3 issued two dispatches and two readbacks. The exact quantity
+store, authority checks and provider calls stayed on the host.
+
+### Independent clients and one ticket
+
+The [S-0871 test](../../../src/runtime/tests/support/queue_restart.rs)
+gives two clients separate synchronous journals and one provider. The
+issuer exports an affine ticket and the functions to acquire and redeem
+it. Attempting to construct the ticket in the client fails with
+`inaccessible constructor ticket`. Redeeming the same local twice fails
+with `stale owner item`. Both failures precede artifact creation.
+
+Each well-typed client can still ask for the same item. The provider
+reserves it using exclusive file creation. An unsuccessful requester
+cannot cancel someone else's claim. The journals supply distinct
+operation keys and preserve them when a decision needs to be completed.
+
+| Point where client A exits | Client B before recovery | Client A on recovery | Client B on retry |
+| --- | --- | --- | --- |
+| Inside preparation | Denied, still 0 | Cancels and retains 0 | Commits 7. A subsequent attempt by A is denied. |
+| Inside commit before acknowledgment | Denied, still 0 | Finishes the prior decision and restores 7 | Denied, still 0. |
+
+Exactly one provider decision committed in each run. Client A starts and
+resumes from bytecode. B uses source, the compiled artifact or bytecode.
+The two stops, two optimization settings and three routes give 12 runs
+on resident CPU. This checks process interruption on Unix with a test
+provider. It makes no claim about power loss or arbitrary provider storage.
+The earlier journal exclusion test used a single journal. This was a
+verification gap. [b1f670bd44](https://github.com/mech-lang/mech/commit/b1f670bd44d1517be2ae4a53fd09436cc94e2186)
+added 194 test lines and removed 36, including a two-line module reorder.
+The two-client test reuses the interruption harness.
+
+Across the four code commits, `git diff --numstat dc19e70e17 b1f670bd44`
+counts 1,123 added and 297 removed lines in production files and 887
+added and 10 removed in test files. These net counts omit documentation
+and count the two reordered lines only at the final location.
+
+### Checking provider consumption and delivery
+
+The test profiles used `CARGO_INCREMENTAL=0`,
+`CARGO_PROFILE_TEST_DEBUG=0` and `CARGO_PROFILE_DEV_DEBUG=0`. Run the
+hardware checks on a supported host. The separate journal tests also
+require Unix and the `resident-recovery` feature.
+
+```sh
+cargo test --locked --offline -p mech-syntax --features compiler,serde --test canonical_draft16
+cargo test --locked --offline -p mech-runtime --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks --lib --test source_acceptance --test draft16_graph --no-fail-fast -- --test-threads=3
+cargo test --locked --offline -p mech-runtime --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks,resident-recovery --test draft16_graph -- queue:: decision_recovery::restart --nocapture --test-threads=1
+CARGO_BUILD_JOBS=2 MECH_REQUIRE_GPU=1 cargo test --offline --locked -p mech-gpu -p mech-stdlib --no-default-features --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native,mech-gpu/draft16-native,mech-gpu/draft16-gpu --test canonical_artifact_iteration --test canonical_artifact_f64 --test native_artifact_f64_lowering --target-dir target/graph-tests --no-fail-fast -- --nocapture --test-threads=1
+CARGO_BUILD_JOBS=2 MECH_REQUIRE_GPU=1 cargo test --offline --locked -p mech-gpu -p mech-stdlib --no-default-features --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native,mech-gpu/draft16-native,mech-gpu/draft16-gpu --test draft16_conformance --target-dir target/graph-tests --no-fail-fast -- --nocapture --test-threads=1 callback_contracts_survive_all_loaders unit_and_shape_boundaries_all_executors live_float_edges_all_executors checked_call_boundaries queue::
+MECH_REQUIRE_GPU=1 cargo test --offline --locked -p mech-gpu --no-default-features --features gps-imu --bin draft16-gps-imu --target-dir target/graph-tests -- --test-threads=1 --nocapture
+MECH_REQUIRE_GPU=1 cargo test --offline --locked --target-dir target/graph-tests -p mech --no-default-features --features run,build,cranelift_build,draft16-native,draft16-gpu,pretty_print --lib --test draft16_run --test mech_cli_host --no-fail-fast -- --test-threads=2
+CARGO_BUILD_JOBS=2 MECH_REQUIRE_GPU=1 cargo test --offline --locked -p mech-gpu -p mech-stdlib --no-default-features --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native,mech-gpu/draft16-native,mech-gpu/draft16-gpu --test draft16_conformance --target-dir target/graph-tests --no-fail-fast -- --nocapture --test-threads=1 separately_compiled_relay_preserves a_failed_live_store_discards_the_staged_owner revoked_before_acceptance_cancels_the_reservation
+cargo test --locked --offline -p mech-build --no-default-features --lib
+python3 -B scripts/draft16_progress.py --case C-0586 --case C-0546 --case S-0871
+python3 -B scripts/draft16_progress.py --check --audit-references --since dc19e70e17
+```
+
+The [owner commands](#reproduction) cover core and compiler profiles.
+This checkpoint passed the no-std core build, 487 core tests, 542
+compiler-only engine tests and 1,393 full engine tests. The syntax
+selection passed 14 tests. Standalone engine checks passed with each
+of `resident-artifact`, `source` and `full_compiler`. The runtime run
+passed 903 unit tests, 249 graph tests and 69 source acceptance tests.
+One manual profiler was ignored. The graph run included the initial
+relay trace. After adding explicit order assertions, the focused relay
+test passed again on resident CPU and the three-test backend selection
+passed on all four executors.
+
+The durable test selection passed all 19 cases, including the original
+recovery controls. The minimal build planner passed 137 unit tests.
+The three artifact selections passed 6, 12 and 3 tests respectively.
+A clean-source linked executable test requiring a separate invocation
+was ignored by its default harness. These results do not establish
+standalone AOT support for consuming resources.
+
 ## What a client can check without the body
 
 S-0678 contributes one of 283 groups. The user-visible behavior is easiest
@@ -2738,8 +2905,8 @@ open in [#1034](https://github.com/mech-lang/mech/issues/1034).
 
 An exported consuming callback must preserve a prepared, isolated
 operation and a write bound. Tests reject tampering with the operation,
-grant, recovery or isolation on decode. A live destructive read still
-needs an executor and a participant. S-0654 and C-0586 stay partial
+grant, recovery or isolation on decode. At this checkpoint a live destructive read still
+needed an executor and a participant. S-0654 and C-0586 were partial
 in [#1042](https://github.com/mech-lang/mech/issues/1042).
 
 ### Execution and release checks
@@ -3284,9 +3451,8 @@ lines and lost 54. They total 4,080 lines compared with 4,754 across
 seven files at `7e6bf7f6fa`. The retirement audit found 14 references to
 review. Document routing, separate call environments, some aggregate
 conversion decisions and the send-only host adapter still need work.
-The new evidence covers deferred provider assignment. Removing an item
-from a queue still needs an isolated operation and recovery evidence
-(C-0586).
+The new evidence covers deferred provider assignment. [Removing an item from a queue](#consuming-provider-inputs-in-a-resident-turn)
+was still open at this checkpoint (C-0586).
 
 ### Reproducing the provider checks
 
