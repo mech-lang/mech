@@ -40,6 +40,39 @@ struct MachinePort {
 
 #[cfg(all(feature = "compiler", not(feature = "no_std")))]
 impl MachinePort {
+    // Match the checked constructor's existing representation. Keep the
+    // full nominal kind on the port: two issuers can store the same record
+    // without accepting one another's tickets. A machine state is private,
+    // unlike a provider port which needs an explicit ownership protocol.
+    fn storage(
+        kind: &crate::draft16::Kind,
+        syntax: &SyntaxNode,
+    ) -> Result<SchemaDraft, SourceSemanticError> {
+        use crate::draft16::Kind;
+        match kind {
+            Kind::Nominal { repr, .. } => Self::storage(repr, syntax),
+            Kind::Record(fields) => {
+                let mut dimensions = Vec::new();
+                let mut members = Vec::with_capacity(fields.len());
+                for (name, field) in fields {
+                    members.push(SchemaField {
+                        name: name.clone(),
+                        schema: embed_schema_draft(
+                            &Self::storage(field, syntax)?,
+                            &mut dimensions,
+                            SourceSemanticAnchor::for_node(syntax),
+                        )?,
+                    });
+                }
+                Ok(annotation_shape_identity::fresh_record(SchemaDraft {
+                    body: SchemaBody::Record(members.into_boxed_slice()),
+                    dimension_parameters: dimensions.into_boxed_slice(),
+                }))
+            }
+            _ => SemanticBuilder::checked_payload_schema(kind, syntax),
+        }
+    }
+
     fn kind(&self) -> Result<&crate::draft16::Kind, String> {
         self.kind
             .as_ref()
@@ -113,6 +146,7 @@ impl DeclaredFsm {
         for arm in self.control_arms().map_err(|e| e.to_string())? {
             let (_, state, items) = self.state(&arm.pattern, true).map_err(|e| e.to_string())?;
             let mut scope = parameters.clone();
+            let mut payloads = BTreeSet::new();
             for (item, port) in items.iter().zip(&state.fields) {
                 let mut bindings = Vec::new();
                 collect_pattern_bindings(item, &mut bindings).map_err(|e| e.to_string())?;
@@ -122,7 +156,16 @@ impl DeclaredFsm {
                     return Err("destructured machine payload needs component kinds".into());
                 }
                 for binding in bindings {
-                    scope.insert(binding.name, port.kind()?.clone());
+                    // A repeated name tests equality with the first field.
+                    // Equal layouts alone cannot justify changing its issuer.
+                    if payloads.insert(binding.name.clone()) {
+                        scope.insert(binding.name, port.kind()?.clone());
+                    } else if scope.get(&binding.name) != Some(port.kind()?) {
+                        return Err(format!(
+                            "incompatible kinds for repeated machine binding {}",
+                            binding.name
+                        ));
+                    }
                 }
             }
             // Pattern bindings shadow input labels. Each guard starts with
@@ -131,6 +174,7 @@ impl DeclaredFsm {
             if let Some(guard) = arm.guard {
                 checked.receive(guard.syntax(), &Kind::Bool, Destination::Operand)?;
             }
+            checked.select_payloads(&payloads)?;
             for step in arm.transitions {
                 match step {
                     FsmBodyTransitionSyntax::State(t) => {
@@ -555,7 +599,7 @@ impl DocumentTypes {
                         message,
                         anchor: SourceSemanticAnchor::for_node(syntax),
                     })?;
-                let schema = SemanticBuilder::checked_payload_schema(&kind, syntax)?;
+                let schema = MachinePort::storage(&kind, syntax)?;
                 return Ok(MachinePort {
                     schema,
                     kind: Some(kind),

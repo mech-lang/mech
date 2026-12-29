@@ -37,6 +37,22 @@ impl<'m, 'a> MachineArm<'m, 'a> {
         })
     }
 
+    // A failed guard must leave the state intact for the next arm.
+    // Only the selected body can transfer its fields. Machine parameters
+    // still belong to the caller, including on a later visit to this arm.
+    pub fn select_payloads(&mut self, names: &BTreeSet<String>) -> Result<()> {
+        for name in names {
+            let binding = self
+                .frame
+                .locals
+                .bindings
+                .get_mut(name)
+                .ok_or("missing machine payload binding")?;
+            binding.borrowed = false;
+        }
+        Ok(())
+    }
+
     pub fn receive(&mut self, node: &SyntaxNode, kind: &Kind, site: Destination) -> Result<()> {
         let (line, column) = instruction::location(node);
         self.frame.line = line;

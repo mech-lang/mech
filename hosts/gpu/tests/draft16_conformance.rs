@@ -294,6 +294,14 @@ fn successful_integer_domains_all_executors() {
 }
 
 #[test]
+fn suspended_ticket_all_executors() {
+    each_numeric_executor(|name, executor, opt| {
+        parity::review_composition::suspension::saved_ticket(executor, opt);
+        eprintln!("{name} {opt:?} saved ticket {:?}", executor.stats());
+    });
+}
+
+#[test]
 fn measured_continuations_all_executors() {
     use parity::review_composition::suspension;
     each_numeric_executor(|name, executor, opt| {

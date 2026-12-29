@@ -460,7 +460,7 @@ impl PreparedResidentTurn<'_> {
             .continuation_candidates
             .iter()
             .any(Option::is_some)
-            || instance.ready_continuations.iter().any(|continuation| {
+            || instance.ready_continuations.iter().any(|(continuation, _)| {
                 !bit_is_set(
                     &instance.workspace.completed_continuations,
                     continuation.get() as usize,
@@ -517,7 +517,7 @@ impl PreparedResidentTurn<'_> {
 
     fn publish_inner(&mut self) -> ResidentTurnSummary {
         let instance = self.instance.take().expect("live prepared resident turn");
-        instance.publish_continuation_candidates();
+        instance.publish_continuation_candidates(self.working_epoch);
         instance
             .published_epoch
             .store(self.working_epoch.get(), Ordering::Release);
@@ -2009,7 +2009,7 @@ impl ReactiveInstance {
         self.seed_dirty_bits();
     }
 
-    fn publish_continuation_candidates(&mut self) {
+    fn publish_continuation_candidates(&mut self, epoch: InstanceEpoch) {
         for index in 0..self.plan.steps.len() {
             let node = ActivatedNodeIndex(index as u32);
             if bit_is_set(&self.workspace.continuation_publications, index) {
@@ -2017,13 +2017,13 @@ impl ReactiveInstance {
             }
             if bit_is_set(&self.workspace.completed_continuations, index) {
                 self.continuations[index] = None;
-                self.ready_continuations.retain(|ready| *ready != node);
+                self.ready_continuations.retain(|(ready, _)| *ready != node);
                 set_bit(&mut self.completed_continuation_roots, index);
             }
             if let Some(value) = self.workspace.continuation_candidates[index].take() {
                 self.continuations[index] = Some(value);
-                self.ready_continuations.retain(|ready| *ready != node);
-                self.ready_continuations.push_back(node);
+                self.ready_continuations.retain(|(ready, _)| *ready != node);
+                self.ready_continuations.push_back((node, epoch));
                 clear_bit(&mut self.completed_continuation_roots, index);
             }
         }
@@ -2172,7 +2172,7 @@ impl ReactiveInstance {
                 );
             }
         }
-        let Some(ready) = self.ready_continuations.front().copied() else {
+        let Some(ready) = self.ready_continuation_node() else {
             return;
         };
         set_bit(&mut self.workspace.dirty_bits, ready.get() as usize);
@@ -3238,7 +3238,7 @@ impl ReactiveInstance {
         }
         if matched.continuation
             && self.continuations[node_index.get() as usize].is_some()
-            && self.ready_continuations.front().copied() != Some(node_index)
+            && self.ready_continuation_node() != Some(node_index)
         {
             // One drain resumes only the selected continuation. Other
             // ready roots keep their state and lexical captures intact.
@@ -3247,7 +3247,7 @@ impl ReactiveInstance {
         let node = matched.artifact_node;
         let continuation = matched.continuation;
         let resuming = continuation
-            && self.ready_continuations.front().copied() == Some(node_index)
+            && self.ready_continuation_node() == Some(node_index)
             && self.continuations[node_index.get() as usize].is_some();
         let mut facts = crate::memory_planner::TurnMemoryFacts::default();
         facts.additional_demand.turn_peak_bytes = live_bytes;
@@ -3539,7 +3539,7 @@ impl ReactiveInstance {
             Some(&jump.argument)
         } else if recursive_scrutinee.is_none()
             && matched.continuation
-            && self.ready_continuations.front().copied() == Some(node_index)
+            && self.ready_continuation_node() == Some(node_index)
         {
             resume_state
         } else {

@@ -1663,7 +1663,8 @@ pub struct ReactiveInstance {
     candidate_active: bool,
     candidate_epoch: Option<InstanceEpoch>,
     continuations: Vec<Option<ResidentContinuation>>,
-    ready_continuations: std::collections::VecDeque<ActivatedNodeIndex>,
+    // Stamp only published frames. Aborts leave the old frame and token intact.
+    ready_continuations: VecDeque<(ActivatedNodeIndex, InstanceEpoch)>,
     published_continuations: Box<[u64]>,
     completed_continuation_roots: Box<[u64]>,
     output_ready: Box<[bool]>,
@@ -1673,16 +1674,27 @@ pub struct ReactiveInstance {
 }
 
 /// Scheduler token for one coalesced, generation-bound FSM continuation.
-/// Tokens become stale when an instance is reset or reactivated.
+/// Tokens expire on reset, reactivation or replacement of the saved frame,
+/// including a new suspension at the same node in the same plan.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct ResidentContinuationWakeup {
     instance: ReactiveInstanceId,
     plan_generation: PlanGeneration,
     layout_generation: LayoutGeneration,
     continuation: ActivatedNodeIndex,
+    frame_epoch: InstanceEpoch,
 }
 
 impl ResidentContinuationWakeup {
+    /// Compare scheduling roots across yields. Reusing a root does not
+    /// authorize resuming its successor with the previous frame's token.
+    pub fn same_root(self, other: Self) -> bool {
+        self.instance == other.instance
+            && self.plan_generation == other.plan_generation
+            && self.layout_generation == other.layout_generation
+            && self.continuation == other.continuation
+    }
+
     pub const fn instance(self) -> ReactiveInstanceId {
         self.instance
     }
@@ -1827,23 +1839,25 @@ impl ReactiveInstance {
         self.ready_continuations.len()
     }
 
+    fn ready_continuation_node(&self) -> Option<ActivatedNodeIndex> {
+        self.ready_continuations.front().map(|&(node, _)| node)
+    }
+
     pub fn continuation_wakeup(&self) -> Option<ResidentContinuationWakeup> {
         self.ready_continuations
             .front()
             .copied()
-            .map(|continuation| ResidentContinuationWakeup {
+            .map(|(continuation, frame_epoch)| ResidentContinuationWakeup {
                 instance: self.id,
                 plan_generation: self.plan.plan_generation,
                 layout_generation: self.plan.layout_generation,
                 continuation,
+                frame_epoch,
             })
     }
 
     pub fn accepts_continuation_wakeup(&self, wakeup: ResidentContinuationWakeup) -> bool {
-        wakeup.instance == self.id
-            && wakeup.plan_generation == self.plan.plan_generation
-            && wakeup.layout_generation == self.plan.layout_generation
-            && self.ready_continuations.front() == Some(&wakeup.continuation)
+        self.continuation_wakeup() == Some(wakeup)
     }
 
     pub(crate) fn output_borrow_at(

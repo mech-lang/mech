@@ -5261,6 +5261,133 @@ fn declared_fsm_failed_yields_and_resumes_preserve_the_published_continuation() 
     );
 }
 
+#[cfg(all(
+    feature = "compiler",
+    feature = "resident-artifact",
+    not(feature = "no_std")
+))]
+#[test]
+fn declared_fsm_saved_ticket_moves_only_on_publication() {
+    use mech_engine::draft16::{Optimizations, Program};
+    use std::sync::Arc;
+
+    let source = r#"<ticket!> ::= <{id<u64>}>
+finish(t<ticket!>) => <u64> := t.id.
+#Hold() => <u64>
+  | :Start(t<ticket>)
+  | :Saved(t<ticket>)
+  | :Ready(t<ticket>).
+#Hold() -> :Start(ticket({id: 7u64}))
+  :Start(x) ~> :Saved(x)
+  :Saved(x) ~> :Ready(x)
+  :Ready(x) => finish(x).
+#Hold()
+"#;
+    let tree = mech_syntax::draft16::parse_document(source).unwrap();
+    let mut catalog = FunctionCatalogBuilder::new();
+    mech_engine::install_intrinsic_resident(&mut catalog).unwrap();
+    let catalog = Arc::new(catalog.build().unwrap());
+    let frontend = CanonicalSourceFrontend::default();
+    let module = frontend
+        .check_module(&tree, "app", &[], Some(catalog.clone()))
+        .unwrap();
+    let mut program = Program::default();
+    program.link(module).unwrap();
+
+    for options in [Optimizations::NONE, Optimizations::ALL] {
+        let artifact = frontend
+            .compile_checked_graph(&tree, &program, "app", catalog.clone(), options)
+            .unwrap()
+            .compile_artifact()
+            .unwrap();
+        let encoded = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
+        let decoded = mech_engine::decode_program_artifact_bytecode_v1(&encoded).unwrap();
+        for (ordinal, artifact) in [&artifact, &decoded].into_iter().enumerate() {
+            let mut instance = activate(
+                ReactiveInstanceId::new(0x540, 45 + ordinal as u32),
+                artifact,
+                &catalog,
+                &ActivationFacts::default(),
+            )
+            .unwrap();
+            let initial = instance.published_epoch();
+            let first = instance.prepare_initial_turn(&[]).unwrap();
+            assert!(first.will_have_ready_continuation());
+            first.abort();
+            assert_eq!(instance.published_epoch(), initial);
+            assert!(!instance.has_suspended_continuation());
+            assert_eq!(instance.continuation_wakeup(), None);
+            instance
+                .prepare_initial_turn(&[])
+                .unwrap()
+                .publish()
+                .unwrap();
+
+            // Both suspensions belong to one control node. The saved frame's
+            // wakeup must survive an abort and expire when its successor commits.
+            let saved = instance.continuation_wakeup().unwrap();
+            let saved_epoch = instance.published_epoch();
+            let next = instance.prepare_continuation_turn(&[]).unwrap();
+            assert!(next.will_have_ready_continuation());
+            assert!(next.output_borrow(0).is_none());
+            next.abort();
+            assert_eq!(instance.published_epoch(), saved_epoch);
+            assert_eq!(instance.ready_continuation_count(), 1);
+            assert!(instance.accepts_continuation_wakeup(saved));
+            instance
+                .prepare_continuation_turn(&[])
+                .unwrap()
+                .publish()
+                .unwrap();
+            let ready = instance.continuation_wakeup().unwrap();
+            assert_ne!(saved, ready);
+            assert!(!instance.accepts_continuation_wakeup(saved));
+            assert_eq!(instance.ready_continuation_count(), 1);
+
+            // finish ran in the candidate. Neither its result nor its consumption
+            // of the saved ticket can escape an aborted or dropped candidate.
+            let ready_epoch = instance.published_epoch();
+            for explicit in [true, false] {
+                let candidate = instance.prepare_continuation_turn(&[]).unwrap();
+                assert!(!candidate.will_have_ready_continuation());
+                assert_eq!(
+                    candidate
+                        .copied_output(0)
+                        .unwrap()
+                        .canonical_data_draft()
+                        .unwrap(),
+                    ValueDataDraft::U64(7)
+                );
+                if explicit {
+                    candidate.abort();
+                } else {
+                    drop(candidate);
+                }
+                assert_eq!(instance.published_epoch(), ready_epoch);
+                assert_eq!(instance.ready_continuation_count(), 1);
+                assert!(instance.accepts_continuation_wakeup(ready));
+                assert!(instance.output_borrow(0).is_none());
+            }
+            instance
+                .prepare_continuation_turn(&[])
+                .unwrap()
+                .publish()
+                .unwrap();
+            assert!(!instance.has_suspended_continuation());
+            assert_eq!(instance.ready_continuation_count(), 0);
+            assert!(!instance.accepts_continuation_wakeup(ready));
+            assert_eq!(
+                instance
+                    .copied_output(0)
+                    .unwrap()
+                    .canonical_data_draft()
+                    .unwrap(),
+                ValueDataDraft::U64(7)
+            );
+        }
+    }
+}
+
 #[cfg(feature = "resident-artifact")]
 #[test]
 fn declared_fsm_wakeup_rejects_reset_and_replacement_generations() {
@@ -5434,6 +5561,7 @@ fn declared_fsm_wakeup_drains_are_bounded_and_fair_across_instances() {
     assert_eq!(third.len(), 1);
     assert_eq!(third[0].instance(), left.id);
     assert!(left.accepts_continuation_wakeup(third[0]));
+    assert!(!left.accepts_continuation_wakeup(first[0]));
 }
 
 #[cfg(feature = "resident-artifact")]
@@ -5512,9 +5640,20 @@ fn repeated_fsm_yields_rotate_ready_roots_within_one_instance() {
     let first = instance.continuation_wakeup().unwrap();
     instance.turn(&[]).unwrap();
     assert_eq!(instance.ready_continuation_count(), 2);
-    assert_ne!(instance.continuation_wakeup().unwrap(), first);
+    let second = instance.continuation_wakeup().unwrap();
+    assert!(!second.same_root(first));
     instance.turn(&[]).unwrap();
-    assert_eq!(instance.continuation_wakeup().unwrap(), first);
+    let third = instance.continuation_wakeup().unwrap();
+    assert!(third.same_root(first));
+    assert_ne!(third, first);
+    assert!(!instance.accepts_continuation_wakeup(first));
+    assert!(instance.accepts_continuation_wakeup(third));
+    instance.turn(&[]).unwrap();
+    let fourth = instance.continuation_wakeup().unwrap();
+    assert!(fourth.same_root(second));
+    assert!(!instance.accepts_continuation_wakeup(second));
+    instance.turn(&[]).unwrap();
+    assert_eq!(instance.ready_continuation_count(), 0);
 }
 
 #[cfg(feature = "resident-artifact")]

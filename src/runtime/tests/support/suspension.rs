@@ -12,6 +12,72 @@ const MACHINE: &str = r#"#Window(row<[u64]>, index<u64>) => <u64>
   :Ready(x, i) => x[i]."#;
 const ROW: &str = "[1u64 2u64 3u64 4u64 5u64 6u64 7u64 8u64 9u64 10u64]";
 
+const TICKET: &str = r#"<ticket!> ::= <{id<u64>}>
+finish(t<ticket!>) => <u64> := t.id.
+#Hold() => <u64>
+  | :Start(t<ticket>)
+  | :Saved(t<ticket>).
+#Hold() -> :Start(ticket({id: 7u64}))
+  :Start(x) ~> :Saved(x)
+  :Saved(x) => finish(x).
+#Hold()"#;
+
+#[test]
+fn a_suspended_ticket_has_one_consumer() {
+    cpu(saved_ticket);
+}
+
+pub fn saved_ticket(ex: &GraphNumericBackend, opt: Optimizations) {
+    let direct = "<ticket!> ::= <{id<u64>}>\nfinish(t<ticket!>) => <u64> := t.id.\nfinish(ticket({id: 7u64}))";
+    for source in [direct, TICKET, &TICKET.replace("~>", "->")] {
+        on_declared(ex, opt, source, |rt| assert_eq!(output(rt), Data::U64(7)));
+    }
+    // Observation is legal before the move. Only one arm transfers the ticket,
+    // even if a previous guard inspected it and fell through.
+    let guarded = TICKET.replace(
+        ":Saved(x) => finish(x).",
+        ":Saved(x)\n    ├ x.id == 7u64 => finish(x) + 1u64\n    └ * => finish(x) + 2u64.",
+    );
+    for (id, expected) in [(7, 8), (9, 11)] {
+        let program = guarded.replace("id: 7u64", &format!("id: {id}u64"));
+        on_declared(ex, opt, &program, |rt| {
+            assert_eq!(output(rt), Data::U64(expected));
+        });
+    }
+}
+
+#[test]
+fn a_saved_ticket_cannot_be_consumed_twice_or_shared_with_a_guard() {
+    for opt in [Optimizations::NONE, Optimizations::ALL] {
+        rejects(
+            opt,
+            &TICKET.replace("finish(x).", "finish(x) + finish(x)."),
+            "stale owner x",
+        );
+        let duplicate = TICKET
+            .replace(":Saved(t<ticket>)", ":Saved(t<ticket>, u<ticket>)")
+            .replace("~> :Saved(x)", "~> :Saved(x, x)")
+            .replace(":Saved(x) =>", ":Saved(x, y) =>");
+        rejects(opt, &duplicate, "stale owner x");
+        let guard = TICKET.replace(
+            ":Saved(x) => finish(x).",
+            ":Saved(x)\n    ├ finish(x) == 0u64 => 0u64\n    └ * => finish(x).",
+        );
+        rejects(opt, &guard, "cannot transfer observed x");
+        let borrowed = TICKET
+            .replacen("#Hold()", "#Hold(t<ticket>)", 1)
+            .replace("#Hold() ->", "#Hold(t) ->")
+            .replace("finish(x).", "finish(t).")
+            .replace("\n#Hold()", "\n#Hold(ticket({id: 1u64}))");
+        rejects(opt, &borrowed, "cannot transfer observed t");
+        let other = format!(
+            "<other!> ::= <{{id<u64>}}>\n{}",
+            TICKET.replace("~> :Saved(x)", "~> :Saved(other({id: 7u64}))"),
+        );
+        rejects(opt, &other, "expected <ticket>, found <other>");
+    }
+}
+
 #[test]
 fn a_suspended_row_keeps_its_position_witness() {
     cpu(held_row);
