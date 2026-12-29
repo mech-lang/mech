@@ -285,9 +285,17 @@ def validate_import_resolution(documents: str, execution: str) -> list[str]:
             "import_requires_source_dependency(declaration)",
             "RuntimeModuleDependencyMissingError",
         ),
+        "fn require_declaration_dependency(": (
+            "program_imports()",
+            "SourceImportAlias::Context(_)",
+            "root_scope_nodes()",
+            "SyntaxKind::ActivationScope|SyntaxKind::ContextDeclaration",
+        ),
         "fn check_source_modules(": (
             "for&idin&documents.order{",
             "ifordered||id>=documents.requested{",
+            "ifordered&&index>=documents.requested{",
+            "source.require_declaration_dependency(&names[&index])?",
             "self.preflight_linked_imports(",
             "documents.units.iter().map(",
             "self.canonical_document_requests(",

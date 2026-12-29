@@ -186,7 +186,10 @@ fn ordered_roots_cannot_silently_detach_a_dependency_turn() {
     ] {
         let sensor = Sensor::default();
         let resolver = InMemorySourceResolver::new()
-            .with_string("first.mec", "seed<m> := 2")
+            .with_string(
+                "first.mec",
+                "@early := test://a/frame{:read(n)}\nfirst := @early/n\nseed<m> := 2",
+            )
             .with_string("second.mec", "+> steps/{next}\nanswer := next(seed)")
             .with_string(
                 "steps",

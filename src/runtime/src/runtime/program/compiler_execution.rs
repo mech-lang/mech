@@ -8,6 +8,28 @@ use mech_syntax::draft16::identifier;
 
 #[cfg(all(feature = "compiler", not(feature = "no_std")))]
 impl DocumentUnit {
+    fn require_declaration_dependency(&self, name: &str) -> MResult<()> {
+        use mech_syntax::document::SyntaxKind;
+        if self
+            .index
+            .root
+            .program_imports()
+            .iter()
+            .any(|import| matches!(&import.alias, Some(SourceImportAlias::Context(_))))
+            || self.document.document().root_scope_nodes().any(|node| {
+                matches!(
+                    node.kind(),
+                    SyntaxKind::ActivationScope | SyntaxKind::ContextDeclaration
+                )
+            })
+        {
+            return Err(canonical_compilation_error(format!(
+                "ordered dependency {name} requires live top-level evaluation"
+            )));
+        }
+        Ok(())
+    }
+
     pub(super) fn entry_name(&self) -> &str {
         self.source
             .as_ref()
@@ -287,14 +309,6 @@ impl ProgramCompilerView<'_> {
             let mut planning_error = None;
             let mut resolve = |provider: &str, path: &str| {
                 let mut lookup = || -> MResult<_> {
-                    // Hidden ordered dependencies supply declarations only.
-                    // Never sample a provider to infer a schema for a body
-                    // that cannot execute as a requested root.
-                    if ordered && id >= documents.requested {
-                        return Err(canonical_compilation_error(format!(
-                            "ordered dependency {name} requires live top-level evaluation"
-                        )));
-                    }
                     let requests = match &mut reads {
                         Some(previous) => previous,
                         None => {
@@ -302,6 +316,12 @@ impl ProgramCompilerView<'_> {
                                 let mut exports = BTreeMap::new();
                                 for &index in &documents.order {
                                     let source = &documents.units[index];
+                                    // A hidden dependency cannot run a turn.
+                                    // Admit the entire closure before even an
+                                    // earlier root can ask for a schema.
+                                    if ordered && index >= documents.requested {
+                                        source.require_declaration_dependency(&names[&index])?;
+                                    }
                                     self.preflight_linked_imports(
                                         &source.index.root,
                                         &imports[index],
