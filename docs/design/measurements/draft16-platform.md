@@ -9,6 +9,7 @@ requirements. This comparison starts at `ce6b77b561` on
 fetched. The specification date is 21 December 2026. MechScript is deferred.
 
 See the [verification percentage](../draft16-implementation-plan.md#work-list-for-pr-1030),
+[matrix storage and numeric receivers](#matrix-storage-and-numeric-receivers),
 [provider assignments and shared observations](#provider-assignments-and-shared-observations),
 [counted calls and recursive observations](#counted-calls-and-recursive-observations) and
 [restart and recovery checks](#restart-after-a-lost-reply) for the latest results.
@@ -2648,6 +2649,135 @@ cargo test --locked --offline -p mech-runtime --test draft16_graph --no-default-
 python3 -B scripts/draft16_progress.py --case C-0416 --case C-0559
 python3 -B scripts/draft16_progress.py --check --audit-references --since 56d3c673a7
 ```
+
+## Matrix storage and numeric receivers
+
+Two more groups have evidence, S-0300 and C-0486. The ledger counts the
+different receivers, signs, widths and loading routes together within
+their group. An additional signed-zero test increases confidence without
+increasing the denominator. All program tests below use Platform source.
+
+### What the programmer can rely on
+
+```mech
+~t<f32> := 0.0
+dt<f64> := 0.1
+~> tick { t += dt }
+t
+```
+
+The next turn sees the rounded value from the preceding turn. Both
+`t += dt` and `t = t + dt` publish the same ten binary32 words, ending
+at `0x3f800001`. Retaining a binary64 accumulator across turns would
+give `0x3f800000`. The test repeats with an unrelated unit binding.
+The other S-0300 tests exercise a named return, an anonymous return,
+a selected arm, rejected direct narrowing and a selector with an observable
+effect. A failed selected write stages the selector once. Only the
+successful retry delivers its line, followed by the later line.
+
+```mech
+<reading> := <m_f32>
+~a<[reading]:1,4> := [-0.0 0.0 -0.0 0.0]
+~> tick { a = -a }
+out := -a
+out
+```
+
+The signs of the four output lanes start at `+ − + −` and reverse on
+each tick. For both binary32 and binary64, the tests also check all four
+pairs of zero signs for addition, subtraction and equality, positive and
+negative multipliers and divisors, positive unit scaling and a change of
+precision in each direction. The same row divided by a positive and then
+a negative quantity exercises half the least normal, half the least
+positive and negative subnormal and the tie at three subnormal units.
+Expected words are specified independently of the graph.
+
+| Probe | Observed before | Observed after |
+| --- | --- | --- |
+| Unary matrix operation, `values[:]` following a comprehension | At `49a40cb668` three activation tests stopped at node 2 with `KernelBind / UnsupportedLayout`. | Negation, square root and full selection accept snapshot storage. A live filter through absolute value, square root and flattening published heights 2, 0, 1 and 2. |
+| Checked stores and shapes | The earlier state tests expected truncation, a floating default for a typed integer peer, infinity from division by zero or an activation error for a statically known mismatch. | The tests inspect the stored kind and bits directly. Whole updates commit. Repeated fractional updates, division by zero and a live 3 versus 2 width mismatch each fail twice without changing the previous publication. A corrected width commits. Known incompatible shapes fail in the compiler. |
+| Negation of a named quantity matrix | At `2d2c0ba96a` the three rounding, alias and underflow controls passed. `out := -a` failed at binding with `expected numeric operand`. | The named matrix and scalar both negate. A generic helper specializes independently for a two-lane centimeter row converted to meters and a three-lane seconds row. Unsigned and nominal operands are refused in checking. |
+| Division after unit cancellation | The explicit and alias rows already passed at `2d2c0ba96a`. | Normalizing each dimensionless operand first gives `[2 1]` in u32. Dividing physical lengths gives `[5/2 1]` in r64. Meters over feet gives `[3125/381 1250/381]` in r64. A residual scale in a dimensionless alias is rejected. |
+| Invalid floating lane | The original decoder test used scalar constants. | A valid first lane cannot hide a second lane holding either infinity or NaN. Decode rejects each before activation. Negative zero survives. A known overflow or zero divisor fails in checking. A live fault in the second lane aborts twice and preserves both published words. |
+
+### Implementation and remaining boundaries
+
+| Commit | Added | Removed | Change |
+| --- | ---: | ---: | --- |
+| [c67cbd444c](https://github.com/mech-lang/mech/commit/c67cbd444c214eb27b4e7091e5523f8372d703b6) | 306 | 99 | The planner carries snapshot storage through registered unary matrix operations and range access with no selectors. The production diff is +11/−6. Gather and other access kernels retain their existing contracts. |
+| [2d2c0ba96a](https://github.com/mech-lang/mech/commit/2d2c0ba96af75a23e6d66ee8b44a1a7b2402e3ce) | 4 | 4 | Both recovery modules moved intact. The routing check, safety audit and documentation follow their directory modules. |
+| [6f3e3d9c65](https://github.com/mech-lang/mech/commit/6f3e3d9c6526dc59731e427ae06a95ed5d25409f) | 459 | 73 | Production +124/−49, tests +335/−24. Each computed negation has a checked operand and result in its specialization. Both graph builders call the existing document negation emitter. Signed literals keep their own decoding rule. |
+
+The kernel and wire format are unchanged. The checker uses the scalar
+negation rule on the element kind, preserving axes and units. The graph
+uses the operand edge once and applies any receiving conversion afterward.
+The former scalar-only operand check and inline document emitter have
+been replaced. The document and linked traversals remain separate.
+The three surviving `typed_*.rs` files gained 33 lines and now have
+4,113 lines. The retirement scan still identifies 14 locations for review.
+The complete set of provider and schema boundaries for S-0377 remains
+open under [#1043](https://github.com/mech-lang/mech/issues/1043).
+
+### Reproducing the matrix and receiver checks
+
+```sh
+cargo test --locked -p mech-engine --features full_compiler,serde,resident-artifact,mech-core/full \
+  --test canonical_document_state -- --test-threads=3
+cargo test --locked -p mech-engine --no-default-features --features full_compiler \
+  --lib decoded_constants_require_finite_components_before_activation
+cargo test --locked -p mech-runtime --no-default-features \
+  --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks \
+  --test draft16_graph -- declared_stores_round_once normalized_aliases \
+  signed_zero_and_gradual quantity_lane_operations negation_tracks \
+  declared_returns_check indexed_quantity_assignment inactive_quantity_updates specified_rounding_points
+MECH_REQUIRE_GPU=1 cargo test --locked -p mech-gpu -p mech-stdlib --no-default-features \
+  --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native,mech-gpu/draft16-native,mech-gpu/draft16-gpu \
+  --test draft16_conformance -- --test-threads=1 --nocapture \
+  live_float_edges_all_executors unit_and_shape_boundaries_all_executors callback_contracts_survive_all_loaders
+```
+
+At `6f3e3d9c65` the runtime passed 903 unit, 193 graph and 69
+source acceptance tests with one manual profiler ignored. That includes
+the N-body and EKF controls. Core passed 484. The compiler-only engine
+passed 418 unit, 93 semantics and 29 memory tests. The full engine passed
+1,023 unit, 126 state, 177 semantics, 22 structure, 37 artifact contract
+and five EKF closure tests. The state suite had 101 passes and 20 failures
+at the previous checkpoint. The new suite separates invalid stores from
+positive updates and adds live failure, recovery and sign-bit expectations.
+
+The provider and clock controls use the same public harness as the other
+graph tests. Each positive case gets a new runtime for source, compiled
+artifact and decoded bytecode with optimizations off and on. Compiler
+refusals stop at checking. The lower-level state suite instead compares
+direct and decoded artifacts. The malformed constant tests inject bytes
+and require rejection before activation.
+
+Core no-std and the individual artifact, source and compiler profiles
+passed. With the same GPU features, `canonical_artifact_f64` passed six,
+`canonical_artifact_iteration` passed 12 with its explicit linked
+qualification ignored and `native_artifact_f64_lowering` passed three.
+All three selected `draft16_conformance` tests passed with 183 others
+filtered out. The live sum and callback division each recorded one host
+lane for the interpreter, one dispatched lane for resident CPU and JIT
+and one dispatch with one readback on Apple M3 Metal in both optimization
+modes. The new sign and cancellation assertions check results in those
+configurations. They make no assertion about GPU dispatch for a folded
+expression or a host conversion. Standalone physics AOT is still open.
+
+The [same-binary job at 49a40cb668](https://github.com/mech-lang/mech/actions/runs/52476336797/job/162340189877)
+reported 63 passes, ten failures and two ignored. The ten names match the
+[prior comparison](#ci-controls). This check did not re-establish their
+individual causes. The [release tracker](https://github.com/mech-lang/mech/issues/1032)
+keeps native qualification separate from language evidence.
+
+The [distribution job at 49a40cb668](https://github.com/mech-lang/mech/actions/runs/52476336797/job/162340189338)
+reported both module collisions. They reproduced locally. After moving
+the files, `python3 scripts/check-rust-module-layout.py`,
+`python3 scripts/check-production-resident-routing.py` and 14 associated
+Python tests passed. `bash scripts/check-unsafe-boundaries.sh` still stops
+at `hosts/gpu/build.rs`. The same command at `2c084ec712` printed the
+same diagnostic and locations. The new coordinator path retains its
+existing publication authority entry. No exception was added.
 
 ## Provider assignments and shared observations
 

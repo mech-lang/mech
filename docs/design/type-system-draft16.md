@@ -652,6 +652,13 @@ be checkpointed.
 
 ## Coverage and boundaries
 
+[Matrix negation and storage](measurements/draft16-platform.md#matrix-storage-and-numeric-receivers)
+use the document builder's unary operation for computed scalars and
+matrices. Checked operands keep their units, dimensions and lane
+representation until the receiver. A comprehension can publish a
+snapshot even with known axes. The planner propagates that storage
+through unary matrix operations and all-elements selection.
+
 The canonical document parser retains annotations as syntax nodes. The
 compiler checks scalar kind names for units, including bare `m` in an
 annotation or suffix. The [promotion rule](../../src/core/src/type_system/conversion.rs)

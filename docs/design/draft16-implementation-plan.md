@@ -3,7 +3,7 @@
 ## Work list for PR #1030
 
 <!-- draft16-progress -->
-**81.3% verified** · 230 of 283 groups complete · 19 partial · 34 unverified
+**82.0% verified** · 232 of 283 groups complete · 19 partial · 32 unverified
 
 Each required group in the [case ledger](measurements/draft16-platform.csv)
 counts once. A group earns credit when its parent and **every** recorded
@@ -55,14 +55,14 @@ contribute more. Unverified means the ledger lacks evidence for that group.
 | --- | ---: | ---: | ---: | ---: |
 | §§1–2 Syntax, names and modules | 100.0% | 12/12 | 0 | 0 |
 | §3 Parameters and shapes | 28.6% | 2/7 | 3 | 2 |
-| §§4–5 Numbers, units and refinements | 63.3% | 19/30 | 5 | 6 |
+| §§4–5 Numbers, units and refinements | 66.7% | 20/30 | 5 | 5 |
 | §§6–9 Calls, authority, ownership and turns | 50.0% | 13/26 | 4 | 9 |
 | §10 Worked examples | 100.0% | 4/4 | 0 | 0 |
 | §11.1 Revised compiler baseline | 100.0% | 30/30 | 0 | 0 |
 | §§11.2–11.3 Interfaces, syntax and inference | 97.0% | 32/33 | 0 | 1 |
 | §11.4 Numeric and dimensional results | 91.7% | 44/48 | 3 | 1 |
 | §§11.5–11.8 Calls, bounds, names and scope | 82.6% | 38/46 | 1 | 7 |
-| §11.9 Combined cases, recovery and write limits | 85.4% | 35/41 | 2 | 4 |
+| §11.9 Combined cases, recovery and write limits | 87.8% | 36/41 | 2 | 3 |
 | §§12–13 and Appendix A Implementation and migration | 16.7% | 1/6 | 1 | 4 |
 <!-- /draft16-sections -->
 
@@ -78,7 +78,7 @@ evidence. Issue closure and CI checks are tracked separately.
 <!-- draft16-issues -->
 | Issue | Verified | Complete | Partial | Unverified |
 | --- | ---: | ---: | ---: | ---: |
-| [#1043](https://github.com/mech-lang/mech/issues/1043) · 14 left | 87.5% | 98/112 | 8 | 6 |
+| [#1043](https://github.com/mech-lang/mech/issues/1043) · 12 left | 89.3% | 100/112 | 8 | 4 |
 | [#1039](https://github.com/mech-lang/mech/issues/1039) · 9 left | 35.7% | 5/14 | 1 | 8 |
 | [#1036](https://github.com/mech-lang/mech/issues/1036) · 7 left | 56.2% | 9/16 | 4 | 3 |
 | [#1035](https://github.com/mech-lang/mech/issues/1035) · 5 left | 83.9% | 26/31 | 0 | 5 |
@@ -138,7 +138,16 @@ had 17 of 38 required issues closed (44.7%). The open work comprises 13
 language and qualification issues, five CI issues and three stack issues.
 Four follow-ups are outside that count.
 
-**Current checkpoint.** [Provider assignments and shared observations](measurements/draft16-platform.md#provider-assignments-and-shared-observations)
+**Current checkpoint.** [Matrix storage and numeric receivers](measurements/draft16-platform.md#matrix-storage-and-numeric-receivers)
+adds two groups. Ten additions of a binary64 step of 0.1 to binary32
+state reach the same final word through plain and compound assignment.
+Dividing two lengths retains the exact rational quotient. Dividing two
+integers whose units have already canceled uses integer division. Signed
+zeros and subnormals survive aliases, rows and bytecode. The 126 state
+tests include a live shape mismatch that fails twice before a valid
+retry. The extra tests for each behavior add no extra points.
+
+**Earlier checkpoint.** [Provider assignments and shared observations](measurements/draft16-platform.md#provider-assignments-and-shared-observations)
 adds five groups. A single sample of 3 m supports two aliases, two
 assignments and two sends. The provider sees 3, 7, 7 and 8 in order.
 After a failed turn the provider still has the last committed value.
