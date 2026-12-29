@@ -1,6 +1,6 @@
-//! Native entries for the existing canonical independent-worker proof.
-//! Captures are current typed values; generated worker code borrows their
-//! immutable backing for the synchronous create/run/join interval.
+//! Local native entries for independent workers and recursive calls.
+//! Workers borrow captures through the synchronous join. Recursive calls
+//! use ordinary compact input and result ownership, ending at the lexical join.
 use super::flow::Flow;
 use crate::native_artifact::program::prepare::parallel::Region;
 use crate::native_artifact::{NativeCompileError, compiler::backend};
@@ -12,7 +12,12 @@ pub(super) struct Entry {
     push: usize,
     output: u32,
     pub inputs: Vec<u32>,
-    sites: Vec<u32>,
+    kind: EntryKind,
+}
+
+enum EntryKind {
+    Worker { sites: Vec<u32> },
+    Recursive,
 }
 impl Entry {
     pub fn derive(plan: &Plan, region: &Region) -> Result<Self, NativeCompileError> {
@@ -37,9 +42,25 @@ impl Entry {
             push: region.push as usize,
             output: region.output,
             inputs,
-            sites: region.sites.to_vec(),
+            kind: EntryKind::Worker {
+                sites: region.sites.to_vec(),
+            },
         })
     }
+    pub fn recursive(frame: &mech_engine::native_artifact::NativeRecursiveFrame) -> Self {
+        Self {
+            symbol: super::recursion::symbol(frame.entry()),
+            body: frame.entry() as usize,
+            push: frame.exit() as usize,
+            output: frame.result().get(),
+            inputs: frame.parameters().iter().map(|v| v.get()).collect(),
+            kind: EntryKind::Recursive,
+        }
+    }
+    pub fn is_recursive(&self) -> bool {
+        matches!(self.kind, EntryKind::Recursive)
+    }
+
     pub fn flow(&self, plan: &Plan) -> Result<Flow, NativeCompileError> {
         let flow = Flow::derive_entry(
             plan,
@@ -47,14 +68,38 @@ impl Entry {
             self.inputs.clone(),
             vec![self.output],
             Some(self.push),
-            Some(self.body),
+            (!self.is_recursive()).then_some(self.body),
         )?;
-        if flow.reachable.iter().enumerate().any(|(site, &reachable)| {
-            reachable && site != self.push && self.sites.binary_search(&(site as u32)).is_err()
-        }) {
+        if let EntryKind::Worker { sites } = &self.kind
+            && flow.reachable.iter().enumerate().any(|(site, &reachable)| {
+                reachable && site != self.push && sites.binary_search(&(site as u32)).is_err()
+            })
+        {
             return Err(backend(
                 "native worker escapes its canonical independent body",
             ));
+        }
+        if self.is_recursive() {
+            // The stack bound assumes a frame can only re-enter itself.
+            // Reject edges into another frame or out to the caller's end.
+            use mech_engine::native_artifact::{
+                NativeIterationAction as Action, NativeIterationTerminator as Term,
+                NativeMatchTerminator as Branch,
+            };
+            if !flow.reachable[self.push] {
+                return Err(backend("unreachable recursive return"));
+            }
+            for (site, block) in plan.blocks().iter().enumerate() {
+                if !flow.reachable[site] || site == self.push {
+                    continue;
+                }
+                if matches!(block.terminator(), Term::Scalar(Branch::Complete))
+                    || matches!(block.action(), Action::RecursiveCall { frame, .. }
+                        if frame.entry() as usize != self.body || frame.exit() as usize != self.push)
+                {
+                    return Err(backend("recursive call escapes its lexical body"));
+                }
+            }
         }
         Ok(flow)
     }
@@ -327,7 +372,7 @@ impl Worker {
         view[1] = total;
         view[3] = one;
         view[4] = total;
-        collections.parallel_result(
+        collections.install_result(
             b,
             arrays,
             self.collection,

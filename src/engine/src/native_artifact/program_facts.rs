@@ -243,6 +243,7 @@ impl<'p> NativeProgramFacts<'p> {
                     )
                     | Action::Structural { output, .. }
                     | Action::LibraryCall { output, .. }
+                    | Action::RecursiveCall { output, .. }
                     | Action::RecursiveScalar { output, .. } => *output,
                     _ => continue,
                 };
@@ -406,6 +407,7 @@ fn definitions(plan: &Plan) -> Result<Vec<Vec<NativeProgramDefinition>>, &'stati
                 add(*output, site, scope, Role::Scalar)?
             }
             Action::LibraryCall { output, .. }
+            | Action::RecursiveCall { output, .. }
             | Action::RecursiveScalar { output, .. } => add(*output, site, scope, Role::Library)?,
             Action::Structural { output, .. } => add(*output, site, scope, Role::Structural)?,
             Action::CollectionBegin { collection } => add(
@@ -474,6 +476,7 @@ fn parallel_reads(
     read: &mut impl FnMut(Value) -> Result<(), &'static str>,
 ) -> Result<(), &'static str> {
     match action {
+        Action::RecursiveCall { .. } => return Err("parallel body contains a recursive call"),
         Action::RecursiveScalar { .. } => return Err("parallel body contains scalar recursion"),
         Action::LibraryCall {
             template, operands, ..

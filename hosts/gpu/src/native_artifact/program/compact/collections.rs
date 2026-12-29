@@ -6,11 +6,12 @@ mod generator_rows;
 #[path = "diagonal_overwrite.rs"]
 mod diagonal_overwrite;
 #[path = "linear_map_body.rs"]
-mod linear_map_body;
+pub(super) mod linear_map_body;
 #[path = "rectangular_literals.rs"]
 mod rectangular_literals;
 
 use rectangular_literals::RectangularLiteral;
+use super::numeric_matrices::range_tail::{grid_fusion::Fusion, Tail, expansion::ExpansionChain, pipeline::Pipeline};
 
 use super::{
     arrays::{self, Arrays},
@@ -48,7 +49,7 @@ use mech_engine::native_artifact::{
     NativeCollectionPrimitive as P, NativeCollectionResult as ResultKind,
     NativeCollectionSource as Source, NativeControlLoop as Loop, NativeIterationAction as Action,
     NativeIterationTerminator as Terminator, NativeMatchTerminator as Branch,
-    NativeProgramArtifactPlan as Plan, NativeProgramReadRole as Read, NativeScalarKind,
+    NativeProgramArtifactPlan as Plan, NativeScalarKind,
     NativeUniformWordCollection,
 };
 use mech_engine::{ComprehensionKind, MatrixBlockRows};
@@ -140,23 +141,13 @@ fn owned_map_input(
         return None;
     }
     let facts = plan.facts();
-    let [definition] = facts.definition_sites(matrix.value).ok()? else { return None; };
-    let producer = definition.site()?;
-    let Action::LibraryCall { template, output, .. } =
-        plan.blocks().get(producer as usize)?.action()
-    else { return None; };
-    let is_product = template.f64_matrix_product();
-    if !(is_product
-        || template.f64_matrix_unary_op().is_some()
-        || template.f64_matrix_sum_axis().is_some()
-        || template.f64_matrix_binary_op().is_some())
-        || output.get() != matrix.value
-        || facts.read_roles(*output).ok()? != [Read::Action(read.site)]
-        || !facts.strictly_dominates(producer, region.header).ok()?
-    {
+    let local = super::numeric_matrices::local_matrix(&facts, matrix.value, read.site)?;
+    if !facts.strictly_dominates(local.producer, region.header).ok()? {
         return None;
     }
-    Some(OwnedMapInput { slot, producer, is_product })
+    Some(OwnedMapInput {
+        slot, producer: local.producer, is_product: local.unchecked_product,
+    })
 }
 
 #[derive(Clone, Copy)]
@@ -275,7 +266,9 @@ pub(super) struct Collections {
     masked_scratch: Option<StackSlot>,
     rectangle_source_order: Option<Value>,
     linear_maps: Vec<u32>,
+    large_maps: Vec<Region>,
     linear_packet: Option<StackSlot>,
+    repeated_input: std::cell::Cell<Option<(u32, StackSlot)>>,
     generators: generator_rows::Generators,
     uniform_f64: Vec<NativeUniformWordCollection>,
 }
@@ -508,7 +501,9 @@ impl Collections {
         let uniform_f64: Vec<_> = facts.uniform_f64_collections().into_iter()
             .filter(|proof| owns_iteration(proof.iteration() as usize) && owns_collection(proof.collection() as usize))
             .collect();
-        let linear_regions = prepared.metadata().numeric_maps.regions.iter()
+        let mut large_maps = prepared.metadata().numeric_maps.large_ranges(&facts).map_err(backend)?;
+        large_maps.retain(|region| linear_map_body::has_runs(plan, region));
+        let linear_regions = prepared.metadata().numeric_maps.regions.iter().chain(&large_maps)
             .filter(|region| {
                 region.rectangle.is_none()
                     && region.reduction.is_none()
@@ -541,10 +536,112 @@ impl Collections {
             masked_scratch,
             rectangle_source_order: None,
             linear_maps,
+            large_maps,
             linear_packet,
+            repeated_input: std::cell::Cell::new(None),
             uniform_f64,
         })
     }
+    /// Reserve SSA facts for FP64 views connected to a candidate
+    /// periodic read. Connectivity never authorizes skipping a check.
+    pub(super) fn track_grid_bounds(
+        &self, b: &mut FunctionBuilder<'_>, prepared: &PreparedNativeProgram,
+        layout: &Layout, words: &mut Words, owners: &OwnerFlow,
+    ) {
+        use mech_engine::native_artifact::{NativeMatchAction as Scalar, NativeScalarOp as Op};
+        let mut families = std::collections::BTreeSet::new();
+        for region in prepared.metadata().numeric_maps.regions.iter().chain(&self.large_maps) {
+            if !region.range || !self.linear_maps.contains(&region.iteration)
+                || !region.steps.iter().any(|&at| matches!(
+                    prepared.plan().blocks()[at as usize].action(),
+                    Action::Scalar(Scalar::Primitive { op: Op::U64Rem, .. })
+                ))
+            {
+                continue;
+            }
+            for m in &region.matrices {
+                let ty = layout.ty(m.value);
+                if let LayoutKind::Array { element } = &ty.kind
+                    && matches!(element.kind, LayoutKind::Scalar { float: true, bytes: 8, .. })
+                {
+                    families.insert(owners.owner_family(layout.slot(m.value) + ARRAY_OWNER));
+                }
+            }
+        }
+        if families.is_empty() {
+            return;
+        }
+        for (&base, ty) in layout.base.iter().zip(&layout.types) {
+            if !ty.owners.is_empty() {
+                ty.visit_inline(base, &mut |slot, kind| {
+                    if let LayoutKind::Array { element } = kind
+                        && matches!(element.kind, LayoutKind::Scalar { float: true, bytes: 8, .. })
+                        && families.contains(&owners.owner_family(slot + ARRAY_OWNER))
+                    {
+                        words.track_view_bound(b, slot, super::layout::ARRAY_WORDS);
+                    }
+                });
+            }
+        }
+    }
+
+    /// Share one bounded block directory across synchronous reads of the
+    /// same immutable port. Nothing survives the native entry invocation.
+    pub(super) fn bind_repeated_input(
+        &mut self, b: &mut FunctionBuilder<'_>, prepared: &PreparedNativeProgram,
+        flow: &Flow, zero: Value,
+    ) {
+        use crate::native_artifact::program::codegen::RangeRuns;
+        let plan = prepared.plan();
+        let mut uses = BTreeMap::<u32, usize>::new();
+        for region in prepared.metadata().numeric_maps.regions.iter().chain(&self.large_maps) {
+            if self.linear_maps.contains(&region.iteration)
+                && let Some(runs) = RangeRuns::derive(plan, region)
+                && let Some((id, _)) = runs.repeated_input()
+            {
+                *uses.entry(id).or_default() += 1;
+            }
+        }
+        if let Some((id, _)) = uses.into_iter()
+            .filter(|&(id, count)| count > 1 && flow.inputs.contains(&id)
+                && !flow.defs.iter().any(|v| v.contains(&id)))
+            .max_by_key(|&(_, count)| count)
+        {
+            let slot = b.create_sized_stack_slot(StackSlotData::new(
+                StackSlotKind::ExplicitSlot, RangeRuns::DIRECTORY_BYTES, 3,
+            ));
+            // Block zero is its own representative and the safe fallback
+            // flag even for a traversal shorter than one block.
+            let one = b.ins().iconst(types::I64, 1);
+            b.ins().stack_store(one, slot, 0);
+            b.ins().stack_store(zero, slot, 8);
+            self.repeated_input.set(Some((id, slot)));
+        }
+    }
+    /// Grid fusion is proved during code generation. If this is the first
+    /// repeated read, initialize its directory at entry, before any backedge.
+    pub(super) fn bind_grid_input(
+        &self, b: &mut FunctionBuilder<'_>, fusion: &Fusion, flow: &Flow,
+    ) {
+        use crate::native_artifact::program::codegen::RangeRuns;
+        use cranelift_codegen::cursor::{Cursor, FuncCursor};
+        if self.repeated_input.get().is_some() {
+            return;
+        }
+        let Some(id) = fusion.immutable_peer(flow) else { return };
+        let slot = b.create_sized_stack_slot(StackSlotData::new(
+            StackSlotKind::ExplicitSlot, RangeRuns::DIRECTORY_BYTES, 3,
+        ));
+        let entry = b.func.layout.entry_block().expect("compact entry");
+        let mut cursor = FuncCursor::new(b.func);
+        cursor.goto_first_inst(entry);
+        let one = cursor.ins().iconst(types::I64, 1);
+        let zero = cursor.ins().iconst(types::I64, 0);
+        cursor.ins().stack_store(one, slot, 0);
+        cursor.ins().stack_store(zero, slot, 8);
+        self.repeated_input.set(Some((id, slot)));
+    }
+
     /// The heap's workspace loan cannot change during a compact invocation.
     /// Preserve the queried mode across repeated rectangular evaluations.
     pub(super) fn bind_rectangle_source_order<M: Module>(
@@ -566,7 +663,7 @@ impl Collections {
         Ok(())
     }
 
-    fn read_source_order<M: Module>(
+    pub(super) fn read_source_order<M: Module>(
         &self,
         module: &mut M,
         b: &mut FunctionBuilder<'_>,
@@ -616,6 +713,34 @@ impl Collections {
         self.set(b, id, view);
         arrays.release(b, previous, error);
     }
+
+    pub(super) fn scan_cursor(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        id: u32,
+        range: bool,
+    ) -> Option<(Value, Value, Option<Value>)> {
+        let cursor = self.cursor(id).ok()?;
+        Some((
+            b.use_var(cursor.index),
+            b.use_var(cursor.count),
+            range.then(|| b.use_var(cursor.start)),
+        ))
+    }
+
+    pub(super) fn commit_scan(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        iteration: u32,
+        collection: u32,
+        next: Value,
+        view: &[Value],
+    ) {
+        let cursor = self.cursor(iteration).expect("checked scan cursor");
+        b.def_var(cursor.index, next);
+        self.set(b, collection, view);
+    }
+
     pub(super) fn parallel_cursor(
         &self,
         b: &mut FunctionBuilder<'_>,
@@ -624,7 +749,7 @@ impl Collections {
         let cursor = self.cursor(iteration)?;
         Ok((b.use_var(cursor.index), b.use_var(cursor.count)))
     }
-    pub(super) fn parallel_result(
+    pub(super) fn install_result(
         &self,
         b: &mut FunctionBuilder<'_>,
         arrays: &Arrays,
@@ -961,8 +1086,9 @@ impl Collections {
         }
         Ok(true)
     }
-    pub(super) fn ordered_fold(
+    pub(super) fn ordered_fold<M: Module>(
         &self,
+        module: &mut M,
         b: &mut FunctionBuilder<'_>,
         words: &Words,
         layout: &Layout,
@@ -984,6 +1110,11 @@ impl Collections {
             let empty = b.ins().icmp_imm(IntCC::Equal, lane, 0);
             fresh = b.ins().band(fresh, empty);
         }
+        // Folding eliminates the source row and the checked 1x1 sum.
+        // A caller that observes their reservations must keep them.
+        let ordered = self.read_source_order(module, b, arrays)?;
+        let private = b.ins().icmp_imm(IntCC::Equal, ordered, 0);
+        let fresh = b.ins().band(fresh, private);
         let fold = b.create_block();
         let ordinary = b.create_block();
         b.ins().brif(fresh, fold, &[], ordinary, &[]);
@@ -1004,9 +1135,24 @@ impl Collections {
         Ok(())
     }
 
+    pub(super) fn linear_region<'a>(
+        &'a self, prepared: &'a PreparedNativeProgram, site: usize, iteration: u32,
+    ) -> Option<&'a Region> {
+        if !self.linear_maps.contains(&iteration) {
+            return None;
+        }
+        prepared.metadata().numeric_maps.at_header(site)
+            .or_else(|| self.large_maps.iter().find(|r| r.iteration == iteration))
+    }
+
     fn linear_map<M: Module>(
         &self,
         module: &mut M,
+        range_runs: &mut Vec<serde_json::Value>,
+        tail: Option<&Tail>,
+        pipeline: Option<&Pipeline<'_>>,
+        expansion: Option<&ExpansionChain<'_>>,
+        fusion: Option<&Fusion>,
         b: &mut FunctionBuilder<'_>,
         words: &Words,
         layout: &Layout,
@@ -1059,19 +1205,90 @@ impl Collections {
         };
         let (views, captures) = checked_map_inputs(b, words, layout, region, ordinary);
         let element = layout.ty(region.output).element()?;
-        let mut result = arrays.allocate(b, count, element, false, declined)?;
+        if tail.is_none()
+            && let Some(id) = arrays.rows.as_ref().and_then(|rows| rows.source(region))
+        {
+            let first = b.use_var(cursor.start);
+            let owner = words.read(b, layout.slot(id) + ARRAY_OWNER);
+            let copy = b.create_block();
+            let sub = arrays::Rows::bind(b, plan, id, views[0], owner, first, count, copy);
+            arrays.work(b, arrays::work_events::CELLS, |_| count);
+            self.replace(b, arrays, region.collection, &sub, error);
+            b.def_var(cursor.index, count);
+            b.ins().jump(exit, &[]);
+            b.switch_to_block(copy);
+        }
+        if let Some(chain) = expansion {
+            let first = b.use_var(cursor.start);
+            chain.emit(b, plan, layout, words, arrays, first, count, views[0], element, error)?;
+        }
+        let directory = self.repeated_input.get();
+        let consumed = fusion.map(|f| {
+            let first = b.use_var(cursor.start);
+            f.emit(module, b, layout, words, arrays, first, count, None, directory, error)
+        }).transpose()?;
+        let reusable = tail.is_some_and(|tail| tail.reuse.is_some());
+        let (combine, mut result) = if let Some(tail) = tail {
+            let first = b.use_var(cursor.start);
+            let (peer, result) = tail.bind(
+                b, words, layout, arrays, element, &views, &captures, first, count, declined,
+            )?;
+            (Some(peer), result)
+        } else {
+            (None, arrays.allocate(b, count, element, false, declined)?)
+        };
+        if let Some(pipeline) = pipeline {
+            let first = b.use_var(cursor.start);
+            pipeline.emit(
+                module, range_runs, b, plan, layout, words, arrays, directory,
+                first, count, &result, error,
+            )?;
+        }
+        let proof = fusion.map(|f| {
+            let first = b.use_var(cursor.start);
+            f.emit(module, b, layout, words, arrays, first, count, Some(&result), directory, error)
+        }).transpose()?;
+        let prior = range_runs.len();
         linear_map_body::call(
-            module, b, plan, region, self.linear_packet.expect("proved scalar map packet"),
-            input, &views, &captures, result[0], failed,
+            module, range_runs, b, plan, region, self.linear_packet.expect("proved scalar map packet"),
+            input, &views, &captures, result[0], combine, reusable, directory, failed,
         )?;
+        if let Some(mut proof) = proof {
+            if let Some(leaf) = consumed.as_ref().and_then(|p| p.get("strips")).filter(|v| !v.is_null()) {
+                proof["reuse_strips"] = leaf.clone();
+            }
+            if let Some(leaf) = consumed.as_ref().and_then(|p| p.get("selected")) {
+                proof["selected"] = leaf.clone();
+            }
+            if let Some(map) = range_runs.get_mut(prior) {
+                map["grid_fusion"] = proof;
+            } else {
+                range_runs.push(serde_json::json!({"header":region.header,"grid_fusion":proof}));
+            }
+        }
+        if let Some(chain) = expansion {
+            let map = range_runs.last_mut().expect("checked expansion map");
+            map["expansion_chain"] = serde_json::json!(chain.headers());
+        }
         arrays.work(b, arrays::work_events::CELLS, |_| count);
         result[1] = count;
         result[4] = count;
-        self.replace(b, arrays, region.collection, &result, error);
-        b.def_var(cursor.index, count);
-        b.ins().jump(exit, &[]);
+        if let Some(tail) = tail {
+            tail.publish(b, words, arrays, &result, error);
+        } else {
+            self.replace(b, arrays, region.collection, &result, error);
+            b.def_var(cursor.index, count);
+            b.ins().jump(exit, &[]);
+        }
 
         b.switch_to_block(failed);
+        if reusable {
+            // A borrowed destination is still owned by the source on a miss.
+            let free = b.create_block();
+            let borrowed = b.ins().icmp(IntCC::Equal, result[0], combine.unwrap().0);
+            b.ins().brif(borrowed, ordinary, &[], free, &[]);
+            b.switch_to_block(free);
+        }
         arrays.free_private(b, result[5], error);
         b.ins().jump(ordinary, &[]);
         b.switch_to_block(declined);
@@ -1581,6 +1798,11 @@ impl Collections {
     pub fn header<M: Module>(
         &self,
         module: &mut M,
+        range_runs: &mut Vec<serde_json::Value>,
+        tail: Option<&Tail>,
+        pipeline: Option<&Pipeline<'_>>,
+        expansion: Option<&ExpansionChain<'_>>,
+        fusion: Option<&Fusion>,
         b: &mut FunctionBuilder<'_>,
         words: &Words,
         layout: &Layout,
@@ -1697,7 +1919,9 @@ impl Collections {
             let Loop::Collection(generator) = &plan.iterations()[iteration as usize] else {
                 return Err(backend("compact loop header has no collection cursor"));
             };
-            if let Some(region) = prepared.metadata().numeric_maps.at_header(generator.header() as usize) {
+            if let Some(region) = prepared.metadata().numeric_maps.at_header(generator.header() as usize)
+                .or_else(|| self.large_maps.iter().find(|r| r.iteration == iteration))
+            {
                 if let Some(rectangle) = &self.rectangles[region.collection as usize] {
                     if !first_rectangle_emitted {
                         self.rectangular_map(
@@ -1705,7 +1929,7 @@ impl Collections {
                         )?;
                     }
                 } else if self.linear_maps.contains(&iteration) {
-                    self.linear_map(module, b, words, layout, arrays, plan, region, cursor, exit, error)?;
+                    self.linear_map(module, range_runs, tail, pipeline, expansion, fusion, b, words, layout, arrays, plan, region, cursor, exit, error)?;
                 }
             }
             let index = b.use_var(cursor.index);

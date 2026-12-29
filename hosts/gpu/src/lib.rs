@@ -38,6 +38,8 @@ use serde::{Deserialize, Serialize};
 
 #[cfg(any(feature = "canonical-native", feature = "native-build"))]
 mod application_manifest;
+#[cfg(feature = "canonical-native-program")]
+pub mod array_aot;
 mod batched;
 #[cfg(feature = "draft16-native")]
 pub mod draft16_native;
@@ -1992,6 +1994,7 @@ fn wgsl_elementwise_expression(operation: ElementwiseOperation, inputs: &[String
                 UnaryOperation::Cos => "cos",
                 UnaryOperation::Sqrt => "sqrt",
                 UnaryOperation::Ceil => "ceil",
+                UnaryOperation::Exp => "exp",
             };
             format!("{function}({})", inputs[0])
         }

@@ -60,7 +60,12 @@ fn insert(words: &mut [u64], id: usize) {
     words[id / 64] |= 1u64 << (id % 64);
 }
 impl OwnerFlow {
-    #[cfg(feature = "early-region-emission")]
+    /// Only for choosing where an SSA fact may be useful. A family
+    /// does not prove that two views, or their contents, are equal.
+    pub(super) fn owner_family(&self, slot: usize) -> usize {
+        self.alias_families[self.ids[&slot]]
+    }
+
     pub(super) fn copy_lanes(&self, site: usize) -> impl Iterator<Item = (usize, usize)> + '_ {
         self.copies[site]
             .iter()
@@ -121,6 +126,11 @@ impl OwnerFlow {
                 };
             if !flow.skip_action[site] {
                 match recipe {
+                    Recipe::FiniteMatrix { source, output } => {
+                        // The payload is read even when the checked result is discarded.
+                        uses[site].extend(owners(source.get()));
+                        copy(source.get(), output.get(), 0)?;
+                    }
                     Recipe::Aggregate(Aggregate::Copy { source, output }) => {
                         copy(source.get(), output.get(), 0)?
                     }
@@ -157,6 +167,11 @@ impl OwnerFlow {
                         }
                     }
                     Recipe::None => match plan.blocks()[site].action() {
+                        Action::RecursiveCall { operands, .. } => {
+                            for operand in operands {
+                                uses[site].extend(owners(operand.get()));
+                            }
+                        }
                         Action::Initialize { iteration } | Action::Latch { iteration } => {
                             if let Loop::Tail(tail) = &plan.iterations()[*iteration as usize] {
                                 let source = if matches!(

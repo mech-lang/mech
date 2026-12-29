@@ -1168,7 +1168,7 @@ pub(super) fn bind_inner(
                         // Reduction kernels admit their complete scan before execution.
                         0
                     } else if !string_set
-                        && name == "access/scalar"
+                        && matches!(name.as_str(), "access/scalar" | "access/rows" | "access/columns")
                         && input_layouts
                             .first()
                             .is_some_and(|port| port.kind != ResidentValueKind::Snapshot)
@@ -1185,14 +1185,14 @@ pub(super) fn bind_inner(
                         // integer range binds the selector in a snapshot.
                         256
                     } else if !string_set
-                        && name == "access/scalar"
+                        && matches!(name.as_str(), "access/scalar" | "access/rows" | "access/columns")
                         && input_layouts
                             .first()
                             .is_some_and(|port| port.kind == ResidentValueKind::Snapshot)
                     {
-                        // Turn-shaped pattern bindings live in canonical snapshot
-                        // storage. The managed access kernel and its bound call
-                        // plan own selection materialization and admission.
+                        // The snapshot access kernel admits selector, copy and
+                        // publication work even when a known axis makes the
+                        // selected row or column a dense local value.
                         0
                     } else if matches!(
                         name.as_str(),

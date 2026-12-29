@@ -32,6 +32,7 @@ fn ssa_home_spills_and_reloads_keep_the_boundary_memory_region() {
                 literal_write: Cell::new(false),
                 tracked: RefCell::new(Vec::new()),
                 promote_tracked: false,
+                view_bounds: BTreeMap::new(),
                 native_extent_slots: BTreeMap::new(),
                 native_extent_values: RefCell::new(BTreeMap::new()),
             };
@@ -85,6 +86,7 @@ fn entry_literal_needs_no_merge_parameter_and_flags_unexpected_writes() {
         literal_write: Cell::new(false),
         tracked: RefCell::new(Vec::new()),
         promote_tracked: false,
+        view_bounds: BTreeMap::new(),
         native_extent_slots: BTreeMap::new(),
         native_extent_values: RefCell::new(BTreeMap::new()),
     };
@@ -137,6 +139,7 @@ fn direct_homes_require_a_single_definition_before_every_reachable_read() {
                     literal_write: Cell::new(false),
                     tracked: RefCell::new(Vec::new()),
                     promote_tracked: false,
+                    view_bounds: BTreeMap::new(),
                     native_extent_slots: BTreeMap::new(),
                     native_extent_values: RefCell::new(BTreeMap::new()),
                 };
@@ -240,6 +243,7 @@ fn ssa_f64_homes_preserve_raw_phi_copy_spill_reload_bits_and_integral_lanes() {
             literal_write: Cell::new(false),
             tracked: RefCell::new(Vec::new()),
             promote_tracked: false,
+            view_bounds: BTreeMap::new(),
             native_extent_slots: BTreeMap::new(),
             native_extent_values: RefCell::new(BTreeMap::new()),
         };
@@ -332,4 +336,49 @@ fn ssa_f64_homes_preserve_raw_phi_copy_spill_reload_bits_and_integral_lanes() {
             }
         }
     }
+}
+
+#[test]
+fn reassignment_of_any_view_lane_invalidates_its_bound() {
+    use cranelift_codegen::ir::{InstructionData, ValueDef};
+    let mut function = Function::new();
+    let mut context = FunctionBuilderContext::new();
+    let mut b = FunctionBuilder::new(&mut function, &mut context);
+    let entry = b.create_block();
+    b.switch_to_block(entry);
+    let mut words = Words {
+        variables: (0..12)
+            .map(|slot| {
+                let v = b.declare_var(types::I64);
+                (slot, (Home::Variable(v), MemFlags::new()))
+            })
+            .collect(),
+        literal_write: Cell::new(false),
+        tracked: RefCell::new(Vec::new()),
+        promote_tracked: false,
+        view_bounds: BTreeMap::new(),
+        native_extent_slots: BTreeMap::new(),
+        native_extent_values: RefCell::new(BTreeMap::new()),
+    };
+    words.track_view_bound(&mut b, 0, 6);
+    words.track_view_bound(&mut b, 6, 6);
+    let first = words.view_bound(0).unwrap();
+    let second = words.view_bound(6).unwrap();
+    let e = b.ins().iconst(types::I64, 12);
+    b.def_var(second, e);
+    for slot in 0..6 {
+        b.def_var(first, e);
+        words.write(&mut b, slot, e);
+        let cleared = b.use_var(first);
+        let ValueDef::Result(inst, _) = b.func.dfg.value_def(cleared) else {
+            panic!()
+        };
+        assert!(
+            matches!(b.func.dfg.insts[inst], InstructionData::UnaryImm { opcode: Opcode::Iconst, imm, .. } if imm.bits() == 0)
+        );
+        assert_eq!(b.use_var(second), e);
+    }
+    b.ins().return_(&[]);
+    b.seal_all_blocks();
+    b.finalize();
 }

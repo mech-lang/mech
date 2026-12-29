@@ -1932,7 +1932,7 @@ pub(crate) fn is_control_pattern_schema(schema: &mech_core::Schema) -> bool {
                         | B::UnsignedInteger(_)
                         | B::String
                         | B::SignedInteger(mech_core::IntegerWidth::W64)
-                        | B::FloatingPoint(mech_core::FloatWidth::W64)
+                        | B::FloatingPoint(mech_core::FloatWidth::W32 | mech_core::FloatWidth::W64)
                 ) || is_control_fixed_aggregate_element(element)) =>
             {
                 Some(true)

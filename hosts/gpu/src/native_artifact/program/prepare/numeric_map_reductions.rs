@@ -11,6 +11,9 @@ pub(in crate::native_artifact) struct Reduction {
     /// Original straight source continuation, including sum and extraction.
     pub continuation: Vec<u32>,
     pub sum: u32,
+    /// A sole-consumer type boundary on the entire one-cell result.
+    #[serde(default)]
+    pub finite: Option<u32>,
     pub select: u32,
     pub scalar: u32,
     pub elided_values: Vec<u32>,
@@ -106,7 +109,31 @@ fn candidate(plan: &Plan, facts: &Facts<'_>, region: &Region) -> Option<Reductio
     {
         return None;
     }
-    let select = sole_user(plan, facts, *output, &mut copies, &mut elided)?;
+    let mut select = sole_user(plan, facts, *output, &mut copies, &mut elided)?;
+    let mut finite = None;
+    // A row sum has exactly one cell, so checking that scalar before
+    // publication covers the entire matrix. Keep the check in the
+    // continuation for visits, accounting and source-order replay.
+    if let Action::LibraryCall {
+        template: guard,
+        operands,
+        output,
+    } = plan.blocks()[select as usize].action()
+        && guard.primitive() == Primitive::MatrixRequireFinite
+    {
+        if operands.len() != 1
+            || !elided.contains(&operands[0].get())
+            || guard.inputs().len() != 1
+            || &guard.inputs()[0] != template.output()
+            || guard.output() != template.output()
+            || mech_core::shape_for_resolved_extents(guard.output(), &[1, 1]).is_err()
+            || facts.definition_sites(output.get()).ok()?.len() != 1
+        {
+            return None;
+        }
+        finite = Some(select);
+        select = sole_user(plan, facts, *output, &mut copies, &mut elided)?;
+    }
     let Action::LibraryCall {
         template,
         operands,
@@ -139,6 +166,7 @@ fn candidate(plan: &Plan, facts: &Facts<'_>, region: &Region) -> Option<Reductio
     };
     let mut allowed = copies;
     allowed.extend([sum, select]);
+    allowed.extend(finite);
     let continuation = path(plan, next, select, &allowed, collection.parent())?;
     if !allowed.iter().all(|site| continuation.contains(site)) || !continuation.contains(&sum) {
         return None;
@@ -152,6 +180,7 @@ fn candidate(plan: &Plan, facts: &Facts<'_>, region: &Region) -> Option<Reductio
         finish_path,
         continuation,
         sum,
+        finite,
         select,
         scalar: output.get(),
         elided_values: elided.into_iter().collect(),

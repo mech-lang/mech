@@ -242,6 +242,11 @@ impl PreparedNativeProgram {
         }) {
             return Err("managed native calls with scalar recursion are unsupported".into());
         }
+        if !private_banks && plan.blocks().iter().any(|block| matches!(
+            block.action(), mech_engine::native_artifact::NativeIterationAction::RecursiveCall { .. }
+        )) {
+            return Err("typed recursive calls require the compact heap ABI".into());
+        }
         let facts = plan.facts();
         facts.validate_current_visits().map_err(str::to_owned)?;
         let scalar_aggregates = facts.scalar_aggregates();

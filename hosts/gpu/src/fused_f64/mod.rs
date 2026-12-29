@@ -12,6 +12,8 @@ use mech_engine::{
 };
 
 mod native;
+#[cfg(feature = "canonical-native-program")]
+pub(crate) mod tile;
 pub use native::{GridKernel, JitKernel, MapKernel};
 mod resident;
 pub use resident::{ResidentGrid, ResidentKernel};
@@ -105,6 +107,9 @@ pub struct FusedProgram {
     pub initial: Vec<f64>,
     pub inputs: Vec<NativeInput>,
     instructions: Vec<Instruction>,
+    // Only checked native entry points can represent numerical failure.
+    // Their checks are extra SSA roots, including intermediate values.
+    finite: Option<Vec<Operand>>,
     updates: Vec<Operand>,
     simd_pairs: BTreeSet<usize>,
     state_shapes: Vec<(usize, usize)>,
@@ -115,7 +120,35 @@ pub struct FusedProgram {
     schedule_regions: usize,
 }
 
+/// The native entries return 0 on success, 1 on invalid stream length,
+/// or 2 on nonfinite arithmetic. Failing calls publish no state or output.
+pub struct CheckedTurns {
+    pub object: Vec<u8>,
+    pub states: Vec<(CellSlotId, usize, usize)>,
+    pub inputs: Vec<NativeInput>,
+    pub initial: Vec<f64>,
+    pub output_len: usize,
+}
+
 impl FusedProgram {
+    fn empty() -> Self {
+        Self {
+            states: Vec::new(),
+            initial: Vec::new(),
+            inputs: Vec::new(),
+            instructions: Vec::new(),
+            finite: None,
+            updates: Vec::new(),
+            simd_pairs: BTreeSet::new(),
+            state_shapes: Vec::new(),
+            outputs: BTreeMap::new(),
+            boolean_outputs: BTreeSet::new(),
+            schedule: false,
+            pack_state_tails: false,
+            schedule_regions: 0,
+        }
+    }
+
     /// Permit FMA in state-dependent recurrence arithmetic, preserving the
     /// rounding of immutable input expressions such as coordinate mapping.
     pub fn contract_loop_fma(&mut self) {
@@ -879,6 +912,17 @@ impl FusedProgram {
         native::compile_object_with_output(self, simd, Some(output))
     }
 
+    /// Emit a fixed-shape turn loop with selected inputs advancing each turn.
+    /// `mech_stream(double *frame, size_t turns, const double *data, size_t words)`
+    /// returns zero on success and one on an invalid stream extent. The caller
+    /// supplies an initialized frame of `initial.len()` words and a disjoint
+    /// immutable stream with exactly `words` readable doubles. Each turn packs
+    /// the selected inputs in program input order, each in column-major order.
+    /// Other inputs stay in the frame. Only state slots are written back.
+    pub fn aot_stream_object(&self, names: &[&str], simd: bool) -> Result<Vec<u8>, String> {
+        native::compile_stream_object(self, names, simd)
+    }
+
     pub fn output_len(&self, name: &str) -> Result<usize, String> {
         Ok(self
             .outputs
@@ -957,25 +1001,53 @@ impl FusedProgram {
         artifact: &ProgramArtifact,
         initial: &BTreeMap<CellSlotId, Vec<f64>>,
     ) -> Result<Self, String> {
+        Self::lower_internal(artifact, initial, false)
+    }
+
+    /// Keep the checked program private. Other backends do not have an
+    /// error return and rewrites must not renumber its extra SSA roots.
+    pub fn checked_turns(
+        artifact: &ProgramArtifact,
+        initial: &BTreeMap<CellSlotId, Vec<f64>>,
+        output: &str,
+        names: &[&str],
+        fast: bool,
+    ) -> Result<CheckedTurns, String> {
+        let mut p = Self::lower_internal(artifact, initial, true)?;
+        if fast {
+            if p.finite.as_ref().is_some_and(Vec::is_empty) {
+                p.lower_algebraic_powers();
+                p.contract_fma();
+                p.simplify_square_seeds();
+            }
+            p.pack_state_tails();
+            p.schedule_regions(8);
+        }
+        Ok(CheckedTurns {
+            object: if names.is_empty() {
+                p.aot_object_with_output(output, true)?
+            } else {
+                p.aot_stream_object(names, true)?
+            },
+            output_len: p.output_len(output)?,
+            initial: p.initial,
+            states: p.states,
+            inputs: p.inputs,
+        })
+    }
+
+    fn lower_internal(
+        artifact: &ProgramArtifact,
+        initial: &BTreeMap<CellSlotId, Vec<f64>>,
+        checked: bool,
+    ) -> Result<Self, String> {
         if !artifact.constraints().is_empty() || !artifact.requirements().is_empty() {
             return Err(
                 "fused experiment requires a pure program without integrity constraints".into(),
             );
         }
-        let mut program = Self {
-            states: Vec::new(),
-            initial: Vec::new(),
-            inputs: Vec::new(),
-            instructions: Vec::new(),
-            updates: Vec::new(),
-            simd_pairs: BTreeSet::new(),
-            state_shapes: Vec::new(),
-            outputs: BTreeMap::new(),
-            boolean_outputs: BTreeSet::new(),
-            schedule: false,
-            pack_state_tails: false,
-            schedule_regions: 0,
-        };
+        let mut program = Self::empty();
+        program.finite = checked.then(Vec::new);
         let mut slots = BTreeMap::new();
         for slot in artifact
             .slots()
@@ -1268,6 +1340,11 @@ impl FusedProgram {
 
     fn operation(&mut self, name: &str, inputs: &[Tensor]) -> Result<Tensor, String> {
         match name {
+            "core/require-finite" if inputs.len() == 1 => {
+                let checks = self.finite.as_mut().ok_or("finite check needs a checked entry")?;
+                checks.extend_from_slice(&inputs[0].values);
+                Ok(inputs[0].clone())
+            }
             "core/assign" if inputs.len() == 1 => Ok(inputs[0].clone()),
             "matrix/transpose" if inputs.len() == 1 => {
                 let source = &inputs[0];
@@ -1286,17 +1363,17 @@ impl FusedProgram {
                     values,
                 })
             }
-            "math/neg" | "logic/not" if inputs.len() == 1 => {
+            "math/neg" | "math/sqrt" | "logic/not" if inputs.len() == 1 => {
                 let mut out = inputs[0].clone();
                 for group in element_groups(out.rows, out.columns) {
                     let values = group
                         .iter()
                         .map(|i| {
                             out.values[*i] = self.emit(
-                                if name == "logic/not" {
-                                    Op::Not
-                                } else {
-                                    Op::Neg
+                                match name {
+                                    "logic/not" => Op::Not,
+                                    "math/sqrt" => Op::Sqrt,
+                                    _ => Op::Neg,
                                 },
                                 vec![inputs[0].values[*i]],
                             );

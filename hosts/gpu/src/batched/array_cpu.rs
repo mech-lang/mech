@@ -1022,6 +1022,9 @@ impl ArrayInstruction {
                 UnaryOperation::Cos => unary!(*input, f32x4::cos),
                 UnaryOperation::Sqrt => unary!(*input, f32x4::sqrt),
                 UnaryOperation::Ceil => unary!(*input, f32x4::ceil),
+                UnaryOperation::Exp => {
+                    unary!(*input, |x: f32x4| f32x4::from(x.to_array().map(f32::exp)))
+                }
             },
             ArrayOperation::SinCos {
                 input,

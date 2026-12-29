@@ -40,7 +40,7 @@ fn reversed_expectations() -> Vec<u64> {
     let mut at = 0;
     for leaf in OUTPUTS {
         match leaf {
-            Output::Matrix(_, rows, columns) => {
+            Output::Matrix(_, rows, columns) | Output::U64Matrix(_, rows, columns) => {
                 let end = at + rows * columns;
                 out[at..end].reverse();
                 at = end;

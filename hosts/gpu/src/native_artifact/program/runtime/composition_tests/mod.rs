@@ -55,6 +55,7 @@ mod numeric_bindings;
 mod numeric_boolean_relations;
 mod numeric_call_cache;
 mod compact_scalar_math;
+mod compact_range_runs;
 mod numeric_cell_phases;
 mod numeric_cell_write_ownership;
 mod numeric_composition_diagnostic;

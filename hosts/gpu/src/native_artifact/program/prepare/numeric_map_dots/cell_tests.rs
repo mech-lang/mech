@@ -38,7 +38,7 @@ fn affine_map_cells_prove_unchanged_training_updates_and_piecewise_prefix() {
             let cells = layout
                 .regions
                 .iter()
-                .filter_map(|r| CellProgram::derive(&plan, r))
+                .filter_map(|r| CellProgram::derive_masked(&plan, r))
                 .collect::<Vec<_>>();
             assert!(cells.len() >= minimum, "{name}: {cells:#?}");
             assert!(
@@ -64,7 +64,7 @@ fn affine_map_cells_prove_affine_reverse_rectangles_and_all_axis_relations() {
                 .regions
                 .iter()
                 .filter(|r| source != rectangle || r.rectangle.is_some())
-                .find_map(|r| CellProgram::derive(&plan, r))
+                .find_map(|r| CellProgram::derive_masked(&plan, r))
                 .expect("closed affine cells");
             assert_eq!(recipe.paths.len(), 1);
             assert!(!recipe.paths[0].reads.is_empty());
@@ -79,7 +79,7 @@ fn affine_map_cells_prove_affine_reverse_rectangles_and_all_axis_relations() {
             let recipe = layout
                 .regions
                 .iter()
-                .find_map(|r| CellProgram::derive(&plan, r))
+                .find_map(|r| CellProgram::derive_masked(&plan, r))
                 .unwrap();
             assert_eq!(recipe.paths.len(), 2, "{op}");
             assert_eq!(
@@ -104,7 +104,7 @@ fn affine_map_cells_decline_unproved_control_nonaffine_reads_and_forged_metadata
                 layout
                     .regions
                     .iter()
-                    .all(|r| CellProgram::derive(&plan, r).is_none()),
+                    .all(|r| CellProgram::derive_masked(&plan, r).is_none()),
                 "{body}"
             );
         }
@@ -114,16 +114,16 @@ fn affine_map_cells_decline_unproved_control_nonaffine_reads_and_forged_metadata
         let r = layout
             .regions
             .iter()
-            .find(|r| CellProgram::derive(&plan, r).is_some())
+            .find(|r| CellProgram::derive_masked(&plan, r).is_some())
             .unwrap();
         let mut forged = r.clone();
         forged.matrices[0].width = 4;
-        assert!(CellProgram::derive(&plan, &forged).is_none());
+        assert!(CellProgram::derive_masked(&plan, &forged).is_none());
         let mut forged = r.clone();
         forged.reads[1].indices[0] = r.element;
-        assert!(CellProgram::derive(&plan, &forged).is_none());
+        assert!(CellProgram::derive_masked(&plan, &forged).is_none());
         let mut forged = r.clone();
         forged.result = r.reads[0].output;
-        assert!(CellProgram::derive(&plan, &forged).is_none());
+        assert!(CellProgram::derive_masked(&plan, &forged).is_none());
     }
 }

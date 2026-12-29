@@ -26,11 +26,16 @@ use super::{
     UnaryOperation, WORKGROUP_SIZE, display_operation, turn_required_nodes,
 };
 
+#[cfg(feature = "aot")]
+pub(crate) mod product;
+#[cfg(feature = "aot")]
+pub use product::PackedProduct;
+
 mod array_cpu;
 pub use array_cpu::*;
 
 #[cfg(feature = "jit")]
-mod jit;
+pub(crate) mod jit;
 #[cfg(feature = "jit")]
 pub use jit::*;
 #[cfg(feature = "aot")]
@@ -191,6 +196,7 @@ fn evaluate_scalar_computation_simd(computation: &ScalarComputation, registers: 
                     UnaryOperation::Cos => values[0].cos(),
                     UnaryOperation::Sqrt => values[0].sqrt(),
                     UnaryOperation::Ceil => values[0].ceil(),
+                    UnaryOperation::Exp => f32x4::from(values[0].to_array().map(f32::exp)),
                 },
                 ElementwiseOperation::Atan2 => values[0].atan2(values[1]),
                 ElementwiseOperation::Identity => values[0],

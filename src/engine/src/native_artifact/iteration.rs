@@ -13,6 +13,27 @@ pub enum NativeIterationValueScope {
     Carrier { iteration: u32 },
 }
 
+/// The ordinary lexical body of a checked, non-tail self-call. The first
+/// invocation is part of the caller's graph. Subsequent calls enter the
+/// same region with fresh local storage and return at the same join.
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct NativeRecursiveFrame {
+    pub(crate) entry: u32,
+    pub(crate) exit: u32,
+    pub(crate) parameters: Box<[NativeMatchValue]>,
+    pub(crate) result: NativeMatchValue,
+}
+
+impl NativeRecursiveFrame {
+    pub const fn entry(&self) -> u32 { self.entry }
+    pub const fn exit(&self) -> u32 { self.exit }
+    pub fn parameters(&self) -> &[NativeMatchValue] { &self.parameters }
+    pub const fn result(&self) -> NativeMatchValue { self.result }
+    pub const fn recursion_limit(&self) -> usize {
+        crate::resident::general::MAX_RESIDENT_RECURSION_DEPTH
+    }
+}
+
 #[derive(Clone, Debug, serde::Serialize)]
 pub enum NativeIterationAction {
     Scalar(NativeMatchAction),
@@ -29,6 +50,12 @@ pub enum NativeIterationAction {
     /// reject it rather than treating handles as integer arithmetic operands.
     LibraryCall {
         template: super::NativeProgramLibraryTemplate,
+        operands: Box<[NativeMatchValue]>,
+        output: NativeMatchValue,
+    },
+    /// Recursive calls with typed argument or result storage.
+    RecursiveCall {
+        frame: NativeRecursiveFrame,
         operands: Box<[NativeMatchValue]>,
         output: NativeMatchValue,
     },

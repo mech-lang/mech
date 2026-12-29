@@ -216,7 +216,7 @@ pub(in crate::native_artifact::program) fn emit_square_in_place(
     b.ins().jump(bands, &[diagonal.into(), remaining.into()]);
 }
 
-pub(super) fn interleave(b: &mut FunctionBuilder<'_>, a: Value, c: Value) -> [Value; 2] {
+pub(in crate::native_artifact::program) fn interleave(b: &mut FunctionBuilder<'_>, a: Value, c: Value) -> [Value; 2] {
     let flags = MemFlags::new().with_endianness(Endianness::Little);
     let a = b.ins().bitcast(types::I8X16, flags, a);
     let c = b.ins().bitcast(types::I8X16, flags, c);

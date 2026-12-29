@@ -789,6 +789,25 @@ pub(crate) fn validate_detailed(plan: &impl ControlPlan) -> Result<(), Validatio
             } => {
                 plan.library(block.origin(), template, operands, *output)?;
             }
+            Action::RecursiveCall { frame, operands, output } => {
+                if frame.parameters().is_empty() || frame.parameters().len() != operands.len()
+                    || frame.entry() == frame.exit()
+                    || ty(frame.result())? != ty(*output)?
+                {
+                    return Err(BAD.into());
+                }
+                for boundary in [frame.entry(), frame.exit()] {
+                    let action = plan.blocks().get(boundary as usize).ok_or(BAD)?.action();
+                    if !matches!(action, Action::Scalar(super::NativeMatchAction::None)) {
+                        return Err(BAD.into());
+                    }
+                }
+                for (i, (&formal, &actual)) in frame.parameters().iter().zip(operands.iter()).enumerate() {
+                    if ty(formal)? != ty(actual)? || (i != 0 && formal != actual) {
+                        return Err(BAD.into());
+                    }
+                }
+            }
             Action::RecursiveScalar { function, operands, output } => {
                 if function.arguments().len() != operands.len() {
                     return Err(BAD.into());
@@ -1070,6 +1089,7 @@ fn check_scope(
             Action::LibraryCall {
                 operands, output, ..
             }
+            | Action::RecursiveCall { operands, output, .. }
             | Action::RecursiveScalar { operands, output, .. } => {
                 for &value in operands {
                     read(value, &known)?;

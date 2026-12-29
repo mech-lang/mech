@@ -6,9 +6,14 @@ use mech_syntax::document::{
 };
 
 fn artifacts(source: &str) -> [ProgramArtifact; 2] {
+    // The compressor includes long literal tables. Keep the production
+    // limits unchanged and give this fixture a bounded test budget.
+    let mut config = ParseConfig::default();
+    config.limits.fuel *= 2;
+    config.limits.max_events *= 2;
     let parsed = parse_canonical_document(
         TextSnapshot::new(DocumentId(256), Revision(1), source).unwrap(),
-        ParseConfig::default(),
+        config,
     );
     assert!(parsed.is_strictly_clean(), "{:?}", parsed.diagnostics);
     let original = CanonicalSourceFrontend

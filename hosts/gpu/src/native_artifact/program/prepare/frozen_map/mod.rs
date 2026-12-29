@@ -85,6 +85,7 @@ impl Inventory {
                 | Action::LibraryCall {
                     operands, output, ..
                 }
+                | Action::RecursiveCall { operands, output, .. }
                 | Action::RecursiveScalar { operands, output, .. } => {
                     for &value in operands {
                         out.read(value, usage)?;

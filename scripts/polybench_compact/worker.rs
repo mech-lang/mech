@@ -6,6 +6,7 @@ use std::{ffi::c_void, hint::black_box, slice, time::Instant};
 
 enum Output {
     Matrix(usize, usize, usize),
+    U64Matrix(usize, usize, usize),
     F64(usize),
     I64(usize),
     U64(usize),
@@ -68,7 +69,8 @@ fn inspect(packet: &[u64; OUTPUT_WORDS], expected_values: &[u64]) {
     let mut max_error = 0.0;
     for leaf in OUTPUTS {
         match *leaf {
-            Output::Matrix(offset, expected_rows, expected_columns) => {
+            Output::Matrix(offset, expected_rows, expected_columns)
+            | Output::U64Matrix(offset, expected_rows, expected_columns) => {
                 let [data, length, capacity, rows, columns, _owner] =
                     View::try_from(&packet[offset..offset + 6]).unwrap();
                 assert_eq!((rows, columns), (expected_rows as u64, expected_columns as u64));
@@ -77,11 +79,16 @@ fn inspect(packet: &[u64; OUTPUT_WORDS], expected_values: &[u64]) {
                 println!("shape {rows} {columns}");
                 if length != 0 {
                     assert!(data != 0 && data % 8 == 0);
-                    // SAFETY: a successful typed entry returned this sized F64 view.
+                    // SAFETY: the successful typed entry returned a sized 64-bit view.
                     // Inputs, output slots and the complete owner heap are still alive.
                     let cells = unsafe { slice::from_raw_parts(data as *const u64, length as usize) };
                     for &word in cells {
-                        check_value(expected_values, &mut at, f64::from_bits(word), &mut max_error);
+                        if matches!(leaf, Output::U64Matrix(..)) {
+                            assert_eq!(word, expected_values[at], "integer output cell {at}");
+                            at += 1;
+                        } else {
+                            check_value(expected_values, &mut at, f64::from_bits(word), &mut max_error);
+                        }
                         println!("word {word:016x}");
                     }
                 }
@@ -107,7 +114,9 @@ fn invoke(label: &str, heap: &mut Heap<'_>, bindings: &Bindings, timed: bool, ex
     let packet = prepared_packet(bindings);
     let input = black_box(packet.as_ptr());
     let destination = black_box(output.as_mut_ptr());
-    if timed {
+    // Keep the default PolyBench cache walk. Other suites can explicitly
+    // request the same warm-call protocol as their comparison executable.
+    if timed && std::env::args().nth(1).as_deref() != Some("sample-warm") {
         flush_cache();
     }
     let start = timed.then(Instant::now);
@@ -154,7 +163,7 @@ fn main() { automatic::run(); }
 
 #[cfg(not(any(workspace_graph, automatic_storage)))]
 fn main() {
-    let measure = std::env::args().nth(1).as_deref() == Some("sample");
+    let measure = matches!(std::env::args().nth(1).as_deref(), Some("sample" | "sample-warm"));
     let mut bindings = Bindings::new();
     for (label, timed) in [("warm", false), ("actual", measure)] {
         let mut storage = OwnerStorage::default();

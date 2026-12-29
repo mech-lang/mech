@@ -173,6 +173,19 @@ pub(super) fn validate(
     {
         return Err(invalid("numeric reduction factory/template differs"));
     }
+    if let Some(site) = reduction.finite {
+        let guard = metadata.calls[site as usize]
+            .as_ref()
+            .ok_or_else(|| invalid("numeric reduction finite check missing"))?;
+        if Some(guard.template())
+            != metadata
+                .plan
+                .prepared_library_template(site as usize)
+                .map_err(invalid)?
+        {
+            return Err(invalid("numeric reduction finite check template differs"));
+        }
+    }
     let producer = &metadata.plan.values()[region.output as usize];
     for (schema, extents) in [
         (producer.definition(), [1, count]),

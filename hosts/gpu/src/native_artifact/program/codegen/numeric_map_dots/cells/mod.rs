@@ -11,6 +11,7 @@ mod private_rows;
 use private_rows::RowOrder;
 mod selected_row;
 mod stencil_pair;
+pub(in crate::native_artifact::program) mod runs;
 pub(in crate::native_artifact::program::codegen) use stencil_pair::{SplitLiteral, StencilPair, prove_alternating};
 pub(in crate::native_artifact::program) use selected_row::Recipe as SelectedRow;
 use crate::native_artifact::compiler::f64_arithmetic;
@@ -145,11 +146,9 @@ impl CellWrite<'_> {
     }
 }
 
-/// Closed cell DAGs observe FP only through the final pushed F64 cell. Their
-/// admitted operations propagate NaN; all source arithmetic and rounding still
-/// execute. A finite result therefore has its exact original bits, even when
-/// an intermediate Infinity becomes zero through division. Any nonfinite final
-/// result replays the original word DAG before publication, preserving payloads.
+/// Observe the final cell and any intermediate check whose failure could
+/// disappear on the way to that cell. The original word DAG replays before
+/// publication if a mask fires, preserving the source error and NaN payloads.
 /// Keep scalar/vector masks separate so no lane reduction or branch is needed
 /// inside a cell, row or path. These SSA values grant no scratch certificate.
 #[derive(Clone, Copy)]
@@ -160,24 +159,41 @@ pub(in crate::native_artifact::program::codegen) struct ResultMasks {
 impl ResultMasks {
     pub(in crate::native_artifact::program::codegen) fn new(b: &mut FunctionBuilder<'_>) -> Self {
         let scalar = b.declare_var(types::I8);
-        let packed = b.declare_var(types::I64.by(2).unwrap());
+        let packed = b.declare_var(types::I32X4);
         let zero = b.ins().iconst(types::I8, 0);
         b.def_var(scalar, zero);
-        let zero = b.ins().iconst(types::I64, 0);
-        let zero = b.ins().splat(types::I64.by(2).unwrap(), zero);
+        let zero = b.ins().iconst(types::I32, 0);
+        let zero = b.ins().splat(types::I32X4, zero);
         b.def_var(packed, zero);
         Self { scalar, packed }
     }
     pub(in crate::native_artifact::program::codegen) fn push(self, b: &mut FunctionBuilder<'_>, value: Value, vector: bool) {
-        let bad = super::super::numeric_product_epilogues::nonfinite_mask(b, value, vector);
-        let variable = if vector { self.packed } else { self.scalar };
-        let previous = b.use_var(variable);
-        let combined = b.ins().bor(previous, bad);
-        b.def_var(variable, combined);
+        use super::super::numeric_product_epilogues::{exponent_bits, nonfinite_mask};
+        if vector {
+            // Each exponent fits in the high 32 bits of its F64 word.
+            // An unsigned maximum over the four halves preserves an all-ones
+            // exponent in either lane. Compare just once at publication.
+            let flags = MemFlags::new().with_endianness(cranelift_codegen::ir::Endianness::Little);
+            let (exponent, _) = exponent_bits(b, value, true);
+            let halves = b.ins().bitcast(types::I32X4, flags, exponent);
+            let previous = b.use_var(self.packed);
+            let largest = b.ins().umax(previous, halves);
+            b.def_var(self.packed, largest);
+        } else {
+            let bad = nonfinite_mask(b, value, false);
+            let previous = b.use_var(self.scalar);
+            let combined = b.ins().bor(previous, bad);
+            b.def_var(self.scalar, combined);
+        }
     }
     pub(in crate::native_artifact::program::codegen) fn validate(self, b: &mut FunctionBuilder<'_>, slow: Block) {
         let packed = b.use_var(self.packed);
-        let packed = b.ins().vany_true(packed);
+        let flags = MemFlags::new().with_endianness(cranelift_codegen::ir::Endianness::Little);
+        let largest = b.ins().bitcast(types::I64X2, flags, packed);
+        let mask = b.ins().iconst(types::I64, 0x7ff0000000000000);
+        let mask = b.ins().splat(types::I64X2, mask);
+        let bad = b.ins().icmp(IntCC::Equal, largest, mask);
+        let packed = b.ins().vany_true(bad);
         let scalar = b.use_var(self.scalar);
         let bad = b.ins().bor(scalar, packed);
         let good = b.create_block();
@@ -202,6 +218,18 @@ fn evaluate_scales(
     path: &CellPath,
     vector: bool,
     exact: Option<&ExactScales>,
+    read: impl FnMut(&mut FunctionBuilder<'_>, usize) -> Value,
+) -> Result<Value, NativeCompileError> {
+    evaluate_masked(b, captures, path, vector, exact, None, read)
+}
+
+fn evaluate_masked(
+    b: &mut FunctionBuilder<'_>,
+    captures: &std::collections::BTreeMap<u32, Value>,
+    path: &CellPath,
+    vector: bool,
+    exact: Option<&ExactScales>,
+    masks: Option<ResultMasks>,
     mut read: impl FnMut(&mut FunctionBuilder<'_>, usize) -> Value,
 ) -> Result<Value, NativeCompileError> {
     let mut values = Vec::<Value>::with_capacity(path.values.len());
@@ -211,6 +239,12 @@ fn evaluate_scales(
             proof.lower(b, &path.values, at, &mut pending, |i| values[i])
         }) {
             values.push(v);
+            continue;
+        }
+        if let CellValue::Unary(NativeScalarOp::F64RequireFinite, input) = node {
+            let value = values[*input];
+            masks.ok_or_else(|| backend("checked cell has no replay mask"))?.push(b, value, vector);
+            values.push(value);
             continue;
         }
         // Keep each source cell's arithmetic order through publication.
@@ -389,7 +423,7 @@ fn window(
     b.ins().brif(two, pair, &[], single, &[]);
     for (block, vector, step) in [(pair, true, 2), (single, false, 1)] {
         b.switch_to_block(block);
-        let result = evaluate(b, context.captures, path, vector, |b, at| match row_reads[at] {
+        let result = evaluate_masked(b, context.captures, path, vector, None, Some(masks), |b, at| match row_reads[at] {
             Some(value) if vector => b.ins().splat(types::F64.by(2).unwrap(), value),
             Some(value) => value,
             None => prepared[at].cell(b, at_x, at_y, vector),
@@ -810,7 +844,7 @@ fn emit_inner(
         }
         authority.recipe.clone()
     } else {
-        let Some(recipe) = CellProgram::derive(plan, region) else {
+        let Some(recipe) = CellProgram::derive_masked(plan, region) else {
             return Ok(Vec::new());
         };
         recipe
@@ -1049,9 +1083,9 @@ mod tests {
         let region = layout
             .regions
             .iter()
-            .find(|r| r.rectangle.is_some() && CellProgram::derive(&plan, r).is_some())
+            .find(|r| r.rectangle.is_some() && CellProgram::derive_masked(&plan, r).is_some())
             .unwrap();
-        let recipe = CellProgram::derive(&plan, region).unwrap();
+        let recipe = CellProgram::derive_masked(&plan, region).unwrap();
         assert_eq!(recipe.paths.len(), 2);
         let mut f = Function::new();
         f.signature.params = vec![AbiParam::new(types::I64); 10];
@@ -1385,7 +1419,7 @@ mod tests {
         }
     }
     #[test]
-    fn affine_map_cells_result_boundary_accepts_finite_results_after_infinite_intermediates() {
+    fn affine_map_cells_replay_overflow_even_when_the_quotient_is_finite() {
         let source = SOURCE.replace("a[i,j] - x[i] * y[j]", "1.0 / (a[i,j] * a[i,j])");
         let (_module, kernel, _assembly) = compile(&source);
         let sentinel = 0xbad0_bad0_bad0_bad0;
@@ -1393,8 +1427,9 @@ mod tests {
             let a = vec![value; 15];
             let mut out = vec![sentinel; 15];
             let mut frame = Frame::default();
-            // SAFETY: the sole used matrix is A. The pure scalar source can
-            // return finite zero after Infinity without a language error.
+            // SAFETY: the sole used matrix is A. Overflow in the checked
+            // square must decline before a finite zero could be committed.
+            let square = std::hint::black_box(value * value);
             assert_eq!(
                 unsafe {
                     kernel(
@@ -1410,10 +1445,13 @@ mod tests {
                         0,
                     )
                 },
-                0
+                u64::from(!square.is_finite())
             );
+            if !square.is_finite() {
+                assert_eq!(frame.next, 0);
+                continue;
+            }
             assert_eq!(frame.next, 15);
-            let square = std::hint::black_box(value * value);
             let expected = std::hint::black_box(1.0 / square).to_bits();
             assert!(out.iter().all(|&bits| bits == expected));
         }
