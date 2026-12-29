@@ -231,6 +231,7 @@ a"#;
                 };
                 let initial = column(5., 7., 1e308);
                 let mut accepted = rt.program_execution_info().resident_accepted_turns;
+                let mut rejected = rt.program_execution_info().resident_rejected_turns;
                 let mut lines = String::new();
                 for which in ["step", "bad", "bad", "reset"] {
                     rt.select_callback("pick", "main", which).unwrap();
@@ -240,6 +241,7 @@ a"#;
                     assert_eq!(stats.calls, [1, 0, 0, 0], "{stats:?}");
                     assert_eq!(stats.binary_plans, if opt.lanes { 1 } else { 3 });
                     let fault = if which == "bad" {
+                        rejected += 1;
                         let error = result.expect_err("third lane overflows");
                         assert!(error.kind_message().contains("Arithmetic"), "{error:?}");
                         assert_eq!(rt.resident_staged_effect_count(), Some(1));
@@ -272,6 +274,10 @@ a"#;
                         rt.program_execution_info().resident_accepted_turns,
                         accepted
                     );
+                    assert_eq!(
+                        rt.program_execution_info().resident_rejected_turns,
+                        rejected
+                    );
                     assert_eq!(sink.0.lock().unwrap().concat(), lines);
                     let value = rt
                         .program_output_value()
@@ -297,6 +303,9 @@ a"#;
         };
         let plain = run("f64");
         assert_eq!(plain.len(), 12);
+        for route in plain[4..].chunks_exact(4) {
+            assert_eq!(route, &plain[..4], "{} {opt:?}", ex.name());
+        }
         assert_eq!(plain, run("m"), "{} {opt:?}", ex.name());
     });
 }

@@ -271,6 +271,7 @@ pub fn selected_guard(ex: &GraphNumericBackend, opt: Optimizations) {
         let src = format!(
             "+> sequence\n{GET}\npick(row<[f64]:1,*m>, i<u64:1..=10>) => <f64>\n  ├ (*, *) if {guard} => get(row,i)\n  └ (*, *) => 0.\n~i<u64:1..=10> := 2\n~> tick {{ i += 1u64 }}\nout := pick([10 20 30],i)\nout"
         );
+        super::size_identity::assert_width_checks(opt, &src, 0);
         on_routes(ex, opt, &src, |rt| {
             assert_eq!(output(rt), Data::F64(F64Bits::from_f64(20.)));
             rt.step_active_program().unwrap();
@@ -280,6 +281,26 @@ pub fn selected_guard(ex: &GraphNumericBackend, opt: Optimizations) {
             assert_eq!(output(rt), Data::F64(F64Bits::from_f64(0.)));
         });
     }
+    // Keep the index and select again after the row shrinks. The arm
+    // establishes the bound for the current row only.
+    let shrink = format!(
+        r#"+> sequence
+{GET}
+pick(row<[f64]:1,*m>, i<u64:1..=10>) => <f64>
+  ├ (*, *) if i <= row_length => get(row,i)
+  └ (*, *) => 0.
+~xs<[f64]:1,*> := [1 2 3 4 5 6 7 8 9 10]
+~i<u64:1..=10> := 8
+~> tick {{ xs = [1 2 3 4 5] }}
+out := pick(xs,i)
+out"#
+    );
+    super::size_identity::assert_width_checks(opt, &shrink, 0);
+    on_routes(ex, opt, &shrink, |rt| {
+        assert_eq!(output(rt), Data::F64(F64Bits::from_f64(8.)));
+        rt.step_active_program().unwrap();
+        assert_eq!(output(rt), Data::F64(F64Bits::from_f64(0.)));
+    });
     for (guard, yes, no) in [
         ("i <= b_length", "get(a,i)", "0"),
         ("i >= a_length", "get(a,i)", "0"),
@@ -311,6 +332,7 @@ down(n<u64>) => <u64> := n - 1u64.
         let source = format!(
             "+> sequence\n{GET}\nindex(x<[f64]:1,*n>, i<u64>) => <u64:1..=n> := i.\n{change}\n~> tick {{ v = step(v) }}\n{read}\nout"
         );
+        super::size_identity::assert_width_checks(opt, &source, 1);
         on_routes(ex, opt, &source, |rt| {
             let check = |rt: &mech_runtime::MechRuntime, n| {
                 assert_eq!(output(rt), Data::F64(F64Bits::from_f64(n)))

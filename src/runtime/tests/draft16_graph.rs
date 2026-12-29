@@ -686,6 +686,7 @@ fn checked_packet_collections_use_ordinary_graph_operations() {
 /// Keep a live left operand so constant folding cannot discharge the addition.
 #[test]
 fn same_scale_columns_erase_units_at_the_arithmetic_boundary() {
+    use mech_core::{DimensionExpr::Constant, FloatWidth, ResolvedOperationContract, SchemaBody};
     use mech_engine::{
         decode_program_artifact_bytecode_v1, draft16::Optimizations,
         encode_program_artifact_bytecode_v1,
@@ -703,6 +704,9 @@ fn same_scale_columns_erase_units_at_the_arithmetic_boundary() {
             let product = compiler.compile_source_artifact(&source).unwrap();
             let bytes = encode_program_artifact_bytecode_v1(product.artifact()).unwrap();
             let decoded = decode_program_artifact_bytecode_v1(&bytes).unwrap();
+            assert_eq!(product.artifact().contracts(), decoded.contracts());
+            assert_eq!(product.artifact().nodes(), decoded.nodes());
+            assert_eq!(product.artifact().bindings(), decoded.bindings());
             let mut result = None;
             for graph in [product.artifact(), &decoded] {
                 let output = graph.outputs()[0].source;
@@ -717,25 +721,40 @@ fn same_scale_columns_erase_units_at_the_arithmetic_boundary() {
                     .map(|r| r.canonical_name())
                     .collect::<Vec<_>>();
                 assert_eq!(ops, ["core/assign", "core/require-finite", "math/add"]);
-                let instructions = graph
-                    .nodes()
-                    .iter()
-                    .filter_map(|node| node.as_operation())
-                    .map(|node| node.operation.canonical_name())
-                    .collect::<Vec<_>>();
-                assert_eq!(
-                    instructions
+                let expected = SchemaBody::Matrix {
+                    element: Box::new(SchemaBody::FloatingPoint(FloatWidth::W64)),
+                    dimensions: Box::new([Constant(3), Constant(1)]),
+                };
+                assert_eq!(schema.body(), &expected);
+                let mut kernel = Vec::new();
+                for node in graph.nodes() {
+                    let op = node.as_operation().expect("ordinary column operation");
+                    let name = op.operation.canonical_name();
+                    if name == "core/assign" {
+                        continue;
+                    }
+                    let ResolvedOperationContract::Declared(contract) =
+                        graph.contracts().get(op.contract).unwrap()
+                    else {
+                        panic!("expected declared ports for {name}");
+                    };
+                    assert_eq!(
+                        contract.inputs.len(),
+                        if name == "math/add" { 2 } else { 1 }
+                    );
+                    assert_eq!(contract.outputs.len(), 1);
+                    for id in contract
+                        .inputs
                         .iter()
-                        .filter(|op| op.as_str() == "math/add")
-                        .count(),
-                    1
-                );
-                // Publication also carries binding assignments. Compare
-                // arithmetic, guards and conversions independently of them.
-                let kernel = instructions
-                    .into_iter()
-                    .filter(|n| n != "core/assign")
-                    .collect::<Vec<_>>();
+                        .map(|p| p.schema)
+                        .chain(contract.outputs.iter().map(|p| p.schema))
+                    {
+                        let port = graph.schemas().get(id).unwrap();
+                        assert_eq!(port.body(), &expected, "{name}");
+                        assert!(port.dimension_parameters().is_empty());
+                    }
+                    kernel.push(name);
+                }
                 assert_eq!(kernel, ["math/add", "core/require-finite"]);
                 let shape = (schema, kernel);
                 if let Some(ref prior) = result {

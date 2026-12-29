@@ -356,7 +356,7 @@ fn known_indices_need_no_separate_width_assertion() {
     })
 }
 
-fn assert_width_checks(opt: Optimizations, source: &str, expected: usize) {
+pub(super) fn assert_width_checks(opt: Optimizations, source: &str, expected: usize) {
     use mech_engine::{ControlOperationBody, ExecutableNodeBody, MatchDeclaration};
     fn guards(control: &MatchDeclaration) -> usize {
         control
