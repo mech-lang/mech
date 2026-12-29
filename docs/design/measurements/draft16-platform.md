@@ -9,7 +9,7 @@ requirements. This comparison starts at `ce6b77b561` on
 fetched. The specification date is 21 December 2026. MechScript is deferred.
 
 See the [verification percentage](../draft16-implementation-plan.md#work-list-for-pr-1030) and the
-[live matrix and argument checks](#live-matrices-and-call-boundaries) for the latest results.
+[callback checks](#callback-results-guards-and-delivery) for the latest results.
 
 ## What changed in the compiler
 
@@ -2372,6 +2372,134 @@ python3 -B scripts/build-wasm.py --profile browser --locked
 python3 -B scripts/draft16_progress.py --check --audit-references --since 38ced36f6c
 python3 -B -m unittest scripts.tests.test_draft16_progress
 ```
+
+## Callback results, guards and delivery
+
+At `f20d180c46`, a writer can return a quantity to the rest of an
+expression. Here is the direct case from the
+[production tests](../../../src/runtime/tests/support/writer_parity.rs).
+It uses the [relay module](../../../examples/draft16/relay.mec) and
+requires a grant for `cli://cli/stdout/line`.
+
+```mech
++> relay/{<logger>}
++> @out := cli/stdout
+report(@dest<logger>, label<string>, x<m_u32>) => (result<m_u32>) :=
+  @dest/line <- label
+  result := x + 1<m_u32>.
+answer<m_u32> := report(@out, "observed", 6<m_u32>) + 2<m_u32>
+answer
+```
+
+The caller receives **9 m** and the sink receives **one** line.
+A second test changes a callback between turns. The installed body
+stages two sends, then tries to store half of 5 m in whole meters.
+The same store also runs in a second implementation before its sends.
+
+| Implementation or edit | Where it stops | Staged this attempt | New deliveries | Committed distance |
+| --- | --- | ---: | ---: | ---: |
+| Bind the two-send implementation to a one-write slot | Compilation rejects bound 2 | — | — | — |
+| Send twice, then divide under the open contract | Checked store, twice in succession | 2 each | 0 | 5 m |
+| Divide before both sends | Checked store, twice in succession | 0 each | 0 | 5 m |
+| Select `report` | Commit | 1 | 1 | 6 m |
+| Restore the first implementation | Commit | 2 | 2 in order | 3 m |
+
+These checks together earn **one** group, C-0587. The regression also
+checks the prior value after every failed attempt. C-0559 still needs
+a production participant with a retained owner and a cleanup record.
+A failed numeric store cannot establish those properties.
+
+### Baseline and controls
+
+| Probe | Actual earlier observation | Result at `f20d180c46` |
+| --- | --- | --- |
+| Compare 150 cm with 1 m and return text | `0ce74cf40c` refused an unsupported operand or recursive call during compilation | Returns `far` with no write grant |
+| Use a writer’s quantity result in addition | `0ce74cf40c` reported `unknown scalar @out` during compilation | Returns 9 m and sends once |
+| Select a writer returning whole meters | `0ce74cf40c` refused a callback outside the scalar or text contracts | The silent body leaves 5 m unchanged. A selected half fails twice. A rejected replacement leaves the prior reporter installed. |
+| A false guard sends before falling through | `36260b45e6` reported `missing checked match input` during compilation | The sink sees `guard` then `last`. The limit checker charges both. Exclusive result arms fit one. |
+| An outer slot calls a second slot or bypasses it | `36260b45e6` failed resident admission with `InvalidDependency` at node 3 | The four turns deliver `inner`, `bypass`, `bypass` and silence. Changing the inner slot does not enable the bypassed call. |
+
+The other controls pin the six accepted and three refused combinations
+of `echo`, `log`, `twice` with `quiet`, `limited`, `writer`. An outer limit
+of seven preserves the inner limit of one. The checker refuses negative,
+fractional, live and oversized bounds. Widening to `writer` gives an
+unknown bound at the next binding. A comprehension can call `observe`
+through `quiet` without a write grant. Both `record-line` and `forward`
+are refused there, even with `echo` as argument. The call tests also
+cover a lambda with and without a concrete slot.
+
+### Changes to the compiler and planner
+
+| Commit | Production +/− | Tests +/− | Removed and retained decisions |
+| --- | ---: | ---: | --- |
+| `36260b45e6` | 1,021/1,127 | 224/0 | Deleted `typed_writer.rs`, the text call walker, the string-result switch, the distinct writer operand, the event text branch and statement grouping by writer names. Checked arguments and result conversion now flow through one inliner for linked calls. |
+| `f20d180c46` | 193/61 | 276/16 | Removed the requirement for each formal to have a runtime match operand. Context and function wildcards stay lexical. Pure matches keep the existing control block. A checked effectful match uses ordered sites and lazy result checks. |
+
+The [ordered emission helper](../../../src/engine/src/source_semantics/ordered_effects.rs)
+works on existing pending graph nodes. It separates pure regions at actual
+provider sites, including sites inside a helper. Only values needed by a
+later region cross the boundary. A stable selector remains visible to the
+resident record and byte reservation analysis. The activation planner
+permits a guarded external step to receive the predicate and payload
+from separate blocks with identical trigger dependencies, in the absence
+of suspending matches. State writers retain exclusive ownership. The
+scheduler, receipt identifiers, grant checks, bytecode and wire metadata
+are unchanged. Recompile source to obtain the new graphs.
+
+The combined production diff against `0ce74cf40c` is +1,204/−1,178.
+Within `typed_*.rs` it is +713/−1,172. The retirement audit still exits
+1 with five files and 14 matches, down from six and 23. Module routing,
+ordinary and linked expression traversal, trigger selection and packet
+initialization still have separate decisions. Installing arbitrary host
+targets, ownership transfer through slots, provider assignments, general
+branch joins and durable recovery remain open.
+
+### Verification of ordered calls
+
+The production controls are `checked_callback_expressions_preserve_selection_and_write_prefixes`
+and `linked_writers_keep_bounds_grants_and_order_after_decoding` in
+[draft16_graph](../../../src/runtime/tests/draft16_graph.rs). Accepted
+programs execute with optimizations off and on in fresh runtimes for
+source, compiled artifacts and decoded bytecode. Only the source runtime
+has a module resolver. Missing grants are tested before a positive load.
+Removing the grant table from the bytecode must also fail. The negative
+binding cases inspect compiler diagnostics before any artifact loads.
+
+| Suite | Result |
+| --- | --- |
+| Runtime with compute | 919 unit, 121 graph and 69 source acceptance tests passed. The manual source admission profiler was ignored. |
+| Compiler only | 415 unit, 92 source semantics and 29 memory tests passed. |
+| Resident engine | 1,020 unit, 38 completion, 176 source semantics, 22 structures and five EKF closure tests passed. |
+| Ledger | Nine groups advanced, from 179 to 188 of 283. Two more now have partial evidence. The reference audit checked 294 credited rows across 31 revisions. All ten progress tests passed. |
+
+The [backend suite](../../../hosts/gpu/tests/draft16_conformance.rs)
+includes the same callbacks in its interpreter, resident, JIT and
+Metal configurations. Callback selection, grant checks and delivery are
+host work. A successful run alone cannot establish accelerator dispatch.
+The separate live table division reports one host lane in the interpreter
+and one dispatched lane on each of the other three configurations with
+optimizations off and on. Metal ran on an Apple M3. The PR records the
+wider run results separately.
+These ledger entries require production behavior at their respective
+phases. Whole-program AOT and device-resident execution remain separate.
+
+<details>
+<summary>Reproduce the callback checks and wider qualification</summary>
+
+```sh
+export CARGO_INCREMENTAL=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_BUILD_JOBS=4
+cargo test --locked --offline -p mech-runtime --lib --test source_acceptance --test draft16_graph --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks,compute --no-fail-fast --target-dir target/graph-tests -- --test-threads=3
+cargo test --offline --locked -p mech-engine --lib --test memory_runtime --test canonical_source_semantics --no-default-features --features full_compiler --target-dir target/graph-tests --no-fail-fast
+cargo test --locked --offline --target-dir target/graph-tests -p mech-engine --features full_compiler,serde,resident-artifact,mech-core/full --lib --test canonical_source_semantics --test canonical_source_structures --test resident_ekf_artifact_closure --test canonical_source_completion --no-fail-fast
+MECH_REQUIRE_GPU=1 cargo test --offline --locked -p mech-gpu -p mech-stdlib --no-default-features --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native,mech-gpu/draft16-native,mech-gpu/draft16-gpu --test canonical_artifact_f64 --test native_artifact_f64_lowering --test draft16_conformance --target-dir target/graph-tests --no-fail-fast -- --nocapture --test-threads=1
+MECH_REQUIRE_GPU=1 cargo test --offline --locked -p mech-gpu --no-default-features --features gps-imu --bin draft16-gps-imu --target-dir target/graph-tests -- --test-threads=1 --nocapture
+MECH_REQUIRE_GPU=1 cargo test --offline --locked --target-dir target/graph-tests -p mech --no-default-features --features run,build,cranelift_build,draft16-native,draft16-gpu,pretty_print --lib --test draft16_run --test mech_cli_host --no-fail-fast -- --test-threads=2
+python3 -B scripts/draft16_progress.py --check --audit-references --since 0ce74cf40c
+python3 -B scripts/draft16_progress.py --case C-0587 --case C-0559
+python3 -B -m unittest scripts.tests.test_draft16_progress
+```
+
+</details>
 
 ## Test evidence for this series
 

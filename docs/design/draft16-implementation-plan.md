@@ -3,7 +3,7 @@
 ## Work list for PR #1030
 
 <!-- draft16-progress -->
-**63.3% verified** · 179 of 283 groups complete · 21 partial · 83 unverified
+**66.4% verified** · 188 of 283 groups complete · 23 partial · 72 unverified
 
 Each required group in the [case ledger](measurements/draft16-platform.csv)
 counts once. A group earns credit when its parent and **every** recorded
@@ -41,13 +41,13 @@ contribute more. Unverified means the ledger lacks evidence for that group.
 | §§1–2 Syntax, names and modules | 91.7% | 11/12 | 0 | 1 |
 | §3 Parameters and shapes | 28.6% | 2/7 | 3 | 2 |
 | §§4–5 Numbers, units and refinements | 56.7% | 17/30 | 6 | 7 |
-| §§6–9 Calls, authority, ownership and turns | 15.4% | 4/26 | 1 | 21 |
+| §§6–9 Calls, authority, ownership and turns | 26.9% | 7/26 | 1 | 18 |
 | §10 Worked examples | 100.0% | 4/4 | 0 | 0 |
 | §11.1 Revised compiler baseline | 100.0% | 30/30 | 0 | 0 |
 | §§11.2–11.3 Interfaces, syntax and inference | 78.8% | 26/33 | 1 | 6 |
 | §11.4 Numeric and dimensional results | 87.5% | 42/48 | 5 | 1 |
 | §§11.5–11.8 Calls, bounds, names and scope | 69.6% | 32/46 | 2 | 12 |
-| §11.9 Combined cases, recovery and write limits | 26.8% | 11/41 | 2 | 28 |
+| §11.9 Combined cases, recovery and write limits | 41.5% | 17/41 | 4 | 20 |
 | §§12–13 and Appendix A Implementation and migration | 0.0% | 0/6 | 1 | 5 |
 <!-- /draft16-sections -->
 
@@ -63,7 +63,7 @@ evidence. Issue closure and CI checks are tracked separately.
 <!-- draft16-issues -->
 | Issue | Verified | Complete | Partial | Unverified |
 | --- | ---: | ---: | ---: | ---: |
-| [#1042](https://github.com/mech-lang/mech/issues/1042) · 28 left | 15.2% | 5/33 | 1 | 27 |
+| [#1042](https://github.com/mech-lang/mech/issues/1042) · 19 left | 42.4% | 14/33 | 3 | 16 |
 | [#1043](https://github.com/mech-lang/mech/issues/1043) · 19 left | 83.0% | 93/112 | 11 | 8 |
 | [#1039](https://github.com/mech-lang/mech/issues/1039) · 12 left | 14.3% | 2/14 | 0 | 12 |
 | [#1040](https://github.com/mech-lang/mech/issues/1040) · 9 left | 0.0% | 0/9 | 1 | 8 |
@@ -110,8 +110,8 @@ column uses the original counts before rounding. The comparison with
 `--since` names every group that advanced or regressed.
 
 To check citations, run `python3 scripts/draft16_progress.py --audit-references`
-in a checkout with the cited Git history. At this checkpoint, 179 groups
-draw on 275 rows from 30 revisions. The audit found 92 distinct Rust
+in a checkout with the cited Git history. At this checkpoint, 188 groups
+draw on 294 rows from 31 revisions. The audit found 100 distinct Rust
 function names at their cited revisions and two CLI control descriptions
 in the migration report. It checks that names can be found. It cannot
 verify the assertions, identify duplicate function names or rerun tests.
@@ -126,7 +126,16 @@ had 15 of 38 required issues closed (39.5%). The open work comprises 14
 language and qualification issues, six CI issues and three stack issues.
 Four follow-ups are outside that count.
 
-**Current checkpoint.** [Context arguments and restricted reads](measurements/draft16-platform.md#context-arguments-and-restricted-reads)
+**Current checkpoint.** [Callback results, guards and delivery](measurements/draft16-platform.md#callback-results-guards-and-delivery)
+add nine verified groups. A function can send a line, return a quantity
+and let the caller continue arithmetic on it. If a live store fails
+after two sends, both were staged and neither is delivered. Moving the
+same store before them leaves zero staged. The earlier committed value
+survives both failures. Those observations, rejection at a one-write
+binding and a successful retry together earn C-0587. They do not
+establish cleanup of a prepared external resource under C-0559.
+
+**Earlier checkpoint.** [Context arguments and restricted reads](measurements/draft16-platform.md#context-arguments-and-restricted-reads)
 add three verified groups. A helper can read through a declared context
 and pass it to another helper. With the host granting access to both CLI
 arguments, a view restricted to the first returned `north`, the wider
@@ -444,7 +453,7 @@ Only the first case requires the new public guarantee. A replaceable slot remain
 | Stage | Present on this branch | Exit criteria for the remaining work |
 | --- | --- | --- |
 | 1–2. Source and interfaces | The canonical document parser supplies retained syntax. Core owns semantic kinds, substitution, size solving and variance. The compiler checks linked bodies against decoded interfaces. An import requires import authority even when the root has no URI. | Generalize mixed-module linking, preserve source ranges through specialization, and unify remaining provider schema declarations. |
-| 3–4. Lowering | The graph builder emits ordinary activation, state, projection, arithmetic and terminal send nodes. It specializes linked text writers and numeric callbacks into retained selectors, match arms and guarded sends. Scalar quantities share the promotion planner. | Generalize checked scaling, interval and finite results, live quantities and typed output metadata. Extend replacement beyond linked text writers. |
+| 3–4. Lowering | The graph builder emits ordinary activation, state, projection, arithmetic and send nodes. A checked call may send and return a quantity. Selectors can forward to another selected target. | Complete unified handler lowering, foreign target admission and transfer evidence for selected callbacks. |
 | 5–6. Measured optimizations | The GPS/IMU graph measures seven passes independently. Ordinary compiled filters can also select the packed path. | Repeat on other comprehensions and workloads. Preserve the unoptimized control and the negative cases. |
 | 7. Portability and recovery | Source and bytecode use the same graph, revision, resident coordinator and evidence API for the closed relay. The counter exercises retained migration and abort. The isolated native build owner generated standalone Rust applications for the scalar counter and relay. Both ran using ordinary bytecode. | Verify whole-program Cranelift lowering, provider protocols beyond terminal sends, revocation during commit and retry after uncertain delivery. Preserve typed metadata through decoding before enabling broader storage reuse. |
 | 8. Retained planning | The resident graph runs multi-event handlers with actual filter widths, two retained lags, rollback and pinned readers. The planner indexes allocation families and shares immutable type contracts. It measures live footprints and checks limits on each path. | Compare activation cost and retained storage on other programs, including finite managed accounts and dynamic shapes. |

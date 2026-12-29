@@ -603,10 +603,12 @@ the turn even if a later visit would produce a finite value. Browser compute
 preserves these guards as per-lane integrity conditions. The [source and decoded tests](../../src/runtime/tests/draft16_graph.rs)
 check that failed updates leave the previous publication readable.
 
-The [closed-call lowering](../../src/engine/src/source_semantics/typed_calls.rs)
-currently handles straight-line, statically linked callbacks with string
-results and terminal text sends. It refuses to erase a required grant
-when an implementation is silent. The [scalar lowering](../../src/engine/src/source_semantics/typed_scalar.rs)
+The [call builder](../../src/engine/src/source_semantics/typed_calls.rs)
+binds contexts and function inputs alongside the checked argument values.
+A call can send a line and return a quantity for use in an expression.
+[Ordered blocks](../../src/engine/src/source_semantics/ordered_effects.rs)
+keep the checks and sends in source order. A silent target preserves
+the grant requirements of a slot that permits writes. The [scalar lowering](../../src/engine/src/source_semantics/typed_scalar.rs)
 keeps open literals exact up to their destination, specializes real scalar
 functions with unit parameters, and emits checked `core/rescale-f64`
 and `core/quantity-ratio` operations where needed. When units cancel with a
@@ -756,9 +758,13 @@ An unbound `tick` is an explicit resident step trigger. A declared trigger
 keeps its existing event identity. Bytecode and AOT consume ordinary
 graph operations. Backend restrictions on those operations still apply.
 
-Linked writer selection supports straight-line text callbacks in explicit
-tick handlers and packet handlers. A function can receive two independent
-writer slots. Calls use the current selections, and captured constants
+Linked callbacks use the checked argument order and conversions in both
+tick and packet handlers. A function can receive two independent slots.
+A selected callback can call another selected target. A matched arm
+stages only its own sends plus any sends from guards evaluated on the
+way to that arm. The [callback tests](measurements/draft16-platform.md#callback-results-guards-and-delivery)
+include a false guard followed by a second send in the selected result.
+Calls use the current selections, and captured constants
 come from the defining module. At activation the resident planner sums
 the record counts within each case and takes their maximum across
 proven exclusive cases of one stable selector. The ledger applies the
@@ -771,8 +777,8 @@ provider. Multiple independent triggers can share one artifact. The GPS example'
 between a quiet body and a one-line logger between packets. A two-send body
 fails selection before staging anything. Admission retains the typed path
 and grant of the declared slot, including while the quiet body is installed.
-Arbitrary new code, other effectful signatures and unrestricted composition of
-higher-order functions still need compiler work. The selector is a
+Installing foreign targets, transferring owners through selected callbacks
+and arbitrary provider assignment protocols still need work. The selector is a
 between-turn host edit. Replaying a sequence of edits requires the host to
 reapply them. Pending deliveries block edits. Imported generics with
 borrowed affine parameters require additional evidence. Guard inference recognizes a direct
