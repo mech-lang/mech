@@ -375,6 +375,26 @@ pub(crate) struct CheckedIteration {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+pub(crate) struct CheckedRepeat {
+    pub seed: Kind,
+    pub counts: Option<Kind>,
+    pub step: Box<CheckedCall>,
+}
+
+impl CheckedRepeat {
+    pub fn carrier_for(seed: &Kind, elementwise: bool) -> &Kind {
+        match seed {
+            Kind::Matrix(element, _) if elementwise => element,
+            kind => kind,
+        }
+    }
+
+    pub fn carrier(&self) -> &Kind {
+        Self::carrier_for(&self.seed, self.counts.is_some())
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct CheckedTag {
     pub tag: crate::source_semantics::ResolvedTag,
     pub payload: Option<Kind>,
@@ -384,8 +404,9 @@ pub(crate) struct CheckedTag {
 pub(crate) enum Expr {
     Pipe {
         initial: Box<Expr>,
-        count: String,
+        count: ApplicationCount<Box<Expr>>,
         callback: String,
+        checked: Site<CheckedRepeat>,
     },
     Name(String),
     // Keep the magnitude open until the operation or receiving boundary
@@ -508,6 +529,10 @@ impl Module {
 }
 
 impl Expr {
+    pub(crate) fn is_invocation(&self) -> bool {
+        matches!(self, Self::Call(..) | Self::Project(..) | Self::Pipe { .. })
+    }
+
     /// Apply the spelling's own suffix before the receiving context.
     /// A signed minimum must be negated before checking the positive
     /// magnitude against its representation. Nominals need lexical rights

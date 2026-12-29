@@ -197,24 +197,17 @@ impl Module {
                             .ok_or_else(|| unsupported(stage.syntax()))?
                             .syntax(),
                     )?;
-                    value = match stage.count() {
-                        Ok(None) => Expr::Call(
-                            callback,
-                            vec![value],
-                            Box::default(),
-                            Site::at(stage.syntax()),
-                        ),
-                        Ok(Some(count)) => Expr::Pipe {
+                    let site = Site::at(stage.syntax());
+                    value = match crate::source_semantics::application_count(&stage)
+                        .map_err(|e| e.message)?
+                    {
+                        None => Expr::Call(callback, vec![value], Box::default(), site),
+                        Some(count) => Expr::Pipe {
                             initial: Box::new(value),
-                            count: count.to_string(),
+                            count: count.try_map(|x| expr(x.syntax()).map(Box::new))?,
                             callback,
+                            checked: Site::at(stage.syntax()),
                         },
-                        Err(d::ApplicationCountError::Invalid) => {
-                            return Err(unsupported(stage.syntax()));
-                        }
-                        Err(d::ApplicationCountError::Overflow) => {
-                            return Err("application count exceeds u64".into());
-                        }
                     };
                 }
                 value

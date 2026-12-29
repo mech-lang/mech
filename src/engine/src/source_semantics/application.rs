@@ -3,7 +3,10 @@
 //! canonical iteration body; neither route reparses source or dispatches names
 //! during execution.
 use super::*;
-use mech_syntax::document::{ApplicationCountError, ApplicationExpressionSyntax};
+use mech_syntax::document::{
+    ApplicationCountError, ApplicationExpressionSyntax, ApplicationStageSyntax,
+    ExpressionBodySyntax,
+};
 
 enum ApplicationCallable {
     Document(String),
@@ -13,9 +16,51 @@ enum ApplicationCallable {
     },
 }
 
-enum ApplicationCount {
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum ApplicationCount<T> {
     Literal(u64),
-    Elements(PendingValue),
+    Elements(T),
+}
+
+impl<T> ApplicationCount<T> {
+    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    pub(crate) fn as_ref(&self) -> ApplicationCount<&T> {
+        match self {
+            Self::Literal(n) => ApplicationCount::Literal(*n),
+            Self::Elements(x) => ApplicationCount::Elements(x),
+        }
+    }
+
+    pub(crate) fn try_map<U, E>(
+        self,
+        map: impl FnOnce(T) -> Result<U, E>,
+    ) -> Result<ApplicationCount<U>, E> {
+        Ok(match self {
+            Self::Literal(n) => ApplicationCount::Literal(n),
+            Self::Elements(x) => ApplicationCount::Elements(map(x)?),
+        })
+    }
+}
+
+/// Retain the canonical matrix node for a bracketed count. Both ordinary
+/// and specialized calls use the parser's exact u64 for the shorthand.
+pub(crate) fn application_count(
+    stage: &ApplicationStageSyntax,
+) -> Result<Option<ApplicationCount<ExpressionBodySyntax>>, SourceSemanticError> {
+    if let Some(expression) = stage.count_expression() {
+        return Ok(Some(ApplicationCount::Elements(expression)));
+    }
+    stage
+        .count()
+        .map(|n| n.map(ApplicationCount::Literal))
+        .map_err(|error| SourceSemanticError {
+            code: match error {
+                ApplicationCountError::Invalid => "source-semantics/invalid-application-count",
+                ApplicationCountError::Overflow => "source-semantics/application-count-overflow",
+            },
+            message: "counted application requires an exact nonnegative decimal u64 count".into(),
+            anchor: SourceSemanticAnchor::for_node(stage.syntax()),
+        })
 }
 
 pub(super) struct PendingIteration {
@@ -137,23 +182,7 @@ impl SemanticBuilder {
             let function = self.required(stage.function(), stage.syntax(), "a unary callable")?;
             let name = node_text(function.syntax())?;
             let callable = self.application_callable(&name, function.syntax())?;
-            let count = if stage.count_expression().is_some() {
-                None
-            } else {
-                stage.count().map_err(|error| SourceSemanticError {
-                    code: match error {
-                        ApplicationCountError::Invalid => {
-                            "source-semantics/invalid-application-count"
-                        }
-                        ApplicationCountError::Overflow => {
-                            "source-semantics/application-count-overflow"
-                        }
-                    },
-                    message: "counted application requires an exact nonnegative decimal u64 count"
-                        .to_owned(),
-                    anchor: SourceSemanticAnchor::for_node(stage.syntax()),
-                })?
-            };
+            let count = application_count(stage)?;
             resolved.push((callable, count, stage));
         }
         let seed = self.required(
@@ -183,27 +212,26 @@ impl SemanticBuilder {
         )?;
         for (callable, count, stage) in resolved {
             let syntax = stage.syntax();
-            let count = if let Some(expression) = stage.count_expression() {
-                let count = self.expression_body_with_expected(&expression, None)?;
-                let schema = self.schema_draft_of(count)?;
-                if !matches!(&schema.body, SchemaBody::Matrix { element, dimensions }
-                    if crate::is_iteration_count_element(element) && dimensions.len() == 2)
-                {
-                    return Err(SourceSemanticError {
-                        code: "source-semantics/invalid-application-count",
-                        message:
-                            "bracketed application counts require numeric elements exactly representable as nonnegative U64 counts"
-                                .to_owned(),
-                        anchor: SourceSemanticAnchor::for_node(syntax),
-                    });
-                }
-                Some(ApplicationCount::Elements(count))
-            } else {
-                count.map(ApplicationCount::Literal)
-            };
             value = match count {
                 None => self.apply_callable(callable, value, syntax)?,
-                Some(count) => self.counted_application(callable, value, count, syntax)?,
+                Some(count) => {
+                    let count = count.try_map(|x| self.expression_body_with_expected(&x, None))?;
+                    let parameter = match &callable {
+                        ApplicationCallable::Document(name)
+                            if matches!(count, ApplicationCount::Literal(_)) =>
+                        {
+                            Some(self.unary_document_parameter_schema(name, syntax)?)
+                        }
+                        _ => None,
+                    };
+                    self.counted_application(
+                        value,
+                        count,
+                        parameter,
+                        syntax,
+                        |builder, carrier| builder.apply_callable(callable, carrier, syntax),
+                    )?
+                }
             };
         }
         Ok(value)
@@ -211,13 +239,28 @@ impl SemanticBuilder {
 }
 
 impl SemanticBuilder {
-    fn counted_application(
+    /// One control tree, carrier and capture layout for every counted call.
+    /// The caller supplies the already resolved unary body.
+    pub(super) fn counted_application(
         &mut self,
-        callable: ApplicationCallable,
         seed: PendingValue,
-        count: ApplicationCount,
+        count: ApplicationCount<PendingValue>,
+        parameter: Option<SchemaDraft>,
         syntax: &SyntaxNode,
+        apply: impl FnOnce(&mut Self, PendingValue) -> Result<PendingValue, SourceSemanticError>,
     ) -> Result<PendingValue, SourceSemanticError> {
+        if let ApplicationCount::Elements(value) = &count {
+            let schema = self.schema_draft_of(*value)?;
+            if !matches!(&schema.body, SchemaBody::Matrix { element, dimensions }
+                if crate::is_iteration_count_element(element) && dimensions.len() == 2)
+            {
+                return Err(SourceSemanticError {
+                    code: "source-semantics/invalid-application-count",
+                    message: "bracketed application counts require numeric elements exactly representable as nonnegative U64 counts".into(),
+                    anchor: SourceSemanticAnchor::for_node(syntax),
+                });
+            }
+        }
         let error = || {
             SourceSemanticError {
             code: "source-semantics/unsupported-iteration-body",
@@ -238,23 +281,18 @@ impl SemanticBuilder {
                 },
                 _ => seed_schema.clone().into(),
             }
-        } else {
-            match &callable {
-                ApplicationCallable::Document(name) => {
-                    let parameter = self.unary_document_parameter_schema(name, syntax)?;
-                    let seed_type = seed_schema.finalize_ref().map_err(|_| error())?;
-                    let parameter_type = parameter.finalize_ref().map_err(|_| error())?;
-                    if crate::iteration_carrier_compatible(&seed_type, &parameter_type) {
-                        parameter
-                    } else {
-                        // A normal scalar-pattern function may lift over a matrix.
-                        // Its actual selected body still decides whether that call
-                        // is valid; the loop never invents a lifting implementation.
-                        generalized_carrier(&seed_schema)
-                    }
-                }
-                ApplicationCallable::Catalog { .. } => generalized_carrier(&seed_schema),
+        } else if let Some(parameter) = parameter {
+            let seed_type = seed_schema.finalize_ref().map_err(|_| error())?;
+            let parameter_type = parameter.finalize_ref().map_err(|_| error())?;
+            if crate::iteration_carrier_compatible(&seed_type, &parameter_type) {
+                parameter
+            } else {
+                // A scalar-pattern function may lift over a matrix. Its
+                // selected body must actually accept the whole carrier.
+                generalized_carrier(&seed_schema)
             }
+        } else {
+            generalized_carrier(&seed_schema)
         };
         let seed_type = seed_schema.finalize_ref().map_err(|_| error())?;
         let carrier_type = carrier.finalize_ref().map_err(|_| error())?;
@@ -288,8 +326,7 @@ impl SemanticBuilder {
             },
         });
         self.control_depth += 1;
-        let result = self
-            .apply_callable(callable, carrier_value, syntax)
+        let result = apply(self, carrier_value)
             .and_then(|result| self.schema_draft_of(result).map(|schema| (result, schema)));
         self.control_depth -= 1;
         let nodes = self.nodes.split_off(start);

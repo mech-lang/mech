@@ -376,7 +376,12 @@ impl Scalars<'_> {
 
     /// Reuse one producer edge. Its physical schema cannot distinguish
     /// two positions with different units and the same representation.
-    fn store_member(&mut self, edge: PendingValue, from: &Kind, to: &Kind) -> Result<PendingValue> {
+    pub(super) fn store_member(
+        &mut self,
+        edge: PendingValue,
+        from: &Kind,
+        to: &Kind,
+    ) -> Result<PendingValue> {
         if from == to {
             return Ok(edge);
         }
@@ -513,7 +518,7 @@ impl Scalars<'_> {
                 let (value, source) = self.select_cell(module, locals, expr, slots)?;
                 self.store_member(value, source, kind)
             }
-            (Expr::Call(..) | Expr::Project(..), _) if !matches!(kind, Kind::Option(_)) => {
+            _ if expr.is_invocation() && !matches!(kind, Kind::Option(_)) => {
                 let (edge, result) = self.invocation(module, locals, expr, slots)?;
                 self.store_member(edge, result, kind)
             }

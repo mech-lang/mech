@@ -48,6 +48,8 @@ mod annotation_conversion_shape_tests;
 #[path = "application.rs"]
 mod application;
 use application::{PendingIteration, resolve_iteration};
+#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+pub(crate) use application::{ApplicationCount, application_count};
 
 #[path = "constant_binding.rs"]
 mod constant_binding;

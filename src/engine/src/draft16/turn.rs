@@ -161,29 +161,31 @@ impl Frame<'_> {
         }
     }
 
-    pub(super) fn iterate(&mut self, initial: &Expr, count: &str, callback: &str) -> Result<Value> {
+    pub(super) fn iterate(
+        &mut self,
+        initial: &Expr,
+        count: &ApplicationCount<Box<Expr>>,
+        callback: &str,
+        site: &instruction::Site<CheckedRepeat>,
+    ) -> Result<Value> {
         let value = self.receive(initial, None, Destination::Operand)?;
-        let trips = if count.starts_with(|c: char| c.is_ascii_digit()) {
-            Some(
-                count
-                    .trim_end_matches("u64")
-                    .replace('_', "")
-                    .parse::<u64>()
-                    .map_err(|_| "invalid trip count")?,
-            )
-        } else {
-            let bound = self.read(count)?;
-            let Some(n) = bound.number() else {
-                return Err("an iteration requires an integer trip count".into());
-            };
-            if !n
-                .kind()
-                .is_some_and(|k| k.repr == Repr::U64 && k.unit.is_scalar())
-            {
-                return Err("expected a u64 trip count".into());
+        let (trips, counts) = match count {
+            ApplicationCount::Literal(n) => (Some(*n), None),
+            ApplicationCount::Elements(expression) => {
+                let counts = self.receive(expression, None, Destination::Operand)?;
+                if !matches!(&counts.kind, Kind::Matrix(element, axes)
+                    if axes.len() == 2 && eval::numeric(element).is_some_and(|k|
+                        k.unit.is_scalar() && (k.repr.is_integer() || k.repr.is_float())))
+                {
+                    return Err("application counts require dimensionless numeric elements".into());
+                }
+                // Shape, exact u64 conversion, and per-element budgets are
+                // checked against the actual inputs on every execution.
+                self.flow.may_fail = true;
+                (None, Some(counts.kind))
             }
-            n.as_u64()
         };
+        let carrier = CheckedRepeat::carrier_for(&value.kind, counts.is_some());
         self.transfer(initial, &value, callback)?;
         let key = format!("#carrier-{}", self.depth);
         let arg = Expr::Name(key.clone());
@@ -191,10 +193,40 @@ impl Frame<'_> {
         checked.locals = self.locals.clone();
         checked.captures = self.captures.clone();
         checked.active = self.active.clone();
-        checked.bind(&key, Value::unknown(&value.kind), false, false)?;
-        let result = checked.call(callback, std::slice::from_ref(&arg))?;
-        if !value.kind.accepts(&result.kind) {
+        checked.recording = self.recording;
+        checked.line = self.line;
+        checked.reads = self.reads.as_ref().map(|_| Default::default());
+        checked.bind(&key, Value::unknown(carrier), false, false)?;
+        let step = site
+            .source
+            .as_ref()
+            .map(instruction::Site::at)
+            .unwrap_or_default();
+        let result = checked.checked_call(callback, std::slice::from_ref(&arg), Some(&step))?;
+        if let (Some(reads), Some(used)) = (&self.reads, checked.reads) {
+            reads
+                .borrow_mut()
+                .extend(used.into_inner().into_iter().filter(|name| name != &key));
+        }
+        if !carrier.accepts(&result.kind) {
             return Err("iteration must preserve the input kind".into());
+        }
+        if counts.is_some()
+            && (checked.flow.writes() != Bound::ZERO || !checked.flow.actions.is_empty())
+        {
+            return Err("elementwise iteration requires a pure callback".into());
+        }
+        if self.recording && self.checking() {
+            let repeat = CheckedRepeat {
+                seed: value.kind.clone(),
+                counts,
+                step: step.get().ok_or("missing checked iteration call")?.clone(),
+            };
+            if let Err(attempt) = site.set(Box::new(repeat))
+                && site.get() != Some(&attempt)
+            {
+                return Err("conflicting iteration specialization".into());
+            }
         }
         let cost = Bound::repetition(
             Bound::ZERO,
@@ -205,7 +237,7 @@ impl Frame<'_> {
         self.specializations.extend(checked.specializations);
         if trips != Some(0) {
             self.flow
-                .add_write(cost, "repeat", callback, self.line, None);
+                .add_write(cost, "repeat", callback, self.line, site.source.as_ref());
             self.flow.include(checked.flow);
         }
         #[cfg(test)]
@@ -213,7 +245,7 @@ impl Frame<'_> {
             let mut current = value;
             for _ in 0..trips.ok_or("unresolved trip count")? {
                 self.bind(&key, current, false, false)?;
-                current = self.call(callback, std::slice::from_ref(&arg))?;
+                current = self.checked_call(callback, std::slice::from_ref(&arg), None)?;
                 self.locals.bindings.remove(&key);
             }
             return Ok(current);

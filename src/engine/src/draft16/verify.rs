@@ -373,7 +373,36 @@ impl Verify<'_> {
                 self.expr(x)?;
                 self.record(site, "field selection")?;
             }
-            Expr::Pipe { initial: x, .. } | Expr::Negate(x) => self.expr(x)?,
+            Expr::Pipe {
+                initial,
+                count,
+                checked,
+                ..
+            } => {
+                self.expr(initial)?;
+                let repeat = self.record(checked, "counted call")?;
+                repeat
+                    .step
+                    .verify(1)
+                    .map_err(|e| Failure(checked.source.clone(), e))?;
+                let elementwise = matches!(count, ApplicationCount::Elements(_));
+                if let ApplicationCount::Elements(expression) = count {
+                    self.expr(expression)?;
+                }
+                if repeat.counts.is_some() != elementwise
+                    || &repeat.step.inputs[0] != repeat.carrier()
+                    || !repeat.carrier().accepts(&repeat.step.signature.result)
+                    || (elementwise
+                        && (repeat.step.summary.writes != Bound::ZERO
+                            || !repeat.step.summary.requires.is_empty()))
+                {
+                    return Err(Failure(
+                        checked.source.clone(),
+                        "inconsistent iteration boundary".into(),
+                    ));
+                }
+            }
+            Expr::Negate(x) => self.expr(x)?,
             Expr::Lambda(_, _, site) => {
                 let f = self.record(site, "lambda")?;
                 self.function(&f.body)?;
@@ -730,6 +759,45 @@ out := take(n,a,b)"#,
             .expect("a partial call plan must never reach graph emission");
         assert_eq!(range, source.range());
         assert!(message.contains(expected), "{message}");
+    }
+
+    #[test]
+    fn iteration_rejects_lost_count_or_call_evidence_before_emission() {
+        for (drop_count, reason) in [
+            (true, "inconsistent iteration boundary"),
+            (false, "incomplete ordered argument list"),
+        ] {
+            let mut module = Module::compile(
+                "steps",
+                "next(x<m>) => <m> := x + 1<m>.\nresult := 10<m> |[2]> next",
+                &[],
+            )
+            .unwrap();
+            let Form::Define {
+                value: Expr::Pipe { checked, .. },
+                ..
+            } = &mut module.globals.last_mut().unwrap().form
+            else {
+                panic!()
+            };
+            let source = checked.source.clone().unwrap();
+            let mut repeat = checked.get().unwrap().clone();
+            if drop_count {
+                repeat.counts = None;
+            } else {
+                repeat.step.conversions.clear();
+            }
+            *checked = Site::at(&source);
+            checked.set(repeat).unwrap();
+            let mut program = Program::default();
+            program.link(module).unwrap();
+            let (range, message) = program
+                .verify_checked(|node, message| (node.unwrap().range(), message))
+                .err()
+                .expect("the incomplete iteration must fail before emission");
+            assert_eq!(range, source.range());
+            assert!(message.contains(reason), "{message}");
+        }
     }
 
     #[test]

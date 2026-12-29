@@ -424,10 +424,6 @@ impl Frame<'_> {
         Ok(())
     }
 
-    pub fn call(&mut self, name: &str, args: &[Expr]) -> Result<Value> {
-        self.checked_call(name, args, None)
-    }
-
     pub(super) fn checked_call(
         &mut self,
         name: &str,

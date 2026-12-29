@@ -386,15 +386,19 @@ pub(super) fn bind_float_scale(
     {
         return Err(ResidentKernelBindError::UnsupportedLayout);
     }
-    if request.output.kind == ResidentValueKind::Snapshot {
-        bind(request, 3, rescale_float)?;
-        if !matches!(
-            request
-                .schemas
-                .get(request.output.schema_id)
-                .map(|s| s.body()),
-            Some(SchemaBody::Matrix { .. })
-        ) {
+    if request.inputs[0].kind == ResidentValueKind::Snapshot
+        || request.output.kind == ResidentValueKind::Snapshot
+    {
+        // Iteration and comprehension results own snapshots even at a
+        // statically fixed width. The receiver may have a dense arena.
+        // Require identical semantic ports, not identical physical storage.
+        validate_full_write(
+            request,
+            3,
+            ShapeRule::SameAsInput { input: 0 },
+            ChangeDetectionPolicy::KernelReported,
+        )?;
+        if request.inputs[0].schema_id != request.output.schema_id {
             return Err(ResidentKernelBindError::UnsupportedLayout);
         }
         return lanes::bind(request, 1, rescale_float);
@@ -452,7 +456,31 @@ fn rescale_float(
             )?)))
         });
     }
-    let xs = f64_input(inputs, 0)?;
+    if matches!(output, ResidentValueMut::Snapshot(_)) {
+        preflight_scaled::<3>(kernel, inputs, &output, 1)?;
+        let ValueDataDraft::F64(x) = lanes::scalar(inputs, 0)? else {
+            return Err(ResidentKernelError::InvalidInput);
+        };
+        let scaled = scale_f64(x.to_f64(), n, d)?;
+        return write_snapshot_data_with_work_budget(
+            kernel,
+            output,
+            ValueDataDraft::F64(F64Bits::from_f64(scaled)),
+            Some(0),
+        );
+    }
+    let single;
+    let xs = match input(inputs, 0)? {
+        ResidentValueRef::F64(xs) => xs,
+        ResidentValueRef::Snapshot([Some(v)]) => {
+            let ValueData::F64(x) = v.data() else {
+                return Err(ResidentKernelError::InvalidInput);
+            };
+            single = [x.to_f64()];
+            &single[..]
+        }
+        _ => return Err(ResidentKernelError::InvalidInput),
+    };
     let output = f64_output(output)?;
     if output.len() != xs.len() {
         return Err(ResidentKernelError::InvalidShape);

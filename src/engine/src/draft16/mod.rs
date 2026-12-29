@@ -34,14 +34,15 @@ mod turn;
 mod verify;
 pub(crate) use verify::Verified;
 
+use crate::source_semantics::ApplicationCount;
 pub(crate) use crate::source_semantics::CheckedOperation;
 use effects::Flow;
 pub use effects::{Bound, ProviderAccess, Recovery, Requirement, Summary};
 #[cfg(test)]
 pub use host::{Capability, Delivery, Host, Operation};
 pub(crate) use instruction::{
-    Arm, Body, CheckedBinary, CheckedCall, CheckedIteration, CheckedLambda, CheckedValue, Dispatch,
-    Expr, Extent, Form, Function, MatrixAxis, SizeChecks, Statement,
+    Arm, Body, CheckedBinary, CheckedCall, CheckedIteration, CheckedLambda, CheckedRepeat,
+    CheckedValue, Dispatch, Expr, Extent, Form, Function, MatrixAxis, SizeChecks, Statement,
 };
 use mech_core::type_system::kind::identifier;
 pub use mech_core::type_system::kind::{

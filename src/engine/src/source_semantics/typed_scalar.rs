@@ -246,7 +246,7 @@ impl Scalars<'_> {
                     .and_then(|v| v.text())
                     .ok_or_else(|| self.error(format!("unknown text value {key}")))?,
             },
-            Expr::Call(..) | Expr::Project(..) => {
+            _ if expr.is_invocation() => {
                 return Ok(self.invocation(module, locals, expr, slots)?.0);
             }
             Expr::Index(..) | Expr::Field(..) => {
@@ -287,7 +287,7 @@ impl Scalars<'_> {
                 }
                 return Err(self.error(format!("unknown Boolean {key}")));
             }
-            Expr::Call(..) | Expr::Project(..) => {
+            _ if expr.is_invocation() => {
                 return Ok(self.invocation(module, locals, expr, slots)?.0);
             }
             Expr::Index(..) | Expr::Field(..) => {
@@ -427,7 +427,7 @@ impl Scalars<'_> {
                 }
                 Err(self.error(format!("missing checked arithmetic plan for {op}")))
             }
-            Expr::Call(..) | Expr::Project(..) if depth < 32 => {
+            _ if expr.is_invocation() && depth < 32 => {
                 let (edge, result) = self.invocation(module, locals, expr, slots)?;
                 Scalar::declared(edge, result)
                     .ok_or_else(|| self.error("a non-numeric call result used as a scalar"))
@@ -558,6 +558,84 @@ impl Scalars<'_> {
     ) -> Result<(PendingValue, &'a Kind)> {
         let receiver;
         let (name, args, site) = match expr {
+            Expr::Pipe {
+                initial,
+                count,
+                callback,
+                checked,
+            } => {
+                let repeat = checked
+                    .get()
+                    .ok_or_else(|| self.error("missing counted call"))?;
+                let seed = self.value(
+                    module,
+                    locals,
+                    initial,
+                    &repeat.seed,
+                    Destination::Operand,
+                    slots,
+                )?;
+                let count = count.as_ref().try_map(|x| {
+                    let kind = repeat
+                        .counts
+                        .as_ref()
+                        .ok_or_else(|| self.error("missing count kind"))?;
+                    self.value(module, locals, x, kind, Destination::Operand, slots)
+                })?;
+                let carrier = repeat.carrier();
+                let schema = self.frame_schema(carrier)?;
+                let syntax = checked.source.as_ref().unwrap_or(self.syntax);
+                // A replaceable callee is an explicit argument of this
+                // iteration. Freeze its current version outside the block,
+                // just like a seed. No carrier can capture mutable state.
+                let target = Self::call_target(callback, &repeat.step, slots, self.aggregates);
+                let frozen;
+                let target = match target {
+                    Some(Operand::Selector(slot)) => {
+                        frozen = Slot {
+                            selected: self.builder.read_document_binding(
+                                PendingBinding::Value(slot.selected),
+                                syntax,
+                            )?,
+                            targets: slot.targets.clone(),
+                        };
+                        Some(Operand::Selector(&frozen))
+                    }
+                    other => other,
+                };
+                let result = self.builder.counted_application(
+                    seed,
+                    count,
+                    Some(schema),
+                    syntax,
+                    |builder, edge| {
+                        let mut body = Scalars {
+                            builder,
+                            program: self.program,
+                            depth: self.depth,
+                            syntax,
+                            aggregates: self.aggregates,
+                            emission: self.emission,
+                        };
+                        let step = &repeat.step;
+                        let parameter = &step.signature.inputs[0].kind;
+                        let argument = if let Some(raw) = Scalar::declared(edge, carrier) {
+                            body.convert_kind(module, raw, parameter, step.conversions[0])?
+                                .edge()
+                        } else {
+                            body.store_member(edge, carrier, parameter)?
+                        };
+                        let result = body.invoke(
+                            callback,
+                            step,
+                            vec![Operand::Numeric(argument, parameter)],
+                            target,
+                        )?;
+                        body.store_member(result, &step.signature.result, carrier)
+                    },
+                )?;
+                return Ok((result, &repeat.seed));
+            }
             Expr::Call(name, args, _, site) => (name, args.as_slice(), site),
             Expr::Project(key, member, site) => {
                 receiver = [Expr::Name(key.clone())];
@@ -626,7 +704,33 @@ impl Scalars<'_> {
             };
             values.push(Operand::Numeric(edge, param));
         }
-        let values = plan.order.bind(values);
+        let target = Self::call_target(name, plan, slots, self.aggregates);
+        self.invoke(name, plan, plan.order.bind(values), target)
+    }
+
+    fn call_target<'a>(
+        name: &str,
+        plan: &'a crate::draft16::CheckedCall,
+        slots: &'a super::Slots<'a>,
+        scope: Option<&'a Scope<'a>>,
+    ) -> Option<Operand<'a>> {
+        match &plan.target {
+            Dispatch::Linked(id) => Some(Operand::Function(id, None)),
+            Dispatch::Slot(_) => slots
+                .get(name)
+                .map(Operand::Selector)
+                .or_else(|| scope.and_then(|s| s.get(name)).copied()),
+            _ => None,
+        }
+    }
+
+    fn invoke(
+        &mut self,
+        name: &str,
+        plan: &crate::draft16::CheckedCall,
+        values: Vec<Operand<'_>>,
+        target: Option<Operand<'_>>,
+    ) -> Result<PendingValue> {
         if matches!(
             plan.target,
             Dispatch::Catalog(_) | Dispatch::Length | Dispatch::Component(_)
@@ -700,14 +804,6 @@ impl Scalars<'_> {
             self.check_arguments(&plan.sizes.returns, &values, Some(*edge))?;
             return Ok(*edge);
         }
-        let target = match &plan.target {
-            Dispatch::Linked(id) => Some(Operand::Function(id, None)),
-            Dispatch::Slot(_) => slots
-                .get(name)
-                .map(Operand::Selector)
-                .or_else(|| self.aggregates.and_then(|s| s.get(name)).copied()),
-            _ => None,
-        };
         let target = target.ok_or_else(|| self.error(format!("missing target {name}")))?;
         let mut reads = Vec::with_capacity(plan.observations.len());
         for (req, path) in plan.summary.observations().zip(&plan.observations) {

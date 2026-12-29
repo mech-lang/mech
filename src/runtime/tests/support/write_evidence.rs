@@ -192,3 +192,67 @@ fn quiet_recursion_keeps_authority_out_of_the_call_frame() {
         check(&executor, opt);
     }
 }
+
+const CHOICE: &str = r#"+> relay/{<logger>, <writer>, <limited>, <quiet>, log}
++> @out := cli/stdout
+echo(@o<logger>, s<string>) => <string> := s.
+choose(@o<logger>, s<string>) => <string>
+  ├ (*, "silent") => echo(@o, s)
+  └ (*, *) => log(@o, s).
+<+ choose
+"#;
+
+/// The arms have different grants and write bounds. Keep their union for
+/// admission and their maximum for the count, even at a silent call site.
+#[test]
+fn closed_choice_checks_all_arms_before_the_selected_call() {
+    let iface = |module: Module| Interface::decode(&module.interface().encode().unwrap()).unwrap();
+    let relay = iface(Module::compile("relay", RELAY, &[]).unwrap());
+    let client = iface(Module::compile("client", CHOICE, &[relay]).unwrap());
+    let summary = &client.function("choose").unwrap().summary;
+    assert_eq!(summary.writes, Bound::Finite(1));
+    assert_eq!(summary.requires.len(), 1);
+    assert_eq!(summary.requires[0].input, 0);
+    assert_eq!(summary.requires[0].access.path, "line");
+    for opt in [Optimizations::NONE, Optimizations::ALL] {
+        rejected_write_limit(&format!("{CHOICE}wrong<quiet> := choose"), opt, 0, 1);
+        for target in ["choose", "admitted"] {
+            assert_compile_diagnostic(
+                &format!(
+                    "{CHOICE}admitted<limited> := choose\nout := [{target}(@out, item) | item <- [\"silent\"]]"
+                ),
+                opt,
+                &["external writes forbidden in a comprehension"],
+            );
+        }
+        choice(&GraphNumericBackend::new(None, opt.lanes, opt.lanes), opt);
+    }
+}
+
+pub(crate) fn choice(ex: &GraphNumericBackend, opt: Optimizations) {
+    let source = format!(
+        r#"{CHOICE}admitted<limited> := choose
+first := admitted(@out, "silent")
+second := admitted(@out, "hello")
+first"#
+    );
+    writer_routes(ex, opt, &source, true, |rt, sink, _| {
+        assert_eq!(sink.0.lock().unwrap().concat(), "hello\n");
+        assert_eq!(
+            rt.program_output_value()
+                .unwrap()
+                .unwrap()
+                .value()
+                .canonical_data_draft()
+                .unwrap(),
+            mech_core::ValueDataDraft::String("silent".into())
+        );
+        assert_eq!(
+            rt.drain_resident_evidence().unwrap().receipts[0]
+                .1
+                .body
+                .effect_count,
+            1
+        );
+    });
+}
