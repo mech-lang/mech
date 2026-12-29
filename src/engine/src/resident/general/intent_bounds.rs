@@ -21,8 +21,8 @@ enum Guard {
     Case(CellSlotId, u64),
 }
 
-/// Recognize exactly a literal test of one pre-update selector. The generic
-/// fallback for richer conditions, captures and other versions is addition.
+/// Group literal tests of one selector version. The generic fallback for
+/// richer conditions, captures and other versions is addition.
 fn guard(
     artifact: &ProgramArtifact,
     positions: &BTreeMap<NodeId, u32>,
@@ -90,15 +90,22 @@ fn guard(
             matches!(constant(c)?,ValueData::Index(v) if v!=index).then_some(Guard::Disabled)
         }
         ArtifactSource::Slot(slot) => {
-            let ProducerReference::NodeOutput { node: writer, .. } =
-                artifact.slots()[slot.get() as usize].producer
-            else {
+            let selector = artifact.slots().get(slot.get() as usize)?;
+            let ProducerReference::NodeOutput { node: writer, .. } = selector.producer else {
                 return None;
             };
-            if !artifact.callback_selectors.contains_key(&slot)
-                || positions.get(&node)? >= positions.get(&writer)?
-            {
-                return None;
+            let read = positions.get(&node)?;
+            let written = positions.get(&writer)?;
+            match selector.role {
+                // State can change during the turn. Only group reads of the
+                // same committed callback before its successor is installed.
+                SlotRole::State
+                    if read < written && artifact.callback_selectors.contains_key(&slot) => {}
+                // A materialized argument is immutable after its unique SSA
+                // producer. Use the snapshot's own identity, even if two
+                // snapshots were taken from the same mutable binding.
+                SlotRole::Derived if written < read => {}
+                _ => return None,
             }
             Some(Guard::Case(slot, *index))
         }

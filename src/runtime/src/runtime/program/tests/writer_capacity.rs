@@ -202,6 +202,34 @@ fn independent_selectors_and_changes_cannot_share_one_record() {
 }
 
 #[test]
+fn counted_stages_reserve_the_product_of_calls_and_exclusive_writes() {
+    let program = writer_program(r#""x" |3> slot(@out, _)"#);
+    exercise(&program, 3, 256 * 1024, Some("x\nx\nx\n"), false);
+    exercise(&program, 2, 256 * 1024, None, false);
+    exercise(&program, 3, 96 * 1024, None, false);
+    let two_slots = writer_program(
+        r#""x" |2> slot(@out, _)
+  "y" |2> other(@out, _)"#,
+    )
+    .replace("~> tick", "~other<limited> := echo\n~> tick");
+    exercise(&two_slots, 4, 32 << 20, Some("x\nx\ny\ny\n"), true);
+    exercise(&two_slots, 3, 32 << 20, None, true);
+    let changed = writer_program(
+        r#""x" |2> slot(@out, _)
+  slot = alternate
+  "y" |2> slot(@out, _)"#,
+    );
+    exercise(
+        &changed,
+        4,
+        32 << 20,
+        Some("x\nx\nalternate\nalternate\n"),
+        false,
+    );
+    exercise(&changed, 3, 32 << 20, None, false);
+}
+
+#[test]
 fn one_sender_fits_one_lane() {
     let one = include_str!("../../../../../../examples/draft16/replaceable.mec");
     exercise_targets(one, 1, 96 * 1024, Some("x\n"), false, false);
