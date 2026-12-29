@@ -181,6 +181,18 @@ fn unit_and_shape_boundaries_all_executors() {
 }
 
 #[test]
+fn owner_and_selector_versions_all_executors() {
+    use parity::review_composition::{ownership_parity, specialization_parity};
+    each_numeric_executor(|name, executor, opt| {
+        ownership_parity::selected_transfers(executor, opt);
+        ownership_parity::owner_iterations(executor, opt);
+        specialization_parity::live_aliases(executor, opt);
+        specialization_parity::saved_selector(executor, opt);
+        eprintln!("{name} {opt:?} saved selector {:?}", executor.stats());
+    });
+}
+
+#[test]
 fn checked_call_boundaries() {
     use parity::review_composition::*;
     each_numeric_executor(|name, executor, opt| {

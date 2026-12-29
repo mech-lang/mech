@@ -439,3 +439,61 @@ out"#;
         assert_eq!(ex.stats().calls[0], 2);
     });
 }
+
+#[test]
+fn aliases_follow_the_current_callback_selection_within_their_lexical_scope() {
+    cpu(live_aliases);
+}
+
+pub fn live_aliases(ex: &GraphNumericBackend, opt: Optimizations) {
+    let prelude = r#"add(x<m>) => <m> := x + 1<m>.
+twice(x<m>) => <m> := x * 2.
+<+ add
+<+ twice
+~step<m => m> := add"#;
+    for expr in [
+        "out := step(4<m>)",
+        "named := step\nout := named(4<m>)",
+        "f(g<m => m>, x<m>) => <m> :=\n  local := g\n  local(x).\nout := f(step, 4<m>)",
+        "f(g<m => m>, x<m>) => <m> := g(x).\nnamed := step\nout := f(named, 4<m>)",
+    ] {
+        let source = format!("{prelude}\n~> tick {{ sync! := true }}\n{expr}\nout");
+        on_routes(ex, opt, &source, |rt| {
+            for (implementation, expected) in [("add", 5.), ("twice", 8.), ("add", 5.)] {
+                rt.select_callback("step", "main", implementation).unwrap();
+                rt.step_active_program().unwrap();
+                assert_eq!(
+                    output(rt),
+                    Data::F64(F64Bits::from_f64(expected)),
+                    "{source}"
+                );
+            }
+        });
+    }
+}
+
+#[test]
+fn activation_aliases_capture_the_selector_version_before_an_edit() {
+    cpu(saved_selector);
+}
+
+pub fn saved_selector(ex: &GraphNumericBackend, opt: Optimizations) {
+    let program = r#"add(x<m>) => <m> := x + 1<m>.
+twice(x<m>) => <m> := x * 2.
+~step<m => m> := add
+~d<m> := 4
+~> tick {
+  saved := step
+  step = twice
+  d = saved(d)
+}
+d"#;
+    on_routes(ex, opt, program, |rt| {
+        ex.reset_stats();
+        for expected in [5., 10., 20.] {
+            rt.step_active_program().unwrap();
+            assert_eq!(output(rt), Data::F64(F64Bits::from_f64(expected)));
+        }
+        assert_eq!(ex.stats().dispatched_lanes + ex.stats().host_lanes, 3);
+    });
+}

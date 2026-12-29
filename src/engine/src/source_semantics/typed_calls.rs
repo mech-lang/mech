@@ -13,14 +13,15 @@ use sha2::{Digest, Sha256};
 
 #[derive(Clone)]
 enum Operand<'a> {
-    Value(PendingValue, &'a Kind),
+    // Static magnitude evidence belongs to this exact immutable binding.
+    Value(PendingValue, &'a Kind, Option<&'a crate::draft16::Number>),
     Function(&'a str, Option<&'a crate::draft16::Signature>),
     Lambda(
         &'a Module,
         &'a crate::draft16::CheckedLambda,
         Box<Closure<'a>>,
     ),
-    Selector(&'a Slot<'a>),
+    Selector(Slot<'a>),
     Context {
         provider: &'a str,
         name: &'a str,
@@ -29,33 +30,25 @@ enum Operand<'a> {
 
 /// Lexical data available when a function literal is formed. Never copy
 /// the caller's slot, context, or retained state environment into a body.
-#[derive(Clone, Default)]
-struct Closure<'a> {
-    values: Scope<'a>,
-    numbers: Locals<'a>,
-}
+type Closure<'a> = Scope<'a>;
 
 impl<'a> Operand<'a> {
     fn lambda(
         home: &'a Module,
         checked: &'a crate::draft16::CheckedLambda,
-        scope: Option<&Scope<'a>>,
-        numbers: &Locals<'_>,
+        scope: &Scope<'a>,
         syntax: &SyntaxNode,
     ) -> Result<Self, SourceSemanticError> {
         let mut closure = Closure::default();
         for name in &checked.constants {
             let key = name.as_str();
-            let Some(value @ Operand::Value(..)) = scope.and_then(|s| s.get(key)) else {
+            let Some(value @ Operand::Value(..)) = scope.get(key) else {
                 return Err(internal(
                     SourceSemanticAnchor::for_node(syntax),
                     format!("missing checked capture {name}"),
                 ));
             };
-            closure.values.insert(key, value.clone());
-            if let Some(value) = numbers.get(key) {
-                closure.numbers.insert(key, value.clone());
-            }
+            closure.insert(key, value.clone());
         }
         Ok(Self::Lambda(home, checked, Box::new(closure)))
     }
@@ -71,8 +64,7 @@ impl<'a> Operand<'a> {
         module: &'a Module,
         statement: &'a Statement,
         value: &'a Expr,
-        scope: Option<&Scope<'a>>,
-        numbers: &Locals<'_>,
+        scope: &Scope<'a>,
         syntax: &SyntaxNode,
     ) -> Result<Option<Self>, SourceSemanticError> {
         if let Expr::Lambda(_, _, site) = value {
@@ -82,28 +74,53 @@ impl<'a> Operand<'a> {
                     "missing checked function literal".into(),
                 )
             })?;
-            return Self::lambda(module, literal, scope, numbers, syntax).map(Some);
+            return Self::lambda(module, literal, scope, syntax).map(Some);
         }
-        Ok(statement
-            .checked
-            .get()
-            .and_then(|checked| checked.function.as_deref())
-            .map(Self::function))
+        let Some(checked) = statement.checked.get() else {
+            return Err(internal(
+                SourceSemanticAnchor::for_node(syntax),
+                "missing checked receiver".into(),
+            ));
+        };
+        if !matches!(checked.kind, Kind::Function(_)) {
+            return Ok(None);
+        }
+        if let Expr::Name(key) = value
+            && let Some(local) = scope.get(key.as_str())
+        {
+            // Retain the actual version. A subsequent selector assignment
+            // updates the original binding, never this saved edge.
+            return Ok(Some(local.clone()));
+        }
+        checked
+            .function
+            .as_deref()
+            .map(Self::function)
+            .map(Some)
+            .ok_or_else(|| {
+                internal(
+                    SourceSemanticAnchor::for_node(syntax),
+                    "missing checked function binding".into(),
+                )
+            })
+    }
+
+    fn binding(edge: PendingValue, checked: &'a crate::draft16::CheckedValue) -> Self {
+        Self::Value(edge, &checked.kind, checked.constant.as_deref())
     }
 }
 
 #[path = "typed_scalar.rs"]
 mod scalar;
-use scalar::{Locals, Scalar, Scalars};
+use scalar::{Scalar, Scalars};
 
 #[path = "typed_aggregates.rs"]
 pub(super) mod aggregates;
-type Slots<'a> = BTreeMap<&'a str, Slot<'a>>;
 
 #[derive(Clone)]
 struct Slot<'a> {
     selected: PendingValue,
-    targets: Vec<Target<'a>>,
+    targets: Arc<[Target<'a>]>,
 }
 
 /// The same resident selector chooses between compiled bodies and registered
@@ -135,17 +152,12 @@ type Scope<'a> = BTreeMap<&'a str, Operand<'a>>;
 #[derive(Clone, Default)]
 struct Bindings<'a> {
     values: Scope<'a>,
-    numbers: Locals<'a>,
-    slots: Slots<'a>,
     states: BTreeMap<&'a str, u32>,
 }
 
 impl<'a> Bindings<'a> {
     fn bind_edge(&mut self, name: &'a str, edge: PendingValue, kind: &'a Kind) {
-        self.values.insert(name, Operand::Value(edge, kind));
-        if let Some(n) = Scalar::declared(edge, kind) {
-            self.numbers.insert(name, n);
-        }
+        self.values.insert(name, Operand::Value(edge, kind, None));
     }
 
     /// Resolve each operation from the checked statement, including when
@@ -164,13 +176,13 @@ impl<'a> Bindings<'a> {
         let syntax = statement.checked.source.as_ref().unwrap_or(syntax);
         let mut graph = Scalars {
             depth: 0,
-            aggregates: Some(&self.values),
+            scope: &self.values,
             builder,
             program,
             syntax,
             emission,
         };
-        if graph.provider_update(module, &self.numbers, statement, &self.slots)? {
+        if graph.provider_update(module, statement)? {
             return Ok(None);
         }
         let (name, expr) = match &statement.form {
@@ -191,7 +203,7 @@ impl<'a> Bindings<'a> {
                 (Some(name.as_str()), value)
             }
             Form::Assert(label, condition) => {
-                let edge = graph.boolean(module, &self.numbers, condition, 0, &self.slots)?;
+                let edge = graph.boolean(module, condition, 0)?;
                 graph
                     .builder
                     .assert_condition(edge, format!("{label}!"), syntax)?;
@@ -215,7 +227,7 @@ impl<'a> Bindings<'a> {
                 } else {
                     graph.builder.claim_ordinary_state(state, syntax)?;
                 }
-                if let Some(slot) = self.slots.get_mut(root) {
+                if let Some(Operand::Selector(slot)) = self.values.get(root) {
                     let Expr::Name(key) = value else {
                         return Err(graph.error("expected a linked replacement"));
                     };
@@ -228,26 +240,28 @@ impl<'a> Bindings<'a> {
                         .builder
                         .constant_exact(SchemaBody::Index, ValueDataDraft::Index(pos as u64 + 1));
                     writes.insert(state, edge);
-                    slot.selected = edge;
+                    let updated = Slot {
+                        selected: edge,
+                        targets: slot.targets.clone(),
+                    };
+                    self.values.insert(root, Operand::Selector(updated));
                     return Ok(None);
                 }
-                let Some(Operand::Value(current, kind)) = self.values.get(root).cloned() else {
+                let Some(Operand::Value(current, kind, _)) = self.values.get(root).cloned() else {
                     return Err(graph.error("invalid state update"));
                 };
                 let next = graph.updated_value(
                     module,
-                    &self.numbers,
                     target,
                     operator,
                     value,
                     current,
                     kind,
-                    &self.slots,
                     checked.get().map(Box::as_ref),
                 )?;
                 writes.insert(state, next);
                 self.bind_edge(root, next, kind);
-                return Ok(Some(Operand::Value(next, kind)));
+                return Ok(Some(Operand::Value(next, kind, None)));
             }
             _ => return Err(graph.error("an unresolved statement")),
         };
@@ -255,26 +269,16 @@ impl<'a> Bindings<'a> {
             .checked
             .get()
             .ok_or_else(|| graph.error("missing checked receiver"))?;
-        let value = if let Some(target) = Operand::declared(
-            module,
-            statement,
-            expr,
-            Some(&self.values),
-            &self.numbers,
-            syntax,
-        )? {
+        let value = if let Some(target) =
+            Operand::declared(module, statement, expr, &self.values, syntax)?
+        {
             target
         } else {
             let edge = match initializer {
                 Some(edge) => edge,
-                None => graph.checked_value(module, &self.numbers, expr, checked, &self.slots)?,
+                None => graph.checked_value(module, expr, checked)?,
             };
-            if let Some(name) = name
-                && let Some(scalar) = Scalar::binding(edge, checked)
-            {
-                self.numbers.insert(name, scalar);
-            }
-            Operand::Value(edge, &checked.kind)
+            Operand::binding(edge, checked)
         };
         if let Some(name) = name {
             self.values.insert(name, value.clone());
@@ -476,7 +480,7 @@ impl<'a> Inliner<'a, '_> {
             id,
             Slot {
                 selected,
-                targets: choices,
+                targets: choices.into(),
             },
             CallbackSelector {
                 name: name.into(),
@@ -721,7 +725,7 @@ impl<'a> Inliner<'a, '_> {
                 let (id, slot, selector) = self.callback_slot(module, name, sig, initial)?;
                 selectors.insert(id, selector);
                 env.states.insert(name, id);
-                env.slots.insert(name, slot);
+                env.values.insert(name, Operand::Selector(slot));
                 continue;
             }
             let initializer = self.literal_initializer(module, stmt);
@@ -739,7 +743,7 @@ impl<'a> Inliner<'a, '_> {
                 continue;
             };
             if let Form::Define { name, mutable, .. } = &stmt.form
-                && let Operand::Value(mut edge, _) = operand
+                && let Operand::Value(mut edge, ..) = operand
             {
                 let kind = self.binding_kind(module, stmt)?;
                 let key = aggregates::storage_key(kind);
@@ -751,7 +755,7 @@ impl<'a> Inliner<'a, '_> {
                     env.states.insert(name, id);
                     env.bind_edge(name, edge, kind);
                     self.emission.samples.insert(name.to_owned(), edge);
-                    operand = Operand::Value(edge, kind);
+                    operand = Operand::Value(edge, kind, None);
                     if let Some(key) = key {
                         if kind.has_nominal_payload() {
                             private_states.insert(id, key);
@@ -781,7 +785,9 @@ impl<'a> Inliner<'a, '_> {
         }
         self.finish_effects(module, module.writes())?;
         let (value, key) = match last {
-            Some(Operand::Value(edge, kind)) => (edge, Self::output_identity(kind, last_syntax)?),
+            Some(Operand::Value(edge, kind, _)) => {
+                (edge, Self::output_identity(kind, last_syntax)?)
+            }
             _ => (
                 self.builder.pack_activation_values(Vec::new(), source)?,
                 None,
@@ -924,7 +930,7 @@ impl<'a> Inliner<'a, '_> {
         inputs: Vec<PendingValue>,
         syntax: &SyntaxNode,
     ) -> Result<PendingValue, SourceSemanticError> {
-        if let Some(&Operand::Value(trigger, _)) = env.values.get(event) {
+        if let Some(&Operand::Value(trigger, ..)) = env.values.get(event) {
             return Ok(trigger);
         }
         match inputs.as_slice() {
@@ -1098,9 +1104,7 @@ impl<'g> Scalars<'g> {
     where
         'g: 'v,
     {
-        if let Some(value @ Operand::Context { .. }) =
-            self.aggregates.and_then(|s| s.get(name)).cloned()
-        {
+        if let Some(value @ Operand::Context { .. }) = self.scope.get(name).cloned() {
             return Ok(value);
         }
         if self.depth == 0
@@ -1128,8 +1132,8 @@ impl<'g> Scalars<'g> {
         };
         let edge = match plan.action {
             ProviderAction::Sample => {
-                let sample = match self.aggregates.and_then(|scope| scope.get(path)) {
-                    Some(Operand::Value(edge, kind)) if **kind == plan.kind => *edge,
+                let sample = match self.scope.get(path) {
+                    Some(Operand::Value(edge, kind, _)) if **kind == plan.kind => *edge,
                     None if self.depth == 0 => {
                         *self.emission.samples.get(path).ok_or_else(|| {
                             self.error(format!("missing checked observation {path}"))
@@ -1188,9 +1192,7 @@ impl<'g> Scalars<'g> {
     fn provider_update(
         &mut self,
         module: &Module,
-        locals: &Locals<'_>,
         statement: &Statement,
-        slots: &Slots<'_>,
     ) -> Result<bool, SourceSemanticError> {
         let Form::Update { value, .. } = &statement.form else {
             return Ok(false);
@@ -1201,7 +1203,7 @@ impl<'g> Scalars<'g> {
         let Some(write) = &checked.write else {
             return Ok(false);
         };
-        let payload = self.checked_value(module, locals, value, checked, slots)?;
+        let payload = self.checked_value(module, value, checked)?;
         let Operand::Context { provider, name } = self.context(module, &write.context)? else {
             unreachable!()
         };

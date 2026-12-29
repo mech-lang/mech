@@ -133,19 +133,12 @@ impl<'a> Inliner<'a, '_> {
 }
 
 impl Scalars<'_> {
-    fn arithmetic_operand(
-        &mut self,
-        module: &Module,
-        locals: &Locals<'_>,
-        expr: &Expr,
-        kind: &Kind,
-        slots: &Slots<'_>,
-    ) -> Result<Scalar> {
+    fn arithmetic_operand(&mut self, module: &Module, expr: &Expr, kind: &Kind) -> Result<Scalar> {
         if let Kind::Matrix(element, _) = kind {
-            let edge = self.aggregate(module, locals, expr, kind, slots)?;
+            let edge = self.aggregate(module, expr, kind)?;
             Ok(Scalar::stored(edge, self.numeric(element)?))
         } else {
-            self.expression_in(module, locals, expr, self.depth, slots)
+            self.expression_in(module, expr, self.depth)
         }
     }
 
@@ -243,7 +236,7 @@ impl Scalars<'_> {
         self.builder.require_extents(
             checks,
             |i| match inputs.get(i)? {
-                Operand::Value(edge, _) => Some(*edge),
+                Operand::Value(edge, ..) => Some(*edge),
                 _ => None,
             },
             result,
@@ -305,14 +298,10 @@ impl Scalars<'_> {
     pub(super) fn aggregate(
         &mut self,
         module: &Module,
-        locals: &Locals<'_>,
         expr: &Expr,
         kind: &Kind,
-        slots: &super::Slots<'_>,
     ) -> Result<PendingValue> {
-        let scope = self
-            .aggregates
-            .ok_or_else(|| self.error("missing aggregate scope"))?;
+        let scope = self.scope;
         match (expr, kind) {
             (
                 Expr::Tag {
@@ -329,7 +318,7 @@ impl Scalars<'_> {
                 let payload = value
                     .as_deref()
                     .zip(plan.payload.as_ref())
-                    .map(|(x, k)| self.value(module, locals, x, k, Destination::Initializer, slots))
+                    .map(|(x, k)| self.value(module, x, k, Destination::Initializer))
                     .transpose()?;
                 self.builder.pack_tag(
                     &plan.tag,
@@ -338,12 +327,12 @@ impl Scalars<'_> {
                     name,
                 )
             }
-            (_, Kind::Bool) => self.boolean(module, locals, expr, self.depth, slots),
+            (_, Kind::Bool) => self.boolean(module, expr, self.depth),
             (Expr::Set(entries), Kind::Set(element)) => {
                 let values = entries
                     .iter()
                     .map(|e| {
-                        self.value(module, locals, e, element, Destination::Initializer, slots)
+                        self.value(module, e, element, Destination::Initializer)
                             .map(Some)
                     })
                     .collect::<Result<Vec<_>>>()?;
@@ -353,10 +342,8 @@ impl Scalars<'_> {
                 let values = entries
                     .iter()
                     .map(|(key, value)| {
-                        let a =
-                            self.value(module, locals, key, k, Destination::Initializer, slots)?;
-                        let b =
-                            self.value(module, locals, value, v, Destination::Initializer, slots)?;
+                        let a = self.value(module, key, k, Destination::Initializer)?;
+                        let b = self.value(module, value, v, Destination::Initializer)?;
                         Ok((a, b))
                     })
                     .collect::<Result<Vec<_>>>()?;
@@ -367,14 +354,7 @@ impl Scalars<'_> {
                     .iter()
                     .zip(fields)
                     .map(|(entry, field)| {
-                        self.value(
-                            module,
-                            locals,
-                            entry,
-                            field,
-                            Destination::Initializer,
-                            slots,
-                        )
+                        self.value(module, entry, field, Destination::Initializer)
                     })
                     .collect::<Result<Vec<_>>>()?;
                 self.builder.pack_tuple(members, self.syntax)
@@ -386,8 +366,7 @@ impl Scalars<'_> {
                         .iter()
                         .find(|(name, _)| name == key)
                         .ok_or_else(|| self.error("unknown record field"))?;
-                    let value =
-                        self.value(module, locals, expr, field, Destination::Initializer, slots)?;
+                    let value = self.value(module, expr, field, Destination::Initializer)?;
                     members.push((key.clone(), value));
                 }
                 self.builder.pack_record(members, self.syntax)
@@ -397,15 +376,15 @@ impl Scalars<'_> {
                     .get()
                     .is_some_and(|selection| selection.indices.is_none()) =>
             {
-                let (value, source) = self.select_cell(module, locals, expr, slots)?;
+                let (value, source) = self.select_cell(module, expr)?;
                 self.store_member(value, source, kind)
             }
             _ if expr.is_invocation() && !matches!(kind, Kind::Option(_)) => {
-                let (edge, result) = self.invocation(module, locals, expr, slots)?;
+                let (edge, result) = self.invocation(module, expr)?;
                 self.store_member(edge, result, kind)
             }
             (_, Kind::Option(_)) => {
-                self.optional_store(module, locals, expr, kind, Destination::Initializer, slots)
+                self.optional_store(module, expr, kind, Destination::Initializer)
             }
             (Expr::Port(..) | Expr::Name(_), _) => {
                 let (current, actual) = match expr {
@@ -413,7 +392,7 @@ impl Scalars<'_> {
                         self.port_value(module, path, site.get().map(Box::as_ref))?
                     }
                     Expr::Name(name) => match scope.get(name.as_str()) {
-                        Some(Operand::Value(edge, actual)) => (*edge, *actual),
+                        Some(Operand::Value(edge, actual, _)) => (*edge, *actual),
                         _ => return Err(self.error("missing aggregate value")),
                     },
                     _ => unreachable!(),
@@ -462,8 +441,8 @@ impl Scalars<'_> {
                 let plan = site
                     .get()
                     .ok_or_else(|| self.error("unchecked matrix axis"))?;
-                let data = self.aggregate(module, locals, base, &plan.base, slots)?;
-                let i = self.index_ordinal(module, locals, index, slots)?;
+                let data = self.aggregate(module, base, &plan.base)?;
+                let i = self.index_ordinal(module, index)?;
                 let mut selectors = vec![None; 2];
                 selectors[*axis] = Some(i);
                 let result = self.builder.select_values(data, selectors, self.syntax)?;
@@ -480,9 +459,7 @@ impl Scalars<'_> {
                 };
                 let bounds = [start, end]
                     .into_iter()
-                    .map(|x| {
-                        self.value(module, locals, x, element, Destination::Initializer, slots)
-                    })
+                    .map(|x| self.value(module, x, element, Destination::Initializer))
                     .collect::<Result<Vec<_>>>()?;
                 let terminal = if op == "..=" {
                     CanonicalOperator::RangeInclusive
@@ -500,8 +477,8 @@ impl Scalars<'_> {
                     .indices
                     .as_ref()
                     .ok_or_else(|| self.error("missing gather indices"))?;
-                let data = self.aggregate(module, locals, base, &plan.base, slots)?;
-                let indices = self.aggregate(module, locals, idx, index_kind, slots)?;
+                let data = self.aggregate(module, base, &plan.base)?;
+                let indices = self.aggregate(module, idx, index_kind)?;
                 // Flat access produces a column. Preserve the index axes on
                 // the resulting edge, including when it enters retained state.
                 let row = |k: &Kind| matches!(k, Kind::Matrix(_, axes) if matches!(axes.as_slice(), [Size::Fixed(1), _]));
@@ -524,15 +501,15 @@ impl Scalars<'_> {
                 self.store_matrix(edge, &plan.result, kind)
             }
             (Expr::Negate(inner, site), Kind::Matrix(..)) => {
-                let (edge, result) = self.lower_negation(module, locals, inner, site, slots)?;
+                let (edge, result) = self.lower_negation(module, inner, site)?;
                 self.store_matrix(edge, result, kind)
             }
             (Expr::Binary(left, _, right, resolved), Kind::Matrix(..)) => {
                 let checked = resolved
                     .get()
                     .ok_or_else(|| self.error("an unchecked matrix operation"))?;
-                let a = self.arithmetic_operand(module, locals, left, &checked.left, slots)?;
-                let b = self.arithmetic_operand(module, locals, right, &checked.right, slots)?;
+                let a = self.arithmetic_operand(module, left, &checked.left)?;
+                let b = self.arithmetic_operand(module, right, &checked.right)?;
                 let result = match &checked.operation {
                     Some(CheckedOperation::Arithmetic(op, plan)) => {
                         self.lower_binary(a, b, *op, plan)?.edge()
@@ -557,18 +534,9 @@ impl Scalars<'_> {
                 let plan = checked
                     .get()
                     .ok_or_else(|| self.error("missing checked iteration"))?;
-                let raw = self.value(
-                    module,
-                    locals,
-                    source,
-                    &plan.source,
-                    Destination::Operand,
-                    slots,
-                )?;
+                let raw = self.value(module, source, &plan.source, Destination::Operand)?;
                 let result = self.iteration(
                     module,
-                    locals,
-                    slots,
                     plan,
                     raw,
                     name,
@@ -605,11 +573,9 @@ impl Scalars<'_> {
                         for cell in row {
                             values.push(Some(self.value(
                                 module,
-                                locals,
                                 cell,
                                 element,
                                 Destination::Initializer,
-                                slots,
                             )?));
                         }
                         cells.push(values);
@@ -637,14 +603,7 @@ impl Scalars<'_> {
                     }
                     let mut cells = Vec::new();
                     for (cell, (_, kind)) in row.iter().zip(source) {
-                        cells.push(self.value(
-                            module,
-                            locals,
-                            cell,
-                            kind,
-                            Destination::Column,
-                            slots,
-                        )?);
+                        cells.push(self.value(module, cell, kind, Destination::Column)?);
                     }
                     values.push(cells);
                 }
@@ -661,8 +620,6 @@ impl Scalars<'_> {
     pub(super) fn iteration(
         &mut self,
         module: &Module,
-        locals: &Locals<'_>,
-        slots: &Slots<'_>,
         plan: &crate::draft16::CheckedIteration,
         source: PendingValue,
         name: &str,
@@ -675,25 +632,21 @@ impl Scalars<'_> {
         };
         let syntax = self.syntax;
         self.builder.resolved_row(source, syntax, |builder, item| {
-            let mut scope = self.aggregates.cloned().unwrap_or_default();
-            let mut locals = locals.clone();
-            scope.insert(name, Operand::Value(item, input));
-            if let Some(scalar) = Scalar::declared(item, input) {
-                locals.insert(name, scalar);
-            }
+            let mut scope = self.scope.clone();
+            scope.insert(name, Operand::Value(item, input, None));
             let mut body = Scalars {
                 builder,
                 depth: self.depth,
-                aggregates: Some(&scope),
+                scope: &scope,
                 program: self.program,
                 syntax,
                 emission: self.emission,
             };
             let test = guard
-                .map(|g| body.boolean(module, &locals, g, body.depth, slots))
+                .map(|g| body.boolean(module, g, body.depth))
                 .transpose()?
                 .map(|edge| (body.builder.nodes.len(), edge));
-            let result = body.value(module, &locals, value, output, Destination::Operand, slots)?;
+            let result = body.value(module, value, output, Destination::Operand)?;
             let result = if erase_identity {
                 body.builder.elide_integer_identity(result)
             } else {
@@ -783,7 +736,7 @@ impl<'g> Scalars<'g> {
                     syntax,
                     program: self.program,
                     emission: self.emission,
-                    aggregates: None,
+                    scope: &Scope::new(),
                 };
                 let old = old.ok_or_else(|| step.error("missing scatter accumulator"))?;
                 let rhs = match rhs_kind {
@@ -810,13 +763,11 @@ impl<'g> Scalars<'g> {
     fn matrix_update(
         &mut self,
         module: &Module,
-        locals: &Locals<'_>,
         target: &Expr,
         op: &str,
         rhs: &Expr,
         current: PendingValue,
         kind: &Kind,
-        slots: &super::Slots<'_>,
         checked: Option<&crate::draft16::CheckedBinary>,
     ) -> Result<Option<PendingValue>> {
         let Kind::Matrix(element, _) = kind else {
@@ -828,7 +779,7 @@ impl<'g> Scalars<'g> {
                 if let Some(plan) = site.get()
                     && let Some(indices) = plan.indices.as_ref() =>
             {
-                let edge = self.aggregate(module, locals, key, indices, slots)?;
+                let edge = self.aggregate(module, key, indices)?;
                 (Some(edge), &plan.result)
             }
             _ => return Ok(None),
@@ -840,7 +791,7 @@ impl<'g> Scalars<'g> {
             let Some(CheckedOperation::Arithmetic(operator, plan)) = &proof.operation else {
                 return Err(self.error("missing checked matrix arithmetic"));
             };
-            let right = self.arithmetic_operand(module, locals, rhs, &proof.right, slots)?;
+            let right = self.arithmetic_operand(module, rhs, &proof.right)?;
             let Some(index) = selector else {
                 let left = Scalar::stored(current, self.numeric(element)?);
                 let result = self.lower_binary(left, right, *operator, plan)?;
@@ -884,7 +835,7 @@ impl<'g> Scalars<'g> {
             false,
         )?;
         let Some((arithmetic, replacement)) = update else {
-            let replacement = self.aggregate(module, locals, rhs, target_kind, slots)?;
+            let replacement = self.aggregate(module, rhs, target_kind)?;
             let output = self.builder.schema_draft_of(current)?;
             return Ok(Some(self.builder.emit_addressed_update(
                 current,
@@ -910,23 +861,19 @@ impl<'g> Scalars<'g> {
     pub(super) fn updated_value(
         &mut self,
         module: &Module,
-        locals: &Locals<'_>,
         target: &Expr,
         op: &str,
         rhs: &Expr,
         current: PendingValue,
         kind: &Kind,
-        slots: &super::Slots<'_>,
         checked: Option<&crate::draft16::CheckedBinary>,
     ) -> Result<PendingValue> {
         // A whole-place store consumes the same checked destination as a
         // declaration. Only a selection needs the containing value's address.
         if op == "=" && matches!(target, Expr::Name(_)) {
-            return self.value(module, locals, rhs, kind, Destination::Assignment, slots);
+            return self.value(module, rhs, kind, Destination::Assignment);
         }
-        if let Some(next) = self.matrix_update(
-            module, locals, target, op, rhs, current, kind, slots, checked,
-        )? {
+        if let Some(next) = self.matrix_update(module, target, op, rhs, current, kind, checked)? {
             return Ok(next);
         }
         if matches!(kind, Kind::Nominal { .. }) {
@@ -936,7 +883,7 @@ impl<'g> Scalars<'g> {
         let (old, destination) = if matches!(kind, Kind::Numeric(_) | Kind::Bool) {
             (Some(current), kind)
         } else {
-            let cell = self.cell_address(module, locals, target, slots)?;
+            let cell = self.cell_address(module, target)?;
             if let Some((table, key)) = cell.parent {
                 let field = self
                     .builder
@@ -953,18 +900,11 @@ impl<'g> Scalars<'g> {
             (old, cell.kind)
         };
         let mut value = if op == "=" {
-            self.value(
-                module,
-                locals,
-                rhs,
-                destination,
-                Destination::Assignment,
-                slots,
-            )?
+            self.value(module, rhs, destination, Destination::Assignment)?
         } else {
             let k = self.numeric(destination)?;
             let old = old.ok_or_else(|| self.error("missing compound update operand"))?;
-            let operand = self.expression_in(module, locals, rhs, 0, slots)?;
+            let operand = self.expression_in(module, rhs, 0)?;
             let Some(CheckedOperation::Arithmetic(operator, plan)) =
                 checked.and_then(|p| p.operation.as_ref())
             else {
@@ -1034,11 +974,9 @@ impl<'g> Scalars<'g> {
     pub(super) fn optional_store(
         &mut self,
         module: &Module,
-        locals: &Locals<'_>,
         expr: &Expr,
         kind: &Kind,
         site: Destination,
-        slots: &super::Slots<'_>,
     ) -> Result<PendingValue> {
         let Kind::Option(payload) = kind else {
             return Err(self.error("expected an optional destination"));
@@ -1050,14 +988,14 @@ impl<'g> Scalars<'g> {
                 if let Some(plan) = checked.get()
                     && let Kind::Option(source) = plan.signature.result.as_ref() =>
             {
-                let (edge, _) = self.invocation(module, locals, expr, slots)?;
+                let (edge, _) = self.invocation(module, expr)?;
                 return self.store_optional_payload(edge, source, payload, site);
             }
             Expr::Field(_, _, checked) | Expr::Index(_, _, checked)
                 if let Some(plan) = checked.get()
                     && let Kind::Option(source) = &plan.result =>
             {
-                let (edge, _) = self.select_cell(module, locals, expr, slots)?;
+                let (edge, _) = self.select_cell(module, expr)?;
                 return self.store_optional_payload(edge, source, payload, site);
             }
             Expr::Port(path, checked)
@@ -1068,15 +1006,15 @@ impl<'g> Scalars<'g> {
                 return self.store_optional_payload(edge, source, payload, site);
             }
             Expr::Name(name)
-                if let Some(&Operand::Value(edge, Kind::Option(source))) =
-                    self.aggregates.and_then(|scope| scope.get(name.as_str())) =>
+                if let Some(&Operand::Value(edge, Kind::Option(source), _)) =
+                    self.scope.get(name.as_str()) =>
             {
                 return self.store_optional_payload(edge, source, payload, site);
             }
             Expr::Empty => {
                 PendingValue::UnresolvedEmpty(SourceSemanticAnchor::for_node(self.syntax))
             }
-            _ => self.value(module, locals, expr, payload, site, slots)?,
+            _ => self.value(module, expr, payload, site)?,
         };
         self.conform_optional(edge, payload)
     }
@@ -1172,7 +1110,7 @@ impl<'g> Scalars<'g> {
                 let mut graph = Scalars {
                     depth: 0,
                     builder,
-                    aggregates: None,
+                    scope: &Scope::new(),
                     program: self.program,
                     syntax,
                     emission: self.emission,
@@ -1227,15 +1165,9 @@ impl<'g> Scalars<'g> {
         SemanticBuilder::checked_payload_schema(k, self.syntax)
     }
 
-    fn index_ordinal(
-        &mut self,
-        module: &Module,
-        locals: &Locals<'_>,
-        index: &Expr,
-        slots: &super::Slots<'_>,
-    ) -> Result<PendingValue> {
+    fn index_ordinal(&mut self, module: &Module, index: &Expr) -> Result<PendingValue> {
         let selector = NumericKind::scalar(Repr::U64);
-        let ordinal = self.expression_in(module, locals, index, self.depth, slots)?;
+        let ordinal = self.expression_in(module, index, self.depth)?;
         Ok(self
             .convert(ordinal, &selector, Destination::Operand)?
             .edge())
@@ -1244,9 +1176,7 @@ impl<'g> Scalars<'g> {
     pub(super) fn select_cell<'a>(
         &mut self,
         module: &Module,
-        locals: &Locals<'_>,
         expr: &'a Expr,
-        slots: &super::Slots<'_>,
     ) -> Result<(PendingValue, &'a Kind)>
     where
         'g: 'a,
@@ -1261,7 +1191,7 @@ impl<'g> Scalars<'g> {
             let plan = site
                 .get()
                 .ok_or_else(|| self.error("missing checked field"))?;
-            let source = self.aggregate(module, locals, base, &plan.base, slots)?;
+            let source = self.aggregate(module, base, &plan.base)?;
             let mut selected = self.builder.select_field(source, key, self.syntax)?;
             if matches!(plan.base, Kind::Table(..)) {
                 // Physical columns are exposed as logical rows.
@@ -1269,28 +1199,21 @@ impl<'g> Scalars<'g> {
             }
             return Ok((selected, &plan.result));
         }
-        let cell = self.cell_address(module, locals, expr, slots)?;
+        let cell = self.cell_address(module, expr)?;
         let value =
             self.builder
                 .select_values(cell.column, vec![Some(cell.ordinal)], self.syntax)?;
         Ok((value, cell.kind))
     }
 
-    fn cell_address<'a>(
-        &mut self,
-        module: &Module,
-        locals: &Locals<'_>,
-        expr: &'a Expr,
-        slots: &super::Slots<'_>,
-    ) -> Result<CellAddress<'a>>
+    fn cell_address<'a>(&mut self, module: &Module, expr: &'a Expr) -> Result<CellAddress<'a>>
     where
         'g: 'a,
     {
         // Select the physical column directly for t.key[i] and t[i].key.
         // Only a whole-column expression needs the logical row transpose.
         let (column, kind, index, parent) = if let Some((name, Some(key), index)) = address(expr)
-            && let Some(&Operand::Value(table, Kind::Table(..))) =
-                self.aggregates.and_then(|scope| scope.get(name))
+            && let Some(&Operand::Value(table, Kind::Table(..), _)) = self.scope.get(name)
             && let Expr::Field(_, _, site) | Expr::Index(_, _, site) = expr
         {
             let plan = site
@@ -1304,7 +1227,7 @@ impl<'g> Scalars<'g> {
                 || matches!(&plan.base,Kind::Nominal{repr,..} if matches!(repr.as_ref(),Kind::Matrix(..) | Kind::Tuple(_))))
             && plan.indices.is_none()
         {
-            let data = self.aggregate(module, locals, base, &plan.base, slots)?;
+            let data = self.aggregate(module, base, &plan.base)?;
             (data, &plan.result, index.as_ref(), None)
         } else {
             return Err(self.error("unsupported cell selection"));
@@ -1314,7 +1237,7 @@ impl<'g> Scalars<'g> {
                 self.builder
                     .constant(BuiltinSchema::U64, ValueDataDraft::U64(i))
             }
-            _ => self.index_ordinal(module, locals, index, slots)?,
+            _ => self.index_ordinal(module, index)?,
         };
         Ok(CellAddress {
             kind,
