@@ -63,7 +63,6 @@ RETIRED_NAMESPACES = {
 }
 QUALIFIED_NAMESPACE = re.compile(r"\b(?P<owner>mech_engine|mech_core)\s*::\s*")
 RUST_IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
-PRECEDING_PATH_MEMBER = re.compile(r"(?P<member>[A-Za-z_][A-Za-z0-9_]*)\s*::\s*$")
 USE_GROUP_BRACE = re.compile(r"[{}]")
 
 
@@ -119,6 +118,25 @@ def retired_root_members(source: str, start: int, owner: str) -> list[tuple[int,
     return members
 
 
+def preceding_path_member(source: str, start: int, end: int) -> str | None:
+    """Look back one path segment without searching the entire file prefix."""
+    while end > start and source[end - 1].isspace():
+        end -= 1
+    if not source.endswith("::", start, end):
+        return None
+    end -= 2
+    while end > start and source[end - 1].isspace():
+        end -= 1
+    first = end
+    while first > start:
+        char = source[first - 1]
+        if not char.isascii() or not (char.isalnum() or char == "_"):
+            break
+        first -= 1
+    member = RUST_IDENTIFIER.search(source, first, end)
+    return member.group() if member else None
+
+
 def qualified_use_groups(source: str) -> list[tuple[int, int]]:
     """Find named use-tree groups, whose children are not external crate roots."""
     groups: list[tuple[int, int]] = []
@@ -126,7 +144,7 @@ def qualified_use_groups(source: str) -> list[tuple[int, int]]:
         openings: list[tuple[int, bool]] = []
         for brace in USE_GROUP_BRACE.finditer(source, use.start(), use.end()):
             if brace.group() == "{":
-                named = PRECEDING_PATH_MEMBER.search(source, use.start(), brace.start())
+                named = preceding_path_member(source, use.start(), brace.start())
                 openings.append((brace.start(), named is not None))
             elif openings:
                 opening, named = openings.pop()
@@ -141,17 +159,21 @@ def check_retired_namespaces(root: Path) -> list[str]:
         source = normalize_raw_identifiers(
             rust_code((root / relative).read_text(encoding="utf-8"))
         )
-        local_groups = qualified_use_groups(source)
+        # Opening order keeps outer groups ahead of the groups they enclose.
+        # As matches advance, each expired group is discarded once.
+        local_groups = sorted(qualified_use_groups(source), reverse=True)
         found: set[tuple[int, str]] = set()
         for qualified in QUALIFIED_NAMESPACE.finditer(source):
-            preceding = PRECEDING_PATH_MEMBER.search(source, 0, qualified.start())
+            preceding = preceding_path_member(source, 0, qualified.start())
             # `use ::mech_engine` starts an absolute path, whereas
             # `project::mech_engine` names an unrelated local module.
-            if preceding is not None and preceding.group("member") not in {
+            if preceding is not None and preceding not in {
                 "use", "as", "return", "break", "yield",
             }:
                 continue
-            if any(opening < qualified.start() < closing for opening, closing in local_groups):
+            while local_groups and local_groups[-1][1] <= qualified.start():
+                local_groups.pop()
+            if local_groups and local_groups[-1][0] < qualified.start():
                 continue
             owner = qualified.group("owner")
             for offset, module in retired_root_members(source, qualified.end(), owner):
