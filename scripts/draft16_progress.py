@@ -160,6 +160,30 @@ def section_table(rows, groups):
     return coverage_table("Scope", breakdown(rows, groups).items())
 
 
+def issue_number(row):
+    issue = re.fullmatch(re.escape(ISSUE_BASE) + r"([1-9][0-9]*)", row["issue"])
+    if not issue:
+        raise ValueError(f"{row['locator']} needs a public Mech issue")
+    return int(issue[1])
+
+
+def remaining_table(rows, groups):
+    """One entry per open group, even if only a setup or child lacks evidence."""
+    lines = [
+        "| Group | Evidence | Required behavior | Issue |",
+        "| --- | --- | --- | --- |",
+    ]
+    for row in rows:
+        name = row["locator"]
+        if name not in groups or groups[name] == "complete":
+            continue
+        number = issue_number(row)
+        expected = " ".join(row["expected"].split()).replace("|", "&#124;")
+        lines.append(f"| {name} · §{row['section']} | {groups[name]} | {expected} "
+                     f"| [#{number}]({ISSUE_BASE}{number}) |")
+    return "\n".join(lines) if len(lines) > 2 else "All recorded groups have evidence."
+
+
 def issue_table(rows, groups):
     """Rank remaining groups by the issue on the assertion, never on its setup."""
     issues = {}
@@ -167,10 +191,7 @@ def issue_table(rows, groups):
         name = row["locator"]
         if name not in groups:
             continue
-        issue = re.fullmatch(re.escape(ISSUE_BASE) + r"([1-9][0-9]*)", row["issue"])
-        if not issue:
-            raise ValueError(f"{name} needs a public Mech issue")
-        issues.setdefault(int(issue[1]), Counter())[groups[name]] += 1
+        issues.setdefault(issue_number(row), Counter())[groups[name]] += 1
 
     remaining = []
     for number, counts in issues.items():
@@ -281,6 +302,7 @@ def main():
     parser.add_argument("--history", action="store_true", help="show coverage at each ledger revision")
     parser.add_argument("--by-section", action="store_true", help="show the work list by area")
     parser.add_argument("--by-issue", action="store_true", help="rank issues by groups remaining")
+    parser.add_argument("--remaining", action="store_true", help="list requirements for open groups")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--write", action="store_true", help="update the work list")
     mode.add_argument("--check", action="store_true", help="fail if the work list is stale")
@@ -305,6 +327,8 @@ def main():
         print(table)
     if args.by_issue:
         print(issue_table(rows, current))
+    if args.remaining:
+        print(remaining_table(rows, current))
     if args.history:
         try:
             print(history_table(ledger_history(), current))
@@ -325,10 +349,14 @@ def main():
         )
         if matches != 1:
             parser.error("Expected exactly one work list progress marker")
-        for marker, content in (("sections", table), ("issues", issue_table(rows, current))):
+        for marker, content in (
+            ("sections", table),
+            ("issues", issue_table(rows, current)),
+            ("remaining", remaining_table(rows, current)),
+        ):
             updated, matches = re.subn(
                 rf"(?s)(?<=<!-- draft16-{marker} -->\n).*?(?=\n<!-- /draft16-{marker} -->)",
-                content, updated,
+                lambda _: content, updated,
             )
             if matches != 1:
                 parser.error(f"Expected exactly one work list {marker} table")

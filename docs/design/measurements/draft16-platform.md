@@ -9,6 +9,7 @@ requirements. This comparison starts at `ce6b77b561` on
 fetched. The specification date is 21 December 2026. MechScript is deferred.
 
 See the [verification percentage](../draft16-implementation-plan.md#work-list-for-pr-1030),
+[public sizes across opaque calls](#public-sizes-across-opaque-calls),
 [matrix storage and numeric receivers](#matrix-storage-and-numeric-receivers),
 [provider assignments and shared observations](#provider-assignments-and-shared-observations),
 [counted calls and recursive observations](#counted-calls-and-recursive-observations) and
@@ -2648,6 +2649,166 @@ controls. The fixed denominator remains 283.
 cargo test --locked --offline -p mech-runtime --test draft16_graph --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks --no-fail-fast --target-dir target/graph-tests -- ownership_parity --nocapture
 python3 -B scripts/draft16_progress.py --case C-0416 --case C-0559
 python3 -B scripts/draft16_progress.py --check --audit-references --since 56d3c673a7
+```
+
+## Public sizes across opaque calls
+
+A client can check that two packets have the same width without seeing
+the readings inside either packet. The producer publishes a kind, a
+constructor function and a function that requires equal widths.
+
+```mech
+<strip(*T, n<u64>)> ::= <[T]:1,n>
+pack(x<[f64]:1,*n>) => <strip(f64,n)> := strip(x).
+equal(a<strip(f64,*n)>, b<strip(f64,n)>) => <f64> := 5.
+<+ <strip>
+<+ pack
+<+ equal
+```
+
+The client imports only these exports. The function body returns a
+constant so that checking the arguments is the only reason to read the
+sizes. Two five-element rows yield 5. Adding a sixth element to the second
+row fails during checking. The client still cannot read `a[1]`.
+
+```mech
++> ribbons/{<strip>, pack, equal}
+a := pack([1 2 3 4 5])
+b := pack([6 7 8 9 10])
+equal(a,b)
+```
+
+The [production tests](../../../src/runtime/tests/support/size_identity.rs)
+use source, an in-memory artifact and encoded then decoded bytecode in
+fresh runtimes, with optimizations disabled and enabled. A compile error
+ends the negative case before an artifact exists. Live cases require the
+expected failure category on both attempts.
+
+| Boundary | First observation | Required result now observed |
+| --- | --- | --- |
+| Opaque return | At `0c13513e2d` the producer failed to compile with `expected <strip(f64, n)>, found <strip(f64, *n)>`. | The client checks the public width. Another module's `strip` is rejected at either width. A live mismatch raises `LexicalIntegrity` before a possible divide by zero in the callee. |
+| Live receiver | During the constructor repair, changing the scalar in `b<strip(f64,n)> := a` from five to six still committed. | The two attempted turns fail before publication. With two independently filtered inputs, changing the callback shortens one result. Two failures leave the counter at one with zero staged actions. Restoring the original callback commits two. |
+| Dot product | Before `92ddd750cd`, a filtered row dotted with itself returned 14 then 10, but the graph asserted that the row had the same width as itself. | Both graphs have zero such assertions for the same row or an alias. Two independent rows keep one assertion. The unused call returns the other arm's 99. Selecting the mismatched call fails twice and restoring the other arm succeeds. |
+| Fixed-width consumer | The prior version already rejected a changed width. | Filtering to the two values 1 and 3 produces 4. Empty and full results each cause two failed attempts. Restoring the two-lane mask permits the next commit. |
+| Size interval | At `92ddd750cd` a width of three passed compilation against `n<u64:1..=2>`. | Both argument orders reject disjoint ranges. The tests also cover addition, multiplication, minimum and maximum. With `1..=3`, three passes and a live change to two fails twice. |
+| Immutable expression | While testing interval propagation, the receiver accepted three elements for `n + 1` at compile time with `n` fixed at one. | That declaration now fails while checking. A separate name `n+1` bound to three still works. Reading the two correct rows gives 14 m. |
+
+A separate test calls the same imported generic with two different sets of
+element kinds, length units and widths. The client observes `7u8`, 30.48 m,
+`99u32` and 2,500 cm. The wrong width and the wrong dimension have distinct
+compile diagnostics. The seven groups S-0187, S-0211, S-0221, S-0225,
+C-0398, C-0458 and C-0510 bring the total from 232 to 239 of 283.
+The subcases pin down behavior within these groups.
+
+### Compiler changes and remaining decisions
+
+| Commit | Production +/− | Tests +/− | Removed decision and surviving owner |
+| --- | ---: | ---: | --- |
+| `6d3ef2494a` | 193/89 | 202/0 | `Kind::visit_extent_pairs` replaces `visit_matrix_pairs` and the verifier's separate tuple and matrix walk. Substitution, instance validation, call arguments, returns and declared receivers use the public axis and tuple path. Private data and parameters without an observable axis cannot supply a measurement. |
+| `92ddd750cd` | 200/183 | 226/0 | `SemanticBuilder::require_extents` replaces `Scalars::emit_extents` and `check_extents`. The shared argument-shape code now owns axis measurement, tuple projection and expression emission. Call and aggregate lowering pass the original edges directly. |
+| `f65cb230da` | 144/23 | 175/71 | `Size::map_witnesses` folds closed subexpressions for both specialization and explicit receivers. `Size::require_possible_width` propagates intervals forward. The receiver no longer substitutes only isolated constants inside graph check construction. |
+| `d2d8dc480e` | 0/0 | 17/0 | A control inspects `get` at both ends of a live row. Neither artifact adds a lexical assertion. The values change from 1 and 3 to 4 and 6 after replacement. |
+
+The graph skips an input axis comparison only for the same input edge, member path
+and axis. Computed expressions still run their checked arithmetic. Overlap
+of two ranges leaves the equality to the executing path. No live equation
+is inverted. This uses the existing graph, bytecode version, lexical
+assertions and transaction boundary. Recompile affected sources so checks
+missing from older artifacts are emitted.
+
+The seven `typed_*.rs` files at `7e6bf7f6fa` had 4,754 lines. In this
+series the three remaining files fell from 4,113 to 3,987 lines.
+The retirement audit exits 1 with 14 references. Document routing
+through `needs_type_environment`, runtime eligibility checks and separate
+ordinary and linked operand traversal remain under #1034. This migration
+leaves those decisions in place.
+
+The progress tool adds `--remaining` to show one row per open group.
+It shares issue validation with `--by-issue` (+34/−6 in the tool and
++21/−1 in tests). Both views use the same parent and setup rules.
+The audited count covers 441 rows from 52 revisions. The 11 tool tests
+and reference checks run independently of the Rust suites.
+
+### Reproducing the size checks
+
+The core and engine commands passed 486 core tests, 540 compiler-only
+tests and 1,390 engine tests with the resident features. Core also builds
+with `no_std`. Isolated builds of the engine with `resident-artifact`,
+`source` or `full_compiler` passed. The runtime passed 903 unit tests,
+69 source tests and 206 graph tests at `f65cb230da`. One manual
+source-admission profiler was ignored. At `d2d8dc480e`, the new index
+control brought the focused set to 14 and the graph suite to 207.
+The graph binary from the focused build was rerun without the filter.
+
+The hardware-required run passed four selected conformance tests (196
+filtered out). The ten size probes in `unit_and_shape_boundaries_all_executors`
+ran on the interpreter, resident CPU, native JIT and Apple M3 Metal. The
+separate call test repeated rectangle, tuple, optional, index, overflow
+and selected-use checks. The table division, callback division and final
+live sum each reported one device dispatch and one readback on Metal in
+both modes.
+
+For the filtered dot product, the counters cover the last decoded alias
+case from activation through one tick. Three lanes then two lanes produced
+14 then 10. The figures below cover multiplication only. The host still
+performs filtering, reduction, assertion checks and publication.
+
+| Executor | Host arithmetic lanes | Dispatched lanes | Kernels off → on | Readbacks off → on |
+| --- | ---: | ---: | ---: | ---: |
+| Interpreter | 5 | 0 | 0 → 0 | 0 → 0 |
+| Resident CPU | 0 | 5 | 5 → 2 | 0 → 0 |
+| Native JIT | 0 | 5 | 5 → 2 | 0 → 0 |
+| Apple M3 Metal | 0 | 5 | 5 → 2 | 5 → 2 |
+
+Each executor recorded five arithmetic plans with optimizations off and
+two with them on. These are work counts for the existing lane optimizer.
+The width assertion count is independent of that switch. The three
+additional artifact suites passed 6, 12 and 3 tests respectively. The
+standalone clean-source linked iteration test remained explicitly ignored.
+This run did not qualify standalone physics binaries or a full synchronous
+Metal EKF trace.
+
+[CI at the starting revision](https://github.com/mech-lang/mech/actions/runs/52479769731)
+passed the distribution check. Architecture formatting was still red.
+Full integration and target-specific checks remain separate gates.
+
+```sh
+git diff --numstat 0c13513e2d d2d8dc480e
+git diff --numstat 7e6bf7f6fa d2d8dc480e -- 'src/engine/src/source_semantics/typed_*.rs'
+git grep -n -w -E 'needs_type_environment|compile_checked_calls|compile_checked_graph|require_artifact_syntax|lower_linked_types' \
+  d2d8dc480e -- src/engine/src/source_semantics src/runtime/src/runtime/program
+export CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_INCREMENTAL=0
+export CARGO_BUILD_JOBS=2
+cargo check --locked --offline -p mech-core --no-default-features --features no_std
+cargo test --locked --offline -p mech-core --features full --lib
+cargo test --locked --offline -p mech-engine --no-default-features --features full_compiler --no-fail-fast \
+  --lib --test memory_runtime --test canonical_source_semantics
+cargo test --locked --offline -p mech-engine --features full_compiler,serde,resident-artifact,mech-core/full --no-fail-fast \
+  --lib --test canonical_source_semantics --test canonical_source_structures --test resident_ekf_artifact_closure \
+  --test program_artifact_contract --test canonical_document_state
+for fs in resident-artifact source full_compiler
+do
+  cargo check --locked --offline -p mech-engine --no-default-features --features "$fs"
+done
+
+export CARGO_BUILD_JOBS=4 CARGO_TARGET_DIR=target/graph-tests
+runtime_features=full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks
+cargo test --locked --offline -p mech-runtime --no-default-features --features "$runtime_features" \
+  --test draft16_graph --no-fail-fast -- --test-threads=3 size_identity --nocapture
+cargo test --locked --offline -p mech-runtime --no-default-features --features "$runtime_features" \
+  --lib --test source_acceptance --test draft16_graph --no-fail-fast -- --test-threads=3
+
+export CARGO_BUILD_JOBS=2 MECH_REQUIRE_GPU=1
+gpu_features=mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native,mech-gpu/draft16-native,mech-gpu/draft16-gpu
+cargo test --offline --locked -p mech-gpu -p mech-stdlib --no-default-features --features "$gpu_features" \
+  --test canonical_artifact_iteration --test canonical_artifact_f64 --test native_artifact_f64_lowering \
+  --no-fail-fast -- --nocapture --test-threads=1
+cargo test --offline --locked -p mech-gpu -p mech-stdlib --no-default-features --features "$gpu_features" \
+  --test draft16_conformance --no-fail-fast -- --nocapture --test-threads=1 \
+  callback_contracts_survive_all_loaders unit_and_shape_boundaries_all_executors \
+  live_float_edges_all_executors checked_call_boundaries
+python3 -B scripts/draft16_progress.py --check --audit-references --remaining
+python3 -B -m unittest scripts.tests.test_draft16_progress
 ```
 
 ## Matrix storage and numeric receivers

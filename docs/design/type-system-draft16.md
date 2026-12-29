@@ -88,6 +88,14 @@ change the semantic key, and a known error on the unconditional first
 evaluation can now be reported during compilation. Explicitly widening a
 result to its plain integer kind drops that interval at the receiver.
 
+Recompile programs that use public size arguments on an opaque kind.
+The client can require equal widths without access to the elements. A
+stored width and the value it constrains must agree on the current turn.
+Older bytecode can lack this check. The wire format is unchanged.
+The Rust visitor `Kind::visit_extent_pairs` replaces `visit_matrix_pairs`.
+It supplies the tuple path, axis index and both size terms, including
+observable public sizes. See [opaque sizes and filtered rows](measurements/draft16-platform.md#public-sizes-across-opaque-calls).
+
 Recompile programs with live rectangular matrices or optional rows. A
 change from 2×3 to 3×2 now checks each promised axis independently.
 Deploy a matching engine for graphs containing `core/matrix-extent` or

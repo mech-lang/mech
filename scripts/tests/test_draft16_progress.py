@@ -6,7 +6,7 @@ import unittest
 
 from scripts.draft16_progress import (
     LEDGER, PLAN, ROOT, SETUP, audit_references, breakdown, case_report, history_table,
-    issue_table, progress, score, section_table,
+    issue_table, progress, remaining_table, score, section_table,
 )
 
 
@@ -66,6 +66,7 @@ class ProgressTests(unittest.TestCase):
     def test_published_percentage(self):
         groups = progress(self.rows.values())
         self.assertEqual(len(groups), 283)
+        self.assertIn(remaining_table(self.rows.values(), groups), PLAN.read_text(encoding="utf-8"))
         self.assertIn("<!-- draft16-progress -->\n" + score(groups) + "\n",
                       PLAN.read_text(encoding="utf-8"))
 
@@ -79,6 +80,25 @@ class ProgressTests(unittest.TestCase):
         self.rows[name]["section"] = "11.99"
         with self.assertRaisesRegex(ValueError, name):
             breakdown(rows, groups)
+
+    def test_remaining_lists_reopened_groups_once_at_the_assertion(self):
+        rows = self.rows.values()
+        for setup in ("C-0195", "C-0201.1"):
+            self.rows[setup]["stage"] = "unverified"
+        self.rows["C-0201"].update(
+            stage="published", expected="Keep a | b\nas one entry", revision="f" * 10,
+            evidence="control", test_or_related_control="example",
+        )
+        groups = progress(rows)
+        table = remaining_table(rows, groups)
+        self.assertEqual(table.count("| C-0201 ·"), 1)
+        self.assertIn("| partial | Keep a &#124; b as one entry |", table)
+        for key in ("C-0195", "C-0201.1", "C-0113", "P-170"):
+            self.assertNotIn(key, table)
+        self.assertEqual(len(table.splitlines()) - 2,
+                         sum(s != "complete" for s in groups.values()))
+        self.assertEqual(remaining_table(rows, dict.fromkeys(groups, "complete")),
+                         "All recorded groups have evidence.")
 
     def test_issue_totals_use_the_assertion_and_rank_remaining_work(self):
         groups = progress(self.rows.values())
