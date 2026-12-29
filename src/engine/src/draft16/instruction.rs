@@ -472,6 +472,53 @@ pub(crate) enum Expr {
     },
 }
 
+/// One-based byte columns match the diagnostic coordinates of write sites.
+pub(super) fn location(node: &mech_syntax::document::SyntaxNode) -> (usize, usize) {
+    use mech_syntax::document::TokenFlags;
+    // Operator nodes own the gap immediately before the token.
+    let range = node.range();
+    let mut start = range.start;
+    if node
+        .source()
+        .byte_at(start)
+        .is_some_and(|b| b.is_ascii_whitespace())
+    {
+        for token in node.tokens() {
+            if !token.flags().contains(TokenFlags::TRIVIA)
+                && token.text().is_ok_and(|text| !text.trim().is_empty())
+            {
+                start = token.range().start;
+                break;
+            }
+        }
+    }
+    let (line, column) = node.source().line_index().line_and_byte_column(start);
+    (line + 1, column.0 as usize + 1)
+}
+
+impl Expr {
+    /// Refer to the retained occurrence. A repeated call on the same line
+    /// can have a different receiver, argument or ownership obligation.
+    pub(super) fn diagnostic(&self, message: String) -> String {
+        let source = match self {
+            Self::Call(_, _, _, site) | Self::Project(_, _, site) => &site.source,
+            Self::Binary(_, _, _, site) => &site.source,
+            Self::Negate(_, site) => &site.source,
+            Self::Lambda(_, _, site) => &site.source,
+            Self::Axis(_, _, _, site) | Self::Index(_, _, site) | Self::Field(_, _, site) => {
+                &site.source
+            }
+            Self::Pipe { checked, .. } => &checked.source,
+            Self::Tag { checked, .. } => &checked.source,
+            Self::Comprehension { checked, .. } => &checked.source,
+            _ => return message,
+        };
+        let Some(node) = source else { return message };
+        let (line, byte) = location(node);
+        format!("{message} (line {line}, byte {byte})")
+    }
+}
+
 #[cfg(feature = "compiler")]
 impl Module {
     pub(super) fn lower_block(&self, body: Vec<syntax::Statement>) -> Result<Vec<Statement>> {

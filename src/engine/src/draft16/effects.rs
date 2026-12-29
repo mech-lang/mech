@@ -344,11 +344,8 @@ impl Flow {
             return;
         }
         let (line, column) = source.map_or((line, None), |node| {
-            let (line, column) = node
-                .source()
-                .line_index()
-                .line_and_byte_column(node.range().start);
-            (line + 1, Some(column.0 as usize + 1))
+            let (line, column) = super::instruction::location(node);
+            (line, Some(column))
         });
         self.bound = Some(self.writes().sequence(count));
         self.sites.push(WriteSite {

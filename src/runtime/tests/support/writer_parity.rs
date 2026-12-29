@@ -263,6 +263,26 @@ fn writer_routes_with_catalog(
     check: impl Fn(&mut mech_runtime::MechRuntime, &Sink, &AtomicBool),
 ) {
     let configured = |sink, sources| builder(sink, sources).function_catalog(catalog.clone());
+    writer_routes_in(
+        executor,
+        options,
+        source,
+        requires_write,
+        configured,
+        before_load,
+        check,
+    )
+}
+
+fn writer_routes_in(
+    executor: &GraphNumericBackend,
+    options: Optimizations,
+    source: &str,
+    requires_write: bool,
+    configured: impl Fn(Sink, bool) -> RuntimeBuilder,
+    before_load: impl Fn(&mut mech_runtime::MechRuntime),
+    check: impl Fn(&mut mech_runtime::MechRuntime, &Sink, &AtomicBool),
+) {
     let product = configured(Sink::default(), true)
         .build_compiler()
         .unwrap()

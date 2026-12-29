@@ -687,6 +687,7 @@ impl<'a> Frame<'a> {
         } else {
             v.fixed()
         }
+        .map_err(|e| expr.diagnostic(e))
     }
 
     pub fn convert(&mut self, v: Value, target: &Kind, site: Destination) -> Result<Value> {
@@ -1039,7 +1040,8 @@ impl<'a> Frame<'a> {
                 self.aggregate(expr, Some(payload), site)
             }
             _ => self.aggregate(expr, expected, site),
-        }?;
+        }
+        .map_err(|e| expr.diagnostic(e))?;
         // Initialization can disprove a store immediately. At an argument
         // boundary only a closed magnitude can prove an implicit conversion
         // or supply a static size. Use the expression's declared domain for
