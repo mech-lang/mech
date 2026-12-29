@@ -16,6 +16,8 @@ fn builder() -> RuntimeBuilder {
 
 const RATE: &str = "rate(d<quantity(*L<unit(length)>, r64)>, t<s_r64>) => <(L / s)_r64> := d / t.\nx := rate(10<ft>, 2<s>)";
 
+#[path = "callable_forms.rs"]
+pub(crate) mod callable_forms;
 #[path = "composable_options.rs"]
 mod composable_options;
 #[path = "composable_rows.rs"]
@@ -27,7 +29,7 @@ pub mod review_composition;
 #[path = "sample_feed.rs"]
 pub(crate) mod sample_feed;
 
-fn retained_text(executor: &GraphNumericBackend, options: Optimizations) {
+pub(crate) fn retained_text(executor: &GraphNumericBackend, options: Optimizations) {
     use mech_core::ValueDataDraft::String as Text;
     let header = r#"describe(x<m>) => <string>
   ├ * if x > 1<m> => "far"

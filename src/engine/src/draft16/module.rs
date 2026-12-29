@@ -230,30 +230,21 @@ impl Module {
     #[cfg(feature = "compiler")]
     pub(super) fn signature(&self, f: &syntax::Function, line: usize) -> Result<Signature> {
         let name = &self.name;
-        let mut scope = self.kinds.clone();
-        let mut inputs = vec![];
-        for (key, k) in &f.inputs {
-            let p = scope.parameter(key, k)?;
+        let mut signature = self
+            .kinds
+            .resolve_signature(&f.inputs, &f.result)
+            .map_err(|e| format!("{name}:{line}: {e}"))?;
+        for ((key, _), p) in f.inputs.iter().zip(&signature.inputs) {
             if key.starts_with('@') != matches!(p.kind, Kind::Context(_)) {
                 return Err(format!(
                     "{name}:{line}: context inputs must use @ and a context view"
                 ));
             }
-            scope.bind_parameters(&p.kind)?;
-            inputs.push(p);
         }
-        let result = scope.resolve(&f.result)?;
-        if stores_context(&result) {
+        if stores_context(&signature.result) {
             return Err("a context cannot escape a call".into());
         }
-        let signature = Signature {
-            inputs,
-            result: Box::new(result),
-            writes: Some(0),
-        };
-        signature
-            .validate()
-            .map_err(|e| format!("{name}:{line}: {e}"))?;
+        signature.writes = Some(0);
         Ok(signature)
     }
 

@@ -547,3 +547,57 @@ fn size_witnesses_keep_their_role_and_defining_scope() {
     k.declare("<consumer>", "<(f<width>, g<width>) => string>", false)
         .unwrap();
 }
+
+#[test]
+fn nested_callback_witnesses_are_lexical_and_do_not_escape() {
+    let mut kinds = Kinds::new("outer");
+    // An alias parameter may occur in either callback input or result.
+    kinds
+        .declare(
+            "<row-fn(n<u64>)>",
+            "<(x<[f64]:1,n>, y<u64>) => [f64]:1,n>",
+            false,
+        )
+        .unwrap();
+    for n in [0, 3, 7] {
+        let actual = signature(&kinds, &format!("<row-fn({n})>"));
+        let row = kinds.resolve(&format!("<[f64]:1,{n}>")).unwrap();
+        assert_eq!(actual.inputs[0].kind, row);
+        assert_eq!(*actual.result, row);
+    }
+    // All input witnesses are in scope, even those declared after the callback.
+    for declaration in [
+        "<(f<row-fn(n)>, x<[f64]:1,*n>) => f64>",
+        "<(f<(v<[f64]:1,n>) => f64>, n<u64>) => f64>",
+        "<(x<[f64]:1,*n>) => row-fn(n)>",
+    ] {
+        let k = kinds.resolve(declaration).unwrap();
+        let text = kinds.format(&k).unwrap();
+        assert_eq!(kinds.resolve(&text).unwrap(), k);
+    }
+    // Substitution cannot rewrite a local scalar parameter or a fresh binder.
+    for callback in [
+        "(n<u64>) => [u8]:1,n",
+        "(x<[u8]:1,*n>) => [u8]:1,n",
+        "(u8) => [u8]:1,*n",
+    ] {
+        let mut local = kinds.clone();
+        local
+            .declare("<local(n<u64>)>", &format!("<{callback}>"), false)
+            .unwrap();
+        assert_eq!(
+            local.resolve("<local(5)>").unwrap(),
+            kinds.resolve(&format!("<{callback}>")).unwrap()
+        );
+    }
+    for invalid in [
+        "<(f<row-fn(n)>) => f64>",
+        "<(f<row-fn(n)>, n<string>) => f64>",
+        "<(f<row-fn(n)>) => [f64]:1,*n>",
+        "<(f<(n<u64>) => u8>, g<row-fn(n)>) => f64>",
+        "<(f<(x<[f64]:1,*n>) => u8>) => [f64]:1,n>",
+    ] {
+        let msg = kinds.resolve(invalid).unwrap_err();
+        assert!(msg.contains("wrong-role size 'n'"), "{invalid}: {msg}");
+    }
+}

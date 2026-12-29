@@ -21,8 +21,6 @@ fn verify(name: &str, backend: impl Fn() -> Option<Box<dyn NumericBackend>>) {
         parity::quantities(&executor, options);
         parity::callbacks(&executor, options);
         writer_parity::writers(&executor, options);
-        writer_parity::linked_exports::check(&executor, options);
-        writer_parity::host_callbacks::check(&executor, options);
         writer_parity::checked_writer_expressions(&executor, options);
         typed_physics::checked_root(&executor, options);
         typed_physics::ekf(&executor, options);
@@ -99,6 +97,17 @@ fn each_numeric_executor(probe: impl Fn(&str, &GraphNumericBackend, Optimization
             run("gpu", Some(gpu), opt);
         }
     }
+}
+
+#[test]
+fn callback_contracts_survive_all_loaders() {
+    each_numeric_executor(|_, executor, options| {
+        parity::retained_text(executor, options);
+        parity::callable_forms::check(executor, options);
+        parity::callable_forms::captures(executor, options);
+        writer_parity::linked_exports::check(executor, options);
+        writer_parity::host_callbacks::check(executor, options);
+    });
 }
 
 #[test]

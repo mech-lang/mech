@@ -130,6 +130,7 @@ impl Interface {
         for (name, declaration) in &self.kinds {
             identifier(name)?;
             declaration.kind.validate_tags()?;
+            declaration.validate_sizes()?;
         }
         for (name, export) in &self.values {
             identifier(name)?;

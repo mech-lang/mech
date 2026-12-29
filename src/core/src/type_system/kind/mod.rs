@@ -243,6 +243,30 @@ impl KindDeclaration {
         &self.origin
     }
 
+    /// Check the declaration in its own size scope, including callback
+    /// signatures that mention a formal size of the enclosing template.
+    pub fn validate_sizes(&self) -> Result<(), String> {
+        let mut names = BTreeSet::new();
+        let mut bound = BTreeSet::new();
+        for param in &self.parameters {
+            let name = match param {
+                Formal::Size(name) => {
+                    bound.insert(name.clone());
+                    name
+                }
+                Formal::Kind(name) => name,
+            };
+            if !names.insert(name.clone()) {
+                return Err(format!("duplicate kind parameter '{name}'"));
+            }
+        }
+        let body = match &self.kind {
+            Kind::Nominal { origin, repr, .. } if *origin == self.origin => repr.as_ref(),
+            kind => kind,
+        };
+        Kind::validate_sizes(&[body], &names, &mut bound, &BTreeSet::new())
+    }
+
     /// Check a lowered family application without looking up a possibly
     /// shadowed name or granting access to the representation. Both the
     /// affine marker and the full specialized representation must agree.
@@ -404,7 +428,9 @@ impl Kinds {
     }
 
     pub fn lookup(&self, name: &str) -> Result<Kind, String> {
-        self.parse(name, 0)?.concrete()
+        let kind = self.parse(name, 0)?.concrete()?;
+        kind.validate_callbacks(&BTreeSet::new())?;
+        Ok(kind)
     }
 
     pub fn resolve(&self, annotation: &str) -> Result<Kind, String> {
@@ -413,12 +439,16 @@ impl Kinds {
 
     pub fn suffix(&self, annotation: &str) -> Result<Kind, String> {
         let source = parse::ascii(annotation);
-        self.parse(parse::kirby(&source)?, 0)
+        let kind = self.parse(parse::kirby(&source)?, 0)?;
+        kind.validate_callbacks(&BTreeSet::new())?;
+        Ok(kind)
     }
 
     pub fn parameter(&self, name: &str, annotation: &str) -> Result<Param, String> {
         let source = parse::ascii(annotation);
-        self.param(name, parse::kirby(&source)?, 0)
+        let param = self.param(name, parse::kirby(&source)?, 0)?;
+        param.kind.validate_callbacks(&BTreeSet::new())?;
+        Ok(param)
     }
 
     /// Expand arguments once. The template already contains the identities its
@@ -494,7 +524,6 @@ impl Kinds {
         // this in the local scope so a failed declaration is transactional.
         scope.pending.insert(name.to_owned());
         let mut parameters = Vec::new();
-        let mut names = BTreeSet::new();
         let (mut kinds, mut sizes) = (vec![], vec![]);
         for arg in args {
             let (formal, key) = if let Some(var) = arg.strip_prefix('*') {
@@ -510,9 +539,6 @@ impl Kinds {
                 return Err(format!("expected *T or n<u64>, found '{arg}'"));
             };
             kind_identifier(key)?;
-            if !names.insert(key) {
-                return Err(format!("duplicate kind parameter '{key}'"));
-            }
             parameters.push(formal);
         }
         let definition = if right.starts_with('<') {
@@ -564,41 +590,15 @@ impl Kinds {
         if affine && !matches!(definition, Kind::Nominal { .. }) {
             return Err("only a nominal data declaration may introduce affinity".into());
         }
-        // Do not defer unresolved names to a client that happens to have a
-        // like-named size. Callback sizes are scoped by their own signatures.
-        let body = match &definition {
-            Kind::Nominal { repr, .. } if nominal => repr.as_ref(),
-            _ => &definition,
+        let declaration = KindDeclaration {
+            kind: definition,
+            origin,
+            parameters,
         };
-        let mut bound: BTreeSet<String> = parameters
-            .iter()
-            .filter_map(|formal| match formal {
-                Formal::Size(n) => Some(n.clone()),
-                _ => None,
-            })
-            .collect();
-        let mut references = BTreeSet::new();
-        let mut duplicate = None;
-        body.visit_sizes(&mut |n, binder| {
-            if binder && (names.contains(n) || !bound.insert(n.to_owned())) {
-                duplicate = Some(n.to_owned());
-            }
-            references.insert(n.to_owned());
-        });
-        if let Some(n) = duplicate {
-            return Err(format!("duplicate size binder '{n}' in '{name}'"));
-        }
-        if let Some(n) = references.difference(&bound).next() {
-            return Err(format!("missing or wrong-role size '{n}' in '{name}'"));
-        }
-        self.import(
-            name,
-            KindDeclaration {
-                kind: definition,
-                origin,
-                parameters,
-            },
-        )
+        declaration
+            .validate_sizes()
+            .map_err(|e| format!("{e} in '{name}'"))?;
+        self.import(name, declaration)
     }
 }
 

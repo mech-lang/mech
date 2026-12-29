@@ -498,27 +498,59 @@ impl Kinds {
     }
 
     fn signature(&self, inputs: &[&str], result: &str, depth: usize) -> Result<Kind, String> {
-        let mut scope = self.clone();
-        let mut params = Vec::new();
-        for arg in inputs {
+        let fields = inputs.iter().map(|arg| {
             if arg.starts_with('[') && cut(arg, ':')?.is_some() && inputs.len() > 1 {
                 return Err("name input parameters to delimit matrix extents".into());
             }
-            let (name, kind) = if positions(arg)?.iter().any(|(i, c)| *c == '<' && *i > 0) {
-                annotated(arg)?
+            if positions(arg)?.iter().any(|(i, c)| *c == '<' && *i > 0) {
+                annotated(arg)
             } else {
-                ("", *arg)
-            };
+                Ok(("", *arg))
+            }
+        });
+        // An enclosing signature or declaration may bind a size referenced
+        // here. Validate once that entire boundary is available.
+        self.callable(fields, result, depth).map(Kind::Function)
+    }
+
+    /// Resolve retained parameter annotations and a result as a single
+    /// signature, with the same rules as either function-kind notation.
+    pub fn resolve_signature(
+        &self,
+        inputs: &[(String, String)],
+        result: &str,
+    ) -> Result<Signature, String> {
+        let annotations = inputs
+            .iter()
+            .map(|(_, text)| ascii(text))
+            .collect::<Vec<_>>();
+        let fields = inputs
+            .iter()
+            .zip(&annotations)
+            .map(|((name, _), text)| Ok((name.as_str(), kirby(text)?)));
+        let signature = self.callable(fields, kirby(&ascii(result))?, 0)?;
+        signature.validate()?;
+        Ok(signature)
+    }
+
+    fn callable<'a>(
+        &self,
+        fields: impl Iterator<Item = Result<(&'a str, &'a str), String>>,
+        result: &str,
+        depth: usize,
+    ) -> Result<Signature, String> {
+        let mut scope = self.clone();
+        let mut inputs = Vec::new();
+        for field in fields {
+            let (name, kind) = field?;
             let param = scope.param(name, kind, depth)?;
             scope.bind_parameters(&param.kind)?;
-            params.push(param);
+            inputs.push(param);
         }
-        let signature = Signature {
-            inputs: params,
+        Ok(Signature {
+            inputs,
             result: Box::new(scope.parse(result, depth)?.concrete()?),
             writes: None,
-        };
-        signature.validate()?;
-        Ok(Kind::Function(signature))
+        })
     }
 }

@@ -4,7 +4,7 @@ use super::{Access, Kind, Param, Signature, Size, size};
 use crate::type_system::quantity::{Bounds, NumericKind, Repr, Unit};
 use std::collections::{BTreeMap, BTreeSet};
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(super) struct Substitution {
     pub kinds: BTreeMap<String, Kind>,
     pub sizes: BTreeMap<String, Size>,
@@ -84,7 +84,7 @@ impl Substitution {
                 repr: boxed(repr)?,
                 affine: *affine,
             },
-            Kind::Function(sig) => Kind::Function(self.signature(sig)?),
+            Kind::Function(sig) => Kind::Function(self.nested_signature(sig)?),
             Kind::Context(accesses) => Kind::Context(
                 accesses
                     .iter()
@@ -99,6 +99,39 @@ impl Substitution {
             ),
             _ => kind.clone(),
         })
+    }
+
+    /// Entering a callback is different from specializing that callback
+    /// itself. Retain bindings supplied by the enclosing declaration only
+    /// for names that the inner signature does not bind.
+    fn nested_signature(&self, sig: &Signature) -> Result<Signature, String> {
+        if self.sizes.is_empty() {
+            return self.signature(sig);
+        }
+        let mut inner = std::borrow::Cow::Borrowed(self);
+        let mut shadow = |name: &str| {
+            if inner.sizes.contains_key(name) {
+                inner.to_mut().sizes.remove(name);
+            }
+        };
+        for input in &sig.inputs {
+            if let Some(name) = &input.name {
+                shadow(name);
+            }
+        }
+        for kind in sig
+            .inputs
+            .iter()
+            .map(|p| &p.kind)
+            .chain([sig.result.as_ref()])
+        {
+            kind.visit_sizes(&mut |name, binder| {
+                if binder {
+                    shadow(name);
+                }
+            });
+        }
+        inner.signature(sig)
     }
 
     fn signature(&self, sig: &Signature) -> Result<Signature, String> {
@@ -371,14 +404,70 @@ impl Kind {
     }
 }
 
+/// A signature owns its labels and binders. Only free size references can
+/// refer to the enclosing declaration. In particular a callback's fresh
+/// output cannot witness a sibling parameter's width.
+impl Kind {
+    pub(super) fn validate_callbacks(&self, visible: &BTreeSet<String>) -> Result<(), String> {
+        let mut result = Ok(());
+        self.visit(false, &mut |kind| {
+            if let Self::Function(sig) = kind {
+                result = sig.validate_in(visible);
+            }
+            result.is_err()
+        });
+        result
+    }
+
+    /// Collect all witnesses at a single boundary before checking references.
+    /// No lookup falls back to a caller's environment after serialization.
+    pub(super) fn validate_sizes(
+        positions: &[&Kind],
+        names: &BTreeSet<String>,
+        bound: &mut BTreeSet<String>,
+        enclosing: &BTreeSet<String>,
+    ) -> Result<(), String> {
+        let mut refs = BTreeSet::new();
+        let mut duplicate = None;
+        for kind in positions {
+            kind.visit_sizes(&mut |n, binder| {
+                if binder && (names.contains(n) || !bound.insert(n.to_owned())) {
+                    duplicate = Some(n.to_owned());
+                }
+                refs.insert(n.to_owned());
+            });
+        }
+        if let Some(name) = duplicate {
+            return Err(format!("duplicate size binder '{name}'"));
+        }
+        let mut inherited;
+        let visible = if enclosing.is_empty() {
+            &*bound
+        } else {
+            inherited = bound.clone();
+            inherited.extend(enclosing.difference(names).cloned());
+            &inherited
+        };
+        if let Some(name) = refs.difference(visible).next() {
+            return Err(format!("missing or wrong-role size '{name}'"));
+        }
+        for kind in positions {
+            kind.validate_callbacks(visible)?;
+        }
+        Ok(())
+    }
+}
+
 impl Signature {
     /// Check that all shape references have a size-valued input or exactly
     /// one declaration. Return binders are inaccessible to input positions.
     pub fn validate(&self) -> Result<(), String> {
+        self.validate_in(&BTreeSet::new())
+    }
+
+    fn validate_in(&self, enclosing: &BTreeSet<String>) -> Result<(), String> {
         let mut names = BTreeSet::new();
         let mut bound = BTreeSet::new();
-        let mut refs = BTreeSet::new();
-        let mut error = None;
         for param in &self.inputs {
             if let Some(name) = &param.name {
                 if !names.insert(name.clone()) {
@@ -411,26 +500,9 @@ impl Signature {
             ));
         }
         names.extend(type_parameters);
-        for positions in [
-            self.inputs.iter().map(|p| &p.kind).collect::<Vec<_>>(),
-            vec![self.result.as_ref()],
-        ] {
-            for kind in positions {
-                kind.visit_sizes(&mut |n, binder| {
-                    if binder && (names.contains(n) || !bound.insert(n.to_owned())) {
-                        error = Some(format!("duplicate size binder '{n}'"));
-                    }
-                    refs.insert(n.to_owned());
-                });
-            }
-            if let Some(reason) = error {
-                return Err(reason);
-            }
-            if let Some(name) = refs.difference(&bound).next() {
-                return Err(format!("missing or wrong-role size '{name}'"));
-            }
-        }
-        Ok(())
+        let inputs = self.inputs.iter().map(|p| &p.kind).collect::<Vec<_>>();
+        Kind::validate_sizes(&inputs, &names, &mut bound, enclosing)?;
+        Kind::validate_sizes(&[&self.result], &names, &mut bound, enclosing)
     }
 
     /// The recursive frame shares the kind and unit substitutions across
