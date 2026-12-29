@@ -19,6 +19,7 @@ impl Module {
             ieee_intermediates: false,
             host_inputs: BTreeMap::new(),
             external_definitions: BTreeSet::new(),
+            planning_reads: None,
             kinds: Kinds::new(name),
             types: Default::default(),
             machines: Default::default(),
@@ -142,6 +143,9 @@ impl Module {
                     globals.push(stmt);
                 }
             }
+        }
+        if m.planning_reads.is_some() && !handlers.is_empty() {
+            return Err("explicit host projections cannot detach a handler".into());
         }
         // Resolve alias dependencies only in the defining module. A pass with
         // no successful declaration leaves a cycle or a missing dependency.
@@ -340,12 +344,14 @@ impl Module {
                         ("time://clock/clock", ":read") => {
                             Some(Kind::Numeric(NumericKind::scalar(Repr::F64)))
                         }
-                        _ => {
-                            let inferred = match a.operation.as_str() {
-                                ":read" => resolve(provider, &a.path)?,
-                                _ => None,
-                            };
-                            let Some((context, scalar)) = inferred else {
+                        (_, ":read") => {
+                            // The host occurrence walk can prove that a
+                            // declared path has no reader. Frame::access
+                            // still requires a concrete kind at every use.
+                            let Some((context, scalar)) = resolve(provider, &a.path)? else {
+                                if self.planning_reads.is_some() {
+                                    continue;
+                                }
                                 return Err(format!(
                                     "provider {provider} has no schema for {}",
                                     a.path
@@ -354,6 +360,12 @@ impl Module {
                             self.read_names
                                 .insert((provider.into(), a.path.clone()), context);
                             Some(catalog::platform_kind(&scalar.kind_expr())?)
+                        }
+                        _ => {
+                            return Err(format!(
+                                "provider {provider} has no schema for {}",
+                                a.path
+                            ));
                         }
                     };
                 }

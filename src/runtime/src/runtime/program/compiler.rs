@@ -593,9 +593,6 @@ impl ProgramCompiler {
         let names = names.iter().map(|name| (*name).to_owned()).collect();
         let (context, program, _) =
             view.plan_document_inputs(document, inputs, &BTreeSet::new(), Some(&names))?;
-        let program = program
-            .retain_static_outputs(&names)
-            .map_err(|error| canonical_compilation_error(error.to_string()))?;
         let program = view.bind_planning_projection(program, &context, &BTreeSet::new(), true)?;
         let artifact = program.compile_artifact_with_external_contracts(
             &ResidentExternalContractResolver::new(view.resources),
@@ -949,24 +946,32 @@ impl<'a> ProgramCompilerView<'a> {
         let checked = frontend.needs_type_environment(&document.document());
         #[cfg(not(all(feature = "compiler", not(feature = "no_std"))))]
         let checked = false;
-        // A provider read is already an external node in the checked graph.
-        // It cannot be substituted in a detached initializer projection.
-        let (mut schemas, reads, writes, mut values) = if checked {
-            if !index.root.program_contexts().is_empty()
-                || index
-                    .root
-                    .program_imports()
-                    .iter()
-                    .any(|i| matches!(i.alias, Some(SourceImportAlias::Context(_))))
-            {
-                return Err(canonical_compilation_error(
-                    "checked host-input projections cannot detach resource contexts",
-                ));
-            }
-            Default::default()
-        } else {
-            self.canonical_document_resources(&mut frontend, &index.root, &document.document())?
-        };
+        // Check every lexical grant before looking up even one payload.
+        // Checked observations have a declared kind or request inference
+        // during collection, after the module imports have been admitted.
+        let (mut schemas, reads, writes, mut values) = self
+            .canonical_document_resources_with_read_planner(
+                &mut frontend,
+                &index.root,
+                &document.document(),
+                |request| {
+                    if checked {
+                        Ok(None)
+                    } else {
+                        self.resources.plan_read(request).map(Some)
+                    }
+                },
+            )?;
+        if checked && !writes.is_empty() {
+            return Err(canonical_compilation_error(
+                "detached projections cannot stage provider writes",
+            ));
+        }
+        if let Some(name) = external.iter().find(|name| reads.contains_key(*name)) {
+            return Err(canonical_compilation_error(format!(
+                "requested live input {name} conflicts with a configured resource read"
+            )));
+        }
         for (name, input) in inputs {
             if reads.contains_key(name) {
                 return Err(canonical_compilation_error(format!(
@@ -983,21 +988,60 @@ impl<'a> ProgramCompilerView<'a> {
             );
             values.insert(name.clone(), value);
         }
-        let context = CanonicalDocumentPlanning { reads, values };
+        // Select dependencies before requesting representatives for
+        // explicitly typed reads. A discarded observation needs no sample.
+        let select = |program: CanonicalSourceProgram| match published {
+            Some(names) => program
+                .retain_static_outputs(names)
+                .map_err(|error| canonical_compilation_error(error.to_string())),
+            None => Ok(program),
+        };
         #[cfg(all(feature = "compiler", not(feature = "no_std")))]
         if checked {
+            let mut planned = BTreeMap::new();
+            let mut planning_error = None;
             let (live, defaults) = frontend
-                .compile_checked_document_with_inputs(
+                .compile_checked_document_with_observations(
                     &document.document(),
                     Arc::clone(&self.function_catalog),
                     &schemas,
                     external,
                     published.unwrap_or(&BTreeSet::new()),
                     self.graph_options,
+                    &reads,
+                    |provider, path| {
+                        self.checked_observation_schema(&reads, &mut planned, provider, path)
+                            .map_err(|error| {
+                                let message = error.display_message();
+                                planning_error = Some(error);
+                                message
+                            })
+                    },
                 )
-                .map_err(canonical_compilation_error)?;
-            return Ok((context, live, defaults));
+                .map_err(|message| {
+                    planning_error.unwrap_or_else(|| canonical_compilation_error(message))
+                })?;
+            let live = select(live)?;
+            // Validate declared input kinds as well as inferred ones. A
+            // representative initializes a detached projection only. The
+            // executable still receives an observation at every live use.
+            for input in &live.program().inputs {
+                if let Some(request) = reads.get(&input.name) {
+                    let value = self.checked_observation_value(&mut planned, request)?;
+                    value
+                        .rebind(input.schema, value.shape(), live.schemas())
+                        .map_err(|error| {
+                            canonical_compilation_error(format!(
+                                "provider read {} does not match the checked schema: {error:?}",
+                                input.name
+                            ))
+                        })?;
+                    values.insert(input.name.clone(), value.clone());
+                }
+            }
+            return Ok((CanonicalDocumentPlanning { reads, values }, live, defaults));
         }
+        let context = CanonicalDocumentPlanning { reads, values };
         let (live, defaults) = if let Some(names) = published {
             frontend
                 .compile_document_with_planning_contract_schema_drafts(
@@ -1020,7 +1064,7 @@ impl<'a> ProgramCompilerView<'a> {
             )
         }
         .map_err(|error| canonical_compilation_error(error.to_string()))?;
-        Ok((context, live, defaults))
+        Ok((context, select(live)?, defaults))
     }
 
     fn bind_planning_projection(
@@ -1051,7 +1095,6 @@ impl<'a> ProgramCompilerView<'a> {
         program = program
             .bind_input_constants(&constants)
             .map_err(|error| canonical_compilation_error(error.to_string()))?;
-        self.validate_canonical_planning_step_limit(&program)?;
         if !initialization {
             self.validate_canonical_planning_candidate(&program, &BTreeMap::new())?;
             for name in external {
@@ -1080,6 +1123,8 @@ impl<'a> ProgramCompilerView<'a> {
                     .map_err(|error| canonical_compilation_error(error.to_string()))?;
             }
         }
+        // Resource input binding can add live nodes to the final graph.
+        self.validate_canonical_planning_step_limit(&program)?;
         Ok(program)
     }
 

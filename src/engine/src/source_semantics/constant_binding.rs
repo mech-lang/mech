@@ -315,6 +315,10 @@ impl CanonicalSourceProgram {
                 remap(input);
             }
         }
+        for &index in bound_constants.keys() {
+            self.observation_units
+                .remove(&self.program.inputs[index].name);
+        }
         self.program.inputs = self
             .program
             .inputs

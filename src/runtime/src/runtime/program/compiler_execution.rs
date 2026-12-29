@@ -233,13 +233,42 @@ impl ProgramCompilerView<'_> {
                 reads.insert(requests)
             }
         };
+        self.checked_observation_schema(reads, &mut context.checked_reads, provider, path)
+    }
+
+    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    pub(super) fn checked_observation_schema(
+        &self,
+        reads: &BTreeMap<String, ExecutionResourceRequest>,
+        planned: &mut BTreeMap<ExecutionResourceRequest, Value>,
+        provider: &str,
+        path: &str,
+    ) -> MResult<Option<(String, mech_core::BuiltinScalarKind)>> {
         let Some(request) = reads
             .values()
             .find(|r| r.base_uri == provider && r.path == path)
         else {
             return Ok(None);
         };
-        let value = match context.checked_reads.entry(request.clone()) {
+        let value = self.checked_observation_value(planned, request)?;
+        let schema = canonical_planned_read_schema(value)?;
+        let scalar = mech_core::BuiltinScalarKind::from_schema_body(&schema.body)
+            .filter(|_| schema.dimension_parameters.is_empty())
+            .ok_or_else(|| {
+                canonical_compilation_error(format!(
+                    "observation {provider}/{path} requires an explicit payload kind"
+                ))
+            })?;
+        Ok(Some((request.context_name.clone(), scalar)))
+    }
+
+    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    pub(super) fn checked_observation_value<'p>(
+        &self,
+        planned: &'p mut BTreeMap<ExecutionResourceRequest, Value>,
+        request: &ExecutionResourceRequest,
+    ) -> MResult<&'p Value> {
+        let value = match planned.entry(request.clone()) {
             std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
             std::collections::btree_map::Entry::Vacant(entry) => {
                 let value = self
@@ -253,15 +282,7 @@ impl ProgramCompilerView<'_> {
                 entry.insert(value)
             }
         };
-        let schema = canonical_planned_read_schema(value)?;
-        let scalar = mech_core::BuiltinScalarKind::from_schema_body(&schema.body)
-            .filter(|_| schema.dimension_parameters.is_empty())
-            .ok_or_else(|| {
-                canonical_compilation_error(format!(
-                    "observation {provider}/{path} requires an explicit payload kind"
-                ))
-            })?;
-        Ok(Some((request.context_name.clone(), scalar)))
+        Ok(value)
     }
 
     /// A plain consumer may depend on a producer with a nominal kind.

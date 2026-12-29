@@ -236,6 +236,9 @@ pub struct Module {
     // declaration default is evidence about a subsequent turn.
     pub(crate) host_inputs: BTreeMap<String, Kind>,
     pub(crate) external_definitions: BTreeSet<String>,
+    // A detached projection keeps the exact authorized requests until its
+    // live and initializer dependencies have been separated.
+    pub(crate) planning_reads: Option<BTreeMap<String, mech_core::ExecutionResourceRequest>>,
     name: String,
     pub(crate) kinds: Kinds,
     pub(crate) types: crate::source_semantics::DocumentTypes,

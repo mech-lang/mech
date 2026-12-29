@@ -396,6 +396,31 @@ impl CanonicalSourceFrontend {
         published: &BTreeSet<String>,
         options: Optimizations,
     ) -> Result<(CanonicalSourceProgram, Option<CanonicalSourceProgram>), String> {
+        self.compile_checked_document_with_observations(
+            document,
+            catalog,
+            schemas,
+            external,
+            published,
+            options,
+            &BTreeMap::new(),
+            |_, _| Ok(None),
+        )
+    }
+
+    /// Keep admitted observations as input edges until the caller splits
+    /// the live graph from its detached defaults or static selection.
+    pub fn compile_checked_document_with_observations(
+        &self,
+        document: &DocumentSyntax,
+        catalog: Arc<mech_core::FunctionCatalog>,
+        schemas: &BTreeMap<String, SchemaDraft>,
+        external: &BTreeSet<String>,
+        published: &BTreeSet<String>,
+        options: Optimizations,
+        reads: &BTreeMap<String, ExecutionResourceRequest>,
+        resolve: impl FnMut(&str, &str) -> Result<Option<(String, BuiltinScalarKind)>, String>,
+    ) -> Result<(CanonicalSourceProgram, Option<CanonicalSourceProgram>), String> {
         let mut module = Module::empty("main", CatalogScope::new(Some(catalog.clone()))?)?;
         for (name, schema) in schemas {
             let ty = ResolvedType::from_schema_body(&schema.body, &schema.dimension_parameters)
@@ -414,9 +439,14 @@ impl CanonicalSourceFrontend {
             module.host_inputs.insert(name.clone(), kind);
         }
         module.external_definitions.clone_from(external);
-        let module = self.collect_checked_module(document, &[], module, |_, _| Ok(None))?;
-        if !module.requirements().is_empty() || !module.handlers.is_empty() {
-            return Err("explicit host projections cannot detach a provider or handler".into());
+        module.planning_reads = Some(reads.clone());
+        let module = self.collect_checked_module(document, &[], module, resolve)?;
+        if module
+            .requirements()
+            .iter()
+            .any(|r| r.protocol != ProviderAction::Sample)
+        {
+            return Err("explicit host projections cannot detach an effect".into());
         }
         let mut program = Program::default();
         program.link(module)?;
@@ -992,6 +1022,8 @@ impl<'a> Inliner<'a, '_> {
             }
             self.builder.publish_interactive_binding(name, edge, source);
         }
+        self.builder
+            .project_observation_guards(observed.values().map(|(edge, ..)| *edge));
         self.builder.publish_input_defaults()?;
         self.builder.order_document_state_writers();
         let mut graph = self.builder.finish_with_projection(projection)?;
@@ -999,7 +1031,9 @@ impl<'a> Inliner<'a, '_> {
             if let Some(key) = aggregates::storage_key(kind) {
                 graph.observation_units.insert(name.clone(), key);
             }
-            graph = graph.bind_resource_input(&name, request)?;
+            if module.planning_reads.is_none() {
+                graph = graph.bind_resource_input(&name, request)?;
+            }
         }
         graph.state_keys = state_keys;
         graph.callback_selectors = selectors;
@@ -1075,13 +1109,32 @@ impl<'a> Inliner<'a, '_> {
                 *edge
             } else {
                 let edge = self.builder.observation_edge(name, schema, syntax)?;
-                let context = module
-                    .read_names
-                    .get(&(provider.to_owned(), path.to_owned()))
-                    .map_or(ctx, String::as_str);
+                let grant = module
+                    .planning_reads
+                    .as_ref()
+                    .map(|reads| {
+                        reads.get(name).ok_or_else(|| {
+                            self.unsupported("observation outside the admitted resource reads")
+                        })
+                    })
+                    .transpose()?;
+                let context = grant
+                    .map(|r| r.context_name.as_str())
+                    .or_else(|| {
+                        module
+                            .read_names
+                            .get(&(provider.to_owned(), path.to_owned()))
+                            .map(String::as_str)
+                    })
+                    .unwrap_or(ctx);
                 let request = access
                     .request(context)
                     .map_err(|message| internal(SourceSemanticAnchor::for_node(syntax), message))?;
+                if grant.is_some_and(|g| g != &request) {
+                    return Err(
+                        self.unsupported("observation differs from the admitted resource read")
+                    );
+                }
                 observed.insert(name.clone(), (edge, kind, request));
                 edge
             };
@@ -1179,6 +1232,48 @@ impl<'a> Inliner<'a, '_> {
 }
 
 impl SemanticBuilder {
+    /// Observation guards precede all declarations and can be shared
+    /// between defaults and live code. Keep a guard in the live graph
+    /// whenever any non-initializer edge still reads it.
+    fn project_observation_guards(&mut self, inputs: impl Iterator<Item = PendingValue>) {
+        let Some(defaults) = &mut self.input_defaults else {
+            return;
+        };
+        let mut guards = inputs
+            .filter_map(|edge| match edge {
+                PendingValue::Node(id) => Some(id as usize),
+                _ => None,
+            })
+            .collect::<BTreeSet<_>>();
+        if guards.is_empty() {
+            return;
+        }
+        let mut retain = |edge| {
+            if let PendingValue::Node(id) = edge {
+                guards.remove(&(id as usize));
+            }
+        };
+        for (i, node) in self.nodes.iter().enumerate() {
+            if !defaults.nodes.contains(&i) {
+                node.inputs.iter().copied().for_each(&mut retain);
+            }
+        }
+        for state in &self.states {
+            if !defaults.nodes.contains(&(state.producer_node as usize)) {
+                retain(state.initializer);
+            }
+        }
+        for (i, constraint) in self.constraints.iter().enumerate() {
+            if !defaults.constraints.contains(&i) {
+                retain(constraint.value);
+            }
+        }
+        for output in &self.outputs {
+            retain(output.source);
+        }
+        defaults.nodes.extend(guards);
+    }
+
     fn observation_edge(
         &mut self,
         name: &str,

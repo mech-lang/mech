@@ -320,6 +320,184 @@ fn checked_explicit_inputs_project_only_reachable_state_identities() {
 }
 
 #[test]
+fn explicit_inputs_ignore_unused_contexts_and_require_grants_before_planning() {
+    use crate::RuntimeHostInputValue::F64;
+    use std::collections::{BTreeMap, BTreeSet};
+    let sensor = Sensor::default();
+    let mut compiler = RuntimeBuilder::new()
+        .function_catalog(mech_stdlib::source_native_plan_catalog())
+        .resource_provider(Box::new(sensor.clone()))
+        .build_compiler()
+        .unwrap();
+    let supplied = BTreeMap::from([("port".to_owned(), F64(40.))]);
+    let external = BTreeSet::from(["port".to_owned()]);
+    for prefix in ["", "distance<m> := 1\n"] {
+        for path in ["n", "n<f64>"] {
+            let doc = super::canonical_planning_test_document(&format!(
+                "@src := test://a/frame{{:read({path})}}\n{prefix}answer := port + 2.0\nanswer"
+            ));
+            let values = compiler
+                .evaluate_static_document_symbols_with_inputs(&doc, &supplied, &["answer"])
+                .unwrap();
+            assert_eq!(values["answer"], F64(42.));
+            let (product, defaults) = compiler
+                .compile_document_artifact_with_input_initializers(&doc, &supplied, &external)
+                .unwrap();
+            assert_eq!(defaults, supplied);
+            assert_eq!(product.artifact().requirements().len(), 0);
+        }
+        let denied = super::canonical_planning_test_document(&format!(
+            "@src := test://a/frame{{:read(n)}}\n{prefix}answer := @src/n + @src/other + port"
+        ));
+        let error = compiler
+            .compile_document_artifact_with_inputs(&denied, &supplied, &external)
+            .err()
+            .expect("ungranted observation");
+        assert!(error.display_message().contains("other"), "{error:?}");
+        assert_eq!(sensor.planned.load(SeqCst), 0);
+        assert_eq!(sensor.reads.load(SeqCst), 0);
+    }
+}
+
+#[test]
+fn explicit_inputs_project_defaults_without_freezing_live_observations() {
+    use crate::RuntimeHostInputValue::F64;
+    use std::collections::{BTreeMap, BTreeSet};
+    for options in [Optimizations::NONE, Optimizations::ALL] {
+        for prefix in ["", "distance<m> := 1\n"] {
+            let sensor = Sensor::default();
+            let mut compiler = RuntimeBuilder::new()
+                .function_catalog(mech_stdlib::source_native_plan_catalog())
+                .resource_provider(Box::new(sensor.clone()))
+                .build_compiler()
+                .unwrap()
+                .with_graph_optimizations(options);
+            let source = format!(
+                "@src := test://a/frame{{:read(n)}}\n{prefix}answer := @src/n + port\nanswer"
+            );
+            let doc = super::canonical_planning_test_document(&source);
+            let supplied = BTreeMap::from([("port".to_owned(), F64(2.))]);
+            let product = compiler
+                .compile_document_artifact_with_inputs(&doc, &supplied, &BTreeSet::new())
+                .unwrap();
+            assert_eq!(sensor.planned.swap(0, SeqCst), 1);
+            assert_eq!(sensor.reads.load(SeqCst), 0);
+            assert_eq!(product.artifact().requirements().len(), 1);
+            let bytes = super::encode_program_artifact_bytecode_v1(product.artifact()).unwrap();
+            let (mut rt, live) = sensor_runtime(None);
+            rt.set_graph_optimizations(options);
+            rt.load_bytecode_program(&bytes, Volatile).unwrap();
+            for sample in [40., 7.] {
+                deliver(&mut rt, &live, sample).unwrap();
+                assert_eq!(value(&rt, "result"), sample + 2.);
+            }
+            let values = compiler
+                .evaluate_static_document_symbols_with_inputs(&doc, &supplied, &["answer"])
+                .unwrap();
+            assert_eq!(values["answer"], F64(3.));
+            assert_eq!(sensor.planned.swap(0, SeqCst), 1);
+
+            let external = BTreeSet::from(["port".to_owned()]);
+            for term in ["1.0", "@src/n"] {
+                let doc = super::canonical_planning_test_document(&format!(
+                    "@src := test://a/frame{{:read(n<f64>)}}\n{prefix}port := @src/n + 2.0\nanswer := port + {term}\nanswer"
+                ));
+                let (product, defaults) = compiler
+                    .compile_document_artifact_with_input_initializers(
+                        &doc,
+                        &BTreeMap::new(),
+                        &external,
+                    )
+                    .unwrap();
+                assert_eq!(defaults["port"], F64(3.));
+                assert_eq!(product.artifact().inputs().len(), 1);
+                assert_eq!(
+                    product.artifact().requirements().len(),
+                    usize::from(term == "@src/n")
+                );
+                assert_eq!(sensor.planned.swap(0, SeqCst), 1);
+                assert_eq!(sensor.reads.load(SeqCst), 0);
+            }
+        }
+    }
+}
+
+#[test]
+fn checked_explicit_inputs_preserve_only_live_observation_units() {
+    use crate::RuntimeHostInputValue::F64;
+    use std::collections::{BTreeMap, BTreeSet};
+    let sensor = Sensor::default();
+    let mut compiler = RuntimeBuilder::new()
+        .function_catalog(mech_stdlib::source_native_plan_catalog())
+        .resource_provider(Box::new(sensor.clone()))
+        .build_compiler()
+        .unwrap();
+    let supplied = BTreeMap::from([("port".to_owned(), F64(40.))]);
+    let doc = super::canonical_planning_test_document(
+        "@src := test://a/frame{:read(n<m_f64>)}\nanswer := port + 2.0\ndistance := @src/n + 1<m_f64>\ndistance",
+    );
+    let product = compiler
+        .compile_document_artifact_with_inputs(&doc, &supplied, &BTreeSet::new())
+        .unwrap();
+    let bytes = super::encode_program_artifact_bytecode_v1(product.artifact()).unwrap();
+    let artifact = super::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+    let report = crate::preflight_artifact_resource_schemas(&artifact, |site| {
+        let key = artifact
+            .slot_unit_key(site.observation_output.unwrap())
+            .unwrap();
+        assert_eq!(
+            artifact.slot_unit_key(artifact.outputs()[0].source),
+            Some(key)
+        );
+        Ok(crate::ResourceSchemaPreflight::Validated)
+    })
+    .unwrap();
+    assert_eq!(report.resources.len(), 1);
+    assert_eq!(sensor.planned.swap(0, SeqCst), 1);
+    let values = compiler
+        .evaluate_static_document_symbols_with_inputs(&doc, &supplied, &["answer"])
+        .unwrap();
+    assert_eq!(values["answer"], F64(42.));
+    assert!(
+        compiler
+            .evaluate_static_document_symbols_with_inputs(&doc, &supplied, &["distance"])
+            .is_err()
+    );
+    // The unrelated observation has a declared schema. Neither its
+    // discarded projection nor an inadmissible host port needs a sample.
+    assert_eq!(sensor.planned.load(SeqCst), 0);
+    assert_eq!(sensor.reads.load(SeqCst), 0);
+}
+
+#[test]
+fn checked_explicit_inputs_refuse_effects_before_inferred_observations() {
+    use std::collections::{BTreeMap, BTreeSet};
+    let sensor = Sensor::default();
+    let mut compiler = RuntimeBuilder::new()
+        .function_catalog(mech_stdlib::source_native_plan_catalog())
+        .resource_provider(Box::new(sensor.clone()))
+        .build_compiler()
+        .unwrap();
+    for body in [
+        "~total<f64> := 5\n~> tick {\n  total = total + @src/n\n}",
+        "@sink := test://a/frame{:write(m<f64>)}\n@sink/m <- @src/n",
+        "+> missing/{value}\nanswer := @src/n",
+    ] {
+        let doc = super::canonical_planning_test_document(&format!(
+            "@src := test://a/frame{{:read(n)}}\ndistance<m> := 1\n{body}"
+        ));
+        assert!(
+            compiler
+                .compile_document_artifact_with_inputs(&doc, &BTreeMap::new(), &BTreeSet::new())
+                .is_err(),
+            "{body}"
+        );
+        assert_eq!(sensor.planned.load(SeqCst), 0, "{body}");
+        assert_eq!(sensor.reads.load(SeqCst), 0, "{body}");
+    }
+}
+
+#[test]
 fn checked_explicit_inputs_reject_unsupported_ports_before_provider_access() {
     use crate::RuntimeHostInputValue::F32;
     use std::collections::{BTreeMap, BTreeSet};
@@ -337,7 +515,7 @@ fn checked_explicit_inputs_reject_unsupported_ports_before_provider_access() {
         ("~port := 0f32\nport", &none),
         ("port<m> := 1\nport", &none),
         (
-            "@src := test://a/frame{:read(n)}\nanswer := @src/n + port",
+            "@src := test://a/frame{:read(n)}\nanswer := @src/other + port",
             &supplied,
         ),
     ] {

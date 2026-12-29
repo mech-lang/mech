@@ -787,6 +787,19 @@ impl CanonicalSourceProgram {
             }
         }
 
+        if let Some(key) = self.observation_units.remove(input_name) {
+            let origin = format!("@{}/{}", request.context_name, request.path);
+            if self
+                .observation_units
+                .insert(origin, key)
+                .is_some_and(|old| old != key)
+            {
+                return Err(internal(
+                    input_anchor,
+                    "inconsistent observation identities".into(),
+                ));
+            }
+        }
         let requirement = mech_core::ApplicationRequirement::Resource(request);
         let old_requirements = self
             .program

@@ -360,6 +360,11 @@ impl CanonicalSourceProgram {
             .into_iter()
             .filter_map(|(old, key)| Some((*state_ids.get(&old)?, key)))
             .collect();
+        for (index, input) in self.program.inputs.iter().enumerate() {
+            if !inputs.contains(&index) {
+                self.observation_units.remove(&input.name);
+            }
+        }
         self.program.inputs = retain(self.program.inputs, &inputs);
         self.source_map.inputs = retain(self.source_map.inputs, &inputs);
         self.program.nodes = retain(self.program.nodes, &nodes);
