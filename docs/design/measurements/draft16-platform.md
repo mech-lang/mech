@@ -9,6 +9,7 @@ requirements. This comparison starts at `ce6b77b561` on
 fetched. The specification date is 21 December 2026. MechScript is deferred.
 
 See the [verification percentage](../draft16-implementation-plan.md#work-list-for-pr-1030),
+[ordered calls and optional inputs](#ordered-calls-and-optional-inputs),
 [integer ranges and live failures](#integer-ranges-and-live-failures),
 [owners, callback versions and suspension](#owners-callback-versions-and-suspension),
 [consuming inputs](#consuming-provider-inputs-in-a-resident-turn),
@@ -2654,6 +2655,116 @@ controls. The fixed denominator remains 283.
 cargo test --locked --offline -p mech-runtime --test draft16_graph --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks --no-fail-fast --target-dir target/graph-tests -- ownership_parity --nocapture
 python3 -B scripts/draft16_progress.py --case C-0416 --case C-0559
 python3 -B scripts/draft16_progress.py --check --audit-references --since 56d3c673a7
+```
+
+## Ordered calls and optional inputs
+
+At `58d33534b0`, a unary stage could repeat a pure callback. The native
+grammar stopped after the callee in a stage with explicit actuals. Four
+production programs stopped at document indexing with
+`syntax/unexpected-document-source`. A silent function can be unary.
+A writer needs an explicit context. It cannot capture a provider.
+
+The syntax proposed here for review is `seed |3> step(@out, _)`. One
+`_` marks the carried argument. A named argument can also hold that
+marker. The seed runs once before the first call. Other arguments run
+once per invocation in written order. The result becomes the next
+carrier. The unary shorthand and pure elementwise counts still work.
+
+```mech
+<logger> := <@{:write(line<string>)}>
+<writer> := <(logger, string) => string>
+<limited> := <writes-at-most(writer, 1)>
+run(f<limited>, @dest<logger>, s<string>) => <string> :=
+  s |3> f(@dest, _).
+```
+
+A writer selected for `f` can deliver three lines. A replacement
+requiring two writes per invocation fails before the first call. The
+[call tests](../../../src/runtime/tests/support/write_evidence.rs)
+exercise the direct, imported and replaceable forms. The
+[capacity tests](../../../src/runtime/src/runtime/program/tests/writer_capacity.rs)
+use explicit live limits to distinguish the maximum from a site count.
+
+| Boundary | What the tests observed |
+| --- | --- |
+| Checked call, S-0664 and C-0583 | A one-write step repeated three times fits a bound of three. A two-write step costs six. An open contract repeated three times remains unknown. Overflow in the product stays unknown. Zero calls contribute zero even for an unknown step. The diagnostic for two allowed writes names the loop. |
+| Argument and ownership order | A seed send precedes the argument send and body send, including when the carrier is last. Three repetitions deliver seven ordered lines. Reusing a separate consumed ticket fails checking. A zero count runs only the seed. |
+| Capacity | During migration, six possible send sites requested six records. At `1becac53b0` three records and 256 KiB admit either sender. Two records or 96 KiB fail admission. Two independent slots used twice each require four records. An intervening selector edit also requires four. All physical sites retain their identities. |
+| First failure | Starting at 10 m, the second division by two has no whole-number store. Two attempts each stage two actions, deliver none and retain 10 m. Selecting the increment function instead commits 13 m and delivers three step lines followed by the final line. |
+| Explicit cleanup, S-0654 | At `3f4eec88aa` a guarded record failed construction with `source-semantics/unsupported-control-capture`. At `567eed0cea` a consuming close and work send require two writes. A one-write promise fails at close. Failure after both sends preserves lease 10. A retry commits 11 and delivers work then release once. This exercises explicit program cleanup. Cancelling a host reservation has its own protocol. |
+| Live call conversion, C-0380 and C-0477 | At `3f4eec88aa` positive and negative overflow prevent entry after an affine argument and preserve the owner for retry. With an addition in the body as the entry counter, 100, 101, 101 and 200 cm yield 1, 0, 0 and 1 entries and expose 1, 1, 1 and 2 m respectively. |
+| Optional fields and inputs, S-0052 | At `567eed0cea` an inline optional callback input failed parsing with `syntax/unexpected-delimited-content`. Using an alias succeeded. After the grammar repair, `⇒` was still rejected in a linked signature. At `13b2c8a672` the optional tuple member and both arrow spellings preserve absence and present 9. Direct and aliased records agree. |
+
+### Compiler changes and limits
+
+* `9c998718e6` and `cbf369cfbb` align the grammar audit with retained
+  dot literals and #1028. The missing dot alternative reproduced on
+  both `2c084ec712` and `58d33534b0`. The identifier correction record
+  now distinguishes a projection from a plain name.
+* `53e6bbd033` and `714a93f46d` extend the canonical application
+  production, streaming tests and checked calls. A repeated step
+  uses the normal argument layout, substitutions, call effects and
+  transfers. This removes the unary-only path in scalar lowering.
+  Pure loops keep the existing iteration block. Ordered literal
+  counts expand into graph sites within the remaining specialization
+  budget. Ordered elementwise counts are refused. There is no claim
+  of general looping over effects with a live trip count.
+* `1becac53b0` connects immutable selector snapshots to the existing
+  exclusivity analysis. Distinct edits cannot share a reservation.
+  `567eed0cea` builds inactive products from the actual storage schema,
+  including signed lower bounds and optional fields.
+* `13b2c8a672` retains the suffix on each tuple member and argument.
+  Function parameters and results now use the same option construction
+  as annotations. Unicode arrow recognition is local to the type
+  boundary. It preserves literal path text.
+
+Across the eight code and test commits from `58d33534b0` to
+`13b2c8a672`, 39 files gained 1,368 lines and lost 201. The
+`typed_*.rs` contribution was +18/−43, all in `typed_scalar.rs`.
+The seven remaining files total 3,903 lines (+2,501/−3,352 relative
+to `7e6bf7f6fa`). The retained syntax has new member nodes. Existing
+bytecode and interface formats are unchanged. Independent decisions
+still remain in ordinary operator selection, checked graph traversal
+and the event and activation builders.
+
+### Verification at `13b2c8a672`
+
+The selected syntax suites passed 621 tests, including every UTF-8 cut
+of the new application examples. Core passed 487. The engine passed 1,233
+in the resident profile and 544 in a separate compiler-only invocation.
+The runtime passed 904 unit, 52 constant binding, 285 graph and 69 source
+acceptance cases. One manual source timing profiler was ignored. The
+reference audit located 503 credited rows across 65 revisions, 276 Rust
+function names and two CLI controls. All 11 progress tests passed.
+
+The five selected conformance tests passed with the GPU required. For
+each executor the ordered arithmetic control ran six times, covering
+source, compiled artifact and bytecode with optimizations off and on.
+
+| Executor | Additions per run | Dispatched kernels | Host fallback lanes | Device readbacks |
+| --- | ---: | ---: | ---: | ---: |
+| Interpreter | 3 | 0 | 3 | 0 |
+| Resident CPU | 3 | 3 | 0 | 0 |
+| Cranelift JIT | 3 | 3 | 0 | 0 |
+| Apple M3 Metal | 3 | 3 | 0 | 3 |
+
+These counts describe the three additions. The coordinator checked grants,
+staged messages and published results on the host. The native f64 and
+iteration controls passed 21 tests. A separate linked clean-source
+qualification was marked ignored. Those controls do not qualify standalone
+AOT for the new stage syntax.
+
+```sh
+cargo test --offline --locked --target-dir target/graph-tests -p mech-syntax --features compiler,serde --lib --test canonical_recursive_core_schema --test canonical_draft16 --test grammar_correction_ledger --test canonical_application_streaming --test canonical_parser_isolation --test canonical_function_arrows --test canonical_multiline_comprehensions --test canonical_document_classification --no-fail-fast
+cargo test --offline --locked --target-dir target/graph-tests -p mech-core --features full --lib
+cargo test --offline --locked -p mech-engine --features full_compiler,serde,resident-artifact,mech-core/full --lib --test canonical_source_semantics --test canonical_source_structures --test resident_ekf_artifact_closure --no-fail-fast
+cargo test --offline --locked -p mech-engine --no-default-features --features full_compiler --lib --test memory_runtime --test canonical_source_semantics --no-fail-fast
+cargo test --offline --locked -p mech-runtime --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks --lib --test canonical_constant_binding --test source_acceptance --test draft16_graph --no-fail-fast -- --test-threads=2
+CARGO_BUILD_JOBS=2 MECH_REQUIRE_GPU=1 cargo test --offline --locked -p mech-gpu -p mech-stdlib --no-default-features --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native,mech-gpu/draft16-native,mech-gpu/draft16-gpu --test draft16_conformance --target-dir target/graph-tests --no-fail-fast -- --nocapture --test-threads=1 counted_provider_stages_all_executors callback_contracts_survive_all_loaders checked_call_boundaries successful_integer_domains_all_executors owner_and_selector_versions_all_executors
+CARGO_BUILD_JOBS=2 MECH_REQUIRE_GPU=1 cargo test --offline --locked -p mech-gpu -p mech-stdlib --no-default-features --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native,mech-gpu/draft16-native,mech-gpu/draft16-gpu --test canonical_artifact_iteration --test canonical_artifact_f64 --test native_artifact_f64_lowering --target-dir target/graph-tests --no-fail-fast -- --nocapture --test-threads=1
+python3 -B scripts/draft16_progress.py --check --audit-references --since 58d33534b0
+python3 -B -m unittest discover -s scripts/tests -p 'test_draft16_progress.py'
 ```
 
 ## Integer ranges and live failures
