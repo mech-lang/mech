@@ -1718,16 +1718,8 @@ fn retain_document_boundary_result(
     builder: &mut SemanticBuilder,
     value: Option<&CompiledDocumentValue>,
 ) {
-    let (Some(boundary), Some(value)) = (builder.retained_result_boundary, value) else {
-        return;
-    };
-    if value.syntax.range().end <= boundary
-        && builder
-            .retained_result
-            .as_ref()
-            .is_none_or(|(_, syntax)| syntax.range().start <= value.syntax.range().start)
-    {
-        builder.retained_result = Some((value.value, value.syntax.clone()));
+    if let Some(value) = value {
+        builder.retain_document_result(value.value, &value.syntax);
     }
 }
 

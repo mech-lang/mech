@@ -137,6 +137,7 @@ impl ProgramCompilerView<'_> {
     pub(super) fn lower_linked_types(
         &self,
         document: &SourceDocument,
+        frontend: &CanonicalSourceFrontend,
         root: Option<&ResolvedSource>,
         context: &mut CanonicalGraphCompilation<'_>,
     ) -> MResult<Option<CanonicalSourceProgram>> {
@@ -217,8 +218,7 @@ impl ProgramCompilerView<'_> {
             self.retain_compilation_source(uri, document, true);
         }
         link(entry, document, None, &imports)?;
-        let source = self
-            .frontend(document)
+        let source = frontend
             .compile_checked_graph(
                 &document.document(),
                 &program,

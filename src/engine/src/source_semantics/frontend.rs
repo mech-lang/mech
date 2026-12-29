@@ -10146,6 +10146,25 @@ impl SemanticBuilder {
         });
     }
 
+    /// A deferred inline can finish after a later statement. Retain the
+    /// last complete source value before the boundary, in document order.
+    /// The caller can then retain the same occurrence's checked kind.
+    fn retain_document_result(&mut self, value: PendingValue, syntax: &SyntaxNode) -> bool {
+        let Some(boundary) = self.retained_result_boundary else {
+            return false;
+        };
+        if syntax.range().end > boundary
+            || self
+                .retained_result
+                .as_ref()
+                .is_some_and(|(_, prior)| prior.range().start > syntax.range().start)
+        {
+            return false;
+        }
+        self.retained_result = Some((value, syntax.clone()));
+        true
+    }
+
     /// A document result precedes auxiliary constraint queries and
     /// interactive bindings. Both load and subsequent lookup use its ID.
     fn publish_program_result(

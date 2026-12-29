@@ -9179,7 +9179,12 @@ fn canonical_uncalled_functions_do_not_bind_resource_inputs() {
 
 #[test]
 fn inline_and_rooted_interactive_artifacts_retain_the_same_prefix_result() {
-    let prefix = "first := 41.0\nfirst\n";
+    check_interactive_prefix("first := 41.0\nfirst\n");
+    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    check_interactive_prefix("distance<m> := 1\nfirst := 41.0\nfirst\n");
+}
+
+fn check_interactive_prefix(prefix: &str) {
     let source = format!("{prefix}later := first + 1.0\nlater\n");
     let document = canonical_planning_test_document(&source);
     let mut resolver = InMemorySourceResolver::new();
@@ -9226,6 +9231,46 @@ fn inline_and_rooted_interactive_artifacts_retain_the_same_prefix_result() {
             .iter()
             .any(|output| output.name == "document:captured-result")
     );
+}
+
+#[cfg(all(feature = "full_compiler", not(feature = "no_std")))]
+#[test]
+fn interactive_prefix_keeps_the_opaque_identity_on_its_own_result() {
+    for (start, end, sealed) in [("month(6)", "42.0", 0), ("41.0", "month(7)", 1)] {
+        let prefix = format!("<month> ::= <u8:1..=12>\nfirst := {start}\nfirst\n");
+        let source = format!("{prefix}later := {end}\nlater\n");
+        let mut compiler = RuntimeBuilder::new()
+            .function_catalog(mech_stdlib::source_native_plan_catalog())
+            .build_compiler()
+            .unwrap()
+            .with_retained_result_boundary(mech_syntax::document::TextSize(prefix.len() as u32));
+        let product = compiler
+            .compile_interactive_document(&canonical_planning_test_document(&source))
+            .unwrap();
+        let mut accepted = runtime();
+        accepted
+            .load_bytecode_program(
+                product.bytecode(),
+                crate::ResidentDurabilityPolicy::Volatile,
+            )
+            .unwrap();
+        for (index, name) in ["document:captured-result", "result"]
+            .into_iter()
+            .enumerate()
+        {
+            let artifact = product.artifact();
+            let output = artifact.outputs().iter().find(|o| o.name == name).unwrap();
+            let key = artifact.opaque_output_key(output.output);
+            assert_eq!(key.is_some(), index == sealed);
+            let id = accepted
+                .published_outputs()
+                .into_iter()
+                .find_map(|(id, label)| (label == name).then_some(id))
+                .unwrap();
+            let value = accepted.output_value(id).unwrap().unwrap();
+            assert_eq!(value.opaque_identity(), key);
+        }
+    }
 }
 
 #[test]

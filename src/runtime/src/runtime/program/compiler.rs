@@ -1816,7 +1816,8 @@ impl<'a> ProgramCompilerView<'a> {
         #[cfg(all(feature = "compiler", not(feature = "no_std")))]
         if purpose == CanonicalGraphPurpose::Artifact
             && context.active.is_empty()
-            && let Some(program) = self.lower_linked_types(document, resolved, context)?
+            && let Some(program) =
+                self.lower_linked_types(document, &frontend, resolved, context)?
         {
             return Ok((program, 0));
         }

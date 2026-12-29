@@ -424,6 +424,7 @@ impl CanonicalSourceFrontend {
         inliner.builder.install_machines(module);
         inliner.builder.collection_identities = options.tagging;
         inliner.builder.ieee_intermediates = self.ieee_intermediates;
+        inliner.builder.retained_result_boundary = self.retained_result_boundary;
         inliner.emit_document(document, module)
     }
 }
@@ -698,6 +699,7 @@ impl<'a> Inliner<'a, '_> {
         let mut bindings = Vec::new();
         let mut last = None;
         let mut last_syntax = source;
+        let mut retained_kind = None;
         let mut handlers = module.scheduled_handlers().peekable();
         let mut covered = module.global_requirements().to_vec();
         self.begin_effects(module.global_requirements(), None)?;
@@ -820,7 +822,10 @@ impl<'a> Inliner<'a, '_> {
                     bindings.push((name.as_str(), edge, key));
                 }
             }
-            if matches!(operand, Operand::Value(..)) {
+            if let Operand::Value(edge, kind, _) = operand {
+                if self.builder.retain_document_result(edge, syntax) {
+                    retained_kind = Some((kind, syntax));
+                }
                 last = Some(operand);
                 last_syntax = syntax;
             }
@@ -843,9 +848,17 @@ impl<'a> Inliner<'a, '_> {
                 None,
             ),
         };
-        let result = self
-            .builder
-            .publish_program_result(value, last_syntax, true, true, false)?;
+        // Check only the selected prefix result. A nominal capture stays
+        // opaque, and an affine owner may not escape through the prefix.
+        if let Some((kind, site)) = retained_kind
+            && let Some(identity) = Self::output_identity(kind, site)?
+        {
+            output_keys.insert(0, identity);
+        }
+        let retained = self.builder.retained_result_boundary.is_some();
+        let result =
+            self.builder
+                .publish_program_result(value, last_syntax, true, true, retained)?;
         if let Some(key) = key {
             output_keys.insert(result.output, key);
         }
