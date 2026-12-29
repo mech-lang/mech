@@ -1305,6 +1305,7 @@ impl SemanticBuilder {
     pub(super) fn resolved_row(
         &mut self,
         syntax: &SyntaxNode,
+        return_columns: Option<u64>,
         build: impl FnOnce(
             &mut Self,
             usize,
@@ -1321,9 +1322,13 @@ impl SemanticBuilder {
         self.control_depth -= 1;
         let value = result?;
         let item = self.schema_draft_of(value)?;
+        // Preserve a known physical count for static mismatch diagnostics.
+        // Otherwise a fixed return is enforced by completed_matrix_shape at
+        // the actual yield, just like an annotated document comprehension.
         let extent = self
             .constant_yields(&events)
-            .or_else(|| self.indexed_mask_population(&events));
+            .or_else(|| self.indexed_mask_population(&events))
+            .or(return_columns);
         let output = matrix_schema(&item, &[Some(1), extent], syntax)?;
         self.finish_collection(
             syntax,
@@ -3267,7 +3272,7 @@ fn typed_row_filter_rechecks_capacity_and_width_across_decoded_turns() {
             .insert("sample".into(), schema.clone());
         let raw = builder.input_for_node(syntax).unwrap();
         let filtered = builder
-            .resolved_row(syntax, |b, start, events| {
+            .resolved_row(syntax, None, |b, start, events| {
                 let item = b.row_generator(raw, syntax, start, events)?;
                 let limit = b.constant(BuiltinSchema::U16, ValueDataDraft::U16(30_000));
                 let valid =

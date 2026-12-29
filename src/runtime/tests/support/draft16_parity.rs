@@ -1279,15 +1279,70 @@ fn optional_literals(executor: &GraphNumericBackend, options: Optimizations) {
     }
 }
 
+const FILTER_ROWS: &str = "+> sequence\nkeep(x<[f64]:1,3>, mask<[bool]:1,3>) => <[f64]:1,3> :=\n  [x[j] | j <- 1..=x_length, mask[j]].";
+
+#[test]
+fn a_private_quantity_keeps_the_fixed_return_on_the_filter() {
+    use mech_core::{DimensionExpr::Constant, SchemaBody};
+    use mech_engine::{BindingDeclaration, ExecutableNodeBody};
+    use mech_runtime::{InMemorySourceResolver, SourceRequest};
+    let source = "+> rows/{keep}\n~mask<[bool]:1,3> := [true true true]\n\
+                  ~> tick { mask[2] = false }\nout := keep([1 2 3], mask)\nout";
+    for prefix in ["", "tag<m> := 1\n"] {
+        for options in [Optimizations::NONE, Optimizations::ALL] {
+            let rows = format!("{prefix}{FILTER_ROWS}\n<+ keep");
+            let resolver = InMemorySourceResolver::new()
+                .with_string("main.mec", source)
+                .with_string("rows", rows.clone())
+                .with_string("./rows.mec", rows);
+            let product = builder()
+                .source_resolver(resolver)
+                .build_compiler()
+                .unwrap()
+                .with_graph_optimizations(options)
+                .compile_canonical_root(SourceRequest::new("main.mec"))
+                .unwrap();
+            let decoded =
+                mech_engine::decode_program_artifact_bytecode_v1(product.bytecode()).unwrap();
+            for artifact in [product.artifact(), &decoded] {
+                let row = artifact
+                    .nodes()
+                    .iter()
+                    .find(|n| matches!(n.body, ExecutableNodeBody::Comprehension(_)))
+                    .expect("a live filter");
+                let BindingDeclaration::Output { target, .. } =
+                    artifact.bindings()[row.output_bindings.start as usize]
+                else {
+                    panic!("missing filter output")
+                };
+                let schema = artifact.slots()[target.get() as usize].schema;
+                assert!(matches!(artifact.schemas().get(schema).unwrap().body(),
+                    SchemaBody::Matrix { dimensions, .. }
+                        if dimensions.as_ref() == [Constant(1), Constant(3)]));
+                let mut rt = builder().build().unwrap();
+                rt.set_graph_optimizations(options);
+                rt.load_compiled_program(artifact.clone(), Retained)
+                    .unwrap();
+                for _ in 0..2 {
+                    assert_row(&rt, &[1., 2., 3.]);
+                    let error = rt.step_active_program().expect_err("short filter return");
+                    assert!(format!("{error:?}").contains("InvalidShape"), "{error:?}");
+                }
+                assert_row(&rt, &[1., 2., 3.]);
+            }
+        }
+    }
+}
+
 fn filter_returns(executor: &GraphNumericBackend, options: Optimizations) {
     use mech_runtime::{InMemorySourceResolver, ModuleBuildOptions, SourceRequest};
-    const ROWS: &str = "+> sequence\nkeep(x<[f64]:1,3>, mask<[bool]:1,3>) => <[f64]:1,3> :=\n  [x[j] | j <- 1..=x_length, mask[j]].";
+    let rows = FILTER_ROWS;
     let request = || SourceRequest::new("main.mec");
     let config = || ModuleBuildOptions::new("test", "v0.4", "native", &[], &[]);
     for imported in [false, true] {
         for linked in [false, true] {
-            let fresh = ROWS.replace("=> <[f64]:1,3>", "=> <[f64]:1,*k>");
-            for (body, fixed) in [(ROWS, true), (fresh.as_str(), false)] {
+            let fresh = rows.replace("=> <[f64]:1,3>", "=> <[f64]:1,*k>");
+            for (body, fixed) in [(rows, true), (fresh.as_str(), false)] {
                 // The starred return already selects typed shape resolution.
                 if !fixed && linked {
                     continue;
@@ -1367,12 +1422,7 @@ fn filter_returns(executor: &GraphNumericBackend, options: Optimizations) {
                                     });
                                     let why = format!("{e:?}");
                                     assert!(
-                                        if linked {
-                                            why.contains("LexicalIntegrity")
-                                        } else {
-                                            why.contains("InvalidShape")
-                                                || why.contains("Constraint")
-                                        },
+                                        why.contains("InvalidShape") || why.contains("Constraint"),
                                         "{source}: {why}"
                                     );
                                     assert_row(&rt, full);

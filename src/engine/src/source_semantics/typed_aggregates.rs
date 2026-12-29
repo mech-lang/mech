@@ -442,9 +442,18 @@ impl Scalars<'_> {
                     self.value(module, first, &plan.sources[0].source, Destination::Operand)?;
                 let syntax = self.syntax;
                 let erase = self.builder.collection_identities;
+                // The function declares this constructor's result shape.
+                // Other stores and symbolic widths keep their own witnesses.
+                let return_columns = match (site, kind) {
+                    (Destination::Return, Kind::Matrix(_, axes)) => match axes.as_slice() {
+                        [Size::Fixed(1), Size::Fixed(columns)] => Some(*columns),
+                        _ => None,
+                    },
+                    _ => None,
+                };
                 let result = self
                     .builder
-                    .resolved_row(syntax, |builder, start, events| {
+                    .resolved_row(syntax, return_columns, |builder, start, events| {
                         let mut scope = self.scope.clone();
                         for (i, ((_, source), binding)) in
                             generators.iter().zip(&plan.sources).enumerate()
