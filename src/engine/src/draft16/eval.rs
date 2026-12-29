@@ -747,7 +747,7 @@ impl<'a> Frame<'a> {
         // result kind. A tighter declared interval is already in the kind.
         if matches!(op, "+" | "-" | "*" | "/" | "%")
             && !matches!(expr, Expr::Number(..))
-            && !matches!(expr, Expr::Negate(e) if matches!(e.as_ref(), Expr::Number(..)))
+            && !matches!(expr, Expr::Negate(e, _) if matches!(e.as_ref(), Expr::Number(..)))
             && matches!(&value.kind, Kind::Numeric(k) if k.repr.is_integer() && k.interval.is_none())
             && let Data::Number(n) = value.data
         {
@@ -877,14 +877,47 @@ impl<'a> Frame<'a> {
                     Some(k) => self.convert(v, k, Destination::Initializer),
                 }
             }
-            Expr::Negate(e) => {
-                let n = self.expr(e, expected, site)?;
-                if matches!(n.kind, Kind::Nominal { .. }) {
-                    return Err("nominal arithmetic requires explicit unwrapping".into());
+            Expr::Negate(e, checked) => {
+                // Signed literals were handled before this match. A computed
+                // operand owns its rounding point, independently of the store.
+                let input = self.expr(e, None, Destination::Operand)?.fixed()?;
+                let lane = |v: &Value| -> Result<Value> {
+                    if matches!(v.kind, Kind::Nominal { .. }) {
+                        return Err("nominal arithmetic requires explicit unwrapping".into());
+                    }
+                    Ok(Value::numeric(
+                        v.number().ok_or("expected numeric operand")?.negate()?,
+                    ))
+                };
+                let result = if let Kind::Matrix(element, axes) = &input.kind {
+                    let element = lane(&Value::unknown(element))?.kind;
+                    let data = match input.items() {
+                        Some(items) => Data::Items(items.iter().map(lane).collect::<Result<_>>()?),
+                        None => Data::Unknown,
+                    };
+                    Value {
+                        kind: Kind::Matrix(Box::new(element), axes.clone()),
+                        data,
+                    }
+                } else {
+                    lane(&input)?
+                };
+                let element = match &result.kind {
+                    Kind::Matrix(k, _) => k.as_ref(),
+                    k => k,
+                };
+                self.flow.may_fail |= numeric(element)
+                    .is_some_and(|k| !k.repr.component().is_float())
+                    && !input.materialized();
+                if self.recording && self.checking() {
+                    checked.get_or_init(|| {
+                        Box::new(CheckedUnary {
+                            operand: input.kind,
+                            result: result.kind.clone(),
+                        })
+                    });
                 }
-                Ok(Value::numeric(
-                    n.number().ok_or("expected numeric operand")?.negate()?,
-                ))
+                Ok(result)
             }
             Expr::Binary(x, op, y, resolved) => {
                 let left = self.arithmetic_operand(x, op)?;

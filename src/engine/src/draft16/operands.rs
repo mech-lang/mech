@@ -42,7 +42,7 @@ impl Module {
             }
             (K::Identifier | K::PrefixedContextPath | K::ContextValue, _) => Expr::Name(text(n)?),
             (K::Variable, [id]) => return expr(id),
-            (K::NegateFactor, [value]) => Expr::Negate(Box::new(expr(value)?)),
+            (K::NegateFactor, [value]) => Expr::Negate(Box::new(expr(value)?), Site::at(n)),
             (K::Factor | K::Slice | K::SliceRef, [base, selectors @ ..]) => {
                 let mut value = expr(base)?;
                 for s in selectors {

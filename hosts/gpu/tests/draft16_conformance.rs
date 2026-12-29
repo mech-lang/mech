@@ -132,6 +132,9 @@ fn live_float_edges_all_executors() {
         parity::review_composition::check_imaginary_peers(executor, opt);
         parity::review_composition::check_remainder(executor, opt);
         parity::review_composition::check_float_edges(executor, opt);
+        parity::review_composition::promotion_parity::check_live_receivers(executor, opt);
+        parity::review_composition::promotion_parity::zero_rows(executor, opt);
+        parity::review_composition::promotion_parity::zero_operations(executor, opt);
         parity::review_composition::check_float_stores(executor, opt);
         parity::review_composition::check_rational_limits(executor, opt);
         parity::review_composition::check_exact_aggregate_stores(executor, opt);
@@ -147,6 +150,7 @@ fn unit_and_shape_boundaries_all_executors() {
     each_numeric_executor(|name, executor, opt| {
         scale_width(executor, opt);
         promotion_parity::unit_expressions(executor, opt);
+        promotion_parity::normalized_rows(executor, opt);
         promotion_parity::receiver_units(executor, opt);
         catalog_parity::collections(executor, opt);
         catalog_parity::suffixes(executor, opt);

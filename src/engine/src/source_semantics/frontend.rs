@@ -5286,6 +5286,40 @@ impl SemanticBuilder {
         }
     }
 
+    pub(super) fn emit_negation(
+        &mut self,
+        operand: PendingValue,
+        syntax: &SyntaxNode,
+    ) -> Result<PendingValue, SourceSemanticError> {
+        let schema = self.schema_draft_of(operand)?;
+        let scalar = builtin_schema_for_body(&schema.body);
+        let matrix_element = match &schema.body {
+            SchemaBody::Matrix { element, .. } => builtin_schema_for_body(element),
+            _ => None,
+        };
+        let negatable = scalar.or(matrix_element).is_some_and(|schema| {
+            builtin_kind(schema).is_some_and(|kind| {
+                resolved_builtin_type(kind, syntax)
+                    .is_ok_and(|resolved| resolved.satisfies(BuiltinKindPredicate::Negatable))
+            })
+        });
+        if !negatable {
+            return Err(SourceSemanticError {
+                code: if matches!(schema.body, SchemaBody::Dynamic) {
+                    "source-semantics/unresolved-negation-kind"
+                } else {
+                    "source-semantics/non-negatable-kind"
+                },
+                message: "unary negation requires a concrete negatable kind".to_owned(),
+                anchor: SourceSemanticAnchor::for_node(syntax),
+            });
+        }
+        let output = scalar
+            .map(|kind| builtin_schema_draft(kind).into())
+            .unwrap_or(schema);
+        self.emit_checked_operation("math/neg", vec![operand], output, syntax, "unary", None)
+    }
+
     fn factor(&mut self, factor: &FactorSyntax) -> Result<PendingValue, SourceSemanticError> {
         self.factor_with_expected(factor, None)
     }
@@ -5381,41 +5415,7 @@ impl SemanticBuilder {
                     let operand =
                         self.required(value.operand(), value.syntax(), "a unary operand")?;
                     let operand = self.factor(&operand)?;
-                    let schema = self.schema_draft_of(operand)?;
-                    let scalar = builtin_schema_for_body(&schema.body);
-                    let matrix_element = match &schema.body {
-                        SchemaBody::Matrix { element, .. } => builtin_schema_for_body(element),
-                        _ => None,
-                    };
-                    let negatable = scalar.or(matrix_element).is_some_and(|schema| {
-                        builtin_kind(schema).is_some_and(|kind| {
-                            resolved_builtin_type(kind, value.syntax()).is_ok_and(|resolved| {
-                                resolved.satisfies(BuiltinKindPredicate::Negatable)
-                            })
-                        })
-                    });
-                    if !negatable {
-                        return Err(SourceSemanticError {
-                            code: if matches!(schema.body, SchemaBody::Dynamic) {
-                                "source-semantics/unresolved-negation-kind"
-                            } else {
-                                "source-semantics/non-negatable-kind"
-                            },
-                            message: "unary negation requires a concrete negatable kind".to_owned(),
-                            anchor: SourceSemanticAnchor::for_node(value.syntax()),
-                        });
-                    }
-                    let output = scalar
-                        .map(|kind| builtin_schema_draft(kind).into())
-                        .unwrap_or(schema);
-                    self.emit_checked_operation(
-                        "math/neg",
-                        vec![operand],
-                        output,
-                        value.syntax(),
-                        "unary",
-                        None,
-                    )?
+                    self.emit_negation(operand, value.syntax())?
                 }
             }
             FactorValueSyntax::Not(value) => {

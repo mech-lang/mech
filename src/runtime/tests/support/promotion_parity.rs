@@ -643,3 +643,292 @@ pub fn receiver_units(ex: &GraphNumericBackend, opt: Optimizations) {
         });
     }
 }
+
+#[test]
+fn declared_stores_round_once_at_each_live_update() {
+    cpu(check_live_receivers)
+}
+
+pub fn check_live_receivers(ex: &GraphNumericBackend, opt: Optimizations) {
+    // Round binary64(previous binary32 + binary64(0.1)) to binary32 on
+    // every write. Keeping a hidden f64 accumulator would end at 0x3f800000.
+    const WORDS: [u32; 10] = [
+        0x3dcc_cccd,
+        0x3e4c_cccd,
+        0x3e99_999a,
+        0x3ecc_cccd,
+        0x3f00_0000,
+        0x3f19_999a,
+        0x3f33_3334,
+        0x3f4c_ccce,
+        0x3f66_6668,
+        0x3f80_0001,
+    ];
+    for prefix in ["", "tag<m> := 1\n"] {
+        for update in ["t = t + dt", "t += dt"] {
+            let src = format!("{prefix}~t<f32> := 0.0\ndt<f64> := 0.1\n~> tick {{ {update} }}\nt");
+            on_routes(ex, opt, &src, |rt| {
+                assert_eq!(output(rt), Data::F32(F32Bits::from_bits(0)), "{src}");
+                for word in WORDS {
+                    rt.step_active_program().unwrap();
+                    assert_eq!(output(rt), Data::F32(F32Bits::from_bits(word)), "{src}");
+                }
+            });
+        }
+    }
+}
+
+#[test]
+fn normalized_aliases_select_the_operator_before_scaling_rows() {
+    cpu(normalized_rows)
+}
+
+pub fn normalized_rows(ex: &GraphNumericBackend, opt: Optimizations) {
+    let ratio = |numerator, denominator| Data::Rational64 {
+        numerator,
+        denominator,
+    };
+    for (lhs, rhs, expected) in [
+        ("(m / m)_u32", "u32", row([Data::U32(2), Data::U32(1)])),
+        ("m_u32", "m_u32", row([ratio(5, 2), ratio(1, 1)])),
+        ("m_u32", "ft_u32", row([ratio(3125, 381), ratio(1250, 381)])),
+    ] {
+        for aliases in [false, true] {
+            let (prefix, a, b) = if aliases {
+                (
+                    format!("<first> := <{lhs}>\n<second> := <{rhs}>\n"),
+                    "first",
+                    "second",
+                )
+            } else {
+                (String::new(), lhs, rhs)
+            };
+            let src =
+                format!("{prefix}a<[{a}]:1,2> := [5 1]\nb<[{b}]:1,2> := [2 1]\nout := a / b\nout");
+            on_routes(ex, opt, &src, |rt| {
+                assert_eq!(output(rt), expected, "{src}")
+            });
+        }
+    }
+    rejects(
+        opt,
+        "<bad> := <(m / ft)_u32>\na<[bad]:1,2> := [1 2]",
+        "dimensionless scale requires a magnitude",
+    );
+}
+
+#[test]
+fn signed_zero_and_gradual_underflow_in_aliased_rows() {
+    cpu(zero_rows)
+}
+
+pub fn zero_rows(ex: &GraphNumericBackend, opt: Optimizations) {
+    for (repr, normal, tiny, triple, sign, half_normal) in [
+        (
+            "f32",
+            "1.1754943508222875e-38",
+            "1.401298464324817e-45",
+            "4.203895392974451e-45",
+            1u64 << 31,
+            1u64 << 22,
+        ),
+        (
+            "f64",
+            "2.2250738585072014e-308",
+            "4.9406564584124654e-324",
+            "1.4821969375237396e-323",
+            1u64 << 63,
+            1u64 << 51,
+        ),
+    ] {
+        let words = |v: [u64; 4]| {
+            row(v.map(|bits| {
+                if repr == "f32" {
+                    Data::F32(F32Bits::from_bits(bits as u32))
+                } else {
+                    Data::F64(F64Bits::from_bits(bits))
+                }
+            }))
+        };
+        for use_alias in [true, false] {
+            let full = format!("m_{repr}");
+            let (alias, unit) = if use_alias {
+                (format!("<sample> := <{full}>\n"), "sample")
+            } else {
+                (String::new(), full.as_str())
+            };
+            let src = format!(
+                "{alias}a<[{unit}]:1,4> := [{normal} {tiny} -{tiny} {triple}]\n~divisor<{unit}> := 2\n~> tick {{ divisor = -2<{full}> }}\nout := a / divisor\nout"
+            );
+            on_routes(ex, opt, &src, |rt| {
+                assert_eq!(output(rt), words([half_normal, 0, sign, 2]), "{src}");
+                rt.step_active_program().unwrap();
+                assert_eq!(
+                    output(rt),
+                    words([sign | half_normal, sign, 0, sign | 2]),
+                    "{src}"
+                );
+            });
+        }
+        let src = format!(
+            "<reading> := <ft_{repr}>\na<[reading]:1,4> := [-0.0 0.0 -0.0 0.0]\nb<[m_{repr}]:1,4> := a\nb"
+        );
+        on_routes(ex, opt, &src, |rt| {
+            assert_eq!(output(rt), words([sign, 0, sign, 0]), "{src}")
+        });
+    }
+}
+
+#[test]
+fn quantity_lane_operations_preserve_zero_signs_and_abort_before_overflow() {
+    cpu(zero_operations)
+}
+
+pub fn zero_operations(ex: &GraphNumericBackend, opt: Optimizations) {
+    for (repr, max) in [
+        ("f32", "3.4028234663852886e38"),
+        ("f64", "1.7976931348623157e308"),
+    ] {
+        let alias = format!("<reading> := <m_{repr}>\n");
+        let words = |v: [bool; 4]| {
+            row(v.map(|negative| {
+                let value = if negative { -0.0 } else { 0.0 };
+                if repr == "f32" {
+                    Data::F32(F32Bits::from_f32(value as f32))
+                } else {
+                    double(value)
+                }
+            }))
+        };
+        let neg = true;
+        let pos = false;
+        // The inputs cover (-,-), (+,-), (-,+), (+,+). A live tick
+        // flips just the left signs. Compare both versions bit-for-bit.
+        let prelude = format!(
+            "{alias}~a<[reading]:1,4> := [-0.0 0.0 -0.0 0.0]\nb<[reading]:1,4> := [-0.0 -0.0 0.0 0.0]\np<[{repr}]:1,4> := [2 2 -2 -2]\n~> tick {{ a = -a }}\n"
+        );
+        let equal = row([
+            Data::Bool(true),
+            Data::Bool(true),
+            Data::Bool(true),
+            Data::Bool(true),
+        ]);
+        for (expr, initial, after) in [
+            (
+                "-a",
+                words([pos, neg, pos, neg]),
+                words([neg, pos, neg, pos]),
+            ),
+            (
+                "a + b",
+                words([neg, pos, pos, pos]),
+                words([pos, neg, pos, pos]),
+            ),
+            (
+                "a - b",
+                words([pos, pos, neg, pos]),
+                words([pos, pos, pos, neg]),
+            ),
+            (
+                "a * p",
+                words([neg, pos, pos, neg]),
+                words([pos, neg, neg, pos]),
+            ),
+            (
+                "a / p",
+                words([neg, pos, pos, neg]),
+                words([pos, neg, neg, pos]),
+            ),
+            ("a == b", equal.clone(), equal),
+        ] {
+            let src = format!("{prelude}out := {expr}\nout");
+            on_routes(ex, opt, &src, |rt| {
+                assert_eq!(output(rt), initial, "{src}");
+                rt.step_active_program().unwrap();
+                assert_eq!(output(rt), after, "{src}");
+            });
+        }
+        let other = if repr == "f32" { "f64" } else { "f32" };
+        let src = format!(
+            "{alias}a<[ft_{other}]:1,4> := [-0.0 0.0 -0.0 0.0]
+b<[reading]:1,4> := a
+b"
+        );
+        on_routes(ex, opt, &src, |rt| {
+            assert_eq!(output(rt), words([neg, pos, neg, pos]), "{src}")
+        });
+        for (initial, expr, expected, failure) in [
+            (max, "a * 2", 2.0, "floating overflow"),
+            ("0.0", "1 / a", 1.0, "division by zero"),
+            ("-0.0", "1 / a", 1.0, "division by zero"),
+        ] {
+            let known = format!(
+                "{alias}a<[reading]:1,2> := [1 {initial}]
+out := {expr}"
+            );
+            rejects(opt, &known, failure);
+            let src = format!(
+                "{alias}~a<[reading]:1,2> := [1 1]\n~> tick {{ a[2] = {initial}<m_{repr}> }}\nout := {expr}\nout"
+            );
+            let lane = if repr == "f32" {
+                Data::F32(F32Bits::from_f32(expected as f32))
+            } else {
+                double(expected)
+            };
+            let expected = row([lane.clone(), lane]);
+            on_routes(ex, opt, &src, |rt| {
+                assert_eq!(output(rt), expected, "{src}");
+                for _ in 0..2 {
+                    let err = rt.step_active_program().err().expect("invalid second lane");
+                    assert!(format!("{err:?}").contains("Arithmetic"), "{src}: {err:?}");
+                    assert_eq!(output(rt), expected, "{src}");
+                }
+            });
+        }
+    }
+}
+
+#[test]
+fn negation_tracks_each_specialization_before_the_receiving_conversion() {
+    cpu(|ex, opt| {
+        let generic = r#"
+invert(a<[*T]:1,*n>) => <[T]:1,n> := -a.
+distance<[cm_f64]:1,2> := [125 -0.0]
+times<[s_f32]:1,3> := [-3 0.0 4]
+"#;
+        let length = "x<[m_f32]:1,2> := invert(distance)";
+        let time = "y<[s_f32]:1,3> := invert(times)";
+        for (first, second, expected) in [
+            (length, time, &[3.0f32, -0.0, -4.0][..]),
+            (time, length, &[-1.25, 0.0][..]),
+        ] {
+            let source = format!("{generic}{first}\n{second}");
+            on_routes(ex, opt, &source, |rt| {
+                assert_eq!(
+                    output(rt),
+                    row(expected.iter().map(|x| Data::F32(F32Bits::from_f32(*x)))),
+                    "{source}"
+                );
+            });
+        }
+        for prefix in ["", "tag<m> := 1\n"] {
+            let source = format!("{prefix}~a<f64> := 0.0\n~> tick {{ a = -a }}\nout := -a\nout");
+            on_routes(ex, opt, &source, |rt| {
+                for expected in [-0.0, 0.0, -0.0] {
+                    assert_eq!(output(rt), double(expected), "{source}");
+                    rt.step_active_program().unwrap();
+                }
+            });
+        }
+        rejects(
+            opt,
+            "a<[m_u32]:1,2> := [0 1]\nout := -a",
+            "cannot negate an unsigned integer",
+        );
+        rejects(
+            opt,
+            "<tag> ::= <i32>\na := [tag(1) tag(2)]\nout := -a",
+            "nominal arithmetic requires explicit unwrapping",
+        );
+    });
+}

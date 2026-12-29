@@ -341,6 +341,31 @@ impl Scalars<'_> {
             .numeric_comparison(operator, edges, plan, self.syntax)
     }
 
+    pub(super) fn lower_negation<'a>(
+        &mut self,
+        module: &Module,
+        locals: &Locals<'_>,
+        inner: &Expr,
+        site: &'a crate::draft16::UnarySite,
+        slots: &super::Slots<'_>,
+    ) -> Result<(PendingValue, &'a Kind)> {
+        let plan = site
+            .get()
+            .ok_or_else(|| self.error("missing checked negation"))?;
+        let operand = self.value(
+            module,
+            locals,
+            inner,
+            &plan.operand,
+            Destination::Operand,
+            slots,
+        )?;
+        let edge = self
+            .builder
+            .emit_negation(operand, site.source.as_ref().unwrap_or(self.syntax))?;
+        Ok((edge, &plan.result))
+    }
+
     pub(super) fn lower_binary(
         &mut self,
         left: Scalar,
@@ -422,6 +447,10 @@ impl Scalars<'_> {
                     });
                 }
                 Err(self.error(format!("unknown scalar {name}")))
+            }
+            Expr::Negate(inner, site) => {
+                let (edge, result) = self.lower_negation(module, locals, inner, site, slots)?;
+                Ok(Scalar::stored(edge, self.numeric(result)?))
             }
             Expr::Binary(x, op, y, checked) => {
                 let a = self.expression_in(module, locals, x, depth, slots)?;

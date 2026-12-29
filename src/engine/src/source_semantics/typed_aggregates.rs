@@ -635,6 +635,10 @@ impl Scalars<'_> {
                 };
                 self.store_matrix(edge, &plan.result, kind)
             }
+            (Expr::Negate(inner, site), Kind::Matrix(..)) => {
+                let (edge, result) = self.lower_negation(module, locals, inner, site, slots)?;
+                self.store_matrix(edge, result, kind)
+            }
             (Expr::Binary(left, _, right, resolved), Kind::Matrix(..)) => {
                 let checked = resolved
                     .get()

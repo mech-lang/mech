@@ -86,6 +86,13 @@ pub(crate) struct Arm {
     pub value: Expr,
 }
 
+/// Negation preserves axes and units but can change a lane's interval.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct CheckedUnary {
+    pub operand: Kind,
+    pub result: Kind,
+}
+
 /// Monomorphic operand and result kinds before a store. A receiving
 /// annotation may differ in precision, scale and refinement from all three.
 /// Specializations inside functions must never share an instantiation.
@@ -377,6 +384,7 @@ impl<T> std::ops::Deref for Site<T> {
 }
 
 pub(crate) type SelectionSite = Site<CheckedSelection>;
+pub(crate) type UnarySite = Site<CheckedUnary>;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct CheckedIteration {
@@ -432,7 +440,7 @@ pub(crate) enum Expr {
     Text(String),
     Bool(bool),
     Kind(Box<Kind>),
-    Negate(Box<Expr>),
+    Negate(Box<Expr>, UnarySite),
     Binary(Box<Expr>, String, Box<Expr>, Site<CheckedBinary>),
     Call(String, Vec<Expr>, Box<[String]>, Site<CheckedCall>),
     Lambda(Vec<(String, Option<Param>)>, Box<Expr>, Site<CheckedLambda>),
@@ -549,7 +557,7 @@ impl Expr {
     /// and are resolved separately in their defining environment.
     pub(crate) fn numeric_literal(&self) -> Result<Option<Number>> {
         let (literal, negative) = match self {
-            Expr::Negate(inner) => (inner.as_ref(), true),
+            Expr::Negate(inner, _) => (inner.as_ref(), true),
             expr => (expr, false),
         };
         let Expr::Number(raw, suffix) = literal else {
