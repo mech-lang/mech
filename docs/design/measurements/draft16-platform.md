@@ -9,6 +9,7 @@ requirements. This comparison starts at `ce6b77b561` on
 fetched. The specification date is 21 December 2026. MechScript is deferred.
 
 See the [verification percentage](../draft16-implementation-plan.md#work-list-for-pr-1030),
+[owners, callback versions and suspension](#owners-callback-versions-and-suspension),
 [consuming inputs](#consuming-provider-inputs-in-a-resident-turn),
 [exported call obligations](#what-a-client-can-check-without-the-body),
 [kind arguments and lexical captures](#kind-arguments-and-lexical-captures),
@@ -2652,6 +2653,92 @@ controls. The fixed denominator remains 283.
 cargo test --locked --offline -p mech-runtime --test draft16_graph --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks --no-fail-fast --target-dir target/graph-tests -- ownership_parity --nocapture
 python3 -B scripts/draft16_progress.py --case C-0416 --case C-0559
 python3 -B scripts/draft16_progress.py --check --audit-references --since 56d3c673a7
+```
+
+## Owners, callback versions and suspension
+
+Eight groups gained production evidence between `1655e7d475` and
+`f97eed0992`. The tests cover what a caller can observe before and after
+a transfer (§8), suspension (§9.2) and the three corresponding conformance
+cases C-0413 through C-0415. For example, all three assertions below
+contribute to **one** group, C-0415.
+
+| Program change | Observable result |
+| --- | --- |
+| Carry a ten-element row and ordinal 8 through two asynchronous transitions. | The resumed machine returns 8. An alias for the row kind preserves that answer. |
+| Replace the saved row with five elements. | Selection fails during activation at index 8 with upper bound 5. The runtime exposes no result. Loading with index 5 succeeds in the same runtime. |
+| Invoke the machine in a function. | Even an unused function is rejected if the machine can suspend. Synchronous transitions and reversed named arguments yield 8. |
+
+Run `python3 scripts/draft16_progress.py --case C-0415 --case S-0867`
+to compare the completed case with the partial storage case. Adding
+auxiliary controls leaves the denominator unchanged.
+
+### Reproductions and migration
+
+The comparison uses the parent of each change unless another revision
+is given. Line counts include tests. The fixes reuse the existing
+`SemanticBuilder`, artifact, iteration and machine controls. The wire
+format is unchanged.
+
+| Commit | Added | Removed | Observation before the change and the shared rule now used | Remaining boundary |
+| --- | ---: | ---: | --- | --- |
+| `790e0905b2` | 178 | 7 | The compiler refused a consuming selector as an unverified transfer boundary. It now verifies each linked alternative against the checked slot. A wrong mode leaves the prior target installed. | A foreign host factory without an ownership protocol is refused. |
+| `28e1051055` | 206 | 40 | A helper returning a field and a disjoint remainder reported stale owner p at `1655e7d475`. One record or tuple construction now records each projected path and transfers the source root once. The two readouts sum to 14. | A move in another statement cannot reuse the original root. Unproved indexed moves still take it. |
+| `d45ddc3692` | 141 | 22 | The counted application refused a record payload at `1655e7d475`. The compiler and artifact validator now check the entire carrier schema. Iteration uses the resident snapshot and its measured storage. | The body must still be pure. |
+| `040ba78c8d` | 289 | 372 | Two alias cases failed on unknown scalar step. Removed separate maps of numeric locals, closures and selectors. One lexical scope supplies the selected edge and checked value. A saved selector yields 5, 10 and 20 over three turns. | Ordinary document call resolution remains separate. |
+| `dc92ef98fe` | 119 | 13 | A reused encoder had an error site without a successor hint. Transfer evidence now retains the consuming operation and suggests c when it is the unique live successor. | No guess is made about an ambiguous successor. |
+| `115b0cfbcd` | 278 | 279 | An optional loop result and a table returned by a helper failed before emission. The producer supplies its checked edge and kind to a common receiver. This removes separate optional source recognition and Boolean and exact-value traversals. | Table conversion still expands fixed rows. |
+| `f97eed0992` | 591 | 160 | A unit declaration caused an unsupported FSM specification. Without it a suspending function was accepted. Machine declarations, alias axes, argument order and continuation emission now use the canonical machinery. A verifier test mutates the checked target and signature independently. | Affine continuation payloads still need production evidence. |
+
+Over the seven commits 30 files changed (+1,728/−819). The three remaining
+`typed_*.rs` files shrank from 4,133 to 3,926 lines (+387/−594). The
+retirement check still flags 14 references, including environment selection
+and linked graph compilation. The frontend migration remains open in
+[#1034](https://github.com/mech-lang/mech/issues/1034).
+
+### What survives a failed turn
+
+The [ownership tests](../../../src/runtime/tests/support/ownership_parity.rs)
+advance a private encoder through a callback. Two rejected turns leave
+position 8 visible and stage zero actions. Installing a compatible callback
+and then attempting an incompatible replacement leaves the compatible
+callback active. The next turn publishes 9.
+
+The loop test holds a reader on the original byte row `[1 2]` and another
+on the first committed row `[3 4]`. Each attempt advances a private
+encoder twice and then checks a whole-meter store. Two failed attempts
+preserve 9 and 5 m. Retry advances to 11 and `[5 6]`. Both older readers
+still see their own bytes after unload. This provides partial evidence
+for S-0867. Asynchronous readers and general arena non-escape remain open.
+S-0836 also remains partial for reuse of versioned evidence across all
+dependencies.
+
+The [selector and receiver tests](../../../src/runtime/tests/support/specialization_parity.rs)
+forward aliases through nested functions. A live table cell changes from
+200 feet to 300 feet over ten seconds. Direct, imported, nested and
+projected forms give the same speed bits, `0x4018624dd2f1a9fc` then
+`0x402249ba5e353f7d`. Counting two applications of an optional identity
+keeps a single present integer 2 or preserves absence.
+
+The [continuation tests](../../../src/runtime/tests/support/suspension.rs)
+use the public loader, compiled graph and decoded bytecode with optimizations
+off and on. The ordinary graph already rejected the short row at
+`115b0cfbcd`. During the repair, an unused function escaped the suspension
+check and the alias for `[u64]` lost its two open axes. The compiler now
+checks the declaration before specialization and projects the omitted
+shape with two independent dimensions.
+
+At `f97eed0992` the runtime passed 903 unit, 52 constant binding,
+269 graph and 69 source acceptance tests. The manual source profiler was
+ignored. The progress audit found 484 credited rows across 60 revisions,
+254 distinct Rust function names and two documented CLI controls. The
+11 progress tests passed. Historical references do not imply a fresh
+execution of every case.
+
+```sh
+cargo test --offline --locked -p mech-runtime --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks --lib --test canonical_constant_binding --test source_acceptance --test draft16_graph --no-fail-fast -- --test-threads=2
+python3 -B scripts/draft16_progress.py --check --audit-references --since 1655e7d475
+python3 -B -m unittest discover -s scripts/tests -p 'test_draft16_progress.py'
 ```
 
 ## Consuming provider inputs in a resident turn

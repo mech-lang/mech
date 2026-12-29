@@ -856,8 +856,11 @@ also cover relationships between independent filtered rows, exact
 centimeter arguments, replaceable selectors and Boolean table cells.
 
 An opaque aggregate owner can pass through a retained whole-value transfer.
-The previous version survives a failed turn. General field moves and
-reconstruction of partially consumed aggregates remain outside this subset.
+The previous version survives a failed turn. A move from a field consumes
+its container. To retain disjoint fields, return them together in one
+tuple or record. The checker rejects overlapping projections and a second
+use of the consumed root. See [owners, callback versions and suspension](measurements/draft16-platform.md#owners-callback-versions-and-suspension)
+for the restrictions on loops and continuations.
 
 For outputs with a semantic identity, graph revision 18 stores a key
 accessible through `ProgramArtifact::slot_unit_key`. Equal magnitudes in feet
@@ -931,11 +934,10 @@ and grant of the declared slot, including while the quiet body is installed.
 A [deferred assignment](measurements/draft16-platform.md#provider-assignments-and-shared-observations)
 updates the current sample for later reads through any authorized view.
 A send retains the sample and captures its own payload. Each consumes
-one write. Aliases retain separate permission checks. Host kernels with
-provider reads or variable send counts and owner transfers through selected
-callbacks still need work.
-The selector is a
-between-turn host edit. Replaying a sequence of edits requires the host to
+one write. Aliases retain separate permission checks. A linked callback can take an owner if its transfer mode and
+checked target agree with the slot. Host kernels with provider reads,
+variable send counts or an unverified ownership protocol remain unsupported.
+The host can edit a selector between turns. Replaying a sequence of edits requires the host to
 reapply them. Pending deliveries block edits. Imported generics with
 borrowed affine parameters require additional evidence. Guard inference recognizes a direct
 remainder-equals-zero proof. More general proofs may need a checked

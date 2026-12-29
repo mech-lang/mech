@@ -3,7 +3,7 @@
 ## Work list for PR #1030
 
 <!-- draft16-progress -->
-**87.3% verified** · 247 of 283 groups complete · 14 partial · 22 unverified
+**90.1% verified** · 255 of 283 groups complete · 16 partial · 12 unverified
 
 Each required group in the [case ledger](measurements/draft16-platform.csv)
 counts once. A group earns credit when its parent and **every** recorded
@@ -57,12 +57,12 @@ contribute more. Unverified means the ledger lacks evidence for that group.
 | §§1–2 Syntax, names and modules | 100.0% | 12/12 | 0 | 0 |
 | §3 Parameters and shapes | 100.0% | 7/7 | 0 | 0 |
 | §§4–5 Numbers, units and refinements | 66.7% | 20/30 | 5 | 5 |
-| §§6–9 Calls, authority, ownership and turns | 57.7% | 15/26 | 4 | 7 |
+| §§6–9 Calls, authority, ownership and turns | 76.9% | 20/26 | 6 | 0 |
 | §10 Worked examples | 100.0% | 4/4 | 0 | 0 |
 | §11.1 Revised compiler baseline | 100.0% | 30/30 | 0 | 0 |
 | §§11.2–11.3 Interfaces, syntax and inference | 100.0% | 33/33 | 0 | 0 |
 | §11.4 Numeric and dimensional results | 91.7% | 44/48 | 3 | 1 |
-| §§11.5–11.8 Calls, bounds, names and scope | 91.3% | 42/46 | 0 | 4 |
+| §§11.5–11.8 Calls, bounds, names and scope | 97.8% | 45/46 | 0 | 1 |
 | §11.9 Combined cases, recovery and write limits | 95.1% | 39/41 | 1 | 1 |
 | §§12–13 and Appendix A Implementation and migration | 16.7% | 1/6 | 1 | 4 |
 <!-- /draft16-sections -->
@@ -80,14 +80,14 @@ evidence. Issue closure and CI checks are tracked separately.
 | Issue | Verified | Complete | Partial | Unverified |
 | --- | ---: | ---: | ---: | ---: |
 | [#1043](https://github.com/mech-lang/mech/issues/1043) · 12 left | 89.3% | 100/112 | 8 | 4 |
-| [#1039](https://github.com/mech-lang/mech/issues/1039) · 9 left | 35.7% | 5/14 | 1 | 8 |
-| [#1034](https://github.com/mech-lang/mech/issues/1034) · 3 left | 25.0% | 1/4 | 0 | 3 |
+| [#1034](https://github.com/mech-lang/mech/issues/1034) · 3 left | 25.0% | 1/4 | 1 | 2 |
 | [#1042](https://github.com/mech-lang/mech/issues/1042) · 3 left | 90.9% | 30/33 | 3 | 0 |
 | [#1044](https://github.com/mech-lang/mech/issues/1044) · 3 left | 0.0% | 0/3 | 1 | 2 |
 | [#1037](https://github.com/mech-lang/mech/issues/1037) · 2 left | 0.0% | 0/2 | 0 | 2 |
-| [#1040](https://github.com/mech-lang/mech/issues/1040) · 2 left | 77.8% | 7/9 | 1 | 1 |
+| [#1039](https://github.com/mech-lang/mech/issues/1039) · 2 left | 85.7% | 12/14 | 2 | 0 |
 | [#865](https://github.com/mech-lang/mech/issues/865) · 1 left | 83.3% | 5/6 | 0 | 1 |
 | [#1033](https://github.com/mech-lang/mech/issues/1033) · 1 left | 95.0% | 19/20 | 0 | 1 |
+| [#1040](https://github.com/mech-lang/mech/issues/1040) · 1 left | 88.9% | 8/9 | 1 | 0 |
 <!-- /draft16-issues -->
 
 </details>
@@ -116,22 +116,14 @@ observations and missing checks.
 | S-0598 · §5.9 | unverified | Supply explicit operations for nonmultiplicative transformations | [#1037](https://github.com/mech-lang/mech/issues/1037) |
 | S-0654 · §6.4 | partial | Infer ordered obligations and retain public bounds | [#1042](https://github.com/mech-lang/mech/issues/1042) |
 | S-0664 · §6.4.1 | partial | Count prefixes, alternatives, repetition and recursive groups | [#1042](https://github.com/mech-lang/mech/issues/1042) |
-| S-0785 · §8 | unverified | Transfer exactly once and invalidate stale owners | [#1039](https://github.com/mech-lang/mech/issues/1039) |
-| S-0804 · §8.2 | unverified | Validate all ownership exits | [#1039](https://github.com/mech-lang/mech/issues/1039) |
-| S-0808 · §8.3 | unverified | Check outstanding observations before entry | [#1039](https://github.com/mech-lang/mech/issues/1039) |
-| S-0824 · §8.4 | unverified | Consume the container unless a valid remainder is established | [#1039](https://github.com/mech-lang/mech/issues/1039) |
 | S-0830 · §9 | partial | Commit compatible state and ordered actions together | [#1040](https://github.com/mech-lang/mech/issues/1040) |
-| S-0836 · §9.1 | unverified | Invalidate observation evidence when its version changes | [#1034](https://github.com/mech-lang/mech/issues/1034) |
-| S-0850 · §9.2 | unverified | Revalidate after suspension and forbid suspending functions | [#1040](https://github.com/mech-lang/mech/issues/1040) |
+| S-0836 · §9.1 | partial | Invalidate observation evidence when its version changes | [#1034](https://github.com/mech-lang/mech/issues/1034) |
 | S-0854 · §9.3 | partial | Require exactly one retained successor on success | [#1039](https://github.com/mech-lang/mech/issues/1039) |
-| S-0867 · §9.4 | unverified | Keep rollback storage separate from logical ownership | [#1039](https://github.com/mech-lang/mech/issues/1039) |
+| S-0867 · §9.4 | partial | Keep rollback storage separate from logical ownership | [#1039](https://github.com/mech-lang/mech/issues/1039) |
 | C-0267 · §11.4 | unverified | Check constants and live inputs before subsequent arithmetic. Hexadecimal values denote binary64 bits. Repeat decimal tests in n-body, EKF and particles. | [#1043](https://github.com/mech-lang/mech/issues/1043) |
 | C-0288 · §11.4 | partial | Two inputs in `1..5` sum to `2..=8`. On `u8`, adding `200..=255` and `1..=10` can succeed in `201..=255`. Subtracting `4..=7` from `2..=5` gives `-5..=1` before intersection and `0..=1` on success. Retain both overflow and underflow checks. The product of `-3..=2` and `-4..=5` lies in `-15..=12`. | [#1043](https://github.com/mech-lang/mech/issues/1043) |
 | C-0380 · §11.4.3 | partial | Repeat with the sign bit set, unknown targets and inlining. Reject known overflow. Live overflow prevents entry, transfer and publication. Skipped calls cannot fail. Reject implicit `m_f64` to `cm_f32` even for 1.25. In reverse scaling, the largest finite magnitude stays finite and the least subnormal rounds to signed zero. | [#1043](https://github.com/mech-lang/mech/issues/1043) |
 | C-0390 · §11.4.3 | partial | Check reverse order, pairwise inequality and three distinct mixed-unit keys where supported. Explicit `m_f64` stores of both inch values equal `middle`. Twelve inches equal one foot. Both fall below stored `0.3048` meters but round to it on conversion. | [#1043](https://github.com/mech-lang/mech/issues/1043) |
-| C-0413 · §11.6 | unverified | Allow exclusive transfers. Reject double consumption in guards, sibling inputs and repeated iterations. | [#1039](https://github.com/mech-lang/mech/issues/1039) |
-| C-0414 · §11.6 | unverified | Reject `same` on an affine owner, duplication and unknown foreign behavior. Accept `move`. | [#1039](https://github.com/mech-lang/mech/issues/1039) |
-| C-0415 · §11.6 | unverified | Let a machine retain a width-10 row. Reject the index after replacement with width 5. Reject function suspension. | [#1039](https://github.com/mech-lang/mech/issues/1039) |
 | C-0466 · §11.8 | unverified | Reject implicit point arithmetic outside §5.9, implicit angle and logarithmic conversions and implicit approximate roots. Test explicit library contracts separately. | [#1044](https://github.com/mech-lang/mech/issues/1044) |
 | C-0477 · §11.9 | unverified | Use `whole` and `checked` from §5.7.2. Count entries to `whole`. | [#1043](https://github.com/mech-lang/mech/issues/1043) |
 | C-0583 · §11.9.2 | partial | One call to `twice` costs two. A fixed loop of three one-write calls costs three. A loop with an unknown trip count and a write-free body costs zero writes if its control is also write-free. | [#1042](https://github.com/mech-lang/mech/issues/1042) |
