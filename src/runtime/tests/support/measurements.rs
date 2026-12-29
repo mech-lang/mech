@@ -47,6 +47,13 @@ fn temperature_points_and_differences_have_distinct_contracts() {
 pub fn temperatures(ex: &GraphNumericBackend, opt: Optimizations) {
     for (expr, n, d) in [
         ("celsius-reading(in-celsius(fahrenheit(32r64)))", 0, 1),
+        ("y<K_r64> := 180<degree-F_r64>
+y", 100, 1),
+        (
+            "difference(in-celsius(fahrenheit(212r64)), in-celsius(fahrenheit(32r64)))",
+            100,
+            1,
+        ),
         ("fahrenheit-reading(in-fahrenheit(celsius(-40r64)))", -40, 1),
         (
             "difference(in-celsius(fahrenheit(212r64)), celsius(0r64))",
