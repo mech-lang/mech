@@ -4709,8 +4709,8 @@ The former scalar-only operand check and inline document emitter have
 been replaced. The document and linked traversals remain separate.
 The three surviving `typed_*.rs` files gained 33 lines and now have
 4,113 lines. The retirement scan still identifies 14 locations for review.
-The complete set of provider and schema boundaries for S-0377 remains
-open under [#1043](https://github.com/mech-lang/mech/issues/1043).
+See [admission of finite input values](#admission-of-finite-input-values)
+for the subsequent provider and schema checks in S-0377.
 
 ### Reproducing the matrix and receiver checks
 
@@ -4772,6 +4772,163 @@ Python tests passed. `bash scripts/check-unsafe-boundaries.sh` still stops
 at `hosts/gpu/build.rs`. The same command at `2c084ec712` printed the
 same diagnostic and locations. The new coordinator path retains its
 existing publication authority entry. No exception was added.
+
+### Scaling record fields and exact products
+
+At `cd1844f3e4` the [receiver tests](../../../src/runtime/tests/support/numeric_receivers.rs)
+add four cases to [#1043](https://github.com/mech-lang/mech/issues/1043).
+The direct and stored values occupy different lanes of the same record.
+They can differ even though they come from the same live input.
+
+* The binary64 value `0.010000000596046449` meters rounds directly to
+  `0x3f800001` in binary32 centimeters. A binary64 centimeter store yields
+  a halfway value, which rounds to `0x3f800000`. Both complex components
+  preserve that distinction. A real argument gets a positive zero
+  imaginary part. Exact centimeter components give
+  `144115196665790475/144115188075855872` and `16777217/16777216`.
+* The binary64 value `0.01` meters scales to a little over one centimeter.
+  In the first lane an explicit binary64 centimeter store gives one.
+  The second lane goes straight to an integer, where the fraction fails.
+  Two failed attempts leave both earlier values at 25. The retry publishes
+  two values of 50 and the old snapshot remains readable.
+* Halving `2^-62` meters in rational arithmetic requires a denominator
+  of `2^63`. Even a floating result declaration cannot rescue that
+  multiplication. It fails at compilation for a known value and during
+  the turn for a live one. Converting to centimeters before multiplying
+  gives the representable `25/2^61`.
+* Scaling `i64::MAX/100` meters gives exactly `i64::MAX` centimeters at
+  an operand, return or call. Replacing the denominator with 50 fails
+  after cancellation. An unproved implicit argument is rejected before
+  invocation. A checked binding can do the conversion on each turn.
+
+These tests complete S-0263 and S-0552 together with the earlier
+[conversion ledger](draft16-platform.csv). The five tests, including
+`record_receivers_all_executors`, passed on the public source, artifact
+and bytecode routes with both optimizer settings. The configurations
+were interpreter, resident CPU, native JIT and Apple M3 Metal.
+Selecting a numeric executor does not imply that a record construction
+or rational conversion dispatched a device kernel.
+
+```sh
+MECH_REQUIRE_GPU=1 cargo test --offline --locked -p mech-gpu -p mech-stdlib --no-default-features --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native,mech-gpu/draft16-native,mech-gpu/draft16-gpu --test draft16_conformance -- --test-threads=1 --nocapture numeric_receivers record_receivers_all_executors
+```
+
+The revision adds 240 test lines and changes no production lines.
+The follow-up `a2fbdb02fe` moves three files to resolve three Rust
+module layout collisions and adds three module attributes. The layout
+check and the explicit device-reader test passed. The 213 CLI checks
+also passed on the earlier scheduling and IEEE code. The ledger audit
+checked 567 rows across 83 revisions and all 12 progress tests passed.
+
+### Admission of finite input values
+
+Before [#1043](https://github.com/mech-lang/mech/issues/1043) revision
+`8d9cff31ce`, a packet with an infinite binary32 value replaced an
+earlier valid sample. A direct provider read returned infinity from a
+binary32 matrix or from inside an enum nested in a tuple. The compiler
+could report a generic nonfinite constant after planning an invalid
+host default. A raw snapshot may still store the original bits.
+
+`RuntimeHostInput::validate` now checks scalar values and all floating
+matrix entries before either submission policy can alter the queue.
+The compiler and coordinator apply the same check to detached inputs.
+The existing provider registry and resident binding both check planned
+and actual reads through `checked_resource_input`. Staged reads use the
+same check. They reuse `ValueData::has_finite_components`, including
+for dynamic and nested values. No provider is invoked to validate a
+queued sample.
+
+The [input controls](../../../src/runtime/src/runtime/program/tests/resource_input_schema.rs)
+check both float widths and both components of complex values. A bad
+sample cannot replace a queued pair of negative zero and the smallest
+positive subnormal. The same rule holds for a table, enum, option,
+record, tuple, matrix, set, map key or value, and dynamic payload.
+A driverless read with either infinity or NaN dispatches no arithmetic
+and sends nothing. A new read containing negative zero succeeds.
+A consuming provider sees commit, three aborts and commit. The queue
+keeps its original head on every abort. The IEEE option in
+[#1075](https://github.com/mech-lang/mech/issues/1075) never relaxes
+input admission. These checks complete S-0377.
+
+### Stability across a failed resume
+
+The [suspension tests](../../../src/runtime/tests/support/suspension.rs)
+and [staged writer](../../../src/runtime/tests/support/scheduled_writes.rs)
+at `d94ef4a68b` complete S-0830 for
+[#1040](https://github.com/mech-lang/mech/issues/1040). Input 10
+produces an argument of 11 and saves 12 in a continuation. Preparing
+a resume at 2 gives 11.5. Aborting that candidate and trying both
+signs of zero retains the old epoch, wakeup and result. At −2 the live
+guard changes arms. The saved values still give 25, and the committed
+resume consumes the wakeup. This exercises ordinary turn boundaries.
+The durable journal still declines suspended frames.
+
+In a separate writer, a saved callback reads the previous target while
+the pending edit selects the next one. Two failed attempts leave the
+counter, distance and sink unchanged. Retrying commits 3 and 10 m
+and delivers `two`, `advanced`, `done`. The next successful turn uses
+the replacement to reach 6 and 5 m and delivers `same`, `doubled`, `done`.
+The subject and both guards are evaluated on the correct versions.
+
+### Matching columns under a live callback
+
+[The column control](../../../src/runtime/tests/support/scheduled_writes.rs)
+at `5895f01f28` compares a three-by-one addition in meters to the same
+binary64 addition without units. Each runs four turns through three
+loaders with both optimizer settings. After the first successful turn
+the replacement causes two overflows. The first staged line stays
+private each time. The retry delivers both lines and publishes
+`[9;12;0]`. All arithmetic counts, dispatches, readbacks and first
+errors match within each executor. The test excludes elapsed times.
+
+The interpreter evaluates three host lanes per success. Resident CPU,
+Cranelift and Metal dispatch three lanes, in three kernels without
+grouping and one with grouping. Only Metal reads back, once per
+dispatch. See [standalone columns](#standalone-matching-unit-columns)
+for the separate compact executable and instruction comparison.
+This control extends [#1044](https://github.com/mech-lang/mech/issues/1044).
+
+### Shared optional conversions and verification
+
+`Scalars::store_optional_payload` used to create a separate lexical
+binding and construct both match arms directly. At `e199fed06f` it
+uses `SemanticBuilder::collection_binding` and `case_values`, shared
+with ordinary matching and selectors. Only the present arm performs
+the conversion. Absence uses the actual converted result schema.
+The ordinary and linked paths both remove the temporary binding
+after building the block. The checked row and option tests pass.
+The retirement audit at `5895f01f28` still has three typed files and
+14 references to review.
+
+The [CI run](https://github.com/mech-lang/mech/actions/runs/52574012837)
+exposed three static test failures after the arithmetic planner gained a
+mode parameter. At `5dc80b9d60` the checker follows the new planner and
+requires exactly one resolution. The added mutation tests detect
+repeating or bypassing that decision. The type-system check and all
+40 tests passed locally.
+
+| Revision | Production added / removed | Tests added / removed | Other changes |
+| --- | ---: | ---: | --- |
+| `8d9cff31ce` | 52 / 0 | 379 / 0 | Input admission |
+| `e199fed06f` | 86 / 106 | 0 / 0 | Shared optional conversion |
+| `5dc80b9d60` | 0 / 0 | 18 / 2 | Architecture checker +10 / −3 |
+| `d94ef4a68b` | 0 / 0 | 197 / 0 | Suspended guards and ordered delivery |
+| `5895f01f28` | 0 / 0 | 104 / 0 | Live matching-unit columns |
+
+The unfiltered engine run passed 1,242 tests. The runtime library
+passed 910 tests with a manual profiler ignored. The graph suite passed
+359 after correcting a malformed test program. The 18 targeted controls
+and the separate column comparison passed on Apple M3. The counts
+refer to the tested revisions and overlap across suites.
+
+```sh
+cargo test --offline --locked -p mech-runtime --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks --lib --test draft16_graph --no-fail-fast -- --test-threads=2 nonfinite_packets_cannot_replace_a_pending_sample public_reads_validate_every_real_and_complex_provider_lane nonfinite_provider_observations_never_reach_arithmetic_or_delivery nonfinite_reserved_samples_abort_before_arithmetic_and_recover nonfinite_host_packets numeric_receivers nested_provider_values_are_checked_before_public_read nonfinite_host_defaults_fail_before_live_input_projection exact_receivers_in_rows_and_options optional_payload
+cargo test --locked --offline -p mech-runtime --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks --test draft16_graph -- --test-threads=2 retained_arguments_and_saved_payloads_survive_a_changing_resume_guard stable_ optional_ staged_lines_follow_the_match_subject_guard_and_saved_selector
+MECH_REQUIRE_GPU=1 cargo test --offline --locked -p mech-gpu -p mech-stdlib --no-default-features --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native,mech-gpu/draft16-native,mech-gpu/draft16-gpu --test draft16_conformance -- --nocapture --test-threads=1 numeric_receivers record_receivers_all_executors nonfinite_ retained_arguments_and_saved_payloads suspended_resume_guard_all_executors staged_lines_follow_the_match_subject_guard_and_saved_selector live_float_edges exact_receivers_in_rows_and_options optional_inputs optional_rectangular_witnesses
+MECH_REQUIRE_GPU=1 cargo test --offline --locked -p mech-gpu -p mech-stdlib --no-default-features --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native,mech-gpu/draft16-native,mech-gpu/draft16-gpu --test draft16_conformance -- --test-threads=1 --nocapture matching_unit_columns_share_dispatch_failure_and_retry
+python3 -B scripts/check-type-system.py
+python3 -B -m unittest scripts.tests.test_check_type_system
+```
 
 ## Provider assignments and shared observations
 

@@ -3,7 +3,7 @@
 ## Work list for PR #1030
 
 <!-- draft16-progress -->
-**97.5% verified** · 276 of 283 groups complete · 5 partial · 2 unverified
+**98.9% verified** · 280 of 283 groups complete · 1 partial · 2 unverified
 
 Each required group in the [case ledger](measurements/draft16-platform.csv)
 counts once. A group earns credit when its parent and **every** recorded
@@ -39,10 +39,11 @@ through a replaceable slot. Now `"x" |3> slot(@out, _)` delivers three
 lines with three records. Two records fail reservation. Each of the two
 linked writers has a separate send site on each iteration.
 
-**What still earns zero?** S-0830 covers stability and publication.
-The journal restores a held sample and its pending actions. Suspended
-captures still need a complete stability check. Compare these cases
-with `python3 scripts/draft16_progress.py --case S-0830 --case S-0867`.
+**What still earns zero?** C-0603 covers checking values and calls.
+Evidence for an individual arithmetic expression cannot establish that
+all source routes check the same operations and effects before use.
+Compare it with the completed suspension checks using
+`python3 scripts/draft16_progress.py --case C-0603 --case S-0830`.
 
 The ledger records the revision of each observation. A newly discovered
 missing case can reopen its group. Even at 283/283, a release would need a
@@ -55,13 +56,13 @@ backend qualification and green integration checks.
 <!-- draft16-outcomes -->
 | Observed outcome | Completed groups |
 | --- | ---: |
-| Result published | 230 |
-| Compile rejection | 156 |
-| Admission rejection | 11 |
-| Turn aborted | 57 |
+| Result published | 234 |
+| Compile rejection | 158 |
+| Admission rejection | 12 |
+| Turn aborted | 61 |
 | Regression passed | 30 |
 
-These rows overlap. Each of the 276 distinct completed groups earns one point, even when it covers several outcomes.
+These rows overlap. Each of the 280 distinct completed groups earns one point, even when it covers several outcomes.
 <!-- /draft16-outcomes -->
 
 The stages come from the [ledger](measurements/draft16-platform.csv).
@@ -84,8 +85,8 @@ contribute more. Unverified means the ledger lacks evidence for that group.
 | --- | ---: | ---: | ---: | ---: |
 | §§1–2 Syntax, names and modules | 100.0% | 12/12 | 0 | 0 |
 | §3 Parameters and shapes | 100.0% | 7/7 | 0 | 0 |
-| §§4–5 Numbers, units and refinements | 90.0% | 27/30 | 3 | 0 |
-| §§6–9 Calls, authority, ownership and turns | 96.2% | 25/26 | 1 | 0 |
+| §§4–5 Numbers, units and refinements | 100.0% | 30/30 | 0 | 0 |
+| §§6–9 Calls, authority, ownership and turns | 100.0% | 26/26 | 0 | 0 |
 | §10 Worked examples | 100.0% | 4/4 | 0 | 0 |
 | §11.1 Revised compiler baseline | 100.0% | 30/30 | 0 | 0 |
 | §§11.2–11.3 Interfaces, syntax and inference | 100.0% | 33/33 | 0 | 0 |
@@ -107,10 +108,8 @@ evidence. Issue closure and CI checks are tracked separately.
 <!-- draft16-issues -->
 | Issue | Verified | Complete | Partial | Unverified |
 | --- | ---: | ---: | ---: | ---: |
-| [#1043](https://github.com/mech-lang/mech/issues/1043) · 3 left | 97.3% | 109/112 | 3 | 0 |
 | [#1044](https://github.com/mech-lang/mech/issues/1044) · 2 left | 33.3% | 1/3 | 1 | 1 |
 | [#1034](https://github.com/mech-lang/mech/issues/1034) · 1 left | 75.0% | 3/4 | 0 | 1 |
-| [#1040](https://github.com/mech-lang/mech/issues/1040) · 1 left | 88.9% | 8/9 | 1 | 0 |
 <!-- /draft16-issues -->
 
 </details>
@@ -127,10 +126,6 @@ observations and missing checks.
 <!-- draft16-remaining -->
 | Group | Evidence | Required behavior | Issue |
 | --- | --- | --- | --- |
-| S-0263 · §4.2 | partial | Round only at the receiving boundary | [#1043](https://github.com/mech-lang/mech/issues/1043) |
-| S-0377 · §4.7 | partial | Enforce finite results, gradual underflow, ties to even and signed zero | [#1043](https://github.com/mech-lang/mech/issues/1043) |
-| S-0552 · §5.7 | partial | Respect store, operand and call boundaries | [#1043](https://github.com/mech-lang/mech/issues/1043) |
-| S-0830 · §9 | partial | Commit compatible state and ordered actions together | [#1040](https://github.com/mech-lang/mech/issues/1040) |
 | C-0603 · §12.2 | unverified | Enforce conversions, witnesses, ownership and provider access before use | [#1034](https://github.com/mech-lang/mech/issues/1034) |
 | C-0610 · §12.3 | partial | Verify all execution observations including matching-unit code generation | [#1044](https://github.com/mech-lang/mech/issues/1044) |
 | C-0653 · §13.1 | unverified | Require identical observations from source and wire | [#1044](https://github.com/mech-lang/mech/issues/1044) |
@@ -182,7 +177,17 @@ had 19 of 38 required issues closed (50.0%). The open work comprises 11
 language and qualification issues, five CI issues and three stack issues.
 Four follow-ups are outside that count.
 
-**Current checkpoint.** [Optional lane grouping](measurements/draft16-platform.md#optional-lane-grouping)
+**Current checkpoint.** [Input admission](measurements/draft16-platform.md#admission-of-finite-input-values)
+and [stability across a failed resume](measurements/draft16-platform.md#stability-across-a-failed-resume)
+complete S-0377 and S-0830. Invalid samples leave a good queued
+value intact. A retry sees the current guard and the saved arguments.
+
+**Earlier checkpoint.** [Scaling record fields and exact products](measurements/draft16-platform.md#scaling-record-fields-and-exact-products)
+completes S-0263 and S-0552. A direct conversion and an explicit
+intermediate store produce distinct binary32 values. A floating return
+cannot conceal an earlier rational overflow.
+
+**Earlier checkpoint.** [Optional lane grouping](measurements/draft16-platform.md#optional-lane-grouping)
 completes S-0836. Changing the divisor while keeping the same row shape
 can change which error comes first. Both schedules preserve the error
 order, the previous result and the order of the writes on retry.
