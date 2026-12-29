@@ -5165,6 +5165,43 @@ cargo test --target-dir target/browser-check82 --offline --locked -p mech-runtim
 cargo test --target-dir target/browser-check82 --locked --offline -p mech-runtime --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks --test draft16_graph -- --test-threads=2 alias_views_are_checked_before_sharing_an_observation clock_samples_two_paths
 ```
 
+### Field writeback and interactive results
+
+At `58c2de7024` a projection and its writeback use the same selected
+field. Before this change the two selector edges differed even for a
+boolean field. The engine test compares them before constant
+deduplication. Ordinary stores, checked table cells and ordered scatter
+updates now carry the base version, selector edges and assignment
+operation together through right-hand-side evaluation.
+
+The two spellings `t[1].d` and `t.d[1]` share the table update control.
+From a column of 10 and 6 integer meters, adding 100 centimeters and
+halving the second distance publishes 11 and 3. Both subsequent attempts
+fail on the fractional second distance. Neither attempt publishes the
+first update or leaves staged effects. This passed from source, compiled
+graph and bytecode on the resident CPU with optimizations off and on.
+
+At `2d3527d241` the checked graph uses the configured root frontend.
+Previously adding `distance<m> := 1` dropped the captured prefix result
+from an interactive document. Both inline and rooted programs now
+publish 41 for the captured prefix and 42 for the final expression
+after decoding. Ordinary compilation of the same document still has
+no capture. A private month in either position keeps its opaque identity
+only on that output. The builder selects the last complete expression in
+source order before the boundary.
+
+The assignment change adds 99 production lines and removes 112.
+The interactive change adds 42 and removes 17. Together they add 110
+test lines and remove one. The retirement audit at `2d3527d241` still
+finds 13 references for review. The three remaining files have 4,082
+lines. C-0603 remains partial in [#1034](https://github.com/mech-lang/mech/issues/1034).
+
+```sh
+cargo test --locked --offline -p mech-engine --features full_compiler,serde,resident-artifact,mech-core/full --lib field_assignment_reuses_the_projection_selector
+cargo test --locked --offline -p mech-runtime --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks --test draft16_graph checked_platform_composition
+cargo test --locked --offline -p mech-runtime --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks --lib prefix
+```
+
 ### CI before the provider changes
 
 The [pull request run](https://github.com/mech-lang/mech/actions/runs/52577337185)
