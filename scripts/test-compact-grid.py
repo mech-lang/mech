@@ -34,6 +34,10 @@ use compact_runtime::{Heap, NativeStatus, OwnerStorage};
 use std::{ffi::c_void, io::{Read, Write}};
 unsafe extern "C" {
     fn mech_compact_closed_v2(heap:*mut c_void,input:*const u64,output:*mut u64)->NativeStatus;
+    #[cfg(shared_grid)]
+    fn mech_metal_grid_allocate(bytes:usize)->*mut u8;
+    #[cfg(shared_grid)]
+    fn mech_metal_grid_release(ptr:*mut u8);
 }
 fn main() {
     let args=std::env::args().collect::<Vec<_>>();
@@ -49,6 +53,16 @@ fn main() {
     let mut out=[0u64;6];
     let mut storage=OwnerStorage::default();
     let mut heap=Heap::with_owner_storage(&mut storage);
+    #[cfg(shared_grid)]
+    let shared=unsafe {
+        heap.share_grid_pages(mech_metal_grid_allocate, mech_metal_grid_release);
+        let ptr=mech_metal_grid_allocate(bytes.len());
+        assert!(!ptr.is_null());
+        // This input stays live across the synchronous call and is read only.
+        ptr.copy_from_nonoverlapping(bytes.as_ptr(),bytes.len());
+        input[start]=ptr as u64;
+        ptr
+    };
     let status=unsafe {mech_compact_closed_v2((&mut heap as *mut Heap).cast(),input.as_ptr(),out.as_mut_ptr())};
     assert!(data.iter().flat_map(|x|x.to_le_bytes()).eq(bytes.iter().copied()));
     eprintln!("peak {}",heap.counters.peak_payload_bytes);
@@ -66,6 +80,11 @@ fn main() {
     }
     heap.discard_private();
     assert_eq!(heap.counters.live_payload_bytes,0);
+    #[cfg(shared_grid)]
+    unsafe {
+        assert_eq!(std::slice::from_raw_parts(shared,bytes.len()),bytes.as_slice());
+        mech_metal_grid_release(shared);
+    }
 }
 """
 
@@ -130,6 +149,8 @@ def build(driver, tmp, source, eligible, metal=False, positions=None, compressed
         lib = tmp / "libgrid.dylib"
         subprocess.run(["swiftc", "-emit-library", bridge, "-o", lib], check=True)
         cmd += ["-C", f"link-arg={lib}"]
+        if metal == "transfers":
+            cmd += ["--cfg", "shared_grid"]
     subprocess.run(API["compact_runtime_link"](cmd, obj), cwd=tmp, check=True)
 
 
@@ -648,6 +669,12 @@ def metal_update(driver):
                 assert run.stdout == struct.pack(fmt, *result), (n, exponent)
                 tag = 5 if exponent < 500 else 2
                 assert f"metal-domain {n} {tag}".encode() in run.stderr, run.stderr
+        # At 128³ both the retained input and the writable destination
+        # use shared buffers. A constant signal has zero periodic differences.
+        run = subprocess.run([tmp/"worker", "128"], input=struct.pack("<d", 1.) * 128**3,
+                             capture_output=True, check=True)
+        assert run.stdout == struct.pack("<d", 2.) * 128**3
+        assert b"metal-domain 128 5" in run.stderr, run.stderr
 
 
 if __name__ == "__main__":

@@ -10,7 +10,11 @@ private enum GridError: Error { case device, bindings }
 private final class GridDevice {
     let device: MTLDevice
     let queue: MTLCommandQueue
-    var pages = [UInt: MTLBuffer]()
+    struct Page {
+        let buffer: MTLBuffer
+        let thread: ObjectIdentifier
+    }
+    var pages = [UInt: Page]()
     var cache = [String: MTLComputePipelineState]()
     init?() {
         guard let d = MTLCreateSystemDefaultDevice(), let q = d.makeCommandQueue() else { return nil }
@@ -30,7 +34,8 @@ private final class GridDevice {
     // the device. The compact caller keeps them live until we join.
     func borrow(_ p: UnsafeMutableRawPointer, _ bytes: Int) -> (MTLBuffer, Int)? {
         let ptr = UInt(bitPattern: p)
-        for (base,buffer) in pages where ptr >= base && ptr-base < UInt(buffer.length) {
+        for (base,page) in pages where ptr >= base && ptr-base < UInt(page.buffer.length) {
+            let buffer = page.buffer
             let offset = Int(ptr-base)
             guard bytes <= buffer.length-offset else { return nil }
             return (buffer,offset)
@@ -65,6 +70,17 @@ private final class GridDevice {
         }
         fault.contents().storeBytes(of: UInt32(0), as: UInt32.self)
         encoder.setComputePipelineState(kernel)
+        // While small levels execute, large live buffers can lose residency
+        // between synchronous submissions. Declare the caller's retained
+        // pages on each transfer-mode encoder while the working set fits.
+        // This is only a residency hint. No new shader bindings or reads.
+        // The destination has its own writable binding, including subviews.
+        if tag != 1 && !pages.isEmpty && device.currentAllocatedSize <= device.recommendedMaxWorkingSetSize {
+            let thread = ObjectIdentifier(Thread.current)
+            for page in pages.values where page.thread == thread && page.buffer !== out {
+                encoder.useResource(page.buffer, usage: .read)
+            }
+        }
         encoder.setBuffer(out, offset: direct?.1 ?? 0, index: 0)
         encoder.setBuffer(fault, offset: 0, index: 1)
         var side = UInt32(n)
@@ -138,7 +154,7 @@ public func gridAllocate(_ bytes: UInt) -> UnsafeMutableRawPointer? {
           let buffer = gpu.device.makeBuffer(length: Int(bytes), options: .storageModeShared)
     else { return nil }
     let p = buffer.contents()
-    gpu.pages[UInt(bitPattern:p)] = buffer
+    gpu.pages[UInt(bitPattern:p)] = GridDevice.Page(buffer: buffer, thread: ObjectIdentifier(Thread.current))
     return p
 }
 

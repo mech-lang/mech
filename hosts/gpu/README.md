@@ -566,6 +566,12 @@ On macOS, a host may register `mech_metal_grid_allocate` and
 of its private scratch. The heap then retains up to eight mappings.
 Requests no larger than a quarter of a shared buffer use separate
 storage so the next large result can reuse the whole buffer.
+When Metal allocations fit the device's recommended working set,
+transfer-mode encoders declare retained buffers from the submitting
+thread with `useResource`. This helps keep larger arrays resident while
+smaller grids execute. The output buffer keeps its writable binding.
+The declarations add no kernel arguments and do not extend allocation
+lifetimes beyond the synchronous command.
 The bridge binds a live subrange at its byte
 offset, borrows whole aligned pages for the duration of a synchronous
 command or stages a copy. The host still executes the source control
