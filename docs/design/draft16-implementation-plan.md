@@ -3,7 +3,7 @@
 ## Work list for PR #1030
 
 <!-- draft16-progress -->
-**74.2% verified** · 210 of 283 groups complete · 24 partial · 49 unverified
+**75.3% verified** · 213 of 283 groups complete · 23 partial · 47 unverified
 
 Each required group in the [case ledger](measurements/draft16-platform.csv)
 counts once. A group earns credit when its parent and **every** recorded
@@ -26,6 +26,14 @@ If the receiver applied the first of two sends and its reply was lost,
 a restarted host must hold the second send until it resolves the first.
 A fresh process now does so with the synchronous resident journal.
 
+**What still earns zero?** Consider replacing a logger in a slot that
+permits one write. Mech rejects a linked replacement that would write
+twice. The replacement never runs and the next turn still uses the original
+logger. C-0589 also covers a callback supplied by the host and a missing
+write bound. Until all cases have evidence, the group earns zero.
+Compare it with a completed group by running
+`python3 scripts/draft16_progress.py --case C-0587 --case C-0589`.
+
 The ledger records the revision of each observation. A newly discovered
 missing case can reopen its group. Even at 283/283, a release would need a
 fresh run on the proposed revision, review of the shared compiler path,
@@ -43,13 +51,13 @@ contribute more. Unverified means the ledger lacks evidence for that group.
 | --- | ---: | ---: | ---: | ---: |
 | §§1–2 Syntax, names and modules | 100.0% | 12/12 | 0 | 0 |
 | §3 Parameters and shapes | 28.6% | 2/7 | 3 | 2 |
-| §§4–5 Numbers, units and refinements | 60.0% | 18/30 | 5 | 7 |
+| §§4–5 Numbers, units and refinements | 63.3% | 19/30 | 5 | 6 |
 | §§6–9 Calls, authority, ownership and turns | 34.6% | 9/26 | 4 | 13 |
 | §10 Worked examples | 100.0% | 4/4 | 0 | 0 |
 | §11.1 Revised compiler baseline | 100.0% | 30/30 | 0 | 0 |
 | §§11.2–11.3 Interfaces, syntax and inference | 97.0% | 32/33 | 0 | 1 |
-| §11.4 Numeric and dimensional results | 87.5% | 42/48 | 5 | 1 |
-| §§11.5–11.8 Calls, bounds, names and scope | 78.3% | 36/46 | 2 | 8 |
+| §11.4 Numeric and dimensional results | 89.6% | 43/48 | 4 | 1 |
+| §§11.5–11.8 Calls, bounds, names and scope | 80.4% | 37/46 | 2 | 7 |
 | §11.9 Combined cases, recovery and write limits | 58.5% | 24/41 | 4 | 13 |
 | §§12–13 and Appendix A Implementation and migration | 16.7% | 1/6 | 1 | 4 |
 <!-- /draft16-sections -->
@@ -66,8 +74,8 @@ evidence. Issue closure and CI checks are tracked separately.
 <!-- draft16-issues -->
 | Issue | Verified | Complete | Partial | Unverified |
 | --- | ---: | ---: | ---: | ---: |
-| [#1043](https://github.com/mech-lang/mech/issues/1043) · 18 left | 83.9% | 94/112 | 10 | 8 |
 | [#1042](https://github.com/mech-lang/mech/issues/1042) · 17 left | 48.5% | 16/33 | 4 | 13 |
+| [#1043](https://github.com/mech-lang/mech/issues/1043) · 15 left | 86.6% | 97/112 | 9 | 6 |
 | [#1039](https://github.com/mech-lang/mech/issues/1039) · 9 left | 35.7% | 5/14 | 1 | 8 |
 | [#1036](https://github.com/mech-lang/mech/issues/1036) · 7 left | 56.2% | 9/16 | 4 | 3 |
 | [#1035](https://github.com/mech-lang/mech/issues/1035) · 5 left | 83.9% | 26/31 | 0 | 5 |
@@ -111,8 +119,8 @@ column uses the original counts before rounding. The comparison with
 `--since` names every group that advanced or regressed.
 
 To check citations, run `python3 scripts/draft16_progress.py --audit-references`
-in a checkout with the cited Git history. At this checkpoint, 210 groups
-draw on 371 rows from 38 revisions. The audit found 141 distinct Rust
+in a checkout with the cited Git history. At this checkpoint, 213 groups
+draw on 374 rows from 40 revisions. The audit found 144 distinct Rust
 function names at their cited revisions and two CLI control descriptions
 in the migration report. It checks that names can be found. It cannot
 verify the assertions, identify duplicate function names or rerun tests.

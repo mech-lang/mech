@@ -461,6 +461,20 @@ history and effects run in the resident graph. The interpreter selector
 runs the checked scalar primitive on the CPU. It keeps the resident
 program and its revision. A requested unavailable executor is an error.
 
+The separate binary32 compute path preserves elementwise axes through
+`core/require-finite`. Invalid host samples and overflowing input conversions
+fail at admission. Checked CPU and WebGPU dispatches publish only successful
+turns. A rejected turn preserves the last accepted state and outputs.
+A checked GPU plan supports at most 255 checks and reads one eight-byte
+fault record per attempted turn. See [device and browser results](measurements/draft16-platform.md#checked-compute-execution).
+
+For Rust callers, `Repr::promote`, `Number::resolve_binary` and
+`Number::resolve_comparison` return `BinaryError` on failure.
+`NoPromotion` carries both representations in operand order. The compiler
+uses the source occurrence to name the operand that would round.
+`String::from(error)` preserves the text API for callers that need it.
+The executable artifact format is unchanged.
+
 `--no-opt` turns off optional type-driven graph rewrites, packed filtering,
 lane batching and numeric specialization. Mandatory checks remain active.
 Configured compute hosts keep their own backend selectors and require the

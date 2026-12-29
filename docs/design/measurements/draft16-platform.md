@@ -2647,6 +2647,136 @@ python3 -B scripts/draft16_progress.py --case C-0416 --case C-0559
 python3 -B scripts/draft16_progress.py --check --audit-references --since 56d3c673a7
 ```
 
+## Numeric diagnostics and checked compute turns
+
+At `ed7df7a737`, 7 of 32 native particle tests passed. The default projection
+could lose a host-supplied input, and checked arithmetic could change the
+shape of a particle output. The [browser particle run](https://github.com/mech-lang/mech/actions/runs/52454894863/job/162274061704)
+reported `[1,2,16384]` where the renderer needed `[2,16384]`. The
+[EKF run](https://github.com/mech-lang/mech/actions/runs/52454894863/job/162274061748)
+failed to compile a WGSL literal. Chrome rejected the decimal spelling of
+the largest finite binary32 value.
+
+The same locked test build on `2c084ec712` stopped before execution.
+`MatrixEqual` and `line_shape` were unused under the engine's warning
+policy. A separate diagnostic run capped engine lints at warnings on that
+checkout. All 32 base tests ran successfully with that override. The
+branch results below use the repository's normal lint settings.
+
+| Commit | Added | Removed | Shared implementation | Remaining scope |
+| --- | ---: | ---: | --- | --- |
+| `31874d72e5` | 36 | 15 | Both WGSL emitters use the selected binary32 bits, including signed zero and finite extremes | Shader acceptance alone cannot establish device arithmetic |
+| `3e6316659d` | 64 | 11 | Direct host inputs and aliases use the same projection for initial values. Live reads keep their own edges | A requested input still needs a value and a live use |
+| `8409404da5` | 151 | 35 | Port validation checks all lanes before layout changes, broadcast or sampling, including binary64 to binary32 narrowing | Transport data can still contain invalid samples before admission |
+| `d4eacac1c3` | 738 | 545 | Elementwise lowering keeps finite checks and the original axes. One-shot native execution reuses resident dispatch and fault handling | The GPU plan refuses more than 255 checked operations. The session reads an eight-byte integrity record per attempted turn |
+| `a1fd4eaab1` | 44 | 0 | Tests for S-0336 and C-0283 passed before changes to numeric diagnostics | These establish specific interval and scale rules |
+| `c7746533d1` | 180 | 47 | Both source routes use the core refusal and the operand occurrence for C-0473. Constant checking no longer drops the structured error when a visit does not own the operation record | Ordinary documents and linked modules still have separate operand traversal |
+
+### What a verified group establishes
+
+* **S-0336.** Two inputs in `1..=10` holding 8 and 3 publish 11. The
+  decoded semantic identity matches `2..=20` and differs from a singleton
+  at 11. A receiver restricted to `1..=10` fails during compilation.
+  A wider receiver cannot rescue `255u8 + 1u8`.
+* **C-0283.** A half meter has exact scale 1/2. A unit of twice a square
+  meter has scale 2. Its square root would require an irrational length
+  scale. Both `(1/2)` and `0.5` fail the unit expression's integer power
+  rule during compilation. The same tests cover the foot scale under
+  exponentiation and division, whole-number stores, zero, negative and
+  cyclic declarations.
+* **C-0473.** The original error for `wide + y` only reported the lack
+  of a lossless promotion. It now explains why some `u64` values lose
+  precision in `f64` and names `wide` as the operand to convert explicitly.
+  The tests change the name, order, representations and scalar or row
+  shape, with and without an unrelated unit declaration.
+
+The positive numeric cases run with fresh resident CPU sessions for
+source, compiled artifacts and decoded bytes, with optimizations disabled
+and enabled. The negative cases require a specific compiler diagnostic
+before an artifact exists. These three groups do not qualify every backend.
+
+### Checked compute execution
+
+`canonical_host_input_can_be_live_without_an_alias` initially failed with
+`source-semantics/unknown-published-binding`. With a supplied 40 and a live
+input of 50, `port + 2f32` now produces 52 from both compiled and decoded
+artifacts. The chained default is 42. Missing and unused ports fail.
+Two port tests initially admitted nonfinite values. They now reject bad
+samples including an unselected lane and a finite value too large for the
+receiving representation.
+
+`checked_elementwise_dispatch_rejects_hidden_overflow_and_recovers` uses
+compiled and decoded artifacts on CPU and native WebGPU. A successful
+turn publishes state `[2,2]` and inverses `[0.5,0.125]`. Squaring the
+maximum binary32 input fails before a reciprocal can hide the overflow.
+A zero on another lane also triggers a later division check. Both
+executors report the earlier operation and preserve all published
+outputs. A two-turn request with the divisor derived from `2^-63` then
+commits one turn, rejects the next and recovers with state `[4,4]` and
+inverses `[4,1]` on a valid retry.
+
+At `d4eacac1c3`, 19 compute tests and 106 GPU host tests passed (63 library,
+10 publication, 33 particle). The native adapter reported Apple M3 Metal.
+The browser used the software adapter. The lifecycle, dynamic and static
+compute, served document and 16,384-particle checks passed. Three particle
+completions read 24 integrity bytes and zero output bytes. Browser EKF
+comparisons passed on one and 1,000 CPU filters and 1,000 WebGPU filters,
+each with and without the continuity edit. These browser checks are
+separate from synchronous hardware replay of the 4,096-frame trace.
+
+The artifact format is unchanged. The physical plan reuses the two-word
+fault binding. In the native profile, adapter selection and planning are
+in `setup`, while device creation is now included in `pipeline_and_upload`.
+Compare total times across this change.
+
+### Reproducing these checks
+
+At `c7746533d1`, all four focused numeric tests below passed. Core passed
+483 tests and its `no_std` check. The compiler-only engine profile passed
+415 library, 93 canonical semantics and 29 memory tests. The full
+artifact profile passed 1,020 library, 177 canonical semantics, 22
+structures and five EKF closure tests. During the diagnostic change the
+runtime profile passed 903 library, 155 graph and 69 acceptance tests.
+One manual phase profiler was ignored. The ten progress-counter tests
+also passed. These counts describe individual suites. The ledger counts
+each requirement just once.
+
+Use the locked compiler and runtime commands in [Reproduction](#reproduction).
+The source-only build caught a field that the reduced compiler never read.
+It now retains operand syntax only when semantic diagnostics are enabled.
+
+```sh
+cargo check --locked -p mech-engine --no-default-features --features source
+cargo test --locked -p mech-compute --lib
+cargo test --locked -p mech-runtime --no-default-features \
+  --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks \
+  --test draft16_graph -- operand_intervals_and_receiving_intervals_remain_distinct \
+  unit_declarations_are_lexical_before_scale_resolution exact_and_rounded_quantity_receivers \
+  precision_diagnostic_identifies_the_operand_that_would_round
+MECH_REQUIRE_GPU=1 cargo test --locked -p mech-gpu --no-default-features \
+  --features native --lib --test particle_source --test canonical_publication \
+  --no-fail-fast -- --test-threads=1
+python3 scripts/build-wasm.py --profile browser-compute-canary --locked
+cargo build --locked --bin mech --features compute_backends_native
+export MECH_BIN="${CARGO_TARGET_DIR:-target}/debug/mech"
+node scripts/test-browser-compute-lifecycle.mjs
+python3 scripts/smoke-canonical-compute-browser.py --software-adapter
+python3 scripts/smoke-canonical-compute-browser.py --static-bundle --software-adapter \
+  --mech-bin "$MECH_BIN" --wasm-pkg src/wasm/pkg
+python3 scripts/smoke-canonical-document-bundle-browser.py --served-compute
+python3 scripts/smoke-gpu-particles-browser.py --backend gpu --particle-count 16384 --software-adapter
+```
+
+For the six EKF runs use `bash scripts/smoke-served-resident-ekf-browser.sh`
+with `MECH_EKF_COMPUTE_BACKEND=cpu-scalar` at `MECH_EKF_FILTER_COUNT=1`
+and `1000`, and `MECH_EKF_COMPUTE_BACKEND=wgpu` at `1000`. For each
+combination use the default edit and `MECH_EKF_CONTINUITY_EDIT=false`.
+Disable `MECH_EKF_TERMINAL_SUBMIT_PROBE` on the unedited WebGPU run.
+Set `MECH_EKF_RESULT_FILE` in one directory to `ekf-cpu-single.json`,
+`ekf-cpu.json` or `ekf-wgpu.json`, inserting `-no-edit` before `.json`
+on the unedited runs. Run `python3 scripts/check-ekf-browser-results.py`
+with that directory as its argument.
+
 ## Restart after a lost reply
 
 The two groups verified on 29 December are S-0875 (the recovery sequence)
