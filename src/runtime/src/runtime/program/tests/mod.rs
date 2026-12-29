@@ -9500,6 +9500,49 @@ fn canonical_dependency_exports_keep_input_free_activations_dormant() {
     );
 }
 
+#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+#[test]
+fn value_dependency_checks_handlers_without_advancing_them() {
+    for event in ["tick", "trigger"] {
+        let source = format!(
+            "tag<m> := 1\ntrigger := true\n~value := 7u64\n<+ value\n~> {event} {{ value = value + 1u64 }}\nvalue"
+        );
+        let compile = |source: &str| {
+            let resolver = InMemorySourceResolver::new()
+                .with_string("dep.mec", source)
+                .with_string("main.mec", "+> ./dep.mec\nanswer := dep/value\nanswer");
+            RuntimeBuilder::new()
+                .function_catalog(mech_stdlib::source_native_plan_catalog())
+                .source_resolver(resolver)
+                .build_compiler()
+                .unwrap()
+                .compile_canonical_root(SourceRequest::new("main.mec"))
+        };
+        let product = compile(&source).unwrap();
+        let decoded = decode_program_artifact_bytecode_v1(product.bytecode()).unwrap();
+        for artifact in [product.artifact(), &decoded] {
+            let mut rt = runtime();
+            rt.load_compiled_program(artifact.clone(), crate::ResidentDurabilityPolicy::Volatile)
+                .unwrap();
+            for _ in 0..2 {
+                assert_eq!(
+                    rt.output_value(mech_core::OutputId::new(0))
+                        .unwrap()
+                        .unwrap()
+                        .value()
+                        .canonical_data_draft()
+                        .unwrap(),
+                    ValueDataDraft::U64(7)
+                );
+                rt.step_active_program().unwrap();
+            }
+        }
+        // Dormancy changes evaluation time, never declaration checking.
+        let bad = source.replace("value + 1u64", "value + 1<s>");
+        assert!(compile(&bad).is_err());
+    }
+}
+
 #[test]
 fn canonical_interactive_root_keeps_resource_authority_and_dependency_errors() {
     let mut resolver = InMemorySourceResolver::new();

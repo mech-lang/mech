@@ -225,6 +225,10 @@ impl CanonicalSourceFrontend {
         // Value imports have already been selected and authorized by the
         // source resolver. The module checker still owns catalog calls and
         // contexts. Carry value exports to the graph's publication boundary.
+        // Explicit host ports cannot detach handlers. A dependency instead
+        // retains the complete checked graph for its initial turn, where
+        // input-free handlers stay dormant.
+        let explicit_host = module.planning_reads.is_some() && snapshot.is_none();
         if let Some(output) = snapshot {
             *output = std::mem::take(&mut exports);
         }
@@ -278,6 +282,14 @@ impl CanonicalSourceFrontend {
             _ => true,
         })
         .collect::<Vec<_>>();
+        if explicit_host
+            && members.iter().any(|member| {
+                matches!(member, RetainedMember::Declaration(node)
+                if node.kind() == SyntaxKind::ActivationScope)
+            })
+        {
+            return Err("explicit host projections cannot detach a handler".into());
+        }
         if !inlines.is_empty() {
             members = schedule_inline_members(&mut module, members, inlines)
                 .map_err(|e| e.to_string())?;

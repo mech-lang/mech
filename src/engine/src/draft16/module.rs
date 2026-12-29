@@ -232,9 +232,6 @@ impl Module {
                 _ => return Err(format!("{name}:{line}: expected a declaration")),
             }
         }
-        if m.planning_reads.is_some() && !handlers.is_empty() {
-            return Err("explicit host projections cannot detach a handler".into());
-        }
         // Resolve alias dependencies only in the defining module. A pass with
         // no successful declaration leaves a cycle or a missing dependency.
         while !kinds.is_empty() || enums.len() != 0 {
