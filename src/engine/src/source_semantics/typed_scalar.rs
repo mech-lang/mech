@@ -247,6 +247,11 @@ impl<'g> Scalars<'g> {
     where
         'g: 'a,
     {
+        self.emission.remaining = self
+            .emission
+            .remaining
+            .checked_sub(1)
+            .ok_or_else(|| self.error("excessive expression specialization"))?;
         let (edge, kind) = match expr {
             Expr::Name(key) => {
                 let Some(Operand::Value(edge, kind, known)) = self.scope.get(key.as_str()) else {
@@ -260,6 +265,46 @@ impl<'g> Scalars<'g> {
             }
             Expr::Port(path, site) => self.port_value(module, path, site.get().map(Box::as_ref))?,
             Expr::Field(..) | Expr::Index(..) | Expr::Axis(..) => self.select_cell(module, expr)?,
+            Expr::Negate(inner, site) if !matches!(inner.as_ref(), Expr::Number(..)) => {
+                self.lower_negation(module, inner, site)?
+            }
+            Expr::Binary(left, _, right, site) => {
+                let checked = site
+                    .get()
+                    .ok_or_else(|| self.error("missing binary decision"))?;
+                let operation = checked
+                    .operation
+                    .as_ref()
+                    .ok_or_else(|| self.error("missing checked operation"))?;
+                let syntax = site.source.as_ref().unwrap_or(self.syntax);
+                let value = match operation {
+                    CheckedOperation::Range(terminal) => {
+                        let Kind::Matrix(element, _) = &checked.result else {
+                            return Err(self.error("a range must produce a matrix"));
+                        };
+                        let schema = builtin_schema_for_body(&self.cell_schema(element)?.body)
+                            .ok_or_else(|| self.error("missing range element representation"))?;
+                        let bounds = [left, right]
+                            .into_iter()
+                            .map(|x| self.value(module, x, element, Destination::Initializer))
+                            .collect::<Result<Vec<_>>>()?;
+                        self.builder
+                            .emit_resolved_range(syntax, bounds, *terminal, schema)?
+                    }
+                    CheckedOperation::Equality(op) => {
+                        let a = self.value(module, left, &checked.left, Destination::Operand)?;
+                        let b = self.value(module, right, &checked.right, Destination::Operand)?;
+                        self.builder.emit_resolved_comparison(*op, [a, b], syntax)?
+                    }
+                    CheckedOperation::Arithmetic(..) | CheckedOperation::Comparison(..) => {
+                        let a = self.arithmetic_operand(module, left, &checked.left)?;
+                        let b = self.arithmetic_operand(module, right, &checked.right)?;
+                        self.builder
+                            .emit_numeric_pair(operation, [a.edge, b.edge], syntax)?
+                    }
+                };
+                (value, &checked.result)
+            }
             _ if expr.is_invocation() => self.invocation(module, expr)?,
             _ => return Ok(None),
         };
@@ -292,7 +337,6 @@ impl<'g> Scalars<'g> {
             (Expr::Kind(value), Kind::Meta(inner)) if inner == value => {
                 self.builder.checked_kind_value(value, self.syntax)
             }
-            (_, Kind::Bool) => self.comparison(module, expr),
             (_, Kind::Option(payload)) => {
                 let edge = if matches!(expr, Expr::Empty) {
                     PendingValue::UnresolvedEmpty(SourceSemanticAnchor::for_node(self.syntax))
@@ -302,10 +346,10 @@ impl<'g> Scalars<'g> {
                 self.conform_optional(edge, payload)
             }
             _ if Scalar::representation(kind).is_some() => {
-                let raw = self.expression_in(module, expr)?;
+                let raw = self.numeric_literal(module, expr)?;
                 Ok(self.convert_kind(module, raw, kind, site)?.edge())
             }
-            _ => self.aggregate(module, expr, kind),
+            _ => self.aggregate(module, expr, kind, site),
         }
     }
 
@@ -325,45 +369,46 @@ impl<'g> Scalars<'g> {
         self.store_member(module, edge, from, kind, site)
     }
 
-    fn comparison(&mut self, module: &Module, expr: &Expr) -> Result<PendingValue> {
-        let Expr::Binary(lhs, _, rhs, site) = expr else {
-            return Err(self.error("missing comparison operands"));
-        };
-        let checked = site
-            .get()
-            .ok_or_else(|| self.error("missing comparison site"))?;
-        if let Some(CheckedOperation::Equality(op)) = &checked.operation {
-            let a = self.value(module, lhs, &checked.left, Destination::Operand)?;
-            let b = self.value(module, rhs, &checked.right, Destination::Operand)?;
-            return self
-                .builder
-                .emit_resolved_comparison(*op, [a, b], self.syntax);
+    /// A numeric occurrence has one producer, regardless of rank. A literal
+    /// alone may be left open for the plan's contextual representation.
+    pub(super) fn arithmetic_operand(
+        &mut self,
+        module: &Module,
+        expr: &Expr,
+        kind: &Kind,
+    ) -> Result<Scalar> {
+        if let Kind::Matrix(element, _) = kind {
+            let edge = self.value(module, expr, kind, Destination::Operand)?;
+            return Ok(Scalar::stored(edge, self.numeric(element)?));
         }
-        let left = self.expression_in(module, lhs)?;
-        let right = self.expression_in(module, rhs)?;
-        let Some(CheckedOperation::Comparison(op, comparison)) = &checked.operation else {
-            return Err(self.error("missing numeric comparison plan"));
+        let operand = match self.producer(module, expr)? {
+            Some(value) => Scalar::binding(&value)
+                .ok_or_else(|| self.error("missing checked arithmetic operand"))?,
+            None => self.numeric_literal(module, expr)?,
         };
-        self.lower_comparison(left, right, *op, comparison)
-    }
-
-    fn numeric_ports(&self, a: Scalar, b: Scalar) -> Result<[Option<PendingValue>; 2]> {
-        if a.nominal.is_some() || b.nominal.is_some() {
+        if operand.nominal.is_some() {
             return Err(self.error("a nominal value cannot be used as a numeric operand"));
         }
-        Ok([a.edge, b.edge])
+        Ok(operand)
     }
 
-    pub(super) fn lower_comparison(
+    pub(super) fn compound_result(
         &mut self,
-        left: Scalar,
+        left: PendingValue,
         right: Scalar,
-        operator: CanonicalOperator,
-        plan: &mech_core::type_system::quantity::ResolvedBinary<Option<bool>>,
-    ) -> Result<PendingValue> {
-        let edges = self.numeric_ports(left, right)?;
-        self.builder
-            .numeric_comparison(operator, edges, plan, self.syntax)
+        operation: &CheckedOperation,
+    ) -> Result<Scalar> {
+        let CheckedOperation::Arithmetic(_, plan) = operation else {
+            return Err(self.error("missing checked compound operation"));
+        };
+        let kind = plan
+            .result
+            .kind()
+            .ok_or_else(|| self.error("unresolved arithmetic result"))?;
+        let edge =
+            self.builder
+                .emit_numeric_pair(operation, [Some(left), right.edge], self.syntax)?;
+        Ok(Scalar::stored(edge, kind))
     }
 
     pub(super) fn lower_negation<'a>(
@@ -384,30 +429,7 @@ impl<'g> Scalars<'g> {
         Ok((edge, &plan.result))
     }
 
-    pub(super) fn lower_binary(
-        &mut self,
-        left: Scalar,
-        right: Scalar,
-        operator: CanonicalOperator,
-        plan: &mech_core::type_system::quantity::ResolvedBinary<Number>,
-    ) -> Result<Scalar> {
-        let k = plan
-            .result
-            .kind()
-            .ok_or_else(|| self.error("unresolved arithmetic result"))?;
-        let edges = self.numeric_ports(left, right)?;
-        let edge = self
-            .builder
-            .numeric_arithmetic(operator, edges, plan, self.syntax)?;
-        Ok(Scalar::stored(edge, k))
-    }
-
-    pub(super) fn expression_in(&mut self, module: &Module, expr: &Expr) -> Result<Scalar> {
-        self.emission.remaining = self
-            .emission
-            .remaining
-            .checked_sub(1)
-            .ok_or_else(|| self.error("excessive scalar specialization"))?;
+    fn numeric_literal(&mut self, module: &Module, expr: &Expr) -> Result<Scalar> {
         if let Some(number) = expr.numeric_literal().map_err(|e| self.error(e))? {
             return Ok(Scalar {
                 number,
@@ -424,25 +446,7 @@ impl<'g> Scalars<'g> {
                 };
                 self.convert_kind(module, raw, suffix, Destination::Initializer)
             }
-            Expr::Negate(inner, site) => {
-                let (edge, result) = self.lower_negation(module, inner, site)?;
-                Ok(Scalar::stored(edge, self.numeric(result)?))
-            }
-            Expr::Binary(x, op, y, checked) => {
-                let a = self.expression_in(module, x)?;
-                let b = self.expression_in(module, y)?;
-                if let Some(CheckedOperation::Arithmetic(operator, plan)) =
-                    checked.get().and_then(|s| s.operation.as_ref())
-                {
-                    return self.lower_binary(a, b, *operator, plan);
-                }
-                Err(self.error(format!("missing checked arithmetic plan for {op}")))
-            }
-            _ => self
-                .producer(module, expr)?
-                .as_ref()
-                .and_then(Scalar::binding)
-                .ok_or_else(|| self.error("missing checked arithmetic operand")),
+            _ => Err(self.error("missing numeric literal")),
         }
     }
 

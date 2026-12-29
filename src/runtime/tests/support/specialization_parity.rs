@@ -5,6 +5,44 @@ const SAME: &str = "same(x<*T>) => <T> := x.";
 const ZEROS: &str = "zeros(n<u64>) => <[f64]:1,n> := [0.0 | i <- 1..=n].";
 
 #[test]
+fn computed_matrices_preserve_their_kind_before_set_conversion() {
+    cpu(|ex, opt| {
+        let floats = |a: f64, b: f64| {
+            vec![a, b]
+                .into_iter()
+                .map(|x| Data::F64(F64Bits::from_f64(x)))
+                .collect::<Vec<_>>()
+        };
+        for (expr, element, expected) in [
+            ("a + a", "f64", floats(2., 4.)),
+            ("-a", "f64", floats(-1., -2.)),
+            ("a == a", "bool", vec![Data::Bool(true)]),
+            ("1u64..=4u64", "u64", (1..=4).map(Data::U64).collect()),
+            (
+                "[n | n <- 1u64..=4u64]",
+                "u64",
+                (1..=4).map(Data::U64).collect(),
+            ),
+        ] {
+            for prefix in ["", "tag<m> := 1\n"] {
+                for (binding, value) in [(format!("v := {expr}\n"), "v"), (String::new(), expr)] {
+                    let source = format!(
+                        "{prefix}a := [1.0 2.0 2.0]\n{binding}keys<{{{element}}}> := {value}\nkeys"
+                    );
+                    on_routes(ex, opt, &source, |rt| {
+                        let Data::Set(keys) = output(rt) else {
+                            panic!("expected a set from {source}");
+                        };
+                        assert_eq!(keys.len(), expected.len(), "{source}");
+                        assert!(expected.iter().all(|k| keys.contains(k)), "{source}");
+                    });
+                }
+            }
+        }
+    });
+}
+
+#[test]
 fn matrix_selections_reach_the_same_set_receiver_as_a_stored_value() {
     cpu(|ex, opt| {
         for selection in ["a[1,:]", "a[[1u64 3u64 5u64]]"] {

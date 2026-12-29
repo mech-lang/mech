@@ -2,7 +2,7 @@
 //! addressing and publication. Only the semantic kind of each cell is
 //! needed here to select its numeric conversion.
 use super::*;
-use crate::draft16::{Extent, MatrixAxis, Number, SizeChecks};
+use crate::draft16::{Extent, MatrixAxis, SizeChecks};
 use sha2::{Digest, Sha256};
 
 type Result<T> = std::result::Result<T, SourceSemanticError>;
@@ -140,15 +140,6 @@ impl<'a> Inliner<'a, '_> {
 }
 
 impl Scalars<'_> {
-    fn arithmetic_operand(&mut self, module: &Module, expr: &Expr, kind: &Kind) -> Result<Scalar> {
-        if let Kind::Matrix(element, _) = kind {
-            let edge = self.value(module, expr, kind, Destination::Operand)?;
-            Ok(Scalar::stored(edge, self.numeric(element)?))
-        } else {
-            self.expression_in(module, expr)
-        }
-    }
-
     /// Matrix layout comes from the actual edge, never from a destination
     /// axis. Preserve the producer's representation until after arithmetic.
     pub(super) fn store_matrix(
@@ -340,6 +331,7 @@ impl Scalars<'_> {
         module: &Module,
         expr: &Expr,
         kind: &Kind,
+        site: Destination,
     ) -> Result<PendingValue> {
         match (expr, kind) {
             (
@@ -425,42 +417,6 @@ impl Scalars<'_> {
                 }
                 self.builder.pack_record(members, self.syntax)
             }
-            (Expr::Negate(inner, site), Kind::Matrix(..)) => {
-                let (edge, result) = self.lower_negation(module, inner, site)?;
-                self.store_matrix(edge, result, kind)
-            }
-            (Expr::Binary(left, _, right, resolved), Kind::Matrix(..)) => {
-                let checked = resolved
-                    .get()
-                    .ok_or_else(|| self.error("an unchecked matrix operation"))?;
-                if let Some(CheckedOperation::Range(terminal)) = &checked.operation {
-                    let Kind::Matrix(element, _) = &checked.result else {
-                        return Err(self.error("a range must produce a matrix"));
-                    };
-                    let schema = builtin_schema_for_body(&self.cell_schema(element)?.body)
-                        .ok_or_else(|| self.error("missing range element representation"))?;
-                    let bounds = [left, right]
-                        .into_iter()
-                        .map(|x| self.value(module, x, element, Destination::Initializer))
-                        .collect::<Result<Vec<_>>>()?;
-                    let edge =
-                        self.builder
-                            .emit_resolved_range(self.syntax, bounds, *terminal, schema)?;
-                    return self.store_matrix(edge, &checked.result, kind);
-                }
-                let a = self.arithmetic_operand(module, left, &checked.left)?;
-                let b = self.arithmetic_operand(module, right, &checked.right)?;
-                let result = match &checked.operation {
-                    Some(CheckedOperation::Arithmetic(op, plan)) => {
-                        self.lower_binary(a, b, *op, plan)?.edge()
-                    }
-                    Some(CheckedOperation::Comparison(op, plan)) => {
-                        self.lower_comparison(a, b, *op, plan)?
-                    }
-                    _ => return Err(self.error("missing matrix lane plan")),
-                };
-                self.store_matrix(result, &checked.result, kind)
-            }
             (
                 Expr::Comprehension {
                     checked,
@@ -469,7 +425,7 @@ impl Scalars<'_> {
                     name,
                     guard,
                 },
-                Kind::Matrix(..),
+                _,
             ) => {
                 let plan = checked
                     .get()
@@ -491,7 +447,7 @@ impl Scalars<'_> {
                 };
                 let produced =
                     Kind::Matrix(k.clone(), self.builder.matrix_axes(result, self.syntax)?);
-                self.store_matrix(result, &produced, kind)
+                self.store_member(module, result, &produced, kind, site)
             }
             (Expr::Matrix(rows), Kind::Matrix(element, _)) => {
                 // Use the document assembler's physical result. The destination
@@ -608,8 +564,7 @@ impl<'g> Scalars<'g> {
         right: Scalar,
         rhs_kind: &Kind,
         k: &NumericKind,
-        operator: CanonicalOperator,
-        plan: &mech_core::type_system::quantity::ResolvedBinary<Number>,
+        operation: &CheckedOperation,
     ) -> Result<PendingValue> {
         // A scalar broadcasts. A row must supply exactly one lane
         // for each occurrence, even when some ordinals repeat.
@@ -659,7 +614,7 @@ impl<'g> Scalars<'g> {
                     }
                     _ => right,
                 };
-                let value = step.lower_binary(Scalar::stored(old, k), rhs, operator, plan)?;
+                let value = step.compound_result(old, rhs, operation)?;
                 let stored = step.convert(value, k, Destination::Compound)?.edge();
                 step.builder.emit_addressed_update(place, stored, syntax)
             })
@@ -695,13 +650,13 @@ impl<'g> Scalars<'g> {
             None
         } else {
             let proof = checked.ok_or_else(|| self.error("missing matrix update plan"))?;
-            let Some(CheckedOperation::Arithmetic(operator, plan)) = &proof.operation else {
+            let Some(operation @ CheckedOperation::Arithmetic(operator, plan)) = &proof.operation
+            else {
                 return Err(self.error("missing checked matrix arithmetic"));
             };
             let right = self.arithmetic_operand(module, rhs, &proof.right)?;
             let Some(index) = selector else {
-                let left = Scalar::stored(current, self.numeric(element)?);
-                let result = self.lower_binary(left, right, *operator, plan)?;
+                let result = self.compound_result(current, right, operation)?;
                 return self
                     .store_matrix(result.edge(), &proof.result, kind)
                     .map(Some);
@@ -726,7 +681,7 @@ impl<'g> Scalars<'g> {
             {
                 return self
                     .ordered_value(|frame| {
-                        frame.fold_scatter(current, index, right, &proof.right, k, *operator, plan)
+                        frame.fold_scatter(current, index, right, &proof.right, k, operation)
                     })
                     .map(Some);
             }
@@ -785,13 +740,13 @@ impl<'g> Scalars<'g> {
         } else {
             let k = self.numeric(destination)?;
             let old = old.ok_or_else(|| self.error("missing compound update operand"))?;
-            let operand = self.expression_in(module, rhs)?;
-            let Some(CheckedOperation::Arithmetic(operator, plan)) =
-                checked.and_then(|p| p.operation.as_ref())
-            else {
-                return Err(self.error("missing checked compound operation"));
-            };
-            let result = self.lower_binary(Scalar::stored(old, k), operand, *operator, plan)?;
+            let checked = checked.ok_or_else(|| self.error("missing compound decision"))?;
+            let operation = checked
+                .operation
+                .as_ref()
+                .ok_or_else(|| self.error("missing checked compound operation"))?;
+            let operand = self.arithmetic_operand(module, rhs, &checked.right)?;
+            let result = self.compound_result(old, operand, operation)?;
             self.convert(result, k, Destination::Compound)?.edge()
         };
         for place in layers.into_iter().rev() {
@@ -972,11 +927,12 @@ impl<'g> Scalars<'g> {
     }
 
     fn index_ordinal(&mut self, module: &Module, index: &Expr) -> Result<PendingValue> {
-        let selector = NumericKind::scalar(Repr::U64);
-        let ordinal = self.expression_in(module, index)?;
-        Ok(self
-            .convert(ordinal, &selector, Destination::Operand)?
-            .edge())
+        self.value(
+            module,
+            index,
+            &Kind::Numeric(NumericKind::scalar(Repr::U64)),
+            Destination::Operand,
+        )
     }
 
     pub(super) fn select_cell<'a>(

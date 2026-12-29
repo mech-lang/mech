@@ -607,7 +607,28 @@ impl Verify<'_> {
                     ));
                 }
             }
-            Expr::Negate(x, _) => self.expr(x)?,
+            Expr::Negate(x, site) => {
+                self.expr(x)?;
+                // A sign on a literal participates in parsing its magnitude.
+                // Computed negation instead owns a checked result and axes.
+                if !matches!(x.as_ref(), Expr::Number(..)) {
+                    let checked = self.record(site, "negation")?;
+                    let (operand, result) = match (&checked.operand, &checked.result) {
+                        (Kind::Matrix(a, left), Kind::Matrix(b, right)) if left == right => {
+                            (a.as_ref(), b.as_ref())
+                        }
+                        (a, b) => (a, b),
+                    };
+                    if !matches!(result, Kind::Numeric(output)
+                        if eval::numeric(operand).is_some_and(|input| input.negated().as_ref() == Ok(output)))
+                    {
+                        return Err(Failure(
+                            site.source.clone(),
+                            "inconsistent negation ports".into(),
+                        ));
+                    }
+                }
+            }
             Expr::Lambda(_, _, site) => {
                 let f = self.record(site, "lambda")?;
                 self.function(&f.body, &f.summary)?;
@@ -1508,6 +1529,37 @@ out := pick(width,j)"#,
             .expect("corrupted binary decision passed verification");
         assert_eq!(range, node.range());
         assert!(message.contains(reason), "{message}");
+    }
+
+    #[test]
+    fn computed_negation_requires_the_checked_operand_and_result_at_its_occurrence() {
+        for source in ["a<m> := 1\nb := -a", "a<[m]:1,2> := [1 2]\nb := -a"] {
+            for missing in [true, false] {
+                let mut module = Module::compile("ops", source, &[]).unwrap();
+                let Form::Define {
+                    value: Expr::Negate(_, site),
+                    ..
+                } = &mut module.globals.last_mut().unwrap().form
+                else {
+                    panic!("missing negation")
+                };
+                let node = site.source.clone().unwrap();
+                let mut plan = site.get().unwrap().clone();
+                *site = Site::at(&node);
+                if !missing {
+                    plan.result = Kind::Numeric(NumericKind::scalar(Repr::F32));
+                    site.set(plan).unwrap();
+                }
+                let mut program = Program::default();
+                program.link(module).unwrap();
+                let (range, message) = program
+                    .verify_checked(|n, msg| (n.unwrap().range(), msg))
+                    .err()
+                    .expect("missing or changed negation passed verification");
+                assert_eq!(range, node.range());
+                assert!(message.contains("negation"), "{message}");
+            }
+        }
     }
 
     #[test]

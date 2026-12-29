@@ -205,6 +205,19 @@ impl Repr {
 }
 
 impl NumericKind {
+    /// A unary minus preserves representation and unit. For integers the
+    /// successful result domain excludes overflow of the signed minimum.
+    pub fn negated(&self) -> Result<Self, String> {
+        let mut kind = self.clone();
+        if let Some(bounds) = kind.bounds() {
+            if kind.repr.domain().is_some_and(|d| d.lo.is_zero()) {
+                return Err("cannot negate an unsigned integer".into());
+            }
+            kind.interval = Some(bounds.negate().checked(kind.repr)?);
+        }
+        Ok(kind)
+    }
+
     fn raised(&self, n: i32) -> Result<Self, String> {
         NumericKind::new(self.repr.raised(n), self.unit.power(n)?)
     }
@@ -228,14 +241,7 @@ impl Number {
                 value,
             });
         };
-        let mut kind = kind.clone();
-        if let Some(bounds) = kind.bounds() {
-            if kind.repr.domain().is_some_and(|d| d.lo.is_zero()) {
-                return Err("cannot negate an unsigned integer".into());
-            }
-            kind.interval = Some(bounds.negate().checked(kind.repr)?);
-        }
-        Self::checked(kind, value)
+        Self::checked(kind.negated()?, value)
     }
 
     /// Resolve open peers before promotion. Only untyped zero can inherit a

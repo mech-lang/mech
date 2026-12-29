@@ -404,18 +404,34 @@ impl SemanticBuilder {
                 anchor: SourceSemanticAnchor::for_node(syntax),
             }
         })?;
-        let edge = match checked {
+        self.emit_numeric_pair(&checked, edges, syntax).map(Some)
+    }
+
+    /// Both source formulas and linked specializations carry the core plan.
+    /// An absent edge is an immediate. Preserve the position of every live
+    /// operand, including an edge with known compile-time evidence.
+    #[cfg(feature = "semantic-compiler")]
+    pub(super) fn emit_numeric_pair(
+        &mut self,
+        checked: &crate::source_semantics::CheckedOperation,
+        edges: [Option<PendingValue>; 2],
+        syntax: &SyntaxNode,
+    ) -> Result<PendingValue, SourceSemanticError> {
+        use crate::source_semantics::CheckedOperation;
+        match checked {
             CheckedOperation::Comparison(op, plan) => {
-                self.numeric_comparison(op, edges, &plan, syntax)?
+                self.numeric_comparison(*op, edges, plan, syntax)
             }
             CheckedOperation::Arithmetic(op, plan) => {
-                let edge = self.numeric_arithmetic(op, edges, &plan, syntax)?;
-                self.refine_numeric_result(edge, &plan.result, edges, syntax)?
+                let edge = self.numeric_arithmetic(*op, edges, plan, syntax)?;
+                self.refine_numeric_result(edge, &plan.result, edges, syntax)
             }
             #[cfg(all(feature = "compiler", not(feature = "no_std")))]
-            CheckedOperation::Equality(_) | CheckedOperation::Range(_) => unreachable!(),
-        };
-        Ok(Some(edge))
+            CheckedOperation::Equality(_) | CheckedOperation::Range(_) => Err(internal(
+                SourceSemanticAnchor::for_node(syntax),
+                "expected a checked numeric operation".into(),
+            )),
+        }
     }
 
     pub(super) fn operand<'a>(
