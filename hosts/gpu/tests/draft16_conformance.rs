@@ -148,6 +148,17 @@ fn live_float_edges_all_executors() {
 fn unit_and_shape_boundaries_all_executors() {
     use parity::review_composition::*;
     each_numeric_executor(|name, executor, opt| {
+        size_identity::check_live_strips(executor, opt);
+        size_identity::check_substitutions(executor, opt);
+        size_identity::check_independent(executor, opt);
+        size_identity::check_fixed_consumer(executor, opt);
+        size_identity::check_selected_call(executor, opt);
+        size_identity::check_same_version(executor, opt);
+        eprintln!(
+            "filtered dot {name} optimized={} {:?}",
+            opt.lanes,
+            executor.stats()
+        );
         scale_width(executor, opt);
         promotion_parity::unit_expressions(executor, opt);
         promotion_parity::normalized_rows(executor, opt);

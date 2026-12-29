@@ -2,7 +2,7 @@
 //! addressing and publication. Only the semantic kind of each cell is
 //! needed here to select its numeric conversion.
 use super::*;
-use crate::draft16::{Extent, MatrixAxis, Number};
+use crate::draft16::{Extent, MatrixAxis, Number, SizeChecks};
 use sha2::{Digest, Sha256};
 
 type Result<T> = std::result::Result<T, SourceSemanticError>;
@@ -163,7 +163,7 @@ impl Scalars<'_> {
                 || actual.iter().zip(axes).any(|(from, to)| {
                     matches!(to, Size::Fixed(_)) && !matches!(from, Size::Fixed(_))
                 })) {
-            physical = self.matrix_axes(edge)?;
+            physical = self.builder.matrix_axes(edge, self.syntax)?;
             &physical
         } else {
             actual
@@ -181,22 +181,27 @@ impl Scalars<'_> {
                 anchor: SourceSemanticAnchor::for_node(self.syntax),
             });
         }
-        let mut checks = Vec::new();
+        let mut checks = SizeChecks::default();
         for (axis, (from, to)) in actual.iter().zip(axes).enumerate() {
             if let Size::Fixed(width) = to
                 && !matches!(from, Size::Fixed(_))
             {
-                checks.push((
+                checks.require(
                     Extent::InputAxis(0, MatrixAxis::new(&[], axis)),
                     Extent::Constant(*width),
-                ));
+                );
             }
         }
         let edge = if checks.is_empty() {
             edge
         } else {
             self.ordered_value(|frame| {
-                frame.check_extents(&checks, &[edge], None)?;
+                frame.builder.require_extents(
+                    &checks,
+                    |i| (i == 0).then_some(edge),
+                    None,
+                    frame.syntax,
+                )?;
                 Ok(edge)
             })?
         };
@@ -221,157 +226,21 @@ impl Scalars<'_> {
         Ok(Scalar::stored(lane, kind))
     }
 
-    pub(super) fn matrix_axes(&self, edge: PendingValue) -> Result<Vec<Size>> {
-        let schema = self.builder.schema_draft_of(edge)?;
-        let SchemaBody::Matrix { dimensions, .. } = &schema.body else {
-            return Err(self.error("missing matrix extent"));
-        };
-        Ok(dimensions
-            .iter()
-            .map(|d| {
-                numeric_emission::fixed_axis(d, schema.dimension_parameters.len())
-                    .map_or(Size::Any, Size::Fixed)
-            })
-            .collect())
-    }
-
-    /// Read an axis from its producer. A sequence length is an axis only
-    /// when every other dimension is one.
-    fn axis_extent(
-        &mut self,
-        mut row: PendingValue,
-        position: &MatrixAxis,
-    ) -> Result<PendingValue> {
-        for &member in &position.members {
-            row = self.tuple_member(row, member)?;
-        }
-        let axis = position.axis;
-        let axes = self.matrix_axes(row)?;
-        let n = axes
-            .get(axis)
-            .ok_or_else(|| self.error("missing matrix axis"))?;
-        if let Size::Fixed(n) = n {
-            return Ok(self
-                .builder
-                .constant(BuiltinSchema::U64, ValueDataDraft::U64(*n)));
-        }
-        if axes
-            .iter()
-            .enumerate()
-            .any(|(i, n)| i != axis && *n != Size::Fixed(1))
-        {
-            let ordinal = self
-                .builder
-                .constant(BuiltinSchema::U64, ValueDataDraft::U64(axis as u64 + 1));
-            return self.builder.emit_checked_operation(
-                "core/matrix-extent",
-                vec![row, ordinal],
-                builtin_schema_draft(BuiltinSchema::U64),
-                self.syntax,
-                "extent",
-                None,
-            );
-        }
-        self.builder.sequence_length(row, self.syntax)
-    }
-
-    fn extent_value(
-        &mut self,
-        extent: &Extent,
-        inputs: &[Operand<'_>],
-        result: Option<PendingValue>,
-    ) -> Result<PendingValue> {
-        let get = |i: usize| match inputs.get(i) {
-            Some(Operand::Numeric(edge, _) | Operand::Value(edge)) => Ok(*edge),
-            _ => Err(self.error("missing size witness edge")),
-        };
-        match extent {
-            Extent::Scalar(i) => get(*i),
-            Extent::InputAxis(i, axis) => self.axis_extent(get(*i)?, axis),
-            Extent::ResultAxis(axis) => self.axis_extent(
-                result.ok_or_else(|| self.error("missing result extent"))?,
-                axis,
-            ),
-            Extent::Constant(n) => Ok(self
-                .builder
-                .constant(BuiltinSchema::U64, ValueDataDraft::U64(*n))),
-            Extent::Computed(operation, terms) => {
-                let operation = operation.name();
-                let left = self.extent_value(&terms[0], inputs, result)?;
-                let right = self.extent_value(&terms[1], inputs, result)?;
-                let (args, schema) = self
-                    .builder
-                    .resolve_maintained_call(operation, vec![left, right], self.syntax)?
-                    .ok_or_else(|| self.error(format!("missing extent operation {operation}")))?;
-                self.builder.emit_checked_operation(
-                    operation,
-                    args,
-                    schema,
-                    self.syntax,
-                    "extent",
-                    None,
-                )
-            }
-        }
-    }
-
-    pub(super) fn check_extents(
-        &mut self,
-        checks: &[(Extent, Extent)],
-        inputs: &[PendingValue],
-        result: Option<PendingValue>,
-    ) -> Result<()> {
-        if checks.is_empty() {
-            return Ok(());
-        }
-        self.emit_extents(
-            checks.iter().map(|(a, b)| (a, b)),
-            &inputs
-                .iter()
-                .copied()
-                .map(Operand::Value)
-                .collect::<Vec<_>>(),
-            result,
-        )
-    }
-
     pub(super) fn check_arguments(
         &mut self,
         checks: &crate::draft16::SizeChecks,
         inputs: &[Operand<'_>],
         result: Option<PendingValue>,
     ) -> Result<()> {
-        self.emit_extents(checks.pairs().map_err(|e| self.error(e))?, inputs, result)
-    }
-
-    fn emit_extents<'a>(
-        &mut self,
-        checks: impl IntoIterator<Item = (&'a Extent, &'a Extent)>,
-        inputs: &[Operand<'_>],
-        result: Option<PendingValue>,
-    ) -> Result<()> {
-        for (a, b) in checks {
-            let left = self.extent_value(a, inputs, result)?;
-            let right = self.extent_value(b, inputs, result)?;
-            if left != right {
-                let value = self.builder.emit_resolved_comparison(
-                    CanonicalOperator::EqualTo,
-                    [left, right],
-                    self.syntax,
-                )?;
-                self.builder
-                    .lexical_assertion(value, "row-width".to_owned(), self.syntax)?;
-            }
-        }
-        Ok(())
-    }
-
-    fn tuple_member(&mut self, tuple: PendingValue, member: usize) -> Result<PendingValue> {
-        let ordinal = self
-            .builder
-            .constant(BuiltinSchema::U64, ValueDataDraft::U64(member as u64 + 1));
-        self.builder
-            .select_values(tuple, vec![Some(ordinal)], self.syntax)
+        self.builder.require_extents(
+            checks,
+            |i| match inputs.get(i)? {
+                Operand::Numeric(edge, _) | Operand::Value(edge) => Some(*edge),
+                _ => None,
+            },
+            result,
+            self.syntax,
+        )
     }
 
     /// Reuse one producer edge. Its physical schema cannot distinguish
@@ -416,7 +285,7 @@ impl Scalars<'_> {
                     .ok_or_else(|| self.error("excessive tuple specialization"))?;
                 let mut members = Vec::with_capacity(a.len());
                 for (i, (source, dest)) in a.iter().zip(b).enumerate() {
-                    let item = self.tuple_member(edge, i)?;
+                    let item = self.builder.tuple_member(edge, i, self.syntax)?;
                     members.push(self.store_member(item, source, dest)?);
                 }
                 self.builder.pack_tuple(members, self.syntax)
@@ -698,7 +567,8 @@ impl Scalars<'_> {
                 let Kind::Matrix(k, _) = &plan.result else {
                     unreachable!()
                 };
-                let produced = Kind::Matrix(k.clone(), self.matrix_axes(result)?);
+                let produced =
+                    Kind::Matrix(k.clone(), self.builder.matrix_axes(result, self.syntax)?);
                 self.store_matrix(result, &produced, kind)
             }
             (Expr::Matrix(rows), Kind::Matrix(element, _)) => {
@@ -733,7 +603,10 @@ impl Scalars<'_> {
                     self.builder
                         .assemble_matrix(cells, Some(&schema), false, self.syntax)?
                 };
-                let produced = Kind::Matrix(element.clone(), self.matrix_axes(value)?);
+                let produced = Kind::Matrix(
+                    element.clone(),
+                    self.builder.matrix_axes(value, self.syntax)?,
+                );
                 self.store_matrix(value, &produced, kind)
             }
             (
@@ -860,23 +733,24 @@ impl<'g> Scalars<'g> {
         // A scalar broadcasts. A row must supply exactly one lane
         // for each occurrence, even when some ordinals repeat.
         if matches!(rhs_kind, Kind::Matrix(..)) {
-            let a = self.matrix_axes(index)?;
-            let b = self.matrix_axes(right.edge())?;
+            let a = self.builder.matrix_axes(index, self.syntax)?;
+            let b = self.builder.matrix_axes(right.edge(), self.syntax)?;
             if a.len() != b.len() {
                 return Err(self.error("selector and update ranks differ"));
             }
+            let mut checks = SizeChecks::default();
             for (i, (x, y)) in a.iter().zip(&b).enumerate() {
                 if !matches!((x, y), (Size::Fixed(m), Size::Fixed(n)) if m == n) {
-                    self.check_extents(
-                        &[(
-                            Extent::InputAxis(0, MatrixAxis::new(&[], i)),
-                            Extent::InputAxis(1, MatrixAxis::new(&[], i)),
-                        )],
-                        &[index, right.edge()],
-                        None,
-                    )?;
+                    let axis = MatrixAxis::new(&[], i);
+                    checks.require(
+                        Extent::InputAxis(0, axis.clone()),
+                        Extent::InputAxis(1, axis),
+                    );
                 }
             }
+            let inputs = [index, right.edge()];
+            self.builder
+                .require_extents(&checks, |i| inputs.get(i).copied(), None, self.syntax)?;
         }
         let schema = self.builder.schema_draft_of(current)?;
         let syntax = self.syntax;

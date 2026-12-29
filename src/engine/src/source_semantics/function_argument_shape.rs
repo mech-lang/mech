@@ -38,6 +38,154 @@ pub(super) fn tuple(
     })
 }
 
+#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+use crate::draft16::{Extent, MatrixAxis, Size, SizeChecks};
+
+#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+type ShapeResult<T> = Result<T, SourceSemanticError>;
+
+#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+fn shape_error(syntax: &SyntaxNode, message: impl Into<String>) -> SourceSemanticError {
+    SourceSemanticError {
+        code: "source-semantics/shape-mismatch",
+        message: message.into(),
+        anchor: SourceSemanticAnchor::for_node(syntax),
+    }
+}
+
+#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+impl SemanticBuilder {
+    pub(super) fn matrix_axes(
+        &self,
+        edge: PendingValue,
+        syntax: &SyntaxNode,
+    ) -> ShapeResult<Vec<Size>> {
+        let schema = self.schema_draft_of(edge)?;
+        let SchemaBody::Matrix { dimensions, .. } = &schema.body else {
+            return Err(shape_error(syntax, "missing matrix extent"));
+        };
+        Ok(dimensions
+            .iter()
+            .map(|d| {
+                numeric_emission::fixed_axis(d, schema.dimension_parameters.len())
+                    .map_or(Size::Any, Size::Fixed)
+            })
+            .collect())
+    }
+
+    /// Read an axis from its producer. A sequence length is an axis only
+    /// when every other dimension is one.
+    fn axis_extent(
+        &mut self,
+        mut row: PendingValue,
+        position: &MatrixAxis,
+        syntax: &SyntaxNode,
+    ) -> ShapeResult<PendingValue> {
+        for &member in &position.members {
+            row = self.tuple_member(row, member, syntax)?;
+        }
+        let axis = position.axis;
+        let axes = self.matrix_axes(row, syntax)?;
+        let n = axes
+            .get(axis)
+            .ok_or_else(|| shape_error(syntax, "missing matrix axis"))?;
+        if let Size::Fixed(n) = n {
+            return Ok(self.constant(BuiltinSchema::U64, ValueDataDraft::U64(*n)));
+        }
+        if axes
+            .iter()
+            .enumerate()
+            .any(|(i, n)| i != axis && *n != Size::Fixed(1))
+        {
+            let ordinal = self.constant(BuiltinSchema::U64, ValueDataDraft::U64(axis as u64 + 1));
+            return self.emit_checked_operation(
+                "core/matrix-extent",
+                vec![row, ordinal],
+                builtin_schema_draft(BuiltinSchema::U64),
+                syntax,
+                "extent",
+                None,
+            );
+        }
+        self.sequence_length(row, syntax)
+    }
+
+    fn extent_value(
+        &mut self,
+        extent: &Extent,
+        get: &impl Fn(usize) -> ShapeResult<PendingValue>,
+        result: Option<PendingValue>,
+        syntax: &SyntaxNode,
+    ) -> ShapeResult<PendingValue> {
+        match extent {
+            Extent::Scalar(i) => get(*i),
+            Extent::InputAxis(i, axis) => self.axis_extent(get(*i)?, axis, syntax),
+            Extent::ResultAxis(axis) => self.axis_extent(
+                result.ok_or_else(|| shape_error(syntax, "missing result extent"))?,
+                axis,
+                syntax,
+            ),
+            Extent::Constant(n) => Ok(self.constant(BuiltinSchema::U64, ValueDataDraft::U64(*n))),
+            Extent::Computed(operation, terms) => {
+                let operation = operation.name();
+                let left = self.extent_value(&terms[0], get, result, syntax)?;
+                let right = self.extent_value(&terms[1], get, result, syntax)?;
+                let (args, schema) = self
+                    .resolve_maintained_call(operation, vec![left, right], syntax)?
+                    .ok_or_else(|| {
+                        shape_error(syntax, format!("missing extent operation {operation}"))
+                    })?;
+                self.emit_checked_operation(operation, args, schema, syntax, "extent", None)
+            }
+        }
+    }
+
+    pub(super) fn tuple_member(
+        &mut self,
+        tuple: PendingValue,
+        member: usize,
+        syntax: &SyntaxNode,
+    ) -> ShapeResult<PendingValue> {
+        let ordinal = self.constant(BuiltinSchema::U64, ValueDataDraft::U64(member as u64 + 1));
+        self.select_values(tuple, vec![Some(ordinal)], syntax)
+    }
+
+    /// Resolve each witness against the values at this one call, store
+    /// or scatter. Identity is local to a control block and occurrence,
+    /// never to an axis spelling, a sample value, or the previous turn.
+    pub(super) fn require_extents(
+        &mut self,
+        checks: &SizeChecks,
+        input: impl Fn(usize) -> Option<PendingValue>,
+        result: Option<PendingValue>,
+        syntax: &SyntaxNode,
+    ) -> ShapeResult<()> {
+        let get = |i| input(i).ok_or_else(|| shape_error(syntax, "missing size witness edge"));
+        for (a, b) in checks.pairs().map_err(|e| shape_error(syntax, e))? {
+            // Compare the original edges before materializing a length
+            // or tuple projection. A new node would hide this identity.
+            // Computed sizes can overflow and always need evaluation.
+            if let (Extent::InputAxis(i, x), Extent::InputAxis(j, y)) = (a, b)
+                && x == y
+                && get(*i)? == get(*j)?
+            {
+                continue;
+            }
+            let left = self.extent_value(a, &get, result, syntax)?;
+            let right = self.extent_value(b, &get, result, syntax)?;
+            if left != right {
+                let equal = self.emit_resolved_comparison(
+                    CanonicalOperator::EqualTo,
+                    [left, right],
+                    syntax,
+                )?;
+                self.lexical_assertion(equal, "row-width".to_owned(), syntax)?;
+            }
+        }
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -169,25 +169,20 @@ impl Scalars<'_> {
         if plan.checks.is_empty() {
             return Ok(edge);
         }
-        let inputs = plan
-            .sources
-            .iter()
-            .map(|(name, _)| {
-                if let Some(Operand::Numeric(edge, _)) =
-                    self.aggregates.and_then(|scope| scope.get(name.as_str()))
-                {
-                    Ok(*edge)
-                } else {
-                    locals
-                        .get(name.as_str())
-                        .map(|v| v.edge())
-                        .ok_or_else(|| self.error("missing checked size witness"))
-                }
-                .map(Operand::Value)
-            })
-            .collect::<Result<Vec<_>>>()?;
         self.ordered_value(|frame| {
-            frame.check_arguments(&plan.checks, &inputs, Some(edge))?;
+            let scope = frame.aggregates;
+            frame.builder.require_extents(
+                &plan.checks,
+                |i| {
+                    let name = plan.sources.get(i)?.0.as_str();
+                    match scope.and_then(|scope| scope.get(name)) {
+                        Some(Operand::Numeric(edge, _)) => Some(*edge),
+                        _ => locals.get(name).map(|v| v.edge()),
+                    }
+                },
+                Some(edge),
+                frame.syntax,
+            )?;
             Ok(edge)
         })
     }

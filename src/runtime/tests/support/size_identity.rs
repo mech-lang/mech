@@ -172,3 +172,218 @@ fn explicit_receiver_tracks_the_scalar_witness() {
         );
     });
 }
+
+#[test]
+fn each_call_substitutes_its_kind_unit_and_size_together() {
+    cpu(check_substitutions)
+}
+
+pub fn check_substitutions(ex: &GraphNumericBackend, opt: Optimizations) {
+    let producer = r#"sample(keys<[*T]:1,*n>, lengths<[quantity(*L<unit(length)>, f64)]:1,n>) => <(T, quantity(L, f64))> := (keys[1], lengths[1]).
+<+ sample"#;
+    let client = r#"+> measures/{sample}
+ids<[u8]:1,2> := [7 8]
+labels<[u32]:1,3> := [99 100 101]
+a<[ft]:1,2> := [100 200]
+b<[m]:1,3> := [25 35 45]
+first := sample(ids,a)
+second := sample(labels,b)
+d<m> := first.2
+e<cm> := second.2
+out := (first.1, d, second.1, e)
+out"#;
+    let modules = [("measures", producer)];
+    on_modules(ex, opt, client, Default::default(), &modules, |rt| {
+        assert_eq!(
+            output(rt),
+            Data::Tuple(Box::new([
+                Data::U8(7),
+                bits(30.48),
+                Data::U32(99),
+                bits(2500.)
+            ]))
+        );
+    });
+    reject_module(
+        opt,
+        &client.replace("sample(ids,a)", "sample(ids,b)"),
+        &modules,
+        "shape mismatch",
+    );
+    reject_module(
+        opt,
+        &client.replace("a<[ft]", "a<[s]"),
+        &modules,
+        "wrong dimension for unit parameter",
+    );
+}
+
+const DOT: &str = "dot(a<[f64]:1,*n>, b<[f64]:1,n>) => <f64> := stats/sum(a * b).";
+
+const CHOICE: &str = r#"keep-width(n<u64>) => <u64> := 1u64.
+change-width(n<u64>) => <u64> := 0u64.
+<+ keep-width
+<+ change-width
+~choose<u64 => u64> := change-width"#;
+
+fn expect_recovery(rt: &mut mech_runtime::MechRuntime, value: f64) {
+    assert_eq!(output(rt), bits(value));
+    for _ in 0..2 {
+        let error = rt
+            .step_active_program()
+            .expect_err("selected widths must match");
+        assert!(
+            format!("{error:?}").contains("LexicalIntegrity"),
+            "{error:?}"
+        );
+        assert_eq!(output(rt), bits(value));
+        assert_eq!(rt.resident_staged_effect_count(), Some(0));
+    }
+    rt.select_callback("choose", "main", "keep-width").unwrap();
+    rt.step_active_program().unwrap();
+    assert_eq!(output(rt), bits(value));
+}
+
+#[test]
+fn one_version_of_a_filtered_row() {
+    cpu(check_same_version);
+}
+
+pub fn check_same_version(ex: &GraphNumericBackend, opt: Optimizations) {
+    for (binding, second) in [("", "a"), ("alias := a\n", "alias")] {
+        let source = format!(
+            "+> stats\n{KEEP}\n{DOT}\n{MASK}\na := keep([1 2 3],q)\n{binding}dot(a,{second})"
+        );
+        on_routes(ex, opt, &source, |rt| {
+            assert_eq!(output(rt), bits(14.));
+            rt.step_active_program().unwrap();
+            assert_eq!(output(rt), bits(10.));
+        });
+    }
+}
+
+#[test]
+fn independent_version_of_a_filtered_row() {
+    cpu(check_independent)
+}
+
+pub fn check_independent(ex: &GraphNumericBackend, opt: Optimizations) {
+    let source = format!(
+        r#"+> stats
+{KEEP}
+{DOT}
+{CHOICE}
+~p<[bool]:1,3> := [true true true]
+~q<[bool]:1,3> := [true true true]
+~> tick {{ q[2] = choose(0u64) == 1u64 }}
+a := keep([1 2 3],q)
+b := keep([1 2 3],p)
+dot(a,b)"#
+    );
+    on_routes(ex, opt, &source, |rt| expect_recovery(rt, 14.));
+}
+
+#[test]
+fn fixed_consumer_rechecks_width() {
+    cpu(check_fixed_consumer)
+}
+
+pub fn check_fixed_consumer(ex: &GraphNumericBackend, opt: Optimizations) {
+    for edit in ["q[1] = valid\n  q[3] = valid", "q[2] = valid == false"] {
+        let source = format!(
+            r#"{KEEP}
+two(x<[f64]:1,2>) => <f64> := x[1] + x[2].
+{CHOICE}
+~q<[bool]:1,3> := [true false true]
+~> tick {{
+  valid := choose(0u64) == 1u64
+  {edit}
+}}
+a := keep([1 2 3],q)
+two(a)"#
+        );
+        on_routes(ex, opt, &source, |rt| expect_recovery(rt, 4.));
+    }
+}
+
+#[test]
+fn unselected_width_mismatch_is_not_evaluated() {
+    cpu(check_selected_call)
+}
+
+pub fn check_selected_call(ex: &GraphNumericBackend, opt: Optimizations) {
+    let source = format!(
+        r#"+> stats
+{KEEP}
+{DOT}
+{CHOICE}
+maybe(enabled<bool>,u<[f64]:1,*m>,v<[f64]:1,*n>) => <f64>
+  ├ (*, *, *) if enabled => dot(u,v)
+  └ (*, *, *) => 99.
+~flag<bool> := false
+~p<[bool]:1,3> := [true true true]
+~q<[bool]:1,3> := [true false true]
+~> tick {{ flag = choose(0u64) == 0u64 }}
+a := keep([1 2 3],q)
+b := keep([1 2 3],p)
+maybe(flag,a,b)"#
+    );
+    on_routes(ex, opt, &source, |rt| expect_recovery(rt, 99.));
+}
+
+// These programs have no user invariants. Each local assertion in the
+// difference between the two graphs must come from a width obligation.
+fn assert_width_checks(opt: Optimizations, source: &str, expected: usize) {
+    use mech_engine::{ControlOperationBody, ExecutableNodeBody, MatchDeclaration};
+    fn guards(control: &MatchDeclaration) -> usize {
+        control
+            .arms
+            .iter()
+            .flat_map(|a| a.guard.iter().chain([&a.body]))
+            .flat_map(|b| b.operations.iter())
+            .map(|op| match &op.body {
+                ControlOperationBody::Assert => 1,
+                ControlOperationBody::Match(nested) => guards(nested),
+                _ => 0,
+            })
+            .sum()
+    }
+    let product = builder()
+        .build_compiler()
+        .unwrap()
+        .with_graph_optimizations(opt)
+        .compile_source_artifact(source)
+        .unwrap();
+    let original = product.artifact();
+    let bytes = mech_engine::encode_program_artifact_bytecode_v1(original).unwrap();
+    let decoded = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+    for graph in [original, &decoded] {
+        let count: usize = graph
+            .nodes()
+            .iter()
+            .map(|node| match &node.body {
+                ExecutableNodeBody::Match(block) | ExecutableNodeBody::Activation(block) => {
+                    guards(block)
+                }
+                _ => 0,
+            })
+            .sum();
+        assert_eq!(count, expected, "{source}");
+    }
+}
+
+#[test]
+fn only_distinct_axes_need_a_width_check() {
+    cpu(|_, opt| {
+        let head = format!(
+            "+> stats\n{KEEP}\n{DOT}\n{MASK}\n~p<[bool]:1,3> := [true true true]\na := keep([1 2 3],q)\nb := keep([1 2 3],p)"
+        );
+        for (body, count) in [
+            ("dot(a,b)", 1),
+            ("dot(a,a)", 0),
+            ("alias := a\ndot(alias,a)", 0),
+        ] {
+            assert_width_checks(opt, &format!("{head}\n{body}"), count);
+        }
+    })
+}

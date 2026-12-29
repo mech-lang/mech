@@ -226,7 +226,7 @@ pub(crate) struct SizeChecks {
 }
 
 impl SizeChecks {
-    pub(super) fn require(&mut self, target: Extent, witness: Extent) {
+    pub(crate) fn require(&mut self, target: Extent, witness: Extent) {
         self.targets.push(target);
         self.witnesses.push(witness);
     }
