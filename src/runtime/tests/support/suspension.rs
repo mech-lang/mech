@@ -432,7 +432,7 @@ pub fn resume_guard(ex: &GraphNumericBackend, opt: Optimizations) {
     ~> :Saved(seed + 1.0)
   :Saved(copy)
     ├ signal < 0.0 => seed + copy - signal
-    └ * => seed / signal + copy / signal.
+    └ * => (seed + copy) / signal.
 derived := signal<f64> + 1.0
 #Held(derived)
 "#;
