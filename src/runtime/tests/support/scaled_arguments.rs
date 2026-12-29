@@ -130,3 +130,129 @@ out"#;
         });
     }
 }
+
+// The owner is the *first* argument. A later live conversion must
+// succeed before the callee can acquire it or run a single operation.
+#[test]
+fn live_scaling_fails_before_an_affine_call_and_the_owner_can_be_retried() {
+    cpu(owned_argument);
+}
+
+pub fn owned_argument(ex: &GraphNumericBackend, opt: Optimizations) {
+    use super::super::sample_feed::{SampleFeed, one};
+    let feed = SampleFeed {
+        base: "sensor://measurement/sample",
+        fields: &["value"],
+    };
+    for (unit, target, increment) in [("m", "cm", 62.5), ("s", "ms", 625.0)] {
+        for (declaration, call) in [
+            (String::new(), "add"),
+            (format!("~slot<(acc!, {target}_f64) => acc> := add"), "slot"),
+        ] {
+            let source = format!(
+                r#"<acc!> ::= <{{total<{target}_f64>}}>
+read(a<acc>) => <{target}_f64> := a.total.
+add(a<acc!>, x<{target}_f64>) => <acc> :=
+  acc({{total: a.total + x / 2.0}}).
+<+ add
+{declaration}
+@feed := {}{{:read(value<{unit}_f64>)}}
+~state<acc> := acc({{total: 0<{target}_f64>}})
+~> tick {{
+  state = {call}(state, @feed/value)
+}}
+seen := read(state)
+seen"#,
+                feed.base
+            );
+            on_host(
+                ex,
+                opt,
+                &source,
+                Default::default(),
+                &[],
+                Some(feed),
+                |rt| {
+                    let verify = |rt: &mech_runtime::MechRuntime, value| {
+                        assert_eq!(output(rt), Data::F64(F64Bits::from_f64(value)), "{source}");
+                        assert!(rt.root_symbol_value("state").is_err());
+                        assert_eq!(rt.resident_staged_effect_count(), Some(0));
+                    };
+                    ex.reset_stats();
+                    one(feed, rt, 1.25).unwrap();
+                    verify(rt, increment);
+                    assert_eq!(ex.stats().calls[3], 1);
+                    for sign in [1., -1.] {
+                        for _ in 0..2 {
+                            ex.reset_stats();
+                            let failure =
+                                one(feed, rt, sign * f64::MAX).expect_err("scale before transfer");
+                            assert!(format!("{failure:?}").contains("Arithmetic"), "{failure:?}");
+                            assert_eq!(ex.stats().calls, [0; 4]);
+                            verify(rt, increment);
+                        }
+                    }
+                    ex.reset_stats();
+                    one(feed, rt, 1.25).unwrap();
+                    verify(rt, increment * 2.);
+                    assert_eq!(ex.stats().calls[3], 1);
+                },
+            );
+        }
+    }
+}
+
+#[test]
+fn whole_is_entered_once_per_integral_sample_and_never_on_a_fraction() {
+    cpu(whole_entries)
+}
+
+pub fn whole_entries(ex: &GraphNumericBackend, opt: Optimizations) {
+    use super::super::sample_feed::{SampleFeed, one};
+    let feed = SampleFeed {
+        base: "sensor://measurement/sample",
+        fields: &["value"],
+    };
+    // The input driver supplies f64. Validate integer centimeters at
+    // ingress. The centimeter-to-meter store is inside checked, as in
+    // §5.7.2. Only whole can run the observable floating addition.
+    let program = r#"whole(x<m_u32>) => <m_u32> := x + 0<m_f64>.
+checked(c<cm_u32>) => <m_u32> :=
+  meters<m_u32> := c
+  whole(meters).
+@feed := sensor://measurement/sample{:read(value<cm_f64>)}
+~d<m_u32> := 0
+~> tick {
+  c<cm_u32> := @feed/value
+  d = checked(c)
+}
+d"#;
+    on_host(
+        ex,
+        opt,
+        program,
+        Default::default(),
+        &[],
+        Some(feed),
+        |rt| {
+            for (centimeters, succeeded, meters) in [
+                (100., true, 1),
+                (101., false, 1),
+                (101., false, 1),
+                (200., true, 2),
+            ] {
+                ex.reset_stats();
+                let turn = one(feed, rt, centimeters);
+                if succeeded {
+                    turn.unwrap();
+                } else {
+                    let error = turn.expect_err("fractional meter store");
+                    assert!(format!("{error:?}").contains("Arithmetic"), "{error:?}");
+                }
+                assert_eq!(ex.stats().calls[0], usize::from(succeeded));
+                assert_eq!(output(rt), Data::U32(meters));
+                assert_eq!(rt.resident_staged_effect_count(), Some(0));
+            }
+        },
+    );
+}
