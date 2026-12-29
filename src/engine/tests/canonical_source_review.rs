@@ -1724,6 +1724,26 @@ fn document_subset_never_silently_discards_an_unsupported_semantic_unit() {
 fn named_arguments_reject_unknown_duplicate_missing_and_undeclared_bindings() {
     for (source, code) in [
         (
+            "10 |> math/sub(unknown: _, right: 3)",
+            "source-semantics/unknown-call-argument",
+        ),
+        (
+            "10 |> math/sub(left: 3, left: _)",
+            "source-semantics/duplicate-call-argument",
+        ),
+        (
+            "10 |> math/sub(right: _)",
+            "source-semantics/missing-call-argument",
+        ),
+        (
+            "10 |> math/sub(left: _, 3, 4)",
+            "source-semantics/too-many-call-arguments",
+        ),
+        (
+            "10 |> math/sin(value: _)",
+            "source-semantics/named-arguments-unavailable",
+        ),
+        (
             "math/sub(unknown: 10, unknown: 3)",
             "source-semantics/unknown-call-argument",
         ),
@@ -2257,6 +2277,8 @@ fn review_maintained_calls_infer_peers_after_argument_binding_and_execute() {
         ("math/add(1, signal)", 1.0, 1.0),
         ("math/sub(left: signal, right: 10)", 1.0, -10.0),
         ("math/sub(right: signal, left: 10)", -1.0, 10.0),
+        ("signal |> math/sub(right: 10, left: _)", 1.0, -10.0),
+        ("signal |> math/sub(right: _, left: 10)", -1.0, 10.0),
     ] {
         let compiled = compile(source);
         assert_eq!(

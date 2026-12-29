@@ -10,6 +10,50 @@ impl ArgumentOrder {
         parameters: impl ExactSizeIterator<Item = Option<&'a str>>,
         names: &[String],
     ) -> Result<Self, (&'static str, String)> {
+        Self::bind_names(
+            function,
+            parameters,
+            names,
+            |_| "source-semantics/invalid-call-argument",
+        )
+    }
+
+    /// Positional catalog calls can be variadic or overloaded. Only named
+    /// calls require the complete, fixed list of parameter names.
+    pub(crate) fn catalog(
+        function: &str,
+        parameters: Option<&[String]>,
+        names: &[String],
+    ) -> Result<Self, (&'static str, String)> {
+        if names.iter().all(String::is_empty) {
+            return Ok(Self::default());
+        }
+        let parameters = parameters.ok_or_else(|| {
+            (
+                "source-semantics/named-arguments-unavailable",
+                format!("function {function} does not declare parameter names"),
+            )
+        })?;
+        Self::bind_names(
+            function,
+            parameters.iter().map(|name| Some(name.as_str())),
+            names,
+            |name| {
+                if name.is_empty() {
+                    "source-semantics/too-many-call-arguments"
+                } else {
+                    "source-semantics/unknown-call-argument"
+                }
+            },
+        )
+    }
+
+    fn bind_names<'a>(
+        function: &str,
+        parameters: impl ExactSizeIterator<Item = Option<&'a str>>,
+        names: &[String],
+        unavailable: impl Fn(&str) -> &'static str,
+    ) -> Result<Self, (&'static str, String)> {
         if names.len() == parameters.len() && names.iter().all(String::is_empty) {
             return Ok(Self::default());
         }
@@ -26,8 +70,12 @@ impl ArgumentOrder {
             }
             .ok_or_else(|| {
                 (
-                    "source-semantics/invalid-call-argument",
-                    format!("function {function} has no available parameter {supplied}"),
+                    unavailable(supplied),
+                    if supplied.is_empty() {
+                        format!("function {function} has no unbound parameter")
+                    } else {
+                        format!("function {function} has no available parameter {supplied}")
+                    },
                 )
             })?;
             if std::mem::replace(&mut used[ordinal], true) {

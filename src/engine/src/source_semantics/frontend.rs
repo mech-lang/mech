@@ -2445,12 +2445,59 @@ fn concrete_call_context_kind(kind: &KindExpr) -> bool {
     }
 }
 
+/// Parameter contexts are indexed by formal position. The shared argument
+/// order maps both named expressions and an already evaluated carrier.
+struct CatalogCall {
+    name: String,
+    declaration: mech_core::FunctionTypeDeclaration,
+    order: crate::source_semantics::ArgumentOrder,
+    contexts: Vec<Option<SchemaDraft>>,
+}
+
+impl CatalogCall {
+    fn resolve(
+        name: String,
+        mut declaration: mech_core::FunctionTypeDeclaration,
+        names: &[String],
+        syntax: &SyntaxNode,
+    ) -> Result<Self, SourceSemanticError> {
+        let anchor = SourceSemanticAnchor::for_node(syntax);
+        if declaration.template == Some(mech_core::SourceSchemeTemplate::SequenceSortIndices)
+            && names.len() == 4
+        {
+            declaration.parameter_names = Some(
+                ["primary", "primary-order", "secondary", "secondary-order"]
+                    .into_iter()
+                    .map(String::from)
+                    .collect(),
+            );
+        }
+        let order = crate::source_semantics::ArgumentOrder::catalog(
+            &name,
+            declaration.parameter_names.as_deref(),
+            names,
+        )
+        .map_err(|(code, message)| SourceSemanticError {
+            code,
+            message,
+            anchor,
+        })?;
+        let contexts = declared_call_argument_contexts(&declaration, names.len(), anchor);
+        Ok(Self {
+            name,
+            declaration,
+            order,
+            contexts,
+        })
+    }
+}
+
 fn declared_call_argument_contexts(
     declaration: &mech_core::FunctionTypeDeclaration,
-    names: &[String],
+    arity: usize,
     anchor: SourceSemanticAnchor,
 ) -> Vec<Option<SchemaDraft>> {
-    let none = || vec![None; names.len()];
+    let none = || vec![None; arity];
     if declaration.template.is_some()
         && !matches!(
             declaration.template,
@@ -2462,41 +2509,16 @@ fn declared_call_argument_contexts(
     {
         return none();
     }
-    let ordinals = if names.iter().any(|name| !name.is_empty()) {
-        let Some(parameters) = declaration.parameter_names.as_ref() else {
-            return none();
-        };
-        let mut bound = vec![false; parameters.len()];
-        let mut ordinals = Vec::with_capacity(names.len());
-        for name in names {
-            let ordinal = if name.is_empty() {
-                bound.iter().position(|bound| !bound)
-            } else {
-                parameters.iter().position(|parameter| parameter == name)
-            };
-            let Some(ordinal) = ordinal else {
-                return none();
-            };
-            if core::mem::replace(&mut bound[ordinal], true) {
-                return none();
-            }
-            ordinals.push(ordinal);
-        }
-        if bound.iter().any(|bound| !bound) {
-            return none();
-        }
-        ordinals
-    } else {
-        (0..names.len()).collect()
-    };
-    ordinals
-        .into_iter()
+    (0..arity)
         .map(|ordinal| {
             if declaration.template == Some(mech_core::SourceSchemeTemplate::SequenceSortIndices) {
-                return (names.len() == 2 && ordinal == 1).then(|| SchemaDraft { dimension_parameters: Box::new([]), body: mech_core::sort_order_schema() });
+                return (arity == 2 && ordinal == 1).then(|| SchemaDraft {
+                    dimension_parameters: Box::new([]),
+                    body: mech_core::sort_order_schema(),
+                });
             }
             if declaration.template == Some(mech_core::SourceSchemeTemplate::TableSortIndices) {
-                if names.len() == 2 && ordinal == 1 {
+                if arity == 2 && ordinal == 1 {
                     // Only the element is contextual; the actual key list determines its length.
                     return Some(SchemaDraft { dimension_parameters: Box::new([]), body: SchemaBody::Matrix {
                         element: Box::new(mech_core::sort_criterion_schema()),
@@ -2506,9 +2528,11 @@ fn declared_call_argument_contexts(
                 return None;
             }
             let mut common = None;
-            for overload in declaration.overloads.iter().filter(|overload| {
-                crate::function::value_overload_accepts_arity(overload, names.len())
-            }) {
+            for overload in declaration
+                .overloads
+                .iter()
+                .filter(|overload| crate::function::value_overload_accepts_arity(overload, arity))
+            {
                 let kind = match overload.scheme.inputs() {
                     InputKindScheme::Fixed(inputs) => inputs.get(ordinal)?,
                     InputKindScheme::Variadic {
@@ -5671,7 +5695,11 @@ impl SemanticBuilder {
         expected: Option<ExpectedSchema<'_>>,
     ) -> Result<PendingValue, SourceSemanticError> {
         let (names, values) = call_arguments(arguments, receiver.is_some())?;
-        if selected.is_none() {
+        let actuals = receiver
+            .into_iter()
+            .map(CallArgument::Value)
+            .chain(values.iter().map(CallArgument::Expression));
+        let Some(selected) = selected else {
             if !self.has_document_callable(function_name) {
                 if self.is_sequence_fold(function_name) {
                     return self.sequence_fold_call(receiver, &values, &names, syntax);
@@ -5684,155 +5712,83 @@ impl SemanticBuilder {
                 }
             }
             let call = self.resolve_document_call(function_name, &names, syntax)?;
-            return self.emit_document_call(
-                &call,
-                receiver
-                    .into_iter()
-                    .map(CallArgument::Value)
-                    .chain(values.iter().map(CallArgument::Expression)),
-                syntax,
-            );
-        }
-        #[cfg(feature = "semantic-compiler")]
-        let component = match &selected {
-            Some(DeclaredSourceCall::Component(op)) => Some(*op),
-            _ => None,
+            return self.emit_document_call(&call, actuals, syntax);
         };
-        let mut declaration = match selected {
-            Some(DeclaredSourceCall::Export(name, decl)) => Some((name, decl)),
-            _ => None,
-        };
-        if let Some((_, meta)) = &mut declaration && meta.template == Some(mech_core::SourceSchemeTemplate::SequenceSortIndices) && names.len() == 4 {
-            meta.parameter_names = Some(["primary","primary-order","secondary","secondary-order"].into_iter().map(String::from).collect());
+        match selected {
+            DeclaredSourceCall::Export(name, declaration) => {
+                let call = CatalogCall::resolve(name, declaration, &names, syntax)?;
+                self.emit_catalog_call(&call, actuals, syntax, expected, Some(&names))
+            }
+            #[cfg(feature = "semantic-compiler")]
+            DeclaredSourceCall::Component(op) => {
+                if names.iter().any(|name| !name.is_empty()) {
+                    return Err(SourceSemanticError {
+                        code: "source-semantics/component",
+                        message: format!("{function_name} expects one positional argument"),
+                        anchor: SourceSemanticAnchor::for_node(syntax),
+                    });
+                }
+                let inputs = actuals
+                    .map(|arg| self.call_value(arg, None))
+                    .collect::<Result<Vec<_>, _>>()?;
+                self.emit_component(op, inputs, None, syntax)
+            }
         }
-        let contexts = declaration.as_ref().map_or_else(
-            || vec![None; names.len()],
-            |(_, declaration)| {
-                declared_call_argument_contexts(
-                    declaration,
-                    &names,
-                    SourceSemanticAnchor::for_node(syntax),
-                )
-            },
-        );
-        // Lower in source order, applying only metadata shared by all
-        // arity-compatible overloads. Named inputs are reordered below
-        // after their producing operations have retained that order.
-        #[cfg(feature = "pure_text")]
+    }
+
+    fn call_value(
+        &mut self,
+        argument: CallArgument<'_>,
+        context: Option<&SchemaDraft>,
+    ) -> Result<PendingValue, SourceSemanticError> {
+        match argument {
+            CallArgument::Expression(expr) => self
+                .expression_with_expected(expr, context.map(ExpectedSchema::CallArgument))
+                .map(|value| value.0),
+            CallArgument::Value(value) => Ok(value),
+        }
+    }
+
+    fn emit_catalog_call<'a>(
+        &mut self,
+        call: &CatalogCall,
+        arguments: impl IntoIterator<Item = CallArgument<'a>>,
+        syntax: &SyntaxNode,
+        expected: Option<ExpectedSchema<'_>>,
+        direct: Option<&[String]>,
+    ) -> Result<PendingValue, SourceSemanticError> {
         #[cfg(all(feature = "resident-artifact", feature = "pure_text"))]
         let argument_nodes = self.nodes.len();
-        let mut inputs = values
-            .iter()
-            .zip(contexts.iter().skip(usize::from(receiver.is_some())))
-            .map(|(value, context)| {
-                self.expression_with_expected(
-                    value,
-                    context.as_ref().map(ExpectedSchema::CallArgument),
-                )
-                .map(|value| value.0)
-            })
-            .collect::<Result<Vec<_>, _>>()?;
-        if let Some(base) = receiver {
-            inputs.insert(0, base);
-        }
-        #[cfg(feature = "semantic-compiler")]
-        if let Some(op) = component {
-            if names.iter().any(|name| !name.is_empty()) {
-                return Err(SourceSemanticError {
-                    code: "source-semantics/component",
-                    message: format!("{function_name} expects one positional argument"),
-                    anchor: SourceSemanticAnchor::for_node(syntax),
-                });
-            }
-            return self.emit_component(op, inputs, None, syntax);
-        }
-        if let Some((function_name, declaration)) = declaration {
-            if names.iter().any(|name| !name.is_empty()) {
-                let parameters = declaration.parameter_names.as_ref().ok_or_else(|| {
-                    SourceSemanticError {
-                        code: "source-semantics/named-arguments-unavailable",
-                        message: format!(
-                            "function {function_name} does not declare parameter names"
-                        ),
-                        anchor: SourceSemanticAnchor::for_node(syntax),
-                    }
-                })?;
-                let mut bound = vec![None; parameters.len()];
-                for (name, input) in names.iter().zip(inputs) {
-                    let ordinal = if name.is_empty() {
-                        bound.iter().position(Option::is_none).ok_or_else(|| {
-                            SourceSemanticError {
-                                code: "source-semantics/too-many-call-arguments",
-                                message: format!(
-                                    "function {function_name} has no unbound parameter"
-                                ),
-                                anchor: SourceSemanticAnchor::for_node(syntax),
-                            }
-                        })?
-                    } else {
-                        parameters
-                            .iter()
-                            .position(|parameter| parameter == name)
-                            .ok_or_else(|| SourceSemanticError {
-                                code: "source-semantics/unknown-call-argument",
-                                message: format!(
-                                    "function {function_name} has no parameter named {name}"
-                                ),
-                                anchor: SourceSemanticAnchor::for_node(syntax),
-                            })?
-                    };
-                    if bound[ordinal].replace(input).is_some() {
-                        return Err(SourceSemanticError {
-                            code: "source-semantics/duplicate-call-argument",
-                            message: format!(
-                                "parameter {} is bound more than once",
-                                parameters[ordinal]
-                            ),
-                            anchor: SourceSemanticAnchor::for_node(syntax),
-                        });
-                    }
-                }
-                inputs =
-                    bound
-                        .into_iter()
-                        .collect::<Option<Vec<_>>>()
-                        .ok_or_else(|| SourceSemanticError {
-                            code: "source-semantics/missing-call-argument",
-                            message: format!(
-                                "function {function_name} has an unbound parameter"
-                            ),
-                            anchor: SourceSemanticAnchor::for_node(syntax),
-                        })?;
-            }
-            let detail = Some(format!("{function_name}({})", names.join(",")));
-            // Nullary generic constructors infer their result kinds
-            // from the lexical annotation, since they have no inputs.
-            let expected_output = if inputs.is_empty() {
-                expected.map(|context| context.schema().clone())
-            } else {
-                None
-            };
-            let (inputs, output) = self.resolve_declared_call_context(
-                &function_name,
-                inputs,
-                syntax,
-                declaration,
-                None,
-                expected_output,
-            )?;
-            #[cfg(all(feature = "resident-artifact", feature = "pure_text"))]
-            let inputs = if function_name == "text/join" && output.body == SchemaBody::String {
-                self.fuse_private_text_lines(argument_nodes, inputs)
-            } else {
-                inputs
-            };
-            self.emit_checked_operation(&function_name, inputs, output, syntax, "call", detail)
+        let inputs = call.order.evaluate(arguments, |ordinal, arg| {
+            self.call_value(arg, call.contexts[ordinal].as_ref())
+        })?;
+        // Nullary constructors have no inputs from which to infer their result.
+        let expected_output = if inputs.is_empty() {
+            expected.map(|context| context.schema().clone())
         } else {
-            Err(internal(
-                SourceSemanticAnchor::for_node(syntax),
-                "missing resolved call declaration".into(),
-            ))
-        }
+            None
+        };
+        let (inputs, output) = self.resolve_declared_call_context(
+            &call.name,
+            inputs,
+            syntax,
+            &call.declaration,
+            None,
+            expected_output,
+        )?;
+        #[cfg(all(feature = "resident-artifact", feature = "pure_text"))]
+        let inputs = if call.name == "text/join" && output.body == SchemaBody::String {
+            self.fuse_private_text_lines(argument_nodes, inputs)
+        } else {
+            inputs
+        };
+        let site = if direct.is_some() {
+            "call"
+        } else {
+            "application"
+        };
+        let detail = direct.map(|names| format!("{}({})", call.name, names.join(",")));
+        self.emit_checked_operation(&call.name, inputs, output, syntax, site, detail)
     }
 
     // Both declarations have been resolved by the ordinary call path. Only
@@ -5936,7 +5892,7 @@ impl SemanticBuilder {
         declaration: mech_core::FunctionTypeDeclaration,
         destination: Option<SchemaDraft>,
     ) -> Result<(Vec<PendingValue>, SchemaDraft), SourceSemanticError> {
-        self.resolve_declared_call_context(name, inputs, syntax, declaration, destination, None)
+        self.resolve_declared_call_context(name, inputs, syntax, &declaration, destination, None)
     }
 
     fn resolve_declared_call_context(
@@ -5944,7 +5900,7 @@ impl SemanticBuilder {
         name: &str,
         mut inputs: Vec<PendingValue>,
         syntax: &SyntaxNode,
-        declaration: mech_core::FunctionTypeDeclaration,
+        declaration: &mech_core::FunctionTypeDeclaration,
         destination: Option<SchemaDraft>,
         expected_output: Option<SchemaDraft>,
     ) -> Result<(Vec<PendingValue>, SchemaDraft), SourceSemanticError> {
@@ -6072,7 +6028,7 @@ impl SemanticBuilder {
             .transpose()?;
         let (resolved, rule) = crate::function::resolve_value_call(
             name,
-            &declaration,
+            declaration,
             &input_types,
             expected_outputs.as_deref(),
         )

@@ -54,10 +54,7 @@ pub(crate) fn application_arguments(
 
 enum ApplicationCallable {
     Document(Box<ResolvedDocumentCall>),
-    Catalog {
-        name: String,
-        declaration: mech_core::FunctionTypeDeclaration,
-    },
+    Catalog(CatalogCall),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -199,7 +196,12 @@ impl SemanticBuilder {
             });
         }
         let (name, declaration) = self.named_call_declaration(name, syntax)?;
-        Ok(ApplicationCallable::Catalog { name, declaration })
+        Ok(ApplicationCallable::Catalog(CatalogCall::resolve(
+            name,
+            declaration,
+            &arguments.names,
+            stage,
+        )?))
     }
 
     fn apply_callable(
@@ -209,52 +211,16 @@ impl SemanticBuilder {
         arguments: &StageArguments,
         syntax: &SyntaxNode,
     ) -> Result<PendingValue, SourceSemanticError> {
-        let (name, declaration) = match callable {
-            ApplicationCallable::Document(call) => {
-                return self.emit_document_call(
-                    call,
-                    arguments.values.iter().map(|argument| match argument {
-                        Some(expr) => CallArgument::Expression(expr),
-                        None => CallArgument::Value(input),
-                    }),
-                    syntax,
-                );
+        let actuals = arguments.values.iter().map(|argument| match argument {
+            Some(expr) => CallArgument::Expression(expr),
+            None => CallArgument::Value(input),
+        });
+        match callable {
+            ApplicationCallable::Document(call) => self.emit_document_call(call, actuals, syntax),
+            ApplicationCallable::Catalog(call) => {
+                self.emit_catalog_call(call, actuals, syntax, None, None)
             }
-            ApplicationCallable::Catalog { name, declaration } => (name, declaration),
-        };
-        let mut inputs = Vec::with_capacity(arguments.values.len());
-        let contexts = declared_call_argument_contexts(
-            declaration,
-            &arguments.names,
-            SourceSemanticAnchor::for_node(syntax),
-        );
-        for (i, argument) in arguments.values.iter().enumerate() {
-            inputs.push(match argument {
-                Some(expr) => {
-                    self.expression_with_expected(
-                        expr,
-                        contexts
-                            .get(i)
-                            .and_then(Option::as_ref)
-                            .map(ExpectedSchema::CallArgument),
-                    )?
-                    .0
-                }
-                None => input,
-            });
         }
-                if arguments.names.iter().any(|label| !label.is_empty()) {
-                    return Err(SourceSemanticError {
-                        code: "source-semantics/invalid-call-argument",
-                        message: format!("{name} has no named parameters"),
-                        anchor: SourceSemanticAnchor::for_node(syntax),
-                    });
-                }
-                let (inputs, output) =
-                    self.resolve_declared_call(name, inputs, syntax, declaration.clone())?;
-                // Preserve the direct and linked call's checked numeric boundary,
-                // including inside a counted stage.
-                self.emit_checked_operation(name, inputs, output, syntax, "application", None)
     }
 
     pub(super) fn application(
@@ -285,15 +251,8 @@ impl SemanticBuilder {
                 call.carrier_schema(arguments.carrier, stage.syntax())?
                     .clone(),
             ),
-            Some((ApplicationCallable::Catalog { declaration, .. }, _, stage, arguments)) => {
-                declared_call_argument_contexts(
-                    declaration,
-                    &arguments.names,
-                    SourceSemanticAnchor::for_node(stage.syntax()),
-                )
-                .into_iter()
-                .nth(arguments.carrier)
-                .flatten()
+            Some((ApplicationCallable::Catalog(call), _, _, arguments)) => {
+                call.contexts[call.order.parameter(arguments.carrier)].clone()
             }
             _ => None,
         };

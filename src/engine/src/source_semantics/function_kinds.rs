@@ -410,12 +410,7 @@ impl SemanticBuilder {
                 Ok(None)
             } else {
                 let declared = call.schema(ordinal).expect("each value parameter has a schema");
-                let value = match argument {
-                    CallArgument::Expression(expression) => self.expression_with_expected(
-                        expression, Some(ExpectedSchema::CallArgument(declared)),
-                    )?.0,
-                    CallArgument::Value(value) => value,
-                };
+                let value = self.call_value(argument, Some(declared))?;
                 let value = if call.contract.is_some() {
                     self.conform_schema_draft(
                         value, declared, syntax, "source-semantics/incompatible-function-argument",
