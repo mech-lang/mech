@@ -3,7 +3,7 @@
 ## Work list for PR #1030
 
 <!-- draft16-progress -->
-**96.5% verified** · 273 of 283 groups complete · 8 partial · 2 unverified
+**96.8% verified** · 274 of 283 groups complete · 7 partial · 2 unverified
 
 Each required group in the [case ledger](measurements/draft16-platform.csv)
 counts once. A group earns credit when its parent and **every** recorded
@@ -39,11 +39,10 @@ through a replaceable slot. Now `"x" |3> slot(@out, _)` delivers three
 lines with three records. Two records fail reservation. Each of the two
 linked writers has a separate send site on each iteration.
 
-**What still earns zero?** S-0854 requires a single successor for a retained
-owner. We have evidence for failed turns followed by a successful retry.
-Evidence for an owner held across suspension is still missing.
-Compare these groups with
-`python3 scripts/draft16_progress.py --case C-0583 --case S-0854`.
+**What still earns zero?** S-0867 covers the lifetime of storage readers.
+Two pinned readers survive failed turns, a committed retry and unload.
+The asynchronous device and turn arena cases still need evidence.
+Compare `python3 scripts/draft16_progress.py --case S-0854 --case S-0867`.
 
 The ledger records the revision of each observation. A newly discovered
 missing case can reopen its group. Even at 283/283, a release would need a
@@ -56,13 +55,13 @@ backend qualification and green integration checks.
 <!-- draft16-outcomes -->
 | Observed outcome | Completed groups |
 | --- | ---: |
-| Result published | 227 |
-| Compile rejection | 154 |
+| Result published | 228 |
+| Compile rejection | 155 |
 | Admission rejection | 11 |
-| Turn aborted | 54 |
+| Turn aborted | 55 |
 | Regression passed | 29 |
 
-These rows overlap. Each of the 273 distinct completed groups earns one point, even when it covers several outcomes.
+These rows overlap. Each of the 274 distinct completed groups earns one point, even when it covers several outcomes.
 <!-- /draft16-outcomes -->
 
 The stages come from the [ledger](measurements/draft16-platform.csv).
@@ -86,7 +85,7 @@ contribute more. Unverified means the ledger lacks evidence for that group.
 | §§1–2 Syntax, names and modules | 100.0% | 12/12 | 0 | 0 |
 | §3 Parameters and shapes | 100.0% | 7/7 | 0 | 0 |
 | §§4–5 Numbers, units and refinements | 90.0% | 27/30 | 3 | 0 |
-| §§6–9 Calls, authority, ownership and turns | 84.6% | 22/26 | 4 | 0 |
+| §§6–9 Calls, authority, ownership and turns | 88.5% | 23/26 | 3 | 0 |
 | §10 Worked examples | 100.0% | 4/4 | 0 | 0 |
 | §11.1 Revised compiler baseline | 100.0% | 30/30 | 0 | 0 |
 | §§11.2–11.3 Interfaces, syntax and inference | 100.0% | 33/33 | 0 | 0 |
@@ -110,8 +109,8 @@ evidence. Issue closure and CI checks are tracked separately.
 | --- | ---: | ---: | ---: | ---: |
 | [#1043](https://github.com/mech-lang/mech/issues/1043) · 3 left | 97.3% | 109/112 | 3 | 0 |
 | [#1034](https://github.com/mech-lang/mech/issues/1034) · 2 left | 50.0% | 2/4 | 1 | 1 |
-| [#1039](https://github.com/mech-lang/mech/issues/1039) · 2 left | 85.7% | 12/14 | 2 | 0 |
 | [#1044](https://github.com/mech-lang/mech/issues/1044) · 2 left | 33.3% | 1/3 | 1 | 1 |
+| [#1039](https://github.com/mech-lang/mech/issues/1039) · 1 left | 92.9% | 13/14 | 1 | 0 |
 | [#1040](https://github.com/mech-lang/mech/issues/1040) · 1 left | 88.9% | 8/9 | 1 | 0 |
 <!-- /draft16-issues -->
 
@@ -134,7 +133,6 @@ observations and missing checks.
 | S-0552 · §5.7 | partial | Respect store, operand and call boundaries | [#1043](https://github.com/mech-lang/mech/issues/1043) |
 | S-0830 · §9 | partial | Commit compatible state and ordered actions together | [#1040](https://github.com/mech-lang/mech/issues/1040) |
 | S-0836 · §9.1 | partial | Invalidate observation evidence when its version changes | [#1034](https://github.com/mech-lang/mech/issues/1034) |
-| S-0854 · §9.3 | partial | Require exactly one retained successor on success | [#1039](https://github.com/mech-lang/mech/issues/1039) |
 | S-0867 · §9.4 | partial | Keep rollback storage separate from logical ownership | [#1039](https://github.com/mech-lang/mech/issues/1039) |
 | C-0603 · §12.2 | unverified | Enforce conversions, witnesses, ownership and provider access before use | [#1034](https://github.com/mech-lang/mech/issues/1034) |
 | C-0610 · §12.3 | partial | Verify all execution observations including matching-unit code generation | [#1044](https://github.com/mech-lang/mech/issues/1044) |
@@ -187,14 +185,19 @@ had 19 of 38 required issues closed (50.0%). The open work comprises 11
 language and qualification issues, five CI issues and three stack issues.
 Four follow-ups are outside that count.
 
-**Current checkpoint.** [Measurements across suspension](measurements/draft16-platform.md#measurements-across-suspension)
+**Current checkpoint.** [One saved ticket](measurements/draft16-platform.md#cli-suspended-ticket)
+completes S-0854. A suspended machine returns 7. Consuming its ticket
+twice fails during compilation. Aborting a resume leaves the original
+ticket available. A committed successor rejects the previous wakeup.
+Optional scheduling decisions in S-0836 remain open.
+
+**Earlier checkpoint.** [Measurements across suspension](measurements/draft16-platform.md#measurements-across-suspension)
 complete S-0571. A machine can save a reading in centimeters, then prove
 that the resumed reading is a whole number of meters before calling a
 helper. If the program instead proves the old reading divisible by 100,
 saves a different reading and tries to rely on that proof, compilation
 fails. An explicit binding can defer the check until the machine resumes.
-The general rule for reusing evidence in S-0836 still needs tests for
-suspended owners. Compare the cases with
+Compare the cases with
 `python3 scripts/draft16_progress.py --case S-0571 --case S-0836`.
 
 **Earlier checkpoint.** [Powers of measured values](measurements/draft16-platform.md#powers-of-measured-values)

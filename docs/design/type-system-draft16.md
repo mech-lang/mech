@@ -10,6 +10,14 @@ source or bytecode. Unsupported programs fail during compilation.
 
 See the [verification percentage and work list](draft16-implementation-plan.md#work-list-for-pr-1030).
 
+**Saving one owner.** A machine can move an opaque ticket into a saved
+state. Guards may inspect it. Only the selected arm can consume it, once.
+An aborted resume keeps the ticket available for retry. Committing a new
+saved state invalidates the previous wakeup even on the same machine.
+Use `same_root` to compare scheduling identities and
+`accepts_continuation_wakeup` to check a particular saved state.
+See [the ticket example](measurements/draft16-platform.md#cli-suspended-ticket).
+
 **Measured machine inputs and outputs.** A machine can retain a length
 in centimeters and return meters. State fields keep their declared units
 when a continuation resumes. Check a conversion on the resumed value.

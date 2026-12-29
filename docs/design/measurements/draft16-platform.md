@@ -2910,13 +2910,12 @@ execute the ignored public build cases or validate a new native build.
 
 ### CLI suspended ticket
 
-The following [#1039](https://github.com/mech-lang/mech/issues/1039) control
-keeps S-0854 partial. At `cddc6fff01`, run the program with
+The [ownership case](https://github.com/mech-lang/mech/issues/1039)
+covers S-0854. Run this program with
 `mech --no-config run --max-live-turns 1` and repeat with `--no-opt`.
-The first two lines
-and `finish(ticket({id: 7u64}))` alone return 7. The complete machine
-should also return 7. Replacing `finish(x)` with `finish(x) + finish(x)`
-must fail at the second use.
+For the direct control keep the first two lines and call
+`finish(ticket({id: 7u64}))`. For the refusal use
+`finish(x) + finish(x)` in the saved arm.
 
 ```mech
 <ticket!> ::= <{id<u64>}>
@@ -2930,9 +2929,77 @@ finish(t<ticket!>) => <u64> := t.id.
 #Hold()
 ```
 
-Both machine variants fail earlier with `unsupported payload kind Nominal`.
-The checker cannot yet demonstrate unique transfer through the saved field.
-Neither outcome counts as evidence for a correct ownership decision.
+At `cddc6fff01` the direct call returned 7. Both machine variants
+stopped at `unsupported payload kind Nominal`. At `f3b49e8b0e` the
+direct and saved versions print `u64` and `7`. The duplicate exits 1
+with `stale owner x` on line 8. Both optimization settings agree.
+
+`MachinePort::storage` preserves the checked nominal kind separately
+from the private record layout. `DeclaredFsm::check_operands` retains
+the borrow through each guard. `MachineArm::select_payloads` gives the
+selected body the existing `Frame::transfer` check. A second field
+cannot capture the same ticket. A guard or a machine parameter cannot
+give one away. Matching record layouts with different issuers fail.
+
+Previously the readiness check used the instance and root alone.
+`ReactiveInstance::publish_continuation_candidates` now stamps new
+wakeups with the publication epoch. `same_root` retains the scheduler's
+identity comparison. The old token remains valid after an abort or drop
+and expires on publication of a successor, including a second yield of
+the same root. `declared_fsm_saved_ticket_moves_only_on_publication`
+checks both the original and decoded artifact. The retry returns 7 once.
+`repeated_fsm_yields_rotate_ready_roots_within_one_instance` checks
+rotation across roots. Optional scheduling remains open under
+[#1034](https://github.com/mech-lang/mech/issues/1034).
+
+The public source, artifact and bytecode controls exercise direct,
+synchronous and suspended calls. The two guarded paths yield 8 and 11.
+`suspended_ticket_all_executors` passes with optimization off and on
+under interpreter, resident, native and Metal on Apple M3. The saved
+integer ticket uses zero floating kernels, lanes or readbacks in each
+configuration. This control gives no evidence of asynchronous reader
+lifetime in S-0867.
+
+### Numeric port checks and checkpoint reproduction
+
+At `324e94518f`, `ResolvedBinary::validate_ports` rejects a forged
+binary32 result for binary64 arithmetic even if the steps agree with
+the forged result. Before this change the port check accepted it.
+`Number::plan_binary` and validation share `exact_integer_ratio`.
+A measured unsigned 64-bit maximum divided by itself still yields
+the reduced rational 1. Neither input needs an independent narrowing
+conversion. See `matching_steps_cannot_authorize_narrower_arithmetic_ports`
+and `exact_integer_ratios_check_the_reduced_result_instead_of_narrowing_operands`.
+This adds evidence to [#1043](https://github.com/mech-lang/mech/issues/1043).
+The remaining conversion combinations still need qualification.
+
+`git diff --numstat 60bbeab850 324e94518f` gives +30/−21 production
+and +34/−0 tests. `git diff --numstat 324e94518f f3b49e8b0e` gives
++93/−19 production and +215/−2 tests. The previous local ratio
+selection branches and root-only wakeup comparisons are gone.
+No public caller or separate frontend was retired. The retirement scan
+on `f3b49e8b0e` still finds 14 references and three of the seven files
+(4,754 lines at `7e6bf7f6fa`). The remaining files are
+`typed_aggregates.rs`, `typed_calls.rs` and `typed_scalar.rs`.
+
+The core suite passed 491 tests at `324e94518f`. For the ownership
+change at `f3b49e8b0e`, 1,239 engine tests, 1,361 runtime tests,
+209 CLI tests and the three targeted executor tests passed. The
+manual source admission profiler was ignored. The ledger audit
+found 332 Rust references and three documented CLI controls in 556
+credited rows. The audit checks citations separately from execution.
+
+Run these commands from the repository root with a Metal device.
+
+```sh
+export CARGO_INCREMENTAL=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_PROFILE_DEV_DEBUG=0
+export CARGO_TARGET_DIR=target/graph-tests MECH_REQUIRE_GPU=1
+cargo test --offline --locked --target-dir target/graph-tests -p mech-core --features full --lib
+cargo test --offline --locked -p mech-engine --features full_compiler,serde,resident-artifact,mech-core/full --lib --test canonical_source_semantics --test canonical_source_structures --test resident_ekf_artifact_closure --no-fail-fast
+cargo test --offline --locked -p mech-runtime --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks --lib --test canonical_constant_binding --test source_acceptance --test draft16_graph --no-fail-fast -- --test-threads=2
+cargo test --offline --locked --target-dir target/graph-tests -p mech --no-default-features --features run,build,cranelift_build,draft16-native,draft16-gpu,pretty_print --lib --test draft16_run --test mech_cli_host --no-fail-fast -- --test-threads=2
+cargo test --offline --locked -p mech-gpu -p mech-stdlib --no-default-features --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native,mech-gpu/draft16-native,mech-gpu/draft16-gpu --test draft16_conformance --no-fail-fast -- --nocapture --test-threads=1 suspended_ticket_all_executors measured_continuations_all_executors owner_and_selector_versions_all_executors
+```
 
 ## Measurements as collection keys
 
