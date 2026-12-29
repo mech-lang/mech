@@ -126,9 +126,8 @@ impl Probe {
             // A dependent axis starts with a name. Letters inside 2u8
             // and 1<count> are part of an ordinary typed integer extent.
             b if b.is_ascii_alphabetic()
-                && ((self.axis && matches!(prev, b':' | b',' | b' ' | b'\t'))
-                    || prev == b'.'
-                    || prev == b'=') =>
+                && self.axis
+                && matches!(prev, b':' | b',' | b' ' | b'\t') =>
             {
                 self.extended = true
             }

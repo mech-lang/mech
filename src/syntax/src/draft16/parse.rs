@@ -43,6 +43,22 @@ pub fn is_extension(node: &Node) -> bool {
     match node.kind() {
         K::ExtendedKind | K::ContextValue | K::LambdaExpression => true,
         K::KindDefine => d::KindDefineSyntax::cast(node.clone()).is_some_and(|k| k.is_nominal()),
+        // A bound can refer to a declaration on either side of the range.
+        // Use the retained endpoints, including nested size expressions.
+        K::KindScalar => {
+            let Some(range) = d::KindScalarSyntax::cast(node.clone()).and_then(|k| k.constraint())
+            else {
+                return false;
+            };
+            let mut rest = vec![range.syntax().clone()];
+            while let Some(part) = rest.pop() {
+                if part.kind() == K::Identifier {
+                    return true;
+                }
+                rest.extend(part.children());
+            }
+            false
+        }
         K::FunctionArg => has_token(node, K::At),
         K::ExportDeclaration | K::ContextCapabilityDeclaration => {
             node.children().any(|c| c.kind() == K::KindAnnotation)

@@ -142,6 +142,8 @@ fn streaming_edits_keep_the_same_typed_tree() {
         "+> ⟨period⟩ := cal/⟨month⟩\n",
         "<+ <period>\n",
         "x<*> := 1\n",
+        "x<u64:lo..=hi> := 2\n",
+        "x⟨u64:w..=9⟩ := 4\n",
         "pop(@q<queue>) => <u64> := @q/in.box/next.\n",
         "x⟨(m / s)_f64⟩ := 3\n",
         "@a := sensor://x/y{:read(row<[u16]>)}\n",
@@ -455,5 +457,29 @@ fn tuple_fields_and_function_parameters_own_their_option_suffixes() {
         let fields = tuple.item_kinds();
         assert!(fields[0].question_mark().is_some());
         assert!(fields[1].question_mark().is_none());
+    }
+}
+
+#[test]
+fn a_name_at_either_integer_endpoint_requires_resolution() {
+    for interval in [
+        "1..=w",
+        "w..=8",
+        "w..8",
+        "lo..=hi",
+        "1..=w + 1",
+        "min(w, 2)..=8",
+    ] {
+        for (a, b) in [("<", ">"), ("⟨", "⟩")] {
+            let source = format!("x{a}u64:{interval}{b} := 3");
+            let doc = retained(&source);
+            assert!(uses_extensions(&doc), "{source}");
+            lower_document(&doc).unwrap();
+        }
+    }
+    for interval in ["1..=100", "-1..8", "1..=1_000"] {
+        assert!(!uses_extensions(&retained(&format!(
+            "x<i64:{interval}> := 3"
+        ))));
     }
 }
