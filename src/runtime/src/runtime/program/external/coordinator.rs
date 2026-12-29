@@ -618,6 +618,11 @@ impl ResidentExternalCoordinator {
         })
     }
 
+    #[cfg(feature = "resident-routing")]
+    pub(in crate::runtime::program) fn needs_recovery(&self) -> bool {
+        self.health != ResidentExternalHealth::Healthy || self.outbox.front().is_some()
+    }
+
     pub fn pending_outbox_count(&self) -> usize {
         self.outbox.iter().count()
     }

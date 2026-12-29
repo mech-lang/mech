@@ -497,8 +497,7 @@ impl MechRuntime {
         };
 
         let initial_output = initial_output_index(&artifact, initial_value_projection);
-        let mut prepared_initial = None;
-        let mut needs_post_drain_snapshot = false;
+        let prepared_initial;
         let active = if external {
             let authority = authority.expect("external authority was built");
             let mut coordinator = ResidentExternalCoordinator::new_live(
@@ -511,67 +510,30 @@ impl MechRuntime {
             )?;
             let trigger_sources = coordinator.trigger_sources()?;
             let input_sources = coordinator.input_sources()?;
-            let has_driverless_trigger = coordinator.has_driverless_trigger_observation()?;
             self.ensure_exact_resident_input_drivers(&input_sources)?;
-            let max_turn_duration_ms = self.config.limits.max_turn_duration_ms;
-            if coordinator.initial_publication_required() {
-                let turn_started = Instant::now();
-                let admission = coordinator.admit_turn()?;
-                let outcome = coordinator.execute_admitted_initial_turn(admission, |prepared| {
-                    super::super::limits::enforce_turn_duration_limit(
-                        max_turn_duration_ms,
-                        turn_started,
-                    )?;
-                    if prepared.will_have_ready_continuation() {
-                        needs_post_drain_snapshot = true;
-                    } else {
-                        prepared_initial = Some(initial_prepared_value(prepared, initial_output)?);
-                    }
-                    Ok(())
-                })?;
-                if let Some(error) = super::resident_host_turn_error(&outcome) {
-                    return Err(route_failure(
-                        ResidentRouteFailureClass::ActivationFailure,
-                        format!(
-                            "effect-only resident activation did not complete cleanly: {error:?}"
-                        ),
-                    ));
-                }
-                info.resident_accepted_turns = 1;
-            }
-            self.drain_loading_external_continuations(&mut coordinator, &mut info)?;
-            if has_driverless_trigger {
-                let turn_started = Instant::now();
-                let admission = coordinator.admit_turn()?;
-                let outcome = coordinator.execute_admitted_provider_turn(admission, |_| {
-                    super::super::limits::enforce_turn_duration_limit(
-                        max_turn_duration_ms,
-                        turn_started,
-                    )
-                })?;
-                if let Some(error) = super::resident_host_turn_error(&outcome) {
-                    return Err(route_failure(
-                        ResidentRouteFailureClass::ActivationFailure,
-                        format!(
-                            "driverless resident observation did not complete cleanly: {error:?}"
-                        ),
-                    ));
-                }
-                // The provider turn publishes after any dormant initial turn,
-                // so a snapshot captured by that earlier turn is no longer
-                // authoritative even when the bootstrap has no continuation.
-                prepared_initial = None;
-                needs_post_drain_snapshot = true;
-                info.resident_accepted_turns += 1;
-                self.drain_loading_external_continuations(&mut coordinator, &mut info)?;
-            }
-            ActiveProgramExecution::ResidentExternal(ResidentExternalExecution {
+            let bootstrap = self.bootstrap_external(&mut coordinator, &mut info, initial_output);
+            let retain = coordinator.needs_recovery();
+            let execution = ActiveProgramExecution::ResidentExternal(ResidentExternalExecution {
                 artifact,
                 coordinator,
                 trigger_sources,
                 input_sources,
                 grants: authority,
-            })
+            });
+            prepared_initial = match bootstrap {
+                Ok(value) => value,
+                Err(error) => {
+                    // Acceptance can precede a dispatch error. Interrupted
+                    // cancellation also has an outstanding provider decision.
+                    // Keep the original IDs reachable via the recovery APIs.
+                    if retain {
+                        self.active_program = execution;
+                        self.program_execution_info = info;
+                    }
+                    return Err(error);
+                }
+            };
+            execution
         } else {
             let max_turn_duration_ms = self.config.limits.max_turn_duration_ms;
             let turn_started = Instant::now();
@@ -588,11 +550,11 @@ impl MechRuntime {
                 prepared.abort();
                 return Err(error);
             }
-            if prepared.will_have_ready_continuation() {
-                needs_post_drain_snapshot = true;
+            prepared_initial = if prepared.will_have_ready_continuation() {
+                None
             } else {
-                prepared_initial = Some(initial_prepared_value(&prepared, initial_output)?);
-            }
+                Some(initial_prepared_value(&prepared, initial_output)?)
+            };
             prepared.publish().map_err(|error| {
                 route_failure(
                     ResidentRouteFailureClass::ActivationFailure,
@@ -612,7 +574,7 @@ impl MechRuntime {
             return Err(error);
         }
         let initial_snapshot = match prepared_initial {
-            Some(snapshot) if !needs_post_drain_snapshot => Ok(snapshot),
+            Some(snapshot) => Ok(snapshot),
             _ => match &self.active_program {
                 ActiveProgramExecution::ResidentPure(execution) => {
                     initial_value(&execution.instance, initial_output)
@@ -639,6 +601,73 @@ impl MechRuntime {
             initial_value: initial_snapshot,
             info,
         })
+    }
+
+    fn bootstrap_external(
+        &mut self,
+        coordinator: &mut ResidentExternalCoordinator,
+        info: &mut RuntimeProgramExecutionInfo,
+        initial_output: Option<usize>,
+    ) -> MResult<Option<crate::RuntimeValueSnapshot>> {
+        let has_driverless_trigger = coordinator.has_driverless_trigger_observation()?;
+        let max_turn_duration_ms = self.config.limits.max_turn_duration_ms;
+        let mut snapshot = None;
+        if coordinator.initial_publication_required() {
+            let turn_started = Instant::now();
+            let admission = coordinator.admit_turn()?;
+            let outcome = coordinator.execute_admitted_initial_turn(admission, |prepared| {
+                super::super::limits::enforce_turn_duration_limit(
+                    max_turn_duration_ms,
+                    turn_started,
+                )?;
+                if !prepared.will_have_ready_continuation() {
+                    snapshot = Some(initial_prepared_value(prepared, initial_output)?);
+                }
+                Ok(())
+            })?;
+            Self::record_loading_outcome(info, &outcome, "effect-only resident activation")?;
+        }
+        self.drain_loading_external_continuations(coordinator, info)?;
+        if has_driverless_trigger {
+            let turn_started = Instant::now();
+            let admission = coordinator.admit_turn()?;
+            let outcome = coordinator.execute_admitted_provider_turn(admission, |_| {
+                super::super::limits::enforce_turn_duration_limit(
+                    max_turn_duration_ms,
+                    turn_started,
+                )
+            })?;
+            Self::record_loading_outcome(info, &outcome, "driverless resident observation")?;
+            // The provider turn supersedes the dormant initial snapshot.
+            snapshot = None;
+            self.drain_loading_external_continuations(coordinator, info)?;
+        }
+        Ok(snapshot)
+    }
+
+    fn record_loading_outcome(
+        info: &mut RuntimeProgramExecutionInfo,
+        outcome: &crate::ResidentExternalTurnOutcome,
+        stage: &str,
+    ) -> MResult<()> {
+        // Count the publication independently of its eventual delivery.
+        let count = match outcome {
+            crate::ResidentExternalTurnOutcome::Rejected { .. } => {
+                &mut info.resident_rejected_turns
+            }
+            crate::ResidentExternalTurnOutcome::Accepted { .. }
+            | crate::ResidentExternalTurnOutcome::PublishedIndeterminate { .. } => {
+                &mut info.resident_accepted_turns
+            }
+        };
+        *count = count.saturating_add(1);
+        if let Some(error) = super::resident_host_turn_error(outcome) {
+            return Err(route_failure(
+                ResidentRouteFailureClass::ActivationFailure,
+                format!("{stage} did not complete cleanly: {error:?}"),
+            ));
+        }
+        Ok(())
     }
 
     fn drain_loading_external_continuations(
@@ -669,7 +698,6 @@ impl MechRuntime {
                 .observe_structural_delta(before, after);
             match &outcome {
                 crate::ResidentExternalTurnOutcome::Rejected { .. } => {
-                    info.resident_rejected_turns = info.resident_rejected_turns.saturating_add(1);
                     self.resident_production_probe.resident_rejections = self
                         .resident_production_probe
                         .resident_rejections
@@ -677,19 +705,13 @@ impl MechRuntime {
                 }
                 crate::ResidentExternalTurnOutcome::Accepted { .. }
                 | crate::ResidentExternalTurnOutcome::PublishedIndeterminate { .. } => {
-                    info.resident_accepted_turns = info.resident_accepted_turns.saturating_add(1);
                     self.resident_production_probe.resident_turns = self
                         .resident_production_probe
                         .resident_turns
                         .saturating_add(1);
                 }
             }
-            if let Some(error) = super::resident_host_turn_error(&outcome) {
-                return Err(route_failure(
-                    ResidentRouteFailureClass::ActivationFailure,
-                    format!("initial resident continuation did not complete cleanly: {error:?}"),
-                ));
-            }
+            Self::record_loading_outcome(info, &outcome, "initial resident continuation")?;
         }
         if coordinator.instance().continuation_wakeup().is_some() {
             return Err(route_failure(

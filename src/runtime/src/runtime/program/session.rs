@@ -1,7 +1,7 @@
 use mech_core::{MResult, MechError, MechErrorKind};
 
+use crate::runtime::MechRuntime;
 use crate::{ResidentDurabilityPolicy, RuntimeValueSnapshot};
-use crate::{ResidentExternalHealth, runtime::MechRuntime};
 #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 use std::time::Instant;
 #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
@@ -407,8 +407,7 @@ impl MechRuntime {
                 .map(|live| !live)
             })?;
         if let ActiveProgramExecution::ResidentExternal(execution) = &self.active_program {
-            if execution.coordinator.health() != &ResidentExternalHealth::Healthy
-                || execution.coordinator.pending_outbox_count() != 0
+            if execution.coordinator.needs_recovery()
                 || execution.coordinator.has_active_candidate()
                 || execution.coordinator.input_facts().next().is_some()
                 || execution.coordinator.receipts().next().is_some()

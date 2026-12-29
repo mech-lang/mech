@@ -350,6 +350,27 @@ fn run_with_delivery(
     delivery: Delivery,
     test: impl Fn(&mut MechRuntime, &Provider),
 ) {
+    loads(
+        program,
+        recoverable,
+        delivery,
+        |_| {},
+        |rt, host, loaded| {
+            loaded.unwrap();
+            assert!(host.trace.lock().unwrap().events.is_empty());
+            check(rt, 7, 10);
+            test(rt, host);
+        },
+    )
+}
+
+fn loads(
+    program: &str,
+    recoverable: bool,
+    delivery: Delivery,
+    before: impl Fn(&Provider),
+    inspect: impl Fn(&mut MechRuntime, &Provider, MResult<mech_runtime::RuntimeProgramLoadOutcome>),
+) {
     for options in [Optimizations::NONE, Optimizations::ALL] {
         let mut compiler = builder(&install(delivery), true)
             .build_compiler()
@@ -377,6 +398,7 @@ fn run_with_delivery(
                 }))
                 .unwrap();
             }
+            before(&host);
             let result = match route {
                 "source" => rt.load_source_program(program, Retained),
                 "artifact" => rt.load_compiled_program(product.artifact().clone(), Retained),
@@ -391,14 +413,13 @@ fn run_with_delivery(
                 assert!(host.trace.lock().unwrap().events.is_empty());
                 continue;
             }
-            let result = result.unwrap_or_else(|err| panic!("{route}: {err:?}"));
-            assert_eq!(
-                result.info.program_revision,
-                Some(product.artifact().revision())
-            );
-            assert!(host.trace.lock().unwrap().events.is_empty());
-            check(&rt, 7, 10);
-            test(&mut rt, &host);
+            if let Ok(loaded) = &result {
+                assert_eq!(
+                    loaded.info.program_revision,
+                    Some(product.artifact().revision())
+                );
+            }
+            inspect(&mut rt, &host, result);
         }
     }
 }
@@ -775,4 +796,95 @@ fn proof_of_non_delivery_allows_an_authorized_retry() {
         assert_eq!(trace.first_attempts[0], trace.first_attempts[1]);
         check(rt, 8, 5);
     });
+}
+
+const BOOT: &str = r#"+> relay/{<logger>, <writer>, log, emit}
++> @out := cli/stdout
++> @reserve := cli/stderr
+emit(log, @out, "first")
+@reserve/line <- "reserve"
+emit(log, @out, "last")
+"#;
+
+#[test]
+fn a_lost_initial_acknowledgment_preserves_the_installed_outbox() {
+    loads(
+        BOOT,
+        true,
+        Delivery::Once,
+        |host| host.trace.lock().unwrap().lose_ack = true,
+        |rt, host, loaded| {
+            let err = loaded.unwrap_err();
+            assert!(
+                format!("{err:?}").contains("acknowledgment lost"),
+                "{err:?}"
+            );
+            assert_eq!(host.trace.lock().unwrap().applied, ["first"]);
+            assert!(
+                rt.pending_resident_delivery()
+                    .expect("missing initial outbox")
+                    .uncertain
+            );
+            assert_eq!(rt.program_execution_info().resident_accepted_turns, 1);
+            assert!(rt.load_source_program(BOOT, Retained).is_err());
+            host.trace.lock().unwrap().proof = mech_runtime::RuntimeDeliveryStatus::Delivered;
+            assert!(rt.retry_resident_outbox().unwrap().is_empty());
+            assert_eq!(host.trace.lock().unwrap().applied, ["first", "last"]);
+            assert_eq!(rt.program_execution_info().resident_accepted_turns, 1);
+        },
+    )
+}
+
+#[test]
+fn an_interrupted_initial_commit_remains_recoverable() {
+    loads(
+        BOOT,
+        true,
+        Delivery::Once,
+        |host| host.trace.lock().unwrap().interrupt_commit = true,
+        |rt, host, loaded| {
+            let err = loaded.unwrap_err();
+            assert!(
+                format!("{err:?}").contains("published-indeterminate"),
+                "{err:?}"
+            );
+            assert_eq!(rt.program_execution_info().resident_accepted_turns, 1);
+            assert!(host.trace.lock().unwrap().applied.is_empty());
+            assert!(rt.retry_resident_outbox().unwrap().is_empty());
+            let trace = host.trace.lock().unwrap();
+            assert_eq!(trace.applied, ["first", "last"]);
+            assert_eq!(trace.resolved.len(), 1);
+            assert_eq!(trace.resolved[0].1, RuntimeParticipantDecision::Commit);
+        },
+    )
+}
+
+#[test]
+fn interrupted_initial_cancellation_releases_the_slot_after_recovery() {
+    loads(
+        BOOT,
+        true,
+        Delivery::Once,
+        |host| {
+            let mut trace = host.trace.lock().unwrap();
+            trace.revoke_prepare = true;
+            trace.interrupt_abort = true;
+        },
+        |rt, host, loaded| {
+            assert_eq!(
+                loaded.unwrap_err().kind_name(),
+                "ResidentExternalCleanupFailed"
+            );
+            assert_eq!(rt.program_execution_info().resident_accepted_turns, 0);
+            assert!(rt.unload_active_program().is_err());
+            rt.recover_resident_participants().unwrap();
+            let evidence = rt.drain_resident_evidence().unwrap();
+            assert_eq!(evidence.receipts.len(), 1);
+            rt.unload_active_program().unwrap();
+            let trace = host.trace.lock().unwrap();
+            assert!(trace.applied.is_empty());
+            assert_eq!(trace.resolved.len(), 1);
+            assert_eq!(trace.resolved[0].1, RuntimeParticipantDecision::Abort);
+        },
+    )
 }
