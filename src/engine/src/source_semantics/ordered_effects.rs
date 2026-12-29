@@ -238,6 +238,42 @@ impl SemanticBuilder {
                 SchemaBody::String => ValueDataDraft::String(String::new()),
                 SchemaBody::Bool => ValueDataDraft::Bool(false),
                 SchemaBody::Index => ValueDataDraft::Index(1),
+                SchemaBody::Id => ValueDataDraft::Id(0),
+                SchemaBody::Atom(_) => ValueDataDraft::Atom,
+                SchemaBody::IntegerInterval(interval) => {
+                    // Zero need not be a member. The lower endpoint is
+                    // inclusive even for a half-open interval.
+                    let lower = match interval {
+                        IntegerInterval::Signed { lower, .. } => lower.to_string(),
+                        IntegerInterval::Unsigned { lower, .. } => lower.to_string(),
+                    };
+                    scalar_data(builtin_schema_for_body(&interval.base_body())?, &lower)?
+                }
+                SchemaBody::Option(_) => ValueDataDraft::Option(OptionDraft {
+                    present: false,
+                    value: None,
+                }),
+                SchemaBody::Enum { variants, .. } => {
+                    let first = variants.first()?;
+                    ValueDataDraft::Enum(EnumDraft {
+                        ordinal: 0,
+                        payload: match &first.payload {
+                            Some(inner) => Some(Box::new(storage(inner)?)),
+                            None => None,
+                        },
+                    })
+                }
+                SchemaBody::Record(fields) => ValueDataDraft::Record(
+                    fields
+                        .iter()
+                        .map(|field| {
+                            Some(mech_core::snapshot::NamedValueDraft {
+                                name: field.name.clone(),
+                                value: storage(&field.schema)?,
+                            })
+                        })
+                        .collect::<Option<_>>()?,
+                ),
                 SchemaBody::Tuple(items) => {
                     ValueDataDraft::Tuple(items.iter().map(storage).collect::<Option<_>>()?)
                 }

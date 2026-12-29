@@ -578,3 +578,174 @@ fn fixed_repetition_excludes_dormant_calls_and_refuses_effectful_elementwise_cal
         );
     }
 }
+
+// A program that owns a lease also owns its close operation. Closing
+// uses an ordinary consuming function and an explicit context. Runtime
+// cancellation of the outbox is a different operation.
+#[test]
+fn explicit_cleanup_costs_a_write_even_when_the_turn_aborts() {
+    for opt in [Optimizations::NONE, Optimizations::ALL] {
+        cleanup(&GraphNumericBackend::new(None, opt.lanes, opt.lanes), opt);
+    }
+}
+
+pub(crate) fn cleanup(ex: &GraphNumericBackend, opt: Optimizations) {
+    const CONTRACT: &str = r#"<logger> := <@{:write(line<string>)}>
+<lease!> ::= <{serial<u64>}>
+<renewal> := <(logger, lease!) => lease>
+serial(t<lease>) => <u64> := t.serial.
+close(@o<logger>, t<lease!>) => (n<u64>) :=
+  @o/line <- "release"
+  n := t.serial.
+renew(@o<logger>, t<lease!>) => (s<lease>) :=
+  @o/line <- "work"
+  next := close(@o, t)
+  s := lease({serial: next + 1u64}).
+extra(@o<logger>, t<lease!>) => (s<lease>) :=
+  @o/line <- "extra"
+  s := renew(@o, t).
+<+ <lease>
+<+ <logger>
+<+ close
+<+ renew
+<+ extra"#;
+    let module = Module::compile("leases", CONTRACT, &[]).unwrap();
+    let public = Interface::decode(&module.interface().encode().unwrap()).unwrap();
+    for (name, count) in [("close", 1), ("renew", 2), ("extra", 3)] {
+        let export = public.function(name).unwrap();
+        assert_eq!(export.summary.writes, Bound::Finite(count));
+        assert!(export.signature.inputs[1].consume);
+    }
+    assert_compile_diagnostic(
+        &format!("{CONTRACT}\nbad<writes-at-most(renewal, 1)> := renew"),
+        opt,
+        &["write limit 1 exceeded", "bound 2", "call close"],
+    );
+    let program = format!(
+        r#"+> @out := cli/stdout
+{CONTRACT}
+one(x<u32>) => <u32> := 1.
+two(x<u32>) => <u32> := 2.
+<+ one
+<+ two
+~divisor<u32 => u32> := two
+~step<writes-at-most(renewal, 2)> := renew
+~current<lease> := lease({{serial: 10u64}})
+~d<m_u32> := 5
+~> tick {{
+  current = step(@out, current)
+  d /= divisor(0u32)
+}}
+id := serial(current)
+id"#
+    );
+    writer_routes(ex, opt, &program, true, |rt, sink, _| {
+        assert!(rt.select_callback("step", "main", "extra").is_err());
+        let verify = |rt: &mech_runtime::MechRuntime, id: u64, actions: &str| {
+            assert!(rt.root_symbol_value("current").is_err());
+            assert_eq!(
+                rt.program_output_value()
+                    .unwrap()
+                    .unwrap()
+                    .value()
+                    .canonical_data_draft()
+                    .unwrap(),
+                mech_core::ValueDataDraft::U64(id)
+            );
+            assert_eq!(sink.0.lock().unwrap().concat(), actions);
+        };
+        verify(rt, 10, "");
+        for _ in 0..2 {
+            let failure = rt.step_active_program().expect_err("fractional store");
+            assert!(format!("{failure:?}").contains("Arithmetic"), "{failure:?}");
+            assert_eq!(rt.resident_staged_effect_count(), Some(2));
+            verify(rt, 10, "");
+        }
+        rt.select_callback("divisor", "main", "one").unwrap();
+        rt.step_active_program().unwrap();
+        verify(rt, 11, "work\nrelease\n");
+        assert_eq!(
+            rt.drain_resident_evidence()
+                .unwrap()
+                .receipts
+                .last()
+                .unwrap()
+                .1
+                .body
+                .effect_count,
+            2
+        );
+    });
+}
+
+#[test]
+fn guarded_records_keep_declared_fields_when_an_alternative_is_idle() {
+    for opt in [Optimizations::NONE, Optimizations::ALL] {
+        guarded_product(&GraphNumericBackend::new(None, opt.lanes, opt.lanes), opt);
+    }
+}
+
+pub(crate) fn guarded_product(ex: &GraphNumericBackend, opt: Optimizations) {
+    let source = r#"+> @out := cli/stdout
+<logger> := <@{:write(line<string>)}>
+<detail> := <{first<u8:1..10>, last<i16:-8..=-2>}>
+<report> := <{info<detail>, item<i64?>}>
+<item-kind> := <i64?>
+<make> := <(logger, item-kind) => report>
+accept(@o<logger>, x<i64?>) => (r<report>) :=
+  @o/line <- "accept"
+  r := {info: {first: 3, last: -4}, item: x}.
+skip(@o<logger>, x<i64?>) => (r<report>) :=
+  @o/line <- "skip"
+  r := {info: {first: 5, last: -6}, item: _}.
+<+ accept
+<+ skip
+~slot<writes-at-most(make, 1)> := accept
+~r<report> := {info: {first: 1, last: -2}, item: _}
+~> tick {
+  r = slot(@out, 9i64)
+}
+r"#;
+    writer_routes(ex, opt, source, true, |rt, sink, _| {
+        use mech_core::ValueDataDraft as D;
+        let check = |rt: &mech_runtime::MechRuntime, a, b, item: Option<i64>| {
+            let data = rt
+                .program_output_value()
+                .unwrap()
+                .unwrap()
+                .value()
+                .canonical_data_draft()
+                .unwrap();
+            let field = |name: &str, value| mech_core::snapshot::NamedValueDraft {
+                name: name.to_owned(),
+                value,
+            };
+            assert_eq!(
+                data,
+                D::Record(Box::new([
+                    field(
+                        "info",
+                        D::Record(Box::new([
+                            field("first", D::U8(a)),
+                            field("last", D::I16(b))
+                        ]))
+                    ),
+                    field(
+                        "item",
+                        D::Option(mech_core::snapshot::OptionDraft {
+                            present: item.is_some(),
+                            value: item.map(|v| Box::new(D::I64(v)))
+                        })
+                    )
+                ]))
+            );
+        };
+        check(rt, 1, -2, None);
+        rt.step_active_program().unwrap();
+        check(rt, 3, -4, Some(9));
+        rt.select_callback("slot", "main", "skip").unwrap();
+        rt.step_active_program().unwrap();
+        check(rt, 5, -6, None);
+        assert_eq!(sink.0.lock().unwrap().concat(), "accept\nskip\n");
+    });
+}
