@@ -386,8 +386,8 @@ class TypeSystemCheckerTests(unittest.TestCase):
         self.replace(
             root,
             "src/engine/src/source_semantics/frontend.rs",
-            ".is_some_and(|expected| expected != &schema_identity)",
-            ".is_some_and(|_| false)",
+            "if *identity == candidate ||",
+            "if true ||",
         )
         self.assert_failure(root, "match arms do not require one exact semantic result schema")
 
@@ -396,8 +396,8 @@ class TypeSystemCheckerTests(unittest.TestCase):
         self.replace(
             root,
             "src/engine/src/source_semantics/frontend.rs",
-            "let schema_identity = schema.finalize_ref()",
-            "let schema_identity = schema.unchecked_draft_identity()",
+            "let finalize = |schema: &SchemaDraft| {\n            schema.finalize_ref()",
+            "let finalize = |schema: &SchemaDraft| {\n            schema.unchecked_draft_identity()",
         )
         self.assert_failure(root, "match arms do not require one exact semantic result schema")
 
@@ -406,11 +406,35 @@ class TypeSystemCheckerTests(unittest.TestCase):
         self.replace(
             root,
             "src/engine/src/source_semantics/frontend.rs",
-            "let schema_identity = schema.finalize_ref()",
-            "let unused_identity = schema.finalize_ref()",
+            "let candidate = finalize(&schema)?;",
+            "let unused_identity = finalize(&schema)?;",
         )
         self.assert_failure(root, "match arms do not require one exact semantic result schema")
 
+
+    def test_both_match_lowerings_require_the_shared_join(self):
+        for path in ["frontend.rs", "ordered_effects.rs"]:
+            with self.subTest(path=path):
+                root = self.fixture()
+                self.replace(
+                    root,
+                    f"src/engine/src/source_semantics/{path}",
+                    "self.join_arm_result(",
+                    "self.skip_result_check(",
+                )
+                self.assert_failure(root, "match arms do not require one exact semantic result schema")
+
+    def test_a_declared_match_axis_must_accept_and_convert_each_arm(self):
+        for check in [
+            "selected_matrix_result::admits(expected, target)",
+            "selected_matrix_result::admits(&schema, target)",
+            "self.reify_selected_result(&mut arm.body, selected, syntax)?",
+            "self.reify_selected_result(body, selected, syntax)?",
+        ]:
+            with self.subTest(check=check):
+                root = self.fixture()
+                self.replace(root, "src/engine/src/source_semantics/frontend.rs", check, "true")
+                self.assert_failure(root, "match arms do not require one exact semantic result schema")
 
     def test_31_legacy_predicate_constraint_regression_fails(self):
         root = self.fixture()

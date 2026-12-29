@@ -109,12 +109,35 @@ impl SemanticBuilder {
             Option<&SchemaDraft>,
         ) -> Result<PendingValue>,
     ) -> Result<PendingValue> {
+        self.guarded_case_values(
+            selector,
+            cases.into_iter().map(|pattern| (pattern, false)),
+            None,
+            syntax,
+            |builder, i, _, payload, output| build(builder, i, payload, output),
+        )
+    }
+
+    pub(super) fn guarded_case_values(
+        &mut self,
+        selector: PendingValue,
+        cases: impl IntoIterator<Item = (crate::MatchPattern<usize, SchemaDraft>, bool)>,
+        declared: Option<&SchemaDraft>,
+        syntax: &SyntaxNode,
+        mut build: impl FnMut(
+            &mut Self,
+            usize,
+            bool,
+            Option<PendingValue>,
+            Option<&SchemaDraft>,
+        ) -> Result<PendingValue>,
+    ) -> Result<PendingValue> {
         let mut inputs = vec![selector];
         let mut captures = Vec::new();
         let mut arms = Vec::new();
-        let mut output = None;
+        let mut output = None::<(SchemaDraft, mech_core::Schema)>;
         self.begin_control_tree();
-        for (i, pattern) in cases.into_iter().enumerate() {
+        for (i, (pattern, guarded)) in cases.into_iter().enumerate() {
             // A binding belongs only to its own arm. Build it outside the
             // block so the block resolves a parameter, not a capture.
             let start = self.nodes.len();
@@ -131,31 +154,47 @@ impl SemanticBuilder {
             } else {
                 None
             };
-            let block = self.control_block_with(
-                syntax,
-                &pattern,
-                &bindings,
-                selector,
-                &mut inputs,
-                &mut captures,
-                |b| build(b, i, payload, output.as_ref()),
-            );
+            let mut block = |guard| {
+                self.control_block_with(
+                    syntax,
+                    &pattern,
+                    &bindings,
+                    selector,
+                    &mut inputs,
+                    &mut captures,
+                    |b| {
+                        build(
+                            b,
+                            i,
+                            guard,
+                            payload,
+                            output.as_ref().map(|(draft, _)| draft),
+                        )
+                    },
+                )
+            };
+            let guard = guarded
+                .then(|| block(true).map(|(guard, _)| guard))
+                .transpose();
+            let result = guard.and_then(|guard| block(false).map(|body| (guard, body)));
             self.nodes.truncate(start);
-            let (body, schema) = block?;
-            if output.as_ref().is_some_and(|previous| previous != &schema) {
-                return Err(internal(
-                    SourceSemanticAnchor::for_node(syntax),
-                    "selector targets have different physical result schemas".into(),
-                ));
-            }
-            output = Some(schema);
+            let (guard, (mut body, schema)) = result?;
+            self.join_arm_result(
+                &mut output,
+                &mut arms,
+                &mut body,
+                schema,
+                declared,
+                false,
+                syntax,
+            )?;
             arms.push(PendingMatchArm {
                 pattern,
-                guard: None,
+                guard,
                 body,
             });
         }
-        let schema = output.ok_or_else(|| {
+        let (schema, _) = output.ok_or_else(|| {
             internal(
                 SourceSemanticAnchor::for_node(syntax),
                 "missing selector cases".into(),

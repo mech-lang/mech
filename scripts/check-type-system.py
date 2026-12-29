@@ -31,6 +31,7 @@ REQUIRED = TYPE_MODULES + (
     "src/core/src/function/catalog.rs",
     "src/core/src/function/specialization.rs",
     "src/engine/src/source_semantics/frontend.rs",
+    "src/engine/src/source_semantics/ordered_effects.rs",
     "src/engine/src/source_semantics/numeric_boundaries.rs",
     "src/engine/src/source_semantics/numeric_emission.rs",
     "src/engine/src/source_semantics/checked_numeric.rs",
@@ -479,10 +480,23 @@ def failures(root: Path) -> list[str]:
         or '"source-semantics/non-boolean-operator-kind"' not in match_lowering
     ):
         found.append("source match guard does not require the semantic Boolean schema")
+    join = extract_item_body_raw(frontend, re.compile(r"\bfn\s+join_arm_result\b")) or ""
+    selected = extract_item_body_raw(
+        sources["src/engine/src/source_semantics/ordered_effects.rs"],
+        re.compile(r"\bfn\s+guarded_case_values\b"),
+    ) or ""
+    checked = re.sub(r"\s+", "", rust_code(join))
     if (
-        "expected != &schema_identity" not in rust_code(match_lowering)
-        or not re.search(r"\blet\s+schema_identity\s*=\s*schema\.finalize_ref\(\)", rust_code(match_lowering))
-        or '"source-semantics/incompatible-match-result-kind"' not in match_lowering
+        "self.join_arm_result(" not in rust_code(match_lowering)
+        or "self.join_arm_result(" not in rust_code(selected)
+        or "letfinalize=|schema:&SchemaDraft|{schema.finalize_ref()" not in checked
+        or "letcandidate=finalize(&schema)?;" not in checked
+        or "*output=Some((schema,candidate))" not in checked
+        or "if*identity==candidate||body.specialize_tail_recur_result(" not in checked
+        or "selected_matrix_result::admits(expected,target)&&selected_matrix_result::admits(&schema,target)" not in checked
+        or "self.reify_selected_result(&mutarm.body,selected,syntax)?" not in checked
+        or "self.reify_selected_result(body,selected,syntax)?" not in checked
+        or '"source-semantics/incompatible-match-result-kind"' not in join
     ):
         found.append("source match arms do not require one exact semantic result schema")
 

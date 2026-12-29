@@ -1571,53 +1571,32 @@ impl Scalars<'_> {
             self.emission.guard = parent;
             self.emission.writes = longest;
         }
-        self.builder.begin_control_tree();
-        let mut inputs = vec![subject];
-        let mut captures = Vec::new();
-        let mut arms = Vec::new();
-        let mut output = None;
-        for (i, (arm, pattern)) in alternatives.iter().zip(patterns).enumerate() {
-            let pair = selected.get(i);
-            // Retain the checked patterns and their exhaustiveness proof.
-            // All guards and result expressions already have edges.
-            let mut block = |guard: bool| {
-                self.builder.control_block_with(
-                    syntax,
-                    &pattern,
-                    &BTreeMap::new(),
-                    subject,
-                    &mut inputs,
-                    &mut captures,
-                    |builder| {
-                        if let Some(&(taken, value)) = pair {
-                            return Ok(if guard { taken } else { value });
-                        }
-                        let expr = if guard {
-                            arm.guard.as_ref().unwrap()
-                        } else {
-                            &arm.value
-                        };
-                        evaluate(builder, self.emission, expr, guard)
-                    },
-                )
-            };
-            let guard = if arm.guard.is_some() {
-                Some(block(true)?.0)
-            } else {
-                None
-            };
-            let (body, schema) = block(false)?;
-            output = Some(schema);
-            arms.push(PendingMatchArm {
-                pattern,
-                guard,
-                body,
-            });
-        }
-        let output = output.ok_or_else(|| self.error("empty function match"))?;
-        let edge = self
-            .builder
-            .push_selected(None, inputs, captures, arms, output, self.syntax);
-        Ok(edge)
+        let declared = match result {
+            Kind::Matrix(_, axes) if axes.iter().any(|axis| !matches!(axis, Size::Fixed(_))) => {
+                Some(self.frame_schema(result)?)
+            }
+            _ => None,
+        };
+        self.builder.guarded_case_values(
+            subject,
+            patterns
+                .into_iter()
+                .zip(alternatives.iter().map(|arm| arm.guard.is_some())),
+            declared.as_ref(),
+            syntax,
+            |builder, i, guard, _, _| {
+                // Effectful alternatives already have guarded graph edges.
+                if let Some(&(taken, value)) = selected.get(i) {
+                    return Ok(if guard { taken } else { value });
+                }
+                let arm = &alternatives[i];
+                let expr = if guard {
+                    arm.guard.as_ref().expect("guarded case")
+                } else {
+                    &arm.value
+                };
+                evaluate(builder, self.emission, expr, guard)
+            },
+        )
     }
 }

@@ -190,6 +190,52 @@ out"
 }
 
 #[test]
+fn selected_rows_retain_the_declared_open_width_in_both_arm_orders() {
+    cpu(|ex, opt| {
+        for prefix in ["", "tag<m> := 1\n"] {
+            for (first, last, a, b) in [("x", "y", 2, 3), ("y", "x", 3, 2)] {
+                let source = format!(
+                    "{prefix}choose(x<[f64]:1,2>, y<[f64]:1,3>, direct<bool>) => <[f64]:1,*>\n  ├ (*, *, true) => {first}\n  └ (*, *, *) => {last}.\n~direct<bool> := true\n~> tick {{ direct = false }}\nout := choose([1 2], [3 4 5], direct)\nout"
+                );
+                let row = |n| {
+                    if n == 2 {
+                        &[1., 2.][..]
+                    } else {
+                        &[3., 4., 5.][..]
+                    }
+                };
+                on_routes(ex, opt, &source, |rt| {
+                    assert_row(rt, row(a));
+                    rt.step_active_program().unwrap();
+                    assert_row(rt, row(b));
+                });
+            }
+        }
+    });
+}
+
+#[test]
+fn selected_rectangles_keep_both_coordinates_for_equal_element_counts() {
+    cpu(|ex, opt| {
+        for prefix in ["", "tag<m> := 1\n"] {
+            let source = format!(
+                "{prefix}choose(x<[f64]:2,3>, y<[f64]:3,2>, direct<bool>) => <[f64]:*,*>
+  ├ (*, *, true) => x
+  └ (*, *, *) => y.
+~direct<bool> := true
+~> tick {{ direct = false }}
+choose([1 2 3; 4 5 6], [7 8; 9 10; 11 12], direct)"
+            );
+            on_routes(ex, opt, &source, |rt| {
+                assert_rectangle(rt, [2, 3], &[1., 2., 3., 4., 5., 6.]);
+                rt.step_active_program().unwrap();
+                assert_rectangle(rt, [3, 2], &[7., 8., 9., 10., 11., 12.]);
+            });
+        }
+    });
+}
+
+#[test]
 fn checked_row_returns_preserve_collection_storage() {
     cpu(collection_results);
 }

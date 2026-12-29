@@ -13045,8 +13045,7 @@ impl SemanticBuilder {
             }
             _ => None,
         };
-        let mut result_schema = None::<SchemaDraft>;
-        let mut result_schema_identity = None::<mech_core::Schema>;
+        let mut result_schema = None::<(SchemaDraft, mech_core::Schema)>;
         let mut open_results = Vec::<String>::new();
         for arm in arms {
             if activation && coverage.is_complete() {
@@ -13279,7 +13278,7 @@ impl SemanticBuilder {
                 let peer_hint = open_result
                     .as_ref()
                     .filter(|_| lowered.len() > open_results.len())
-                    .and(result_schema.as_ref())
+                    .and(result_schema.as_ref().map(|(draft, _)| draft))
                     .filter(|schema| {
                         builtin_schema_for_body(&schema.body)
                             .and_then(builtin_kind)
@@ -13380,111 +13379,22 @@ impl SemanticBuilder {
                         };
                         prior.body.yield_value = PendingControlValue::Constant(index);
                     }
-                    result_schema = Some(schema.clone());
-                    result_schema_identity = None;
+                    result_schema = None;
                 } else if let Some(source) = open_result
                     && open_results.len() == lowered.len()
                     && matches!(body.yield_value, PendingControlValue::Constant(_))
                 {
                     open_results.push(source);
                 }
-                // Selection drafts can retain unused source-axis declarations.
-                // Match results require the exact canonical schema later used
-                // by the artifact, rather than an identical draft environment.
-                let candidate_identity = schema.finalize_ref().map_err(|error| {
-                    internal(
-                        SourceSemanticAnchor::for_node(&arm.syntax),
-                        format!("unable to finalize match result schema: {error:?}"),
-                    )
-                })?;
-                if result_schema_identity
-                    .as_ref()
-                    .is_some_and(|expected| expected != &candidate_identity)
-                {
-                    let expected = result_schema.as_ref().unwrap();
-                    if body.specialize_tail_recur_result(expected, &arm.syntax) {
-                        schema = expected.clone();
-                    } else if lowered.iter().all(|arm| arm.body.tail_recur_result())
-                        && lowered
-                            .iter_mut()
-                            .all(|arm| arm.body.specialize_tail_recur_result(&schema, syntax))
-                    {
-                        result_schema = Some(schema.clone());
-                        result_schema_identity = Some(candidate_identity);
-                    }
-                }
-                // Preserve already-valid matches exactly. Reify computed
-                // extents only when otherwise-incompatible result schemas can
-                // meet at the same unconstrained matrix result boundary.
-                if !activation
-                    && !body.tail_recur_result()
-                    && lowered.iter().all(|arm| !arm.body.tail_recur_result())
-                    && result_schema_identity.as_ref().is_some_and(|expected| {
-                        expected != &schema.finalize_ref().expect("validated candidate schema")
-                    })
-                {
-                    let expected = result_schema.as_ref().unwrap();
-                    let common =
-                        selected_matrix_result_schema(expected).unwrap_or_else(|| expected.clone());
-                    let candidate =
-                        selected_matrix_result_schema(&schema).unwrap_or_else(|| schema.clone());
-                    let common_identity = common.finalize_ref().map_err(|error| {
-                        internal(
-                            SourceSemanticAnchor::for_node(&arm.syntax),
-                            format!("invalid selected matrix schema: {error:?}"),
-                        )
-                    })?;
-                    let candidate_identity = candidate.finalize_ref().map_err(|error| {
-                        internal(
-                            SourceSemanticAnchor::for_node(&arm.syntax),
-                            format!("invalid selected matrix schema: {error:?}"),
-                        )
-                    })?;
-                    if common_identity == candidate_identity {
-                        if result_schema_identity.as_ref() != Some(&common_identity) {
-                            for prior in &mut lowered {
-                                self.reify_selected_result(
-                                    &mut prior.body,
-                                    &common,
-                                    &arm.syntax,
-                                )?;
-                            }
-                        }
-                        if schema.finalize_ref().expect("validated candidate schema")
-                            != common_identity
-                        {
-                            self.reify_selected_result(&mut body, &common, &arm.syntax)?;
-                        }
-                        schema = common.clone();
-                        result_schema = Some(common);
-                        result_schema_identity = Some(common_identity);
-                    }
-                }
-                // Dimension specialization supplies the concrete schema for
-                // terminal recursion; every arm still passes this exact final
-                // semantic check before it enters the canonical artifact.
-                let schema_identity = schema.finalize_ref().map_err(|error| {
-                    internal(
-                        SourceSemanticAnchor::for_node(&arm.syntax),
-                        format!("unable to finalize match result schema: {error:?}"),
-                    )
-                })?;
-                if result_schema_identity
-                    .as_ref()
-                    .is_some_and(|expected| expected != &schema_identity)
-                {
-                    return Err(SourceSemanticError {
-                        code: "source-semantics/incompatible-match-result-kind",
-                        message: format!(
-                            "match arms require one exact result schema; expected {:?}, found {:?}",
-                            result_schema_identity.as_ref().map(|schema| schema.body()),
-                            schema_identity.body(),
-                        ),
-                        anchor: SourceSemanticAnchor::for_node(&arm.syntax),
-                    });
-                }
-                result_schema_identity.get_or_insert(schema_identity);
-                result_schema.get_or_insert(schema);
+                self.join_arm_result(
+                    &mut result_schema,
+                    &mut lowered,
+                    &mut body,
+                    schema,
+                    expected_result,
+                    activation,
+                    &arm.syntax,
+                )?;
                 Ok(PendingMatchArm {
                     pattern,
                     guard,
@@ -13570,7 +13480,7 @@ impl SemanticBuilder {
             },
             inferable_projection: false,
             inputs,
-            schema: result_schema.expect("exhaustive match has arms").into(),
+            schema: result_schema.expect("exhaustive match has arms").0.into(),
             exposes_output: true,
             state: None,
             semantic: SourceSemanticNode {
@@ -13581,6 +13491,83 @@ impl SemanticBuilder {
             },
         });
         Ok(PendingValue::Node(index))
+    }
+
+    /// All selected blocks publish a single physical schema. A declared
+    /// open dimension admits distinct sizes, but each arm must still yield
+    /// a value of that same schema after selection.
+    fn join_arm_result(
+        &mut self,
+        output: &mut Option<(SchemaDraft, mech_core::Schema)>,
+        prior: &mut [PendingMatchArm],
+        body: &mut PendingControlBlock,
+        schema: SchemaDraft,
+        declared: Option<&SchemaDraft>,
+        activation: bool,
+        syntax: &SyntaxNode,
+    ) -> Result<(), SourceSemanticError> {
+        let finalize = |schema: &SchemaDraft| {
+            schema.finalize_ref().map_err(|error| {
+                internal(
+                    SourceSemanticAnchor::for_node(syntax),
+                    format!("unable to finalize match result schema: {error:?}"),
+                )
+            })
+        };
+        let candidate = finalize(&schema)?;
+        let Some((expected, identity)) = output else {
+            *output = Some((schema, candidate));
+            return Ok(());
+        };
+        if *identity == candidate || body.specialize_tail_recur_result(expected, syntax) {
+            return Ok(());
+        }
+        if prior.iter().all(|arm| arm.body.tail_recur_result())
+            && prior
+                .iter_mut()
+                .all(|arm| arm.body.specialize_tail_recur_result(&schema, syntax))
+        {
+            *output = Some((schema, candidate));
+            return Ok(());
+        }
+        if !activation
+            && !body.tail_recur_result()
+            && prior.iter().all(|arm| !arm.body.tail_recur_result())
+        {
+            let common =
+                selected_matrix_result_schema(expected).unwrap_or_else(|| expected.clone());
+            let next = selected_matrix_result_schema(&schema).unwrap_or_else(|| schema.clone());
+            let selected = if finalize(&common)? == finalize(&next)? {
+                Some(&common)
+            } else {
+                declared.filter(|target| {
+                    selected_matrix_result::admits(expected, target)
+                        && selected_matrix_result::admits(&schema, target)
+                })
+            };
+            if let Some(selected) = selected {
+                let selected_id = finalize(selected)?;
+                if *identity != selected_id {
+                    for arm in prior {
+                        self.reify_selected_result(&mut arm.body, selected, syntax)?;
+                    }
+                }
+                if candidate != selected_id {
+                    self.reify_selected_result(body, selected, syntax)?;
+                }
+                *output = Some((selected.clone(), selected_id));
+                return Ok(());
+            }
+        }
+        Err(SourceSemanticError {
+            code: "source-semantics/incompatible-match-result-kind",
+            message: format!(
+                "match arms require one exact result schema. Expected {:?}, found {:?}",
+                identity.body(),
+                candidate.body(),
+            ),
+            anchor: SourceSemanticAnchor::for_node(syntax),
+        })
     }
 
     fn reify_selected_result(
