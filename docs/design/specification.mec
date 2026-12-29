@@ -2687,7 +2687,8 @@ literal := (number
           | atom
           | boolean
           | empty
-          | kind-annotation),
+          | kind-annotation
+          | dot-subscript),
           ?kind-annotation ;
 empty := +underscore ;
 atom := colon, identifier ;

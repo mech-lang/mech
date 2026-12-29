@@ -47,7 +47,7 @@ l4	expressions	SCC-0001	83	true	l5	none	matrix-operator|mul-div-operator
 l5	expressions	SCC-0001	83	true	l6	none	power-operator
 l6	expressions	SCC-0001	83	true	l7	none	table-operator
 l7	expressions	SCC-0001	83	true	factor	none	set-operator
-literal	literals	SCC-0001	83	true	kind-annotation	none	atom|boolean|empty|number|string
+literal	literals	SCC-0001	83	true	kind-annotation	none	atom|boolean|dot-subscript|empty|number|string
 map	structures	SCC-0001	83	true	mapping	none	left-brace|right-brace|whitespace0
 mapping	structures	SCC-0001	83	true	expression	none	colon|comma|whitespace0
 match-arm	expressions	SCC-0001	83	true	expression|pattern	none	guard-operator|list-separator|output-operator|statement-separator|whitespace0|whitespace1
