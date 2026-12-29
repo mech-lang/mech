@@ -27,7 +27,32 @@ pub mod review_composition;
 #[path = "sample_feed.rs"]
 pub(crate) mod sample_feed;
 
+fn retained_text(executor: &GraphNumericBackend, options: Optimizations) {
+    use mech_core::ValueDataDraft::String as Text;
+    let header = r#"describe(x<m>) => <string>
+  ├ * if x > 1<m> => "far"
+  └ * => "near".
+~d<m> := 0
+~saved<string> := "initial""#;
+    for (setup, next) in [
+        ("", "describe(d)"),
+        ("labels := [describe(d) \"other\"]\n  ", "labels[1]"),
+        ("t := | label<string> | describe(d) |\n  ", "t[1].label"),
+    ] {
+        let source =
+            format!("{header}\n~> tick {{\n  d += 1<m>\n  {setup}saved = {next}\n}}\nsaved");
+        on_routes(executor, options, &source, |rt| {
+            assert_eq!(output(rt), Text("initial".into()));
+            for expected in ["near", "far"] {
+                rt.step_active_program().unwrap();
+                assert_eq!(output(rt), Text(expected.into()), "{source}");
+            }
+        });
+    }
+}
+
 pub fn quantities(executor: &GraphNumericBackend, options: Optimizations) {
+    retained_text(executor, options);
     composable_options::check(executor, options);
     composable_rows::check(executor, options);
     table_sources(executor, options);

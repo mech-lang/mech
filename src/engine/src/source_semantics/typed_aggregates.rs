@@ -581,7 +581,9 @@ impl Scalars<'_> {
                 };
                 let bounds = [start, end]
                     .into_iter()
-                    .map(|x| self.cell(module, locals, x, element, Destination::Initializer, slots))
+                    .map(|x| {
+                        self.value(module, locals, x, element, Destination::Initializer, slots)
+                    })
                     .collect::<Result<Vec<_>>>()?;
                 let terminal = if op == "..=" {
                     CanonicalOperator::RangeInclusive
@@ -697,7 +699,7 @@ impl Scalars<'_> {
                     for row in rows {
                         let mut values = Vec::with_capacity(row.len());
                         for cell in row {
-                            values.push(Some(self.cell(
+                            values.push(Some(self.value(
                                 module,
                                 locals,
                                 cell,
@@ -728,7 +730,7 @@ impl Scalars<'_> {
                     }
                     let mut cells = Vec::new();
                     for (cell, (_, kind)) in row.iter().zip(source) {
-                        cells.push(self.cell(
+                        cells.push(self.value(
                             module,
                             locals,
                             cell,
@@ -966,11 +968,7 @@ impl<'g> Scalars<'g> {
             self.builder.verify_resolved_operator(name, self.syntax)?;
             Some((name, right.edge()))
         };
-        let Some(index) = selector else {
-            return self
-                .aggregate(module, locals, rhs, target_kind, slots)
-                .map(Some);
-        };
+        let index = selector.ok_or_else(|| self.error("missing matrix selector"))?;
         let (_, _, selectors, operation) = self.builder.document_assignment_selection(
             current,
             vec![Some(index)],
@@ -1013,30 +1011,18 @@ impl<'g> Scalars<'g> {
         slots: &super::Slots<'_>,
         checked: Option<&crate::draft16::CheckedBinary>,
     ) -> Result<PendingValue> {
+        // A whole-place store consumes the same checked destination as a
+        // declaration. Only a selection needs the containing value's address.
+        if op == "=" && matches!(target, Expr::Name(_)) {
+            return self.value(module, locals, rhs, kind, Destination::Assignment, slots);
+        }
         if let Some(next) = self.matrix_update(
             module, locals, target, op, rhs, current, kind, slots, checked,
         )? {
             return Ok(next);
         }
-        if op == "="
-            && matches!(target, Expr::Name(_))
-            && matches!(
-                kind,
-                Kind::Option(_)
-                    | Kind::Record(_)
-                    | Kind::Table(..)
-                    | Kind::Tuple(_)
-                    | Kind::Atom(_)
-                    | Kind::Enum { .. }
-            )
-        {
-            return self.value(module, locals, rhs, kind, Destination::Assignment, slots);
-        }
         if matches!(kind, Kind::Nominal { .. }) {
-            if op != "=" {
-                return Err(self.error("nominal values require whole-value replacement"));
-            }
-            return self.value(module, locals, rhs, kind, Destination::Assignment, slots);
+            return Err(self.error("nominal values require whole-value replacement"));
         }
         let mut layers = Vec::new();
         let (old, destination) = if matches!(kind, Kind::Numeric(_) | Kind::Bool) {
@@ -1059,7 +1045,7 @@ impl<'g> Scalars<'g> {
             (old, cell.kind)
         };
         let mut value = if op == "=" {
-            self.cell(
+            self.value(
                 module,
                 locals,
                 rhs,
@@ -1326,30 +1312,6 @@ impl<'g> Scalars<'g> {
 
     pub(super) fn cell_schema(&self, k: &Kind) -> Result<SchemaDraft> {
         SemanticBuilder::checked_payload_schema(k, self.syntax)
-    }
-
-    fn cell(
-        &mut self,
-        module: &Module,
-        locals: &Locals<'_>,
-        expr: &Expr,
-        k: &Kind,
-        site: Destination,
-        slots: &super::Slots<'_>,
-    ) -> Result<PendingValue> {
-        match (expr, k) {
-            (Expr::Text(s), Kind::String) => Ok(self
-                .builder
-                .constant(BuiltinSchema::String, ValueDataDraft::String(s.clone()))),
-            (_, Kind::Bool | Kind::Option(_) | Kind::Atom(_) | Kind::Enum { .. }) => {
-                self.value(module, locals, expr, k, site, slots)
-            }
-            _ => {
-                let k = self.numeric(k)?;
-                let raw = self.expression_in(module, locals, expr, self.depth, slots)?;
-                Ok(self.convert(raw, k, site)?.edge())
-            }
-        }
     }
 
     fn index_ordinal(
