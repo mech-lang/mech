@@ -394,12 +394,10 @@ impl<'a> Inliner<'a, '_> {
         signature: &'a Signature,
         initial: &str,
     ) -> Result<(u32, Slot<'a>, CallbackSelector), SourceSemanticError> {
-        // Dispatch uses the checked parameter list. The host only needs
-        // the selector and the target contract, irrespective of arity or
-        // the location of context inputs in that list.
-        if signature.inputs.iter().any(|p| p.consume) {
-            return Err(self.unsupported("a callback with an unverified transfer boundary"));
-        }
+        // Resolve transfer modes at the call boundary, before selecting
+        // the implementation. The alternatives share those argument edges.
+        // The selector must preserve the declared modes even for a target
+        // that never reads a consuming input.
         let first = module
             .callable_origin(initial)
             .ok_or_else(|| self.unsupported("unknown initial callback"))?;

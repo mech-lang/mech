@@ -80,7 +80,9 @@ impl Callable {
     }
 
     pub(crate) fn fits_slot(&self, slot: &Signature) -> bool {
-        slot.accepts(&self.signature) && self.summary.check_slot_protocol().is_ok()
+        slot.accepts(&self.signature)
+            && self.summary.verify_obligations(&self.signature).is_ok()
+            && self.summary.check_slot_protocol().is_ok()
     }
 }
 

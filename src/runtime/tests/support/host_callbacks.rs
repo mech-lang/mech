@@ -424,3 +424,25 @@ fn host_callback_binding_is_checked_before_provider_admission() {
         }
     }
 }
+
+#[test]
+fn host_factories_cannot_claim_a_foreign_ownership_protocol() {
+    let source = r#"<ticket!> ::= <u64>
+take(t<ticket!>) => <u64> := 5u64.
+observe(t<ticket>) => <u64> := 5u64.
+<+ <ticket>
+<+ take
+<+ observe"#;
+    let producer = Module::compile("foreign", source, &[]).unwrap();
+    let interface = Interface::decode(&producer.interface().encode().unwrap()).unwrap();
+    let mut catalog = FunctionCatalogBuilder::from_catalog(&mech_stdlib::source_catalog());
+    for name in ["take", "observe"] {
+        let err = interface
+            .function(name)
+            .unwrap()
+            .clone()
+            .register_host_callback(&mut catalog, "slot", [], MEMORY, bind_prefix)
+            .unwrap_err();
+        assert!(err.contains("copyable value ports"), "{err}");
+    }
+}

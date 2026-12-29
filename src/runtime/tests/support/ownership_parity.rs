@@ -134,3 +134,152 @@ seen"#;
         });
     });
 }
+
+#[test]
+fn selected_transfers_commit_one_successor_after_rollback() {
+    cpu(selected_transfers);
+}
+
+pub fn selected_transfers(ex: &GraphNumericBackend, opt: Optimizations) {
+    let source = format!(
+        r#"{ENCODER}
+advance(e<compressor!>) => <encoder> :=
+  encoder({{position: e.position + 1u64, dictionary: e.dictionary}}).
+fail(e<compressor!>) => <encoder> :=
+  encoder({{position: 10u64 / (e.position - 8u64), dictionary: e.dictionary}}).
+inspect(e<compressor>) => <encoder> :=
+  encoder({{position: 99u64, dictionary: e.dictionary}}).
+apply(f<encoder! => encoder>, e<encoder!>) => <encoder> := f(e).
+<+ pass
+<+ advance
+<+ fail
+<+ inspect
+~step<encoder! => encoder> := advance
+~owner<compressor> := encoder({{position: 7u64, dictionary: [1u8 2u8]}})
+~> tick {{
+  owner = apply(step, owner)
+}}
+seen := position(owner)
+seen"#
+    );
+    on_routes(ex, opt, &source, |rt| {
+        let verify = |rt: &mech_runtime::MechRuntime, x| {
+            assert_eq!(output(rt), Data::U64(x));
+            assert!(rt.root_symbol_value("owner").is_err());
+        };
+        verify(rt, 7);
+        rt.step_active_program().unwrap();
+        verify(rt, 8);
+        rt.select_callback("step", "main", "pass").unwrap();
+        rt.step_active_program().unwrap();
+        verify(rt, 8);
+        rt.select_callback("step", "main", "fail").unwrap();
+        for _ in 0..2 {
+            let err = rt.step_active_program().unwrap_err();
+            assert!(format!("{err:?}").contains("Arithmetic"), "{err:?}");
+            verify(rt, 8);
+            assert_eq!(rt.resident_staged_effect_count(), Some(0));
+        }
+        rt.select_callback("step", "main", "advance").unwrap();
+        rt.select_callback("step", "main", "inspect").unwrap_err();
+        rt.step_active_program().unwrap();
+        verify(rt, 9);
+    });
+    rejects(
+        opt,
+        &source.replace("owner = apply", "other := apply"),
+        "needs a successor",
+    );
+    rejects(
+        opt,
+        &source.replace(
+            "owner = apply(step, owner)",
+            "other := apply(step, owner)\n  old := position(owner)\n  owner = other",
+        ),
+        "stale owner owner",
+    );
+}
+
+#[test]
+fn exclusive_arms_and_failed_guards_obey_the_same_transfer_rule() {
+    let choose = r#"choose(e<encoder!>, direct<bool>) => <u64>
+  ├ (*, true) => finish(e)
+  └ (*, *) => finish(pass(e))."#;
+    let source = format!(
+        "{ENCODER}\n{choose}\n~flag<bool> := true\n~> tick {{ flag = false }}\ne := encoder({{position: 9u64, dictionary: [1u8]}})\nout := choose(e, flag)\nout"
+    );
+    cpu(|ex, opt| {
+        on_routes(ex, opt, &source, |rt| {
+            assert_eq!(output(rt), Data::U64(9));
+            rt.step_active_program().unwrap();
+            assert_eq!(output(rt), Data::U64(9));
+        });
+        for edit in [
+            "(*, *) if finish(e) == 1u64 => 1u64",
+            "(*, *) if finish(e) == 1u64 => finish(e)",
+        ] {
+            rejects(
+                opt,
+                &source.replace("(*, true) => finish(e)", edit),
+                "stale owner e",
+            );
+        }
+    });
+}
+
+#[test]
+fn observations_and_transfers_respect_nested_places_and_argument_order() {
+    let prelude = format!(
+        r#"{ENCODER}
+pair(e<encoder>, n<u64>) => <u64> := e.position + n.
+sum(a<u64>, b<u64>) => <u64> := a + b.
+both(a<encoder!>, b<encoder!>) => <u64> := a.position + b.position.
+move(x<*T!>) => <T> := x.
+e := encoder({{position: 7u64, dictionary: [1u8 2u8]}})
+packet := {{payload: {{owner: e}}, seq: 3u64}}"#
+    );
+    cpu(|ex, opt| {
+        for (program, answer) in [
+            (
+                "n := packet.seq\nactive := move(packet.payload.owner)\nout := n + finish(active)",
+                10,
+            ),
+            (
+                "out := sum(position(packet.payload.owner), finish(packet.payload.owner))",
+                14,
+            ),
+            (
+                "out := sum(b: position(packet.payload.owner), a: finish(packet.payload.owner))",
+                14,
+            ),
+        ] {
+            on_routes(ex, opt, &format!("{prelude}\n{program}\nout"), |rt| {
+                assert_eq!(output(rt), Data::U64(answer));
+            });
+        }
+        for (program, reason) in [
+            (
+                "m := move(packet.payload.owner)\nx := packet.seq",
+                "stale owner packet",
+            ),
+            (
+                "x := both(packet.payload.owner, packet.payload.owner)",
+                "conflicting uses of owner packet",
+            ),
+            (
+                "x := pair(packet.payload.owner, finish(packet.payload.owner))",
+                "stale owner packet",
+            ),
+            (
+                "x := sum(a: finish(packet.payload.owner), b: position(packet.payload.owner))",
+                "stale owner packet",
+            ),
+            (
+                "x := [finish(packet.payload.owner) | v <- [1 2]]",
+                "repeated transfer of packet",
+            ),
+        ] {
+            rejects(opt, &format!("{prelude}\n{program}"), reason);
+        }
+    });
+}
