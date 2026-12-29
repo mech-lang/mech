@@ -411,12 +411,31 @@ fn prepare_build_input(
     })
 }
 
+// Closed hosts may consume compiler options, but never infer host authority
+// from the source project. Backend-specific build options are checked separately.
+fn has_host_configuration(doc: &mech_runtime::MechConfigDocument) -> bool {
+    doc.runtime != Default::default()
+        || doc.serve.is_some()
+        || doc.run.is_some()
+        || !doc.hosts.is_empty()
+        || !doc.capabilities.is_empty()
+        || doc.host.is_some()
+        || doc.module.is_some()
+}
+
 fn validate_prepared_build_config(
     config: Option<&crate::LoadedMechConfig>,
     binary_name: &str,
     managed_native_host: bool,
 ) -> MResult<()> {
-    if managed_native_host && config.is_some() {
+    if managed_native_host
+        && config.is_some_and(|loaded| {
+            let doc = &loaded.document;
+            doc.compiler.ieee_intermediates.is_none()
+                || doc.build.is_some()
+                || has_host_configuration(doc)
+        })
+    {
         return build_error(
             "canonical Cranelift builds do not accept runtime configuration; use --no-config and supply the executable's explicit launch JSON",
         );

@@ -814,9 +814,10 @@ config := {compiler: {float-intermediates: "ieee"}}
 The only choices are `"checked"` and `"ieee"`. An explicit
 `--float-intermediates checked` or `--float-intermediates ieee` wins over
 the project setting for `mech check`, `mech run` and `mech build`.
-`--no-config` skips project settings. Managed Cranelift builds require
-`--no-config` when the project has a config file. Use the flag in that
-case. A compiled `.mecb` keeps its arithmetic mode when the config changes
+`--no-config` skips project settings. Managed Cranelift builds accept
+a config containing only the compiler option. For a project with host
+settings, use `--no-config` and an explicit flag. A compiled `.mecb`
+keeps its arithmetic mode when the config changes
 and rejects an explicit override.
 
 For example, bind the input to `-1010.583223419007` in this program.

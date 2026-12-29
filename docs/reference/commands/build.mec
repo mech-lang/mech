@@ -9,8 +9,10 @@ file.
 When building source, `--float-intermediates checked` or
 `--float-intermediates ieee` overrides `compiler.float-intermediates`
 in the project config. Without either setting, arithmetic is checked.
-Managed Cranelift builds that require `--no-config` take this choice
-from the flag. A bytecode input already contains its arithmetic choices.
+Managed Cranelift builds accept a config containing only this compiler
+setting. For projects with host settings, pass `--no-config` and the
+arithmetic flag together. Runtime permissions still come from launch JSON.
+A bytecode input already contains its arithmetic choices.
 
 1. Default native build
 -------------------------------------------------------------------------------

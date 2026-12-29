@@ -302,15 +302,7 @@ pub(super) fn build(
     let mut dimensions = BTreeMap::new();
     if let Some(config) = config {
         let doc = config.document;
-        if doc.runtime != Default::default()
-            || doc.serve.is_some()
-            || doc.run.is_some()
-            || !doc.hosts.is_empty()
-            || !doc.capabilities.is_empty()
-            || doc.host.is_some()
-            || doc.module.is_some()
-            || doc.build.as_ref().is_some_and(|b| b.actor.is_some())
-        {
+        if has_host_configuration(&doc) || doc.build.as_ref().is_some_and(|b| b.actor.is_some()) {
             return build_error(
                 "the closed compact backend accepts only build.matrix-shapes and compiler.float-intermediates",
             );
