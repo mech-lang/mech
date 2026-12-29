@@ -1,11 +1,11 @@
 //! Exercise production code across numeric executors. The same expectations
 //! are also used by the CPU-only runtime suite and the GPS/IMU replay.
-#[path = "../../../src/runtime/tests/support/queue.rs"]
-mod queue;
 #[path = "../../../src/runtime/tests/support/decision_recovery.rs"]
 mod decision_recovery;
 #[path = "../../../src/runtime/tests/support/draft16_parity.rs"]
 mod parity;
+#[path = "../../../src/runtime/tests/support/queue.rs"]
+mod queue;
 #[path = "../../../src/runtime/tests/support/typed_physics.rs"]
 mod typed_physics;
 #[path = "../../../src/runtime/tests/support/writer_parity.rs"]
