@@ -101,7 +101,6 @@ log(@out, "hi")"#
     independent_arguments(executor, options);
     named_arguments(executor, options);
     composed_calls(executor, options);
-    checked_writer_expressions(executor, options);
     for (kind, call) in [
         ("limited", "slot(@out, \"x\")"),
         ("quiet", "slot(@out, \"x\")"),
@@ -534,12 +533,18 @@ fn source_context_obligations_precede_host_access() {
 }
 
 // A checked call's effect contract is independent of its result type.
-fn checked_writer_expressions(executor: &GraphNumericBackend, options: Optimizations) {
+pub fn checked_writer_expressions(executor: &GraphNumericBackend, options: Optimizations) {
     pure_text_from_a_quantity_uses_checked_arguments(executor, options);
     a_send_can_return_a_quantity_to_an_expression(executor, options);
     a_selected_writer_returns_a_quantity_and_checks_only_the_active_body(executor, options);
     write_limit_bindings(executor, options);
     checked_prefix_before_failure(executor, options);
+    exclusive_arms_and_failed_guards_account_for_writes(executor, options);
+    nested_selections_preserve_the_outer_predicate(executor, options);
+    nested_limits_and_widening_have_public_contracts(executor, options);
+    effectful_result_arms_keep_unselected_checks_dormant(executor, options);
+    anonymous_arguments_require_a_concrete_slot(executor, options);
+    quiet_forwarding_can_run_inside_a_comprehension(executor, options);
 }
 
 fn pure_text_from_a_quantity_uses_checked_arguments(
@@ -641,20 +646,13 @@ d"#
 }
 
 fn rejected_write_limit(source: &str, options: Optimizations, bound: u64, actual: u64) {
-    let e = builder(Sink::default(), true)
-        .build_compiler()
-        .unwrap()
-        .with_graph_optimizations(options)
-        .compile_source_artifact(source)
-        .err()
-        .expect("write limit must fail before activation");
-    let detail = format!("{e:?}");
-    assert!(
-        detail.contains("CanonicalProgramCompilationError")
-            && detail.contains(&format!("write limit {bound} exceeded"))
-            && detail.contains(&format!("bound {actual}"))
-            && !detail.contains("unsupported"),
-        "{source}\n{detail}"
+    assert_compile_diagnostic(
+        source,
+        options,
+        &[
+            &format!("write limit {bound} exceeded"),
+            &format!("bound {actual}"),
+        ],
     );
 }
 
@@ -753,5 +751,255 @@ d"#
         rt.step_active_program().unwrap();
         assert_eq!(state(rt), 3);
         assert_eq!(sink.0.lock().unwrap().concat(), "message\naudit\nmessage\n");
+    });
+}
+
+const BRANCHES: &str = r#"+> relay/{<logger>, <writer>, <limited>, log}
++> @out := cli/stdout
+nested(@dest<logger>, s<string>) => <string> := log(@dest, log(@dest, s)).
+check(@dest<logger>, s<string>) => (b<bool>) :=
+  @dest/line <- "guard"
+  b := false.
+choose(@dest<logger>, s<string>) => <string>
+  ├ (*, *) if check(@dest, s) => s
+  └ (*, *) => log(@dest, s).
+either(@dest<logger>, s<string>) => <string>
+  ├ (*, "x") => log(@dest, "first")
+  └ (*, *) => log(@dest, s).
+"#;
+
+fn exclusive_arms_and_failed_guards_account_for_writes(
+    executor: &GraphNumericBackend,
+    options: Optimizations,
+) {
+    for target in ["nested", "choose"] {
+        rejected_write_limit(
+            &format!("{BRANCHES}invalid<limited> := {target}"),
+            options,
+            1,
+            2,
+        );
+    }
+    let source = format!(
+        r#"{BRANCHES}send<limited> := either
+first := send(@out, "x")
+second := send(@out, "else")
+third := choose(@out, "last")
+fourth := nested(@out, "two")
+fourth"#
+    );
+    writer_routes(executor, options, &source, true, |rt, sink, _| {
+        assert_eq!(
+            sink.0.lock().unwrap().concat(),
+            "first\nelse\nguard\nlast\ntwo\ntwo\n"
+        );
+        assert_eq!(
+            rt.drain_resident_evidence().unwrap().receipts[0]
+                .1
+                .body
+                .effect_count,
+            6
+        );
+    });
+}
+
+fn nested_selections_preserve_the_outer_predicate(
+    executor: &GraphNumericBackend,
+    options: Optimizations,
+) {
+    let source = format!(
+        r#"{}<dispatch> := <(limited, logger, string) => string>
+<once> := <writes-at-most(dispatch, 1)>
+forward(f<limited>, @o<logger>, s<string>) => <string> := f(@o, s).
+bypass(f<limited>, @o<logger>, s<string>) => <string> := log(@o, "bypass").
+<+ forward
+<+ bypass
+~outer<once> := forward
+~inner<limited> := log
+~> tick {{
+  outer(inner, @out, "inner")
+}}"#,
+        CLIENT.split_once("~slot").unwrap().0
+    );
+    writer_routes(executor, options, &source, true, |rt, sink, _| {
+        rt.step_active_program().unwrap();
+        assert_eq!(sink.0.lock().unwrap().concat(), "inner\n");
+        rt.select_callback("outer", "main", "bypass").unwrap();
+        rt.step_active_program().unwrap();
+        rt.select_callback("inner", "main", "echo").unwrap();
+        rt.step_active_program().unwrap();
+        rt.select_callback("outer", "main", "forward").unwrap();
+        rt.step_active_program().unwrap();
+        assert_eq!(sink.0.lock().unwrap().concat(), "inner\nbypass\nbypass\n");
+    });
+}
+
+fn assert_compile_diagnostic(source: &str, options: Optimizations, fragments: &[&str]) {
+    let e = builder(Sink::default(), true)
+        .build_compiler()
+        .unwrap()
+        .with_graph_optimizations(options)
+        .compile_source_artifact(source)
+        .err()
+        .expect("invalid program must be rejected before activation");
+    let detail = format!("{e:?}");
+    assert!(
+        detail.contains("CanonicalProgramCompilationError")
+            && fragments.iter().all(|fragment| detail.contains(fragment))
+            && !detail.contains("unsupported"),
+        "{source}\n{detail}"
+    );
+}
+
+fn nested_limits_and_widening_have_public_contracts(
+    executor: &GraphNumericBackend,
+    options: Optimizations,
+) {
+    let declarations = CLIENT.split_once("~slot").unwrap().0;
+    let source = format!(
+        r#"{declarations}<silent-slot> := <writes-at-most(limited, 0)>
+<tighter> := <writes-at-most(limited, 7)>
+still<silent-slot> := echo
+silent<quiet> := still
+via<tighter> := log
+one<limited> := via
+forward(f<writer>, @dest<logger>, s<string>) => <string> :=
+  emit(f, @dest, s).
+record-line(f<limited>, @dest<logger>, s<string>) => <string> :=
+  f(@dest, s).
+observe(f<quiet>, @dest<logger>, s<string>) => <string> :=
+  f(@dest, s).
+broad<writer> := log
+"#
+    );
+    let calls = format!(
+        r#"{source}a := observe(echo, @out, "a")
+b := record-line(echo, @out, "b")
+c := record-line(log, @out, "c")
+d := forward(echo, @out, "d")
+e := forward(log, @out, "e")
+f := forward(twice, @out, "x")
+g := one(@out, silent(@out, "g"))
+h := broad(@out, "h")
+h"#
+    );
+    writer_routes(executor, options, &calls, true, |rt, sink, _| {
+        assert_eq!(sink.0.lock().unwrap().concat(), "c\ne\naudit\nx\ng\nh\n");
+        let v = rt.program_output_value().unwrap().unwrap();
+        assert_eq!(
+            v.value().canonical_data_draft().unwrap(),
+            mech_core::ValueDataDraft::String("h".into())
+        );
+    });
+    for (binding, expected, actual) in [
+        ("wrong<silent-slot> := log", 0, 1),
+        ("wrong<tighter> := twice", 1, 2),
+        ("observe(log, @out, \"x\")", 0, 1),
+        ("observe(twice, @out, \"x\")", 0, 2),
+        ("record-line(twice, @out, \"x\")", 1, 2),
+    ] {
+        rejected_write_limit(&format!("{source}{binding}"), options, expected, actual);
+    }
+    assert_compile_diagnostic(
+        &format!("{source}bad<limited> := broad"),
+        options,
+        &["write limit 1 exceeded", "bound unknown"],
+    );
+    for f in ["forward", "record-line"] {
+        assert_compile_diagnostic(
+            &format!(r#"{source}answers := [{f}(echo, @out, "x") | j <- 1..=3]"#),
+            options,
+            &["external writes forbidden in a comprehension"],
+        );
+    }
+    for (n, reason) in [
+        ("-1", "integer literal"),
+        ("1.5", "integer literal"),
+        ("n", "integer literal"),
+        ("18446744073709551616", "write bound must fit u64"),
+    ] {
+        let code = format!(
+            "{declarations}~n<u64> := 2\n<bad> := <writes-at-most(writer, {n})>\nslot<bad> := log"
+        );
+        assert_compile_diagnostic(&code, options, &[reason]);
+    }
+}
+
+fn effectful_result_arms_keep_unselected_checks_dormant(
+    executor: &GraphNumericBackend,
+    options: Optimizations,
+) {
+    let source = format!(
+        r#"{REPORT}halve(@o<logger>, x<m_u32>) => (r<m_u32>) :=
+  @o/line <- "halve"
+  r := x / 2.
+apply(@dest<logger>, x<m_u32>) => <m_u32>
+  ├ (*, *) if x == 6<m_u32> => halve(@dest, x)
+  └ (*, *) => report(@dest, "increase", x).
+~d<m_u32> := 5
+~> tick {{ d = apply(@out, d) }}
+d"#
+    );
+    writer_routes(executor, options, &source, true, |rt, sink, _| {
+        for expected in [6, 3, 4] {
+            rt.step_active_program().unwrap();
+            assert!(
+                matches!(rt.root_symbol_value("d").unwrap().value().data(), mech_core::ValueData::U32(n) if *n == expected)
+            );
+        }
+        assert_eq!(
+            sink.0.lock().unwrap().concat(),
+            "increase\nhalve\nincrease\n"
+        );
+    });
+}
+
+fn anonymous_arguments_require_a_concrete_slot(
+    executor: &GraphNumericBackend,
+    options: Optimizations,
+) {
+    let program = r#"<unary> := <f64 => f64>
+apply(f<unary>, x<f64>) => <f64> := f(x).
+apply(x => x + 6, 3)"#;
+    writer_routes(executor, options, program, false, |rt, sink, _| {
+        assert_eq!(
+            rt.program_output_value()
+                .unwrap()
+                .unwrap()
+                .value()
+                .canonical_data_draft()
+                .unwrap(),
+            mech_core::ValueDataDraft::F64(mech_core::snapshot::F64Bits::from_f64(9.0))
+        );
+        assert!(sink.0.lock().unwrap().is_empty());
+    });
+    assert_compile_diagnostic(
+        "<unary> := <f64 => f64>\nfree := x => x + 6",
+        options,
+        &["a lambda needs an expected function signature"],
+    );
+}
+
+fn quiet_forwarding_can_run_inside_a_comprehension(
+    executor: &GraphNumericBackend,
+    options: Optimizations,
+) {
+    let program = format!(
+        r#"{}observe(f<quiet>, @dest<logger>, msg<string>) => <string> := f(@dest, msg).
+results := [observe(echo, @out, item) | item <- ["one" "two"]]
+results[2]"#,
+        CLIENT.split_once("~slot").unwrap().0
+    );
+    writer_routes(executor, options, &program, false, |rt, sink, _| {
+        assert_eq!(
+            rt.program_output_value()
+                .unwrap()
+                .unwrap()
+                .value()
+                .canonical_data_draft()
+                .unwrap(),
+            mech_core::ValueDataDraft::String("two".into())
+        );
+        assert!(sink.0.lock().unwrap().is_empty());
     });
 }

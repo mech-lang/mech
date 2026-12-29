@@ -14276,6 +14276,9 @@ fn build_plan(
         .collect::<Vec<_>>()
         .into_boxed_slice();
     let mut activation_turn_inputs = Vec::new();
+    let has_suspending_matches = steps
+        .iter()
+        .any(|step| matches!(step, ActivatedTurnStep::Match(node) if node.continuation));
     let mut activation_update_owners = BTreeMap::<u32, NodeId>::new();
     for node in artifact.nodes() {
         let Some(dependencies) = triggers.get(&node.node) else {
@@ -14344,9 +14347,18 @@ fn build_plan(
             .filter(|candidate| protected[candidate.get() as usize])
             .collect::<Vec<_>>();
         for update in &update_nodes {
-            if activation_update_owners
-                .insert(update.get(), node.node)
-                .is_some_and(|owner| owner != node.node)
+            let Some(owner) = activation_update_owners.insert(update.get(), node.node) else {
+                continue;
+            };
+            // Separate ordered blocks may compute the predicate and the
+            // payload of one deferred send. The scheduler enables the same
+            // step bit for both, exactly once, iff the trigger sets agree.
+            // A continuation can reopen only part of a cone. Keep unique
+            // ownership there, and for all state and publication steps.
+            if owner != node.node
+                && (has_suspending_matches
+                    || triggers.get(&owner) != Some(dependencies)
+                    || !matches!(&steps[update.get() as usize], ActivatedTurnStep::External(site) if site.guard.is_some()))
             {
                 return Err(ResidentActivationError::InvalidDependency { node: node.node });
             }
@@ -14502,9 +14514,6 @@ fn build_plan(
         .iter()
         .filter(|step| matches!(step, ActivatedTurnStep::External(_)))
         .count();
-    let has_suspending_matches = steps
-        .iter()
-        .any(|step| matches!(step, ActivatedTurnStep::Match(node) if node.continuation));
     let pure_kernel_steps = steps
         .iter()
         .all(|step| matches!(step, ActivatedTurnStep::Kernel(_)))

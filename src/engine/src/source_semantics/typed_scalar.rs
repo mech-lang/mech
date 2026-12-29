@@ -457,7 +457,7 @@ impl Scalars<'_> {
                 aggregates: None,
                 emission,
             };
-            frame.inline_body(home, f, args, depth, &call.sizes.returns, None)
+            frame.inline_body(home, f, args, depth, Some(call), None)
         };
         if call.summary.writes == Bound::ZERO {
             return self.builder.select_cases(
@@ -705,14 +705,7 @@ impl Scalars<'_> {
                 frame.check_arguments(&plan.sizes.returns, &values, Some(output))?;
                 return Ok(output);
             }
-            frame.inline_body(
-                home,
-                body,
-                &values,
-                frame.depth + 1,
-                &plan.sizes.returns,
-                captures,
-            )
+            frame.inline_body(home, body, &values, frame.depth + 1, Some(plan), captures)
         };
         if !plan.sizes.inputs.is_empty()
             || !plan.sizes.returns.is_empty()
@@ -802,7 +795,7 @@ impl Scalars<'_> {
                     aggregates: None,
                     emission: self.emission,
                 };
-                frame.inline_body(home, body, &args, self.depth + 1, &Default::default(), None)
+                frame.inline_body(home, body, &args, self.depth + 1, None, None)
             },
         )
     }
@@ -836,7 +829,7 @@ impl Scalars<'_> {
         f: &crate::draft16::Function,
         args: &[Operand<'_>],
         depth: usize,
-        returns: &crate::draft16::SizeChecks,
+        call: Option<&crate::draft16::CheckedCall>,
         captures: Option<&BTreeMap<String, Number>>,
     ) -> Result<PendingValue> {
         if depth > 32 {
@@ -847,6 +840,8 @@ impl Scalars<'_> {
             .remaining
             .checked_sub(1)
             .ok_or_else(|| self.error("excessive call specialization"))?;
+        let empty = crate::draft16::SizeChecks::default();
+        let returns = call.map_or(&empty, |c| &c.sizes.returns);
         let mut scope = Scope::new();
         let mut locals = Locals::new();
         // Bind lexical constants first. A formal with the same name shadows
@@ -880,8 +875,15 @@ impl Scalars<'_> {
         let statements = match &f.body {
             Body::Block(statements) => statements,
             Body::Match(arms) => {
-                let result =
-                    self.match_result(module, &f.signature, &locals, &scope, arms, depth)?;
+                let result = self.match_result(
+                    module,
+                    &f.signature,
+                    &locals,
+                    &scope,
+                    arms,
+                    depth,
+                    call.is_some_and(|c| c.summary.writes != Bound::ZERO),
+                )?;
                 self.check_arguments(returns, args, Some(result))?;
                 return Ok(result);
             }
@@ -950,32 +952,43 @@ impl Scalars<'_> {
         scope: &Scope<'_>,
         alternatives: &[crate::draft16::Arm],
         depth: usize,
+        effectful: bool,
     ) -> Result<PendingValue> {
         use crate::{CollectionPattern, MatchPattern, MatchPatternValue};
         let mut arguments = Vec::new();
-        for param in &signature.inputs {
+        let mut positions = Vec::new();
+        for (i, param) in signature.inputs.iter().enumerate() {
             let name = param
                 .name
                 .as_deref()
                 .ok_or_else(|| self.error("missing match input"))?;
+            // Contexts and function targets are lexical bindings. Their
+            // wildcard positions consume no storage in the scrutinee.
+            if matches!(param.kind, Kind::Context(_) | Kind::Function(_)) {
+                if alternatives
+                    .iter()
+                    .any(|a| a.patterns.get(i).is_none_or(Option::is_some))
+                {
+                    return Err(self.error("expected a wildcard in a non-value position"));
+                }
+                continue;
+            }
             let Some(Operand::Numeric(edge, _)) = scope.get(name) else {
                 return Err(self.error("missing checked match input"));
             };
+            positions.push(i);
             arguments.push(*edge);
         }
         let subject = self.builder.pack_tuple(arguments, self.syntax)?;
-        self.builder.begin_control_tree();
-        let mut inputs = vec![subject];
-        let mut captures = Vec::new();
-        let mut arms = Vec::new();
-        let mut output = None;
+        let mut patterns = Vec::with_capacity(alternatives.len());
         for arm in alternatives {
             if arm.patterns.len() != signature.inputs.len() {
                 return Err(self.error("a match pattern must cover every input"));
             }
             let mut items = Vec::new();
-            for (literal, param) in arm.patterns.iter().zip(&signature.inputs) {
-                let Some(literal) = literal else {
+            for &i in &positions {
+                let param = &signature.inputs[i];
+                let Some(literal) = &arm.patterns[i] else {
                     items.push(CollectionPattern::Wildcard);
                     continue;
                 };
@@ -1004,43 +1017,133 @@ impl Scalars<'_> {
                 }
                 _ => MatchPattern::Structural(CollectionPattern::Tuple(items.into_boxed_slice())),
             };
-            let mut block = |expr: &Expr, guard: bool| {
+            patterns.push(pattern);
+        }
+        let syntax = self.syntax;
+        let program = self.program;
+        let evaluate =
+            |builder: &mut SemanticBuilder, emission: &mut Emission, expr: &Expr, guard: bool| {
+                let mut frame = Scalars {
+                    depth,
+                    builder,
+                    aggregates: Some(scope),
+                    program,
+                    syntax,
+                    emission,
+                };
+                if guard {
+                    frame.boolean(module, locals, expr, depth, &BTreeMap::new())
+                } else {
+                    frame.value(
+                        module,
+                        locals,
+                        expr,
+                        &signature.result,
+                        Destination::Return,
+                        &BTreeMap::new(),
+                    )
+                }
+            };
+        // A pure match can remain a single control node. Ordered provider
+        // sites must be graph nodes. Thread a live predicate through their
+        // original arms and reuse the same guard and result emitter.
+        let mut selected = Vec::new();
+        if effectful {
+            let yes = self
+                .builder
+                .constant(BuiltinSchema::Bool, ValueDataDraft::Bool(true));
+            let no = self
+                .builder
+                .constant(BuiltinSchema::Bool, ValueDataDraft::Bool(false));
+            let PendingValue::Constant(id) = yes else {
+                unreachable!()
+            };
+            let parent = self.emission.guard;
+            let mut pending = parent.unwrap_or(yes);
+            let mut prefix = self.emission.writes;
+            let mut longest = prefix;
+            for (arm, pattern) in alternatives.iter().zip(&patterns) {
+                let matched =
+                    self.builder
+                        .conditional_edge(subject, pattern.clone(), pending, no, syntax)?;
+                let mut guarded = |on, expr: &Expr, guard| {
+                    self.emission.guard = Some(on);
+                    self.builder.ordered_region(Region::Guard(on), syntax, |b| {
+                        evaluate(b, self.emission, expr, guard)
+                    })
+                };
+                let taken = if let Some(condition) = &arm.guard {
+                    let test = guarded(matched, condition, true)?;
+                    // Even a guard that returns a literal can have a prefix.
+                    self.builder.conditional_edge(
+                        matched,
+                        MatchPattern::Literal(id),
+                        test,
+                        no,
+                        syntax,
+                    )?
+                } else {
+                    matched
+                };
+                // Only guard effects survive into a later arm. Result
+                // effects are exclusive even for an open caller.
+                prefix = self.emission.writes;
+                self.emission.guard = Some(taken);
+                let value = self
+                    .builder
+                    .ordered_region(Region::Guard(taken), syntax, |b| {
+                        evaluate(b, self.emission, &arm.value, false)
+                    })?;
+                longest = longest.max(self.emission.writes);
+                self.emission.writes = prefix;
+                selected.push((taken, value));
+                pending = self.builder.conditional_edge(
+                    taken,
+                    MatchPattern::Literal(id),
+                    no,
+                    pending,
+                    syntax,
+                )?;
+            }
+            self.emission.guard = parent;
+            self.emission.writes = longest;
+        }
+        self.builder.begin_control_tree();
+        let mut inputs = vec![subject];
+        let mut captures = Vec::new();
+        let mut arms = Vec::new();
+        let mut output = None;
+        for (i, (arm, pattern)) in alternatives.iter().zip(patterns).enumerate() {
+            let pair = selected.get(i);
+            // Retain the checked patterns and their exhaustiveness proof.
+            // All guards and result expressions already have edges.
+            let mut block = |guard: bool| {
                 self.builder.control_block_with(
-                    self.syntax,
+                    syntax,
                     &pattern,
                     &BTreeMap::new(),
                     subject,
                     &mut inputs,
                     &mut captures,
                     |builder| {
-                        let mut graph = Scalars {
-                            depth,
-                            builder,
-                            aggregates: Some(scope),
-                            program: self.program,
-                            syntax: self.syntax,
-                            emission: self.emission,
-                        };
-                        if guard {
-                            return graph.boolean(module, locals, expr, depth, &BTreeMap::new());
+                        if let Some(&(taken, value)) = pair {
+                            return Ok(if guard { taken } else { value });
                         }
-                        graph.value(
-                            module,
-                            locals,
-                            expr,
-                            &signature.result,
-                            Destination::Return,
-                            &BTreeMap::new(),
-                        )
+                        let expr = if guard {
+                            arm.guard.as_ref().unwrap()
+                        } else {
+                            &arm.value
+                        };
+                        evaluate(builder, self.emission, expr, guard)
                     },
                 )
             };
-            let guard = arm
-                .guard
-                .as_ref()
-                .map(|g| block(g, true).map(|(b, _)| b))
-                .transpose()?;
-            let (body, schema) = block(&arm.value, false)?;
+            let guard = if arm.guard.is_some() {
+                Some(block(true)?.0)
+            } else {
+                None
+            };
+            let (body, schema) = block(false)?;
             output = Some(schema);
             arms.push(PendingMatchArm {
                 pattern,

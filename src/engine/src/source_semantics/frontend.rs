@@ -4,11 +4,11 @@ pub(crate) use document_lowering::{
     document_imports::CatalogScope,
 };
 #[cfg(all(feature = "compiler", not(feature = "no_std")))]
-#[path = "typed_calls.rs"]
-mod typed_calls;
-#[cfg(all(feature = "compiler", not(feature = "no_std")))]
 #[path = "ordered_effects.rs"]
 mod ordered_effects;
+#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+#[path = "typed_calls.rs"]
+mod typed_calls;
 #[cfg(all(feature = "compiler", not(feature = "no_std")))]
 use ordered_effects::Region;
 

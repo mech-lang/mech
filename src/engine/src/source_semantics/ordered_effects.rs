@@ -24,11 +24,27 @@ impl SemanticBuilder {
             .unwrap_or_else(|| self.constant(BuiltinSchema::Bool, ValueDataDraft::Bool(true)));
         let no = self.constant(BuiltinSchema::Bool, ValueDataDraft::Bool(false));
         let case = self.index_pattern(target);
+        self.conditional_edge(selector, case, yes, no, syntax)
+    }
+
+    /// Select already emitted edges. The test is pure. Observable work
+    /// stays in its original, conditionally evaluated region.
+    pub(super) fn conditional_edge(
+        &mut self,
+        subject: PendingValue,
+        pattern: crate::MatchPattern<usize, SchemaDraft>,
+        matched: PendingValue,
+        otherwise: PendingValue,
+        syntax: &SyntaxNode,
+    ) -> Result<PendingValue> {
+        if matches!(pattern, crate::MatchPattern::Wildcard) {
+            return Ok(matched);
+        }
         self.case_values(
-            selector,
-            [case, crate::MatchPattern::Wildcard],
+            subject,
+            [pattern, crate::MatchPattern::Wildcard],
             syntax,
-            |_, i| Ok([yes, no][i]),
+            |_, i| Ok([matched, otherwise][i]),
         )
     }
 
@@ -59,7 +75,7 @@ impl SemanticBuilder {
         self.case_values(selector, cases, syntax, body)
     }
 
-    fn case_values(
+    pub(super) fn case_values(
         &mut self,
         selector: PendingValue,
         cases: impl IntoIterator<Item = crate::MatchPattern<usize, SchemaDraft>>,
@@ -164,7 +180,11 @@ impl SemanticBuilder {
             } = &node.body
                 && let [_, guard] = node.inputs.as_slice()
                 && let Some(id) = local(*guard)
-                && matches!(nodes[id].body, PendingNodeBody::Match(_))
+                && let PendingNodeBody::Match(test) = &nodes[id].body
+                && test
+                    .arms
+                    .iter()
+                    .all(|arm| arm.guard.is_none() && arm.body.operations.is_empty())
             {
                 predicates.insert(id);
             }

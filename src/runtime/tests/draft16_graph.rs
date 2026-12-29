@@ -441,6 +441,17 @@ fn linked_writers_keep_bounds_grants_and_order_after_decoding() {
 }
 
 #[test]
+fn checked_callback_expressions_preserve_selection_and_write_prefixes() {
+    use mech_engine::{draft16::Optimizations, resident::GraphNumericBackend};
+    for (opt, options) in [(false, Optimizations::NONE), (true, Optimizations::ALL)] {
+        writer_parity::checked_writer_expressions(
+            &GraphNumericBackend::new(None, opt, opt),
+            options,
+        );
+    }
+}
+
+#[test]
 fn ordinary_callers_inherit_typed_dependencies_through_reexports() {
     use mech_core::ValueData;
     use mech_engine::draft16::Optimizations;
