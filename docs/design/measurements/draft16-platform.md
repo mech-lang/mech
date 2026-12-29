@@ -5173,7 +5173,8 @@ The available logs show six failing jobs in addition to the static
 summary. The Windows checkout reported overlong fixture paths and
 the hosted checkout exceeded its two-minute limit
 ([#1054](https://github.com/mech-lang/mech/issues/1054)). The
-Cranelift-only policy reported LLVM matches
+Cranelift-only policy flagged references to another compiler in the
+benchmark records and the thin-process template
 ([#1052](https://github.com/mech-lang/mech/issues/1052)) and
 the architecture job stopped at formatting
 ([#1057](https://github.com/mech-lang/mech/issues/1057)).
