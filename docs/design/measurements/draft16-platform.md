@@ -5552,6 +5552,112 @@ summary inherited the architecture failure. The CLI inventory correction
 above addresses one failure in that run. The remaining jobs still need
 qualification on the accepted stack.
 
+### Matrix receivers, tuple bindings and live observations
+
+These tests cover [#1034](https://github.com/mech-lang/mech/issues/1034)
+in group C-0603. At `204f395475`, inserting an unrelated meter declaration
+could change which programs reached graph construction.
+
+* At `0b81c7ab3e`, `Scalars::resolve_cell` replaces the matrix-only axis
+  and gather arms of `aggregate`. Both use the original selector edge.
+  `SemanticBuilder::gather_values` checks the actual axes before using
+  a column slice. Previously a row could initialize a set via a temporary
+  while direct assignment failed with `unsupported aggregate expression`.
+  Row and gather now yield the same keys, first 1 and 2, then 1, 2 and 3.
+* At `5a6bf1d67e`, `Scalars::producer` consumes binary and computed negation
+  decisions before the receiver. It replaces `expression_in`, `comparison`,
+  `numeric_ports`, `lower_binary`, `lower_comparison` and duplicate matrix
+  dispatch. Ordinary arithmetic, linked expressions, comparisons and
+  compound updates share `SemanticBuilder::emit_numeric_pair`. Comprehensions
+  check their produced axes at the store. Direct addition, negation,
+  comparison, ranges and comprehensions previously failed at the same
+  aggregate gate. They now match a stored matrix with both optimization
+  settings and after decoding. The verifier used to accept a missing
+  computed negation decision. It now checks the occurrence, shape and
+  result using the same `NumericKind::negated` as `Number::negate`.
+* At `5badbff630`, `plan_document_inputs` drops its blanket refusal of
+  checked resource contexts. The ordinary lexical grant walk now admits
+  the reads. `checked_observation_schema` and `checked_observation_value`
+  reuse one planned value per request. Selecting static dependencies
+  before planning an explicitly typed read avoids a provider lookup
+  for a discarded output. A default of 3 leaves the observation live
+  only if a live expression uses it. With an offset of 2, decoded values
+  are 42 and 9 for fresh samples of 40 and 7. Unit identity survives
+  resource binding and decoding. An undeclared read, an import failure,
+  a detached handler or an effectful write fails before inferred sampling.
+* At `e7037f9219`, a retained tuple declaration no longer fails with
+  `unsupported Platform node TupleDestructure`. The checker records
+  one receiver per member. Verification rejects reordered sites even
+  when the member types agree. Both members read one tuple edge, including
+  in a local scope. Two disjoint affine members transfer once. A stale
+  owner fails checking. The queue control prepares 7, 0 and 0 across
+  three turns. Both failed attempts leave the output at 9 and the next
+  queue item at 0.
+* At `6a3b17af51`, `aggregate` passes a literal matrix through
+  `store_member` as well. A direct literal previously failed while
+  a stored literal succeeded. Both now produce the keys 1 and 2.
+  The verifier also rejects an unresolved refinement substituted for
+  a concrete negation input. The previous check looked through the wrapper.
+* At `d2638c27ff`, `Statement::definitions` supplies machine locals,
+  captured constants, event names and publication from the same list.
+  `SemanticBuilder::tuple_member` supplies the positional selection
+  for witnesses, conversions and declarations. `destructured_member`
+  replaces separate host input allocation in `document_tuple_destructure`
+  and the projection branch in `Scalars::tuple_bindings`. An ordinary
+  tuple previously failed with `no default for requested compute input port`.
+  Both forms derive 42 from a sample of 40. With a live input of 50,
+  the sibling adds 3 and the decoded result is 53.
+
+The counts below use `git diff --numstat BASE HEAD`. Tests include
+the inline verifier tests. The last row compares the two endpoint trees.
+
+| Base | Head | Production | Tests |
+| --- | --- | ---: | ---: |
+| `204f395475` | `0b81c7ab3e` | +57/−62 | +30/−0 |
+| `0b81c7ab3e` | `5a6bf1d67e` | +163/−160 | +69/−0 |
+| `5a6bf1d67e` | `5badbff630` | +249/−51 | +179/−1 |
+| `5badbff630` | `e7037f9219` | +322/−32 | +122/−0 |
+| `e7037f9219` | `6a3b17af51` | +4/−4 | +16/−2 |
+| `6a3b17af51` | `d2638c27ff` | +118/−138 | +6/−0 |
+| `204f395475` | `d2638c27ff` | +841/−375 | +420/−1 |
+
+The core run passed 493 tests. At `d2638c27ff`, the engine passed 1,339
+checks, the runtime passed 1,556 with one manual profiler ignored, and
+the CLI passed 216. The separate source reviews passed 48 and 32 tests.
+All five engine feature checks passed. These suites overlap.
+
+```sh
+cargo test --locked --offline -p mech-core --lib --features full,quantity-arithmetic
+cargo test --locked --offline -p mech-engine --features full_compiler,serde,resident-artifact,mech-core/full --lib --test canonical_source_review --test canonical_source_semantics --test canonical_source_structures --test resident_ekf_artifact_closure --test canonical_source_completion --test canonical_call_literal_context --no-fail-fast
+cargo test --locked --offline -p mech-runtime --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks,compute --test canonical_mixed_resource_planning --lib --test draft16_graph --test canonical_constant_binding --test source_acceptance --test canonical_config_profile --test canonical_call_visibility --test canonical_declaration_handoff --test canonical_source_index --no-fail-fast
+cargo test --offline --locked --target-dir target/graph-tests -p mech --no-default-features --features run,build,cranelift_build,draft16-native,draft16-gpu,pretty_print --lib --test draft16_run --test mech_cli_host --no-fail-fast -- --test-threads=2
+cargo test --locked --offline -p mech-engine --features full_compiler,full_source,serde,resident-artifact,mech-core/full --test canonical_source_review
+cargo test --locked --offline -p mech-engine --no-default-features --features full_source --test canonical_source_review
+for features in source resident-artifact resident-artifact,quantity-arithmetic compiler full_compiler
+do
+  cargo check --locked --offline -p mech-engine --no-default-features --features "$features" || exit 1
+done
+python3 scripts/draft16_progress.py --check --audit-references
+```
+
+The pinned seven files at `7e6bf7f6fa` contained 4,754 lines. The
+retirement audit returned 1 after each commit. At `d2638c27ff` the
+three remaining files contain 4,332 lines, up 134 since `204f395475`.
+The 14 references include one test. `needs_type_environment` still
+selects different checking paths. `require_artifact_syntax` and
+`lower_linked_types` still gate some dependency and document paths.
+`compile_checked_graph` still owns a second graph entry, and parts
+of the scalar and aggregate emitters still select operations and
+traversal independently. Detached host projections cannot run handlers
+or write to providers. C-0603 remains partial.
+
+On [the preceding hosted run](https://github.com/mech-lang/mech/actions/runs/52615294580)
+at `204f395475`, the [native code generation check](https://github.com/mech-lang/mech/actions/runs/52615294580/job/162815961977)
+flagged benchmark records and the process template. The [architecture job](https://github.com/mech-lang/mech/actions/runs/52615294580/job/162816134612)
+failed its formatting check. The [Windows checkout](https://github.com/mech-lang/mech/actions/runs/52615294580/job/162816134694)
+hit long fixture paths. The [hosted native checkout](https://github.com/mech-lang/mech/actions/runs/52615294580/job/162816135124)
+exceeded two minutes. These results are separate from the local tests.
+
 ### CI before the provider changes
 
 The [pull request run](https://github.com/mech-lang/mech/actions/runs/52577337185)
