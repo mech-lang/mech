@@ -395,7 +395,7 @@ def validate_canonical_compilation_product(program: str, runtime_compiler: str) 
         ),
         "fn compile_projection(": (
             ".compile_document_projection(entry.unwrap_or(),&document.document(),Arc::clone(&self.function_catalog),",
-            "self.checked_observation_schema(reads,planned,provider,path)",
+            "self.checked_observation_schema(reads,_planned,provider,path)",
             "requests.plan(|read|self.resources.plan_read(read).map(Some))?",
             "frontend.compile_document_with_input_defaults(",
             "CanonicalSourceFrontend::compile_interactive_document_with_planning_contract_schema_drafts",

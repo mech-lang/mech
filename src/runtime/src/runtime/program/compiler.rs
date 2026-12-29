@@ -1020,7 +1020,8 @@ impl<'a> ProgramCompilerView<'a> {
         requests: &mut CanonicalDocumentRequests,
         mut schemas: BTreeMap<String, mech_core::SchemaDraft>,
         projection: DocumentProjection<'_>,
-        planned: &mut BTreeMap<ExecutionResourceRequest, Value>,
+        // Only compiler-enabled profiles infer checked payloads from this cache.
+        _planned: &mut BTreeMap<ExecutionResourceRequest, Value>,
     ) -> MResult<(
         CanonicalSourceProgram,
         Option<CanonicalSourceProgram>,
@@ -1092,7 +1093,7 @@ impl<'a> ProgramCompilerView<'a> {
                             } else {
                                 &requests.reads
                             };
-                            self.checked_observation_schema(reads, planned, provider, path)
+                            self.checked_observation_schema(reads, _planned, provider, path)
                         };
                         lookup().map_err(|error| {
                                 let message = error.display_message();
@@ -1111,7 +1112,7 @@ impl<'a> ProgramCompilerView<'a> {
             let mut samples = BTreeMap::new();
             for input in &live.program().inputs {
                 if let Some(request) = requests.reads.get(&input.name) {
-                    let value = self.checked_observation_value(planned, request)?;
+                    let value = self.checked_observation_value(_planned, request)?;
                     value
                         .rebind(input.schema, value.shape(), live.schemas())
                         .map_err(|error| {
