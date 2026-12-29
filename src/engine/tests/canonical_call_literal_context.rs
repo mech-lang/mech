@@ -331,3 +331,84 @@ fn numeric_operator_rejects_catalog_observation_with_identical_types() {
     );
     assert!(error.message.contains(name));
 }
+
+#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+#[test]
+fn checked_catalog_replacement_must_keep_the_selected_export_declaration_and_contract() {
+    use mech_core::{ObservationContract, ObservationReplayPolicy};
+    use mech_engine::draft16::Program;
+
+    let source = "+> fixture\nx := fixture/unsigned(12u64)";
+    let document = mech_syntax::draft16::parse_document(source).unwrap();
+    let frontend = CanonicalSourceFrontend::default();
+    let original = catalog();
+    let module = frontend
+        .check_module(&document, "app", &[], Some(original.clone()))
+        .unwrap();
+    let mut program = Program::default();
+    program.link(module).unwrap();
+
+    let name = "fixture/unsigned";
+    for change in ["none", "alias", "parameter", "interaction"] {
+        let mut export = original
+            .module_export("fixture", "unsigned")
+            .unwrap()
+            .clone();
+        let mut declaration = original.source_type_declaration(name).unwrap().clone();
+        let mut contract = original
+            .source_operation_contract(name, 1, false)
+            .unwrap()
+            .clone();
+        let code = match change {
+            "alias" => {
+                export.item = Some("renamed".into());
+                Some("source-semantics/unknown-function")
+            }
+            "parameter" => {
+                declaration.parameter_names = None;
+                Some("source-semantics/unsupported-checked-call")
+            }
+            "interaction" => {
+                contract.interaction = ExternalInteraction::Observation(ObservationContract {
+                    replay: ObservationReplayPolicy::CaptureAsInputFact,
+                });
+                Some("source-semantics/unsupported-checked-call")
+            }
+            "none" => None,
+            _ => unreachable!(),
+        };
+        let mut builder = FunctionCatalogBuilder::new();
+        builder
+            .insert_canonical_specializer_with_contracts(
+                name,
+                declaration,
+                vec![contract],
+                Arc::new(MetadataOnly),
+            )
+            .unwrap();
+        builder.insert_export(export).unwrap();
+        let replacement = Arc::new(builder.build().unwrap());
+        let result = frontend.compile_checked_calls(&document, &program, "app", replacement);
+        let Some(code) = code else {
+            let checked = result.unwrap();
+            let projection = compile("n := 12u64\nx := n_unsigned\n").unwrap();
+            for program in [&checked, &projection] {
+                assert!(matches!(argument(program, 0), ValueData::U64(12)));
+            }
+            assert_eq!(
+                checked.program().nodes[0].operation(),
+                projection.program().nodes[0].operation()
+            );
+            assert_eq!(checked.contracts(), projection.contracts());
+            continue;
+        };
+        let error = result.err().expect("a changed binding must fail");
+        assert_eq!(error.code, code, "{change}");
+        let range = error.anchor.range;
+        assert_eq!(
+            &source[range.start.0 as usize..range.end.0 as usize],
+            "fixture/unsigned(12u64)",
+            "{change}"
+        );
+    }
+}

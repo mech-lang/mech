@@ -772,7 +772,7 @@ impl<'g> Scalars<'g> {
             return Ok(result);
         }
         let target = Self::call_target(name, plan, self.scope);
-        self.invoke(name, plan, values, target)
+        self.invoke(name, plan, values, target, syntax)
     }
 
     /// Function bodies and machine arms share one receiver and one
@@ -855,71 +855,63 @@ impl<'g> Scalars<'g> {
         plan: &crate::draft16::CheckedCall,
         values: Vec<Operand<'_>>,
         target: Option<Operand<'_>>,
+        syntax: &SyntaxNode,
     ) -> Result<PendingValue> {
-        if matches!(
-            plan.target,
-            Dispatch::Catalog(_) | Dispatch::Length | Dispatch::Component(_)
-        ) {
-            let inputs = values
+        let inputs = || {
+            values
                 .iter()
                 .map(|value| match value {
                     Operand::Value(edge, ..) => Ok(*edge),
                     _ => Err(self.error("invalid catalog argument")),
                 })
-                .collect::<Result<Vec<_>>>()?;
-            match &plan.target {
-                Dispatch::Length if inputs.len() == 1 => {
-                    return self.builder.sequence_length(inputs[0], self.syntax);
-                }
-                Dispatch::Component(operation) => {
-                    return self.builder.emit_component(
-                        *operation,
-                        inputs,
-                        Some(self.cell_schema(&plan.signature.result)?.into()),
-                        self.syntax,
-                    );
-                }
-                Dispatch::Catalog(call) => {
-                    let name = call.export.canonical_name.as_str();
-                    let catalog = self
-                        .builder
-                        .function_catalog
-                        .as_ref()
-                        .filter(|c| {
-                            c.exports_for_operation(call.export.operation)
-                                .contains(&call.export)
-                        })
-                        .ok_or_else(|| SemanticBuilder::missing_export(name, self.syntax))?;
-                    let output = self.builder.checked_call_schema(
-                        name,
-                        &inputs,
-                        &call.overload,
-                        &call.rule,
-                        None,
-                        self.syntax,
-                    )?;
-                    if catalog.source_type_declaration(name) != Some(&call.declaration)
-                        || catalog.source_operation_contract(
-                            name,
-                            inputs.len(),
-                            matches!(output.body, SchemaBody::Matrix { .. }),
-                        ) != Some(&call.contract)
-                    {
-                        return Err(self.error(format!(
-                            "incompatible catalog declaration or contract for {name}"
-                        )));
-                    }
-                    return self.builder.emit_checked_operation(
-                        name,
-                        inputs,
-                        output,
-                        self.syntax,
-                        "call",
-                        None,
-                    );
-                }
-                _ => return Err(self.error("unsupported collection intrinsic")),
+                .collect::<Result<Vec<_>>>()
+        };
+        match &plan.target {
+            Dispatch::Length => {
+                let inputs = inputs()?;
+                let [input] = inputs.as_slice() else {
+                    return Err(self.error("unsupported collection intrinsic"));
+                };
+                return self.builder.sequence_length(*input, self.syntax);
             }
+            Dispatch::Component(operation) => {
+                let inputs = inputs()?;
+                return self.builder.emit_component(
+                    *operation,
+                    inputs,
+                    Some(self.cell_schema(&plan.signature.result)?.into()),
+                    self.syntax,
+                );
+            }
+            Dispatch::Catalog(call) => {
+                let inputs = inputs()?;
+                let name = call.export.canonical_name.as_str();
+                // Linking can replace the catalog. The selected import itself
+                // must survive, even if another alias still names this operation.
+                if !self
+                    .builder
+                    .function_catalog
+                    .as_ref()
+                    .is_some_and(|catalog| {
+                        catalog
+                            .exports_for_operation(call.export.operation)
+                            .contains(&call.export)
+                    })
+                {
+                    return Err(SemanticBuilder::missing_export(name, syntax));
+                }
+                return self.builder.emit_resolved_catalog_call(
+                    name,
+                    inputs,
+                    &call.declaration,
+                    &call.overload,
+                    &call.rule,
+                    &call.contract,
+                    syntax,
+                    None,
+                );
+            }
+            _ => {}
         }
         if plan.target == Dispatch::Constructor {
             let [Operand::Value(edge, ..)] = values.as_slice() else {

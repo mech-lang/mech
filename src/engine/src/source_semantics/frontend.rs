@@ -6116,6 +6116,41 @@ impl SemanticBuilder {
         Ok((inputs, output))
     }
 
+    /// A unary projection and a linked call both arrive with the overload
+    /// and argument conversions already selected. The emitting catalog must
+    /// still supply that exact declaration and contract for the stored shape.
+    fn emit_resolved_catalog_call(
+        &mut self,
+        name: &str,
+        inputs: Vec<PendingValue>,
+        declaration: &mech_core::FunctionTypeDeclaration,
+        resolved: &mech_core::ResolvedOverload,
+        rule: &ResolvedOutputSchemaRule,
+        contract: &OperationContractDeclaration,
+        syntax: &SyntaxNode,
+        detail: Option<String>,
+    ) -> Result<PendingValue, SourceSemanticError> {
+        let catalog = self
+            .function_catalog
+            .as_ref()
+            .ok_or_else(|| Self::missing_export(name, syntax))?;
+        let output = self.checked_call_schema(name, &inputs, resolved, rule, None, syntax)?;
+        if catalog.source_type_declaration(name) != Some(declaration)
+            || catalog.source_operation_contract(
+                name,
+                inputs.len(),
+                matches!(output.body, SchemaBody::Matrix { .. }),
+            ) != Some(contract)
+        {
+            return Err(SourceSemanticError {
+                code: "source-semantics/unsupported-checked-call",
+                message: format!("incompatible catalog declaration or contract for {name}"),
+                anchor: SourceSemanticAnchor::for_node(syntax),
+            });
+        }
+        self.emit_checked_operation(name, inputs, output, syntax, "call", detail)
+    }
+
     fn checked_call_schema(
         &self,
         name: &str,

@@ -6,7 +6,11 @@ const SEQUENCE_LENGTH: &str = "sequence/length";
 pub(super) struct SelectedReceiverMember {
     canonical_name: String,
     declaration: mech_core::FunctionTypeDeclaration,
-    unary: Option<(mech_core::ResolvedOverload, ResolvedOutputSchemaRule)>,
+    unary: Option<(
+        mech_core::ResolvedOverload,
+        ResolvedOutputSchemaRule,
+        OperationContractDeclaration,
+    )>,
 }
 
 impl SelectedReceiverMember {
@@ -107,7 +111,7 @@ impl SemanticBuilder {
             }
             Err(error) => return Err(error),
         };
-        if let Some((resolved, rule)) = selection.unary {
+        if let Some((resolved, rule, contract)) = selection.unary {
             let [conversion] = resolved.conversions.as_ref() else {
                 return Err(internal(
                     SourceSemanticAnchor::for_node(syntax),
@@ -120,14 +124,14 @@ impl SemanticBuilder {
                 self.apply_resolved_conversion(receiver, conversion, None, syntax)?
             };
             let canonical = &selection.canonical_name;
-            let output =
-                self.checked_call_schema(canonical, &[input], &resolved, &rule, None, syntax)?;
-            return self.emit_checked_operation(
+            return self.emit_resolved_catalog_call(
                 canonical,
                 vec![input],
-                output,
+                &selection.declaration,
+                &resolved,
+                &rule,
+                &contract,
                 syntax,
-                "call",
                 Some(format!("{canonical}()")),
             );
         }
@@ -223,8 +227,10 @@ impl SemanticBuilder {
             candidates.insert(member.canonical_name.clone());
             let unary = match member.compatibility {
                 Compatibility::Available {
-                    resolution, rule, ..
-                } => Some((resolution, rule)),
+                    resolution,
+                    rule,
+                    contract,
+                } => Some((resolution, rule, contract)),
                 Compatibility::PrefixCompatible { .. } | Compatibility::ArgumentsRequired
                     if call_arity.is_some() =>
                 {
