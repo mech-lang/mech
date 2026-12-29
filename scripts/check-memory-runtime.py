@@ -157,6 +157,12 @@ def function_bodies(source: str, name: str):
                     break
 
 
+def unique_function_code(source: str, name: str) -> str:
+    """Fail closed for an absent or ambiguous helper in an ownership chain."""
+    bodies = list(function_bodies(source, name))
+    return re.sub(r"\s+", "", bodies[0]) if len(bodies) == 1 else ""
+
+
 def brace_depth_at(source: str, offset: int) -> int:
     """Return the lexical Rust block depth at offset in literal-free source."""
     depth = 0
@@ -537,7 +543,12 @@ def failures(root: Path) -> list[str]:
     frozen_storage = balanced_body(snapshot, "FrozenSnapshotStorage")
     value_layout = balanced_body(snapshot, "Value")
     receipt_tokens = list(function_bodies(snapshot, "resident_token"))
-    plain_finalizers = list(function_bodies(snapshot, "finalized_value"))
+    plain = unique_function_code(snapshot, "finalized_value")
+    budgeted = unique_function_code(snapshot, "finalized_value_in_memory_budget")
+    fresh_storage = unique_function_code(snapshot, "new_frozen_value")
+    fresh_token = re.compile(
+        r"\bFrozenSnapshotData\s*\{[^{}]*\bresident_token\s*:\s*SharedOwnershipCell::new\(\)\s*,"
+    )
     receipt_lookup = re.sub(r"\s+", "", receipt_tokens[0]) if len(receipt_tokens) == 1 else ""
     # The receipt cache moved inside the shared data owner. Rebinds must keep
     # that owner, not copy or manufacture an independent token. Retain the
@@ -560,13 +571,13 @@ def failures(root: Path) -> list[str]:
         and receipt_lookup.endswith(
             "ifcached_prefix==prefix{cached_token}else{token_data(prefix,&self.root.data.data)}"
         )
-        and len(plain_finalizers) == 1
+        and plain == "new_frozen_value(schema,schema_key,shape.into(),data,schemas,None)"
+        and "letowner=SnapshotBudgetOwnership::prepare_fresh(&schemas,&shape,reservation,footprint)?;" in budgeted
+        and budgeted.endswith("Ok(new_frozen_value(schema,key,shape,data,Some(schemas),Some(owner),))")
         and len(finalized_values) == 1
         and len(prepared_storage) == 1
-        and all(
-            "resident_token:SharedOwnershipCell::new()" in re.sub(r"\s+", "", body)
-            for body in [plain_finalizers[0], prepared_storage[0]]
-        )
+        and fresh_token.search(fresh_storage)
+        and fresh_token.search(prepared_storage[0])
     )
     if (
         "FrozenSnapshotData" not in snapshot
