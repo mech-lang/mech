@@ -10,7 +10,7 @@ use crate::turn_record::{CheckedSequenceAllocator, LedgerSequence};
 
 static NEXT_LEDGER_IDENTITY: AtomicU64 = AtomicU64::new(1);
 
-#[cfg(any(test, feature = "resident-external"))]
+#[cfg(any(test, feature = "runtime_bench_probes", feature = "resident-external"))]
 impl super::LedgerPermit {
     /// Fund a captured record whose dynamic payload size was unknown at
     /// reservation. The permit keeps its original ledger sequence.
@@ -26,7 +26,7 @@ impl super::LedgerPermit {
         let mut state = self.controller.lock();
         if !state.healthy || self.ledger_generation != state.generation.get() {
             return Err(invalid_permit(
-                "captured input requires a current healthy ledger",
+                "captured record requires a current healthy ledger",
             ));
         }
         ensure_capacity(

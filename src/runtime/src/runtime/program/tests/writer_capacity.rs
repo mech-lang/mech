@@ -212,3 +212,13 @@ fn exclusive_senders_fit_one_lane() {
     let one = writer_program("slot(@out, \"x\")");
     exercise(&one, 1, 96 * 1024, Some("x\n"), false);
 }
+
+#[test]
+fn one_bounded_write_can_exceed_the_delivery_byte_budget() {
+    let payload = "a".repeat(100 * 1024);
+    let source = writer_program(&format!(r#"slot(@out, "{payload}")"#));
+    // The two alternatives reserve one record and fit the 96 KiB estimate.
+    // The chosen payload still has to pass the actual delivery byte limit.
+    exercise(&source, 1, 96 * 1024, None, false);
+    exercise(&source, 1, 256 * 1024, Some(&format!("{payload}\n")), false);
+}

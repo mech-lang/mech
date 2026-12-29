@@ -170,3 +170,53 @@ fn effect_payload_outlives_its_builder_storage() {
     let effect = build();
     assert_eq!(&*effect.payload, &[4, 3, 2, 1]);
 }
+
+#[test]
+fn measured_payloads_respect_retained_and_reserved_bytes_and_record_limits() {
+    let first = vec![effect(1, 0, b"one")];
+    let next = || vec![effect(2, 0, b"a payload larger than two tiny intents")];
+    let total = estimate(&first).bytes + estimate(&next()).bytes;
+    let mut outbox = RetainedEffectOutbox::new(3, total).unwrap();
+    let permit = outbox.reserve(estimate(&first)).unwrap();
+    let prepared = outbox.prepare_batch(permit, first).unwrap();
+    outbox.append(prepared);
+    let small = RecordEstimate {
+        records: 1,
+        bytes: 1,
+    };
+    let competing = outbox.reserve(small).unwrap();
+    for _ in 0..2 {
+        let error = outbox
+            .prepare_batch(outbox.reserve(small).unwrap(), next())
+            .unwrap_err();
+        assert_eq!(error.kind_name(), "LedgerCapacityExceeded");
+        assert_eq!(outbox.len(), 1);
+    }
+    drop(competing);
+    let two = vec![effect(2, 0, b"a"), effect(2, 1, b"b")];
+    assert!(estimate(&two).bytes < estimate(&next()).bytes);
+    let error = outbox
+        .prepare_batch(outbox.reserve(small).unwrap(), two)
+        .unwrap_err();
+    assert!(
+        error.kind_message().contains("prepared record count"),
+        "{error:?}"
+    );
+    let prepared = outbox
+        .prepare_batch(outbox.reserve(small).unwrap(), next())
+        .unwrap();
+    outbox.append(prepared);
+    assert_eq!(outbox.len(), 2);
+    assert!(outbox.reserve(small).is_err());
+    assert_eq!(outbox.pop_front().unwrap().payload.as_ref(), b"one");
+    assert_eq!(
+        outbox.pop_front().unwrap().payload.as_ref(),
+        b"a payload larger than two tiny intents"
+    );
+    outbox
+        .reserve(RecordEstimate {
+            records: 3,
+            bytes: total,
+        })
+        .unwrap();
+}
