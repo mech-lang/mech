@@ -3,7 +3,7 @@
 ## Work list for PR #1030
 
 <!-- draft16-progress -->
-**67.5% verified** · 191 of 283 groups complete · 24 partial · 68 unverified
+**68.6% verified** · 194 of 283 groups complete · 24 partial · 65 unverified
 
 Each required group in the [case ledger](measurements/draft16-platform.csv)
 counts once. A group earns credit when its parent and **every** recorded
@@ -41,12 +41,12 @@ contribute more. Unverified means the ledger lacks evidence for that group.
 | §§1–2 Syntax, names and modules | 91.7% | 11/12 | 0 | 1 |
 | §3 Parameters and shapes | 28.6% | 2/7 | 3 | 2 |
 | §§4–5 Numbers, units and refinements | 56.7% | 17/30 | 6 | 7 |
-| §§6–9 Calls, authority, ownership and turns | 26.9% | 7/26 | 1 | 18 |
+| §§6–9 Calls, authority, ownership and turns | 30.8% | 8/26 | 1 | 17 |
 | §10 Worked examples | 100.0% | 4/4 | 0 | 0 |
 | §11.1 Revised compiler baseline | 100.0% | 30/30 | 0 | 0 |
 | §§11.2–11.3 Interfaces, syntax and inference | 78.8% | 26/33 | 1 | 6 |
 | §11.4 Numeric and dimensional results | 87.5% | 42/48 | 5 | 1 |
-| §§11.5–11.8 Calls, bounds, names and scope | 73.9% | 34/46 | 2 | 10 |
+| §§11.5–11.8 Calls, bounds, names and scope | 78.3% | 36/46 | 2 | 8 |
 | §11.9 Combined cases, recovery and write limits | 43.9% | 18/41 | 5 | 18 |
 | §§12–13 and Appendix A Implementation and migration | 0.0% | 0/6 | 1 | 5 |
 <!-- /draft16-sections -->
@@ -65,7 +65,7 @@ evidence. Issue closure and CI checks are tracked separately.
 | --- | ---: | ---: | ---: | ---: |
 | [#1043](https://github.com/mech-lang/mech/issues/1043) · 19 left | 83.0% | 93/112 | 11 | 8 |
 | [#1042](https://github.com/mech-lang/mech/issues/1042) · 17 left | 48.5% | 16/33 | 4 | 13 |
-| [#1039](https://github.com/mech-lang/mech/issues/1039) · 12 left | 14.3% | 2/14 | 0 | 12 |
+| [#1039](https://github.com/mech-lang/mech/issues/1039) · 9 left | 35.7% | 5/14 | 0 | 9 |
 | [#1040](https://github.com/mech-lang/mech/issues/1040) · 9 left | 0.0% | 0/9 | 1 | 8 |
 | [#1033](https://github.com/mech-lang/mech/issues/1033) · 7 left | 65.0% | 13/20 | 1 | 6 |
 | [#1036](https://github.com/mech-lang/mech/issues/1036) · 7 left | 56.2% | 9/16 | 4 | 3 |
@@ -126,7 +126,14 @@ had 15 of 38 required issues closed (39.5%). The open work comprises 14
 language and qualification issues, six CI issues and three stack issues.
 Four follow-ups are outside that count.
 
-**Current checkpoint.** [Checked activations and host limits](measurements/draft16-platform.md#checked-activations-and-host-limits)
+**Current checkpoint.** [Ownership across a failed turn](measurements/draft16-platform.md#observable-ownership-across-a-failed-turn)
+adds three groups for transfer markers, the encoder calls and a retained
+successor. The encoder moved from position 7 to 8. Two failed attempts
+left it at 8. After changing the callback, the next tick committed 9.
+The position shows whether a failed turn leaked an increment. A separate
+test rejects a missing successor before activation.
+
+**Earlier checkpoint.** [Checked activations and host limits](measurements/draft16-platform.md#checked-activations-and-host-limits)
 add three groups for writer restrictions, finite-use grants and delivery
 budgets. A one-send writer can satisfy its contract and still exceed the
 host byte budget. A 100 KiB message failed at 96 KiB and delivered at

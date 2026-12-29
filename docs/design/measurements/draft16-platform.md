@@ -9,7 +9,7 @@ requirements. This comparison starts at `ce6b77b561` on
 fetched. The specification date is 21 December 2026. MechScript is deferred.
 
 See the [verification percentage](../draft16-implementation-plan.md#work-list-for-pr-1030) and the
-[activation and host checks](#checked-activations-and-host-limits) for the latest results.
+[ownership checks](#observable-ownership-across-a-failed-turn) for the latest results.
 
 ## What changed in the compiler
 
@@ -2601,6 +2601,51 @@ python3 -B scripts/draft16_progress.py --check --audit-references --since fe7f7a
 python3 -B scripts/draft16_progress.py --case C-0588 --case C-0586
 ```
 </details>
+
+## Observable ownership across a failed turn
+
+The [ownership controls](../../../src/runtime/tests/support/ownership_parity.rs)
+in `72816b522d` close three gaps in test coverage. These are existing
+production behaviors. The commit adds 139 test lines and changes no
+compiler, runtime, optimization or bytecode rule.
+
+| Group | What a program can rely on | How the result was checked |
+| --- | --- | --- |
+| S-0800 · Transfer markers | An alias keeps the owner's restrictions. A consuming parameter takes ownership on entry even if the body ignores it. | The ignored input returned 99 after an observation of 7. The sum was 106. Reading the owner again failed. Misplaced markers on the local, output or either side of an alias failed at compilation. |
+| C-0412 · Observation and transfer | Reading the encoder position preserves the owner. Passing the encoder transfers it. Finishing consumes the successor. | Both reads returned 7, giving 14. Removing the consuming marker failed. Using either old name after its transfer identified the earlier operation and source line. |
+| C-0416 · Retained owner | A failed turn keeps the committed encoder. A successful turn needs a successor in the retained slot. | The missing assignment failed at compilation. The live test below made the old and candidate owners distinguishable through the public position. |
+
+The encoder holds a position and a byte dictionary. Each tick transfers
+it to a helper which increments the position, then calls a replaceable
+function on a distance stored in whole meters.
+
+| Attempt | Distance operation | Public position | Committed distance |
+| --- | --- | ---: | ---: |
+| Load | None | 7 | 10 m |
+| First tick | Halve | 8 | 5 m |
+| Second tick | Halve, fractional store rejected | 8 | 5 m |
+| Retry | Same rejection | 8 | 5 m |
+| Retry after callback change | Keep distance | 9 | 5 m |
+
+A leaked increment would have raised the last position above 9. The
+owner itself stayed private. This checks observable rollback through the
+resident coordinator. It leaves prepared resource cleanup, recovery
+after interruption and partial moves open. In particular C-0559 still
+requires external cleanup and delivery evidence.
+
+The positive cases ran on resident CPU from source, a compiled artifact
+and decoded bytecode, with optimizations off and on. Each load creates
+a new runtime. Negative cases require the compile diagnostic. The wider
+runtime invocation passed 1,183 tests including 131 graph tests. The
+manual source profiler was skipped. The reference audit located 317
+credited rows across 33 revisions, including child cases and extra
+controls. The fixed denominator remains 283.
+
+```sh
+cargo test --locked --offline -p mech-runtime --test draft16_graph --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks --no-fail-fast --target-dir target/graph-tests -- ownership_parity --nocapture
+python3 -B scripts/draft16_progress.py --case C-0416 --case C-0559
+python3 -B scripts/draft16_progress.py --check --audit-references --since 56d3c673a7
+```
 
 ## Test evidence for this series
 
