@@ -249,6 +249,8 @@ impl ProgramCompilerView<'_> {
                     .unwrap_or("main")
             });
         }
+        let ordered = documents.requested > 1;
+        let mut roots = Vec::with_capacity(documents.requested);
         let mut reads = None;
         let mut program = Program::default();
         let mut interfaces: BTreeMap<&str, Interface> = BTreeMap::new();
@@ -273,7 +275,7 @@ impl ProgramCompilerView<'_> {
                     let requests = match &mut reads {
                         Some(previous) => previous,
                         None => {
-                            if id >= documents.requested {
+                            if ordered || id >= documents.requested {
                                 let mut exports = BTreeMap::new();
                                 for &index in &documents.order {
                                     let source = &documents.units[index];
@@ -325,19 +327,43 @@ impl ProgramCompilerView<'_> {
                 })
             };
             let catalog = Some(Arc::clone(&self.function_catalog));
-            let module = compiler
-                .check_module_with_read_schemas(
+            let module = if ordered {
+                // Check hidden producers in their own lexical scope. Only
+                // caller roots can supply names to a subsequent root.
+                let previous = if id < documents.requested {
+                    if id != roots.len() {
+                        return Err(canonical_compilation_error(
+                            "an ordered checked root cannot depend on a later root",
+                        ));
+                    }
+                    roots.push((id, name, doc.document()));
+                    id.checked_sub(1)
+                        .and_then(|prior| program.module(names[&prior]))
+                } else {
+                    None
+                };
+                compiler.check_ordered_module_with_read_schemas(
+                    &doc.document(),
+                    name,
+                    &dependencies,
+                    catalog,
+                    previous,
+                    &mut resolve,
+                )
+            } else {
+                compiler.check_module_with_read_schemas(
                     &doc.document(),
                     name,
                     &dependencies,
                     catalog,
                     &mut resolve,
                 )
+            }
                 .map_err(|message| {
                     planning_error.unwrap_or_else(|| canonical_compilation_error(message))
                 })?;
             self.register_nominal_paths(doc, context, module.nominal_paths())?;
-            if id >= documents.requested {
+            if ordered || id >= documents.requested {
                 let bytes = module
                     .interface()
                     .encode()
@@ -349,17 +375,20 @@ impl ProgramCompilerView<'_> {
             }
             program.link(module).map_err(canonical_compilation_error)?;
         }
-        frontend
-            .compile_checked_graph(
+        let catalog = Arc::clone(&self.function_catalog);
+        if ordered {
+            frontend.compile_checked_roots(&roots, &program, catalog, self.graph_options)
+        } else {
+            frontend.compile_checked_graph(
                 &documents.units[0].document.document(),
                 &program,
                 names[&0],
-                Arc::clone(&self.function_catalog),
+                catalog,
                 self.graph_options,
             )
-            .map_err(|e| canonical_compilation_error(e.to_string()))
+        }
+        .map_err(|e| canonical_compilation_error(e.to_string()))
     }
-
 
     pub(in crate::runtime::program) fn compile_inline_executable(
         &self,

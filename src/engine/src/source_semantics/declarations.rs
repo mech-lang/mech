@@ -38,13 +38,22 @@ impl Declaration {
     }
 }
 
-#[derive(Default)]
+#[derive(Clone, Debug, Default)]
 pub(crate) struct Declarations {
     kinds: BTreeMap<String, Declaration>,
     values: BTreeMap<String, Declaration>,
 }
 
 impl Declarations {
+    /// Only lexical values carry to the next requested root. Callables,
+    /// constructor visibility and kind names belong to their own document.
+    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    pub(crate) fn into_ordered_values(mut self) -> Self {
+        self.kinds.clear();
+        self.values.retain(|_, decl| decl.role == Role::Value);
+        self
+    }
+
     /// Only imports of the same declaration *and role* are idempotent.
     /// A second local definition is distinct even with the same signature.
     pub(crate) fn bind(

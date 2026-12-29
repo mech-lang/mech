@@ -9844,6 +9844,79 @@ fn canonical_missing_provider_keeps_the_public_route_failure_class() {
     );
 }
 
+fn assert_ordered_quantities(first: &str, second: &str, expected: [(&str, f64); 2]) {
+    let catalog = mech_stdlib::source_catalog();
+    let resolver = InMemorySourceResolver::new()
+        .with_string("first.mec", first)
+        .with_string("second.mec", second)
+        .with_string(
+            "./measures.mec",
+            "seed<m> := 5\nmeasure() => <cm> := seed.\n<+ measure\n",
+        );
+    let mut compiler = RuntimeBuilder::new()
+        .function_catalog(Arc::clone(&catalog))
+        .source_resolver(resolver)
+        .build_compiler()
+        .unwrap();
+    let product = compiler
+        .compile_canonical_roots(
+            &[
+                SourceRequest::new("first.mec"),
+                SourceRequest::new("second.mec"),
+            ],
+            ModuleBuildOptions::new("test", "v0.4", "native", &[], &[]),
+        )
+        .unwrap();
+    let keys = expected.map(|(source, _)| {
+        let reference = compiler.compile_canonical_source(source).unwrap();
+        let graph = reference.artifact();
+        graph.slot_unit_key(graph.outputs()[0].source)
+    });
+    assert!(keys[1].is_some());
+    let decoded = decode_program_artifact_bytecode_v1(product.bytecode()).unwrap();
+    for artifact in [product.artifact(), &decoded] {
+        assert_eq!(artifact.outputs().len(), 2);
+        assert!(artifact.inputs().is_empty());
+        let mut instance = mech_engine::resident::activate(
+            mech_core::ReactiveInstanceId::new(0x839, 0),
+            artifact,
+            &catalog,
+            &mech_engine::resident::ActivationFacts::default(),
+        )
+        .unwrap();
+        instance.turn(&[]).unwrap();
+        for (i, name) in ["seed", "answer"].into_iter().enumerate() {
+            let output = &artifact.outputs()[i];
+            assert_eq!(output.name, name);
+            assert_eq!(artifact.slot_unit_key(output.source), keys[i]);
+            assert_eq!(
+                canonical_f64(&instance.copied_output(i).unwrap()),
+                expected[i].1
+            );
+        }
+    }
+}
+
+#[test]
+fn ordered_quantities_keep_the_prior_binding_and_its_dimension() {
+    assert_ordered_quantities(
+        "seed<m> := 3\n",
+        "answer<cm> := seed\n",
+        [("x<m> := 3", 3.), ("x<cm> := 300", 300.)],
+    );
+}
+
+#[test]
+fn ordered_quantities_resolve_hidden_function_in_its_defining_scope() {
+    // Neither root contains a unit annotation. The imported function must
+    // capture the dependency's seed without publishing it or replacing ours.
+    assert_ordered_quantities(
+        "seed := 3\n",
+        "+> measures/{measure}\nanswer := measure()\n",
+        [("x := 3", 3.), ("x<cm> := 500", 500.)],
+    );
+}
+
 #[test]
 fn canonical_ordered_roots_share_prior_definitions_and_reject_invalid_edges() {
     let catalog = mech_stdlib::source_catalog();
@@ -9917,6 +9990,50 @@ fn canonical_ordered_roots_share_prior_definitions_and_reject_invalid_edges() {
                 )
                 .is_err()
         );
+    }
+}
+
+#[test]
+fn ordered_quantities_share_a_live_edge_across_turns() {
+    let catalog = mech_stdlib::source_catalog();
+    let resolver = InMemorySourceResolver::new()
+        .with_string(
+            "first.mec",
+            "~total<m> := 0\ntotal += 1<m>\ndistance := total",
+        )
+        .with_string("second.mec", "answer<cm> := distance");
+    let mut compiler = RuntimeBuilder::new()
+        .function_catalog(Arc::clone(&catalog))
+        .source_resolver(resolver)
+        .build_compiler()
+        .unwrap();
+    let product = compiler
+        .compile_canonical_roots(
+            &[
+                SourceRequest::new("first.mec"),
+                SourceRequest::new("second.mec"),
+            ],
+            ModuleBuildOptions::new("test", "v0.4", "native", &[], &[]),
+        )
+        .unwrap();
+    let decoded = decode_program_artifact_bytecode_v1(product.bytecode()).unwrap();
+    for artifact in [product.artifact(), &decoded] {
+        assert!(artifact.inputs().is_empty());
+        let mut instance = mech_engine::resident::activate(
+            mech_core::ReactiveInstanceId::new(0x83a, 0),
+            artifact,
+            &catalog,
+            &mech_engine::resident::ActivationFacts::default(),
+        )
+        .unwrap();
+        for meters in [1., 2.] {
+            instance.turn(&[]).unwrap();
+            assert_eq!(canonical_f64(&instance.copied_output(0).unwrap()), meters);
+            assert_eq!(
+                canonical_f64(&instance.copied_output(1).unwrap()),
+                100. * meters
+            );
+        }
     }
 }
 

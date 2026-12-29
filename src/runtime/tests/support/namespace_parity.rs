@@ -588,6 +588,37 @@ pub fn payload_limits(ex: &GraphNumericBackend, opt: Optimizations) {
     }
 }
 
+#[test]
+fn ordered_quantities_never_drop_a_live_dependency() {
+    use mech_runtime::{InMemorySourceResolver, ModuleBuildOptions, SourceRequest};
+    for body in [
+        "~offset<m> := 0\noffset += 1<m>",
+        "offset<m> := 1\npositive! := offset > 0<m>",
+    ] {
+        let resolver = InMemorySourceResolver::new()
+            .with_string("first.mec", "distance<m> := 3")
+            .with_string("second.mec", "+> steps/{next}\nanswer := next(distance)")
+            .with_string("steps", format!("{body}\nnext(d<m>) => <m> := d.\n<+ next"));
+        let mut compiler = builder()
+            .source_resolver(resolver)
+            .build_compiler()
+            .unwrap();
+        let error = compiler
+            .compile_canonical_roots(
+                &[
+                    SourceRequest::new("first.mec"),
+                    SourceRequest::new("second.mec"),
+                ],
+                ModuleBuildOptions::new("test", "v0.4", "native", &[], &[]),
+            )
+            .unwrap_err();
+        assert!(
+            format!("{error:?}").contains("requires live top-level evaluation"),
+            "{error:?}"
+        );
+    }
+}
+
 fn signal_source(name: &str) -> mech_runtime::ResolvedSource {
     use mech_core::{CanonicalNominalPath, MechSourceCode};
     use mech_runtime::{ResolvedSource, SourceKind};
@@ -613,6 +644,106 @@ fn enum_key(path: &[&str]) -> mech_core::NominalKey {
     )
     .unwrap();
     mech_core::NominalKey::from_path(mech_core::NominalKind::Enum, &path)
+}
+
+#[test]
+fn ordered_quantities_keep_the_imported_enum_owner_and_reject_a_second_one() {
+    use mech_runtime::{InMemorySourceResolver, ModuleBuildOptions, SourceRequest};
+    let resolver = InMemorySourceResolver::new()
+        .with_string("distance.mec", "distance<m> := 1")
+        .with_string(
+            "event.mec",
+            "+> codes/{<signal>, chosen}\nevent<signal> := chosen()",
+        )
+        .with_string("other.mec", "+> extra/{chosen}\nother := chosen()")
+        .with_source("codes", signal_source("codes"))
+        .with_source("extra", signal_source("extra"));
+    let mut compiler = builder()
+        .source_resolver(resolver)
+        .build_compiler()
+        .unwrap();
+    let mut roots = vec![
+        SourceRequest::new("distance.mec"),
+        SourceRequest::new("event.mec"),
+    ];
+    let options = ModuleBuildOptions::new("test", "v0.4", "native", &[], &[]);
+    let product = compiler.compile_canonical_roots(&roots, options).unwrap();
+    let decoded = mech_engine::decode_program_artifact_bytecode_v1(product.bytecode()).unwrap();
+    for artifact in [product.artifact(), &decoded] {
+        let [decl] = artifact.source_nominal_declarations() else {
+            panic!("expected only the defining enum")
+        };
+        assert_eq!(decl.relative_path.as_ref(), ["signal"]);
+        let mech_core::SchemaBody::Enum { key, .. } =
+            artifact.schemas().get(decl.schema).unwrap().body()
+        else {
+            panic!("expected a nominal enum")
+        };
+        assert_eq!(*key, enum_key(&["pkg", "codes", "signal"]));
+        assert_eq!(artifact.outputs().len(), 2);
+        assert_eq!(artifact.outputs()[1].name, "event");
+        assert!(
+            artifact
+                .slot_unit_key(artifact.outputs()[0].source)
+                .is_some()
+        );
+    }
+    roots.push(SourceRequest::new("other.mec"));
+    let error = compiler
+        .compile_canonical_roots(&roots, options)
+        .unwrap_err();
+    assert!(
+        format!("{error:?}").contains("ambiguous-nominal-declaration-v1"),
+        "{error:?}"
+    );
+}
+
+#[test]
+fn ordered_quantities_share_values_only_in_source_order() {
+    use mech_runtime::{InMemorySourceResolver, ModuleBuildOptions, SourceRequest};
+    for (first, second, message) in [
+        (
+            "distance<m> := 3",
+            "time<s> := distance",
+            "incompatible dimensions",
+        ),
+        (
+            "distance<m> := later",
+            "later<m> := 3",
+            "unknown name later",
+        ),
+        (
+            "distance<m> := 3",
+            "distance<m> := 4",
+            "variable-already-defined",
+        ),
+        (
+            "twice(d<m>) => <m> := d + d.\ndistance<m> := 3",
+            "result := twice(distance)",
+            "unknown function",
+        ),
+    ] {
+        let resolver = InMemorySourceResolver::new()
+            .with_string("first.mec", first)
+            .with_string("second.mec", second);
+        let mut compiler = builder()
+            .source_resolver(resolver)
+            .build_compiler()
+            .unwrap();
+        let error = compiler
+            .compile_canonical_roots(
+                &[
+                    SourceRequest::new("first.mec"),
+                    SourceRequest::new("second.mec"),
+                ],
+                ModuleBuildOptions::new("test", "v0.4", "native", &[], &[]),
+            )
+            .unwrap_err();
+        assert!(
+            format!("{error:?}").contains(message),
+            "{first} | {second}: {error:?}"
+        );
+    }
 }
 
 pub fn constructors(ex: &GraphNumericBackend, opt: Optimizations) {

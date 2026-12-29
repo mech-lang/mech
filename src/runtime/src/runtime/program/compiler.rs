@@ -1726,11 +1726,6 @@ impl<'a> ProgramCompilerView<'a> {
         let result = if checked {
             #[cfg(all(feature = "compiler", not(feature = "no_std")))]
             {
-                if graph.requested > 1 {
-                    return Err(canonical_compilation_error(
-                        "ordered declarations require a shared checked environment",
-                    ));
-                }
                 (self.check_source_modules(&graph, &frontend, context)?, 0)
             }
             #[cfg(not(all(feature = "compiler", not(feature = "no_std"))))]

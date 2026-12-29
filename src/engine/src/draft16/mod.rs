@@ -229,8 +229,18 @@ impl Specializations {
 
 type Instances = BTreeMap<String, Specializations>;
 
+/// An ordered root can only follow the checked predecessor that supplied
+/// its lexical bindings. A module of the same name is not sufficient.
+#[derive(Clone, Debug)]
+pub(crate) struct OrderedRoot {
+    pub(crate) source: mech_syntax::document::SyntaxNode,
+    pub(crate) values: crate::source_semantics::Declarations,
+    after: Option<Arc<std::sync::RwLock<Instances>>>,
+}
+
 #[derive(Clone, Debug)]
 pub struct Module {
+    pub(crate) ordered: Option<OrderedRoot>,
     pub(crate) ieee_intermediates: bool,
     // Only the entry has host bindings. Neither a supplied sample nor a
     // declaration default is evidence about a subsequent turn.
@@ -675,6 +685,29 @@ impl Program {
         self.modules
             .values()
             .flat_map(|module| &module.declarations)
+    }
+
+    /// Only declarations and closed initializers can be linked without
+    /// executing a dependency as a root. Never discard a state or assertion.
+    pub(crate) fn ordered_dependencies(&self, requested: &BTreeSet<&str>) -> Result<()> {
+        for (name, module) in &self.modules {
+            if requested.contains(name.as_str()) {
+                continue;
+            }
+            let closed = |key: &str| module.constant_sources.contains_key(key);
+            if !module.ordered.as_ref().is_some_and(|m| m.after.is_none())
+                || module.globals.iter().any(|stmt| match &stmt.form {
+                    Form::Define { name, .. } | Form::Evaluate(Expr::Name(name)) => !closed(name),
+                    Form::Destructure { names, .. } => names.iter().any(|(key, _)| !closed(key)),
+                    _ => true,
+                })
+            {
+                return Err(format!(
+                    "ordered dependency {name} requires live top-level evaluation"
+                ));
+            }
+        }
+        Ok(())
     }
 
     pub fn module(&self, name: &str) -> Option<&Module> {

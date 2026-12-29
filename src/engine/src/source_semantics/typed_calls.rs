@@ -365,6 +365,22 @@ impl Emission {
     }
 }
 
+/// One graph keeps state identities and producer edges for every requested
+/// document. Only single-document projections expose interactive symbols.
+#[derive(Default)]
+struct DocumentEdges<'a> {
+    state_keys: BTreeMap<u32, SemanticIdentity>,
+    selectors: BTreeMap<u32, CallbackSelector>,
+    observed: BTreeMap<String, (PendingValue, &'a Kind, ExecutionResourceRequest)>,
+    bindings: Vec<(&'a str, PendingValue, Option<[u8; 32]>)>,
+    retained: Option<SemanticIdentity>,
+}
+
+enum Publication<'p> {
+    Document(&'p BTreeSet<String>),
+    Ordered,
+}
+
 struct Inliner<'a, 'd> {
     modules: &'a crate::draft16::Verified<'a>,
     hosts: Vec<&'a HostCallback>,
@@ -456,12 +472,11 @@ impl CanonicalSourceFrontend {
         let mut projection = (!external.is_empty()).then(output_projection::InputDefaults::default);
         let graph = self
             .emit_checked_graph(
-                document,
+                &[(0, "main", document.clone())],
                 &program,
-                "main",
                 catalog,
                 options,
-                published,
+                Publication::Document(published),
                 projection.as_mut(),
             )
             .map_err(|e| e.to_string())?;
@@ -491,29 +506,64 @@ impl CanonicalSourceFrontend {
         options: crate::draft16::Optimizations,
     ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
         self.emit_checked_graph(
-            document,
+            &[(0, entry, document.clone())],
             program,
-            entry,
             catalog,
             options,
-            &BTreeSet::new(),
+            Publication::Document(&BTreeSet::new()),
             None,
         )
     }
 
-    fn emit_checked_graph(
+    /// Requested roots in caller order. Hidden modules are linked through
+    /// the same program and only contribute their checked declarations.
+    pub fn compile_checked_roots(
         &self,
-        document: &DocumentSyntax,
+        roots: &[(usize, &str, DocumentSyntax)],
         program: &Program,
-        entry: &str,
         catalog: Arc<mech_core::FunctionCatalog>,
         options: Optimizations,
-        published: &BTreeSet<String>,
+    ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
+        self.emit_checked_graph(roots, program, catalog, options, Publication::Ordered, None)
+    }
+
+    fn emit_checked_graph(
+        &self,
+        roots: &[(usize, &str, DocumentSyntax)],
+        program: &Program,
+        catalog: Arc<mech_core::FunctionCatalog>,
+        options: Optimizations,
+        publication: Publication<'_>,
         projection: Option<&mut output_projection::InputDefaults>,
     ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
-        reject_recovered_syntax(document)?;
-        let source = document.syntax();
+        let source = document_lowering::first_retained_root(roots.first().map(|r| &r.2))?;
         let anchor = SourceSemanticAnchor::for_node(source);
+        let mut entries = Vec::with_capacity(roots.len());
+        let mut previous = None;
+        for (ordinal, (identity, name, document)) in roots.iter().enumerate() {
+            reject_recovered_syntax(document)?;
+            let site = SourceSemanticAnchor::for_node(document.syntax());
+            let module = program
+                .module(name)
+                .ok_or_else(|| internal(site, format!("unlinked entry {name}")))?;
+            match publication {
+                Publication::Ordered
+                    if *identity == ordinal
+                        && module.follows(document.syntax(), previous)
+                        && module.ieee_intermediates == self.ieee_intermediates
+                        && self.retained_result_boundary.is_none() => {}
+                Publication::Document(_) if module.ordered.is_none() => {}
+                _ => return Err(internal(site, format!("inconsistent ordered root {name}"))),
+            }
+            entries.push((module, document));
+            previous = Some(module);
+        }
+        if matches!(publication, Publication::Ordered) {
+            let requested = roots.iter().map(|(_, name, _)| *name).collect();
+            program
+                .ordered_dependencies(&requested)
+                .map_err(|e| internal(anchor, e))?;
+        }
         let verified = program.verify_checked(|site, message| {
             internal(
                 site.map(SourceSemanticAnchor::for_node).unwrap_or(anchor),
@@ -531,24 +581,20 @@ impl CanonicalSourceFrontend {
             emission: Emission::new(),
             options,
         };
-        let module = program
-            .module(entry)
-            .ok_or_else(|| inliner.unsupported("unlinked entry"))?;
         // Retain declarations at their defining document, including those
         // reached only through a dependency or re-export.
         inliner
             .builder
             .declaration_schemas
             .extend(program.declarations().cloned());
-        inliner.builder.install_machines(module);
         inliner.builder.collection_identities = options.tagging;
         inliner.builder.ieee_intermediates = self.ieee_intermediates;
         inliner.builder.retained_result_boundary = self.retained_result_boundary;
-        inliner.emit_document(document, module, published, projection)
+        inliner.emit_documents(&entries, publication, projection)
     }
 }
 
-impl<'a> Inliner<'a, '_> {
+impl<'a, 'd> Inliner<'a, 'd> {
     fn callback_slot(
         &mut self,
         module: &'a Module,
@@ -802,28 +848,127 @@ impl<'a> Inliner<'a, '_> {
         Some(self.builder.constant_draft(schema, data))
     }
 
-    fn emit_document(
+    fn emit_documents(
         mut self,
-        document: &DocumentSyntax,
-        module: &'a Module,
-        published: &BTreeSet<String>,
+        entries: &[(&'a Module, &'d DocumentSyntax)],
+        publication: Publication<'_>,
         projection: Option<&mut output_projection::InputDefaults>,
     ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
-        let source = self.source;
         let mut env = Bindings::default();
-        let mut writes = BTreeMap::new();
-        let mut selectors = BTreeMap::new();
-        let mut state_keys = BTreeMap::new();
-        let mut observed = BTreeMap::new();
+        let mut edges = DocumentEdges::default();
+        let mut results = Vec::new();
         let mut output_keys = BTreeMap::new();
-        let mut bindings = Vec::new();
+        let mut document_outputs = Vec::new();
+        let empty = BTreeSet::new();
+        let published = match publication {
+            Publication::Document(names) => names,
+            Publication::Ordered => &empty,
+        };
+        self.builder.input_defaults = projection.as_ref().map(|_| Default::default());
+        for (identity, &(module, document)) in entries.iter().enumerate() {
+            self.source = document.syntax();
+            self.builder.anchor = SourceSemanticAnchor::for_node(self.source);
+            self.builder.local_fsms.clear();
+            self.builder.install_machines(module);
+            let last = self.emit_body(module, published, &mut env, &mut edges)?;
+            let (value, key, syntax) = match last {
+                Some((edge, kind, site)) => (edge, Self::output_identity(kind, &site)?, site),
+                None if matches!(publication, Publication::Ordered) => {
+                    return Err(internal(
+                        self.builder.anchor,
+                        "ordered root has no executable source unit".into(),
+                    ));
+                }
+                None => (
+                    self.builder
+                        .pack_activation_values(Vec::new(), self.source)?,
+                    None,
+                    self.source.clone(),
+                ),
+            };
+            match publication {
+                Publication::Ordered => {
+                    let name = document_lowering::ordered_result_name(identity, &syntax, |name| {
+                        env.values.contains_key(name)
+                    })?;
+                    results.push((name, value, key, syntax));
+                }
+                Publication::Document(_) => {
+                    if let Some(identity) = edges.retained.take() {
+                        output_keys.insert(0, identity);
+                    }
+                    let retained = self.builder.retained_result_boundary.is_some();
+                    let result = self
+                        .builder
+                        .publish_program_result(value, &syntax, true, true, retained)?;
+                    if let Some(key) = key {
+                        output_keys.insert(result.output, key);
+                    }
+                    document_outputs.push(result);
+                    for (name, edge, key) in edges.bindings.drain(..) {
+                        if let Some(key) = key {
+                            output_keys.insert(
+                                self.builder.outputs.len() as u32,
+                                SemanticIdentity::Public(key),
+                            );
+                        }
+                        self.builder
+                            .publish_interactive_binding(name, edge, self.source);
+                    }
+                }
+            }
+        }
+        if matches!(publication, Publication::Ordered) {
+            // Constraint queries remain constraints only. Result slots and
+            // their semantic identities are both indexed in caller order.
+            self.builder.outputs.clear();
+            for (name, edge, key, site) in results {
+                let result = self
+                    .builder
+                    .publish_ordered_result(&name, edge, &site, true);
+                if let Some(key) = key {
+                    output_keys.insert(result.output, key);
+                }
+                document_outputs.push(result);
+            }
+        }
+        self.builder
+            .project_observation_guards(edges.observed.values().map(|(edge, ..)| *edge));
+        self.builder.publish_input_defaults()?;
+        self.builder.order_document_state_writers();
+        let mut graph = self.builder.finish_with_projection(projection)?;
+        for (name, (_, kind, request)) in edges.observed {
+            if let Some(key) = aggregates::storage_key(kind) {
+                graph.observation_units.insert(name.clone(), key);
+            }
+            if entries[0].0.planning_reads.is_none() {
+                graph = graph.bind_resource_input(&name, request)?;
+            }
+        }
+        graph.state_keys = edges.state_keys;
+        graph.callback_selectors = edges.selectors;
+        graph.output_keys = output_keys;
+        if matches!(publication, Publication::Document(_)) {
+            graph.document_owner = Some(entries[0].1.scope_id());
+        }
+        graph.document_outputs = document_outputs.into_boxed_slice();
+        Ok(graph)
+    }
+
+    fn emit_body(
+        &mut self,
+        module: &'a Module,
+        published: &BTreeSet<String>,
+        env: &mut Bindings<'a>,
+        edges: &mut DocumentEdges<'a>,
+    ) -> Result<Option<(PendingValue, &'a Kind, SyntaxNode)>, SourceSemanticError> {
+        let source = self.source;
+        let mut writes = BTreeMap::new();
         let mut last = None;
-        let mut last_syntax = source;
         let mut retained_kind = None;
         self.builder
             .external_definitions
             .clone_from(&module.external_definitions);
-        self.builder.input_defaults = projection.as_ref().map(|_| Default::default());
         for (name, kind) in &module.host_inputs {
             let schema = SemanticBuilder::checked_payload_schema(kind, source)?;
             self.builder
@@ -832,7 +977,7 @@ impl<'a> Inliner<'a, '_> {
             let edge = self.builder.input_for_name(name.clone(), source)?;
             env.bind_edge(name, edge, kind);
             if published.contains(name) {
-                bindings.push((name.as_str(), edge, None));
+                edges.bindings.push((name.as_str(), edge, None));
             }
         }
         let mut handlers = module.scheduled_handlers().peekable();
@@ -842,8 +987,8 @@ impl<'a> Inliner<'a, '_> {
             module,
             module.global_requirements(),
             &module.global_observations,
-            &mut env,
-            &mut observed,
+            env,
+            &mut edges.observed,
             source,
         )?;
         for i in 0..=module.globals.len() {
@@ -859,7 +1004,7 @@ impl<'a> Inliner<'a, '_> {
                     required,
                     module.handler_observations(event),
                     &mut frame,
-                    &mut observed,
+                    &mut edges.observed,
                     syntax,
                 )?;
                 let trigger = self.activation_trigger(event, &frame, inputs, syntax)?;
@@ -898,7 +1043,7 @@ impl<'a> Inliner<'a, '_> {
                     return Err(self.unsupported("an anonymous callback initializer"));
                 };
                 let (id, slot, selector) = self.callback_slot(module, name, sig, initial)?;
-                selectors.insert(id, selector);
+                edges.selectors.insert(id, selector);
                 env.states.insert(name, id);
                 env.values.insert(name, Operand::Selector(slot));
                 continue;
@@ -980,22 +1125,21 @@ impl<'a> Inliner<'a, '_> {
                         } else {
                             SemanticIdentity::Public(key)
                         };
-                        state_keys.insert(id, identity);
+                        edges.state_keys.insert(id, identity);
                     }
                 }
                 if !kind.has_nominal_payload()
                     && !kind.affine()
                     && (mutable || !module.handlers.is_empty() || published.contains(name))
                 {
-                    bindings.push((name.as_str(), edge, key));
+                    edges.bindings.push((name.as_str(), edge, key));
                 }
             }
             if let Operand::Value(edge, kind, _) = operand {
                 if self.builder.retain_document_result(edge, syntax) {
                     retained_kind = Some((kind, syntax));
                 }
-                last = Some(operand);
-                last_syntax = syntax;
+                last = Some((edge, kind, syntax.clone()));
             }
         }
         if handlers.next().is_some() || module.requirements().iter().any(|r| !covered.contains(r)) {
@@ -1007,57 +1151,12 @@ impl<'a> Inliner<'a, '_> {
             self.builder.nodes[writer].inputs[0] = edge;
         }
         self.finish_effects(module, module.writes())?;
-        let (value, key) = match last {
-            Some(Operand::Value(edge, kind, _)) => {
-                (edge, Self::output_identity(kind, last_syntax)?)
-            }
-            _ => (
-                self.builder.pack_activation_values(Vec::new(), source)?,
-                None,
-            ),
-        };
         // Check only the selected prefix result. A nominal capture stays
         // opaque, and an affine owner may not escape through the prefix.
-        if let Some((kind, site)) = retained_kind
-            && let Some(identity) = Self::output_identity(kind, site)?
-        {
-            output_keys.insert(0, identity);
+        if let Some((kind, site)) = retained_kind {
+            edges.retained = Self::output_identity(kind, site)?;
         }
-        let retained = self.builder.retained_result_boundary.is_some();
-        let result =
-            self.builder
-                .publish_program_result(value, last_syntax, true, true, retained)?;
-        if let Some(key) = key {
-            output_keys.insert(result.output, key);
-        }
-        for (name, edge, key) in bindings {
-            if let Some(key) = key {
-                output_keys.insert(
-                    self.builder.outputs.len() as u32,
-                    SemanticIdentity::Public(key),
-                );
-            }
-            self.builder.publish_interactive_binding(name, edge, source);
-        }
-        self.builder
-            .project_observation_guards(observed.values().map(|(edge, ..)| *edge));
-        self.builder.publish_input_defaults()?;
-        self.builder.order_document_state_writers();
-        let mut graph = self.builder.finish_with_projection(projection)?;
-        for (name, (_, kind, request)) in observed {
-            if let Some(key) = aggregates::storage_key(kind) {
-                graph.observation_units.insert(name.clone(), key);
-            }
-            if module.planning_reads.is_none() {
-                graph = graph.bind_resource_input(&name, request)?;
-            }
-        }
-        graph.state_keys = state_keys;
-        graph.callback_selectors = selectors;
-        graph.output_keys = output_keys;
-        graph.document_owner = Some(document.scope_id());
-        graph.document_outputs = Box::new([result]);
-        Ok(graph)
+        Ok(last)
     }
 
     /// Bind every read through its checked view before looking up an

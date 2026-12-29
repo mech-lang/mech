@@ -171,6 +171,22 @@ impl CanonicalSourceFrontend {
         self.collect_checked_module(document, imports, module, &mut resolve)
     }
 
+    /// Check another retained root using the previous requested root's
+    /// value bindings. Hidden dependencies start in a fresh lexical scope.
+    pub fn check_ordered_module_with_read_schemas(
+        &self,
+        document: &DocumentSyntax,
+        name: &str,
+        imports: &[crate::draft16::Interface],
+        catalog: Option<Arc<mech_core::FunctionCatalog>>,
+        previous: Option<&crate::draft16::Module>,
+        resolve: impl FnMut(&str, &str) -> Result<Option<(String, BuiltinScalarKind)>, String>,
+    ) -> Result<crate::draft16::Module, String> {
+        let mut module = crate::draft16::Module::empty(name, CatalogScope::new(catalog)?)?;
+        module.ordered_root(document.syntax(), previous)?;
+        self.collect_checked_module(document, imports, module, resolve)
+    }
+
     pub(super) fn collect_checked_module(
         &self,
         document: &DocumentSyntax,
@@ -182,7 +198,19 @@ impl CanonicalSourceFrontend {
         let (mut units, mut exports) = (Vec::new(), Vec::new());
         collect_document_units(document.syntax(), &mut units, &mut exports)
             .map_err(|e| e.to_string())?;
-        let mut declarations = Declarations::default();
+        let mut declarations = if let Some(root) = &mut module.ordered {
+            if units.iter().any(|unit| {
+                matches!(
+                    unit,
+                    DocumentUnit::Inline(_) | DocumentUnit::Comment(_) | DocumentUnit::Fence(..)
+                )
+            }) {
+                return Err("ordered checked roots require explicit presentation slots".into());
+            }
+            std::mem::take(&mut root.values)
+        } else {
+            Declarations::default()
+        };
         // Enum definitions already have a canonical resolver and a durable
         // identity. Install that declaration in the same namespace as aliases
         // and imports before checking any body.
@@ -2691,13 +2719,10 @@ impl OrderedDocumentScope {
     }
 }
 
-pub(super) fn compile_ordered_documents(
-    documents: &[CanonicalOrderedDocument<SchemaDraft>],
-    catalog: Arc<mech_core::FunctionCatalog>,
-    frontend: &CanonicalSourceFrontend,
-    roots: &BTreeMap<usize, CanonicalSourceFrontend>,
-) -> Result<CanonicalSourceProgram, SourceSemanticError> {
-    let first = documents.first().ok_or_else(|| {
+pub(super) fn first_retained_root(
+    document: Option<&DocumentSyntax>,
+) -> Result<&SyntaxNode, SourceSemanticError> {
+    document.map(AstNode::syntax).ok_or_else(|| {
         internal(
             SourceSemanticAnchor {
                 document: DocumentId(0),
@@ -2706,8 +2731,54 @@ pub(super) fn compile_ordered_documents(
             },
             "ordered compilation requires at least one retained root".to_owned(),
         )
-    })?;
-    let anchor = SourceSemanticAnchor::for_node(first.document.syntax());
+    })
+}
+
+pub(super) fn ordered_result_name(
+    identity: usize,
+    syntax: &SyntaxNode,
+    bound: impl FnOnce(&str) -> bool,
+) -> Result<String, SourceSemanticError> {
+    if let Some(stem) = VariableDefineSyntax::cast(syntax.clone())
+        .and_then(|definition| definition.variable())
+        .and_then(|variable| variable.stem())
+    {
+        return node_text(stem.syntax());
+    }
+    let text = node_text(syntax)?;
+    Ok(if bound(text.trim()) {
+        text.trim().to_owned()
+    } else {
+        format!("root:{identity}:result")
+    })
+}
+
+impl SemanticBuilder {
+    pub(super) fn publish_ordered_result(
+        &mut self,
+        name: &str,
+        value: PendingValue,
+        syntax: &SyntaxNode,
+        visible: bool,
+    ) -> SourceDocumentOutput {
+        let output = self.outputs.len() as u32;
+        self.publish(name, None, value, syntax);
+        SourceDocumentOutput {
+            output,
+            kind: SourceDocumentOutputKind::Program,
+            visible,
+        }
+    }
+}
+
+pub(super) fn compile_ordered_documents(
+    documents: &[CanonicalOrderedDocument<SchemaDraft>],
+    catalog: Arc<mech_core::FunctionCatalog>,
+    frontend: &CanonicalSourceFrontend,
+    roots: &BTreeMap<usize, CanonicalSourceFrontend>,
+) -> Result<CanonicalSourceProgram, SourceSemanticError> {
+    let first = first_retained_root(documents.first().map(|root| &root.document))?;
+    let anchor = SourceSemanticAnchor::for_node(first);
     let mut builder = SemanticBuilder::with_function_catalog(anchor, catalog)?;
     builder.imported_enum_qualifiers = frontend.imported_enum_qualifiers.clone();
     builder.ieee_intermediates = frontend.ieee_intermediates;
@@ -2923,21 +2994,15 @@ pub(super) fn compile_ordered_documents(
             }
         }
         if root.publish_result {
-            let last = last.ok_or_else(|| internal(anchor, "ordered root has no executable source unit".to_owned()))?;
-            let name = match VariableDefineSyntax::cast(last.syntax.clone())
-                .and_then(|definition| definition.variable())
-                .and_then(|variable| variable.stem())
-            {
-                Some(stem) => node_text(stem.syntax())?,
-                None => {
-                    let text = node_text(&last.syntax)?;
-                    if builder.bindings.contains_key(text.trim()) {
-                        text.trim().to_owned()
-                    } else {
-                        format!("root:{}:result", root.identity)
-                    }
-                }
-            };
+            let last = last.ok_or_else(|| {
+                internal(
+                    anchor,
+                    "ordered root has no executable source unit".to_owned(),
+                )
+            })?;
+            let name = ordered_result_name(root.identity, &last.syntax, |text| {
+                builder.bindings.contains_key(text)
+            })?;
             results.insert(root.identity, (name, last));
             presentation.push((root.identity, root_presentation));
         } else if last.is_none() && root_exports.is_empty() {
@@ -2960,12 +3025,12 @@ pub(super) fn compile_ordered_documents(
     builder.outputs.clear();
     let mut output_bindings = Vec::new();
     for (_, (name, last)) in results {
-        output_bindings.push(SourceDocumentOutput {
-            output: builder.outputs.len() as u32,
-            kind: SourceDocumentOutputKind::Program,
-            visible: last.program_visible,
-        });
-        builder.publish(&name, None, last.value, &last.syntax);
+        output_bindings.push(builder.publish_ordered_result(
+            &name,
+            last.value,
+            &last.syntax,
+            last.program_visible,
+        ));
     }
     presentation.sort_by_key(|(identity, _)| *identity);
     for (_, root_presentation) in presentation {

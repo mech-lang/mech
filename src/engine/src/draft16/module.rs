@@ -16,6 +16,7 @@ impl Module {
         identifier(name)?;
         Ok(Self {
             name: name.into(),
+            ordered: None,
             ieee_intermediates: false,
             host_inputs: BTreeMap::new(),
             external_definitions: BTreeSet::new(),
@@ -58,6 +59,50 @@ impl Module {
             constant_sources: BTreeMap::new(),
             checked: State::default(),
             writes: Bound::ZERO,
+        })
+    }
+
+    #[cfg(feature = "compiler")]
+    pub(crate) fn ordered_root(
+        &mut self,
+        source: &mech_syntax::document::SyntaxNode,
+        previous: Option<&Module>,
+    ) -> Result<()> {
+        let mut values = Declarations::default();
+        if let Some(prior) = previous {
+            let root = prior
+                .ordered
+                .as_ref()
+                .ok_or("missing ordered predecessor")?;
+            values.clone_from(&root.values);
+            self.checked.bindings.clone_from(&prior.checked.bindings);
+            self.checked
+                .retained_intervals
+                .clone_from(&prior.checked.retained_intervals);
+        }
+        self.ordered = Some(OrderedRoot {
+            source: source.clone(),
+            values,
+            after: previous.map(|m| Arc::clone(&m.instances)),
+        });
+        Ok(())
+    }
+
+    #[cfg(feature = "compiler")]
+    pub(crate) fn follows(
+        &self,
+        source: &mech_syntax::document::SyntaxNode,
+        previous: Option<&Module>,
+    ) -> bool {
+        self.ordered.as_ref().is_some_and(|root| {
+            Arc::ptr_eq(root.source.green(), source.green())
+                && root.source.source().document() == source.source().document()
+                && root.source.source().revision() == source.source().revision()
+                && match (&root.after, previous) {
+                    (None, None) => true,
+                    (Some(after), Some(prior)) => Arc::ptr_eq(after, &prior.instances),
+                    _ => false,
+                }
         })
     }
 
@@ -150,6 +195,13 @@ impl Module {
                 }
             }
         }
+        if m.ordered.is_some()
+            && (!handlers.is_empty() || !contexts.is_empty() || !m.contexts.is_empty())
+        {
+            return Err(
+                "ordered checked roots cannot detach a handler or provider contract".into(),
+            );
+        }
         if m.planning_reads.is_some() && !handlers.is_empty() {
             return Err("explicit host projections cannot detach a handler".into());
         }
@@ -226,6 +278,16 @@ impl Module {
             m.handlers.insert(event, body);
         }
         m.check().map_err(|e| format!("{name}: {e}"))?;
+        if let Some(root) = &mut m.ordered {
+            if m.checked
+                .bindings
+                .values()
+                .any(|binding| matches!(binding.value.kind, Kind::Function(_)))
+            {
+                return Err("ordered roots cannot publish a callback binding".into());
+            }
+            root.values = declarations.into_ordered_values();
+        }
         Ok(m)
     }
 
@@ -680,7 +742,11 @@ impl Module {
             machine.check_operands(self, &mut values, &mut requests)?;
         }
         self.machine_values = values;
+        // Earlier roots supply values to the global frame, never imports,
+        // function bodies, unqualified constructors or host input slots.
+        let inherited = std::mem::take(&mut self.checked);
         let mut frame = Frame::new(self, 0);
+        frame.locals = inherited;
         if !self.host_inputs.is_empty() {
             for (name, kind) in &self.host_inputs {
                 frame.bind(name, Value::unknown(kind), false, false)?;
