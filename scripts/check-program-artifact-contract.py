@@ -202,6 +202,105 @@ def validate_bytecode_sections(source: str, required: list[str]) -> list[str]:
     return failures
 
 
+def validate_compiler_owners(
+    source: str,
+    requirements: dict[str, tuple[str, ...]],
+    *,
+    forbidden: tuple[str, ...] = (),
+    single: tuple[str, ...] = (),
+) -> list[str]:
+    """Match ordered Rust calls within their owner, ignoring comments and strings."""
+    code = re.sub(r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"', " ", source, flags=re.S)
+    failures: list[str] = []
+    for owner, steps in requirements.items():
+        body = function_body(code, owner)
+        if body is None:
+            failures.append(f"canonical compilation is missing {owner}")
+            continue
+        compact = re.sub(r",(?=[)\]}])", "", re.sub(r"\s+", "", body))
+        start = 0
+        for step in steps:
+            position = compact.find(step, start)
+            if position < 0:
+                failures.append(f"canonical compilation in {owner} is missing or misorders {step}")
+            else:
+                start = position + len(step)
+        for token in forbidden:
+            if token in compact:
+                failures.append(f"canonical compilation in {owner} bypasses admission with {token}")
+        for token in single:
+            if compact.count(token) > 1:
+                failures.append(f"canonical compilation in {owner} repeats {token}")
+    return failures
+
+
+def validate_import_resolution(documents: str, execution: str) -> list[str]:
+    """One retained graph precedes any lookup of provider representatives."""
+    failures = validate_compiler_owners(documents, {
+        "fn resolve_documents(": (
+            "letmutcache=ImportCache::new();",
+            "self.retain_compilation_source(uri,&units[ordinal].document,ordinal<requested);",
+            "fordeclarationinunits[ordinal].index.root.program_imports()",
+            "if!import_may_resolve_source_dependency(&declaration){continue;}",
+            "ifunits[ordinal].source.is_none()&&import_requires_source_dependency(&declaration){returnErr(",
+            "self.resolve_import(&declaration,uri.as_deref(),ieee,&mutcache)?",
+            "lethash=canonical_document_dependency_hash(retained_root(&dep)?)?;",
+            "ifhash!=canonical_document_dependency_hash(&units[id].document)?{returnErr(",
+            "units.push(DocumentUnit::rooted(dep)?);",
+            "context.source_dependencies.insert(units[id].uri()",
+            ".to_owned(),hash);",
+            "units[ordinal].imports.push((declaration,id));",
+            "if!active.insert(id){returnErr(",
+            "visit(*target,units,active,done,order)?;",
+            "order.push(id);",
+            "for&idin&order{",
+            "self.canonical_graph_module_identity(",
+            "Ok(ResolvedDocuments{units,requested,order})",
+        ),
+    }, forbidden=(".plan_read(", ".read(", "activate_external(", ".source_resolver.resolve("),
+       single=(".resolve_import(", "ImportCache::new("))
+    failures.extend(validate_compiler_owners(execution, {
+        "fn admitted_import(": (
+            "matchcache.entry(request){",
+            "Entry::Occupied(entry)=>entry.get().clone()",
+            "Entry::Vacant(entry)=>{",
+            "self.source_resolver.resolve(entry.key())?",
+            "self.admit_resolved_source(source)",
+            "doc.with_ieee_intermediates(ieee)",
+            "entry.insert(source).clone()",
+        ),
+        "fn resolve_import(": (
+            "letrequest=source_request_for_import(declaration,uri);",
+            "self.admitted_import(request.clone(),ieee,cache)?",
+            "ifresolved.is_none()",
+            "self.admitted_import(SourceRequest::import(",
+            ",uri),ieee,cache)?",
+            "import_requires_source_dependency(declaration)",
+            "RuntimeModuleDependencyMissingError",
+        ),
+        "fn check_source_modules(": (
+            "for&idin&documents.order{",
+            "ifordered||id>=documents.requested{",
+            "self.preflight_linked_imports(",
+            "documents.units.iter().map(",
+            "self.canonical_document_requests(",
+            "collect::<MResult<Vec<_>>>()?;",
+            "reads.insert(admitted)",
+            "self.checked_observation_schema(&requests[id],&mutcontext.checked_reads,provider,path)",
+            "Some(Arc::clone(&self.function_catalog))",
+            ".check_ordered_module_with_read_schemas(",
+            ".check_module_with_read_schemas(",
+            "Interface::decode(&bytes)",
+            "program.link(module)",
+            "letcatalog=Arc::clone(&self.function_catalog);",
+            ".compile_checked_roots(&roots,&program,catalog,self.graph_options)",
+            ".compile_checked_graph(&documents.units[0].document.document(),&program,names[&0],catalog,self.graph_options)",
+        ),
+    }, forbidden=(".plan_read(", ".read(", ".resolve_import(", ".resolve_documents("),
+       single=(".source_resolver.resolve(",)))
+    return failures
+
+
 def validate_canonical_compilation_product(program: str, runtime_compiler: str) -> list[str]:
     """Follow the normal retained-source path to its exact immutable artifact."""
     failures: list[str] = []
@@ -215,47 +314,105 @@ def validate_canonical_compilation_product(program: str, runtime_compiler: str) 
         if "Ok(Self{artifact,bytecode," not in compact:
             failures.append("canonical compilation product does not retain the supplied artifact and its encoded bytes")
 
-    document = function_body(runtime_compiler, "pub(crate) fn compile_document(")
-    compact_document = re.sub(r"\s+", "", document or "")
-    if "letartifact=self.canonical_document_artifact(document)?;" not in compact_document:
-        failures.append("normal document compilation does not obtain the canonical document artifact")
-    if "ProgramCompilationProduct::from_canonical_artifact(artifact)" not in compact_document:
-        failures.append("normal document compilation does not forward its exact canonical artifact to the product")
+    # Collect grants for the whole closure before sampling any document.
+    failures.extend(validate_compiler_owners(runtime_compiler, {
+        "fn admit_document_inputs(": (
+            "for(id,unit)ingraph.units.iter().enumerate(){",
+            "self.canonical_document_requests(&mutfrontend,&unit.index.root,&doc.document())?",
+            "result.insert(id,(frontend,requests));",
+        ),
+        "fn canonical_document_requests(": (
+            "self.materialize_inline_context_imports(&imports,&mutcontexts)?;",
+            "resolve_canonical_context_bindings(&contexts)?;",
+            "frontend.context_requirements(document)",
+            "context_operation(binding,&key.path,intent)?;",
+        ),
+    }, forbidden=(".plan(", ".plan_read(", ".read(", "activate_external(")))
 
-    artifact = function_body(runtime_compiler, "fn canonical_document_artifact(")
-    if "self.canonical_document_artifact_with_projection(document,false)" not in re.sub(r"\s+", "", artifact or ""):
-        failures.append("normal document artifact path does not select the retained canonical preparation owner")
-
-    for owner, requirements in (
-        ("fn canonical_document_artifact_with_projection(", (
-            "let(program,planned_reads)=self.compile_canonical_graph_document("
-            "document,None,&mutCanonicalGraphCompilation::new(None),CanonicalGraphPurpose::Artifact,interactive,)?;",
-            "self.finish_source_artifact(&program,planned_reads)",
-        )),
-        ("fn compile_canonical_resolved_root_artifact(", (
-            "let(program,planned_reads)=matchself.compile_canonical_graph_document("
-            "retained_root(&resolved)?,Some(&resolved),&mutcontext,CanonicalGraphPurpose::Artifact,interactive,)",
-            "letartifact=self.finish_source_artifact(&program,planned_reads)?;",
-            "Ok((artifact,context.source_dependencies))",
-        )),
-        ("fn compile_canonical_graph_document(", (
-            "CanonicalSourceFrontend::compile_document_with_planning_contract_schema_drafts",
+    # The exact graph and planning session travel together through finalization.
+    finish = "self.finish_source_artifact(&program,planned_reads,context)"
+    graph = "let(program,planned_reads)=self.compile_canonical_graph_document("
+    live = "bind_canonical_live_reads(program,reads)"
+    failures.extend(validate_compiler_owners(runtime_compiler, {
+        "fn source_product(": (
+            "ProgramCompilationProduct::from_canonical_artifact(artifact)"
+            ".map(|product|product.with_source_dependencies(dependencies))",
+        ),
+        "pub(crate) fn compile_document(": (
+            "Self::source_product(self.compile_document_parts(document,false)?)",
+        ),
+        "pub(crate) fn compile_interactive_document(": (
+            "Self::source_product(self.compile_document_parts(document,true)?)",
+        ),
+        "pub(crate) fn compile_document_artifact(": (
+            "self.compile_document_parts(document,false)"
+            ".map(|(artifact,_)|ProgramArtifactCompilationProduct::from_artifact(artifact))",
+        ),
+        "pub(crate) fn compile_canonical_resolved_root(": (
+            "Self::source_product(self.compile_canonical_resolved_root_artifact(resolved,interactive,options)?)",
+        ),
+        "fn compile_document_parts(": (
+            "enforce_source_byte_limit(",
+            "letmutcontext=CanonicalGraphCompilation::new(None);",
+            graph + "vec![DocumentUnit::new(document,None)?],&mutcontext,CanonicalGraphPurpose::Artifact,interactive)?;",
+            finish,
+        ),
+        "fn compile_canonical_resolved_root_artifact(": (
+            "letresolved=self.admit_resolved_source(resolved)?;",
+            "letmutcontext=CanonicalGraphCompilation::new(options);",
+            graph + "vec![DocumentUnit::rooted(resolved)?],&mutcontext,CanonicalGraphPurpose::Artifact,interactive)?;",
+            finish,
+        ),
+        "fn compile_canonical_roots_parts(": (
+            "returnself.compile_canonical_resolved_root_artifact(root,false,Some(options));",
+            "letmutcontext=CanonicalGraphCompilation::new(Some(options));",
+            graph + "roots,&mutcontext,CanonicalGraphPurpose::Artifact,false)?;",
+            finish,
+        ),
+        "fn compile_canonical_graph_document(": (
+            "letgraph=self.resolve_documents(roots,context)?;",
+            "self.check_source_modules(&graph,&frontend,context)?",
+            "self.admit_document_inputs(&graph,context,Some(frontend))?",
+            "self.compile_linked_resolved_roots(&graph,context,admitted)?",
+            "self.snapshot_imports(&graph,context,&mutadmitted)?",
+            "self.lower_document_bindings(first,frontend,requests,imports,context,purpose,interactive)?",
+            "self.validate_canonical_planning_step_limit(&result.0)?;",
+            "ifmatches!(purpose,CanonicalGraphPurpose::RetainedPlan(_)){"
+            "self.validate_canonical_planning_candidate(&result.0,&context.checked_reads)?;}",
+            "Ok(result)",
+        ),
+        "fn lower_document_bindings(": (
+            "requests.plan(|request|self.resources.plan_read(request).map(Some))?",
             "CanonicalSourceFrontend::compile_interactive_document_with_planning_contract_schema_drafts",
-            "self.canonical_document_resources(&mutfrontend,&index.root,&document.document())?",
+            "CanonicalSourceFrontend::compile_document_with_planning_contract_schema_drafts",
             "letprogram=compile(&frontend,&document.document(),Arc::clone(&self.function_catalog),",
-            "self.validate_canonical_planning_step_limit(&program)?",
-            "bind_canonical_live_reads(program,reads)?",
-        )),
-        ("fn finish_source_artifact(", (
-            "letartifact=program.compile_artifact_with_external_contracts(&ResidentExternalContractResolver::new(self.resources,))",
-            "ifSelf::has_canonical_resource_write(program){self.preflight_canonical_artifact(&artifact,planned_reads)?;}",
-            "Ok(artifact)",
-        )),
-    ):
-        body = re.sub(r"\s+", "", function_body(runtime_compiler, owner) or "")
-        for required in requirements:
-            if required not in body:
-                failures.append(f"canonical document artifact preparation in {owner} is missing {required}")
+            ".bind_resolved_imports(&imports)",
+            "ifpurpose==CanonicalGraphPurpose::Dependency{",
+            "self.validate_canonical_planning_candidate(&program,&context.checked_reads)?;",
+            live,
+        ),
+        "fn compile_linked_resolved_roots(": (
+            "for&ordinalin&graph.order{",
+            "admitted.remove(&ordinal)",
+            "requests.plan(",
+            ".compile_resolved_documents(&documents,Arc::clone(&self.function_catalog),&frontends)",
+            "validate_canonical_import_uses(",
+            live,
+        ),
+        "fn validate_canonical_planning_candidate(": (
+            "self.validate_canonical_planning_step_limit(program)?;",
+        ),
+        "fn validate_canonical_planning_step_limit(": (
+            "ifprogram.program().nodes.len()>self.max_planning_steps{returnErr(",
+        ),
+        "fn finish_source_artifact(": (
+            "letartifact=program.compile_artifact_with_external_contracts(&ResidentExternalContractResolver::new(self.resources))",
+            "ifSelf::has_canonical_resource_write(program){"
+            "self.preflight_canonical_artifact(&artifact,planned_reads,&context.checked_reads)?;}",
+            "Ok((artifact,context.source_dependencies))",
+        ),
+    }, forbidden=(".resolve_import(", ".canonical_graph_imports(", ".collect_module_dependencies("),
+       single=(".resolve_documents(", ".compile_canonical_graph_document(", ".finish_source_artifact(")))
     return failures
 
 
@@ -347,6 +504,10 @@ def run(root: Path = ROOT) -> list[str]:
         if forbidden in bytecode:
             failures.append(f"bytecode decoder retains forbidden compatibility token {forbidden}")
     failures.extend(validate_canonical_compilation_product(program, runtime_compiler))
+    failures.extend(validate_import_resolution(
+        (root / "src/runtime/src/runtime/program/compiler_documents.rs").read_text(),
+        (root / "src/runtime/src/runtime/program/compiler_execution.rs").read_text(),
+    ))
     source_proof = (root / "src/engine/tests/canonical_document_state.rs").read_text()
     failures.extend(validate_ordinary_source_proof(source_proof))
     for required in (

@@ -49,52 +49,144 @@ class ProgramArtifactContractTests(unittest.TestCase):
         failures = CHECKER.validate_canonical_compilation_product(changed, runtime)
         self.assertTrue(any("retain the supplied artifact" in failure for failure in failures), failures)
 
+    def assert_owner_rejects(self, owner: str, before: str, after: str, file: str = "compiler.rs") -> None:
+        directory = ROOT / "src/runtime/src/runtime/program"
+        original = (directory / file).read_text()
+
+        def check(source: str) -> list[str]:
+            if file == "compiler.rs":
+                program, _ = self.canonical_product_sources()
+                return CHECKER.validate_canonical_compilation_product(program, source)
+
+            def read(name: str) -> str:
+                return source if name == file else (directory / name).read_text()
+
+            return CHECKER.validate_import_resolution(read("compiler_documents.rs"), read("compiler_execution.rs"))
+
+        self.assertEqual(check(original), [])
+        body = CHECKER.function_body(original, owner)
+        self.assertIsNotNone(body)
+        self.assertIn(before, body)
+        modified = body.replace(before, after, 1)
+        self.assertNotEqual(body, modified)
+        changed = original.replace(body, modified, 1)
+        failures = check(changed)
+        self.assertTrue(any(owner in failure for failure in failures), failures)
+
     def test_document_compilation_forwards_the_actual_artifact(self) -> None:
-        program, runtime = self.canonical_product_sources()
-        document = CHECKER.function_body(runtime, "pub(crate) fn compile_document(")
-        self.assertIsNotNone(document)
-        changed = runtime.replace(document, document.replace("from_canonical_artifact(artifact)", "from_canonical_artifact(other_artifact)", 1), 1)
-        failures = CHECKER.validate_canonical_compilation_product(program, changed)
-        self.assertTrue(any("forward its exact canonical artifact" in failure for failure in failures), failures)
+        for before, after in [
+            ("from_canonical_artifact(artifact)", "from_canonical_artifact(other_artifact)"),
+            ("with_source_dependencies(dependencies)", "with_source_dependencies(empty)"),
+        ]:
+            with self.subTest(before=before):
+                self.assert_owner_rejects("fn source_product(", before, after)
+        self.assert_owner_rejects("pub(crate) fn compile_document_artifact(",
+                                  "from_artifact(artifact)", "from_artifact(other_artifact)")
 
     def test_document_compilation_requires_canonical_preparation(self) -> None:
-        program, runtime = self.canonical_product_sources()
-        document = CHECKER.function_body(runtime, "pub(crate) fn compile_document(")
-        self.assertIsNotNone(document)
-        changed = runtime.replace(document, document.replace("self.canonical_document_artifact(document)", "self.unchecked_document_artifact(document)", 1), 1)
-        failures = CHECKER.validate_canonical_compilation_product(program, changed)
-        self.assertTrue(any("obtain the canonical document artifact" in failure for failure in failures), failures)
+        for owner, call in [
+            ("pub(crate) fn compile_document(", "compile_document_parts"),
+            ("pub(crate) fn compile_interactive_document(", "compile_document_parts"),
+            ("pub(crate) fn compile_canonical_resolved_root(", "compile_canonical_resolved_root_artifact"),
+        ]:
+            with self.subTest(owner=owner):
+                self.assert_owner_rejects(owner, call, "unchecked_preparation")
 
     def test_inline_and_rooted_artifacts_share_planning_and_finalization(self) -> None:
-        program, runtime = self.canonical_product_sources()
-        self.assertEqual(CHECKER.validate_canonical_compilation_product(program, runtime), [])
-        for owner in ("fn canonical_document_artifact_with_projection(", "fn compile_canonical_resolved_root_artifact("):
-            body = CHECKER.function_body(runtime, owner)
-            self.assertIsNotNone(body)
+        for owner in (
+            "fn compile_document_parts(",
+            "fn compile_canonical_resolved_root_artifact(",
+            "fn compile_canonical_roots_parts(",
+        ):
             for call in ("compile_canonical_graph_document", "finish_source_artifact"):
                 with self.subTest(owner=owner, call=call):
-                    self.assertIn(call, body)
-                    changed = runtime.replace(body, body.replace(call, "alternate", 1), 1)
-                    failures = CHECKER.validate_canonical_compilation_product(program, changed)
-                    self.assertTrue(any(owner in f and call in f for f in failures), failures)
+                    self.assert_owner_rejects(owner, call, "alternate")
 
     def test_document_compilation_retains_the_selected_function_catalog(self) -> None:
-        program, runtime = self.canonical_product_sources()
-        preparation = CHECKER.function_body(runtime, "fn compile_canonical_graph_document(")
-        self.assertIsNotNone(preparation)
-        self.assertIn("Arc::clone(&self.function_catalog)", preparation)
-        changed = runtime.replace(preparation, preparation.replace("Arc::clone(&self.function_catalog)", "default_catalog()", 1), 1)
-        failures = CHECKER.validate_canonical_compilation_product(program, changed)
-        self.assertTrue(any("Arc::clone(&self.function_catalog)" in failure for failure in failures), failures)
+        for owner, file in [
+            ("fn lower_document_bindings(", "compiler.rs"),
+            ("fn compile_linked_resolved_roots(", "compiler.rs"),
+            ("fn check_source_modules(", "compiler_execution.rs"),
+        ]:
+            with self.subTest(owner=owner):
+                self.assert_owner_rejects(owner, "Arc::clone(&self.function_catalog)", "default_catalog()", file)
 
     def test_document_compilation_retains_external_contract_resolution(self) -> None:
-        program, runtime = self.canonical_product_sources()
-        preparation = CHECKER.function_body(runtime, "fn finish_source_artifact(")
-        self.assertIsNotNone(preparation)
-        self.assertIn("compile_artifact_with_external_contracts", preparation)
-        changed = runtime.replace(preparation, preparation.replace("compile_artifact_with_external_contracts", "compile_artifact", 1), 1)
-        failures = CHECKER.validate_canonical_compilation_product(program, changed)
-        self.assertTrue(any("compile_artifact_with_external_contracts" in failure for failure in failures), failures)
+        for before in (
+            "compile_artifact_with_external_contracts",
+            "ResidentExternalContractResolver::new",
+            "preflight_canonical_artifact",
+            "planned_reads, &context.checked_reads",
+            "artifact, context.source_dependencies",
+        ):
+            with self.subTest(before=before):
+                self.assert_owner_rejects("fn finish_source_artifact(", before, "alternate")
+
+    def test_step_limits_apply_to_the_final_graph_and_dependencies(self) -> None:
+        for owner, before in [
+            ("fn compile_canonical_graph_document(", "validate_canonical_planning_step_limit(&result.0)"),
+            ("fn compile_canonical_graph_document(", "validate_canonical_planning_candidate"),
+            ("fn lower_document_bindings(", "validate_canonical_planning_candidate"),
+            ("fn validate_canonical_planning_candidate(", "validate_canonical_planning_step_limit"),
+            ("fn validate_canonical_planning_step_limit(", "self.max_planning_steps"),
+        ]:
+            with self.subTest(owner=owner, before=before):
+                self.assert_owner_rejects(owner, before, "unlimited")
+
+    def test_admission_precedes_planning_on_the_shared_graph(self) -> None:
+        for call in (
+            "resolve_documents", "check_source_modules", "admit_document_inputs",
+            "compile_linked_resolved_roots", "snapshot_imports", "lower_document_bindings",
+        ):
+            with self.subTest(call=call):
+                self.assert_owner_rejects("fn compile_canonical_graph_document(", call, "alternate")
+        for owner in ("fn lower_document_bindings(", "fn compile_linked_resolved_roots("):
+            with self.subTest(owner=owner):
+                self.assert_owner_rejects(owner, "bind_canonical_live_reads", "unchecked_reads")
+        self.assert_owner_rejects("fn admit_document_inputs(", "canonical_document_requests", "unchecked")
+
+    def test_resolver_retains_each_owner_hash_and_dependency_order(self) -> None:
+        for token in (
+            "retain_compilation_source", "import_requires_source_dependency", "uri.as_deref(), ieee",
+            "canonical_document_dependency_hash(&units[id].document)", "source_dependencies",
+            "active.insert(id)", "visit(*target", "canonical_graph_module_identity",
+        ):
+            with self.subTest(token=token):
+                self.assert_owner_rejects("fn resolve_documents(", token, "alternate", "compiler_documents.rs")
+
+    def test_cached_admission_and_checked_grants_are_required(self) -> None:
+        for owner, token in (
+            ("fn admitted_import(", "entry.insert(source)"),
+            ("fn admitted_import(", "admit_resolved_source"),
+            ("fn resolve_import(", "source_request_for_import(declaration, uri)"),
+            ("fn resolve_import(", "self.admitted_import(request.clone(), ieee, cache)"),
+            ("fn check_source_modules(", "ordered || id >= documents.requested"),
+            ("fn check_source_modules(", "preflight_linked_imports"),
+            ("fn check_source_modules(", "canonical_document_requests"),
+            ("fn check_source_modules(", "&requests[id]"),
+            ("fn check_source_modules(", "Interface::decode(&bytes)"),
+            ("fn check_source_modules(", "check_ordered_module_with_read_schemas"),
+            ("fn check_source_modules(", "compile_checked_graph"),
+            ("fn check_source_modules(", "compile_checked_roots"),
+        ):
+            with self.subTest(owner=owner, token=token):
+                self.assert_owner_rejects(owner, token, "unchecked", "compiler_execution.rs")
+
+    def test_import_resolution_cannot_run_twice_or_touch_providers(self) -> None:
+        owner = "fn resolve_documents("
+        marker = "let requested = units.len();"
+        for extra in ("self.resolve_import()", "self.resources.plan_read(request)"):
+            with self.subTest(extra=extra):
+                self.assert_owner_rejects(owner, marker, f"{marker}\n{extra};", "compiler_documents.rs")
+
+    def test_grant_collection_cannot_sample_a_provider(self) -> None:
+        marker = "let mut observations = Vec::new();"
+        self.assert_owner_rejects("fn canonical_document_requests(", marker,
+                                  f"{marker} self.resources.plan_read(request)?;")
+
+    def test_a_comment_cannot_supply_a_missing_step_limit(self) -> None:
+        call = "self.validate_canonical_planning_step_limit(&result.0)?;"
+        self.assert_owner_rejects("fn compile_canonical_graph_document(", call, f"// {call}")
 
     def test_tokens_outside_the_product_constructor_do_not_satisfy_the_guard(self) -> None:
         program, runtime = self.canonical_product_sources()
