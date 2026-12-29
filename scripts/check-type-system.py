@@ -186,7 +186,13 @@ def operator_failures(sources: dict[str, str]) -> list[str]:
     route("numeric_boundaries", "emit_numeric_operation", "emit_with_schema_draft")
 
     pair = route("numeric_boundaries", "numeric_pair", "CheckedOperation::resolve",
-                 "numeric_arithmetic")
+                 "emit_numeric_pair")
+    dispatch = route("numeric_boundaries", "emit_numeric_pair", "numeric_arithmetic",
+                     "numeric_comparison", "refine_numeric_result")
+    comparison = route("numeric_emission", "numeric_comparison", "emit_resolved_comparison",
+                       "verify_resolved_operator")
+    comparison_emission = route("numeric_boundaries", "emit_resolved_comparison",
+                                "verify_resolved_operator", "emit_with_schema_draft")
     if not re.search(r"\barithmetic\s*\(\s*Arithmetic\s*,\s*"
                      r"Number::resolve_binary_with_intermediates\s*\)"
                      r"\s*\{[^}]*\bAdd\s*=>", files["checked_numeric"]):
@@ -197,7 +203,8 @@ def operator_failures(sources: dict[str, str]) -> list[str]:
                      "emit_numeric_operation")
     # The checked decision owns the plan. Neither routing nor emission
     # may re-plan the operands through a second call or a direct Number API.
-    routing = "\n".join((front, infix, pair, arithmetic, emission))
+    routing = "\n".join((front, infix, pair, dispatch, arithmetic, emission,
+                         comparison, comparison_emission))
     if (len(re.findall(r"\bCheckedOperation::resolve\s*\(", routing)) != 1
             or re.search(r"\b(?:binary|resolve_binary(?:_with_intermediates)?)\s*\(", routing)):
         failures.append("formula + must resolve numeric operands exactly once")
@@ -208,7 +215,7 @@ def operator_failures(sources: dict[str, str]) -> list[str]:
     # forbidden at either entry, including the checked numeric branch.
     if (re.search(r"\b(?:representation|runtime_type|storage)\b", front + catalog, re.I)
             or re.search(r"\.\s*representation\b|\b(?:runtime_type|storage)\b",
-                         infix + pair + arithmetic, re.I)):
+                         infix + pair + dispatch + arithmetic + comparison, re.I)):
         failures.append("formula + inspects runtime representation or storage while routing")
     return failures
 

@@ -277,6 +277,11 @@ class TypeSystemCheckerTests(unittest.TestCase):
             ("frontend", "resolve_maintained_call(name,"),
             ("frontend", "emit_checked_operation(name,"),
             ("numeric_boundaries", "CheckedOperation::resolve"),
+            ("numeric_boundaries", "self.emit_numeric_pair("),
+            ("numeric_boundaries", "self.numeric_arithmetic("),
+            ("numeric_boundaries", "self.numeric_comparison("),
+            ("numeric_boundaries", "self.refine_numeric_result("),
+            ("numeric_emission", "self.emit_resolved_comparison("),
             ("numeric_emission", "verify_resolved_operator"),
             ("checked_numeric", "Number::resolve_binary_with_intermediates"),
         ):
@@ -302,6 +307,20 @@ class TypeSystemCheckerTests(unittest.TestCase):
                 changed = sources[path].replace("let Some(decision) =", f"{call}(); let Some(decision) =")
                 self.assertIn("formula + must resolve numeric operands exactly once",
                               CHECKER.operator_failures({**sources, path: changed}))
+
+    def test_shared_emitter_cannot_choose_operands_again(self):
+        sources = {p: (REPOSITORY / p).read_text(encoding="utf-8") for p in CHECKER.REQUIRED}
+        path = "src/engine/src/source_semantics/numeric_boundaries.rs"
+        marker = "self.numeric_comparison("
+        self.assertIn(marker, sources[path])
+        for injected, expected in (
+            ("CheckedOperation::resolve();", "must resolve numeric operands exactly once"),
+            ("operand.representation();", "inspects runtime representation"),
+        ):
+            with self.subTest(injected=injected):
+                changed = sources[path].replace(marker, injected + marker, 1)
+                failures = CHECKER.operator_failures({**sources, path: changed})
+                self.assertTrue(any(expected in error for error in failures), failures)
 
     def test_formula_numeric_branch_cannot_probe_storage(self):
         root = self.fixture()
