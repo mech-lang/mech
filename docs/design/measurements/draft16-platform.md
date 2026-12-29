@@ -8,7 +8,8 @@ requirements. This comparison starts at `ce6b77b561` on
 `codex/clbg-native-unification`. Both matched the reviewed revisions when
 fetched. The specification date is 21 December 2026. MechScript is deferred.
 
-See the [verification percentage](../draft16-implementation-plan.md#work-list-for-pr-1030) and the
+See the [verification percentage](../draft16-implementation-plan.md#work-list-for-pr-1030),
+[callback replacement checks](#callback-replacement-and-scoped-size-witnesses) and
 [restart and recovery checks](#restart-after-a-lost-reply) for the latest results.
 
 ## What changed in the compiler
@@ -2645,6 +2646,111 @@ controls. The fixed denominator remains 283.
 cargo test --locked --offline -p mech-runtime --test draft16_graph --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks --no-fail-fast --target-dir target/graph-tests -- ownership_parity --nocapture
 python3 -B scripts/draft16_progress.py --case C-0416 --case C-0559
 python3 -B scripts/draft16_progress.py --check --audit-references --since 56d3c673a7
+```
+
+## Callback replacement and scoped size witnesses
+
+At `31f855becc`, eight more groups have evidence. Two changes illustrate
+the effect for a caller.
+
+* A running program with a one-write callback can switch to a compatible
+  registered logger. Trying a two-write implementation leaves that logger
+  installed. On the next turn it delivers exactly one line.
+* A callback that takes a row of width `n` can get that width from a type
+  alias or a later parameter. Reading the second element of `[4 6 8]` gives
+  6. Supplying `[4 6]` to the three-column callback fails at the call.
+
+The [ledger](draft16-platform.csv) records C-0514, C-0527, C-0531, C-0542,
+C-0552, C-0553, C-0589 and S-0650. C-0516 and C-0533 supply setup for
+two of these groups. They contribute no extra points. The nine remaining
+groups for [#1042](https://github.com/mech-lang/mech/issues/1042) include
+callback joins, complete ordered summaries and recovery for destructive reads.
+
+### Reproduction and compiler changes
+
+| Probe | Starting observation | Verified outcome |
+| --- | --- | --- |
+| Replace a linked function with a host implementation | At `a526641d58`, selecting `foreign/log` reported `SemanticUnsupported: no compatible linked replacement foreign/log for slot`. The resident factory had no checked registration. | A decoded contract, slot, ordered sends and trusted factory register together. A bare factory remains ineligible. Source and host alternatives share the selector. |
+| Store a callback's string result | The first host result assignment failed during graph construction with `unsupported cell selection`. | A retained string and cells of string tables and matrices use the same receiver as declarations. Tests check the initial value and both updates. |
+| Compile the relay client with hidden bodies | The original relay declarations passed the interface check. The new test removes the forwarded summary, path and payload separately. | All three incomplete interfaces fail at decode. With full evidence, the send belongs to input 2. Direct and forwarded calls each return `hello` and deliver one line. Read-only and numeric-only views fail at the call. |
+| Resolve `n` in short and long forms of a callback alias | At `ba4b716b54`, both failed during checking with `missing or wrong-role size 'n'`. | Enclosing input evidence survives specialization. A nested binder stays local. A missing decoded width still fails. The consuming forms transfer an encoder at position 8, and a read through the previous owner fails. |
+| Resolve a constant in a function | Additional positive and negative controls | Named, inline, nested and imported calls use the constant in the defining scope and return 6 m. Implicit captures of mutable values, samples, contexts and owners fail before activation. |
+
+| Revision | Production +/− | Tests and fixtures +/− | Decision owner and retired path |
+| --- | ---: | ---: | --- |
+| `015b5369c4` | 13/51 | 25/0 | `Scalars::value` receives the checked destination. Removed separate cell and whole-store kind lists. |
+| `8e46f7ed24` | 408/63 | 454/2 | `Callable` validates source and registered alternatives. Replaced source-only lookup at selection. Both use the resident operation builder and the same graph send emission. |
+| `ba4b716b54` | 0/0 | 169/30 | The private control and production tests share a client fixture. Removed a duplicate declaration block. |
+| `31f855becc` | 190/94 | 280/3 | `Kinds::callable` resolves retained declarations and both function-kind spellings. Removed the engine's input loop and premature callback validation. Alias decoding and signature checking share size scope validation. |
+
+The combined change from `a526641d58` is +611/−208 production lines and
++925/−32 test and fixture lines. The `typed_*.rs` files changed by
++1,888/−2,820 since `7e6bf7f6fa`. The runtime still discovers a linked type
+environment. The general document path still resolves its own function
+contracts. Checked calls still have specialized selector and context
+emission. Those are open compiler consolidation tasks.
+
+### Host contract and wire compatibility
+
+The [host tests](../../../src/runtime/tests/support/host_callbacks.rs)
+register deterministic resident kernels for concrete copyable booleans,
+strings, unrefined numeric kinds and fixed matrices of those values.
+A kernel receives the value arguments. The graph owns the provider handles
+and stages declared deferred sends in order. The host is responsible for
+ensuring the kernel has no side effects and obeys its return contract.
+Registration does not grant authority. A fixed send list cannot make an
+open function satisfy a finite public limit.
+
+The artifact and interface layouts are unchanged. A new host operation
+identity covers the slot, declared origin, typed signature, summary and
+ordered payload sources. The kernel implementation itself stays in the host
+catalog. A decoded graph needs matching registration before provider access.
+Prior source-only selector identities remain unchanged. Unknown recovery,
+missing counts, changed bindings, conflicting transfer modes and incompatible
+payloads fail before invocation. General host reads, variable send counts,
+provider assignments and ownership transfers through selected callbacks
+remain open.
+
+The tests check all nine combinations of silent, one-write and two-write
+implementations in zero, one and open slots. For a selected host callback
+that doubles `1e308` meters, two turns failed with the original value intact.
+Neither staged nor delivered the argument message. Halving the input, then
+doubling it, succeeded and delivered two messages in all.
+
+### Verification at 31f855becc
+
+The [callback test](../../../hosts/gpu/tests/draft16_conformance.rs)
+loads source, compiled artifacts and decoded bytecode in fresh runtimes,
+with optimizations off and on. Doubling a live duration from one to two
+seconds changes 12 m/s to 6 m/s. Every loader recorded one division.
+
+| Executor | Host arithmetic lanes | Dispatched lanes | Device readbacks |
+| --- | ---: | ---: | ---: |
+| Interpreter | 1 | 0 | 0 |
+| Resident CPU | 0 | 1 | 0 |
+| Native JIT | 0 | 1 | 0 |
+| Apple M3 Metal | 0 | 1 | 1 |
+
+These counters cover the eligible division. The registered Rust callback,
+contract validation and message delivery run on the host. The checks give
+no standalone AOT or device-resident callback evidence.
+
+Core passed 484 tests. The compiler-only engine run passed 415 library,
+93 source and 29 memory tests. The full engine run passed 1,020 library,
+177 source, 22 structure and five EKF closure tests. The runtime passed
+903 library, 163 graph and 69 source acceptance tests. One manual profiler
+was ignored. Core `no_std` and individual engine configurations for
+`resident-artifact`, `source` and `full_compiler` passed separate checks.
+
+```sh
+cargo test --locked -p mech-runtime --no-default-features \
+  --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks \
+  --lib --test source_acceptance --test draft16_graph -- --test-threads=3
+MECH_REQUIRE_GPU=1 cargo test --locked -p mech-gpu -p mech-stdlib --no-default-features \
+  --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native,mech-gpu/draft16-native,mech-gpu/draft16-gpu \
+  --test canonical_artifact_f64 --test native_artifact_f64_lowering --test draft16_conformance \
+  -- callback_contracts_survive_all_loaders --nocapture --test-threads=1
+python3 scripts/draft16_progress.py --since a526641d58 --audit-references --check
 ```
 
 ## Numeric diagnostics and checked compute turns

@@ -423,6 +423,18 @@ choice. The Boolean input stays within the graph. Each provider sees only
 the checked text payload. The host must authorize every possible path even
 when `echo` is selected. A `quiet` slot needs no write grant.
 
+A host can supply an implementation before compilation. Register the
+decoded `Callable` with `register_host_callback` for the named slot in
+the function catalog. Supply a trusted, deterministic resident kernel and
+the ordered `HostSend` declarations. Each send identifies a declared
+requirement and takes its payload from an argument or the returned value.
+The kernel only receives copyable inputs and must have no external effects.
+The graph stages the sends under the caller's authority. Activation of
+decoded bytecode needs matching registration evidence. A kernel factory
+alone cannot supply it. Use the same `select_callback` call between turns.
+See the [host registration tests](../../src/runtime/tests/support/host_callbacks.rs)
+for both admission and rejection examples.
+
 The [writer tests](../../src/runtime/tests/support/writer_parity.rs) check
 receipt counts, a two-line unrestricted writer, revocation, and rollback
 when the same turn would store a fractional meter count. They run the
@@ -818,8 +830,8 @@ provider. Multiple independent triggers can share one artifact. The GPS example'
 between a quiet body and a one-line logger between packets. A two-send body
 fails selection before staging anything. Admission retains the typed path
 and grant of the declared slot, including while the quiet body is installed.
-Installing foreign targets, transferring owners through selected callbacks
-and arbitrary provider assignment protocols still need work. The selector is a
+Host kernels with provider reads or variable send counts, owner transfers
+through selected callbacks and provider assignment protocols still need work. The selector is a
 between-turn host edit. Replaying a sequence of edits requires the host to
 reapply them. Pending deliveries block edits. Imported generics with
 borrowed affine parameters require additional evidence. Guard inference recognizes a direct

@@ -3,7 +3,7 @@
 ## Work list for PR #1030
 
 <!-- draft16-progress -->
-**75.3% verified** · 213 of 283 groups complete · 23 partial · 47 unverified
+**78.1% verified** · 221 of 283 groups complete · 21 partial · 41 unverified
 
 Each required group in the [case ledger](measurements/draft16-platform.csv)
 counts once. A group earns credit when its parent and **every** recorded
@@ -26,13 +26,17 @@ If the receiver applied the first of two sends and its reply was lost,
 a restarted host must hold the second send until it resolves the first.
 A fresh process now does so with the synchronous resident journal.
 
-**What still earns zero?** Consider replacing a logger in a slot that
-permits one write. Mech rejects a linked replacement that would write
-twice. The replacement never runs and the next turn still uses the original
-logger. C-0589 also covers a callback supplied by the host and a missing
-write bound. Until all cases have evidence, the group earns zero.
-Compare it with a completed group by running
-`python3 scripts/draft16_progress.py --case C-0587 --case C-0589`.
+**What did one point buy us?** For C-0589 a host can switch a running
+program to a logger that writes once. A replacement that writes twice
+fails before it runs. The next turn still runs the first logger. We tested
+that behavior with a Mech function and with a registered host callback.
+A decoded interface with missing write evidence is refused.
+
+**What still earns zero?** C-0586 covers two ways of reading from a
+provider. Observing a sample costs zero writes. Taking an item from a
+queue changes the provider and needs a write and a recovery protocol.
+Only the observation has qualifying evidence so far. Compare the two
+groups with `python3 scripts/draft16_progress.py --case C-0589 --case C-0586`.
 
 The ledger records the revision of each observation. A newly discovered
 missing case can reopen its group. Even at 283/283, a release would need a
@@ -52,13 +56,13 @@ contribute more. Unverified means the ledger lacks evidence for that group.
 | §§1–2 Syntax, names and modules | 100.0% | 12/12 | 0 | 0 |
 | §3 Parameters and shapes | 28.6% | 2/7 | 3 | 2 |
 | §§4–5 Numbers, units and refinements | 63.3% | 19/30 | 5 | 6 |
-| §§6–9 Calls, authority, ownership and turns | 34.6% | 9/26 | 4 | 13 |
+| §§6–9 Calls, authority, ownership and turns | 38.5% | 10/26 | 4 | 12 |
 | §10 Worked examples | 100.0% | 4/4 | 0 | 0 |
 | §11.1 Revised compiler baseline | 100.0% | 30/30 | 0 | 0 |
 | §§11.2–11.3 Interfaces, syntax and inference | 97.0% | 32/33 | 0 | 1 |
 | §11.4 Numeric and dimensional results | 89.6% | 43/48 | 4 | 1 |
 | §§11.5–11.8 Calls, bounds, names and scope | 80.4% | 37/46 | 2 | 7 |
-| §11.9 Combined cases, recovery and write limits | 58.5% | 24/41 | 4 | 13 |
+| §11.9 Combined cases, recovery and write limits | 75.6% | 31/41 | 2 | 8 |
 | §§12–13 and Appendix A Implementation and migration | 16.7% | 1/6 | 1 | 4 |
 <!-- /draft16-sections -->
 
@@ -74,9 +78,9 @@ evidence. Issue closure and CI checks are tracked separately.
 <!-- draft16-issues -->
 | Issue | Verified | Complete | Partial | Unverified |
 | --- | ---: | ---: | ---: | ---: |
-| [#1042](https://github.com/mech-lang/mech/issues/1042) · 17 left | 48.5% | 16/33 | 4 | 13 |
 | [#1043](https://github.com/mech-lang/mech/issues/1043) · 15 left | 86.6% | 97/112 | 9 | 6 |
 | [#1039](https://github.com/mech-lang/mech/issues/1039) · 9 left | 35.7% | 5/14 | 1 | 8 |
+| [#1042](https://github.com/mech-lang/mech/issues/1042) · 9 left | 72.7% | 24/33 | 2 | 7 |
 | [#1036](https://github.com/mech-lang/mech/issues/1036) · 7 left | 56.2% | 9/16 | 4 | 3 |
 | [#1035](https://github.com/mech-lang/mech/issues/1035) · 5 left | 83.9% | 26/31 | 0 | 5 |
 | [#1038](https://github.com/mech-lang/mech/issues/1038) · 4 left | 63.6% | 7/11 | 2 | 2 |
@@ -119,8 +123,8 @@ column uses the original counts before rounding. The comparison with
 `--since` names every group that advanced or regressed.
 
 To check citations, run `python3 scripts/draft16_progress.py --audit-references`
-in a checkout with the cited Git history. At this checkpoint, 213 groups
-draw on 374 rows from 40 revisions. The audit found 144 distinct Rust
+in a checkout with the cited Git history. At this checkpoint, 221 groups
+draw on 391 rows from 43 revisions. The audit found 154 distinct Rust
 function names at their cited revisions and two CLI control descriptions
 in the migration report. It checks that names can be found. It cannot
 verify the assertions, identify duplicate function names or rerun tests.
@@ -135,7 +139,15 @@ had 17 of 38 required issues closed (44.7%). The open work comprises 13
 language and qualification issues, five CI issues and three stack issues.
 Four follow-ups are outside that count.
 
-**Current checkpoint.** [Restart after a lost reply](measurements/draft16-platform.md#restart-after-a-lost-reply)
+**Current checkpoint.** [Callback replacement and scoped size witnesses](measurements/draft16-platform.md#callback-replacement-and-scoped-size-witnesses)
+adds eight groups. A separately compiled client retains the send requirement
+of its callback after decoding. Named and compact callback types use the
+width provided by their enclosing declaration. A live speed calculation
+changes from 12 to 6 m/s when elapsed time doubles. The nine remaining
+groups in [#1042](https://github.com/mech-lang/mech/issues/1042) include
+combining alternative writers and accounting for queue removal.
+
+**Earlier checkpoint.** [Restart after a lost reply](measurements/draft16-platform.md#restart-after-a-lost-reply)
 adds two groups. The child process exits at six points around preparation,
 acceptance and dispatch. A fresh runtime opens the journal and loads
 bytecode. The prior owner survives cancellation. The successor survives
@@ -506,7 +518,7 @@ Only the first case requires the new public guarantee. A replaceable slot remain
 | Stage | Present on this branch | Exit criteria for the remaining work |
 | --- | --- | --- |
 | 1–2. Source and interfaces | The canonical document parser supplies retained syntax. Core owns semantic kinds, substitution, size solving and variance. The compiler checks linked bodies against decoded interfaces. An import requires import authority even when the root has no URI. | Generalize mixed-module linking, preserve source ranges through specialization, and unify remaining provider schema declarations. |
-| 3–4. Lowering | The graph builder emits ordinary activation, state, projection, arithmetic and send nodes. A checked call may send and return a quantity. Selectors can forward to another selected target. | Complete unified handler lowering, foreign target admission and transfer evidence for selected callbacks. |
+| 3–4. Lowering | The graph builder emits ordinary activation, state, projection, arithmetic and send nodes. A checked call may send and return a quantity. Selectors can forward to another selected target. | Extend handler lowering and host callback protocols beyond fixed deferred sends. Carry transfer evidence through selected callbacks. |
 | 5–6. Measured optimizations | The GPS/IMU graph measures seven passes independently. Ordinary compiled filters can also select the packed path. | Repeat on other comprehensions and workloads. Preserve the unoptimized control and the negative cases. |
 | 7. Portability and recovery | Source and bytecode use the same graph, revision, resident coordinator and evidence API for the closed relay. The counter exercises retained migration and abort. The isolated native build owner generated standalone Rust applications for the scalar counter and relay. Both ran using ordinary bytecode. | Verify whole-program Cranelift lowering, provider protocols beyond terminal sends, revocation during commit and retry after uncertain delivery. Preserve typed metadata through decoding before enabling broader storage reuse. |
 | 8. Retained planning | The resident graph runs multi-event handlers with actual filter widths, two retained lags, rollback and pinned readers. The planner indexes allocation families and shares immutable type contracts. It measures live footprints and checks limits on each path. | Compare activation cost and retained storage on other programs, including finite managed accounts and dynamic shapes. |
