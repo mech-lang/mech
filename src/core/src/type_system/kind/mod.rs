@@ -163,7 +163,8 @@ impl Kind {
     }
 
     /// Nominal storage remains private even when a public container holds
-    /// it. A function signature alone is not stored payload.
+    /// it. A signature or reified kind can name an opaque type without
+    /// containing an instance of that type.
     pub fn has_nominal_payload(&self) -> bool {
         self.visit(false, &mut |kind| matches!(kind, Self::Nominal { .. }))
     }
@@ -179,11 +180,11 @@ impl Kind {
         self.visit(true, test)
     }
 
-    fn visit(&self, nested_signatures: bool, test: &mut impl FnMut(&Kind) -> bool) -> bool {
+    fn visit(&self, include_type_references: bool, test: &mut impl FnMut(&Kind) -> bool) -> bool {
         if test(self) {
             return true;
         }
-        let mut recurse = |kind: &Kind| kind.visit(nested_signatures, test);
+        let mut recurse = |kind: &Kind| kind.visit(include_type_references, test);
         match self {
             Self::Nominal { args, .. } => args.iter().any(&mut recurse),
             Self::Tuple(fields) => fields.iter().any(&mut recurse),
@@ -193,14 +194,14 @@ impl Kind {
             Self::Matrix(element, _)
             | Self::Set(element)
             | Self::Option(element)
-            | Self::Meta(element)
             | Self::Refinement(element, ..) => recurse(element),
+            Self::Meta(element) if include_type_references => recurse(element),
             Self::Map(key, value) => recurse(key) || recurse(value),
             Self::Context(clauses) => clauses
                 .iter()
                 .filter_map(|c| c.payload.as_ref())
                 .any(&mut recurse),
-            Self::Function(sig) if nested_signatures => {
+            Self::Function(sig) if include_type_references => {
                 sig.inputs.iter().any(|p| recurse(&p.kind)) || recurse(&sig.result)
             }
             _ => false,

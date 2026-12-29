@@ -13,8 +13,7 @@ use sha2::{Digest, Sha256};
 
 #[derive(Clone)]
 enum Operand<'a> {
-    Value(PendingValue),
-    Numeric(PendingValue, &'a Kind),
+    Value(PendingValue, &'a Kind),
     Function(&'a str, Option<&'a crate::draft16::Signature>),
     Lambda(
         &'a Module,
@@ -47,7 +46,7 @@ impl<'a> Operand<'a> {
         let mut closure = Closure::default();
         for name in &checked.constants {
             let key = name.as_str();
-            let Some(value @ Operand::Numeric(..)) = scope.and_then(|s| s.get(key)) else {
+            let Some(value @ Operand::Value(..)) = scope.and_then(|s| s.get(key)) else {
                 return Err(internal(
                     SourceSemanticAnchor::for_node(syntax),
                     format!("missing checked capture {name}"),
@@ -143,7 +142,7 @@ struct Bindings<'a> {
 
 impl<'a> Bindings<'a> {
     fn bind_edge(&mut self, name: &'a str, edge: PendingValue, kind: &'a Kind) {
-        self.values.insert(name, Operand::Numeric(edge, kind));
+        self.values.insert(name, Operand::Value(edge, kind));
         if let Some(n) = Scalar::declared(edge, kind) {
             self.numbers.insert(name, n);
         }
@@ -232,7 +231,7 @@ impl<'a> Bindings<'a> {
                     slot.selected = edge;
                     return Ok(None);
                 }
-                let Some(Operand::Numeric(current, kind)) = self.values.get(root).cloned() else {
+                let Some(Operand::Value(current, kind)) = self.values.get(root).cloned() else {
                     return Err(graph.error("invalid state update"));
                 };
                 let next = graph.updated_value(
@@ -248,7 +247,7 @@ impl<'a> Bindings<'a> {
                 )?;
                 writes.insert(state, next);
                 self.bind_edge(root, next, kind);
-                return Ok(Some(Operand::Numeric(next, kind)));
+                return Ok(Some(Operand::Value(next, kind)));
             }
             _ => return Err(graph.error("an unresolved statement")),
         };
@@ -265,15 +264,6 @@ impl<'a> Bindings<'a> {
             syntax,
         )? {
             target
-        } else if let Expr::Kind(kind) = expr {
-            Operand::Value(graph.builder.reified_kind(kind, syntax)?)
-        } else if matches!(checked.kind, Kind::Meta(_))
-            && let Expr::Name(key) = expr
-        {
-            self.values
-                .get(key.as_str())
-                .cloned()
-                .ok_or_else(|| graph.error("unresolved kind value"))?
         } else {
             let edge = match initializer {
                 Some(edge) => edge,
@@ -284,7 +274,7 @@ impl<'a> Bindings<'a> {
             {
                 self.numbers.insert(name, scalar);
             }
-            Operand::Numeric(edge, &checked.kind)
+            Operand::Value(edge, &checked.kind)
         };
         if let Some(name) = name {
             self.values.insert(name, value.clone());
@@ -747,7 +737,7 @@ impl<'a> Inliner<'a, '_> {
                 continue;
             };
             if let Form::Define { name, mutable, .. } = &stmt.form
-                && let Operand::Numeric(mut edge, _) = operand
+                && let Operand::Value(mut edge, _) = operand
             {
                 let kind = self.binding_kind(module, stmt)?;
                 let key = aggregates::storage_key(kind);
@@ -759,7 +749,7 @@ impl<'a> Inliner<'a, '_> {
                     env.states.insert(name, id);
                     env.bind_edge(name, edge, kind);
                     self.emission.samples.insert(name.to_owned(), edge);
-                    operand = Operand::Numeric(edge, kind);
+                    operand = Operand::Value(edge, kind);
                     if let Some(key) = key {
                         if kind.has_nominal_payload() {
                             private_states.insert(id, key);
@@ -775,7 +765,7 @@ impl<'a> Inliner<'a, '_> {
                     bindings.push((name.as_str(), edge, key));
                 }
             }
-            if matches!(operand, Operand::Value(_) | Operand::Numeric(..)) {
+            if matches!(operand, Operand::Value(..)) {
                 last = Some(operand);
                 last_syntax = syntax;
             }
@@ -789,8 +779,7 @@ impl<'a> Inliner<'a, '_> {
         }
         self.finish_effects(module, module.writes())?;
         let (value, key) = match last {
-            Some(Operand::Numeric(edge, kind)) => (edge, Self::output_identity(kind, last_syntax)?),
-            Some(Operand::Value(edge)) => (edge, None),
+            Some(Operand::Value(edge, kind)) => (edge, Self::output_identity(kind, last_syntax)?),
             _ => (
                 self.builder.pack_activation_values(Vec::new(), source)?,
                 None,
@@ -939,9 +928,7 @@ impl<'a> Inliner<'a, '_> {
         inputs: Vec<PendingValue>,
         syntax: &SyntaxNode,
     ) -> Result<PendingValue, SourceSemanticError> {
-        if let Some(&Operand::Numeric(trigger, _) | &Operand::Value(trigger)) =
-            env.values.get(event)
-        {
+        if let Some(&Operand::Value(trigger, _)) = env.values.get(event) {
             return Ok(trigger);
         }
         match inputs.as_slice() {
@@ -1032,26 +1019,6 @@ impl SemanticBuilder {
         self.require_finite(PendingValue::Input(index), syntax)
     }
 
-    fn reified_kind(
-        &mut self,
-        kind: &Kind,
-        syntax: &SyntaxNode,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        let Some(scalar) = (match kind {
-            Kind::String => Some(BuiltinScalarKind::String),
-            Kind::Bool => Some(BuiltinScalarKind::Bool),
-            Kind::Numeric(k) if k.unit.is_scalar() && k.interval.is_none() => k.repr.builtin(),
-            _ => None,
-        }) else {
-            return Err(internal(
-                SourceSemanticAnchor::for_node(syntax),
-                "kind has no closed scalar identity".into(),
-            ));
-        };
-        let data =
-            SemanticBuilder::reified_data(KindExpr::Named(scalar.kind_id()), Box::new([]), syntax)?;
-        Ok(self.constant_exact(SchemaBody::ReifiedType, data))
-    }
     fn checked_write(
         &mut self,
         action: &crate::draft16::ProviderAccess,

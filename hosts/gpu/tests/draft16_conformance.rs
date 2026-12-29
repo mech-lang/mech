@@ -215,6 +215,10 @@ fn checked_call_boundaries() {
         namespace_parity::identities(executor, opt);
         namespace_parity::refinement_identity(executor, opt);
         namespace_parity::arguments(executor, opt);
+        declaration_identity::kind_arguments(executor, opt);
+        declaration_identity::imported_kinds(executor, opt);
+        declaration_identity::returned_kind(executor, opt);
+        declaration_identity::nominal_kinds(executor, opt);
         lexical_constants::nested_constants(executor, opt);
         lexical_constants::nested_text(executor, opt);
         lexical_constants::named_capture(executor, opt);

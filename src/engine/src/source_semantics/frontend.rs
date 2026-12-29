@@ -3913,9 +3913,9 @@ struct PatternBinding {
     name: String,
 }
 
-struct BuiltinKindPaths(BTreeMap<KindId, CanonicalNominalPath>);
+struct KindPaths(BTreeMap<KindId, CanonicalNominalPath>);
 
-impl BuiltinKindPaths {
+impl KindPaths {
     fn build(anchor: SourceSemanticAnchor) -> Result<Self, SourceSemanticError> {
         BuiltinScalarKind::ALL
             .into_iter()
@@ -3931,9 +3931,157 @@ impl BuiltinKindPaths {
     }
 }
 
-impl NamedKindPathResolver for BuiltinKindPaths {
+impl NamedKindPathResolver for KindPaths {
     fn canonical_path(&self, id: KindId) -> Option<&CanonicalNominalPath> {
         self.0.get(&id)
+    }
+}
+
+/// Project a closed, already substituted type into the same semantic
+/// representation as a kind literal in an ordinary document. Local KindIds
+/// are only indices. The canonical encoder writes their resolved paths.
+#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+impl KindPaths {
+    fn named(
+        &mut self,
+        segments: Vec<String>,
+        anchor: SourceSemanticAnchor,
+    ) -> Result<KindExpr, SourceSemanticError> {
+        let path = CanonicalNominalPath::new(segments)
+            .map_err(|error| internal(anchor, format!("invalid kind identity: {error:?}")))?;
+        let id = KindId::new(
+            self.0
+                .last_key_value()
+                .and_then(|(k, _)| k.get().checked_add(1))
+                .ok_or_else(|| internal(anchor, "kind identity overflow".into()))?,
+        );
+        self.0.insert(id, path);
+        Ok(KindExpr::Named(id))
+    }
+
+    fn checked(
+        &mut self,
+        kind: &crate::draft16::Kind,
+        dimensions: &mut DimensionEnvironmentBuilder,
+        anchor: SourceSemanticAnchor,
+    ) -> Result<KindExpr, SourceSemanticError> {
+        use crate::draft16::{Kind, Size};
+        let invalid = || SourceSemanticError {
+            code: "source-semantics/unsupported-kind-value",
+            message: "the kind value requires a closed storage identity".into(),
+            anchor,
+        };
+        let extent = |size: &Size, dims: &mut DimensionEnvironmentBuilder| match size {
+            Size::Fixed(n) => Ok(DimensionExpr::Constant(*n)),
+            Size::Any => inferred_kind_dimension(dims, anchor),
+            _ => Err(invalid()),
+        };
+        Ok(match kind {
+            Kind::Any => KindExpr::Wildcard,
+            Kind::String => BuiltinScalarKind::String.kind_expr(),
+            Kind::Bool => BuiltinScalarKind::Bool.kind_expr(),
+            Kind::Numeric(k) if k.unit.is_scalar() && k.repr.builtin().is_some() => {
+                let scalar = k.repr.builtin().ok_or_else(invalid)?;
+                match &k.interval {
+                    Some(range) => KindExpr::IntegerInterval(
+                        range
+                            .as_interval(&scalar.schema_body())
+                            .ok_or_else(invalid)?,
+                    ),
+                    None => scalar.kind_expr(),
+                }
+            }
+            Kind::Numeric(k) => {
+                // The spelling used by an importer is not a dimension identity.
+                // Use exact scale components and the ordered declaration keys.
+                let mut path = vec![
+                    "mech".into(),
+                    "quantity".into(),
+                    k.repr.name().into(),
+                    k.unit.scale().numer().to_string(),
+                    k.unit.scale().denom().to_string(),
+                ];
+                if let Some(range) = &k.interval {
+                    path.extend([
+                        "interval".into(),
+                        range.lo.to_string(),
+                        range.hi.to_string(),
+                    ]);
+                }
+                path.push("dimensions".into());
+                for (name, exponent) in k.unit.dimensions() {
+                    path.extend([name.clone(), exponent.to_string()]);
+                }
+                self.named(path, anchor)?
+            }
+            Kind::Nominal {
+                origin,
+                args,
+                sizes,
+                ..
+            } => {
+                use sha2::{Digest, Sha256};
+                // Never put a private representation into the public path.
+                let mut path = vec!["mech".into(), "nominal".into(), origin.clone()];
+                if !args.is_empty() || !sizes.is_empty() {
+                    let bytes = serde_json::to_vec(&(args, sizes)).map_err(|_| invalid())?;
+                    path.push(format!("{:x}", Sha256::digest(bytes)));
+                }
+                self.named(path, anchor)?
+            }
+            Kind::Atom(key) => KindExpr::Atom(*key),
+            Kind::Enum { key, .. } => KindExpr::Enum(*key),
+            Kind::Meta(k) => KindExpr::TypeOf(Box::new(self.checked(k, dimensions, anchor)?)),
+            Kind::Option(k) => KindExpr::Option(Box::new(self.checked(k, dimensions, anchor)?)),
+            Kind::Matrix(k, axes) => KindExpr::Matrix {
+                element: Box::new(self.checked(k, dimensions, anchor)?),
+                dimensions: if axes.is_empty() {
+                    Box::new([
+                        inferred_kind_dimension(dimensions, anchor)?,
+                        inferred_kind_dimension(dimensions, anchor)?,
+                    ])
+                } else {
+                    axes.iter()
+                        .map(|axis| extent(axis, dimensions))
+                        .collect::<Result<_, _>>()?
+                },
+            },
+            Kind::Tuple(kinds) => KindExpr::Tuple(
+                kinds
+                    .iter()
+                    .map(|k| self.checked(k, dimensions, anchor))
+                    .collect::<Result<_, _>>()?,
+            ),
+            Kind::Record(fields) | Kind::Table(fields, _) => {
+                let fields = fields
+                    .iter()
+                    .map(|(name, k)| {
+                        Ok(KindField {
+                            name: name.clone(),
+                            kind: self.checked(k, dimensions, anchor)?,
+                        })
+                    })
+                    .collect::<Result<_, SourceSemanticError>>()?;
+                if let Kind::Table(_, rows) = kind {
+                    KindExpr::Table {
+                        columns: fields,
+                        rows: extent(rows, dimensions)?,
+                    }
+                } else {
+                    KindExpr::Record(fields)
+                }
+            }
+            Kind::Set(k) => KindExpr::Set {
+                element: Box::new(self.checked(k, dimensions, anchor)?),
+                cardinality: inferred_kind_dimension(dimensions, anchor)?,
+            },
+            Kind::Map(k, v) => KindExpr::Map {
+                key: Box::new(self.checked(k, dimensions, anchor)?),
+                value: Box::new(self.checked(v, dimensions, anchor)?),
+                cardinality: inferred_kind_dimension(dimensions, anchor)?,
+            },
+            _ => return Err(invalid()),
+        })
     }
 }
 
@@ -7003,10 +7151,34 @@ impl SemanticBuilder {
         self.exact_literal_constant(annotation, SchemaBody::ReifiedType, data, kind.syntax())
     }
 
+    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    fn checked_kind_value(
+        &mut self,
+        kind: &crate::draft16::Kind,
+        syntax: &SyntaxNode,
+    ) -> Result<PendingValue, SourceSemanticError> {
+        let anchor = SourceSemanticAnchor::for_node(syntax);
+        let mut paths = KindPaths::build(anchor)?;
+        let mut dimensions = DimensionEnvironmentBuilder::new();
+        let expr = paths.checked(kind, &mut dimensions, anchor)?;
+        let data = Self::encode_kind_value(expr, dimensions.into_declarations(), &paths, anchor)?;
+        Ok(self.constant_exact(SchemaBody::ReifiedType, data))
+    }
+
     fn reified_data(
         kind: KindExpr,
         dimensions: Box<[DimensionParameterDeclaration]>,
         syntax: &SyntaxNode,
+    ) -> Result<ValueDataDraft, SourceSemanticError> {
+        let anchor = SourceSemanticAnchor::for_node(syntax);
+        Self::encode_kind_value(kind, dimensions, &KindPaths::build(anchor)?, anchor)
+    }
+
+    fn encode_kind_value(
+        kind: KindExpr,
+        dimensions: Box<[DimensionParameterDeclaration]>,
+        paths: &KindPaths,
+        anchor: SourceSemanticAnchor,
     ) -> Result<ValueDataDraft, SourceSemanticError> {
         if matches!(&kind, KindExpr::IntegerInterval(_)) {
             return Ok(ValueDataDraft::Type(ReifiedTypeDraft::Kind {
@@ -7014,10 +7186,8 @@ impl SemanticBuilder {
                 dimension_parameters: dimensions,
             }));
         }
-        let anchor = SourceSemanticAnchor::for_node(syntax);
-        let paths = BuiltinKindPaths::build(anchor)?;
         let reified =
-            ReifiedKind::from_closed_kind(&kind, &dimensions, &paths).map_err(|error| {
+            ReifiedKind::from_closed_kind(&kind, &dimensions, paths).map_err(|error| {
                 internal(
                     anchor,
                     format!("unable to canonicalize kind value: {error:?}"),

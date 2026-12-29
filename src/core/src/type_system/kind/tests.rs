@@ -234,6 +234,18 @@ fn nominal_templates_survive_substitution_and_import() {
 }
 
 #[test]
+fn a_type_reference_neither_contains_nor_consumes_an_owner() {
+    let mut kinds = Kinds::new("source");
+    kinds.declare("<token!>", "<u64>", true).unwrap();
+    let token = kinds.resolve("<token>").unwrap();
+    let named = Kind::Meta(Box::new(token.clone()));
+    assert!(token.affine() && token.has_nominal_payload());
+    assert!(!named.affine() && !named.has_nominal_payload());
+    assert!(Kind::Tuple(vec![named, token]).has_nominal_payload());
+    assert!(Kind::Meta(Box::new(Kind::Parameter("T".into()))).has_parameters());
+}
+
+#[test]
 fn callable_bounds_and_variance() {
     let mut k = Kinds::new("relay");
     k.declare("<logger>", "<@{:write(line<string>)}>", false)

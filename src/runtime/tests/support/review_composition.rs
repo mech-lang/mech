@@ -5,6 +5,8 @@ use mech_engine::resident::ResidentBackend;
 
 #[path = "catalog_parity.rs"]
 pub mod catalog_parity;
+#[path = "declaration_identity.rs"]
+pub mod declaration_identity;
 #[path = "lexical_constants.rs"]
 pub mod lexical_constants;
 #[path = "matrix_lanes.rs"]

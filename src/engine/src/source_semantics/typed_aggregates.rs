@@ -17,6 +17,14 @@ pub(in crate::source_semantics) fn storage_key(kind: &Kind) -> Option<[u8; 32]> 
         return Some(hash.finalize().into());
     }
     match kind {
+        Kind::Meta(_) => {
+            // All reified kinds use the same physical schema. A retained
+            // slot must still reject migration between different witnesses.
+            let mut hash = Sha256::new();
+            hash.update(b"mech-kind-state-v1");
+            hash.update(serde_json::to_vec(kind).expect("serializable checked kind"));
+            Some(hash.finalize().into())
+        }
         Kind::Numeric(k) if k.repr == Repr::Cr64 => Some(numeric_boundaries::complex_key(k)),
         Kind::Numeric(k) if !k.unit.is_scalar() || k.interval.is_some() => {
             Some(numeric_boundaries::unit_key(k))
@@ -235,7 +243,7 @@ impl Scalars<'_> {
         self.builder.require_extents(
             checks,
             |i| match inputs.get(i)? {
-                Operand::Numeric(edge, _) | Operand::Value(edge) => Some(*edge),
+                Operand::Value(edge, _) => Some(*edge),
                 _ => None,
             },
             result,
@@ -400,10 +408,10 @@ impl Scalars<'_> {
                 self.optional_store(module, locals, expr, kind, Destination::Initializer, slots)
             }
             (Expr::Name(name), _) => match scope.get(name.as_str()) {
-                Some(Operand::Numeric(edge, actual)) if *actual == kind => {
+                Some(Operand::Value(edge, actual)) if *actual == kind => {
                     self.read_edge(module, name, *edge)
                 }
-                Some(Operand::Numeric(edge, Kind::Table(source, Size::Fixed(rows))))
+                Some(Operand::Value(edge, Kind::Table(source, Size::Fixed(rows))))
                     if matches!(kind, Kind::Table(..)) =>
                 {
                     let count = usize::try_from(*rows)
@@ -438,7 +446,7 @@ impl Scalars<'_> {
                     }
                     self.store_table(module, source, values, kind)
                 }
-                Some(Operand::Numeric(edge, actual)) => {
+                Some(Operand::Value(edge, actual)) => {
                     let current = self.read_edge(module, name, *edge)?;
                     self.store_member(current, actual, kind)
                 }
@@ -663,7 +671,7 @@ impl Scalars<'_> {
         self.builder.resolved_row(source, syntax, |builder, item| {
             let mut scope = self.aggregates.cloned().unwrap_or_default();
             let mut locals = locals.clone();
-            scope.insert(name, Operand::Numeric(item, input));
+            scope.insert(name, Operand::Value(item, input));
             if let Some(scalar) = Scalar::declared(item, input) {
                 locals.insert(name, scalar);
             }
@@ -1047,7 +1055,7 @@ impl<'g> Scalars<'g> {
                 return self.store_optional_payload(edge, source, payload, site);
             }
             Expr::Name(name)
-                if let Some(&Operand::Numeric(edge, Kind::Option(source))) =
+                if let Some(&Operand::Value(edge, Kind::Option(source))) =
                     self.aggregates.and_then(|scope| scope.get(name.as_str())) =>
             {
                 return self.store_optional_payload(edge, source, payload, site);
@@ -1268,7 +1276,7 @@ impl<'g> Scalars<'g> {
         // Select the physical column directly for t.key[i] and t[i].key.
         // Only a whole-column expression needs the logical row transpose.
         let (column, kind, index, parent) = if let Some((name, Some(key), index)) = address(expr)
-            && let Some(&Operand::Numeric(table, Kind::Table(..))) =
+            && let Some(&Operand::Value(table, Kind::Table(..))) =
                 self.aggregates.and_then(|scope| scope.get(name))
             && let Expr::Field(_, _, site) | Expr::Index(_, _, site) = expr
         {
@@ -1337,6 +1345,12 @@ impl SemanticBuilder {
             Kind::String => BuiltinSchema::String,
             Kind::Bool => BuiltinSchema::Bool,
             Kind::Numeric(number) => return Ok(Self::numeric_schema(number.repr)),
+            Kind::Meta(_) => {
+                return Ok(SchemaDraft {
+                    body: SchemaBody::ReifiedType,
+                    dimension_parameters: Box::new([]),
+                });
+            }
             _ => {
                 return Err(SourceSemanticError {
                     code: "source-semantics/unsupported-checked-call",
