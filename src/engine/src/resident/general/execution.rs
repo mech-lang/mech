@@ -8629,6 +8629,66 @@ mod tests {
     }
 
     #[test]
+    fn control_result_materialization_charges_owned_storage_without_a_kernel_stage()
+    -> Result<(), ResidentKernelError> {
+        use mech_core::MemoryBudgetDimension as Dimension;
+        let mut plan = budget::detached_turn_plan(Default::default())?;
+        plan.allocations = Box::default();
+        plan.arenas = Box::default();
+        plan.demand.retained_nodes = 4;
+        let cost = budget::resident_cost! {
+            output_bytes: 48,
+            output_elements: 3,
+            retained_nodes: 2,
+            ..budget::KernelCostEstimate::default()
+        };
+        // Losing a kernel stage must still fail for ordinary admission.
+        let admit = |p, control| {
+            budget::with_resident_turn_plan(p, || {
+                let pending = budget::PreparedKernel::new((), cost);
+                if control {
+                    pending.admit_control()
+                } else {
+                    pending.admit()
+                }
+                .map(|permit| permit.into_plan())
+            })
+        };
+        assert_eq!(
+            admit(plan.clone(), false),
+            Err(ResidentKernelError::InvalidShape)
+        );
+        for (dimension, required) in [
+            (Dimension::OutputBytes, 48),
+            (Dimension::OutputElements, 3),
+            (Dimension::RetainedNodes, 6),
+        ] {
+            let mut short = plan.clone();
+            let limits = &mut short.budget_limits;
+            let limit = required - 1;
+            match dimension {
+                Dimension::OutputBytes => limits.max_output_bytes = Some(limit),
+                Dimension::OutputElements => limits.max_output_elements = Some(limit),
+                Dimension::RetainedNodes => limits.max_retained_nodes = Some(limit),
+                _ => unreachable!(),
+            }
+            assert_eq!(
+                admit(short, true),
+                Err(ResidentKernelError::ResourceLimit {
+                    phase: mech_core::ResidentResourcePhase::Admission,
+                    dimension,
+                    required,
+                    limit,
+                })
+            );
+        }
+        plan.budget_limits.max_output_bytes = Some(48);
+        plan.budget_limits.max_output_elements = Some(3);
+        plan.budget_limits.max_retained_nodes = Some(6);
+        admit(plan, true)
+    }
+
+    #[test]
     fn match_conversion_peak_counts_prior_and_candidate_snapshot_nodes()
     -> Result<(), ResidentKernelError> {
         let prior = 32_770;

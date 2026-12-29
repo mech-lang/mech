@@ -103,11 +103,29 @@ pub(super) enum LocalStorage {
 }
 impl LocalStorage {
     pub(super) fn for_body(body: &crate::ControlOperationBody) -> Self {
-        if matches!(body, crate::ControlOperationBody::Comprehension(_)) {
-            Self::Collection
-        } else {
-            Self::Derived
+        match body {
+            crate::ControlOperationBody::Comprehension(_) => Self::Collection,
+            crate::ControlOperationBody::Match(control) => Self::for_match(control),
+            _ => Self::Derived,
         }
+    }
+
+    /// An arm may yield a materialized collection, even for fixed axes.
+    /// The common output must then hold a snapshot. Other arms can already
+    /// publish dense values into it. Never inspect unrelated operations or
+    /// assume the last operation is the one yielded.
+    fn for_match(control: &crate::MatchDeclaration) -> Self {
+        for arm in &control.arms {
+            let crate::ControlValue::Local { node, .. } = arm.body.yield_value else {
+                continue;
+            };
+            if let Some(producer) = arm.body.operations.iter().find(|op| op.node == node)
+                && Self::for_body(&producer.body) == Self::Collection
+            {
+                return Self::Collection;
+            }
+        }
+        Self::Derived
     }
 }
 pub(super) type LocalDefinition = (bool, LocalStorage, u32, u32, SchemaId);
@@ -215,11 +233,15 @@ pub(super) fn owns_output(artifact: &ProgramArtifact, mut slot: CellSlotId) -> b
         };
         match declaration.producer {
             ProducerReference::NodeOutput { node, .. } => {
-                return matches!(
-                    artifact.nodes()[node.get() as usize].body,
+                return match &artifact.nodes()[node.get() as usize].body {
                     crate::ExecutableNodeBody::Comprehension(_)
-                        | crate::ExecutableNodeBody::Iteration(_)
-                );
+                    | crate::ExecutableNodeBody::Iteration(_) => true,
+                    crate::ExecutableNodeBody::Activation(control)
+                    | crate::ExecutableNodeBody::Match(control) => {
+                        LocalStorage::for_match(control) == LocalStorage::Collection
+                    }
+                    _ => false,
+                };
             }
             ProducerReference::Output {
                 source: ArtifactSource::Slot(source),
@@ -858,7 +880,7 @@ pub(super) fn bind_inner(
                         else {
                             unreachable!()
                         };
-                        prepared.arms = arms;
+                        prepared.bind_arms(arms)?;
                         instructions.push(ActivatedCollectionStep::Operation {
                             node: index,
                             work: 0,

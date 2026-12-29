@@ -598,6 +598,29 @@ pub(crate) fn apply_observed_turn_demand(
     refine_turn_demand(plan.borrow(), observed, final_output, None)
 }
 
+/// A control block can materialize its selected result directly into
+/// an arena-owned payload. No kernel transaction owns those bytes. Keep
+/// ordinary stage validation whenever the plan actually has such an owner.
+#[cfg(feature = "resident-artifact")]
+pub(crate) fn refine_control_output(
+    base: &TurnMemoryPlan,
+    observed: ResourceDemand,
+) -> Result<TurnMemoryPlan, MemoryPlanError> {
+    if base.call.is_some()
+        || !base.transactions.is_empty()
+        || base.allocations.iter().any(is_transaction_stage_allocation)
+    {
+        return apply_observed_turn_demand(base, observed, None);
+    }
+    // The selected arm's locals stay live during materialization. Charge
+    // both populations and keep the result's full byte and element limits.
+    // The permit checks these totals before admitting the payload write.
+    let mut plan = base.clone();
+    plan.demand = checked_demand_add(base.demand, observed)?;
+    plan.output_bytes = base.output_bytes.max(observed.persistent_bytes);
+    Ok(plan)
+}
+
 #[cfg(feature = "resident-artifact")]
 pub(crate) fn refine_turn_demand(
     base: &TurnMemoryPlan,

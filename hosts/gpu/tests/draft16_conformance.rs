@@ -233,6 +233,7 @@ fn checked_call_boundaries() {
         specialization_parity::aliases(executor, opt);
         specialization_parity::dependent(executor, opt);
         specialization_parity::higher_order(executor, opt);
+        specialization_parity::collection_results(executor, opt);
         specialization_parity::observe(executor, opt);
         specialization_parity::variance(executor, opt);
         specialization_parity::labels(executor, opt);

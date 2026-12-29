@@ -290,6 +290,29 @@ pub struct ActivatedMatchNode {
     pub capture_sources: Box<[ResidentReadLocation]>,
 }
 
+impl ActivatedMatchNode {
+    /// The publication path can materialize a snapshot from dense lanes.
+    /// All other copies require matching physical layouts, even when the
+    /// declared schemas or logical shapes agree.
+    fn bind_arms(&mut self, arms: Box<[ActivatedMatchArm]>) -> Result<(), ResidentActivationError> {
+        let target = self.write.region;
+        for arm in &arms {
+            let source = arm.body.yield_value.region();
+            if target.kind != ResidentValueKind::Snapshot
+                && (target.kind != source.kind
+                    || target.len != source.len
+                    || target.shape != source.shape)
+            {
+                return Err(ResidentActivationError::UnsupportedControlLayout {
+                    node: self.artifact_node,
+                });
+            }
+        }
+        self.arms = arms;
+        Ok(())
+    }
+}
+
 #[derive(Clone, Debug)]
 pub enum ActivatedIterationCount {
     Literal(u64),
@@ -14061,7 +14084,7 @@ fn build_plan(
         else {
             unreachable!()
         };
-        matched.arms = arms;
+        matched.bind_arms(arms)?;
     }
     let mut pending = activation_steps
         .into_iter()
@@ -25325,7 +25348,7 @@ fn bind_control_block(
                     let ActivatedTurnStep::Match(prepared) = &mut steps[index as usize] else {
                         unreachable!()
                     };
-                    prepared.arms = arms;
+                    prepared.bind_arms(arms)?;
                 }
                 crate::ControlOperationBody::Iteration(nested) => {
                     let prepared = iteration::prepare(

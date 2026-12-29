@@ -2036,6 +2036,7 @@ pub(crate) struct PublishedOutputFootprint {
 #[derive(Clone, Copy)]
 enum PublicationPlan {
     Estimated,
+    Control,
     Measured(PublishedOutputFootprint),
     PackedMatrix(PublishedOutputFootprint),
 }
@@ -2186,13 +2187,19 @@ impl KernelCostEstimate {
         observe_control_work(self.demand)?;
         let active = with_active_turn_plan(|plan| plan.clone());
         if let Some(active) = active {
+            if matches!(publication, PublicationPlan::Control) && self.demand.persistent_bytes != 0
+            {
+                return crate::memory_planner::refine_control_output(&active, self.demand)
+                    .map_err(memory_plan_kernel_error)
+                    .and_then(ResidentBudgetPermit::from_turn_plan);
+            }
             let fixed = active
                 .call
                 .as_ref()
                 .and_then(|call| call.outputs.first())
                 .map_or(0, |output| output.value.current_address_span_bytes);
             let final_output = match publication {
-                PublicationPlan::Estimated => None,
+                PublicationPlan::Estimated | PublicationPlan::Control => None,
                 PublicationPlan::Measured(output) => Some(output),
                 PublicationPlan::PackedMatrix(output) => Some(output),
             }
@@ -2628,7 +2635,7 @@ impl<P> PreparedKernel<P> {
         let _scope = ControlWorkScopeGuard::enter();
         Ok(AdmittedKernel {
             plan: self.plan,
-            _permit: self.cost.checked()?,
+            _permit: self.cost.turn_plan(PublicationPlan::Control)?,
         })
     }
 }

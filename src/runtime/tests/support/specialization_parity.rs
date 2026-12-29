@@ -121,6 +121,36 @@ out"
 }
 
 #[test]
+fn checked_row_returns_preserve_collection_storage() {
+    cpu(collection_results);
+}
+
+pub fn collection_results(ex: &GraphNumericBackend, opt: Optimizations) {
+    let checked = r#"copy(x<[m]:1,3>) => <[m]:1,3> :=
+  valid! := true
+  [v | v <- x].
+xs<[m]:1,3> := [1 2 3]
+out := copy(xs)
+out"#;
+    on_routes(ex, opt, checked, |rt| assert_row(rt, &[1., 2., 3.]));
+    // A dense input and a collection can reach the same result slot.
+    // Both arms must provide 1x3 rows with their own values.
+    let select = r#"choose(x<[m]:1,3>, direct<bool>) => <[m]:1,3>
+  ├ (*, true) => x
+  └ (*, *) => [v + 1<m> | v <- x].
+xs<[m]:1,3> := [1 2 3]
+~direct<bool> := true
+~> tick { direct = false }
+out := choose(xs, direct)
+out"#;
+    on_routes(ex, opt, select, |rt| {
+        assert_row(rt, &[1., 2., 3.]);
+        rt.step_active_program().unwrap();
+        assert_row(rt, &[2., 3., 4.]);
+    });
+}
+
+#[test]
 fn imported_generic_observation_requires_a_checked_body() {
     cpu(observe);
 }
