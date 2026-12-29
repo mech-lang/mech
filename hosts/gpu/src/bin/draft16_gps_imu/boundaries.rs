@@ -354,3 +354,42 @@ fn independent_events() {
         }
     }
 }
+
+#[test]
+fn packet_guards_share_the_activation_scope_with_an_independent_sibling() {
+    let source = SOURCE
+        .replace(
+            "~points<u64> := 0",
+            "~points<u64> := 4u64 - 4u64\nidle := 0u64",
+        )
+        .replace(
+            "rate = 1.0 / @feed/elapsed",
+            "period := @feed/elapsed\n  positive! := period > 0.0\n  rate = 1.0 / period",
+        )
+        + "\n~> idle { token := 1u64 }\n";
+    installed(&source, |rt, feed| {
+        let mut expected = Expected::default();
+        for (frame, accepted) in [
+            (Frame::new("sibling", "imu", vec![], [1.; 3], 0.), true),
+            (packet(vec![1, 30001, 2], 0.5), true),
+            (packet(vec![3, 4], -0.5), false),
+            (packet(vec![5], -0.25), false),
+            (packet(vec![6], 0.25), true),
+        ] {
+            let turn = graph_sensor::turn(rt, feed, &frame);
+            if accepted {
+                turn.unwrap();
+                expected.commit(&frame);
+            } else {
+                let error = turn.unwrap_err();
+                assert!(
+                    format!("{error:?}").contains("LexicalIntegrity"),
+                    "{error:?}"
+                );
+                assert_eq!(rt.resident_staged_effect_count(), Some(1));
+            }
+            feed.verify(&frame, accepted);
+            expected.verify(rt);
+        }
+    });
+}

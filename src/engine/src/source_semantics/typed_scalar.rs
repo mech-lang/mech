@@ -51,10 +51,6 @@ impl Scalar {
         }
     }
 
-    pub(super) fn set_edge(&mut self, edge: PendingValue) {
-        self.edge = Some(edge);
-    }
-
     pub(super) fn edge(&self) -> PendingValue {
         self.edge.expect("converted scalar has an artifact edge")
     }
@@ -158,7 +154,7 @@ impl Scalars<'_> {
         locals: &Locals<'_>,
         expr: &Expr,
         checked: &crate::draft16::CheckedValue,
-        slots: &super::tick::Slots<'_>,
+        slots: &super::Slots<'_>,
     ) -> Result<PendingValue> {
         let edge = self.value(module, locals, expr, &checked.kind, checked.site, slots)?;
         let plan = &checked.witnesses;
@@ -195,7 +191,7 @@ impl Scalars<'_> {
         expr: &Expr,
         kind: &Kind,
         site: Destination,
-        slots: &super::tick::Slots<'_>,
+        slots: &super::Slots<'_>,
     ) -> Result<PendingValue> {
         match kind {
             Kind::Nominal { repr, .. }
@@ -229,7 +225,7 @@ impl Scalars<'_> {
         module: &Module,
         locals: &Locals<'_>,
         expr: &Expr,
-        slots: &super::tick::Slots<'_>,
+        slots: &super::Slots<'_>,
     ) -> Result<PendingValue> {
         let text = match expr {
             Expr::Text(text) => text.as_str(),
@@ -262,7 +258,7 @@ impl Scalars<'_> {
         locals: &Locals<'_>,
         expr: &Expr,
         depth: usize,
-        slots: &super::tick::Slots<'_>,
+        slots: &super::Slots<'_>,
     ) -> Result<PendingValue> {
         let (lhs, rhs, site) = match expr {
             Expr::Bool(b) => {
@@ -361,7 +357,7 @@ impl Scalars<'_> {
         locals: &Locals<'_>,
         expr: &Expr,
         depth: usize,
-        slots: &super::tick::Slots<'_>,
+        slots: &super::Slots<'_>,
     ) -> Result<Scalar> {
         let depth = depth.max(self.depth);
         self.emission.remaining = self
@@ -437,7 +433,7 @@ impl Scalars<'_> {
     /// a send. The declared limit is unchanged by the linked inventory.
     fn selected_call(
         &mut self,
-        slot: &tick::Slot<'_>,
+        slot: &Slot<'_>,
         call: &crate::draft16::CheckedCall,
         args: &[Operand<'_>],
     ) -> Result<PendingValue> {
@@ -501,7 +497,7 @@ impl Scalars<'_> {
         module: &Module,
         locals: &Locals<'_>,
         expr: &'a Expr,
-        slots: &super::tick::Slots<'_>,
+        slots: &super::Slots<'_>,
     ) -> Result<(PendingValue, &'a Kind)> {
         let receiver;
         let (name, args, site) = match expr {
@@ -528,7 +524,7 @@ impl Scalars<'_> {
         args: &[Expr],
         plan: &crate::draft16::CheckedCall,
         locals: &Locals<'_>,
-        slots: &super::tick::Slots<'_>,
+        slots: &super::Slots<'_>,
     ) -> Result<PendingValue> {
         let mut values = Vec::with_capacity(args.len());
         for (source, arg) in args.iter().enumerate() {
@@ -868,6 +864,41 @@ impl Scalars<'_> {
                 && let Some(value) = Scalar::declared(edge, &param.kind)
             {
                 locals.insert(key, value);
+            }
+        }
+        // A helper reads its formal view from the same checked observation
+        // as its caller. Bind only the exact paths in this call's summary.
+        let mut samples = Vec::new();
+        if let Some(call) = call {
+            for req in &call.summary.requires {
+                if req.access.operation != ":read" {
+                    continue;
+                }
+                let Some(Operand::Context { name, .. }) = args.get(req.input) else {
+                    return Err(self.error("missing context for checked read"));
+                };
+                let formal = f.signature.inputs[req.input]
+                    .name
+                    .as_deref()
+                    .ok_or_else(|| self.error("unnamed context parameter"))?;
+                let path = &req.access.path;
+                let edge = self
+                    .emission
+                    .samples
+                    .get(&format!("{name}/{path}"))
+                    .ok_or_else(|| self.error("unbound checked observation"))?;
+                let kind = req
+                    .access
+                    .payload
+                    .as_ref()
+                    .ok_or_else(|| self.error("untyped checked observation"))?;
+                samples.push((format!("{formal}/{path}"), *edge, kind));
+            }
+        }
+        for (name, edge, kind) in &samples {
+            scope.insert(name, Operand::Numeric(*edge, kind));
+            if let Some(value) = Scalar::declared(*edge, kind) {
+                locals.insert(name, value);
             }
         }
         let mut last = None;

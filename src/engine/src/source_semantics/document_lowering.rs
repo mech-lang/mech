@@ -803,20 +803,13 @@ fn compile_collected_document(
             anchor,
         });
     };
-    // Constraint query outputs are separate from the implicit document result.
-    let constraint_outputs = std::mem::take(&mut builder.outputs);
-    if let Some((value, syntax)) = builder.retained_result.take() {
-        builder.publish("document:captured-result", None, value, &syntax);
-    } else if retained_result_boundary.is_some() {
-        return Err(internal(
-            anchor,
-            "retained document boundary has no result".to_owned(),
-        ));
-    }
-    let result = builder.publish_program_result(last.value, &last.syntax, last.program_visible);
-    if interactive {
-        builder.outputs.extend(constraint_outputs);
-    }
+    let result = builder.publish_program_result(
+        last.value,
+        &last.syntax,
+        last.program_visible,
+        interactive,
+        retained_result_boundary.is_some(),
+    )?;
     let mut output_bindings = vec![result];
     let mut document_exports = Vec::new();
     let mut exported_names = BTreeSet::new();
@@ -1509,15 +1502,7 @@ fn compile_document_units_inner(
                     });
                 }
                 let name = format!("{}!", node_text(&name)?);
-                if builder.control_depth != 0
-                    || !builder.active_functions.is_empty()
-                    || builder.local_mutation_depth != 0
-                {
-                    builder.lexical_assertion(value, name, invariant.syntax())?;
-                } else {
-                    builder.publish(&name, None, value, invariant.syntax());
-                    builder.constraints.push(PendingConstraint { name, value });
-                }
+                builder.assert_condition(value, name, invariant.syntax())?;
                 refresh_deferred_inline(builder, deferred_inline, presentation, &mut last)?;
             }
             DocumentUnit::Comment(inline) => {
@@ -1853,17 +1838,44 @@ impl SemanticBuilder {
         .ok_or_else(|| missing_kind_child(syntax, "an assignment target"))?;
         let stem = self.required(target.stem(), target.syntax(), "an assignment target stem")?;
         let name = node_text(stem.syntax())?;
-        if name == trigger_name {
+        Self::check_trigger_write(&name, trigger_name, syntax)?;
+        self.assignment_state(&target).map(Some)
+    }
+
+    pub(super) fn claim_ordinary_state(
+        &mut self,
+        state: u32,
+        syntax: &SyntaxNode,
+    ) -> Result<(), SourceSemanticError> {
+        if self.activation_owned_states.contains(&state) {
+            return Err(SourceSemanticError {
+                code: "source-semantics/activation-state-writer-conflict",
+                message:
+                    "mutable state cannot have both ordinary and activation-scoped assignments"
+                        .to_owned(),
+                anchor: SourceSemanticAnchor::for_node(syntax),
+            });
+        }
+        self.ordinary_written_states.insert(state);
+        Ok(())
+    }
+
+    pub(super) fn check_trigger_write(
+        name: &str,
+        trigger: &str,
+        syntax: &SyntaxNode,
+    ) -> Result<(), SourceSemanticError> {
+        if name == trigger {
             return Err(SourceSemanticError {
                 code: "source-semantics/activation-trigger-write",
                 message: "an activation scope cannot write its own trigger".to_owned(),
                 anchor: SourceSemanticAnchor::for_node(syntax),
             });
         }
-        self.assignment_state(&target).map(Some)
+        Ok(())
     }
 
-    fn claim_activation_states(
+    pub(super) fn claim_activation_states(
         &mut self,
         states: &[u32],
         syntax: &SyntaxNode,
@@ -2081,7 +2093,7 @@ impl SemanticBuilder {
             );
             self.activation_assignment_depth -= 1;
             let value = value?;
-            self.publish_activation_states(value, &states, activation.syntax())?;
+            self.publish_activation_states(value, &states, &[], activation.syntax())?;
             return Ok(value);
         }
         let items = activation
@@ -2209,17 +2221,18 @@ impl SemanticBuilder {
             },
         });
         let activation_value = PendingValue::Node(index);
-        self.publish_activation_states(activation_value, &states, activation.syntax())?;
+        self.publish_activation_states(activation_value, &states, &[], activation.syntax())?;
         Ok(activation_value)
     }
 
     // A handler produces a candidate only when its trigger fires. Reads
     // after the handler depend on the retained slot, which is available
     // on every turn, including the initial publication and unrelated events.
-    fn publish_activation_states(
+    pub(super) fn publish_activation_states(
         &mut self,
         candidate: PendingValue,
         states: &[u32],
+        forwarded: &[(u32, PendingValue)],
         syntax: &SyntaxNode,
     ) -> Result<(), SourceSemanticError> {
         for (ordinal, state) in states.iter().copied().enumerate() {
@@ -2230,7 +2243,22 @@ impl SemanticBuilder {
             let selected = self.select_values(candidate, vec![Some(selector)], syntax)?;
             let writer = self.states[state as usize].producer_node as usize;
             self.nodes[writer].inputs[0] = selected;
-            self.activation_publications.insert(state);
+        }
+        for &(state, selected) in forwarded {
+            let writer = self.states[state as usize].producer_node as usize;
+            self.nodes[writer].inputs[0] = selected;
+        }
+        // A direct history shift can capture an earlier register. All
+        // captures of this activation must precede *every* writer, even
+        // when they are separate nodes or registers were declared in a
+        // different order. Only the completed group is visible afterwards.
+        let end = self.nodes.len();
+        for state in states
+            .iter()
+            .copied()
+            .chain(forwarded.iter().map(|&(s, _)| s))
+        {
+            self.activation_publications.insert(state, end);
         }
         Ok(())
     }
@@ -2248,7 +2276,7 @@ impl SemanticBuilder {
             // After the sole handler writer there can be no later version
             // in this turn. A consumer can read the retained slot directly.
             PendingBinding::MutableState(state)
-                if self.activation_publications.contains(&state) =>
+                if self.activation_publications.contains_key(&state) =>
             {
                 return Ok(PendingValue::State(state));
             }
@@ -2277,21 +2305,17 @@ impl SemanticBuilder {
     /// occur after all candidates without introducing another state writer.
     pub(super) fn order_document_state_writers(&mut self) {
         let mut order = (0..self.nodes.len()).collect::<Vec<_>>();
-        // A handler's scratch result is absent at activation. Place the state
-        // writer just after its selector, so later nodes read the published
-        // initializer or successor even when the handler is dormant.
-        order.sort_by_key(|&index| {
-            let node = &self.nodes[index];
-            match node.state {
-                None => (index, false),
-                Some(state) if self.activation_publications.contains(&state) => {
-                    let PendingValue::Node(selector) = node.inputs[0] else {
-                        unreachable!("an activation writer always takes its selector")
-                    };
-                    (selector as usize, true)
-                }
-                Some(_) => (usize::MAX, true),
-            }
+        // Place each handler's writers at the end of its candidate
+        // calculations. Ordinary writers still follow the entire document.
+        order.sort_by_key(|&index| match self.nodes[index].state {
+            None => (index, true),
+            Some(state) => (
+                self.activation_publications
+                    .get(&state)
+                    .copied()
+                    .unwrap_or(usize::MAX),
+                false,
+            ),
         });
         let mut indices = vec![0; order.len()];
         for (new, old) in order.iter().enumerate() {
@@ -2341,7 +2365,7 @@ impl SemanticBuilder {
     }
 
     pub(super) fn current_state_value(&self, state: u32) -> PendingValue {
-        if self.activation_publications.contains(&state) {
+        if self.activation_publications.contains_key(&state) {
             return PendingValue::State(state);
         }
         let writer = self.states[state as usize].producer_node as usize;
@@ -2416,16 +2440,7 @@ impl SemanticBuilder {
         }
         let state = self.assignment_state(&target)?;
         if self.activation_assignment_depth == 0 {
-            if self.activation_owned_states.contains(&state) {
-                return Err(SourceSemanticError {
-                    code: "source-semantics/activation-state-writer-conflict",
-                    message:
-                        "mutable state cannot have both ordinary and activation-scoped assignments"
-                            .to_owned(),
-                    anchor: SourceSemanticAnchor::for_node(syntax),
-                });
-            }
-            self.ordinary_written_states.insert(state);
+            self.claim_ordinary_state(state, syntax)?;
         }
         let expected = self.schema_draft_of(PendingValue::State(state))?;
         if let Some(subscripts) = target.subscripts() {

@@ -3,6 +3,25 @@
 use super::*;
 
 impl SemanticBuilder {
+    /// Root conditions constrain publication, whereas a condition in a
+    /// block checks one visit and must run before any later operation.
+    pub(super) fn assert_condition(
+        &mut self,
+        value: PendingValue,
+        name: String,
+        syntax: &SyntaxNode,
+    ) -> Result<(), SourceSemanticError> {
+        if self.control_depth != 0
+            || !self.active_functions.is_empty()
+            || self.local_mutation_depth != 0
+        {
+            return self.lexical_assertion(value, name, syntax);
+        }
+        self.publish(&name, None, value, syntax);
+        self.constraints.push(PendingConstraint { name, value });
+        Ok(())
+    }
+
     pub(super) fn lexical_assertion(
         &mut self,
         condition: PendingValue,

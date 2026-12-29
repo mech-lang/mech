@@ -3,55 +3,79 @@
 use super::*;
 
 impl Module {
-    /// Compare handler declarations in the same lexical environment before
-    /// assigning fresh witnesses. Two copies of the same generator have
-    /// distinct output IDs, even when their declarations are identical.
-    pub(super) fn resolve_schedule(&self) -> Option<Vec<String>> {
-        let handlers: Vec<_> = self
-            .handlers
-            .iter()
-            .map(|(name, body)| (name.as_str(), body.as_slice()))
-            .collect();
-        // Two independent clocks require no synthetic combined handler.
-        // The access walk below still rejects overlapping observations and writers.
-        if handlers.len() <= 2 {
-            return Some(
-                handlers
-                    .into_iter()
-                    .map(|(name, _)| name.to_owned())
-                    .collect(),
-            );
-        }
-        if handlers.len() != 3 {
-            return None;
-        }
-        for (first, a) in &handlers {
-            for (second, b) in &handlers {
-                if first == second || a.is_empty() || b.is_empty() {
+    /// Compare expressions before assigning fresh witnesses to their
+    /// occurrences. A packet alias describes a sequence of existing clocks.
+    /// A declared local trigger is always an independent activation.
+    pub(super) fn composed_handlers(&self) -> Vec<(String, Vec<String>)> {
+        let packet = |name: &str| {
+            name != "tick"
+                && !self
+                    .globals
+                    .iter()
+                    .any(|s| matches!(&s.form, Form::Define { name: key, .. } if key == name))
+        };
+        let mut aliases = Vec::new();
+        for (name, _) in &self.schedule {
+            let mut rest = self.handlers[name].as_slice();
+            if !packet(name) || rest.is_empty() {
+                continue;
+            }
+            let mut parts = Vec::new();
+            for (candidate, _) in &self.schedule {
+                let part = &self.handlers[candidate];
+                if name == candidate
+                    || !packet(candidate)
+                    || part.is_empty()
+                    || self.handler_positions[name] != self.handler_positions[candidate]
+                    || part.len() >= self.handlers[name].len()
+                    || !part
+                        .iter()
+                        .map(|s| &s.form)
+                        .eq(rest.iter().take(part.len()).map(|s| &s.form))
+                {
                     continue;
                 }
-                let (_, both) = handlers
-                    .iter()
-                    .find(|(name, _)| name != first && name != second)?;
-                if a.iter()
-                    .chain(*b)
-                    .map(|s| &s.form)
-                    .eq(both.iter().map(|s| &s.form))
-                {
-                    return Some(vec![first.to_string(), second.to_string()]);
-                }
+                parts.push(candidate.clone());
+                rest = &rest[part.len()..];
+            }
+            if rest.is_empty() && parts.len() > 1 {
+                aliases.push((name.clone(), parts));
             }
         }
-        None
+        aliases
     }
 
-    pub(crate) fn scheduled_handlers(&self) -> Option<impl Iterator<Item = (&str, &[Statement])>> {
-        Some(
-            self.schedule
-                .as_ref()?
+    /// Only disjoint clocks with exactly the same observations can be
+    /// scheduled by the constituent activations. Keep source order for
+    /// effects, including when independent output equations move later.
+    pub(super) fn resolve_schedule(&mut self, aliases: Vec<(String, Vec<String>)>) {
+        for (alias, parts) in aliases {
+            let mut seen = BTreeSet::new();
+            if parts.iter().all(|name| {
+                let packet = &self.handler_contracts[name].observations;
+                !packet.is_empty() && packet.iter().all(|path| seen.insert(path))
+            }) && seen.into_iter().eq(self.handler_contracts[&alias]
+                .observations
                 .iter()
-                .map(|key| (key.as_str(), self.handlers[key].as_slice())),
-        )
+                .collect::<BTreeSet<_>>())
+            {
+                self.schedule.retain(|(name, _)| name != &alias);
+            }
+        }
+        let mut cursor = 0;
+        for (name, _) in &self.schedule {
+            let contract = self.handler_contracts.get_mut(name).unwrap();
+            cursor = cursor.max(contract.entry);
+            contract.entry = cursor;
+        }
+    }
+
+    pub(crate) fn scheduled_handlers(
+        &self,
+    ) -> impl Iterator<Item = (usize, &str, &mech_syntax::document::SyntaxNode)> {
+        self.schedule
+            .iter()
+            .map(|(name, syntax)| (self.handler_contracts[name].entry, name.as_str(), syntax))
     }
 
     pub(super) fn check_handlers(
@@ -78,7 +102,8 @@ impl Module {
             // output equations above it that are independent of those inputs
             // observe the candidate on the same turn, as equations below do.
             // Keep the entire input prefix, including transitive producers.
-            let reads = frame.reads.take().unwrap().into_inner();
+            let mut reads = frame.reads.take().unwrap().into_inner();
+            reads.insert(event.clone());
             let entry = crate::source_semantics::activation_entry(
                 &self.globals[..self.handler_positions[event]],
                 &reads,

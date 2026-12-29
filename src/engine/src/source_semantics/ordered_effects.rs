@@ -6,8 +6,8 @@ use super::*;
 type Result<T> = std::result::Result<T, SourceSemanticError>;
 
 #[derive(Clone, Copy)]
-pub(super) enum Region {
-    Activation(PendingValue),
+pub(super) enum Region<'a> {
+    Activation(&'a str, PendingValue),
     Guard(PendingValue),
     Sequence,
 }
@@ -149,7 +149,7 @@ impl SemanticBuilder {
     /// captures are resolved. Carry only values used across a boundary.
     pub(super) fn ordered_region(
         &mut self,
-        region: Region,
+        region: Region<'_>,
         syntax: &SyntaxNode,
         build: impl FnOnce(&mut Self) -> Result<PendingValue>,
     ) -> Result<PendingValue> {
@@ -252,7 +252,7 @@ impl SemanticBuilder {
 
     fn region_values(
         &mut self,
-        region: Region,
+        region: Region<'_>,
         syntax: &SyntaxNode,
         batch: Vec<PendingNode>,
         outgoing: Vec<PendingValue>,
@@ -260,7 +260,7 @@ impl SemanticBuilder {
     ) -> Result<PendingValue> {
         use crate::MatchPattern;
         let subject = match region {
-            Region::Activation(trigger) | Region::Guard(trigger) => trigger,
+            Region::Activation(_, trigger) | Region::Guard(trigger) => trigger,
             Region::Sequence => self.constant(BuiltinSchema::Bool, ValueDataDraft::Bool(true)),
         };
         let mut inputs = vec![subject];
@@ -319,7 +319,11 @@ impl SemanticBuilder {
             });
         }
         Ok(self.push_selected(
-            matches!(region, Region::Activation(_)).then_some("tick"),
+            if let Region::Activation(name, _) = region {
+                Some(name)
+            } else {
+                None
+            },
             inputs,
             captures,
             arms,
@@ -386,7 +390,6 @@ impl SemanticBuilder {
         event: &str,
         trigger: PendingValue,
         value: PendingValue,
-        pack: bool,
         syntax: &SyntaxNode,
     ) -> Result<PendingValue> {
         let mut inputs = vec![trigger];
@@ -400,13 +403,7 @@ impl SemanticBuilder {
             trigger,
             &mut inputs,
             &mut captures,
-            |b| {
-                if pack {
-                    b.pack_activation_values(vec![value], syntax)
-                } else {
-                    Ok(value)
-                }
-            },
+            |_| Ok(value),
         )?;
         let output = self.push_selected(
             Some(event),
@@ -420,12 +417,7 @@ impl SemanticBuilder {
             schema,
             syntax,
         );
-        if pack {
-            let index = self.constant_exact(SchemaBody::Index, ValueDataDraft::Index(1));
-            self.select_values(output, vec![Some(index)], syntax)
-        } else {
-            Ok(output)
-        }
+        Ok(output)
     }
 
     pub(super) fn push_selected(

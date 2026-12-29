@@ -468,7 +468,7 @@ mod tests {
                 .err()
                 .expect("non-compositional events");
             assert!(
-                format!("{error:?}").contains("non-compositional"),
+                format!("{error:?}").contains("multiple-activation-state-owners"),
                 "{error:?}"
             );
         }
@@ -523,6 +523,20 @@ fn source_and_bytecode_agree_across_graph_executors() {
             };
             graph_parity::quantities(&executor, options);
             graph_parity::callbacks(&executor, options);
+            graph_parity::review_composition::checked_activations::independent_clocks(
+                &executor, options,
+            );
+            graph_parity::review_composition::checked_activations::many_clocks(&executor, options);
+            graph_parity::review_composition::checked_activations::history(&executor, options);
+            graph_parity::review_composition::checked_activations::document_guards(
+                &executor, options,
+            );
+            graph_parity::review_composition::checked_activations::forwarded_observation(
+                &executor, options,
+            );
+            graph_parity::review_composition::checked_activations::document_observation(
+                &executor, options,
+            );
             let mode = if optimized { "on" } else { "off" };
             let trace = sensor::trace();
             for decoded in [false, true] {

@@ -4146,7 +4146,7 @@ struct SemanticBuilder {
     // element invocation nested inside it.
     active_recursive_outputs: Vec<document_lowering::document_functions::CallFrame>,
     activation_owned_states: BTreeSet<u32>,
-    activation_publications: BTreeSet<u32>,
+    activation_publications: BTreeMap<u32, usize>,
     ordinary_written_states: BTreeSet<u32>,
     activation_assignment_depth: usize,
     patterns: Vec<SourceSemanticPattern>,
@@ -4234,7 +4234,7 @@ impl SemanticBuilder {
             active_fsms: Vec::new(),
             active_recursive_outputs: Vec::new(),
             activation_owned_states: BTreeSet::new(),
-            activation_publications: BTreeSet::new(),
+            activation_publications: BTreeMap::new(),
             ordinary_written_states: BTreeSet::new(),
             activation_assignment_depth: 0,
             patterns: Vec::new(),
@@ -6276,6 +6276,47 @@ impl SemanticBuilder {
         }
     }
 
+    /// The initializer is a separate edge from the single state writer.
+    /// Every declaration, including a mutable callback selector, uses this ABI.
+    fn declare_state(
+        &mut self,
+        name: &str,
+        value: PendingValue,
+        syntax: &SyntaxNode,
+    ) -> Result<PendingValue, SourceSemanticError> {
+        let schema_draft = self.schema_draft_of(value)?;
+        let state = u32::try_from(self.states.len()).map_err(|_| SourceSemanticError {
+            code: "source-semantics/state-identity-exhausted",
+            message: "canonical state count exceeds SourceProgram identity space".to_owned(),
+            anchor: SourceSemanticAnchor::for_node(syntax),
+        })?;
+        let node = self.nodes.len() as u32;
+        self.states.push(PendingState {
+            initializer: value,
+            producer_node: node,
+        });
+        self.nodes.push(PendingNode {
+            body: PendingNodeBody::Operation {
+                contract: mech_core::maintained_operation_contract("core/assign", 1, false),
+                operation: operation_reference("core/assign"),
+                requirement: None,
+                facts: Default::default(),
+            },
+            inferable_projection: false,
+            inputs: vec![PendingValue::State(state)],
+            schema: schema_draft,
+            exposes_output: true,
+            state: Some(state),
+            semantic: SourceSemanticNode {
+                operation: "core/assign".to_owned(),
+                role: "state-definition",
+                detail: Some(name.to_owned()),
+                anchor: SourceSemanticAnchor::for_node(syntax),
+            },
+        });
+        Ok(PendingValue::State(state))
+    }
+
     fn definition(
         &mut self,
         definition: &VariableDefineSyntax,
@@ -6381,37 +6422,7 @@ impl SemanticBuilder {
                     anchor: SourceSemanticAnchor::for_node(definition.syntax()),
                 });
             }
-            let schema_draft = self.schema_draft_of(value)?;
-            let state = u32::try_from(self.states.len()).map_err(|_| SourceSemanticError {
-                code: "source-semantics/state-identity-exhausted",
-                message: "canonical state count exceeds SourceProgram identity space".to_owned(),
-                anchor: SourceSemanticAnchor::for_node(definition.syntax()),
-            })?;
-            let node = self.nodes.len() as u32;
-            self.states.push(PendingState {
-                initializer: value,
-                producer_node: node,
-            });
-            self.nodes.push(PendingNode {
-                body: PendingNodeBody::Operation {
-                    contract: mech_core::maintained_operation_contract("core/assign", 1, false),
-                    operation: operation_reference("core/assign"),
-                    requirement: None,
-                    facts: Default::default(),
-                },
-                inferable_projection: false,
-                inputs: vec![PendingValue::State(state)],
-                schema: schema_draft,
-                exposes_output: true,
-                state: Some(state),
-                semantic: SourceSemanticNode {
-                    operation: "core/assign".to_owned(),
-                    role: "state-definition",
-                    detail: Some(name.clone()),
-                    anchor: SourceSemanticAnchor::for_node(definition.syntax()),
-                },
-            });
-            PendingValue::State(state)
+            self.declare_state(&name, value, definition.syntax())?
         } else if self.external_definitions.contains(&name) && !local_mutable {
             let schema = self.schema_draft_of(value)?;
             if let Some(defaults) = &mut self.input_defaults {
@@ -9809,21 +9820,35 @@ impl SemanticBuilder {
         });
     }
 
-    /// A loader can read the program result before requesting any
-    /// interactive bindings. Record its identity at the point of publication.
+    /// A document result precedes auxiliary constraint queries and
+    /// interactive bindings. Both load and subsequent lookup use its ID.
     fn publish_program_result(
         &mut self,
         value: PendingValue,
         syntax: &SyntaxNode,
         visible: bool,
-    ) -> SourceDocumentOutput {
+        interactive: bool,
+        retained_boundary: bool,
+    ) -> Result<SourceDocumentOutput, SourceSemanticError> {
+        let constraint_outputs = std::mem::take(&mut self.outputs);
+        if let Some((captured, site)) = self.retained_result.take() {
+            self.publish("document:captured-result", None, captured, &site);
+        } else if retained_boundary {
+            return Err(internal(
+                self.anchor,
+                "retained document boundary has no result".to_owned(),
+            ));
+        }
         let output = self.outputs.len() as u32;
         self.publish("result", None, value, syntax);
-        SourceDocumentOutput {
+        if interactive {
+            self.outputs.extend(constraint_outputs);
+        }
+        Ok(SourceDocumentOutput {
             output,
             kind: SourceDocumentOutputKind::Program,
             visible,
-        }
+        })
     }
 
     fn publish_interactive_binding(

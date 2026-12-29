@@ -1,0 +1,189 @@
+//! An independent trigger cannot change the rules for the rest of a document.
+use super::*;
+
+#[test]
+fn tick_and_explicit_clocks_preserve_inputs_and_outputs() {
+    cpu(independent_clocks);
+}
+
+pub fn independent_clocks(ex: &GraphNumericBackend, opt: Optimizations) {
+    let tick = "~> tick { x += 1u64 }";
+    let idle = "~> idle { token := 1u64 }";
+    for prefix in ["", "tag<m> := 1\n"] {
+        for entries in [
+            tick.to_owned(),
+            format!("{tick}\n{idle}"),
+            format!("{idle}\n{tick}"),
+        ] {
+            let source = format!(
+                "{prefix}heading(n<u64>) => <u64:0..=359> := n % 360.\nidle := 0u64\n~x<u64> := 357u64 + 1u64\n{entries}\nout := heading(x)\nout"
+            );
+            on_routes(ex, opt, &source, |rt| {
+                assert_eq!(output(rt), Data::U64(358), "{source}");
+                for expected in [359, 0] {
+                    rt.step_active_program().unwrap();
+                    assert_eq!(output(rt), Data::U64(expected), "{source}");
+                }
+            });
+        }
+    }
+}
+
+#[test]
+fn four_handlers_keep_separate_local_and_retained_bindings() {
+    cpu(many_clocks);
+}
+
+pub fn many_clocks(ex: &GraphNumericBackend, opt: Optimizations) {
+    let source = "a := 0u64\nb := 1u64\nc := 2u64\n~x<m_u32> := 0\n~y<m_u32> := 0\n~z<m_u32> := 0\n~w<m_u32> := 0\n~> b { n := 3<m_u32>\n y += n }\n~> a { n := 2<m_u32>\n x += n }\n~> tick { n := 1<m_u32>\n w += n }\n~> c { n := 5<m_u32>\n z += n }\ntotal := x + y + z + w\ntotal";
+    on_routes(ex, opt, source, |rt| {
+        assert_eq!(output(rt), Data::U32(0));
+        for expected in [11, 22] {
+            rt.step_active_program().unwrap();
+            assert_eq!(output(rt), Data::U32(expected));
+        }
+    });
+}
+
+#[test]
+fn state_writers_are_owned_by_a_single_activation() {
+    cpu(|_, opt| {
+        rejects(
+            opt,
+            "gate := 1u64\n~x<m_u32> := 0\n~> tick { x += 1<m_u32> }\n~> gate { x += 2<m_u32> }\nx",
+            "multiple-activation-state-owners",
+        );
+        rejects(
+            opt,
+            "~x<m_u32> := 0\n~> x { x = 1<m_u32> }\nx",
+            "activation-trigger-write",
+        );
+    })
+}
+
+#[test]
+fn history_captures_precede_all_state_writers() {
+    cpu(history);
+}
+
+pub fn history(ex: &GraphNumericBackend, opt: Optimizations) {
+    for declarations in [
+        "~x<m_u32> := 1\n~y<m_u32> := 2\n~z<m_u32> := 3",
+        "~z<m_u32> := 3\n~y<m_u32> := 2\n~x<m_u32> := 1",
+    ] {
+        let source = format!(
+            "{declarations}\n~> tick {{ z = y\n y = x\n x += 1<m_u32> }}\nout := x * 100u32 + y * 10u32 + z\nout"
+        );
+        on_routes(ex, opt, &source, |rt| {
+            assert_eq!(output(rt), Data::U32(123));
+            for expected in [212, 321, 432] {
+                rt.step_active_program().unwrap();
+                assert_eq!(output(rt), Data::U32(expected), "{source}");
+            }
+        });
+    }
+}
+
+#[test]
+fn retained_constraints_guard_publication_after_the_activation() {
+    cpu(document_guards);
+}
+
+pub fn document_guards(ex: &GraphNumericBackend, opt: Optimizations) {
+    for prefix in ["", "tag<m> := 1\n"] {
+        for sibling in ["", "~> idle { local := 3u64 }\n"] {
+            let source = format!(
+                "{prefix}idle := 0u64\n~x<u64> := 1\n~> tick {{ x += 1u64 }}\n{sibling}safe! := x <= 2u64\nx"
+            );
+            on_routes(ex, opt, &source, |rt| {
+                assert_eq!(output(rt), Data::U64(1));
+                rt.step_active_program().unwrap();
+                assert_eq!(output(rt), Data::U64(2));
+                for _ in 0..2 {
+                    let err = rt.step_active_program().unwrap_err();
+                    assert!(format!("{err:?}").contains("Integrity"), "{err:?}");
+                    assert_eq!(output(rt), Data::U64(2));
+                }
+            });
+        }
+    }
+}
+
+#[test]
+fn a_final_owner_cannot_publish_a_previous_value_in_its_place() {
+    cpu(|_, opt| {
+        for suffix in ["", "\nowner"] {
+            rejects(
+                opt,
+                &format!("<ticket!> ::= <u64>\nold := 3u64\nowner := ticket(7u64){suffix}"),
+                "export of an affine owner",
+            );
+        }
+    })
+}
+
+#[test]
+fn context_arguments_retain_read_evidence_across_calls() {
+    cpu(forwarded_observation);
+}
+
+#[test]
+fn document_observations_reuse_checked_views() {
+    cpu(document_observation);
+}
+
+pub fn forwarded_observation(ex: &GraphNumericBackend, opt: Optimizations) {
+    observations(ex, opt, true);
+}
+
+pub fn document_observation(ex: &GraphNumericBackend, opt: Optimizations) {
+    observations(ex, opt, false);
+}
+
+fn observations(ex: &GraphNumericBackend, opt: Optimizations, handler: bool) {
+    use super::super::sample_feed::{SampleFeed, one};
+    let feed = SampleFeed {
+        base: "sensor://measurement/sample",
+        fields: &["value"],
+    };
+    let helpers = r#"<reader> := <@{:read(value<m_f64>)}>
+<sample> := <reader => m_f64>
+<silent> := <no-writes(sample)>
+measure(@input<reader>) => <m> := (@input/value).
+relay(@other<reader>) => <m> := measure(@other).
+through(f<silent>, @source<reader>) => <m> := f(@source)."#;
+    for expr in [
+        "@feed/value",
+        "measure(@feed)",
+        "relay(@feed)",
+        "through(relay, @feed)",
+    ] {
+        let value = if handler {
+            format!("~out<cm> := 0\n~> tick {{ out = {expr} }}")
+        } else {
+            format!("out<cm> := {expr}")
+        };
+        let source = format!(
+            "@feed := {}{{:read(value<m_f64>)}}\n{helpers}\n{value}\nout",
+            feed.base
+        );
+        on_host(
+            ex,
+            opt,
+            &source,
+            Default::default(),
+            &[],
+            Some(feed),
+            |rt| {
+                for (value, expected) in [(1.25, 125.), (2.5, 250.)] {
+                    one(feed, rt, value).unwrap();
+                    assert_eq!(
+                        output(rt),
+                        Data::F64(F64Bits::from_f64(expected)),
+                        "{source}"
+                    );
+                }
+            },
+        );
+    }
+}

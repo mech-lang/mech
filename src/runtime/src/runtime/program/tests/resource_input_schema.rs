@@ -157,18 +157,18 @@ fn loaded(value: Value, source: &str, decoded: bool) -> (crate::MechRuntime, Arc
     }
     (result, reads)
 }
+fn packet(rows: usize, columns: usize) -> crate::RuntimeHostInput {
+    crate::RuntimeHostInput::single(
+        RuntimeHostInputSource::new("test://typed/value", "data").unwrap(),
+        RuntimeHostInputValue::F64Matrix {
+            rows,
+            columns,
+            values: (0..rows * columns).map(|i| i as f64 + 0.5).collect(),
+        },
+    )
+}
 fn submit(runtime: &mut crate::MechRuntime, rows: usize, columns: usize) {
-    runtime
-        .ingress()
-        .submit(crate::RuntimeHostInput::single(
-            RuntimeHostInputSource::new("test://typed/value", "data").unwrap(),
-            RuntimeHostInputValue::F64Matrix {
-                rows,
-                columns,
-                values: (0..rows * columns).map(|i| i as f64 + 0.5).collect(),
-            },
-        ))
-        .unwrap();
+    runtime.ingress().submit(packet(rows, columns)).unwrap();
 }
 fn output(runtime: &crate::MechRuntime) -> Value {
     runtime
@@ -195,6 +195,9 @@ fn execution(runtime: &crate::MechRuntime) -> &ResidentExternalExecution {
 }
 fn accept(runtime: &mut crate::MechRuntime, rows: usize, columns: usize) {
     submit(runtime, rows, columns);
+    expect_accepted(runtime, rows, columns);
+}
+fn expect_accepted(runtime: &mut crate::MechRuntime, rows: usize, columns: usize) {
     assert!(matches!(
         runtime.drain_resident_host_inputs(1).unwrap().turn,
         Some(crate::ResidentExternalTurnOutcome::Accepted { .. })
@@ -711,4 +714,80 @@ fn replacing_an_event_program_never_relabels_committed_magnitudes() {
             }
         }
     }
+}
+
+#[cfg(all(feature = "full_compiler", not(feature = "no_std")))]
+#[test]
+fn checked_observations_preserve_two_live_axes_through_a_handler() {
+    use crate::ResidentDurabilityPolicy::Retained;
+    use mech_engine::draft16::Optimizations;
+    let reads = Arc::new(AtomicUsize::new(0));
+    let correct = |rt: &mut crate::MechRuntime, rows, columns| {
+        // Admission restores invalid input to the head of the queue.
+        // Replace only that source's packet before retrying.
+        rt.ingress().submit_latest(packet(rows, columns)).unwrap();
+        expect_accepted(rt, rows, columns);
+    };
+    for axes in ["", ":*,*", ":2,*", ":*,1"] {
+        let sample = match axes {
+            ":2,*" => planned(2, 2, [Axis::Fixed(2), Axis::InferredWidth]),
+            ":*,1" => planned(2, 1, [Axis::InferredWidth, Axis::Fixed(1)]),
+            _ => planned(1, 2, [Axis::InferredWidth, Axis::InferredWidth]),
+        };
+        let source = format!(
+            "@typed := test://typed/value{{:read(data<[m_f64]{axes}>)}}\n~row<[m_f64]:*,*> := [0 0]\n~> tick {{ row = @typed/data }}\nrow"
+        );
+        for opt in [Optimizations::NONE, Optimizations::ALL] {
+            let product = RuntimeBuilder::new()
+                .function_catalog(mech_stdlib::source_native_plan_catalog())
+                .resource_provider(Box::new(SchemaProvider {
+                    planned: sample.clone(),
+                    reads: reads.clone(),
+                }))
+                .build_compiler()
+                .unwrap()
+                .with_graph_optimizations(opt)
+                .compile_source_artifact(&source)
+                .unwrap();
+            let bytes = encode_program_artifact_bytecode_v1(product.artifact()).unwrap();
+            if matches!(axes, ":2,*" | ":*,1") {
+                let wide = planned(2, 1, [Axis::InferredWidth, Axis::InferredWidth]);
+                let mut mismatch = configured(wide, reads.clone());
+                let error = mismatch
+                    .load_bytecode_program(&bytes, Retained)
+                    .unwrap_err();
+                assert!(
+                    error.kind_message().contains("ProviderContractMismatch"),
+                    "{error:?}"
+                );
+            }
+            for route in ["source", "artifact", "bytecode"] {
+                let mut rt = configured(sample.clone(), reads.clone());
+                rt.set_graph_optimizations(opt);
+                match route {
+                    "source" => rt.load_source_program(&source, Retained),
+                    "artifact" => rt.load_compiled_program(product.artifact().clone(), Retained),
+                    _ => rt.load_bytecode_program(&bytes, Retained),
+                }
+                .unwrap_or_else(|e| panic!("{route} {axes}: {e:?}"));
+                match axes {
+                    ":2,*" => {
+                        accept(&mut rt, 2, 3);
+                        reject_geometry(&mut rt, 3, 2);
+                        correct(&mut rt, 2, 4);
+                    }
+                    ":*,1" => {
+                        accept(&mut rt, 3, 1);
+                        reject_geometry(&mut rt, 1, 3);
+                        correct(&mut rt, 4, 1);
+                    }
+                    _ => {
+                        accept(&mut rt, 2, 3);
+                        accept(&mut rt, 3, 2);
+                    }
+                }
+            }
+        }
+    }
+    assert_eq!(reads.load(Ordering::SeqCst), 0);
 }

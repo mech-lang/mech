@@ -120,27 +120,7 @@ impl<'a> Inliner<'a, '_> {
                 );
             }
         }
-        self.builder.event_state(name, value, self.source)
-    }
-
-    pub(super) fn initial_value(
-        &mut self,
-        module: &'a Module,
-        scope: &Scope<'a>,
-        locals: &Locals<'a>,
-        expr: &'a Expr,
-        checked: &'a crate::draft16::CheckedValue,
-        slots: &super::tick::Slots<'_>,
-    ) -> Result<PendingValue> {
-        let mut graph = Scalars {
-            depth: 0,
-            builder: &mut self.builder,
-            aggregates: Some(scope),
-            program: self.modules,
-            syntax: self.source,
-            emission: &mut self.emission,
-        };
-        graph.checked_value(module, locals, expr, checked, slots)
+        self.builder.declare_state(name, value, self.source)
     }
 }
 
@@ -151,7 +131,7 @@ impl Scalars<'_> {
         locals: &Locals<'_>,
         expr: &Expr,
         kind: &Kind,
-        slots: &tick::Slots<'_>,
+        slots: &Slots<'_>,
     ) -> Result<Scalar> {
         if let Kind::Matrix(element, _) = kind {
             let edge = self.aggregate(module, locals, expr, kind, slots)?;
@@ -441,7 +421,7 @@ impl Scalars<'_> {
         locals: &Locals<'_>,
         expr: &Expr,
         kind: &Kind,
-        slots: &super::tick::Slots<'_>,
+        slots: &super::Slots<'_>,
     ) -> Result<PendingValue> {
         let scope = self
             .aggregates
@@ -773,7 +753,7 @@ impl Scalars<'_> {
         &mut self,
         module: &Module,
         locals: &Locals<'_>,
-        slots: &tick::Slots<'_>,
+        slots: &Slots<'_>,
         plan: &crate::draft16::CheckedIteration,
         source: PendingValue,
         name: &str,
@@ -812,57 +792,6 @@ impl Scalars<'_> {
             };
             Ok((test, result))
         })
-    }
-}
-
-impl<'a> Inliner<'a, '_> {
-    pub(super) fn update_numeric_place(
-        &mut self,
-        module: &Module,
-        scope: &mut Scope<'a>,
-        locals: &mut Locals<'a>,
-        target: &'a Expr,
-        op: &str,
-        rhs: &Expr,
-        checked: Option<&crate::draft16::CheckedBinary>,
-    ) -> Result<Option<Operand<'a>>> {
-        let root = match target {
-            Expr::Name(name) => name.as_str(),
-            _ => address(target).map(|(root, _, _)| root).unwrap_or_default(),
-        };
-        let Some(Operand::Numeric(current, kind)) = scope.get(root).copied() else {
-            return Ok(None);
-        };
-        let Some(&id) = self.retained.get(root) else {
-            return Err(self.unsupported("an update without a retained owner"));
-        };
-        let mut graph = Scalars {
-            depth: 0,
-            builder: &mut self.builder,
-            aggregates: Some(scope),
-            program: self.modules,
-            syntax: self.source,
-            emission: &mut self.emission,
-        };
-        let value = graph.updated_value(
-            module,
-            locals,
-            target,
-            op,
-            rhs,
-            current,
-            kind,
-            &BTreeMap::new(),
-            checked,
-        )?;
-        let writer = graph.builder.states[id as usize].producer_node;
-        graph.builder.nodes[writer as usize].inputs[0] = value;
-        if let Some(scalar) = Scalar::declared(value, kind) {
-            locals.insert(root, scalar);
-        }
-        let next = Operand::Numeric(value, kind);
-        scope.insert(root, next);
-        Ok(Some(next))
     }
 }
 
@@ -977,7 +906,7 @@ impl<'g> Scalars<'g> {
         rhs: &Expr,
         current: PendingValue,
         kind: &Kind,
-        slots: &super::tick::Slots<'_>,
+        slots: &super::Slots<'_>,
         checked: Option<&crate::draft16::CheckedBinary>,
     ) -> Result<Option<PendingValue>> {
         let Kind::Matrix(element, _) = kind else {
@@ -1081,7 +1010,7 @@ impl<'g> Scalars<'g> {
         rhs: &Expr,
         current: PendingValue,
         kind: &Kind,
-        slots: &super::tick::Slots<'_>,
+        slots: &super::Slots<'_>,
         checked: Option<&crate::draft16::CheckedBinary>,
     ) -> Result<PendingValue> {
         if let Some(next) = self.matrix_update(
@@ -1215,7 +1144,7 @@ impl<'g> Scalars<'g> {
         expr: &Expr,
         kind: &Kind,
         site: Destination,
-        slots: &super::tick::Slots<'_>,
+        slots: &super::Slots<'_>,
     ) -> Result<PendingValue> {
         let Kind::Option(payload) = kind else {
             return Err(self.error("expected an optional destination"));
@@ -1406,7 +1335,7 @@ impl<'g> Scalars<'g> {
         expr: &Expr,
         k: &Kind,
         site: Destination,
-        slots: &super::tick::Slots<'_>,
+        slots: &super::Slots<'_>,
     ) -> Result<PendingValue> {
         match (expr, k) {
             (Expr::Text(s), Kind::String) => Ok(self
@@ -1428,7 +1357,7 @@ impl<'g> Scalars<'g> {
         module: &Module,
         locals: &Locals<'_>,
         index: &Expr,
-        slots: &super::tick::Slots<'_>,
+        slots: &super::Slots<'_>,
     ) -> Result<PendingValue> {
         let selector = NumericKind::scalar(Repr::U64);
         let ordinal = self.expression_in(module, locals, index, self.depth, slots)?;
@@ -1442,7 +1371,7 @@ impl<'g> Scalars<'g> {
         module: &Module,
         locals: &Locals<'_>,
         expr: &'a Expr,
-        slots: &super::tick::Slots<'_>,
+        slots: &super::Slots<'_>,
     ) -> Result<(PendingValue, &'a Kind)>
     where
         'g: 'a,
@@ -1477,7 +1406,7 @@ impl<'g> Scalars<'g> {
         module: &Module,
         locals: &Locals<'_>,
         expr: &'a Expr,
-        slots: &super::tick::Slots<'_>,
+        slots: &super::Slots<'_>,
     ) -> Result<CellAddress<'a>>
     where
         'g: 'a,

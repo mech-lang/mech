@@ -666,6 +666,21 @@ impl Frame<'_> {
         }
         let values = order.bind(values);
         self.authorize(&summary, &values, closed.is_none())?;
+        // Preserve the caller's binding as well as the provider identity.
+        // Two views of the same provider may authorize different paths.
+        for req in &summary.requires {
+            if req.access.operation == ":read" {
+                let alias = args
+                    .iter()
+                    .enumerate()
+                    .find_map(|(i, arg)| match arg {
+                        Expr::Name(name) if order.parameter(i) == req.input => Some(name),
+                        _ => None,
+                    })
+                    .ok_or("a read requires a named context input")?;
+                self.flow.observe(&format!("{alias}/{}", req.access.path));
+            }
+        }
         // All argument observations and failing checks precede any transfer.
         for (i, arg) in args.iter().enumerate() {
             let index = order.parameter(i);

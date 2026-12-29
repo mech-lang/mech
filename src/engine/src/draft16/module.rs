@@ -36,11 +36,13 @@ impl Module {
             handlers: BTreeMap::new(),
             handler_positions: BTreeMap::new(),
             handler_contracts: BTreeMap::new(),
-            schedule: None,
+            schedule: vec![],
             #[cfg(test)]
             instance: Arc::new(()),
             contexts: BTreeMap::new(),
             requirements: vec![],
+            global_count: 0,
+            global_observations: vec![],
             globals: vec![],
             constants: BTreeMap::new(),
             checked: State::default(),
@@ -89,6 +91,7 @@ impl Module {
                 Form::Export(s) => m.selections.push(s),
                 Form::Handler { event, statements } => {
                     m.handler_positions.insert(event.clone(), globals.len());
+                    m.schedule.push((event.clone(), stmt.node));
                     if handlers.insert(event.clone(), statements).is_some() {
                         return Err(format!("duplicate handler {event}"));
                     }
@@ -521,7 +524,7 @@ impl Module {
     }
 
     pub(super) fn check(&mut self) -> Result<()> {
-        self.schedule = self.resolve_schedule();
+        let aliases = self.composed_handlers();
         // Only immutable, closed initializers can enter the lexical environment
         // of a named function. Never capture a context or a sampled value.
         let mut frame = Frame::new(self, 0);
@@ -625,6 +628,7 @@ impl Module {
         }
         let writes = frame.flow.writes();
         let mut requirements = frame.flow.actions.clone();
+        let observations = std::mem::take(&mut frame.flow.observations);
         requests.append(&mut frame.specializations);
         self.checked = frame.finish()?;
         self.writes = writes;
@@ -644,10 +648,10 @@ impl Module {
                 self.exports.values.insert(item.clone(), symbol.clone());
             }
         }
+        self.global_observations = observations;
+        self.global_count = requirements.len();
         self.handler_contracts = self.check_handlers(&mut requests, &mut requirements)?;
-        for (name, contract) in &self.handler_contracts {
-            self.handler_positions.insert(name.clone(), contract.entry);
-        }
+        self.resolve_schedule(aliases);
         self.requirements = requirements;
         self.specializations = requests;
         self.exports.validate()
@@ -687,10 +691,6 @@ impl Closed for Expr {
 // module and its validated contracts immutable after linking.
 #[cfg(feature = "compiler")]
 impl Module {
-    pub(crate) fn straight_line_entry(&self) -> Option<&[Statement]> {
-        self.handlers.is_empty().then_some(self.globals.as_slice())
-    }
-
     /// A declaration retains its kind after a move. Lowering its producer
     /// needs the declaration, never the right to read its former value.
     pub(crate) fn storage_kind(&self, name: &str) -> Option<&Kind> {

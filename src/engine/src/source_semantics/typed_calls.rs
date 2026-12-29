@@ -1,12 +1,15 @@
-//! Specialize checked, straight-line expressions into the ordinary source graph.
+//! Emit the checked module in declaration order into the ordinary source graph.
 //! Contexts and callees remain compile-time references. Fixed-scale arithmetic
 //! and deferred sends use the same operations as unannotated source.
 use super::*;
+use crate::artifact::CallbackSelector;
 use crate::draft16::{
     Body, Bound, CheckedOperation, Destination, Dispatch, Expr, Form, Kind, Module, NumericKind,
     Program, Repr, Size, Statement,
 };
+use crate::draft16::{Optimizations, Signature};
 use mech_core::{ExecutionResourceRequest, ResourceDelivery, ResourceIntent};
+use sha2::{Digest, Sha256};
 
 #[derive(Clone, Copy)]
 enum Operand<'a> {
@@ -14,7 +17,7 @@ enum Operand<'a> {
     Numeric(PendingValue, &'a Kind),
     Function(&'a str, Option<&'a crate::draft16::Signature>),
     Lambda(&'a Module, &'a crate::draft16::CheckedLambda),
-    Selector(&'a tick::Slot<'a>),
+    Selector(&'a Slot<'a>),
     Context { provider: &'a str, name: &'a str },
 }
 
@@ -42,12 +45,176 @@ use scalar::{Locals, Scalar, Scalars};
 
 #[path = "typed_aggregates.rs"]
 pub(super) mod aggregates;
-#[path = "typed_events.rs"]
-mod events;
-#[path = "typed_tick.rs"]
-mod tick;
+type Slots<'a> = BTreeMap<&'a str, Slot<'a>>;
+
+#[derive(Clone)]
+struct Slot<'a> {
+    selected: PendingValue,
+    origins: Vec<&'a str>,
+}
 
 type Scope<'a> = BTreeMap<&'a str, Operand<'a>>;
+
+/// A handler starts with the document's lexical environment. Working
+/// bindings are private to this activation and only the final value of
+/// each written state can escape. Host selectors follow the same rule.
+#[derive(Clone, Default)]
+struct Bindings<'a> {
+    values: Scope<'a>,
+    numbers: Locals<'a>,
+    slots: Slots<'a>,
+    states: BTreeMap<&'a str, u32>,
+}
+
+impl<'a> Bindings<'a> {
+    fn bind_edge(&mut self, name: &'a str, edge: PendingValue, kind: &'a Kind) {
+        self.values.insert(name, Operand::Numeric(edge, kind));
+        if let Some(n) = Scalar::declared(edge, kind) {
+            self.numbers.insert(name, n);
+        }
+    }
+
+    /// Resolve each operation from the checked statement, including when
+    /// the receiving place is an indexed update or a replaceable function.
+    fn statement(
+        &mut self,
+        module: &'a Module,
+        statement: &'a Statement,
+        builder: &mut SemanticBuilder,
+        program: &crate::draft16::Verified<'_>,
+        emission: &mut Emission,
+        syntax: &SyntaxNode,
+        writes: &mut BTreeMap<u32, PendingValue>,
+        initializer: Option<PendingValue>,
+    ) -> Result<Option<Operand<'a>>, SourceSemanticError> {
+        let syntax = statement.checked.source.as_ref().unwrap_or(syntax);
+        let mut graph = Scalars {
+            depth: 0,
+            aggregates: Some(&self.values),
+            builder,
+            program,
+            syntax,
+            emission,
+        };
+        if graph.provider_update(module, &self.numbers, statement, &self.slots)? {
+            return Ok(None);
+        }
+        let (name, expr) = match &statement.form {
+            Form::Evaluate(v) => (None, v),
+            Form::Define {
+                name,
+                value,
+                mutable,
+                ..
+            } => {
+                if *mutable && graph.emission.trigger.is_some() {
+                    return Err(SourceSemanticError {
+                        code: "source-semantics/activation-mutable-definition",
+                        message: "an activation body cannot declare mutable state".into(),
+                        anchor: SourceSemanticAnchor::for_node(syntax),
+                    });
+                }
+                (Some(name.as_str()), value)
+            }
+            Form::Assert(label, condition) => {
+                let edge = graph.boolean(module, &self.numbers, condition, 0, &self.slots)?;
+                graph
+                    .builder
+                    .assert_condition(edge, format!("{label}!"), syntax)?;
+                return Ok(None);
+            }
+            Form::Update {
+                target,
+                operator,
+                value,
+                checked,
+            } => {
+                let root = match target {
+                    Expr::Name(key) => key.as_str(),
+                    _ => aggregates::address(target).map(|p| p.0).unwrap_or_default(),
+                };
+                let Some(&state) = self.states.get(root) else {
+                    return Err(graph.error("an update without a retained owner"));
+                };
+                if let Some(trigger) = &graph.emission.trigger {
+                    SemanticBuilder::check_trigger_write(root, &trigger.name, syntax)?;
+                } else {
+                    graph.builder.claim_ordinary_state(state, syntax)?;
+                }
+                if let Some(slot) = self.slots.get_mut(root) {
+                    let Expr::Name(key) = value else {
+                        return Err(graph.error("expected a linked replacement"));
+                    };
+                    let pos = slot
+                        .origins
+                        .iter()
+                        .position(|&n| Some(n) == module.callable_origin(key))
+                        .ok_or_else(|| graph.error("invalid callback replacement"))?;
+                    let edge = graph
+                        .builder
+                        .constant_exact(SchemaBody::Index, ValueDataDraft::Index(pos as u64 + 1));
+                    writes.insert(state, edge);
+                    slot.selected = edge;
+                    return Ok(None);
+                }
+                let Some(Operand::Numeric(current, kind)) = self.values.get(root).copied() else {
+                    return Err(graph.error("invalid state update"));
+                };
+                let next = graph.updated_value(
+                    module,
+                    &self.numbers,
+                    target,
+                    operator,
+                    value,
+                    current,
+                    kind,
+                    &self.slots,
+                    checked.get().map(Box::as_ref),
+                )?;
+                writes.insert(state, next);
+                self.bind_edge(root, next, kind);
+                return Ok(Some(Operand::Numeric(next, kind)));
+            }
+            _ => return Err(graph.error("an unresolved statement")),
+        };
+        let checked = statement
+            .checked
+            .get()
+            .ok_or_else(|| graph.error("missing checked receiver"))?;
+        let value = if let Some(target) = Operand::bound(statement) {
+            target
+        } else if let Expr::Lambda(_, _, site) = expr {
+            Operand::Lambda(
+                module,
+                site.get().ok_or_else(|| graph.error("unchecked lambda"))?,
+            )
+        } else if let Expr::Kind(kind) = expr {
+            Operand::Value(graph.builder.reified_kind(kind, syntax)?)
+        } else if matches!(checked.kind, Kind::Meta(_))
+            && let Expr::Name(key) = expr
+        {
+            *self
+                .values
+                .get(key.as_str())
+                .ok_or_else(|| graph.error("unresolved kind value"))?
+        } else {
+            let edge = match initializer {
+                Some(edge) => edge,
+                None => graph.checked_value(module, &self.numbers, expr, checked, &self.slots)?,
+            };
+            if let Some(name) = name
+                && let Some(scalar) = Scalar::binding(edge, checked)
+            {
+                self.numbers.insert(name, scalar);
+            }
+            Operand::Numeric(edge, &checked.kind)
+        };
+        if let Some(name) = name {
+            self.values.insert(name, value);
+        }
+        Ok(Some(value))
+    }
+}
 
 /// Compiler evidence for the active entry. Physical resource nodes remain
 /// ordinary graph operations. Calls share the specialization budget.
@@ -55,15 +222,15 @@ struct Emission {
     remaining: usize,
     requirements: Vec<crate::draft16::ProviderAccess>,
     used: BTreeSet<usize>,
+    samples: BTreeMap<String, PendingValue>,
     writes: Bound,
     guard: Option<PendingValue>,
     trigger: Option<Trigger>,
 }
 
-#[derive(Clone)]
-enum Trigger {
-    Tick(PendingValue),
-    Observation(String, PendingValue),
+struct Trigger {
+    name: String,
+    edge: PendingValue,
 }
 
 impl Emission {
@@ -72,6 +239,7 @@ impl Emission {
             remaining: numeric_emission::SPECIALIZATION_BUDGET,
             requirements: Vec::new(),
             used: BTreeSet::new(),
+            samples: BTreeMap::new(),
             writes: Bound::ZERO,
             guard: None,
             trigger: None,
@@ -84,8 +252,7 @@ struct Inliner<'a, 'd> {
     builder: SemanticBuilder,
     source: &'d SyntaxNode,
     emission: Emission,
-    state_units: BTreeMap<String, [u8; 32]>,
-    retained: BTreeMap<String, u32>,
+    options: Optimizations,
 }
 
 fn terminal(provider: &str) -> Option<(&'static str, &'static str)> {
@@ -131,8 +298,7 @@ impl CanonicalSourceFrontend {
             builder: SemanticBuilder::with_function_catalog(anchor, catalog)?,
             source,
             emission: Emission::new(),
-            state_units: BTreeMap::new(),
-            retained: BTreeMap::new(),
+            options,
         };
         let module = program
             .module(entry)
@@ -143,83 +309,102 @@ impl CanonicalSourceFrontend {
             .builder
             .declaration_schemas
             .extend(program.declarations().cloned());
-        if module.handlers.len() == 1
-            && module.has_handler("tick")
-            && module
-                .handler_requirements("tick")
-                .unwrap_or_default()
-                .iter()
-                .all(|a| {
-                    a.access.operation == ":write"
-                        || (a.access.operation == ":read"
-                            && matches!(a.access.payload, Some(Kind::Numeric(_))))
-                })
-        {
-            return inliner.tick(document, module);
-        }
-        if !module.handlers.is_empty() {
-            return inliner.events(document, module, options);
-        }
-        let body = module
-            .straight_line_entry()
-            .ok_or_else(|| inliner.unsupported("reactive handlers"))?;
-        if module
-            .requirements()
-            .iter()
-            .any(|a| a.access.operation == ":read")
-        {
-            return Err(inliner.unsupported("an unbound source observation"));
-        }
-        inliner.begin_effects(module.requirements(), None)?;
-        let final_operand = inliner.globals(module, body)?;
-        let (last, result_key) = match final_operand {
-            Some(Operand::Numeric(last, kind)) => (last, inliner.output_identity(kind)?),
-            Some(Operand::Value(last)) => (last, None),
-            _ => return Err(inliner.unsupported("no concrete result")),
-        };
-        inliner.finish_effects(module, module.writes())?;
-        let result = inliner.builder.publish_program_result(last, source, true);
-        let mut private_states = BTreeMap::new();
-        for (name, id) in inliner.retained {
-            if module
-                .storage_kind(&name)
-                .is_some_and(Kind::has_nominal_payload)
-            {
-                private_states.insert(
-                    id,
-                    inliner
-                        .state_units
-                        .remove(&name)
-                        .ok_or_else(|| internal(anchor, "missing nominal state key".to_owned()))?,
-                );
-                continue;
-            }
-            inliner
-                .builder
-                .publish_interactive_binding(&name, PendingValue::State(id), source);
-        }
-        inliner.builder.order_document_state_writers();
-        let mut graph = inliner.builder.finish()?;
-        graph.state_units = inliner.state_units;
-        graph.private_states = private_states;
-        if let Some(key) = result_key {
-            graph.output_keys.insert(result.output, key);
-        }
-        graph.document_owner = Some(document.scope_id());
-        graph.document_outputs = Box::new([result]);
-        Ok(graph)
+        inliner.builder.collection_identities = options.tagging;
+        inliner.emit_document(document, module)
     }
 }
 
 impl<'a> Inliner<'a, '_> {
+    fn callback_slot(
+        &mut self,
+        module: &'a Module,
+        name: &str,
+        signature: &'a Signature,
+        initial: &str,
+    ) -> Result<(u32, Slot<'a>, CallbackSelector), SourceSemanticError> {
+        // Dispatch uses the checked parameter list. The host only needs
+        // the selector and the target contract, irrespective of arity or
+        // the location of context inputs in that list.
+        if signature.inputs.iter().any(|p| p.consume) {
+            return Err(self.unsupported("a callback with an unverified transfer boundary"));
+        }
+        let first = module
+            .callable_origin(initial)
+            .ok_or_else(|| self.unsupported("unknown initial callback"))?;
+        let mut origins = Vec::new();
+        let mut targets = Vec::new();
+        // Candidate admission is per slot. The initial target and private
+        // assignment targets can run locally but do not become host exports.
+        for f in module.linked_callables() {
+            let origin = f.origin.as_str();
+            if !signature.accepts(&f.signature)
+                || f.summary.check_slot_protocol().is_err()
+                || origins.contains(&origin)
+            {
+                continue;
+            }
+            let (home, key) = origin
+                .rsplit_once('/')
+                .ok_or_else(|| self.unsupported("missing callback origin"))?;
+            let public = self.modules.module(home).is_some_and(|m| {
+                m.interface()
+                    .function(key)
+                    .is_ok_and(|d| d.origin == origin)
+            });
+            let assigned = module.handlers.values().flatten().any(|s| {
+                matches!(&s.form,Form::Update{
+                target:Expr::Name(n),value:Expr::Name(v),..
+            } if n==name && module.callable_origin(v)==Some(origin))
+            });
+            if origin != first && !assigned && !public {
+                continue;
+            }
+            origins.push(origin);
+            targets.push(public.then(|| (home.to_owned(), key.to_owned())));
+        }
+        let start = origins
+            .iter()
+            .position(|v| *v == first)
+            .ok_or_else(|| self.unsupported("a callback without a compatible contract"))?;
+        origins.swap(0, start);
+        targets.swap(0, start);
+        // An index must not survive a signature change or a reordering of
+        // alternatives during live editing, even when the layout is identical.
+        let contract = Sha256::digest(
+            serde_json::to_vec(&(signature, &origins))
+                .map_err(|e| self.unsupported(&e.to_string()))?,
+        )
+        .into();
+        let index = self
+            .builder
+            .constant_exact(SchemaBody::Index, ValueDataDraft::Index(1));
+        let selected = self.builder.declare_state(name, index, self.source)?;
+        let PendingValue::State(id) = selected else {
+            unreachable!()
+        };
+        Ok((
+            id,
+            Slot { selected, origins },
+            CallbackSelector {
+                name: name.into(),
+                contract,
+                targets: targets.into_boxed_slice(),
+            },
+        ))
+    }
+
     /// The producer's physical value continues through the graph, including
     /// normal argument binding. Apply privacy only on its public projection.
     fn output_identity(
-        &self,
         kind: &Kind,
+        syntax: &SyntaxNode,
     ) -> Result<Option<SemanticIdentity>, SourceSemanticError> {
         if kind.affine() {
-            return Err(self.unsupported("export of an affine owner without a transfer boundary"));
+            return Err(SourceSemanticError {
+                code: "source-semantics/affine-output",
+                message: "export of an affine owner requires a transfer boundary".into(),
+                anchor: SourceSemanticAnchor::for_node(syntax),
+            });
         }
         Ok(aggregates::storage_key(kind).map(|key| {
             if kind.has_nominal_payload() {
@@ -313,128 +498,450 @@ impl<'a> Inliner<'a, '_> {
         Ok(())
     }
 
-    /// The checked receiver and source extent determine the value for every
-    /// ordinary binding, including text and calls with provider effects.
-    fn globals(
+    /// A closed literal may use the declaration's checked value. Never
+    /// substitute a later state sample or skip an extent obligation.
+    fn literal_initializer(
         &mut self,
         module: &'a Module,
-        statements: &'a [Statement],
-    ) -> Result<Option<Operand<'a>>, SourceSemanticError> {
-        let mut scope = Scope::new();
-        let mut locals = Locals::new();
-        let slots = BTreeMap::new();
-        let mut last = None;
-        for stmt in statements {
-            if let Form::Update {
-                target,
-                operator,
-                value,
-                checked,
-            } = &stmt.form
+        stmt: &'a Statement,
+    ) -> Option<PendingValue> {
+        if !self.options.folding {
+            return None;
+        }
+        let Form::Define { name, value, .. } = &stmt.form else {
+            return None;
+        };
+        let receiver = stmt.checked.get()?;
+        if !receiver.witnesses.checks.is_empty() {
+            return None;
+        }
+        let known = module.checked().initializer(name)?;
+        let data = match (&receiver.kind, value) {
+            (Kind::Numeric(_), Expr::Number(..)) => crate::numeric_storage::data(known.number()?)?,
+            (Kind::Matrix(element, axes), Expr::Matrix(rows))
+                if matches!(**element, Kind::Numeric(_))
+                    && axes.len() == 2
+                    && axes.iter().all(|a| matches!(a, Size::Fixed(_)))
+                    && rows
+                        .iter()
+                        .flatten()
+                        .all(|cell| matches!(cell, Expr::Number(..))) =>
             {
-                if let Some(updated) = self.update_numeric_place(
-                    module,
-                    &mut scope,
-                    &mut locals,
-                    target,
-                    operator,
-                    value,
-                    checked.get().map(Box::as_ref),
-                )? {
-                    last = Some(updated);
-                    continue;
+                let items = known.items()?;
+                // The checker indexes its values in column-major order.
+                // A constant is serialized as logical rows. Its resident
+                // reader performs the one conversion to physical lanes.
+                let columns = rows.first().map_or(0, Vec::len);
+                if rows.len().checked_mul(columns)? != items.len()
+                    || rows.iter().any(|r| r.len() != columns)
+                {
+                    return None;
                 }
-                let mut graph = Scalars {
-                    depth: 0,
-                    aggregates: Some(&scope),
-                    program: self.modules,
-                    builder: &mut self.builder,
-                    emission: &mut self.emission,
-                    syntax: stmt.checked.source.as_ref().unwrap_or(self.source),
-                };
-                if graph.provider_update(module, &locals, stmt, &slots)? {
-                    continue;
+                let mut cells = Vec::with_capacity(items.len());
+                for row in 0..rows.len() {
+                    for column in 0..columns {
+                        let item = &items[column * rows.len() + row];
+                        cells.push(crate::numeric_storage::data(item.number()?)?);
+                    }
                 }
-                return Err(self.unsupported("an unresolved store"));
+                ValueDataDraft::Matrix(cells.into_boxed_slice())
             }
-            let (name, value, mutable) = match &stmt.form {
-                Form::Define {
-                    name,
-                    value,
-                    mutable,
-                    ..
-                } => (Some(name.as_str()), value, *mutable),
-                Form::Evaluate(value) => (None, value, false),
-                _ => return Err(self.unsupported("an unresolved top-level statement")),
-            };
-            let receiver = stmt
-                .checked
-                .get()
-                .ok_or_else(|| self.unsupported("missing binding decision"))?;
-            let kind = &receiver.kind;
-            let operand = if let Some(f) = Operand::bound(stmt) {
-                f
-            } else if let Expr::Lambda(_, _, site) = value {
-                Operand::Lambda(
-                    module,
-                    site.get()
-                        .ok_or_else(|| self.unsupported("unchecked lambda"))?,
-                )
-            } else if let Expr::Kind(kind) = value {
-                Operand::Value(self.reified(kind)?)
-            } else if matches!(kind, Kind::Meta(_))
-                && let Expr::Name(key) = value
+            _ => return None,
+        };
+        let schema = SemanticBuilder::checked_payload_schema(&receiver.kind, self.source).ok()?;
+        Some(self.builder.constant_draft(schema, data))
+    }
+
+    fn emit_document(
+        mut self,
+        document: &DocumentSyntax,
+        module: &'a Module,
+    ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
+        let source = self.source;
+        let mut env = Bindings::default();
+        let mut writes = BTreeMap::new();
+        let mut selectors = BTreeMap::new();
+        let mut state_units = BTreeMap::new();
+        let mut private_states = BTreeMap::new();
+        let mut observed = BTreeMap::new();
+        let mut output_keys = BTreeMap::new();
+        let mut bindings = Vec::new();
+        let mut last = None;
+        let mut last_syntax = source;
+        let mut handlers = module.scheduled_handlers().peekable();
+        let mut covered = module.global_requirements().to_vec();
+        self.begin_effects(module.global_requirements(), None)?;
+        self.bind_observations(
+            module,
+            module.global_requirements(),
+            &module.global_observations,
+            &mut env,
+            &mut observed,
+            source,
+        )?;
+        for i in 0..=module.globals.len() {
+            while let Some((_, event, syntax)) = handlers.next_if(|(position, _, _)| *position == i)
             {
-                *scope
-                    .get(key.as_str())
-                    .ok_or_else(|| self.unsupported("unresolved kind value"))?
-            } else {
-                let mut edge =
-                    self.initial_value(module, &scope, &locals, value, receiver, &slots)?;
-                if mutable && let Some(name) = name {
+                let required = module
+                    .handler_requirements(event)
+                    .ok_or_else(|| self.unsupported("missing handler grant evidence"))?;
+                let mut frame = env.clone();
+                let mut outer = std::mem::replace(&mut self.emission, Emission::new());
+                let inputs = self.bind_observations(
+                    module,
+                    required,
+                    module.handler_observations(event),
+                    &mut frame,
+                    &mut observed,
+                    syntax,
+                )?;
+                let trigger = self.activation_trigger(event, &frame, inputs, syntax)?;
+                self.emission.remaining = outer.remaining;
+                self.begin_effects(
+                    required,
+                    Some(Trigger {
+                        name: event.into(),
+                        edge: trigger,
+                    }),
+                )?;
+                self.activation_block(module, event, syntax, trigger, frame)?;
+                self.finish_effects(
+                    module,
+                    module
+                        .handler_writes(event)
+                        .ok_or_else(|| self.unsupported("missing handler write bound"))?,
+                )?;
+                outer.remaining = self.emission.remaining;
+                self.emission = outer;
+                covered.extend_from_slice(required);
+            }
+            let Some(stmt) = module.globals.get(i) else {
+                break;
+            };
+            let syntax = stmt.checked.source.as_ref().unwrap_or(source);
+            if let Form::Define {
+                name,
+                mutable: true,
+                value,
+                ..
+            } = &stmt.form
+                && let Kind::Function(sig) = self.binding_kind(module, stmt)?
+            {
+                let Expr::Name(initial) = value else {
+                    return Err(self.unsupported("an anonymous callback initializer"));
+                };
+                let (id, slot, selector) = self.callback_slot(module, name, sig, initial)?;
+                selectors.insert(id, selector);
+                env.states.insert(name, id);
+                env.slots.insert(name, slot);
+                continue;
+            }
+            let initializer = self.literal_initializer(module, stmt);
+            let Some(mut operand) = env.statement(
+                module,
+                stmt,
+                &mut self.builder,
+                self.modules,
+                &mut self.emission,
+                syntax,
+                &mut writes,
+                initializer,
+            )?
+            else {
+                continue;
+            };
+            if let Form::Define { name, mutable, .. } = &stmt.form
+                && let Operand::Numeric(mut edge, _) = operand
+            {
+                let kind = self.binding_kind(module, stmt)?;
+                let key = aggregates::storage_key(kind);
+                if *mutable {
                     edge = self.retained_value(name, edge, kind)?;
                     let PendingValue::State(id) = edge else {
                         unreachable!()
                     };
-                    self.retained.insert(name.to_owned(), id);
-                    if let Some(key) = aggregates::storage_key(kind) {
-                        self.state_units.insert(name.to_owned(), key);
+                    env.states.insert(name, id);
+                    env.bind_edge(name, edge, kind);
+                    self.emission.samples.insert(name.to_owned(), edge);
+                    operand = Operand::Numeric(edge, kind);
+                    if let Some(key) = key {
+                        if kind.has_nominal_payload() {
+                            private_states.insert(id, key);
+                        } else {
+                            state_units.insert(name.clone(), key);
+                        }
                     }
                 }
-                if let Some(name) = name
-                    && let Some(scalar) = Scalar::binding(edge, receiver)
+                if !kind.has_nominal_payload()
+                    && !kind.affine()
+                    && (*mutable || !module.handlers.is_empty())
                 {
-                    locals.insert(name, scalar);
+                    bindings.push((name.as_str(), edge, key));
                 }
-                Operand::Numeric(edge, kind)
-            };
-            if let Some(name) = name {
-                scope.insert(name, operand);
             }
-            last = Some(operand);
+            if matches!(operand, Operand::Value(_) | Operand::Numeric(..)) {
+                last = Some(operand);
+                last_syntax = syntax;
+            }
         }
-        Ok(last)
+        if handlers.next().is_some() || module.requirements().iter().any(|r| !covered.contains(r)) {
+            return Err(self.unsupported("unaccounted activation or provider access"));
+        }
+        for (state, edge) in writes {
+            let writer = self.builder.states[state as usize].producer_node as usize;
+            self.builder.nodes[writer].inputs[0] = edge;
+        }
+        self.finish_effects(module, module.writes())?;
+        let (value, key) = match last {
+            Some(Operand::Numeric(edge, kind)) => (edge, Self::output_identity(kind, last_syntax)?),
+            Some(Operand::Value(edge)) => (edge, None),
+            _ => (
+                self.builder.pack_activation_values(Vec::new(), source)?,
+                None,
+            ),
+        };
+        let result = self
+            .builder
+            .publish_program_result(value, last_syntax, true, true, false)?;
+        if let Some(key) = key {
+            output_keys.insert(result.output, key);
+        }
+        for (name, edge, key) in bindings {
+            if let Some(key) = key {
+                output_keys.insert(
+                    self.builder.outputs.len() as u32,
+                    SemanticIdentity::Public(key),
+                );
+            }
+            self.builder.publish_interactive_binding(name, edge, source);
+        }
+        self.builder.order_document_state_writers();
+        let mut graph = self.builder.finish()?;
+        for (name, (_, kind, request)) in observed {
+            if let Some(key) = aggregates::storage_key(kind) {
+                graph.observation_units.insert(name.clone(), key);
+            }
+            graph = graph.bind_resource_input(&name, request)?;
+        }
+        graph.state_units = state_units;
+        graph.callback_selectors = selectors;
+        graph.private_states = private_states;
+        graph.output_keys = output_keys;
+        graph.document_owner = Some(document.scope_id());
+        graph.document_outputs = Box::new([result]);
+        Ok(graph)
     }
 
-    fn reified(&mut self, kind: &Kind) -> Result<PendingValue, SourceSemanticError> {
+    /// Bind every read through its checked view before looking up an
+    /// existing input edge. An observation belongs to its own source path.
+    fn bind_observations(
+        &mut self,
+        module: &'a Module,
+        required: &'a [crate::draft16::ProviderAccess],
+        names: &'a [String],
+        env: &mut Bindings<'a>,
+        observed: &mut BTreeMap<String, (PendingValue, &'a Kind, ExecutionResourceRequest)>,
+        syntax: &SyntaxNode,
+    ) -> Result<Vec<PendingValue>, SourceSemanticError> {
+        let mut inputs = Vec::new();
+        let mut reads = BTreeSet::new();
+        for name in names {
+            let (ctx, path) = name
+                .split_once('/')
+                .ok_or_else(|| self.unsupported("missing observation path"))?;
+            let provider = module
+                .context_provider(ctx)
+                .ok_or_else(|| self.unsupported("unknown observation context"))?;
+            let (site, access) = required
+                .iter()
+                .enumerate()
+                .find(|(_, r)| {
+                    r.provider == provider
+                        && r.access.operation == ":read"
+                        && r.access.path == path
+                        && !r.assignment
+                })
+                .ok_or_else(|| self.unsupported("an observation outside its checked view"))?;
+            let kind = access
+                .access
+                .payload
+                .as_ref()
+                .ok_or_else(|| self.unsupported("an untyped observation"))?;
+            // The host matrix carrier supplies rows and columns. An
+            // unranked view takes both from the sample. Never turn a
+            // different explicit rank into that carrier by flattening.
+            if matches!(kind, Kind::Matrix(_, axes) if !axes.is_empty() && axes.len() != 2) {
+                return Err(SourceSemanticError {
+                    code: "source-semantics/matrix-observation-rank",
+                    message: format!("the observation {name} requires two matrix axes"),
+                    anchor: SourceSemanticAnchor::for_node(syntax),
+                });
+            }
+            let schema = SemanticBuilder::checked_payload_schema(kind, syntax)?;
+            if matches!(kind,Kind::Numeric(k) if k.interval.is_some())
+                || matches!(kind,Kind::Matrix(cell,_) if matches!(&**cell,Kind::Numeric(k) if k.interval.is_some()))
+            {
+                return Err(self.unsupported("a refined observation without an input check"));
+            }
+            let edge = if let Some((edge, previous, request)) = observed.get(name) {
+                if *previous != kind || request.base_uri != provider {
+                    return Err(self.unsupported("inconsistent observation contracts"));
+                }
+                *edge
+            } else {
+                let edge = self.builder.observation_edge(name, schema, syntax)?;
+                observed.insert(
+                    name.clone(),
+                    (
+                        edge,
+                        kind,
+                        ExecutionResourceRequest {
+                            base_uri: provider.into(),
+                            path: path.into(),
+                            context_name: ctx.trim_start_matches('@').into(),
+                            operation: "read".into(),
+                            intent: ResourceIntent::Read,
+                            delivery: ResourceDelivery::Live,
+                        },
+                    ),
+                );
+                edge
+            };
+            env.bind_edge(name, edge, kind);
+            self.emission.samples.insert(name.to_owned(), edge);
+            inputs.push(edge);
+            reads.insert(site);
+        }
+        if required
+            .iter()
+            .enumerate()
+            .any(|(i, r)| r.access.operation == ":read" && !reads.contains(&i))
+        {
+            return Err(self.unsupported("a read without checked observation evidence"));
+        }
+        Ok(inputs)
+    }
+
+    fn activation_trigger(
+        &mut self,
+        event: &str,
+        env: &Bindings<'_>,
+        inputs: Vec<PendingValue>,
+        syntax: &SyntaxNode,
+    ) -> Result<PendingValue, SourceSemanticError> {
+        if let Some(&Operand::Numeric(trigger, _) | &Operand::Value(trigger)) =
+            env.values.get(event)
+        {
+            return Ok(trigger);
+        }
+        match inputs.as_slice() {
+            [] if event == "tick" => Ok(self
+                .builder
+                .constant(BuiltinSchema::Bool, ValueDataDraft::Bool(true))),
+            [] => Err(SourceSemanticError {
+                code: "source-semantics/invalid-activation-trigger",
+                message: format!("unbound activation trigger {event}"),
+                anchor: SourceSemanticAnchor::for_node(syntax),
+            }),
+            [edge] => Ok(*edge),
+            _ => self.builder.pack_activation_values(inputs, syntax),
+        }
+    }
+
+    fn activation_block(
+        &mut self,
+        module: &'a Module,
+        event: &'a str,
+        syntax: &SyntaxNode,
+        trigger: PendingValue,
+        mut frame: Bindings<'a>,
+    ) -> Result<(), SourceSemanticError> {
+        let mut candidates = BTreeMap::new();
+        let mut shifted = Vec::new();
+        let activation =
+            self.builder
+                .ordered_region(Region::Activation(event, trigger), syntax, |builder| {
+                    for stmt in &module.handlers[event] {
+                        frame.statement(
+                            module,
+                            stmt,
+                            builder,
+                            self.modules,
+                            &mut self.emission,
+                            syntax,
+                            &mut candidates,
+                            None,
+                        )?;
+                    }
+                    builder.claim_activation_states(
+                        &candidates.keys().copied().collect::<Vec<_>>(),
+                        syntax,
+                    )?;
+                    if self.options.history {
+                        candidates.retain(|state, edge| {
+                            if matches!(edge, PendingValue::State(_)) {
+                                shifted.push((*state, *edge));
+                                false
+                            } else {
+                                true
+                            }
+                        });
+                    }
+                    builder.pack_activation_values(candidates.values().copied().collect(), syntax)
+                })?;
+        for (_, edge) in &mut shifted {
+            *edge = self.builder.event_value(event, trigger, *edge, syntax)?;
+        }
+        self.builder.publish_activation_states(
+            activation,
+            &candidates.keys().copied().collect::<Vec<_>>(),
+            &shifted,
+            syntax,
+        )
+    }
+}
+
+impl SemanticBuilder {
+    fn observation_edge(
+        &mut self,
+        name: &str,
+        schema: SchemaDraft,
+        syntax: &SyntaxNode,
+    ) -> Result<PendingValue, SourceSemanticError> {
+        let anchor = SourceSemanticAnchor::for_node(syntax);
+        let index = u32::try_from(self.inputs.len())
+            .map_err(|_| internal(anchor, "input identity exhausted".into()))?;
+        if self.input_by_name.insert(name.to_owned(), index).is_some() {
+            return Err(internal(anchor, format!("conflicting input {name}")));
+        }
+        self.inputs.push(PendingInput {
+            name: name.into(),
+            schema: schema.into(),
+            anchor,
+        });
+        self.require_finite(PendingValue::Input(index), syntax)
+    }
+
+    fn reified_kind(
+        &mut self,
+        kind: &Kind,
+        syntax: &SyntaxNode,
+    ) -> Result<PendingValue, SourceSemanticError> {
         let Some(scalar) = (match kind {
             Kind::String => Some(BuiltinScalarKind::String),
             Kind::Bool => Some(BuiltinScalarKind::Bool),
             Kind::Numeric(k) if k.unit.is_scalar() && k.interval.is_none() => k.repr.builtin(),
             _ => None,
         }) else {
-            return Err(self.unsupported("kind has no closed scalar identity"));
+            return Err(internal(
+                SourceSemanticAnchor::for_node(syntax),
+                "kind has no closed scalar identity".into(),
+            ));
         };
-        let data = SemanticBuilder::reified_data(
-            KindExpr::Named(scalar.kind_id()),
-            Box::new([]),
-            self.source,
-        )?;
-        Ok(self.builder.constant_exact(SchemaBody::ReifiedType, data))
+        let data =
+            SemanticBuilder::reified_data(KindExpr::Named(scalar.kind_id()), Box::new([]), syntax)?;
+        Ok(self.constant_exact(SchemaBody::ReifiedType, data))
     }
-}
-
-impl SemanticBuilder {
     fn checked_send(
         &mut self,
         provider: &str,
@@ -493,7 +1000,7 @@ impl<'g> Scalars<'g> {
         module: &Module,
         locals: &Locals<'_>,
         statement: &Statement,
-        slots: &tick::Slots<'_>,
+        slots: &Slots<'_>,
     ) -> Result<bool, SourceSemanticError> {
         let Form::Update {
             target: Expr::Name(target),
@@ -536,16 +1043,11 @@ impl<'g> Scalars<'g> {
         let name = name.to_owned();
         let provider = self.emission.requirements[site].provider.as_str();
         let guard = self.emission.guard;
-        let payload = match &self.emission.trigger {
-            Some(Trigger::Observation(event, trigger)) => {
-                self.builder
-                    .event_value(event, *trigger, payload, false, self.syntax)?
-            }
-            Some(Trigger::Tick(trigger)) => {
-                self.builder
-                    .event_value("tick", *trigger, payload, false, self.syntax)?
-            }
-            _ => payload,
+        let payload = if let Some(trigger) = &self.emission.trigger {
+            self.builder
+                .event_value(&trigger.name, trigger.edge, payload, self.syntax)?
+        } else {
+            payload
         };
         self.builder
             .checked_send(provider, &name, path, payload, guard, self.syntax)?;

@@ -221,11 +221,13 @@ pub struct Module {
     specializations: Vec<(String, Signature)>,
     contexts: BTreeMap<String, Value>,
     requirements: Vec<ProviderAccess>,
+    global_count: usize,
+    pub(crate) global_observations: Vec<String>,
     pub(crate) globals: Vec<Statement>,
     pub(crate) handlers: BTreeMap<String, Vec<Statement>>,
-    pub(crate) handler_positions: BTreeMap<String, usize>,
+    handler_positions: BTreeMap<String, usize>,
     handler_contracts: BTreeMap<String, HandlerContract>,
-    schedule: Option<Vec<String>>,
+    schedule: Vec<(String, mech_syntax::document::SyntaxNode)>,
     #[cfg(test)]
     instance: Arc<()>,
     constants: BTreeMap<String, Value>,
@@ -259,10 +261,15 @@ impl State {
     #[cfg(feature = "compiler")]
     pub(crate) fn initializer(&self, name: &str) -> Option<&Value> {
         let binding = self.bindings.get(name)?;
-        binding
-            .moved
-            .is_none()
-            .then(|| binding.initial.as_deref().unwrap_or(&binding.value))
+        if binding.moved.is_some() {
+            return None;
+        }
+        // The last ordinary assignment is not the declaration's seed.
+        if binding.mutable {
+            binding.initial.as_deref()
+        } else {
+            Some(&binding.value)
+        }
     }
     pub fn result_binding(&self) -> Option<&str> {
         self.result_name
@@ -482,6 +489,10 @@ impl Module {
     pub fn handler_writes(&self, event: &str) -> Option<Bound> {
         self.handler_contracts.get(event).map(|c| c.writes)
     }
+    pub(crate) fn global_requirements(&self) -> &[ProviderAccess] {
+        &self.requirements[..self.global_count]
+    }
+
     pub(crate) fn handler_observations(&self, event: &str) -> &[String] {
         self.handler_contracts
             .get(event)

@@ -1237,12 +1237,66 @@ mod tests {
                 }
             }
         }
-        for shape in ["", ":*", ":*,*", ":*,1", ":2,*"] {
-            for element in ["u16", "mm_u16"] {
-                let edited =
-                    source.replace(&format!("[{element}]:1,*"), &format!("[{element}]{shape}"));
-                assert!(compile(&edited).is_err(), "erased shape in {edited}");
+        // Previously the packet emitter could only represent a row and
+        // refused all other shapes. Check the actual axes on both sides
+        // of the filter, including every fixed axis next to a wildcard.
+        use mech_core::{DimensionExpr, DimensionParameterId, SchemaBody};
+        let any = DimensionExpr::Parameter(DimensionParameterId::new(0));
+        let second = DimensionExpr::Parameter(DimensionParameterId::new(1));
+        let row = [DimensionExpr::Constant(1), any.clone()];
+        let axes = |a: &ProgramArtifact, input: bool| {
+            let schema = if input {
+                a.slots().iter().find(|slot| {
+                    matches!(slot.producer, mech_engine::ProducerReference::NodeOutput { node, .. }
+                        if a.nodes()[node.get() as usize].as_operation().is_some_and(|n| n.requirement.is_some()))
+                }).expect("provider observation").schema
+            } else {
+                a.slots()[named_state(a, "current").get() as usize].schema
+            };
+            let SchemaBody::Matrix { dimensions, .. } = a.schemas().get(schema).unwrap().body()
+            else {
+                panic!("missing matrix schema")
+            };
+            dimensions.to_vec()
+        };
+        for (shape, expected) in [
+            ("", [any.clone(), second.clone()]),
+            (":*,*", [any.clone(), second]),
+            (":*,1", [any.clone(), DimensionExpr::Constant(1)]),
+            (":2,*", [DimensionExpr::Constant(2), any]),
+        ] {
+            let input = compile(&source.replace("[u16]:1,*", &format!("[u16]{shape}"))).unwrap();
+            for a in [&input, &decode(&input)] {
+                assert_eq!(axes(a, true), expected);
+                assert_eq!(axes(a, false), row);
             }
+            let edited = source.replace("[mm_u16]:1,*", &format!("[mm_u16]{shape}"));
+            if matches!(shape, ":*,1" | ":2,*") {
+                let e = compile(&edited).unwrap_err();
+                assert!(e.kind_message().contains("shape mismatch"), "{e:?}");
+            } else {
+                let state = compile(&edited).unwrap();
+                for a in [&state, &decode(&state)] {
+                    assert_eq!(axes(a, true), row);
+                    assert_eq!(axes(a, false), expected);
+                    let mappings = compatible_state_mappings(&mm, a, &Default::default());
+                    assert!(
+                        !mappings
+                            .iter()
+                            .any(|m| m.target == named_state(a, "current"))
+                    );
+                }
+            }
+        }
+        for element in ["u16", "mm_u16"] {
+            let edited = source.replace(&format!("[{element}]:1,*"), &format!("[{element}]:*"));
+            let e = compile(&edited).unwrap_err();
+            let reason = if element == "u16" {
+                "matrix-observation-rank"
+            } else {
+                "shape mismatch"
+            };
+            assert!(e.kind_message().contains(reason), "{e:?}");
         }
     }
 
