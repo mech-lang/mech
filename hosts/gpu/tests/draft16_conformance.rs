@@ -115,6 +115,9 @@ fn unit_and_shape_boundaries_all_executors() {
     each_numeric_executor(|name, executor, opt| {
         scale_width(executor, opt);
         promotion_parity::unit_expressions(executor, opt);
+        promotion_parity::receiver_units(executor, opt);
+        catalog_parity::collections(executor, opt);
+        catalog_parity::suffixes(executor, opt);
         promotion_parity::receiving_unit(executor, opt);
         eprintln!(
             "unit and shape boundaries {name} optimized={} final live sum {:?}",
@@ -147,8 +150,6 @@ fn checked_call_boundaries() {
         promotion_parity::live_widths(executor, opt);
         promotion_parity::rounding(executor, opt);
         catalog_parity::calls(executor, opt);
-        catalog_parity::collections(executor, opt);
-        catalog_parity::suffixes(executor, opt);
         namespace_parity::enumerations(executor, opt);
         namespace_parity::constructors(executor, opt);
         namespace_parity::payload_limits(executor, opt);

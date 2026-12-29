@@ -528,3 +528,65 @@ pub fn quantities(ex: &GraphNumericBackend, opt: Optimizations) {
         );
     });
 }
+
+#[test]
+fn only_the_immediate_receiver_chooses_a_mixed_arithmetic_unit() {
+    cpu(receiver_units)
+}
+
+pub fn receiver_units(ex: &GraphNumericBackend, opt: Optimizations) {
+    // In centimeters: round(50 + round(30.48 * b)). Via meters:
+    // round(100 * round(0.5 + round(0.3048 * b))). The answers differ
+    // by one binary64 step on both turns.
+    const DIRECT: [u64; 2] = [0x4054_1eb8_51eb_851f, 0x405b_bd70_a3d7_0a3e];
+    const VIA_M: [u64; 2] = [0x4054_1eb8_51eb_851e, 0x405b_bd70_a3d7_0a3d];
+    let floats = |words: [u64; 2]| words.map(|word| Data::F64(F64Bits::from_bits(word)));
+    let present = |value| {
+        Data::Option(mech_core::snapshot::OptionDraft {
+            present: true,
+            value: Some(Box::new(value)),
+        })
+    };
+    for (body, expected) in [
+        ("v<cm> := (a + b)\nv", floats(DIRECT)),
+        ("v := | d<cm> t<s> | (a + b) 1 |\nv[1].d", floats(DIRECT)),
+        ("v<[cm]:1,2> := [(a + b) 0]\nv[1]", floats(DIRECT)),
+        ("v<(cm, s)> := ((a + b), 1)\nv.1", floats(DIRECT)),
+        ("v<{d<cm>}> := {d: a + b}\nv.d", floats(DIRECT)),
+        ("v<cm?> := a + b\nv", floats(DIRECT).map(present)),
+        (
+            "sum(l<m>, r<ft>) => <cm>\n  ├ (*, *) if r > 0 => (l + r)\n  └ (*, *) => 0.\nsum(a, b)",
+            floats(DIRECT),
+        ),
+        ("take(x<cm>) => <cm> := x.\ntake(a + b)", floats(VIA_M)),
+        ("v<cm> := (a + b) * 1\nv", floats(VIA_M)),
+        ("v<cm> := (a + b) + 0<m>\nv", floats(VIA_M)),
+        (
+            "intermediate := a + b\nv<cm> := intermediate\nv",
+            floats(VIA_M),
+        ),
+    ] {
+        let src = format!("a<m> := 0.5\n~b<ft> := 1\n~> tick {{ b = 2<ft> }}\n{body}");
+        on_routes(ex, opt, &src, |rt| {
+            for (turn, want) in expected.iter().enumerate() {
+                if turn != 0 {
+                    rt.step_active_program().unwrap();
+                }
+                assert_eq!(&output(rt), want, "{src}, turn {turn}");
+            }
+        });
+    }
+    for (update, expected) in [
+        ("v = (a + b)", DIRECT[0]),
+        ("v += (a + b)", VIA_M[0]),
+        ("v -= (a + b)", VIA_M[0] | 1 << 63),
+        ("v += a\nv += b", DIRECT[0]),
+    ] {
+        let src = format!("a<m> := 0.5\nb<ft> := 1\n~v<cm> := 0\n~> tick {{ {update} }}\nv");
+        on_routes(ex, opt, &src, |rt| {
+            assert_eq!(output(rt), double(0.0));
+            rt.step_active_program().unwrap();
+            assert_eq!(output(rt), Data::F64(F64Bits::from_bits(expected)), "{src}");
+        });
+    }
+}

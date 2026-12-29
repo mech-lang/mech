@@ -290,6 +290,9 @@ fn unit_suffixes_and_resource_segments_are_not_members() {
 
 pub fn suffixes(ex: &GraphNumericBackend, opt: Optimizations) {
     use super::super::sample_feed::{SampleFeed, one};
+    on_routes(ex, opt, "v<m_f64> := 1_000\nv", |rt| {
+        assert_eq!(output(rt), Data::F64(F64Bits::from_f64(1000.0)));
+    });
     for signature in ["(m_f64) => f64", "(x<m_f64>) => f64"] {
         let program = format!(
             "measure(d<m_f64>) => <f64> := d / 1<m>.\nf<{signature}> := measure\nx := f(2<m>)\nx"
