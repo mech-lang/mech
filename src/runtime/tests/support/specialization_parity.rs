@@ -14,6 +14,7 @@ fn computed_matrices_preserve_their_kind_before_set_conversion() {
                 .collect::<Vec<_>>()
         };
         for (expr, element, expected) in [
+            ("[1.0 2.0 2.0]", "f64", floats(1., 2.)),
             ("a + a", "f64", floats(2., 4.)),
             ("-a", "f64", floats(-1., -2.)),
             ("a == a", "bool", vec![Data::Bool(true)]),

@@ -449,7 +449,7 @@ impl Scalars<'_> {
                     Kind::Matrix(k.clone(), self.builder.matrix_axes(result, self.syntax)?);
                 self.store_member(module, result, &produced, kind, site)
             }
-            (Expr::Matrix(rows), Kind::Matrix(element, _)) => {
+            (Expr::Matrix(rows), Kind::Matrix(element, _) | Kind::Set(element)) => {
                 // Use the document assembler's physical result. The destination
                 // can have any number of open axes and is checked afterwards.
                 let value = if rows.first().is_none_or(|row| row.is_empty()) {
@@ -483,7 +483,7 @@ impl Scalars<'_> {
                     element.clone(),
                     self.builder.matrix_axes(value, self.syntax)?,
                 );
-                self.store_matrix(value, &produced, kind)
+                self.store_member(module, value, &produced, kind, site)
             }
             (
                 Expr::Table {

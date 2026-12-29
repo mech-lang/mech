@@ -673,8 +673,8 @@ impl Verify<'_> {
                         }
                         (a, b) => (a, b),
                     };
-                    if !matches!(result, Kind::Numeric(output)
-                        if eval::numeric(operand).is_some_and(|input| input.negated().as_ref() == Ok(output)))
+                    if !matches!((operand, result), (Kind::Numeric(input), Kind::Numeric(output))
+                        if input.negated().as_ref() == Ok(output))
                     {
                         return Err(Failure(
                             site.source.clone(),
@@ -1588,7 +1588,7 @@ out := pick(width,j)"#,
     #[test]
     fn computed_negation_requires_the_checked_operand_and_result_at_its_occurrence() {
         for source in ["a<m> := 1\nb := -a", "a<[m]:1,2> := [1 2]\nb := -a"] {
-            for missing in [true, false] {
+            for change in ["missing", "result", "operand"] {
                 let mut module = Module::compile("ops", source, &[]).unwrap();
                 let Form::Define {
                     value: Expr::Negate(_, site),
@@ -1600,8 +1600,21 @@ out := pick(width,j)"#,
                 let node = site.source.clone().unwrap();
                 let mut plan = site.get().unwrap().clone();
                 *site = Site::at(&node);
-                if !missing {
+                if change == "operand" {
+                    let lane = match &mut plan.operand {
+                        Kind::Matrix(k, _) => k.as_mut(),
+                        kind => kind,
+                    };
+                    *lane = Kind::Refinement(
+                        Box::new(lane.clone()),
+                        Size::Fixed(0),
+                        Size::Fixed(1),
+                        true,
+                    );
+                } else if change == "result" {
                     plan.result = Kind::Numeric(NumericKind::scalar(Repr::F32));
+                }
+                if change != "missing" {
                     site.set(plan).unwrap();
                 }
                 let mut program = Program::default();
