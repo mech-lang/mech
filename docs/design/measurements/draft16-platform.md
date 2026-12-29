@@ -9,7 +9,7 @@ requirements. This comparison starts at `ce6b77b561` on
 fetched. The specification date is 21 December 2026. MechScript is deferred.
 
 See the [verification percentage](../draft16-implementation-plan.md#work-list-for-pr-1030),
-[callback replacement checks](#callback-replacement-and-scoped-size-witnesses) and
+[counted calls and recursive observations](#counted-calls-and-recursive-observations) and
 [restart and recovery checks](#restart-after-a-lost-reply) for the latest results.
 
 ## What changed in the compiler
@@ -2647,6 +2647,123 @@ cargo test --locked --offline -p mech-runtime --test draft16_graph --no-default-
 python3 -B scripts/draft16_progress.py --case C-0416 --case C-0559
 python3 -B scripts/draft16_progress.py --check --audit-references --since 56d3c673a7
 ```
+
+## Counted calls and recursive observations
+
+On 29 December the starting branch was `951316cc3b`. The parent remained
+`2c084ec712`. The tests below create a fresh runtime from source, a compiled
+artifact and encoded then decoded bytecode. Each route runs with graph
+optimizations disabled and enabled. Static errors stop at compilation.
+Interface checks use only the exported declarations.
+
+| Case | First observation | Production evidence |
+| --- | --- | --- |
+| Repeated writes, guard prefixes and widening | At `951316cc3b` both sends collapsed to a single `:write(line)` in the diagnostic. Widening blamed the initial implementation. | `c03b16356c` reports the two source positions, inner call before outer call and the failed guard before the fallback. The widened slot is named and its cost remains unknown. |
+| Recursion | Mutual recursion already exported zero or unknown correctly. Execution refused to store a context in a recursive frame. | `88e189a88a` carries data and observed values through the existing frame. A quiet call returns `done` without a write grant. Refusing a louder replacement leaves the old target installed. A recursive reader adds 1 m per level and returns 225, 450 and 325 cm, directly and through a callback. Deleting a read or substituting the context fails verification at the call. |
+| Counted application | At `88e189a88a` the ordinary `10.0 \|0> next` worked. Adding an unused meter declaration caused `unsupported scalar expression or recursive call`. A bracketed count failed at `ApplicationStage`. | `e8858fe0af` gives 10 for zero steps, 13 for three and 12 for a bracketed count of two in each document. A three-step whole-row shift returns [13, 26] m. Counts [1, 3, 2] return [1100, 2300, 3200] cm. |
+| Scaled loop result | While connecting the two paths, both a scalar and a row failed at activation with `rescale-f64` and `UnsupportedLayout`. The producer owned a snapshot, the receiving slot used dense storage. | The checked scale factory validates the logical ports and uses the existing lane walker for snapshot matrices. A scalar 13 m stores as 1300 cm. The dense fast path and rounding routine are unchanged. |
+| Live and selected calls | A mutable callback initially hit `unsupported-iteration-body` because iteration forbids capturing mutable state directly. | The current selector is read once before entering the block. Counts derived from `n * 2u64` publish 10, 12 and 14 m with an exported zero-write bound. A fractional count and an overflow in the second lane each abort twice. After the overflow, replacing the callback publishes [2, 32] from the original [1, 2]. |
+| Closed choice | Additional control for C-0551 | A match between `echo` and `log` decodes with a bound of one and the full path requirement. The first call returns `silent` and the second sends `hello`. A quiet slot and a comprehension both reject the choice. |
+
+### Compiler ownership
+
+| Commit | Production +/− | Tests +/− | Owner and removal |
+| --- | ---: | ---: | --- |
+| `c03b16356c` | 176/43 | 151/4 | `Flow` records the ordered path contributing the bound. Dropped reconstruction from the deduplicated grant list. |
+| `88e189a88a` | 219/101 | 145/0 | `CheckedCall` identifies the actual observation arguments. `invoke_body` handles direct and selected calls. Removed the selector’s separate inliner and provider lookup inside the callee. |
+| `e8858fe0af` | 378/133 | 242/0 | `application_count` reads the parser's count and `SemanticBuilder::counted_application` owns the carrier, captures and block. Removed string decoding in `Frame::iterate` and the call that dropped the checked occurrence. `invoke` now accepts ordinary arguments or the iteration carrier. |
+
+The compiler keeps the specialized unary call and its count, seed and
+conversions until graph emission. The verifier rejects missing count evidence
+and incomplete argument lists. The existing iteration instruction, artifact
+format, coordinator and budget limits remain in force. No wire migration is
+required. The compiler still has separate document routing, scalar and
+aggregate expression traversal, and signature resolution for ordinary
+document functions. The retirement audit still identifies
+`needs_type_environment` and `lower_linked_types`. The seven original
+`typed_*.rs` paths changed by +2091/−2831 lines since `7e6bf7f6fa`.
+Three files remain.
+
+**Still open in [#1042](https://github.com/mech-lang/mech/issues/1042).**
+A pure counted application proves zero writes at an unknown trip count.
+The canonical resident iteration body requires purity. It cannot establish
+the acceptance case for three calls to a one-write provider. Counting three
+separate statements would test sequencing. The ledger leaves C-0583.2 and
+the parent group open. Recursive provider mutations also need an execution
+frame supporting ordered effects. A recursive group with reachable writes
+already fails a finite admission check.
+
+
+
+### Live integer quantity stores
+
+For C-0364, the previous four forms already distinguished 6 m divided
+by two from a nonintegral result. Two more tests check *when* the
+operation runs. Both use the public resident loader.
+
+| Commit | Program and observation | Evidence |
+| --- | --- | --- |
+| `0310619305` (+61 test lines) | `d[pick(@out)] /= operand(0u32)` | The selector stages one line and returns index 2. Dividing 6 m by zero or four and multiplying 2,000,000,000 m by three each fail twice. The row and its projection stay unchanged, one line is staged, and nothing is delivered. Replacing the operand with two commits 3 or 4,000,000,000 and delivers `index` then `after` once each. |
+| `c609404f53` (+67 test lines) | The measurement clock updates `seen`. Only the request clock runs `d /= 2`. | A complete initial packet changes 10 m to 5 m. A sample of 1.25 m commits independently. Two failed requests preserve both values. The next sample commits 2.5 m with `d` still at 5 m. |
+
+A cold start with only the first field failed at input installation.
+That fixture requires a packet to establish both observations before
+either can be held. The test now explicitly seeds both clocks. The
+initial refusal supplied no evidence about the division. No production
+change was necessary for these two cases.
+
+### Reproduction and limits
+
+```sh
+cargo check --locked --offline -p mech-core --no-default-features --features no_std
+cargo test --locked --offline -p mech-core --features full --lib
+cargo test --locked --offline -p mech-engine --no-default-features --features full_compiler --lib --test memory_runtime --test canonical_source_semantics
+cargo test --locked --offline -p mech-engine --features full_compiler,serde,resident-artifact,mech-core/full --lib --test canonical_source_semantics --test canonical_source_structures --test resident_ekf_artifact_closure
+for fs in resident-artifact source full_compiler; do cargo check --locked --offline -p mech-engine --no-default-features --features "$fs";done
+cargo test --locked --offline -p mech-runtime --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks --lib --test source_acceptance --test draft16_graph --no-fail-fast -- --test-threads=3
+CARGO_BUILD_JOBS=2 MECH_REQUIRE_GPU=1 cargo test --offline --locked -p mech-gpu -p mech-stdlib --no-default-features --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native,mech-gpu/draft16-native,mech-gpu/draft16-gpu --test canonical_artifact_iteration --test canonical_artifact_f64 --test native_artifact_f64_lowering --test draft16_conformance --target-dir target/graph-tests --no-fail-fast -- --nocapture --test-threads=1 --skip gpu_source_and_bytecode
+CARGO_BUILD_JOBS=2 MECH_REQUIRE_GPU=1 cargo test --offline --locked -p mech-gpu -p mech-stdlib --no-default-features --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native,mech-gpu/draft16-native,mech-gpu/draft16-gpu --test canonical_artifact_iteration --test canonical_artifact_f64 --test native_artifact_f64_lowering --test draft16_conformance --target-dir target/graph-tests --no-fail-fast -- --nocapture --test-threads=1 callback_contracts_survive_all_loaders
+python3 -B scripts/draft16_progress.py --audit-references --check
+python3 -B -m unittest scripts.tests.test_draft16_progress
+```
+
+For a cold Cargo cache, fetch the locked dependencies first. These runs
+used an Apple M3. With the `e8858fe0af` changes, core passed 484 tests, the compiler-only
+engine passed 539 and the full engine passed 1,226. The core no-std
+check and all three individual engine feature checks passed. The later
+two commits extend the test inputs only.
+
+At `c609404f53` the runtime passed 903 library, 177 graph and 69 source
+acceptance tests. The manual admission profiler was ignored. All ten
+progress-script tests passed. The reference audit found 398 credited rows
+from 47 revisions, 163 Rust test function names and two documented CLI
+controls. This checks links to evidence. It does not rerun those revisions.
+
+The filtered `callback_contracts_survive_all_loaders` run passed on
+`c609404f53`, including both new store tests. All four configurations ran
+on source, artifact and decoded input with optimizations disabled and
+enabled. The division control reported six observations per executor.
+The interpreter used one host lane each time. Resident CPU and native
+JIT each dispatched one lane without a readback. Apple M3 Metal dispatched
+one lane and read it back once. These are the counts for that operation.
+The resident coordinator handles iteration, provider access, rollback
+and dispatch of committed sends. The checked scale conversion runs on
+the CPU. The callback run provides no standalone AOT qualification.
+
+The broader backend run with the `0310619305` tests passed 6 canonical binary64
+tests, 12 iteration tests, 162 Draft 16 tests and 3 native lowering
+tests. It skipped the linked iteration executable, four 4,096-frame
+traces, the release trace replay and the timing probe. It filtered the
+expensive `gpu_source_and_bytecode` physics run. That test passed on
+the earlier `31f855becc` code on hardware. It has no new result here.
+The later callback-only command selects one shared test. Its coverage
+overlaps the broader run.
+
+The ledger moves from 221 to **225 of 283** required groups (79.5%).
+C-0364, C-0551, C-0584 and C-0591 gained credit. S-0664 and C-0583
+now have partial evidence. The 21 partial and 37 unverified groups
+remain open. Each group carries the same weight regardless of how many
+programs or loading routes it takes to verify.
 
 ## Callback replacement and scoped size witnesses
 

@@ -320,6 +320,33 @@ cargo test --locked -p mech-runtime --no-default-features \
   --test draft16_graph -- typed_physics --nocapture
 ```
 
+## Repeat a typed function
+
+A measurement starts at 10 m. Each step adds a meter. The result
+declaration converts the final 13 m to 1,300 cm.
+
+```mech
+next(x<m>) => <m> := x + 1<m>.
+result<cm> := 10<m> |3> next
+result
+```
+
+A row of counts can apply the same step to each element a different
+number of times. This program produces `[1100 2300 3200]` in centimeters.
+
+```mech
+next(x<m>) => <m> := x + 1<m>.
+seed<[m]:1,3> := [10 20 30]
+result<[cm]:1,3> := seed |[1 3 2]> next
+result
+```
+
+The [production checks](measurements/draft16-platform.md#counted-calls-and-recursive-observations)
+also cover a changing count, replacing the step between turns, and a
+failure in the second lane. A failed turn preserves the entire prior row.
+The resident iteration block requires a pure body. Repeating a function
+that delivers a message on each call remains open in [#1042](https://github.com/mech-lang/mech/issues/1042).
+
 ## Try a bounded callback
 
 From the repository root, build the CLI and run the
