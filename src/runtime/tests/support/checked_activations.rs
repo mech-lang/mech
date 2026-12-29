@@ -234,3 +234,69 @@ relay(f<read-only>, @source<reader>, n<u64>) => <m> := f(n, @source)."#;
         );
     }
 }
+
+/// A sample packet and a division request are independent clocks. The
+/// current odd length would fail if the division ran on the sample clock.
+#[test]
+fn inactive_quantity_updates_leave_no_store_obligation_on_another_clock() {
+    cpu(inactive_quantity_updates);
+}
+
+pub fn inactive_quantity_updates(ex: &GraphNumericBackend, opt: Optimizations) {
+    use super::super::sample_feed::{SampleFeed, one};
+    let provider = SampleFeed {
+        base: "sensor://measurement/events",
+        fields: &["value", "divide"],
+    };
+    let sample = SampleFeed {
+        fields: &["value"],
+        ..provider
+    };
+    let division = SampleFeed {
+        fields: &["divide"],
+        ..provider
+    };
+    let source = r#"@feed := sensor://measurement/events{:read(value<m>), :read(divide<f64>)}
+~d<m_u32> := 10
+~seen<m> := 0
+~> measurement { seen = @feed/value }
+~> request {
+  signal := @feed/divide
+  d /= 2
+}
+d"#;
+    on_host(
+        ex,
+        opt,
+        source,
+        Default::default(),
+        &[],
+        Some(provider),
+        |rt| {
+            let seen = |rt: &mech_runtime::MechRuntime| {
+                rt.root_symbol_value("seen")
+                    .unwrap()
+                    .value()
+                    .canonical_data_draft()
+                    .unwrap()
+            };
+            // Seed both observations before advancing each clock independently.
+            provider
+                .submit(rt, [("value", 0.), ("divide", 1.)])
+                .unwrap();
+            assert_eq!(rt.drain_host_inputs(1).unwrap().len(), 1);
+            assert_eq!(output(rt), Data::U32(5));
+            one(sample, rt, 1.25).unwrap();
+            assert_eq!(output(rt), Data::U32(5));
+            for _ in 0..2 {
+                let error = one(division, rt, 1.).unwrap_err();
+                assert!(format!("{error:?}").contains("Arithmetic"), "{error:?}");
+                assert_eq!(output(rt), Data::U32(5));
+                assert_eq!(seen(rt), Data::F64(F64Bits::from_f64(1.25)));
+            }
+            one(sample, rt, 2.5).unwrap();
+            assert_eq!(output(rt), Data::U32(5));
+            assert_eq!(seen(rt), Data::F64(F64Bits::from_f64(2.5)));
+        },
+    );
+}
