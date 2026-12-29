@@ -177,6 +177,68 @@ fn interactive_write_preflight_reuses_the_observation_plan() {
 }
 
 #[test]
+fn ordered_roots_check_later_selectors_before_planning_earlier_reads() {
+    use crate::{ModuleBuildOptions, SourceRequest};
+    let sensor = Sensor::default();
+    let resolver = InMemorySourceResolver::new()
+        .with_string(
+            "first.mec",
+            "@src := test://a/frame{:read(n)}\nanswer := @src/n",
+        )
+        .with_string("./data.mec", "sample := 2\n<+ sample")
+        .with_string("second.mec", "+> data/{missing}\n42");
+    let mut compiler = RuntimeBuilder::new()
+        .function_catalog(mech_stdlib::source_catalog())
+        .source_resolver(resolver)
+        .resource_provider(Box::new(sensor.clone()))
+        .build_compiler()
+        .unwrap();
+    let error = compiler
+        .compile_canonical_roots(
+            &[
+                SourceRequest::new("first.mec"),
+                SourceRequest::new("second.mec"),
+            ],
+            ModuleBuildOptions::new("test", "v0.4", "native", &[], &[]),
+        )
+        .unwrap_err();
+    assert!(error.display_message().contains("missing"), "{error:?}");
+    assert_eq!(sensor.planned.load(SeqCst), 0);
+    assert_eq!(sensor.reads.load(SeqCst), 0);
+}
+
+#[test]
+fn value_imports_check_selected_names_before_planning_any_observation() {
+    let sensor = Sensor::default();
+    for prefix in ["", "tag<m> := 1\n"] {
+        let producer =
+            format!("{prefix}@src := test://a/frame{{:read(n)}}\nsample := @src/n\n<+ sample");
+        let resolver = InMemorySourceResolver::new()
+            .with_string("./data.mec", producer)
+            .with_string("./relay.mec", "+> data/{missing}\nvalue := 1\n<+ value\n");
+        let mut compiler = RuntimeBuilder::new()
+            .function_catalog(mech_stdlib::source_catalog())
+            .source_resolver(resolver)
+            .resource_provider(Box::new(sensor.clone()))
+            .build_compiler()
+            .unwrap();
+        for source in [
+            "+> data/{missing}\n42",
+            "+> relay/{value}\nvalue",
+            "+> data/{sample}\n+> relay/{value}\nvalue",
+        ] {
+            let error = compiler
+                .compile_source(source)
+                .err()
+                .expect("missing export");
+            assert!(error.display_message().contains("missing"), "{error:?}");
+            assert_eq!(sensor.planned.load(SeqCst), 0, "{source}");
+            assert_eq!(sensor.reads.load(SeqCst), 0);
+        }
+    }
+}
+
+#[test]
 fn private_quantity_in_a_value_dependency_preserves_the_importing_document() {
     use crate::{ModuleBuildOptions, SourceRequest, SourceResolver};
     for (prefix, consumer, import) in [

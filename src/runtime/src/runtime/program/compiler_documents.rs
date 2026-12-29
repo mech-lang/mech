@@ -60,6 +60,34 @@ impl ResolvedDocuments {
             .collect()
     }
 
+    /// Resolve every selected export and alias in dependency order before
+    /// an earlier producer can sample a provider. The same names describe
+    /// ordered graph edges and value snapshots, without needing their data.
+    pub(super) fn declared_imports<T: Clone>(
+        &self,
+        target: impl Fn(usize, String) -> T,
+        mut admit: impl FnMut(usize, Vec<CanonicalResolvedImport<T>>, BTreeMap<String, T>),
+    ) -> MResult<()> {
+        use crate::resolver::{SourceScope, canonical_import_values};
+        for &id in &self.order {
+            let unit = &self.units[id];
+            let imports = self.imports(unit, |dep| {
+                self.units[dep]
+                    .index
+                    .root
+                    .program_exports()
+                    .into_iter()
+                    .map(|export| (export.name.clone(), target(dep, export.name)))
+                    .collect()
+            });
+            let bindings =
+                canonical_import_values(&unit.index.root, &SourceScope::Program, &imports)
+                    .map_err(|error| canonical_compilation_error(error.to_string()))?;
+            admit(id, imports, bindings);
+        }
+        Ok(())
+    }
+
     pub(super) fn requires_source_linking(&self) -> MResult<bool> {
         for unit in &self.units[self.requested..] {
             if canonical_frontend(&unit.document)

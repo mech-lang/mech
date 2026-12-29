@@ -1528,7 +1528,7 @@ impl<'a> ProgramCompilerView<'a> {
         context: &CanonicalGraphCompilation<'_>,
         mut admitted: BTreeMap<usize, (CanonicalSourceFrontend, CanonicalDocumentRequests)>,
     ) -> MResult<(CanonicalSourceProgram, usize)> {
-        use crate::resolver::{SourceScope, canonical_import_values};
+        use crate::resolver::SourceScope;
         use mech_engine::{CanonicalOrderedDocument, CanonicalOrderedImport};
 
         let ieee = self.ieee_for(&graph.units[0].document);
@@ -1536,27 +1536,17 @@ impl<'a> ProgramCompilerView<'a> {
         let mut import_uses = Vec::new();
         let mut frontends = BTreeMap::new();
         let mut reads = BTreeMap::new();
+        let mut declared = BTreeMap::new();
+        graph.declared_imports(
+            |root, name| CanonicalOrderedImport::RootExport { root, name },
+            |id, imports, bindings| {
+                declared.insert(id, (imports, bindings));
+            },
+        )?;
         for &ordinal in &graph.order {
             let unit = &graph.units[ordinal];
             let document = &unit.document;
-            let index = &unit.index.root;
-            let imports = graph.imports(unit, |dep| {
-                graph.units[dep]
-                    .index
-                    .root
-                    .program_exports()
-                    .into_iter()
-                    .map(|export| {
-                        (
-                            export.name.clone(),
-                            CanonicalOrderedImport::RootExport {
-                                root: dep,
-                                name: export.name,
-                            },
-                        )
-                    })
-                    .collect()
-            });
+            let (imports, bindings) = declared.remove(&ordinal).expect("declared imports");
             let modules = imports
                 .iter()
                 .filter_map(|import| {
@@ -1567,8 +1557,6 @@ impl<'a> ProgramCompilerView<'a> {
                         .or_else(|| module_namespace_for_import(&import.declaration))
                 })
                 .collect();
-            let bindings = canonical_import_values(index, &SourceScope::Program, &imports)
-                .map_err(|error| canonical_compilation_error(error.to_string()))?;
             let (frontend, requests) = admitted.remove(&ordinal).expect("admitted document");
             let (schemas, _) =
                 requests.plan(|request| self.resources.plan_read(request).map(Some))?;
@@ -2081,6 +2069,7 @@ impl<'a> ProgramCompilerView<'a> {
         context: &mut CanonicalGraphCompilation<'_>,
         admitted: &mut BTreeMap<usize, (CanonicalSourceFrontend, CanonicalDocumentRequests)>,
     ) -> MResult<Vec<crate::resolver::CanonicalResolvedImport>> {
+        graph.declared_imports(|_, _| (), |_, _, _| {})?;
         let mut exports = BTreeMap::<usize, BTreeMap<String, crate::RuntimeValueSnapshot>>::new();
         for &id in &graph.order {
             let unit = &graph.units[id];

@@ -237,6 +237,13 @@ def validate_compiler_owners(
 def validate_import_resolution(documents: str, execution: str) -> list[str]:
     """One retained graph precedes any lookup of provider representatives."""
     failures = validate_compiler_owners(documents, {
+        "fn declared_imports<": (
+            "for&idin&self.order{",
+            "self.imports(unit,",
+            ".program_exports()",
+            "canonical_import_values(&unit.index.root,&SourceScope::Program,&imports)",
+            "admit(id,imports,bindings);",
+        ),
         "fn resolve_documents(": (
             "letmutcache=ImportCache::new();",
             "self.retain_compilation_source(uri,&units[ordinal].document,ordinal<requested);",
@@ -404,7 +411,14 @@ def validate_canonical_compilation_product(program: str, runtime_compiler: str) 
             "self.validate_canonical_planning_candidate(&program,0,&context.checked_reads)?;",
             "bind_canonical_live_reads(program,requests.reads)",
         ),
+        "fn snapshot_imports(": (
+            "graph.declared_imports(",
+            "for&idin&graph.order{",
+            "self.lower_document_bindings(",
+            "activate_external(",
+        ),
         "fn compile_linked_resolved_roots(": (
+            "graph.declared_imports(",
             "for&ordinalin&graph.order{",
             "admitted.remove(&ordinal)",
             "requests.plan(",

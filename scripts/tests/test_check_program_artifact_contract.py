@@ -159,6 +159,14 @@ class ProgramArtifactContractTests(unittest.TestCase):
             with self.subTest(owner=owner, call=call):
                 self.assert_owner_rejects(owner, call, "unchecked")
 
+    def test_value_imports_are_admitted_before_provider_planning(self) -> None:
+        for owner in ("fn snapshot_imports(", "fn compile_linked_resolved_roots("):
+            with self.subTest(owner=owner):
+                self.assert_owner_rejects(owner, "graph.declared_imports", "unchecked")
+        for call in ("program_exports()", "canonical_import_values("):
+            with self.subTest(call=call):
+                self.assert_owner_rejects("fn declared_imports<", call, "unchecked", "compiler_documents.rs")
+
     def test_resolver_retains_each_owner_hash_and_dependency_order(self) -> None:
         for token in (
             "retain_compilation_source", "import_requires_source_dependency", "uri.as_deref(), ieee",
