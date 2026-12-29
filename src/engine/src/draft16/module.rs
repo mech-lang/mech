@@ -70,12 +70,19 @@ impl Module {
         previous: Option<&Module>,
     ) -> Result<()> {
         let mut values = Declarations::default();
+        let mut predecessors = Vec::new();
         if let Some(prior) = previous {
             let root = prior
                 .ordered
                 .as_ref()
                 .ok_or("missing ordered predecessor")?;
             values.clone_from(&root.values);
+            predecessors.clone_from(&root.predecessors);
+            predecessors.push(OrderedOwner {
+                name: Arc::from(prior.name.as_str()),
+                instances: Arc::clone(&prior.instances),
+            });
+            self.constant_sources.clone_from(&prior.constant_sources);
             self.checked.bindings.clone_from(&prior.checked.bindings);
             self.checked
                 .retained_intervals
@@ -84,7 +91,7 @@ impl Module {
         self.ordered = Some(OrderedRoot {
             source: source.clone(),
             values,
-            after: previous.map(|m| Arc::clone(&m.instances)),
+            predecessors,
         });
         Ok(())
     }
@@ -99,9 +106,9 @@ impl Module {
             Arc::ptr_eq(root.source.green(), source.green())
                 && root.source.source().document() == source.source().document()
                 && root.source.source().revision() == source.source().revision()
-                && match (&root.after, previous) {
+                && match (root.predecessors.last(), previous) {
                     (None, None) => true,
-                    (Some(after), Some(prior)) => Arc::ptr_eq(after, &prior.instances),
+                    (Some(owner), Some(prior)) => Arc::ptr_eq(&owner.instances, &prior.instances),
                     _ => false,
                 }
         })
@@ -194,13 +201,6 @@ impl Module {
                 } => contexts.push((name, provider, view, line)),
                 _ => return Err(format!("{name}:{line}: expected a declaration")),
             }
-        }
-        if m.ordered.is_some()
-            && (!handlers.is_empty() || !contexts.is_empty() || !m.contexts.is_empty())
-        {
-            return Err(
-                "ordered checked roots cannot detach a handler or provider contract".into(),
-            );
         }
         if m.planning_reads.is_some() && !handlers.is_empty() {
             return Err("explicit host projections cannot detach a handler".into());
@@ -634,11 +634,21 @@ impl Module {
         let aliases = self.composed_handlers();
         // Only immutable, closed initializers can enter the lexical environment
         // of a named function. Never capture a context or a sampled value.
+        let mut sources = std::mem::take(&mut self.constant_sources);
+        let owner = self.ordered.as_ref().map_or(0, |r| r.predecessors.len());
         let mut frame = Frame::new(self, 0);
+        for name in sources.keys() {
+            if let Some(binding) = self.checked.bindings.get(name)
+                && binding.constant
+                && binding.moved.is_none()
+            {
+                frame.facts.update(name);
+                frame.locals.bindings.insert(name.clone(), binding.clone());
+            }
+        }
         // This preparatory walk discovers captures. The definitive pass
         // records calls only after recursive effect summaries stabilize.
         frame.recording = false;
-        let mut sources = BTreeMap::new();
         for (index, stmt) in self.globals.iter().enumerate() {
             let (value, annotation) = match &stmt.form {
                 Form::Define {
@@ -668,15 +678,16 @@ impl Module {
             frame.statement(stmt, None)?;
             let inputs = frame.reads.take().unwrap().into_inner().locals;
             // Several captured names can refer to the same producer. The
-            // specialization worklist deduplicates by statement index.
+            // specialization worklist deduplicates by owner and statement.
+            let source = ConstantSource { owner, index };
             let mut names = stmt
                 .definitions()
                 .filter(|(name, ..)| frame.locals.bindings[*name].constant);
             if let Some((first, ..)) = names.next() {
                 for (name, ..) in names {
-                    sources.insert(name.clone(), (index, inputs.clone()));
+                    sources.insert(name.clone(), (source, inputs.clone()));
                 }
-                sources.insert(first.clone(), (index, inputs));
+                sources.insert(first.clone(), (source, inputs));
             }
         }
         let mut constants = BTreeMap::new();
@@ -745,11 +756,10 @@ impl Module {
             machine.check_operands(self, &mut values, &mut requests)?;
         }
         self.machine_values = values;
-        // Earlier roots supply values to the global frame, never imports,
-        // function bodies, unqualified constructors or host input slots.
+        // Unlike closed captures, live values only enter the global frame.
+        // Imports, constructors and host input slots remain module-local.
         let inherited = std::mem::take(&mut self.checked);
-        let mut frame = Frame::new(self, 0);
-        frame.locals = inherited;
+        let mut frame = Frame::with_live_globals(self, inherited)?;
         if !self.host_inputs.is_empty() {
             for (name, kind) in &self.host_inputs {
                 frame.bind(name, Value::unknown(kind), false, false)?;

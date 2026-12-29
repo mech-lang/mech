@@ -177,6 +177,183 @@ fn interactive_write_preflight_reuses_the_observation_plan() {
 }
 
 #[test]
+fn ordered_roots_cannot_silently_detach_a_dependency_turn() {
+    use crate::{ModuleBuildOptions, SourceRequest};
+    for declaration in [
+        "~> tick { idle := 1.0 }",
+        "@src := test://a/frame{:read(n<f64>)}",
+        "@src := test://a/frame{:read(n)}\nsample := @src/n",
+    ] {
+        let sensor = Sensor::default();
+        let resolver = InMemorySourceResolver::new()
+            .with_string("first.mec", "seed<m> := 2")
+            .with_string("second.mec", "+> steps/{next}\nanswer := next(seed)")
+            .with_string(
+                "steps",
+                format!("{declaration}\nnext(d<m>) => <m> := d.\n<+ next"),
+            );
+        let error = RuntimeBuilder::new()
+            .function_catalog(mech_stdlib::source_catalog())
+            .source_resolver(resolver)
+            .resource_provider(Box::new(sensor.clone()))
+            .build_compiler()
+            .unwrap()
+            .compile_canonical_roots(
+                &["first.mec", "second.mec"].map(SourceRequest::new),
+                ModuleBuildOptions::new("test", "v0.4", "native", &[], &[]),
+            )
+            .unwrap_err();
+        assert!(
+            error
+                .display_message()
+                .contains("requires live top-level evaluation"),
+            "{declaration}: {error:?}"
+        );
+        assert_eq!(sensor.planned.load(SeqCst), 0, "{declaration}");
+        assert_eq!(sensor.reads.load(SeqCst), 0);
+    }
+}
+
+#[test]
+fn ordered_roots_keep_observations_live_and_authority_local() {
+    use crate::{ModuleBuildOptions, SourceRequest};
+    for options in [Optimizations::NONE, Optimizations::ALL] {
+        for extra in ["", "distance<m> := 1\n"] {
+            let sensor = Sensor::default();
+            let compile = |second: &str| {
+                let resolver = InMemorySourceResolver::new()
+                    .with_string(
+                        "first.mec",
+                        format!("@src := test://a/frame{{:read(n)}}\n{extra}sample := @src/n"),
+                    )
+                    .with_string("second.mec", second);
+                RuntimeBuilder::new()
+                    .function_catalog(mech_stdlib::source_catalog())
+                    .source_resolver(resolver)
+                    .resource_provider(Box::new(sensor.clone()))
+                    .build_compiler()
+                    .unwrap()
+                    .with_graph_optimizations(options)
+                    .compile_canonical_roots(
+                        &[
+                            SourceRequest::new("first.mec"),
+                            SourceRequest::new("second.mec"),
+                        ],
+                        ModuleBuildOptions::new("test", "v0.4", "native", &[], &[]),
+                    )
+            };
+            let product = compile("answer := sample + 1.0").unwrap();
+            assert_eq!(sensor.planned.swap(0, SeqCst), 1);
+            assert_eq!(sensor.reads.load(SeqCst), 0);
+            let decoded = super::decode_program_artifact_bytecode_v1(product.bytecode()).unwrap();
+            assert_eq!(decoded.requirements(), product.artifact().requirements());
+            assert_eq!(decoded.requirements().len(), 1);
+            let (mut rt, provider) = sensor_runtime(None);
+            rt.set_graph_optimizations(options);
+            rt.load_bytecode_program(product.bytecode(), Volatile)
+                .unwrap();
+            for n in [41.0, 9.0] {
+                deliver(&mut rt, &provider, n).unwrap();
+                assert_eq!(value(&rt, "sample"), n);
+                assert_eq!(value(&rt, "answer"), n + 1.0);
+            }
+            let error = compile("answer := @src/n").unwrap_err();
+            assert!(error.display_message().contains("src"), "{error:?}");
+            assert_eq!(sensor.planned.load(SeqCst), 0);
+            assert_eq!(sensor.reads.load(SeqCst), 0);
+        }
+    }
+}
+
+#[test]
+fn ordered_roots_keep_the_predecessors_live_interval_when_the_bound_changes() {
+    use crate::{ModuleBuildOptions, SourceRequest};
+    let catalog = mech_stdlib::source_catalog();
+    let resolver = InMemorySourceResolver::new()
+        .with_string("first.mec", "~n<u64> := 4\n~v<u64:1..=n> := 3\nseed := v")
+        .with_string("second.mec", "n -= 1u64\nanswer := v");
+    let product = RuntimeBuilder::new()
+        .function_catalog(catalog.clone())
+        .source_resolver(resolver)
+        .build_compiler()
+        .unwrap()
+        .compile_canonical_roots(
+            &["first.mec", "second.mec"].map(SourceRequest::new),
+            ModuleBuildOptions::new("test", "v0.4", "native", &[], &[]),
+        )
+        .unwrap();
+    let decoded = super::decode_program_artifact_bytecode_v1(product.bytecode()).unwrap();
+    for artifact in [product.artifact(), &decoded] {
+        let mut instance = mech_engine::resident::activate(
+            mech_core::ReactiveInstanceId::new(0x849, 0),
+            artifact,
+            &catalog,
+            &mech_engine::resident::ActivationFacts::default(),
+        )
+        .unwrap();
+        instance.turn(&[]).unwrap();
+        assert!(matches!(
+            instance.copied_output(1).unwrap().data(),
+            ValueData::U64(3)
+        ));
+        // The second candidate takes n below the still-retained v. It
+        // must fail and leave both the published value and bound intact.
+        for _ in 0..2 {
+            assert!(instance.turn(&[]).is_err());
+            assert!(matches!(
+                instance.copied_output(1).unwrap().data(),
+                ValueData::U64(3)
+            ));
+        }
+    }
+}
+
+#[test]
+fn ordered_roots_keep_handler_writes_and_cross_file_state() {
+    use crate::{ModuleBuildOptions, SourceRequest};
+    let catalog = mech_stdlib::source_catalog();
+    for extra in ["", "distance<m> := 1\n"] {
+        let resolver = InMemorySourceResolver::new()
+            .with_string(
+                "first.mec",
+                format!("{extra}~total<f64> := 0\n~> tick {{ total += 1.0 }}\nseed := total"),
+            )
+            .with_string("second.mec", "answer := seed + 1.0");
+        let product = RuntimeBuilder::new()
+            .function_catalog(catalog.clone())
+            .source_resolver(resolver)
+            .build_compiler()
+            .unwrap()
+            .compile_canonical_roots(
+                &[
+                    SourceRequest::new("first.mec"),
+                    SourceRequest::new("second.mec"),
+                ],
+                ModuleBuildOptions::new("test", "v0.4", "native", &[], &[]),
+            )
+            .unwrap();
+        let decoded = super::decode_program_artifact_bytecode_v1(product.bytecode()).unwrap();
+        for artifact in [product.artifact(), &decoded] {
+            let mut instance = mech_engine::resident::activate(
+                mech_core::ReactiveInstanceId::new(0x848, 0),
+                artifact,
+                &catalog,
+                &mech_engine::resident::ActivationFacts::default(),
+            )
+            .unwrap();
+            for n in [1.0, 2.0, 3.0] {
+                instance.turn(&[]).unwrap();
+                assert_eq!(super::canonical_f64(&instance.copied_output(0).unwrap()), n);
+                assert_eq!(
+                    super::canonical_f64(&instance.copied_output(1).unwrap()),
+                    n + 1.0
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn ordered_roots_check_later_selectors_before_planning_earlier_reads() {
     use crate::{ModuleBuildOptions, SourceRequest};
     let sensor = Sensor::default();

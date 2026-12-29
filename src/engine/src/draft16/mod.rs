@@ -229,13 +229,26 @@ impl Specializations {
 
 type Instances = BTreeMap<String, Specializations>;
 
-/// An ordered root can only follow the checked predecessor that supplied
-/// its lexical bindings. A module of the same name is not sufficient.
+/// A name alone cannot identify the checked root that supplied a binding.
+#[derive(Clone, Debug)]
+struct OrderedOwner {
+    name: Arc<str>,
+    instances: Arc<std::sync::RwLock<Instances>>,
+}
+
+/// Resolve captures in lexical order even when two files each define a
+/// constant at statement zero. Hidden dependencies have no predecessors.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct ConstantSource {
+    owner: usize,
+    index: usize,
+}
+
 #[derive(Clone, Debug)]
 pub(crate) struct OrderedRoot {
     pub(crate) source: mech_syntax::document::SyntaxNode,
     pub(crate) values: crate::source_semantics::Declarations,
-    after: Option<Arc<std::sync::RwLock<Instances>>>,
+    predecessors: Vec<OrderedOwner>,
 }
 
 #[derive(Clone, Debug)]
@@ -287,7 +300,7 @@ pub struct Module {
     instance: Arc<()>,
     constants: BTreeMap<String, Value>,
     // Defining declaration and its direct immutable dependencies.
-    constant_sources: BTreeMap<String, (usize, BTreeSet<String>)>,
+    constant_sources: BTreeMap<String, (ConstantSource, BTreeSet<String>)>,
     checked: State,
     writes: Bound,
 }
@@ -504,12 +517,12 @@ impl Module {
     }
     /// Select the closed initializers required by this body, including their
     /// transitive inputs. Declaration order is topological for constants.
-    fn constant_inputs(&self, names: impl Iterator<Item = String>) -> BTreeSet<usize> {
+    fn constant_inputs(&self, names: impl Iterator<Item = String>) -> BTreeSet<ConstantSource> {
         let mut pending = names.collect::<Vec<_>>();
         let mut selected = BTreeSet::new();
         while let Some(name) = pending.pop() {
-            if let Some((index, inputs)) = self.constant_sources.get(&name)
-                && selected.insert(*index)
+            if let Some((source, inputs)) = self.constant_sources.get(&name)
+                && selected.insert(*source)
             {
                 pending.extend(inputs.iter().cloned());
             }
@@ -697,7 +710,13 @@ impl Program {
                 continue;
             }
             let closed = |key: &str| module.constant_sources.contains_key(key);
-            if !module.ordered.as_ref().is_some_and(|m| m.after.is_none())
+            if !module
+                .ordered
+                .as_ref()
+                .is_some_and(|m| m.predecessors.is_empty())
+                || !module.handlers.is_empty()
+                || !module.contexts.is_empty()
+                || !module.requirements().is_empty()
                 || module.globals.iter().any(|stmt| match &stmt.form {
                     Form::Define { name, .. } | Form::Evaluate(Expr::Name(name)) => !closed(name),
                     Form::Destructure { names, .. } => names.iter().any(|(key, _)| !closed(key)),

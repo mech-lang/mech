@@ -9910,6 +9910,52 @@ fn ordered_quantities_keep_the_prior_binding_and_its_dimension() {
 }
 
 #[test]
+fn ordered_quantities_capture_earlier_closed_values_in_their_defining_scope() {
+    assert_ordered_quantities(
+        ["first.mec", "second.mec"],
+        "seed<m> := 3\n",
+        "measure() => <cm> := seed.\nanswer := measure()\n",
+        [("x<m> := 3", 3.), ("x<cm> := 300", 300.)],
+    );
+    // The first root has its own tuple and both roots define a producer
+    // at index zero. The imported function also owns a separate seed.
+    assert_ordered_quantities(
+        ["z.mec", "a.mec"],
+        "(step, bias) := (1<m>, 2<m>)\nseed := step + bias\n",
+        "+> measures/{measure}\nspan := seed + step + bias\nmine() => <cm> := span.\nanswer := measure() + mine()\n",
+        [("x<m> := 3", 3.), ("x<cm> := 1100", 1100.)],
+    );
+}
+
+#[test]
+fn ordered_quantities_deny_capturing_an_earlier_live_value() {
+    for first in ["~seed<m> := 3\n", "~state<m> := 3\nseed := state\n"] {
+        let resolver = InMemorySourceResolver::new()
+            .with_string("first.mec", first)
+            .with_string(
+                "second.mec",
+                "measure() => <cm> := seed.\nanswer := measure()\n",
+            );
+        let mut compiler = RuntimeBuilder::new()
+            .function_catalog(mech_stdlib::source_catalog())
+            .source_resolver(resolver)
+            .build_compiler()
+            .unwrap();
+        let error = compiler
+            .compile_canonical_roots(
+                &["first.mec", "second.mec"].map(SourceRequest::new),
+                ModuleBuildOptions::new("test", "v0.4", "native", &[], &[]),
+            )
+            .err()
+            .expect("only a closed initializer can be captured");
+        assert!(
+            error.display_message().contains("unknown name seed"),
+            "{error:?}"
+        );
+    }
+}
+
+#[test]
 fn ordered_quantities_distinguish_paths_that_share_a_module_stem() {
     for paths in [["a/demo.mec", "b/demo.mec"], ["a/1.mec", "b/2.mec"]] {
         assert_ordered_quantities(

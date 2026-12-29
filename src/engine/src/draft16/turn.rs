@@ -85,14 +85,7 @@ impl Module {
     ) -> Result<BTreeMap<String, HandlerContract>> {
         let mut contracts = BTreeMap::new();
         for (event, body) in &self.handlers {
-            let mut frame = Frame::new(self, 0);
-            frame.locals = self.checked.clone();
-            for (name, binding) in &frame.locals.bindings {
-                if !binding.mutable {
-                    frame.facts.update(name);
-                }
-            }
-            frame.enter_turn()?;
+            let mut frame = Frame::with_live_globals(self, self.checked.clone())?;
             frame.reads = Some(Default::default());
             frame
                 .block(body, None)
@@ -156,7 +149,21 @@ impl Binding {
     }
 }
 
-impl Frame<'_> {
+impl<'a> Frame<'a> {
+    /// A handler and a later root start with a fresh proof scope. Register
+    /// every incoming version before recovering its retained constraints.
+    pub(super) fn with_live_globals(module: &'a Module, globals: State) -> Result<Self> {
+        let mut frame = Self::new(module, 0);
+        frame.locals = globals;
+        for (name, binding) in &frame.locals.bindings {
+            if !binding.mutable {
+                frame.facts.update(name);
+            }
+        }
+        frame.enter_turn()?;
+        Ok(frame)
+    }
+
     pub(super) fn enter_turn(&mut self) -> Result<()> {
         for (name, binding) in &mut self.locals.bindings {
             if binding.mutable {

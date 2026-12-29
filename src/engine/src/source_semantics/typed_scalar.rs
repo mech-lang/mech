@@ -1297,17 +1297,11 @@ impl<'g> Scalars<'g> {
         // Neither a caller's bindings nor a nested formal can shadow an input
         // of the defining module while its initializer is being emitted.
         let mut scope = Scope::new();
-        for index in &f.module_inputs {
-            let stmt = module
-                .globals
-                .get(*index)
-                .ok_or_else(|| self.error("invalid constant source"))?;
-            if !matches!(
-                &stmt.form,
-                Form::Define { mutable: false, .. } | Form::Destructure { .. }
-            ) {
-                return Err(self.error("invalid constant binding"));
-            }
+        for source in &f.module_inputs {
+            let (owner, stmt) = self
+                .program
+                .constant_source(module, *source)
+                .map_err(|e| self.error(e))?;
             let mut declaration = Scalars {
                 depth,
                 builder: self.builder,
@@ -1316,8 +1310,8 @@ impl<'g> Scalars<'g> {
                 syntax: stmt.checked.source.as_ref().unwrap_or(self.syntax),
                 emission: self.emission,
             };
-            let (binding, result) = declaration.lexical_statement(module, stmt, &scope)?;
-            let members = declaration.tuple_bindings(module, stmt, &result)?;
+            let (binding, result) = declaration.lexical_statement(owner, stmt, &scope)?;
+            let members = declaration.tuple_bindings(owner, stmt, &result)?;
             scope.extend(members);
             if let Some(name) = binding {
                 scope.insert(name, result);

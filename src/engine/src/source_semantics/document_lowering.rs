@@ -2803,6 +2803,12 @@ pub(super) fn first_retained_root(
     })
 }
 
+/// A resource alias belongs to the declaring root, even when another
+/// document uses the same spelling for a different provider.
+pub(super) fn ordered_input_name(identity: usize, name: &str) -> String {
+    format!("root:{identity}/{name}")
+}
+
 pub(super) fn ordered_result_name(
     identity: usize,
     syntax: &SyntaxNode,
@@ -3112,7 +3118,7 @@ pub(super) fn compile_ordered_documents(
         // carry the root identity before the next root declares its contexts.
         for name in root.input_schemas.keys() {
             if let Some(input) = builder.input_by_name.remove(name) {
-                builder.inputs[input as usize].name = format!("root:{}/{name}", root.identity);
+                builder.inputs[input as usize].name = ordered_input_name(root.identity, name);
             }
         }
         if root.publish_result {

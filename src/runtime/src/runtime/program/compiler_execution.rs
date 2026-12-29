@@ -287,6 +287,14 @@ impl ProgramCompilerView<'_> {
             let mut planning_error = None;
             let mut resolve = |provider: &str, path: &str| {
                 let mut lookup = || -> MResult<_> {
+                    // Hidden ordered dependencies supply declarations only.
+                    // Never sample a provider to infer a schema for a body
+                    // that cannot execute as a requested root.
+                    if ordered && id >= documents.requested {
+                        return Err(canonical_compilation_error(format!(
+                            "ordered dependency {name} requires live top-level evaluation"
+                        )));
+                    }
                     let requests = match &mut reads {
                         Some(previous) => previous,
                         None => {

@@ -130,8 +130,8 @@ pub(crate) struct Function {
     pub signature: Signature,
     pub outputs: Vec<String>,
     pub body: Body,
-    /// Indices into the defining module, in dependency order.
-    pub module_inputs: BTreeSet<usize>,
+    /// Checked lexical producers, in dependency order.
+    pub module_inputs: BTreeSet<ConstantSource>,
 }
 
 /// A literal has no exported name. Its body and captured constants belong

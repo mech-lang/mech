@@ -742,6 +742,15 @@ impl Verify<'_> {
     }
 
     fn function(&mut self, f: &Function, summary: &Summary) -> Check {
+        for source in &f.module_inputs {
+            let home = self
+                .linked
+                .module(self.module)
+                .ok_or_else(|| Failure(None, "missing capture scope".into()))?;
+            self.linked
+                .constant_source(home, *source)
+                .map_err(|msg| Failure(None, msg))?;
+        }
         summary
             .verify_obligations(&f.signature)
             .map_err(|msg| Failure(None, msg))?;
@@ -789,6 +798,30 @@ impl Verify<'_> {
         // migration. Do not emit a state whose predicate has been dropped
         // or rebound to a different witness since declaration checking.
         let mut retained = 0;
+        // Cross-file assignments can depend on a previous root's live
+        // bounds. Check the actual predecessor's evidence before counting
+        // the intervals introduced by this root.
+        if let Some(root) = &m.ordered
+            && let Some(owner) = root.predecessors.last()
+        {
+            let prior = self
+                .linked
+                .predecessor(owner)
+                .map_err(|why| Failure(Some(root.source.clone()), why))?;
+            for (name, plan) in prior.retained_intervals() {
+                if !m
+                    .retained_intervals()
+                    .get(name)
+                    .is_some_and(|inherited| Arc::ptr_eq(inherited, plan))
+                {
+                    return Err(Failure(
+                        Some(root.source.clone()),
+                        format!("inconsistent inherited interval for {name}"),
+                    ));
+                }
+                retained += 1;
+            }
+        }
         for stmt in &m.globals {
             if let Form::Define {
                 name,
@@ -832,6 +865,44 @@ pub(crate) struct Verified<'a>(BTreeMap<&'a str, (&'a Module, Lease<'a>)>);
 impl Verified<'_> {
     pub fn module(&self, name: &str) -> Option<&Module> {
         Some(self.0.get(name)?.0)
+    }
+
+    fn predecessor(&self, owner: &OrderedOwner) -> Result<&Module> {
+        self.module(&owner.name)
+            .filter(|module| Arc::ptr_eq(&module.instances, &owner.instances))
+            .ok_or_else(|| "inconsistent ordered predecessor".into())
+    }
+
+    /// Only a checked closed initializer in the defining lexical chain
+    /// can supply a capture. Import names never enter this chain.
+    pub(crate) fn constant_source<'a>(
+        &'a self,
+        module: &'a Module,
+        source: ConstantSource,
+    ) -> Result<(&'a Module, &'a Statement)> {
+        let prior = module
+            .ordered
+            .as_ref()
+            .map_or(&[][..], |ordered| ordered.predecessors.as_slice());
+        let owner = if source.owner == prior.len() {
+            module
+        } else {
+            self.predecessor(prior.get(source.owner).ok_or("invalid capture owner")?)?
+        };
+        let stmt = owner
+            .globals
+            .get(source.index)
+            .ok_or("invalid constant source")?;
+        if !stmt.definitions().any(|(name, mutable, _)| {
+            !mutable
+                && owner
+                    .constant_sources
+                    .get(name)
+                    .is_some_and(|(declared, _)| *declared == source)
+        }) {
+            return Err("invalid constant binding".into());
+        }
+        Ok((owner, stmt))
     }
 
     pub fn resolve(
@@ -1503,6 +1574,43 @@ out := measure(@feed)"#,
             .expect("missing named argument mapping");
         assert_eq!(range, source.range());
         assert!(message.contains("misbound named argument"), "{message}");
+    }
+
+    #[test]
+    fn ordered_intervals_require_the_original_predecessor_evidence() {
+        let frontend = crate::CanonicalSourceFrontend::default();
+        let check = |name, source, prior| {
+            frontend
+                .check_ordered_module_with_read_schemas(
+                    &syntax::parse_document(source).unwrap(),
+                    name,
+                    &[],
+                    None,
+                    prior,
+                    |_, _| Ok(None),
+                )
+                .unwrap()
+        };
+        let first = check("first", "~n<u64> := 4\n~v<u64:1..=n> := 3\nv", None);
+        let second = check("second", "answer := v", Some(&first));
+        let mut program = Program::default();
+        program.link(first).unwrap();
+        program.link(second).unwrap();
+        program
+            .verify_checked(|_, why| why)
+            .unwrap_or_else(|why| panic!("{why}"));
+        let evidence = &mut program
+            .modules
+            .get_mut("second")
+            .unwrap()
+            .checked
+            .retained_intervals;
+        evidence.remove("v").unwrap();
+        let message = program
+            .verify_checked(|_, why| why)
+            .err()
+            .expect("a missing inherited interval must fail verification");
+        assert!(message.contains("inherited interval for v"), "{message}");
     }
 
     #[test]

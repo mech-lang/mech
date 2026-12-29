@@ -369,6 +369,7 @@ impl Emission {
 /// document. Only single-document projections expose interactive symbols.
 #[derive(Default)]
 struct DocumentEdges<'a> {
+    root: Option<usize>,
     state_keys: BTreeMap<u32, SemanticIdentity>,
     selectors: BTreeMap<u32, CallbackSelector>,
     observed: BTreeMap<String, (PendingValue, &'a Kind, ExecutionResourceRequest)>,
@@ -909,6 +910,15 @@ impl<'a, 'd> Inliner<'a, 'd> {
         };
         self.builder.input_defaults = projection.as_ref().map(|_| Default::default());
         for (identity, &(module, document)) in entries.iter().enumerate() {
+            if matches!(publication, Publication::Ordered) {
+                // The next root inherits computed values and state, never
+                // the previous file's grants or its observation aliases.
+                edges.root = Some(identity);
+                env.values.retain(|name, _| !name.starts_with('@'));
+                self.emission
+                    .samples
+                    .retain(|name, _| !name.starts_with('@'));
+            }
             self.source = document.syntax();
             self.builder.anchor = SourceSemanticAnchor::for_node(self.source);
             self.builder.local_fsms.clear();
@@ -1071,7 +1081,7 @@ impl<'a, 'd> Inliner<'a, 'd> {
             module.global_requirements(),
             &module.global_observations,
             env,
-            &mut edges.observed,
+            edges,
             source,
         )?;
         for i in 0..=module.globals.len() {
@@ -1087,7 +1097,7 @@ impl<'a, 'd> Inliner<'a, 'd> {
                     required,
                     module.handler_observations(event),
                     &mut frame,
-                    &mut edges.observed,
+                    edges,
                     syntax,
                 )?;
                 let trigger = self.activation_trigger(event, &frame, inputs, syntax)?;
@@ -1268,7 +1278,7 @@ impl<'a, 'd> Inliner<'a, 'd> {
         required: &'a [crate::draft16::ProviderAccess],
         names: &'a [String],
         env: &mut Bindings<'a>,
-        observed: &mut BTreeMap<String, (PendingValue, &'a Kind, ExecutionResourceRequest)>,
+        edges: &mut DocumentEdges<'a>,
         syntax: &SyntaxNode,
     ) -> Result<Vec<PendingValue>, SourceSemanticError> {
         let mut inputs = Vec::new();
@@ -1319,13 +1329,17 @@ impl<'a, 'd> Inliner<'a, 'd> {
                 });
             }
             let schema = SemanticBuilder::checked_payload_schema(kind, syntax)?;
-            let edge = if let Some((edge, previous, request)) = observed.get(name) {
+            let input = edges.root.map_or_else(
+                || name.clone(),
+                |id| document_lowering::ordered_input_name(id, name),
+            );
+            let edge = if let Some((edge, previous, request)) = edges.observed.get(&input) {
                 if *previous != kind || request.base_uri != provider {
                     return Err(self.unsupported("inconsistent observation contracts"));
                 }
                 *edge
             } else {
-                let edge = self.builder.observation_edge(name, schema, syntax)?;
+                let edge = self.builder.observation_edge(&input, schema, syntax)?;
                 let grant = module
                     .planning_reads
                     .as_ref()
@@ -1352,7 +1366,7 @@ impl<'a, 'd> Inliner<'a, 'd> {
                         self.unsupported("observation differs from the admitted resource read")
                     );
                 }
-                observed.insert(name.clone(), (edge, kind, request));
+                edges.observed.insert(input, (edge, kind, request));
                 edge
             };
             env.bind_edge(name, edge, kind);
