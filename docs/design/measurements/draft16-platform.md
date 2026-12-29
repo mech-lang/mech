@@ -25,7 +25,8 @@ See the [verification percentage](../draft16-implementation-plan.md#work-list-fo
 [matrix storage and numeric receivers](#matrix-storage-and-numeric-receivers),
 [provider assignments and shared observations](#provider-assignments-and-shared-observations),
 [counted calls and recursive observations](#counted-calls-and-recursive-observations),
-[ordered evidence and linked source identity](#ordered-evidence-and-linked-source-identity) and
+[ordered evidence and linked source identity](#ordered-evidence-and-linked-source-identity),
+[shared result checks and ordered presentation](#shared-result-checks-and-ordered-presentation) and
 [restart and recovery checks](#restart-after-a-lost-reply) for the latest results.
 
 ## What changed in the compiler
@@ -6146,6 +6147,158 @@ revision, with one manual profiler ignored. Both architecture checks,
 checked 577 credited rows. The new partial row was cross-checked with
 the source at `742fcb2210` and the engine log. The retirement audit
 still found the same three files and seven references.
+
+### Shared result checks and ordered presentation
+
+[#1034](https://github.com/mech-lang/mech/issues/1034) tracks this change.
+The baseline is `497089da23`. The source provenance check above is part
+of this range. C-0603 remains partial.
+
+#### Callback scope
+
+At `9df6195134`, `Module::collect` no longer rejects an entire requested
+document containing a function binding. `Module::ordered_root` retains
+the previous data values and interval witnesses. Callable aliases still
+belong to the defining file. `emit_documents` drops the alias and its
+write handle on entry to the next file. The original selector keeps
+its call and replacement contracts. The earlier compiler stopped with
+“ordered roots cannot publish a callback binding” for an ordinary use.
+
+A saved function produces 41 and the next file computes 42. Both
+function names are inaccessible there. Publishing the callable itself
+fails. Selecting a replacement in the first file succeeds and selecting
+one from the second fails. The next turn gives 400 after an initial
+300. Both direct and reloaded artifacts pass.
+
+#### Inline results, comments and versions
+
+At `40cddcaa22`, `collect_checked_module` accepts inline expressions
+and comments. Previously, ordered documents stopped at the presentation
+check and a single document stopped at `EvalInlineMechCode`. The
+collector reuses `inline_dependencies` and `ready_inlines` from ordinary
+document processing. The checked expression enters normal evaluation,
+and `publish_document_slot` keeps its presentation owner and unit key.
+
+The first attempt read 13 where the expression should have observed 3.
+The reader waits for a later declaration while a preceding variable
+changes. `InlineSite` records where to capture each overwritten value.
+The checker and graph builder use `Module::inline_capture_points` to
+read the same version. Local and inherited counters now produce 3
+initially and 13 on the next turn. A second ordinary expression could
+also publish 4 ahead of 3 because it was ready first. Ordinary roots
+now share the single-file source order. The checked path records each
+slot by source position.
+
+Two comments read the same preceding answer and show 8 and 9 while
+the document retains 7. Missing answers and attempts to copy an
+affine owner through `ans` fail. Adding a duration to a length fails
+during checking. Capturing an earlier dependent interval across
+an intervening write still needs the earlier witness and is refused.
+
+#### Match results
+
+A function returning `[f64]:1,*` chose between two and three columns.
+`Scalars::match_result` used the last arm's physical schema, leading
+to “guard or arm yield schema mismatch” during artifact construction.
+At `9f7bec1971`, the independent control block loop is gone.
+`SemanticBuilder::guarded_case_values` builds the selected blocks,
+including guard and payload bindings. Provider expressions still
+supply the already guarded edges, preserving the prefix of failed
+guards and the exclusive effects of successful arms.
+
+`lower_match_expression_inner` and the selected blocks both call
+`join_arm_result`. It compares finalized schemas, preserves terminal
+recursion and retains the existing rule for computed extents.
+An open matrix result can accept differing axes only under the
+declared constraints. `reify_selected_result` gives every returning
+arm the same physical result schema. The architecture check follows
+both callers, checks canonicalization and requires both conversions.
+Mutation tests remove the common check in either caller and remove
+the admission checks and conversions for either arm.
+
+The first shared implementation compiled, then activation failed
+with `UnsupportedLayout`. A fixed dense row can feed a snapshot with
+a free axis. `bind_conversion` now resolves both physical extents
+against that target and requires the closed body to equal the source.
+`execute_kind_conversion` reuses the snapshot materialization budget
+in `preflight_boxed_conversion`, formerly `preflight_present_option`.
+The estimate includes the resolved shape parameters. Live snapshot
+inputs still use their existing per-turn validation.
+
+Both orders of the row arms work. A separate 2×3 to 3×2 transition
+checks both coordinates and every value even though the cell count
+is unchanged. These controls run with and without an unrelated unit,
+with optimizations off and on, from source, artifact and bytecode.
+The schema predicate also rejects a changed height, rank, element,
+shared extent, bound or lifetime.
+
+#### Change sizes and remaining decisions
+
+`git diff --numstat BASE HEAD -- src scripts` counts the architecture
+checker with production and inline test modules with tests. The last
+row compares the endpoints. `52cfa2458c` only adds documentation.
+
+| Base | Head | Production and checker | Tests |
+| --- | --- | ---: | ---: |
+| `497089da23` | `742fcb2210` | +5/−4 | +18/−0 |
+| `52cfa2458c` | `9df6195134` | +28/−9 | +77/−0 |
+| `9df6195134` | `40cddcaa22` | +361/−81 | +175/−0 |
+| `40cddcaa22` | `9f7bec1971` | +297/−192 | +107/−12 |
+| `497089da23` | `9f7bec1971` | +691/−286 | +377/−12 |
+
+At each checkpoint the retirement audit returned 1. Three of the
+seven files pinned at `7e6bf7f6fa` remain. They contain 4,622 lines
+compared with the original seven files' 4,754. The seven references
+include one compatibility test. `compile_projection` and
+`compile_canonical_graph_document` still use `needs_type_environment`.
+The checked inliner still has separate expression, aggregate and
+call decisions. Ordered imports from later requested files and hidden
+dependencies that require their own turn remain restricted.
+
+#### Verification at 9f7bec1971
+
+The engine passed 1,346 tests. The runtime passed 1,698 including
+389 graph tests and the three extra document suites. The runtime
+ignored one manual source-admission profiler. The CLI passed 216 tests.
+Both architecture checks, 78 mutation tests and seven feature builds
+passed. The reference audit checked 577 rows in complete groups. The
+eight new partial rows have 11 distinct controls. Each name was checked
+against the cited revision and the successful execution logs.
+
+```sh
+export MECH_REQUIRE_GPU=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_PROFILE_DEV_DEBUG=0
+cargo test --locked --offline -p mech-engine --features full_compiler,serde,resident-artifact,mech-core/full --lib --test canonical_source_review --test canonical_source_semantics --test canonical_source_structures --test resident_ekf_artifact_closure --test canonical_source_completion --test canonical_call_literal_context --no-fail-fast
+cargo test --locked --offline -p mech-runtime --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks,compute --test canonical_mixed_resource_planning --lib --test draft16_graph --test canonical_constant_binding --test source_acceptance --test canonical_config_profile --test canonical_call_visibility --test canonical_declaration_handoff --test canonical_source_index --test canonical_document_outputs --test canonical_document_render --test source_document --no-fail-fast
+cargo test --offline --locked -p mech --no-default-features --features run,build,cranelift_build,draft16-native,draft16-gpu,pretty_print --lib --test draft16_run --test mech_cli_host --no-fail-fast -- --test-threads=2
+for features in source resident-artifact resident-artifact,quantity-arithmetic compiler full_compiler
+do
+  cargo check --locked --offline -p mech-engine --no-default-features --features "$features" || exit 1
+done
+for features in full_source full_compiler
+do
+  cargo check --locked --offline -p mech-runtime --no-default-features --features "$features" || exit 1
+done
+python3 -B scripts/check-program-artifact-contract.py
+python3 -B scripts/check-type-system.py
+python3 -B -m unittest scripts.tests.test_check_program_artifact_contract scripts.tests.test_check_type_system
+python3 scripts/draft16_progress.py --check --audit-references
+```
+
+The [hosted run for the starting revision](https://github.com/mech-lang/mech/actions/runs/52631950220)
+passed all four profiles that had failed on the unused parameter.
+The [full-source fixture](https://github.com/mech-lang/mech/actions/runs/52631950220/job/162872388145),
+[browser canary](https://github.com/mech-lang/mech/actions/runs/52631950220/job/162872388265),
+[WASM](https://github.com/mech-lang/mech/actions/runs/52631950220/job/162872388802)
+and [scene](https://github.com/mech-lang/mech/actions/runs/52631950220/job/162872388896)
+jobs all succeeded. The [hosted native job](https://github.com/mech-lang/mech/actions/runs/52631950220/job/162872388372)
+timed out at checkout after two minutes. The Windows path limit
+and native codegen guard also failed. The workflows, guard scripts
+and PolyBench fixtures match the live parent at `2c084ec712`.
+The local parent rehearsal includes checkout changes at `202e6538fb`
+and the disassembly fix at `957f832403`. Both still need hosted
+verification. Repository formatting failed, including files changed
+on this branch. Two static jobs were cancelled. These hosted results
+apply only to `497089da23`.
 
 ### CI before the provider changes
 
