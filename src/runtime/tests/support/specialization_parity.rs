@@ -5,6 +5,36 @@ const SAME: &str = "same(x<*T>) => <T> := x.";
 const ZEROS: &str = "zeros(n<u64>) => <[f64]:1,n> := [0.0 | i <- 1..=n].";
 
 #[test]
+fn matrix_selections_reach_the_same_set_receiver_as_a_stored_value() {
+    cpu(|ex, opt| {
+        for selection in ["a[1,:]", "a[[1u64 3u64 5u64]]"] {
+            for binding in [
+                format!("selected := {selection}\nkeys<{{u64}}> := selected"),
+                format!("keys<{{u64}}> := {selection}"),
+            ] {
+                let source = format!(
+                    "tag<m> := 1\n~a<[u64]:2,3> := [1 1 2; 2 2 1]\n~> tick {{ a[1] = 3u64 }}\n{binding}\nkeys"
+                );
+                on_routes(ex, opt, &source, |rt| {
+                    for count in [2, 3] {
+                        if count == 3 {
+                            rt.step_active_program().unwrap();
+                        }
+                        let Data::Set(keys) = output(rt) else {
+                            panic!("expected a set from {source}");
+                        };
+                        assert_eq!(keys.len(), count, "{source}");
+                        for value in 1..=count {
+                            assert!(keys.contains(&Data::U64(value as u64)), "{source}");
+                        }
+                    }
+                });
+            }
+        }
+    });
+}
+
+#[test]
 fn named_function_values_keep_the_selected_instance() {
     cpu(aliases);
 }

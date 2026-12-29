@@ -425,46 +425,6 @@ impl Scalars<'_> {
                 }
                 self.builder.pack_record(members, self.syntax)
             }
-            (Expr::Axis(base, axis, index, site), Kind::Matrix(..)) => {
-                let plan = site
-                    .get()
-                    .ok_or_else(|| self.error("unchecked matrix axis"))?;
-                let data = self.value(module, base, &plan.base, Destination::Operand)?;
-                let i = self.index_ordinal(module, index)?;
-                let mut selectors = vec![None; 2];
-                selectors[*axis] = Some(i);
-                let result = self.builder.select_values(data, selectors, self.syntax)?;
-                self.store_matrix(result, &plan.result, kind)
-            }
-            (Expr::Index(base, idx, site), Kind::Matrix(..)) => {
-                let plan = site
-                    .get()
-                    .ok_or_else(|| self.error("unchecked matrix selection"))?;
-                let index_kind = plan
-                    .indices
-                    .as_ref()
-                    .ok_or_else(|| self.error("missing gather indices"))?;
-                let data = self.value(module, base, &plan.base, Destination::Operand)?;
-                let indices = self.value(module, idx, index_kind, Destination::Operand)?;
-                // A row selecting from a row can use a single column slice.
-                // Otherwise map the checked scalar selection over the original
-                // selector matrix. Flattening would erase the live axes.
-                let row = |k: &Kind| matches!(k, Kind::Matrix(_, axes) if matches!(axes.as_slice(), [Size::Fixed(1), _]));
-                let syntax = self.syntax;
-                let edge = if self.builder.collection_identities
-                    && row(&plan.result)
-                    && row(&plan.base)
-                {
-                    self.builder
-                        .select_values(data, vec![None, Some(indices)], syntax)?
-                } else {
-                    self.builder
-                        .lift_matrix(indices, "gather", syntax, |builder, ordinal| {
-                            builder.select_values(data, vec![Some(ordinal)], syntax)
-                        })?
-                };
-                self.store_matrix(edge, &plan.result, kind)
-            }
             (Expr::Negate(inner, site), Kind::Matrix(..)) => {
                 let (edge, result) = self.lower_negation(module, inner, site)?;
                 self.store_matrix(edge, result, kind)
@@ -1045,39 +1005,56 @@ impl<'g> Scalars<'g> {
     where
         'g: 'a,
     {
-        let (source, selector, result) = if let Some((base, key, index, first, last)) =
-            expr.table_cell()
+        let plan = match expr {
+            Expr::Field(_, _, site) | Expr::Index(_, _, site) | Expr::Axis(_, _, _, site) => {
+                site.get()
+            }
+            _ => None,
+        }
+        .ok_or_else(|| self.error("missing checked selection"))?;
+        // A gather is a matrix producer even when its receiver is a set.
+        // Resolve it before fusing a scalar t.column[i] into one cell.
+        if let Some(indices) = &plan.indices {
+            let Expr::Index(base, index, _) = expr else {
+                return Err(self.error("missing gather selector"));
+            };
+            if write.is_some() {
+                return Err(self.error("a scatter requires a matrix place"));
+            }
+            let data = self.value(module, base, &plan.base, Destination::Operand)?;
+            let indices = self.value(module, index, indices, Destination::Operand)?;
+            let result = self.builder.gather_values(data, indices, self.syntax)?;
+            return Ok((Some(result), &plan.result));
+        }
+        let (source, selectors) = if let Some((base, key, index, first, _)) = expr.table_cell()
             && let Some(producer) = first.get()
             && matches!(producer.base, Kind::Table(..))
         {
             // Fuse either spelling of a single cell without materializing
             // the other columns or transposing a column to its logical row.
-            let plan = last
-                .get()
-                .ok_or_else(|| self.error("missing checked table cell"))?;
             let table = self.value(module, base, &producer.base, Destination::Operand)?;
             let (column, parent) = self.builder.addressed_field(table, key, self.syntax)?;
             if let Some((path, _)) = &mut write {
                 path.push(parent);
             }
-            (column, self.index_ordinal(module, index)?, &plan.result)
-        } else if let Expr::Field(base, key, site) = expr
+            (column, vec![Some(self.index_ordinal(module, index)?)])
+        } else if let Expr::Axis(base, axis, index, _) = expr
             && write.is_none()
         {
-            let plan = site
-                .get()
-                .ok_or_else(|| self.error("missing checked field"))?;
+            let source = self.value(module, base, &plan.base, Destination::Operand)?;
+            let mut selectors = vec![None; 2];
+            selectors[*axis] = Some(self.index_ordinal(module, index)?);
+            (source, selectors)
+        } else if let Expr::Field(base, key, _) = expr
+            && write.is_none()
+        {
             let source = self.value(module, base, &plan.base, Destination::Operand)?;
             let mut selected = self.builder.select_field(source, key, self.syntax)?;
             if matches!(plan.base, Kind::Table(..)) {
                 selected = self.builder.transpose_value(selected, self.syntax)?;
             }
             return Ok((Some(selected), &plan.result));
-        } else if let Expr::Index(base, index, site) = expr {
-            let plan = site
-                .get()
-                .filter(|p| p.indices.is_none())
-                .ok_or_else(|| self.error("missing checked scalar selection"))?;
+        } else if let Expr::Index(base, index, _) = expr {
             let source = self.value(module, base, &plan.base, Destination::Operand)?;
             let selector = if let Kind::Map(key, _) = &plan.base {
                 let projection = plan
@@ -1119,11 +1096,10 @@ impl<'g> Scalars<'g> {
                 let row = self.builder.pack_record(members, self.syntax)?;
                 return Ok((Some(row), &plan.result));
             }
-            (source, selector, &plan.result)
+            (source, vec![Some(selector)])
         } else {
             return Err(self.error("unsupported cell selection"));
         };
-        let selectors = vec![Some(selector)];
         let value = if let Some((path, read)) = write {
             let (value, _, place) =
                 self.builder
@@ -1133,11 +1109,33 @@ impl<'g> Scalars<'g> {
         } else {
             Some(self.builder.select_values(source, selectors, self.syntax)?)
         };
-        Ok((value, result))
+        Ok((value, &plan.result))
     }
 }
 
 impl SemanticBuilder {
+    /// A column slice is equivalent to a gather only when both actual
+    /// edges are rows. Otherwise preserve the selector's full shape.
+    fn gather_values(
+        &mut self,
+        data: PendingValue,
+        indices: PendingValue,
+        syntax: &SyntaxNode,
+    ) -> Result<PendingValue> {
+        let row = |edge| -> Result<bool> {
+            Ok(matches!(
+                self.matrix_axes(edge, syntax)?.as_slice(),
+                [Size::Fixed(1), _]
+            ))
+        };
+        if self.collection_identities && row(data)? && row(indices)? {
+            return self.select_values(data, vec![None, Some(indices)], syntax);
+        }
+        self.lift_matrix(indices, "gather", syntax, |builder, ordinal| {
+            builder.select_values(data, vec![Some(ordinal)], syntax)
+        })
+    }
+
     pub(in crate::source_semantics) fn checked_payload_schema(
         k: &Kind,
         syntax: &SyntaxNode,

@@ -259,10 +259,7 @@ impl<'g> Scalars<'g> {
                 )));
             }
             Expr::Port(path, site) => self.port_value(module, path, site.get().map(Box::as_ref))?,
-            Expr::Field(..) => self.select_cell(module, expr)?,
-            Expr::Index(_, _, site) if site.get().is_some_and(|s| s.indices.is_none()) => {
-                self.select_cell(module, expr)?
-            }
+            Expr::Field(..) | Expr::Index(..) | Expr::Axis(..) => self.select_cell(module, expr)?,
             _ if expr.is_invocation() => self.invocation(module, expr)?,
             _ => return Ok(None),
         };
