@@ -3,7 +3,7 @@
 ## Work list for PR #1030
 
 <!-- draft16-progress -->
-**62.2% verified** · 176 of 283 groups complete · 19 partial · 88 unverified
+**63.3% verified** · 179 of 283 groups complete · 21 partial · 83 unverified
 
 Each required group in the [case ledger](measurements/draft16-platform.csv)
 counts once. A group earns credit when its parent and **every** recorded
@@ -41,12 +41,12 @@ contribute more. Unverified means the ledger lacks evidence for that group.
 | §§1–2 Syntax, names and modules | 91.7% | 11/12 | 0 | 1 |
 | §3 Parameters and shapes | 28.6% | 2/7 | 3 | 2 |
 | §§4–5 Numbers, units and refinements | 56.7% | 17/30 | 6 | 7 |
-| §§6–9 Calls, authority, ownership and turns | 7.7% | 2/26 | 0 | 24 |
+| §§6–9 Calls, authority, ownership and turns | 15.4% | 4/26 | 1 | 21 |
 | §10 Worked examples | 100.0% | 4/4 | 0 | 0 |
 | §11.1 Revised compiler baseline | 100.0% | 30/30 | 0 | 0 |
 | §§11.2–11.3 Interfaces, syntax and inference | 78.8% | 26/33 | 1 | 6 |
 | §11.4 Numeric and dimensional results | 87.5% | 42/48 | 5 | 1 |
-| §§11.5–11.8 Calls, bounds, names and scope | 67.4% | 31/46 | 1 | 14 |
+| §§11.5–11.8 Calls, bounds, names and scope | 69.6% | 32/46 | 2 | 12 |
 | §11.9 Combined cases, recovery and write limits | 26.8% | 11/41 | 2 | 28 |
 | §§12–13 and Appendix A Implementation and migration | 0.0% | 0/6 | 1 | 5 |
 <!-- /draft16-sections -->
@@ -69,13 +69,12 @@ evidence. Issue closure and CI checks are tracked separately.
 | [#1040](https://github.com/mech-lang/mech/issues/1040) · 9 left | 0.0% | 0/9 | 1 | 8 |
 | [#1033](https://github.com/mech-lang/mech/issues/1033) · 7 left | 65.0% | 13/20 | 1 | 6 |
 | [#1036](https://github.com/mech-lang/mech/issues/1036) · 7 left | 56.2% | 9/16 | 4 | 3 |
-| [#1038](https://github.com/mech-lang/mech/issues/1038) · 7 left | 36.4% | 4/11 | 0 | 7 |
 | [#1035](https://github.com/mech-lang/mech/issues/1035) · 5 left | 83.9% | 26/31 | 0 | 5 |
+| [#1038](https://github.com/mech-lang/mech/issues/1038) · 5 left | 54.5% | 6/11 | 2 | 3 |
 | [#1034](https://github.com/mech-lang/mech/issues/1034) · 4 left | 0.0% | 0/4 | 0 | 4 |
 | [#1044](https://github.com/mech-lang/mech/issues/1044) · 3 left | 0.0% | 0/3 | 1 | 2 |
 | [#1037](https://github.com/mech-lang/mech/issues/1037) · 2 left | 0.0% | 0/2 | 0 | 2 |
 | [#865](https://github.com/mech-lang/mech/issues/865) · 1 left | 83.3% | 5/6 | 0 | 1 |
-| [#1009](https://github.com/mech-lang/mech/issues/1009) · 1 left | 75.0% | 3/4 | 0 | 1 |
 | [#1028](https://github.com/mech-lang/mech/issues/1028) · 1 left | 83.3% | 5/6 | 0 | 1 |
 | [#1041](https://github.com/mech-lang/mech/issues/1041) · 1 left | 0.0% | 0/1 | 0 | 1 |
 <!-- /draft16-issues -->
@@ -111,8 +110,8 @@ column uses the original counts before rounding. The comparison with
 `--since` names every group that advanced or regressed.
 
 To check citations, run `python3 scripts/draft16_progress.py --audit-references`
-in a checkout with the cited Git history. At this checkpoint, 176 groups
-draw on 270 rows from 28 revisions. The audit found 88 distinct Rust
+in a checkout with the cited Git history. At this checkpoint, 179 groups
+draw on 275 rows from 30 revisions. The audit found 92 distinct Rust
 function names at their cited revisions and two CLI control descriptions
 in the migration report. It checks that names can be found. It cannot
 verify the assertions, identify duplicate function names or rerun tests.
@@ -127,7 +126,15 @@ had 15 of 38 required issues closed (39.5%). The open work comprises 14
 language and qualification issues, six CI issues and three stack issues.
 Four follow-ups are outside that count.
 
-**Current checkpoint.** [Live matrices and call boundaries](measurements/draft16-platform.md#live-matrices-and-call-boundaries)
+**Current checkpoint.** [Context arguments and restricted reads](measurements/draft16-platform.md#context-arguments-and-restricted-reads)
+add three verified groups. A helper can read through a declared context
+and pass it to another helper. With the host granting access to both CLI
+arguments, a view restricted to the first returned `north`, the wider
+view returned `south` for the second, and a forbidden read caused zero
+provider observations. The narrow and wide outcomes together earn C-0409.
+Staged assignment visibility still needs evidence for S-0781 and C-0411.
+
+**Previous checkpoint.** [Live matrices and call boundaries](measurements/draft16-platform.md#live-matrices-and-call-boundaries)
 add five verified groups in §11.9. The compiler can now check two
 independently filtered rows at their actual sizes. A mismatch aborts
 the turn with the last committed row still visible.

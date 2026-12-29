@@ -2164,16 +2164,10 @@ order, and compile-time rejection of a closed zero divisor. The
 [prior browser job](https://github.com/mech-lang/mech/actions/runs/52400137008/job/162086528676)
 failed before publication. The mixed resource test also caught implicit
 context captures. They now have negative controls with zero provider
-plans. Passing the sampled value explicitly works. Forwarding a context
-directly in this mixed document still fails during compilation with
-`Variable requires a variable stem` ([#1038](https://github.com/mech-lang/mech/issues/1038)).
-I reran this failing variant separately at `d6d3bf973e`. To reproduce,
-in a copy of `canonical_mixed_binds_only_called_function_resource_reads`
-replace the `let sampled = source(...)` initializer with
-`source(declared, "answer := peek(@compute) + tick(@clock)\nanswer")`,
-then run the mixed resource command below. It must produce the same
-two resource bases and a binary64 answer. The 13 passing mixed tests
-exclude this variant.
+plans. At `d6d3bf973e` the sampled value worked but directly forwarding
+a context still failed with `Variable requires a variable stem`. The
+[context argument change](#context-arguments-and-restricted-reads)
+below covers the previously excluded variant.
 
 ### Verification on the Apple M3
 
@@ -2294,6 +2288,90 @@ python3 -B scripts/smoke-canonical-compute-browser.py --software-adapter
 ```
 
 </details>
+
+## Context arguments and restricted reads
+
+At `38ced36f6c`, changing a mixed coordinator from `peek(@compute/sample/result)`
+to `peek(@compute)` with the matching parameter view produced
+`source-semantics/missing-typed-child: Variable requires a variable stem`.
+An unused function generated one read plan even when the root expression
+was simply `42`. Both failures were reproduced before changing the planner.
+
+| Production case | Observed on the revised compiler |
+| --- | --- |
+| `canonical_mixed_binds_only_called_function_resource_reads` | Zero plans for the unused helper. Passing sampled numbers or passing contexts directly, through renamed parameters, by name or repeatedly resolved both resource bases, one ordinary provider plan and a binary64 result schema. |
+| Capture, storage and return | `source_context_obligations_precede_host_access` and the mixed case reject implicit capture. The mixed case also rejects a stored or returned context and a wider forwarded view before provider planning. |
+| Typed reads | An intermediate build accepted a string requirement for a binary64 sample. The final check reports `context-payload` at compilation. The compute port uses binary64 on the host even for a binary32 kernel. |
+| `mixed_context_arguments_reach_resident_reads_and_writes` | The clock parameter reaches a nested helper and the scene parameter reaches a send. The coordinator delivered 67.5 and 73.5 in order. A missing write grant blocked activation before reading, preparing or delivering. |
+| `alias_views_are_checked_before_sharing_an_observation` | Reading milliseconds through the seconds-only alias failed in either evaluation order with zero plans. Two legal views of seconds produced one observation per turn. |
+| [#1009](https://github.com/mech-lang/mech/issues/1009) · `restricted_cli_views_survive_admission_and_decoding` | With host grants for both paths, `@first/1` and `@same/1` each read `north`. The wider `@all/2` read `south`. The denied second argument, widening and added write each failed at compilation without a provider observation. These are controls for existing restrictions. |
+
+For the two alias cases, positive programs ran from source, the compiled
+artifact and decoded bytecode with optimizations off and on. The mixed
+test uses `compile_mixed_source` and loads the resulting coordinator
+artifact directly and after decoding, also in both modes. It checks
+polled and driven input. The compute section stays idle. These checks
+exercise host admission and resident execution. They claim no GPU dispatch.
+
+### What moved
+
+[27f36c5eda](https://github.com/mech-lang/mech/commit/27f36c5eda402a08d2b3f2c0183271d4275712af)
+replaces the runtime's document walk for writes and use of unbound read
+references with checked requirements from the canonical compiler. The
+compiler binds parameter-relative operations to actual contexts through
+calls. It records named argument positions and payload schemas against
+their source occurrences. The builder reuses the binding and schema when
+emitting graph operations. The runtime checks each view before sharing
+a sample. Context arguments do not allocate ordinary data slots.
+
+For this change, production code grew by 856 added and 252 removed lines,
+including +48/−31 in the existing `typed_*.rs` files. It shares the formal
+input collector, argument ordering and payload schema builder, and drops
+the redundant scalar schema wrapper. Tests changed by +195/−35.
+[2935b1c141](https://github.com/mech-lang/mech/commit/2935b1c141a86a82ff789f871626219ff1919aa3)
+added 128 lines for the CLI regression. The separate build fix
+[7f414cd695](https://github.com/mech-lang/mech/commit/7f414cd695c3f5b659db776997f72a00f6200305)
+aligns the row helper's feature gate with its caller (+1/−1).
+The wire format, scheduling and transaction protocol are unchanged.
+
+The retirement audit still exits 1 with six files and 23 matches.
+Mixed context planning and the linked checker still have distinct
+declaration environments. Mixed views currently require explicit kinds.
+A physical port alone cannot prove unit or refinement compatibility.
+General callbacks, protocol and revocation combinations, and observing a
+staged assignment remain open in [#1038](https://github.com/mech-lang/mech/issues/1038).
+The three newly verified groups cover explicit contexts and restricted
+reads. The additional samples cover only part of S-0781 and C-0411.
+
+### Checks for the context change
+
+The compiler-only run passed 536 tests, the resident engine 1,261 and
+the source profile 92. The runtime command passed 1,202 with the manual
+profiler ignored. A rerun of the 13 mixed planning tests also passed
+after adding reordered arguments and an attempted return of a context.
+The affected Rust files had no new formatting differences against
+`38ced36f6c`.
+
+The isolated source fixture reproduced the unused `resolved_row` build
+failure. All 14 catalog cases passed after the feature gate change.
+After the last argument binding edits the isolated profile passed
+`cargo check`, and the standard browser package built. This was a build
+check. The compute canary and hardware executors were not rerun for this
+host-only migration.
+
+```sh
+export CARGO_INCREMENTAL=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_BUILD_JOBS=4
+cargo test --locked --offline -p mech-runtime --lib --test canonical_mixed_resource_planning --test canonical_constant_binding --test canonical_call_visibility --test canonical_declaration_handoff --test source_acceptance --test draft16_graph --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks,compute --no-fail-fast --target-dir target/graph-tests
+cargo test --locked --offline -p mech-runtime --test canonical_mixed_resource_planning --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks,compute --no-fail-fast --target-dir target/graph-tests
+cargo test --offline --locked -p mech-engine --lib --test memory_runtime --test canonical_source_semantics --no-default-features --features full_compiler --target-dir target/graph-tests --no-fail-fast
+cargo test --locked --offline --target-dir target/graph-tests -p mech-engine --features full_compiler,serde,resident-artifact,mech-core/full --lib --test canonical_source_semantics --test canonical_source_structures --test resident_ekf_artifact_closure --test canonical_source_completion --no-fail-fast
+cargo test --offline --locked -p mech-engine --test canonical_call_literal_context --test canonical_source_semantics --no-default-features --features source_default --target-dir target/graph-tests --no-fail-fast
+cargo +nightly-2026-03-03 run --locked --offline --manifest-path tests/fixtures/full-source-runtime/Cargo.toml --target-dir target/isolated-full-source
+cargo +nightly-2026-03-03 check --locked --offline --manifest-path tests/fixtures/full-source-runtime/Cargo.toml --target-dir target/isolated-full-source
+python3 -B scripts/build-wasm.py --profile browser --locked
+python3 -B scripts/draft16_progress.py --check --audit-references --since 38ced36f6c
+python3 -B -m unittest scripts.tests.test_draft16_progress
+```
 
 ## Test evidence for this series
 

@@ -44,9 +44,13 @@ port layouts. Upgrade the runtime and rebuild producers together.
 
 Host input defaults now come from the same checked document as the live
 program. A zero default is not evidence that a host-provided divisor is zero.
-Mixed coordinator functions must declare their context inputs. Passing a
-sampled value works. Passing a context directly to such a helper still
-fails at compilation, tracked in [#1038](https://github.com/mech-lang/mech/issues/1038).
+Mixed coordinator functions must declare their context inputs. You can
+pass a sampled value or [forward a context](measurements/draft16-platform.md#context-arguments-and-restricted-reads)
+to a helper with an explicit view. The helper may narrow that view.
+Access through a wider sibling cannot extend it. Check typed payloads
+against the sampled host port, which may differ from compute storage.
+Named view aliases and richer payload evidence in mixed documents remain
+open in [#1038](https://github.com/mech-lang/mech/issues/1038).
 
 Recompile modules using [stored generic functions and named arguments](measurements/draft16-platform.md#stored-functions-and-argument-order)
 to pick up the corrected bindings. An immutable alias keeps the concrete
