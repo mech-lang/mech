@@ -9,6 +9,7 @@ requirements. This comparison starts at `ce6b77b561` on
 fetched. The specification date is 21 December 2026. MechScript is deferred.
 
 See the [verification percentage](../draft16-implementation-plan.md#work-list-for-pr-1030),
+[integer ranges and live failures](#integer-ranges-and-live-failures),
 [owners, callback versions and suspension](#owners-callback-versions-and-suspension),
 [consuming inputs](#consuming-provider-inputs-in-a-resident-turn),
 [exported call obligations](#what-a-client-can-check-without-the-body),
@@ -2653,6 +2654,60 @@ controls. The fixed denominator remains 283.
 cargo test --locked --offline -p mech-runtime --test draft16_graph --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks --no-fail-fast --target-dir target/graph-tests -- ownership_parity --nocapture
 python3 -B scripts/draft16_progress.py --case C-0416 --case C-0559
 python3 -B scripts/draft16_progress.py --check --audit-references --since 56d3c673a7
+```
+
+## Integer ranges and live failures
+
+Two groups have new evidence from `f19212e37e`.
+[S-0348 and C-0288](https://github.com/mech-lang/mech/issues/1043)
+cover integer bounds and the results that fit the representation.
+For example, adding 10 to a live byte whose value is 245 publishes 255.
+The next input, 246, is a valid byte. Its sum cannot fit. A reader
+continues to see 245 and 255 after each of two attempts. Switching to
+an update that holds the input lets the next turn commit.
+
+The [range tests](../../../src/runtime/tests/support/promotion_parity.rs)
+compare inferred output keys with independently declared intervals, then
+check signedness and values. Each successful or live case uses fresh
+source, compiled and decoded runs, with optimizations off and on, both
+alone and after declaring a quantity in meters.
+
+| Probe | Observed during reproduction | Observed at `f19212e37e` |
+| --- | --- | --- |
+| §11.4 addition, subtraction and product | At `ec640800fd` the four cases passed before the negation probe. | Values 8, 201, 1 and −15 have the inclusive ranges [2, 8], [201, 255], [0, 1] and [−15, 12]. |
+| `x<i8:-3..=2> := 2` followed by `out := -x` | Compilation rejected the integer with `source-semantics/non-negatable-kind`. After fixing the compiler alone, activation refused the refined output of `math/neg` with `UnsupportedLayout`. | Publishes −2 with the range [−2, 3]. Quotient and remainder controls publish −4 in [−9, 9] and −2 in [−2, 2]. |
+| Live left operand | The unsigned overflow and underflow controls already aborted at `ec640800fd`. | Underflow preserves the operand 4 and result 0. A signed minimum input aborts negation, division by −1 and remainder by −1. Even for remainder, where the old result is zero, the retained operand must stay −127. Each failed attempt stages zero actions, then a valid retry commits. |
+| No valid divisor | Checked separately at compilation. | An all-zero divisor gives a zero-divisor diagnostic. A signed minimum with a divisor in [−1, 0] gives division overflow. Both `/` and `%` are covered. |
+
+The ordinary builder delegates integer negation to the core planner.
+The linked builder uses the recorded unary decision. Both preserve the
+physical base edge and expose the proven interval on the result. Unary
+and binary emission share the code that records exact values and applies
+a refined result. Resident binding only accepts the exact scalar base of
+that refinement. The kernel test rejects a different sign, width or matrix
+layout, and verifies both an out-of-range output and arithmetic overflow.
+
+Commit `f19212e37e` changed eight files (+404/−63 including tests).
+The three remaining `typed_*.rs` files changed by +5/−3 to 3,928 lines.
+Commit `924d729ca6` reordered the test module declarations (+2/−2).
+The wire format is unchanged. The document and linked frontends still
+obtain operand evidence separately. The broader interval endpoint
+checks under S-0324 remain open.
+
+The full engine invocation passed 1,232 tests, including the resident
+binding regression. The runtime passed 903 unit, 52 constant binding,
+272 graph and 69 source acceptance tests. One manual profiler was
+ignored. The ledger audit traced 490 credited records across 61 revisions
+to 258 Rust function names and two CLI controls. All 11 progress tests
+passed. This audit checks the references. A fresh run of the entire
+release matrix remains necessary.
+
+```sh
+cargo test --offline --locked -p mech-runtime --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks --test draft16_graph -- --nocapture --test-threads=2 promotion_parity::checked_bounds
+cargo test --offline --locked -p mech-engine --features full_compiler,serde,resident-artifact,mech-core/full --lib --test canonical_source_semantics --test canonical_source_structures --test resident_ekf_artifact_closure --no-fail-fast
+cargo test --offline --locked -p mech-runtime --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks --lib --test canonical_constant_binding --test source_acceptance --test draft16_graph --no-fail-fast -- --test-threads=2
+python3 -B scripts/draft16_progress.py --case S-0348 --case C-0288
+python3 -B scripts/draft16_progress.py --check --audit-references --since 1655e7d475
 ```
 
 ## Owners, callback versions and suspension
