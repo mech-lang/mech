@@ -142,6 +142,40 @@ fn sensor_runtime(uses: Option<u64>) -> (MechRuntime, Sensor) {
 }
 
 #[test]
+fn callable_imports_do_not_repeat_an_earlier_observation_plan() {
+    use crate::{ModuleBuildOptions, SourceRequest};
+    let sensor = Sensor::default();
+    for (first, second) in [("data", "mathops"), ("mathops", "data")] {
+        let resolver = InMemorySourceResolver::new()
+            .with_string("data.mec", "@src := test://a/frame{:read(n)}\nvalue := @src/n\n<+ value\n")
+            .with_string("mathops.mec", "twice(x<f64>) => <f64> := x + x.\n<+ twice\n")
+            .with_string("main.mec", format!(
+                "+> ./{first}.mec\n+> ./{second}.mec\nanswer := mathops/twice(data/value)\nanswer"
+            ));
+        let mut compiler = RuntimeBuilder::new()
+            .function_catalog(mech_stdlib::source_native_plan_catalog())
+            .source_resolver(resolver)
+            .resource_provider(Box::new(sensor.clone()))
+            .build_compiler()
+            .unwrap();
+        let product = compiler
+            .compile_canonical_roots_retained(
+                &[SourceRequest::new("main.mec")],
+                ModuleBuildOptions::new("test", "v0.4", "native", &[], &[]),
+            )
+            .unwrap();
+        assert_eq!(sensor.planned.swap(0, SeqCst), 1, "first import {first}");
+        assert_eq!(sensor.reads.load(SeqCst), 0);
+        assert_eq!(product.sources().roots().len(), 1);
+        assert_eq!(product.sources().dependencies().len(), 2);
+        let artifact =
+            super::decode_program_artifact_bytecode_v1(product.product().bytecode()).unwrap();
+        assert_eq!(artifact.requirements().len(), 1);
+        assert_eq!(artifact.outputs()[0].name, "answer");
+    }
+}
+
+#[test]
 fn linked_imports_fail_before_an_earlier_producer_can_plan_a_host_observation() {
     const MEASURES: &str = r#"
 @src := test://a/frame{:read(n)}
@@ -183,6 +217,39 @@ offset(x<m>) => <m> := x + 2<m>.
     compiler
         .compile_source("+> measures/{offset}\noffset(4<m>)")
         .unwrap();
+    assert_eq!(sensor.planned.load(SeqCst), 1);
+    assert_eq!(sensor.reads.load(SeqCst), 0);
+}
+
+#[test]
+fn linked_grants_fail_before_an_earlier_producer_can_plan_a_host_observation() {
+    let sensor = Sensor::default();
+    let resolver = InMemorySourceResolver::new()
+        .with_string(
+            "./measures.mec",
+            "@src := test://a/frame{:read(n)}\nsample := @src/n\noffset(x<m>) => <m> := x + 2<m>.\n<+ offset",
+        )
+        .with_string(
+            "./relay.mec",
+            "@view := test://a/frame{:read(n<f64>)}\nsample := @view/other\nforward(x<m>) => <m> := x.\n<+ forward",
+        );
+    let mut compiler = RuntimeBuilder::new()
+        .function_catalog(mech_stdlib::source_catalog())
+        .source_resolver(resolver)
+        .resource_provider(Box::new(sensor.clone()))
+        .build_compiler()
+        .unwrap();
+    for later in [
+        "@view := test://a/frame{:read(n<f64>)}\nsample := @view/other",
+        "+> relay/{forward}",
+    ] {
+        let source = format!("+> measures/{{offset}}\n{later}\noffset(4<m>)");
+        let error = compiler.compile_source(&source).err().expect("denied path");
+        assert!(error.display_message().contains("other"), "{error:?}");
+        assert_eq!(sensor.planned.load(SeqCst), 0, "{later}");
+        assert_eq!(sensor.reads.load(SeqCst), 0, "{later}");
+    }
+    compiler.compile_source("+> measures/{offset}\n@view := test://a/frame{:read(n<f64>)}\nsample := @view/n\noffset(4<m>)").unwrap();
     assert_eq!(sensor.planned.load(SeqCst), 1);
     assert_eq!(sensor.reads.load(SeqCst), 0);
 }
