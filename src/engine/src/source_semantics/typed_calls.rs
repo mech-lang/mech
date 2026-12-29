@@ -375,7 +375,12 @@ struct DocumentEdges<'a> {
     observed: BTreeMap<String, (PendingValue, &'a Kind, ExecutionResourceRequest)>,
     bindings: Vec<(&'a str, PendingValue, Option<[u8; 32]>)>,
     retained: Option<SemanticIdentity>,
-    fences: Vec<(&'a SyntaxNode, PendingValue, &'a Kind)>,
+    slots: Vec<(
+        SourceDocumentOutputKind,
+        &'a SyntaxNode,
+        PendingValue,
+        &'a Kind,
+    )>,
 }
 
 enum Publication<'p> {
@@ -1023,13 +1028,13 @@ impl<'a, 'd> Inliner<'a, 'd> {
                 document_outputs.push(result);
             }
         }
-        for (owner, edge, kind) in edges.fences {
+        for (role, owner, edge, kind) in edges.slots {
             let key = Self::output_identity(kind, owner)?;
             let value = self
                 .builder
                 .read_document_binding(PendingBinding::Value(edge), owner)?;
             let slot = self.builder.publish_document_slot(
-                SourceDocumentOutputKind::Fence,
+                role,
                 value,
                 owner,
                 matches!(publication, Publication::Ordered),
@@ -1072,8 +1077,11 @@ impl<'a, 'd> Inliner<'a, 'd> {
     ) -> Result<Option<(PendingValue, &'a Kind, SyntaxNode, bool)>, SourceSemanticError> {
         let source = self.source;
         let mut fences = module.fences.iter().peekable();
+        let mut slots = BTreeMap::new();
+        let points = module.inline_capture_points();
+        let mut snapshots = BTreeMap::new();
         let mut writes = BTreeMap::new();
-        let mut last = None;
+        let mut last: Option<(PendingValue, &'a Kind, SyntaxNode, bool)> = None;
         let mut retained_kind = None;
         self.builder
             .external_definitions
@@ -1140,6 +1148,24 @@ impl<'a, 'd> Inliner<'a, 'd> {
                 break;
             };
             let syntax = stmt.checked.source.as_ref().unwrap_or(source);
+            let inline = module.inlines.get(&syntax.range().start);
+            for &name in points.get(&i).into_iter().flatten() {
+                let (edge, kind) = if name == "ans" {
+                    last.as_ref()
+                        .map(|(edge, kind, ..)| (*edge, *kind))
+                        .ok_or_else(|| {
+                            self.unsupported("ans requires a preceding interactive value")
+                        })?
+                } else if let Some(Operand::Value(edge, kind, _)) = env.values.get(name) {
+                    (*edge, *kind)
+                } else {
+                    return Err(self.unsupported("missing inline capture"));
+                };
+                let edge = self
+                    .builder
+                    .read_document_binding(PendingBinding::Value(edge), syntax)?;
+                snapshots.insert((i, name), Operand::Value(edge, kind, None));
+            }
             if let Form::Define {
                 name,
                 mutable: true,
@@ -1164,7 +1190,16 @@ impl<'a, 'd> Inliner<'a, 'd> {
                 self.builder.outputs.len(),
             );
             let initializer = self.literal_initializer(module, stmt);
-            let Some(mut operand) = env.statement(
+            let mut restore = Vec::new();
+            if let Some(site) = inline {
+                for (name, &point) in &site.captures {
+                    let saved = snapshots
+                        .get(&(point, name.as_str()))
+                        .ok_or_else(|| self.unsupported("missing presentation capture"))?;
+                    restore.push((name.as_str(), env.values.insert(name, saved.clone())));
+                }
+            }
+            let operand = env.statement(
                 module,
                 stmt,
                 &mut self.builder,
@@ -1173,8 +1208,15 @@ impl<'a, 'd> Inliner<'a, 'd> {
                 syntax,
                 &mut writes,
                 initializer,
-            )?
-            else {
+            )?;
+            for (name, value) in restore {
+                if let Some(value) = value {
+                    env.values.insert(name, value);
+                } else {
+                    env.values.remove(name);
+                }
+            }
+            let Some(mut operand) = operand else {
                 continue;
             };
             for (name, mutable, _) in stmt.definitions() {
@@ -1245,30 +1287,55 @@ impl<'a, 'd> Inliner<'a, 'd> {
                 }
             }
             if let Operand::Value(edge, kind, _) = operand {
-                if self.builder.retain_document_result(edge, syntax) {
-                    retained_kind = Some((kind, syntax));
+                // A deferred expression can run after a later definition.
+                // Keep presentation in written order and the aggregate result
+                // at its latest non-comment site.
+                let site = if let Some(inline) = inline {
+                    let owner = &inline.owner;
+                    slots.insert(
+                        owner.range().start,
+                        (SourceDocumentOutputKind::Inline, owner, edge, kind),
+                    );
+                    if inline.comment && last.is_some() {
+                        continue;
+                    }
+                    owner
+                } else {
+                    syntax
+                };
+                if self.builder.retain_document_result(edge, site) {
+                    retained_kind = Some((kind, site));
                 }
-                // Keep only the last value of each visible fence. Check its
-                // identity at publication, after all local uses and transfers.
+                if last
+                    .as_ref()
+                    .is_some_and(|(_, _, previous, _)| previous.range().start > site.range().start)
+                {
+                    continue;
+                }
                 while fences
-                    .next_if(|(owner, _)| owner.range().end <= syntax.range().start)
+                    .next_if(|(owner, _)| owner.range().end <= site.range().start)
                     .is_some()
                 {}
                 let fence = fences
                     .peek()
-                    .filter(|(owner, _)| owner.range().contains_range(syntax.range()));
+                    .filter(|(owner, _)| owner.range().contains_range(site.range()));
                 if let Some((owner, true)) = fence {
-                    if let Some(previous) = edges.fences.last_mut()
-                        && std::ptr::eq(previous.0, owner)
-                    {
-                        *previous = (owner, edge, kind);
-                    } else {
-                        edges.fences.push((owner, edge, kind));
-                    }
+                    slots.insert(
+                        owner.range().start,
+                        (SourceDocumentOutputKind::Fence, owner, edge, kind),
+                    );
                 }
-                last = Some((edge, kind, syntax.clone(), fence.is_none()));
+                last = Some((
+                    edge,
+                    kind,
+                    site.clone(),
+                    inline.is_none() && fence.is_none(),
+                ));
+            } else if inline.is_some() {
+                return Err(self.unsupported("a presentation expression without a value"));
             }
         }
+        edges.slots.extend(slots.into_values());
         if handlers.next().is_some() || module.requirements().iter().any(|r| !covered.contains(r)) {
             return Err(self.unsupported("unaccounted activation or provider access"));
         }

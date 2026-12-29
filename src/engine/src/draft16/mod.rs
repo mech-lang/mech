@@ -252,11 +252,23 @@ pub(crate) struct OrderedRoot {
 }
 
 #[derive(Clone, Debug)]
+pub(crate) struct InlineSite {
+    pub(crate) owner: mech_syntax::document::SyntaxNode,
+    pub(crate) comment: bool,
+    // Capture at entry to the recorded global, before its write replaces
+    // the preceding version. Every witness and edge uses this one index.
+    pub(crate) captures: BTreeMap<String, usize>,
+}
+
+#[derive(Clone, Debug)]
 pub struct Module {
     pub(crate) source: mech_syntax::document::SyntaxNode,
     pub(crate) ordered: Option<OrderedRoot>,
     // Participating root fences in source order, including hidden results.
     pub(crate) fences: Vec<(mech_syntax::document::SyntaxNode, bool)>,
+    // An evaluated expression keeps its surrounding presentation node.
+    // Comments contribute a slot without replacing the preceding result.
+    pub(crate) inlines: BTreeMap<mech_syntax::document::TextSize, InlineSite>,
     pub(crate) ieee_intermediates: bool,
     // Only the entry has host bindings. Neither a supplied sample nor a
     // declaration default is evidence about a subsequent turn.

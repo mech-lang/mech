@@ -63,9 +63,9 @@ struct CompiledDocumentValue {
     program_visible: bool,
 }
 
-struct DeferredInline {
+struct DeferredInline<T = PendingValue> {
     inline: EvalInlineMechCodeSyntax,
-    captured: BTreeMap<String, PendingValue>,
+    captured: BTreeMap<String, T>,
     waiting: BTreeSet<String>,
     comment: bool,
 }
@@ -229,12 +229,6 @@ impl CanonicalSourceFrontend {
             *output = std::mem::take(&mut exports);
         }
         let mut declarations = if let Some(root) = &mut module.ordered {
-            if units
-                .iter()
-                .any(|unit| matches!(unit, DocumentUnit::Inline(_) | DocumentUnit::Comment(_)))
-            {
-                return Err("ordered checked roots require explicit presentation slots".into());
-            }
             std::mem::take(&mut root.values)
         } else {
             Declarations::default()
@@ -244,8 +238,16 @@ impl CanonicalSourceFrontend {
         // and imports before checking any body.
         let mut enums = Vec::new();
         let mut machines = Vec::new();
+        let mut inlines = BTreeMap::new();
         let record = |site, visible| module.fences.push((site, visible));
-        let members = root_nodes(units, record, |unit| match unit {
+        let mut members = root_nodes(units, record, |unit| match unit {
+            DocumentUnit::Inline(n) | DocumentUnit::Comment(n) => {
+                inlines.insert(
+                    n.syntax().range().start,
+                    (n.clone(), matches!(unit, DocumentUnit::Comment(_))),
+                );
+                true
+            }
             DocumentUnit::ResolverDeclaration(node)
                 if resolved.is_some() && node.kind() == SyntaxKind::ImportDeclaration =>
             {
@@ -276,6 +278,10 @@ impl CanonicalSourceFrontend {
             _ => true,
         })
         .collect::<Vec<_>>();
+        if !inlines.is_empty() {
+            members = schedule_inline_members(&mut module, members, inlines)
+                .map_err(|e| e.to_string())?;
+        }
         let pending =
             PendingEnums::collect(&enums, self.nominal_origin.as_ref(), &mut declarations)
                 .map_err(|e| e.to_string())?;
@@ -315,6 +321,105 @@ impl CanonicalSourceFrontend {
     }
 }
 
+#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+fn schedule_inline_members(
+    module: &mut crate::draft16::Module,
+    members: Vec<RetainedMember>,
+    mut inlines: BTreeMap<mech_syntax::document::TextSize, (EvalInlineMechCodeSyntax, bool)>,
+) -> Result<Vec<RetainedMember>, SourceSemanticError> {
+    let mut bound = module
+        .checked()
+        .bindings()
+        .map(|(name, _)| name.to_owned())
+        .collect::<BTreeSet<_>>();
+    let mut names = bound.clone();
+    for member in &members {
+        if let RetainedMember::Executable(node) = member {
+            Declarations::visit_values(node, |stem| {
+                names.insert(node_text(stem)?);
+                Ok(())
+            })?;
+        }
+    }
+    let mut pending = Vec::<DeferredInline<Option<usize>>>::new();
+    let mut position = 0;
+    let mut ordered = Vec::with_capacity(members.len());
+    for member in members {
+        let mut newly_bound = false;
+        if let RetainedMember::Declaration(node) = &member
+            && let Some((inline, comment)) = inlines.remove(&node.range().start)
+        {
+            let (available, waiting) = inline_dependencies(&inline, &names, |name| {
+                name == "ans" || bound.contains(name)
+            })?;
+            pending.push(DeferredInline {
+                inline,
+                comment,
+                waiting,
+                captured: available
+                    .into_iter()
+                    .map(|name| {
+                        let prior = (name == "ans").then_some(position);
+                        (name, prior)
+                    })
+                    .collect(),
+            });
+        } else {
+            if let RetainedMember::Executable(node) = &member {
+                Declarations::visit_values(node, |stem| {
+                    newly_bound |= bound.insert(node_text(stem)?);
+                    Ok(())
+                })?;
+                if !pending.is_empty()
+                    && let Some(name) = assignment_stem(node)?
+                {
+                    for waiting in &mut pending {
+                        if let Some(point) = waiting.captured.get_mut(&name) {
+                            point.get_or_insert(position);
+                        }
+                    }
+                }
+                position += 1;
+            }
+            ordered.push(member);
+            if !newly_bound {
+                continue;
+            }
+        }
+        for ready in ready_inlines(&mut pending, |_, name| {
+            Ok(bound.contains(name).then_some(None))
+        })? {
+            let expression = required_child(
+                ready.inline.expression(),
+                ready.inline.syntax(),
+                "an evaluated inline expression",
+            )?;
+            let node = expression.syntax().clone();
+            module.inlines.insert(
+                node.range().start,
+                crate::draft16::InlineSite {
+                    owner: ready.inline.syntax().clone(),
+                    comment: ready.comment,
+                    captures: ready
+                        .captured
+                        .into_iter()
+                        .filter_map(|(name, point)| Some((name, point?)))
+                        .collect(),
+                },
+            );
+            ordered.push(RetainedMember::Executable(node));
+            position += 1;
+        }
+    }
+    if let Some(deferred) = pending.first() {
+        return Err(internal(
+            SourceSemanticAnchor::for_node(deferred.inline.syntax()),
+            "a deferred inline expression never received its local definition".into(),
+        ));
+    }
+    Ok(ordered)
+}
+
 pub(super) fn root_statement_nodes(
     document: &DocumentSyntax,
 ) -> Result<Vec<SyntaxNode>, SourceSemanticError> {
@@ -329,18 +434,22 @@ pub(super) fn root_statement_nodes(
     .collect())
 }
 
+fn assignment_stem(node: &SyntaxNode) -> Result<Option<String>, SourceSemanticError> {
+    VariableAssignSyntax::cast(node.clone())
+        .and_then(|assignment| assignment.target())
+        .or_else(|| OpAssignSyntax::cast(node.clone()).and_then(|assignment| assignment.target()))
+        .and_then(|target| target.stem())
+        .map(|stem| node_text(stem.syntax()))
+        .transpose()
+}
+
 pub(super) fn root_state_mutation_names(
     document: &DocumentSyntax,
 ) -> Result<BTreeSet<String>, SourceSemanticError> {
     let mut names = BTreeSet::new();
     for node in root_statement_nodes(document)? {
-        let target = VariableAssignSyntax::cast(node.clone())
-            .and_then(|assignment| assignment.target())
-            .or_else(|| {
-                OpAssignSyntax::cast(node.clone()).and_then(|assignment| assignment.target())
-            });
-        if let Some(stem) = target.and_then(|target| target.stem()) {
-            names.insert(node_text(stem.syntax())?);
+        if let Some(name) = assignment_stem(&node)? {
+            names.insert(name);
             continue;
         }
         if let Some(definition) = VariableDefineSyntax::cast(node.clone()) {
@@ -1030,8 +1139,7 @@ fn compile_collected_document(
             builder.publish(output_name, None, value, &last.syntax);
         }
     }
-    presentation.sort_by_key(|(_, _, owner)| owner.range().start);
-    for (kind, value, owner) in presentation {
+    for (kind, value, owner) in source_order(presentation) {
         output_bindings.push(builder.publish_document_slot(kind, value, &owner, false));
     }
     if interactive {
@@ -1690,30 +1798,36 @@ fn compile_document_units_inner(
     Ok(last)
 }
 
-fn defer_inline(
-    builder: &mut SemanticBuilder,
+fn inline_dependencies(
     inline: &EvalInlineMechCodeSyntax,
     local_bindings: &BTreeSet<String>,
-    comment: bool,
-) -> Result<Option<DeferredInline>, SourceSemanticError> {
-    let references = local_references(builder, inline.syntax(), local_bindings)?;
-    if references.contains("ans") && !builder.bindings.contains_key("ans") {
+    available: impl Fn(&str) -> bool,
+) -> Result<(BTreeSet<String>, BTreeSet<String>), SourceSemanticError> {
+    let references = local_references(inline.syntax(), local_bindings)?;
+    if references.contains("ans") && !available("ans") {
         return Err(SourceSemanticError {
             code: "source-semantics/missing-preceding-answer",
             message: "ans requires a preceding interactive value".to_owned(),
             anchor: SourceSemanticAnchor::for_node(inline.syntax()),
         });
     }
-    let waiting = references
-        .iter()
-        .filter(|name| !builder.bindings.contains_key(*name))
-        .cloned()
-        .collect::<BTreeSet<_>>();
+    Ok(references.into_iter().partition(|name| available(name)))
+}
+
+fn defer_inline(
+    builder: &mut SemanticBuilder,
+    inline: &EvalInlineMechCodeSyntax,
+    local_bindings: &BTreeSet<String>,
+    comment: bool,
+) -> Result<Option<DeferredInline>, SourceSemanticError> {
+    let (available, waiting) = inline_dependencies(inline, local_bindings, |name| {
+        builder.bindings.contains_key(name)
+    })?;
     if waiting.is_empty() {
         return Ok(None);
     }
     let mut captured = BTreeMap::new();
-    for name in references.difference(&waiting) {
+    for name in &available {
         let binding = builder.bindings.get(name).copied().ok_or_else(|| {
             internal(
                 SourceSemanticAnchor::for_node(inline.syntax()),
@@ -1731,37 +1845,42 @@ fn defer_inline(
     }))
 }
 
+/// Capture every newly available local once. Earlier captures survive
+/// while the expression waits for its remaining definitions.
+fn ready_inlines<T>(
+    pending: &mut Vec<DeferredInline<T>>,
+    mut capture: impl FnMut(&EvalInlineMechCodeSyntax, &str) -> Result<Option<T>, SourceSemanticError>,
+) -> Result<Vec<DeferredInline<T>>, SourceSemanticError> {
+    for deferred in pending.iter_mut() {
+        for name in &deferred.waiting {
+            if let Some(value) = capture(&deferred.inline, name)? {
+                deferred.captured.insert(name.clone(), value);
+            }
+        }
+        deferred
+            .waiting
+            .retain(|name| !deferred.captured.contains_key(name));
+    }
+    Ok(pending
+        .extract_if(.., |deferred| deferred.waiting.is_empty())
+        .collect())
+}
+
 fn refresh_deferred_inline(
     builder: &mut SemanticBuilder,
     deferred: &mut Vec<DeferredInline>,
     presentation: &mut Vec<(SourceDocumentOutputKind, PendingValue, SyntaxNode)>,
     last: &mut Option<CompiledDocumentValue>,
 ) -> Result<(), SourceSemanticError> {
-    for deferred in deferred.iter_mut() {
-        let available = deferred
-            .waiting
-            .iter()
-            .filter(|name| builder.bindings.contains_key(*name))
-            .cloned()
-            .collect::<Vec<_>>();
-        for name in available {
-            let binding = builder.bindings.get(&name).copied().ok_or_else(|| {
-                internal(
-                    SourceSemanticAnchor::for_node(deferred.inline.syntax()),
-                    format!("local inline binding {name} disappeared during capture"),
-                )
-            })?;
-            let value = builder.read_document_binding(binding, deferred.inline.syntax())?;
-            deferred.captured.insert(name.clone(), value);
-            deferred.waiting.remove(&name);
-        }
-    }
-    loop {
-        let ready = deferred
-            .iter()
-            .position(|deferred| deferred.waiting.is_empty());
-        let Some(ready) = ready else { break };
-        let deferred = deferred.remove(ready);
+    let ready = ready_inlines(deferred, |inline, name| {
+        builder
+            .bindings
+            .get(name)
+            .copied()
+            .map(|binding| builder.read_document_binding(binding, inline.syntax()))
+            .transpose()
+    })?;
+    for deferred in ready {
         let comment = deferred.comment;
         let compiled = compile_deferred_inline(builder, deferred, presentation)?;
         if !comment {
@@ -1844,7 +1963,6 @@ fn compile_inline(
 }
 
 fn local_references(
-    builder: &SemanticBuilder,
     root: &SyntaxNode,
     local_bindings: &BTreeSet<String>,
 ) -> Result<BTreeSet<String>, SourceSemanticError> {
@@ -1855,7 +1973,7 @@ fn local_references(
             if variable.context_value().is_some() {
                 continue;
             }
-            let stem = builder.required(variable.stem(), variable.syntax(), "a variable stem")?;
+            let stem = required_child(variable.stem(), variable.syntax(), "a variable stem")?;
             let name = node_text(stem.syntax())?;
             if name == "ans" || local_bindings.contains(&name) {
                 references.insert(name);
@@ -1863,7 +1981,7 @@ fn local_references(
             continue;
         }
         if let Some(slice) = SliceSyntax::cast(node.clone()) {
-            let stem = builder.required(slice.stem(), slice.syntax(), "a slice stem")?;
+            let stem = required_child(slice.stem(), slice.syntax(), "a slice stem")?;
             let name = node_text(stem.syntax())?;
             if name == "ans" || local_bindings.contains(&name) {
                 references.insert(name);
@@ -2023,7 +2141,7 @@ impl SemanticBuilder {
             if !self.activation_trigger(activation)?.1 {
                 continue;
             }
-            let mut reads = local_references(self, activation.syntax(), local_bindings)?;
+            let mut reads = local_references(activation.syntax(), local_bindings)?;
             reads.extend(document_functions::function_calls(
                 activation.syntax(),
                 |_| None,
@@ -2830,6 +2948,15 @@ pub(super) fn ordered_result_name(
     })
 }
 
+/// A forward reference can become ready after a later presentation
+/// expression. Publish each root's slots by source location.
+fn source_order(
+    mut slots: Vec<(SourceDocumentOutputKind, PendingValue, SyntaxNode)>,
+) -> Vec<(SourceDocumentOutputKind, PendingValue, SyntaxNode)> {
+    slots.sort_by_key(|(_, _, owner)| owner.range().start);
+    slots
+}
+
 impl SemanticBuilder {
     pub(super) fn publish_document_slot(
         &mut self,
@@ -3141,7 +3268,7 @@ pub(super) fn compile_ordered_documents(
     }
     presentation.sort_by_key(|(identity, _)| *identity);
     for (_, root_presentation) in presentation {
-        for (kind, value, owner) in root_presentation {
+        for (kind, value, owner) in source_order(root_presentation) {
             output_bindings.push(builder.publish_document_slot(kind, value, &owner, true));
         }
     }

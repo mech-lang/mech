@@ -1568,3 +1568,178 @@ fn retained_fences_never_duplicate_a_visible_document_result() {
         }
     }
 }
+
+#[test]
+fn inline_comments_refuse_missing_answers_and_affine_aliases() {
+    for opt in [Optimizations::NONE, Optimizations::ALL] {
+        for prefix in ["", "tag<m> := 1\n\n"] {
+            let source = format!("Shown {{ans}}.\n\n{prefix}answer := 4u32");
+            rejects(opt, &source, "ans requires a preceding interactive value");
+        }
+        rejects(
+            opt,
+            "<ticket!> ::= <u64>\nfinish(t<ticket!>) => <u32> := 7.\nowner := ticket(1u64) -- {ans}\nanswer := finish(owner)",
+            "presentation cannot capture ownership or authority",
+        );
+    }
+}
+
+#[test]
+fn ordered_inline_snapshots_keep_each_version_before_a_later_definition() {
+    use mech_core::ValueDataDraft::U32;
+    use mech_runtime::{InMemorySourceResolver, ModuleBuildOptions, SourceRequest};
+
+    for prefix in ["", "tag<m> := 1\n"] {
+        for (first, second) in [
+            (
+                "~counter := 1u32",
+                "Preview {counter + later}. Next {counter + 3u32}.\n\ncounter += 10u32\nlater := 2u32",
+            ),
+            (
+                "ready := 0u32",
+                "Preview {counter + later}. Next {counter + 3u32}.\n\n~counter := 1u32\ncounter += 10u32\nlater := 2u32",
+            ),
+        ] {
+            let resolver = InMemorySourceResolver::new()
+                .with_string("one.mec", format!("{prefix}{first}"))
+                .with_string("two.mec", format!("{second}\nanswer := counter + later"));
+            let product = builder()
+                .source_resolver(resolver)
+                .build_compiler()
+                .unwrap()
+                .compile_canonical_roots(
+                    &[SourceRequest::new("one.mec"), SourceRequest::new("two.mec")],
+                    ModuleBuildOptions::new("test", "v0.4", "native", &[], &[]),
+                )
+                .unwrap();
+            let decoded =
+                mech_engine::decode_program_artifact_bytecode_v1(product.bytecode()).unwrap();
+            for artifact in [product.artifact(), &decoded] {
+                let outputs = artifact.outputs();
+                assert_eq!(outputs.len(), 4);
+                assert_eq!(outputs[1].name, "answer");
+                assert!(outputs[2].name.contains(":inline:"));
+                let mut rt = builder().build().unwrap();
+                rt.load_compiled_program(artifact.clone(), Retained)
+                    .unwrap();
+                for (index, expected) in [(1, 13), (2, 3), (3, 4)] {
+                    let snapshot = rt.output_value(outputs[index].output).unwrap().unwrap();
+                    assert_eq!(
+                        snapshot.value().canonical_data_draft().unwrap(),
+                        U32(expected),
+                        "{prefix}{first} | {second}"
+                    );
+                }
+                rt.step_active_program().unwrap();
+                let value = rt.output_value(outputs[2].output).unwrap().unwrap();
+                assert_eq!(value.value().canonical_data_draft().unwrap(), U32(13));
+            }
+        }
+    }
+}
+
+#[test]
+fn inline_comments_observe_the_preceding_answer_without_replacing_it() {
+    use mech_core::ValueDataDraft::U32;
+    for prefix in ["", "tag<m> := 1\n"] {
+        let source =
+            format!("{prefix}answer := 7u32 -- First {{ans + 1u32}}, then {{ans + 2u32}}.");
+        let product = builder()
+            .build_compiler()
+            .unwrap()
+            .compile_source(&source)
+            .unwrap();
+        let decoded = mech_engine::decode_program_artifact_bytecode_v1(product.bytecode()).unwrap();
+        for artifact in [product.artifact(), &decoded] {
+            assert_eq!(artifact.outputs().len(), 3);
+            let mut rt = builder().build().unwrap();
+            rt.load_compiled_program(artifact.clone(), Retained)
+                .unwrap();
+            for (output, expected) in artifact.outputs().iter().zip([7, 8, 9]) {
+                let snapshot = rt.output_value(output.output).unwrap().unwrap();
+                assert_eq!(
+                    snapshot.value().canonical_data_draft().unwrap(),
+                    U32(expected)
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn ordered_inline_and_comment_results_keep_their_slots_and_origins() {
+    use mech_core::ValueDataDraft::U32;
+    use mech_runtime::{InMemorySourceResolver, ModuleBuildOptions, SourceRequest};
+
+    let body = "Preview {start + 2u32}.\n\n\
+                start := 3u32 -- Note {start + 1u32}.\n\n\
+                ```mech\nnext := start + 3u32\n```\n\n\
+                Shown {next + 2u32}.\n";
+    let second = "answer := next + 1u32 -- Note {answer + 3u32}.\n";
+    for prefix in ["", "tag<m> := 1\n\n"] {
+        let first = format!("{prefix}{body}");
+        let resolver = InMemorySourceResolver::new()
+            .with_string("one.mec", first.clone())
+            .with_string("two.mec", second);
+        let product = builder()
+            .source_resolver(resolver)
+            .build_compiler()
+            .unwrap()
+            .compile_canonical_roots(
+                &[SourceRequest::new("one.mec"), SourceRequest::new("two.mec")],
+                ModuleBuildOptions::new("test", "v0.4", "native", &[], &[]),
+            )
+            .unwrap();
+        let decoded = mech_engine::decode_program_artifact_bytecode_v1(product.bytecode()).unwrap();
+        for artifact in [product.artifact(), &decoded] {
+            let outputs = artifact.outputs();
+            assert_eq!(outputs.len(), 7);
+            assert_eq!(outputs[0].name, "root:0:result");
+            assert_eq!(outputs[1].name, "answer");
+            for (output, (role, offset)) in outputs[2..].iter().zip([
+                ("inline", first.find("{start").unwrap()),
+                ("inline", first.rfind("{start").unwrap()),
+                ("fence", first.find("```mech").unwrap()),
+                ("inline", first.find("{next").unwrap()),
+                ("inline", second.find("{answer").unwrap()),
+            ]) {
+                assert!(
+                    output.name.ends_with(&format!(":{role}:{offset}")),
+                    "{}",
+                    output.name
+                );
+            }
+            let mut rt = builder().build().unwrap();
+            rt.load_compiled_program(artifact.clone(), Retained)
+                .unwrap();
+            for (output, value) in outputs.iter().zip([8, 7, 5, 4, 6, 8, 10]) {
+                let snapshot = rt.output_value(output.output).unwrap().unwrap();
+                assert_eq!(snapshot.value().canonical_data_draft().unwrap(), U32(value));
+            }
+        }
+    }
+}
+
+#[test]
+fn inline_presentation_preserves_quantity_identity_and_checks_dimensions() {
+    let source = "distance<m> := 3\n\nShown {distance + 2<m>}.\n";
+    let product = builder()
+        .build_compiler()
+        .unwrap()
+        .compile_source(source)
+        .unwrap();
+    let decoded = mech_engine::decode_program_artifact_bytecode_v1(product.bytecode()).unwrap();
+    for artifact in [product.artifact(), &decoded] {
+        let outputs = artifact.outputs();
+        assert_eq!(outputs.len(), 2);
+        assert_eq!(outputs[0].name, "result");
+        assert!(outputs[1].name.starts_with("document:inline:"));
+        let key = artifact.slot_unit_key(outputs[0].source).unwrap();
+        assert_eq!(artifact.slot_unit_key(outputs[1].source), Some(key));
+    }
+    rejects(
+        Optimizations::ALL,
+        &source.replace("2<m>", "2<s>"),
+        "arithmetic requires matching dimensions",
+    );
+}

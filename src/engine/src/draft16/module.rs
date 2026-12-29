@@ -20,6 +20,7 @@ impl Module {
             source: source.clone(),
             ordered: None,
             fences: Vec::new(),
+            inlines: BTreeMap::new(),
             ieee_intermediates: false,
             host_inputs: BTreeMap::new(),
             external_definitions: BTreeSet::new(),
@@ -664,6 +665,16 @@ impl Module {
         Ok(())
     }
 
+    pub(crate) fn inline_capture_points(&self) -> BTreeMap<usize, BTreeSet<&str>> {
+        let mut points = BTreeMap::<usize, BTreeSet<&str>>::new();
+        for site in self.inlines.values() {
+            for (name, &position) in &site.captures {
+                points.entry(position).or_default().insert(name.as_str());
+            }
+        }
+        points
+    }
+
     pub(super) fn check(&mut self) -> Result<()> {
         let aliases = self.composed_handlers();
         // Only immutable, closed initializers can enter the lexical environment
@@ -808,11 +819,74 @@ impl Module {
             .values()
             .copied()
             .collect::<BTreeSet<_>>();
+        let points = self.inline_capture_points();
+        let mut snapshots = BTreeMap::new();
+        let mut previous_site = None;
         for (i, stmt) in self.globals.iter().enumerate() {
             if boundaries.contains(&i) {
                 frame.enter_turn()?;
             }
+            for &name in points.get(&i).into_iter().flatten() {
+                let value = if name == "ans" {
+                    frame
+                        .locals
+                        .last()
+                        .ok_or("ans requires a preceding interactive value")?
+                } else {
+                    frame
+                        .locals
+                        .get(name)
+                        .ok_or_else(|| format!("missing inline capture {name}"))?
+                };
+                if value.kind.affine()
+                    || stores_context(&value.kind)
+                    || matches!(value.kind, Kind::Function(_))
+                {
+                    return Err(format!(
+                        "presentation cannot capture ownership or authority through {name}"
+                    ));
+                }
+                if frame.locals.retained_intervals.contains_key(name) {
+                    return Err(format!(
+                        "presentation needs the interval witness for {name}"
+                    ));
+                }
+                snapshots.insert((i, name), Value::unknown(&value.kind));
+            }
+            let start = stmt.checked.source.as_ref().map(|s| s.range().start);
+            let inline = start.and_then(|s| self.inlines.get(&s));
+            let preserve = inline.is_some_and(|site| {
+                previous_site.is_some_and(|prior| site.comment || prior > site.owner.range().start)
+            });
+            let prior =
+                preserve.then(|| (frame.locals.last.take(), frame.locals.result_name.take()));
+            let mut restore = Vec::new();
+            if let Some(site) = inline {
+                for (name, &point) in &site.captures {
+                    let value = snapshots
+                        .get(&(point, name.as_str()))
+                        .ok_or("missing presentation capture")?;
+                    restore.push((name, frame.locals.bindings.remove(name)));
+                    frame.bind(name, value.clone(), false, false)?;
+                }
+            }
             frame.block(std::slice::from_ref(stmt), None)?;
+            for (name, saved) in restore {
+                frame.locals.bindings.remove(name);
+                frame.facts.update(name);
+                if let Some(binding) = saved {
+                    frame.locals.bindings.insert(name.clone(), binding);
+                }
+                if frame.locals.result_name.as_ref() == Some(name) {
+                    frame.locals.result_name = None;
+                }
+            }
+            if let Some((result, name)) = prior {
+                frame.locals.last = result;
+                frame.locals.result_name = name;
+            } else if frame.locals.last.is_some() {
+                previous_site = start;
+            }
             if !boundaries.is_empty()
                 && let Form::Define {
                     name,
