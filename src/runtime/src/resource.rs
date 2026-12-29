@@ -26,6 +26,30 @@ use crate::{
 #[path = "resource_text_delivery.rs"]
 mod text_delivery;
 
+#[cfg(any(test, feature = "runtime"))]
+pub(crate) fn checked_resource_input(value: Value) -> MResult<Value> {
+    if value.data().has_finite_components() {
+        Ok(value)
+    } else {
+        Err(MechError::new(NonFiniteResourceInput, None))
+    }
+}
+
+#[cfg(any(test, feature = "runtime"))]
+#[derive(Clone, Debug)]
+struct NonFiniteResourceInput;
+
+#[cfg(any(test, feature = "runtime"))]
+impl MechErrorKind for NonFiniteResourceInput {
+    fn name(&self) -> &str {
+        "RuntimeResourceNonFiniteInput"
+    }
+
+    fn message(&self) -> String {
+        "resource input contains a non-finite floating-point component".to_owned()
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RuntimeResourceReadRequest {
     pub base_uri: String,
@@ -378,6 +402,7 @@ impl RuntimeResidentProviderBinding {
             "plan_read",
             || self.provider.plan_read(request),
         )
+        .and_then(checked_resource_input)
     }
 
     pub(crate) fn semantic_write_contract(
@@ -473,6 +498,7 @@ impl RuntimeResidentProviderBinding {
             "read",
             || self.provider.read(request),
         )
+        .and_then(checked_resource_input)
     }
 
     pub(crate) fn prepare_write(
@@ -673,6 +699,7 @@ impl RuntimeResourceRegistry {
             "read",
             || entry.provider.read(request),
         )
+        .and_then(checked_resource_input)
     }
 
     #[cfg(any(
@@ -695,6 +722,7 @@ impl RuntimeResourceRegistry {
             "plan_read",
             || entry.provider.plan_read(request),
         )
+        .and_then(checked_resource_input)
     }
 
     #[cfg(any(

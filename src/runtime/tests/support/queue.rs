@@ -51,6 +51,7 @@ last"#;
 #[derive(Default, Debug)]
 struct State {
     items: VecDeque<u64>,
+    floating_reply: Option<f64>,
     wrong_reply: bool,
     lose_abort: bool,
     pending: VecDeque<(RuntimeEffectId, String)>,
@@ -90,6 +91,9 @@ impl RuntimeConsumingParticipant for Queue {
         state.pending.push_back((req.id, req.idempotency_key));
         if state.wrong_reply {
             return ValueCell::from_exact(false)?.snapshot();
+        }
+        if let Some(value) = state.floating_reply {
+            return ValueCell::from_exact(value)?.snapshot();
         }
         ValueCell::from_exact(item)?.snapshot()
     }
@@ -420,3 +424,57 @@ last"#;
 #[cfg(all(feature = "resident-recovery", unix))]
 #[path = "queue_restart.rs"]
 mod restart;
+
+#[test]
+fn nonfinite_reserved_samples_abort_before_arithmetic_and_recover() {
+    use RuntimeParticipantDecision::{Abort, Commit};
+    let program = r#"@queue := feed://system/queue{:consume(next<f64>)}
+~last<u64> := 0
+~half<f64> := 0
+~> tick {
+  input := @queue/next
+  half = input / 2.0
+  last += 1u64
+}
+last"#;
+    on_routes(program, |rt, q, _, executor| {
+        let half = |rt: &MechRuntime| {
+            let snapshot = rt.root_symbol_value("half").unwrap();
+            let ValueData::F64(value) = snapshot.value().data() else {
+                panic!("expected f64");
+            };
+            value.bits()
+        };
+        q.state.lock().unwrap().floating_reply = Some(6.);
+        rt.step_active_program().unwrap();
+        assert_eq!(half(rt), 3.0f64.to_bits());
+        let accepted = rt.program_execution_info().resident_accepted_turns;
+        for bad in [f64::INFINITY, f64::NEG_INFINITY, f64::NAN] {
+            q.state.lock().unwrap().floating_reply = Some(bad);
+            executor.reset_stats();
+            rt.step_active_program().expect_err("nonfinite reservation");
+            assert_eq!(executor.stats().calls, [0; 4]);
+            assert_eq!(last(rt), 1);
+            assert_eq!(half(rt), 3.0f64.to_bits());
+            assert_eq!(
+                rt.program_execution_info().resident_accepted_turns,
+                accepted
+            );
+            let s = q.state.lock().unwrap();
+            assert_eq!(s.items.front(), Some(&0));
+            assert!(s.pending.is_empty());
+            assert_eq!(s.resolved.last().unwrap().2, Abort);
+        }
+        q.state.lock().unwrap().floating_reply = Some(-0.0);
+        rt.step_active_program().unwrap();
+        assert_eq!(last(rt), 2);
+        assert_eq!(half(rt), (-0.0f64).to_bits());
+        assert_eq!(executor.stats().calls, [0, 0, 0, 1]);
+        let s = q.state.lock().unwrap();
+        assert_eq!(s.items.front(), Some(&23));
+        assert_eq!(
+            s.resolved.iter().map(|entry| entry.2).collect::<Vec<_>>(),
+            [Commit, Abort, Abort, Abort, Commit]
+        );
+    });
+}

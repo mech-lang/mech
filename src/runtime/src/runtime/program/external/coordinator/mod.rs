@@ -1156,6 +1156,7 @@ impl ResidentExternalCoordinator {
             if matching.peek().is_none() {
                 return invalid_coordinator("host input does not match an activated observation");
             }
+            update.value.validate_finite()?;
             let value = update.value.clone().into_value()?;
             for (ordinal, observation) in matching {
                 // Several ports can observe the same source. Validate each

@@ -95,6 +95,26 @@ impl RuntimeHostInputValue {
         }
     }
 
+    // Detached snapshots can preserve arbitrary bit patterns. A sample must
+    // be admissible before it replaces an earlier packet in the queue.
+    pub(crate) fn validate_finite(&self) -> MResult<()> {
+        let finite = match self {
+            Self::F32(x) => x.is_finite(),
+            Self::F64(x) => x.is_finite(),
+            Self::F32Matrix { values, .. } => values.iter().all(|x| x.is_finite()),
+            Self::F64Matrix { values, .. } => values.iter().all(|x| x.is_finite()),
+            _ => true,
+        };
+        if finite {
+            Ok(())
+        } else {
+            Err(input_error(
+                "RuntimeHostInputValueInvalid",
+                "host input contains a non-finite floating-point component",
+            ))
+        }
+    }
+
     /// Converts a detached host input into the canonical immutable value used
     /// by execution, resource, and public host boundaries.
     pub fn into_value(self) -> MResult<Value> {
@@ -573,6 +593,7 @@ impl RuntimeHostInput {
         }
         let mut sources = HashSet::with_capacity(self.updates.len());
         for update in &self.updates {
+            update.value.validate_finite()?;
             if !sources.insert(update.source.clone()) {
                 return Err(input_error(
                     "RuntimeHostInputDuplicateSource",

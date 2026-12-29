@@ -791,3 +791,275 @@ fn checked_observations_preserve_two_live_axes_through_a_handler() {
     }
     assert_eq!(reads.load(Ordering::SeqCst), 0);
 }
+
+#[test]
+fn nonfinite_packets_cannot_replace_a_pending_sample() {
+    use crate::RuntimeHostInput as Packet;
+    use RuntimeHostInputValue::{F32, F32Matrix, F64, F64Matrix};
+
+    let source = RuntimeHostInputSource::new("test://typed/value", "data").unwrap();
+    for decoded in [false, true] {
+        let (mut rt, reads) = loaded(
+            planned(
+                1,
+                0,
+                [Axis::Fixed(1), Axis::Parameter(DimensionLifetime::Turn, 8)],
+            ),
+            SAMPLE_SOURCE,
+            decoded,
+        );
+        let before = reads.load(Ordering::SeqCst);
+        let ingress = rt.ingress();
+        let pair = |x| F64Matrix {
+            rows: 1,
+            columns: 2,
+            values: vec![-0.0, x],
+        };
+        let sample = pair(f64::from_bits(1));
+        let raw = sample
+            .clone()
+            .into_value()
+            .unwrap()
+            .canonical_data_draft()
+            .unwrap();
+        ingress
+            .submit(Packet::single(source.clone(), sample))
+            .unwrap();
+        for x in [f64::INFINITY, f64::NEG_INFINITY, f64::NAN] {
+            for bad in [
+                F32(x as f32),
+                F64(x),
+                pair(x),
+                F32Matrix {
+                    rows: 1,
+                    columns: 2,
+                    values: vec![1., x as f32],
+                },
+            ] {
+                let bad = Packet::single(source.clone(), bad);
+                assert!(ingress.submit_latest(bad.clone()).is_err(), "{bad:?}");
+                assert!(ingress.submit(bad).is_err());
+                assert_eq!(rt.pending_host_input_count().unwrap(), 1);
+            }
+        }
+        // This is a sample-only port. The later step must see the original
+        // negative zero and least subnormal, even after failed replacements.
+        assert!(rt.drain_resident_host_inputs(1).unwrap().turn.is_none());
+        rt.step_active_program().unwrap();
+        assert_count(&rt, 2);
+        let fact = &execution(&rt)
+            .coordinator
+            .input_facts()
+            .last()
+            .unwrap()
+            .1
+            .facts[0];
+        assert_eq!(fact.value.canonical_data_draft().unwrap(), raw);
+        assert_eq!(reads.load(Ordering::SeqCst), before);
+    }
+}
+
+#[test]
+fn public_reads_validate_every_real_and_complex_provider_lane() {
+    use ValueDataDraft::{Complex32, Complex64, F32, F64};
+    use mech_core::snapshot::{Complex32Bits, Complex64Bits, F32Bits};
+    let read = |sample: Value| {
+        let reads = Arc::new(AtomicUsize::new(0));
+        let mut rt = configured(sample, reads.clone());
+        let result = rt.read_resource(RuntimeResourceReadRequest {
+            base_uri: "test://typed/value".into(),
+            path: "data".into(),
+            context_name: "typed".into(),
+        });
+        assert_eq!(reads.load(Ordering::SeqCst), 1);
+        result
+    };
+    let single = |x: f64| F32Bits::from_f32(x as f32);
+    let double = F64Bits::from_f64;
+    for width in [FloatWidth::W32, FloatWidth::W64] {
+        let tiny = match width {
+            FloatWidth::W32 => f32::from_bits(1) as f64,
+            FloatWidth::W64 => f64::from_bits(1),
+        };
+        for complex in [false, true] {
+            let element = if complex {
+                SchemaBody::Complex(width.clone())
+            } else {
+                SchemaBody::FloatingPoint(width.clone())
+            };
+            let cell = |x, y| match (&width, complex) {
+                (FloatWidth::W32, false) => F32(single(x)),
+                (FloatWidth::W64, false) => F64(double(x)),
+                (FloatWidth::W32, true) => Complex32(Complex32Bits::new(single(x), single(y))),
+                (FloatWidth::W64, true) => Complex64(Complex64Bits::new(double(x), double(y))),
+            };
+            let row = |x, y| {
+                planned_matrix(
+                    1,
+                    2,
+                    [Axis::Fixed(1), Axis::Fixed(2)],
+                    element.clone(),
+                    Box::new([cell(1., 0.), cell(x, y)]),
+                )
+            };
+            for bad in [f64::INFINITY, f64::NEG_INFINITY, f64::NAN] {
+                assert!(read(row(bad, 1.)).is_err(), "{element:?} real {bad}");
+                if complex {
+                    assert!(read(row(1., bad)).is_err(), "{element:?} imaginary {bad}");
+                }
+            }
+            let good = row(-0.0, tiny);
+            let expected = good.canonical_data_draft().unwrap();
+            let actual = read(good).unwrap();
+            assert_eq!(actual.value().canonical_data_draft().unwrap(), expected);
+        }
+    }
+}
+
+#[test]
+fn nested_provider_values_are_checked_before_public_read() {
+    use SchemaBody as S;
+    use ValueDataDraft as D;
+    use mech_core::{
+        CanonicalNominalPath, EnumVariantSchema, NominalKey, NominalKind, SchemaField,
+        snapshot::{EnumDraft, MapEntryDraft, NamedValueDraft, OptionDraft, TableColumnDraft},
+    };
+
+    let f = S::FloatingPoint(FloatWidth::W64);
+    let reading = S::Enum {
+        key: NominalKey::from_path(
+            NominalKind::Enum,
+            &CanonicalNominalPath::new(vec!["reading".into()]).unwrap(),
+        ),
+        variants: Box::new([EnumVariantSchema {
+            name: "value".into(),
+            payload: Some(f.clone()),
+        }]),
+    };
+    let one = DimensionExpr::Constant(1);
+    let body = S::Tuple(Box::new([
+        S::Record(Box::new([SchemaField {
+            name: "sample".into(),
+            schema: S::Matrix {
+                element: Box::new(S::Option(Box::new(reading))),
+                dimensions: Box::new([one.clone(), one.clone()]),
+            },
+        }])),
+        S::Table {
+            columns: Box::new([SchemaField {
+                name: "column".into(),
+                schema: f.clone(),
+            }]),
+            rows: DimensionExpr::Constant(2).into(),
+        },
+        S::Set {
+            element: Box::new(f.clone()),
+            cardinality: one.clone().into(),
+        },
+        S::Map {
+            key: Box::new(f.clone()),
+            value: Box::new(f.clone()),
+            cardinality: one.into(),
+        },
+        S::Dynamic,
+    ]));
+    let mut schemas = SchemaTableBuilder::new();
+    let [scalar, tuple] = [f, body].map(|body| {
+        schemas
+            .insert(
+                SchemaDraft {
+                    body,
+                    dimension_parameters: Box::new([]),
+                }
+                .finalize()
+                .unwrap(),
+            )
+            .unwrap()
+    });
+    let built = schemas.finish().unwrap();
+    let wrap = |handle, data| ValueDraft {
+        schema: built.resolve(handle).unwrap(),
+        shape_values: Box::new([]),
+        data,
+    };
+
+    // Change exactly one leaf in an otherwise finite packet. Each supported
+    // container has to inspect the payload it owns, including map keys.
+    for target in 0..6 {
+        for x in [
+            f64::from_bits(1),
+            -0.0,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            f64::NAN,
+        ] {
+            let leaf = |index| D::F64(F64Bits::from_f64(if index == target { x } else { 1. }));
+            let payload = D::Enum(EnumDraft {
+                ordinal: 0,
+                payload: Some(Box::new(leaf(0))),
+            });
+            let tuple_data = D::Tuple(Box::new([
+                D::Record(Box::new([NamedValueDraft {
+                    name: "sample".into(),
+                    value: D::Matrix(Box::new([D::Option(OptionDraft {
+                        present: true,
+                        value: Some(Box::new(payload)),
+                    })])),
+                }])),
+                D::Table(Box::new([TableColumnDraft {
+                    name: "column".into(),
+                    values: Box::new([D::F64(F64Bits::from_f64(1.0)), leaf(1)]),
+                }])),
+                D::Set(Box::new([leaf(2)])),
+                D::Map(Box::new([MapEntryDraft {
+                    items: Box::new([leaf(3), leaf(4)]),
+                }])),
+                D::Dynamic(Some(Box::new(wrap(scalar, leaf(5))))),
+            ]));
+            let sample = wrap(tuple, tuple_data)
+                .finalize(&SnapshotValidationContext::new(&built.table))
+                .unwrap();
+            assert_eq!(
+                sample.data().has_finite_components(),
+                x.is_finite(),
+                "leaf {target} {x}"
+            );
+            let mut rt = configured(sample, Arc::new(AtomicUsize::new(0)));
+            let result = rt.read_resource(RuntimeResourceReadRequest {
+                base_uri: "test://typed/value".into(),
+                path: "data".into(),
+                context_name: "typed".into(),
+            });
+            assert_eq!(
+                result.is_ok(),
+                x.is_finite(),
+                "leaf {target} {x}: {:?}",
+                result.err()
+            );
+        }
+    }
+}
+
+#[test]
+fn nonfinite_host_defaults_fail_before_live_input_projection() {
+    let mut compiler = RuntimeBuilder::new()
+        .function_catalog(mech_stdlib::source_native_plan_catalog())
+        .build_compiler()
+        .unwrap();
+    let external = BTreeSet::from(["port".to_owned()]);
+    for ieee in [false, true] {
+        let document = canonical_planning_test_document("next := 1.0 / port\nnext\n")
+            .with_ieee_intermediates(ieee);
+        let mut compile = |x| {
+            let supplied = BTreeMap::from([("port".to_owned(), RuntimeHostInputValue::F64(x))]);
+            compiler
+                .compile_document_artifact_with_input_initializers(&document, &supplied, &external)
+        };
+        for bad in [f64::INFINITY, f64::NEG_INFINITY, f64::NAN] {
+            let err = compile(bad).unwrap_err();
+            assert!(err.display_message().contains("non-finite"), "{err:?}");
+        }
+        let (_, initializers) = compile(2.0).unwrap();
+        assert_eq!(initializers["port"], RuntimeHostInputValue::F64(2.0));
+    }
+}

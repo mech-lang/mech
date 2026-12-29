@@ -962,6 +962,7 @@ impl<'a> ProgramCompilerView<'a> {
                     "planning input {name} conflicts with a configured resource read"
                 )));
             }
+            input.validate_finite()?;
             let value = input.clone().into_value()?;
             schemas.insert(
                 name.clone(),

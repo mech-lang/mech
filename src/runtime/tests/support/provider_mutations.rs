@@ -855,3 +855,52 @@ branch(@p<panel>, n<u8>) => <m>
         );
     }
 }
+
+#[test]
+fn nonfinite_provider_observations_never_reach_arithmetic_or_delivery() {
+    let program = format!("{PORTS}@panel/event <- 4<m>\n@panel/level / 2.0");
+    let build = |panel: &Panel| {
+        RuntimeBuilder::new()
+            .function_catalog(mech_stdlib::source_catalog())
+            .resource_provider(Box::new(panel.clone()))
+    };
+    crate::each_recovery_executor(|ex, opt| {
+        let product = build(&Panel::default())
+            .build_compiler()
+            .unwrap()
+            .with_graph_optimizations(opt)
+            .compile_source_artifact(&program)
+            .unwrap();
+        let bytes = mech_engine::encode_program_artifact_bytecode_v1(product.artifact()).unwrap();
+        for route in ["source", "artifact", "decoded"] {
+            ex.with(|| {
+                let panel = Panel::default();
+                let mut rt = build(&panel).build().unwrap();
+                rt.set_graph_optimizations(opt);
+                authorize(&mut rt, &panel, true);
+                // The planning value is always finite. Each load performs
+                // a new driverless read with the current provider sample.
+                let load = |rt: &mut MechRuntime| match route {
+                    "source" => rt.load_source_program(&program, Retained),
+                    "artifact" => rt.load_compiled_program(product.artifact().clone(), Retained),
+                    _ => rt.load_bytecode_program(&bytes, Retained),
+                };
+                for bad in [f64::INFINITY, f64::NEG_INFINITY, f64::NAN] {
+                    panel.trace.lock().unwrap().level = bad;
+                    ex.reset_stats();
+                    assert!(load(&mut rt).is_err(), "{route} {bad}");
+                    assert_eq!(ex.stats().calls, [0; 4]);
+                    assert!(rt.program_output_value().unwrap().is_none());
+                    assert!(panel.trace.lock().unwrap().delivered.is_empty());
+                }
+                panel.trace.lock().unwrap().level = -0.0;
+                load(&mut rt).unwrap();
+                assert_eq!(value(&rt).to_bits(), (-0.0f64).to_bits());
+                assert_eq!(ex.stats().calls, [0, 0, 0, 1]);
+                let s = panel.trace.lock().unwrap();
+                assert_eq!(s.reads, 4);
+                assert_eq!(s.delivered.len(), 1);
+            });
+        }
+    });
+}
