@@ -190,3 +190,202 @@ result"#
         });
     }
 }
+
+#[test]
+fn a_proven_result_can_fill_the_next_parameter() {
+    cpu(result_to_argument)
+}
+pub fn result_to_argument(ex: &GraphNumericBackend, opt: Optimizations) {
+    let index = "index(x<[f64]:1,*n>, i<u64>) => <u64:1..=n> := i.";
+    for expr in [
+        "get(row, index(row, i))",
+        "j := index(i: i, x: row)\n  get(row, j)",
+        "j := index(row, i)\n  k := j\n  get(row, k)",
+    ] {
+        let source = format!(
+            "{GET}\n{index}\npick(row<[f64]:1,*m>, i<u64>) => <f64> :=\n  {expr}.\npick([10 20 30],2u64)"
+        );
+        on_routes(ex, opt, &source, |rt| {
+            assert_eq!(output(rt), Data::F64(F64Bits::from_f64(20.)))
+        });
+    }
+    // The call checked the new value against the row. The returned
+    // index depends on that width, independently of later input changes.
+    let src = format!(
+        r#"{GET}
+{index}
+~xs<[f64]:1,*> := [10 20 30]
+~v<u64> := 2
+~out<f64> := 0
+~> tick {{
+  j := index(xs,v)
+  v += 1u64
+  out = get(xs,j)
+}}
+out"#
+    );
+    on_routes(ex, opt, &src, |rt| {
+        for n in [20., 30.] {
+            rt.step_active_program().unwrap();
+            assert_eq!(output(rt), Data::F64(F64Bits::from_f64(n)));
+        }
+    });
+    rejects(
+        opt,
+        &src.replace("v += 1u64", "xs = [10]"),
+        "argument 2 of get",
+    );
+    let wrong = format!(
+        "{GET}
+{index}
+bad(a<[f64]:1,*m>, b<[f64]:1,*k>, i<u64>) => <f64> := get(a, index(b,i)).\n0"
+    );
+    rejects(opt, &wrong, "argument 2 of get");
+}
+
+#[test]
+fn a_width_alias_preserves_the_exact_axis_version() {
+    cpu(width_alias)
+}
+pub fn width_alias(ex: &GraphNumericBackend, opt: Optimizations) {
+    for width in ["row_length", "sequence/length(row)"] {
+        let source = format!(
+            "+> sequence\n{GET}\npick(row<[f64]:1,*m>, i<u64>) => <f64> :=\n  w := {width}\n  j<u64:1..=w> := i\n  get(row,j).\npick([20 30 40],2u64)"
+        );
+        on_routes(ex, opt, &source, |rt| {
+            assert_eq!(output(rt), Data::F64(F64Bits::from_f64(30.)))
+        });
+    }
+    let wrong = format!(
+        "+> sequence\n{GET}\nbad(a<[f64]:1,*m>, b<[f64]:1,*k>, i<u64>) => <f64> :=\n  w := b_length\n  j<u64:1..=w> := i\n  get(a,j).\n0"
+    );
+    rejects(opt, &wrong, "argument 2 of get");
+}
+
+#[test]
+fn selected_index_guards_depend_on_the_tested_axis() {
+    cpu(selected_guard)
+}
+pub fn selected_guard(ex: &GraphNumericBackend, opt: Optimizations) {
+    for guard in ["i <= row_length", "row_length >= i", "i < row_length"] {
+        let src = format!(
+            "+> sequence\n{GET}\npick(row<[f64]:1,*m>, i<u64:1..=10>) => <f64>\n  ├ (*, *) if {guard} => get(row,i)\n  └ (*, *) => 0.\n~i<u64:1..=10> := 2\n~> tick {{ i += 1u64 }}\nout := pick([10 20 30],i)\nout"
+        );
+        on_routes(ex, opt, &src, |rt| {
+            assert_eq!(output(rt), Data::F64(F64Bits::from_f64(20.)));
+            rt.step_active_program().unwrap();
+            let expected = if guard == "i < row_length" { 0. } else { 30. };
+            assert_eq!(output(rt), Data::F64(F64Bits::from_f64(expected)));
+            rt.step_active_program().unwrap();
+            assert_eq!(output(rt), Data::F64(F64Bits::from_f64(0.)));
+        });
+    }
+    for (guard, yes, no) in [
+        ("i <= b_length", "get(a,i)", "0"),
+        ("i >= a_length", "get(a,i)", "0"),
+        ("i <= a_length", "0", "get(a,i)"),
+    ] {
+        let src = format!(
+            "+> sequence\n{GET}\nbad(a<[f64]:1,*m>, b<[f64]:1,*k>, i<u64:1..=10>) => <f64>\n  ├ (*, *, *) if {guard} => {yes}\n  └ (*, *, *) => {no}.\n0"
+        );
+        rejects(opt, &src, "argument 2 of get");
+    }
+}
+
+#[test]
+fn indexing_a_changing_row_observes_the_checked_width() {
+    cpu(live_width)
+}
+pub fn live_width(ex: &GraphNumericBackend, opt: Optimizations) {
+    let change = r#"up(n<u64>) => <u64> := n + 1u64.
+down(n<u64>) => <u64> := n - 1u64.
+<+ up
+<+ down
+~step<u64 => u64> := up
+~v<u64> := 2
+~xs<[f64]:1,*> := [10 20 30]"#;
+    for read in [
+        "w := xs_length\nj<u64:1..=w> := v\nout := get(xs,j)",
+        "out := get(xs,index(xs,v))",
+    ] {
+        let source = format!(
+            "+> sequence\n{GET}\nindex(x<[f64]:1,*n>, i<u64>) => <u64:1..=n> := i.\n{change}\n~> tick {{ v = step(v) }}\n{read}\nout"
+        );
+        on_routes(ex, opt, &source, |rt| {
+            let check = |rt: &mech_runtime::MechRuntime, n| {
+                assert_eq!(output(rt), Data::F64(F64Bits::from_f64(n)))
+            };
+            check(rt, 20.);
+            rt.step_active_program().unwrap();
+            for _ in 0..2 {
+                let fail = rt.step_active_program().unwrap_err();
+                assert!(format!("{fail:?}").contains("LexicalIntegrity"), "{fail:?}");
+                check(rt, 30.);
+            }
+            rt.select_callback("step", "main", "down").unwrap();
+            rt.step_active_program().unwrap();
+            check(rt, 20.);
+        });
+    }
+    let stale = format!(
+        "+> sequence\n{GET}\n{change}\n~> tick {{\n  w := xs_length\n  j<u64:1..=w> := v\n  xs = [10]\n  get(xs, j)\n}}\nv"
+    );
+    rejects(opt, &stale, "argument 2 of get");
+}
+
+#[test]
+fn a_retained_refinement_can_supply_a_checked_parameter() {
+    cpu(retained_argument)
+}
+pub fn retained_argument(ex: &GraphNumericBackend, opt: Optimizations) {
+    for body in [
+        "out = take(limit,i)",
+        "i = 2u64\n  out = take(limit,i)",
+        "limit -= 1u64\n  out = take(limit,i)",
+    ] {
+        let source = format!(
+            "{TAKE}\n~limit<u64> := 3\n~i<u64:1..=limit> := 2\n~out<u64> := 0\n~> tick {{\n  {body}\n}}\nout"
+        );
+        on_routes(ex, opt, &source, |rt| {
+            assert_eq!(output(rt), Data::U64(0));
+            rt.step_active_program().unwrap();
+            assert_eq!(output(rt), Data::U64(2));
+        });
+    }
+}
+
+#[test]
+fn a_changed_input_requires_the_retained_check_before_calling() {
+    cpu(updated_argument)
+}
+pub fn updated_argument(ex: &GraphNumericBackend, opt: Optimizations) {
+    for restore in ["", "\n  limit = 3u64"] {
+        let src = format!(
+            r#"{TAKE}
+shrink(x<u64>) => <u64> := x - 1u64.
+hold(x<u64>) => <u64> := x.
+<+ shrink
+<+ hold
+~step<u64 => u64> := shrink
+~limit<u64> := 2
+~i<u64:1..=limit> := 2
+~out<u64> := 0
+~> tick {{
+  limit = step(limit)
+  out = take(limit,i){restore}
+}}
+out"#
+        );
+        on_routes(ex, opt, &src, |rt| {
+            for _ in 0..2 {
+                let why = rt.step_active_program().unwrap_err();
+                assert!(format!("{why:?}").contains("LexicalIntegrity"), "{why:?}");
+                assert_eq!(output(rt), Data::U64(0));
+                assert_eq!(rt.resident_staged_effect_count(), Some(0));
+            }
+            rt.select_callback("step", "main", "hold").unwrap();
+            rt.step_active_program().unwrap();
+            assert_eq!(output(rt), Data::U64(2));
+        });
+    }
+}

@@ -153,7 +153,6 @@ type Scope<'a> = BTreeMap<&'a str, Operand<'a>>;
 struct Bindings<'a> {
     values: Scope<'a>,
     states: BTreeMap<&'a str, u32>,
-    intervals: BTreeMap<&'a str, Arc<crate::draft16::ReceiverSizes>>,
 }
 
 impl<'a> Bindings<'a> {
@@ -289,13 +288,13 @@ impl<'a> Bindings<'a> {
                     kind,
                     checked.get().map(Box::as_ref),
                 )?;
-                if let Some(plan) = self.intervals.get(root) {
+                if let Some(plan) = module.retained_intervals().get(root) {
                     next = graph.require_receiver(next, plan)?;
                     graph.emission.pending.remove(root);
                 }
-                for (name, plan) in &self.intervals {
-                    if plan.sources.iter().any(|(source, _)| source == root) {
-                        graph.emission.pending.insert((*name).into(), plan.clone());
+                for (name, plan) in module.retained_intervals() {
+                    if self.states.contains_key(name.as_str()) && plan.depends_on(root) {
+                        graph.emission.pending.insert(name.clone(), plan.clone());
                     }
                 }
                 writes.insert(state, next);
@@ -803,11 +802,7 @@ impl<'a> Inliner<'a, '_> {
                     };
                     env.states.insert(name, id);
                     env.bind_edge(name, edge, kind);
-                    if let Some(plan) = stmt.checked.get().map(|v| &v.witnesses)
-                        && plan.checks.interval.is_some()
-                    {
-                        let plan = Arc::new(plan.clone());
-                        env.intervals.insert(name, plan.clone());
+                    if let Some(plan) = module.retained_intervals().get(name) {
                         let mut graph = Scalars {
                             depth: 0,
                             scope: &env.values,
@@ -816,7 +811,7 @@ impl<'a> Inliner<'a, '_> {
                             syntax,
                             emission: &mut self.emission,
                         };
-                        graph.retain_interval(name, edge, &plan)?;
+                        graph.retain_interval(name, edge, plan)?;
                     }
                     self.emission.samples.insert(name.to_owned(), edge);
                     operand = Operand::Value(edge, kind, None);

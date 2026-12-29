@@ -313,6 +313,9 @@ impl<'a> Frame<'a> {
     }
 
     pub(super) fn immutable_size(&self, name: &str) -> Option<u64> {
+        if let Some(n) = self.facts.fixed_size(name) {
+            return Some(n);
+        }
         if let Some((input, location)) = self.size_axes.get(name) {
             // The resolved formal can have replaced a lexical binder by
             // a fixed axis. Only its declared extent is evidence here.
@@ -555,7 +558,14 @@ impl<'a> Frame<'a> {
                 let v = self.snapshot_value(v, *mutable);
                 self.bind(name, v.clone(), *mutable, false)?;
                 if let Some(plan) = proof {
-                    self.facts.checked_interval(name, plan)?;
+                    self.facts.checked_interval(name, &plan)?;
+                    if *mutable && self.depth == 0 {
+                        self.locals
+                            .retained_intervals
+                            .insert(name.clone(), Arc::new(plan));
+                    }
+                } else if !*mutable && dest.is_none() {
+                    self.facts.derived(name, value, &v.kind)?;
                 }
                 let binding = self.locals.bindings.get_mut(name).unwrap();
                 binding.constant = constant;
@@ -723,6 +733,16 @@ impl<'a> Frame<'a> {
                 b.value = next.clone();
                 b.moved = None;
                 self.facts.update(name);
+                // Only retained slots have a standing contract. A changed
+                // dependency schedules a check on the first read (or on
+                // publication), so the value passed to a call still satisfies
+                // its declared interval. Never refresh copies or guards.
+                for (slot, plan) in &self.locals.retained_intervals {
+                    if slot == name || plan.depends_on(name) {
+                        self.facts.checked_interval(slot, plan)?;
+                        self.flow.may_fail = true;
+                    }
+                }
                 self.locals.result_name = Some(name.to_owned());
                 self.locals.last = Some(next);
             }

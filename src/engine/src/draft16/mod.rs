@@ -271,6 +271,9 @@ pub struct State {
     #[cfg(test)]
     instance: Option<Arc<()>>,
     bindings: BTreeMap<String, Binding>,
+    // Contracts outlive the sample used at activation. Every handler
+    // and the graph builder share these checked receiver plans.
+    retained_intervals: BTreeMap<String, Arc<ReceiverSizes>>,
     last: Option<Value>,
     result_name: Option<String>,
 }

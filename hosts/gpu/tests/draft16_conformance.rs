@@ -228,6 +228,12 @@ fn dependent_intervals_all_executors() {
         intervals::scalar(executor, opt);
         intervals::results(executor, opt);
         intervals::live_return(executor, opt);
+        intervals::result_to_argument(executor, opt);
+        intervals::width_alias(executor, opt);
+        intervals::selected_guard(executor, opt);
+        intervals::live_width(executor, opt);
+        intervals::retained_argument(executor, opt);
+        intervals::updated_argument(executor, opt);
     });
 }
 

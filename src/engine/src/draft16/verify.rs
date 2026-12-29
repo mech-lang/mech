@@ -605,6 +605,35 @@ impl Verify<'_> {
 
     fn module(&mut self, m: &Module, instances: &Instances) -> Check {
         self.block(&m.globals)?;
+        // These are the same plans reused at activation and after state
+        // migration. Do not emit a state whose predicate has been dropped
+        // or rebound to a different witness since declaration checking.
+        let mut retained = 0;
+        for stmt in &m.globals {
+            if let Form::Define {
+                name,
+                mutable: true,
+                ..
+            } = &stmt.form
+            {
+                // block() verified and recorded the receiver above.
+                let required = stmt
+                    .checked
+                    .get()
+                    .map(|r| &r.witnesses)
+                    .filter(|plan| plan.checks.interval.is_some());
+                if m.retained_intervals().get(name).map(Arc::as_ref) != required {
+                    return Err(Failure(
+                        stmt.checked.source.clone(),
+                        format!("inconsistent retained interval for {name}"),
+                    ));
+                }
+                retained += usize::from(required.is_some());
+            }
+        }
+        if retained != m.retained_intervals().len() {
+            return Err(Failure(None, "unexpected retained interval".into()));
+        }
         for stmts in m.handlers.values() {
             self.block(stmts)?;
         }
@@ -1235,6 +1264,25 @@ out := measure(@feed)"#,
             .expect("missing named argument mapping");
         assert_eq!(range, source.range());
         assert!(message.contains("misbound named argument"), "{message}");
+    }
+
+    #[test]
+    fn a_missing_retained_interval_stops_at_the_declaring_place() {
+        let mut module =
+            Module::compile("bounds", "~n<u64> := 4\n~v<u64:1..=n> := 3\nv", &[]).unwrap();
+        let range = module.globals[1].checked.source.as_ref().unwrap().range();
+        module.checked.retained_intervals.remove("v").unwrap();
+        let mut program = Program::default();
+        program.link(module).unwrap();
+        let (where_, error) = program
+            .verify_checked(|node, why| (node.unwrap().range(), why))
+            .err()
+            .expect("missing retained evidence before emission");
+        assert_eq!(range, where_);
+        assert!(
+            error.contains("inconsistent retained interval for v"),
+            "{error}"
+        );
     }
 
     #[test]

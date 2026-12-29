@@ -87,7 +87,12 @@ impl Module {
         for (event, body) in &self.handlers {
             let mut frame = Frame::new(self, 0);
             frame.locals = self.checked.clone();
-            frame.enter_turn();
+            for (name, binding) in &frame.locals.bindings {
+                if !binding.mutable {
+                    frame.facts.update(name);
+                }
+            }
+            frame.enter_turn()?;
             frame.reads = Some(Default::default());
             frame
                 .block(body, None)
@@ -152,13 +157,19 @@ impl Binding {
 }
 
 impl Frame<'_> {
-    pub(super) fn enter_turn(&mut self) {
+    pub(super) fn enter_turn(&mut self) -> Result<()> {
         for (name, binding) in &mut self.locals.bindings {
             if binding.mutable {
                 self.facts.update(name);
                 binding.new_version();
             }
         }
+        // Only a retained receiver is checked again at entry. A guard or
+        // local from the previous turn has no authority over a new value.
+        for (key, plan) in &self.locals.retained_intervals {
+            self.facts.checked_interval(key, plan)?;
+        }
+        Ok(())
     }
 
     pub(super) fn iterate(

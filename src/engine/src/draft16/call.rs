@@ -3,6 +3,20 @@ use super::eval::schema;
 use super::module::Closed;
 use super::*;
 
+impl Module {
+    // Release the read lease before visiting nested calls. Both a symbolic
+    // cache hit and folding a closed invocation need the same checked sites.
+    fn instance(&self, name: &str, sig: &Signature) -> Result<Option<Arc<CheckedInstance>>> {
+        Ok(self
+            .instances
+            .read()
+            .map_err(|_| "unavailable checked instances")?
+            .get(name)
+            .and_then(|entries| entries.resolve(sig))
+            .cloned())
+    }
+}
+
 impl Frame<'_> {
     pub fn parameters(&mut self, sig: &Signature, values: Option<&[Value]>) -> Result<()> {
         for (i, p) in sig.inputs.iter().enumerate() {
@@ -40,16 +54,7 @@ impl Frame<'_> {
         template: &Function,
         sig: &Signature,
     ) -> Result<Arc<CheckedInstance>> {
-        // Do not hold the read lease across a nested specialization.
-        if let Some(instance) = self
-            .module
-            .instances
-            .read()
-            .map_err(|_| "unavailable checked instances")?
-            .get(&template.name)
-            .and_then(|entries| entries.resolve(sig))
-            .cloned()
-        {
+        if let Some(instance) = self.module.instance(&template.name, sig)? {
             return Ok(instance);
         }
         let mut instance = template.clone();
@@ -93,7 +98,7 @@ impl Frame<'_> {
                 .get_mut(key)
                 .ok_or("missing interval input")?
                 .value = Value::unknown(&domain);
-            self.facts.checked_interval(key, plan)?;
+            self.facts.checked_interval(key, &plan)?;
         }
         self.recording = true;
         self.reads = Some(Default::default());
@@ -939,7 +944,15 @@ impl Frame<'_> {
             frame.captures = inline.captures.clone();
         }
         frame.parameters(&implementation, Some(&values))?;
-        let result = frame.body(body, &implementation)?;
+        // The template carries no per-occurrence resolution. In particular
+        // the identity of a projected length belongs to its specialization.
+        let checked = if matches!(&target.data, Data::Function(_)) {
+            module.instance(&body.name, &implementation)?
+        } else {
+            None
+        };
+        let selected = checked.as_deref().map_or(body, |instance| &instance.body);
+        let result = frame.body(selected, &implementation)?;
         let expected = specialized.result_for(&result.size_evidence(&specialized.result))?;
         self.convert(result, &expected, Destination::Return)
     }

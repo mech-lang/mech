@@ -627,7 +627,7 @@ impl Module {
             .collect::<BTreeSet<_>>();
         for (i, stmt) in self.globals.iter().enumerate() {
             if boundaries.contains(&i) {
-                frame.enter_turn();
+                frame.enter_turn()?;
             }
             frame.block(std::slice::from_ref(stmt), None)?;
             if !boundaries.is_empty()
@@ -712,6 +712,10 @@ impl Module {
             .bindings
             .get(name)
             .map(|binding| binding.value.kind())
+    }
+
+    pub(crate) fn retained_intervals(&self) -> &BTreeMap<String, Arc<ReceiverSizes>> {
+        &self.checked.retained_intervals
     }
 
     pub(crate) fn context_for_provider(&self, provider: &str) -> Option<&str> {

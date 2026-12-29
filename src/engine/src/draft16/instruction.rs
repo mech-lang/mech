@@ -73,6 +73,10 @@ pub(crate) struct ReceiverSizes {
 }
 
 impl ReceiverSizes {
+    pub(crate) fn depends_on(&self, name: &str) -> bool {
+        self.sources.iter().any(|(source, _)| source == name)
+    }
+
     pub fn is_empty(&self) -> bool {
         self.checks.is_empty()
     }
@@ -248,11 +252,25 @@ pub(crate) enum Extent {
 }
 
 impl Extent {
-    pub(super) fn same_witness(&self, other: &Self, same: &impl Fn(usize, usize) -> bool) -> bool {
+    pub(super) fn depends_on(&self, input: usize) -> bool {
+        match self {
+            Self::Scalar(i) | Self::InputAxis(i, _) => *i == input,
+            Self::Computed(_, args) => args.iter().any(|arg| arg.depends_on(input)),
+            Self::Constant(_) | Self::ResultAxis(_) => false,
+        }
+    }
+
+    pub(super) fn same_witness(
+        &self,
+        other: &Self,
+        same: &impl Fn(usize, Option<&MatrixAxis>, usize, Option<&MatrixAxis>) -> bool,
+    ) -> bool {
         match (self, other) {
             (Self::Constant(a), Self::Constant(b)) => a == b,
-            (Self::Scalar(a), Self::Scalar(b)) => same(*a, *b),
-            (Self::InputAxis(a, x), Self::InputAxis(b, y)) => x == y && same(*a, *b),
+            (Self::Scalar(a), Self::Scalar(b)) => same(*a, None, *b, None),
+            (Self::InputAxis(a, x), Self::InputAxis(b, y)) => same(*a, Some(x), *b, Some(y)),
+            (Self::Scalar(a), Self::InputAxis(b, y)) => same(*a, None, *b, Some(y)),
+            (Self::InputAxis(a, x), Self::Scalar(b)) => same(*a, Some(x), *b, None),
             (Self::Computed(x, a), Self::Computed(y, b)) => {
                 x == y && a.iter().zip(b.iter()).all(|(i, j)| i.same_witness(j, same))
             }
