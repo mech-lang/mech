@@ -5792,6 +5792,124 @@ callbacks and presentation units. A requested root cannot depend on
 a later root. Functions cannot capture a previous root's globals.
 These restrictions and the remaining compiler split keep C-0603 partial.
 
+### Value imports and declaration ranges
+
+These tests extend [#1034](https://github.com/mech-lang/mech/issues/1034)
+in group C-0603. At `f80f793b96` an unrelated `tag<m> := 1` in
+a dependency or the importing file could prevent an otherwise valid
+integer division from reaching graph construction.
+
+* At `c6875bb5c5`, `Declarations::bind_values` and `bind_function`
+  replace the independent local-name handling in `declare_units` and
+  `Module::collect`. The first definition in `rate<u8> := 2` was
+  reported as bytes 0..13 by the module checker. Both paths now report
+  0..4. Checks cover both name spans, tuples and participating fences.
+  `root_nodes` retains the distinction between executable members and
+  declarations. Global bodies keep retained nodes through alias
+  resolution. `Module::lower_statement` consumes each directly.
+  Machine lowering no longer builds a one-element statement block.
+* At `078a84265d`, `ResolvedDocuments::requires_source_linking`
+  determines whether a dependency provides a body or type interface.
+  `Declarations::visit_values` identifies value producers without
+  interpreting a generic declaration as an absent value. A bracketed
+  selector requires a kind. Ordinary and checked bodies share
+  `publish_document_exports` for names, duplicates and output ordinals.
+  The previous module path rejected `./data.mec` before checking
+  `n<u32> := 5` followed by division by the exported `2u32`.
+  The direct artifact, decoded artifact and interactive plan now
+  produce `2u32` even with private quantities on both sides.
+* `ProgramCompilerView::compile_projection` now takes inputs,
+  static selections, dependency exports and single roots. It owns
+  catalog selection and passes the selected bindings and read schemas
+  to the frontend. `plan_document_inputs` and `lower_document_bindings`
+  share this work. The previous checked host functions delegate to
+  `compile_document_projection`. `DocumentUnit::entry_name` supplies
+  the same root identity for linked and single files.
+* The gate `require_artifact_syntax` and its loop in
+  `mixed_dependency_imports` are gone. Direct and transitive snapshots
+  now retain producer hashes. A private meter declaration leaves compute
+  defaults at 2 and 3 and activation inputs at 4 and 6 respectively.
+  A quantity named `value` cannot be transported as a bare f32.
+  Publication rejects the export at its declaration before activation.
+* An intermediate graph run failed 63 tests. Enum discovery had attempted
+  to parse unrelated aliases, request planning had treated context
+  parameters and queue operations as ordinary reads, and value selection
+  had lost exported type declarations. Enum discovery now collects only
+  enum declarations. A self-contained root requests additional read
+  schemas on demand. The module checks its own explicit grants and
+  retains the original take and send protocols. All 63 controls passed
+  in a 110-test focused run and again in the full graph suite.
+
+* At `078a84265d` the invalid selector `+> data/{missing}` caused
+  one provider sample before failing. At `f177874398`,
+  `ResolvedDocuments::declared_imports` uses `canonical_import_values`
+  to validate export names and aliases across the graph first.
+  `compile_linked_resolved_roots` no longer resolves each selection
+  inside the observation loop. It consumes previously resolved names.
+  `snapshot_imports` runs the same validation before materializing
+  dependency values. Physical binding still checks the actual exports.
+  Direct, nested and later-root errors now fail with zero planned reads
+  and zero samples. The artifact contract and its mutation tests check
+  that both paths retain this ordering.
+
+The counts below use `git diff --numstat BASE HEAD -- src scripts`.
+Tests include the Rust and Python test directories. The production
+column includes the architecture checker. The last row compares the
+two endpoints, so it excludes intermediate edits subsequently replaced.
+
+| Base | Head | Production and checker | Tests |
+| --- | --- | ---: | ---: |
+| `f80f793b96` | `c6875bb5c5` | +142/−104 | +25/−0 |
+| `c6875bb5c5` | `078a84265d` | +402/−174 | +147/−1 |
+| `078a84265d` | `f177874398` | +52/−21 | +70/−0 |
+| `f80f793b96` | `f177874398` | +595/−298 | +242/−1 |
+
+Local checks passed 1,340 engine, 1,574 runtime and 216 CLI tests.
+One manual source-admission profiler was ignored. The engine suite
+covered `078a84265d`. The last change at `f177874398` touched the
+runtime and artifact checker. The runtime and CLI suites passed again
+on that code. Both architecture checks, 35 artifact and 41 type-system
+mutation tests, five engine profiles and two runtime profiles passed.
+The reference audit checks citations separately.
+
+```sh
+export MECH_REQUIRE_GPU=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_PROFILE_DEV_DEBUG=0
+cargo test --locked --offline -p mech-engine --features full_compiler,serde,resident-artifact,mech-core/full --lib --test canonical_source_review --test canonical_source_semantics --test canonical_source_structures --test resident_ekf_artifact_closure --test canonical_source_completion --test canonical_call_literal_context --no-fail-fast
+cargo test --locked --offline -p mech-runtime --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks,compute --test canonical_mixed_resource_planning --lib --test draft16_graph --test canonical_constant_binding --test source_acceptance --test canonical_config_profile --test canonical_call_visibility --test canonical_declaration_handoff --test canonical_source_index --no-fail-fast
+cargo test --offline --locked -p mech --no-default-features --features run,build,cranelift_build,draft16-native,draft16-gpu,pretty_print --lib --test draft16_run --test mech_cli_host --no-fail-fast -- --test-threads=2
+for features in source resident-artifact resident-artifact,quantity-arithmetic compiler full_compiler
+do
+  cargo check --locked --offline -p mech-engine --no-default-features --features "$features" || exit 1
+done
+for features in full_source full_compiler
+do
+  cargo check --locked --offline -p mech-runtime --no-default-features --features "$features" || exit 1
+done
+python3 -B scripts/check-program-artifact-contract.py
+python3 -B scripts/check-type-system.py
+python3 -B -m unittest scripts.tests.test_check_program_artifact_contract scripts.tests.test_check_type_system
+python3 scripts/draft16_progress.py --check --audit-references
+```
+
+The seven pinned files at `7e6bf7f6fa` totaled 4,754 lines. The
+retirement audit returned 1 at each checkpoint. At `f177874398` three
+files remain with 4,499 lines, up 62 since `f80f793b96`. Of eight
+references, one is a test. `needs_type_environment` still chooses a
+checker in `compile_projection` and `compile_canonical_graph_document`.
+The latter handles linked interfaces and ordered roots. The checked
+inliner and `compile_checked_graph` remain alongside ordinary graph
+construction. Independent scalar, collection and call emission remains
+in `typed_scalar.rs`, `typed_aggregates.rs` and `typed_calls.rs`.
+Ordered checked roots still restrict handlers, provider contexts,
+callbacks, presentation units, captures of earlier globals and imports
+from later requested roots. C-0603 remains partial.
+
+The [previous hosted run](https://github.com/mech-lang/mech/actions/runs/52622564512)
+failed its public CLI inventory check. It selected 101 tests and
+expected three. All 101 names match the expected list on the local
+#1029 rehearsal at `63d62d9512`. The live parent still needs that
+repair and a new qualification run.
+
 ### CI before the provider changes
 
 The [pull request run](https://github.com/mech-lang/mech/actions/runs/52577337185)
