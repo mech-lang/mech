@@ -52,25 +52,26 @@ fn scalar(body: &SchemaBody) -> bool {
     )
 }
 
-/// This bounded iteration slice owns exact primitive scalar values and flat
-/// rank-two primitive matrices. Dynamic/structured carriers are unsupported.
-/// Turn axes vary only through the checked actual-value boundary.
-pub(crate) fn is_iteration_carrier_schema(schema: &Schema) -> bool {
-    match schema.body() {
-        body if scalar(body) => schema.dimension_parameters().is_empty(),
+// A whole-value iteration can carry a canonical product snapshot. Its
+// components have the same leaf restrictions as individual carriers.
+// Elementwise iteration still requires a scalar body.
+fn supported_body(body: &SchemaBody) -> bool {
+    match body {
         SchemaBody::Matrix {
             element,
             dimensions,
-        } => {
-            dimensions.len() == 2
-                && scalar(element)
-                && schema
-                    .dimension_parameters()
-                    .iter()
-                    .all(|parameter| parameter.lifetime() == DimensionLifetime::Turn)
-        }
-        _ => false,
+        } => dimensions.len() == 2 && scalar(element),
+        SchemaBody::Record(fields) => fields.iter().all(|field| supported_body(&field.schema)),
+        SchemaBody::Tuple(items) => items.iter().all(supported_body),
+        _ => scalar(body),
     }
+}
+
+pub(crate) fn is_iteration_carrier_schema(schema: &Schema) -> bool {
+    supported_body(schema.body())
+        && schema.dimension_parameters().iter().all(|parameter| {
+            !scalar(schema.body()) && parameter.lifetime() == DimensionLifetime::Turn
+        })
 }
 
 /// Metadata compatibility is deliberately weaker than geometry equality.
@@ -97,7 +98,9 @@ pub(crate) fn iteration_carrier_compatible(actual: &Schema, carrier: &Schema) ->
                     _ => true,
                 })
         }
-        (actual, carrier) => actual == carrier,
+        // Nested dimensions belong to the entire product. Require their
+        // declarations and identities as well as the field layout to agree.
+        _ => actual == carrier,
     }
 }
 

@@ -581,7 +581,17 @@ impl Scalars<'_> {
                     self.value(module, locals, x, kind, Destination::Operand, slots)
                 })?;
                 let carrier = repeat.carrier();
-                let schema = self.frame_schema(carrier)?;
+                // The seed already has an admitted storage layout. Only
+                // a whole matrix may need generalized axes on its back edge.
+                let parameter = if matches!(count, ApplicationCount::Literal(_))
+                    && matches!(
+                        self.builder.schema_draft_of(seed)?.body,
+                        SchemaBody::Matrix { .. }
+                    ) {
+                    Some(self.frame_schema(carrier)?)
+                } else {
+                    None
+                };
                 let syntax = checked.source.as_ref().unwrap_or(self.syntax);
                 // A replaceable callee is an explicit argument of this
                 // iteration. Freeze its current version outside the block,
@@ -604,7 +614,7 @@ impl Scalars<'_> {
                 let result = self.builder.counted_application(
                     seed,
                     count,
-                    Some(schema),
+                    parameter,
                     syntax,
                     |builder, edge| {
                         let mut body = Scalars {

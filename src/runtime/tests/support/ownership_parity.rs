@@ -341,3 +341,98 @@ result"#
         );
     });
 }
+
+#[test]
+fn each_iteration_can_observe_a_stable_owner_or_take_its_predecessor() {
+    let steps = format!(
+        r#"{ENCODER}
+advance(e<compressor!>) => <encoder> :=
+  encoder({{position: e.position + 1u64, dictionary: e.dictionary}}).
+seed := encoder({{position: 7u64, dictionary: [1u8 2u8]}})"#
+    );
+    cpu(|ex, opt| {
+        for count in [0, 1, 3] {
+            let program =
+                format!("{steps}\nnext := seed |{count}> advance\nout := finish(next)\nout");
+            on_routes(ex, opt, &program, |rt| {
+                assert_eq!(output(rt), Data::U64(7 + count));
+            });
+            rejects(
+                opt,
+                &program.replace("finish(next)", "finish(seed)"),
+                "stale owner seed",
+            );
+        }
+        let observe = format!(
+            "{steps}\nxs := [position(seed) + v | v <- [1u64 2u64]]\nout := xs[2] + finish(seed)\nout"
+        );
+        on_routes(ex, opt, &observe, |rt| {
+            assert_eq!(output(rt), Data::U64(16))
+        });
+        rejects(
+            opt,
+            &observe.replace("position(seed)", "finish(seed)"),
+            "repeated transfer of seed",
+        );
+    });
+}
+
+#[test]
+fn readers_survive_failed_and_committed_owner_iterations() {
+    cpu(owner_iterations);
+}
+
+pub fn owner_iterations(ex: &GraphNumericBackend, opt: Optimizations) {
+    let source = format!(
+        r#"{ENCODER}
+advance(e<encoder!>) => <encoder> :=
+  encoder({{position: e.position + 1u64, dictionary: [e.dictionary[1] + 1u8 e.dictionary[2] + 1u8]}}).
+half(x<m_u32>) => <m_u32> := x / 2.
+same(x<m_u32>) => <m_u32> := x.
+<+ half
+<+ same
+~guard<m_u32 => m_u32> := half
+~d<m_u32> := 10
+~state<compressor> := encoder({{position: 7u64, dictionary: [1u8 2u8]}})
+~> tick {{
+  state = state |2> advance
+  d = guard(d)
+}}
+index := position(state)
+xs := state.dictionary
+xs"#
+    );
+    on_routes(ex, opt, &source, |rt| {
+        let row = |n| Data::Matrix(vec![Data::U8(n), Data::U8(n + 1)].into());
+        let verify = |rt: &mech_runtime::MechRuntime, n, d| {
+            assert_eq!(output(rt), row(n));
+            assert!(rt.root_symbol_value("state").is_err());
+            let read = |name| {
+                rt.root_symbol_value(name)
+                    .unwrap()
+                    .value()
+                    .canonical_data_draft()
+                    .unwrap()
+            };
+            assert_eq!(read("index"), Data::U64(u64::from(n) + 6));
+            assert_eq!(read("d"), Data::U32(d));
+        };
+        verify(rt, 1, 10);
+        let seed = rt.program_output_value().unwrap().unwrap();
+        rt.step_active_program().unwrap();
+        verify(rt, 3, 5);
+        let pinned = rt.program_output_value().unwrap().unwrap();
+        for _ in 0..2 {
+            let err = rt.step_active_program().unwrap_err();
+            assert!(format!("{err:?}").contains("Arithmetic"), "{err:?}");
+            verify(rt, 3, 5);
+            assert_eq!(rt.resident_staged_effect_count(), Some(0));
+        }
+        rt.select_callback("guard", "main", "same").unwrap();
+        rt.step_active_program().unwrap();
+        verify(rt, 5, 5);
+        rt.unload_active_program().unwrap();
+        assert_eq!(seed.value().canonical_data_draft().unwrap(), row(1));
+        assert_eq!(pinned.value().canonical_data_draft().unwrap(), row(3));
+    });
+}

@@ -264,7 +264,7 @@ impl SemanticBuilder {
         let error = || {
             SourceSemanticError {
             code: "source-semantics/unsupported-iteration-body",
-            message: "counted application requires a pure scalar or flat matrix carrier and immutable captures".to_owned(),
+            message: "counted application requires a pure body, compatible carrier schema and immutable captures".to_owned(),
             anchor: SourceSemanticAnchor::for_node(syntax),
         }
         };
@@ -298,7 +298,12 @@ impl SemanticBuilder {
         let carrier_type = carrier.finalize_ref().map_err(|_| error())?;
         if !crate::is_iteration_carrier_schema(&carrier_type)
             || (!elementwise && !crate::iteration_carrier_compatible(&seed_type, &carrier_type))
-            || (elementwise && !crate::is_iteration_carrier_schema(&seed_type))
+            || (elementwise
+                && (!crate::is_iteration_carrier_schema(&seed_type)
+                    || matches!(
+                        seed_type.body(),
+                        SchemaBody::Record(_) | SchemaBody::Tuple(_)
+                    )))
         {
             return Err(error());
         }
