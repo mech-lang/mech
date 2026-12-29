@@ -759,6 +759,38 @@ mod tests {
         }
     }
 
+    #[cfg(all(feature = "native-plan", feature = "native-link"))]
+    #[test]
+    fn native_installers_bind_only_the_current_set_operations() {
+        let mut planned = FunctionCatalogBuilder::new();
+        install_runtime(&mut planned).unwrap();
+        let planned = planned.build().unwrap();
+        let mut linked = FunctionCatalogBuilder::new();
+        crate::__mech_native::install_set_not_equals_fxn(&mut linked).unwrap();
+        crate::__mech_native::install_set_proper_subset_fxn(&mut linked).unwrap();
+        let linked = linked.build().unwrap();
+        for (name, item, feature) in [
+            ("SetNotEqualsFxn", "not-equals", "not_equals"),
+            ("SetProperSubsetFxn", "proper-subset", "proper_subset"),
+        ] {
+            let entry = runtime_entry(&planned, name);
+            let plan = entry.native_linkage.as_ref().unwrap();
+            assert!(plan.cargo_features.contains(&feature));
+            assert_eq!(
+                plan.installer_path,
+                format!("mech_set::__mech_native::install_set_{feature}_fxn")
+            );
+            let current = OperationId::from_name(&format!("set/{item}"));
+            let obsolete = OperationId::from_name(&format!("set/{feature}"));
+            let installed = runtime_entry(&linked, name);
+            assert_eq!(installed.signature(), entry.signature());
+            for factory in [entry, installed] {
+                assert!(factory.operation_contract(current).is_some(), "{name}");
+                assert!(factory.operation_contract(obsolete).is_none(), "{name}");
+            }
+        }
+    }
+
     fn empty_set(element: SchemaBody) -> ValueCell {
         ValueCell::empty_dynamic_set(element).unwrap()
     }

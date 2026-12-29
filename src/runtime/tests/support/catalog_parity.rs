@@ -370,3 +370,83 @@ fn declaration_errors_locate_the_separator_and_suggest_a_spelling() {
         }
     }
 }
+
+#[test]
+fn set_operation_identity_survives_rebuilding_but_stale_bytecode_cannot_load() {
+    use mech_engine::{ArtifactBuildError, ArtifactBytecodeError};
+
+    for opt in [Optimizations::NONE, Optimizations::ALL] {
+        for (expr, item) in [
+            ("set/proper-subset(A, B)", "proper-subset"),
+            ("A ⊊ B", "proper-subset"),
+            ("set/not-equals(A, B)", "not-equals"),
+        ] {
+            let source = format!("A := {{1, 2}}\nB := {{1, 2, 3}}\nanswer := {expr}\nanswer");
+            let product = builder()
+                .build_compiler()
+                .unwrap()
+                .with_graph_optimizations(opt)
+                .compile_source_artifact(&source)
+                .unwrap();
+            let current = format!("set/{item}");
+            let old = item.replace('-', "_");
+            let stale = mech_core::hash_str(&format!("set/{old}"));
+            let artifact = product.artifact();
+            let bytes = mech_engine::encode_program_artifact_bytecode_v1(artifact).unwrap();
+            let decoded = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+            for graph in [artifact, &decoded] {
+                let ops = graph.operation_references();
+                assert!(
+                    ops.iter().any(|op| op.canonical_name() == current),
+                    "{source}: {ops:?}"
+                );
+            }
+            // Change only the historical name, then rebuild a valid envelope.
+            // A checksum error would not exercise operation validation.
+            let mut sections = mech_engine::encode_program_artifact_sections(artifact).unwrap();
+            let mut ops: Vec<serde_json::Value> =
+                serde_json::from_slice(&sections.operations).unwrap();
+            let operation = ops
+                .iter_mut()
+                .find(|op| op["operation_name"] == item)
+                .unwrap();
+            operation["operation_name"] = old.into();
+            sections.operations = serde_json::to_vec(&ops).unwrap();
+            let invalid = mech_core::write_bytecode_with_artifact(
+                &mech_core::BytecodeProgram {
+                    register_count: 0,
+                    constants: Vec::new(),
+                    symbols: Default::default(),
+                    mutable_symbols: Default::default(),
+                    instructions: Vec::new(),
+                    dictionary: Default::default(),
+                    requirements: Vec::new(),
+                },
+                &sections,
+            )
+            .unwrap();
+            match mech_engine::decode_program_artifact_bytecode_v1(&invalid) {
+                Err(ArtifactBytecodeError::Artifact(
+                    ArtifactBuildError::StaleOperationIdentity {
+                        stale_id,
+                        replacement,
+                        ..
+                    },
+                )) => {
+                    assert_eq!(stale_id, stale);
+                    assert_eq!(replacement, current);
+                }
+                other => panic!("wrong decode result for {source}: {other:?}"),
+            }
+            let mut rt = builder().build().unwrap();
+            let failure = rt.load_bytecode_program(&invalid, Retained).err().unwrap();
+            let detail = format!("{failure:?}");
+            assert!(
+                detail.contains("StaleOperationIdentity") && detail.contains(&current),
+                "{detail}"
+            );
+            rt.load_bytecode_program(&bytes, Retained).unwrap();
+            assert_eq!(output(&rt), Data::Bool(true));
+        }
+    }
+}
