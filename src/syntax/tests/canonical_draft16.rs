@@ -324,6 +324,21 @@ fn only_participating_fences_contribute_to_root_extension_discovery() {
 }
 
 #[test]
+fn shape_and_unit_annotations_parse_without_declarations() {
+    for (p, a) in [
+        ("<[m_f64]:3,1>", "<m/s^2_f64>"),
+        ("<[unknown_f64]:3,1>", "<geo/point_f64>"),
+    ] {
+        let doc = retained(&format!("probe(p{p}, a{a}) => <f64> := 0."));
+        let stmt = lower_document(&doc).unwrap().pop().unwrap();
+        let Form::Function(f) = stmt.form else {
+            panic!("expected a function");
+        };
+        assert_eq!(f.inputs, [("p".into(), p.into()), ("a".into(), a.into())]);
+    }
+}
+
+#[test]
 fn declarations_cannot_change_the_parse_of_a_slash_or_a_suffix() {
     // Compare the retained subtrees, including each token and its trivia.
     // Neither the presence of a declaration nor its position is semantic

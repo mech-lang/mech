@@ -346,6 +346,40 @@ impl Kinds {
         )
     }
 
+    fn template(&self, name: &str, arity: usize) -> Result<&KindDeclaration, String> {
+        let declaration = self
+            .definitions
+            .get(name)
+            .ok_or_else(|| format!("unknown kind '{name}'"))?;
+        if arity != declaration.parameters.len() {
+            return Err(format!(
+                "'{name}' expects {} kind or size arguments",
+                declaration.parameters.len()
+            ));
+        }
+        Ok(declaration)
+    }
+
+    /// Look up one name without fixing a unit's representation. A formatter
+    /// candidate must see the same shadowing as a source occurrence.
+    fn bare_kind(&self, name: &str) -> Result<Kind, String> {
+        match name {
+            "bool" => Ok(Kind::Bool),
+            "string" => Ok(Kind::String),
+            "1" => Ok(Kind::Unit(Unit::one())),
+            _ if self.definitions.contains_key(name) => Ok(self.template(name, 0)?.kind.clone()),
+            _ if self.unit_parameters.contains_key(name) => {
+                Ok(Kind::Unit(Unit::base(&format!("*{name}"))))
+            }
+            #[cfg(feature = "compiler")]
+            _ if self.pending.contains(name) => Err(format!("unresolved local kind '{name}'")),
+            _ if let Some(repr) = Repr::parse(name) => Ok(Kind::Numeric(NumericKind::scalar(repr))),
+            _ if let Some(unit) = Unit::builtin(name) => Ok(Kind::Unit(unit)),
+            _ if let Some(dim) = dimension(name) => Ok(Kind::Dimension(dim)),
+            _ => Err(format!("unknown kind '{name}'")),
+        }
+    }
+
     pub fn bind_parameters(&mut self, kind: &Kind) -> Result<(), String> {
         let mut result = Ok(());
         kind.any_kind(&mut |k| {
@@ -401,16 +435,7 @@ impl Kinds {
     /// Expand arguments once. The template already contains the identities its
     /// author saw, even if the importing module shadows all of their spellings.
     fn instantiate(&self, name: &str, args: &[&str], depth: usize) -> Result<Kind, String> {
-        let declaration = self
-            .definitions
-            .get(name)
-            .ok_or_else(|| format!("unknown kind '{name}'"))?;
-        if args.len() != declaration.parameters.len() {
-            return Err(format!(
-                "'{name}' expects {} kind or size arguments",
-                declaration.parameters.len()
-            ));
-        }
+        let declaration = self.template(name, args.len())?;
         let mut bindings = Substitution::default();
         for (param, arg) in declaration.parameters.iter().zip(args) {
             match param {

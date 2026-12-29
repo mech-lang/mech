@@ -110,6 +110,21 @@ fn live_float_edges_all_executors() {
 }
 
 #[test]
+fn unit_and_shape_boundaries_all_executors() {
+    use parity::review_composition::*;
+    each_numeric_executor(|name, executor, opt| {
+        scale_width(executor, opt);
+        promotion_parity::unit_expressions(executor, opt);
+        promotion_parity::receiving_unit(executor, opt);
+        eprintln!(
+            "unit and shape boundaries {name} optimized={} final live sum {:?}",
+            opt.lanes,
+            executor.stats()
+        );
+    });
+}
+
+#[test]
 fn checked_call_boundaries() {
     use parity::review_composition::*;
     each_numeric_executor(|name, executor, opt| {

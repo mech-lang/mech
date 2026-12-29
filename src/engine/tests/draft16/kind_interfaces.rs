@@ -42,6 +42,43 @@ fn unicode(ascii: &str) -> String {
 }
 
 #[test]
+fn imported_kind_parameters_preserve_fields_and_optional_row_placement() {
+    use mech_core::type_system::{
+        kind::Size,
+        quantity::{NumericKind, Repr},
+    };
+
+    let source = "<pair(*T)> := <{first<T>, second<T>}>\n\
+                  <samples(*T, n<u64>)> := <option(matrix(T, 1, n))>\n\
+                  <+ <pair>\n<+ <samples>";
+    let producer = Module::compile("library", source, &[]).unwrap();
+    let interface = Interface::decode(&producer.interface().encode().unwrap()).unwrap();
+    let client = Module::compile(
+        "client",
+        "+> library/{<samples>, <pair>}\n\
+         <points> := <samples(cr64, 8)>\n<names> := <pair(string)>\n\
+         <+ <points>\n<+ <names>",
+        &[interface],
+    )
+    .unwrap();
+    let actual = Interface::decode(&client.interface().encode().unwrap()).unwrap();
+    assert_eq!(
+        actual.kinds["points"].kind,
+        Kind::Option(Box::new(Kind::Matrix(
+            Box::new(Kind::Numeric(NumericKind::scalar(Repr::Cr64))),
+            vec![Size::Fixed(1), Size::Fixed(8)]
+        )))
+    );
+    assert_eq!(
+        actual.kinds["names"].kind,
+        Kind::Record(vec![
+            ("first".into(), Kind::String),
+            ("second".into(), Kind::String),
+        ])
+    );
+}
+
+#[test]
 fn equivalent_platform_kinds_survive_format_and_independent_import() {
     let kinds = Kinds::new("producer");
     for (short, long) in [

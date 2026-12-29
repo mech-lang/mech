@@ -563,13 +563,34 @@ out"#;
     });
 }
 #[test]
+fn parameterized_scale_keeps_the_selected_width() {
+    cpu(scale_width)
+}
+
+pub fn scale_width(ex: &GraphNumericBackend, opt: Optimizations) {
+    let function = "scale(x<[f64]:1,*n>) => <[f64]:1,n> := x * 2.";
+    let module = format!("{function}\n<+ scale");
+    for (header, deps) in [
+        (function, vec![]),
+        ("+> rows/{scale}", vec![("rows", module.as_str())]),
+    ] {
+        let source = format!("{header}\n{KEEP}\n{MASK}\nout := scale(keep([1 2 3], q))\nout");
+        on_modules(ex, opt, &source, Default::default(), &deps, |rt| {
+            assert_row(rt, &[2., 4., 6.]);
+            rt.step_active_program().unwrap();
+            assert_row(rt, &[2., 6.]);
+        });
+    }
+}
+
+#[test]
 fn computed_witnesses_recheck_the_entire_expression() {
     cpu(check_computed_witnesses);
 }
 
 pub fn check_computed_witnesses(ex: &GraphNumericBackend, opt: Optimizations) {
     // Inverting a filtered axis would make the type depend on the first mask.
-    for term in ["2 * *k + 1", "min(*k, 3)", "max(*k, 3)"] {
+    for term in ["2 * *k", "2 * *k + 1", "min(*k, 3)", "max(*k, 3)"] {
         let src = format!(
             "{KEEP}\nconsume(x<[f64]:1,{term}>) => <f64> := x[1].\n{MASK}\nout := consume(keep([1 2 3], q))"
         );
@@ -1937,12 +1958,38 @@ pub fn check_unit_declarations(ex: &GraphNumericBackend, opt: Optimizations) {
 <V> := <W / A>
 <Ohm> := <V / A>
 <Hz> := <1 / s>"#;
+    // Use base-unit products on the receiving side so a bad definition
+    // cannot supply its own reference scale or dimension.
+    for (name, base, n, d) in [
+        ("mm", "m", 1, 1000),
+        ("km", "m", 1000, 1),
+        ("yd", "m", 1143, 1250),
+        ("mi", "m", 201168, 125),
+        ("ms", "s", 1, 1000),
+        ("min", "s", 60, 1),
+        ("h", "s", 3600, 1),
+        ("g", "kg", 1, 1000),
+        ("m^2", "m * m", 1, 1),
+        ("m^3", "m * m * m", 1, 1),
+        ("ft/s", "m / s", 381, 1250),
+        ("km/h", "m / s", 5, 18),
+        ("mi/h", "m / s", 1397, 3125),
+        ("ft/s^2", "m / s / s", 381, 1250),
+        ("N", "kg * m / s / s", 1, 1),
+        ("J", "kg * m ^ 2 / s ^ 2", 1, 1),
+        ("W", "kg * m ^ 2 / s ^ 3", 1, 1),
+        ("V", "kg * m ^ 2 / s ^ 3 / A", 1, 1),
+        ("Ohm", "kg * m ^ 2 / s ^ 3 / A ^ 2", 1, 1),
+        ("Hz", "1 / s", 1, 1),
+    ] {
+        let source = format!("{derived}\nx<({base})_r64> := 1<{name}>\nx");
+        on_routes(ex, opt, &source, |rt| {
+            assert_eq!(output(rt), ratio(n, d), "{name} relative to {base}")
+        });
+    }
     for (definitions, source, expected) in [
         ("<span> ::= 3<ft>", "x<m_r64> := 1<span>", ratio(1143, 1250)),
-        (derived, "x<m/s_r64> := 1<mi/h>", ratio(1397, 3125)),
-        (derived, "x<m/s_r64> := 1<km/h>", ratio(5, 18)),
         (derived, "x<m^2_r64> := 1<ft ^ 2>", ratio(145161, 1562500)),
-        (derived, "x<m/s^2_r64> := 1<ft/s^2>", ratio(381, 1250)),
         (
             "<information> ::= <dimension>\n<bit> ::= <unit(information)>\n<byte> ::= 8<bit>",
             "x<(bit / s)_r64> := 1<byte / s>",

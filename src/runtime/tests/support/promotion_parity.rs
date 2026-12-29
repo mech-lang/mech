@@ -352,6 +352,124 @@ pub fn precision(ex: &GraphNumericBackend, opt: Optimizations) {
 }
 
 #[test]
+fn live_centimeter_sum_rounds_after_addition_and_before_a_call() {
+    cpu(receiving_unit);
+}
+
+pub fn receiving_unit(ex: &GraphNumericBackend, opt: Optimizations) {
+    // 80.48 rounds to 0x42a0f5c3, whereas adding single-precision
+    // operands gives 0x42a0f5c2. On the next turn, converting the two
+    // binary64 values to cm leaves one ulp (2^-45) after cancellation.
+    // Computing in meters first, or rounding both to f32, gives zero.
+    let declarations = "widen(x<cm_f32>) => <cm_f64> := x.\n\
+                        ~a<m_f64> := 0.5\n~b<ft_f64> := 1\n\
+                        ~> tick {\n  a = -2.1336<m>\n  b = 7<ft>\n}";
+    for sum in ["a + b", "b + a"] {
+        for (expression, unit, first, second) in [
+            (
+                "d",
+                "cm_f32",
+                Data::F32(F32Bits::from_bits(0x42a0_f5c3)),
+                Data::F32(F32Bits::from_bits(0x2900_0000)),
+            ),
+            (
+                "widen(d)",
+                "cm_f64",
+                Data::F64(F64Bits::from_bits(0x4054_1eb8_6000_0000)),
+                Data::F64(F64Bits::from_bits(0x3d20_0000_0000_0000)),
+            ),
+        ] {
+            let source =
+                format!("{declarations}\nd<cm_f32> := {sum}\nresult := {expression}\nresult");
+            assert_eq!(
+                semantic_key(&source, opt),
+                semantic_key(&format!("result<{unit}> := 1\nresult"), opt)
+            );
+            on_routes(ex, opt, &source, |rt| {
+                assert_eq!(output(rt), first, "{source}");
+                ex.reset_stats();
+                rt.step_active_program().unwrap();
+                assert_eq!(output(rt), second, "{source}");
+                assert_float_dispatch(ex);
+            });
+        }
+    }
+}
+
+#[test]
+fn unit_names_and_computed_dimensions_survive_decoding() {
+    cpu(unit_expressions);
+}
+
+pub fn unit_expressions(ex: &GraphNumericBackend, opt: Optimizations) {
+    let velocity = semantic_key("x<(m / s)_f64> := 1\nx", opt);
+    for (line, expected) in [
+        ("speed<m/s> := 1.0<m/s>", 1.0),
+        ("<mps> := <m/s>\nspeed<mps> := 1", 1.0),
+        ("speed<(m / s)_f64> := 1.0<m / s>", 1.0),
+        ("speed := 10<m> / 2<s>", 5.0),
+    ] {
+        let source = format!("<m/s> := <m / s>\n{line}\nspeed");
+        assert_eq!(semantic_key(&source, opt), velocity, "{line}");
+        on_routes(ex, opt, &source, |rt| {
+            assert_eq!(output(rt), double(expected), "{line}")
+        });
+    }
+
+    // m/s is in the default prelude. Exercise a pair with no compact
+    // prelude entry to test the same scope change on the public loader.
+    let defs = "<stride> := <m>\n<period> := <s>";
+    for line in [
+        "speed<stride/period> := 1.0<stride/period>",
+        "<mps> := <stride/period>\nspeed<mps> := 1",
+    ] {
+        rejects(
+            opt,
+            &format!("{defs}\n{line}"),
+            "unknown kind 'stride/period'",
+        );
+        let source = format!("{defs}\n<stride/period> := <stride / period>\n{line}\nspeed");
+        assert_eq!(semantic_key(&source, opt), velocity);
+        on_routes(ex, opt, &source, |rt| assert_eq!(output(rt), double(1.0)));
+    }
+    for (line, expected) in [
+        ("speed<(stride / period)_f64> := 1.0<stride / period>", 1.0),
+        ("speed := 10<stride> / 2<period>", 5.0),
+    ] {
+        let source = format!("{defs}\n{line}\nspeed");
+        assert_eq!(semantic_key(&source, opt), velocity);
+        on_routes(ex, opt, &source, |rt| {
+            assert_eq!(output(rt), double(expected))
+        });
+    }
+
+    for (unit, expected) in [("m/s", 0.3048), ("m / s", 1.0)] {
+        let source = format!("<m/s> := <ft / s>\nx<(m / s)_f64> := 1<{unit}>\nx");
+        assert_eq!(semantic_key(&source, opt), velocity);
+        on_routes(ex, opt, &source, |rt| {
+            assert_eq!(output(rt), double(expected))
+        });
+    }
+    let square = "x<(m/s ^ 2)_f64> := 1\nx";
+    let acceleration = "x<(m / s ^ 2)_f64> := 1\nx";
+    assert_ne!(semantic_key(square, opt), semantic_key(acceleration, opt));
+    for (source, other) in [
+        (square, "x<(m ^ 2 / s ^ 2)_f64> := 1\nx"),
+        (acceleration, "x<m/s^2_f64> := 1\nx"),
+    ] {
+        assert_eq!(semantic_key(source, opt), semantic_key(other, opt));
+        on_routes(ex, opt, source, |rt| assert_eq!(output(rt), double(1.0)));
+    }
+    for invalid in ["m /s", "m/ s"] {
+        rejects(
+            opt,
+            &format!("x<{invalid}> := 1"),
+            "requires whitespace on both sides",
+        );
+    }
+}
+
+#[test]
 fn quantity_roles_and_cancellation() {
     cpu(quantities)
 }

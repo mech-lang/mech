@@ -83,6 +83,71 @@ fn a_pending_declaration_masks_the_prelude_only_in_its_own_scope() {
 }
 
 #[test]
+fn unit_name_lookup_and_formatting_keep_the_slash_boundary() {
+    let mut kinds = Kinds::new("motion");
+    // Mask the standard velocity alias while only the components are
+    // available to resolution. The parsed quotient needs no such alias.
+    kinds.reserve_declaration("<m/s>").unwrap();
+    let quotient = kinds.resolve("<(m / s)_f64>").unwrap();
+    let spelling = kinds.format(&quotient).unwrap();
+    assert_eq!(kinds.resolve(&spelling).unwrap(), quotient);
+    for name in ["m/s", "geo/point"] {
+        let error = kinds.resolve(&format!("<{name}>")).unwrap_err();
+        assert!(error.contains(&format!("'{name}'")), "{error}");
+    }
+    assert!(kinds.declare("<mps>", "<m/s>", false).is_err());
+    kinds.declare("<m/s>", "<m / s>", false).unwrap();
+    kinds.declare("<mps>", "<m/s>", false).unwrap();
+    for alias in ["<m/s>", "<mps>", "<m/s_f64>"] {
+        assert_eq!(kinds.resolve(alias).unwrap(), quotient);
+    }
+    for broken in ["<m /s>", "<m/ s>"] {
+        assert!(kinds.format_annotation(broken).is_err(), "{broken}");
+    }
+    for (left, right) in [
+        ("<m/s ^ 2>", "<m / s ^ 2>"),
+        ("<(m/s ^ 2)_f64>", "<(m / s ^ 2)_f64>"),
+    ] {
+        let square = kinds.format_annotation(left).unwrap();
+        let acceleration = kinds.format_annotation(right).unwrap();
+        assert_ne!(square, acceleration);
+        for (source, formatted) in [(left, square), (right, acceleration)] {
+            let own = kinds.suffix(source).unwrap();
+            assert_eq!(kinds.suffix(&formatted).unwrap(), own);
+            assert_eq!(kinds.format_annotation(&formatted).unwrap(), formatted);
+        }
+    }
+    for (compact, named) in [
+        ("<m * s>", "<product(m, s)>"),
+        ("<m / s>", "<quotient(m, s)>"),
+        ("<m/s ^ 2>", "<power-of(m/s, 2)>"),
+        ("<length * time>", "<product(length, time)>"),
+        ("<length / time>", "<quotient(length, time)>"),
+        ("<length ^ 2>", "<power-of(length, 2)>"),
+    ] {
+        assert_eq!(kinds.suffix(compact).unwrap(), kinds.suffix(named).unwrap());
+    }
+
+    // A local speed unit can differ in scale from its two components.
+    // Check open suffixes, concrete annotations and expanded declarations.
+    let mut scoped = Kinds::new("survey");
+    scoped.declare("<m/s>", "<ft / s>", false).unwrap();
+    scoped.declare("<named>", "<m/s>", false).unwrap();
+    scoped.declare("<computed>", "<m / s>", false).unwrap();
+    for (named, computed) in [
+        ("<m/s>", "<m / s>"),
+        ("<m/s_f64>", "<(m / s)_f64>"),
+        ("<named>", "<computed>"),
+    ] {
+        let a = scoped.format_annotation(named).unwrap();
+        let b = scoped.format_annotation(computed).unwrap();
+        assert_ne!(a, b);
+        assert_eq!(scoped.suffix(&a).unwrap(), scoped.suffix(named).unwrap());
+        assert_eq!(scoped.suffix(&b).unwrap(), scoped.suffix(computed).unwrap());
+    }
+}
+
+#[test]
 fn compact_units_are_names_not_arithmetic() {
     let mut k = Kinds::new("lab");
     k.declare("<length>", "<dimension>", true).unwrap();
