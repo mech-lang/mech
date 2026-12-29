@@ -10,6 +10,10 @@ use mech_syntax::document::{
     FunctionCallSyntax, MatchArmSyntax, MatrixComprehensionSyntax, SetComprehensionSyntax,
 };
 
+#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+#[path = "context_inputs.rs"]
+pub(in super::super) mod context_inputs;
+
 #[path = "recursive_statement_functions.rs"]
 mod recursive_statements;
 #[path = "function_kinds.rs"]
@@ -136,6 +140,7 @@ pub(in super::super) struct DocumentFunctionPlan {
     parameters: Vec<(String, SchemaDraft)>,
     parameter_order: Vec<String>,
     function_parameters: BTreeMap<usize, FunctionKind>,
+    context_parameters: BTreeSet<usize>,
     body: Option<DocumentFunctionBody>,
     recursive: bool,
     contains_check: std::sync::OnceLock<bool>,
@@ -458,6 +463,35 @@ fn lift_element_conforms(element: &SchemaBody, parameter: &SchemaDraft) -> bool 
     plan_explicit_cast(&source, &target).is_ok_and(|plan| !cast_requires_annotation(&plan.step))
 }
 
+pub(super) fn context_parameter(node: &SyntaxNode) -> bool {
+    use mech_syntax::document::SyntaxElement;
+    node.children_with_tokens()
+        .iter()
+        .any(|e| matches!(e, SyntaxElement::Token(t) if t.kind() == SyntaxKind::At))
+}
+
+#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+fn context_argument(
+    parameter: &str,
+    expression: Option<&ExpressionSyntax>,
+    call: &SyntaxNode,
+) -> Result<String, SourceSemanticError> {
+    let context = expression
+        .and_then(standalone_pattern_variable)
+        .filter(|v| v.annotation().is_none())
+        .and_then(|v| v.context_value())
+        .ok_or_else(|| {
+            callable_error(
+                expression.map_or(call, AstNode::syntax),
+                "source-semantics/context-argument",
+                format!("parameter @{parameter} requires an explicit context"),
+            )
+        })?;
+    Ok(node_text(context.syntax())?
+        .trim_start_matches('@')
+        .to_owned())
+}
+
 fn parameter_annotation(
     node: &SyntaxNode,
 ) -> Result<(String, KindAnnotationSyntax), SourceSemanticError> {
@@ -523,19 +557,20 @@ pub(super) fn source_function_name(function: &SyntaxNode) -> Result<String, Sour
     node_text(&name)
 }
 
-impl CanonicalSourceFrontend {
-    /// Validate lexical authority on the retained declaration. Run before
-    /// demand-driven planning, including for unused functions. A configured
-    /// input or an outer grant cannot introduce a function parameter.
-    pub fn validate_context_inputs(function: &SyntaxNode) -> Result<(), SourceSemanticError> {
-        use mech_syntax::document::{PrefixedContextPathSyntax, SyntaxElement};
-        let mut inputs = BTreeSet::new();
-        let mut parameters = BTreeSet::new();
-        for arg in function
-            .children()
-            .filter(|n| n.kind() == SyntaxKind::FunctionArg)
-        {
-            let (name, _) = parameter_annotation(&arg)?;
+/// One declaration order for lexical checks and graph expansion.
+struct Formal {
+    name: String,
+    annotation: KindAnnotationSyntax,
+    context: bool,
+}
+
+fn formal_inputs(function: &SyntaxNode) -> Result<Vec<Formal>, SourceSemanticError> {
+    let mut parameters = BTreeSet::new();
+    function
+        .children()
+        .filter(|n| n.kind() == SyntaxKind::FunctionArg)
+        .map(|arg| {
+            let (name, annotation) = parameter_annotation(&arg)?;
             if !parameters.insert(name.clone()) {
                 return Err(callable_error(
                     &arg,
@@ -543,40 +578,55 @@ impl CanonicalSourceFrontend {
                     format!("duplicate parameter '{name}'"),
                 ));
             }
-            if arg
-                .children_with_tokens()
-                .iter()
-                .any(|e| matches!(e, SyntaxElement::Token(t) if t.kind() == SyntaxKind::At))
-            {
-                inputs.insert(name);
-            }
+            Ok(Formal {
+                name,
+                annotation,
+                context: context_parameter(&arg),
+            })
+        })
+        .collect()
+}
+
+fn checked_formals(function: &SyntaxNode) -> Result<Vec<Formal>, SourceSemanticError> {
+    use mech_syntax::document::PrefixedContextPathSyntax;
+    let formals = formal_inputs(function)?;
+    let inputs: BTreeSet<_> = formals
+        .iter()
+        .filter(|p| p.context)
+        .map(|p| &p.name)
+        .collect();
+    let mut nodes = vec![function.clone()];
+    while let Some(node) = nodes.pop() {
+        let context = if let Some(path) = PrefixedContextPathSyntax::cast(node.clone()) {
+            path.context()
+                .map(|id| node_text(id.syntax()))
+                .transpose()?
+        } else if node.kind() == SyntaxKind::ContextValue {
+            Some(node_text(&node)?.trim_start_matches('@').to_owned())
+        } else {
+            None
+        };
+        if let Some(name) = context
+            && !inputs.contains(&name)
+        {
+            return Err(SourceSemanticError {
+                code: "source-semantics/implicit-context-capture",
+                message: format!(
+                    "function {} cannot capture @{name}. Pass the context explicitly",
+                    source_function_name(function)?
+                ),
+                anchor: SourceSemanticAnchor::for_node(&node),
+            });
         }
-        let mut nodes = vec![function.clone()];
-        while let Some(node) = nodes.pop() {
-            let context = if let Some(path) = PrefixedContextPathSyntax::cast(node.clone()) {
-                path.context()
-                    .map(|id| node_text(id.syntax()))
-                    .transpose()?
-            } else if node.kind() == SyntaxKind::ContextValue {
-                Some(node_text(&node)?.trim_start_matches('@').to_owned())
-            } else {
-                None
-            };
-            if let Some(name) = context
-                && !inputs.contains(&name)
-            {
-                return Err(SourceSemanticError {
-                    code: "source-semantics/implicit-context-capture",
-                    message: format!(
-                        "function {} cannot capture @{name}. Pass the context explicitly",
-                        source_function_name(function)?
-                    ),
-                    anchor: SourceSemanticAnchor::for_node(&node),
-                });
-            }
-            nodes.extend(node.children());
-        }
-        Ok(())
+        nodes.extend(node.children());
+    }
+    Ok(formals)
+}
+
+impl CanonicalSourceFrontend {
+    /// Check references even for functions that never run.
+    pub fn validate_context_inputs(function: &SyntaxNode) -> Result<(), SourceSemanticError> {
+        checked_formals(function).map(drop)
     }
 }
 
@@ -619,9 +669,16 @@ impl SemanticBuilder {
         let mut parameters = Vec::new();
         let mut parameter_order = Vec::new();
         let mut function_parameters = BTreeMap::new();
-        for node in function.children().filter(|child| child.kind() == SyntaxKind::FunctionArg) {
-            let (parameter, annotation) = parameter_annotation(&node)?;
-            if let Some(kind) = self.function_kind_annotation(&annotation)? {
+        let mut context_parameters = BTreeSet::new();
+        for Formal {
+            name: parameter,
+            annotation,
+            context,
+        } in formal_inputs(function)?
+        {
+            if context {
+                context_parameters.insert(parameter_order.len());
+            } else if let Some(kind) = self.function_kind_annotation(&annotation)? {
                 function_parameters.insert(parameter_order.len(), kind);
             } else {
                 parameters.push((parameter.clone(), self.annotation_schema_draft(&annotation)?));
@@ -675,6 +732,7 @@ impl SemanticBuilder {
             parameters,
             parameter_order,
             function_parameters,
+            context_parameters,
             body,
             recursive: recursive(name, |key| self.local_functions.get(key).map(|f| &f.calls)),
             contains_check: std::sync::OnceLock::new(),
@@ -704,6 +762,7 @@ impl SemanticBuilder {
         let Some((_, parameter)) = plan.parameters.first() else { return Ok(false); };
         if plan.parameter_order.len() != arity
             || plan.function_parameters.contains_key(&0)
+            || plan.context_parameters.contains(&0)
             || matches!(actual.body, SchemaBody::Dynamic)
         {
             return Ok(false);
@@ -783,6 +842,7 @@ impl SemanticBuilder {
             name,
             order.bind(inputs),
             BTreeMap::new(),
+            BTreeMap::new(),
             call,
         )
     }
@@ -792,6 +852,7 @@ impl SemanticBuilder {
         name: &str,
         inputs: Vec<PendingValue>,
         callbacks: BTreeMap<String, SourceCallable>,
+        contexts: BTreeMap<String, String>,
         call: &SyntaxNode,
     ) -> Result<PendingValue, SourceSemanticError> {
         let error = |code, message: String| SourceSemanticError {
@@ -801,11 +862,14 @@ impl SemanticBuilder {
         };
         if let Some(function) = self.linked_source_functions.get(name).cloned() {
             return function.in_defining_scope(self, |builder, name| {
-                builder.inline_document_function_with_callbacks(name, inputs, callbacks, call)
+                builder.inline_document_function_with_callbacks(
+                    name, inputs, callbacks, contexts, call,
+                )
             });
         }
         let plan = self.document_function_plan(name)?;
         if callbacks.len() != plan.function_parameters.len()
+            || contexts.len() != plan.context_parameters.len()
             || inputs.len() != plan.parameters.len()
         {
             return Err(callable_error(
@@ -848,6 +912,13 @@ impl SemanticBuilder {
         })?;
         let body = &declaration.node;
         if self.active_functions.iter().any(|active| active == name) {
+            if contexts != self.context_bindings {
+                return Err(callable_error(
+                    call,
+                    "source-semantics/recursive-context-change",
+                    format!("recursive calls to {name} must retain their context bindings"),
+                ));
+            }
             if callbacks.iter().any(|(parameter, callback)| {
                 self.callable_bindings.get(parameter)
                     .is_none_or(|active| !active.function.has_same_definition(&callback.function))
@@ -966,6 +1037,7 @@ impl SemanticBuilder {
         }
         let caller_bindings = std::mem::replace(&mut self.bindings, local_bindings);
         let caller_callables = std::mem::replace(&mut self.callable_bindings, callbacks);
+        let caller_contexts = std::mem::replace(&mut self.context_bindings, contexts);
         let caller_definitions = std::mem::replace(&mut self.scope_definitions, parameter_names);
         let caller_external = std::mem::take(&mut self.external_definitions);
         self.active_functions.push(name.to_owned());
@@ -1041,6 +1113,7 @@ impl SemanticBuilder {
         self.active_functions.pop();
         self.bindings = caller_bindings;
         self.callable_bindings = caller_callables;
+        self.context_bindings = caller_contexts;
         self.scope_definitions = caller_definitions;
         self.external_definitions = caller_external;
         result

@@ -190,6 +190,13 @@ impl SemanticBuilder {
         };
         let kind = function.in_defining_scope(self, |builder, name| {
             let plan = builder.document_function_plan(name)?;
+            if !plan.context_parameters.is_empty() {
+                return Err(callable_error(
+                    expression.syntax(),
+                    "source-semantics/incompatible-function-kind",
+                    format!("{name} requires explicit context arguments"),
+                ));
+            }
             if !plan.function_parameters.is_empty() {
                 return Err(callable_error(
                     expression.syntax(),
@@ -294,20 +301,48 @@ impl SemanticBuilder {
         names: &[String],
         syntax: &SyntaxNode,
     ) -> Result<PendingValue, SourceSemanticError> {
-        let order = crate::source_semantics::ArgumentOrder::resolve(
-            name,
-            plan.parameter_order.iter().map(|p| Some(p.as_str())),
-            names,
-        )
-        .map_err(|(code, message)| callable_error(syntax, code, message))?;
+        let (order, mut actuals) = if plan.context_parameters.is_empty() {
+            let order = crate::source_semantics::ArgumentOrder::resolve(
+                name,
+                plan.parameter_order.iter().map(|p| Some(p.as_str())),
+                names,
+            )
+            .map_err(|(code, message)| callable_error(syntax, code, message))?;
+            (order, BTreeMap::new())
+        } else {
+            let checked = self
+                .checked_contexts
+                .as_ref()
+                .and_then(|records| records.calls.get(&SourceSemanticAnchor::for_node(syntax)))
+                .ok_or_else(|| {
+                    callable_error(
+                        syntax,
+                        "source-semantics/context-argument",
+                        format!("missing checked context arguments for {name}"),
+                    )
+                })?;
+            (checked.order.clone(), checked.names.clone())
+        };
         let mut inputs = Vec::with_capacity(names.len());
         let mut callbacks = BTreeMap::new();
+        let mut contexts = BTreeMap::new();
         let receiver_count = usize::from(receiver.is_some());
         for i in 0..names.len() {
             let ordinal = order.parameter(i);
             let parameter = &plan.parameter_order[ordinal];
             let argument = i.checked_sub(receiver_count).map(|i| &values[i]);
-            if let Some(expected) = plan.function_parameters.get(&ordinal) {
+            if plan.context_parameters.contains(&ordinal) {
+                let actual = actuals.remove(&ordinal).ok_or_else(|| {
+                    callable_error(
+                        syntax,
+                        "source-semantics/context-argument",
+                        format!("missing context for {name} parameter @{parameter}"),
+                    )
+                })?;
+                let bound = self.bound_context(&actual, syntax)?;
+                contexts.insert(parameter.clone(), bound.to_owned());
+                inputs.push(None);
+            } else if let Some(expected) = plan.function_parameters.get(&ordinal) {
                 let argument = argument.ok_or_else(|| {
                     callable_error(
                         syntax,
@@ -357,6 +392,6 @@ impl SemanticBuilder {
             }
         }
         let inputs = order.bind(inputs).into_iter().flatten().collect();
-        self.inline_document_function_with_callbacks(name, inputs, callbacks, syntax)
+        self.inline_document_function_with_callbacks(name, inputs, callbacks, contexts, syntax)
     }
 }

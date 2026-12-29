@@ -292,42 +292,122 @@ fn canonical_mixed_binds_only_called_function_resource_reads() {
         assert_eq!(plans.load(Ordering::SeqCst), 0);
     }
     let declared = "peek(@compute<@{:read(sample/result)}>) = out<f64> :=\n  out := (@compute/sample/result).\n\ntick(@clock<@{:read(sample)}>) = out<f64> :=\n  out := (@clock/sample).";
-    let uncalled_plans = Arc::new(AtomicUsize::new(0));
-    let mut uncalled_compiler = RuntimeBuilder::new()
-        .function_catalog(mech_stdlib::source_native_plan_catalog())
-        .resource_provider(Box::new(OrdinaryProvider(uncalled_plans.clone())))
-        .build_compiler()
-        .unwrap();
-    let uncalled = uncalled_compiler
-        .compile_mixed_source(&source(declared, "42"))
-        .unwrap();
-    assert_eq!(uncalled_plans.load(Ordering::SeqCst), 1);
-    assert!(read_resource_bases(uncalled.coordinator.artifact()).is_empty());
+    let compile = |source: &str| {
+        let plans = Arc::new(AtomicUsize::new(0));
+        let mut compiler = RuntimeBuilder::new()
+            .function_catalog(mech_stdlib::source_native_plan_catalog())
+            .resource_provider(Box::new(OrdinaryProvider(plans.clone())))
+            .build_compiler()
+            .unwrap();
+        let result = compiler.compile_mixed_source(source);
+        (result, plans.load(Ordering::SeqCst))
+    };
 
-    let called_plans = Arc::new(AtomicUsize::new(0));
-    let mut called_compiler = RuntimeBuilder::new()
-        .function_catalog(mech_stdlib::source_native_plan_catalog())
-        .resource_provider(Box::new(OrdinaryProvider(called_plans.clone())))
-        .build_compiler()
-        .unwrap();
-    // Pass observations explicitly through ordinary function parameters.
+    let (uncalled, planned) = compile(&source(declared, "42"));
+    assert!(read_resource_bases(uncalled.unwrap().coordinator.artifact()).is_empty());
+    assert_eq!(planned, 0, "a formal context name is not a provider");
+
     let sampled = source(
         "peek(reading<f64>) = out<f64> :=\n  out := reading.\n\ntick(reading<f64>) = out<f64> :=\n  out := reading.",
         "answer := peek(@compute/sample/result) + tick(@clock/sample)\nanswer",
     );
-    let called = called_compiler.compile_mixed_source(&sampled).unwrap();
-    assert_eq!(called_plans.load(Ordering::SeqCst), 1);
-    assert_eq!(
-        read_resource_bases(called.coordinator.artifact()),
-        vec![
-            "compute://worker/kernel".to_owned(),
-            "test://clock/value".to_owned(),
-        ]
+    let called = source(declared, "answer := peek(@compute) + tick(@clock)\nanswer");
+    let forwarded = source(
+        "peek(@clock<@{:read(sample/result)}>) = out<f64> :=\n  out := (@clock/sample/result).\n\ntick(@c<@{:read(sample)}>) = out<f64> :=\n  out := (@c/sample).\n\nrelay(offset<f64>, @sensor<@{:read(sample)}>) = out<f64> :=\n  out := tick(@sensor) + offset.",
+        "answer := peek(@compute) + relay(1, @clock)\nanswer",
     );
-    assert_answer_schema(
-        called.coordinator.artifact(),
-        &mech_core::SchemaBody::FloatingPoint(mech_core::FloatWidth::W64),
+
+    // The compute region is f32, but its sampled port has an f64 host schema.
+    let typed = source(
+        "peek(@p<@{:read(sample/result<f64>)}>) = out<f64> :=\n  out := (@p/sample/result).\n\ntick(@c<@{:read(sample<f64>)}>) = out<f64> :=\n  out := (@c/sample).",
+        "answer := peek(@compute) + tick(@clock)\nanswer",
     );
+    let repeated = source(
+        declared,
+        "answer := peek(@compute) + tick(@clock) + tick(@clock)\nanswer",
+    );
+    let named = forwarded.replace("relay(1, @clock)", "relay(sensor: @clock, offset: 1)");
+    for program in [sampled, called, forwarded, named, typed, repeated] {
+        let (result, planned) = compile(&program);
+        let called = result.unwrap_or_else(|err| panic!("{program}\n{err:?}"));
+        assert_eq!(planned, 1);
+        assert_eq!(
+            read_resource_bases(called.coordinator.artifact()),
+            vec![
+                "compute://worker/kernel".to_owned(),
+                "test://clock/value".to_owned(),
+            ]
+        );
+        assert_answer_schema(
+            called.coordinator.artifact(),
+            &mech_core::SchemaBody::FloatingPoint(mech_core::FloatWidth::W64),
+        );
+    }
+
+    for (param, target, plans) in [
+        ("@{:read(sample<string>)}", "@clock/sample", 1),
+        ("@{:read(sample/result<f32>)}", "@compute/sample/result", 0),
+    ] {
+        let (context, path) = target.split_once('/').unwrap();
+        let program = source(
+            &format!("read(@c<{param}>) = out<f64> :=\n  out := (@c/{path})."),
+            &format!("answer := read({context})\nanswer"),
+        );
+        let (result, planned) = compile(&program);
+        let error = result
+            .err()
+            .expect("parameter payload must match the provider schema");
+        assert!(
+            error.display_message().contains("context-payload"),
+            "{program}\n{error:?}"
+        );
+        assert_eq!(planned, plans);
+    }
+
+    for (functions, call, diagnostic) in [
+        (
+            "read(@clock<@{:read(other)}>) = out<f64> :=\n  out := (@clock/sample).",
+            "read(@clock)",
+            "context-view",
+        ),
+        (
+            "read(@c<@{:read(*)}>) = out<f64> :=\n  out := (@c/sample).",
+            "read(@clock)",
+            "context-view",
+        ),
+        (
+            "read(@c<@{:read(sample)}>) = out<f64> :=\n  out := (@c/sample).",
+            "read(@unknown)",
+            "unknown context",
+        ),
+        (
+            "read(@c<@{:read(sample)}>) = out<f64> :=\n  out := (@c/sample).",
+            "read(1)",
+            "context-argument",
+        ),
+        (
+            "read(@c<@{:read(*)}>) = out<f64> :=\n  out := (@c/sample).\n\nrelay(@c<@{:read(sample)}>) = out<f64> :=\n  out := read(@c).",
+            "relay(@clock)",
+            "context-view",
+        ),
+        ("", "saved := (@clock)", "context-value"),
+        (
+            "escape(@c<@{:read(sample)}>) = out<f64> :=\n  out := (@c).",
+            "escape(@clock)",
+            "context-value",
+        ),
+    ] {
+        // The earlier legal observation cannot lend its view to a different
+        // occurrence or trigger planning before all arguments are checked.
+        let program = source(functions, &format!("first := @clock/sample\n{call}"));
+        let (result, planned) = compile(&program);
+        let error = result.unwrap_err();
+        assert!(
+            error.display_message().contains(diagnostic),
+            "{program}\n{error:?}"
+        );
+        assert_eq!(planned, 0);
+    }
 }
 
 #[test]

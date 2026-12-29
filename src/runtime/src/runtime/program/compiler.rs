@@ -1626,8 +1626,11 @@ impl<'a> ProgramCompilerView<'a> {
             .iter()
             .map(|name| name.split('.').next().unwrap_or(name).to_owned())
             .collect();
+        let mut frontend =
+            canonical_frontend(document).with_imported_enum_qualifiers(context.enum_qualifiers()?);
         let (mut input_schemas, reads, writes, planned_reads) = self
             .canonical_document_resources_with_read_planner(
+                &mut frontend,
                 &index.root,
                 &document.document(),
                 |request| {
@@ -1656,8 +1659,6 @@ impl<'a> ProgramCompilerView<'a> {
                     .or_else(|| module_namespace_for_import(&import.declaration))
             })
             .collect();
-        let mut frontend =
-            canonical_frontend(document).with_imported_enum_qualifiers(context.enum_qualifiers()?);
         if let Some(boundary) = self.retained_result_boundary {
             frontend = frontend.with_retained_result_boundary(boundary);
         }
@@ -2122,13 +2123,18 @@ impl<'a> ProgramCompilerView<'a> {
         BTreeMap<String, ExecutionResourceRequest>,
         BTreeMap<String, Value>,
     )> {
-        self.canonical_document_resources_with_read_planner(index, document, |request| {
-            self.resources.plan_read(request).map(Some)
-        })
+        let mut frontend = CanonicalSourceFrontend;
+        self.canonical_document_resources_with_read_planner(
+            &mut frontend,
+            index,
+            document,
+            |request| self.resources.plan_read(request).map(Some),
+        )
     }
 
     fn canonical_document_resources_with_read_planner(
         &self,
+        frontend: &mut CanonicalSourceFrontend,
         index: &SourceIndex,
         document: &mech_syntax::document::DocumentSyntax,
         mut plan_read: impl FnMut(RuntimeResourceReadRequest) -> MResult<Option<Value>>,
@@ -2138,152 +2144,93 @@ impl<'a> ProgramCompilerView<'a> {
         BTreeMap<String, ExecutionResourceRequest>,
         BTreeMap<String, Value>,
     )> {
-        use mech_syntax::document::{AstNode, ContextSendSyntax, VariableStemSyntax};
+        use mech_core::type_system::context_path::path_covers;
+        use mech_engine::CanonicalContextRequirement::{Operation, View};
 
         let imports = index.program_imports();
         let mut contexts = index.program_contexts();
         self.materialize_inline_context_imports(&imports, &mut contexts)?;
         let bindings = resolve_canonical_context_bindings(&contexts)?;
-
-        let mut writes = BTreeMap::new();
-        let mut pending = vec![document.syntax().clone()];
-        while let Some(node) = pending.pop() {
-            if matches!(
-                node.kind(),
-                mech_syntax::document::SyntaxKind::MikaSection
-                    | mech_syntax::document::SyntaxKind::InlineMechCode
-            ) {
-                continue;
-            }
-            if let Some(fence) = mech_syntax::document::CodeBlockSyntax::cast(node.clone()) {
-                if !matches!(
-                    fence.info().map(|info| info.scope),
-                    Some(mech_syntax::document::CodeFenceScope::Root)
-                ) {
-                    continue;
-                }
-            }
-            if node.kind() == mech_syntax::document::SyntaxKind::FunctionDefine {
-                CanonicalSourceFrontend::validate_context_inputs(&node)
-                    .map_err(|e| canonical_compilation_error(e.to_string()))?;
-                // Parameter-relative paths are instantiated at their calls.
-                continue;
-            }
-            if let Some(assignment) =
-                mech_syntax::document::VariableAssignSyntax::cast(node.clone())
-            {
-                if let Some(target) = assignment.target() {
-                    if let Some(mech_syntax::document::SliceStemSyntax::Context(path)) =
-                        target.stem()
-                    {
-                        let context = path
-                            .context()
-                            .and_then(|value| value.syntax().text().ok())
-                            .ok_or_else(|| {
-                                canonical_compilation_error("resource assignment has no context")
-                            })?;
-                        let address = path
-                            .address()
-                            .and_then(|value| value.syntax().text().ok())
-                            .ok_or_else(|| {
-                                canonical_compilation_error("resource assignment has no path")
-                            })?;
-                        let binding = bindings.get(&context).ok_or_else(|| {
-                            canonical_compilation_error(format!(
-                                "resource assignment references unknown context @{context}"
-                            ))
-                        })?;
-                        let crate::RuntimeContextBase::ResourceUri(base_uri) = &binding.base;
-                        let context_name = &binding.resource_context_name;
-                        let key = RuntimeResourceKey::new(base_uri, &address)?;
-                        context_operation(binding, &key.path, ResourceIntent::Assign)?;
-                        writes.insert(
-                            format!("=@{context}/{address}"),
-                            ExecutionResourceRequest {
-                                base_uri: key.base_uri,
-                                path: key.path,
-                                context_name: context_name.clone(),
-                                operation: "write".to_owned(),
-                                intent: ResourceIntent::Assign,
-                                delivery: mech_core::ResourceDelivery::Snapshot,
-                            },
-                        );
-                        // Its value may itself contain resource reads, already covered by the index.
-                        continue;
-                    }
-                }
-            }
-            if let Some(send) = ContextSendSyntax::cast(node.clone()) {
-                let target = send.target().ok_or_else(|| {
-                    canonical_compilation_error("canonical resource send is missing its target")
-                })?;
-                let Some(VariableStemSyntax::Context(path)) = target.stem() else {
-                    return Err(canonical_compilation_error(
-                        "canonical resource send target is not context-addressed",
-                    ));
-                };
-                let context = path
-                    .context()
-                    .and_then(|value| value.syntax().text().ok())
-                    .ok_or_else(|| canonical_compilation_error("resource send has no context"))?;
-                let address = path
-                    .address()
-                    .and_then(|value| value.syntax().text().ok())
-                    .ok_or_else(|| canonical_compilation_error("resource send has no path"))?;
-                let binding = bindings.get(&context).ok_or_else(|| {
-                    canonical_compilation_error(format!(
-                        "canonical resource send references unknown context @{context}",
-                    ))
-                })?;
-                let crate::RuntimeContextBase::ResourceUri(base_uri) = &binding.base;
-                let context_name = &binding.resource_context_name;
-                let key = RuntimeResourceKey::new(base_uri, &address)?;
-                let operation = context_operation(binding, &key.path, ResourceIntent::Send)?;
-                let request = ExecutionResourceRequest {
-                    base_uri: key.base_uri,
-                    path: key.path,
-                    context_name: context_name.clone(),
-                    operation: operation.to_owned(),
-                    intent: ResourceIntent::Send,
-                    delivery: mech_core::ResourceDelivery::Snapshot,
-                };
-                writes.insert(format!("@{context}/{address}"), request);
-                continue;
-            }
-            pending.extend(node.children());
-        }
+        let requirements = frontend
+            .context_requirements(document)
+            .map_err(|e| canonical_compilation_error(e.to_string()))?;
         let mut input_schemas = BTreeMap::new();
         let mut reads = BTreeMap::new();
+        let mut writes = BTreeMap::new();
+        let mut observations = Vec::new();
         let mut planned_reads = BTreeMap::new();
-        let references = index.program_address_references();
-        for reference in &references {
-            let binding = bindings.get(&reference.target).ok_or_else(|| {
-                canonical_compilation_error(format!(
-                    "canonical resource read references unknown context @{}",
-                    reference.target,
-                ))
-            })?;
-            let crate::RuntimeContextBase::ResourceUri(base_uri) = &binding.base;
-            let context_name = &binding.resource_context_name;
-            let key = RuntimeResourceKey::new(base_uri, &reference.name)?;
-            context_operation(binding, &key.path, ResourceIntent::Read)?;
-            let request = ExecutionResourceRequest {
-                base_uri: key.base_uri.clone(),
-                path: key.path.clone(),
-                context_name: context_name.clone(),
-                operation: "read".to_owned(),
-                intent: ResourceIntent::Read,
-                // All observations remain captured live input facts. Whether
-                // a host driver is required is separate provider metadata.
-                delivery: mech_core::ResourceDelivery::Live,
+        for requirement in requirements {
+            let context = match &requirement {
+                View { context, .. } | Operation { context, .. } => context,
             };
-            let name = format!("@{}/{}", reference.target, reference.name);
-            reads.insert(name, request);
+            let binding = bindings.get(context).ok_or_else(|| {
+                canonical_compilation_error(format!("unknown context @{context}"))
+            })?;
+            let (path, intent, expected) = match &requirement {
+                View { required, .. } => {
+                    for access in required {
+                        let operation = access.operation.trim_start_matches(':');
+                        if !binding.capabilities.is_empty()
+                            && !binding.capabilities.iter().any(|cap| {
+                                cap.operation == operation
+                                    && path_covers(cap.scope.path(), &access.path)
+                            })
+                        {
+                            return Err(canonical_compilation_error(format!(
+                                "source-semantics/context-view: @{context} does not permit :{operation}({})",
+                                access.path
+                            )));
+                        }
+                    }
+                    continue;
+                }
+                Operation {
+                    path,
+                    intent,
+                    operation,
+                    ..
+                } => (path, *intent, operation),
+            };
+            let crate::RuntimeContextBase::ResourceUri(base) = &binding.base;
+            let key = RuntimeResourceKey::new(base, path)?;
+            let operation = context_operation(binding, &key.path, intent)?;
+            if expected
+                .as_deref()
+                .is_some_and(|expected| expected != operation)
+            {
+                return Err(canonical_compilation_error(format!(
+                    "source-semantics/context-view: @{context}/{path} selects incompatible operation {operation}"
+                )));
+            }
+            let request = ExecutionResourceRequest {
+                base_uri: key.base_uri,
+                path: key.path,
+                context_name: binding.resource_context_name.clone(),
+                operation: operation.to_owned(),
+                intent,
+                delivery: if intent == ResourceIntent::Read {
+                    mech_core::ResourceDelivery::Live
+                } else {
+                    mech_core::ResourceDelivery::Snapshot
+                },
+            };
+            let name = format!("@{context}/{path}");
+            match intent {
+                ResourceIntent::Read => {
+                    if reads.insert(name.clone(), request).is_none() {
+                        observations.push(name);
+                    }
+                }
+                ResourceIntent::Assign => {
+                    writes.insert(format!("={name}"), request);
+                }
+                ResourceIntent::Send => {
+                    writes.insert(name, request);
+                }
+            }
         }
-        // Resolve and validate every lexical use before the first provider
-        // request. Preserve observation order and the original binding names.
-        for reference in references {
-            let name = format!("@{}/{}", reference.target, reference.name);
+        // Validate all occurrences before requesting even the first sample.
+        for name in observations {
             let request = &reads[&name];
             let read = RuntimeResourceReadRequest {
                 base_uri: request.base_uri.clone(),
@@ -2363,8 +2310,11 @@ impl<'a> ProgramCompilerView<'a> {
             .iter()
             .map(|name| name.split('.').next().unwrap_or(name).to_owned())
             .collect();
+        let mut frontend =
+            canonical_frontend(document).with_imported_enum_qualifiers(imported_enum_qualifiers);
         let (mut input_schemas, resource_reads, resource_writes, mut planned_reads) = self
             .canonical_document_resources_with_read_planner(
+                &mut frontend,
                 &index.root,
                 &document.document(),
                 |request| {
@@ -2399,8 +2349,6 @@ impl<'a> ProgramCompilerView<'a> {
                     .or_else(|| module_namespace_for_import(&import.declaration))
             })
             .collect();
-        let mut frontend =
-            canonical_frontend(document).with_imported_enum_qualifiers(imported_enum_qualifiers);
         if let Some(boundary) = self.retained_result_boundary {
             frontend = frontend.with_retained_result_boundary(boundary);
         }

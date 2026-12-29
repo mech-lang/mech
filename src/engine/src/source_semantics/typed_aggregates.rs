@@ -7,7 +7,7 @@ use sha2::{Digest, Sha256};
 
 type Result<T> = std::result::Result<T, SourceSemanticError>;
 
-pub(super) fn storage_key(kind: &Kind) -> Option<[u8; 32]> {
+pub(in crate::source_semantics) fn storage_key(kind: &Kind) -> Option<[u8; 32]> {
     if kind.has_nominal_payload() {
         // Include enclosing structure, type arguments and declaration origin.
         // A list of tickets and a ticket must never share a public key.
@@ -1394,31 +1394,7 @@ impl<'g> Scalars<'g> {
     }
 
     pub(super) fn cell_schema(&self, k: &Kind) -> Result<SchemaDraft> {
-        if let Some(schema) = k.tag_schema() {
-            return Ok(schema);
-        }
-        let schema = match k {
-            Kind::Option(payload) => {
-                let mut schema = self.cell_schema(payload)?;
-                schema.body = SchemaBody::Option(Box::new(schema.body));
-                return Ok(schema);
-            }
-            Kind::Matrix(element, axes) => {
-                return checked_matrix_schema(&self.cell_schema(element)?, axes, 2, self.syntax);
-            }
-            Kind::Set(element) => {
-                let mut schema = self.cell_schema(element)?;
-                schema.body = SchemaBody::Set {
-                    element: Box::new(schema.body),
-                    cardinality: CardinalitySpec::Dynamic { upper_bound: None },
-                };
-                return Ok(schema);
-            }
-            Kind::String => BuiltinSchema::String,
-            Kind::Bool => BuiltinSchema::Bool,
-            _ => return Ok(self.scalar_schema(self.numeric(k)?.repr)),
-        };
-        Ok(builtin_schema_draft(schema))
+        SemanticBuilder::checked_payload_schema(k, self.syntax)
     }
 
     fn cell(
@@ -1540,5 +1516,50 @@ impl<'g> Scalars<'g> {
             ordinal,
             parent,
         })
+    }
+}
+
+impl SemanticBuilder {
+    pub(in crate::source_semantics) fn checked_payload_schema(
+        k: &Kind,
+        syntax: &SyntaxNode,
+    ) -> Result<SchemaDraft> {
+        if let Some(schema) = k.tag_schema() {
+            return Ok(schema);
+        }
+        let schema = match k {
+            Kind::Option(payload) => {
+                let mut schema = Self::checked_payload_schema(payload, syntax)?;
+                schema.body = SchemaBody::Option(Box::new(schema.body));
+                return Ok(schema);
+            }
+            Kind::Matrix(element, axes) => {
+                return checked_matrix_schema(
+                    &Self::checked_payload_schema(element, syntax)?,
+                    axes,
+                    2,
+                    syntax,
+                );
+            }
+            Kind::Set(element) => {
+                let mut schema = Self::checked_payload_schema(element, syntax)?;
+                schema.body = SchemaBody::Set {
+                    element: Box::new(schema.body),
+                    cardinality: CardinalitySpec::Dynamic { upper_bound: None },
+                };
+                return Ok(schema);
+            }
+            Kind::String => BuiltinSchema::String,
+            Kind::Bool => BuiltinSchema::Bool,
+            Kind::Numeric(number) => return Ok(Self::numeric_schema(number.repr)),
+            _ => {
+                return Err(SourceSemanticError {
+                    code: "source-semantics/unsupported-checked-call",
+                    message: format!("unsupported payload kind {k:?}"),
+                    anchor: SourceSemanticAnchor::for_node(syntax),
+                });
+            }
+        };
+        Ok(builtin_schema_draft(schema))
     }
 }

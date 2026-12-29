@@ -124,7 +124,7 @@ use crate::{
     SourceState, SourceValue,
 };
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 pub struct SourceSemanticAnchor {
     pub document: DocumentId,
     pub revision: Revision,
@@ -287,6 +287,8 @@ pub struct CanonicalMixedSourcePrograms {
 }
 
 pub use document_lowering::CanonicalCoordinatorPlan;
+#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+pub use document_lowering::document_functions::context_inputs::CanonicalContextRequirement;
 
 /// Compute programs plus retained coordinator lowering, ready for interface planning.
 /// The runtime compiles the compute artifacts before completing `coordinator`.
@@ -873,10 +875,56 @@ impl core::fmt::Display for SourceSemanticError {
 
 impl std::error::Error for SourceSemanticError {}
 
+/// Context arguments stay relative to the enclosing function. The actual
+/// resource is bound at each expansion, even for two calls of the same helper.
+#[derive(Debug)]
+struct CheckedContextCall {
+    order: crate::source_semantics::ArgumentOrder,
+    names: BTreeMap<usize, String>,
+}
+
+#[derive(Debug)]
+struct ContextRecords {
+    root: SyntaxNode,
+    calls: std::collections::HashMap<SourceSemanticAnchor, CheckedContextCall>,
+    payloads: std::collections::HashMap<SourceSemanticAnchor, SchemaDraft>,
+}
+
+impl ContextRecords {
+    fn for_document(
+        document: &DocumentSyntax,
+        supplied: Option<&Arc<Self>>,
+        units: &[document_lowering::DocumentUnit],
+    ) -> Result<Option<Arc<Self>>, SourceSemanticError> {
+        if let Some(plan) = supplied
+            && Arc::ptr_eq(plan.root.green(), document.syntax().green())
+            && SourceSemanticAnchor::for_node(&plan.root)
+                == SourceSemanticAnchor::for_node(document.syntax())
+        {
+            return Ok(Some(Arc::clone(plan)));
+        }
+        if !document_lowering::has_context_inputs(units) {
+            return Ok(None);
+        }
+        #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+        {
+            let mut frontend = CanonicalSourceFrontend;
+            frontend.context_requirements(document)?;
+            Ok(frontend.checked_contexts)
+        }
+        #[cfg(not(all(feature = "semantic-compiler", not(feature = "no_std"))))]
+        Err(internal(
+            SourceSemanticAnchor::for_node(document.syntax()),
+            "context parameters require semantic compilation".into(),
+        ))
+    }
+}
+
 /// Engine entry point for canonical typed source.
 #[derive(Clone, Debug)]
 pub struct CanonicalSourceFrontend {
     retained_result_boundary: Option<mech_syntax::document::TextSize>,
+    checked_contexts: Option<Arc<ContextRecords>>,
     nominal_origin: Option<CanonicalNominalPath>,
     imported_enum_qualifiers: BTreeMap<NominalKey, String>,
 }
@@ -887,6 +935,7 @@ pub struct CanonicalSourceFrontend {
 )]
 pub const CanonicalSourceFrontend: CanonicalSourceFrontend = CanonicalSourceFrontend {
     retained_result_boundary: None,
+    checked_contexts: None,
     nominal_origin: None,
     imported_enum_qualifiers: BTreeMap::new(),
 };
@@ -901,6 +950,7 @@ impl CanonicalSourceFrontend {
     pub fn with_nominal_origin(&self, origin: CanonicalNominalPath) -> Self {
         Self {
             retained_result_boundary: self.retained_result_boundary,
+            checked_contexts: self.checked_contexts.clone(),
             nominal_origin: Some(origin),
             imported_enum_qualifiers: self.imported_enum_qualifiers.clone(),
         }
@@ -909,6 +959,7 @@ impl CanonicalSourceFrontend {
     pub fn with_imported_enum_qualifiers(&self, qualifiers: BTreeMap<NominalKey, String>) -> Self {
         Self {
             retained_result_boundary: self.retained_result_boundary,
+            checked_contexts: self.checked_contexts.clone(),
             nominal_origin: self.nominal_origin.clone(),
             imported_enum_qualifiers: qualifiers,
         }
@@ -1598,6 +1649,7 @@ impl CanonicalSourceFrontend {
             &retained_output_bindings,
             resolved_source_modules,
             self.retained_result_boundary,
+            self.checked_contexts.as_ref(),
         )
     }
 
@@ -1670,6 +1722,14 @@ fn collect_pattern_bindings(
         collect_pattern_bindings(&child, output)?;
     }
     Ok(())
+}
+
+fn context_value_error(node: &SyntaxNode) -> SourceSemanticError {
+    SourceSemanticError {
+        code: "source-semantics/context-value",
+        message: "a context may only be passed to a context parameter".to_owned(),
+        anchor: SourceSemanticAnchor::for_node(node),
+    }
 }
 
 fn standalone_pattern_variable(expression: &ExpressionSyntax) -> Option<VariableSyntax> {
@@ -4064,6 +4124,9 @@ struct SemanticBuilder {
     input_defaults: Option<output_projection::InputDefaults>,
     local_functions: BTreeMap<String, document_lowering::document_functions::LocalFunction>,
     callable_bindings: BTreeMap<String, document_lowering::document_functions::SourceCallable>,
+    // Resource parameters bind lexical names, never value slots or snapshots.
+    context_bindings: BTreeMap<String, String>,
+    checked_contexts: Option<Arc<ContextRecords>>,
     linked_source_functions: BTreeMap<String, document_lowering::linked_source_functions::LinkedSourceFunction>,
     linked_function_root: Option<usize>,
     enclosing_function_depth: usize,
@@ -4155,6 +4218,8 @@ impl SemanticBuilder {
             local_functions: BTreeMap::new(),
             linked_source_functions: BTreeMap::new(),
             callable_bindings: BTreeMap::new(),
+            context_bindings: BTreeMap::new(),
+            checked_contexts: None,
             linked_function_root: None,
             enclosing_function_depth: 0,
             document_function_plans: BTreeMap::new(),
@@ -4294,6 +4359,9 @@ impl SemanticBuilder {
     ) -> Result<(), SourceSemanticError> {
         if node.kind() == SyntaxKind::Variable {
             let variable = VariableSyntax::cast(node.clone()).expect("kind-checked variable cast");
+            if variable.context_value().is_some() {
+                return Ok(());
+            }
             let stem = self.required(variable.stem(), variable.syntax(), "a variable stem")?;
             let name = node_text(stem.syntax())?;
             if !bindings.contains(&name)
@@ -6042,14 +6110,69 @@ impl SemanticBuilder {
         Ok((values, element_schema))
     }
 
+    fn check_context_payload(
+        &self,
+        node: &SyntaxNode,
+        value: PendingValue,
+    ) -> Result<PendingValue, SourceSemanticError> {
+        if let Some(expected) = self
+            .checked_contexts
+            .as_ref()
+            .and_then(|records| records.payloads.get(&SourceSemanticAnchor::for_node(node)))
+            && &*self.schema_draft_of(value)? != expected
+        {
+            return Err(SourceSemanticError {
+                code: "source-semantics/context-payload",
+                message: format!(
+                    "provider payload differs from the declared view of {}",
+                    node_text(node)?
+                ),
+                anchor: SourceSemanticAnchor::for_node(node),
+            });
+        }
+        Ok(value)
+    }
+
+    fn context_path(
+        &self,
+        path: &mech_syntax::document::PrefixedContextPathSyntax,
+    ) -> Result<String, SourceSemanticError> {
+        let context = self.required(path.context(), path.syntax(), "a resource context")?;
+        let address = self.required(path.address(), path.syntax(), "a resource path")?;
+        let name = node_text(context.syntax())?;
+        let name = self.bound_context(&name, path.syntax())?;
+        Ok(format!("@{name}/{}", node_text(address.syntax())?))
+    }
+
+    fn bound_context<'a>(
+        &'a self,
+        name: &'a str,
+        syntax: &SyntaxNode,
+    ) -> Result<&'a str, SourceSemanticError> {
+        if self.active_functions.is_empty() {
+            return Ok(name);
+        }
+        self.context_bindings
+            .get(name)
+            .map(String::as_str)
+            .ok_or_else(|| SourceSemanticError {
+                code: "source-semantics/implicit-context-capture",
+                message: format!("pass @{name} as an explicit context argument"),
+                anchor: SourceSemanticAnchor::for_node(syntax),
+            })
+    }
+
     fn variable(&mut self, variable: &VariableSyntax) -> Result<PendingValue, SourceSemanticError> {
+        if variable.context_value().is_some() {
+            return Err(context_value_error(variable.syntax()));
+        }
         let stem = self.required(variable.stem(), variable.syntax(), "a variable stem")?;
         let (name, syntax) = match stem {
             VariableStemSyntax::Identifier(value) => {
                 (node_text(value.syntax())?, value.syntax().clone())
             }
             VariableStemSyntax::Context(value) => {
-                (node_text(value.syntax())?, value.syntax().clone())
+                (self.context_path(&value)?, value.syntax().clone())
             }
         };
         let annotation = variable
@@ -6069,7 +6192,9 @@ impl SemanticBuilder {
                 )
             });
         }
-        self.require_function_local_binding(&name, variable.syntax())?;
+        if !matches!(variable.stem(), Some(VariableStemSyntax::Context(_))) {
+            self.require_function_local_binding(&name, variable.syntax())?;
+        }
         let schema = annotation.unwrap_or_else(dynamic_schema_draft);
         let declared = self
             .input_schema_overrides
@@ -6112,7 +6237,7 @@ impl SemanticBuilder {
                     anchor: SourceSemanticAnchor::for_node(variable.syntax()),
                 });
             }
-            return Ok(PendingValue::Input(index));
+            return self.check_context_payload(&syntax, PendingValue::Input(index));
         }
         let index = u32::try_from(self.inputs.len()).map_err(|_| SourceSemanticError {
             code: "source-semantics/input-identity-exhausted",
@@ -6125,7 +6250,7 @@ impl SemanticBuilder {
             schema: declared.into(),
             anchor: SourceSemanticAnchor::for_node(&syntax),
         });
-        Ok(PendingValue::Input(index))
+        self.check_context_payload(&syntax, PendingValue::Input(index))
     }
 
     fn contextual_expression(
@@ -8092,7 +8217,10 @@ impl SemanticBuilder {
         let stem = self.required(slice.stem(), slice.syntax(), "a slice stem")?;
         let stem = match stem {
             SliceStemSyntax::Identifier(value) => self.value_for_name_node(value.syntax())?,
-            SliceStemSyntax::Context(value) => self.input_for_node(value.syntax())?,
+            SliceStemSyntax::Context(value) => {
+                let input = self.input_for_name(self.context_path(&value)?, value.syntax())?;
+                self.check_context_payload(value.syntax(), input)?
+            }
             // The selected result's expectation does not describe its base.
             // Lower the base once through the ordinary factor/catalog path.
             SliceStemSyntax::Value(value) => self.factor_value_with_expected(value, None)?,
@@ -8818,6 +8946,14 @@ impl SemanticBuilder {
             return self.read_document_binding(value, node);
         }
         self.require_function_local_binding(&name, node)?;
+        self.input_for_name(name, node)
+    }
+
+    fn input_for_name(
+        &mut self,
+        name: String,
+        node: &SyntaxNode,
+    ) -> Result<PendingValue, SourceSemanticError> {
         if let Some(index) = self.input_by_name.get(&name) {
             return Ok(PendingValue::Input(*index));
         }
@@ -9560,21 +9696,22 @@ impl SemanticBuilder {
                 });
             }
         };
-        let context = self.required(path.context(), path.syntax(), "a resource context")?;
-        let address = self.required(path.address(), path.syntax(), "a resource path")?;
-        let target_name = format!(
-            "@{}/{}",
-            node_text(context.syntax())?,
-            node_text(address.syntax())?
-        );
+        let target_name = self.context_path(&path)?;
         let expression =
             self.required(send.expression(), send.syntax(), "a resource-send value")?;
-        self.emit_resource_write(&target_name, &expression, send.syntax(), "resource/send")
+        self.emit_resource_write(
+            &target_name,
+            path.syntax(),
+            &expression,
+            send.syntax(),
+            "resource/send",
+        )
     }
 
     fn emit_resource_write(
         &mut self,
         target_name: &str,
+        path: &SyntaxNode,
         expression: &ExpressionSyntax,
         syntax: &SyntaxNode,
         operation: &str,
@@ -9591,6 +9728,7 @@ impl SemanticBuilder {
                 anchor: SourceSemanticAnchor::for_node(syntax),
             })?;
         let (value, _) = self.expression(expression)?;
+        self.check_context_payload(path, value)?;
         self.emit_bound_resource_write(target_name, value, syntax, operation, request)
     }
 

@@ -28,7 +28,7 @@ mod document_types;
 #[cfg(all(feature = "compiler", not(feature = "no_std")))]
 pub(crate) use document_types::PendingEnums;
 
-enum DocumentUnit {
+pub(super) enum DocumentUnit {
     // Source imports, context binding and authority belong to the canonical
     // resolver. Retain their participation without emitting engine operations.
     ResolverDeclaration(SyntaxNode),
@@ -45,6 +45,16 @@ enum DocumentUnit {
     Inline(EvalInlineMechCodeSyntax),
     Comment(EvalInlineMechCodeSyntax),
     Fence(CodeBlockSyntax, CodeFencePresentation, Vec<DocumentUnit>),
+}
+
+pub(super) fn has_context_inputs(units: &[DocumentUnit]) -> bool {
+    units.iter().any(|unit| match unit {
+        DocumentUnit::Function(node) => node.children().any(|arg| {
+            arg.kind() == SyntaxKind::FunctionArg && document_functions::context_parameter(&arg)
+        }),
+        DocumentUnit::Fence(_, _, inner) => has_context_inputs(inner),
+        _ => false,
+    })
 }
 
 struct CompiledDocumentValue {
@@ -327,6 +337,7 @@ pub(super) fn compile_document_with_catalog_and_resources(
 /// The units and source anchors belong to the same snapshot as the compute program.
 /// Completing this plan does not parse, repartition, or execute the source again.
 pub struct CanonicalCoordinatorPlan {
+    checked_contexts: Option<Arc<ContextRecords>>,
     retained_result_boundary: Option<mech_syntax::document::TextSize>,
     owner: DocumentScopeId,
     anchor: SourceSemanticAnchor,
@@ -357,6 +368,7 @@ impl CanonicalCoordinatorPlan {
     ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
         self.input_schemas.extend(additional_input_schemas);
         compile_collected_document(
+            self.checked_contexts,
             self.owner,
             self.anchor,
             self.nominal_origin.as_ref(),
@@ -388,6 +400,7 @@ pub(super) fn prepare_mixed_document_with_catalog_and_resources(
     retained_outputs: &BTreeSet<String>,
     resolved_source_modules: &BTreeSet<String>,
     retained_result_boundary: Option<mech_syntax::document::TextSize>,
+    checked_contexts: Option<&Arc<ContextRecords>>,
 ) -> Result<CanonicalMixedSourcePreparation, SourceSemanticError> {
     let anchor = SourceSemanticAnchor::for_node(document.syntax());
     let sections = document
@@ -449,6 +462,11 @@ pub(super) fn prepare_mixed_document_with_catalog_and_resources(
     collect_document_units(region.syntax(), &mut region_units, &mut compute_exports)?;
     collect_shared_units(&region_units, &mut coordinator_units);
     let coordinator = CanonicalCoordinatorPlan {
+        checked_contexts: ContextRecords::for_document(
+            document,
+            checked_contexts,
+            &coordinator_units,
+        )?,
         retained_result_boundary,
         owner: document.scope_id(),
         anchor,
@@ -467,6 +485,7 @@ pub(super) fn prepare_mixed_document_with_catalog_and_resources(
     compute_units.extend(region_units);
     let mut defaults = output_projection::InputDefaults::default();
     let compute = compile_collected_document(
+        ContextRecords::for_document(document, checked_contexts, &compute_units)?,
         document.scope_id(),
         anchor,
         nominal_origin,
@@ -543,6 +562,7 @@ pub(super) fn compile_document_with_capture_options(
     let mut exports = Vec::new();
     collect_document_units(document.syntax(), &mut units, &mut exports)?;
     compile_collected_document(
+        ContextRecords::for_document(document, None, &units)?,
         document.scope_id(),
         anchor,
         nominal_origin,
@@ -609,6 +629,7 @@ fn compile_named_scope(
     }
     reject_isolated_nominal_declarations(&units)?;
     compile_collected_document(
+        None,
         owner,
         anchor,
         nominal_origin,
@@ -645,6 +666,7 @@ pub(super) fn compile_mika_section(
     collect_document_units(body.syntax(), &mut units, &mut exports)?;
     reject_isolated_nominal_declarations(&units)?;
     compile_collected_document(
+        None,
         section.scope_id(),
         anchor,
         nominal_origin,
@@ -678,6 +700,7 @@ fn reject_isolated_nominal_declarations(units: &[DocumentUnit]) -> Result<(), So
 }
 
 fn compile_collected_document(
+    checked_contexts: Option<Arc<ContextRecords>>,
     owner: DocumentScopeId,
     anchor: SourceSemanticAnchor,
     nominal_origin: Option<&CanonicalNominalPath>,
@@ -707,6 +730,7 @@ fn compile_collected_document(
         None => SemanticBuilder::new(anchor),
     };
     builder.retained_result_boundary = retained_result_boundary;
+    builder.checked_contexts = checked_contexts;
     builder.resource_writes = resource_writes;
     builder.imported_enum_qualifiers = imported_enum_qualifiers.clone();
     builder.external_definitions = external_definitions.clone();
@@ -1737,6 +1761,9 @@ fn local_references(
     let mut pending = vec![root.clone()];
     while let Some(node) = pending.pop() {
         if let Some(variable) = VariableSyntax::cast(node.clone()) {
+            if variable.context_value().is_some() {
+                continue;
+            }
             let stem = builder.required(variable.stem(), variable.syntax(), "a variable stem")?;
             let name = node_text(stem.syntax())?;
             if name == "ans" || local_bindings.contains(&name) {
@@ -2370,14 +2397,14 @@ impl SemanticBuilder {
                     anchor: SourceSemanticAnchor::for_node(syntax),
                 });
             }
-            let context = self.required(path.context(), path.syntax(), "a resource context")?;
-            let address = self.required(path.address(), path.syntax(), "a resource path")?;
-            let key = format!(
-                "=@{}/{}",
-                node_text(context.syntax())?,
-                node_text(address.syntax())?
-            );
-            let value = self.emit_resource_write(&key, &expression, syntax, "resource/assign")?;
+            let key = format!("={}", self.context_path(&path)?);
+            let value = self.emit_resource_write(
+                &key,
+                path.syntax(),
+                &expression,
+                syntax,
+                "resource/assign",
+            )?;
             return Ok((value, syntax.clone()));
         }
         let stem = self.required(target.stem(), target.syntax(), "an assignment target stem")?;

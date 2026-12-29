@@ -85,10 +85,6 @@ impl Scalars<'_> {
         }
     }
 
-    pub(super) fn scalar_schema(&self, repr: Repr) -> SchemaDraft {
-        SemanticBuilder::numeric_schema(repr)
-    }
-
     fn constant(&mut self, n: &Number) -> Result<PendingValue> {
         self.builder.numeric_constant(n, self.syntax)
     }

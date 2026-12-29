@@ -43,7 +43,7 @@ mod scalar;
 use scalar::{Locals, Scalar, Scalars};
 
 #[path = "typed_aggregates.rs"]
-mod aggregates;
+pub(super) mod aggregates;
 #[path = "typed_events.rs"]
 mod events;
 #[path = "typed_tick.rs"]

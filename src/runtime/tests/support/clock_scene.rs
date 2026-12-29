@@ -23,6 +23,7 @@ clock-scene := {angle: clock-second-angle}
 
 #[derive(Debug, Default)]
 struct Trace {
+    plans: Vec<String>,
     reads: Vec<String>,
     prepared: usize,
     frames: Vec<f64>,
@@ -101,6 +102,7 @@ impl RuntimeResourceProvider for Clock {
     }
     fn plan_read(&self, req: RuntimeResourceReadRequest) -> MResult<Value> {
         assert!(matches!(req.path.as_str(), "second" | "millisecond"));
+        self.trace.lock().unwrap().plans.push(req.path);
         ValueCell::from_exact(0.0_f64)?.snapshot()
     }
     fn read(&self, req: RuntimeResourceReadRequest) -> MResult<Value> {
@@ -173,6 +175,73 @@ impl RuntimeAfterCommitEffect for Replace {
 
 #[test]
 fn clock_samples_two_paths_and_delivers_one_scene_per_turn() {
+    check_scene(PROGRAM, false);
+}
+
+#[test]
+fn alias_views_are_checked_before_sharing_an_observation() {
+    let views = "@all := time://clock/clock{:read(*)}\n@seconds := @all{:read(second)}\n";
+    for expression in [
+        "@all/millisecond + @seconds/millisecond",
+        "@seconds/millisecond + @all/millisecond",
+        "@all/second + @seconds/millisecond",
+    ] {
+        let trace = Log::default();
+        let error = RuntimeBuilder::new()
+            .function_catalog(mech_stdlib::source_catalog())
+            .resource_provider(Box::new(Clock {
+                trace: trace.clone(),
+                driven: false,
+            }))
+            .build_compiler()
+            .unwrap()
+            .compile_source_artifact(&format!("{views}x := {expression}\nx"))
+            .unwrap_err();
+        let msg = error.display_message();
+        assert!(
+            msg.contains("@seconds") && msg.contains("millisecond") && msg.contains("permit"),
+            "{msg}"
+        );
+        let trace = trace.lock().unwrap();
+        assert!(trace.plans.is_empty() && trace.reads.is_empty());
+    }
+    // Both views permit second. Only the wider view permits millisecond.
+    let program = format!(
+        "{views}@view := scene://view/frame{{:write(replace)}}\nsec := (@seconds/second + @all/second) / 2\nangle := (sec + @all/millisecond / 1000) * 6\n@view/replace <- {{angle: angle}}"
+    );
+    check_scene(&program, false);
+}
+
+#[cfg(feature = "compute")]
+#[test]
+fn mixed_context_arguments_reach_resident_reads_and_writes() {
+    let source = r#"@compute := compute://worker/kernel{:write(turn)}
+@clock := time://clock/clock{:read(second), :read(millisecond)}
+@view := scene://view/frame{:write(replace)}
+
+seconds(@time<@{:read(second<f64>)}>) = n<f64> :=
+  n := (@time/second).
+
+sample(@c<@{:read(second<f64>), :read(millisecond)}>) = n<f64> :=
+  n := seconds(@c) + @c/millisecond / 1000.
+
+publish(@screen<@{:write(replace)}>, angle<f64>) = n<f64> :=
+  @screen/replace <- {angle: angle}
+  n := angle.
+
+result := publish(@view, sample(@clock) * 6)
+result
+
+calculation @compute
+-------------------
+~count := 0f32
+count += 1f32
+count
+"#;
+    check_scene(source, true);
+}
+
+fn check_scene(program: &str, mixed: bool) {
     let builder = |clock: &Clock| {
         let builder = RuntimeBuilder::new()
             .function_catalog(mech_stdlib::source_catalog())
@@ -186,19 +255,30 @@ fn clock_samples_two_paths_and_delivers_one_scene_per_turn() {
     };
     for options in [Optimizations::NONE, Optimizations::ALL] {
         let planning = Log::default();
-        let product = builder(&Clock {
+        let mut compiler = builder(&Clock {
             trace: planning.clone(),
             driven: false,
         })
         .build_compiler()
         .unwrap()
-        .with_graph_optimizations(options)
-        .compile_source_artifact(PROGRAM)
-        .unwrap();
+        .with_graph_optimizations(options);
+        #[cfg(feature = "compute")]
+        let product = if mixed {
+            compiler.compile_mixed_source(program).unwrap().coordinator
+        } else {
+            compiler.compile_source_artifact(program).unwrap()
+        };
+        #[cfg(not(feature = "compute"))]
+        let product = compiler.compile_source_artifact(program).unwrap();
         let bytes = mech_engine::encode_program_artifact_bytecode_v1(product.artifact()).unwrap();
         assert!(planning.lock().unwrap().reads.is_empty());
         assert_eq!(planning.lock().unwrap().prepared, 0);
-        for route in ["source", "artifact", "decoded"] {
+        let routes: &[&str] = if mixed {
+            &["artifact", "decoded"]
+        } else {
+            &["source", "artifact", "decoded"]
+        };
+        for &route in routes {
             for (writable, driven) in [(false, false), (true, false), (true, true)] {
                 let trace = Log::default();
                 let clock = Clock {
@@ -225,7 +305,7 @@ fn clock_samples_two_paths_and_delivers_one_scene_per_turn() {
                     .unwrap();
                 }
                 let result = match route {
-                    "source" => rt.load_source_program(PROGRAM, Retained),
+                    "source" => rt.load_source_program(program, Retained),
                     "artifact" => rt.load_compiled_program(product.artifact().clone(), Retained),
                     _ => rt.load_bytecode_program(&bytes, Retained),
                 };
