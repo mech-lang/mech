@@ -2687,3 +2687,6 @@ pub fn check_initial_version(ex: &GraphNumericBackend, opt: Optimizations) {
 
 #[path = "checked_activations.rs"]
 pub mod checked_activations;
+
+#[path = "ownership_parity.rs"]
+mod ownership_parity;
