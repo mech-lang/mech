@@ -624,6 +624,13 @@ pub struct ActivatedPlan {
 }
 
 impl ActivatedPlan {
+    fn staged_site(&self, index: ActivatedNodeIndex) -> &ActivatedExternalNode {
+        let ActivatedTurnStep::External(site) = &self.steps[index.get() as usize] else {
+            unreachable!("only external steps can append an effect intent")
+        };
+        site
+    }
+
     // Both reactivation and migration between live instances must retain
     // semantic units even when the storage layouts happen to be identical.
     fn can_migrate(&self, target: &ResolvedSlot, prior: &Self, source: &ResolvedSlot) -> bool {
@@ -1143,20 +1150,16 @@ impl TypedResidentArena {
         Ok(())
     }
 
-    pub(crate) fn discard_payload_write(&mut self, region: ResidentRegion) {
+    pub(crate) fn discard_payload_write(&mut self, region: ResidentRegion) -> usize {
         if !super::budget::payload::is_payload(region.kind) {
-            return;
+            return 0;
         }
         if let Some(owner) = self.payload_budget.clone() {
             owner
                 .discard(region, self.write(region))
-                .expect("resident payload ownership must balance during candidate abort");
+                .expect("resident payload ownership must balance during candidate abort")
         } else {
-            match self.write(region) {
-                ResidentValueMut::String(values) => values.fill_with(String::new),
-                ResidentValueMut::Snapshot(values) => values.fill(None),
-                _ => unreachable!("payload kind checked above"),
-            }
+            super::budget::payload::release_payloads(self.write(region))
         }
     }
 
@@ -1456,7 +1459,8 @@ pub struct TurnWorkspace {
     pub(crate) all_outputs_initialized: bool,
     pub(crate) touched_slots: Vec<SlotIndex>,
     pub(crate) changed_slots: Vec<SlotIndex>,
-    pub(crate) effect_intents: Vec<ResidentEffectIntent>,
+    pub(crate) effect_intents: Vec<ActivatedNodeIndex>,
+    pub(crate) discarded_effect_payloads: usize,
     pub(crate) staged_this_attempt: usize,
     pub(crate) effect_payloads: TypedResidentArena,
     pub(crate) rmw_previous: TypedResidentArena,
@@ -1509,6 +1513,7 @@ impl TurnWorkspace {
             touched_slots: Vec::with_capacity(plan.state_slots.len()),
             changed_slots: Vec::with_capacity(plan.state_slots.len()),
             staged_this_attempt: 0,
+            discarded_effect_payloads: 0,
             effect_intents: Vec::with_capacity(plan.intent_bound()),
             effect_payloads: TypedResidentArena::allocate_from_plan_buffer(
                 &plan.memory_plan,

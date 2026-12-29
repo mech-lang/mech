@@ -467,12 +467,14 @@ fn a_failed_live_store_discards_the_staged_owner_and_intents() {
             let err = rt.step_active_program().unwrap_err();
             assert!(format!("{err:?}").contains("Arithmetic"), "{err:?}");
             assert_eq!(rt.resident_staged_effect_count(), Some(2));
+            assert_eq!(rt.resident_discarded_effect_payloads(), Some(2));
             check(rt, 8, 5);
             assert_eq!(host.trace.lock().unwrap().events, trace);
         }
         rt.select_callback("adjust", "main", "increment").unwrap();
         rt.step_active_program().unwrap();
         check(rt, 9, 3);
+        assert_eq!(rt.resident_discarded_effect_payloads(), Some(0));
         assert_eq!(
             host.trace.lock().unwrap().events,
             [trace.clone(), trace].concat()

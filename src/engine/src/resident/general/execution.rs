@@ -43,12 +43,11 @@ use mech_core::{
 };
 
 use super::{
-    ActivatedExternalNode, ActivatedMatchNode, ActivatedNodeIndex, ActivatedTurnStep,
-    F64_STATE_ARENA_BASE, F64_STATE_SLOT_BIT, F64ReadTapeEntry, ReactiveInstance,
-    ResidentActivationError, ResidentEffectIntent, ResidentExternalPublicationAuthority,
-    ResidentIntegrityMode, ResidentReadLocation, ResidentRegion, ResidentStorageClass,
-    ResidentValueBorrow, SlotRole, StateArena, StateVersion, TypedResidentArena,
-    output_materialization_depends_on_match,
+    ActivatedMatchNode, ActivatedNodeIndex, ActivatedTurnStep, F64_STATE_ARENA_BASE,
+    F64_STATE_SLOT_BIT, F64ReadTapeEntry, ReactiveInstance, ResidentActivationError,
+    ResidentExternalPublicationAuthority, ResidentIntegrityMode, ResidentReadLocation,
+    ResidentRegion, ResidentStorageClass, ResidentValueBorrow, SlotRole, StateArena, StateVersion,
+    TypedResidentArena, output_materialization_depends_on_match,
 };
 
 struct ProjectionStatePublication {
@@ -212,11 +211,11 @@ impl<'a> Iterator for ResidentEffectIntentIter<'a> {
     fn next(&mut self) -> Option<Self::Item> {
         let intent = *self.instance.workspace.effect_intents.get(self.index)?;
         self.index += 1;
-        let external = self.instance.external_node(intent.ordinal)?;
+        let external = self.instance.plan.staged_site(intent);
         Some(ResidentEffectIntentView {
-            artifact_node: intent.artifact_node,
-            requirement: intent.requirement,
-            ordinal: intent.ordinal,
+            artifact_node: external.artifact_node,
+            requirement: external.requirement,
+            ordinal: external.effect_ordinal,
             interaction: &external.interaction,
             payload: self
                 .instance
@@ -1359,28 +1358,17 @@ impl ReactiveInstance {
         Ok(())
     }
 
-    fn external_node(&self, ordinal: u32) -> Option<&ActivatedExternalNode> {
-        self.plan.steps.iter().find_map(|step| match step {
-            ActivatedTurnStep::External(node) if node.effect_ordinal == ordinal => Some(node),
-            _ => None,
-        })
-    }
-
     pub fn materialize_effect_payload(&self, ordinal: u32) -> MResult<Value> {
         if self.candidate_epoch.is_none() {
             return Err(MechError::new(ResidentEffectPayloadError { ordinal }, None));
         }
         let external = self
-            .external_node(ordinal)
-            .ok_or_else(|| MechError::new(ResidentEffectPayloadError { ordinal }, None))?;
-        if !self
             .workspace
             .effect_intents
             .iter()
-            .any(|intent| intent.ordinal == ordinal)
-        {
-            return Err(MechError::new(ResidentEffectPayloadError { ordinal }, None));
-        }
+            .map(|&index| self.plan.staged_site(index))
+            .find(|site| site.effect_ordinal == ordinal)
+            .ok_or_else(|| MechError::new(ResidentEffectPayloadError { ordinal }, None))?;
         let payload = self
             .workspace
             .effect_payloads
@@ -1732,33 +1720,33 @@ impl ReactiveInstance {
             if !bit_is_set(&self.workspace.executed_bits, index) {
                 continue;
             }
-            let (scratch, effect) = match &self.plan.steps[index] {
-                ActivatedTurnStep::Assert(node) => (Some(node.write.region), None),
-                ActivatedTurnStep::Kernel(node) => (
-                    (node.write.storage == ResidentStorageClass::Scratch)
-                        .then_some(node.write.region),
-                    None,
-                ),
-                ActivatedTurnStep::External(node) => (None, Some(node.captured_payload)),
-                ActivatedTurnStep::Match(node) => (Some(node.write.region), None),
-                ActivatedTurnStep::Recur(node) => (Some(node.write.region), None),
-                ActivatedTurnStep::Suspend(_) => (None, None),
+            let scratch = match &self.plan.steps[index] {
+                ActivatedTurnStep::Assert(node) => Some(node.write.region),
+                ActivatedTurnStep::Kernel(node) => (node.write.storage
+                    == ResidentStorageClass::Scratch)
+                    .then_some(node.write.region),
+                ActivatedTurnStep::External(_) | ActivatedTurnStep::Suspend(_) => None,
+                ActivatedTurnStep::Match(node) => Some(node.write.region),
+                ActivatedTurnStep::Recur(node) => Some(node.write.region),
                 ActivatedTurnStep::Publish(publication) => {
-                    let region = match &self.plan.steps[publication.target.get() as usize] {
+                    match &self.plan.steps[publication.target.get() as usize] {
                         ActivatedTurnStep::Match(control) => Some(control.write.region),
                         _ => None,
-                    };
-                    (region, None)
+                    }
                 }
-                ActivatedTurnStep::Comprehension(node) => (Some(node.write.region), None),
-                ActivatedTurnStep::Iteration(node) => (Some(node.write.region), None),
+                ActivatedTurnStep::Comprehension(node) => Some(node.write.region),
+                ActivatedTurnStep::Iteration(node) => Some(node.write.region),
             };
             if let Some(region) = scratch {
                 self.workspace.scratch.discard_payload_write(region);
             }
-            if let Some(region) = effect {
+        }
+        // An executed guard can skip its send. Only release payloads actually
+        // captured by this attempt, once per staged site.
+        for index in self.workspace.effect_intents.drain(..) {
+            let region = self.plan.staged_site(index).captured_payload;
+            self.workspace.discarded_effect_payloads +=
                 self.workspace.effect_payloads.discard_payload_write(region);
-            }
         }
         for (index, step) in self.plan.steps.iter().enumerate() {
             if bit_is_set(&self.workspace.continuation_publications, index)
@@ -1779,7 +1767,6 @@ impl ReactiveInstance {
         self.state.abort(working_epoch);
         self.workspace.initialized_output_bits.fill(0);
         self.workspace.all_outputs_initialized = false;
-        self.workspace.effect_intents.clear();
         self.workspace.continuation_candidates.fill(None);
         self.workspace.completed_continuations.fill(0);
         self.workspace.continuation_publications.fill(0);
@@ -1990,8 +1977,15 @@ impl ReactiveInstance {
         self.workspace.staged_this_attempt
     }
 
+    /// Owned string buffers and snapshot references actually dropped on
+    /// abort. This excludes fixed lanes and unselected effect sites.
+    pub fn last_discarded_effect_payloads(&self) -> usize {
+        self.workspace.discarded_effect_payloads
+    }
+
     fn begin_scheduler_workspace(&mut self) {
         self.workspace.staged_this_attempt = 0;
+        self.workspace.discarded_effect_payloads = 0;
         if self.ready_continuations.is_empty() {
             self.completed_continuation_roots.fill(0);
         }
@@ -5020,8 +5014,7 @@ impl ReactiveInstance {
             unreachable!("kernel steps are executed by the kernel dispatcher")
         };
         let artifact_node = node.artifact_node;
-        let requirement = node.requirement;
-        let ordinal = node.effect_ordinal;
+
         if let Some(guard) = node.guard {
             match self.read_location(guard, working_epoch) {
                 Some(ResidentValueRef::Bool([0])) => return Ok(()),
@@ -5058,11 +5051,7 @@ impl ReactiveInstance {
                 })
             })?;
         self.workspace.staged_this_attempt += 1;
-        self.workspace.effect_intents.push(ResidentEffectIntent {
-            artifact_node,
-            requirement,
-            ordinal,
-        });
+        self.workspace.effect_intents.push(node_index);
         Ok(())
     }
 

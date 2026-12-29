@@ -39,6 +39,22 @@ pub(in crate::resident) fn native_scope_metadata_bytes() -> u64 {
         + 4 * core::mem::size_of::<usize>()) as u64
 }
 
+/// Drop only owned payloads. A second cleanup sees empty lanes, including
+/// when a previous attempt had already released the reservation.
+pub(crate) fn release_payloads(value: ResidentValueMut<'_>) -> usize {
+    match value {
+        ResidentValueMut::String(values) => values
+            .iter_mut()
+            .map(|text| usize::from(core::mem::take(text).capacity() != 0))
+            .sum(),
+        ResidentValueMut::Snapshot(values) => values
+            .iter_mut()
+            .map(|value| usize::from(value.take().is_some()))
+            .sum(),
+        _ => 0,
+    }
+}
+
 #[derive(Debug)]
 pub(crate) struct ResidentPayloadOwner {
     budget: ManagedMemoryBudget,
@@ -133,25 +149,15 @@ impl ResidentPayloadOwner {
         &self,
         region: ResidentRegion,
         value: ResidentValueMut<'_>,
-    ) -> MemoryRuntimeResult<()> {
+    ) -> MemoryRuntimeResult<usize> {
+        let tracked = matches!(&value, ResidentValueMut::String(_));
+        let released = release_payloads(value);
+        if !tracked {
+            return Ok(released);
+        }
         let start = region.offset;
         let end = start + region.len;
-        let tracked = match value {
-            ResidentValueMut::String(values) => {
-                for value in values {
-                    *value = String::new();
-                }
-                &self.strings
-            }
-            ResidentValueMut::Snapshot(values) => {
-                for value in values {
-                    *value = None;
-                }
-                return Ok(());
-            }
-            _ => return Ok(()),
-        };
-        let mut tracked = tracked.borrow_mut();
+        let mut tracked = self.strings.borrow_mut();
         let mut total = self.retained.get();
         for previous in &mut tracked[start..end] {
             total = total.checked_sub(*previous).ok_or(
@@ -167,7 +173,7 @@ impl ResidentPayloadOwner {
             .borrow_mut()
             .resize_capacity(total.saturating_sub(self.string_prepaid.capacity_bytes()))?;
         self.retained.set(total);
-        Ok(())
+        Ok(released)
     }
 }
 
@@ -740,13 +746,16 @@ mod tests {
         let admitted = budget.used_bytes();
         assert!(admitted > baseline);
 
-        owner
-            .discard(
-                region(ResidentValueKind::String, 1),
-                ResidentValueMut::String(&mut candidate),
-            )
-            .unwrap();
-        assert_eq!(budget.used_bytes(), baseline);
+        for expected in [1, 0] {
+            let released = owner
+                .discard(
+                    region(ResidentValueKind::String, 1),
+                    ResidentValueMut::String(&mut candidate),
+                )
+                .unwrap();
+            assert_eq!(released, expected);
+            assert_eq!(budget.used_bytes(), baseline);
+        }
         assert!(candidate[0].is_empty());
 
         let retry = owner.begin(region(ResidentValueKind::String, 1)).unwrap();

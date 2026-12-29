@@ -383,6 +383,14 @@ impl MechRuntime {
             .map(|(_, instance)| instance.last_staged_effect_count())
     }
 
+    /// Payload buffers or snapshot references released by the last aborted
+    /// attempt. A successful attempt reports zero.
+    #[cfg(feature = "resident-routing")]
+    pub fn resident_discarded_effect_payloads(&self) -> Option<usize> {
+        self.resident_artifact_and_instance()
+            .map(|(_, instance)| instance.last_discarded_effect_payloads())
+    }
+
     #[cfg(feature = "resident-routing")]
     fn resident_artifact_and_instance(
         &self,
