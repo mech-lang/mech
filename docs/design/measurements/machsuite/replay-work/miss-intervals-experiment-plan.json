@@ -1,0 +1,15 @@
+{
+  "previous": "c9e7c9fb9c882e6e7240344551453ba533e3ec42",
+  "candidate": "944fa47328f3c0c065bcba947955927c420d5612",
+  "profile": "2d51d3de428729e0598dedd2f18498a814354218b7038fd167f449a45500d4de",
+  "proof": "e769e2f622f7044a4a67a30fb22cf982b59ff2054e0b1eb32abbc81c4d81d5ec",
+  "changed": [
+    "md-grid/small",
+    "md-grid/stock",
+    "md-grid/large"
+  ],
+  "hypothesis": "A valid schedule hit reuses the ordered records. Keep clipping on the cache miss edge during instruction selection and verify every endpoint selection moves after the hit branch. Arithmetic and failure paths retain their source order.",
+  "design": "All 30 primary cases. Every changed case gets two fixed entries and a first-paired-vector-division matched arm. Four equal layout weights with 48 paired blocks and all six ABC orders eight times per layout and boundary. 10000 bootstrap draws. Compiled entry and complete call.",
+  "criterion": "Retain supported local gains in changed cases. Diagnose confirmed tradeoffs. Ignore variation on identical workers. Parity requires both unrounded upper 95% Mech/C bounds below one. Freeze before opening holdout.",
+  "schedule": "da113f2fb9b7d0737d017d78d94bd73252db37654a7d64a6f9a9ff5472196972"
+}

@@ -1,0 +1,38 @@
+{
+  "small": {
+    "fixture_sha256": "cdb1efc7e82e17280349043753ee429c048dbb867d9bd0eeca7f1afeff7d322a",
+    "object_sha256": "fe606c5355d648cfadcaaf209168bf671c0e7d331db950efaa1f821a26951767",
+    "active_points": 95,
+    "paired_points": 78,
+    "old_member_visits": 4139,
+    "paired_range_visits": 489,
+    "paired_guard_pass": 1614,
+    "paired_guard_miss": 78,
+    "modeled_member_visits_after": 2525,
+    "modeled_shared_coordinate_words": 4842
+  },
+  "stock": {
+    "fixture_sha256": "1872f02bb557f7744bfbde4b23c3fd77f5a47ad37a36b4351d48570dcad76609",
+    "object_sha256": "36c75ece64701102a1aa9cd7d0e3e4f3f6cfd50b2c49e75e69a21288cfa64dad",
+    "active_points": 256,
+    "paired_points": 222,
+    "old_member_visits": 15722,
+    "paired_range_visits": 1725,
+    "paired_guard_pass": 6615,
+    "paired_guard_miss": 222,
+    "modeled_member_visits_after": 9107,
+    "modeled_shared_coordinate_words": 19845
+  },
+  "large": {
+    "fixture_sha256": "e3f65a0340a1e308446548e5497bb94e643fbd190aabd27f17d44223d1ee7d1d",
+    "object_sha256": "62c8ba98b9f7a4de1e722c3a4d459cabd15691b7c5a51c32ab834efab320c372",
+    "active_points": 801,
+    "paired_points": 692,
+    "old_member_visits": 57691,
+    "paired_range_visits": 6638,
+    "paired_guard_pass": 24312,
+    "paired_guard_miss": 692,
+    "modeled_member_visits_after": 33379,
+    "modeled_shared_coordinate_words": 72936
+  }
+}

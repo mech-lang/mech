@@ -1,0 +1,15 @@
+{
+  "previous": "5b8044f263599dc00cd1960a3d4cfd81bfd56c9f",
+  "candidate": "2727cca3ee148227537db5c4dd5a31f66e461746",
+  "profile": "b1e15463f433799d28c73199183f5d0d48317f72a421ba0ceff7d4c44fca88a8",
+  "proof": "268720335967cec9a5386392bc971c1b20597aefe0839a12191ff9114db65ebf",
+  "changed": [
+    "merge/small",
+    "merge/stock",
+    "merge/large"
+  ],
+  "hypothesis": "Using the range boundary proof for two more complete regions permits two more independent load and cursor chains. Share one progress update and branch across four results. Every original selection, order, mirror write and checked partial-span fallback stays in effect.",
+  "design": "All 30 primary cases. Every changed case gets two fixed entries and a dominant selection loop (two to four ranges) matched arm. Four equal layout weights with 48 paired blocks and all six ABC orders eight times per layout and boundary. 10000 bootstrap draws. Compiled entry and complete call.",
+  "criterion": "Retain supported local gains in changed cases. Diagnose confirmed tradeoffs. Ignore variation on identical workers. Parity requires both unrounded upper 95% Mech/C bounds below one. Freeze before opening holdout.",
+  "schedule": "36bb62db49bad4158500abd3bb84e9bb31e769267456f84898681704d28eb4b8"
+}

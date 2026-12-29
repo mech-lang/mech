@@ -1,0 +1,188 @@
+{
+  "stencil2d/small": {
+    "before": {
+      "counts": {
+        "mla.4s": 24,
+        "mul.4s": 3,
+        "mul": 3,
+        "madd": 24,
+        "sxtw": 3,
+        "sshll.2d": 3,
+        "sshll2.2d": 3
+      },
+      "sha": "7098a72cf2e3b121a34c58486b13970f639a5060cb036f76b5670c8e0e1029cf"
+    },
+    "after": {
+      "counts": {
+        "mla.4s": 48,
+        "mul.4s": 6,
+        "mul": 0,
+        "madd": 0,
+        "sxtw": 0,
+        "sshll.2d": 6,
+        "sshll2.2d": 6
+      },
+      "sha": "132ee7de86c0303a15b6d451a96758a461e44695aa239c900db147b71317a29c"
+    },
+    "interior_width": 29,
+    "interior_rows": 61,
+    "removed_scalar_cells": 61,
+    "extra_packed_groups": 61,
+    "duplicate_private_stores": 183
+  },
+  "stencil3d/small": {
+    "before": {
+      "counts": {
+        "mla.4s": 1,
+        "mul.4s": 1,
+        "mul": 2,
+        "madd": 2,
+        "sxtw": 2,
+        "sshll.2d": 1,
+        "sshll2.2d": 1
+      },
+      "sha": "3c4f81a9debc5754976e13bb5db69c49690e3aaf460ad20553188b9c8ad9ef18"
+    },
+    "after": {
+      "counts": {
+        "mla.4s": 2,
+        "mul.4s": 2,
+        "mul": 0,
+        "madd": 0,
+        "sxtw": 0,
+        "sshll.2d": 2,
+        "sshll2.2d": 2
+      },
+      "sha": "7ec2dcee5f73de4327292b5e38df4b13ef1e79da2b0306491cd5e476500ca5e0"
+    },
+    "interior_width": 6,
+    "interior_rows": 196,
+    "removed_scalar_cells": 392,
+    "extra_packed_groups": 196,
+    "duplicate_private_stores": 392
+  },
+  "stencil2d/stock": {
+    "before": {
+      "counts": {
+        "mla.4s": 16,
+        "mul.4s": 2,
+        "mul": 4,
+        "madd": 32,
+        "sxtw": 4,
+        "sshll.2d": 2,
+        "sshll2.2d": 2
+      },
+      "sha": "1af9e20b69d59b0d050e86aa32b89feeffbde857d25d63730a409a4d875f288a"
+    },
+    "after": {
+      "counts": {
+        "mla.4s": 32,
+        "mul.4s": 4,
+        "mul": 0,
+        "madd": 0,
+        "sxtw": 0,
+        "sshll.2d": 4,
+        "sshll2.2d": 4
+      },
+      "sha": "9d244b2adac0ab606b6b483fde3acbd593da88cb4b38b4fa691a452e4e9b872b"
+    },
+    "interior_width": 62,
+    "interior_rows": 126,
+    "removed_scalar_cells": 252,
+    "extra_packed_groups": 126,
+    "duplicate_private_stores": 252
+  },
+  "stencil3d/stock": {
+    "before": {
+      "counts": {
+        "mla.4s": 1,
+        "mul.4s": 1,
+        "mul": 2,
+        "madd": 2,
+        "sxtw": 2,
+        "sshll.2d": 1,
+        "sshll2.2d": 1
+      },
+      "sha": "3f9f229534e349058dfe00e59b1d3ae436c6ea549ac83d5009c459264ef018ec"
+    },
+    "after": {
+      "counts": {
+        "mla.4s": 2,
+        "mul.4s": 2,
+        "mul": 0,
+        "madd": 0,
+        "sxtw": 0,
+        "sshll.2d": 2,
+        "sshll2.2d": 2
+      },
+      "sha": "2b96fce47255cff4eb7ee1a24335e298ab66023a82e1d22dc7e54bcc9186ea67"
+    },
+    "interior_width": 14,
+    "interior_rows": 900,
+    "removed_scalar_cells": 1800,
+    "extra_packed_groups": 900,
+    "duplicate_private_stores": 1800
+  },
+  "stencil2d/large": {
+    "before": {
+      "counts": {
+        "mla.4s": 24,
+        "mul.4s": 3,
+        "mul": 9,
+        "madd": 72,
+        "sxtw": 9,
+        "sshll.2d": 3,
+        "sshll2.2d": 3
+      },
+      "sha": "e40fdd4708d1dd80a64b4264f083f96b513a44bd16df323de258948388e0e5ea"
+    },
+    "after": {
+      "counts": {
+        "mla.4s": 48,
+        "mul.4s": 6,
+        "mul": 0,
+        "madd": 0,
+        "sxtw": 0,
+        "sshll.2d": 6,
+        "sshll2.2d": 6
+      },
+      "sha": "9641c95188ed24cfb588f404f60ebb0f5622c6e78acf6bbb5ae5086d6ad0ec2c"
+    },
+    "interior_width": 127,
+    "interior_rows": 255,
+    "removed_scalar_cells": 765,
+    "extra_packed_groups": 255,
+    "duplicate_private_stores": 255
+  },
+  "stencil3d/large": {
+    "before": {
+      "counts": {
+        "mla.4s": 1,
+        "mul.4s": 1,
+        "mul": 2,
+        "madd": 2,
+        "sxtw": 2,
+        "sshll.2d": 1,
+        "sshll2.2d": 1
+      },
+      "sha": "33a0673ec2a505160725b17bf67404310635c0e1cd76ba88df395a79db41f1e1"
+    },
+    "after": {
+      "counts": {
+        "mla.4s": 2,
+        "mul.4s": 2,
+        "mul": 0,
+        "madd": 0,
+        "sxtw": 0,
+        "sshll.2d": 2,
+        "sshll2.2d": 2
+      },
+      "sha": "2f630c87f248bfe34d6d7d8816b9f6a3d2aee0d0acc376e91a8798eb822859ae"
+    },
+    "interior_width": 22,
+    "interior_rows": 1444,
+    "removed_scalar_cells": 2888,
+    "extra_packed_groups": 1444,
+    "duplicate_private_stores": 2888
+  }
+}

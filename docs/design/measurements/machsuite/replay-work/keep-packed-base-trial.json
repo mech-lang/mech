@@ -1,0 +1,7 @@
+{
+  "baseline": "6802f5311e84a0fe3a746370e2b154a5f75bbb65",
+  "candidate": "68801b8e6e3fad0cc568ee5b6ccf521d39d39371",
+  "optimization_result_sha256": "b4cab9809f6a1ca21903d35dba6e9a9d2f85ba5f3d08e661293f031487a3faed",
+  "selected": false,
+  "reason": "All four complete-call point estimates improved, by 2.5% together. None of the eight individual speedup intervals excluded zero in the positive direction. Small Stencil 3D entry regressed by 13.0% with a 95% interval from \u221221.3% to \u22126.5%. The combined entry result on changed cases was \u22123.5%. The intended address calculation was removed in every changed loop, with no extra stack accesses. The supported 3D losses from the preceding iteration remain unresolved, so try independent storage for separated bands that would otherwise require heap scratch. 381 focused tests, 4,608 generated cases and 964 linked comparisons passed."
+}

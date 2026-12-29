@@ -1,0 +1,7 @@
+{
+  "baseline": "373fe6122509439732162bd757d6beac5fdb0e76",
+  "candidate": "e319c0b5ab6110c8c6dbef35c6034b2ad083e42b",
+  "optimization_result_sha256": "ceef1df7e8b6c4539473d0757f59c40f1d452126ef0e7a5eb84c23edbe96ab61",
+  "frozen_before_holdout": true,
+  "reason": "Both stock MD KNN comparisons improve with supported paired intervals. Retain those gains and track the inconclusive large complete result. The other 27 cases have unchanged executables. Freeze before holdout qualification."
+}

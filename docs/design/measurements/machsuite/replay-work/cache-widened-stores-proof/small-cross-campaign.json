@@ -1,0 +1,50 @@
+{
+  "whole": {
+    "matched_entry_placements": {
+      "ratio": 1.0324929751385319,
+      "ci95": [
+        1.0004087076622,
+        1.060280260728929
+      ],
+      "triplets": 288
+    },
+    "including_hot_loop_alignment": {
+      "ratio": 1.0154764174543682,
+      "ci95": [
+        0.990355690386538,
+        1.0415147904289206
+      ],
+      "triplets": 384
+    },
+    "identical_executables": {
+      "primary": true,
+      "2e00": true,
+      "2e80": true,
+      "aligned": true
+    }
+  },
+  "entry": {
+    "matched_entry_placements": {
+      "ratio": 0.9979745598385379,
+      "ci95": [
+        0.9625851895490204,
+        1.0239767263939277
+      ],
+      "triplets": 288
+    },
+    "including_hot_loop_alignment": {
+      "ratio": 0.9934743467013434,
+      "ci95": [
+        0.9590543028926002,
+        1.0141683391765641
+      ],
+      "triplets": 384
+    },
+    "identical_executables": {
+      "primary": true,
+      "2e00": true,
+      "2e80": true,
+      "aligned": true
+    }
+  }
+}

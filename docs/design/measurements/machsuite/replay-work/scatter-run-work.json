@@ -1,0 +1,62 @@
+{
+  "small": {
+    "object_sha256": "0bf6a509ebec0bb7a93054a08a40cb060d4f6db94f04128e010f223301f39467",
+    "last": 512,
+    "last_bucket": 512,
+    "steady_loop_offsets": [
+      5408,
+      5496
+    ],
+    "steady_instructions": 23,
+    "samples": {
+      "173": {
+        "mech_entry": 2446,
+        "scatter_loop": 304
+      },
+      "277": {
+        "mech_entry": 1417,
+        "scatter_loop": 182
+      }
+    }
+  },
+  "stock": {
+    "object_sha256": "0f7bd5251d290d8c8e94518d9463005d7853de413a2ccdf7be55a5eef36836a0",
+    "last": 2048,
+    "last_bucket": 2048,
+    "steady_loop_offsets": [
+      5408,
+      5496
+    ],
+    "steady_instructions": 23,
+    "samples": {
+      "173": {
+        "mech_entry": 8931,
+        "scatter_loop": 1299
+      },
+      "277": {
+        "mech_entry": 5492,
+        "scatter_loop": 728
+      }
+    }
+  },
+  "large": {
+    "object_sha256": "01812fcd69b2edaf2ec952011dc491b0a8942d53dbe9c10e7e58b7946d2b25ea",
+    "last": 8192,
+    "last_bucket": 8192,
+    "steady_loop_offsets": [
+      5408,
+      5496
+    ],
+    "steady_instructions": 23,
+    "samples": {
+      "173": {
+        "mech_entry": 36175,
+        "scatter_loop": 5362
+      },
+      "277": {
+        "mech_entry": 22480,
+        "scatter_loop": 3337
+      }
+    }
+  }
+}

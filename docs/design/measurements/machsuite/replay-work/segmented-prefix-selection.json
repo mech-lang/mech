@@ -1,0 +1,7 @@
+{
+  "baseline": "a588543fb1be9ff138803e5020a95fa441ec543e",
+  "candidate": "7599f3b66580aa4497172725930f0f518d91e8c1",
+  "optimization_result_sha256": "5338120fc1ba936c8e7904adfa987a2e4e855c80013971a76d51efc53d271ce1",
+  "frozen_before_holdout": true,
+  "reason": "Retain the checked segmented scan. All six Radix speedup intervals are positive at matched placements. All 27 other optimization cases have byte-identical workers. The stock Stencil 3D complete-call upper bound crossed 1x on both sides despite identical code."
+}

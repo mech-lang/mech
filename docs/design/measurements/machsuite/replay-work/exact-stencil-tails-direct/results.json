@@ -1,0 +1,82 @@
+{
+  "8x7x5/True/original": {
+    "changed": true,
+    "checks": 12
+  },
+  "8x7x5/True/decoded": {
+    "changed": true,
+    "checks": 12
+  },
+  "8x7x5/False/original": {
+    "changed": true,
+    "checks": 12
+  },
+  "8x7x5/False/decoded": {
+    "changed": true,
+    "checks": 12
+  },
+  "11x8x6/True/original": {
+    "changed": true,
+    "checks": 12
+  },
+  "11x8x6/True/decoded": {
+    "changed": true,
+    "checks": 12
+  },
+  "11x8x6/False/original": {
+    "changed": true,
+    "checks": 12
+  },
+  "11x8x6/False/decoded": {
+    "changed": true,
+    "checks": 12
+  },
+  "16x12/True/original": {
+    "changed": true,
+    "checks": 12
+  },
+  "16x12/True/decoded": {
+    "changed": true,
+    "checks": 12
+  },
+  "16x12/False/original": {
+    "changed": true,
+    "checks": 12
+  },
+  "16x12/False/decoded": {
+    "changed": true,
+    "checks": 12
+  },
+  "18x8/True/original": {
+    "changed": true,
+    "checks": 12
+  },
+  "18x8/True/decoded": {
+    "changed": true,
+    "checks": 12
+  },
+  "18x8/False/original": {
+    "changed": true,
+    "checks": 12
+  },
+  "18x8/False/decoded": {
+    "changed": true,
+    "checks": 12
+  },
+  "15x10/True/original": {
+    "changed": false,
+    "checks": 12
+  },
+  "15x10/True/decoded": {
+    "changed": false,
+    "checks": 12
+  },
+  "15x10/False/original": {
+    "changed": false,
+    "checks": 12
+  },
+  "15x10/False/decoded": {
+    "changed": false,
+    "checks": 12
+  }
+}

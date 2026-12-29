@@ -1,0 +1,15 @@
+{
+  "previous": "8e1d980dc5ab49e74ff0d702ca484eeaaf6b7a92",
+  "candidate": "bfccc4e003e3ddf4a3a261deeb2478191e46b19e",
+  "profile": "6d215215523bda3cb73a131d81a955dd2fddfe1c5feeb202263d3be283498e52",
+  "proof": "2c5ec5865d2df5a34989c18d8f28f6d1fdb6220b3dc0c3c30f2bae2bb281b80d",
+  "changed": [
+    "stencil3d/small",
+    "stencil3d/stock",
+    "stencil3d/large"
+  ],
+  "hypothesis": "Use the product weights to select border lanes before entering a complete-row loop. Remove repeated edge widenings and vector selections. Verify the same ordered additions and multiplications, the same input traffic, checked recovery and output bytes.",
+  "design": "All 30 primary cases. Every changed case gets two fixed entries and a stencil-arithmetic-loop matched arm. Four equal layout weights with 48 paired blocks and all six ABC orders eight times per layout and boundary. 10000 bootstrap draws. Compiled entry and complete call.",
+  "criterion": "Retain supported local gains in changed cases. Diagnose confirmed tradeoffs. Ignore variation on identical workers. Parity requires both unrounded upper 95% Mech/C bounds below one. Freeze before opening holdout.",
+  "schedule": "6770583de2584def189a879a1fa85174fc1d043a6b04b2498d87c1fda7054fca"
+}

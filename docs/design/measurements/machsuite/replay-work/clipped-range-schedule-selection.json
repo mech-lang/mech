@@ -1,0 +1,7 @@
+{
+  "baseline": "d783ccff092de62609e9c04b3c59d28d7df10544",
+  "candidate": "16702c159e8e392fb2aae1961926bef7c7306e77",
+  "optimization_result_sha256": "4db5fad42a1169f75bfcc14245f28b0a89db1747e3bc53ae0ddfecbd061a10df",
+  "frozen_before_holdout": true,
+  "reason": "Keep the compiler-proved ordered range schedule for its supported small compiled-entry and large complete-call and compiled-entry gains. Both fixed placements confirm small entry and the 0x2e80 placement confirms both large gains. All six primary MD Grid point estimates improve, and the other 27 optimization binaries are identical. Preserve the three inconclusive comparisons as open."
+}

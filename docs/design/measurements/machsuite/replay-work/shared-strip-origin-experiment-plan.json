@@ -1,0 +1,13 @@
+{
+  "previous": "c9e7c9fb9c882e6e7240344551453ba533e3ec42",
+  "candidate": "0beddd0ba5bf187d4e6d486f4f78e614a4cc08d1",
+  "profile": "8344d1369e3a50be232cd49f2b528e8472e42aa4225b1090e9a112b29be8f14f",
+  "proof": "11bdf5df95f61974cb64f35ad36b93258cef9a51b0361b494edb1659e8d2f6e1",
+  "changed": [
+    "stencil3d/small"
+  ],
+  "hypothesis": "Address a single arriving row and its additional same-input taps from one biased base when their displacements fit scaled vector loads. Eliminate repeated address calculations while preserving all vector reads, border behavior and result stores.",
+  "design": "All 30 primary cases. Every changed case gets two fixed entries and a stencil-arithmetic-loop matched arm. Four equal layout weights with 48 paired blocks and all six ABC orders eight times per layout and boundary. 10000 bootstrap draws. Compiled entry and complete call.",
+  "criterion": "Retain supported local gains in changed cases. Diagnose confirmed tradeoffs. Ignore variation on identical workers. Parity requires both unrounded upper 95% Mech/C bounds below one. Freeze before opening holdout.",
+  "schedule": "782e1d3856d244896db035d2cc3f4640d22536501609a36a9b3da1eca5750c08"
+}

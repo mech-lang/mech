@@ -1,0 +1,7 @@
+{
+  "baseline": "62d189e6a58784d82b3000fdfd15d62c27487351",
+  "candidate": "2ea9ea27835b9013b5ff9dba168adb7669293265",
+  "optimization_result_sha256": "f105ad0a3f813835868a3f91cf29ebdea93197e7523336e0e37e5311e588c710",
+  "frozen_before_holdout": true,
+  "reason": "Replace the per-tile finite mask with one completed square-sum check in the separate native map. Exact outputs, checked fallback and storage behavior qualify. The primary comparison supports gains at both boundaries on stock and large Backprop. Separate placements confirm large entry at one address and large complete at the other. All other alternate intervals span zero. Retain the supported local gains. The other 27 optimization builds are identical, and the nine holdouts remain closed at selection."
+}

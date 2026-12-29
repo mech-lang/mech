@@ -1,0 +1,14 @@
+{
+  "stencil2d/small/original": 152,
+  "stencil2d/small/decoded": 152,
+  "stencil2d/stock/original": 152,
+  "stencil2d/stock/decoded": 152,
+  "stencil2d/large/original": 152,
+  "stencil2d/large/decoded": 152,
+  "stencil3d/small/original": 152,
+  "stencil3d/small/decoded": 152,
+  "stencil3d/stock/original": 154,
+  "stencil3d/stock/decoded": 154,
+  "stencil3d/large/original": 154,
+  "stencil3d/large/decoded": 154
+}

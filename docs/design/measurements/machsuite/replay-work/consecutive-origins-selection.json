@@ -1,0 +1,15 @@
+{
+  "baseline": "2727cca3ee148227537db5c4dd5a31f66e461746",
+  "candidate": "dd83ff7962996e9098eda3a7af7b146d14b3b614",
+  "frozen_before_holdout": true,
+  "optimization_result_sha256": "7ea13d94685b262db84601156cd3d284bb0d49aaa464c5e07529beaacb1cda90",
+  "qualification_sha256": "695f37af272f06afc18bb0c379559ebc751dd72c518e7de1d7dad673a1b3cda3",
+  "emitted_sha256": "26134e93996144daa21ac92b4d7ff0d36372c29700f03ef350538ab9b0d6b50e",
+  "timed_sha256": "20a2305375c9407a19514d8f38718d8ca874e9470923ecb161bc006a96339286",
+  "all_layouts_sha256": "70ee41764230cf9ae91a950b692cca8ddfbdf608084e405f7f833960756566e3",
+  "recovery_sha256": "7164469510c78990a5c6ca00a67b2abdb6586ee29d76a462a774e0a406ba7dc5",
+  "direct_checks_sha256": "a5f2b58ce925b2c9488f97dff2e2e407be9ca1b5962965dc95befadfc257f1c5",
+  "reason": "The four equally weighted matched placements support improvements in md-grid/large/entry, md-grid/large/whole. Confirmed losses in the changed code: none. Both boundaries improve on the large input. Keep the shared traversal and investigate the remaining register pressure and stock entry uncertainty.",
+  "alignment_sha256": "0eca7a5133ac3daa17282ec1d6c4013391a347bf15c202f1929731e56533adac",
+  "experiment_sha256": "2a7fea78a855dac04cd04ddac54eee5cdd93bc805ed634690c64c4703608942a"
+}

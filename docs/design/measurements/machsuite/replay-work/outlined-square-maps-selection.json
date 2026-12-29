@@ -1,0 +1,7 @@
+{
+  "baseline": "ba8e89e32cd0244c2356095e04a44de385b75139",
+  "candidate": "62d189e6a58784d82b3000fdfd15d62c27487351",
+  "optimization_result_sha256": "b7e8f877faf17fdc283e6abd38d7e7cb662d8fdeb49f8b52db819e1cc81da15f",
+  "frozen_before_holdout": true,
+  "reason": "The separate native map body preserves the checked dense producer and its ordered sum, and removes 2,048 reached stack accesses per training example. Primary matched comparisons support faster complete calls at all three Backprop sizes and faster compiled entry at stock and large. The alternate locations confirm large entry twice and support gains on both stock boundaries and large complete at one location. The unchanged 27 cases cannot establish regressions from this change. Select for the reproduced local gains. All nine holdouts remain closed as this decision is recorded."
+}

@@ -1,0 +1,20 @@
+{
+  "small": {
+    "declared_bytes": 16720,
+    "threshold_bytes": 131072,
+    "parent": "03644ab47d5dbf0e0f55c2539c221ec7302895ab467edc8be57d6589103beede",
+    "candidate": "03644ab47d5dbf0e0f55c2539c221ec7302895ab467edc8be57d6589103beede"
+  },
+  "stock": {
+    "declared_bytes": 45056,
+    "threshold_bytes": 131072,
+    "parent": "1b2d776ffd5b706274b6632d37db02c4941e135ee4f11cbb19fa2862e7f5c130",
+    "candidate": "1b2d776ffd5b706274b6632d37db02c4941e135ee4f11cbb19fa2862e7f5c130"
+  },
+  "large": {
+    "declared_bytes": 140976,
+    "threshold_bytes": 131072,
+    "parent": "d3abccd0596dae641727ba0a2093c7fd89904fda478226652bef0b743f1e4c2c",
+    "candidate": "176029e0ffb0a0efb12df34c80a0c2354707c6583347480984488bcf6c4b9972"
+  }
+}

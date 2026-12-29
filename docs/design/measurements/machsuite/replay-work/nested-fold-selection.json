@@ -1,0 +1,7 @@
+{
+  "baseline": "86ead5f6f90c1aaea3db8e11eda83944a5acd15e",
+  "candidate": "9fdff6e8ede5666e606023b84d32d2c185440efc",
+  "optimization_result_sha256": "50126ba168a80cc487610d7538de4ef9c97119ea863327e584c13e5c712cca4e",
+  "frozen_before_holdout": true,
+  "reason": "Retain the outer range proof and ordered nested reduction. Every changed case improved at both entry and complete boundaries with matched addresses and a positive lower 95% speedup bound. Complete gains on small, stock and large were 35.0%, 40.2% and 27.4%. The other 27 optimization workers were byte-identical. Selection uses only the optimization set."
+}

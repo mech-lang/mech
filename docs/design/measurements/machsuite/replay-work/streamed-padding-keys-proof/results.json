@@ -1,0 +1,200 @@
+{
+  "ellpack/large": {
+    "before": {
+      "sha": "3b972bf7a6dc574e1a37e27848fd737b97c14fc473696e49affaedd497dda0d7",
+      "proof": {
+        "fixed_width": 10,
+        "gather_length": 988,
+        "header": 7,
+        "rows": 988,
+        "seed_bits": 0,
+        "term_capacity": 9880,
+        "unrolled": true
+      },
+      "leaf_bytes": 472,
+      "guard_sites": [
+        104,
+        128,
+        268,
+        300
+      ],
+      "checked_keys_per_guard": [
+        2,
+        2,
+        4,
+        2
+      ],
+      "first_pair_gathers": [
+        108,
+        112
+      ],
+      "bound_constant_loads": [],
+      "loop_first_hint": 80,
+      "loop_end": 444,
+      "counts": {
+        "prfm": 2,
+        "ldp": 9,
+        "cmp": 5,
+        "ccmp": 6,
+        "b.hs": 4,
+        "ldr": 13,
+        "orr.16b": 5,
+        "umaxp.4s": 1,
+        "mov.d": 1,
+        "cbnz": 1,
+        "zip1.2d": 7,
+        "fmul.2d": 7,
+        "fadd": 15,
+        "mov": 8,
+        "fcmp": 1,
+        "b.vc": 1,
+        "str": 1,
+        "add": 3,
+        "b.eq": 1,
+        "b": 1
+      },
+      "repeated_output_limits": [],
+      "padding_branch": 184,
+      "raw_key_load_pairs": [
+        92,
+        116,
+        244,
+        248,
+        288
+      ],
+      "padding_lane_transfers": [
+        180
+      ],
+      "frame_accesses_outside_loop": 3,
+      "rows": {
+        "rows": 988,
+        "padded_rows": 838,
+        "gathers": 4852,
+        "instructions": 54034,
+        "branches": 7065,
+        "bounds_branches": 2276,
+        "opcodes": {
+          "cmp": 4252,
+          "b.hs": 3264,
+          "prfm": 1962,
+          "ldp": 5540,
+          "ccmp": 2576,
+          "ldr": 6978,
+          "orr.16b": 4940,
+          "umaxp.4s": 988,
+          "mov.d": 988,
+          "cbnz": 988,
+          "zip1.2d": 2426,
+          "fmul.2d": 2426,
+          "fadd": 5690,
+          "mov": 3413,
+          "fcmp": 838,
+          "b.vc": 838,
+          "str": 988,
+          "add": 2964,
+          "b.eq": 988,
+          "b": 987
+        }
+      },
+      "addresses": {
+        "entry": 4295217408,
+        "whole": 4295217408
+      }
+    },
+    "after": {
+      "sha": "8232aff3fdd27242aeed7c9e0ee69862180a25c0774db5fee8b6b4db8c0c4340",
+      "proof": {
+        "fixed_width": 10,
+        "gather_length": 988,
+        "header": 7,
+        "rows": 988,
+        "seed_bits": 0,
+        "term_capacity": 9880,
+        "unrolled": true
+      },
+      "leaf_bytes": 512,
+      "guard_sites": [
+        112,
+        136,
+        292,
+        320
+      ],
+      "checked_keys_per_guard": [
+        2,
+        2,
+        4,
+        2
+      ],
+      "first_pair_gathers": [
+        116,
+        120
+      ],
+      "bound_constant_loads": [],
+      "loop_first_hint": 88,
+      "loop_end": 464,
+      "counts": {
+        "prfm": 2,
+        "ldp": 10,
+        "cmp": 5,
+        "ccmp": 6,
+        "b.hs": 4,
+        "ldr": 11,
+        "orr": 11,
+        "cbnz": 1,
+        "zip1.2d": 7,
+        "fmul.2d": 7,
+        "fadd": 15,
+        "mov": 8,
+        "fcmp": 1,
+        "b.vc": 1,
+        "str": 1,
+        "add": 3,
+        "b.eq": 1,
+        "b": 1
+      },
+      "repeated_output_limits": [],
+      "padding_branch": 216,
+      "raw_key_load_pairs": [
+        100,
+        124,
+        148,
+        156,
+        164
+      ],
+      "padding_lane_transfers": [],
+      "frame_accesses_outside_loop": 9,
+      "rows": {
+        "rows": 988,
+        "padded_rows": 838,
+        "gathers": 4852,
+        "instructions": 59512,
+        "branches": 7065,
+        "bounds_branches": 2276,
+        "opcodes": {
+          "cmp": 4252,
+          "b.hs": 3264,
+          "prfm": 1962,
+          "ldp": 9042,
+          "ccmp": 2576,
+          "ldr": 5002,
+          "orr": 10868,
+          "cbnz": 988,
+          "zip1.2d": 2426,
+          "fmul.2d": 2426,
+          "fadd": 5690,
+          "mov": 3413,
+          "fcmp": 838,
+          "b.vc": 838,
+          "str": 988,
+          "add": 2964,
+          "b.eq": 988,
+          "b": 987
+        }
+      },
+      "addresses": {
+        "entry": 4295217408,
+        "whole": 4295217408
+      }
+    }
+  }
+}

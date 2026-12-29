@@ -1,0 +1,23 @@
+{
+  "baseline": "251991a1cebfd0928e004488602adc8df370b0f5",
+  "revision": "packed-select-flags-build.log",
+  "changed_cases": [
+    "merge/small",
+    "merge/stock",
+    "merge/large"
+  ],
+  "boundaries": [
+    "whole",
+    "entry"
+  ],
+  "placements": [
+    "primary equal entry",
+    "entry 0x2e00",
+    "entry 0x2e80",
+    "aligned paired selection"
+  ],
+  "blocks_per_placement": 48,
+  "work_removed": "Two constant moves per paired visit, same input loads, stores and value comparisons",
+  "promotion": "Preserve stock and large parity margins. Require confirmed gains where the reached work changes, and investigate clear regressions before selecting.",
+  "holdout": "Do not inspect until an optimization-only selection is frozen"
+}

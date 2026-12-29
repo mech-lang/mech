@@ -1,0 +1,7 @@
+{
+  "baseline": "7599f3b66580aa4497172725930f0f518d91e8c1",
+  "candidate": "a0fc1a7245338207585bfb54b66233f783db75e0",
+  "optimization_result_sha256": "ca3945f824890c6480603b64321f22111d1964b79cdb1927182c65016b1ad7b2",
+  "frozen_before_holdout": true,
+  "reason": "Retain the shared histogram and scatter proof. All six Radix speedup intervals are positive at equal placements. All 27 other optimization cases have byte-identical workers. The count-only update handles saturated counters in source order."
+}

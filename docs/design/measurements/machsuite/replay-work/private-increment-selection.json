@@ -1,0 +1,7 @@
+{
+  "baseline": "527da6d6733dfc5d51791350c52ea17da88913f7",
+  "candidate": "ff41a9cf894cc6d2ca6abfccf794a79b17537252",
+  "optimization_result_sha256": "7a4a812d63a214eb8ead5ab5934f63b4afff24ea72be65cc7b745173ef8d2b2f",
+  "frozen_before_holdout": true,
+  "reason": "Keep the supported large complete-call gain despite the supported stock regression, and pursue stock recovery. Small and entry estimates are inconclusive. Both aggregate point estimates improve over the three affected cases. Ignore movement on byte-identical executables. Frozen before holdout."
+}

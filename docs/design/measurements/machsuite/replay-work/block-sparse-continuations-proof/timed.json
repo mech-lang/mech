@@ -1,0 +1,150 @@
+{
+  "primary": {
+    "ellpack/stock/entry": {
+      "A": {
+        "leaf": "0x10003ea00",
+        "words": 332,
+        "worker": "d3120cd70df0c2cdd96b5f3fd8fa5afba278c194b594bc5c9f1659780903ff18"
+      },
+      "B": {
+        "leaf": "0x10003ea00",
+        "words": 284,
+        "worker": "f8843deb6c4f4c932acb4d0fa5b720576938bbbf9cd92eb2653b9a7a2359bcb3"
+      }
+    },
+    "ellpack/small/entry": {
+      "A": {
+        "leaf": "0x10003d480",
+        "words": 425,
+        "worker": "da932d563683dd2cf253e5eb37c36888049c6e00258560269b5608b876389706"
+      },
+      "B": {
+        "leaf": "0x10003d480",
+        "words": 375,
+        "worker": "a8e40090079e4137e3aa61f2b7f728d2f6c0a05e8d380abc0742c7f43ac37f19"
+      }
+    },
+    "ellpack/small/whole": {
+      "A": {
+        "leaf": "0x10003d480",
+        "words": 425,
+        "worker": "c8316aefc31d634758b772be30317d1a30c2edc0bc59d8de9b954e3424fc22ac"
+      },
+      "B": {
+        "leaf": "0x10003d480",
+        "words": 375,
+        "worker": "adfb1c942c3b5da833f4dd39fc84e17c16e7bda8b6a0186862ccc59b930791b7"
+      }
+    },
+    "ellpack/stock/whole": {
+      "A": {
+        "leaf": "0x10003ea80",
+        "words": 332,
+        "worker": "608fcb0aa5b47ae851726fe29a1a5d17b72792db2ad22df90a4e98bb1f1cb23c"
+      },
+      "B": {
+        "leaf": "0x10003ea80",
+        "words": 284,
+        "worker": "acfdb642c3ee992c00cc5b14e5e02c57041065dc2fadced9396ebfc1f5a5f28d"
+      }
+    }
+  },
+  "alternates": {
+    "ellpack/small/whole/2e80": {
+      "A": {
+        "leaf": "0x10003ea00",
+        "words": 425,
+        "worker": "6bfa726fee12069243c3eacfdfc12e238ba091f39945ed7bc03c4c8f070226ed"
+      },
+      "B": {
+        "leaf": "0x10003ea00",
+        "words": 375,
+        "worker": "8006c3f678da953dc1a73a146d508358e971d38ef53a290e6f48cb9c453f042b"
+      }
+    },
+    "ellpack/small/entry/2e80": {
+      "A": {
+        "leaf": "0x10003e980",
+        "words": 425,
+        "worker": "6a5c3f0fc6250045da55c89b31457928975cebbddd780efb0fe454f58e400fe5"
+      },
+      "B": {
+        "leaf": "0x10003e980",
+        "words": 375,
+        "worker": "6207bb5bdbc249bec2c3c13514e1cc527090a2ccc27f4714f34efb7b1872643a"
+      }
+    },
+    "ellpack/small/whole/2e00": {
+      "A": {
+        "leaf": "0x10003e980",
+        "words": 425,
+        "worker": "4379f5f0731be47771d418d6d1f662e499e27e239fa012deac58e6dcf1a878bd"
+      },
+      "B": {
+        "leaf": "0x10003e980",
+        "words": 375,
+        "worker": "d9932e7f7ed7e6e42274cbb42396fc0cc39e96c77e95f89798d0377bb4788457"
+      }
+    },
+    "ellpack/small/entry/2e00": {
+      "A": {
+        "leaf": "0x10003e900",
+        "words": 425,
+        "worker": "8de8ec3a25e63d0b8355db3dfe4212f00ac1f08e2e3ab5af2c58e55dbcade175"
+      },
+      "B": {
+        "leaf": "0x10003e900",
+        "words": 375,
+        "worker": "48de64b3569059b6850773e88cc65ff877cdf9b2d811fb91686e588ce2fde7dc"
+      }
+    },
+    "ellpack/stock/whole/2e80": {
+      "A": {
+        "leaf": "0x10003ea00",
+        "words": 332,
+        "worker": "2dc03fd5627e195453164303012d9cb80a4cd761f8b369887bcf10d1bc7c6d56"
+      },
+      "B": {
+        "leaf": "0x10003ea00",
+        "words": 284,
+        "worker": "666a6d7c898bb1d3fa1a054043577093abbf73c753ae68129f0c843981e0474e"
+      }
+    },
+    "ellpack/stock/entry/2e80": {
+      "A": {
+        "leaf": "0x10003e900",
+        "words": 332,
+        "worker": "537a0063d49bc76684c05161acdb75b0cbc3a16de8b9f39c2674088b955ee5a3"
+      },
+      "B": {
+        "leaf": "0x10003e900",
+        "words": 284,
+        "worker": "0db53a0ac52803c7d4f3dd2ba0c1b3321f327adf01aea9e835d9503c1eafc595"
+      }
+    },
+    "ellpack/stock/whole/2e00": {
+      "A": {
+        "leaf": "0x10003e980",
+        "words": 332,
+        "worker": "d4c7802c34901986c7a1594e271a7cd5e997aeebb7fc8a290a5c1a8ed8352a39"
+      },
+      "B": {
+        "leaf": "0x10003e980",
+        "words": 284,
+        "worker": "26683b0735b2455e47ee9424ab58b6841601c2a43fe5a9597adfc744ad54ec07"
+      }
+    },
+    "ellpack/stock/entry/2e00": {
+      "A": {
+        "leaf": "0x10003e880",
+        "words": 332,
+        "worker": "3e2a2e093e920d0b3744c4cd820a4a2b743446a84c02b939933b8e743ea255dd"
+      },
+      "B": {
+        "leaf": "0x10003e880",
+        "words": 284,
+        "worker": "000d5cda2cf27e08d636b29a6d46b5adc9ee00d4960e8d0e61231f494f033a80"
+      }
+    }
+  }
+}

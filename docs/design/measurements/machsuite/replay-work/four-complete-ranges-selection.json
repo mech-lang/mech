@@ -1,0 +1,15 @@
+{
+  "baseline": "5b8044f263599dc00cd1960a3d4cfd81bfd56c9f",
+  "candidate": "2727cca3ee148227537db5c4dd5a31f66e461746",
+  "frozen_before_holdout": true,
+  "optimization_result_sha256": "344cb812c419489a8259b7930835fda9b48593dbfc9d0dd6a780eefae5787e9f",
+  "qualification_sha256": "4287d1950c0a4e507dad576f4d0a845df42f57ff4c2956c8cfd46496c7bd5a65",
+  "emitted_sha256": "268720335967cec9a5386392bc971c1b20597aefe0839a12191ff9114db65ebf",
+  "timed_sha256": "8df5343d383bcbabce364c82262023c20d39993e0daf63e345a5e4348421ee5f",
+  "all_layouts_sha256": "16374683a95d6b551e6e11b79b529fc53dd0155dc2ca2ac9c593699366fb5d85",
+  "recovery_sha256": "f5701547e6b5c792963f96aa0bd04e25e27121c251d1d1da0a18c3bbf6544655",
+  "direct_checks_sha256": "ebde76eac332d02c62ec93077ba23068509fe77ff109bb12364ae887bc1b3370",
+  "reason": "The four equally weighted matched placements support improvements in merge/large/entry, merge/large/whole, merge/small/entry, merge/small/whole, merge/stock/entry, merge/stock/whole. Confirmed losses in the changed code: none. All six four-placement speedup intervals exclude zero. Stock and large retain their parity bounds. Small entry clears the upper bound, while small complete calls still need margin.",
+  "alignment_sha256": "ae8827505a719ad3a99a72b02aa3b0508c49d1b94e1e75e178b005bf6bd323a6",
+  "experiment_sha256": "1317e4df36cbfe74f375f7474ecb0f5b658285f794fb7c9e848bf23485f639d6"
+}

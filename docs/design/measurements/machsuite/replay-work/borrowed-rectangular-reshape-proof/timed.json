@@ -1,0 +1,272 @@
+{
+  "entry/backprop/large": {
+    "actors": {
+      "A": {
+        "binary_sha256": "171c8899d11861f5e003934ff07220b643e4b6fb56ab775cdb35a30fef4758f6",
+        "entry_address": 4294988800,
+        "update_address": 4295297896
+      },
+      "B": {
+        "binary_sha256": "e9fe5d0fb27481b8fe7a3e043bf040231a542c2ab64046f24cc7f16f85f3f242",
+        "entry_address": 4294988800,
+        "update_address": 4295295976
+      }
+    },
+    "same_hot_address": false
+  },
+  "whole/backprop/stock": {
+    "actors": {
+      "A": {
+        "binary_sha256": "a29481810babdee3abc27a9aa5170fda45bf2e210b089c49b880690fd9103cdd",
+        "entry_address": 4294993024,
+        "update_address": 4295303144
+      },
+      "B": {
+        "binary_sha256": "9311b3745dbb5d0a36c09903f2188abe3270f5eea81faec6c8c89ab36d00a4d2",
+        "entry_address": 4294993024,
+        "update_address": 4295301224
+      }
+    },
+    "same_hot_address": false
+  },
+  "entry/backprop/small": {
+    "actors": {
+      "A": {
+        "binary_sha256": "9b9e1d6e51c16c54497239ec7c500e5045d5b25244f7ec0037d4aa1fdc77e631",
+        "entry_address": 4294992512,
+        "update_address": 4295301608
+      },
+      "B": {
+        "binary_sha256": "782d8432a0053b28409541c9452237ead19ef11dfa1387cf7cca2662d3f3a40f",
+        "entry_address": 4294992512,
+        "update_address": 4295299688
+      }
+    },
+    "same_hot_address": false
+  },
+  "whole/backprop/small": {
+    "actors": {
+      "A": {
+        "binary_sha256": "70e7fa6810c8feeb3df6d7f81eff30863cc4fd5dbe76c668f4abce3c7aa66bbc",
+        "entry_address": 4294992256,
+        "update_address": 4295302376
+      },
+      "B": {
+        "binary_sha256": "8f52731bab87ce8eb877037d530726824909bcedc96b79f59bddbd7e4c57b114",
+        "entry_address": 4294992256,
+        "update_address": 4295300456
+      }
+    },
+    "same_hot_address": false
+  },
+  "entry/backprop/stock": {
+    "actors": {
+      "A": {
+        "binary_sha256": "27f01c3e67c9a9f85c3299c6bed97e1d3ac28f4f2e9315aa2496b3c251ddd252",
+        "entry_address": 4294993280,
+        "update_address": 4295302376
+      },
+      "B": {
+        "binary_sha256": "2fb6924660fa7db4ff83d3c7cba1c464bc9f9a863dfd0d62d41bf4939391bcf9",
+        "entry_address": 4294993280,
+        "update_address": 4295300456
+      }
+    },
+    "same_hot_address": false
+  },
+  "whole/backprop/large": {
+    "actors": {
+      "A": {
+        "binary_sha256": "0b8efcdaa3175ffc970c8212ea3b18f611e0fc0c01baa7bbf21a800124b28dfb",
+        "entry_address": 4294988544,
+        "update_address": 4295298664
+      },
+      "B": {
+        "binary_sha256": "4c9fc4225ddf080b77b8ed75b325f24faf2bbe015d67d5e201bcd39b61538b16",
+        "entry_address": 4294988544,
+        "update_address": 4295296744
+      }
+    },
+    "same_hot_address": false
+  },
+  "whole/backprop/small/2e80": {
+    "actors": {
+      "A": {
+        "binary_sha256": "1839ee3c6172ba9b15a47a5c3dd16a73bed7edced7d1a4f8eb32a93367cd6854",
+        "entry_address": 4294995584,
+        "update_address": 4295305704
+      },
+      "B": {
+        "binary_sha256": "b8cf94055fb2903dfff781469336fe66f7c1fb1d9dde22fcca79890fd80c7d9c",
+        "entry_address": 4294995584,
+        "update_address": 4295303784
+      }
+    },
+    "same_hot_address": false
+  },
+  "entry/backprop/small/2e80": {
+    "actors": {
+      "A": {
+        "binary_sha256": "8ce3b757ad46e6679301ff929844c37cef8e01d0578e0abae3fb66ed7bd8c1f8",
+        "entry_address": 4294995584,
+        "update_address": 4295304680
+      },
+      "B": {
+        "binary_sha256": "1ec1e4478c1614e53783c244cb3518b9393f706ae34f6890ee3e3eecce4e5dd1",
+        "entry_address": 4294995584,
+        "update_address": 4295302760
+      }
+    },
+    "same_hot_address": false
+  },
+  "whole/backprop/small/2e00": {
+    "actors": {
+      "A": {
+        "binary_sha256": "d0acaf76ad78e5ec19973417aa0e9aafd04fb4de146bcde4f730f1641646ef15",
+        "entry_address": 4294995456,
+        "update_address": 4295305576
+      },
+      "B": {
+        "binary_sha256": "b2312646e92b645e3b88cc1eab50cf848a90ddc69e26091e4454296b316060ff",
+        "entry_address": 4294995456,
+        "update_address": 4295303656
+      }
+    },
+    "same_hot_address": false
+  },
+  "entry/backprop/small/2e00": {
+    "actors": {
+      "A": {
+        "binary_sha256": "db17b540b7e9e7d30b3b39e498f734a93d760132b97d6b78f78465d6183f335a",
+        "entry_address": 4294995456,
+        "update_address": 4295304552
+      },
+      "B": {
+        "binary_sha256": "c4c9b197abd900f04cfb6deec0a01c95a561b7291ae3a947556dd86936dca9a2",
+        "entry_address": 4294995456,
+        "update_address": 4295302632
+      }
+    },
+    "same_hot_address": false
+  },
+  "whole/backprop/stock/2e80": {
+    "actors": {
+      "A": {
+        "binary_sha256": "bece591e1b32c4952f6488de74cf91007be1698daa89d6898d0a7d8415c84a15",
+        "entry_address": 4294995584,
+        "update_address": 4295305704
+      },
+      "B": {
+        "binary_sha256": "c8d55a2562d78a65dd8f901331f4ae046c6f3c9bc1c9c46c52909d4226948277",
+        "entry_address": 4294995584,
+        "update_address": 4295303784
+      }
+    },
+    "same_hot_address": false
+  },
+  "entry/backprop/stock/2e80": {
+    "actors": {
+      "A": {
+        "binary_sha256": "7ae519f6c77587d66847de2672d7af475c91c6d7199b722008230886d5eee99a",
+        "entry_address": 4294995584,
+        "update_address": 4295304680
+      },
+      "B": {
+        "binary_sha256": "7a6759aecc08e542748d1b2828f9c6b7132fccc5170dd8ab2ad227a095600fe4",
+        "entry_address": 4294995584,
+        "update_address": 4295302760
+      }
+    },
+    "same_hot_address": false
+  },
+  "whole/backprop/stock/2e00": {
+    "actors": {
+      "A": {
+        "binary_sha256": "3d9d82b4ff0c2e3ec5d5850502d27b3bbc8dd3a579e62629ffb65c602b10e2f2",
+        "entry_address": 4294995456,
+        "update_address": 4295305576
+      },
+      "B": {
+        "binary_sha256": "5c25bc47cf108b90ec94bee8b3bf5cf86065905629d287cf4bcaaf26c7cbbf7e",
+        "entry_address": 4294995456,
+        "update_address": 4295303656
+      }
+    },
+    "same_hot_address": false
+  },
+  "entry/backprop/stock/2e00": {
+    "actors": {
+      "A": {
+        "binary_sha256": "137c07af876a343d3cc9211e16ea54f5b12514025756ce68c375361a037c03e1",
+        "entry_address": 4294995456,
+        "update_address": 4295304552
+      },
+      "B": {
+        "binary_sha256": "09c4fcaa7c558aadaab6eb170729bef1e9e906d2d95c62cd5bc55a6feb042bad",
+        "entry_address": 4294995456,
+        "update_address": 4295302632
+      }
+    },
+    "same_hot_address": false
+  },
+  "whole/backprop/large/2e80": {
+    "actors": {
+      "A": {
+        "binary_sha256": "6975ca5f991f20c01c7e12e42ddb17f4fb5f7c79127a7d017917b1bf1c6f6f50",
+        "entry_address": 4294995584,
+        "update_address": 4295305704
+      },
+      "B": {
+        "binary_sha256": "8d95ff9071da6406f6bc75adde6bdf108318df2636e019620d4a55caf00a0fdc",
+        "entry_address": 4294995584,
+        "update_address": 4295303784
+      }
+    },
+    "same_hot_address": false
+  },
+  "entry/backprop/large/2e80": {
+    "actors": {
+      "A": {
+        "binary_sha256": "69f4d272a067ec2dda2a2b636ab68943fa942bfa43ad0c6abe240b457bfab404",
+        "entry_address": 4294995584,
+        "update_address": 4295304680
+      },
+      "B": {
+        "binary_sha256": "46f4004231c6e5c394382b8ea36d533893b1c1ead440f1e0fc85a955d9a0aade",
+        "entry_address": 4294995584,
+        "update_address": 4295302760
+      }
+    },
+    "same_hot_address": false
+  },
+  "whole/backprop/large/2e00": {
+    "actors": {
+      "A": {
+        "binary_sha256": "ec5cc59730e8b9210deba342964d092f73bd06fa390edab4af700908a3534062",
+        "entry_address": 4294995456,
+        "update_address": 4295305576
+      },
+      "B": {
+        "binary_sha256": "379870b39921920e74e7036604a85442792afdab25b3aa727c8c615ea4c0f1d6",
+        "entry_address": 4294995456,
+        "update_address": 4295303656
+      }
+    },
+    "same_hot_address": false
+  },
+  "entry/backprop/large/2e00": {
+    "actors": {
+      "A": {
+        "binary_sha256": "50ac072de24a7ac2045d7baf2b216e81343eb52846bcf662679ce9856606c01c",
+        "entry_address": 4294995456,
+        "update_address": 4295304552
+      },
+      "B": {
+        "binary_sha256": "48b69d9f0bafd367fac49ad9fb7f211af1abb6c25590ecca221c8995373fe20f",
+        "entry_address": 4294995456,
+        "update_address": 4295302632
+      }
+    },
+    "same_hot_address": false
+  }
+}

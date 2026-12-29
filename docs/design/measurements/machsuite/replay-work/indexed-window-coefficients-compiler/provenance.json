@@ -1,0 +1,7 @@
+{
+  "commit": "cbfad12d5d6242cfce2d9a5868e5030b30ed8ece",
+  "driver_sha256": "70a937b8499984ece69d627760ee8ca172a7535a77a540d3ee7e63e2a2df8ec8",
+  "build_log_sha256": "4b8854cc917fce5d723c9a13101d7cd5379e1d7dc264462da22ae20c0494bd8e",
+  "gpu_sha256": "6a0af32cfd16f7f0f1acae9c9c088764d809e78ccfd61839a05c68cb8c80c65a",
+  "typed_driver_source_sha256": "14d1051d86e865a8920e73caa1927d1e455e7fe0c3caa9cf741aeb5f14f7f725"
+}

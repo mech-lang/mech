@@ -1,0 +1,1019 @@
+{
+  "small": {
+    "before": {
+      "sha": "b9a4c168f61d99d5e8ec3c19061dec57baaa918a05f6b7930fd9762f032b6592",
+      "root_bytes": 5640,
+      "frame": 400,
+      "cycle": {
+        "copy_entry": 65,
+        "entry": 28,
+        "guard": 50,
+        "last": 512,
+        "maximum_width": 256,
+        "selection_entry": 114,
+        "tag": 1
+      },
+      "code": {
+        "single": [
+          {
+            "lo": 1212,
+            "hi": 1280,
+            "ops": {
+              "ldur": 2,
+              "sub": 2,
+              "ldr": 2,
+              "cmp": 4,
+              "csel": 3,
+              "str": 1,
+              "add": 2,
+              "b.hs": 1,
+              "b": 1
+            },
+            "instructions": 18,
+            "stack": 2,
+            "bits": [
+              "f84883e5",
+              "d10020a7",
+              "f87578e5",
+              "f86678e7",
+              "eb0500ff",
+              "9a85b0e8",
+              "f9000068",
+              "91002063",
+              "910006a8",
+              "eb0500ff",
+              "9a88b2b5",
+              "d10004c8",
+              "eb0500ff",
+              "9a86b106",
+              "eb04007f",
+              "54000062",
+              "f84883e5",
+              "17ffffef"
+            ],
+            "loads": 2
+          },
+          {
+            "lo": 2424,
+            "hi": 2492,
+            "ops": {
+              "ldur": 2,
+              "sub": 2,
+              "ldr": 2,
+              "cmp": 4,
+              "csel": 3,
+              "str": 1,
+              "add": 2,
+              "b.hs": 1,
+              "b": 1
+            },
+            "instructions": 18,
+            "stack": 2,
+            "bits": [
+              "f84883e1",
+              "d1002022",
+              "f87b7841",
+              "f8747842",
+              "eb01005f",
+              "9a81b044",
+              "f9000064",
+              "91002063",
+              "91000764",
+              "eb01005f",
+              "9a84b37b",
+              "d1000684",
+              "eb01005f",
+              "9a94b094",
+              "eb0f007f",
+              "54000062",
+              "f84883e1",
+              "17ffffef"
+            ],
+            "loads": 2
+          }
+        ],
+        "unit": {
+          "lo": 1308,
+          "hi": 1356,
+          "ops": {
+            "ldp": 1,
+            "stp": 2,
+            "cmp": 2,
+            "csel": 2,
+            "add": 3,
+            "b.hi": 1,
+            "mov": 1,
+            "b": 1
+          },
+          "instructions": 13,
+          "stack": 0,
+          "bits": [
+            "a9400885",
+            "a9000865",
+            "eb05005f",
+            "9a85b046",
+            "9a85c042",
+            "a9000886",
+            "91000aa2",
+            "91004084",
+            "91004063",
+            "eb00005f",
+            "54000068",
+            "aa0203f5",
+            "17fffff4"
+          ],
+          "loads": 0
+        },
+        "twins": null
+      },
+      "samples": {
+        "173": {
+          "total": 8021,
+          "single": [
+            6396,
+            0
+          ],
+          "unit": 117,
+          "twins": 0
+        },
+        "277": {
+          "total": 4945,
+          "single": [
+            3963,
+            0
+          ],
+          "unit": 70,
+          "twins": 0
+        }
+      }
+    },
+    "after": {
+      "sha": "c291d3cad98e19ec8c062ad82f821c672aaa4a53fe30568f91802a4707727b94",
+      "root_bytes": 5948,
+      "frame": 400,
+      "cycle": {
+        "copy_entry": 65,
+        "entry": 28,
+        "guard": 50,
+        "last": 512,
+        "maximum_width": 256,
+        "selection_entry": 114,
+        "tag": 1
+      },
+      "code": {
+        "single": [
+          {
+            "lo": 1220,
+            "hi": 1280,
+            "ops": {
+              "ldur": 1,
+              "sub": 2,
+              "ldr": 2,
+              "cmp": 4,
+              "csel": 3,
+              "str": 1,
+              "add": 2,
+              "b.lo": 1
+            },
+            "instructions": 16,
+            "stack": 1,
+            "bits": [
+              "f84883e5",
+              "d10020ad",
+              "f87a79ac",
+              "f86479ad",
+              "eb0c01bf",
+              "9a8cb1ae",
+              "f900006e",
+              "91002063",
+              "9100074e",
+              "eb0c01bf",
+              "9a8eb35a",
+              "d100048f",
+              "eb0c01bf",
+              "9a84b1e4",
+              "eb0b007f",
+              "54fffe23"
+            ],
+            "loads": 2
+          },
+          {
+            "lo": 2740,
+            "hi": 2800,
+            "ops": {
+              "ldur": 1,
+              "sub": 2,
+              "ldr": 2,
+              "cmp": 4,
+              "csel": 3,
+              "str": 1,
+              "add": 2,
+              "b.lo": 1
+            },
+            "instructions": 16,
+            "stack": 1,
+            "bits": [
+              "f84883e1",
+              "d1002027",
+              "f87678e6",
+              "f87b78e7",
+              "eb0600ff",
+              "9a86b0e8",
+              "f90000a8",
+              "910020a5",
+              "910006c8",
+              "eb0600ff",
+              "9a88b2d6",
+              "d1000768",
+              "eb0600ff",
+              "9a9bb11b",
+              "eb0300bf",
+              "54fffe23"
+            ],
+            "loads": 2
+          }
+        ],
+        "unit": {
+          "lo": 1624,
+          "hi": 1672,
+          "ops": {
+            "ldp": 1,
+            "stp": 2,
+            "cmp": 2,
+            "csel": 2,
+            "add": 3,
+            "b.hi": 1,
+            "mov": 1,
+            "b": 1
+          },
+          "instructions": 13,
+          "stack": 0,
+          "bits": [
+            "a9400885",
+            "a9000865",
+            "eb05005f",
+            "9a85b046",
+            "9a85c042",
+            "a9000886",
+            "91000b42",
+            "91004084",
+            "91004063",
+            "eb00005f",
+            "54000068",
+            "aa0203fa",
+            "17fffff4"
+          ],
+          "loads": 0
+        },
+        "twins": {
+          "lo": 1508,
+          "hi": 1608,
+          "ops": {
+            "ldr": 4,
+            "cmp": 7,
+            "csel": 6,
+            "str": 2,
+            "add": 4,
+            "sub": 2,
+            "b.lo": 1
+          },
+          "instructions": 26,
+          "stack": 0,
+          "bits": [
+            "f940008a",
+            "f940018d",
+            "eb0a01bf",
+            "9a8ab1a9",
+            "f9000069",
+            "f94000c9",
+            "f94000eb",
+            "eb09017f",
+            "9a89b16e",
+            "f900010e",
+            "91002063",
+            "9100208e",
+            "eb0a01bf",
+            "9a8eb084",
+            "d100218e",
+            "eb0a01bf",
+            "9a8cb1cc",
+            "910020ca",
+            "eb09017f",
+            "9a8ab0c6",
+            "d10020ea",
+            "eb09017f",
+            "9a87b147",
+            "91002108",
+            "eb05007f",
+            "54fffce3"
+          ],
+          "loads": 4
+        }
+      },
+      "samples": {
+        "173": {
+          "total": 7299,
+          "single": [
+            1385,
+            0
+          ],
+          "unit": 144,
+          "twins": 3991
+        },
+        "277": {
+          "total": 4463,
+          "single": [
+            800,
+            1
+          ],
+          "unit": 91,
+          "twins": 2504
+        }
+      }
+    },
+    "clang": [
+      10,
+      11
+    ],
+    "paired_cells": 3584,
+    "paired_iterations": 1792
+  },
+  "stock": {
+    "before": {
+      "sha": "4175928bebd4e55cf6a4cecd91a8412cd66f7cd835a999a54e87267c145d808d",
+      "root_bytes": 5640,
+      "frame": 400,
+      "cycle": {
+        "copy_entry": 65,
+        "entry": 28,
+        "guard": 50,
+        "last": 2048,
+        "maximum_width": 1024,
+        "selection_entry": 114,
+        "tag": 1
+      },
+      "code": {
+        "single": [
+          {
+            "lo": 1212,
+            "hi": 1280,
+            "ops": {
+              "ldur": 2,
+              "sub": 2,
+              "ldr": 2,
+              "cmp": 4,
+              "csel": 3,
+              "str": 1,
+              "add": 2,
+              "b.hs": 1,
+              "b": 1
+            },
+            "instructions": 18,
+            "stack": 2,
+            "bits": [
+              "f84883e5",
+              "d10020a7",
+              "f87578e5",
+              "f86678e7",
+              "eb0500ff",
+              "9a85b0e8",
+              "f9000068",
+              "91002063",
+              "910006a8",
+              "eb0500ff",
+              "9a88b2b5",
+              "d10004c8",
+              "eb0500ff",
+              "9a86b106",
+              "eb04007f",
+              "54000062",
+              "f84883e5",
+              "17ffffef"
+            ],
+            "loads": 2
+          },
+          {
+            "lo": 2424,
+            "hi": 2492,
+            "ops": {
+              "ldur": 2,
+              "sub": 2,
+              "ldr": 2,
+              "cmp": 4,
+              "csel": 3,
+              "str": 1,
+              "add": 2,
+              "b.hs": 1,
+              "b": 1
+            },
+            "instructions": 18,
+            "stack": 2,
+            "bits": [
+              "f84883e1",
+              "d1002022",
+              "f87b7841",
+              "f8747842",
+              "eb01005f",
+              "9a81b044",
+              "f9000064",
+              "91002063",
+              "91000764",
+              "eb01005f",
+              "9a84b37b",
+              "d1000684",
+              "eb01005f",
+              "9a94b094",
+              "eb0f007f",
+              "54000062",
+              "f84883e1",
+              "17ffffef"
+            ],
+            "loads": 2
+          }
+        ],
+        "unit": {
+          "lo": 1308,
+          "hi": 1356,
+          "ops": {
+            "ldp": 1,
+            "stp": 2,
+            "cmp": 2,
+            "csel": 2,
+            "add": 3,
+            "b.hi": 1,
+            "mov": 1,
+            "b": 1
+          },
+          "instructions": 13,
+          "stack": 0,
+          "bits": [
+            "a9400885",
+            "a9000865",
+            "eb05005f",
+            "9a85b046",
+            "9a85c042",
+            "a9000886",
+            "91000aa2",
+            "91004084",
+            "91004063",
+            "eb00005f",
+            "54000068",
+            "aa0203f5",
+            "17fffff4"
+          ],
+          "loads": 0
+        },
+        "twins": null
+      },
+      "samples": {
+        "173": {
+          "total": 9498,
+          "single": [
+            7984,
+            1
+          ],
+          "unit": 87,
+          "twins": 0
+        },
+        "277": {
+          "total": 5872,
+          "single": [
+            4946,
+            0
+          ],
+          "unit": 56,
+          "twins": 0
+        }
+      }
+    },
+    "after": {
+      "sha": "c7983d1ae4079ffd0d4b9f806575642a55ebc08faf95cae81510e9c0b5fc4829",
+      "root_bytes": 5948,
+      "frame": 400,
+      "cycle": {
+        "copy_entry": 65,
+        "entry": 28,
+        "guard": 50,
+        "last": 2048,
+        "maximum_width": 1024,
+        "selection_entry": 114,
+        "tag": 1
+      },
+      "code": {
+        "single": [
+          {
+            "lo": 1220,
+            "hi": 1280,
+            "ops": {
+              "ldur": 1,
+              "sub": 2,
+              "ldr": 2,
+              "cmp": 4,
+              "csel": 3,
+              "str": 1,
+              "add": 2,
+              "b.lo": 1
+            },
+            "instructions": 16,
+            "stack": 1,
+            "bits": [
+              "f84883e5",
+              "d10020ad",
+              "f87a79ac",
+              "f86479ad",
+              "eb0c01bf",
+              "9a8cb1ae",
+              "f900006e",
+              "91002063",
+              "9100074e",
+              "eb0c01bf",
+              "9a8eb35a",
+              "d100048f",
+              "eb0c01bf",
+              "9a84b1e4",
+              "eb0b007f",
+              "54fffe23"
+            ],
+            "loads": 2
+          },
+          {
+            "lo": 2740,
+            "hi": 2800,
+            "ops": {
+              "ldur": 1,
+              "sub": 2,
+              "ldr": 2,
+              "cmp": 4,
+              "csel": 3,
+              "str": 1,
+              "add": 2,
+              "b.lo": 1
+            },
+            "instructions": 16,
+            "stack": 1,
+            "bits": [
+              "f84883e1",
+              "d1002027",
+              "f87678e6",
+              "f87b78e7",
+              "eb0600ff",
+              "9a86b0e8",
+              "f90000a8",
+              "910020a5",
+              "910006c8",
+              "eb0600ff",
+              "9a88b2d6",
+              "d1000768",
+              "eb0600ff",
+              "9a9bb11b",
+              "eb0300bf",
+              "54fffe23"
+            ],
+            "loads": 2
+          }
+        ],
+        "unit": {
+          "lo": 1624,
+          "hi": 1672,
+          "ops": {
+            "ldp": 1,
+            "stp": 2,
+            "cmp": 2,
+            "csel": 2,
+            "add": 3,
+            "b.hi": 1,
+            "mov": 1,
+            "b": 1
+          },
+          "instructions": 13,
+          "stack": 0,
+          "bits": [
+            "a9400885",
+            "a9000865",
+            "eb05005f",
+            "9a85b046",
+            "9a85c042",
+            "a9000886",
+            "91000b42",
+            "91004084",
+            "91004063",
+            "eb00005f",
+            "54000068",
+            "aa0203fa",
+            "17fffff4"
+          ],
+          "loads": 0
+        },
+        "twins": {
+          "lo": 1508,
+          "hi": 1608,
+          "ops": {
+            "ldr": 4,
+            "cmp": 7,
+            "csel": 6,
+            "str": 2,
+            "add": 4,
+            "sub": 2,
+            "b.lo": 1
+          },
+          "instructions": 26,
+          "stack": 0,
+          "bits": [
+            "f940008a",
+            "f940018d",
+            "eb0a01bf",
+            "9a8ab1a9",
+            "f9000069",
+            "f94000c9",
+            "f94000eb",
+            "eb09017f",
+            "9a89b16e",
+            "f900010e",
+            "91002063",
+            "9100208e",
+            "eb0a01bf",
+            "9a8eb084",
+            "d100218e",
+            "eb0a01bf",
+            "9a8cb1cc",
+            "910020ca",
+            "eb09017f",
+            "9a8ab0c6",
+            "d10020ea",
+            "eb09017f",
+            "9a87b147",
+            "91002108",
+            "eb05007f",
+            "54fffce3"
+          ],
+          "loads": 4
+        }
+      },
+      "samples": {
+        "173": {
+          "total": 9363,
+          "single": [
+            1528,
+            0
+          ],
+          "unit": 129,
+          "twins": 5681
+        },
+        "277": {
+          "total": 5786,
+          "single": [
+            900,
+            0
+          ],
+          "unit": 97,
+          "twins": 3559
+        }
+      }
+    },
+    "clang": [
+      10,
+      11
+    ],
+    "paired_cells": 18432,
+    "paired_iterations": 9216
+  },
+  "large": {
+    "before": {
+      "sha": "59cd28efea1aede1f0eb31071d4d81b8a6817d910e1a003ae9c5c252b71b1b0a",
+      "root_bytes": 5640,
+      "frame": 400,
+      "cycle": {
+        "copy_entry": 65,
+        "entry": 28,
+        "guard": 50,
+        "last": 8192,
+        "maximum_width": 4096,
+        "selection_entry": 114,
+        "tag": 1
+      },
+      "code": {
+        "single": [
+          {
+            "lo": 1212,
+            "hi": 1280,
+            "ops": {
+              "ldur": 2,
+              "sub": 2,
+              "ldr": 2,
+              "cmp": 4,
+              "csel": 3,
+              "str": 1,
+              "add": 2,
+              "b.hs": 1,
+              "b": 1
+            },
+            "instructions": 18,
+            "stack": 2,
+            "bits": [
+              "f84883e5",
+              "d10020a7",
+              "f87578e5",
+              "f86678e7",
+              "eb0500ff",
+              "9a85b0e8",
+              "f9000068",
+              "91002063",
+              "910006a8",
+              "eb0500ff",
+              "9a88b2b5",
+              "d10004c8",
+              "eb0500ff",
+              "9a86b106",
+              "eb04007f",
+              "54000062",
+              "f84883e5",
+              "17ffffef"
+            ],
+            "loads": 2
+          },
+          {
+            "lo": 2424,
+            "hi": 2492,
+            "ops": {
+              "ldur": 2,
+              "sub": 2,
+              "ldr": 2,
+              "cmp": 4,
+              "csel": 3,
+              "str": 1,
+              "add": 2,
+              "b.hs": 1,
+              "b": 1
+            },
+            "instructions": 18,
+            "stack": 2,
+            "bits": [
+              "f84883e1",
+              "d1002022",
+              "f87b7841",
+              "f8747842",
+              "eb01005f",
+              "9a81b044",
+              "f9000064",
+              "91002063",
+              "91000764",
+              "eb01005f",
+              "9a84b37b",
+              "d1000684",
+              "eb01005f",
+              "9a94b094",
+              "eb0f007f",
+              "54000062",
+              "f84883e1",
+              "17ffffef"
+            ],
+            "loads": 2
+          }
+        ],
+        "unit": {
+          "lo": 1308,
+          "hi": 1356,
+          "ops": {
+            "ldp": 1,
+            "stp": 2,
+            "cmp": 2,
+            "csel": 2,
+            "add": 3,
+            "b.hi": 1,
+            "mov": 1,
+            "b": 1
+          },
+          "instructions": 13,
+          "stack": 0,
+          "bits": [
+            "a9400885",
+            "a9000865",
+            "eb05005f",
+            "9a85b046",
+            "9a85c042",
+            "a9000886",
+            "91000aa2",
+            "91004084",
+            "91004063",
+            "eb00005f",
+            "54000068",
+            "aa0203f5",
+            "17fffff4"
+          ],
+          "loads": 0
+        },
+        "twins": null
+      },
+      "samples": {
+        "173": {
+          "total": 9922,
+          "single": [
+            8405,
+            0
+          ],
+          "unit": 172,
+          "twins": 0
+        },
+        "277": {
+          "total": 6154,
+          "single": [
+            5261,
+            0
+          ],
+          "unit": 130,
+          "twins": 0
+        }
+      }
+    },
+    "after": {
+      "sha": "850aa95bb35bee4b931f99b412025d78fe14f3f4b03b20bede0e26d7d1413f49",
+      "root_bytes": 5948,
+      "frame": 400,
+      "cycle": {
+        "copy_entry": 65,
+        "entry": 28,
+        "guard": 50,
+        "last": 8192,
+        "maximum_width": 4096,
+        "selection_entry": 114,
+        "tag": 1
+      },
+      "code": {
+        "single": [
+          {
+            "lo": 1220,
+            "hi": 1280,
+            "ops": {
+              "ldur": 1,
+              "sub": 2,
+              "ldr": 2,
+              "cmp": 4,
+              "csel": 3,
+              "str": 1,
+              "add": 2,
+              "b.lo": 1
+            },
+            "instructions": 16,
+            "stack": 1,
+            "bits": [
+              "f84883e5",
+              "d10020ad",
+              "f87a79ac",
+              "f86479ad",
+              "eb0c01bf",
+              "9a8cb1ae",
+              "f900006e",
+              "91002063",
+              "9100074e",
+              "eb0c01bf",
+              "9a8eb35a",
+              "d100048f",
+              "eb0c01bf",
+              "9a84b1e4",
+              "eb0b007f",
+              "54fffe23"
+            ],
+            "loads": 2
+          },
+          {
+            "lo": 2740,
+            "hi": 2800,
+            "ops": {
+              "ldur": 1,
+              "sub": 2,
+              "ldr": 2,
+              "cmp": 4,
+              "csel": 3,
+              "str": 1,
+              "add": 2,
+              "b.lo": 1
+            },
+            "instructions": 16,
+            "stack": 1,
+            "bits": [
+              "f84883e1",
+              "d1002027",
+              "f87678e6",
+              "f87b78e7",
+              "eb0600ff",
+              "9a86b0e8",
+              "f90000a8",
+              "910020a5",
+              "910006c8",
+              "eb0600ff",
+              "9a88b2d6",
+              "d1000768",
+              "eb0600ff",
+              "9a9bb11b",
+              "eb0300bf",
+              "54fffe23"
+            ],
+            "loads": 2
+          }
+        ],
+        "unit": {
+          "lo": 1624,
+          "hi": 1672,
+          "ops": {
+            "ldp": 1,
+            "stp": 2,
+            "cmp": 2,
+            "csel": 2,
+            "add": 3,
+            "b.hi": 1,
+            "mov": 1,
+            "b": 1
+          },
+          "instructions": 13,
+          "stack": 0,
+          "bits": [
+            "a9400885",
+            "a9000865",
+            "eb05005f",
+            "9a85b046",
+            "9a85c042",
+            "a9000886",
+            "91000b42",
+            "91004084",
+            "91004063",
+            "eb00005f",
+            "54000068",
+            "aa0203fa",
+            "17fffff4"
+          ],
+          "loads": 0
+        },
+        "twins": {
+          "lo": 1508,
+          "hi": 1608,
+          "ops": {
+            "ldr": 4,
+            "cmp": 7,
+            "csel": 6,
+            "str": 2,
+            "add": 4,
+            "sub": 2,
+            "b.lo": 1
+          },
+          "instructions": 26,
+          "stack": 0,
+          "bits": [
+            "f940008a",
+            "f940018d",
+            "eb0a01bf",
+            "9a8ab1a9",
+            "f9000069",
+            "f94000c9",
+            "f94000eb",
+            "eb09017f",
+            "9a89b16e",
+            "f900010e",
+            "91002063",
+            "9100208e",
+            "eb0a01bf",
+            "9a8eb084",
+            "d100218e",
+            "eb0a01bf",
+            "9a8cb1cc",
+            "910020ca",
+            "eb09017f",
+            "9a8ab0c6",
+            "d10020ea",
+            "eb09017f",
+            "9a87b147",
+            "91002108",
+            "eb05007f",
+            "54fffce3"
+          ],
+          "loads": 4
+        }
+      },
+      "samples": {
+        "173": {
+          "total": 9895,
+          "single": [
+            1298,
+            0
+          ],
+          "unit": 261,
+          "twins": 6436
+        },
+        "277": {
+          "total": 6113,
+          "single": [
+            787,
+            0
+          ],
+          "unit": 179,
+          "twins": 3910
+        }
+      }
+    },
+    "clang": [
+      10,
+      11
+    ],
+    "paired_cells": 90112,
+    "paired_iterations": 45056
+  }
+}

@@ -1,0 +1,218 @@
+{
+  "stencil2d/small/original": {
+    "matched": 128,
+    "before": [
+      0,
+      0,
+      1,
+      1,
+      0
+    ],
+    "after": [
+      0,
+      0,
+      1,
+      1,
+      0
+    ],
+    "removed": []
+  },
+  "stencil2d/small/decoded": {
+    "matched": 128,
+    "before": [
+      0,
+      0,
+      1,
+      1,
+      0
+    ],
+    "after": [
+      0,
+      0,
+      1,
+      1,
+      0
+    ],
+    "removed": []
+  },
+  "stencil2d/stock/original": {
+    "matched": 128,
+    "before": [
+      0,
+      0,
+      1,
+      1,
+      0
+    ],
+    "after": [
+      0,
+      0,
+      1,
+      1,
+      0
+    ],
+    "removed": []
+  },
+  "stencil2d/stock/decoded": {
+    "matched": 128,
+    "before": [
+      0,
+      0,
+      1,
+      1,
+      0
+    ],
+    "after": [
+      0,
+      0,
+      1,
+      1,
+      0
+    ],
+    "removed": []
+  },
+  "stencil2d/large/original": {
+    "matched": 128,
+    "before": [
+      0,
+      0,
+      1,
+      1,
+      0
+    ],
+    "after": [
+      0,
+      0,
+      1,
+      1,
+      0
+    ],
+    "removed": []
+  },
+  "stencil2d/large/decoded": {
+    "matched": 128,
+    "before": [
+      0,
+      0,
+      1,
+      1,
+      0
+    ],
+    "after": [
+      0,
+      0,
+      1,
+      1,
+      0
+    ],
+    "removed": []
+  },
+  "stencil3d/small/original": {
+    "matched": 128,
+    "before": [
+      0,
+      0,
+      1,
+      1,
+      0
+    ],
+    "after": [
+      0,
+      0,
+      1,
+      1,
+      0
+    ],
+    "removed": []
+  },
+  "stencil3d/small/decoded": {
+    "matched": 128,
+    "before": [
+      0,
+      0,
+      1,
+      1,
+      0
+    ],
+    "after": [
+      0,
+      0,
+      1,
+      1,
+      0
+    ],
+    "removed": []
+  },
+  "stencil3d/stock/original": {
+    "matched": 130,
+    "before": [
+      0,
+      0,
+      2,
+      2,
+      0
+    ],
+    "after": [
+      0,
+      0,
+      2,
+      2,
+      0
+    ],
+    "removed": []
+  },
+  "stencil3d/stock/decoded": {
+    "matched": 130,
+    "before": [
+      0,
+      0,
+      2,
+      2,
+      0
+    ],
+    "after": [
+      0,
+      0,
+      2,
+      2,
+      0
+    ],
+    "removed": []
+  },
+  "stencil3d/large/original": {
+    "matched": 130,
+    "before": [
+      0,
+      0,
+      2,
+      2,
+      0
+    ],
+    "after": [
+      0,
+      0,
+      2,
+      2,
+      0
+    ],
+    "removed": []
+  },
+  "stencil3d/large/decoded": {
+    "matched": 130,
+    "before": [
+      0,
+      0,
+      2,
+      2,
+      0
+    ],
+    "after": [
+      0,
+      0,
+      2,
+      2,
+      0
+    ],
+    "removed": []
+  }
+}

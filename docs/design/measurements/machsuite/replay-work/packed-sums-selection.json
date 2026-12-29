@@ -1,0 +1,7 @@
+{
+  "baseline": "36ea9d0303818cbc14f848a4b9ac28195402d067",
+  "candidate": "d1703f56a7b27a692f58b8d6781ed6412ae53bf1",
+  "optimization_result_sha256": "e784f47a0cdb1b30864377cd7ab639dd22e158c6a0a7ae9728ed2589cc0f0387",
+  "frozen_before_holdout": true,
+  "reason": "All three complete MD KNN sizes and the stock entry improved with positive paired lower bounds. Retain the gains with large entry point estimate tracked. No other optimization executable changed."
+}

@@ -1,0 +1,7 @@
+{
+  "baseline": "406cc3d11adbce1db618f953d27743adaf2ccf8f",
+  "candidate": "bf73b5bcb7e9919c4f71586adb422e9b9359ff1d",
+  "optimization_result_sha256": "741c62bc0c0d1f51df0c9aa06e4a3e79656754d0bde44767c193d790f525918b",
+  "frozen_before_holdout": true,
+  "reason": "Retain the checked-prefix schedule for small ELLPACK's supported primary complete-call improvement and stock ELLPACK's supported improvement at both independently specified alternative code placements. The stock primary complete-call loss and small entry placement loss remain open. Exact output, failure recovery, matching code addresses, and unchanged objects for the other 28 optimization cases were verified."
+}

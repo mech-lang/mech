@@ -1,0 +1,9 @@
+{
+  "baseline": "ce7d0405d56106dac98259358ca864cdd1078f2e",
+  "reference_before_backing_return": "e53dacfbec7b2c1e4ca4613018ccf4a1a3d96cda",
+  "candidate": "7c2372761515b50245442124801e2b715b279550",
+  "frozen_before_holdout": true,
+  "optimization_result_sha256": "ffce320d6d547f0ef29d45dda40243d1f3810b1cbc01c4c0fab413bb6edf7bea",
+  "replay_sha256": "f97f303cc849d2504d60ffe7be7337de15a9ad9498111a1c401c9d0c42cd13b7",
+  "reason": "All three Needleman-Wunsch sizes improve at both boundaries with matched entry addresses and speedup intervals entirely above 1\u00d7. The new revision beats the pre-regression compiler's point estimates at both boundaries for all three sizes, with confirmed gains on large. Both 30-case means improve. Stock Backprop complete call loses 1.9% on this change and retains most of the earlier gain. Selection uses only the 30 optimization cases."
+}

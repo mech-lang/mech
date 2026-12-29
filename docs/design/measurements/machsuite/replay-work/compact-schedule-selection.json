@@ -1,0 +1,15 @@
+{
+  "baseline": "c9e7c9fb9c882e6e7240344551453ba533e3ec42",
+  "candidate": "906d14183a2584589229d9aaf478107dd7f96594",
+  "frozen_before_holdout": true,
+  "optimization_result_sha256": "1c9bdf07356dc0c835679244eef5022aa6d1c82d85927a056da1fdd9492ea7a2",
+  "qualification_sha256": "f066d2f56b605dca06461c005070d5a57c1184c52acf50c83666e8e62162cd34",
+  "emitted_sha256": "609234c912ee7bd746cd7d9a72c14e2542bf1339bef90e11b9c69d110e7ae22e",
+  "timed_sha256": "506ab4a2124c38d272125b56ad9cdd016a8c537a22e55d092bce1199991617f7",
+  "all_layouts_sha256": "8691b0adcae9aa62dedea62897ed2627b0b70dc6340385886b4c4027f7bfefcf",
+  "recovery_sha256": "7164469510c78990a5c6ca00a67b2abdb6586ee29d76a462a774e0a406ba7dc5",
+  "direct_checks_sha256": "c56e3ebb8a8880e4617939cc018ea9f68d369648fc595f274033c3a03e53c3b1",
+  "reason": "The four equally weighted matched placements support improvements in md-grid/large/entry, md-grid/large/whole, md-grid/stock/entry, md-grid/stock/whole. Confirmed losses in the changed code: md-grid/small/whole. Stock and large improve at both boundaries using all 192 blocks in each layout. Retain those gains. Investigate the small complete-call regression separately with a schedule decision based on whether the clipped domain can cover the entire input.",
+  "alignment_sha256": "2862678930a6062e4f54abe498fa98faa9c39ca8ffbb0704cd98e70f5c16bb83",
+  "experiment_sha256": "fc5d1bd1973ff50f868ec53199eb2cf771d9c17c02b8ea32d3b3b767062e7291"
+}

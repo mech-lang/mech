@@ -1,0 +1,12 @@
+{
+  "baseline": "02a3f245712b5b1b5694d80be50fe6ad2982f2b4",
+  "candidate": "6199f337322b4c7429cab5893bb3539a8d43f4a3",
+  "optimization_result_sha256": "6d0be83ce61ea0180bd6718e1cc203b1ec11900073ca4c883925d32b10f974b2",
+  "frozen_before_holdout": true,
+  "qualification_sha256": "7d92695eb277d8c4e320351aa09d15fdee96a362ee491c3f285962e35ac07c9f",
+  "emitted_sha256": "468909bb361efa0b48c516179c79ba8034816a9c6eab51cac622bf2f66c28f0f",
+  "timed_sha256": "a85bfcc60979a0f95c6a040feb9e575210191584c1c41f547335ce961358bda0",
+  "all_layouts_sha256": "8e12d01f74af5f27bc81d7100a873a4d346f03cb26d513c6d9b508a943609cb6",
+  "recovery_sha256": "8bbca82a18d22f80f60e1e243c09468b9290480edb12305cba77e95e1a5255b9",
+  "reason": "Retain the halfword sum lowering. Every stock and large Stencil 3D speedup interval is positive across four matched layouts. Stock remains below both strict C bounds in every layout. The original scratch allocation and checked word arithmetic remain available after narrow range failure. All other optimization objects are identical."
+}

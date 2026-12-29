@@ -1,0 +1,713 @@
+{
+  "backprop/large": {
+    "before": {
+      "object": "e6361f1751ea9ddf20976109607a595bee977838b8b7f308548dd3da2fb210fb",
+      "frame": 5376,
+      "caller_bytes": 72716,
+      "steps": 326,
+      "windows": [
+        {
+          "first": 49076,
+          "last": 49412,
+          "steady": [
+            49076,
+            49080,
+            49084,
+            49268,
+            49272,
+            49276,
+            49280,
+            49284,
+            49288,
+            49292,
+            49296,
+            49300,
+            49304,
+            49308,
+            49312,
+            49316,
+            49320,
+            49324,
+            49328,
+            49332,
+            49336,
+            49340,
+            49344,
+            49348,
+            49352,
+            49356,
+            49360,
+            49364,
+            49368,
+            49372,
+            49376,
+            49380,
+            49384,
+            49388,
+            49392,
+            49396,
+            49400,
+            49404,
+            49408,
+            49412
+          ],
+          "instructions": 40,
+          "histogram": {
+            "and": 1,
+            "cmp": 1,
+            "b.lo": 1,
+            "mov": 3,
+            "ldr": 6,
+            "sub": 1,
+            "add": 7,
+            "lsl": 2,
+            "dup.2d": 2,
+            "fmul.2d": 4,
+            "fsub.2d": 2,
+            "madd": 1,
+            "str": 2,
+            "and.16b": 2,
+            "cmeq.2d": 2,
+            "orr.16b": 2,
+            "b": 1
+          }
+        }
+      ],
+      "per_example": {
+        "loop_passes": 1024,
+        "covered_cells": 4096,
+        "steady_instructions": 40960,
+        "stack_reloads": 3072,
+        "source_load_instructions": 3072,
+        "store_instructions": 2048,
+        "source_load_bytes": 49152,
+        "destination_bytes": 32768,
+        "row_broadcasts": 2048,
+        "branches": 2048
+      },
+      "placement": {
+        "entry": 4294984448,
+        "whole": 4294984320,
+        "profile": 4294984448
+      },
+      "samples": [
+        {
+          "period": 173,
+          "by_loop": [
+            630
+          ],
+          "matched": 630,
+          "total": 4533
+        },
+        {
+          "period": 277,
+          "by_loop": [
+            369
+          ],
+          "matched": 369,
+          "total": 2786
+        }
+      ]
+    },
+    "after": {
+      "object": "83105c66cf57e4e0563424edd7432a3b95caa1587c0f42d7ac895f9566260823",
+      "frame": 5360,
+      "caller_bytes": 73008,
+      "steps": 326,
+      "windows": [
+        {
+          "first": 49032,
+          "last": 49628,
+          "steady": [
+            49032,
+            49036,
+            49040,
+            49420,
+            49424,
+            49428,
+            49432,
+            49436,
+            49440,
+            49444,
+            49448,
+            49452,
+            49456,
+            49460,
+            49464,
+            49468,
+            49472,
+            49476,
+            49480,
+            49484,
+            49488,
+            49492,
+            49496,
+            49500,
+            49504,
+            49508,
+            49512,
+            49516,
+            49520,
+            49524,
+            49528,
+            49532,
+            49536,
+            49540,
+            49544,
+            49548,
+            49552,
+            49556,
+            49560,
+            49564,
+            49568,
+            49572,
+            49576,
+            49580,
+            49584,
+            49588,
+            49592,
+            49596,
+            49600,
+            49604,
+            49608,
+            49612,
+            49616,
+            49620,
+            49624,
+            49628
+          ],
+          "instructions": 56,
+          "histogram": {
+            "and": 1,
+            "cmp": 1,
+            "b.lo": 1,
+            "mov": 3,
+            "ldr": 3,
+            "sub": 1,
+            "add": 12,
+            "ldp": 3,
+            "dup.2d": 2,
+            "fmul.2d": 8,
+            "fsub.2d": 4,
+            "lsl": 1,
+            "madd": 1,
+            "stp": 2,
+            "and.16b": 4,
+            "cmeq.2d": 4,
+            "orr.16b": 4,
+            "b": 1
+          }
+        }
+      ],
+      "per_example": {
+        "loop_passes": 512,
+        "covered_cells": 4096,
+        "steady_instructions": 28672,
+        "stack_reloads": 1536,
+        "source_load_instructions": 1536,
+        "store_instructions": 1024,
+        "source_load_bytes": 49152,
+        "destination_bytes": 32768,
+        "row_broadcasts": 1024,
+        "branches": 1024
+      },
+      "placement": {
+        "entry": 4294984448,
+        "whole": 4294984320,
+        "profile": 4294984448
+      },
+      "samples": [
+        {
+          "period": 173,
+          "by_loop": [
+            639
+          ],
+          "matched": 639,
+          "total": 4443
+        },
+        {
+          "period": 277,
+          "by_loop": [
+            341
+          ],
+          "matched": 341,
+          "total": 2740
+        }
+      ]
+    }
+  },
+  "backprop/small": {
+    "before": {
+      "object": "9732a29fbae4fb7374926d51aa77acde29486538104ff39ea69f6f4a088cfbd1",
+      "frame": 5376,
+      "caller_bytes": 72716,
+      "steps": 41,
+      "windows": [
+        {
+          "first": 49076,
+          "last": 49412,
+          "steady": [
+            49076,
+            49080,
+            49084,
+            49268,
+            49272,
+            49276,
+            49280,
+            49284,
+            49288,
+            49292,
+            49296,
+            49300,
+            49304,
+            49308,
+            49312,
+            49316,
+            49320,
+            49324,
+            49328,
+            49332,
+            49336,
+            49340,
+            49344,
+            49348,
+            49352,
+            49356,
+            49360,
+            49364,
+            49368,
+            49372,
+            49376,
+            49380,
+            49384,
+            49388,
+            49392,
+            49396,
+            49400,
+            49404,
+            49408,
+            49412
+          ],
+          "instructions": 40,
+          "histogram": {
+            "and": 1,
+            "cmp": 1,
+            "b.lo": 1,
+            "mov": 3,
+            "ldr": 6,
+            "sub": 1,
+            "add": 7,
+            "lsl": 2,
+            "dup.2d": 2,
+            "fmul.2d": 4,
+            "fsub.2d": 2,
+            "madd": 1,
+            "str": 2,
+            "and.16b": 2,
+            "cmeq.2d": 2,
+            "orr.16b": 2,
+            "b": 1
+          }
+        }
+      ],
+      "per_example": {
+        "loop_passes": 1024,
+        "covered_cells": 4096,
+        "steady_instructions": 40960,
+        "stack_reloads": 3072,
+        "source_load_instructions": 3072,
+        "store_instructions": 2048,
+        "source_load_bytes": 49152,
+        "destination_bytes": 32768,
+        "row_broadcasts": 2048,
+        "branches": 2048
+      },
+      "placement": {
+        "entry": 4294988160,
+        "whole": 4294988032,
+        "profile": 4294988160
+      },
+      "samples": [
+        {
+          "period": 173,
+          "by_loop": [
+            553
+          ],
+          "matched": 553,
+          "total": 4099
+        },
+        {
+          "period": 277,
+          "by_loop": [
+            337
+          ],
+          "matched": 337,
+          "total": 2522
+        }
+      ]
+    },
+    "after": {
+      "object": "ae58736dc0512d872f5f2cebfe57bb2b16bd0e1519832b0714bae1e61cb17571",
+      "frame": 5360,
+      "caller_bytes": 73008,
+      "steps": 41,
+      "windows": [
+        {
+          "first": 49032,
+          "last": 49628,
+          "steady": [
+            49032,
+            49036,
+            49040,
+            49420,
+            49424,
+            49428,
+            49432,
+            49436,
+            49440,
+            49444,
+            49448,
+            49452,
+            49456,
+            49460,
+            49464,
+            49468,
+            49472,
+            49476,
+            49480,
+            49484,
+            49488,
+            49492,
+            49496,
+            49500,
+            49504,
+            49508,
+            49512,
+            49516,
+            49520,
+            49524,
+            49528,
+            49532,
+            49536,
+            49540,
+            49544,
+            49548,
+            49552,
+            49556,
+            49560,
+            49564,
+            49568,
+            49572,
+            49576,
+            49580,
+            49584,
+            49588,
+            49592,
+            49596,
+            49600,
+            49604,
+            49608,
+            49612,
+            49616,
+            49620,
+            49624,
+            49628
+          ],
+          "instructions": 56,
+          "histogram": {
+            "and": 1,
+            "cmp": 1,
+            "b.lo": 1,
+            "mov": 3,
+            "ldr": 3,
+            "sub": 1,
+            "add": 12,
+            "ldp": 3,
+            "dup.2d": 2,
+            "fmul.2d": 8,
+            "fsub.2d": 4,
+            "lsl": 1,
+            "madd": 1,
+            "stp": 2,
+            "and.16b": 4,
+            "cmeq.2d": 4,
+            "orr.16b": 4,
+            "b": 1
+          }
+        }
+      ],
+      "per_example": {
+        "loop_passes": 512,
+        "covered_cells": 4096,
+        "steady_instructions": 28672,
+        "stack_reloads": 1536,
+        "source_load_instructions": 1536,
+        "store_instructions": 1024,
+        "source_load_bytes": 49152,
+        "destination_bytes": 32768,
+        "row_broadcasts": 1024,
+        "branches": 1024
+      },
+      "placement": {
+        "entry": 4294988160,
+        "whole": 4294988032,
+        "profile": 4294988160
+      },
+      "samples": [
+        {
+          "period": 173,
+          "by_loop": [
+            454
+          ],
+          "matched": 454,
+          "total": 4016
+        },
+        {
+          "period": 277,
+          "by_loop": [
+            284
+          ],
+          "matched": 284,
+          "total": 2476
+        }
+      ]
+    }
+  },
+  "backprop/stock": {
+    "before": {
+      "object": "b7dc1b183646e5755a5c2d626eb886555f64952e4e5225ce267dd7e22a05a6f9",
+      "frame": 5376,
+      "caller_bytes": 72716,
+      "steps": 163,
+      "windows": [
+        {
+          "first": 49076,
+          "last": 49412,
+          "steady": [
+            49076,
+            49080,
+            49084,
+            49268,
+            49272,
+            49276,
+            49280,
+            49284,
+            49288,
+            49292,
+            49296,
+            49300,
+            49304,
+            49308,
+            49312,
+            49316,
+            49320,
+            49324,
+            49328,
+            49332,
+            49336,
+            49340,
+            49344,
+            49348,
+            49352,
+            49356,
+            49360,
+            49364,
+            49368,
+            49372,
+            49376,
+            49380,
+            49384,
+            49388,
+            49392,
+            49396,
+            49400,
+            49404,
+            49408,
+            49412
+          ],
+          "instructions": 40,
+          "histogram": {
+            "and": 1,
+            "cmp": 1,
+            "b.lo": 1,
+            "mov": 3,
+            "ldr": 6,
+            "sub": 1,
+            "add": 7,
+            "lsl": 2,
+            "dup.2d": 2,
+            "fmul.2d": 4,
+            "fsub.2d": 2,
+            "madd": 1,
+            "str": 2,
+            "and.16b": 2,
+            "cmeq.2d": 2,
+            "orr.16b": 2,
+            "b": 1
+          }
+        }
+      ],
+      "per_example": {
+        "loop_passes": 1024,
+        "covered_cells": 4096,
+        "steady_instructions": 40960,
+        "stack_reloads": 3072,
+        "source_load_instructions": 3072,
+        "store_instructions": 2048,
+        "source_load_bytes": 49152,
+        "destination_bytes": 32768,
+        "row_broadcasts": 2048,
+        "branches": 2048
+      },
+      "placement": {
+        "entry": 4294988928,
+        "whole": 4294988800,
+        "profile": 4294988928
+      },
+      "samples": [
+        {
+          "period": 173,
+          "by_loop": [
+            586
+          ],
+          "matched": 586,
+          "total": 4513
+        },
+        {
+          "period": 277,
+          "by_loop": [
+            377
+          ],
+          "matched": 377,
+          "total": 2786
+        }
+      ]
+    },
+    "after": {
+      "object": "060b0c469fc8c1be9b6203bd020ce794450009b23c80f2962efdc8dc8f2f4c14",
+      "frame": 5360,
+      "caller_bytes": 73008,
+      "steps": 163,
+      "windows": [
+        {
+          "first": 49032,
+          "last": 49628,
+          "steady": [
+            49032,
+            49036,
+            49040,
+            49420,
+            49424,
+            49428,
+            49432,
+            49436,
+            49440,
+            49444,
+            49448,
+            49452,
+            49456,
+            49460,
+            49464,
+            49468,
+            49472,
+            49476,
+            49480,
+            49484,
+            49488,
+            49492,
+            49496,
+            49500,
+            49504,
+            49508,
+            49512,
+            49516,
+            49520,
+            49524,
+            49528,
+            49532,
+            49536,
+            49540,
+            49544,
+            49548,
+            49552,
+            49556,
+            49560,
+            49564,
+            49568,
+            49572,
+            49576,
+            49580,
+            49584,
+            49588,
+            49592,
+            49596,
+            49600,
+            49604,
+            49608,
+            49612,
+            49616,
+            49620,
+            49624,
+            49628
+          ],
+          "instructions": 56,
+          "histogram": {
+            "and": 1,
+            "cmp": 1,
+            "b.lo": 1,
+            "mov": 3,
+            "ldr": 3,
+            "sub": 1,
+            "add": 12,
+            "ldp": 3,
+            "dup.2d": 2,
+            "fmul.2d": 8,
+            "fsub.2d": 4,
+            "lsl": 1,
+            "madd": 1,
+            "stp": 2,
+            "and.16b": 4,
+            "cmeq.2d": 4,
+            "orr.16b": 4,
+            "b": 1
+          }
+        }
+      ],
+      "per_example": {
+        "loop_passes": 512,
+        "covered_cells": 4096,
+        "steady_instructions": 28672,
+        "stack_reloads": 1536,
+        "source_load_instructions": 1536,
+        "store_instructions": 1024,
+        "source_load_bytes": 49152,
+        "destination_bytes": 32768,
+        "row_broadcasts": 1024,
+        "branches": 1024
+      },
+      "placement": {
+        "entry": 4294988928,
+        "whole": 4294988800,
+        "profile": 4294988928
+      },
+      "samples": [
+        {
+          "period": 173,
+          "by_loop": [
+            579
+          ],
+          "matched": 579,
+          "total": 4441
+        },
+        {
+          "period": 277,
+          "by_loop": [
+            286
+          ],
+          "matched": 286,
+          "total": 2732
+        }
+      ]
+    }
+  }
+}

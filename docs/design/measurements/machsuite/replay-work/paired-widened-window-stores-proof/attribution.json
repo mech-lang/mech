@@ -1,0 +1,746 @@
+{
+  "stencil2d/large": {
+    "before": {
+      "symbol": "_.Lfn6",
+      "object_sha256": "7219e578cbc26253183a35439c72c41f313be1bbaf46a881a8d68f8b2d260394",
+      "root_bytes": 3776,
+      "stack_bytes": 320,
+      "loops": [
+        {
+          "begin": 1584,
+          "end": 1788,
+          "operations": 52,
+          "qstores": {
+            "str": 4
+          },
+          "macs": {
+            "smull.4s": 1,
+            "smlal.4s": 8,
+            "smull2.4s": 1,
+            "smlal2.4s": 8
+          }
+        },
+        {
+          "begin": 1576,
+          "end": 2016,
+          "operations": 111,
+          "qstores": {
+            "str": 9
+          },
+          "macs": {
+            "smull.4s": 2,
+            "smlal.4s": 16,
+            "smull2.4s": 2,
+            "smlal2.4s": 16
+          }
+        },
+        {
+          "begin": 552,
+          "end": 1056,
+          "operations": 127,
+          "qstores": {
+            "str": 12
+          },
+          "macs": {
+            "smull.4s": 3,
+            "smlal.4s": 24,
+            "smull2.4s": 3,
+            "smlal2.4s": 24
+          }
+        }
+      ]
+    },
+    "after": {
+      "symbol": "_.Lfn6",
+      "object_sha256": "44713d2d37a997f614d62cfbb23df70fe1ec85172104beac1b093a85bce7b363",
+      "root_bytes": 3776,
+      "stack_bytes": 320,
+      "loops": [
+        {
+          "begin": 1440,
+          "end": 1620,
+          "operations": 46,
+          "qstores": {
+            "stp": 2
+          },
+          "macs": {
+            "smull.4s": 1,
+            "smlal.4s": 8,
+            "smull2.4s": 1,
+            "smlal2.4s": 8
+          }
+        },
+        {
+          "begin": 1432,
+          "end": 1824,
+          "operations": 99,
+          "qstores": {
+            "stp": 4,
+            "str": 1
+          },
+          "macs": {
+            "smull.4s": 2,
+            "smlal.4s": 16,
+            "smull2.4s": 2,
+            "smlal2.4s": 16
+          }
+        },
+        {
+          "begin": 552,
+          "end": 984,
+          "operations": 109,
+          "qstores": {
+            "stp": 6
+          },
+          "macs": {
+            "smull.4s": 3,
+            "smlal.4s": 24,
+            "smull2.4s": 3,
+            "smlal2.4s": 24
+          }
+        }
+      ]
+    },
+    "comparable": [
+      [
+        {
+          "begin": 1584,
+          "end": 1788,
+          "operations": 52,
+          "qstores": {
+            "str": 4
+          },
+          "macs": {
+            "smull.4s": 1,
+            "smlal.4s": 8,
+            "smull2.4s": 1,
+            "smlal2.4s": 8
+          }
+        },
+        {
+          "begin": 1440,
+          "end": 1620,
+          "operations": 46,
+          "qstores": {
+            "stp": 2
+          },
+          "macs": {
+            "smull.4s": 1,
+            "smlal.4s": 8,
+            "smull2.4s": 1,
+            "smlal2.4s": 8
+          }
+        }
+      ],
+      [
+        {
+          "begin": 1576,
+          "end": 2016,
+          "operations": 111,
+          "qstores": {
+            "str": 9
+          },
+          "macs": {
+            "smull.4s": 2,
+            "smlal.4s": 16,
+            "smull2.4s": 2,
+            "smlal2.4s": 16
+          }
+        },
+        {
+          "begin": 1432,
+          "end": 1824,
+          "operations": 99,
+          "qstores": {
+            "stp": 4,
+            "str": 1
+          },
+          "macs": {
+            "smull.4s": 2,
+            "smlal.4s": 16,
+            "smull2.4s": 2,
+            "smlal2.4s": 16
+          }
+        }
+      ],
+      [
+        {
+          "begin": 552,
+          "end": 1056,
+          "operations": 127,
+          "qstores": {
+            "str": 12
+          },
+          "macs": {
+            "smull.4s": 3,
+            "smlal.4s": 24,
+            "smull2.4s": 3,
+            "smlal2.4s": 24
+          }
+        },
+        {
+          "begin": 552,
+          "end": 984,
+          "operations": 109,
+          "qstores": {
+            "stp": 6
+          },
+          "macs": {
+            "smull.4s": 3,
+            "smlal.4s": 24,
+            "smull2.4s": 3,
+            "smlal2.4s": 24
+          }
+        }
+      ]
+    ]
+  },
+  "stencil2d/small": {
+    "before": {
+      "symbol": "_.Lfn6",
+      "object_sha256": "2b6cb1a7702fcfcc898a451396096acc6ff2b7aa39479d44efabd45fb728ea3d",
+      "root_bytes": 3772,
+      "stack_bytes": 320,
+      "loops": [
+        {
+          "begin": 1496,
+          "end": 1668,
+          "operations": 44,
+          "qstores": {
+            "str": 4
+          },
+          "macs": {
+            "smull.4s": 1,
+            "smlal.4s": 8,
+            "smull2.4s": 1,
+            "smlal2.4s": 8
+          }
+        },
+        {
+          "begin": 540,
+          "end": 1012,
+          "operations": 119,
+          "qstores": {
+            "str": 12
+          },
+          "macs": {
+            "smull.4s": 3,
+            "smlal.4s": 24,
+            "smull2.4s": 3,
+            "smlal2.4s": 24
+          }
+        }
+      ]
+    },
+    "after": {
+      "symbol": "_.Lfn6",
+      "object_sha256": "3f70b9cb043ec164c34e8ac52fbae4a2a2cfd6ee1d5c55a5b5dcf01107818e8a",
+      "root_bytes": 3772,
+      "stack_bytes": 320,
+      "loops": [
+        {
+          "begin": 1352,
+          "end": 1500,
+          "operations": 38,
+          "qstores": {
+            "stp": 2
+          },
+          "macs": {
+            "smull.4s": 1,
+            "smlal.4s": 8,
+            "smull2.4s": 1,
+            "smlal2.4s": 8
+          }
+        },
+        {
+          "begin": 540,
+          "end": 940,
+          "operations": 101,
+          "qstores": {
+            "stp": 6
+          },
+          "macs": {
+            "smull.4s": 3,
+            "smlal.4s": 24,
+            "smull2.4s": 3,
+            "smlal2.4s": 24
+          }
+        }
+      ]
+    },
+    "comparable": [
+      [
+        {
+          "begin": 1496,
+          "end": 1668,
+          "operations": 44,
+          "qstores": {
+            "str": 4
+          },
+          "macs": {
+            "smull.4s": 1,
+            "smlal.4s": 8,
+            "smull2.4s": 1,
+            "smlal2.4s": 8
+          }
+        },
+        {
+          "begin": 1352,
+          "end": 1500,
+          "operations": 38,
+          "qstores": {
+            "stp": 2
+          },
+          "macs": {
+            "smull.4s": 1,
+            "smlal.4s": 8,
+            "smull2.4s": 1,
+            "smlal2.4s": 8
+          }
+        }
+      ],
+      [
+        {
+          "begin": 540,
+          "end": 1012,
+          "operations": 119,
+          "qstores": {
+            "str": 12
+          },
+          "macs": {
+            "smull.4s": 3,
+            "smlal.4s": 24,
+            "smull2.4s": 3,
+            "smlal2.4s": 24
+          }
+        },
+        {
+          "begin": 540,
+          "end": 940,
+          "operations": 101,
+          "qstores": {
+            "stp": 6
+          },
+          "macs": {
+            "smull.4s": 3,
+            "smlal.4s": 24,
+            "smull2.4s": 3,
+            "smlal2.4s": 24
+          }
+        }
+      ]
+    ]
+  },
+  "stencil2d/stock": {
+    "before": {
+      "symbol": "_.Lfn6",
+      "object_sha256": "f2641cd16d12f443ca715754a806721fdf120c070fcce48336f65b31175c291e",
+      "root_bytes": 3748,
+      "stack_bytes": 320,
+      "loops": [
+        {
+          "begin": 1480,
+          "end": 1668,
+          "operations": 48,
+          "qstores": {
+            "str": 4
+          },
+          "macs": {
+            "smull.4s": 1,
+            "smlal.4s": 8,
+            "smull2.4s": 1,
+            "smlal2.4s": 8
+          }
+        },
+        {
+          "begin": 1472,
+          "end": 1880,
+          "operations": 103,
+          "qstores": {
+            "str": 9
+          },
+          "macs": {
+            "smull.4s": 2,
+            "smlal.4s": 16,
+            "smull2.4s": 2,
+            "smlal2.4s": 16
+          }
+        },
+        {
+          "begin": 480,
+          "end": 968,
+          "operations": 123,
+          "qstores": {
+            "str": 12
+          },
+          "macs": {
+            "smull.4s": 3,
+            "smlal.4s": 24,
+            "smull2.4s": 3,
+            "smlal2.4s": 24
+          }
+        }
+      ]
+    },
+    "after": {
+      "symbol": "_.Lfn6",
+      "object_sha256": "4b33b21ce270d3a2ec19f87dd2445d57fb1ab9be1110509838132b0f7383fd75",
+      "root_bytes": 3748,
+      "stack_bytes": 320,
+      "loops": [
+        {
+          "begin": 1336,
+          "end": 1500,
+          "operations": 42,
+          "qstores": {
+            "stp": 2
+          },
+          "macs": {
+            "smull.4s": 1,
+            "smlal.4s": 8,
+            "smull2.4s": 1,
+            "smlal2.4s": 8
+          }
+        },
+        {
+          "begin": 1328,
+          "end": 1688,
+          "operations": 91,
+          "qstores": {
+            "stp": 4,
+            "str": 1
+          },
+          "macs": {
+            "smull.4s": 2,
+            "smlal.4s": 16,
+            "smull2.4s": 2,
+            "smlal2.4s": 16
+          }
+        },
+        {
+          "begin": 480,
+          "end": 896,
+          "operations": 105,
+          "qstores": {
+            "stp": 6
+          },
+          "macs": {
+            "smull.4s": 3,
+            "smlal.4s": 24,
+            "smull2.4s": 3,
+            "smlal2.4s": 24
+          }
+        }
+      ]
+    },
+    "comparable": [
+      [
+        {
+          "begin": 1480,
+          "end": 1668,
+          "operations": 48,
+          "qstores": {
+            "str": 4
+          },
+          "macs": {
+            "smull.4s": 1,
+            "smlal.4s": 8,
+            "smull2.4s": 1,
+            "smlal2.4s": 8
+          }
+        },
+        {
+          "begin": 1336,
+          "end": 1500,
+          "operations": 42,
+          "qstores": {
+            "stp": 2
+          },
+          "macs": {
+            "smull.4s": 1,
+            "smlal.4s": 8,
+            "smull2.4s": 1,
+            "smlal2.4s": 8
+          }
+        }
+      ],
+      [
+        {
+          "begin": 1472,
+          "end": 1880,
+          "operations": 103,
+          "qstores": {
+            "str": 9
+          },
+          "macs": {
+            "smull.4s": 2,
+            "smlal.4s": 16,
+            "smull2.4s": 2,
+            "smlal2.4s": 16
+          }
+        },
+        {
+          "begin": 1328,
+          "end": 1688,
+          "operations": 91,
+          "qstores": {
+            "stp": 4,
+            "str": 1
+          },
+          "macs": {
+            "smull.4s": 2,
+            "smlal.4s": 16,
+            "smull2.4s": 2,
+            "smlal2.4s": 16
+          }
+        }
+      ],
+      [
+        {
+          "begin": 480,
+          "end": 968,
+          "operations": 123,
+          "qstores": {
+            "str": 12
+          },
+          "macs": {
+            "smull.4s": 3,
+            "smlal.4s": 24,
+            "smull2.4s": 3,
+            "smlal2.4s": 24
+          }
+        },
+        {
+          "begin": 480,
+          "end": 896,
+          "operations": 105,
+          "qstores": {
+            "stp": 6
+          },
+          "macs": {
+            "smull.4s": 3,
+            "smlal.4s": 24,
+            "smull2.4s": 3,
+            "smlal2.4s": 24
+          }
+        }
+      ]
+    ]
+  },
+  "stencil3d/large": {
+    "before": {
+      "symbol": "_.Lfn6",
+      "object_sha256": "2f630c87f248bfe34d6d7d8816b9f6a3d2aee0d0acc376e91a8798eb822859ae",
+      "root_bytes": 3288,
+      "stack_bytes": 528,
+      "loops": [
+        {
+          "begin": 484,
+          "end": 892,
+          "operations": 103,
+          "qstores": {
+            "str": 5
+          },
+          "macs": {
+            "mul.4s": 2,
+            "mla.4s": 2
+          }
+        }
+      ]
+    },
+    "after": {
+      "symbol": "_.Lfn6",
+      "object_sha256": "3165c946d5bf41c5d697ee1cedb79da2a90c08ed6f4c04034e245e876d99d086",
+      "root_bytes": 3288,
+      "stack_bytes": 528,
+      "loops": [
+        {
+          "begin": 484,
+          "end": 876,
+          "operations": 99,
+          "qstores": {
+            "str": 1,
+            "stp": 2
+          },
+          "macs": {
+            "mul.4s": 2,
+            "mla.4s": 2
+          }
+        }
+      ]
+    },
+    "comparable": [
+      [
+        {
+          "begin": 484,
+          "end": 892,
+          "operations": 103,
+          "qstores": {
+            "str": 5
+          },
+          "macs": {
+            "mul.4s": 2,
+            "mla.4s": 2
+          }
+        },
+        {
+          "begin": 484,
+          "end": 876,
+          "operations": 99,
+          "qstores": {
+            "str": 1,
+            "stp": 2
+          },
+          "macs": {
+            "mul.4s": 2,
+            "mla.4s": 2
+          }
+        }
+      ]
+    ]
+  },
+  "stencil3d/small": {
+    "before": {
+      "symbol": "_.Lfn6",
+      "object_sha256": "bcb541d4da03a14f03fc9583633ecdf0dc1fa228604b72c8653edd45308b39f5",
+      "root_bytes": 3112,
+      "stack_bytes": 512,
+      "loops": [
+        {
+          "begin": 448,
+          "end": 764,
+          "operations": 80,
+          "qstores": {
+            "str": 5
+          },
+          "macs": {
+            "mul.4s": 2,
+            "mla.4s": 2
+          }
+        }
+      ]
+    },
+    "after": {
+      "symbol": "_.Lfn6",
+      "object_sha256": "1c28f01e8f031a0471cc63b7c39627165ae77345514352ba7e3fb9a548677ff5",
+      "root_bytes": 3112,
+      "stack_bytes": 512,
+      "loops": [
+        {
+          "begin": 448,
+          "end": 748,
+          "operations": 76,
+          "qstores": {
+            "str": 1,
+            "stp": 2
+          },
+          "macs": {
+            "mul.4s": 2,
+            "mla.4s": 2
+          }
+        }
+      ]
+    },
+    "comparable": [
+      [
+        {
+          "begin": 448,
+          "end": 764,
+          "operations": 80,
+          "qstores": {
+            "str": 5
+          },
+          "macs": {
+            "mul.4s": 2,
+            "mla.4s": 2
+          }
+        },
+        {
+          "begin": 448,
+          "end": 748,
+          "operations": 76,
+          "qstores": {
+            "str": 1,
+            "stp": 2
+          },
+          "macs": {
+            "mul.4s": 2,
+            "mla.4s": 2
+          }
+        }
+      ]
+    ]
+  },
+  "stencil3d/stock": {
+    "before": {
+      "symbol": "_.Lfn6",
+      "object_sha256": "2b96fce47255cff4eb7ee1a24335e298ab66023a82e1d22dc7e54bcc9186ea67",
+      "root_bytes": 3200,
+      "stack_bytes": 528,
+      "loops": [
+        {
+          "begin": 472,
+          "end": 800,
+          "operations": 83,
+          "qstores": {
+            "str": 5
+          },
+          "macs": {
+            "mul.4s": 2,
+            "mla.4s": 2
+          }
+        }
+      ]
+    },
+    "after": {
+      "symbol": "_.Lfn6",
+      "object_sha256": "d3671f301aa9451ca3d81e99df2f185da9f3a55f7f4cee5dfab94f219dccc7fd",
+      "root_bytes": 3200,
+      "stack_bytes": 528,
+      "loops": [
+        {
+          "begin": 472,
+          "end": 784,
+          "operations": 79,
+          "qstores": {
+            "str": 1,
+            "stp": 2
+          },
+          "macs": {
+            "mul.4s": 2,
+            "mla.4s": 2
+          }
+        }
+      ]
+    },
+    "comparable": [
+      [
+        {
+          "begin": 472,
+          "end": 800,
+          "operations": 83,
+          "qstores": {
+            "str": 5
+          },
+          "macs": {
+            "mul.4s": 2,
+            "mla.4s": 2
+          }
+        },
+        {
+          "begin": 472,
+          "end": 784,
+          "operations": 79,
+          "qstores": {
+            "str": 1,
+            "stp": 2
+          },
+          "macs": {
+            "mul.4s": 2,
+            "mla.4s": 2
+          }
+        }
+      ]
+    ]
+  }
+}

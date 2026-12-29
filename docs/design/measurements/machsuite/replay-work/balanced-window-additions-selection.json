@@ -1,0 +1,12 @@
+{
+  "baseline": "6199f337322b4c7429cab5893bb3539a8d43f4a3",
+  "candidate": "8ea848cc3d0675dd8640d0bb884ce3ae6c54ffc5",
+  "frozen_before_holdout": true,
+  "optimization_result_sha256": "2650d2678ebaadf30a92a51767d3533687b5aadc4e5990f1c6ff967742268be5",
+  "qualification_sha256": "f78bb903448bb935c4f86a59b20447671da2a05da789f136b1481206f40578f5",
+  "emitted_sha256": "ce29b7b06991737133f4701537aa01a99fcd70b2cce5dcb61e8c52a7d10230d5",
+  "timed_sha256": "10557c77f6b351f5c4a8fd30afc0371412dab25290fe5628c9430dfa9a544e9e",
+  "all_layouts_sha256": "32cfba13da60f93c5342a7ca9f9a78bf0d6396d36e4709388dbe8f5278a904bb",
+  "recovery_sha256": "8bbca82a18d22f80f60e1e243c09468b9290480edb12305cba77e95e1a5255b9",
+  "reason": "The preplanned four-layout comparison confirms a small Stencil 3D complete-call gain and preserves its parity margin. All three compiled entries and stock and large complete calls are inconclusive. Previously qualified cases retain both bounds wherever they had them in the fresh comparator. The proof preserves the original signed admission and checks every regrouped sum at that same bound."
+}

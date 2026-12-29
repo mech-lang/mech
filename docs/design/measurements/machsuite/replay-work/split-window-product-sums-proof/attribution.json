@@ -1,0 +1,95 @@
+{
+  "stencil2d/small": {
+    "before": {
+      "head": 540,
+      "latch": 940,
+      "max_chain": 9,
+      "issued": 101,
+      "operations": {
+        "seed": 6,
+        "accumulate": 48
+      },
+      "loads": 15,
+      "stack": 0,
+      "symbol": "_.Lfn6",
+      "object_sha256": "3f70b9cb043ec164c34e8ac52fbae4a2a2cfd6ee1d5c55a5b5dcf01107818e8a"
+    },
+    "after": {
+      "head": 540,
+      "latch": 964,
+      "max_chain": 6,
+      "issued": 107,
+      "operations": {
+        "seed": 12,
+        "accumulate": 42,
+        "join": 6
+      },
+      "loads": 15,
+      "stack": 0,
+      "symbol": "_.Lfn6",
+      "object_sha256": "6126d98232d84f9b0772beac5d7106a7f514ccb2b88769bc9517e60255073402"
+    }
+  },
+  "stencil2d/stock": {
+    "before": {
+      "head": 480,
+      "latch": 896,
+      "max_chain": 9,
+      "issued": 105,
+      "operations": {
+        "seed": 6,
+        "accumulate": 48
+      },
+      "loads": 15,
+      "stack": 0,
+      "symbol": "_.Lfn6",
+      "object_sha256": "4b33b21ce270d3a2ec19f87dd2445d57fb1ab9be1110509838132b0f7383fd75"
+    },
+    "after": {
+      "head": 480,
+      "latch": 920,
+      "max_chain": 6,
+      "issued": 111,
+      "operations": {
+        "seed": 12,
+        "accumulate": 42,
+        "join": 6
+      },
+      "loads": 15,
+      "stack": 0,
+      "symbol": "_.Lfn6",
+      "object_sha256": "a04ce934ddcadcb33f32a226a3734a58003552bd5c9bec2c6ec52a50554e95e6"
+    }
+  },
+  "stencil2d/large": {
+    "before": {
+      "head": 552,
+      "latch": 984,
+      "max_chain": 9,
+      "issued": 109,
+      "operations": {
+        "seed": 6,
+        "accumulate": 48
+      },
+      "loads": 15,
+      "stack": 0,
+      "symbol": "_.Lfn6",
+      "object_sha256": "44713d2d37a997f614d62cfbb23df70fe1ec85172104beac1b093a85bce7b363"
+    },
+    "after": {
+      "head": 552,
+      "latch": 1008,
+      "max_chain": 6,
+      "issued": 115,
+      "operations": {
+        "seed": 12,
+        "accumulate": 42,
+        "join": 6
+      },
+      "loads": 15,
+      "stack": 0,
+      "symbol": "_.Lfn6",
+      "object_sha256": "30bfeb8b5d9851284005f7f41c2c65906f4a280697546cdac462c251d5446f94"
+    }
+  }
+}

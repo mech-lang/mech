@@ -1,0 +1,18 @@
+{
+  "previous": "1525078e2fa01472da5efa2bc33638c6437a44b6",
+  "candidate": "2abe1f96d1d9a9fc01fc5c060e40117dd475b2b8",
+  "profile": "18d954d84166da70bffc7e9701a57be0cfbb23172520dfad80fdb81ab8efcb0d",
+  "proof": "1dca3604bd8e89ce2022629c764d8aae0d72745f70c2cbb88a03578b83221aa0",
+  "changed": [
+    "md-grid/small",
+    "md-grid/stock",
+    "md-grid/large"
+  ],
+  "hypothesis": "Replace equivalent fixed reads of a shared one-based index with one test against the admitted minimum length. Fold this into the existing schedule admission and remove the repeated guard branches. Preserve the checked fallback for every failure.",
+  "design": "All 30 primary cases. Every changed case gets two fixed entries and a first-paired-vector-division matched arm. Four equal layout weights with 48 paired blocks and all six ABC orders eight times per layout and boundary. 10000 bootstrap draws. Compiled entry and complete call. The first 48 observations per changed layout and boundary plus 144 more interleaved observations are one fixed 192-block sample. All six orders occur 32 times. Use all 192 in each layout, with 4 equally weighted layouts and 10000 paired bootstrap draws. The full primary table retains the 48 common blocks per case.",
+  "criterion": "Retain supported local gains in changed cases. Diagnose confirmed tradeoffs. Ignore variation on identical workers. Parity requires both unrounded upper 95% Mech/C bounds below one. Freeze before opening holdout. Require a supported matched gain on at least one affected boundary. Diagnose any supported regressions with machine evidence. Distinguish the two full programs from the four controlled placements. Verify the common predicate and all ordinary failure paths.",
+  "schedule": "cfa5a0aaaebf123796fafc5c3fd55135cda1e7ee4fb60c4a10baa2a8585a03c5",
+  "fixed_limits": "3b8402ae6dacbc6ac4674ec32331bd6142f7bc729b22d111129bba9e18038a8f",
+  "precision_plan": "06ac828d573d12d7c91195c7ec1b7f7f300750726b138a0d392b6425fca2bb54",
+  "clip_proof": "53cd7f61d6f2cbff2e6e446298c44c073777e6d8f1723112a9179a57673fe9fb"
+}

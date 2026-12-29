@@ -1,0 +1,245 @@
+{
+  "ellpack/small": {
+    "before": {
+      "sha": "d81ad1dc74dd78e311d6bb18c47f1b539b6b3971a4d1e8552dcb0b0241e7b03c",
+      "fold": {
+        "fixed_width": 10,
+        "gather_length": 247,
+        "header": 7,
+        "rows": 247,
+        "seed_bits": 0,
+        "term_capacity": 2470,
+        "unrolled": true
+      },
+      "hot": {
+        "ldr": 30,
+        "cmp": 11,
+        "b.hs": 10,
+        "fmul": 10,
+        "fadd": 10,
+        "str": 1,
+        "add": 4,
+        "b.eq": 1,
+        "mov": 1,
+        "b": 1
+      },
+      "bounds": [
+        24,
+        336
+      ],
+      "leaf_bytes": 364,
+      "instructions": 79
+    },
+    "after": {
+      "sha": "0c9ab5e0d009afd4f38b0fd9ca4b481e2d372e7c5850dbeb7a79b76846cd1e82",
+      "fold": {
+        "fixed_width": 10,
+        "gather_length": 247,
+        "header": 7,
+        "rows": 247,
+        "seed_bits": 0,
+        "term_capacity": 2470,
+        "unrolled": true
+      },
+      "hot": {
+        "ldr": 30,
+        "fmul": 10,
+        "fadd": 10,
+        "str": 1,
+        "add": 4,
+        "cmp": 1,
+        "b.eq": 1,
+        "mov": 1,
+        "b": 1
+      },
+      "bounds": [
+        200,
+        432
+      ],
+      "leaf_bytes": 460,
+      "instructions": 59,
+      "scan": {
+        "ldp": 4,
+        "sub": 1,
+        "add": 1,
+        "umax.4s": 8,
+        "cbnz": 1
+      },
+      "scan_bounds": [
+        36,
+        92
+      ],
+      "groups": 154,
+      "tail": 6,
+      "rechecked": 10,
+      "checks_removed": 2470
+    },
+    "body_pct": [
+      95.6763925729443,
+      96.22721492157694
+    ],
+    "strict_c": 48
+  },
+  "ellpack/stock": {
+    "before": {
+      "sha": "d8a4e29345068f25bda666d10db2602dcb6d704f042d5a86d2c4f329dc99b088",
+      "fold": {
+        "fixed_width": 10,
+        "gather_length": 494,
+        "header": 7,
+        "rows": 494,
+        "seed_bits": 0,
+        "term_capacity": 4940,
+        "unrolled": true
+      },
+      "hot": {
+        "ldr": 30,
+        "cmp": 11,
+        "b.hs": 10,
+        "fmul": 10,
+        "fadd": 10,
+        "str": 1,
+        "add": 4,
+        "b.eq": 1,
+        "mov": 1,
+        "b": 1
+      },
+      "bounds": [
+        24,
+        336
+      ],
+      "leaf_bytes": 364,
+      "instructions": 79
+    },
+    "after": {
+      "sha": "902196415aa1a4291b5ba9a8caf4dd52cbc86634f594f44a906a6cd9185f9d24",
+      "fold": {
+        "fixed_width": 10,
+        "gather_length": 494,
+        "header": 7,
+        "rows": 494,
+        "seed_bits": 0,
+        "term_capacity": 4940,
+        "unrolled": true
+      },
+      "hot": {
+        "ldr": 30,
+        "fmul": 10,
+        "fadd": 10,
+        "str": 1,
+        "add": 4,
+        "cmp": 1,
+        "b.eq": 1,
+        "mov": 1,
+        "b": 1
+      },
+      "bounds": [
+        200,
+        432
+      ],
+      "leaf_bytes": 460,
+      "instructions": 59,
+      "scan": {
+        "ldp": 4,
+        "sub": 1,
+        "add": 1,
+        "umax.4s": 8,
+        "cbnz": 1
+      },
+      "scan_bounds": [
+        36,
+        92
+      ],
+      "groups": 308,
+      "tail": 12,
+      "rechecked": 4,
+      "checks_removed": 4940
+    },
+    "body_pct": [
+      98.18304172274563,
+      98.12949640287769
+    ],
+    "strict_c": 48
+  },
+  "ellpack/large": {
+    "before": {
+      "sha": "2c54d95a3be39f33497661fd56b374f99801feeab3bf3be273c44e537ed57df5",
+      "fold": {
+        "fixed_width": 10,
+        "gather_length": 988,
+        "header": 7,
+        "rows": 988,
+        "seed_bits": 0,
+        "term_capacity": 9880,
+        "unrolled": true
+      },
+      "hot": {
+        "ldr": 30,
+        "cmp": 11,
+        "b.hs": 10,
+        "fmul": 10,
+        "fadd": 10,
+        "str": 1,
+        "add": 4,
+        "b.eq": 1,
+        "mov": 1,
+        "b": 1
+      },
+      "bounds": [
+        28,
+        340
+      ],
+      "leaf_bytes": 368,
+      "instructions": 79
+    },
+    "after": {
+      "sha": "156f34949dd153d822d10d5c6a8458146f505b89373e87948562276772fa0c2e",
+      "fold": {
+        "fixed_width": 10,
+        "gather_length": 988,
+        "header": 7,
+        "rows": 988,
+        "seed_bits": 0,
+        "term_capacity": 9880,
+        "unrolled": true
+      },
+      "hot": {
+        "ldr": 30,
+        "fmul": 10,
+        "fadd": 10,
+        "str": 1,
+        "add": 4,
+        "cmp": 1,
+        "b.eq": 1,
+        "mov": 1,
+        "b": 1
+      },
+      "bounds": [
+        208,
+        440
+      ],
+      "leaf_bytes": 468,
+      "instructions": 59,
+      "scan": {
+        "ldp": 4,
+        "sub": 1,
+        "add": 1,
+        "umax.4s": 8,
+        "cbnz": 1
+      },
+      "scan_bounds": [
+        36,
+        92
+      ],
+      "groups": 617,
+      "tail": 8,
+      "rechecked": 8,
+      "checks_removed": 9880
+    },
+    "body_pct": [
+      99.22091412742382,
+      97.82546494992847
+    ],
+    "strict_c": 48
+  }
+}

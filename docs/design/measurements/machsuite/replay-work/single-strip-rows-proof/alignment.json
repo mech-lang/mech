@@ -1,0 +1,30 @@
+{
+  "entry/stencil3d/small": {
+    "A": {
+      "first_arithmetic": "0x10003ee74",
+      "leaf": "0x10003ec00",
+      "verified_words": 470,
+      "worker": "4c122aa9ecc811095c08c5e9a70a98cfac1331bbd2b1e69ebcc90ed186ec712c"
+    },
+    "B": {
+      "first_arithmetic": "0x10003ee74",
+      "leaf": "0x10003ec08",
+      "verified_words": 431,
+      "worker": "2f0911636cf314ea48d5de80fd4b74b5e812a7646700b18763ff976a35542331"
+    }
+  },
+  "whole/stencil3d/small": {
+    "A": {
+      "first_arithmetic": "0x10003eef4",
+      "leaf": "0x10003ec80",
+      "verified_words": 470,
+      "worker": "57149b6ca8efdd22a1ff098c52a8f09b233479b4f6c695b66128b2a6b4f13b21"
+    },
+    "B": {
+      "first_arithmetic": "0x10003eef4",
+      "leaf": "0x10003ec88",
+      "verified_words": 431,
+      "worker": "9c57f9f0bd0e52ef5ddd25ac6b06231d16e844f37c07df1a44682df994fd7ff6"
+    }
+  }
+}

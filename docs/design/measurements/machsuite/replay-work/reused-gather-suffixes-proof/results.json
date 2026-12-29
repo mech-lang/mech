@@ -1,0 +1,698 @@
+{
+  "ellpack/large": {
+    "baseline": {
+      "sha": "8232aff3fdd27242aeed7c9e0ee69862180a25c0774db5fee8b6b4db8c0c4340",
+      "proof": {
+        "fixed_width": 10,
+        "gather_length": 988,
+        "header": 7,
+        "rows": 988,
+        "seed_bits": 0,
+        "term_capacity": 9880,
+        "unrolled": true
+      },
+      "leaf_bytes": 512,
+      "guard_sites": [
+        112,
+        136,
+        292,
+        320
+      ],
+      "checked_keys_per_guard": [
+        2,
+        2,
+        4,
+        2
+      ],
+      "first_pair_gathers": [
+        116,
+        120
+      ],
+      "bound_constant_loads": [],
+      "loop_first_hint": 88,
+      "loop_end": 464,
+      "counts": {
+        "prfm": 2,
+        "ldp": 10,
+        "cmp": 5,
+        "ccmp": 6,
+        "b.hs": 4,
+        "ldr": 11,
+        "orr": 11,
+        "cbnz": 1,
+        "zip1.2d": 7,
+        "fmul.2d": 7,
+        "fadd": 15,
+        "mov": 8,
+        "fcmp": 1,
+        "b.vc": 1,
+        "str": 1,
+        "add": 3,
+        "b.eq": 1,
+        "b": 1
+      },
+      "repeated_output_limits": [],
+      "padding_branch": 216,
+      "raw_key_load_pairs": [
+        100,
+        124,
+        148,
+        156,
+        164
+      ],
+      "padding_lane_transfers": [],
+      "frame_accesses_outside_loop": 9,
+      "rows": {
+        "rows": 988,
+        "padded_rows": 838,
+        "gathers": 4852,
+        "instructions": 59512,
+        "branches": 7065,
+        "bounds_branches": 2276,
+        "opcodes": {
+          "cmp": 4252,
+          "b.hs": 3264,
+          "prfm": 1962,
+          "ldp": 9042,
+          "ccmp": 2576,
+          "ldr": 5002,
+          "orr": 10868,
+          "cbnz": 988,
+          "zip1.2d": 2426,
+          "fmul.2d": 2426,
+          "fadd": 5690,
+          "mov": 3413,
+          "fcmp": 838,
+          "b.vc": 838,
+          "str": 988,
+          "add": 2964,
+          "b.eq": 988,
+          "b": 987
+        }
+      },
+      "addresses": {
+        "entry": 4295217408,
+        "whole": 4295217408
+      }
+    },
+    "candidate": {
+      "head": 84,
+      "instructions": 55898,
+      "gathers": 3772,
+      "stores": 988,
+      "ordered_additions": 4752,
+      "useful_terms": {
+        "2": 292,
+        "4": 546,
+        "6": 106,
+        "8": 36,
+        "10": 8
+      },
+      "linear_input_bytes": 158080,
+      "stack_operands": 0,
+      "opcodes": {
+        "cmp": 3862,
+        "b.hs": 2874,
+        "prfm": 1962,
+        "ldp": 4940,
+        "ldr": 4760,
+        "ccmp": 1886,
+        "orr.16b": 6916,
+        "zip1.2d": 1886,
+        "fmul.2d": 1886,
+        "fadd": 4752,
+        "mov": 2873,
+        "umaxp.4s": 1878,
+        "mov.d": 3674,
+        "cbz": 1834,
+        "b": 2955,
+        "fcmp": 988,
+        "b.vs": 988,
+        "str": 988,
+        "add": 2964,
+        "b.eq": 988,
+        "cbnz": 44
+      },
+      "leaf_bytes": 876
+    },
+    "timed": {
+      "whole/primary": {
+        "root": {
+          "A": 4294990720,
+          "B": 4294990720
+        },
+        "leaf": {
+          "A": 4295217408,
+          "B": 4295217408
+        }
+      },
+      "entry/primary": {
+        "root": {
+          "A": 4294990848,
+          "B": 4294990848
+        },
+        "leaf": {
+          "A": 4295217408,
+          "B": 4295217408
+        }
+      },
+      "entry/2e00": {
+        "root": {
+          "A": 4294995456,
+          "B": 4294995456
+        },
+        "leaf": {
+          "A": 4295222016,
+          "B": 4295222016
+        }
+      },
+      "entry/2e80": {
+        "root": {
+          "A": 4294995584,
+          "B": 4294995584
+        },
+        "leaf": {
+          "A": 4295222144,
+          "B": 4295222144
+        }
+      },
+      "whole/2e00": {
+        "root": {
+          "A": 4294995456,
+          "B": 4294995456
+        },
+        "leaf": {
+          "A": 4295222144,
+          "B": 4295222144
+        }
+      },
+      "whole/2e80": {
+        "root": {
+          "A": 4294995584,
+          "B": 4294995584
+        },
+        "leaf": {
+          "A": 4295222272,
+          "B": 4295222272
+        }
+      }
+    }
+  },
+  "ellpack/small": {
+    "baseline": {
+      "loop_head": 108,
+      "first_gather": 176,
+      "first_gather_index": 17,
+      "sha": "fac7af019f7a5126944380ed8ac2e532306d23a852f0037e4a0b185f6fd2dfec",
+      "proof": {
+        "fixed_width": 10,
+        "gather_length": 247,
+        "header": 7,
+        "rows": 247,
+        "seed_bits": 0,
+        "term_capacity": 2470,
+        "unrolled": true
+      },
+      "bytes": 1700,
+      "rows": 247,
+      "skipped_pairs": 41,
+      "padded_rows": 229,
+      "padded_pairs": 107,
+      "full": {
+        "instructions": 11032,
+        "value_loads": 932,
+        "reductions": 156,
+        "vector_to_integer": 156,
+        "branches": 1177,
+        "prefetches": 480,
+        "writes": 124,
+        "output_cells": 247,
+        "stack_operands": 0,
+        "ordered_additions": 1161,
+        "multiplication_lanes": 932,
+        "opcodes": {
+          "cmp": 490,
+          "b.hs": 366,
+          "prfm": 480,
+          "ldp": 1307,
+          "add": 618,
+          "ccmp": 689,
+          "ldr": 1444,
+          "orr": 369,
+          "cbnz": 279,
+          "zip1.2d": 482,
+          "fmul.2d": 466,
+          "uzp1.2d": 205,
+          "fadd.2d": 517,
+          "uzp2.2d": 205,
+          "mov": 301,
+          "fcmp": 124,
+          "b.vc": 83,
+          "orr.16b": 1595,
+          "umaxp.4s": 156,
+          "mov.d": 156,
+          "b": 284,
+          "str": 124,
+          "b.eq": 124,
+          "fadd": 127,
+          "b.vs": 41
+        }
+      },
+      "warm_padded": {
+        "instructions": 2886,
+        "value_loads": 156,
+        "reductions": 39,
+        "vector_to_integer": 39,
+        "branches": 351,
+        "prefetches": 156,
+        "writes": 39,
+        "output_cells": 78,
+        "stack_operands": 0,
+        "ordered_additions": 234,
+        "multiplication_lanes": 156,
+        "opcodes": {
+          "cmp": 117,
+          "b.hs": 78,
+          "prfm": 156,
+          "ldp": 390,
+          "add": 195,
+          "ccmp": 117,
+          "ldr": 312,
+          "orr": 117,
+          "cbnz": 78,
+          "orr.16b": 546,
+          "umaxp.4s": 39,
+          "mov.d": 39,
+          "zip1.2d": 78,
+          "fmul.2d": 78,
+          "uzp1.2d": 39,
+          "fadd.2d": 117,
+          "uzp2.2d": 39,
+          "mov": 78,
+          "fcmp": 39,
+          "b.vs": 39,
+          "b": 117,
+          "str": 39,
+          "b.eq": 39
+        }
+      },
+      "warm_ordinary": {
+        "instructions": 7880,
+        "value_loads": 756,
+        "reductions": 113,
+        "vector_to_integer": 113,
+        "branches": 795,
+        "prefetches": 324,
+        "writes": 81,
+        "output_cells": 162,
+        "stack_operands": 0,
+        "ordered_additions": 900,
+        "multiplication_lanes": 756,
+        "opcodes": {
+          "cmp": 360,
+          "b.hs": 279,
+          "prfm": 324,
+          "ldp": 882,
+          "add": 405,
+          "ccmp": 558,
+          "ldr": 1098,
+          "orr": 243,
+          "cbnz": 194,
+          "zip1.2d": 394,
+          "fmul.2d": 378,
+          "uzp1.2d": 162,
+          "fadd.2d": 389,
+          "uzp2.2d": 162,
+          "mov": 216,
+          "fcmp": 81,
+          "b.vc": 81,
+          "orr.16b": 1004,
+          "umaxp.4s": 113,
+          "mov.d": 113,
+          "b": 160,
+          "str": 81,
+          "b.eq": 81,
+          "fadd": 122
+        }
+      },
+      "timed_addresses": {
+        "entry/primary": 4295216640,
+        "whole/primary": 4295216768,
+        "entry/2e00": 4295221888,
+        "entry/2e80": 4295222016,
+        "whole/2e00": 4295222144,
+        "whole/2e80": 4295222272
+      }
+    },
+    "candidate": {
+      "head": 64,
+      "instructions": 12480,
+      "gathers": 744,
+      "stores": 247,
+      "ordered_additions": 991,
+      "useful_terms": {
+        "2": 142,
+        "4": 87,
+        "6": 16,
+        "8": 2
+      },
+      "linear_input_bytes": 39520,
+      "stack_operands": 0,
+      "opcodes": {
+        "cmp": 866,
+        "b.hs": 619,
+        "prfm": 480,
+        "ldp": 1235,
+        "ldr": 991,
+        "ccmp": 372,
+        "orr.16b": 1729,
+        "zip1.2d": 372,
+        "fmul.2d": 372,
+        "fadd": 991,
+        "mov": 618,
+        "umaxp.4s": 372,
+        "mov.d": 622,
+        "cbz": 370,
+        "b": 740,
+        "fcmp": 247,
+        "b.vs": 247,
+        "str": 247,
+        "add": 741,
+        "b.eq": 247,
+        "cbnz": 2
+      },
+      "leaf_bytes": 820
+    },
+    "timed": {
+      "whole/primary": {
+        "root": {
+          "A": 4294990080,
+          "B": 4294990080
+        },
+        "leaf": {
+          "A": 4295216768,
+          "B": 4295216768
+        }
+      },
+      "entry/primary": {
+        "root": {
+          "A": 4294990208,
+          "B": 4294990208
+        },
+        "leaf": {
+          "A": 4295216640,
+          "B": 4295216640
+        }
+      },
+      "entry/2e00": {
+        "root": {
+          "A": 4294995456,
+          "B": 4294995456
+        },
+        "leaf": {
+          "A": 4295221888,
+          "B": 4295221888
+        }
+      },
+      "entry/2e80": {
+        "root": {
+          "A": 4294995584,
+          "B": 4294995584
+        },
+        "leaf": {
+          "A": 4295222016,
+          "B": 4295222016
+        }
+      },
+      "whole/2e00": {
+        "root": {
+          "A": 4294995456,
+          "B": 4294995456
+        },
+        "leaf": {
+          "A": 4295222144,
+          "B": 4295222144
+        }
+      },
+      "whole/2e80": {
+        "root": {
+          "A": 4294995584,
+          "B": 4294995584
+        },
+        "leaf": {
+          "A": 4295222272,
+          "B": 4295222272
+        }
+      }
+    }
+  },
+  "ellpack/stock": {
+    "baseline": {
+      "loop_head": 100,
+      "first_gather": 168,
+      "first_gather_index": 17,
+      "sha": "aa231cb9d9a0b656090e30596df0c2a024db79c5bf0f87dc417db62f914a1694",
+      "proof": {
+        "fixed_width": 10,
+        "gather_length": 494,
+        "header": 7,
+        "rows": 494,
+        "seed_bits": 0,
+        "term_capacity": 4940,
+        "unrolled": true
+      },
+      "bytes": 1328,
+      "rows": 494,
+      "skipped_pairs": 26,
+      "padded_rows": 419,
+      "padded_pairs": 178,
+      "full": {
+        "instructions": 24513,
+        "value_loads": 2322,
+        "reductions": 385,
+        "vector_to_integer": 385,
+        "branches": 2504,
+        "prefetches": 972,
+        "writes": 247,
+        "output_cells": 494,
+        "stack_operands": 0,
+        "ordered_additions": 2741,
+        "multiplication_lanes": 2322,
+        "opcodes": {
+          "cmp": 1112,
+          "b.hs": 865,
+          "prfm": 972,
+          "ldp": 2770,
+          "add": 1235,
+          "ccmp": 1704,
+          "ldr": 3385,
+          "orr": 741,
+          "cbnz": 632,
+          "zip1.2d": 1230,
+          "fmul.2d": 1161,
+          "uzp1.2d": 468,
+          "fadd.2d": 1114,
+          "uzp2.2d": 468,
+          "mov": 718,
+          "fcmp": 247,
+          "b.vc": 221,
+          "orr.16b": 3154,
+          "umaxp.4s": 385,
+          "mov.d": 385,
+          "b": 513,
+          "str": 247,
+          "b.eq": 247,
+          "fadd": 513,
+          "b.vs": 26
+        }
+      },
+      "warm_padded": {
+        "instructions": 1850,
+        "value_loads": 100,
+        "reductions": 25,
+        "vector_to_integer": 25,
+        "branches": 225,
+        "prefetches": 100,
+        "writes": 25,
+        "output_cells": 50,
+        "stack_operands": 0,
+        "ordered_additions": 150,
+        "multiplication_lanes": 100,
+        "opcodes": {
+          "cmp": 75,
+          "b.hs": 50,
+          "prfm": 100,
+          "ldp": 250,
+          "add": 125,
+          "ccmp": 75,
+          "ldr": 200,
+          "orr": 75,
+          "cbnz": 50,
+          "orr.16b": 350,
+          "umaxp.4s": 25,
+          "mov.d": 25,
+          "zip1.2d": 50,
+          "fmul.2d": 50,
+          "uzp1.2d": 25,
+          "fadd.2d": 75,
+          "uzp2.2d": 25,
+          "mov": 50,
+          "fcmp": 25,
+          "b.vs": 25,
+          "b": 75,
+          "str": 25,
+          "b.eq": 25
+        }
+      },
+      "warm_ordinary": {
+        "instructions": 22343,
+        "value_loads": 2194,
+        "reductions": 356,
+        "vector_to_integer": 356,
+        "branches": 2244,
+        "prefetches": 872,
+        "writes": 218,
+        "output_cells": 436,
+        "stack_operands": 0,
+        "ordered_additions": 2555,
+        "multiplication_lanes": 2194,
+        "opcodes": {
+          "cmp": 1022,
+          "b.hs": 804,
+          "prfm": 872,
+          "ldp": 2480,
+          "add": 1090,
+          "ccmp": 1608,
+          "ldr": 3141,
+          "orr": 654,
+          "cbnz": 574,
+          "zip1.2d": 1166,
+          "fmul.2d": 1097,
+          "uzp1.2d": 436,
+          "fadd.2d": 1021,
+          "uzp2.2d": 436,
+          "mov": 661,
+          "fcmp": 218,
+          "b.vc": 218,
+          "orr.16b": 2754,
+          "umaxp.4s": 356,
+          "mov.d": 356,
+          "b": 430,
+          "str": 218,
+          "b.eq": 218,
+          "fadd": 513
+        }
+      },
+      "timed_addresses": {
+        "entry/primary": 4295222400,
+        "whole/primary": 4295222528,
+        "entry/2e00": 4295221888,
+        "entry/2e80": 4295222016,
+        "whole/2e00": 4295222144,
+        "whole/2e80": 4295222272
+      }
+    },
+    "candidate": {
+      "head": 64,
+      "instructions": 27941,
+      "gathers": 1886,
+      "stores": 494,
+      "ordered_additions": 2376,
+      "useful_terms": {
+        "2": 146,
+        "4": 273,
+        "6": 53,
+        "8": 18,
+        "10": 4
+      },
+      "linear_input_bytes": 79040,
+      "stack_operands": 0,
+      "opcodes": {
+        "cmp": 1931,
+        "b.hs": 1437,
+        "prfm": 974,
+        "ldp": 2470,
+        "ldr": 2380,
+        "ccmp": 943,
+        "orr.16b": 3458,
+        "zip1.2d": 943,
+        "fmul.2d": 943,
+        "fadd": 2376,
+        "mov": 1436,
+        "umaxp.4s": 939,
+        "mov.d": 1837,
+        "cbz": 917,
+        "b": 1477,
+        "fcmp": 494,
+        "b.vs": 494,
+        "str": 494,
+        "add": 1482,
+        "b.eq": 494,
+        "cbnz": 22
+      },
+      "leaf_bytes": 820
+    },
+    "timed": {
+      "whole/primary": {
+        "root": {
+          "A": 4294995840,
+          "B": 4294995840
+        },
+        "leaf": {
+          "A": 4295222528,
+          "B": 4295222528
+        }
+      },
+      "entry/primary": {
+        "root": {
+          "A": 4294995968,
+          "B": 4294995968
+        },
+        "leaf": {
+          "A": 4295222400,
+          "B": 4295222400
+        }
+      },
+      "entry/2e00": {
+        "root": {
+          "A": 4294995456,
+          "B": 4294995456
+        },
+        "leaf": {
+          "A": 4295221888,
+          "B": 4295221888
+        }
+      },
+      "entry/2e80": {
+        "root": {
+          "A": 4294995584,
+          "B": 4294995584
+        },
+        "leaf": {
+          "A": 4295222016,
+          "B": 4295222016
+        }
+      },
+      "whole/2e00": {
+        "root": {
+          "A": 4294995456,
+          "B": 4294995456
+        },
+        "leaf": {
+          "A": 4295222144,
+          "B": 4295222144
+        }
+      },
+      "whole/2e80": {
+        "root": {
+          "A": 4294995584,
+          "B": 4294995584
+        },
+        "leaf": {
+          "A": 4295222272,
+          "B": 4295222272
+        }
+      }
+    }
+  }
+}

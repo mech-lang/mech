@@ -1,0 +1,15 @@
+{
+  "previous": "dd83ff7962996e9098eda3a7af7b146d14b3b614",
+  "candidate": "38eac61724db3da07895d84eadbfb2fabe4d95a0",
+  "profile": "a28e0882dc812cd3ef3502ff56598187690e797da4e8f5f32a1f982885db1308",
+  "proof": "a66a9e045b32fd5fc3c84a67037d09ad80417dcf4a3fdda3a6e064152469d320",
+  "changed": [
+    "stencil3d/small",
+    "stencil3d/stock",
+    "stencil3d/large"
+  ],
+  "hypothesis": "Hoist edge selection into invariant coefficient broadcasts after proving the root is a copy on every excluded lane. Preserve I16 input bounds, all I32 product and sum checks, exact fallback and memory lifetimes. Count mask selections inside and outside the loop.",
+  "design": "All 30 primary cases. Every changed case gets two fixed entries and a stencil-arithmetic-loop matched arm. Four equal layout weights with 48 paired blocks and all six ABC orders eight times per layout and boundary. 10000 bootstrap draws. Compiled entry and complete call.",
+  "criterion": "Retain supported local gains in changed cases. Diagnose confirmed tradeoffs. Ignore variation on identical workers. Parity requires both unrounded upper 95% Mech/C bounds below one. Freeze before opening holdout.",
+  "schedule": "738f851f749f4108bf4f57f44c2e86944548e8c01be4286f41fd60462d92fb2d"
+}

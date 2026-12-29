@@ -1,0 +1,7 @@
+{
+  "baseline": "732d85e000f66c988eec459e8331e9411d467574",
+  "candidate": "d3a38ad9eb749c786a9c193268e1804d6b93e835",
+  "optimization_result_sha256": "78bf638fe54b05122718c1f88a72ba56eaaa68bbe2faf11a70187ca0947d0954",
+  "frozen_before_holdout": true,
+  "reason": "The private two-cursor selection passes exact outputs and failure replay. All six placement-matched Merge Sort comparisons support a speedup across three input sizes. The other 27 optimization cases have byte-identical linked workers."
+}

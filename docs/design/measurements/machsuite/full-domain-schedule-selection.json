@@ -1,0 +1,15 @@
+{
+  "baseline": "906d14183a2584589229d9aaf478107dd7f96594",
+  "candidate": "1525078e2fa01472da5efa2bc33638c6437a44b6",
+  "frozen_before_holdout": true,
+  "optimization_result_sha256": "18d954d84166da70bffc7e9701a57be0cfbb23172520dfad80fdb81ab8efcb0d",
+  "qualification_sha256": "afd77b644d62d0cfd3fbe673bcd855a18e89a3627fe9f718dd878a91be0985fa",
+  "emitted_sha256": "53cd7f61d6f2cbff2e6e446298c44c073777e6d8f1723112a9179a57673fe9fb",
+  "timed_sha256": "a98fef90aab468edf14f3495ac2d33d2a478c703525a06c2d958d301feb56f17",
+  "all_layouts_sha256": "804247912d8ce89d65777ea321a39a7aa20411b9f63c72298e81c9188f64589f",
+  "recovery_sha256": "7164469510c78990a5c6ca00a67b2abdb6586ee29d76a462a774e0a406ba7dc5",
+  "direct_checks_sha256": "55cf63c267156f745abc429e4e8edaf086acacdd2c566b7fbd87e9686045f06d",
+  "reason": "Restored the historical full-domain object and preserved the other 29 objects exactly. Supported gains across four placements in neither boundary. Confirmed losses in the changed code: none. Small MD Grid exactly matches the pre-regression worker in both forms at both boundaries. The paired intervals include zero. Retain the established full-domain schedule under the prespecified restoration criterion and make no speedup claim.",
+  "alignment_sha256": "a961ba9bc5e630490c0a6b2aaedf18b38dd8d188994ff440e2a86e8e8e843c4d",
+  "experiment_sha256": "64993230a34838fb8986f87b1b5c3532f14d7a03db392e90d5e918b8f297020c"
+}

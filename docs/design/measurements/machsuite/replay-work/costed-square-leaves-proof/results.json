@@ -1,0 +1,434 @@
+{
+  "backprop/large": {
+    "before": {
+      "symbol": "_mech_compact_closed_v2",
+      "loop": [
+        49896,
+        50012
+      ],
+      "groups": 208,
+      "opcode_counts": {
+        "add": 4,
+        "ldp": 2,
+        "fmul.2d": 6,
+        "fsub.2d": 2,
+        "stp": 1,
+        "ldr": 2,
+        "fadd": 4,
+        "mov": 2,
+        "uzp2.4s": 1,
+        "shl.4s": 1,
+        "umax.4s": 1,
+        "cmp": 1,
+        "b.hs": 1,
+        "str": 1,
+        "b": 1
+      },
+      "stack_operands_per_group": 3,
+      "loop_instructions_per_example": 6240,
+      "object_sha256": "0bd56d73b989addb9f2b904065103d6871900401bc43a5f526ff73c988b91b7f",
+      "root_bytes": 70132,
+      "root_frame": 4832,
+      "matched": {
+        "entry/primary": {
+          "root": 4294987136,
+          "function": 4294987136,
+          "loop": 4295037032
+        },
+        "whole/primary": {
+          "root": 4294987008,
+          "function": 4294987008,
+          "loop": 4295036904
+        },
+        "entry/2e00": {
+          "root": 4294995456,
+          "function": 4294995456,
+          "loop": 4295045352
+        },
+        "entry/2e80": {
+          "root": 4294995584,
+          "function": 4294995584,
+          "loop": 4295045480
+        },
+        "whole/2e00": {
+          "root": 4294995456,
+          "function": 4294995456,
+          "loop": 4295045352
+        },
+        "whole/2e80": {
+          "root": 4294995584,
+          "function": 4294995584,
+          "loop": 4295045480
+        }
+      },
+      "completed_sum_check": null,
+      "preserved_large": [
+        "_.Lfn10",
+        1896,
+        1984
+      ],
+      "root_text_sha256": "4c2f397ed8f5488d367882e625c0f463053cf68f939c81e4a3528db17c35879f",
+      "leaf_bytes": 70132
+    },
+    "after": {
+      "symbol": "_.Lfnf",
+      "loop": [
+        2152,
+        2240
+      ],
+      "groups": 208,
+      "opcode_counts": {
+        "add": 4,
+        "ldp": 2,
+        "fmul.2d": 6,
+        "fsub.2d": 2,
+        "stp": 1,
+        "fadd": 4,
+        "mov": 2,
+        "cmp": 1,
+        "b.lo": 1
+      },
+      "stack_operands_per_group": 0,
+      "loop_instructions_per_example": 4784,
+      "object_sha256": "f8838da174c8eb080ad1acaa1f1577ff36a8770b8cf8dbd767d95598406baaf1",
+      "root_bytes": 67868,
+      "root_frame": 4224,
+      "matched": {
+        "entry/primary": {
+          "root": 4294987136,
+          "function": 4295287424,
+          "loop": 4295289576
+        },
+        "whole/primary": {
+          "root": 4294987008,
+          "function": 4295288320,
+          "loop": 4295290472
+        },
+        "entry/2e00": {
+          "root": 4294995456,
+          "function": 4295295744,
+          "loop": 4295297896
+        },
+        "entry/2e80": {
+          "root": 4294995584,
+          "function": 4295295872,
+          "loop": 4295298024
+        },
+        "whole/2e00": {
+          "root": 4294995456,
+          "function": 4295296768,
+          "loop": 4295298920
+        },
+        "whole/2e80": {
+          "root": 4294995584,
+          "function": 4295296896,
+          "loop": 4295299048
+        }
+      },
+      "completed_sum_check": 1712,
+      "preserved_large": [
+        "_.Lfn11",
+        1896,
+        1984
+      ],
+      "root_text_sha256": "5f6066dfd1c06d59cd804c16a40b78dd1ba2959f89435e9999c1aabb3b3e1ad8",
+      "leaf_bytes": 2480
+    }
+  },
+  "backprop/small": {
+    "before": {
+      "symbol": "_mech_compact_closed_v2",
+      "loop": [
+        49896,
+        50012
+      ],
+      "groups": 208,
+      "opcode_counts": {
+        "add": 4,
+        "ldp": 2,
+        "fmul.2d": 6,
+        "fsub.2d": 2,
+        "stp": 1,
+        "ldr": 2,
+        "fadd": 4,
+        "mov": 2,
+        "uzp2.4s": 1,
+        "shl.4s": 1,
+        "umax.4s": 1,
+        "cmp": 1,
+        "b.hs": 1,
+        "str": 1,
+        "b": 1
+      },
+      "stack_operands_per_group": 3,
+      "loop_instructions_per_example": 6240,
+      "object_sha256": "f11346db046613459b621d7c03453147fcfdc02e4aee3813ba78b630e9d1af68",
+      "root_bytes": 70132,
+      "root_frame": 4832,
+      "matched": {
+        "entry/primary": {
+          "root": 4294990848,
+          "function": 4294990848,
+          "loop": 4295040744
+        },
+        "whole/primary": {
+          "root": 4294990720,
+          "function": 4294990720,
+          "loop": 4295040616
+        },
+        "entry/2e00": {
+          "root": 4294995456,
+          "function": 4294995456,
+          "loop": 4295045352
+        },
+        "entry/2e80": {
+          "root": 4294995584,
+          "function": 4294995584,
+          "loop": 4295045480
+        },
+        "whole/2e00": {
+          "root": 4294995456,
+          "function": 4294995456,
+          "loop": 4295045352
+        },
+        "whole/2e80": {
+          "root": 4294995584,
+          "function": 4294995584,
+          "loop": 4295045480
+        }
+      },
+      "completed_sum_check": null,
+      "preserved_large": [
+        "_.Lfn10",
+        1896,
+        1984
+      ],
+      "root_text_sha256": "28a37066a1294dfbf5a73f3495b7d0815c1311456f56a8f02a7943b0c4c1e91f",
+      "leaf_bytes": 70132
+    },
+    "after": {
+      "symbol": "_.Lfnf",
+      "loop": [
+        2152,
+        2240
+      ],
+      "groups": 208,
+      "opcode_counts": {
+        "add": 4,
+        "ldp": 2,
+        "fmul.2d": 6,
+        "fsub.2d": 2,
+        "stp": 1,
+        "fadd": 4,
+        "mov": 2,
+        "cmp": 1,
+        "b.lo": 1
+      },
+      "stack_operands_per_group": 0,
+      "loop_instructions_per_example": 4784,
+      "object_sha256": "9b23ebcc72cf250ecf8362ad632f49fd38d30c57e96800dddf77ab968d24fe8b",
+      "root_bytes": 67868,
+      "root_frame": 4224,
+      "matched": {
+        "entry/primary": {
+          "root": 4294990848,
+          "function": 4295291136,
+          "loop": 4295293288
+        },
+        "whole/primary": {
+          "root": 4294990720,
+          "function": 4295292032,
+          "loop": 4295294184
+        },
+        "entry/2e00": {
+          "root": 4294995456,
+          "function": 4295295744,
+          "loop": 4295297896
+        },
+        "entry/2e80": {
+          "root": 4294995584,
+          "function": 4295295872,
+          "loop": 4295298024
+        },
+        "whole/2e00": {
+          "root": 4294995456,
+          "function": 4295296768,
+          "loop": 4295298920
+        },
+        "whole/2e80": {
+          "root": 4294995584,
+          "function": 4295296896,
+          "loop": 4295299048
+        }
+      },
+      "completed_sum_check": 1712,
+      "preserved_large": [
+        "_.Lfn11",
+        1896,
+        1984
+      ],
+      "root_text_sha256": "b0316a576e392253a1db2539b686295beaaf80a3e9129b52dedff0ee420c2bc7",
+      "leaf_bytes": 2480
+    }
+  },
+  "backprop/stock": {
+    "before": {
+      "symbol": "_mech_compact_closed_v2",
+      "loop": [
+        49896,
+        50012
+      ],
+      "groups": 208,
+      "opcode_counts": {
+        "add": 4,
+        "ldp": 2,
+        "fmul.2d": 6,
+        "fsub.2d": 2,
+        "stp": 1,
+        "ldr": 2,
+        "fadd": 4,
+        "mov": 2,
+        "uzp2.4s": 1,
+        "shl.4s": 1,
+        "umax.4s": 1,
+        "cmp": 1,
+        "b.hs": 1,
+        "str": 1,
+        "b": 1
+      },
+      "stack_operands_per_group": 3,
+      "loop_instructions_per_example": 6240,
+      "object_sha256": "0174624b34220deab20ff1fcb980dcd27706896f5696416976126948144e76cd",
+      "root_bytes": 70132,
+      "root_frame": 4832,
+      "matched": {
+        "entry/primary": {
+          "root": 4294991616,
+          "function": 4294991616,
+          "loop": 4295041512
+        },
+        "whole/primary": {
+          "root": 4294991488,
+          "function": 4294991488,
+          "loop": 4295041384
+        },
+        "entry/2e00": {
+          "root": 4294995456,
+          "function": 4294995456,
+          "loop": 4295045352
+        },
+        "entry/2e80": {
+          "root": 4294995584,
+          "function": 4294995584,
+          "loop": 4295045480
+        },
+        "whole/2e00": {
+          "root": 4294995456,
+          "function": 4294995456,
+          "loop": 4295045352
+        },
+        "whole/2e80": {
+          "root": 4294995584,
+          "function": 4294995584,
+          "loop": 4295045480
+        }
+      },
+      "completed_sum_check": null,
+      "preserved_large": [
+        "_.Lfn10",
+        1896,
+        1984
+      ],
+      "root_text_sha256": "cb7c2d00d2bedba250acbf75eab0bf653fd8793638ac5c9f991c96378f09e8c0",
+      "leaf_bytes": 70132,
+      "samples": {
+        "173": {
+          "total": 4541,
+          "update": 410,
+          "sum_stack": 221
+        },
+        "277": {
+          "total": 2803,
+          "update": 219,
+          "sum_stack": 96
+        }
+      }
+    },
+    "after": {
+      "symbol": "_.Lfnf",
+      "loop": [
+        2152,
+        2240
+      ],
+      "groups": 208,
+      "opcode_counts": {
+        "add": 4,
+        "ldp": 2,
+        "fmul.2d": 6,
+        "fsub.2d": 2,
+        "stp": 1,
+        "fadd": 4,
+        "mov": 2,
+        "cmp": 1,
+        "b.lo": 1
+      },
+      "stack_operands_per_group": 0,
+      "loop_instructions_per_example": 4784,
+      "object_sha256": "3c81764ffcd5b043b1f8fdbe600ab8d20b88b622692292ae185fabef9402883c",
+      "root_bytes": 67868,
+      "root_frame": 4224,
+      "matched": {
+        "entry/primary": {
+          "root": 4294991616,
+          "function": 4295291904,
+          "loop": 4295294056
+        },
+        "whole/primary": {
+          "root": 4294991488,
+          "function": 4295292800,
+          "loop": 4295294952
+        },
+        "entry/2e00": {
+          "root": 4294995456,
+          "function": 4295295744,
+          "loop": 4295297896
+        },
+        "entry/2e80": {
+          "root": 4294995584,
+          "function": 4295295872,
+          "loop": 4295298024
+        },
+        "whole/2e00": {
+          "root": 4294995456,
+          "function": 4295296768,
+          "loop": 4295298920
+        },
+        "whole/2e80": {
+          "root": 4294995584,
+          "function": 4295296896,
+          "loop": 4295299048
+        }
+      },
+      "completed_sum_check": 1712,
+      "preserved_large": [
+        "_.Lfn11",
+        1896,
+        1984
+      ],
+      "root_text_sha256": "40645b37afec883013cf47bcdcfc607001b2300322880868d5388bf2674ce325",
+      "leaf_bytes": 2480,
+      "samples": {
+        "173": {
+          "total": 4522,
+          "update": 308,
+          "sum_stack": 0
+        },
+        "277": {
+          "total": 2776,
+          "update": 177,
+          "sum_stack": 0
+        }
+      }
+    }
+  }
+}

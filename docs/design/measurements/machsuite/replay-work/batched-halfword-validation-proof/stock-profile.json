@@ -1,0 +1,38 @@
+{
+  "A/173": {
+    "pack_samples": 596,
+    "total": 1919,
+    "paired_load": 95,
+    "structure_load": 0,
+    "paired_store": 15,
+    "narrowing": 235,
+    "transfer": 1
+  },
+  "A/277": {
+    "pack_samples": 389,
+    "total": 1218,
+    "paired_load": 59,
+    "structure_load": 0,
+    "paired_store": 11,
+    "narrowing": 157,
+    "transfer": 0
+  },
+  "B/173": {
+    "pack_samples": 711,
+    "total": 1960,
+    "paired_load": 0,
+    "structure_load": 134,
+    "paired_store": 227,
+    "narrowing": 0,
+    "transfer": 0
+  },
+  "B/277": {
+    "pack_samples": 459,
+    "total": 1213,
+    "paired_load": 0,
+    "structure_load": 76,
+    "paired_store": 170,
+    "narrowing": 0,
+    "transfer": 0
+  }
+}

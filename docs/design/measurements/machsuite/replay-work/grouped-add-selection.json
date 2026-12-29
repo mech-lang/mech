@@ -1,0 +1,7 @@
+{
+  "baseline": "b3a3f585a1eed275a3ea28197e3113c9ed63d242",
+  "candidate": "956c90c7792591894fdcb02a8da53e9ecd929c84",
+  "optimization_result_sha256": "f714a50710d76780c52d2a8e5c6451ea67c1c380b54dc317feb84b74cfdb2f92",
+  "frozen_before_holdout": true,
+  "reason": "All six Radix Sort measurements improve with lower 95% speedup bounds above 1 under equal linked entry placement. Only the three Radix Sort optimization cases change their generated objects. The grouped additions reuse one checked offset load per group and preserve the first reached arithmetic error."
+}

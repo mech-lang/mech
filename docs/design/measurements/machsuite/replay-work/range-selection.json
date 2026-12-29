@@ -1,0 +1,9 @@
+{
+  "baseline": "b3397159887ae93f2db16921568aa5a27334ddf1",
+  "candidate": "e53dacfbec7b2c1e4ca4613018ccf4a1a3d96cda",
+  "optimization_result_sha256": "83eb70d9c601cfc0e749b86234d5cedc318e2614c50266fedbe847fd36ac175c",
+  "frozen_before_holdout": true,
+  "optimization_qualification_sha256": "2ea1f41aec9362526e8a45b935fc195045d78e0c34c80be03abf39eebe5b71f5",
+  "radix_replay_sha256": "6e51294d778babf3eedf59a8357620bd7be778f90b9f4d835430a40b3c601e3b",
+  "reason": "Retain confirmed complete-call improvements in stock ELLPACK, stock and large SpMV, large Backprop, and the small and large Radix cases. Record the stock SpMV entry loss for placement-controlled diagnosis. Fresh stock Stencil 3D complete-call parity intervals cross 1 in both revisions."
+}

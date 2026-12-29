@@ -1,0 +1,446 @@
+{
+  "schema": "machsuite-partition-v1",
+  "machsuite_commit": "6236e593012cb86b0d2f08d9fb9ba0411ff989b4",
+  "compiler_at_partition_freeze": "f7283193cdae81db373b823850248a18553a6c6c",
+  "partitioned_on": "2026-12-10",
+  "partitions": {
+    "optimization": [
+      "backprop/backprop",
+      "md/grid",
+      "md/knn",
+      "nw/nw",
+      "sort/merge",
+      "sort/radix",
+      "spmv/crs",
+      "spmv/ellpack",
+      "stencil/stencil2d",
+      "stencil/stencil3d"
+    ],
+    "holdout": [
+      "aes/aes",
+      "bfs/bulk",
+      "bfs/queue",
+      "fft/strided",
+      "fft/transpose",
+      "gemm/blocked",
+      "gemm/ncubed",
+      "kmp/kmp",
+      "viterbi/viterbi"
+    ]
+  },
+  "coverage": {
+    "optimization": {
+      "case_count": 10,
+      "fixture_group_count": 6,
+      "floating_point_dominant_count": 5,
+      "input_footprint_counts": {
+        "under_16_kib": 2,
+        "16_to_under_64_kib": 5,
+        "64_kib_and_over": 3
+      },
+      "workloads": {
+        "Dense products": [
+          "Backprop"
+        ],
+        "Scalar math library calls": [
+          "Backprop"
+        ],
+        "Dynamic programming": [
+          "Needleman–Wunsch"
+        ],
+        "Indirect access": [
+          "Molecular dynamics",
+          "Sorting",
+          "Sparse matrix–vector product"
+        ],
+        "Bit operations": [
+          "Sorting"
+        ],
+        "Byte data": [
+          "Needleman–Wunsch"
+        ]
+      }
+    },
+    "holdout": {
+      "case_count": 9,
+      "fixture_group_count": 6,
+      "floating_point_dominant_count": 5,
+      "input_footprint_counts": {
+        "under_16_kib": 2,
+        "16_to_under_64_kib": 3,
+        "64_kib_and_over": 4
+      },
+      "workloads": {
+        "Dense products": [
+          "GEMM"
+        ],
+        "Scalar math library calls": [
+          "FFT"
+        ],
+        "Dynamic programming": [
+          "Viterbi"
+        ],
+        "Indirect access": [
+          "BFS",
+          "KMP",
+          "Viterbi"
+        ],
+        "Bit operations": [
+          "AES",
+          "FFT"
+        ],
+        "Byte data": [
+          "AES",
+          "KMP",
+          "Viterbi"
+        ]
+      }
+    }
+  },
+  "fixture_groups": {
+    "AES": [
+      "aes/aes"
+    ],
+    "Backprop": [
+      "backprop/backprop"
+    ],
+    "BFS": [
+      "bfs/bulk",
+      "bfs/queue"
+    ],
+    "FFT": [
+      "fft/strided",
+      "fft/transpose"
+    ],
+    "GEMM": [
+      "gemm/blocked",
+      "gemm/ncubed"
+    ],
+    "KMP": [
+      "kmp/kmp"
+    ],
+    "Molecular dynamics": [
+      "md/grid",
+      "md/knn"
+    ],
+    "Needleman–Wunsch": [
+      "nw/nw"
+    ],
+    "Sorting": [
+      "sort/merge",
+      "sort/radix"
+    ],
+    "Sparse matrix–vector product": [
+      "spmv/crs",
+      "spmv/ellpack"
+    ],
+    "Stencil": [
+      "stencil/stencil2d",
+      "stencil/stencil3d"
+    ],
+    "Viterbi": [
+      "viterbi/viterbi"
+    ]
+  },
+  "verified_shared_inputs": {
+    "BFS": "Same graph, edge offsets and starting node.",
+    "FFT": "The 512-cell transpose inputs match the first 512 real and imaginary cells of the strided inputs.",
+    "GEMM": "Same input matrices.",
+    "Molecular dynamics": "Same 256 active particle coordinates in different storage layouts.",
+    "Sorting": "Same 2,048 input integers.",
+    "Sparse matrix–vector product": "Same 494 sparse rows and input vector after decoding CRS and ELLPACK.",
+    "Stencil": "The 8,192 source cells of stencil 2D match the first 8,192 cells of stencil 3D."
+  },
+  "cases": {
+    "aes/aes": {
+      "runner_case": "aes",
+      "fixture_group": "AES",
+      "dominant_arithmetic": "integer_or_byte",
+      "input_footprint_bytes": 384,
+      "input_footprint_band": "under_16_kib",
+      "evidence_archive": "remaining-12/evidence.tar.gz",
+      "archive_case_path": "cases/aes",
+      "fixture_file_sha256": {
+        "main.mec": "3d9bda5c7f55f72fd5c575f6a39e60420f8c169fbb5636bd08f07bdee6e96e9a",
+        "typed-inputs.json": "255aa60470d5d6df8327110508051b18b02c0b173f4488568b0aa218d4f057a6",
+        "typed-fixture.json": "7fcd6b8bd5687bfc7cd2e637e4c4db0c79b11a19f4fc993c0887120ea790f544"
+      }
+    },
+    "backprop/backprop": {
+      "runner_case": "backprop",
+      "fixture_group": "Backprop",
+      "dominant_arithmetic": "floating_point",
+      "input_footprint_bytes": 62872,
+      "input_footprint_band": "16_to_under_64_kib",
+      "evidence_archive": "scalar-math/evidence.tar.gz",
+      "archive_case_path": "cases/backprop",
+      "fixture_file_sha256": {
+        "main.mec": "6cec3d926ecd7850aad9af2489f0561baa3c4e6ea3d79221ef30a81d8b6eece8",
+        "typed-inputs.json": "1bb2f72b5096af2d27f31029e4859c08ade91ac247fd690010927ed4425d66da",
+        "typed-fixture.json": "c11a0a24f127b3adf573d19b1d50730f0fdbfcf581c9a573ca25270f1b9c0d40"
+      }
+    },
+    "bfs/bulk": {
+      "runner_case": "bfs-bulk",
+      "fixture_group": "BFS",
+      "dominant_arithmetic": "integer_or_byte",
+      "input_footprint_bytes": 39000,
+      "input_footprint_band": "16_to_under_64_kib",
+      "evidence_archive": "remaining-12/evidence.tar.gz",
+      "archive_case_path": "cases/bfs-bulk",
+      "fixture_file_sha256": {
+        "main.mec": "3c1da10a5024bbadd2be509aa6f3262a225fc1a085985615c436b208a513324c",
+        "typed-inputs.json": "53bef46773cf11f5e8c8f024d46dfac3ff687bbd74260e77ff8d200ff5100a1f",
+        "typed-fixture.json": "ad9afe140819a93aa3db16ed341633753d33b9bb6d8d6e26c004a8eedefc9960"
+      }
+    },
+    "bfs/queue": {
+      "runner_case": "bfs",
+      "fixture_group": "BFS",
+      "dominant_arithmetic": "integer_or_byte",
+      "input_footprint_bytes": 39000,
+      "input_footprint_band": "16_to_under_64_kib",
+      "evidence_archive": "machsuite-evidence.tar.gz",
+      "archive_case_path": "cases/bfs",
+      "fixture_file_sha256": {
+        "main.mec": "60ebcad2e4b7dc7a0fad3dd81763c65e14825bacfd54acdb20cb6ceeee3a1138",
+        "typed-inputs.json": "27a31e3354c90d83547e89240bad80dfeb34841524d7b243f3bc4468bbc33363",
+        "typed-fixture.json": "3911fb9d1455195f5ddad69e57f69381c21c7d5e27dece44d5a668b08dfbb84a"
+      }
+    },
+    "fft/strided": {
+      "runner_case": "fft",
+      "fixture_group": "FFT",
+      "dominant_arithmetic": "floating_point",
+      "input_footprint_bytes": 24576,
+      "input_footprint_band": "16_to_under_64_kib",
+      "evidence_archive": "machsuite-evidence.tar.gz",
+      "archive_case_path": "cases/fft",
+      "fixture_file_sha256": {
+        "main.mec": "9e01d3dc8c12999c5efe012adf448aec7dca732cdf49c6dcdd16c1990aabcbb8",
+        "typed-inputs.json": "319c7e308b7832efcfb6a820d5c59d5ea418961f6bea7c3eedb56817e67c2e85",
+        "typed-fixture.json": "0ff966d540c042c3f671115fb99e19d137ed9a6fa97892ccf6519746b5b012ee"
+      }
+    },
+    "fft/transpose": {
+      "runner_case": "fft-transpose",
+      "fixture_group": "FFT",
+      "dominant_arithmetic": "floating_point",
+      "input_footprint_bytes": 8192,
+      "input_footprint_band": "under_16_kib",
+      "evidence_archive": "scalar-math/evidence.tar.gz",
+      "archive_case_path": "cases/fft-transpose",
+      "fixture_file_sha256": {
+        "main.mec": "e6b388b5779d682d46088585f6311caa54ef772afb15a41617a61e1d7c7e9e29",
+        "typed-inputs.json": "dfe42fc50e7e9cfe50d473a1a22188c6dbb7f9417a84bc9fe7acc989e8d728da",
+        "typed-fixture.json": "413b7683fc5c67fb4f4dea02d02ffd112a624a6adeb8bd60f26a45e5b66dca71"
+      }
+    },
+    "gemm/blocked": {
+      "runner_case": "gemm-blocked",
+      "fixture_group": "GEMM",
+      "dominant_arithmetic": "floating_point",
+      "input_footprint_bytes": 65536,
+      "input_footprint_band": "64_kib_and_over",
+      "evidence_archive": "remaining-12/evidence.tar.gz",
+      "archive_case_path": "cases/gemm-blocked",
+      "fixture_file_sha256": {
+        "main.mec": "5f08c28ef8b1bc56d9ae6ac2e6f13af2147e7f8726793563a56dc0f2ea45d5be",
+        "typed-inputs.json": "d87205caeab55f578d755533e94ee79b0ae2e30fe020ea0c756ea2c7e2687472",
+        "typed-fixture.json": "68b46f1ef634f225f80073a5deb4947cb042f01c246679960500d878f66c19c3"
+      }
+    },
+    "gemm/ncubed": {
+      "runner_case": "gemm-ncubed",
+      "fixture_group": "GEMM",
+      "dominant_arithmetic": "floating_point",
+      "input_footprint_bytes": 65536,
+      "input_footprint_band": "64_kib_and_over",
+      "evidence_archive": "remaining-12/evidence.tar.gz",
+      "archive_case_path": "cases/gemm-ncubed",
+      "fixture_file_sha256": {
+        "main.mec": "8056ce93cf9e02ebb22cc286803ceb8b8cd708aab6ce61a21e0eef735422fe75",
+        "typed-inputs.json": "d87205caeab55f578d755533e94ee79b0ae2e30fe020ea0c756ea2c7e2687472",
+        "typed-fixture.json": "c6598ab108a2274a710e9982faa134678be8595158ca684f411f890d113569a1"
+      }
+    },
+    "kmp/kmp": {
+      "runner_case": "kmp",
+      "fixture_group": "KMP",
+      "dominant_arithmetic": "integer_or_byte",
+      "input_footprint_bytes": 259320,
+      "input_footprint_band": "64_kib_and_over",
+      "evidence_archive": "remaining-12/evidence.tar.gz",
+      "archive_case_path": "cases/kmp",
+      "fixture_file_sha256": {
+        "main.mec": "14865e4bde0b9f9411eab8ce4adf479f7351dbfafd6d3d493456717ba0763ab8",
+        "typed-inputs.json": "bc76554bfd3dd4ab995705e12498add60dfe18ab1e9e98f49ade772ca418036b",
+        "typed-fixture.json": "d486158b183715c57fa351ab3f8f85cc9cb3f28034bc4731f525852b365fe659"
+      }
+    },
+    "md/grid": {
+      "runner_case": "md-grid",
+      "fixture_group": "Molecular dynamics",
+      "dominant_arithmetic": "floating_point",
+      "input_footprint_bytes": 15872,
+      "input_footprint_band": "under_16_kib",
+      "evidence_archive": "remaining-12/evidence.tar.gz",
+      "archive_case_path": "cases/md-grid",
+      "fixture_file_sha256": {
+        "main.mec": "32fbfd48ec40b8849addd95155c356a00e63ff7067e783b313d3dfe287587c3b",
+        "typed-inputs.json": "67f46a0b1b29d8a8e1894f58a59d3c440982edc01eed493967989f145beb998c",
+        "typed-fixture.json": "6661b74ff3ca3d363fcaea00a50b3b717556d951ad40c062f3e28c8b43226036"
+      }
+    },
+    "md/knn": {
+      "runner_case": "md",
+      "fixture_group": "Molecular dynamics",
+      "dominant_arithmetic": "floating_point",
+      "input_footprint_bytes": 38912,
+      "input_footprint_band": "16_to_under_64_kib",
+      "evidence_archive": "machsuite-evidence.tar.gz",
+      "archive_case_path": "cases/md",
+      "fixture_file_sha256": {
+        "main.mec": "fc6e465c1d2ab104a573f437a7f43b4dae51d098e285f9689a28701589cb4414",
+        "typed-inputs.json": "50d6ae16c65c905f281d44b9a2ea7f2d231ed039ff2964c763c99a4234db1897",
+        "typed-fixture.json": "16dbed60871f4224ca23aadf8f0b8b5e48a9a71a372bbfd496bc8d75a5a61023"
+      }
+    },
+    "nw/nw": {
+      "runner_case": "nw",
+      "fixture_group": "Needleman–Wunsch",
+      "dominant_arithmetic": "integer_or_byte",
+      "input_footprint_bytes": 256,
+      "input_footprint_band": "under_16_kib",
+      "evidence_archive": "machsuite-evidence.tar.gz",
+      "archive_case_path": "cases/nw",
+      "fixture_file_sha256": {
+        "main.mec": "9c77de6887050e0cb13c5adf1f0a0c9a4b92f4cd140379639079e2e8bba7559e",
+        "typed-inputs.json": "5cfa79e81614d79ccdcc8519a7c7ceb54e7651d45cf13db83fb3380ab45f55e7",
+        "typed-fixture.json": "33bb8cea2dfe7c9e41731ead32e394056e042e4d30f6b1e596fe6b65bb93e732"
+      }
+    },
+    "sort/merge": {
+      "runner_case": "merge",
+      "fixture_group": "Sorting",
+      "dominant_arithmetic": "integer_or_byte",
+      "input_footprint_bytes": 16384,
+      "input_footprint_band": "16_to_under_64_kib",
+      "evidence_archive": "machsuite-evidence.tar.gz",
+      "archive_case_path": "cases/merge",
+      "fixture_file_sha256": {
+        "main.mec": "06ca8139a2d041b65b052e17e01d682ca8284538d0ec925b73ac5b2555157967",
+        "typed-inputs.json": "25c054d536bfe6216dd85a142d0ab1a29b7b151dc0680d716f2f6b2233490eb1",
+        "typed-fixture.json": "86dae926ffcce42749a1cffe8ad6981d5d2ce91720df3ceb9587f1a16c38b153"
+      }
+    },
+    "sort/radix": {
+      "runner_case": "radix",
+      "fixture_group": "Sorting",
+      "dominant_arithmetic": "integer_or_byte",
+      "input_footprint_bytes": 16384,
+      "input_footprint_band": "16_to_under_64_kib",
+      "evidence_archive": "remaining-12/evidence.tar.gz",
+      "archive_case_path": "cases/radix",
+      "fixture_file_sha256": {
+        "main.mec": "7407095fbecd3e4ced8bfea6250edc358c0053d7989dcdad7227e4d2f87714a4",
+        "typed-inputs.json": "6fd4bdf9389f8e957bfa238dbea9f5ac18ecad90e50d386bf672e0f67412d751",
+        "typed-fixture.json": "8d157c2e2346ba0842f518810244dfce156b18715e141ec37dffd5df1845150e"
+      }
+    },
+    "spmv/crs": {
+      "runner_case": "spmv",
+      "fixture_group": "Sparse matrix–vector product",
+      "dominant_arithmetic": "floating_point",
+      "input_footprint_bytes": 34568,
+      "input_footprint_band": "16_to_under_64_kib",
+      "evidence_archive": "machsuite-evidence.tar.gz",
+      "archive_case_path": "cases/spmv",
+      "fixture_file_sha256": {
+        "main.mec": "8f43ae14939f3f54b10aa2b3debd0c9d82dca0880b43b9781a3e04ee37866375",
+        "typed-inputs.json": "a4a3af1faab728b5c15354edfb68dcee2a2c0aa1422b6d445a32850a4f18c622",
+        "typed-fixture.json": "029da38857f3c7db377d20413856e20ce969c3653561b381d78e60ce6f1fb779"
+      }
+    },
+    "spmv/ellpack": {
+      "runner_case": "ellpack",
+      "fixture_group": "Sparse matrix–vector product",
+      "dominant_arithmetic": "floating_point",
+      "input_footprint_bytes": 82992,
+      "input_footprint_band": "64_kib_and_over",
+      "evidence_archive": "remaining-12/evidence.tar.gz",
+      "archive_case_path": "cases/ellpack",
+      "fixture_file_sha256": {
+        "main.mec": "e57b4e543b359c5d276223aa1d579584402e4f00ef1fd89220c7457c28df47e7",
+        "typed-inputs.json": "566ae8e5fa22ed21de2dc57cb0aae044693cf57b759488af4d05bc4e63872603",
+        "typed-fixture.json": "7bdb2d35ed22f8e0b59dcf46d381f34ea16be74e0d83917ce6b90f8075ee0638"
+      }
+    },
+    "stencil/stencil2d": {
+      "runner_case": "stencil2d",
+      "fixture_group": "Stencil",
+      "dominant_arithmetic": "integer_or_byte",
+      "input_footprint_bytes": 65608,
+      "input_footprint_band": "64_kib_and_over",
+      "evidence_archive": "remaining-12/evidence.tar.gz",
+      "archive_case_path": "cases/stencil2d",
+      "fixture_file_sha256": {
+        "main.mec": "fd6e12eda442a9a7f0ad5bc8b2bf3acbf42abb8e0d83c62c1a32e18aae143633",
+        "typed-inputs.json": "619e264f49cc9221316013f74d87e605ad76a66d161d20af9a6bbb469b429c9a",
+        "typed-fixture.json": "8ef9a75264e8a085eb111090cb9a65f952884b6bd3b93645ecebc93cf0862482"
+      }
+    },
+    "stencil/stencil3d": {
+      "runner_case": "stencil3d",
+      "fixture_group": "Stencil",
+      "dominant_arithmetic": "integer_or_byte",
+      "input_footprint_bytes": 131088,
+      "input_footprint_band": "64_kib_and_over",
+      "evidence_archive": "remaining-12/evidence.tar.gz",
+      "archive_case_path": "cases/stencil3d",
+      "fixture_file_sha256": {
+        "main.mec": "1fa48b61e04244d17ddcbd26ce518469e485d9011169d511757866e70e3a7306",
+        "typed-inputs.json": "0647fb08e1549749b6e9495cccc79b3e74656cab7786e6798d5d0bb7c5dba1d2",
+        "typed-fixture.json": "61b4754bf8c089897f212272bb0ae90f6dca7ac4a5ceec2a36162b4c4c8b3ad6"
+      }
+    },
+    "viterbi/viterbi": {
+      "runner_case": "viterbi",
+      "fixture_group": "Viterbi",
+      "dominant_arithmetic": "floating_point",
+      "input_footprint_bytes": 66188,
+      "input_footprint_band": "64_kib_and_over",
+      "evidence_archive": "machsuite-evidence.tar.gz",
+      "archive_case_path": "cases/viterbi",
+      "fixture_file_sha256": {
+        "main.mec": "ccd708d88c3da214741be82d8b4e98a7e683e762b77565867fa8231bd9647775",
+        "typed-inputs.json": "da5e57a78f049227f37e5c622d44fe76ad5a6ad74e866780ad165af0aab77488",
+        "typed-fixture.json": "2c7bbad6e2c2e3b9447c7ac4cc253b21d50ff8cf1bf2b56267c13e6d9aa8f0e7"
+      }
+    }
+  },
+  "selection": {
+    "workload_traits": [
+      "Dense products",
+      "Scalar math library calls",
+      "Dynamic programming",
+      "Indirect access",
+      "Bit operations",
+      "Byte data"
+    ],
+    "feasible_assignments": 6,
+    "rule": "Keep shared fixtures together. Use six fixture groups per set, 10 optimization cases, nine holdout cases, and five floating-point-dominant cases per set. Require each workload trait in both sets. Minimize input-size distribution deviation, breaking ties by the sorted optimization group names.",
+    "input_footprint": "Size of the typed caller inputs. Small <16 KiB, medium 16 to <64 KiB, large ≥64 KiB.",
+    "uses_timing_results": false
+  },
+  "evaluation": {
+    "scope": "Prospective compiler tuning. All 19 cases have historical benchmark results.",
+    "candidate_selection": "Use the optimization set. Freeze selected commits before holdout performance evaluation.",
+    "boundaries": [
+      "compiled_entry",
+      "complete_call"
+    ],
+    "comparison": "Collect fresh matched samples against Clang at each boundary.",
+    "reporting": "Report per-case Mech/C and equal-weight geometric means for each partition. Report compile or output-check failures against the partition roster."
+  }
+}

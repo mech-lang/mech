@@ -1,0 +1,14 @@
+{
+  "previous": "8e1d980dc5ab49e74ff0d702ca484eeaaf6b7a92",
+  "candidate": "16d8b4a02e69414d7e5d2561ed1bd53aba3c8ad9",
+  "profile": "f1606c285ab8016f7206238fb0d8f8da087f166b81f93da135f52b5e9f00a339",
+  "proof": "c061430c2792eb2c8be21e85372ae6e10484bcda567ebede352ca89426eeb7bb",
+  "changed": [
+    "stencil3d/stock",
+    "stencil3d/large"
+  ],
+  "hypothesis": "Only specialize groups crossing a single border. Require byte-identical transfer of both verified wide loops, with all remaining objects identical to the published compiler. Report this independent comparison with fresh baselines. Remove repeated edge widenings and vector selections. Verify the same ordered additions and multiplications, the same input traffic, checked recovery and output bytes.",
+  "design": "All 30 primary cases. Every changed case gets two fixed entries and a stencil-arithmetic-loop matched arm. Four equal layout weights with 48 paired blocks and all six ABC orders eight times per layout and boundary. 10000 bootstrap draws. Compiled entry and complete call.",
+  "criterion": "Retain supported local gains in changed cases. Diagnose confirmed tradeoffs. Ignore variation on identical workers. Parity requires both unrounded upper 95% Mech/C bounds below one. Freeze before opening holdout.",
+  "schedule": "b0249c356b47b1881c51b308fcf4e798f7cb723e13e8c203dab86612a66e0f1b"
+}

@@ -1,0 +1,16 @@
+{
+  "baseline": "8ea848cc3d0675dd8640d0bb884ce3ae6c54ffc5",
+  "candidate": "dceba886041f4142e303375a65953030b8854049",
+  "frozen_before_holdout": true,
+  "optimization_result_sha256": "dbffea3c1bdffac2f88c77978a2b171e92c03a6223f14528515658c8a240c0b2",
+  "qualification_sha256": "440d4976b4bc0bc02e1a1f51a8c850754c08a7ed23904c446f88ad4f2b9f0707",
+  "emitted_sha256": "54da125947ed47b9ef8859c6cd815d939ce957cc503e6567646f94321c14b8e4",
+  "timed_sha256": "ec71c4f2a403ce8a1557725c2db65adfb45e627908f483d179124d996966a14e",
+  "all_layouts_sha256": "44e26cf5c2a8351a4f341a2270007c08fd3fbc7575fe5522a3803cb2ce03e584",
+  "recovery_sha256": {
+    "grid-replay": "7164469510c78990a5c6ca00a67b2abdb6586ee29d76a462a774e0a406ba7dc5",
+    "knn-replay": "93bf9caa674bb833e0c9b118a7ae5b438e45f5a8cf894aa905fd8f8b5b93b349",
+    "memo-direct": "6e7de9a2241018a66b65d6e45fc3282dd109126f138c044f61551c19bf452901"
+  },
+  "reason": "All four preplanned layouts support complete-call improvements on small MD Grid and small and stock MD KNN. The changed paths retain their existing complete-call and compiled-entry confidence bounds wherever the fresh baseline had them. Every pooled compiled-entry interval includes zero. Small MD Grid's entry estimate is 2.44% slower with a 95% interval from 8.22% slower to 2.47% faster."
+}

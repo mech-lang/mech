@@ -1,0 +1,131 @@
+{
+  "small": {
+    "object_sha256": "e3e15844db8927751163f32b28418ea397bf5b8d7bd7162ff36e713cc38bacc5",
+    "windows": {
+      "histogram": [
+        876,
+        1240
+      ],
+      "local_scan": [
+        1568,
+        2396
+      ],
+      "scatter": [
+        4888,
+        5828
+      ],
+      "grouped_add": [
+        3972,
+        4144
+      ]
+    },
+    "old_offset_loads": 8192,
+    "grouped_offset_loads": 512,
+    "packed_updates": 4096,
+    "span_admissions": 16,
+    "samples": {
+      "173": {
+        "entry_samples": 3299,
+        "stack_share": 0.26341315550166716,
+        "histogram_samples": 692,
+        "local_scan_samples": 1003,
+        "scatter_samples": 1355,
+        "grouped_add_samples": 156
+      },
+      "277": {
+        "entry_samples": 1996,
+        "stack_share": 0.2665330661322645,
+        "histogram_samples": 418,
+        "local_scan_samples": 610,
+        "scatter_samples": 836,
+        "grouped_add_samples": 78
+      }
+    }
+  },
+  "stock": {
+    "object_sha256": "c4aba14a4434b30e51d4f8e0e57c670b7d861c6c86ce992482949389b856f3c7",
+    "windows": {
+      "histogram": [
+        876,
+        1240
+      ],
+      "local_scan": [
+        1568,
+        2396
+      ],
+      "scatter": [
+        4888,
+        5828
+      ],
+      "grouped_add": [
+        3972,
+        4144
+      ]
+    },
+    "old_offset_loads": 32768,
+    "grouped_offset_loads": 2048,
+    "packed_updates": 16384,
+    "span_admissions": 16,
+    "samples": {
+      "173": {
+        "entry_samples": 13323,
+        "stack_share": 0.2534714403662839,
+        "histogram_samples": 2860,
+        "local_scan_samples": 4037,
+        "scatter_samples": 5738,
+        "grouped_add_samples": 492
+      },
+      "277": {
+        "entry_samples": 8041,
+        "stack_share": 0.26252953612734736,
+        "histogram_samples": 1451,
+        "local_scan_samples": 2725,
+        "scatter_samples": 3487,
+        "grouped_add_samples": 271
+      }
+    }
+  },
+  "large": {
+    "object_sha256": "da34503827580703f9b8825ab2eb4a07491b2ccdcf3af049e8695b5c6451d94c",
+    "windows": {
+      "histogram": [
+        876,
+        1240
+      ],
+      "local_scan": [
+        1568,
+        2396
+      ],
+      "scatter": [
+        4888,
+        5828
+      ],
+      "grouped_add": [
+        3972,
+        4144
+      ]
+    },
+    "old_offset_loads": 131072,
+    "grouped_offset_loads": 8192,
+    "packed_updates": 65536,
+    "span_admissions": 16,
+    "samples": {
+      "173": {
+        "entry_samples": 52120,
+        "stack_share": 0.2558902532617038,
+        "histogram_samples": 11615,
+        "local_scan_samples": 15470,
+        "scatter_samples": 22297,
+        "grouped_add_samples": 2084
+      },
+      "277": {
+        "entry_samples": 32366,
+        "stack_share": 0.25758512018785146,
+        "histogram_samples": 7174,
+        "local_scan_samples": 9584,
+        "scatter_samples": 13937,
+        "grouped_add_samples": 1268
+      }
+    }
+  }
+}

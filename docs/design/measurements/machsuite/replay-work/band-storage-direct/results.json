@@ -1,0 +1,242 @@
+{
+  "two-banks/35-10/original": {
+    "changed": false,
+    "cases": 96,
+    "words": 33600
+  },
+  "forward/35-10/original": {
+    "changed": false,
+    "cases": 96,
+    "words": 33600
+  },
+  "inset/35-10/original": {
+    "changed": false,
+    "cases": 96,
+    "words": 33600
+  },
+  "two-banks/35-10/decoded": {
+    "changed": false,
+    "cases": 96,
+    "words": 33600
+  },
+  "forward/35-10/decoded": {
+    "changed": false,
+    "cases": 96,
+    "words": 33600
+  },
+  "inset/35-10/decoded": {
+    "changed": false,
+    "cases": 96,
+    "words": 33600
+  },
+  "two-banks/34-7/original": {
+    "changed": false,
+    "cases": 96,
+    "words": 22848
+  },
+  "forward/34-7/original": {
+    "changed": false,
+    "cases": 96,
+    "words": 22848
+  },
+  "inset/34-7/original": {
+    "changed": false,
+    "cases": 96,
+    "words": 22848
+  },
+  "two-banks/34-7/decoded": {
+    "changed": false,
+    "cases": 96,
+    "words": 22848
+  },
+  "forward/34-7/decoded": {
+    "changed": false,
+    "cases": 96,
+    "words": 22848
+  },
+  "inset/34-7/decoded": {
+    "changed": false,
+    "cases": 96,
+    "words": 22848
+  },
+  "two-banks/33-8/original": {
+    "changed": false,
+    "cases": 96,
+    "words": 25344
+  },
+  "forward/33-8/original": {
+    "changed": false,
+    "cases": 96,
+    "words": 25344
+  },
+  "inset/33-8/original": {
+    "changed": false,
+    "cases": 96,
+    "words": 25344
+  },
+  "two-banks/33-8/decoded": {
+    "changed": false,
+    "cases": 96,
+    "words": 25344
+  },
+  "forward/33-8/decoded": {
+    "changed": false,
+    "cases": 96,
+    "words": 25344
+  },
+  "inset/33-8/decoded": {
+    "changed": false,
+    "cases": 96,
+    "words": 25344
+  },
+  "two-banks/35-9/original": {
+    "changed": false,
+    "cases": 96,
+    "words": 30240
+  },
+  "forward/35-9/original": {
+    "changed": false,
+    "cases": 96,
+    "words": 30240
+  },
+  "inset/35-9/original": {
+    "changed": false,
+    "cases": 96,
+    "words": 30240
+  },
+  "two-banks/35-9/decoded": {
+    "changed": false,
+    "cases": 96,
+    "words": 30240
+  },
+  "forward/35-9/decoded": {
+    "changed": false,
+    "cases": 96,
+    "words": 30240
+  },
+  "inset/35-9/decoded": {
+    "changed": false,
+    "cases": 96,
+    "words": 30240
+  },
+  "two-banks/13-14/original": {
+    "changed": false,
+    "cases": 96,
+    "words": 17472
+  },
+  "forward/13-14/original": {
+    "changed": false,
+    "cases": 96,
+    "words": 17472
+  },
+  "inset/13-14/original": {
+    "changed": false,
+    "cases": 96,
+    "words": 17472
+  },
+  "two-banks/13-14/decoded": {
+    "changed": false,
+    "cases": 96,
+    "words": 17472
+  },
+  "forward/13-14/decoded": {
+    "changed": false,
+    "cases": 96,
+    "words": 17472
+  },
+  "inset/13-14/decoded": {
+    "changed": false,
+    "cases": 96,
+    "words": 17472
+  },
+  "two-banks/12-15/original": {
+    "changed": false,
+    "cases": 96,
+    "words": 17280
+  },
+  "forward/12-15/original": {
+    "changed": false,
+    "cases": 96,
+    "words": 17280
+  },
+  "inset/12-15/original": {
+    "changed": false,
+    "cases": 96,
+    "words": 17280
+  },
+  "two-banks/12-15/decoded": {
+    "changed": false,
+    "cases": 96,
+    "words": 17280
+  },
+  "forward/12-15/decoded": {
+    "changed": false,
+    "cases": 96,
+    "words": 17280
+  },
+  "inset/12-15/decoded": {
+    "changed": false,
+    "cases": 96,
+    "words": 17280
+  },
+  "two-banks/15-16/original": {
+    "changed": false,
+    "cases": 96,
+    "words": 23040
+  },
+  "forward/15-16/original": {
+    "changed": false,
+    "cases": 96,
+    "words": 23040
+  },
+  "inset/15-16/original": {
+    "changed": false,
+    "cases": 96,
+    "words": 23040
+  },
+  "two-banks/15-16/decoded": {
+    "changed": false,
+    "cases": 96,
+    "words": 23040
+  },
+  "forward/15-16/decoded": {
+    "changed": false,
+    "cases": 96,
+    "words": 23040
+  },
+  "inset/15-16/decoded": {
+    "changed": false,
+    "cases": 96,
+    "words": 23040
+  },
+  "two-banks/14-17/original": {
+    "changed": false,
+    "cases": 96,
+    "words": 22848
+  },
+  "forward/14-17/original": {
+    "changed": false,
+    "cases": 96,
+    "words": 22848
+  },
+  "inset/14-17/original": {
+    "changed": false,
+    "cases": 96,
+    "words": 22848
+  },
+  "two-banks/14-17/decoded": {
+    "changed": false,
+    "cases": 96,
+    "words": 22848
+  },
+  "forward/14-17/decoded": {
+    "changed": false,
+    "cases": 96,
+    "words": 22848
+  },
+  "inset/14-17/decoded": {
+    "changed": false,
+    "cases": 96,
+    "words": 22848
+  }
+}

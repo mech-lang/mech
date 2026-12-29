@@ -1,0 +1,2 @@
+-- Ordered dense dot products over two row-major matrices.
+lhs<[f64]:64,64> ** rhs<[f64]:64,64>

@@ -1,0 +1,12 @@
+{
+  "plain/original": 640,
+  "plain/decoded": 640,
+  "external/original": 640,
+  "external/decoded": 640,
+  "shifted/original": 640,
+  "shifted/decoded": 640,
+  "parallel/original": 640,
+  "parallel/decoded": 640,
+  "shorter/original": 640,
+  "shorter/decoded": 640
+}

@@ -1,0 +1,990 @@
+{
+  "primary": {
+    "entry/backprop/large": {
+      "entry": "0x100005f00",
+      "links": {
+        "A": {
+          "leaf": "0x100050480",
+          "loop": "0x100050be8",
+          "arithmetic": "0x100050be8",
+          "words": 549,
+          "hash": "dd5ef36f888cf609cb1aff64b0207e436db11721d8f04a763cc92a2c8eefe573"
+        },
+        "B": {
+          "leaf": "0x100050200",
+          "loop": "0x100050968",
+          "arithmetic": "0x100050968",
+          "words": 545,
+          "hash": "483cba705c8b15c0787149c859e9fe23c5170c325e3026f7a9a480ee46d39da0"
+        }
+      },
+      "other_update": {
+        "entry": "0x100005f00",
+        "links": {
+          "A": {
+            "leaf": "0x10004f580",
+            "loop": "0x10004fde8",
+            "arithmetic": "0x10004fde8",
+            "words": 616,
+            "hash": "dd5ef36f888cf609cb1aff64b0207e436db11721d8f04a763cc92a2c8eefe573"
+          },
+          "B": {
+            "leaf": "0x10004f300",
+            "loop": "0x10004fb64",
+            "arithmetic": "0x10004fb64",
+            "words": 611,
+            "hash": "483cba705c8b15c0787149c859e9fe23c5170c325e3026f7a9a480ee46d39da0"
+          }
+        }
+      }
+    },
+    "whole/backprop/stock": {
+      "entry": "0x100006f80",
+      "links": {
+        "A": {
+          "leaf": "0x100051980",
+          "loop": "0x1000520e8",
+          "arithmetic": "0x1000520e8",
+          "words": 549,
+          "hash": "4fca9fb133c57d8f32a07a191c5614b81bc89d6212c984795dd249bf6ba05a18"
+        },
+        "B": {
+          "leaf": "0x100051700",
+          "loop": "0x100051e68",
+          "arithmetic": "0x100051e68",
+          "words": 545,
+          "hash": "feeb23327a8399c9c7d686a625149a96cdc6d9003e0208c2c7682aefd6dad027"
+        }
+      },
+      "other_update": {
+        "entry": "0x100006f80",
+        "links": {
+          "A": {
+            "leaf": "0x100050a80",
+            "loop": "0x1000512e8",
+            "arithmetic": "0x1000512e8",
+            "words": 616,
+            "hash": "4fca9fb133c57d8f32a07a191c5614b81bc89d6212c984795dd249bf6ba05a18"
+          },
+          "B": {
+            "leaf": "0x100050800",
+            "loop": "0x100051064",
+            "arithmetic": "0x100051064",
+            "words": 611,
+            "hash": "feeb23327a8399c9c7d686a625149a96cdc6d9003e0208c2c7682aefd6dad027"
+          }
+        }
+      }
+    },
+    "entry/backprop/small": {
+      "entry": "0x100006d80",
+      "links": {
+        "A": {
+          "leaf": "0x100051300",
+          "loop": "0x100051a68",
+          "arithmetic": "0x100051a68",
+          "words": 549,
+          "hash": "0fc7932f2ea80d1c19bbce07a8246d9ab9f0d09b31c084ed7bed181b7948e5d6"
+        },
+        "B": {
+          "leaf": "0x100051080",
+          "loop": "0x1000517e8",
+          "arithmetic": "0x1000517e8",
+          "words": 545,
+          "hash": "5aefeabeaa7dbb8f16bdcfa1be71dbbdcbe51011413983abfade0a9beb721292"
+        }
+      },
+      "other_update": {
+        "entry": "0x100006d80",
+        "links": {
+          "A": {
+            "leaf": "0x100050400",
+            "loop": "0x100050c68",
+            "arithmetic": "0x100050c68",
+            "words": 616,
+            "hash": "0fc7932f2ea80d1c19bbce07a8246d9ab9f0d09b31c084ed7bed181b7948e5d6"
+          },
+          "B": {
+            "leaf": "0x100050180",
+            "loop": "0x1000509e4",
+            "arithmetic": "0x1000509e4",
+            "words": 611,
+            "hash": "5aefeabeaa7dbb8f16bdcfa1be71dbbdcbe51011413983abfade0a9beb721292"
+          }
+        }
+      }
+    },
+    "whole/backprop/small": {
+      "entry": "0x100006c80",
+      "links": {
+        "A": {
+          "leaf": "0x100051680",
+          "loop": "0x100051de8",
+          "arithmetic": "0x100051de8",
+          "words": 549,
+          "hash": "b9a632c021ec0892d009b00e1f1f63a4f989ee0c357ac1959f1aceaf8fb266cd"
+        },
+        "B": {
+          "leaf": "0x100051400",
+          "loop": "0x100051b68",
+          "arithmetic": "0x100051b68",
+          "words": 545,
+          "hash": "483fcfcda8ee3ca7e1fd592b461dd62bc4a6a99bc4a6d8c5395694b9da653e55"
+        }
+      },
+      "other_update": {
+        "entry": "0x100006c80",
+        "links": {
+          "A": {
+            "leaf": "0x100050780",
+            "loop": "0x100050fe8",
+            "arithmetic": "0x100050fe8",
+            "words": 616,
+            "hash": "b9a632c021ec0892d009b00e1f1f63a4f989ee0c357ac1959f1aceaf8fb266cd"
+          },
+          "B": {
+            "leaf": "0x100050500",
+            "loop": "0x100050d64",
+            "arithmetic": "0x100050d64",
+            "words": 611,
+            "hash": "483fcfcda8ee3ca7e1fd592b461dd62bc4a6a99bc4a6d8c5395694b9da653e55"
+          }
+        }
+      }
+    },
+    "entry/backprop/stock": {
+      "entry": "0x100007080",
+      "links": {
+        "A": {
+          "leaf": "0x100051600",
+          "loop": "0x100051d68",
+          "arithmetic": "0x100051d68",
+          "words": 549,
+          "hash": "3943033f02dce25197d1122a5e418544b1e4f2c87734fdbec8b2cfe28a7fca67"
+        },
+        "B": {
+          "leaf": "0x100051380",
+          "loop": "0x100051ae8",
+          "arithmetic": "0x100051ae8",
+          "words": 545,
+          "hash": "a842fd27df8a04b42ee3bccaac9b4eac22a320e4b0b8d16cbee69ff8ab7e36ca"
+        }
+      },
+      "other_update": {
+        "entry": "0x100007080",
+        "links": {
+          "A": {
+            "leaf": "0x100050700",
+            "loop": "0x100050f68",
+            "arithmetic": "0x100050f68",
+            "words": 616,
+            "hash": "3943033f02dce25197d1122a5e418544b1e4f2c87734fdbec8b2cfe28a7fca67"
+          },
+          "B": {
+            "leaf": "0x100050480",
+            "loop": "0x100050ce4",
+            "arithmetic": "0x100050ce4",
+            "words": 611,
+            "hash": "a842fd27df8a04b42ee3bccaac9b4eac22a320e4b0b8d16cbee69ff8ab7e36ca"
+          }
+        }
+      }
+    },
+    "whole/backprop/large": {
+      "entry": "0x100005e00",
+      "links": {
+        "A": {
+          "leaf": "0x100050780",
+          "loop": "0x100050ee8",
+          "arithmetic": "0x100050ee8",
+          "words": 549,
+          "hash": "1e976f4d25bcbd287c68c777e87ab27cf0784e79886aa6feee7584b044416386"
+        },
+        "B": {
+          "leaf": "0x100050500",
+          "loop": "0x100050c68",
+          "arithmetic": "0x100050c68",
+          "words": 545,
+          "hash": "92a3878aa1a08ff61e3f82231ca88676e5b0feab082cfe7fae900ee4f4ade91a"
+        }
+      },
+      "other_update": {
+        "entry": "0x100005e00",
+        "links": {
+          "A": {
+            "leaf": "0x10004f880",
+            "loop": "0x1000500e8",
+            "arithmetic": "0x1000500e8",
+            "words": 616,
+            "hash": "1e976f4d25bcbd287c68c777e87ab27cf0784e79886aa6feee7584b044416386"
+          },
+          "B": {
+            "leaf": "0x10004f600",
+            "loop": "0x10004fe64",
+            "arithmetic": "0x10004fe64",
+            "words": 611,
+            "hash": "92a3878aa1a08ff61e3f82231ca88676e5b0feab082cfe7fae900ee4f4ade91a"
+          }
+        }
+      }
+    }
+  },
+  "alternate": {
+    "backprop/large/whole/2e80": {
+      "layout": {
+        "entry": "0x100006e80",
+        "links": {
+          "A": {
+            "leaf": "0x100051800",
+            "loop": "0x100051f68",
+            "arithmetic": "0x100051f68",
+            "words": 549,
+            "hash": "00d0b90b0f4b7c72dca2443834250ff546b1fb96bdf482555c413b5b6238d952"
+          },
+          "B": {
+            "leaf": "0x100051580",
+            "loop": "0x100051ce8",
+            "arithmetic": "0x100051ce8",
+            "words": 545,
+            "hash": "90fcd6978349c041891e6303cf2e2f693e1b01f9fac47eb8659543d25db83ec0"
+          }
+        },
+        "other_update": {
+          "entry": "0x100006e80",
+          "links": {
+            "A": {
+              "leaf": "0x100050900",
+              "loop": "0x100051168",
+              "arithmetic": "0x100051168",
+              "words": 616,
+              "hash": "00d0b90b0f4b7c72dca2443834250ff546b1fb96bdf482555c413b5b6238d952"
+            },
+            "B": {
+              "leaf": "0x100050680",
+              "loop": "0x100050ee4",
+              "arithmetic": "0x100050ee4",
+              "words": 611,
+              "hash": "90fcd6978349c041891e6303cf2e2f693e1b01f9fac47eb8659543d25db83ec0"
+            }
+          }
+        }
+      },
+      "ratios": {
+        "baseline": {
+          "ratio": 0.9975805787990709,
+          "ci95": [
+            0.9946075657311072,
+            1.0005096912518174
+          ]
+        },
+        "candidate": {
+          "ratio": 1.0088347715915422,
+          "ci95": [
+            1.0057138384470883,
+            1.011330563204005
+          ]
+        },
+        "speedup": {
+          "ratio": 0.9888443646973858,
+          "ci95": [
+            0.9863488863408887,
+            0.9919537934787105
+          ]
+        }
+      }
+    },
+    "backprop/large/entry/2e80": {
+      "layout": {
+        "entry": "0x100006e80",
+        "links": {
+          "A": {
+            "leaf": "0x100051400",
+            "loop": "0x100051b68",
+            "arithmetic": "0x100051b68",
+            "words": 549,
+            "hash": "b76f7895569d190a52b0fed6730bf6770947006ee9d0c66d005ba94bd701d61d"
+          },
+          "B": {
+            "leaf": "0x100051180",
+            "loop": "0x1000518e8",
+            "arithmetic": "0x1000518e8",
+            "words": 545,
+            "hash": "ff0049dad6f08bb2f6b357aee8d31bf7aec8004797907319c26d0f0423a850eb"
+          }
+        },
+        "other_update": {
+          "entry": "0x100006e80",
+          "links": {
+            "A": {
+              "leaf": "0x100050500",
+              "loop": "0x100050d68",
+              "arithmetic": "0x100050d68",
+              "words": 616,
+              "hash": "b76f7895569d190a52b0fed6730bf6770947006ee9d0c66d005ba94bd701d61d"
+            },
+            "B": {
+              "leaf": "0x100050280",
+              "loop": "0x100050ae4",
+              "arithmetic": "0x100050ae4",
+              "words": 611,
+              "hash": "ff0049dad6f08bb2f6b357aee8d31bf7aec8004797907319c26d0f0423a850eb"
+            }
+          }
+        }
+      },
+      "ratios": {
+        "baseline": {
+          "ratio": 0.9940332508312708,
+          "ci95": [
+            0.9894965293383271,
+            0.9993316338003138
+          ]
+        },
+        "candidate": {
+          "ratio": 1.0041251031275782,
+          "ci95": [
+            1.000450022501125,
+            1.010528889113685
+          ]
+        },
+        "speedup": {
+          "ratio": 0.9899496066128871,
+          "ci95": [
+            0.9846027365387243,
+            0.9929078609269486
+          ]
+        }
+      }
+    },
+    "backprop/large/whole/2e00": {
+      "layout": {
+        "entry": "0x100006e00",
+        "links": {
+          "A": {
+            "leaf": "0x100051780",
+            "loop": "0x100051ee8",
+            "arithmetic": "0x100051ee8",
+            "words": 549,
+            "hash": "252bd6f0bbc6186a38690cd7022b2190291f08a3f3548beb7605821775649d64"
+          },
+          "B": {
+            "leaf": "0x100051500",
+            "loop": "0x100051c68",
+            "arithmetic": "0x100051c68",
+            "words": 545,
+            "hash": "87f6bc7e7898f8cbe164849b7f087ce0ac8e8540ec795dab9f18cb38407cf1d4"
+          }
+        },
+        "other_update": {
+          "entry": "0x100006e00",
+          "links": {
+            "A": {
+              "leaf": "0x100050880",
+              "loop": "0x1000510e8",
+              "arithmetic": "0x1000510e8",
+              "words": 616,
+              "hash": "252bd6f0bbc6186a38690cd7022b2190291f08a3f3548beb7605821775649d64"
+            },
+            "B": {
+              "leaf": "0x100050600",
+              "loop": "0x100050e64",
+              "arithmetic": "0x100050e64",
+              "words": 611,
+              "hash": "87f6bc7e7898f8cbe164849b7f087ce0ac8e8540ec795dab9f18cb38407cf1d4"
+            }
+          }
+        }
+      },
+      "ratios": {
+        "baseline": {
+          "ratio": 0.9934832007401886,
+          "ci95": [
+            0.9900828761135567,
+            0.9987405395366115
+          ]
+        },
+        "candidate": {
+          "ratio": 1.0041198156240188,
+          "ci95": [
+            1.0004823258879345,
+            1.0082051955298095
+          ]
+        },
+        "speedup": {
+          "ratio": 0.9894070262150738,
+          "ci95": [
+            0.9851409775443805,
+            0.9946984635216002
+          ]
+        }
+      }
+    },
+    "backprop/large/entry/2e00": {
+      "layout": {
+        "entry": "0x100006e00",
+        "links": {
+          "A": {
+            "leaf": "0x100051380",
+            "loop": "0x100051ae8",
+            "arithmetic": "0x100051ae8",
+            "words": 549,
+            "hash": "8e71523e5125545bd57b3a8168e0955037e2a21df2d73591d107d19c5dee2fa5"
+          },
+          "B": {
+            "leaf": "0x100051100",
+            "loop": "0x100051868",
+            "arithmetic": "0x100051868",
+            "words": 545,
+            "hash": "02a9464c7e0c13a7b68dd646f15b6bb6cb6021f7d5022ed648a8b6c56d70044c"
+          }
+        },
+        "other_update": {
+          "entry": "0x100006e00",
+          "links": {
+            "A": {
+              "leaf": "0x100050480",
+              "loop": "0x100050ce8",
+              "arithmetic": "0x100050ce8",
+              "words": 616,
+              "hash": "8e71523e5125545bd57b3a8168e0955037e2a21df2d73591d107d19c5dee2fa5"
+            },
+            "B": {
+              "leaf": "0x100050200",
+              "loop": "0x100050a64",
+              "arithmetic": "0x100050a64",
+              "words": 611,
+              "hash": "02a9464c7e0c13a7b68dd646f15b6bb6cb6021f7d5022ed648a8b6c56d70044c"
+            }
+          }
+        }
+      },
+      "ratios": {
+        "baseline": {
+          "ratio": 0.9987065293533127,
+          "ci95": [
+            0.9947956024351913,
+            1.0024797463669892
+          ]
+        },
+        "candidate": {
+          "ratio": 1.007108981961101,
+          "ci95": [
+            1.0020101599059084,
+            1.0113950877192983
+          ]
+        },
+        "speedup": {
+          "ratio": 0.9916568586336838,
+          "ci95": [
+            0.9862705881699854,
+            0.9973367506440414
+          ]
+        }
+      }
+    },
+    "backprop/small/whole/2e80": {
+      "layout": {
+        "entry": "0x100006e80",
+        "links": {
+          "A": {
+            "leaf": "0x100051880",
+            "loop": "0x100051fe8",
+            "arithmetic": "0x100051fe8",
+            "words": 549,
+            "hash": "93469f9e413fd1a261e7b261b43a3209170be9df6df5bce8bc2746f7d1e3cf79"
+          },
+          "B": {
+            "leaf": "0x100051600",
+            "loop": "0x100051d68",
+            "arithmetic": "0x100051d68",
+            "words": 545,
+            "hash": "754605f963e2bf069b030c96735760cce1aea5aa72091b5aaa62acf7c8bf6ce0"
+          }
+        },
+        "other_update": {
+          "entry": "0x100006e80",
+          "links": {
+            "A": {
+              "leaf": "0x100050980",
+              "loop": "0x1000511e8",
+              "arithmetic": "0x1000511e8",
+              "words": 616,
+              "hash": "93469f9e413fd1a261e7b261b43a3209170be9df6df5bce8bc2746f7d1e3cf79"
+            },
+            "B": {
+              "leaf": "0x100050700",
+              "loop": "0x100050f64",
+              "arithmetic": "0x100050f64",
+              "words": 611,
+              "hash": "754605f963e2bf069b030c96735760cce1aea5aa72091b5aaa62acf7c8bf6ce0"
+            }
+          }
+        }
+      },
+      "ratios": {
+        "baseline": {
+          "ratio": 1.0027323811351787,
+          "ci95": [
+            0.9762691498948634,
+            1.0404279191041506
+          ]
+        },
+        "candidate": {
+          "ratio": 1.011377379129976,
+          "ci95": [
+            0.9979198981327457,
+            1.0576085680217375
+          ]
+        },
+        "speedup": {
+          "ratio": 0.991452252963939,
+          "ci95": [
+            0.9624966918801814,
+            1.0123285879352069
+          ]
+        }
+      }
+    },
+    "backprop/small/entry/2e80": {
+      "layout": {
+        "entry": "0x100006e80",
+        "links": {
+          "A": {
+            "leaf": "0x100051400",
+            "loop": "0x100051b68",
+            "arithmetic": "0x100051b68",
+            "words": 549,
+            "hash": "20c26ab1288f3ba6fac91caa4b242f3ba337c2b311a99d9cdf5f1622d1f1e58a"
+          },
+          "B": {
+            "leaf": "0x100051180",
+            "loop": "0x1000518e8",
+            "arithmetic": "0x1000518e8",
+            "words": 545,
+            "hash": "97a6715d98eb9772fb05b0dbcc604c732f1e40a1614c6a6c3c1371d1b21240cf"
+          }
+        },
+        "other_update": {
+          "entry": "0x100006e80",
+          "links": {
+            "A": {
+              "leaf": "0x100050500",
+              "loop": "0x100050d68",
+              "arithmetic": "0x100050d68",
+              "words": 616,
+              "hash": "20c26ab1288f3ba6fac91caa4b242f3ba337c2b311a99d9cdf5f1622d1f1e58a"
+            },
+            "B": {
+              "leaf": "0x100050280",
+              "loop": "0x100050ae4",
+              "arithmetic": "0x100050ae4",
+              "words": 611,
+              "hash": "97a6715d98eb9772fb05b0dbcc604c732f1e40a1614c6a6c3c1371d1b21240cf"
+            }
+          }
+        }
+      },
+      "ratios": {
+        "baseline": {
+          "ratio": 0.9744505558806319,
+          "ci95": [
+            0.9677749312759518,
+            0.9925810230378759
+          ]
+        },
+        "candidate": {
+          "ratio": 0.9969432416617905,
+          "ci95": [
+            0.9779655623188496,
+            1.017231129315389
+          ]
+        },
+        "speedup": {
+          "ratio": 0.9774383487031159,
+          "ci95": [
+            0.9615399506588881,
+            1.0015225243103791
+          ]
+        }
+      }
+    },
+    "backprop/small/whole/2e00": {
+      "layout": {
+        "entry": "0x100006e00",
+        "links": {
+          "A": {
+            "leaf": "0x100051800",
+            "loop": "0x100051f68",
+            "arithmetic": "0x100051f68",
+            "words": 549,
+            "hash": "91a2299d04386e28ece59a941d099cba3a9081260bae88f129b4794520bee9d7"
+          },
+          "B": {
+            "leaf": "0x100051580",
+            "loop": "0x100051ce8",
+            "arithmetic": "0x100051ce8",
+            "words": 545,
+            "hash": "f03e2e4080b5f23f020d4a36286aa0a3b8900fb46dc666624e6a3e9e1fed1b98"
+          }
+        },
+        "other_update": {
+          "entry": "0x100006e00",
+          "links": {
+            "A": {
+              "leaf": "0x100050900",
+              "loop": "0x100051168",
+              "arithmetic": "0x100051168",
+              "words": 616,
+              "hash": "91a2299d04386e28ece59a941d099cba3a9081260bae88f129b4794520bee9d7"
+            },
+            "B": {
+              "leaf": "0x100050680",
+              "loop": "0x100050ee4",
+              "arithmetic": "0x100050ee4",
+              "words": 611,
+              "hash": "f03e2e4080b5f23f020d4a36286aa0a3b8900fb46dc666624e6a3e9e1fed1b98"
+            }
+          }
+        }
+      },
+      "ratios": {
+        "baseline": {
+          "ratio": 0.9788222343150906,
+          "ci95": [
+            0.9745511594139679,
+            0.9972726535146571
+          ]
+        },
+        "candidate": {
+          "ratio": 0.9914911598186902,
+          "ci95": [
+            0.9820046403422876,
+            1.003112954439933
+          ]
+        },
+        "speedup": {
+          "ratio": 0.9872223515276564,
+          "ci95": [
+            0.9751303944011831,
+            1.0089471191791635
+          ]
+        }
+      }
+    },
+    "backprop/small/entry/2e00": {
+      "layout": {
+        "entry": "0x100006e00",
+        "links": {
+          "A": {
+            "leaf": "0x100051380",
+            "loop": "0x100051ae8",
+            "arithmetic": "0x100051ae8",
+            "words": 549,
+            "hash": "c47c1f20fb5603efa3d6f6b12c88a2f1e413173171dcda2284258febe6ecd5e4"
+          },
+          "B": {
+            "leaf": "0x100051100",
+            "loop": "0x100051868",
+            "arithmetic": "0x100051868",
+            "words": 545,
+            "hash": "d616cf4cba6f19d0bc9173253dc1b0ce9711368ba48e6a99a162253aab61d37b"
+          }
+        },
+        "other_update": {
+          "entry": "0x100006e00",
+          "links": {
+            "A": {
+              "leaf": "0x100050480",
+              "loop": "0x100050ce8",
+              "arithmetic": "0x100050ce8",
+              "words": 616,
+              "hash": "c47c1f20fb5603efa3d6f6b12c88a2f1e413173171dcda2284258febe6ecd5e4"
+            },
+            "B": {
+              "leaf": "0x100050200",
+              "loop": "0x100050a64",
+              "arithmetic": "0x100050a64",
+              "words": 611,
+              "hash": "d616cf4cba6f19d0bc9173253dc1b0ce9711368ba48e6a99a162253aab61d37b"
+            }
+          }
+        }
+      },
+      "ratios": {
+        "baseline": {
+          "ratio": 0.9836669175444788,
+          "ci95": [
+            0.968946875,
+            1.0125664496732598
+          ]
+        },
+        "candidate": {
+          "ratio": 0.982690992445559,
+          "ci95": [
+            0.9773002553584696,
+            1.0123328
+          ]
+        },
+        "speedup": {
+          "ratio": 1.000993114932794,
+          "ci95": [
+            0.9845580711527949,
+            1.0284052443384981
+          ]
+        }
+      }
+    },
+    "backprop/stock/whole/2e80": {
+      "layout": {
+        "entry": "0x100006e80",
+        "links": {
+          "A": {
+            "leaf": "0x100051880",
+            "loop": "0x100051fe8",
+            "arithmetic": "0x100051fe8",
+            "words": 549,
+            "hash": "e8a2f7accf1af3b5aa7fcfc3aeaad5a5e839a1d785e6db895eda9321847404ac"
+          },
+          "B": {
+            "leaf": "0x100051600",
+            "loop": "0x100051d68",
+            "arithmetic": "0x100051d68",
+            "words": 545,
+            "hash": "e3de7d27c180620f25e384f3ec05cbeba2c73c4b1e41667f2d9732ef0021cb05"
+          }
+        },
+        "other_update": {
+          "entry": "0x100006e80",
+          "links": {
+            "A": {
+              "leaf": "0x100050980",
+              "loop": "0x1000511e8",
+              "arithmetic": "0x1000511e8",
+              "words": 616,
+              "hash": "e8a2f7accf1af3b5aa7fcfc3aeaad5a5e839a1d785e6db895eda9321847404ac"
+            },
+            "B": {
+              "leaf": "0x100050700",
+              "loop": "0x100050f64",
+              "arithmetic": "0x100050f64",
+              "words": 611,
+              "hash": "e3de7d27c180620f25e384f3ec05cbeba2c73c4b1e41667f2d9732ef0021cb05"
+            }
+          }
+        }
+      },
+      "ratios": {
+        "baseline": {
+          "ratio": 1.000184830025132,
+          "ci95": [
+            0.9864289129332641,
+            1.00799498844676
+          ]
+        },
+        "candidate": {
+          "ratio": 1.009167488358135,
+          "ci95": [
+            0.9960185783753316,
+            1.0152746467615597
+          ]
+        },
+        "speedup": {
+          "ratio": 0.9910989420124727,
+          "ci95": [
+            0.9828156884874945,
+            0.9995310832299116
+          ]
+        }
+      }
+    },
+    "backprop/stock/entry/2e80": {
+      "layout": {
+        "entry": "0x100006e80",
+        "links": {
+          "A": {
+            "leaf": "0x100051400",
+            "loop": "0x100051b68",
+            "arithmetic": "0x100051b68",
+            "words": 549,
+            "hash": "cc71fc4881d37f3586696b95667e6e6d36bcbca55beda2b3d233c4e21dcdb2d7"
+          },
+          "B": {
+            "leaf": "0x100051180",
+            "loop": "0x1000518e8",
+            "arithmetic": "0x1000518e8",
+            "words": 545,
+            "hash": "2ecf3dd804787c06004365cf87c42e2b8bd803fb8f55217adf50ee85fa875f95"
+          }
+        },
+        "other_update": {
+          "entry": "0x100006e80",
+          "links": {
+            "A": {
+              "leaf": "0x100050500",
+              "loop": "0x100050d68",
+              "arithmetic": "0x100050d68",
+              "words": 616,
+              "hash": "cc71fc4881d37f3586696b95667e6e6d36bcbca55beda2b3d233c4e21dcdb2d7"
+            },
+            "B": {
+              "leaf": "0x100050280",
+              "loop": "0x100050ae4",
+              "arithmetic": "0x100050ae4",
+              "words": 611,
+              "hash": "2ecf3dd804787c06004365cf87c42e2b8bd803fb8f55217adf50ee85fa875f95"
+            }
+          }
+        }
+      },
+      "ratios": {
+        "baseline": {
+          "ratio": 0.9980754323594665,
+          "ci95": [
+            0.9889490947389538,
+            1.006802384082941
+          ]
+        },
+        "candidate": {
+          "ratio": 1.0129932615832484,
+          "ci95": [
+            1.0002018741185672,
+            1.0205218921756063
+          ]
+        },
+        "speedup": {
+          "ratio": 0.9852735158371475,
+          "ci95": [
+            0.9770824849464086,
+            0.9982562650251696
+          ]
+        }
+      }
+    },
+    "backprop/stock/whole/2e00": {
+      "layout": {
+        "entry": "0x100006e00",
+        "links": {
+          "A": {
+            "leaf": "0x100051800",
+            "loop": "0x100051f68",
+            "arithmetic": "0x100051f68",
+            "words": 549,
+            "hash": "45daf3ad86f7c989a65309e60ec9f43a0c658a01fc732d4e1de868f4759343a9"
+          },
+          "B": {
+            "leaf": "0x100051580",
+            "loop": "0x100051ce8",
+            "arithmetic": "0x100051ce8",
+            "words": 545,
+            "hash": "36b28bc8322b5a6fc02d2cc7402f5ed04fa5c05ae8594f73efc6ffad40911f68"
+          }
+        },
+        "other_update": {
+          "entry": "0x100006e00",
+          "links": {
+            "A": {
+              "leaf": "0x100050900",
+              "loop": "0x100051168",
+              "arithmetic": "0x100051168",
+              "words": 616,
+              "hash": "45daf3ad86f7c989a65309e60ec9f43a0c658a01fc732d4e1de868f4759343a9"
+            },
+            "B": {
+              "leaf": "0x100050680",
+              "loop": "0x100050ee4",
+              "arithmetic": "0x100050ee4",
+              "words": 611,
+              "hash": "36b28bc8322b5a6fc02d2cc7402f5ed04fa5c05ae8594f73efc6ffad40911f68"
+            }
+          }
+        }
+      },
+      "ratios": {
+        "baseline": {
+          "ratio": 0.9863953757225433,
+          "ci95": [
+            0.9683700160194791,
+            0.9980708073669157
+          ]
+        },
+        "candidate": {
+          "ratio": 1.0066686102035687,
+          "ci95": [
+            0.988012650459336,
+            1.018671591065994
+          ]
+        },
+        "speedup": {
+          "ratio": 0.9798610642315293,
+          "ci95": [
+            0.9722064811588431,
+            0.9895778678273051
+          ]
+        }
+      }
+    },
+    "backprop/stock/entry/2e00": {
+      "layout": {
+        "entry": "0x100006e00",
+        "links": {
+          "A": {
+            "leaf": "0x100051380",
+            "loop": "0x100051ae8",
+            "arithmetic": "0x100051ae8",
+            "words": 549,
+            "hash": "089a16eff6e34781cc64bde2ff219d815bc6afd3feb053e9ca9ae97da43fdf09"
+          },
+          "B": {
+            "leaf": "0x100051100",
+            "loop": "0x100051868",
+            "arithmetic": "0x100051868",
+            "words": 545,
+            "hash": "d14e77d469ed46416b27186e8ec22b9351ad541e2d08e89f5d3ab067ee92deb4"
+          }
+        },
+        "other_update": {
+          "entry": "0x100006e00",
+          "links": {
+            "A": {
+              "leaf": "0x100050480",
+              "loop": "0x100050ce8",
+              "arithmetic": "0x100050ce8",
+              "words": 616,
+              "hash": "089a16eff6e34781cc64bde2ff219d815bc6afd3feb053e9ca9ae97da43fdf09"
+            },
+            "B": {
+              "leaf": "0x100050200",
+              "loop": "0x100050a64",
+              "arithmetic": "0x100050a64",
+              "words": 611,
+              "hash": "d14e77d469ed46416b27186e8ec22b9351ad541e2d08e89f5d3ab067ee92deb4"
+            }
+          }
+        }
+      },
+      "ratios": {
+        "baseline": {
+          "ratio": 0.990771749014853,
+          "ci95": [
+            0.9780449726910428,
+            1.0037993070945799
+          ]
+        },
+        "candidate": {
+          "ratio": 1.0136239264423563,
+          "ci95": [
+            0.9998009856405945,
+            1.0222738613789688
+          ]
+        },
+        "speedup": {
+          "ratio": 0.9774549743436795,
+          "ci95": [
+            0.9705883286539814,
+            0.9899282010370961
+          ]
+        }
+      }
+    }
+  }
+}

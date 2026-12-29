@@ -1,0 +1,15 @@
+{
+  "baseline": "f07c0d63380cd0972ebf54833342c54deb73e1b7",
+  "candidate": "8e1d980dc5ab49e74ff0d702ca484eeaaf6b7a92",
+  "frozen_before_holdout": true,
+  "optimization_result_sha256": "f4ca0052b11e01702ba310c08956555b3f169b8ecc6355dd2e4302833d90d24a",
+  "qualification_sha256": "8119f80b5b8117b9e597df9eceb5b956c29250de0e450af3b79f36cb76df5eaa",
+  "emitted_sha256": "bcbb0d76aed615837313f3be7e971bf6e34245c305aa8ece62ef8879fcf3f9d9",
+  "timed_sha256": "14a726f7bad6efdb5606f91e7e68eb04bfae3c8711c481b52b031a7d15354896",
+  "all_layouts_sha256": "eea41ff6c6be0a18c72c37d969efda8af9f2256202c54f64cafe330f48b32ccb",
+  "recovery_sha256": "7164469510c78990a5c6ca00a67b2abdb6586ee29d76a462a774e0a406ba7dc5",
+  "direct_checks_sha256": "130853ef0f29fddad9c46b8ffdc8c394189cd07e9a916c31bba4764ae9933df2",
+  "reason": "The four equally weighted matched placements support improvements in md-grid/stock/whole. Confirmed losses in the changed code: none. Preserve the small but supported improvement in stock complete calls. All other comparisons are inconclusive and large retains both bounds.",
+  "alignment_sha256": "f092658bae77a96f98bcd0ab416ec896179b6bc71b99550e45034cddef8f09eb",
+  "experiment_sha256": "b991b36603de897892ed3af564ab2cdb12969351798c8596ce569894b1d04196"
+}

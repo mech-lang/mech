@@ -1,0 +1,16 @@
+{
+  "previous": "906d14183a2584589229d9aaf478107dd7f96594",
+  "candidate": "1525078e2fa01472da5efa2bc33638c6437a44b6",
+  "profile": "8691b0adcae9aa62dedea62897ed2627b0b70dc6340385886b4c4027f7bfefcf",
+  "proof": "53cd7f61d6f2cbff2e6e446298c44c073777e6d8f1723112a9179a57673fe9fb",
+  "changed": [
+    "md-grid/small"
+  ],
+  "hypothesis": "Keep shared interval bounds and stream addresses when the counted schedule can cover the full domain. Recover the former small object and both linked executables while retaining every strict subspan gain, with unchanged programs and outputs.",
+  "design": "All 30 primary cases. Every changed case gets two fixed entries and a first-paired-vector-division matched arm. Four equal layout weights with 48 paired blocks and all six ABC orders eight times per layout and boundary. 10000 bootstrap draws. Compiled entry and complete call. The first 48 observations per changed layout and boundary plus 144 more interleaved observations are one fixed 192-block sample. All six orders occur 32 times. Use all 192 in each layout, with 4 equally weighted layouts and 10000 paired bootstrap draws. The full primary table retains the 48 common blocks per case.",
+  "criterion": "Retain supported local gains in changed cases. Diagnose confirmed tradeoffs. Ignore variation on identical workers. Parity requires both unrounded upper 95% Mech/C bounds below one. Freeze before opening holdout. The prior matched complete-call interval supported a loss. Select only if the previous full-domain object is restored, both strict-subspan objects are unchanged and no loss is supported in the prespecified 192-block four-layout comparison. Credit a speed gain only if its paired lower bound exceeds one.",
+  "schedule": "350f8041792db5c08f56c5730afcb8231a82ff62c5bd19cce35d6a645696bcf0",
+  "expected": "936346d9bff13e734c262224fcf41047701be8e7635a57de1165c1616c624796",
+  "precision_plan": "d4bbd26518f788838398a76b8cdb3365df1b00d03bd9b2517b356c56daf49e39",
+  "clip_proof": "609234c912ee7bd746cd7d9a72c14e2542bf1339bef90e11b9c69d110e7ae22e"
+}

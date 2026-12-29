@@ -1,0 +1,7 @@
+{
+  "baseline": "d3a38ad9eb749c786a9c193268e1804d6b93e835",
+  "candidate": "fb38ba76d97841d2656660b8354295eb047e5c81",
+  "optimization_result_sha256": "09451ebe73d669e567ff9419a061c25dea260120456077ff7253c2db9f4b51bf",
+  "frozen_before_holdout": true,
+  "reason": "Keep the typed read-only fold. Stock and large MD Grid and large Backprop show supported gains at both boundaries. Small MD Grid's complete-call loss estimate is inconclusive. All changed linked entries are placement-matched and all outputs qualify."
+}

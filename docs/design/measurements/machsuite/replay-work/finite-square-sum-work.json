@@ -1,0 +1,491 @@
+{
+  "backprop/small": {
+    "before": {
+      "object": "86135066ae62bf8b2543421ce0305dfb36147d257ad2b378805db181a7da81fd",
+      "width": 4,
+      "body": [
+        25564,
+        25568,
+        25572,
+        25576,
+        25580,
+        25584,
+        25588,
+        25592,
+        25596,
+        25600,
+        25604,
+        25608,
+        25612,
+        25616,
+        25620,
+        25624,
+        25628,
+        25632,
+        25636,
+        25640,
+        25644,
+        25648,
+        25652,
+        25656,
+        25660,
+        25664,
+        25668,
+        25672,
+        25676,
+        25680,
+        25684,
+        25688,
+        25692
+      ],
+      "operations": {
+        "add": 4,
+        "ldp": 2,
+        "fmul.2d": 6,
+        "fsub.2d": 2,
+        "stp": 1,
+        "mov": 4,
+        "ldr": 1,
+        "fadd": 4,
+        "str": 1,
+        "and.16b": 2,
+        "cmeq.2d": 2,
+        "orr.16b": 2,
+        "cmp": 1,
+        "b.lo": 1
+      },
+      "examples": 41,
+      "body_bytes": 72928,
+      "frame": 5328,
+      "per_example": {
+        "passes": 1024,
+        "instructions": 33792,
+        "updates": 4096,
+        "spills": 2048,
+        "checks": 0,
+        "branches": 1024,
+        "additions": 4096
+      },
+      "addresses": {
+        "entry": 4294988032,
+        "whole": 4294987904,
+        "profile": 4294988032
+      },
+      "samples": [
+        {
+          "steady": 1888,
+          "total": 4608,
+          "percent": 40.97
+        },
+        {
+          "steady": 1111,
+          "total": 2800,
+          "percent": 39.68
+        }
+      ]
+    },
+    "after": {
+      "object": "7fff5e0ca53bd3a67f8b0c49fa01fdb212ecade2d9e084e794978b673f0c05a4",
+      "width": 4,
+      "body": [
+        25492,
+        25496,
+        25500,
+        25504,
+        25508,
+        25512,
+        25516,
+        25520,
+        25524,
+        25528,
+        25532,
+        25536,
+        25540,
+        25544,
+        25548,
+        25552,
+        25556,
+        25560,
+        25564,
+        25568,
+        25572,
+        25576,
+        25580,
+        25584,
+        25588,
+        25592,
+        25596,
+        25600
+      ],
+      "operations": {
+        "add": 4,
+        "ldp": 2,
+        "fmul.2d": 6,
+        "fsub.2d": 2,
+        "stp": 1,
+        "mov": 4,
+        "ldr": 1,
+        "fadd": 4,
+        "cmp": 1,
+        "b.hs": 1,
+        "str": 1,
+        "b": 1
+      },
+      "examples": 41,
+      "body_bytes": 72544,
+      "frame": 5312,
+      "per_example": {
+        "passes": 1024,
+        "instructions": 28672,
+        "updates": 4096,
+        "spills": 2048,
+        "checks": 0,
+        "branches": 2048,
+        "additions": 4096
+      },
+      "addresses": {
+        "entry": 4294988032,
+        "whole": 4294987904,
+        "profile": 4294988032
+      },
+      "samples": [
+        {
+          "steady": 2121,
+          "total": 4560,
+          "percent": 46.51
+        },
+        {
+          "steady": 1178,
+          "total": 2813,
+          "percent": 41.88
+        }
+      ]
+    }
+  },
+  "backprop/stock": {
+    "before": {
+      "object": "0951e4ae1657e1372933cfc0cebcb290c549a792eefe92cb3248c23ae374bf34",
+      "width": 4,
+      "body": [
+        25564,
+        25568,
+        25572,
+        25576,
+        25580,
+        25584,
+        25588,
+        25592,
+        25596,
+        25600,
+        25604,
+        25608,
+        25612,
+        25616,
+        25620,
+        25624,
+        25628,
+        25632,
+        25636,
+        25640,
+        25644,
+        25648,
+        25652,
+        25656,
+        25660,
+        25664,
+        25668,
+        25672,
+        25676,
+        25680,
+        25684,
+        25688,
+        25692
+      ],
+      "operations": {
+        "add": 4,
+        "ldp": 2,
+        "fmul.2d": 6,
+        "fsub.2d": 2,
+        "stp": 1,
+        "mov": 4,
+        "ldr": 1,
+        "fadd": 4,
+        "str": 1,
+        "and.16b": 2,
+        "cmeq.2d": 2,
+        "orr.16b": 2,
+        "cmp": 1,
+        "b.lo": 1
+      },
+      "examples": 163,
+      "body_bytes": 72928,
+      "frame": 5328,
+      "per_example": {
+        "passes": 1024,
+        "instructions": 33792,
+        "updates": 4096,
+        "spills": 2048,
+        "checks": 0,
+        "branches": 1024,
+        "additions": 4096
+      },
+      "addresses": {
+        "entry": 4294988800,
+        "whole": 4294988672,
+        "profile": 4294988800
+      },
+      "samples": [
+        {
+          "steady": 1369,
+          "total": 3883,
+          "percent": 35.26
+        },
+        {
+          "steady": 984,
+          "total": 2397,
+          "percent": 41.05
+        }
+      ]
+    },
+    "after": {
+      "object": "e4d3ad76ae3e792b5dfd5ce7d16e002bdd5ef6ec4e774753098b7a6867e5827e",
+      "width": 4,
+      "body": [
+        25492,
+        25496,
+        25500,
+        25504,
+        25508,
+        25512,
+        25516,
+        25520,
+        25524,
+        25528,
+        25532,
+        25536,
+        25540,
+        25544,
+        25548,
+        25552,
+        25556,
+        25560,
+        25564,
+        25568,
+        25572,
+        25576,
+        25580,
+        25584,
+        25588,
+        25592,
+        25596,
+        25600
+      ],
+      "operations": {
+        "add": 4,
+        "ldp": 2,
+        "fmul.2d": 6,
+        "fsub.2d": 2,
+        "stp": 1,
+        "mov": 4,
+        "ldr": 1,
+        "fadd": 4,
+        "cmp": 1,
+        "b.hs": 1,
+        "str": 1,
+        "b": 1
+      },
+      "examples": 163,
+      "body_bytes": 72544,
+      "frame": 5312,
+      "per_example": {
+        "passes": 1024,
+        "instructions": 28672,
+        "updates": 4096,
+        "spills": 2048,
+        "checks": 0,
+        "branches": 2048,
+        "additions": 4096
+      },
+      "addresses": {
+        "entry": 4294988800,
+        "whole": 4294988672,
+        "profile": 4294988800
+      },
+      "samples": [
+        {
+          "steady": 2058,
+          "total": 4991,
+          "percent": 41.23
+        },
+        {
+          "steady": 934,
+          "total": 2399,
+          "percent": 38.93
+        }
+      ]
+    }
+  },
+  "backprop/large": {
+    "before": {
+      "object": "d5cfea6a3f0ab894891597e739a7913e5aa19341b1b8058ec3897bddb1c7c22b",
+      "width": 4,
+      "body": [
+        25564,
+        25568,
+        25572,
+        25576,
+        25580,
+        25584,
+        25588,
+        25592,
+        25596,
+        25600,
+        25604,
+        25608,
+        25612,
+        25616,
+        25620,
+        25624,
+        25628,
+        25632,
+        25636,
+        25640,
+        25644,
+        25648,
+        25652,
+        25656,
+        25660,
+        25664,
+        25668,
+        25672,
+        25676,
+        25680,
+        25684,
+        25688,
+        25692
+      ],
+      "operations": {
+        "add": 4,
+        "ldp": 2,
+        "fmul.2d": 6,
+        "fsub.2d": 2,
+        "stp": 1,
+        "mov": 4,
+        "ldr": 1,
+        "fadd": 4,
+        "str": 1,
+        "and.16b": 2,
+        "cmeq.2d": 2,
+        "orr.16b": 2,
+        "cmp": 1,
+        "b.lo": 1
+      },
+      "examples": 326,
+      "body_bytes": 72928,
+      "frame": 5328,
+      "per_example": {
+        "passes": 1024,
+        "instructions": 33792,
+        "updates": 4096,
+        "spills": 2048,
+        "checks": 0,
+        "branches": 1024,
+        "additions": 4096
+      },
+      "addresses": {
+        "entry": 4294984320,
+        "whole": 4294984192,
+        "profile": 4294984320
+      },
+      "samples": [
+        {
+          "steady": 1354,
+          "total": 3993,
+          "percent": 33.91
+        },
+        {
+          "steady": 844,
+          "total": 2389,
+          "percent": 35.33
+        }
+      ]
+    },
+    "after": {
+      "object": "70896c4b21b39ba80cd565fceeed4624c7403e09c63103646d8fdeba90032035",
+      "width": 4,
+      "body": [
+        25492,
+        25496,
+        25500,
+        25504,
+        25508,
+        25512,
+        25516,
+        25520,
+        25524,
+        25528,
+        25532,
+        25536,
+        25540,
+        25544,
+        25548,
+        25552,
+        25556,
+        25560,
+        25564,
+        25568,
+        25572,
+        25576,
+        25580,
+        25584,
+        25588,
+        25592,
+        25596,
+        25600
+      ],
+      "operations": {
+        "add": 4,
+        "ldp": 2,
+        "fmul.2d": 6,
+        "fsub.2d": 2,
+        "stp": 1,
+        "mov": 4,
+        "ldr": 1,
+        "fadd": 4,
+        "cmp": 1,
+        "b.hs": 1,
+        "str": 1,
+        "b": 1
+      },
+      "examples": 326,
+      "body_bytes": 72544,
+      "frame": 5312,
+      "per_example": {
+        "passes": 1024,
+        "instructions": 28672,
+        "updates": 4096,
+        "spills": 2048,
+        "checks": 0,
+        "branches": 2048,
+        "additions": 4096
+      },
+      "addresses": {
+        "entry": 4294984320,
+        "whole": 4294984192,
+        "profile": 4294984320
+      },
+      "samples": [
+        {
+          "steady": 1248,
+          "total": 3883,
+          "percent": 32.14
+        },
+        {
+          "steady": 1178,
+          "total": 3127,
+          "percent": 37.67
+        }
+      ]
+    }
+  }
+}

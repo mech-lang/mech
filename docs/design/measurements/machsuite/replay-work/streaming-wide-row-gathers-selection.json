@@ -1,0 +1,7 @@
+{
+  "baseline": "7a97401cda06cea606eda591527ccf84764d57b1",
+  "candidate": "679bb88a76e724c81f78467c5c0c4b9744d16393",
+  "optimization_result_sha256": "324ae84837fd4b34de56f5e6c9c65054a729b7023d7fa12849f3b760b17abcfd",
+  "frozen_before_holdout": true,
+  "reason": "The large compiled-entry gain reproduced in a fresh primary comparison with a positive paired interval. The cache-footprint rule keeps the previously selected small and stock executable bytes. Large complete calls remain below the strict parity threshold in the primary comparison. Both alternate entry placements were inconclusive. Retain this supported local gain with the complete-call tradeoff recorded."
+}

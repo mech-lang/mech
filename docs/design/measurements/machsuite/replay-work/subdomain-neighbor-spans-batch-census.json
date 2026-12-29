@@ -1,0 +1,23 @@
+{
+  "small": {
+    "single_pair_guards": 1745,
+    "batched_guards": 0,
+    "fallback_pair_guards": 1745,
+    "approved_groups": 0,
+    "failed_groups": 0
+  },
+  "stock": {
+    "single_pair_guards": 7730,
+    "batched_guards": 1419,
+    "fallback_pair_guards": 2747,
+    "approved_groups": 1229,
+    "failed_groups": 190
+  },
+  "large": {
+    "single_pair_guards": 28215,
+    "batched_guards": 5121,
+    "fallback_pair_guards": 9838,
+    "approved_groups": 4539,
+    "failed_groups": 582
+  }
+}

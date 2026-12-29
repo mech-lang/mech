@@ -1,0 +1,559 @@
+{
+  "md-grid/small": {
+    "before": {
+      "sha": "a591fb6dddf97900fcf5f76d0dc1e63bd0960d483ea9e3083f4452f7d7c639fa",
+      "size": 7968,
+      "stack": 688,
+      "counts": [
+        [
+          19,
+          122
+        ],
+        [
+          19,
+          19
+        ]
+      ],
+      "sequences": {
+        "add": [
+          220,
+          248,
+          276,
+          304,
+          948,
+          1108,
+          1416,
+          1484,
+          1504,
+          1556,
+          1580,
+          1608,
+          4676,
+          4884,
+          5092,
+          5680,
+          5712
+        ],
+        "sub": [
+          976,
+          1436,
+          1724,
+          1792,
+          1864,
+          4712,
+          4920,
+          5132,
+          5216,
+          5284,
+          5428,
+          5488,
+          5548,
+          5600,
+          5780,
+          5848
+        ]
+      },
+      "entry_relocated_words": 50,
+      "whole_relocated_words": 50
+    },
+    "after": {
+      "sha": "2da469704945c974a14f420991fed6eba15600aced4c06e97f4f24be7a173cdf",
+      "size": 7432,
+      "stack": 704,
+      "counts": [
+        [
+          16,
+          119
+        ],
+        [
+          16,
+          13
+        ]
+      ],
+      "sequences": {
+        "add": [
+          220,
+          248,
+          276,
+          304,
+          964,
+          1128,
+          1512,
+          4436,
+          4644,
+          4848,
+          5272,
+          5300
+        ],
+        "sub": [
+          992,
+          1464,
+          4472,
+          4676,
+          4880,
+          4988,
+          5048,
+          5108,
+          5160,
+          5324,
+          5368,
+          5424
+        ]
+      },
+      "entry_relocated_words": 38,
+      "whole_relocated_words": 38
+    },
+    "difference": [
+      [
+        3,
+        3
+      ],
+      [
+        3,
+        6
+      ]
+    ],
+    "guard": {
+      "before": {
+        "before_read": [
+          3,
+          0
+        ],
+        "unused": [
+          0,
+          3
+        ],
+        "occupied": [
+          0,
+          3
+        ],
+        "failure_origin": 56
+      },
+      "after": {
+        "before_read": [
+          0,
+          0
+        ],
+        "unused": [
+          0,
+          0
+        ],
+        "occupied": [
+          0,
+          0
+        ],
+        "failure_origin": 56
+      },
+      "visits": 270,
+      "active": 95,
+      "unused": 175,
+      "conditional_pairs_eliminated": 810
+    },
+    "suffix": {
+      "entry": 48,
+      "group_width": 10,
+      "guard": 38,
+      "last": 270,
+      "tag": 1,
+      "visits_before": 270,
+      "visits_after": 122,
+      "skipped": 148,
+      "active": 95,
+      "retained_inactive": 27
+    },
+    "A_samples": [
+      [
+        173,
+        4085,
+        4167
+      ],
+      [
+        277,
+        2581,
+        2632
+      ]
+    ],
+    "B_samples": [
+      [
+        173,
+        3317,
+        3375
+      ],
+      [
+        277,
+        2014,
+        2058
+      ]
+    ]
+  },
+  "md-grid/stock": {
+    "before": {
+      "sha": "a955c4c8d9d0bb13b8c12ea4b4d552b25da07a9c2ab87fcf632a99f69d7539db",
+      "size": 7936,
+      "stack": 688,
+      "counts": [
+        [
+          19,
+          122
+        ],
+        [
+          19,
+          19
+        ]
+      ],
+      "sequences": {
+        "add": [
+          220,
+          248,
+          276,
+          304,
+          948,
+          1108,
+          1568,
+          1592,
+          1620,
+          4612,
+          4824,
+          5036,
+          5640,
+          5672,
+          5704
+        ],
+        "sub": [
+          976,
+          1808,
+          1880,
+          4652,
+          4860,
+          5072,
+          5236,
+          5296,
+          5388,
+          5448,
+          5508,
+          5560,
+          5804,
+          5876
+        ]
+      },
+      "entry_relocated_words": 50,
+      "whole_relocated_words": 50
+    },
+    "after": {
+      "sha": "b53b31d7f097113bbe69a6cad5414d701f74f5d3488509d71f877fe88a78fb1b",
+      "size": 7408,
+      "stack": 688,
+      "counts": [
+        [
+          16,
+          119
+        ],
+        [
+          16,
+          13
+        ]
+      ],
+      "sequences": {
+        "add": [
+          220,
+          248,
+          276,
+          304,
+          972,
+          1144,
+          1528,
+          1548,
+          4388,
+          4600,
+          4804,
+          5248,
+          5276
+        ],
+        "sub": [
+          4428,
+          4632,
+          4836,
+          4964,
+          5024,
+          5084,
+          5136,
+          5348,
+          5404
+        ]
+      },
+      "entry_relocated_words": 38,
+      "whole_relocated_words": 38
+    },
+    "difference": [
+      [
+        3,
+        3
+      ],
+      [
+        3,
+        6
+      ]
+    ],
+    "guard": {
+      "before": {
+        "before_read": [
+          3,
+          0
+        ],
+        "unused": [
+          0,
+          3
+        ],
+        "occupied": [
+          0,
+          3
+        ],
+        "failure_origin": 56
+      },
+      "after": {
+        "before_read": [
+          0,
+          0
+        ],
+        "unused": [
+          0,
+          0
+        ],
+        "occupied": [
+          0,
+          0
+        ],
+        "failure_origin": 56
+      },
+      "visits": 640,
+      "active": 256,
+      "unused": 384,
+      "conditional_pairs_eliminated": 1920
+    },
+    "suffix": {
+      "entry": 48,
+      "group_width": 10,
+      "guard": 38,
+      "last": 640,
+      "tag": 1,
+      "visits_before": 640,
+      "visits_after": 320,
+      "skipped": 320,
+      "active": 256,
+      "retained_inactive": 64
+    },
+    "A_samples": [
+      [
+        173,
+        4702,
+        4744
+      ],
+      [
+        277,
+        2904,
+        2931
+      ]
+    ],
+    "B_samples": [
+      [
+        173,
+        4304,
+        4334
+      ],
+      [
+        277,
+        2593,
+        2613
+      ]
+    ]
+  },
+  "md-grid/large": {
+    "before": {
+      "sha": "443c509acbe1e3d6a560cb3b024ecf9850792483b9d5c4ae94d00f4cac9c70c7",
+      "size": 7956,
+      "stack": 688,
+      "counts": [
+        [
+          19,
+          122
+        ],
+        [
+          19,
+          19
+        ]
+      ],
+      "sequences": {
+        "add": [
+          220,
+          248,
+          276,
+          304,
+          952,
+          1112,
+          1160,
+          1408,
+          1476,
+          1496,
+          1548,
+          1572,
+          1600,
+          4648,
+          4856,
+          5064,
+          5668,
+          5700
+        ],
+        "sub": [
+          980,
+          1428,
+          1716,
+          1784,
+          1856,
+          4684,
+          4892,
+          5100,
+          5196,
+          5264,
+          5416,
+          5476,
+          5536,
+          5588,
+          5768,
+          5836
+        ]
+      },
+      "entry_relocated_words": 50,
+      "whole_relocated_words": 50
+    },
+    "after": {
+      "sha": "cebacae84fd6b53fa8d5628a6aad9b24a10248cd84fb67d260136ed77feb2b5b",
+      "size": 7428,
+      "stack": 688,
+      "counts": [
+        [
+          16,
+          119
+        ],
+        [
+          16,
+          13
+        ]
+      ],
+      "sequences": {
+        "add": [
+          220,
+          248,
+          276,
+          304,
+          964,
+          1128,
+          1436,
+          4432,
+          4640,
+          4844,
+          5244,
+          5272,
+          5300
+        ],
+        "sub": [
+          992,
+          1456,
+          4468,
+          4672,
+          4876,
+          4992,
+          5052,
+          5112,
+          5164,
+          5324,
+          5368,
+          5424
+        ]
+      },
+      "entry_relocated_words": 38,
+      "whole_relocated_words": 38
+    },
+    "difference": [
+      [
+        3,
+        3
+      ],
+      [
+        3,
+        6
+      ]
+    ],
+    "guard": {
+      "before": {
+        "before_read": [
+          3,
+          0
+        ],
+        "unused": [
+          0,
+          3
+        ],
+        "occupied": [
+          0,
+          3
+        ],
+        "failure_origin": 56
+      },
+      "after": {
+        "before_read": [
+          0,
+          0
+        ],
+        "unused": [
+          0,
+          0
+        ],
+        "occupied": [
+          0,
+          0
+        ],
+        "failure_origin": 56
+      },
+      "visits": 2160,
+      "active": 801,
+      "unused": 1359,
+      "conditional_pairs_eliminated": 6480
+    },
+    "suffix": {
+      "entry": 48,
+      "group_width": 10,
+      "guard": 38,
+      "last": 2160,
+      "tag": 1,
+      "visits_before": 2160,
+      "visits_after": 1017,
+      "skipped": 1143,
+      "active": 801,
+      "retained_inactive": 216
+    },
+    "A_samples": [
+      [
+        173,
+        4676,
+        4728
+      ],
+      [
+        277,
+        9120,
+        9169
+      ]
+    ],
+    "B_samples": [
+      [
+        173,
+        4719,
+        4773
+      ],
+      [
+        277,
+        2912,
+        2939
+      ]
+    ]
+  }
+}

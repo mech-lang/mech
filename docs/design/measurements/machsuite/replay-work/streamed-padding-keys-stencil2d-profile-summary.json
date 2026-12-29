@@ -1,0 +1,119 @@
+{
+  "stencil2d/small": {
+    "meta": {
+      "sha": "2b6cb1a7702fcfcc898a451396096acc6ff2b7aa39479d44efabd45fb728ea3d",
+      "symbol": ".Lfn6",
+      "addresses": {
+        ".Lfn6": {
+          "entry": 4295195776,
+          "whole": 4295195648,
+          "profile": 4295195264
+        }
+      },
+      "root": 1920,
+      "leaf": 0,
+      "base": 4295195264,
+      "width": 5692
+    },
+    "samples": {
+      "173": {
+        "total": 1787,
+        "scan": 428,
+        "body": 940,
+        "leaf": 1716
+      },
+      "277": {
+        "total": 1173,
+        "scan": 317,
+        "body": 566,
+        "leaf": 1128
+      }
+    },
+    "scan_range": [
+      52,
+      232
+    ],
+    "body_range": [
+      540,
+      1012
+    ]
+  },
+  "stencil2d/stock": {
+    "meta": {
+      "sha": "f2641cd16d12f443ca715754a806721fdf120c070fcce48336f65b31175c291e",
+      "symbol": ".Lfn6",
+      "addresses": {
+        ".Lfn6": {
+          "entry": 4295194112,
+          "whole": 4295193984,
+          "profile": 4295193600
+        }
+      },
+      "root": 2048,
+      "leaf": 0,
+      "base": 4295193600,
+      "width": 5796
+    },
+    "samples": {
+      "173": {
+        "total": 2226,
+        "scan": 665,
+        "body": 1279,
+        "leaf": 2170
+      },
+      "277": {
+        "total": 1361,
+        "scan": 404,
+        "body": 767,
+        "leaf": 1312
+      }
+    },
+    "scan_range": [
+      36,
+      216
+    ],
+    "body_range": [
+      480,
+      968
+    ]
+  },
+  "stencil2d/large": {
+    "meta": {
+      "sha": "7219e578cbc26253183a35439c72c41f313be1bbaf46a881a8d68f8b2d260394",
+      "symbol": ".Lfn6",
+      "addresses": {
+        ".Lfn6": {
+          "entry": 4295204224,
+          "whole": 4295204096,
+          "profile": 4295203712
+        }
+      },
+      "root": 2176,
+      "leaf": 0,
+      "base": 4295203712,
+      "width": 5952
+    },
+    "samples": {
+      "173": {
+        "total": 3572,
+        "scan": 1086,
+        "body": 2243,
+        "leaf": 3517
+      },
+      "277": {
+        "total": 2142,
+        "scan": 605,
+        "body": 1393,
+        "leaf": 2110
+      }
+    },
+    "scan_range": [
+      48,
+      228
+    ],
+    "body_range": [
+      552,
+      1056
+    ]
+  }
+}

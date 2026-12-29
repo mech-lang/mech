@@ -1,0 +1,167 @@
+{
+  "small": {
+    "accepted_object": "0bf6a509ebec0bb7a93054a08a40cb060d4f6db94f04128e010f223301f39467",
+    "candidate_object": "b478377a43518e9bd512f4e839ddeecb945a4731fc9681345460e8dfeeab4aff",
+    "admitted": {
+      "entry": 109,
+      "guard": 130,
+      "last": 512,
+      "segment_width": 16,
+      "tag": 3,
+      "update": 161
+    },
+    "successful_offsets": [
+      1780,
+      1784,
+      1788,
+      1792,
+      1796,
+      1812,
+      1816,
+      1820,
+      1824
+    ],
+    "body_instructions": 9,
+    "per_pass": {
+      "seeds": 32,
+      "additions": 480,
+      "previous_array_loads": 1440,
+      "current_array_loads": 512,
+      "current_array_stores": 480
+    },
+    "code_bytes": [
+      9868,
+      10376
+    ],
+    "stack_bytes": [
+      400,
+      432
+    ],
+    "samples": {
+      "173": {
+        "previous_entry": 2446,
+        "previous_scan_region": 984,
+        "current_entry": 1410,
+        "current_prefix_body": 172,
+        "current_histogram": 712
+      },
+      "277": {
+        "previous_entry": 1417,
+        "previous_scan_region": 569,
+        "current_entry": 899,
+        "current_prefix_body": 116,
+        "current_histogram": 449
+      }
+    }
+  },
+  "stock": {
+    "accepted_object": "0f7bd5251d290d8c8e94518d9463005d7853de413a2ccdf7be55a5eef36836a0",
+    "candidate_object": "49f072c5010e355e9eba4b2719acb18adfc121a9344999b059a3d7a59f249c34",
+    "admitted": {
+      "entry": 109,
+      "guard": 130,
+      "last": 2048,
+      "segment_width": 16,
+      "tag": 3,
+      "update": 161
+    },
+    "successful_offsets": [
+      1780,
+      1784,
+      1788,
+      1792,
+      1796,
+      1812,
+      1816,
+      1820,
+      1824
+    ],
+    "body_instructions": 9,
+    "per_pass": {
+      "seeds": 128,
+      "additions": 1920,
+      "previous_array_loads": 5760,
+      "current_array_loads": 2048,
+      "current_array_stores": 1920
+    },
+    "code_bytes": [
+      9868,
+      10376
+    ],
+    "stack_bytes": [
+      400,
+      432
+    ],
+    "samples": {
+      "173": {
+        "previous_entry": 8931,
+        "previous_scan_region": 3731,
+        "current_entry": 5549,
+        "current_prefix_body": 733,
+        "current_histogram": 2824
+      },
+      "277": {
+        "previous_entry": 5492,
+        "previous_scan_region": 2208,
+        "current_entry": 3451,
+        "current_prefix_body": 464,
+        "current_histogram": 1731
+      }
+    }
+  },
+  "large": {
+    "accepted_object": "01812fcd69b2edaf2ec952011dc491b0a8942d53dbe9c10e7e58b7946d2b25ea",
+    "candidate_object": "0b2a9b9eb4fc463bfb385fac2b565cb48d6d8255ac35a63e78db4d8044e5d034",
+    "admitted": {
+      "entry": 109,
+      "guard": 130,
+      "last": 8192,
+      "segment_width": 16,
+      "tag": 3,
+      "update": 161
+    },
+    "successful_offsets": [
+      1784,
+      1788,
+      1792,
+      1796,
+      1800,
+      1816,
+      1820,
+      1824,
+      1828
+    ],
+    "body_instructions": 9,
+    "per_pass": {
+      "seeds": 512,
+      "additions": 7680,
+      "previous_array_loads": 23040,
+      "current_array_loads": 8192,
+      "current_array_stores": 7680
+    },
+    "code_bytes": [
+      9868,
+      10380
+    ],
+    "stack_bytes": [
+      400,
+      432
+    ],
+    "samples": {
+      "173": {
+        "previous_entry": 36175,
+        "previous_scan_region": 14286,
+        "current_entry": 22871,
+        "current_prefix_body": 2980,
+        "current_histogram": 11270
+      },
+      "277": {
+        "previous_entry": 22480,
+        "previous_scan_region": 8903,
+        "current_entry": 14282,
+        "current_prefix_body": 1879,
+        "current_histogram": 7085
+      }
+    }
+  }
+}

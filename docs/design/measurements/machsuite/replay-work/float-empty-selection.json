@@ -1,0 +1,7 @@
+{
+  "baseline": "fb38ba76d97841d2656660b8354295eb047e5c81",
+  "candidate": "a588543fb1be9ff138803e5020a95fa441ec543e",
+  "optimization_result_sha256": "4fb18afcdea19128e7779bb0c33a13583d82f2489a6cc31eb47d18f608f20eea",
+  "frozen_before_holdout": true,
+  "reason": "All six MD Grid comparisons support a gain under matched placement. Keep those gains and investigate the 0.6% large complete-call and stock compiled-entry Backprop losses. All outputs qualify."
+}

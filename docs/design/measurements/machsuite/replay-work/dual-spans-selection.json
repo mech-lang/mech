@@ -1,0 +1,7 @@
+{
+  "baseline": "4fc47b3ecd6ca28f9d5d5d9d6fa7f92aa30b5baa",
+  "candidate": "7f58cc610b46036799bb147078a77ff3dc988972",
+  "optimization_result_sha256": "0eaea6d0ab693be62175e7c991205c6277ffbeb20cfb503e171201b45b55a60f",
+  "frozen_before_holdout": true,
+  "reason": "Paired independent adjacent spans have positive matched intervals at all three sizes on both boundaries. Stock and large reach individual parity at both boundaries. Retain +28.0%, +41.1% and +49.6% complete calls with +25.6%, +42.4% and +49.4% entry. All 27 remaining cases use identical executables."
+}

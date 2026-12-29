@@ -1,0 +1,62 @@
+{
+  "small/original": [
+    "stock 0 0 2 2 4096 4096",
+    "owned 0 0 2 2 4096 4096",
+    "signed repeated keys 0 0 2 2 4096 4096",
+    "short span 103425 86 2 2 2048 8192",
+    "deny 1 0 0 10 9 8160 4096",
+    "recover 1 0 0 2 2 4096 4096",
+    "deny 2 103426 153 2 1 0 4096",
+    "recover 2 0 0 2 2 4096 4096"
+  ],
+  "small/decoded": [
+    "stock 0 0 2 2 4096 4096",
+    "owned 0 0 2 2 4096 4096",
+    "signed repeated keys 0 0 2 2 4096 4096",
+    "short span 103425 86 2 2 2048 8192",
+    "deny 1 0 0 10 9 8160 4096",
+    "recover 1 0 0 2 2 4096 4096",
+    "deny 2 103426 153 2 1 0 4096",
+    "recover 2 0 0 2 2 4096 4096"
+  ],
+  "stock/original": [
+    "stock 0 0 2 2 16384 16384",
+    "owned 0 0 2 2 16384 16384",
+    "signed repeated keys 0 0 2 2 16384 16384",
+    "short span 103425 86 2 2 8192 32768",
+    "deny 1 0 0 12 11 32736 16384",
+    "recover 1 0 0 2 2 16384 16384",
+    "deny 2 103426 153 2 1 0 16384",
+    "recover 2 0 0 2 2 16384 16384"
+  ],
+  "stock/decoded": [
+    "stock 0 0 2 2 16384 16384",
+    "owned 0 0 2 2 16384 16384",
+    "signed repeated keys 0 0 2 2 16384 16384",
+    "short span 103425 86 2 2 8192 32768",
+    "deny 1 0 0 12 11 32736 16384",
+    "recover 1 0 0 2 2 16384 16384",
+    "deny 2 103426 153 2 1 0 16384",
+    "recover 2 0 0 2 2 16384 16384"
+  ],
+  "large/original": [
+    "stock 0 0 2 2 65536 65536",
+    "owned 0 0 2 2 65536 65536",
+    "signed repeated keys 0 0 2 2 65536 65536",
+    "short span 103425 86 2 2 32768 131072",
+    "deny 1 0 0 14 13 131040 65536",
+    "recover 1 0 0 2 2 65536 65536",
+    "deny 2 103426 153 2 1 0 65536",
+    "recover 2 0 0 2 2 65536 65536"
+  ],
+  "large/decoded": [
+    "stock 0 0 2 2 65536 65536",
+    "owned 0 0 2 2 65536 65536",
+    "signed repeated keys 0 0 2 2 65536 65536",
+    "short span 103425 86 2 2 32768 131072",
+    "deny 1 0 0 14 13 131040 65536",
+    "recover 1 0 0 2 2 65536 65536",
+    "deny 2 103426 153 2 1 0 65536",
+    "recover 2 0 0 2 2 65536 65536"
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "baseline": "766e52b290de6dbbf289288fb33af586b7fa91d1",
+  "candidate": "303a3c9371de68ebf0b2b8de274c219d14a215af",
+  "optimization_result_sha256": "a6839d0cc361daa4265a95e02ee60d7b52fc0d2bccb5dd31e3cc84005134cb0a",
+  "frozen_before_holdout": true,
+  "reason": "Reusing overlapping rows improves large Stencil 2D by 7.53% complete and 7.46% at entry, and stock by 5.75% at entry. Those three paired 95% intervals exclude no change. Small entry falls 4.24% by point estimate with an interval spanning no change. Stock complete is flat. Track both. Reuse removes six vector loads per eight outputs. Other 27 cases have byte-identical executables at both boundaries. Selected on optimization evidence only."
+}

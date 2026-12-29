@@ -1,0 +1,7 @@
+{
+  "baseline": "840011beba8775cb170ce1a28d4f769263272823",
+  "candidate": "9714b77d36eea2817ceb474f5e7e232b2a592a84",
+  "optimization_result_sha256": "c514b22a4a70be79c4056dab3fd8a3a93610a5374904fed80c585b3ee2761405",
+  "selected": false,
+  "reason": "Pairing one-term rows reduced visited row-body instructions from 8,818 to 8,466 on small and branches from 1,472 to 1,376. The redundant 74 offset words disappeared. Stock and large both kept the same instruction and branch counts, but the helper grew from 540 to 628 bytes. Small complete improved 1.758\u00d7 \u2192 1.667\u00d7 (+5.5%) and large complete 1.096\u00d7 \u2192 0.957\u00d7 (+14.6%), with both intervals crossing zero speedup. The only supported change was a stock entry regression 1.615\u00d7 \u2192 1.865\u00d7 (\u221213.4%, 95% interval \u221231.0% to \u22126.1%). No supported gain on a changed executable. All 550 selected tests, 52,470 direct comparisons and 1,356 linked checks passed. Keep the accepted adjacent-span compiler and the full trial evidence."
+}

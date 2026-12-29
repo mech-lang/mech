@@ -1,0 +1,648 @@
+{
+  "primary": {
+    "whole/stencil3d/small": {
+      "entry": "0x100008000",
+      "links": {
+        "A": {
+          "leaf": "0x10003fd00",
+          "loop": "0x10003fd2c",
+          "arithmetic": "0x10003ff04",
+          "words": 214,
+          "hash": "fc67bc9bba11c01d29e96d5fdb3908c4ef5bea78f5679cc18580ed4dbf319cdc"
+        },
+        "B": {
+          "leaf": "0x10003fd00",
+          "loop": "0x10003fd30",
+          "arithmetic": "0x10003ff0c",
+          "words": 265,
+          "hash": "b678432570c617292471c36537140229ba7e655e8168529801a8340d15e08cd3"
+        }
+      }
+    },
+    "entry/stencil3d/large": {
+      "entry": "0x100006000",
+      "links": {
+        "A": {
+          "leaf": "0x10003dd00",
+          "loop": "0x10003dd28",
+          "arithmetic": "0x10003e07c",
+          "words": 552,
+          "hash": "c776b5cc2f1b7e53749bc2045e17c8650a36fef87e4a4f8f6f6fc8da7b6da5d9"
+        },
+        "B": {
+          "leaf": "0x10003dd00",
+          "loop": "0x10003dd28",
+          "arithmetic": "0x10003e0a0",
+          "words": 655,
+          "hash": "ff9730de866fb1cce8047c5280dc219b92b8e818d0860b97d163509360201c07"
+        }
+      }
+    },
+    "entry/stencil3d/stock": {
+      "entry": "0x100004080",
+      "links": {
+        "A": {
+          "leaf": "0x10003bd80",
+          "loop": "0x10003bda8",
+          "arithmetic": "0x10003c0d0",
+          "words": 536,
+          "hash": "0b914511c53e1bac682901779830e634b7ad8b911296188879ce991f7d45a834"
+        },
+        "B": {
+          "leaf": "0x10003bd80",
+          "loop": "0x10003bda8",
+          "arithmetic": "0x10003c0d0",
+          "words": 639,
+          "hash": "ff22bea29dcf779612bc08bf7af227b7baaa30cf18b019826cc374bed6b61d94"
+        }
+      }
+    },
+    "whole/stencil3d/stock": {
+      "entry": "0x100007f80",
+      "links": {
+        "A": {
+          "leaf": "0x10003fd00",
+          "loop": "0x10003fd28",
+          "arithmetic": "0x100040050",
+          "words": 536,
+          "hash": "32f4eada4d924d83c94707c2a38802d9f67ef3e79bb0046f81414fd2e4994a49"
+        },
+        "B": {
+          "leaf": "0x10003fd00",
+          "loop": "0x10003fd28",
+          "arithmetic": "0x100040050",
+          "words": 639,
+          "hash": "87171658cfae40a5683130bae7e1706073be81cc658874f7e2f0e55d01bc0618"
+        }
+      }
+    },
+    "whole/stencil3d/large": {
+      "entry": "0x100005f80",
+      "links": {
+        "A": {
+          "leaf": "0x10003dd80",
+          "loop": "0x10003dda8",
+          "arithmetic": "0x10003e0fc",
+          "words": 552,
+          "hash": "cc604e632c2701fd533b185a5ef82e3d299ab89a500c4bcdfaf1aee716c9a4c1"
+        },
+        "B": {
+          "leaf": "0x10003dd80",
+          "loop": "0x10003dda8",
+          "arithmetic": "0x10003e120",
+          "words": 655,
+          "hash": "e80021fc7af5bc3ff3c1f67c77dc93b29eeafc8dec302a43e6d7ecfa71e188e5"
+        }
+      }
+    },
+    "entry/stencil3d/small": {
+      "entry": "0x100004080",
+      "links": {
+        "A": {
+          "leaf": "0x10003bd00",
+          "loop": "0x10003bd2c",
+          "arithmetic": "0x10003bf04",
+          "words": 214,
+          "hash": "da40074ca0cb2481a9023c0d2c144fde41a21a4e7e1753039e36eaf1dc69c741"
+        },
+        "B": {
+          "leaf": "0x10003bd00",
+          "loop": "0x10003bd30",
+          "arithmetic": "0x10003bf0c",
+          "words": 265,
+          "hash": "9bab4e045bbed80f4f30ba6cdf9c80340cafe7eb53ce411d66af02086e06f420"
+        }
+      }
+    }
+  },
+  "alternate": {
+    "stencil3d/large/whole/2e80": {
+      "layout": {
+        "entry": "0x100006e80",
+        "links": {
+          "A": {
+            "leaf": "0x10003ec80",
+            "loop": "0x10003eca8",
+            "arithmetic": "0x10003effc",
+            "words": 552,
+            "hash": "af418c836332b86593f7e943b2ea96f30cde0ca0ace22373ac7d3915e5c16694"
+          },
+          "B": {
+            "leaf": "0x10003ec80",
+            "loop": "0x10003eca8",
+            "arithmetic": "0x10003f020",
+            "words": 655,
+            "hash": "5e52a0eb0658ae7f3665ac5ade46d41a78a76c675774d27855248d1aaba0fb32"
+          }
+        }
+      },
+      "ratios": {
+        "baseline": {
+          "ratio": 1.1677893240361508,
+          "ci95": [
+            1.144872309132237,
+            1.1915224445646295
+          ]
+        },
+        "candidate": {
+          "ratio": 1.1987949768134583,
+          "ci95": [
+            1.1680336134453781,
+            1.2170212765957447
+          ]
+        },
+        "speedup": {
+          "ratio": 0.9741359837361644,
+          "ci95": [
+            0.9579228070175438,
+            1.0011714285714286
+          ]
+        }
+      }
+    },
+    "stencil3d/large/entry/2e80": {
+      "layout": {
+        "entry": "0x100006e80",
+        "links": {
+          "A": {
+            "leaf": "0x10003eb80",
+            "loop": "0x10003eba8",
+            "arithmetic": "0x10003eefc",
+            "words": 552,
+            "hash": "acc8402d68b52ed5ae12c806078986937f3bfc0d9061ac7e8a7fe830f4cac577"
+          },
+          "B": {
+            "leaf": "0x10003eb80",
+            "loop": "0x10003eba8",
+            "arithmetic": "0x10003ef20",
+            "words": 655,
+            "hash": "65f7cc0c40b957dffab123b223576716f9fff84e5c0f274c2b5b72fb095fc898"
+          }
+        }
+      },
+      "ratios": {
+        "baseline": {
+          "ratio": 1.1517857142857142,
+          "ci95": [
+            1.1238938053097345,
+            1.16440665805711
+          ]
+        },
+        "candidate": {
+          "ratio": 1.1696071428571428,
+          "ci95": [
+            1.1447461712989222,
+            1.1917217591261857
+          ]
+        },
+        "speedup": {
+          "ratio": 0.9847628935234662,
+          "ci95": [
+            0.9614995235826584,
+            1.0025913129318853
+          ]
+        }
+      }
+    },
+    "stencil3d/large/whole/2e00": {
+      "layout": {
+        "entry": "0x100006e00",
+        "links": {
+          "A": {
+            "leaf": "0x10003ec00",
+            "loop": "0x10003ec28",
+            "arithmetic": "0x10003ef7c",
+            "words": 552,
+            "hash": "af761c8bd404ca2d680fbba62bb045ca5964aa6188533bef5b975255c58af807"
+          },
+          "B": {
+            "leaf": "0x10003ec00",
+            "loop": "0x10003ec28",
+            "arithmetic": "0x10003efa0",
+            "words": 655,
+            "hash": "b8dc0dbfd5b7731db1d2dd4466cd179337ce6711678d4a57752e16ff5083de15"
+          }
+        }
+      },
+      "ratios": {
+        "baseline": {
+          "ratio": 1.165550207021914,
+          "ci95": [
+            1.147680171145875,
+            1.1953565844041063
+          ]
+        },
+        "candidate": {
+          "ratio": 1.2020399232504124,
+          "ci95": [
+            1.1743598326359832,
+            1.2268556559846617
+          ]
+        },
+        "speedup": {
+          "ratio": 0.9696435072390713,
+          "ci95": [
+            0.9519716608084359,
+            0.9999431301182894
+          ]
+        }
+      }
+    },
+    "stencil3d/large/entry/2e00": {
+      "layout": {
+        "entry": "0x100006e00",
+        "links": {
+          "A": {
+            "leaf": "0x10003eb00",
+            "loop": "0x10003eb28",
+            "arithmetic": "0x10003ee7c",
+            "words": 552,
+            "hash": "39633a5f0a3097c1d61094cc2d21fe03d97e9c330c433caa0fb4642ddc7763ab"
+          },
+          "B": {
+            "leaf": "0x10003eb00",
+            "loop": "0x10003eb28",
+            "arithmetic": "0x10003eea0",
+            "words": 655,
+            "hash": "a83af3e714206663810f8fe6e6fd886b59d4af638f7590370e84d32f16dde047"
+          }
+        }
+      },
+      "ratios": {
+        "baseline": {
+          "ratio": 1.1418391945547361,
+          "ci95": [
+            1.117254792998055,
+            1.1681785714285715
+          ]
+        },
+        "candidate": {
+          "ratio": 1.187606352807714,
+          "ci95": [
+            1.1618228480266353,
+            1.223013931723918
+          ]
+        },
+        "speedup": {
+          "ratio": 0.9614626865671642,
+          "ci95": [
+            0.9348115942028985,
+            0.9788358208955223
+          ]
+        }
+      }
+    },
+    "stencil3d/small/whole/2e80": {
+      "layout": {
+        "entry": "0x100006e80",
+        "links": {
+          "A": {
+            "leaf": "0x10003eb80",
+            "loop": "0x10003ebac",
+            "arithmetic": "0x10003ed84",
+            "words": 214,
+            "hash": "6d6808f72272f354d3155f2b652aec86bbb842582475637e020f56d0dd894247"
+          },
+          "B": {
+            "leaf": "0x10003eb80",
+            "loop": "0x10003ebb0",
+            "arithmetic": "0x10003ed8c",
+            "words": 265,
+            "hash": "be885e79cf2b9bdeb10ff3b9f346ab679d83e998de08172d367d1975d4d373cc"
+          }
+        }
+      },
+      "ratios": {
+        "baseline": {
+          "ratio": 0.8166330829822311,
+          "ci95": [
+            0.7649135192375573,
+            0.8617060561299852
+          ]
+        },
+        "candidate": {
+          "ratio": 0.9082249496244733,
+          "ci95": [
+            0.824509983513464,
+            0.9540208829455944
+          ]
+        },
+        "speedup": {
+          "ratio": 0.899152884227511,
+          "ci95": [
+            0.8456585365853658,
+            0.9913476097772009
+          ]
+        }
+      }
+    },
+    "stencil3d/small/entry/2e80": {
+      "layout": {
+        "entry": "0x100006e80",
+        "links": {
+          "A": {
+            "leaf": "0x10003eb00",
+            "loop": "0x10003eb2c",
+            "arithmetic": "0x10003ed04",
+            "words": 214,
+            "hash": "0f4383713de91a29678882e6f0e0161c56cb16071eb66f4d9bd892a510673649"
+          },
+          "B": {
+            "leaf": "0x10003eb00",
+            "loop": "0x10003eb30",
+            "arithmetic": "0x10003ed0c",
+            "words": 265,
+            "hash": "e011c72b5596ddff49a148d2b03ac216d1b8b4ed500c39354a58223602eef3b2"
+          }
+        }
+      },
+      "ratios": {
+        "baseline": {
+          "ratio": 1.0792798483891346,
+          "ci95": [
+            1.0397978521794062,
+            1.14656
+          ]
+        },
+        "candidate": {
+          "ratio": 1.0660138976626659,
+          "ci95": [
+            1.0,
+            1.148184176394293
+          ]
+        },
+        "speedup": {
+          "ratio": 1.0124444444444445,
+          "ci95": [
+            0.9412761151891587,
+            1.0995800839832033
+          ]
+        }
+      }
+    },
+    "stencil3d/small/whole/2e00": {
+      "layout": {
+        "entry": "0x100006e00",
+        "links": {
+          "A": {
+            "leaf": "0x10003eb00",
+            "loop": "0x10003eb2c",
+            "arithmetic": "0x10003ed04",
+            "words": 214,
+            "hash": "30abcc7efc40c6704fcbc0449d2b45c98e9ab75fdc17685735d35985f9e578a6"
+          },
+          "B": {
+            "leaf": "0x10003eb00",
+            "loop": "0x10003eb30",
+            "arithmetic": "0x10003ed0c",
+            "words": 265,
+            "hash": "cec7fd0fb0efccacb2ba7861f9a09cf1b9eb4bc126dbe92e3ef3a29d7a3ea318"
+          }
+        }
+      },
+      "ratios": {
+        "baseline": {
+          "ratio": 0.8692762186115214,
+          "ci95": [
+            0.8135077033321391,
+            0.932322685435842
+          ]
+        },
+        "candidate": {
+          "ratio": 0.8463810930576071,
+          "ci95": [
+            0.8061626657112146,
+            0.8901799100449775
+          ]
+        },
+        "speedup": {
+          "ratio": 1.0270506108202444,
+          "ci95": [
+            0.9727934875749786,
+            1.094903737259343
+          ]
+        }
+      }
+    },
+    "stencil3d/small/entry/2e00": {
+      "layout": {
+        "entry": "0x100006e00",
+        "links": {
+          "A": {
+            "leaf": "0x10003ea80",
+            "loop": "0x10003eaac",
+            "arithmetic": "0x10003ec84",
+            "words": 214,
+            "hash": "d210c2bad30e200464016e6f4366ee9442f1ad17764597a2c44a054f8bc5981f"
+          },
+          "B": {
+            "leaf": "0x10003ea80",
+            "loop": "0x10003eab0",
+            "arithmetic": "0x10003ec8c",
+            "words": 265,
+            "hash": "17909e4923654baf99276fb1c7dfd2bf30c6ad321808961932313a29ced69f9e"
+          }
+        }
+      },
+      "ratios": {
+        "baseline": {
+          "ratio": 1.2363333333333333,
+          "ci95": [
+            1.1893644617380026,
+            1.3153567905294312
+          ]
+        },
+        "candidate": {
+          "ratio": 1.0833333333333333,
+          "ci95": [
+            1.0275794938351719,
+            1.1666666666666667
+          ]
+        },
+        "speedup": {
+          "ratio": 1.1412307692307693,
+          "ci95": [
+            1.0597142857142856,
+            1.2106759317751106
+          ]
+        }
+      }
+    },
+    "stencil3d/stock/whole/2e80": {
+      "layout": {
+        "entry": "0x100006e80",
+        "links": {
+          "A": {
+            "leaf": "0x10003ec00",
+            "loop": "0x10003ec28",
+            "arithmetic": "0x10003ef50",
+            "words": 536,
+            "hash": "71fff3ab3e134a709cb19fad2fa2dc143804f27607512c47630b7b5b5aa781c3"
+          },
+          "B": {
+            "leaf": "0x10003ec00",
+            "loop": "0x10003ec28",
+            "arithmetic": "0x10003ef50",
+            "words": 639,
+            "hash": "c62c5b5a0e9d6e4f59fa48492901cb3c59819aeb08ed0cdf2614098497aba34f"
+          }
+        }
+      },
+      "ratios": {
+        "baseline": {
+          "ratio": 0.6981509433962264,
+          "ci95": [
+            0.6813157695510637,
+            0.713811320754717
+          ]
+        },
+        "candidate": {
+          "ratio": 0.7248679245283018,
+          "ci95": [
+            0.7147693928222105,
+            0.7452452830188679
+          ]
+        },
+        "speedup": {
+          "ratio": 0.9631422770576292,
+          "ci95": [
+            0.9272382319762076,
+            0.9868530884808013
+          ]
+        }
+      }
+    },
+    "stencil3d/stock/entry/2e80": {
+      "layout": {
+        "entry": "0x100006e80",
+        "links": {
+          "A": {
+            "leaf": "0x10003eb80",
+            "loop": "0x10003eba8",
+            "arithmetic": "0x10003eed0",
+            "words": 536,
+            "hash": "1966171ac8647127ac138724632f33b978aca2957e95c2999eaf7f9e223bf53c"
+          },
+          "B": {
+            "leaf": "0x10003eb80",
+            "loop": "0x10003eba8",
+            "arithmetic": "0x10003eed0",
+            "words": 639,
+            "hash": "4a62b3fe5fcc7799a7ea68a007f699ba99fa7fc0c23020926f049fb3329d0b37"
+          }
+        }
+      },
+      "ratios": {
+        "baseline": {
+          "ratio": 0.6196883852691218,
+          "ci95": [
+            0.6068673896871697,
+            0.6262737537868355
+          ]
+        },
+        "candidate": {
+          "ratio": 0.6409741894869373,
+          "ci95": [
+            0.631137865911237,
+            0.6590077507180234
+          ]
+        },
+        "speedup": {
+          "ratio": 0.9667914799582593,
+          "ci95": [
+            0.9380977841145369,
+            0.9818589863474846
+          ]
+        }
+      }
+    },
+    "stencil3d/stock/whole/2e00": {
+      "layout": {
+        "entry": "0x100006e00",
+        "links": {
+          "A": {
+            "leaf": "0x10003eb80",
+            "loop": "0x10003eba8",
+            "arithmetic": "0x10003eed0",
+            "words": 536,
+            "hash": "25677d900a5b1739cb5dc7371afb95d67fbb3e853a1cb63f0245fa28b654f796"
+          },
+          "B": {
+            "leaf": "0x10003eb80",
+            "loop": "0x10003eba8",
+            "arithmetic": "0x10003eed0",
+            "words": 639,
+            "hash": "8d951ec8410c91d3233e77a24b445c11454373da45621c6bcab50d67996ac57b"
+          }
+        }
+      },
+      "ratios": {
+        "baseline": {
+          "ratio": 0.6971532404603271,
+          "ci95": [
+            0.6791028037383178,
+            0.7154609607909732
+          ]
+        },
+        "candidate": {
+          "ratio": 0.7097970926711085,
+          "ci95": [
+            0.7003331314354937,
+            0.731867050272562
+          ]
+        },
+        "speedup": {
+          "ratio": 0.9821866666666667,
+          "ci95": [
+            0.9470818354831888,
+            1.009041007426542
+          ]
+        }
+      }
+    },
+    "stencil3d/stock/entry/2e00": {
+      "layout": {
+        "entry": "0x100006e00",
+        "links": {
+          "A": {
+            "leaf": "0x10003eb00",
+            "loop": "0x10003eb28",
+            "arithmetic": "0x10003ee50",
+            "words": 536,
+            "hash": "21f690a581fbdf780ad611460ffcaf714a52dfbe1bde86e0ff2608b825e10894"
+          },
+          "B": {
+            "leaf": "0x10003eb00",
+            "loop": "0x10003eb28",
+            "arithmetic": "0x10003ee50",
+            "words": 639,
+            "hash": "265d7ea097aff5e6411bdea6f959f74d84a79791b7fc9f6ed3d2909f5352ecc8"
+          }
+        }
+      },
+      "ratios": {
+        "baseline": {
+          "ratio": 0.6205148514851485,
+          "ci95": [
+            0.6089108910891089,
+            0.6447716417321281
+          ]
+        },
+        "candidate": {
+          "ratio": 0.6501782178217822,
+          "ci95": [
+            0.6419405940594058,
+            0.66496
+          ]
+        },
+        "speedup": {
+          "ratio": 0.9543765608820125,
+          "ci95": [
+            0.9251170046801872,
+            0.9923472511326067
+          ]
+        }
+      }
+    }
+  }
+}

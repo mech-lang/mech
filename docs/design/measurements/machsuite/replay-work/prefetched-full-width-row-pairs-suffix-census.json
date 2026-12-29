@@ -1,0 +1,49 @@
+{
+  "ellpack/small": {
+    "input_sha256": "30e74103be99db2038b1313f1a2405d4aa781efb32702813456b56abee971337",
+    "object_sha256": "fac7af019f7a5126944380ed8ac2e532306d23a852f0037e4a0b185f6fd2dfec",
+    "counts": {
+      "row_local": 744,
+      "adjacent_pair": 894,
+      "published": 932
+    },
+    "rounded_prefix_counts": {
+      "2": 142,
+      "4": 87,
+      "6": 16,
+      "8": 2
+    }
+  },
+  "ellpack/stock": {
+    "input_sha256": "566ae8e5fa22ed21de2dc57cb0aae044693cf57b759488af4d05bc4e63872603",
+    "object_sha256": "aa231cb9d9a0b656090e30596df0c2a024db79c5bf0f87dc417db62f914a1694",
+    "counts": {
+      "row_local": 1886,
+      "adjacent_pair": 2244,
+      "published": 2322
+    },
+    "rounded_prefix_counts": {
+      "2": 146,
+      "4": 273,
+      "6": 53,
+      "8": 18,
+      "10": 4
+    }
+  },
+  "ellpack/large": {
+    "input_sha256": "3ec560c9b8bf6cd5f813ac3a9da2ff7439002b5b6a8522f52936793ddb36fb5b",
+    "object_sha256": "8232aff3fdd27242aeed7c9e0ee69862180a25c0774db5fee8b6b4db8c0c4340",
+    "counts": {
+      "row_local": 3772,
+      "adjacent_pair": 4488,
+      "published": 4852
+    },
+    "rounded_prefix_counts": {
+      "2": 292,
+      "4": 546,
+      "6": 106,
+      "8": 36,
+      "10": 8
+    }
+  }
+}

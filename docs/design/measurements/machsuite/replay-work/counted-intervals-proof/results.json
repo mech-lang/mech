@@ -1,0 +1,1259 @@
+{
+  "small": {
+    "before": {
+      "sha": "a591fb6dddf97900fcf5f76d0dc1e63bd0960d483ea9e3083f4452f7d7c639fa",
+      "size": 7968,
+      "frame": 688,
+      "scalar": {
+        "lo": 3412,
+        "hi": 3544,
+        "instructions": 34,
+        "ops": [
+          "sub",
+          "ldr",
+          "ldr",
+          "ldr",
+          "fcmp",
+          "b.ne",
+          "fcmp",
+          "b.ne",
+          "fcmp",
+          "b.eq",
+          "fsub",
+          "fmul",
+          "fsub",
+          "fmul",
+          "fadd",
+          "fsub",
+          "fmul",
+          "fadd",
+          "fdiv",
+          "fmul",
+          "fmul",
+          "fmul",
+          "fsub",
+          "fmul",
+          "fmul",
+          "fmul",
+          "fadd",
+          "fmul",
+          "fadd",
+          "fmul",
+          "fadd",
+          "add",
+          "cmp",
+          "b.lo"
+        ],
+        "loads": 3,
+        "decisive_instructions": 30
+      },
+      "pair": {
+        "lo": 3244,
+        "hi": 3392,
+        "instructions": 38,
+        "ops": [
+          "lsl",
+          "ldr",
+          "ldr",
+          "ldr",
+          "fcmeq.2d",
+          "umaxp.4s",
+          "mov.d",
+          "cbnz",
+          "add",
+          "fsub.2d",
+          "fmul.2d",
+          "fsub.2d",
+          "fmul.2d",
+          "fadd.2d",
+          "fsub.2d",
+          "fmul.2d",
+          "fadd.2d",
+          "fdiv.2d",
+          "fmul.2d",
+          "fmul.2d",
+          "fmul.2d",
+          "fsub.2d",
+          "fmul.2d",
+          "fmul.2d",
+          "fmul.2d",
+          "fadd",
+          "mov",
+          "fadd",
+          "fmul.2d",
+          "fadd",
+          "mov",
+          "fadd",
+          "fmul.2d",
+          "fadd",
+          "mov",
+          "fadd",
+          "cmp",
+          "b.lo"
+        ],
+        "loads": 3,
+        "failed_guard": 8,
+        "constants": [
+          [
+            "mov",
+            "x11, x22"
+          ],
+          [
+            "dup.2d",
+            "v21, v7[0]"
+          ],
+          [
+            "mov",
+            "x2, #0x3ff0000000000000 ; =4607182418800017408"
+          ],
+          [
+            "fmov",
+            "d18, x2"
+          ],
+          [
+            "dup.2d",
+            "v22, v18[0]"
+          ],
+          [
+            "dup.2d",
+            "v23, v16[0]"
+          ],
+          [
+            "dup.2d",
+            "v24, v17[0]"
+          ],
+          [
+            "mov",
+            "x2, #0x3ff8000000000000 ; =4609434218613702656"
+          ],
+          [
+            "fmov",
+            "d19, x2"
+          ],
+          [
+            "dup.2d",
+            "v25, v19[0]"
+          ],
+          [
+            "mov",
+            "x2, #0x4000000000000000 ; =4611686018427387904"
+          ],
+          [
+            "fmov",
+            "d20, x2"
+          ],
+          [
+            "dup.2d",
+            "v26, v20[0]"
+          ]
+        ]
+      },
+      "producer": {
+        "lo": 2988,
+        "hi": 3168,
+        "branches": [
+          [
+            3024,
+            "b.lo",
+            3048
+          ],
+          [
+            3088,
+            "b.hs",
+            3112
+          ],
+          [
+            3124,
+            "b.hs",
+            3548
+          ],
+          [
+            3148,
+            "b.ls",
+            3172
+          ]
+        ],
+        "safety_branches": [
+          [
+            3024,
+            3048
+          ],
+          [
+            3088,
+            3112
+          ],
+          [
+            3148,
+            3172
+          ]
+        ],
+        "empty": [
+          [
+            3124,
+            3548
+          ]
+        ]
+      },
+      "samples": [
+        [
+          3735,
+          664,
+          1295,
+          459
+        ],
+        [
+          2084,
+          319,
+          707,
+          273
+        ]
+      ]
+    },
+    "after": {
+      "sha": "8e3ee882245a410f7d344d0d009f18f095074ce4d76912d1b640378af001754e",
+      "size": 7980,
+      "frame": 704,
+      "scalar": {
+        "lo": 3424,
+        "hi": 3556,
+        "instructions": 34,
+        "ops": [
+          "sub",
+          "ldr",
+          "ldr",
+          "ldr",
+          "fcmp",
+          "b.ne",
+          "fcmp",
+          "b.ne",
+          "fcmp",
+          "b.eq",
+          "fsub",
+          "fmul",
+          "fsub",
+          "fmul",
+          "fadd",
+          "fsub",
+          "fmul",
+          "fadd",
+          "fdiv",
+          "fmul",
+          "fmul",
+          "fmul",
+          "fsub",
+          "fmul",
+          "fmul",
+          "fmul",
+          "fadd",
+          "fmul",
+          "fadd",
+          "fmul",
+          "fadd",
+          "add",
+          "cmp",
+          "b.lo"
+        ],
+        "loads": 3,
+        "decisive_instructions": 30
+      },
+      "pair": {
+        "lo": 3256,
+        "hi": 3404,
+        "instructions": 38,
+        "ops": [
+          "lsl",
+          "ldr",
+          "ldr",
+          "ldr",
+          "fcmeq.2d",
+          "umaxp.4s",
+          "mov.d",
+          "cbnz",
+          "add",
+          "fsub.2d",
+          "fmul.2d",
+          "fsub.2d",
+          "fmul.2d",
+          "fadd.2d",
+          "fsub.2d",
+          "fmul.2d",
+          "fadd.2d",
+          "fdiv.2d",
+          "fmul.2d",
+          "fmul.2d",
+          "fmul.2d",
+          "fsub.2d",
+          "fmul.2d",
+          "fmul.2d",
+          "fmul.2d",
+          "fadd",
+          "mov",
+          "fadd",
+          "fmul.2d",
+          "fadd",
+          "mov",
+          "fadd",
+          "fmul.2d",
+          "fadd",
+          "mov",
+          "fadd",
+          "cmp",
+          "b.lo"
+        ],
+        "loads": 3,
+        "failed_guard": 8,
+        "constants": [
+          [
+            "mov",
+            "x12, x22"
+          ],
+          [
+            "dup.2d",
+            "v21, v4[0]"
+          ],
+          [
+            "mov",
+            "x19, #0x3ff0000000000000 ; =4607182418800017408"
+          ],
+          [
+            "fmov",
+            "d18, x19"
+          ],
+          [
+            "dup.2d",
+            "v22, v18[0]"
+          ],
+          [
+            "dup.2d",
+            "v23, v5[0]"
+          ],
+          [
+            "dup.2d",
+            "v24, v6[0]"
+          ],
+          [
+            "mov",
+            "x19, #0x3ff8000000000000 ; =4609434218613702656"
+          ],
+          [
+            "fmov",
+            "d19, x19"
+          ],
+          [
+            "dup.2d",
+            "v25, v19[0]"
+          ],
+          [
+            "mov",
+            "x19, #0x4000000000000000 ; =4611686018427387904"
+          ],
+          [
+            "fmov",
+            "d20, x19"
+          ],
+          [
+            "dup.2d",
+            "v26, v20[0]"
+          ]
+        ]
+      },
+      "entry_guard": 3032,
+      "producer": {
+        "lo": 3080,
+        "hi": 3168,
+        "branches": [
+          [
+            3140,
+            "b.ls",
+            3164
+          ],
+          [
+            3168,
+            "b.eq",
+            3560
+          ]
+        ],
+        "safety_branches": [
+          [
+            3140,
+            3164
+          ]
+        ],
+        "empty": [
+          [
+            3168,
+            3560
+          ]
+        ]
+      },
+      "samples": [
+        [
+          3395,
+          574,
+          1207,
+          245
+        ],
+        [
+          1966,
+          321,
+          761,
+          147
+        ]
+      ]
+    },
+    "traversal": {
+      "points": 95,
+      "spans": 1194,
+      "nonempty": 1194,
+      "guard_misses": 78,
+      "members": 4139,
+      "skips": 95,
+      "active": 4044,
+      "pairs": 1584,
+      "short": 65,
+      "tails": 642,
+      "unresolved": 264,
+      "packed_fraction": 0.7833827893175074,
+      "safety_before": 3582,
+      "safety_after": 1289
+    }
+  },
+  "stock": {
+    "before": {
+      "sha": "a955c4c8d9d0bb13b8c12ea4b4d552b25da07a9c2ab87fcf632a99f69d7539db",
+      "size": 7936,
+      "frame": 688,
+      "scalar": {
+        "lo": 3364,
+        "hi": 3496,
+        "instructions": 34,
+        "ops": [
+          "sub",
+          "ldr",
+          "ldr",
+          "ldr",
+          "fcmp",
+          "b.ne",
+          "fcmp",
+          "b.ne",
+          "fcmp",
+          "b.eq",
+          "fsub",
+          "fmul",
+          "fsub",
+          "fmul",
+          "fadd",
+          "fsub",
+          "fmul",
+          "fadd",
+          "fdiv",
+          "fmul",
+          "fmul",
+          "fmul",
+          "fsub",
+          "fmul",
+          "fmul",
+          "fmul",
+          "fadd",
+          "fmul",
+          "fadd",
+          "fmul",
+          "fadd",
+          "add",
+          "cmp",
+          "b.lo"
+        ],
+        "loads": 3,
+        "decisive_instructions": 30
+      },
+      "pair": {
+        "lo": 3196,
+        "hi": 3344,
+        "instructions": 38,
+        "ops": [
+          "lsl",
+          "ldr",
+          "ldr",
+          "ldr",
+          "fcmeq.2d",
+          "umaxp.4s",
+          "mov.d",
+          "cbnz",
+          "add",
+          "fsub.2d",
+          "fmul.2d",
+          "fsub.2d",
+          "fmul.2d",
+          "fadd.2d",
+          "fsub.2d",
+          "fmul.2d",
+          "fadd.2d",
+          "fdiv.2d",
+          "fmul.2d",
+          "fmul.2d",
+          "fmul.2d",
+          "fsub.2d",
+          "fmul.2d",
+          "fmul.2d",
+          "fmul.2d",
+          "fadd",
+          "mov",
+          "fadd",
+          "fmul.2d",
+          "fadd",
+          "mov",
+          "fadd",
+          "fmul.2d",
+          "fadd",
+          "mov",
+          "fadd",
+          "cmp",
+          "b.lo"
+        ],
+        "loads": 3,
+        "failed_guard": 8,
+        "constants": [
+          [
+            "mov",
+            "x9, x1"
+          ],
+          [
+            "dup.2d",
+            "v18, v4[0]"
+          ],
+          [
+            "mov",
+            "x5, #0x3ff0000000000000 ; =4607182418800017408"
+          ],
+          [
+            "fmov",
+            "d7, x5"
+          ],
+          [
+            "dup.2d",
+            "v19, v7[0]"
+          ],
+          [
+            "dup.2d",
+            "v23, v5[0]"
+          ],
+          [
+            "dup.2d",
+            "v24, v6[0]"
+          ],
+          [
+            "mov",
+            "x5, #0x3ff8000000000000 ; =4609434218613702656"
+          ],
+          [
+            "fmov",
+            "d16, x5"
+          ],
+          [
+            "dup.2d",
+            "v25, v16[0]"
+          ],
+          [
+            "mov",
+            "x5, #0x4000000000000000 ; =4611686018427387904"
+          ],
+          [
+            "fmov",
+            "d17, x5"
+          ],
+          [
+            "dup.2d",
+            "v26, v17[0]"
+          ]
+        ]
+      },
+      "producer": {
+        "lo": 2952,
+        "hi": 3120,
+        "branches": [
+          [
+            2980,
+            "b.lo",
+            3004
+          ],
+          [
+            3040,
+            "b.hs",
+            3064
+          ],
+          [
+            3076,
+            "b.hs",
+            3500
+          ],
+          [
+            3100,
+            "b.ls",
+            3124
+          ]
+        ],
+        "safety_branches": [
+          [
+            2980,
+            3004
+          ],
+          [
+            3040,
+            3064
+          ],
+          [
+            3100,
+            3124
+          ]
+        ],
+        "empty": [
+          [
+            3076,
+            3500
+          ]
+        ]
+      },
+      "samples": [
+        [
+          4138,
+          598,
+          1854,
+          530
+        ],
+        [
+          2570,
+          390,
+          1130,
+          299
+        ]
+      ]
+    },
+    "after": {
+      "sha": "179f35b9bac9ebb5dd32f71b43de900bf421ebb6c90d7466749607098f37d24d",
+      "size": 7928,
+      "frame": 704,
+      "scalar": {
+        "lo": 3344,
+        "hi": 3476,
+        "instructions": 34,
+        "ops": [
+          "sub",
+          "ldr",
+          "ldr",
+          "ldr",
+          "fcmp",
+          "b.ne",
+          "fcmp",
+          "b.ne",
+          "fcmp",
+          "b.eq",
+          "fsub",
+          "fmul",
+          "fsub",
+          "fmul",
+          "fadd",
+          "fsub",
+          "fmul",
+          "fadd",
+          "fdiv",
+          "fmul",
+          "fmul",
+          "fmul",
+          "fsub",
+          "fmul",
+          "fmul",
+          "fmul",
+          "fadd",
+          "fmul",
+          "fadd",
+          "fmul",
+          "fadd",
+          "add",
+          "cmp",
+          "b.lo"
+        ],
+        "loads": 3,
+        "decisive_instructions": 30
+      },
+      "pair": {
+        "lo": 3176,
+        "hi": 3324,
+        "instructions": 38,
+        "ops": [
+          "lsl",
+          "ldr",
+          "ldr",
+          "ldr",
+          "fcmeq.2d",
+          "umaxp.4s",
+          "mov.d",
+          "cbnz",
+          "add",
+          "fsub.2d",
+          "fmul.2d",
+          "fsub.2d",
+          "fmul.2d",
+          "fadd.2d",
+          "fsub.2d",
+          "fmul.2d",
+          "fadd.2d",
+          "fdiv.2d",
+          "fmul.2d",
+          "fmul.2d",
+          "fmul.2d",
+          "fsub.2d",
+          "fmul.2d",
+          "fmul.2d",
+          "fmul.2d",
+          "fadd",
+          "mov",
+          "fadd",
+          "fmul.2d",
+          "fadd",
+          "mov",
+          "fadd",
+          "fmul.2d",
+          "fadd",
+          "mov",
+          "fadd",
+          "cmp",
+          "b.lo"
+        ],
+        "loads": 3,
+        "failed_guard": 8,
+        "constants": [
+          [
+            "mov",
+            "x10, x15"
+          ],
+          [
+            "dup.2d",
+            "v18, v4[0]"
+          ],
+          [
+            "mov",
+            "x5, #0x3ff0000000000000 ; =4607182418800017408"
+          ],
+          [
+            "fmov",
+            "d7, x5"
+          ],
+          [
+            "dup.2d",
+            "v19, v7[0]"
+          ],
+          [
+            "dup.2d",
+            "v20, v5[0]"
+          ],
+          [
+            "dup.2d",
+            "v24, v6[0]"
+          ],
+          [
+            "mov",
+            "x5, #0x3ff8000000000000 ; =4609434218613702656"
+          ],
+          [
+            "fmov",
+            "d16, x5"
+          ],
+          [
+            "dup.2d",
+            "v25, v16[0]"
+          ],
+          [
+            "mov",
+            "x5, #0x4000000000000000 ; =4611686018427387904"
+          ],
+          [
+            "fmov",
+            "d17, x5"
+          ],
+          [
+            "dup.2d",
+            "v26, v17[0]"
+          ]
+        ]
+      },
+      "entry_guard": 2960,
+      "producer": {
+        "lo": 3008,
+        "hi": 3088,
+        "branches": [
+          [
+            3060,
+            "b.ls",
+            3084
+          ],
+          [
+            3088,
+            "b.eq",
+            3480
+          ]
+        ],
+        "safety_branches": [
+          [
+            3060,
+            3084
+          ]
+        ],
+        "empty": [
+          [
+            3088,
+            3480
+          ]
+        ]
+      },
+      "samples": [
+        [
+          4074,
+          605,
+          1903,
+          288
+        ],
+        [
+          2505,
+          352,
+          1189,
+          152
+        ]
+      ]
+    },
+    "traversal": {
+      "points": 256,
+      "spans": 3964,
+      "nonempty": 3964,
+      "guard_misses": 222,
+      "members": 15722,
+      "skips": 256,
+      "active": 15466,
+      "pairs": 6481,
+      "short": 219,
+      "tails": 1725,
+      "unresolved": 816,
+      "packed_fraction": 0.8380964696754171,
+      "safety_before": 11892,
+      "safety_after": 4220
+    }
+  },
+  "large": {
+    "before": {
+      "sha": "443c509acbe1e3d6a560cb3b024ecf9850792483b9d5c4ae94d00f4cac9c70c7",
+      "size": 7956,
+      "frame": 688,
+      "scalar": {
+        "lo": 3404,
+        "hi": 3536,
+        "instructions": 34,
+        "ops": [
+          "sub",
+          "ldr",
+          "ldr",
+          "ldr",
+          "fcmp",
+          "b.ne",
+          "fcmp",
+          "b.ne",
+          "fcmp",
+          "b.eq",
+          "fsub",
+          "fmul",
+          "fsub",
+          "fmul",
+          "fadd",
+          "fsub",
+          "fmul",
+          "fadd",
+          "fdiv",
+          "fmul",
+          "fmul",
+          "fmul",
+          "fsub",
+          "fmul",
+          "fmul",
+          "fmul",
+          "fadd",
+          "fmul",
+          "fadd",
+          "fmul",
+          "fadd",
+          "add",
+          "cmp",
+          "b.lo"
+        ],
+        "loads": 3,
+        "decisive_instructions": 30
+      },
+      "pair": {
+        "lo": 3236,
+        "hi": 3384,
+        "instructions": 38,
+        "ops": [
+          "lsl",
+          "ldr",
+          "ldr",
+          "ldr",
+          "fcmeq.2d",
+          "umaxp.4s",
+          "mov.d",
+          "cbnz",
+          "add",
+          "fsub.2d",
+          "fmul.2d",
+          "fsub.2d",
+          "fmul.2d",
+          "fadd.2d",
+          "fsub.2d",
+          "fmul.2d",
+          "fadd.2d",
+          "fdiv.2d",
+          "fmul.2d",
+          "fmul.2d",
+          "fmul.2d",
+          "fsub.2d",
+          "fmul.2d",
+          "fmul.2d",
+          "fmul.2d",
+          "fadd",
+          "mov",
+          "fadd",
+          "fmul.2d",
+          "fadd",
+          "mov",
+          "fadd",
+          "fmul.2d",
+          "fadd",
+          "mov",
+          "fadd",
+          "cmp",
+          "b.lo"
+        ],
+        "loads": 3,
+        "failed_guard": 8,
+        "constants": [
+          [
+            "mov",
+            "x10, x22"
+          ],
+          [
+            "dup.2d",
+            "v21, v7[0]"
+          ],
+          [
+            "mov",
+            "x5, #0x3ff0000000000000 ; =4607182418800017408"
+          ],
+          [
+            "fmov",
+            "d18, x5"
+          ],
+          [
+            "dup.2d",
+            "v22, v18[0]"
+          ],
+          [
+            "dup.2d",
+            "v23, v16[0]"
+          ],
+          [
+            "dup.2d",
+            "v24, v17[0]"
+          ],
+          [
+            "mov",
+            "x5, #0x3ff8000000000000 ; =4609434218613702656"
+          ],
+          [
+            "fmov",
+            "d19, x5"
+          ],
+          [
+            "dup.2d",
+            "v25, v19[0]"
+          ],
+          [
+            "mov",
+            "x5, #0x4000000000000000 ; =4611686018427387904"
+          ],
+          [
+            "fmov",
+            "d20, x5"
+          ],
+          [
+            "dup.2d",
+            "v26, v20[0]"
+          ]
+        ]
+      },
+      "producer": {
+        "lo": 2984,
+        "hi": 3160,
+        "branches": [
+          [
+            3020,
+            "b.lo",
+            3044
+          ],
+          [
+            3080,
+            "b.hs",
+            3104
+          ],
+          [
+            3116,
+            "b.hs",
+            3540
+          ],
+          [
+            3140,
+            "b.ls",
+            3164
+          ]
+        ],
+        "safety_branches": [
+          [
+            3020,
+            3044
+          ],
+          [
+            3080,
+            3104
+          ],
+          [
+            3140,
+            3164
+          ]
+        ],
+        "empty": [
+          [
+            3116,
+            3540
+          ]
+        ]
+      },
+      "samples": [
+        [
+          4651,
+          643,
+          2051,
+          635
+        ],
+        [
+          2877,
+          439,
+          1251,
+          356
+        ]
+      ]
+    },
+    "after": {
+      "sha": "fa567b3454124dcaa2f75017f080a175ad91efc3538fdef88ebafc0ed6f8f69a",
+      "size": 7900,
+      "frame": 688,
+      "scalar": {
+        "lo": 3412,
+        "hi": 3544,
+        "instructions": 34,
+        "ops": [
+          "sub",
+          "ldr",
+          "ldr",
+          "ldr",
+          "fcmp",
+          "b.ne",
+          "fcmp",
+          "b.ne",
+          "fcmp",
+          "b.eq",
+          "fsub",
+          "fmul",
+          "fsub",
+          "fmul",
+          "fadd",
+          "fsub",
+          "fmul",
+          "fadd",
+          "fdiv",
+          "fmul",
+          "fmul",
+          "fmul",
+          "fsub",
+          "fmul",
+          "fmul",
+          "fmul",
+          "fadd",
+          "fmul",
+          "fadd",
+          "fmul",
+          "fadd",
+          "add",
+          "cmp",
+          "b.lo"
+        ],
+        "loads": 3,
+        "decisive_instructions": 30
+      },
+      "pair": {
+        "lo": 3244,
+        "hi": 3392,
+        "instructions": 38,
+        "ops": [
+          "lsl",
+          "ldr",
+          "ldr",
+          "ldr",
+          "fcmeq.2d",
+          "umaxp.4s",
+          "mov.d",
+          "cbnz",
+          "add",
+          "fsub.2d",
+          "fmul.2d",
+          "fsub.2d",
+          "fmul.2d",
+          "fadd.2d",
+          "fsub.2d",
+          "fmul.2d",
+          "fadd.2d",
+          "fdiv.2d",
+          "fmul.2d",
+          "fmul.2d",
+          "fmul.2d",
+          "fsub.2d",
+          "fmul.2d",
+          "fmul.2d",
+          "fmul.2d",
+          "fadd",
+          "mov",
+          "fadd",
+          "fmul.2d",
+          "fadd",
+          "mov",
+          "fadd",
+          "fmul.2d",
+          "fadd",
+          "mov",
+          "fadd",
+          "cmp",
+          "b.lo"
+        ],
+        "loads": 3,
+        "failed_guard": 8,
+        "constants": [
+          [
+            "mov",
+            "x10, x22"
+          ],
+          [
+            "dup.2d",
+            "v21, v4[0]"
+          ],
+          [
+            "mov",
+            "x12, #0x3ff0000000000000 ; =4607182418800017408"
+          ],
+          [
+            "fmov",
+            "d7, x12"
+          ],
+          [
+            "dup.2d",
+            "v22, v7[0]"
+          ],
+          [
+            "dup.2d",
+            "v23, v5[0]"
+          ],
+          [
+            "dup.2d",
+            "v24, v6[0]"
+          ],
+          [
+            "mov",
+            "x12, #0x3ff8000000000000 ; =4609434218613702656"
+          ],
+          [
+            "fmov",
+            "d19, x12"
+          ],
+          [
+            "dup.2d",
+            "v25, v19[0]"
+          ],
+          [
+            "mov",
+            "x12, #0x4000000000000000 ; =4611686018427387904"
+          ],
+          [
+            "fmov",
+            "d20, x12"
+          ],
+          [
+            "dup.2d",
+            "v26, v20[0]"
+          ]
+        ]
+      },
+      "entry_guard": 3024,
+      "producer": {
+        "lo": 3072,
+        "hi": 3156,
+        "branches": [
+          [
+            3128,
+            "b.ls",
+            3152
+          ],
+          [
+            3156,
+            "b.eq",
+            3548
+          ]
+        ],
+        "safety_branches": [
+          [
+            3128,
+            3152
+          ]
+        ],
+        "empty": [
+          [
+            3156,
+            3548
+          ]
+        ]
+      },
+      "samples": [
+        [
+          4422,
+          673,
+          2138,
+          338
+        ],
+        [
+          2724,
+          368,
+          1279,
+          214
+        ]
+      ]
+    },
+    "traversal": {
+      "points": 801,
+      "spans": 15311,
+      "nonempty": 15311,
+      "guard_misses": 692,
+      "members": 57691,
+      "skips": 801,
+      "active": 56890,
+      "pairs": 23940,
+      "short": 949,
+      "tails": 6448,
+      "unresolved": 2414,
+      "packed_fraction": 0.8416241870275971,
+      "safety_before": 45933,
+      "safety_after": 16112
+    }
+  }
+}

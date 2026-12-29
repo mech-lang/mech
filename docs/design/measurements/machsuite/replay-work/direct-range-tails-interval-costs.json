@@ -1,0 +1,59 @@
+{
+  "md-grid/small": {
+    "miss": 2712,
+    "ready": 2996,
+    "hit_test": 2692,
+    "picks": [
+      2136,
+      2156,
+      2176,
+      2188,
+      2208,
+      2220
+    ],
+    "on_miss": false,
+    "starts": 95,
+    "builds": 27,
+    "evaluations": 95,
+    "object": "36ea93b968c4c88afb96406f9511147ceb4d9ac34d4ce068ca24b53302540b63",
+    "fixture": "320004f9413b868d9e85784ef87c65c917e40288243a7e05f76363c32ea485ce"
+  },
+  "md-grid/stock": {
+    "miss": 2688,
+    "ready": 2968,
+    "hit_test": 2668,
+    "picks": [
+      2108,
+      2120,
+      2144,
+      2156,
+      2180,
+      2192
+    ],
+    "on_miss": false,
+    "starts": 256,
+    "builds": 64,
+    "evaluations": 256,
+    "object": "758f54a12450d1779b1e6a50aaf82fa22770c7d23efbae9f3de1bb546c707502",
+    "fixture": "67f46a0b1b29d8a8e1894f58a59d3c440982edc01eed493967989f145beb998c"
+  },
+  "md-grid/large": {
+    "miss": 2696,
+    "ready": 2976,
+    "hit_test": 2676,
+    "picks": [
+      2128,
+      2144,
+      2164,
+      2176,
+      2196,
+      2208
+    ],
+    "on_miss": false,
+    "starts": 801,
+    "builds": 216,
+    "evaluations": 801,
+    "object": "6da640c07448124dd655d02ee8bb7cfd71c5c1373a376986781e9df1d8ee27a2",
+    "fixture": "1354a83bc346634fb637fa3672518b290d4702562d511c55b5056238d25a2c83"
+  }
+}

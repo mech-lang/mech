@@ -1,0 +1,122 @@
+{
+  "small": {
+    "object_sha256": "366c1c0fed7e22ac51e43bcc43125595c1d9018e2d446495789964f40b0ac2ba",
+    "admission": {
+      "columns": 66,
+      "direction_update": 188,
+      "entry": 69,
+      "guard": 103,
+      "rows": 66,
+      "score_update": 184,
+      "stride": 66,
+      "tag": 1
+    },
+    "steady_loop_offsets": [
+      1760,
+      1900
+    ],
+    "steady_instructions": 36,
+    "steady_stack_accesses": 2,
+    "update_cells": 4225,
+    "code_bytes": 7084,
+    "stack_bytes": 512,
+    "samples": {
+      "173": {
+        "mech_execution": 4290,
+        "mech_entry": 3814,
+        "mech_init_helper": 298,
+        "mech_entry_stack": 195,
+        "mech_score_row": 3403,
+        "clang_entry": 3893
+      },
+      "277": {
+        "mech_execution": 2625,
+        "mech_entry": 2331,
+        "mech_init_helper": 185,
+        "mech_entry_stack": 102,
+        "mech_score_row": 2057,
+        "clang_entry": 2382
+      }
+    }
+  },
+  "stock": {
+    "object_sha256": "4b100a0235b1b519662288dd4f2a1213ca9a9f3c4ccec9d72e6b817e6a309c72",
+    "admission": {
+      "columns": 129,
+      "direction_update": 188,
+      "entry": 69,
+      "guard": 103,
+      "rows": 129,
+      "score_update": 184,
+      "stride": 129,
+      "tag": 1
+    },
+    "steady_loop_offsets": [
+      1760,
+      1900
+    ],
+    "steady_instructions": 36,
+    "steady_stack_accesses": 2,
+    "update_cells": 16384,
+    "code_bytes": 7080,
+    "stack_bytes": 512,
+    "samples": {
+      "173": {
+        "mech_execution": 6272,
+        "mech_entry": 5634,
+        "mech_init_helper": 543,
+        "mech_entry_stack": 137,
+        "mech_score_row": 5194,
+        "clang_entry": 3613
+      },
+      "277": {
+        "mech_execution": 3886,
+        "mech_entry": 3423,
+        "mech_init_helper": 391,
+        "mech_entry_stack": 83,
+        "mech_score_row": 3145,
+        "clang_entry": 2213
+      }
+    }
+  },
+  "large": {
+    "object_sha256": "5366fbe82f9643536c2c2ec629b8ab337088b8867162a265a55ccd5b3bf82a24",
+    "admission": {
+      "columns": 258,
+      "direction_update": 188,
+      "entry": 69,
+      "guard": 103,
+      "rows": 258,
+      "score_update": 184,
+      "stride": 258,
+      "tag": 1
+    },
+    "steady_loop_offsets": [
+      1780,
+      1920
+    ],
+    "steady_instructions": 36,
+    "steady_stack_accesses": 2,
+    "update_cells": 66049,
+    "code_bytes": 7108,
+    "stack_bytes": 512,
+    "samples": {
+      "173": {
+        "mech_execution": 7021,
+        "mech_entry": 6258,
+        "mech_init_helper": 633,
+        "mech_entry_stack": 59,
+        "mech_score_row": 5986,
+        "clang_entry": 3802
+      },
+      "277": {
+        "mech_execution": 4290,
+        "mech_entry": 3821,
+        "mech_init_helper": 389,
+        "mech_entry_stack": 53,
+        "mech_score_row": 3628,
+        "clang_entry": 2349
+      }
+    }
+  }
+}

@@ -1,0 +1,138 @@
+{
+  "range-qualified": {
+    "radix": {
+      "code_bytes": 10696,
+      "stack_bytes": 448,
+      "allocators": [
+        "_mech_compact_allocate",
+        "_mech_compact_writable"
+      ],
+      "instructions": 2518,
+      "stack_accesses": 1098,
+      "object_sha256": "d2232aedab8b8dd136a91caed23d8e6ce6777f7e6dbfc16ad7bdd1438b1d4d3f"
+    },
+    "merge": {
+      "code_bytes": 5028,
+      "stack_bytes": 352,
+      "allocators": [
+        "_mech_compact_allocate",
+        "_mech_compact_writable"
+      ],
+      "instructions": 1170,
+      "stack_accesses": 497,
+      "object_sha256": "2196a31e35d8ca0cd0b31b01f6477dc4d30f6e303432c51861bb0f1b43e96dd1"
+    },
+    "backprop": {
+      "code_bytes": 74240,
+      "stack_bytes": 5568,
+      "allocators": [
+        "_mech_compact_allocate",
+        "_mech_compact_writable"
+      ],
+      "instructions": 17154,
+      "stack_accesses": 5597,
+      "object_sha256": "8b063b90167cbff1072676102d560f1abcefb9f3d29e52116c68d8480d46db37"
+    },
+    "md-grid": {
+      "code_bytes": 6624,
+      "stack_bytes": 496,
+      "allocators": [
+        "_mech_compact_allocate",
+        "_mech_compact_writable"
+      ],
+      "instructions": 1554,
+      "stack_accesses": 631,
+      "object_sha256": "1032044c2f72d2756e2bb1926d1dd13fa12a858fc0f45f56a8cbfa61402b55f7"
+    },
+    "spmv": {
+      "code_bytes": 2200,
+      "stack_bytes": 320,
+      "allocators": [
+        "_mech_compact_allocate",
+        "_mech_compact_writable"
+      ],
+      "instructions": 513,
+      "stack_accesses": 188,
+      "object_sha256": "53059b9b6b8e0d8753276b27583f3a9108544b164dc216642a527965275af338"
+    },
+    "ellpack": {
+      "code_bytes": 1984,
+      "stack_bytes": 304,
+      "allocators": [
+        "_mech_compact_allocate",
+        "_mech_compact_writable"
+      ],
+      "instructions": 463,
+      "stack_accesses": 168,
+      "object_sha256": "2655272a1858347ef79de36df778d289254d1b50c96b657729c9d11a4c4236fd"
+    }
+  },
+  "register-backing-qualified": {
+    "radix": {
+      "code_bytes": 10084,
+      "stack_bytes": 384,
+      "allocators": [
+        "_mech_compact_allocate_backing",
+        "_mech_compact_writable_scalar_backing"
+      ],
+      "instructions": 2369,
+      "stack_accesses": 927,
+      "object_sha256": "3f12e0fa7653ae535a0d8efa4af8159baf59cb369098a858e062e87613506e9c"
+    },
+    "merge": {
+      "code_bytes": 4888,
+      "stack_bytes": 304,
+      "allocators": [
+        "_mech_compact_allocate_backing",
+        "_mech_compact_writable_scalar_backing"
+      ],
+      "instructions": 1135,
+      "stack_accesses": 451,
+      "object_sha256": "d40bc62c34ffef05128bcbfddecd77a09e7e004ee21a66d45844c4ce3c304824"
+    },
+    "backprop": {
+      "code_bytes": 72840,
+      "stack_bytes": 5296,
+      "allocators": [
+        "_mech_compact_allocate_backing",
+        "_mech_compact_writable_scalar_backing"
+      ],
+      "instructions": 16805,
+      "stack_accesses": 4904,
+      "object_sha256": "fd1e06b3927d72bec99014e4519a558dff548972f8bf0e114e95deba6d833fc0"
+    },
+    "md-grid": {
+      "code_bytes": 5968,
+      "stack_bytes": 384,
+      "allocators": [
+        "_mech_compact_allocate_backing",
+        "_mech_compact_writable_scalar_backing"
+      ],
+      "instructions": 1394,
+      "stack_accesses": 446,
+      "object_sha256": "b39e74fb3a21e819b9d5391cb5ad562337d962961862b24dbdc2f118501c3336"
+    },
+    "spmv": {
+      "code_bytes": 2144,
+      "stack_bytes": 320,
+      "allocators": [
+        "_mech_compact_allocate_backing",
+        "_mech_compact_writable_scalar_backing"
+      ],
+      "instructions": 499,
+      "stack_accesses": 173,
+      "object_sha256": "a554f1b61fce3da46e4e46e37194d9a59962a286c5a02a19b643b337197cb147"
+    },
+    "ellpack": {
+      "code_bytes": 1932,
+      "stack_bytes": 288,
+      "allocators": [
+        "_mech_compact_allocate_backing",
+        "_mech_compact_writable_scalar_backing"
+      ],
+      "instructions": 450,
+      "stack_accesses": 150,
+      "object_sha256": "56405e455015a415ef8df8f75fa4ac65c86f9325e3e16443471dcb92e1bcbe09"
+    }
+  }
+}

@@ -1,0 +1,14 @@
+#FoldRange(xs<[f64]:1,8>, ys<[f64]:1,8>, point<u64>, start<u64>, end<u64>, sx<f64>, sy<f64>, scale<f64>) => <(f64, f64, u64)>
+  | :Carry(q<u64>, upper<u64>, a<f64>, b<f64>)
+  | :Done(a<f64>, b<f64>, q<u64>).
+#FoldRange(xs, ys, point, start, end, sx, sy, scale) -> :Carry(start, end, sx, sy)
+  :Carry(q, upper, a, b)
+    | q >= upper -> :Done(a, b, q)
+    | xs[point] == xs[q] && ys[point] == ys[q] -> :Carry(q + 1u64, upper, a, b)
+    | * -> {
+        dx := xs[point] - xs[q]
+        dy := ys[q] - ys[point]
+        term := scale / (dx * dx + dy * dy)
+      } -> :Carry(q + 1u64, upper, a + term * dx, b - term * dy)
+  :Done(a, b, q) => (a, b, q).
+#FoldRange(xs<[f64]:1,8>, ys<[f64]:1,8>, point<u64>, start<u64>, end<u64>, sx<f64>, sy<f64>, scale<f64>)

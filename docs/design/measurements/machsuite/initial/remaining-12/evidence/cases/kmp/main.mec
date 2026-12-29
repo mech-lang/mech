@@ -1,0 +1,28 @@
+-- Build the same zero-seeded failure table as the reference, then consume the text.
+#Matches(pattern<[u64]:1,4>, text<[u64]:1,32411>) => <[u64]:1,1>
+  | :Start
+  | :Prefix(table<[u64]:1,4>, pos<u64>, matched<u64>)
+  | :Search(table<[u64]:1,4>, pos<u64>, matched<u64>, count<u64>)
+  | :Done(count<u64>).
+#Matches(pattern, text) -> :Start
+  :Start -> :Prefix([0u64 | i <- 1u64..=4u64], 2u64, 0u64)
+  :Prefix(table, pos, matched)
+    | pos > 4u64 -> :Search(table, 1u64, 0u64, 0u64)
+    | matched != 0u64 && pattern[matched + 1u64] != pattern[pos] -> :Prefix(table, pos, table[pos])
+    | * -> {
+        length := (pattern[matched + 1u64] == pattern[pos]? | true => matched + 1u64 | false => matched)
+        ~next := table
+        next[pos] = length
+      } -> :Prefix(next, pos + 1u64, length)
+  :Search(table, pos, matched, count)
+    | pos > 32411u64 -> :Done(count)
+    | matched != 0u64 && pattern[matched + 1u64] != text[pos] -> :Search(table, pos, table[matched + 1u64], count)
+    | * -> {
+        length := (pattern[matched + 1u64] == text[pos]? | true => matched + 1u64 | false => matched)
+        complete := length == 4u64
+        next := (complete? | true => table[4u64] | false => length)
+        total := (complete? | true => count + 1u64 | false => count)
+      } -> :Search(table, pos + 1u64, next, total)
+  :Done(count) => [count | i <- 1u64..=1u64].
+
+#Matches(pattern<[u64]:1,4>, text<[u64]:1,32411>)

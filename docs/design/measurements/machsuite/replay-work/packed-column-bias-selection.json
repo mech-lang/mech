@@ -1,0 +1,12 @@
+{
+  "baseline": "1af4d5922def592e64808a4c17bf6995fc075c7e",
+  "candidate": "40630f7eedb270aab6ceeddb58fd4297874d97e0",
+  "optimization_result_sha256": "594020e048e4f83e623379bcaf769cb895e6fc38a8feda02c50dea0f80378394",
+  "frozen_before_holdout": true,
+  "qualification_sha256": "930b6fa88fbdda1868fc60f6cd82e9a05b6b6e754b521f97db753506474f0815",
+  "emitted_sha256": "763faddbbf9995df12c1dd0a4599f5b5495ede9cf0fea40230bb6a0798a387ed",
+  "timed_sha256": "211558f7ca108f16c5e08de71f6131e6d1681eb1fee57db269555c775d5a184d",
+  "all_layouts_sha256": "39b99ff3bf1509d88042fa0ba45d951490c84d5874751159d28a703488359207",
+  "matched_update_sha256": "82c19c7ec2529ef91227e28abb9ae4ffd4f4d92bf12139292c88b5e2774c86ea",
+  "reason": "Retain the exact packed column epilogue. All six training comparisons improve across the four audited placements with 95% paired intervals above zero. Stock and large retain both parity bounds. Small clears the compiled-entry bound and its complete-call upper bound remains 1.0083x on the primary placement."
+}

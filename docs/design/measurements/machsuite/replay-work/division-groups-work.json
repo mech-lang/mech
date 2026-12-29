@@ -1,0 +1,287 @@
+{
+  "backprop/large": {
+    "before": {
+      "object": "3b7b43cd420426481c38a1f0135780799b6f3c2e2b774891dcadaad535b7455d",
+      "frame": 5424,
+      "caller_bytes": 73792,
+      "steps": 326,
+      "helper_bytes": 92,
+      "groups": 0,
+      "remaining_pairs": 2625,
+      "dynamic": {
+        "pacibsp": 6,
+        "stp": 6,
+        "mov": 12,
+        "sub": 2631,
+        "cmp": 2637,
+        "b.hs": 2637,
+        "ldp": 6,
+        "retab": 6,
+        "lsl": 2625,
+        "ldr": 2626,
+        "fmov": 2626,
+        "dup.2d": 2625,
+        "fdiv.2d": 2625,
+        "str": 2626,
+        "add": 2625,
+        "b": 2625,
+        "fdiv": 1
+      },
+      "instructions": 28945,
+      "branches": 5262,
+      "placement": {
+        "entry": 4295310720,
+        "whole": 4295311616,
+        "profile": 4295310720
+      },
+      "samples": [
+        [
+          837,
+          5249
+        ],
+        [
+          464,
+          3224
+        ]
+      ]
+    },
+    "after": {
+      "object": "3808b2279154fa94c5424c5dcb358752a1e0bfe15120b80326c4f154fda5ec88",
+      "frame": 5424,
+      "caller_bytes": 73792,
+      "steps": 326,
+      "helper_bytes": 208,
+      "groups": 656,
+      "remaining_pairs": 1,
+      "dynamic": {
+        "pacibsp": 6,
+        "stp": 1318,
+        "mov": 30,
+        "fmov": 6,
+        "dup.2d": 7,
+        "and": 19,
+        "lsl": 7,
+        "cmp": 675,
+        "b.eq": 6,
+        "b": 7,
+        "sub": 7,
+        "b.hs": 13,
+        "ldp": 1318,
+        "retab": 6,
+        "add": 1973,
+        "fdiv.2d": 2625,
+        "b.ne": 656,
+        "ldr": 2,
+        "fdiv": 1,
+        "str": 2
+      },
+      "instructions": 8684,
+      "branches": 682,
+      "placement": {
+        "entry": 4295310720,
+        "whole": 4295311616,
+        "profile": 4295310720
+      },
+      "samples": [
+        [
+          508,
+          5183
+        ],
+        [
+          317,
+          3051
+        ]
+      ]
+    }
+  },
+  "backprop/small": {
+    "before": {
+      "object": "c1ed0ab81269d680ed5a3592062c8993b52d92e33103e2ec5a90aefcbac6b65c",
+      "frame": 5424,
+      "caller_bytes": 73792,
+      "steps": 41,
+      "helper_bytes": 92,
+      "groups": 0,
+      "remaining_pairs": 2625,
+      "dynamic": {
+        "pacibsp": 6,
+        "stp": 6,
+        "mov": 12,
+        "sub": 2631,
+        "cmp": 2637,
+        "b.hs": 2637,
+        "ldp": 6,
+        "retab": 6,
+        "lsl": 2625,
+        "ldr": 2626,
+        "fmov": 2626,
+        "dup.2d": 2625,
+        "fdiv.2d": 2625,
+        "str": 2626,
+        "add": 2625,
+        "b": 2625,
+        "fdiv": 1
+      },
+      "instructions": 28945,
+      "branches": 5262,
+      "placement": {
+        "entry": 4295298048,
+        "whole": 4295298944,
+        "profile": 4295298048
+      },
+      "samples": [
+        [
+          757,
+          4788
+        ],
+        [
+          442,
+          2918
+        ]
+      ]
+    },
+    "after": {
+      "object": "ebc8d23ec659851b50af43f6c8daa7772ab9ae22a8f757ff5a779713828a3280",
+      "frame": 5424,
+      "caller_bytes": 73792,
+      "steps": 41,
+      "helper_bytes": 208,
+      "groups": 656,
+      "remaining_pairs": 1,
+      "dynamic": {
+        "pacibsp": 6,
+        "stp": 1318,
+        "mov": 30,
+        "fmov": 6,
+        "dup.2d": 7,
+        "and": 19,
+        "lsl": 7,
+        "cmp": 675,
+        "b.eq": 6,
+        "b": 7,
+        "sub": 7,
+        "b.hs": 13,
+        "ldp": 1318,
+        "retab": 6,
+        "add": 1973,
+        "fdiv.2d": 2625,
+        "b.ne": 656,
+        "ldr": 2,
+        "fdiv": 1,
+        "str": 2
+      },
+      "instructions": 8684,
+      "branches": 682,
+      "placement": {
+        "entry": 4295298048,
+        "whole": 4295298944,
+        "profile": 4295298048
+      },
+      "samples": [
+        [
+          439,
+          4436
+        ],
+        [
+          269,
+          2736
+        ]
+      ]
+    }
+  },
+  "backprop/stock": {
+    "before": {
+      "object": "68c537ac3411bb488e46a82ce2fd5dfd987f3ce342dec5d8f7dc7cb34e18da88",
+      "frame": 5424,
+      "caller_bytes": 73792,
+      "steps": 163,
+      "helper_bytes": 92,
+      "groups": 0,
+      "remaining_pairs": 2625,
+      "dynamic": {
+        "pacibsp": 6,
+        "stp": 6,
+        "mov": 12,
+        "sub": 2631,
+        "cmp": 2637,
+        "b.hs": 2637,
+        "ldp": 6,
+        "retab": 6,
+        "lsl": 2625,
+        "ldr": 2626,
+        "fmov": 2626,
+        "dup.2d": 2625,
+        "fdiv.2d": 2625,
+        "str": 2626,
+        "add": 2625,
+        "b": 2625,
+        "fdiv": 1
+      },
+      "instructions": 28945,
+      "branches": 5262,
+      "placement": {
+        "entry": 4295298816,
+        "whole": 4295299712,
+        "profile": 4295298816
+      },
+      "samples": [
+        [
+          855,
+          5225
+        ],
+        [
+          507,
+          3223
+        ]
+      ]
+    },
+    "after": {
+      "object": "75a55e710f29878a266713e11e0342211af7926eb4df2c181956f1f381e24c58",
+      "frame": 5424,
+      "caller_bytes": 73792,
+      "steps": 163,
+      "helper_bytes": 208,
+      "groups": 656,
+      "remaining_pairs": 1,
+      "dynamic": {
+        "pacibsp": 6,
+        "stp": 1318,
+        "mov": 30,
+        "fmov": 6,
+        "dup.2d": 7,
+        "and": 19,
+        "lsl": 7,
+        "cmp": 675,
+        "b.eq": 6,
+        "b": 7,
+        "sub": 7,
+        "b.hs": 13,
+        "ldp": 1318,
+        "retab": 6,
+        "add": 1973,
+        "fdiv.2d": 2625,
+        "b.ne": 656,
+        "ldr": 2,
+        "fdiv": 1,
+        "str": 2
+      },
+      "instructions": 8684,
+      "branches": 682,
+      "placement": {
+        "entry": 4295298816,
+        "whole": 4295299712,
+        "profile": 4295298816
+      },
+      "samples": [
+        [
+          481,
+          4893
+        ],
+        [
+          344,
+          3027
+        ]
+      ]
+    }
+  }
+}

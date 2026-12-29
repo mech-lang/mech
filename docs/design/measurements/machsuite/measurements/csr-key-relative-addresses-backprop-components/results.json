@@ -1,0 +1,30 @@
+{
+  "cases": {
+    "backprop/stock": {
+      "stage_shares": {
+        "setup": 7.124431020217703e-05,
+        "entry": 0.9988917056275222,
+        "reclamation": 0.0010673265911194268
+      },
+      "diagnostic_whole_ratio": 0.9938380475850097
+    },
+    "backprop/large": {
+      "stage_shares": {
+        "setup": 8.874302697972917e-05,
+        "entry": 0.9994289400812432,
+        "reclamation": 0.00047596404504503926
+      },
+      "diagnostic_whole_ratio": 0.9753177421295424
+    },
+    "backprop/small": {
+      "stage_shares": {
+        "setup": 0.0004117278794751073,
+        "entry": 0.9959139897234746,
+        "reclamation": 0.0036982960013603908
+      },
+      "diagnostic_whole_ratio": 1.0371721611721612
+    }
+  },
+  "plan_sha256": "928290c50aa94f472b5e5589a3ffc9ebb60967b23bec4cdc6eb64f636d4ef68a",
+  "observations_sha256": "aacd2c06399dfc4a11a95f37eacb906da3884fb77330403d88aef7fe89a920d4"
+}

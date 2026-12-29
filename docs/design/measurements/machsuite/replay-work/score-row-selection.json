@@ -1,0 +1,7 @@
+{
+  "baseline": "979026382d8ac4e98723d8ec0af5e361728020e6",
+  "candidate": "732d85e000f66c988eec459e8331e9411d467574",
+  "optimization_result_sha256": "b40fc9dba67290bf66c6ee9bbe25b9e5f9f0d1f94e559ca46c7d29926cf9b110",
+  "frozen_before_holdout": true,
+  "reason": "The checked private-row recurrence passes exact outputs and failure replay. All six placement-matched Needleman\u2013Wunsch comparisons support a speedup across three sequence lengths. The other 27 optimization cases have byte-identical linked workers."
+}

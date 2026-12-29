@@ -1,0 +1,86 @@
+{
+  "entry/merge/large": {
+    "A": {
+      "first_selection": "0x100007734",
+      "leaf": "0x100006f80",
+      "verified_words": 139,
+      "worker": "a51830c4874aac6fa01e4798f3d8633a82990e53be76a142422fdc31abb12665"
+    },
+    "B": {
+      "first_selection": "0x100007734",
+      "leaf": "0x100007070",
+      "verified_words": 91,
+      "worker": "79a256f2ca4842ad0852d685b4f03cca6cefa6f7e62a7f106fa6b1aec1bc6061"
+    }
+  },
+  "whole/merge/stock": {
+    "A": {
+      "first_selection": "0x100007734",
+      "leaf": "0x100006f80",
+      "verified_words": 139,
+      "worker": "779145afd9632292c0287899a71bdcccc27e69663f113dca4d761bcf7af24a36"
+    },
+    "B": {
+      "first_selection": "0x100007734",
+      "leaf": "0x100007070",
+      "verified_words": 91,
+      "worker": "d8c917a6a5378114217c364965640d56bc35a0cda5a50b981cf6b768f63b592d"
+    }
+  },
+  "entry/merge/stock": {
+    "A": {
+      "first_selection": "0x100007734",
+      "leaf": "0x100006f80",
+      "verified_words": 139,
+      "worker": "9654af3568a76f2b3417f4d3f70457e4a1b5b4b266497cfd12b2800d288c9b7e"
+    },
+    "B": {
+      "first_selection": "0x100007734",
+      "leaf": "0x100007070",
+      "verified_words": 91,
+      "worker": "8134d6463151ec720434de368a2eee59eb302fe14ce38be81bcea8b84fe288df"
+    }
+  },
+  "whole/merge/small": {
+    "A": {
+      "first_selection": "0x100007734",
+      "leaf": "0x100006f80",
+      "verified_words": 139,
+      "worker": "4f194fee962ce329bcb7fdb35bd928c4f38c5edf91ea3d206560e0f799695510"
+    },
+    "B": {
+      "first_selection": "0x100007734",
+      "leaf": "0x100007070",
+      "verified_words": 91,
+      "worker": "121a27b99d49b4456aa150d5dcf952c33af6b75601a59fcaa509e4455b811967"
+    }
+  },
+  "whole/merge/large": {
+    "A": {
+      "first_selection": "0x100007734",
+      "leaf": "0x100006f80",
+      "verified_words": 139,
+      "worker": "a00250322be1c48ec6dbfb0a9ccff9570fea3a262e80472ca6e57f243295ec6c"
+    },
+    "B": {
+      "first_selection": "0x100007734",
+      "leaf": "0x100007070",
+      "verified_words": 91,
+      "worker": "cd0fd5da19fe122372c907c11517195e6266fccc2df77ddb1bd1e545d63fba6e"
+    }
+  },
+  "entry/merge/small": {
+    "A": {
+      "first_selection": "0x100007734",
+      "leaf": "0x100006f80",
+      "verified_words": 139,
+      "worker": "bb74baf275b495ce07d4b7127eb7632914740f62bafd7800a32f55cd55d77a2e"
+    },
+    "B": {
+      "first_selection": "0x100007734",
+      "leaf": "0x100007070",
+      "verified_words": 91,
+      "worker": "4d93a9ac08b1808bb1967d7d4dc6302a76322186a902b1f735af394b206cbf27"
+    }
+  }
+}

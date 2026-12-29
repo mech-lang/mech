@@ -1,0 +1,16 @@
+{
+  "object_sha256": "fdc422e8e6827b5d872f360e032f9f8b42bd7dbe932aeda774bcd92a612d737b",
+  "skip_branch": 2572,
+  "continuing_instruction_offsets": [
+    2576,
+    2728
+  ],
+  "skipped_instruction_count": 39,
+  "early_span_instructions_sunk_partially": true,
+  "steady_fold_offsets": [
+    2780,
+    2940
+  ],
+  "steady_fold_instructions": 41,
+  "source_derived_empty_ranges": 1371
+}

@@ -1,0 +1,7 @@
+{
+  "baseline": "af59fba3005626f98f8c04d349855b5c84ec1697",
+  "candidate": "fed1754445a0680442639be1814c6538b87e42b4",
+  "optimization_result_sha256": "770bca086a597bf8726cd506f4874e2db966341bab83541dd9b9b4a9d45bafd3",
+  "frozen_before_holdout": true,
+  "reason": "Keep the shared grouped square emitter. Every Backprop point estimate improves. Three complete-call gains and stock and large entry gains have positive matched intervals. Small entry is inconclusive. Both root and helper addresses match. The other 27 optimization cases use identical workers."
+}

@@ -1,0 +1,11 @@
+{
+  "baseline": "e60213bc7784eac829d65e934a53c4a3104c5a76",
+  "candidate": "c03fd7b20f3e8e77d33742dad609b300f6a19b92",
+  "optimization_result_sha256": "b8a11d99ffc750c311b64983552c2b56eeff7b51d465be6b0401fd84a049c371",
+  "frozen_before_holdout": true,
+  "backprop_placements_sha256": "571cd14267fb5107af6c03621c8ba71f9253eef45c5e6980ce240d0bc2c28716",
+  "backprop_leaf_alignment_sha256": "5bacecdd3fa810c7ddd9dba1b0650548359fcd2353f35f4bc36ab9f079b0de36",
+  "audited_words_sha256": "e477e09ba3ed894bbcdb4423aebe8a1e7fd70283f20bb8305560b9ba080d6be1",
+  "ordinary_leaf_alignment_sha256": "d8b468f4b8365754ed0bf077b5cbe3e16c63ae51334792027cbfa24abc9bb495",
+  "reason": "Retain the proven Backprop stock and large C-parity crossings and existing optimization wins. The primary ratios and both confidence bounds stay below one at both boundaries at four matched layouts. The main NW and MD Grid compiled-entry losses do not recur at either fixed location. CRS stock complete and entry improve in the separately aligned numerical-leaf diagnostic. Stock ELLPACK complete still regresses at the matched internal leaf and is an open follow-up. Its entry reverses sign across layouts. The boxed numeric recurrence proof remains general."
+}

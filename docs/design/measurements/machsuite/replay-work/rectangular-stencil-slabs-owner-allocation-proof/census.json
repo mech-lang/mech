@@ -1,0 +1,518 @@
+{
+  "backprop/small": {
+    "boxed_descriptors": 171,
+    "reused_descriptors": 0,
+    "object_sha256": "351fbe34772cda3bde4407f33cb05d34336181a26dd2e29b0f8d7f28c0f6b41c",
+    "output_sha256": "6f21d53fe03e943225190b005bf7831b7913e0d29c09d25656aaa1f82d4f6949",
+    "shim_sha256": "8272426fe7500343f9b7b865961bd4d7dea5b53996bb2372e8568c140f0cd872",
+    "examples": 41,
+    "recycled": 204,
+    "allocator_calls": 9,
+    "rows": [
+      {
+        "offset": "0x3b4",
+        "cells": 13,
+        "bytes": 104,
+        "zeroed": 0,
+        "allocator_calls": 1,
+        "recycled": 10
+      },
+      {
+        "offset": "0x6d8",
+        "cells": 3,
+        "bytes": 24,
+        "zeroed": 0,
+        "allocator_calls": 0,
+        "recycled": 0
+      },
+      {
+        "offset": "0xa68",
+        "cells": 64,
+        "bytes": 512,
+        "zeroed": 0,
+        "allocator_calls": 0,
+        "recycled": 0
+      },
+      {
+        "offset": "0xd828",
+        "cells": 64,
+        "bytes": 512,
+        "zeroed": 0,
+        "allocator_calls": 0,
+        "recycled": 0
+      },
+      {
+        "offset": "0x1568",
+        "cells": 64,
+        "bytes": 512,
+        "zeroed": 0,
+        "allocator_calls": 0,
+        "recycled": 0
+      },
+      {
+        "offset": "0xd53c",
+        "cells": 64,
+        "bytes": 512,
+        "zeroed": 0,
+        "allocator_calls": 0,
+        "recycled": 0
+      },
+      {
+        "offset": "0x201c",
+        "cells": 3,
+        "bytes": 24,
+        "zeroed": 0,
+        "allocator_calls": 0,
+        "recycled": 0
+      },
+      {
+        "offset": null,
+        "cells": null,
+        "bytes": 32,
+        "zeroed": null,
+        "allocator_calls": 0,
+        "recycled": 0
+      },
+      {
+        "offset": null,
+        "cells": null,
+        "bytes": 32,
+        "zeroed": null,
+        "allocator_calls": 0,
+        "recycled": 0
+      },
+      {
+        "offset": "0x2c04",
+        "cells": 3,
+        "bytes": 24,
+        "zeroed": 0,
+        "allocator_calls": 0,
+        "recycled": 0
+      },
+      {
+        "offset": "0x2dac",
+        "cells": 3,
+        "bytes": 24,
+        "zeroed": 0,
+        "allocator_calls": 0,
+        "recycled": 0
+      },
+      {
+        "offset": "0x31f0",
+        "cells": 192,
+        "bytes": 1536,
+        "zeroed": 0,
+        "allocator_calls": 0,
+        "recycled": 0
+      },
+      {
+        "offset": "0x3d70",
+        "cells": 64,
+        "bytes": 512,
+        "zeroed": 0,
+        "allocator_calls": 1,
+        "recycled": 19
+      },
+      {
+        "offset": "0x3ef8",
+        "cells": 64,
+        "bytes": 512,
+        "zeroed": 0,
+        "allocator_calls": 1,
+        "recycled": 39
+      },
+      {
+        "offset": "0x495c",
+        "cells": 64,
+        "bytes": 512,
+        "zeroed": 0,
+        "allocator_calls": 0,
+        "recycled": 0
+      },
+      {
+        "offset": "0x4aa8",
+        "cells": 64,
+        "bytes": 512,
+        "zeroed": 0,
+        "allocator_calls": 0,
+        "recycled": 40
+      },
+      {
+        "offset": "0x5498",
+        "cells": 832,
+        "bytes": 6656,
+        "zeroed": 0,
+        "allocator_calls": 2,
+        "recycled": 39
+      },
+      {
+        "offset": "0x58cc",
+        "cells": 4096,
+        "bytes": 32768,
+        "zeroed": 0,
+        "allocator_calls": 2,
+        "recycled": 39
+      },
+      {
+        "offset": "0x5d30",
+        "cells": 192,
+        "bytes": 1536,
+        "zeroed": 0,
+        "allocator_calls": 1,
+        "recycled": 9
+      },
+      {
+        "offset": "0x7a8c",
+        "cells": 3,
+        "bytes": 24,
+        "zeroed": 0,
+        "allocator_calls": 1,
+        "recycled": 9
+      }
+    ]
+  },
+  "backprop/stock": {
+    "boxed_descriptors": 690,
+    "reused_descriptors": 0,
+    "object_sha256": "29b150da78a7f6e8bdad7e851f8f328f9e7bc9f6572815bd1224ac2e88b76892",
+    "output_sha256": "906156489d924d674cc3a6a1b1e005aaa3c5fd75c83a7181499d2e2eac24918f",
+    "shim_sha256": "8272426fe7500343f9b7b865961bd4d7dea5b53996bb2372e8568c140f0cd872",
+    "examples": 163,
+    "recycled": 845,
+    "allocator_calls": 9,
+    "rows": [
+      {
+        "offset": "0x3b4",
+        "cells": 13,
+        "bytes": 104,
+        "zeroed": 0,
+        "allocator_calls": 1,
+        "recycled": 40
+      },
+      {
+        "offset": "0x6d8",
+        "cells": 3,
+        "bytes": 24,
+        "zeroed": 0,
+        "allocator_calls": 0,
+        "recycled": 0
+      },
+      {
+        "offset": "0xa68",
+        "cells": 64,
+        "bytes": 512,
+        "zeroed": 0,
+        "allocator_calls": 0,
+        "recycled": 0
+      },
+      {
+        "offset": "0xd828",
+        "cells": 64,
+        "bytes": 512,
+        "zeroed": 0,
+        "allocator_calls": 0,
+        "recycled": 0
+      },
+      {
+        "offset": "0x1568",
+        "cells": 64,
+        "bytes": 512,
+        "zeroed": 0,
+        "allocator_calls": 0,
+        "recycled": 0
+      },
+      {
+        "offset": "0xd53c",
+        "cells": 64,
+        "bytes": 512,
+        "zeroed": 0,
+        "allocator_calls": 0,
+        "recycled": 0
+      },
+      {
+        "offset": "0x201c",
+        "cells": 3,
+        "bytes": 24,
+        "zeroed": 0,
+        "allocator_calls": 0,
+        "recycled": 0
+      },
+      {
+        "offset": null,
+        "cells": null,
+        "bytes": 32,
+        "zeroed": null,
+        "allocator_calls": 0,
+        "recycled": 0
+      },
+      {
+        "offset": null,
+        "cells": null,
+        "bytes": 32,
+        "zeroed": null,
+        "allocator_calls": 0,
+        "recycled": 0
+      },
+      {
+        "offset": "0x2c04",
+        "cells": 3,
+        "bytes": 24,
+        "zeroed": 0,
+        "allocator_calls": 0,
+        "recycled": 0
+      },
+      {
+        "offset": "0x2dac",
+        "cells": 3,
+        "bytes": 24,
+        "zeroed": 0,
+        "allocator_calls": 0,
+        "recycled": 0
+      },
+      {
+        "offset": "0x31f0",
+        "cells": 192,
+        "bytes": 1536,
+        "zeroed": 0,
+        "allocator_calls": 0,
+        "recycled": 0
+      },
+      {
+        "offset": "0x3d70",
+        "cells": 64,
+        "bytes": 512,
+        "zeroed": 0,
+        "allocator_calls": 1,
+        "recycled": 80
+      },
+      {
+        "offset": "0x3ef8",
+        "cells": 64,
+        "bytes": 512,
+        "zeroed": 0,
+        "allocator_calls": 1,
+        "recycled": 161
+      },
+      {
+        "offset": "0x495c",
+        "cells": 64,
+        "bytes": 512,
+        "zeroed": 0,
+        "allocator_calls": 0,
+        "recycled": 0
+      },
+      {
+        "offset": "0x4aa8",
+        "cells": 64,
+        "bytes": 512,
+        "zeroed": 0,
+        "allocator_calls": 0,
+        "recycled": 162
+      },
+      {
+        "offset": "0x5498",
+        "cells": 832,
+        "bytes": 6656,
+        "zeroed": 0,
+        "allocator_calls": 2,
+        "recycled": 161
+      },
+      {
+        "offset": "0x58cc",
+        "cells": 4096,
+        "bytes": 32768,
+        "zeroed": 0,
+        "allocator_calls": 2,
+        "recycled": 161
+      },
+      {
+        "offset": "0x5d30",
+        "cells": 192,
+        "bytes": 1536,
+        "zeroed": 0,
+        "allocator_calls": 1,
+        "recycled": 40
+      },
+      {
+        "offset": "0x7a8c",
+        "cells": 3,
+        "bytes": 24,
+        "zeroed": 0,
+        "allocator_calls": 1,
+        "recycled": 40
+      }
+    ]
+  },
+  "backprop/large": {
+    "boxed_descriptors": 1383,
+    "reused_descriptors": 0,
+    "object_sha256": "497e1457d4536f10f32976577f648b37e1ea6607fd2490be17c2ca6d6ba48cac",
+    "output_sha256": "6a1ff49abbc9da0440fe8bdc92066a069f83b0a5bc631322c66a56814516a4ea",
+    "shim_sha256": "8272426fe7500343f9b7b865961bd4d7dea5b53996bb2372e8568c140f0cd872",
+    "examples": 326,
+    "recycled": 1701,
+    "allocator_calls": 9,
+    "rows": [
+      {
+        "offset": "0x3b4",
+        "cells": 13,
+        "bytes": 104,
+        "zeroed": 0,
+        "allocator_calls": 1,
+        "recycled": 81
+      },
+      {
+        "offset": "0x6d8",
+        "cells": 3,
+        "bytes": 24,
+        "zeroed": 0,
+        "allocator_calls": 0,
+        "recycled": 0
+      },
+      {
+        "offset": "0xa68",
+        "cells": 64,
+        "bytes": 512,
+        "zeroed": 0,
+        "allocator_calls": 0,
+        "recycled": 0
+      },
+      {
+        "offset": "0xd828",
+        "cells": 64,
+        "bytes": 512,
+        "zeroed": 0,
+        "allocator_calls": 0,
+        "recycled": 0
+      },
+      {
+        "offset": "0x1568",
+        "cells": 64,
+        "bytes": 512,
+        "zeroed": 0,
+        "allocator_calls": 0,
+        "recycled": 0
+      },
+      {
+        "offset": "0xd53c",
+        "cells": 64,
+        "bytes": 512,
+        "zeroed": 0,
+        "allocator_calls": 0,
+        "recycled": 0
+      },
+      {
+        "offset": "0x201c",
+        "cells": 3,
+        "bytes": 24,
+        "zeroed": 0,
+        "allocator_calls": 0,
+        "recycled": 0
+      },
+      {
+        "offset": null,
+        "cells": null,
+        "bytes": 32,
+        "zeroed": null,
+        "allocator_calls": 0,
+        "recycled": 0
+      },
+      {
+        "offset": null,
+        "cells": null,
+        "bytes": 32,
+        "zeroed": null,
+        "allocator_calls": 0,
+        "recycled": 0
+      },
+      {
+        "offset": "0x2c04",
+        "cells": 3,
+        "bytes": 24,
+        "zeroed": 0,
+        "allocator_calls": 0,
+        "recycled": 0
+      },
+      {
+        "offset": "0x2dac",
+        "cells": 3,
+        "bytes": 24,
+        "zeroed": 0,
+        "allocator_calls": 0,
+        "recycled": 0
+      },
+      {
+        "offset": "0x31f0",
+        "cells": 192,
+        "bytes": 1536,
+        "zeroed": 0,
+        "allocator_calls": 0,
+        "recycled": 0
+      },
+      {
+        "offset": "0x3d70",
+        "cells": 64,
+        "bytes": 512,
+        "zeroed": 0,
+        "allocator_calls": 1,
+        "recycled": 162
+      },
+      {
+        "offset": "0x3ef8",
+        "cells": 64,
+        "bytes": 512,
+        "zeroed": 0,
+        "allocator_calls": 1,
+        "recycled": 324
+      },
+      {
+        "offset": "0x495c",
+        "cells": 64,
+        "bytes": 512,
+        "zeroed": 0,
+        "allocator_calls": 0,
+        "recycled": 0
+      },
+      {
+        "offset": "0x4aa8",
+        "cells": 64,
+        "bytes": 512,
+        "zeroed": 0,
+        "allocator_calls": 0,
+        "recycled": 325
+      },
+      {
+        "offset": "0x5498",
+        "cells": 832,
+        "bytes": 6656,
+        "zeroed": 0,
+        "allocator_calls": 2,
+        "recycled": 324
+      },
+      {
+        "offset": "0x58cc",
+        "cells": 4096,
+        "bytes": 32768,
+        "zeroed": 0,
+        "allocator_calls": 2,
+        "recycled": 324
+      },
+      {
+        "offset": "0x5d30",
+        "cells": 192,
+        "bytes": 1536,
+        "zeroed": 0,
+        "allocator_calls": 1,
+        "recycled": 81
+      },
+      {
+        "offset": "0x7a8c",
+        "cells": 3,
+        "bytes": 24,
+        "zeroed": 0,
+        "allocator_calls": 1,
+        "recycled": 80
+      }
+    ]
+  }
+}

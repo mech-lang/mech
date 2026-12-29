@@ -1,0 +1,7 @@
+{
+  "baseline": "6545c916b2900177b2920603829616b7ff94ba2b",
+  "candidate": "7b149f283ae0115a8e2c299deb7ce47b5dcdf53c",
+  "optimization_result_sha256": "bd8e27fad639ed623c9bca0500ed30a79bad3f4d0a2ebbf8e47545db180e2524",
+  "selected": false,
+  "reason": "AArch64 paired stores reduced the main loop by four instructions per eight outputs or two per four. The strongest observed gain was small Stencil 2D on complete calls at +6.6%, with a paired 95% interval from exactly 0.0% to +18.7%. No changed case had a supported gain. Small Stencil 3D entry lost 9.1% with a paired interval wholly below zero. All 382 tests, 972 linked recovery comparisons and 4,608 direct comparisons passed. Keep the previous stores."
+}

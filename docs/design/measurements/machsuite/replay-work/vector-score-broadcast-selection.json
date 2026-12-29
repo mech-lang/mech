@@ -1,0 +1,7 @@
+{
+  "baseline": "61ee3e910e2fe752d9af10ff953e0a3b8f82c37a",
+  "candidate": "77fcecb4f37d0bfb5a92755fd516ebf1dda8b175",
+  "optimization_result_sha256": "319c2098a4336c94d93f0d4badb9f5a6fb5a4ab9bb90edb42e16d85ce31a2a07",
+  "frozen_before_holdout": true,
+  "reason": "Retain vector-resident score carries. Stock and large improve at both boundaries in the primary comparison and both alternate placements. Both alternate placements also improve small at both boundaries. The small primary intervals include zero. The reached body removes six carry conversion or broadcast instructions and uses one vector lane broadcast. The large body adds one stack load per group and still improves at every measured placement."
+}

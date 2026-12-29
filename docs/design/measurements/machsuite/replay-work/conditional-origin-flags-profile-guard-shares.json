@@ -1,0 +1,170 @@
+{
+  "large": {
+    "before": [
+      {
+        "period": 173,
+        "entry_samples": 4870,
+        "guard_hits": {
+          "fcmeq.2d": 0,
+          "umaxp.4s": 0,
+          "mov.d": 658,
+          "cbnz": 13
+        },
+        "guard_share": 0.137782340862423,
+        "loop_share": 0.6108829568788501,
+        "stack_share": 0.13921971252566734
+      },
+      {
+        "period": 277,
+        "entry_samples": 3033,
+        "guard_hits": {
+          "fcmeq.2d": 0,
+          "umaxp.4s": 0,
+          "mov.d": 423,
+          "cbnz": 6
+        },
+        "guard_share": 0.1414441147378833,
+        "loop_share": 0.6109462578305308,
+        "stack_share": 0.1361688097593142
+      }
+    ],
+    "after": [
+      {
+        "period": 173,
+        "entry_samples": 4881,
+        "guard_hits": {
+          "fcmp": 14,
+          "fccmp": 9,
+          "b.eq": 15
+        },
+        "guard_share": 0.007785289899610736,
+        "loop_share": 0.5996721983200164,
+        "stack_share": 0.15078877279246056
+      },
+      {
+        "period": 277,
+        "entry_samples": 3004,
+        "guard_hits": {
+          "fcmp": 8,
+          "fccmp": 10,
+          "b.eq": 7
+        },
+        "guard_share": 0.008322237017310254,
+        "loop_share": 0.5882157123834887,
+        "stack_share": 0.14280958721704395
+      }
+    ]
+  },
+  "small": {
+    "before": [
+      {
+        "period": 173,
+        "entry_samples": 4195,
+        "guard_hits": {
+          "fcmeq.2d": 0,
+          "umaxp.4s": 0,
+          "mov.d": 537,
+          "cbnz": 10
+        },
+        "guard_share": 0.13039332538736592,
+        "loop_share": 0.5299165673420739,
+        "stack_share": 0.18235995232419547
+      },
+      {
+        "period": 277,
+        "entry_samples": 2568,
+        "guard_hits": {
+          "fcmeq.2d": 0,
+          "umaxp.4s": 0,
+          "mov.d": 294,
+          "cbnz": 9
+        },
+        "guard_share": 0.11799065420560748,
+        "loop_share": 0.5058411214953271,
+        "stack_share": 0.1810747663551402
+      }
+    ],
+    "after": [
+      {
+        "period": 173,
+        "entry_samples": 3946,
+        "guard_hits": {
+          "fcmp": 12,
+          "fccmp": 6,
+          "b.eq": 12
+        },
+        "guard_share": 0.007602635580334516,
+        "loop_share": 0.5040547389761784,
+        "stack_share": 0.17815509376583882
+      },
+      {
+        "period": 277,
+        "entry_samples": 2255,
+        "guard_hits": {
+          "fcmp": 3,
+          "fccmp": 9,
+          "b.eq": 6
+        },
+        "guard_share": 0.007982261640798226,
+        "loop_share": 0.49711751662971176,
+        "stack_share": 0.188470066518847
+      }
+    ]
+  },
+  "stock": {
+    "before": [
+      {
+        "period": 173,
+        "entry_samples": 4530,
+        "guard_hits": {
+          "fcmeq.2d": 0,
+          "umaxp.4s": 0,
+          "mov.d": 618,
+          "cbnz": 9
+        },
+        "guard_share": 0.13841059602649006,
+        "loop_share": 0.5763796909492274,
+        "stack_share": 0.16379690949227374
+      },
+      {
+        "period": 277,
+        "entry_samples": 2767,
+        "guard_hits": {
+          "fcmeq.2d": 0,
+          "umaxp.4s": 0,
+          "mov.d": 360,
+          "cbnz": 6
+        },
+        "guard_share": 0.13227322009396458,
+        "loop_share": 0.5880014456089627,
+        "stack_share": 0.16226960607155763
+      }
+    ],
+    "after": [
+      {
+        "period": 173,
+        "entry_samples": 4588,
+        "guard_hits": {
+          "fcmp": 13,
+          "fccmp": 14,
+          "b.eq": 11
+        },
+        "guard_share": 0.008282476024411508,
+        "loop_share": 0.588055797733217,
+        "stack_share": 0.1514821272885789
+      },
+      {
+        "period": 277,
+        "entry_samples": 2867,
+        "guard_hits": {
+          "fcmp": 2,
+          "fccmp": 10,
+          "b.eq": 5
+        },
+        "guard_share": 0.005929543076386466,
+        "loop_share": 0.589117544471573,
+        "stack_share": 0.1632368329264039
+      }
+    ]
+  }
+}

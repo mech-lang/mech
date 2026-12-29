@@ -1,0 +1,62 @@
+{
+  "stencil3d/large/-5462": {
+    "narrow": false,
+    "baseline_instructions": 324170,
+    "candidate_instructions": 379522,
+    "candidate_packed_bytes": 230100
+  },
+  "stencil3d/large/-5461": {
+    "narrow": true,
+    "baseline_instructions": 324170,
+    "candidate_instructions": 208709,
+    "candidate_packed_bytes": 76700
+  },
+  "stencil3d/large/0": {
+    "narrow": true,
+    "baseline_instructions": 324170,
+    "candidate_instructions": 208709,
+    "candidate_packed_bytes": 76700
+  },
+  "stencil3d/large/5461": {
+    "narrow": true,
+    "baseline_instructions": 324170,
+    "candidate_instructions": 208709,
+    "candidate_packed_bytes": 76700
+  },
+  "stencil3d/large/5462": {
+    "narrow": false,
+    "baseline_instructions": 324170,
+    "candidate_instructions": 379522,
+    "candidate_packed_bytes": 230100
+  },
+  "stencil3d/stock/-5462": {
+    "narrow": false,
+    "baseline_instructions": 137115,
+    "candidate_instructions": 160814,
+    "candidate_packed_bytes": 98100
+  },
+  "stencil3d/stock/-5461": {
+    "narrow": true,
+    "baseline_instructions": 137115,
+    "candidate_instructions": 86406,
+    "candidate_packed_bytes": 32700
+  },
+  "stencil3d/stock/0": {
+    "narrow": true,
+    "baseline_instructions": 137115,
+    "candidate_instructions": 86406,
+    "candidate_packed_bytes": 32700
+  },
+  "stencil3d/stock/5461": {
+    "narrow": true,
+    "baseline_instructions": 137115,
+    "candidate_instructions": 86406,
+    "candidate_packed_bytes": 32700
+  },
+  "stencil3d/stock/5462": {
+    "narrow": false,
+    "baseline_instructions": 137115,
+    "candidate_instructions": 160814,
+    "candidate_packed_bytes": 98100
+  }
+}

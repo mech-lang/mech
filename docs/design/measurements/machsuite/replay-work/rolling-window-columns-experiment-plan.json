@@ -1,0 +1,22 @@
+{
+  "baseline": "c74edc3245fdb6547949f610e88b0009cef721cb",
+  "revision": "10e235fa53e64a4b5b435865c9949cad5b1a7fc2",
+  "cases": [
+    "stencil2d/small",
+    "stencil2d/stock",
+    "stencil2d/large"
+  ],
+  "boundaries": [
+    "whole",
+    "entry"
+  ],
+  "layouts": [
+    "matched entry",
+    "fixed 0x2e00",
+    "fixed 0x2e80",
+    "aligned arithmetic"
+  ],
+  "blocks_per_layout": 48,
+  "work_removed": "Five packed input vectors carry across horizontal groups. Fifteen to five continuing loads per 24 outputs, with original widened arithmetic and ordinary tail.",
+  "promotion": "Preserve verified parity margins and require supported local speedup on optimization data. Keep holdout sealed until selection."
+}

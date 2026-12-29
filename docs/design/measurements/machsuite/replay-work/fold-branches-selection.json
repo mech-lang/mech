@@ -1,0 +1,7 @@
+{
+  "baseline": "9fdff6e8ede5666e606023b84d32d2c185440efc",
+  "candidate": "3825fed7e58199c6e7801ee78905950bfbb03010",
+  "optimization_result_sha256": "b2922ac15c6b4052d468f49388ef7e3b5a587b4b01f5fd1560c3c6cec23f4986",
+  "frozen_before_holdout": true,
+  "reason": "Retain the proven branch-only comparisons. The large MD Grid case improved with both 95% speedup intervals above zero (+6.8% complete call and +4.0% compiled entry). Small and stock moved in the same direction but with overlapping intervals. All 27 other optimization executables are unchanged. No holdout results used."
+}

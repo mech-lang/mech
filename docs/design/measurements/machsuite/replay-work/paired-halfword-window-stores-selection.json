@@ -1,0 +1,7 @@
+{
+  "baseline": "6093e48721c621e400eb2f3fc61d3b54d8d2e23c",
+  "candidate": "d9f0ce538847596753da345b02807a14217baac9",
+  "optimization_result_sha256": "abd450ad263033dfd2f763a3cc0bf9b3138629d9ee0cdee8c5062d7a52b4e937",
+  "frozen_before_holdout": true,
+  "reason": "Retain the two-pack output stores. Small Stencil 2D crosses complete-call parity in the primary comparison and repeats the speedup at 0x2e80. Entry improves at 0x2e00 and loses at 0x2e80. Report this sensitivity with exact helper placement and retain the earlier one-pack code for every other case. Stock and large 2D estimates are inconclusive. The choice uses only the optimization set."
+}

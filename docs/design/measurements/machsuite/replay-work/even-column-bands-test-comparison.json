@@ -1,0 +1,40 @@
+{
+  "focused_passed": 630,
+  "reproduced": [
+    "native_artifact::program::runtime::composition_tests::rectangular_numeric_maps::compact_source_work_reports_masked_cells_copy_bytes_and_phase_decisions",
+    "native_artifact::program::runtime::composition_tests::virtual_retirement::private_segment_temporaries_keep_prices_publication_errors_and_retry_without_retirement",
+    "native_artifact::program::runtime::composition_tests::word_collection_vectors::vector_word_clamps_preserve_widths_tails_and_current_captures",
+    "native_artifact::program::runtime::composition_tests::word_collections::unsigned_word_collection_widths_extents_and_work_match_ordinary_execution",
+    "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_duplicate_body_yield_exact_temporary_peak_and_one_short_recover",
+    "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_growth_and_finish_exact_local_caps_precede_mutation_and_recover",
+    "native_artifact::program::runtime::invocation::caller_geometry::tests::generated_caller_geometry_covers_live_collection_builder_families"
+  ],
+  "A": {
+    "commit": "a1917dacaa8fbb6d6e417ffbf24f11cf2c052cfd",
+    "cases": {
+      "native_artifact::program::runtime::composition_tests::rectangular_numeric_maps::compact_source_work_reports_masked_cells_copy_bytes_and_phase_decisions": "FAILED",
+      "native_artifact::program::runtime::composition_tests::virtual_retirement::private_segment_temporaries_keep_prices_publication_errors_and_retry_without_retirement": "FAILED",
+      "native_artifact::program::runtime::composition_tests::word_collection_vectors::vector_word_clamps_preserve_widths_tails_and_current_captures": "FAILED",
+      "native_artifact::program::runtime::composition_tests::word_collections::unsigned_word_collection_widths_extents_and_work_match_ordinary_execution": "FAILED",
+      "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_duplicate_body_yield_exact_temporary_peak_and_one_short_recover": "FAILED",
+      "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_growth_and_finish_exact_local_caps_precede_mutation_and_recover": "FAILED",
+      "native_artifact::program::runtime::invocation::caller_geometry::tests::generated_caller_geometry_covers_live_collection_builder_families": "FAILED"
+    },
+    "binary_sha256": "5b6d5a2dfe2878cb3f72e48898a5d1ca20f97856f849dbb7073ff774e0d20a23",
+    "log_sha256": "9741206d3264aeafaa11b7398fa370b791309f3a8d9b9e166a259517b400abe2"
+  },
+  "B": {
+    "commit": "0612dbb1898708048c41940ba3b435632831c79c",
+    "cases": {
+      "native_artifact::program::runtime::composition_tests::rectangular_numeric_maps::compact_source_work_reports_masked_cells_copy_bytes_and_phase_decisions": "FAILED",
+      "native_artifact::program::runtime::composition_tests::virtual_retirement::private_segment_temporaries_keep_prices_publication_errors_and_retry_without_retirement": "FAILED",
+      "native_artifact::program::runtime::composition_tests::word_collection_vectors::vector_word_clamps_preserve_widths_tails_and_current_captures": "FAILED",
+      "native_artifact::program::runtime::composition_tests::word_collections::unsigned_word_collection_widths_extents_and_work_match_ordinary_execution": "FAILED",
+      "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_duplicate_body_yield_exact_temporary_peak_and_one_short_recover": "FAILED",
+      "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_growth_and_finish_exact_local_caps_precede_mutation_and_recover": "FAILED",
+      "native_artifact::program::runtime::invocation::caller_geometry::tests::generated_caller_geometry_covers_live_collection_builder_families": "FAILED"
+    },
+    "binary_sha256": "cfd1eebdf6d52b698453fdeb046e1e02e3aa258c192b8f6da4f9a94548ebe06d",
+    "log_sha256": "8ad115458ade9dd46a4c64c24ac3bb3bbce9d3a72cf869260f1bcaaccec3b974"
+  }
+}

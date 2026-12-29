@@ -1,0 +1,1620 @@
+{
+  "upstream": "https://github.com/breagen/MachSuite/tree/6236e593012cb86b0d2f08d9fb9ba0411ff989b4",
+  "baseline": "bd582a0506c3801f949582cf07b49fb54d36822b",
+  "fixtures": {
+    "stencil2d/small": {
+      "input_shapes": {
+        "source-grid": [
+          1,
+          1953
+        ],
+        "filter": [
+          1,
+          9
+        ]
+      },
+      "output_shapes": [
+        [
+          1,
+          1953
+        ]
+      ],
+      "c_proof": {
+        "source_ref": "6236e593012cb86b0d2f08d9fb9ba0411ff989b4",
+        "source_case": "stencil/stencil2d",
+        "macros": {
+          "row_size": 63,
+          "col_size": 31
+        },
+        "mech_shape_literals": {
+          "8192": 1953,
+          "64": 31,
+          "126": 61,
+          "62": 29
+        },
+        "kernel_sha256": "1834776b299ac94ba70bf6f8394f50f44d9733ff8c943072eae7867a7e0dd12e",
+        "binary_sha256": "28045e07a18e1863a1ef6cd3ff8a1e911a3edd2e9ce921112dfc4f4a04edf940",
+        "input_data_sha256": "7d9fe8aad2b2ba9bbf66d0f6837d526a948eb171067723bf2b6b8cdb1e577829",
+        "mech_sha256": "f89f078bfa39cba664ed19e9eecf3b95cef9edc2268ffca848bd111d7b1038cb",
+        "header_sha256": "13b168882d93361c7b81b504141dd7ebaa30a19a9667d3b826f5af96b8280e40",
+        "arguments": [
+          "./scratch/sizes/cases/stencil2d/small/input.data",
+          "-"
+        ],
+        "sanitizers": "ASan and UBSan passed",
+        "independent_output_check": true
+      },
+      "mech_objects": {
+        "original": "c164d5f701dd1c25a93db162316e8ee629ec6902dba562fc09b99dc45c1ba4d3",
+        "decoded": "c164d5f701dd1c25a93db162316e8ee629ec6902dba562fc09b99dc45c1ba4d3"
+      },
+      "typed_fixture_sha256": "6720ca8c325b1edff092282cdf0a509bbb57172d6d9df6aead608ce81a32a9c4"
+    },
+    "radix/small": {
+      "input_shapes": {
+        "items": [
+          1,
+          512
+        ]
+      },
+      "output_shapes": [
+        [
+          1,
+          512
+        ]
+      ],
+      "c_proof": {
+        "source_ref": "6236e593012cb86b0d2f08d9fb9ba0411ff989b4",
+        "source_case": "sort/radix",
+        "macros": {
+          "SIZE": 512,
+          "NUMOFBLOCKS": 128
+        },
+        "mech_shape_literals": {
+          "2048": 512,
+          "512": 128,
+          "2049": 513,
+          "128": 32
+        },
+        "kernel_sha256": "46c63841c01fe4c2ffb9ac4ef03677f12e84210c773bd0f13b3733ab7847ccc0",
+        "binary_sha256": "e48ff5070f854fbbb9ba9790dbfa7efb12e100ffd85f7a0718207e04d8592d39",
+        "input_data_sha256": "a36a8b8ab99e3ddd9f9fbbe433d5ccf0a4f73de917a849e31697db38d2d58fce",
+        "mech_sha256": "f4990934adeb72055ca3a866a91ddbc6d3b2ffe807c7f32fbac9a7d90ebf4302",
+        "header_sha256": "6d4d6fa53d8d37b4936d58d21fc1202da94218ccab6f10af4b0dc60080c2f10f",
+        "arguments": [
+          "./scratch/sizes/cases/radix/small/input.data",
+          "-"
+        ],
+        "sanitizers": "ASan and UBSan passed",
+        "independent_output_check": true
+      },
+      "mech_objects": {
+        "original": "4ff0c481c89fb401817c640c2cb8a56e5fd6fe31948dcff510225c4522efed92",
+        "decoded": "4ff0c481c89fb401817c640c2cb8a56e5fd6fe31948dcff510225c4522efed92"
+      },
+      "typed_fixture_sha256": "93037a67d1a6df6fbbf9fb662fc16e15dfad447a2c58b1a6fd849e9156558053"
+    },
+    "merge/small": {
+      "input_shapes": {
+        "items": [
+          512,
+          1
+        ]
+      },
+      "output_shapes": [
+        [
+          512,
+          1
+        ]
+      ],
+      "c_proof": {
+        "source_ref": "6236e593012cb86b0d2f08d9fb9ba0411ff989b4",
+        "source_case": "sort/merge",
+        "macros": {
+          "SIZE": 512
+        },
+        "mech_shape_literals": {
+          "2048": 512
+        },
+        "kernel_sha256": "2538e5f858b94e67ebf48bf49fa9c8b51ac6151044d8239bacef2432df739d1d",
+        "binary_sha256": "914f38efd0fc78120b6ecf279b2c48c36f79a4a143a9519f7f442bec37ddef75",
+        "input_data_sha256": "a36a8b8ab99e3ddd9f9fbbe433d5ccf0a4f73de917a849e31697db38d2d58fce",
+        "mech_sha256": "76087b433fe649bad921c64676a5173f6e30e02a9778c311d969fdccc941d0f6",
+        "header_sha256": "045f3dc8d5a56e8237402535d24973dff36a9d3af8a97b9ddd7e68a084c0d75a",
+        "arguments": [
+          "./scratch/sizes/cases/merge/small/input.data",
+          "-"
+        ],
+        "sanitizers": "ASan and UBSan passed",
+        "independent_output_check": true
+      },
+      "mech_objects": {
+        "original": "98605e9f4357bac450fad7f648a873e23549948632e139863dae87ae79132a9f",
+        "decoded": "98605e9f4357bac450fad7f648a873e23549948632e139863dae87ae79132a9f"
+      },
+      "typed_fixture_sha256": "1a0e914ee56ee684236b49df132aa6df60a540fb700b9715e45c9cfb4dd687ef"
+    },
+    "nw/small": {
+      "input_shapes": {
+        "sequence-a": [
+          65,
+          1
+        ],
+        "sequence-b": [
+          65,
+          1
+        ]
+      },
+      "output_shapes": [
+        [
+          1,
+          130
+        ],
+        [
+          1,
+          130
+        ]
+      ],
+      "c_proof": {
+        "source_ref": "6236e593012cb86b0d2f08d9fb9ba0411ff989b4",
+        "source_case": "nw/nw",
+        "macros": {
+          "ALEN": 65,
+          "BLEN": 65
+        },
+        "mech_shape_literals": {
+          "128": 65,
+          "129": 66,
+          "16641": 4356,
+          "256": 130
+        },
+        "kernel_sha256": "81136c5e70a05bf8f6f80475e1d9a4f4cebe60b530f816cd41b658b070d666d7",
+        "binary_sha256": "fb836868d0994be2de88d9b475bfef8f6050bcac2c3561ef46d68be3618a15ce",
+        "input_data_sha256": "3271e7b532bc51a3ffbdab5ec102ace0a6b7ae890a98c2e365a16a7463a6422a",
+        "mech_sha256": "16bafc372a873bf1bd8b8726dfe53358ae8415399bf310439ced8a15d8f98723",
+        "header_sha256": "ee2e80ec98fa45b41defb828f8883dfffb801bcc97cfc871984bdee567173c7d",
+        "arguments": [
+          "./scratch/sizes/cases/nw/small/input.data",
+          "-"
+        ],
+        "sanitizers": "ASan and UBSan passed",
+        "independent_output_check": false
+      },
+      "mech_objects": {
+        "original": "a429208987031f57ae72c2a6b76d1cd45ed269782456b96319c2ea6e73c32240",
+        "decoded": "a429208987031f57ae72c2a6b76d1cd45ed269782456b96319c2ea6e73c32240"
+      },
+      "typed_fixture_sha256": "1daa85c34821f4cb020eebcb8fa2acb65a7ef0c8203182b4046b6357e04a17d6"
+    },
+    "stencil3d/small": {
+      "input_shapes": {
+        "source-grid": [
+          1,
+          2048
+        ],
+        "coefficients": [
+          1,
+          2
+        ]
+      },
+      "output_shapes": [
+        [
+          1,
+          2048
+        ]
+      ],
+      "c_proof": {
+        "source_ref": "6236e593012cb86b0d2f08d9fb9ba0411ff989b4",
+        "source_case": "stencil/stencil3d",
+        "macros": {
+          "row_size": 8,
+          "col_size": 16,
+          "height_size": 16
+        },
+        "mech_shape_literals": {
+          "16384": 2048,
+          "512": 128,
+          "16": 8,
+          "32": 16,
+          "15": 7,
+          "31": 15
+        },
+        "kernel_sha256": "f5624ce617481d788f89230241c711bf95186fa5ce527f3fcb5b723026bafbc6",
+        "binary_sha256": "aa9debb761165e3e1f749ae11eb9dc37a1bbe6c691ff00fad4ff9159a404e31e",
+        "input_data_sha256": "8535548abe26e8ab06017654aaee01e5b39f6fa0148b063310238b38b76c4de3",
+        "mech_sha256": "548a9ab86b9772ae4af1a02b43d187f2aae239fb342e8fe1f5e87ea51b708774",
+        "header_sha256": "7fe8b6d6735f47c773e8214efde8c2d8e359bfb410d91f0505be9d5b8797b45a",
+        "arguments": [
+          "./scratch/sizes/cases/stencil3d/small/input.data",
+          "-"
+        ],
+        "sanitizers": "ASan and UBSan passed",
+        "independent_output_check": true
+      },
+      "mech_objects": {
+        "original": "b23f5ed780a76987699e30015435a8580d8964191db19ed99ef756a712b2a5a1",
+        "decoded": "b23f5ed780a76987699e30015435a8580d8964191db19ed99ef756a712b2a5a1"
+      },
+      "typed_fixture_sha256": "d158e8b9c3f9814536d7c903ecec3c3fd9ea29c2746c4efeb81716bc83406337"
+    },
+    "ellpack/small": {
+      "input_shapes": {
+        "weights": [
+          2470,
+          1
+        ],
+        "columns": [
+          2470,
+          1
+        ],
+        "vector": [
+          247,
+          1
+        ]
+      },
+      "output_shapes": [
+        [
+          247,
+          1
+        ]
+      ],
+      "c_proof": {
+        "source_ref": "6236e593012cb86b0d2f08d9fb9ba0411ff989b4",
+        "source_case": "spmv/ellpack",
+        "macros": {
+          "N": 247,
+          "NNZ": 647
+        },
+        "mech_shape_literals": {
+          "494": 247,
+          "4940": 2470
+        },
+        "kernel_sha256": "5e2b8a46fb7c1c52461bfb862ae8420e976b8c9321d629d7d9b87eac7504754f",
+        "binary_sha256": "3116de2d724c528c9b5ea16273b8ed4f264921760911165605775efb3792a4b6",
+        "input_data_sha256": "c6bc9b3c0cf6e0af3afb1f62a698bdb2dfeccc3b413808182ca59c73ef5c7c41",
+        "mech_sha256": "2bdc80e8b11e9e70901d8a4673527e73c9a1b25c2059890534f4f81c97c5b5df",
+        "header_sha256": "16b5b546502cf8a83dbe7ca6defd46cee12e99ed9764d681330d786240ce935f",
+        "arguments": [
+          "./scratch/sizes/cases/ellpack/small/input.data",
+          "-"
+        ],
+        "sanitizers": "ASan and UBSan passed",
+        "independent_output_check": true
+      },
+      "mech_objects": {
+        "original": "acaeaac2ab5e55b9f7e52db399ebdce3f46babc76e0c388d59db31434abb0717",
+        "decoded": "acaeaac2ab5e55b9f7e52db399ebdce3f46babc76e0c388d59db31434abb0717"
+      },
+      "typed_fixture_sha256": "726f7cc818643067bba6aeb09c56ba8c5c1ef9956f225150115c22fa0be3794e"
+    },
+    "md/small": {
+      "input_shapes": {
+        "xs": [
+          95,
+          1
+        ],
+        "ys": [
+          95,
+          1
+        ],
+        "zs": [
+          95,
+          1
+        ],
+        "neighbors": [
+          1520,
+          1
+        ]
+      },
+      "output_shapes": [
+        [
+          95,
+          1
+        ],
+        [
+          95,
+          1
+        ],
+        [
+          95,
+          1
+        ]
+      ],
+      "c_proof": {
+        "source_ref": "6236e593012cb86b0d2f08d9fb9ba0411ff989b4",
+        "source_case": "md/knn",
+        "macros": {
+          "nAtoms": 95
+        },
+        "mech_shape_literals": {
+          "256": 95,
+          "4096": 1520
+        },
+        "kernel_sha256": "6cfd3208dfab629c478309946daac2982181be283a0762e9788ca6423ac5da39",
+        "binary_sha256": "f94966f8dbdfacb0b11d33f9722387241f3420de22c6e6b3c3df45512b958d06",
+        "input_data_sha256": "5df05ea81b0ec8e518a749d0cab49ea095d6e46f7bf82efaf2f076b4406e1fb3",
+        "mech_sha256": "0a0c21e388d4c7e5610b99134c8c2609113ccbe6f0d4f225908e646b0d8c6a01",
+        "header_sha256": "5878e4135ad752c6981fce66973e1bad4dcf27527bc737c5aae523425962db9d",
+        "arguments": [
+          "./scratch/sizes/cases/md/small/input.data",
+          "-"
+        ],
+        "sanitizers": "ASan and UBSan passed",
+        "independent_output_check": false
+      },
+      "mech_objects": {
+        "original": "97208c76cb8ce69d89917ceab93e2bec177d5b89920e89dca542f3083c9b5e4a",
+        "decoded": "97208c76cb8ce69d89917ceab93e2bec177d5b89920e89dca542f3083c9b5e4a"
+      },
+      "typed_fixture_sha256": "c897f8464671987075c2372995208ad5093f9d58e52dc8199f136e549c7619ac"
+    },
+    "md-grid/small": {
+      "input_shapes": {
+        "counts": [
+          27,
+          1
+        ],
+        "xs": [
+          270,
+          1
+        ],
+        "ys": [
+          270,
+          1
+        ],
+        "zs": [
+          270,
+          1
+        ]
+      },
+      "output_shapes": [
+        [
+          270,
+          1
+        ],
+        [
+          270,
+          1
+        ],
+        [
+          270,
+          1
+        ]
+      ],
+      "c_proof": {
+        "source_ref": "6236e593012cb86b0d2f08d9fb9ba0411ff989b4",
+        "source_case": "md/grid",
+        "macros": {
+          "nAtoms": 95,
+          "blockSide": 3,
+          "domainEdge": "15.0"
+        },
+        "mech_shape_literals": {
+          "64": 27,
+          "640": 270,
+          "16": 9,
+          "4": 3,
+          "5": 4
+        },
+        "kernel_sha256": "96f7ae0f9765b50c06888baaa6b368d0afd161deca4fdd1787f11d3c59b8d696",
+        "binary_sha256": "98431e088a2bb41f85ad3fbed68f73b64234e39e5860786c3e152c7b5603eb67",
+        "input_data_sha256": "6fc350f0051776f173fcaec04f029ff20b257ae073933e92f155cc1b770b494e",
+        "mech_sha256": "d8e113b513ff22d811d01f8688f677ba16ec8d773bd1f64fefae8905bda29184",
+        "header_sha256": "11941cf902c32e25fafafccd7c0da9b3e35079f29963b71c68d4b6cd95476997",
+        "arguments": [
+          "./scratch/sizes/cases/md-grid/small/input.data",
+          "-"
+        ],
+        "sanitizers": "ASan and UBSan passed",
+        "independent_output_check": false
+      },
+      "mech_objects": {
+        "original": "ccbdb688db89896d3cc59d253a1bf1cab614033acd03000dad594f819a6d5d43",
+        "decoded": "ccbdb688db89896d3cc59d253a1bf1cab614033acd03000dad594f819a6d5d43"
+      },
+      "typed_fixture_sha256": "cdb1efc7e82e17280349043753ee429c048dbb867d9bd0eeca7f1afeff7d322a"
+    },
+    "backprop/small": {
+      "input_shapes": {
+        "first-weights": [
+          64,
+          13
+        ],
+        "second-weights": [
+          64,
+          64
+        ],
+        "output-weights": [
+          3,
+          64
+        ],
+        "first-bias": [
+          64,
+          1
+        ],
+        "second-bias": [
+          64,
+          1
+        ],
+        "output-bias": [
+          3,
+          1
+        ],
+        "examples": [
+          41,
+          13
+        ],
+        "targets": [
+          41,
+          3
+        ]
+      },
+      "output_shapes": [
+        [
+          64,
+          13
+        ],
+        [
+          64,
+          64
+        ],
+        [
+          3,
+          64
+        ],
+        [
+          64,
+          1
+        ],
+        [
+          64,
+          1
+        ],
+        [
+          3,
+          1
+        ]
+      ],
+      "c_proof": {
+        "source_ref": "6236e593012cb86b0d2f08d9fb9ba0411ff989b4",
+        "source_case": "backprop/backprop",
+        "macros": {
+          "training_sets": 41
+        },
+        "mech_shape_literals": {
+          "163": 41
+        },
+        "kernel_sha256": "70a2fd94cd50dedb0e5d8ae0203490e65cb4a97083190ca4622c1b934324bcfa",
+        "binary_sha256": "d1eeb31063846b1b42bc0a811985e4988811703e718e77d464dba62efaaba8a6",
+        "input_data_sha256": "3910247bce6bb1befe5f05a5d63689c670a676f3366f985c584cf22daf570924",
+        "mech_sha256": "0de78e5939a8893e0725225664c4797717be4f81cfaf7487452d4d221c29288b",
+        "header_sha256": "09f9989994bc14e80eb3b0db73c21ef00b6740c57df768ff3197ea24cd4c52c7",
+        "arguments": [
+          "./scratch/sizes/cases/backprop/small/input.data",
+          "-"
+        ],
+        "sanitizers": "ASan and UBSan passed",
+        "independent_output_check": false
+      },
+      "mech_objects": {
+        "original": "aa7cfa13470b3ad89b414fb7757db62609746130351d53418a073ad4e8d2b23e",
+        "decoded": "aa7cfa13470b3ad89b414fb7757db62609746130351d53418a073ad4e8d2b23e"
+      },
+      "typed_fixture_sha256": "ce332869e19539c92d2b296000a03c78b90c4e11735ba0d265baec6918a1c66a"
+    },
+    "spmv/small": {
+      "input_shapes": {
+        "weights": [
+          647,
+          1
+        ],
+        "columns": [
+          647,
+          1
+        ],
+        "offsets": [
+          248,
+          1
+        ],
+        "vector": [
+          247,
+          1
+        ]
+      },
+      "output_shapes": [
+        [
+          247,
+          1
+        ]
+      ],
+      "c_proof": {
+        "source_ref": "6236e593012cb86b0d2f08d9fb9ba0411ff989b4",
+        "source_case": "spmv/crs",
+        "macros": {
+          "N": 247,
+          "NNZ": 647
+        },
+        "mech_shape_literals": {
+          "494": 247,
+          "495": 248,
+          "1666": 647
+        },
+        "kernel_sha256": "bf583a1cb50de90fea93d7d31a09bee034f0988cb6830ef97c0b089e2394c498",
+        "binary_sha256": "ecdb8112e84d0293721cbe2b83ee97f5daf7e3aa85a71b56a8aee2c372d15358",
+        "input_data_sha256": "fe1cbecb53b079879ec7829679d86c26bac8d8e43900855a000c6591f34628a4",
+        "mech_sha256": "9d5e95f252db14d489e51e250656ed4f5fbd612c8f73b1dc50534925f4a9866d",
+        "header_sha256": "3e1e9bf2c4a56f0ae5379a7d7d6ec5953406df86ff53ba2746137d75580b3417",
+        "arguments": [
+          "./scratch/sizes/cases/spmv/small/input.data",
+          "-"
+        ],
+        "sanitizers": "ASan and UBSan passed",
+        "independent_output_check": true
+      },
+      "mech_objects": {
+        "original": "0b77bc259270fae3cda4ba54b4515cb39659a995605238e3753ba2e4dd3a83e9",
+        "decoded": "0b77bc259270fae3cda4ba54b4515cb39659a995605238e3753ba2e4dd3a83e9"
+      },
+      "typed_fixture_sha256": "8c90404a50d181778ec919d35cc3f716e9412a64679c1374b5834792b5c4cfee"
+    },
+    "stencil2d/stock": {
+      "input_shapes": {
+        "source-grid": [
+          1,
+          8192
+        ],
+        "filter": [
+          1,
+          9
+        ]
+      },
+      "output_shapes": [
+        [
+          1,
+          8192
+        ]
+      ],
+      "c_proof": {
+        "source_ref": "6236e593012cb86b0d2f08d9fb9ba0411ff989b4",
+        "source_case": "stencil/stencil2d",
+        "macros": {},
+        "mech_shape_literals": {},
+        "kernel_sha256": "1834776b299ac94ba70bf6f8394f50f44d9733ff8c943072eae7867a7e0dd12e",
+        "binary_sha256": "d9efaebe8d8dfcd3ef19bda60169068eebf240404df0fb411fcc8d087de39e91",
+        "input_data_sha256": "dbc04bab15c5900913985caca870a388e0080cc35c7bc5b2ae28d3391a3bd0c0",
+        "mech_sha256": "fd6e12eda442a9a7f0ad5bc8b2bf3acbf42abb8e0d83c62c1a32e18aae143633",
+        "header_sha256": "0b7a869beed4934f9d00435846ce251a317a595c538058ec8d6c64955a19cba8",
+        "arguments": [
+          "./scratch/sizes/cases/stencil2d/stock/input.data",
+          "-"
+        ],
+        "sanitizers": "ASan and UBSan passed",
+        "independent_output_check": true
+      },
+      "mech_objects": {
+        "original": "bf30ef9507a6c590374c46b0f3d3890c35800eaeae71fbe079953ee2ecedfadf",
+        "decoded": "bf30ef9507a6c590374c46b0f3d3890c35800eaeae71fbe079953ee2ecedfadf"
+      },
+      "typed_fixture_sha256": "800bfd8c8572fa9c3554e18ceec0f7589e8104e246494cdf8b5606294e619b37"
+    },
+    "radix/stock": {
+      "input_shapes": {
+        "items": [
+          1,
+          2048
+        ]
+      },
+      "output_shapes": [
+        [
+          1,
+          2048
+        ]
+      ],
+      "c_proof": {
+        "source_ref": "6236e593012cb86b0d2f08d9fb9ba0411ff989b4",
+        "source_case": "sort/radix",
+        "macros": {},
+        "mech_shape_literals": {},
+        "kernel_sha256": "46c63841c01fe4c2ffb9ac4ef03677f12e84210c773bd0f13b3733ab7847ccc0",
+        "binary_sha256": "c56faa468ca001801c7c3eb65aef2474d60099b0a681dc3a484b59a0f8c34dda",
+        "input_data_sha256": "bb9d701123e72415347ea0b4179f0de8fa461e9213deef2b254b3488ab08807a",
+        "mech_sha256": "7407095fbecd3e4ced8bfea6250edc358c0053d7989dcdad7227e4d2f87714a4",
+        "header_sha256": "e5febcf0b99634460c672935406c71019cf2457baebf5c4d7bcb4cac30a0352c",
+        "arguments": [
+          "./scratch/sizes/cases/radix/stock/input.data",
+          "-"
+        ],
+        "sanitizers": "ASan and UBSan passed",
+        "independent_output_check": true
+      },
+      "mech_objects": {
+        "original": "a70675c6ef008ad61d5bbc2a4d3c36bf3b40511fcebb327f9ce5f596b00868c7",
+        "decoded": "a70675c6ef008ad61d5bbc2a4d3c36bf3b40511fcebb327f9ce5f596b00868c7"
+      },
+      "typed_fixture_sha256": "3f65837a166d45c15adca6f7c5429e1cb8670e43da2e1a448b4f72338fdccc6c"
+    },
+    "merge/stock": {
+      "input_shapes": {
+        "items": [
+          2048,
+          1
+        ]
+      },
+      "output_shapes": [
+        [
+          2048,
+          1
+        ]
+      ],
+      "c_proof": {
+        "source_ref": "6236e593012cb86b0d2f08d9fb9ba0411ff989b4",
+        "source_case": "sort/merge",
+        "macros": {},
+        "mech_shape_literals": {},
+        "kernel_sha256": "2538e5f858b94e67ebf48bf49fa9c8b51ac6151044d8239bacef2432df739d1d",
+        "binary_sha256": "40271d2a9186b1f09d41d61755f8f5e10f3c753bea162e9766cc855038114361",
+        "input_data_sha256": "bb9d701123e72415347ea0b4179f0de8fa461e9213deef2b254b3488ab08807a",
+        "mech_sha256": "06ca8139a2d041b65b052e17e01d682ca8284538d0ec925b73ac5b2555157967",
+        "header_sha256": "9b84a75a81f5685866515a514eda5daa42713f99af14338b6b6f4f265596cf7a",
+        "arguments": [
+          "./scratch/sizes/cases/merge/stock/input.data",
+          "-"
+        ],
+        "sanitizers": "ASan and UBSan passed",
+        "independent_output_check": true
+      },
+      "mech_objects": {
+        "original": "3058cf422c96acccd217ed042a07e49b98adc980a0a8a388d93e1b7f069b8fc1",
+        "decoded": "3058cf422c96acccd217ed042a07e49b98adc980a0a8a388d93e1b7f069b8fc1"
+      },
+      "typed_fixture_sha256": "6112fdc8caee016aecc279d8d4367157ac9d5383e02d5962f3cb0eb0998ec315"
+    },
+    "nw/stock": {
+      "input_shapes": {
+        "sequence-a": [
+          128,
+          1
+        ],
+        "sequence-b": [
+          128,
+          1
+        ]
+      },
+      "output_shapes": [
+        [
+          1,
+          256
+        ],
+        [
+          1,
+          256
+        ]
+      ],
+      "c_proof": {
+        "source_ref": "6236e593012cb86b0d2f08d9fb9ba0411ff989b4",
+        "source_case": "nw/nw",
+        "macros": {},
+        "mech_shape_literals": {},
+        "kernel_sha256": "81136c5e70a05bf8f6f80475e1d9a4f4cebe60b530f816cd41b658b070d666d7",
+        "binary_sha256": "29db6321c80d23caa4cc9b083c142481590e01915187f45777df3a6c6ae3b7d8",
+        "input_data_sha256": "a525e4be14356cd58338f609db355c7b264b023aed998bb18b4134f698bd4b5a",
+        "mech_sha256": "9c77de6887050e0cb13c5adf1f0a0c9a4b92f4cd140379639079e2e8bba7559e",
+        "header_sha256": "d86a393ec41b9fb89a0aa5bf8f35feac13c33cdeed4b2cd7763b645e07ef003c",
+        "arguments": [
+          "./scratch/sizes/cases/nw/stock/input.data",
+          "-"
+        ],
+        "sanitizers": "ASan and UBSan passed",
+        "independent_output_check": true
+      },
+      "mech_objects": {
+        "original": "5042c1a42a6f05a7c8687059b30c3aca91443b9cfd6d505f9466b1b212ccd832",
+        "decoded": "5042c1a42a6f05a7c8687059b30c3aca91443b9cfd6d505f9466b1b212ccd832"
+      },
+      "typed_fixture_sha256": "aa07a11e22a82ecabd1c0f48b2dc2811dab35b9ebb46bbfbfb51bf36a01cf1f3"
+    },
+    "stencil3d/stock": {
+      "input_shapes": {
+        "source-grid": [
+          1,
+          16384
+        ],
+        "coefficients": [
+          1,
+          2
+        ]
+      },
+      "output_shapes": [
+        [
+          1,
+          16384
+        ]
+      ],
+      "c_proof": {
+        "source_ref": "6236e593012cb86b0d2f08d9fb9ba0411ff989b4",
+        "source_case": "stencil/stencil3d",
+        "macros": {},
+        "mech_shape_literals": {},
+        "kernel_sha256": "f5624ce617481d788f89230241c711bf95186fa5ce527f3fcb5b723026bafbc6",
+        "binary_sha256": "43d3c11242a14cb59fa196fa75f88463714dfe84f0f5fe002e81103a640a3604",
+        "input_data_sha256": "0570f8a56726112bc26361f50d6655135d272e13f77c9cbe101946157a3da5b6",
+        "mech_sha256": "1fa48b61e04244d17ddcbd26ce518469e485d9011169d511757866e70e3a7306",
+        "header_sha256": "ba61d16274343f636dddcda07b7df3497236e21fe8e9ee8914502cb13f1b5883",
+        "arguments": [
+          "./scratch/sizes/cases/stencil3d/stock/input.data",
+          "-"
+        ],
+        "sanitizers": "ASan and UBSan passed",
+        "independent_output_check": true
+      },
+      "mech_objects": {
+        "original": "bf98653e889e01e32709ba09d493c0b6fb5161020f44d026215389246555c419",
+        "decoded": "bf98653e889e01e32709ba09d493c0b6fb5161020f44d026215389246555c419"
+      },
+      "typed_fixture_sha256": "f560b7532c89132c875c77f0411805a76e38259ed0048c0686a242c8493cee97"
+    },
+    "ellpack/stock": {
+      "input_shapes": {
+        "weights": [
+          4940,
+          1
+        ],
+        "columns": [
+          4940,
+          1
+        ],
+        "vector": [
+          494,
+          1
+        ]
+      },
+      "output_shapes": [
+        [
+          494,
+          1
+        ]
+      ],
+      "c_proof": {
+        "source_ref": "6236e593012cb86b0d2f08d9fb9ba0411ff989b4",
+        "source_case": "spmv/ellpack",
+        "macros": {},
+        "mech_shape_literals": {},
+        "kernel_sha256": "5e2b8a46fb7c1c52461bfb862ae8420e976b8c9321d629d7d9b87eac7504754f",
+        "binary_sha256": "597693564899e79fa89cc85c75f71f177659efcf35f07f4f1c2bf5e4a4f84ce3",
+        "input_data_sha256": "0294af0397070ca644ce29ccefc023f81d58af8b116d1b4a4de4cf5285acc877",
+        "mech_sha256": "e57b4e543b359c5d276223aa1d579584402e4f00ef1fd89220c7457c28df47e7",
+        "header_sha256": "21a34cdac50a013f2257b210d70698f1688d22308578173b86bc7bf9230bd5b1",
+        "arguments": [
+          "./scratch/sizes/cases/ellpack/stock/input.data",
+          "-"
+        ],
+        "sanitizers": "ASan and UBSan passed",
+        "independent_output_check": true
+      },
+      "mech_objects": {
+        "original": "786a1aaa838c15d67a1e277b77750c3493d8b7989780d3f095cb90a00303dbd7",
+        "decoded": "786a1aaa838c15d67a1e277b77750c3493d8b7989780d3f095cb90a00303dbd7"
+      },
+      "typed_fixture_sha256": "ac6c07a3e038684f38b416fa3a01f800d841ff70976af52a4d25bd4b4ab1c0fc"
+    },
+    "md/stock": {
+      "input_shapes": {
+        "xs": [
+          256,
+          1
+        ],
+        "ys": [
+          256,
+          1
+        ],
+        "zs": [
+          256,
+          1
+        ],
+        "neighbors": [
+          4096,
+          1
+        ]
+      },
+      "output_shapes": [
+        [
+          256,
+          1
+        ],
+        [
+          256,
+          1
+        ],
+        [
+          256,
+          1
+        ]
+      ],
+      "c_proof": {
+        "source_ref": "6236e593012cb86b0d2f08d9fb9ba0411ff989b4",
+        "source_case": "md/knn",
+        "macros": {},
+        "mech_shape_literals": {},
+        "kernel_sha256": "6cfd3208dfab629c478309946daac2982181be283a0762e9788ca6423ac5da39",
+        "binary_sha256": "b42bce52e393f2f1853902f42d4ee0ea43f8709b0346fbb8147c482ccfc6b7f7",
+        "input_data_sha256": "3a2b25195097fead57f4ea7ba7164deec14380f065f1b1a0a6303ba754823a05",
+        "mech_sha256": "fc6e465c1d2ab104a573f437a7f43b4dae51d098e285f9689a28701589cb4414",
+        "header_sha256": "cdc4ea3bd6433114200f6bd0f459a0a5fb7a31f0db3eb5351d3b9c27edfcaacd",
+        "arguments": [
+          "./scratch/sizes/cases/md/stock/input.data",
+          "-"
+        ],
+        "sanitizers": "ASan and UBSan passed",
+        "independent_output_check": true
+      },
+      "mech_objects": {
+        "original": "0ad5c892f0b7a2614a1c5642d263e8f91b1b99cba2b2a159bca108cba171d93a",
+        "decoded": "0ad5c892f0b7a2614a1c5642d263e8f91b1b99cba2b2a159bca108cba171d93a"
+      },
+      "typed_fixture_sha256": "f3f3b3ac5dd2bb5c8c5533fc946069ead9ad0913f8954913f71d04a4094aa618"
+    },
+    "md-grid/stock": {
+      "input_shapes": {
+        "counts": [
+          64,
+          1
+        ],
+        "xs": [
+          640,
+          1
+        ],
+        "ys": [
+          640,
+          1
+        ],
+        "zs": [
+          640,
+          1
+        ]
+      },
+      "output_shapes": [
+        [
+          640,
+          1
+        ],
+        [
+          640,
+          1
+        ],
+        [
+          640,
+          1
+        ]
+      ],
+      "c_proof": {
+        "source_ref": "6236e593012cb86b0d2f08d9fb9ba0411ff989b4",
+        "source_case": "md/grid",
+        "macros": {},
+        "mech_shape_literals": {},
+        "kernel_sha256": "96f7ae0f9765b50c06888baaa6b368d0afd161deca4fdd1787f11d3c59b8d696",
+        "binary_sha256": "b9a682d88c6038b91ae53321bf1d111c1e2b041a4d4f2133bd6fdc2cbb9aa8d9",
+        "input_data_sha256": "2817a49c7839203b1481f5094ed6e50367534b3c64639835bfa63eab8a062b8e",
+        "mech_sha256": "32fbfd48ec40b8849addd95155c356a00e63ff7067e783b313d3dfe287587c3b",
+        "header_sha256": "05619bedfb3fdbfc64175f2b470ba4b3a3a643d1fc4bc95d727e3cf71f201e1a",
+        "arguments": [
+          "./scratch/sizes/cases/md-grid/stock/input.data",
+          "-"
+        ],
+        "sanitizers": "ASan and UBSan passed",
+        "independent_output_check": true
+      },
+      "mech_objects": {
+        "original": "e9c2e2da734b3e1585cfb7a57a94038080ad68f8f54ca3505bbb2e866f219943",
+        "decoded": "e9c2e2da734b3e1585cfb7a57a94038080ad68f8f54ca3505bbb2e866f219943"
+      },
+      "typed_fixture_sha256": "1872f02bb557f7744bfbde4b23c3fd77f5a47ad37a36b4351d48570dcad76609"
+    },
+    "backprop/stock": {
+      "input_shapes": {
+        "first-weights": [
+          64,
+          13
+        ],
+        "second-weights": [
+          64,
+          64
+        ],
+        "output-weights": [
+          3,
+          64
+        ],
+        "first-bias": [
+          64,
+          1
+        ],
+        "second-bias": [
+          64,
+          1
+        ],
+        "output-bias": [
+          3,
+          1
+        ],
+        "examples": [
+          163,
+          13
+        ],
+        "targets": [
+          163,
+          3
+        ]
+      },
+      "output_shapes": [
+        [
+          64,
+          13
+        ],
+        [
+          64,
+          64
+        ],
+        [
+          3,
+          64
+        ],
+        [
+          64,
+          1
+        ],
+        [
+          64,
+          1
+        ],
+        [
+          3,
+          1
+        ]
+      ],
+      "c_proof": {
+        "source_ref": "6236e593012cb86b0d2f08d9fb9ba0411ff989b4",
+        "source_case": "backprop/backprop",
+        "macros": {},
+        "mech_shape_literals": {},
+        "kernel_sha256": "70a2fd94cd50dedb0e5d8ae0203490e65cb4a97083190ca4622c1b934324bcfa",
+        "binary_sha256": "eef6d254edbbdc8a50be719c7bd314995376f6a52234f6870fce2324ac997769",
+        "input_data_sha256": "56ac1f83221b51b4913a052529d734ef27542790f882838e3e60d1f2cd9c0dfa",
+        "mech_sha256": "6cec3d926ecd7850aad9af2489f0561baa3c4e6ea3d79221ef30a81d8b6eece8",
+        "header_sha256": "19e329ea7ebc6e5aed6ba6635ded865da15af43aa488100b40050eb6518690d3",
+        "arguments": [
+          "./scratch/sizes/cases/backprop/stock/input.data",
+          "-"
+        ],
+        "sanitizers": "ASan and UBSan passed",
+        "independent_output_check": true
+      },
+      "mech_objects": {
+        "original": "883042e4c0e1dc8f00245e6716b9f2c519cadf69157aa513ea4ed9fb0c98fa4b",
+        "decoded": "883042e4c0e1dc8f00245e6716b9f2c519cadf69157aa513ea4ed9fb0c98fa4b"
+      },
+      "typed_fixture_sha256": "46897224546e4da972e02178f170f2f6112abcf8be3bf10a0c3f40fb875f1469"
+    },
+    "spmv/stock": {
+      "input_shapes": {
+        "weights": [
+          1666,
+          1
+        ],
+        "columns": [
+          1666,
+          1
+        ],
+        "offsets": [
+          495,
+          1
+        ],
+        "vector": [
+          494,
+          1
+        ]
+      },
+      "output_shapes": [
+        [
+          494,
+          1
+        ]
+      ],
+      "c_proof": {
+        "source_ref": "6236e593012cb86b0d2f08d9fb9ba0411ff989b4",
+        "source_case": "spmv/crs",
+        "macros": {},
+        "mech_shape_literals": {},
+        "kernel_sha256": "bf583a1cb50de90fea93d7d31a09bee034f0988cb6830ef97c0b089e2394c498",
+        "binary_sha256": "4b76238c9b205a75f7f5d37520dc200fe9fbe45e1f865b77eee1a258e6ffe1c7",
+        "input_data_sha256": "ce19c9391de6a9c45dece229e7682a0c92fbb370a4c9752f7860150f404b4331",
+        "mech_sha256": "8f43ae14939f3f54b10aa2b3debd0c9d82dca0880b43b9781a3e04ee37866375",
+        "header_sha256": "237cc76b2f76ff31c581525cb8de14900d03a3be2a13b13ad10a9a0d704f53fb",
+        "arguments": [
+          "./scratch/sizes/cases/spmv/stock/input.data",
+          "-"
+        ],
+        "sanitizers": "ASan and UBSan passed",
+        "independent_output_check": true
+      },
+      "mech_objects": {
+        "original": "8caf55bbc32aed4b93265fcdd357762c988e0342adc0e97f4767a9917de2daff",
+        "decoded": "8caf55bbc32aed4b93265fcdd357762c988e0342adc0e97f4767a9917de2daff"
+      },
+      "typed_fixture_sha256": "0a182be373b8b5920ae11c631c6a7c9076f7f6b25b16cb6594bb71c520862728"
+    },
+    "stencil2d/large": {
+      "input_shapes": {
+        "source-grid": [
+          1,
+          33153
+        ],
+        "filter": [
+          1,
+          9
+        ]
+      },
+      "output_shapes": [
+        [
+          1,
+          33153
+        ]
+      ],
+      "c_proof": {
+        "source_ref": "6236e593012cb86b0d2f08d9fb9ba0411ff989b4",
+        "source_case": "stencil/stencil2d",
+        "macros": {
+          "row_size": 257,
+          "col_size": 129
+        },
+        "mech_shape_literals": {
+          "8192": 33153,
+          "64": 129,
+          "126": 255,
+          "62": 127
+        },
+        "kernel_sha256": "1834776b299ac94ba70bf6f8394f50f44d9733ff8c943072eae7867a7e0dd12e",
+        "binary_sha256": "e2a818846d1e3f43359297805e44a238e3c1aaba290c001d28cd40c587677828",
+        "input_data_sha256": "af56d27d917f30e92a7a7eb772868d6a651a798a3b34a51a67ff4008c014e90a",
+        "mech_sha256": "c7d6e813e215498927ed2d30f4be4924055931c3746fccfbaa75e5055517aaac",
+        "header_sha256": "052faac03dffa3e92bcbb53b291362c04dac2db28467d061805b65aca07455ed",
+        "arguments": [
+          "./scratch/sizes/cases/stencil2d/large/input.data",
+          "-"
+        ],
+        "sanitizers": "ASan and UBSan passed",
+        "independent_output_check": true
+      },
+      "mech_objects": {
+        "original": "929a150967725493d0b08f2983e49dfd16ef2e3ac75f919feb73704bb6bb3e9c",
+        "decoded": "929a150967725493d0b08f2983e49dfd16ef2e3ac75f919feb73704bb6bb3e9c"
+      },
+      "typed_fixture_sha256": "fcf94688c42396937ff803169aafe9bbb7482fc062c42f52237beca6f7bfcf40"
+    },
+    "radix/large": {
+      "input_shapes": {
+        "items": [
+          1,
+          8192
+        ]
+      },
+      "output_shapes": [
+        [
+          1,
+          8192
+        ]
+      ],
+      "c_proof": {
+        "source_ref": "6236e593012cb86b0d2f08d9fb9ba0411ff989b4",
+        "source_case": "sort/radix",
+        "macros": {
+          "SIZE": 8192,
+          "NUMOFBLOCKS": 2048
+        },
+        "mech_shape_literals": {
+          "2048": 8192,
+          "512": 2048,
+          "2049": 8193,
+          "128": 512
+        },
+        "kernel_sha256": "46c63841c01fe4c2ffb9ac4ef03677f12e84210c773bd0f13b3733ab7847ccc0",
+        "binary_sha256": "d8a74ad0e41752d4bc22c473ba37d561692e07b36087b2e044fc6b54964d48a1",
+        "input_data_sha256": "400bfa9179913e18b4c13ea47c5460a6a1a836b1c52cf9b92dc3ad959a81a8b1",
+        "mech_sha256": "c2a1af65c8713645ebbef1b687fae7be8578b60f05e3b2d7a3a2ae21fb953d1e",
+        "header_sha256": "c6fa4e60a2614840939bc19134b34812b3be923e552d86f0110dccd9aeb23f19",
+        "arguments": [
+          "./scratch/sizes/cases/radix/large/input.data",
+          "-"
+        ],
+        "sanitizers": "ASan and UBSan passed",
+        "independent_output_check": true
+      },
+      "mech_objects": {
+        "original": "8f772fe1702f8483b69f46ce8aa656ff0a456ba2fbba108025652370776a4087",
+        "decoded": "8f772fe1702f8483b69f46ce8aa656ff0a456ba2fbba108025652370776a4087"
+      },
+      "typed_fixture_sha256": "8cb31b3012f5710d462a13d487643307cbc0d4a797e2633908030e46a06cd523"
+    },
+    "merge/large": {
+      "input_shapes": {
+        "items": [
+          8192,
+          1
+        ]
+      },
+      "output_shapes": [
+        [
+          8192,
+          1
+        ]
+      ],
+      "c_proof": {
+        "source_ref": "6236e593012cb86b0d2f08d9fb9ba0411ff989b4",
+        "source_case": "sort/merge",
+        "macros": {
+          "SIZE": 8192
+        },
+        "mech_shape_literals": {
+          "2048": 8192
+        },
+        "kernel_sha256": "2538e5f858b94e67ebf48bf49fa9c8b51ac6151044d8239bacef2432df739d1d",
+        "binary_sha256": "d4f0db016356fdabb5d598be81f5326573dbfbe7f4e3b3c34af8cb46c5645eda",
+        "input_data_sha256": "400bfa9179913e18b4c13ea47c5460a6a1a836b1c52cf9b92dc3ad959a81a8b1",
+        "mech_sha256": "dfc808b25bcb5d36614a9add473a1b677dc006f714fcbf14f53fb5d306f2fe97",
+        "header_sha256": "03e8c8159f580e8534a6f65734af132ca864727cf83a99f5c50fea26c8738d6a",
+        "arguments": [
+          "./scratch/sizes/cases/merge/large/input.data",
+          "-"
+        ],
+        "sanitizers": "ASan and UBSan passed",
+        "independent_output_check": true
+      },
+      "mech_objects": {
+        "original": "a796a6529912fade7c323dba94ad6ce7ecf55d7713e09ba1a4acbaf1c90e6875",
+        "decoded": "a796a6529912fade7c323dba94ad6ce7ecf55d7713e09ba1a4acbaf1c90e6875"
+      },
+      "typed_fixture_sha256": "70ddb94335328b34bfdb13491f715aed68a14cd5472d38c1f9644e11c3810b67"
+    },
+    "nw/large": {
+      "input_shapes": {
+        "sequence-a": [
+          257,
+          1
+        ],
+        "sequence-b": [
+          257,
+          1
+        ]
+      },
+      "output_shapes": [
+        [
+          1,
+          514
+        ],
+        [
+          1,
+          514
+        ]
+      ],
+      "c_proof": {
+        "source_ref": "6236e593012cb86b0d2f08d9fb9ba0411ff989b4",
+        "source_case": "nw/nw",
+        "macros": {
+          "ALEN": 257,
+          "BLEN": 257
+        },
+        "mech_shape_literals": {
+          "128": 257,
+          "129": 258,
+          "16641": 66564,
+          "256": 514
+        },
+        "kernel_sha256": "81136c5e70a05bf8f6f80475e1d9a4f4cebe60b530f816cd41b658b070d666d7",
+        "binary_sha256": "6b5c93f0f4b0177acfe0aa9c7db4b0807d48975968e3115d08ccece2d3244d94",
+        "input_data_sha256": "0c947919b433b45d0293dd22aa5dd18a53aed8c8cd09916614cfbb77ad1774d0",
+        "mech_sha256": "9fc17a5c81e100bfaee73135306d31422b7f077812dc8617d1cfec96f4ccf62a",
+        "header_sha256": "b87f758a3e47c09b038dabe1e3e22a6962420b157b22a7d2e62387459d63a5c2",
+        "arguments": [
+          "./scratch/sizes/cases/nw/large/input.data",
+          "-"
+        ],
+        "sanitizers": "ASan and UBSan passed",
+        "independent_output_check": false
+      },
+      "mech_objects": {
+        "original": "5e859fe7daac3aec435809b1bea0edff5b101a856cdeb89b5bf8945b70e33703",
+        "decoded": "5e859fe7daac3aec435809b1bea0edff5b101a856cdeb89b5bf8945b70e33703"
+      },
+      "typed_fixture_sha256": "a9ccef883271d1f5a916aad3ea7f5e290e7b8ec75960497925bf913f7acd73b6"
+    },
+    "stencil3d/large": {
+      "input_shapes": {
+        "source-grid": [
+          1,
+          38400
+        ],
+        "coefficients": [
+          1,
+          2
+        ]
+      },
+      "output_shapes": [
+        [
+          1,
+          38400
+        ]
+      ],
+      "c_proof": {
+        "source_ref": "6236e593012cb86b0d2f08d9fb9ba0411ff989b4",
+        "source_case": "stencil/stencil3d",
+        "macros": {
+          "row_size": 24,
+          "col_size": 40,
+          "height_size": 40
+        },
+        "mech_shape_literals": {
+          "16384": 38400,
+          "512": 960,
+          "16": 24,
+          "32": 40,
+          "15": 23,
+          "31": 39
+        },
+        "kernel_sha256": "f5624ce617481d788f89230241c711bf95186fa5ce527f3fcb5b723026bafbc6",
+        "binary_sha256": "0606620617a7fc3107ad2ee0fc50d3e029a48d500c09d93b55a983da3dbecc7c",
+        "input_data_sha256": "0df0560167cbc70ded83fee1ab7802956c9fc3f7d7dde86085655dda54dd59a4",
+        "mech_sha256": "f243211badde191976aa89f477e0d6c4cea53ae51eccc1c60af675f476352cca",
+        "header_sha256": "25b895fe70a3e14afa04a54cd639acea256ffdabfb600919b9c2c4cf1c86e699",
+        "arguments": [
+          "./scratch/sizes/cases/stencil3d/large/input.data",
+          "-"
+        ],
+        "sanitizers": "ASan and UBSan passed",
+        "independent_output_check": true
+      },
+      "mech_objects": {
+        "original": "610c82b297e26fe75dc16d0cccfadfc4e3cc56c17d451ac61e49382a76be5274",
+        "decoded": "610c82b297e26fe75dc16d0cccfadfc4e3cc56c17d451ac61e49382a76be5274"
+      },
+      "typed_fixture_sha256": "351fbb8fe6149315c3ac6a53036ba0630cb88751b5c6a8f047079b77b788004a"
+    },
+    "ellpack/large": {
+      "input_shapes": {
+        "weights": [
+          9880,
+          1
+        ],
+        "columns": [
+          9880,
+          1
+        ],
+        "vector": [
+          988,
+          1
+        ]
+      },
+      "output_shapes": [
+        [
+          988,
+          1
+        ]
+      ],
+      "c_proof": {
+        "source_ref": "6236e593012cb86b0d2f08d9fb9ba0411ff989b4",
+        "source_case": "spmv/ellpack",
+        "macros": {
+          "N": 988,
+          "NNZ": 3332
+        },
+        "mech_shape_literals": {
+          "494": 988,
+          "4940": 9880
+        },
+        "kernel_sha256": "5e2b8a46fb7c1c52461bfb862ae8420e976b8c9321d629d7d9b87eac7504754f",
+        "binary_sha256": "38aa15861e03ab0e2223f4ef1297bbe8e8b44aead9f22165dba7fc310b783b8a",
+        "input_data_sha256": "68ba4e88a3515c0b55cf09d343394d0a05607fae2b21f188b669766f53e90c98",
+        "mech_sha256": "26186a6801a703ea294b6a7c14fa776b32f1953d862c879b7cd20b58dbd3fbb9",
+        "header_sha256": "12f1cb14509e19e2f16f8fdadf1dcfcd58afcc9ca5dbe7db7b5bcd412ce372a1",
+        "arguments": [
+          "./scratch/sizes/cases/ellpack/large/input.data",
+          "-"
+        ],
+        "sanitizers": "ASan and UBSan passed",
+        "independent_output_check": true
+      },
+      "mech_objects": {
+        "original": "821e64eeff27780992ed74b99745a90d5924f5a61f9d38d8860d17caf539e715",
+        "decoded": "821e64eeff27780992ed74b99745a90d5924f5a61f9d38d8860d17caf539e715"
+      },
+      "typed_fixture_sha256": "37b2b5dd5316b8ca4361029d37ad2cf6e8c0e8f6dcae43f42b62d4040b099cac"
+    },
+    "md/large": {
+      "input_shapes": {
+        "xs": [
+          801,
+          1
+        ],
+        "ys": [
+          801,
+          1
+        ],
+        "zs": [
+          801,
+          1
+        ],
+        "neighbors": [
+          12816,
+          1
+        ]
+      },
+      "output_shapes": [
+        [
+          801,
+          1
+        ],
+        [
+          801,
+          1
+        ],
+        [
+          801,
+          1
+        ]
+      ],
+      "c_proof": {
+        "source_ref": "6236e593012cb86b0d2f08d9fb9ba0411ff989b4",
+        "source_case": "md/knn",
+        "macros": {
+          "nAtoms": 801
+        },
+        "mech_shape_literals": {
+          "256": 801,
+          "4096": 12816
+        },
+        "kernel_sha256": "6cfd3208dfab629c478309946daac2982181be283a0762e9788ca6423ac5da39",
+        "binary_sha256": "e7e4890591e3ca3d5ccbedff893eb904422f91251fe96f8deb34beed4d32550a",
+        "input_data_sha256": "bc6b72c179c2cc0839afbe17961792cd32a8f97928e0e1ecf40ba57ff310648f",
+        "mech_sha256": "d5846fd0afefaa434073ad1df46eb1754bcf7e57a777b57301a177c84ee3854d",
+        "header_sha256": "9161e5c785c6838c62efce8982b791ecaa89cc6d950aab73c481b31e508313b5",
+        "arguments": [
+          "./scratch/sizes/cases/md/large/input.data",
+          "-"
+        ],
+        "sanitizers": "ASan and UBSan passed",
+        "independent_output_check": false
+      },
+      "mech_objects": {
+        "original": "dfbd6d5ea0f85df77467fa41f81d46594d1794778babdc87a1efd5d393ac6590",
+        "decoded": "dfbd6d5ea0f85df77467fa41f81d46594d1794778babdc87a1efd5d393ac6590"
+      },
+      "typed_fixture_sha256": "8402d69377dce668e3b1d4c46d3892d5cad3f0c58d2261dd360e80db4028cb2b"
+    },
+    "md-grid/large": {
+      "input_shapes": {
+        "counts": [
+          216,
+          1
+        ],
+        "xs": [
+          2160,
+          1
+        ],
+        "ys": [
+          2160,
+          1
+        ],
+        "zs": [
+          2160,
+          1
+        ]
+      },
+      "output_shapes": [
+        [
+          2160,
+          1
+        ],
+        [
+          2160,
+          1
+        ],
+        [
+          2160,
+          1
+        ]
+      ],
+      "c_proof": {
+        "source_ref": "6236e593012cb86b0d2f08d9fb9ba0411ff989b4",
+        "source_case": "md/grid",
+        "macros": {
+          "nAtoms": 801,
+          "blockSide": 6,
+          "domainEdge": "30.0"
+        },
+        "mech_shape_literals": {
+          "64": 216,
+          "640": 2160,
+          "16": 36,
+          "4": 6,
+          "5": 7
+        },
+        "kernel_sha256": "96f7ae0f9765b50c06888baaa6b368d0afd161deca4fdd1787f11d3c59b8d696",
+        "binary_sha256": "55de1dbd22a11818a036ad306feda70784e6b83697891bff2bf28b37a8b4b81d",
+        "input_data_sha256": "738b7ce7e97a498f71ddca7a3f3195fba4ee375b45549df8bd2cca7bacbe94d7",
+        "mech_sha256": "b81e923c1e2cd4f517f783466bcbf1fd0771e6078c1ef8705e0a828a5029c3e4",
+        "header_sha256": "ee60ce1a848d318c668c0968bcf0ae9422ed47780ee12fdffe0342eb47d382cd",
+        "arguments": [
+          "./scratch/sizes/cases/md-grid/large/input.data",
+          "-"
+        ],
+        "sanitizers": "ASan and UBSan passed",
+        "independent_output_check": false
+      },
+      "mech_objects": {
+        "original": "2ad73695afeafb93e62b53c4d1ba74430d7367d5961d534a0df78c577721fcab",
+        "decoded": "2ad73695afeafb93e62b53c4d1ba74430d7367d5961d534a0df78c577721fcab"
+      },
+      "typed_fixture_sha256": "e3f65a0340a1e308446548e5497bb94e643fbd190aabd27f17d44223d1ee7d1d"
+    },
+    "backprop/large": {
+      "input_shapes": {
+        "first-weights": [
+          64,
+          13
+        ],
+        "second-weights": [
+          64,
+          64
+        ],
+        "output-weights": [
+          3,
+          64
+        ],
+        "first-bias": [
+          64,
+          1
+        ],
+        "second-bias": [
+          64,
+          1
+        ],
+        "output-bias": [
+          3,
+          1
+        ],
+        "examples": [
+          326,
+          13
+        ],
+        "targets": [
+          326,
+          3
+        ]
+      },
+      "output_shapes": [
+        [
+          64,
+          13
+        ],
+        [
+          64,
+          64
+        ],
+        [
+          3,
+          64
+        ],
+        [
+          64,
+          1
+        ],
+        [
+          64,
+          1
+        ],
+        [
+          3,
+          1
+        ]
+      ],
+      "c_proof": {
+        "source_ref": "6236e593012cb86b0d2f08d9fb9ba0411ff989b4",
+        "source_case": "backprop/backprop",
+        "macros": {
+          "training_sets": 326
+        },
+        "mech_shape_literals": {
+          "163": 326
+        },
+        "kernel_sha256": "70a2fd94cd50dedb0e5d8ae0203490e65cb4a97083190ca4622c1b934324bcfa",
+        "binary_sha256": "acae8b9b72237a374eb7f1969203f9726df00e5c45ec22ffbd5c28712cf36633",
+        "input_data_sha256": "0dcdca87f6086cccc10f731c69175a1bfe48338ecec5428266d80ade05877bfa",
+        "mech_sha256": "6c9559b4050f636cad927cbb564430e7bc34e45b7378a4b82ed7eb602ba4a1bc",
+        "header_sha256": "b506ca31080b982cce1e3b02d9aabc01e25238baaac0c4916c78e32c6430ae37",
+        "arguments": [
+          "./scratch/sizes/cases/backprop/large/input.data",
+          "-"
+        ],
+        "sanitizers": "ASan and UBSan passed",
+        "independent_output_check": false
+      },
+      "mech_objects": {
+        "original": "0ea767141d6db1b90ef6fc26d757064849d68c92a75ba85a02012c09a0e9a535",
+        "decoded": "0ea767141d6db1b90ef6fc26d757064849d68c92a75ba85a02012c09a0e9a535"
+      },
+      "typed_fixture_sha256": "0b17f4717d65062363a14c04714b39fe1706e49193e4e011c484d4017ac75c9c"
+    },
+    "spmv/large": {
+      "input_shapes": {
+        "weights": [
+          3332,
+          1
+        ],
+        "columns": [
+          3332,
+          1
+        ],
+        "offsets": [
+          989,
+          1
+        ],
+        "vector": [
+          988,
+          1
+        ]
+      },
+      "output_shapes": [
+        [
+          988,
+          1
+        ]
+      ],
+      "c_proof": {
+        "source_ref": "6236e593012cb86b0d2f08d9fb9ba0411ff989b4",
+        "source_case": "spmv/crs",
+        "macros": {
+          "N": 988,
+          "NNZ": 3332
+        },
+        "mech_shape_literals": {
+          "494": 988,
+          "495": 989,
+          "1666": 3332
+        },
+        "kernel_sha256": "bf583a1cb50de90fea93d7d31a09bee034f0988cb6830ef97c0b089e2394c498",
+        "binary_sha256": "293d0c3f926124e16b9b2feaf2ceae76e2db3df1ef74bbb7455d7fb86cfd1b0a",
+        "input_data_sha256": "a6b52cf7fed5ce5f64b3afb4a2b96445d4f3d7b85b2e076cef4a2d2768a86a2e",
+        "mech_sha256": "2545f88ba02ffc18b813083085b38ca6c533e4c751063e778cb7329dfce04cd6",
+        "header_sha256": "403de1d054a7c6c89f0b53dbdd4d40a4a0f666df6e54d22866704417fd42693f",
+        "arguments": [
+          "./scratch/sizes/cases/spmv/large/input.data",
+          "-"
+        ],
+        "sanitizers": "ASan and UBSan passed",
+        "independent_output_check": true
+      },
+      "mech_objects": {
+        "original": "227edd83e93621e363ef67b05c586766aa3d47e0ec98bde57730fe44ab30b1e6",
+        "decoded": "227edd83e93621e363ef67b05c586766aa3d47e0ec98bde57730fe44ab30b1e6"
+      },
+      "typed_fixture_sha256": "cf58df17dccfe976586819c945fc5ebb42c350300ef1de19d104096f1c877a8b"
+    }
+  },
+  "schedule_blocks": 48,
+  "clang_flags": [
+    "-std=gnu11",
+    "-isysroot",
+    "/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk",
+    "-mmacosx-version-min=14.0",
+    "-O3",
+    "-mcpu=native",
+    "-fno-fast-math",
+    "-ffp-contract=off"
+  ],
+  "protocol": {
+    "entry": "Prepared input and result/workspace. Time native compiled entry.",
+    "whole": "Already formed caller inputs. Time binding, execution-owned storage, execution and reclamation."
+  },
+  "labels": {
+    "stock": "Upstream input.data with the pinned Mech source.",
+    "small": "Derived data and smaller dimensions using the same kernel algorithms.",
+    "large": "Derived data and larger dimensions using the same kernel algorithms."
+  }
+}

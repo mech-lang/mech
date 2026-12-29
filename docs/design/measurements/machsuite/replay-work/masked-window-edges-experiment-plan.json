@@ -1,0 +1,15 @@
+{
+  "previous": "155dd33a6bb36593cba7010624d59df800b67ba9",
+  "candidate": "5b8044f263599dc00cd1960a3d4cfd81bfd56c9f",
+  "profile": "ac2f584a4ed59079fdb91569302f136e4dc7e26a3955ba076890675baaa69506",
+  "proof": "67c1878f0e49c8db2ea73fea0d1dbe1a817411eaf0c09732ac6192e5a8654074",
+  "changed": [
+    "stencil3d/small",
+    "stencil3d/stock",
+    "stencil3d/large"
+  ],
+  "hypothesis": "Eliminate overlapping tail stores and separate full-width copies of the short edges. Admit a complete packed row only when the original streams, private scratch, arithmetic and result separation cover all computed lanes.",
+  "design": "All 30 primary cases. Every changed case gets two fixed entries and a stencil-arithmetic-loop matched arm. Four equal layout weights with 48 paired blocks and all six ABC orders eight times per layout and boundary. 10000 bootstrap draws. Compiled entry and complete call.",
+  "criterion": "Retain supported local gains in changed cases. Diagnose confirmed tradeoffs. Ignore variation on identical workers. Parity requires both unrounded upper 95% Mech/C bounds below one. Freeze before opening holdout.",
+  "schedule": "722e37cfa7379a4c8eb6a809ee9eeb23122d1103d49c043709f5eab0183c2893"
+}

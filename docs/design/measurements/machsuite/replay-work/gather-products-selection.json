@@ -1,0 +1,7 @@
+{
+  "baseline": "7f58cc610b46036799bb147078a77ff3dc988972",
+  "candidate": "84e788fe106150bf767ac04465d26629a376786c",
+  "optimization_result_sha256": "31571cbd6c46c36c0b28a86d1b0e0c5120d8c115b75556c4560f3caf2f724948",
+  "frozen_before_holdout": true,
+  "reason": "Retain the confirmed 50.3% stock entry recovery and 4.1% large entry gain in the primary comparison. Complete calls regressed 43.8% at stock and 7.9% at large. Stock entry kept a positive point effect at both alternate placements. Large entry reversed at both alternate placements. Preserve the tradeoff and next investigate the placement-sensitive complete path. No holdout timing used."
+}

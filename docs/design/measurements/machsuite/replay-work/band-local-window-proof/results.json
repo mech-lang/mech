@@ -1,0 +1,127 @@
+{
+  "stencil2d/large": {
+    "width": 129,
+    "band_count": 10,
+    "rows": [
+      27,
+      27,
+      27,
+      27,
+      27,
+      27,
+      27,
+      27,
+      27,
+      12
+    ],
+    "packed_before": 33153,
+    "packed_after": 35475,
+    "bytes_before": 66306,
+    "bytes_after": 7482,
+    "A": {
+      "object_sha256": "7219e578cbc26253183a35439c72c41f313be1bbaf46a881a8d68f8b2d260394",
+      "pack_loops": [
+        [
+          48,
+          228
+        ]
+      ],
+      "reached_instructions_per_pack_group": 46,
+      "main": [
+        552,
+        1056
+      ],
+      "instructions_per_24_results": 127,
+      "helper_bytes": 2072,
+      "stack_scratch": 0,
+      "placement": {
+        "whole": 4295221120,
+        "entry": 4295221120
+      }
+    },
+    "B": {
+      "object_sha256": "f0e983a1b5ba60930dae5ccc6510a3a2db668cd0ffa879b761d3d1a1d98505a5",
+      "pack_loops": [
+        [
+          284,
+          464
+        ],
+        [
+          916,
+          1096
+        ]
+      ],
+      "reached_instructions_per_pack_group": 46,
+      "main": [
+        1520,
+        2020
+      ],
+      "instructions_per_24_results": 126,
+      "helper_bytes": 2640,
+      "stack_scratch": 7488,
+      "placement": {
+        "whole": 4295221120,
+        "entry": 4295221120
+      }
+    }
+  },
+  "stencil2d/stock": {
+    "width": 64,
+    "band_count": 3,
+    "rows": [
+      60,
+      60,
+      6
+    ],
+    "packed_before": 8192,
+    "packed_after": 8448,
+    "bytes_before": 16384,
+    "bytes_after": 7936,
+    "A": {
+      "object_sha256": "f2641cd16d12f443ca715754a806721fdf120c070fcce48336f65b31175c291e",
+      "pack_loops": [
+        [
+          36,
+          216
+        ]
+      ],
+      "reached_instructions_per_pack_group": 46,
+      "main": [
+        480,
+        968
+      ],
+      "instructions_per_24_results": 123,
+      "helper_bytes": 1932,
+      "stack_scratch": 0,
+      "placement": {
+        "whole": 4295227136,
+        "entry": 4295227136
+      }
+    },
+    "B": {
+      "object_sha256": "94b57d0636f06198762029676e92ed1e66277fe51e32c60f09e8e18980a541b4",
+      "pack_loops": [
+        [
+          268,
+          448
+        ],
+        [
+          516,
+          696
+        ]
+      ],
+      "reached_instructions_per_pack_group": 46,
+      "main": [
+        776,
+        1260
+      ],
+      "instructions_per_24_results": 122,
+      "helper_bytes": 1844,
+      "stack_scratch": 7936,
+      "placement": {
+        "whole": 4295227136,
+        "entry": 4295227136
+      }
+    }
+  }
+}

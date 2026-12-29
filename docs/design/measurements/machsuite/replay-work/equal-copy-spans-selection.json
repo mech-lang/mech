@@ -1,0 +1,15 @@
+{
+  "baseline": "c0ab28bd252dabadb80316e1de8afc16f34a68ef",
+  "candidate": "e7c57b3e4d7586f98c43e42a687cd0e2912d668d",
+  "frozen_before_holdout": true,
+  "optimization_result_sha256": "8ca73cd7c4ab1cf6069bff9d62fa24ec72524dbe9e603b545a4fba53852b71bd",
+  "qualification_sha256": "520013d5e7480ed6f92c12fb28490266cbf6be7dadaca057c887eef1b32e0bff",
+  "emitted_sha256": "a573cb96a25f5476e211abf3b3dffec63a68750b1d47dc112e12708e214aac7b",
+  "timed_sha256": "dd90396d345730558770fc767f3cc05822415f07e15cbe46f3375efc29334dad",
+  "all_layouts_sha256": "c6ae5b6a187ce7872cc8c1ed90afe33d25ebc0faaccf00dc1f95792ccc05ade2",
+  "recovery_sha256": "f5701547e6b5c792963f96aa0bd04e25e27121c251d1d1da0a18c3bbf6544655",
+  "direct_checks_sha256": "ebde76eac332d02c62ec93077ba23068509fe77ff109bb12364ae887bc1b3370",
+  "reason": "The four equally weighted matched placements support improvements in merge/large/entry, merge/large/whole, merge/small/entry, merge/small/whole, merge/stock/entry, merge/stock/whole. Confirmed losses in the changed code: none. Each changed size improved at both boundaries with upper ratio bounds below C. Preserve the common loop and its odd-width exits.",
+  "alignment_sha256": "5de1e4a55ac3dd9b72c063e673f04a58e9938521e057c0fb0fc1957eb6fbe027",
+  "experiment_sha256": "27346f0d68e08024303b6621c53d40f1c88b91350df8f43ac687f46966b71ea6"
+}

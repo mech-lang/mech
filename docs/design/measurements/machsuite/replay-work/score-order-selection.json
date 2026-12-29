@@ -1,0 +1,7 @@
+{
+  "baseline": "2fa84864655aa679f1ca68c1802bedef91216779",
+  "candidate": "b15abc64d0fc0efeeed71fa52158fdf7e70618e4",
+  "optimization_result_sha256": "50b62786f614c84c317224fbf0091439ceb23af1fb48de27ad2405d8042b2fea",
+  "frozen_before_holdout": true,
+  "reason": "Preserve stock and large Needleman\u2013Wunsch wins at both boundaries and small entry improvement. Complete calls on changed cases improve 17.5%, entry 20.5%. All five gains are supported by paired 95% intervals. Small complete is 1.8% slower by point estimate with a paired interval of \u22125.0% to +2.7%, and remains open. The other 27 programs use identical executables. Selection used optimization cases only."
+}

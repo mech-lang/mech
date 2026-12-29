@@ -1,0 +1,45 @@
+{
+  "revisions": [
+    "range-qualified",
+    "float-load-qualified",
+    "coordinate-ranges-qualified"
+  ],
+  "cases": {
+    "nw/small": {
+      "whole": [
+        "0x10003a480",
+        "0x10003a700",
+        "0x10003ab00"
+      ],
+      "entry": [
+        "0x10003a500",
+        "0x10003a780",
+        "0x10003ab80"
+      ]
+    },
+    "nw/stock": {
+      "whole": [
+        "0x100039c00",
+        "0x100039e80",
+        "0x10003a300"
+      ],
+      "entry": [
+        "0x100039c80",
+        "0x100039f00",
+        "0x10003a380"
+      ]
+    },
+    "nw/large": {
+      "whole": [
+        "0x100038b00",
+        "0x100038d80",
+        "0x100039180"
+      ],
+      "entry": [
+        "0x100038b80",
+        "0x100038e00",
+        "0x100039280"
+      ]
+    }
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "baseline": "d010195f6845139fc125ba30b052e0abfc3f321a",
+  "candidate": "4b2568542dd2463a6a3fc1abb58999bf46b56085",
+  "optimization_result_sha256": "8ab7b4dfd3fe37304f2dc7ab9b3abf009d86113657069ddcaf9e88e6d2cc8ff7",
+  "frozen_before_holdout": true,
+  "reason": "Retain five fewer executed loads per ten-term segment and the matched small and large complete gains and small entry gain. Stock entry regressed and the large entry loss is uncertain. Two fixed placements show significant sensitivity, including reversals for stock and loss of the large complete effect. Archive all placements separately and recover entry performance. No claim of a portable magnitude."
+}

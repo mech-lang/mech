@@ -1,0 +1,8 @@
+{
+  "baseline": "7c2372761515b50245442124801e2b715b279550",
+  "candidate": "26824db469fef1bace79ce233eb1a45331f6e73a",
+  "frozen_before_holdout": true,
+  "optimization_result_sha256": "cf1ac12079cf246b1b2e2f1885dd36eeff42f090406068714565a3a0140b8526",
+  "replay_sha256": "f97f303cc849d2504d60ffe7be7337de15a9ad9498111a1c401c9d0c42cd13b7",
+  "reason": "Keep the exact empty-arm scalar conversion. It improves complete calls at all three changed Needleman-Wunsch sizes and compiled entry at small and stock with paired intervals above 1\u00d7 at equal entry addresses. The large entry estimate improves and its interval narrowly includes no change. The 27 remaining linked optimization workers are byte-identical. The small whole-set complete-call drift arose in those unchanged workers. Selection uses only optimization data."
+}

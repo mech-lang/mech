@@ -1,0 +1,272 @@
+{
+  "ellpack/small": {
+    "before": {
+      "overall": {
+        "instructions": 16794,
+        "branches": 1234,
+        "opcodes": {
+          "ldp": 1729,
+          "mov": 2222,
+          "cmp": 988,
+          "ccmp": 1729,
+          "b.hs": 741,
+          "ldr": 2717,
+          "zip1.2d": 1235,
+          "fmul.2d": 1235,
+          "fadd": 2470,
+          "str": 247,
+          "add": 988,
+          "b.eq": 247,
+          "b": 246
+        }
+      },
+      "padded": 0,
+      "rows": 247,
+      "indirect_gathers": 2470,
+      "body_range": [
+        24,
+        292
+      ],
+      "products": 2470,
+      "sha": "db31503ce38259594959256d6b1c4a37e33bb4674236e2f2cf5132ad47aa610d",
+      "leaf_bytes": 320,
+      "placement": {
+        "whole": 4295216768,
+        "entry": 4295216640
+      }
+    },
+    "after": {
+      "overall": {
+        "instructions": 13382,
+        "branches": 1252,
+        "opcodes": {
+          "ldp": 813,
+          "mov": 1077,
+          "cmp": 530,
+          "ccmp": 813,
+          "b.hs": 283,
+          "ldr": 2825,
+          "orr.16b": 1235,
+          "umaxp.4s": 247,
+          "mov.d": 247,
+          "cbnz": 247,
+          "zip1.2d": 548,
+          "fmul.2d": 548,
+          "fadd": 1325,
+          "movi.2s": 229,
+          "fmul": 229,
+          "fcmp": 229,
+          "b.vc": 229,
+          "str": 247,
+          "add": 988,
+          "b.eq": 247,
+          "b": 246
+        }
+      },
+      "padded": 229,
+      "rows": 247,
+      "indirect_gathers": 1096,
+      "body_range": [
+        24,
+        412
+      ],
+      "products": 1325,
+      "sha": "792b5e294bfcb702ea8bf56bf5d531e45827589cd621ce8bd58c45ebc71e2b2a",
+      "leaf_bytes": 440,
+      "placement": {
+        "whole": 4295216768,
+        "entry": 4295216640
+      },
+      "body_samples": [
+        [
+          2219,
+          2347
+        ],
+        [
+          1348,
+          1417
+        ]
+      ]
+    }
+  },
+  "ellpack/stock": {
+    "before": {
+      "overall": {
+        "instructions": 33590,
+        "branches": 2469,
+        "opcodes": {
+          "ldp": 3458,
+          "mov": 4445,
+          "cmp": 1976,
+          "ccmp": 3458,
+          "b.hs": 1482,
+          "ldr": 5434,
+          "zip1.2d": 2470,
+          "fmul.2d": 2470,
+          "fadd": 4940,
+          "str": 494,
+          "add": 1976,
+          "b.eq": 494,
+          "b": 493
+        }
+      },
+      "padded": 0,
+      "rows": 494,
+      "indirect_gathers": 4940,
+      "body_range": [
+        24,
+        292
+      ],
+      "products": 4940,
+      "sha": "d1641b02fdc2008116b2ba9feb3e6f75fb0807286b6af3fb3e67463bf0bead7f",
+      "leaf_bytes": 320,
+      "placement": {
+        "whole": 4295222528,
+        "entry": 4295222400
+      }
+    },
+    "after": {
+      "overall": {
+        "instructions": 27936,
+        "branches": 2544,
+        "opcodes": {
+          "ldp": 1782,
+          "mov": 2350,
+          "cmp": 1138,
+          "ccmp": 1782,
+          "b.hs": 644,
+          "ldr": 5884,
+          "orr.16b": 2470,
+          "umaxp.4s": 494,
+          "mov.d": 494,
+          "cbnz": 494,
+          "zip1.2d": 1213,
+          "fmul.2d": 1213,
+          "fadd": 2845,
+          "movi.2s": 419,
+          "fmul": 419,
+          "fcmp": 419,
+          "b.vc": 419,
+          "str": 494,
+          "add": 1976,
+          "b.eq": 494,
+          "b": 493
+        }
+      },
+      "padded": 419,
+      "rows": 494,
+      "indirect_gathers": 2426,
+      "body_range": [
+        24,
+        412
+      ],
+      "products": 2845,
+      "sha": "854d028dd227de1e6bc8564ea03e0870eb79c28e7d55a9f5b07fa7fbe9c926c5",
+      "leaf_bytes": 440,
+      "placement": {
+        "whole": 4295222528,
+        "entry": 4295222400
+      },
+      "body_samples": [
+        [
+          2795,
+          2853
+        ],
+        [
+          1704,
+          1748
+        ]
+      ]
+    }
+  },
+  "ellpack/large": {
+    "before": {
+      "overall": {
+        "instructions": 67182,
+        "branches": 4939,
+        "opcodes": {
+          "ldp": 6916,
+          "mov": 8891,
+          "cmp": 3952,
+          "ccmp": 6916,
+          "b.hs": 2964,
+          "ldr": 10868,
+          "zip1.2d": 4940,
+          "fmul.2d": 4940,
+          "fadd": 9880,
+          "str": 988,
+          "add": 3952,
+          "b.eq": 988,
+          "b": 987
+        }
+      },
+      "padded": 0,
+      "rows": 988,
+      "indirect_gathers": 9880,
+      "body_range": [
+        28,
+        296
+      ],
+      "products": 9880,
+      "sha": "3c8106ca2b95c3e015df4a203171efbaa3371e69982b4f3ecc1a99adf96730e7",
+      "leaf_bytes": 324,
+      "placement": {
+        "whole": 4295217408,
+        "entry": 4295217408
+      }
+    },
+    "after": {
+      "overall": {
+        "instructions": 55874,
+        "branches": 5089,
+        "opcodes": {
+          "ldp": 3564,
+          "mov": 4701,
+          "cmp": 2276,
+          "ccmp": 3564,
+          "b.hs": 1288,
+          "ldr": 11768,
+          "orr.16b": 4940,
+          "umaxp.4s": 988,
+          "mov.d": 988,
+          "cbnz": 988,
+          "zip1.2d": 2426,
+          "fmul.2d": 2426,
+          "fadd": 5690,
+          "movi.2s": 838,
+          "fmul": 838,
+          "fcmp": 838,
+          "b.vc": 838,
+          "str": 988,
+          "add": 3952,
+          "b.eq": 988,
+          "b": 987
+        }
+      },
+      "padded": 838,
+      "rows": 988,
+      "indirect_gathers": 4852,
+      "body_range": [
+        28,
+        416
+      ],
+      "products": 5690,
+      "sha": "07394f7bd57a04f9c59e555fab858c28ca40b4615944cfec535960e0eb2d219a",
+      "leaf_bytes": 444,
+      "placement": {
+        "whole": 4295217408,
+        "entry": 4295217408
+      },
+      "body_samples": [
+        [
+          4345,
+          4399
+        ],
+        [
+          2581,
+          2632
+        ]
+      ]
+    }
+  }
+}

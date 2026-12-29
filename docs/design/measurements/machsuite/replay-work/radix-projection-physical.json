@@ -1,0 +1,178 @@
+{
+  "baseline": {
+    "object_sha256": "34cbdfee305594b58afd43acfadc2c0d5f8c5d34eb8f053c41881050cfa241ce",
+    "code_bytes": 9712,
+    "stack_bytes": 384,
+    "static_refcount_load_add_store": {
+      "retain": 35,
+      "release": 58
+    },
+    "sampled_entry": {
+      "mech-173": {
+        "samples": 26911,
+        "recorded_stack_samples": 11020,
+        "stack_share": 0.4094979748058415,
+        "hot": [
+          {
+            "offset": 1000,
+            "count": 781,
+            "op": "cbz",
+            "operands": "x0, 0x100034080 <_mech_compact_closed_v2+0x400>"
+          },
+          {
+            "offset": 4428,
+            "count": 774,
+            "op": "cbz",
+            "operands": "x1, 0x100034de0 <_mech_compact_closed_v2+0x1160>"
+          },
+          {
+            "offset": 2736,
+            "count": 521,
+            "op": "ldur",
+            "operands": "x1, [sp, #0xc0]"
+          },
+          {
+            "offset": 2080,
+            "count": 460,
+            "op": "cmp",
+            "operands": "x25, #0x3"
+          },
+          {
+            "offset": 1240,
+            "count": 457,
+            "op": "stur",
+            "operands": "x1, [sp, #0xa0]"
+          }
+        ]
+      },
+      "mech-277": {
+        "samples": 16690,
+        "recorded_stack_samples": 6910,
+        "stack_share": 0.4140203714799281,
+        "hot": [
+          {
+            "offset": 1000,
+            "count": 457,
+            "op": "cbz",
+            "operands": "x0, 0x100034080 <_mech_compact_closed_v2+0x400>"
+          },
+          {
+            "offset": 4428,
+            "count": 456,
+            "op": "cbz",
+            "operands": "x1, 0x100034de0 <_mech_compact_closed_v2+0x1160>"
+          },
+          {
+            "offset": 2736,
+            "count": 324,
+            "op": "ldur",
+            "operands": "x1, [sp, #0xc0]"
+          },
+          {
+            "offset": 2080,
+            "count": 291,
+            "op": "cmp",
+            "operands": "x25, #0x3"
+          },
+          {
+            "offset": 4624,
+            "count": 277,
+            "op": "ldur",
+            "operands": "x1, [sp, #0xa0]"
+          }
+        ]
+      }
+    }
+  },
+  "candidate": {
+    "object_sha256": "68bef15bc69b816bc25d709eea930af2d86431f82b330bf3ae9afa6c394681dd",
+    "code_bytes": 8576,
+    "stack_bytes": 384,
+    "static_refcount_load_add_store": {
+      "retain": 35,
+      "release": 39
+    },
+    "sampled_entry": {
+      "mech-173": {
+        "samples": 15172,
+        "recorded_stack_samples": 4310,
+        "stack_share": 0.28407592934352754,
+        "hot": [
+          {
+            "offset": 3580,
+            "count": 822,
+            "op": "cmp",
+            "operands": "x20, #0x800"
+          },
+          {
+            "offset": 892,
+            "count": 430,
+            "op": "ldr",
+            "operands": "x0, [x23, x0, lsl #3]"
+          },
+          {
+            "offset": 3888,
+            "count": 427,
+            "op": "ldur",
+            "operands": "x1, [sp, #0xe0]"
+          },
+          {
+            "offset": 1000,
+            "count": 418,
+            "op": "mov",
+            "operands": "w0, #0x9401             ; =37889"
+          },
+          {
+            "offset": 964,
+            "count": 412,
+            "op": "add",
+            "operands": "x3, x4, #0x1"
+          }
+        ]
+      },
+      "mech-277": {
+        "samples": 9293,
+        "recorded_stack_samples": 2623,
+        "stack_share": 0.2822554610997525,
+        "hot": [
+          {
+            "offset": 3580,
+            "count": 518,
+            "op": "cmp",
+            "operands": "x20, #0x800"
+          },
+          {
+            "offset": 3756,
+            "count": 278,
+            "op": "ldur",
+            "operands": "x1, [sp, #0xe0]"
+          },
+          {
+            "offset": 3648,
+            "count": 260,
+            "op": "sub",
+            "operands": "x2, x20, #0x1"
+          },
+          {
+            "offset": 1544,
+            "count": 258,
+            "op": "cmp",
+            "operands": "x28, #0x0"
+          },
+          {
+            "offset": 1036,
+            "count": 255,
+            "op": "cbz",
+            "operands": "x27, 0x100034524 <_mech_compact_closed_v2+0x424>"
+          }
+        ]
+      }
+    }
+  },
+  "transformation": {
+    "projected_lanes": "{28: 373, 60: 485, 61: 491, 62: 497, 109: 623, 110: 629, 111: 635, 134: 708, 135: 714, 136: 720, 169: 846, 170: 852, 171: 858, 172: 864, 204: 1009, 205: 1015, 206: 1021, 240: 1165, 241: 1171}",
+    "stock_histogram_items": 2048,
+    "passes": 16,
+    "removed_histogram_retention_checks": 98304
+  }
+}

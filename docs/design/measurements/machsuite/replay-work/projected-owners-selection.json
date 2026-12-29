@@ -1,0 +1,13 @@
+{
+  "baseline": "26824db469fef1bace79ce233eb1a45331f6e73a",
+  "candidate": "b25ac2a18b2758c1a437f0f9afa931498fce056f",
+  "frozen_before_holdout": true,
+  "optimization_result_sha256": "4bf89a320be6f810a44041da3cc61e77d57b0015b91c129aca50693c65dafe3f",
+  "optimization_qualification_sha256": "04698faf08c2e98e4017e5aaf176e303b7638782f1c2907d33999306887334d2",
+  "allocation_replay_sha256": "6e51294d778babf3eedf59a8357620bd7be778f90b9f4d835430a40b3c601e3b",
+  "reason": "Retain the three Radix gains and general narrow-field ownership gains on Needleman\u2013Wunsch and MD KNN. Backprop has confirmed complete-call losses and is next for attribution.",
+  "optimization": {
+    "whole": 1.082674378254929,
+    "entry": 1.0976237804600704
+  }
+}

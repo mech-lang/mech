@@ -1,0 +1,49 @@
+-- The score table advances by dependency; ties prefer left, then up, then diagonal.
+gap(index<u64>) => (value<i32>) :=
+  offset<i32> := index - 1u64
+  value := 0i32 - offset.
+larger(a<i32>, b<i32>) => <i32> := (a > b? | true => a | false => b).
+
+#Alignment(sequence-a<[u8]:128,1>, sequence-b<[u8]:128,1>) => <([u8]:256,1, [u8]:256,1)>
+  | :Start
+  | :Cell(scores<[i32]:129,129>, directions<[u8]:129,129>, row<u64>, column<u64>)
+  | :Trace(directions<[u8]:129,129>, a<[u8]:256,1>, b<[u8]:256,1>, row<u64>, column<u64>, at<u64>)
+  | :Done(a<[u8]:256,1>, b<[u8]:256,1>).
+#Alignment(sequence-a, sequence-b) -> :Start
+  :Start -> {
+    scores := [[(row == 1u64? | true => gap(column) | false => (column == 1u64? | true => gap(row) | false => 0i32)) | row <- 1u64..=129u64]' | column <- 1u64..=129u64]
+    directions := [[0u8 | row <- 1u64..=129u64]' | column <- 1u64..=129u64]
+  } -> :Cell(scores, directions, 2u64, 2u64)
+  :Cell(scores, directions, row, column)
+    | row > 129u64 -> {
+        padding := [95u8 | i <- 1u64..=256u64]'
+      } -> :Trace(directions, padding, padding, 129u64, 129u64, 1u64)
+    | column > 129u64 -> :Cell(scores, directions, row + 1u64, 2u64)
+    | * -> {
+        match-score := (sequence-a[column - 1u64] == sequence-b[row - 1u64]? | true => 1i32 | false => 0i32 - 1i32)
+        diagonal := scores[row - 1u64,column - 1u64] + match-score
+        up := scores[row - 1u64,column] - 1i32
+        left := scores[row,column - 1u64] - 1i32
+        score := larger(diagonal, larger(up, left))
+        direction := (score == left? | true => 1u8 | false => (score == up? | true => 2u8 | false => 3u8))
+        ~next-scores := scores
+        ~next-directions := directions
+        next-scores[row,column] = score
+        next-directions[row,column] = direction
+      } -> :Cell(next-scores, next-directions, row, column + 1u64)
+  :Trace(directions, a, b, row, column, at)
+    | row == 1u64 && column == 1u64 -> :Done(a, b)
+    | * -> {
+        direction := (row == 1u64? | true => 1u8 | false => (column == 1u64? | true => 2u8 | false => directions[row,column]))
+        take-a := direction != 2u8
+        take-b := direction != 1u8
+        ~next-a := a
+        ~next-b := b
+        next-a[at] = (take-a? | true => sequence-a[column - 1u64] | false => 45u8)
+        next-b[at] = (take-b? | true => sequence-b[row - 1u64] | false => 45u8)
+        next-column := (take-a? | true => column - 1u64 | false => column)
+        next-row := (take-b? | true => row - 1u64 | false => row)
+      } -> :Trace(directions, next-a, next-b, next-row, next-column, at + 1u64)
+  :Done(a, b) => (a, b).
+
+#Alignment(sequence-a<[u8]:128,1>, sequence-b<[u8]:128,1>)

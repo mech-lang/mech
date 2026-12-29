@@ -1,0 +1,132 @@
+{
+  "A": {
+    "object_sha256": "2b3224590e432835bf400eb57ddfe9c3c5ca9f7108d236d304b23dfd38813935",
+    "entry_address": 4294986752,
+    "stack_bytes": 5472,
+    "code_bytes": 75280,
+    "bias_loops": [
+      {
+        "loop_offset": 39116,
+        "instructions": [
+          "sub",
+          "ldr",
+          "add",
+          "fmov",
+          "fmul",
+          "fadd",
+          "cmp",
+          "b.lo"
+        ],
+        "range_guard": 38980,
+        "successor": "cset"
+      },
+      {
+        "loop_offset": 40208,
+        "instructions": [
+          "sub",
+          "ldr",
+          "add",
+          "fmov",
+          "fmul",
+          "fadd",
+          "cmp",
+          "b.lo"
+        ],
+        "range_guard": 40072,
+        "successor": "cset"
+      },
+      {
+        "loop_offset": 41360,
+        "instructions": [
+          "sub",
+          "ldr",
+          "add",
+          "fmov",
+          "fmul",
+          "fadd",
+          "cmp",
+          "b.lo"
+        ],
+        "range_guard": 41228,
+        "successor": "cset"
+      }
+    ],
+    "loop_samples": {
+      "173": [
+        0,
+        0,
+        0
+      ],
+      "277": [
+        0,
+        0,
+        0
+      ]
+    }
+  },
+  "B": {
+    "object_sha256": "f0be3ea43f28deaf0dd0ab00105526e0fb3b77762e408b017b62c6aa018df0db",
+    "entry_address": 4294986752,
+    "stack_bytes": 5488,
+    "code_bytes": 75008,
+    "bias_loops": [
+      {
+        "loop_offset": 39204,
+        "instructions": [
+          "sub",
+          "ldr",
+          "add",
+          "fmov",
+          "fmul",
+          "fadd",
+          "cmp",
+          "b.lo"
+        ],
+        "range_guard": 39068,
+        "successor": "b.hs"
+      },
+      {
+        "loop_offset": 40284,
+        "instructions": [
+          "sub",
+          "ldr",
+          "add",
+          "fmov",
+          "fmul",
+          "fadd",
+          "cmp",
+          "b.lo"
+        ],
+        "range_guard": 40136,
+        "successor": "b.lo"
+      },
+      {
+        "loop_offset": 41412,
+        "instructions": [
+          "sub",
+          "ldr",
+          "add",
+          "fmov",
+          "fmul",
+          "fadd",
+          "cmp",
+          "b.lo"
+        ],
+        "range_guard": 41284,
+        "successor": "b.hs"
+      }
+    ],
+    "loop_samples": {
+      "173": [
+        0,
+        0,
+        0
+      ],
+      "277": [
+        0,
+        0,
+        0
+      ]
+    }
+  }
+}

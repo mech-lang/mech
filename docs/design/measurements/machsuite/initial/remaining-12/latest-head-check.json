@@ -1,0 +1,47 @@
+{
+  "commit": "224ab591f98f7c61d9df018f7961802f5f6b97b1",
+  "pr": "https://github.com/mech-lang/mech/pull/1001",
+  "driver_sha256": "374f91f8623a96242eed856fb5ac7f3ed3e8193334dde72f18425ac5baf81819",
+  "cases": {
+    "fft-transpose": {
+      "source_sha256": "e6b388b5779d682d46088585f6311caa54ef772afb15a41617a61e1d7c7e9e29",
+      "inputs_sha256": "dfe42fc50e7e9cfe50d473a1a22188c6dbb7f9417a84bc9fe7acc989e8d728da",
+      "status": "compile failed",
+      "detail": "Backend(\"canonical native artifact lowering: MissingSemanticWitness { node: NodeId(0) }\")"
+    },
+    "backprop": {
+      "source_sha256": "0f9fdab6f6dfe75c3d9581a1f86d3583b8f46bee3f8a7d49ceb3311b005fba3f",
+      "inputs_sha256": "1bb2f72b5096af2d27f31029e4859c08ade91ac247fd690010927ed4425d66da",
+      "status": "compile failed",
+      "detail": "frontend: SourceSemanticError { code: \"source-semantics/unknown-function\", message: \"function math/exp is not visible with declared source semantics\", anchor: SourceSemanticAnchor { document: DocumentId(1347374169), revision: Revision(1), range: TextRange { start: TextSize(166), end: TextSize(174) } } }"
+    },
+    "fft-strided": {
+      "source_sha256": "9e01d3dc8c12999c5efe012adf448aec7dca732cdf49c6dcdd16c1990aabcbb8",
+      "inputs_sha256": "319c7e308b7832efcfb6a820d5c59d5ea418961f6bea7c3eedb56817e67c2e85",
+      "object_sha256": "61028bd9aec6f403de8323ecfa24bc2f643f599c4ab28ac9e46e9166b916e4a3",
+      "status": "qualified",
+      "checked_values": 2048,
+      "max_absolute_error": 0.0,
+      "frozen_object_match": true
+    }
+  },
+  "doitgen_control": {
+    "observed": "fd9ac948de522c4ba7e8231e1e4418576c135d5a1edaf1d5c6a3133052853b11",
+    "published": "fd9ac948de522c4ba7e8231e1e4418576c135d5a1edaf1d5c6a3133052853b11",
+    "object_bytes_match": true
+  },
+  "scalar_probes": {
+    "sin": {
+      "error": "Backend(\"canonical native artifact lowering: MissingSemanticWitness { node: NodeId(0) }\")",
+      "status": "error"
+    },
+    "cos": {
+      "error": "Backend(\"canonical native artifact lowering: MissingSemanticWitness { node: NodeId(0) }\")",
+      "status": "error"
+    },
+    "exp": {
+      "error": "frontend: SourceSemanticError { code: \"source-semantics/unknown-function\", message: \"function math/exp is not visible with declared source semantics\", anchor: SourceSemanticAnchor { document: DocumentId(1347374169), revision: Revision(1), range: TextRange { start: TextSize(8), end: TextSize(16) } } }",
+      "status": "error"
+    }
+  }
+}

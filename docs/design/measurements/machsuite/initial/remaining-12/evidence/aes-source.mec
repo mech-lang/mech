@@ -1,0 +1,74 @@
++> bits
+-- AES-256's table-driven SubBytes, column mixers and alternating key halves.
+aes-table() => (sbox<[u64]:1,256>) :=
+  sbox := [@SBOX@].
+
+double-byte(value<u64>) => (byte<u64>) :=
+  high := (value >= 128u64? | true => 27u64 | false => 0u64)
+  byte := bits/and(bits/xor(bits/shift-left-wrap(value, 1u64), high), 255u64).
+
+old-word(key<[u64]:1,32>, sbox<[u64]:1,256>, i<u64>, rc<u64>) => (value<u64>) :=
+  value := (i <= 4u64?
+    | true => bits/xor(sbox[key[29u64 + i % 4u64] + 1u64], (i == 1u64? | true => rc | false => 0u64))
+    | false => (i >= 17u64 && i <= 20u64? | true => sbox[key[i - 4u64] + 1u64] | false => key[i - 4u64])
+  ).
+
+#Expand(key<[u64]:1,32>, sbox<[u64]:1,256>, rc<u64>) => <[u64]:1,32>
+  | :Byte(i<u64>, current<[u64]:1,32>)
+  | :Done(current<[u64]:1,32>).
+#Expand(key, sbox, rc) -> :Byte(1u64, key)
+  :Byte(i, current)
+    | i > 32u64 -> :Done(current)
+    | * -> {
+        ~next := current
+        next[i] = bits/xor(current[i], old-word(current, sbox, i, rc))
+      } -> :Byte(i + 1u64, next)
+  :Done(current) => current.
+
+shifted-byte(data<[u64]:1,16>, sbox<[u64]:1,256>, i<u64>) => (byte<u64>) :=
+  row := (i - 1u64) % 4u64
+  col := (i - 1u64) / 4u64
+  from := ((col + row) % 4u64) * 4u64 + row + 1u64
+  byte := sbox[data[from] + 1u64].
+
+mixed-byte(data<[u64]:1,16>, i<u64>) => (byte<u64>) :=
+  base := ((i - 1u64) / 4u64) * 4u64 + 1u64
+  next := base + (i - base + 1u64) % 4u64
+  parity := bits/xor(bits/xor(data[base], data[base + 1u64]), bits/xor(data[base + 2u64], data[base + 3u64]))
+  byte := bits/xor(bits/xor(data[i], parity), double-byte(bits/xor(data[i], data[next]))).
+
+#LastKey(key<[u64]:1,32>, sbox<[u64]:1,256>) => <[u64]:1,32>
+  | :Step(i<u64>, current<[u64]:1,32>, rc<u64>)
+  | :Done(current<[u64]:1,32>).
+#LastKey(key, sbox) -> :Step(1u64, key, 1u64)
+  :Step(i, current, rc)
+    | i <= 7u64 -> :Step(i + 1u64, #Expand(current, sbox, rc), double-byte(rc))
+    | * -> :Done(current)
+  :Done(current) => current.
+
+#Encrypt(key<[u64]:1,32>, plaintext<[u64]:1,16>, sbox<[u64]:1,256>) => <([u64]:1,16, [u64]:1,32)>
+  | :Start
+  | :Round(i<u64>, block<[u64]:1,16>, schedule<[u64]:1,32>, rc<u64>)
+  | :Done(block<[u64]:1,16>, schedule<[u64]:1,32>).
+#Encrypt(key, plaintext, sbox) -> :Start
+  :Start -> :Round(1u64, [bits/xor(plaintext[i], key[i]) | i <- 1u64..=16u64], key, 1u64)
+  :Round(i, block, schedule, rc)
+    | i > 14u64 -> :Done(block, schedule)
+    | * -> {
+        shifted := [shifted-byte(block, sbox, b) | b <- 1u64..=16u64]
+        mixed := (i == 14u64? | true => shifted | false => [mixed-byte(shifted, b) | b <- 1u64..=16u64])
+        even := i % 2u64 == 0u64
+        expanded := (even? | true => #Expand(schedule, sbox, rc) | false => schedule)
+        key-half := (even? | true => 0u64 | false => 16u64)
+        next := [bits/xor(mixed[b], expanded[b + key-half]) | b <- 1u64..=16u64]
+        next-rc := (even? | true => double-byte(rc) | false => rc)
+      } -> :Round(i + 1u64, next, expanded, next-rc)
+  :Done(block, schedule) => (block, schedule).
+
+aes-block(key<[u64]:1,32>, plaintext<[u64]:1,16>) => (out<([u64]:1,16, [u64]:1,32, [u64]:1,32)>) :=
+  sbox := aes-table()
+  deckey := #LastKey(key, sbox)
+  (encrypted, schedule) := #Encrypt(key, plaintext, sbox)
+  out := (encrypted, deckey, schedule).
+
+aes-block(key<[u64]:1,32>, plaintext<[u64]:1,16>)

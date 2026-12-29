@@ -1,0 +1,12 @@
+{
+  "baseline": "95ee2f8f8c23a6f82b8a10ee3cc414ba33fffa37",
+  "candidate": "1af4d5922def592e64808a4c17bf6995fc075c7e",
+  "optimization_result_sha256": "455af420eabcad06d50569e27302f70bd3e5e362dfd48d9685499295a4f1386d",
+  "frozen_before_holdout": true,
+  "qualification_sha256": "98353d9d9dd0a4d0ec10316e911c47ef1e764f0c8e435dcc94624ea3b45785b0",
+  "audited_words_sha256": "29992cd6bded1dc1d87f36bdc8f7687c3f4af998181b1a40de766bc8ae69d6a2",
+  "timed_sha256": "76c564b3008042d8af5508e6148b2617fc84e0218065c0d3f631c5f628ffec23",
+  "all_layouts_sha256": "d1816fae0bf1748b09a7c5600dbbbff1bb8a378f86f7f60f1965a486b51ae18a",
+  "guard_matched_sha256": "5f8b067ead1abfb25ede342cf1dd674aed0567d4081971c66cd526484acfa404",
+  "reason": "Retain the stock complete-call improvement across all four preplanned placements, +9.56% (+3.36% to +17.21%). Fixed entry placements independently reproduce the whole-call direction, while primary and guard-matched whole estimates are inconclusive. Stock entry +9.09% and the other entry effects are inconclusive across placements. Large primary entry +30.0% is not reproduced at the fixed placements or matched key guard. Prior consistent large entry losses are no longer resolved across the four layouts. Preserve stable arithmetic, all checks and the shared-address code. Only three CRS workers change."
+}

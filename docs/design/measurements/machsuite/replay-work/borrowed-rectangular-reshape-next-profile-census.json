@@ -1,0 +1,178 @@
+{
+  "commit": "02a3f245712b5b1b5694d80be50fe6ad2982f2b4",
+  "source_windows_sha256": "cd102715669bec60ad193e01e5564883773a226bb77d80ac201c8a71073bff7f",
+  "source_csr_sha256": "19045ef2378f464cc533b55ac4ebee49a9f93954fbd10ab7122063abf6807224",
+  "cases": {
+    "stencil3d/small": {
+      "entry": {
+        "ratio": 1.18688,
+        "ci95": [
+          1.1008403361344539,
+          1.2704280155642023
+        ]
+      },
+      "object_sha256": "aea17d1861c031a1532d0495eedcac7b528ca1f387f7e88ba28b31ec20bf5ffc",
+      "disassembly_sha256": "d703aa20ec13f906ecb50a8999ddf299fd40aa78ac579f33f01aa1fb6fac1dd5",
+      "stages": {
+        "arithmetic": [
+          516,
+          748
+        ],
+        "packing": [
+          44,
+          144
+        ]
+      },
+      "periods": {
+        "173": {
+          "leaf_samples": 1384,
+          "shares": {
+            "arithmetic": 0.6907514450867052,
+            "packing": 0.2565028901734104
+          }
+        },
+        "277": {
+          "leaf_samples": 844,
+          "shares": {
+            "arithmetic": 0.6350710900473934,
+            "packing": 0.28554502369668244
+          }
+        }
+      }
+    },
+    "stencil3d/stock": {
+      "entry": {
+        "ratio": 0.662242708416117,
+        "ci95": [
+          0.6506794881983629,
+          0.6689183819438925
+        ]
+      },
+      "object_sha256": "5ff51d2bd3d788a0ddeba4e025f58fcacbb9d307ed297ba2c8a2621fb7fce815",
+      "disassembly_sha256": "5e3662f3fcd95b6074a4da45466e4200367052aae628a1980d340c00ddc34c6c",
+      "stages": {
+        "arithmetic": [
+          556,
+          800
+        ],
+        "packing": [
+          40,
+          140
+        ]
+      },
+      "periods": {
+        "173": {
+          "leaf_samples": 3281,
+          "shares": {
+            "arithmetic": 0.7010057909174032,
+            "packing": 0.2593721426394392
+          }
+        },
+        "277": {
+          "leaf_samples": 2070,
+          "shares": {
+            "arithmetic": 0.7009661835748793,
+            "packing": 0.2584541062801932
+          }
+        }
+      }
+    },
+    "stencil3d/large": {
+      "entry": {
+        "ratio": 1.2263722218277355,
+        "ci95": [
+          1.2071291628204217,
+          1.2514550549687433
+        ]
+      },
+      "object_sha256": "d176dc3534c34efe6718f50102d955da933d809582cabde9c93f709333d770f1",
+      "disassembly_sha256": "db3df0cae05ec6b65869bbe72b0a91dffcdf08a2881b94fb049d33891bc638a7",
+      "stages": {
+        "arithmetic": [
+          572,
+          816
+        ],
+        "packing": [
+          40,
+          140
+        ]
+      },
+      "periods": {
+        "173": {
+          "leaf_samples": 3949,
+          "shares": {
+            "arithmetic": 0.6854899974677133,
+            "packing": 0.2780450747024563
+          }
+        },
+        "277": {
+          "leaf_samples": 2498,
+          "shares": {
+            "arithmetic": 0.6933546837469976,
+            "packing": 0.2698158526821457
+          }
+        }
+      }
+    },
+    "spmv/small": {
+      "entry": {
+        "ratio": 1.7297047970479704,
+        "ci95": [
+          1.561263157894737,
+          1.8833025830258303
+        ]
+      },
+      "object_sha256": "8974ddf326ae4c8f2d0fb0ce22b865dd14f4fa9a0097dfc922107ee1a9b864ae",
+      "periods": {
+        "173": {
+          "key_guard": 0.13104988830975428,
+          "next_row": 0.11913626209977662
+        },
+        "277": {
+          "key_guard": 0.1339066339066339,
+          "next_row": 0.12407862407862408
+        }
+      }
+    },
+    "spmv/stock": {
+      "entry": {
+        "ratio": 1.5296470588235294,
+        "ci95": [
+          1.3336470588235294,
+          1.7647058823529411
+        ]
+      },
+      "object_sha256": "d82915317af216e5264c0c986f624875a1bd69a77a985557990c623e79457d86",
+      "periods": {
+        "173": {
+          "key_guard": 0.17761100687929957,
+          "next_row": 0.11444652908067542
+        },
+        "277": {
+          "key_guard": 0.17216494845360825,
+          "next_row": 0.11752577319587629
+        }
+      }
+    },
+    "spmv/large": {
+      "entry": {
+        "ratio": 1.4154132161568362,
+        "ci95": [
+          1.2410212765957447,
+          1.661541061169314
+        ]
+      },
+      "object_sha256": "b7f786a7fe7157b5fe5c1d1e8cbcff9bb57a368eb7ce9416811fec24c5abebaf",
+      "periods": {
+        "173": {
+          "key_guard": 0.1810064935064935,
+          "next_row": 0.1075487012987013
+        },
+        "277": {
+          "key_guard": 0.19121447028423771,
+          "next_row": 0.1124031007751938
+        }
+      }
+    }
+  }
+}

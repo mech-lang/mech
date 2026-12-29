@@ -1,0 +1,122 @@
+{
+  "8x7x5/-1/original": {
+    "changed": false,
+    "checks": 12
+  },
+  "8x7x5/-1/decoded": {
+    "changed": false,
+    "checks": 12
+  },
+  "8x7x5/0/original": {
+    "changed": true,
+    "checks": 12
+  },
+  "8x7x5/0/decoded": {
+    "changed": true,
+    "checks": 12
+  },
+  "8x7x5/1/original": {
+    "changed": true,
+    "checks": 12
+  },
+  "8x7x5/1/decoded": {
+    "changed": true,
+    "checks": 12
+  },
+  "11x8x6/-1/original": {
+    "changed": false,
+    "checks": 12
+  },
+  "11x8x6/-1/decoded": {
+    "changed": false,
+    "checks": 12
+  },
+  "11x8x6/0/original": {
+    "changed": true,
+    "checks": 12
+  },
+  "11x8x6/0/decoded": {
+    "changed": true,
+    "checks": 12
+  },
+  "11x8x6/1/original": {
+    "changed": true,
+    "checks": 12
+  },
+  "11x8x6/1/decoded": {
+    "changed": true,
+    "checks": 12
+  },
+  "16x12/-1/original": {
+    "changed": false,
+    "checks": 12
+  },
+  "16x12/-1/decoded": {
+    "changed": false,
+    "checks": 12
+  },
+  "16x12/0/original": {
+    "changed": true,
+    "checks": 12
+  },
+  "16x12/0/decoded": {
+    "changed": true,
+    "checks": 12
+  },
+  "16x12/1/original": {
+    "changed": true,
+    "checks": 12
+  },
+  "16x12/1/decoded": {
+    "changed": true,
+    "checks": 12
+  },
+  "18x8/-1/original": {
+    "changed": false,
+    "checks": 12
+  },
+  "18x8/-1/decoded": {
+    "changed": false,
+    "checks": 12
+  },
+  "18x8/0/original": {
+    "changed": true,
+    "checks": 12
+  },
+  "18x8/0/decoded": {
+    "changed": true,
+    "checks": 12
+  },
+  "18x8/1/original": {
+    "changed": true,
+    "checks": 12
+  },
+  "18x8/1/decoded": {
+    "changed": true,
+    "checks": 12
+  },
+  "15x10/-1/original": {
+    "changed": false,
+    "checks": 12
+  },
+  "15x10/-1/decoded": {
+    "changed": false,
+    "checks": 12
+  },
+  "15x10/0/original": {
+    "changed": true,
+    "checks": 12
+  },
+  "15x10/0/decoded": {
+    "changed": true,
+    "checks": 12
+  },
+  "15x10/1/original": {
+    "changed": true,
+    "checks": 12
+  },
+  "15x10/1/decoded": {
+    "changed": true,
+    "checks": 12
+  }
+}

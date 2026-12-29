@@ -1,0 +1,253 @@
+{
+  "nw/small": {
+    "sha": "366c1c0fed7e22ac51e43bcc43125595c1d9018e2d446495789964f40b0ac2ba",
+    "samples": [
+      0.06946386946386947,
+      0.07047619047619047
+    ],
+    "instructions": 43,
+    "ops": {
+      "pacibsp": 1,
+      "stp": 1,
+      "mov": 10,
+      "neg": 2,
+      "dup.2d": 1,
+      "sub": 1,
+      "mov.d": 1,
+      "lsl": 2,
+      "str": 4,
+      "add": 6,
+      "cmp": 4,
+      "b.lo": 4,
+      "mul": 2,
+      "movi.16b": 1,
+      "madd": 1,
+      "ldp": 1,
+      "retab": 1
+    },
+    "loops": [
+      [
+        112,
+        132,
+        {
+          "lsl": 1,
+          "add": 2,
+          "str": 1,
+          "cmp": 1,
+          "b.lo": 1
+        }
+      ],
+      [
+        60,
+        84,
+        {
+          "neg": 1,
+          "mov": 1,
+          "mul": 1,
+          "str": 1,
+          "add": 1,
+          "cmp": 1,
+          "b.lo": 1
+        }
+      ],
+      [
+        16,
+        52,
+        {
+          "neg": 1,
+          "dup.2d": 1,
+          "mov": 1,
+          "sub": 1,
+          "mov.d": 1,
+          "lsl": 1,
+          "str": 1,
+          "add": 1,
+          "cmp": 1,
+          "b.lo": 1
+        }
+      ],
+      [
+        92,
+        156,
+        {
+          "mov": 3,
+          "movi.16b": 1,
+          "mul": 1,
+          "madd": 1,
+          "lsl": 1,
+          "add": 4,
+          "str": 2,
+          "cmp": 2,
+          "b.lo": 2
+        }
+      ]
+    ]
+  },
+  "nw/stock": {
+    "sha": "4b100a0235b1b519662288dd4f2a1213ca9a9f3c4ccec9d72e6b817e6a309c72",
+    "samples": [
+      0.08657525510204081,
+      0.10061760164693773
+    ],
+    "instructions": 41,
+    "ops": {
+      "pacibsp": 1,
+      "stp": 1,
+      "mov": 10,
+      "neg": 2,
+      "dup.2d": 1,
+      "sub": 1,
+      "mov.d": 1,
+      "lsl": 2,
+      "str": 4,
+      "add": 5,
+      "cmp": 4,
+      "b.lo": 4,
+      "mul": 1,
+      "movi.16b": 1,
+      "madd": 1,
+      "ldp": 1,
+      "retab": 1
+    },
+    "loops": [
+      [
+        116,
+        136,
+        {
+          "lsl": 1,
+          "add": 2,
+          "str": 1,
+          "cmp": 1,
+          "b.lo": 1
+        }
+      ],
+      [
+        68,
+        92,
+        {
+          "neg": 1,
+          "mov": 1,
+          "mul": 1,
+          "str": 1,
+          "add": 1,
+          "cmp": 1,
+          "b.lo": 1
+        }
+      ],
+      [
+        16,
+        52,
+        {
+          "neg": 1,
+          "dup.2d": 1,
+          "mov": 1,
+          "sub": 1,
+          "mov.d": 1,
+          "lsl": 1,
+          "str": 1,
+          "add": 1,
+          "cmp": 1,
+          "b.lo": 1
+        }
+      ],
+      [
+        100,
+        148,
+        {
+          "mov": 2,
+          "movi.16b": 1,
+          "madd": 1,
+          "lsl": 1,
+          "add": 3,
+          "str": 1,
+          "cmp": 2,
+          "b.lo": 2
+        }
+      ]
+    ]
+  },
+  "nw/large": {
+    "sha": "5366fbe82f9643536c2c2ec629b8ab337088b8867162a265a55ccd5b3bf82a24",
+    "samples": [
+      0.09015809713715994,
+      0.09067599067599068
+    ],
+    "instructions": 43,
+    "ops": {
+      "pacibsp": 1,
+      "stp": 1,
+      "mov": 10,
+      "neg": 2,
+      "dup.2d": 1,
+      "sub": 1,
+      "mov.d": 1,
+      "lsl": 2,
+      "str": 4,
+      "add": 6,
+      "cmp": 4,
+      "b.lo": 4,
+      "mul": 2,
+      "movi.16b": 1,
+      "madd": 1,
+      "ldp": 1,
+      "retab": 1
+    },
+    "loops": [
+      [
+        112,
+        132,
+        {
+          "lsl": 1,
+          "add": 2,
+          "str": 1,
+          "cmp": 1,
+          "b.lo": 1
+        }
+      ],
+      [
+        60,
+        84,
+        {
+          "neg": 1,
+          "mov": 1,
+          "mul": 1,
+          "str": 1,
+          "add": 1,
+          "cmp": 1,
+          "b.lo": 1
+        }
+      ],
+      [
+        16,
+        52,
+        {
+          "neg": 1,
+          "dup.2d": 1,
+          "mov": 1,
+          "sub": 1,
+          "mov.d": 1,
+          "lsl": 1,
+          "str": 1,
+          "add": 1,
+          "cmp": 1,
+          "b.lo": 1
+        }
+      ],
+      [
+        92,
+        156,
+        {
+          "mov": 3,
+          "movi.16b": 1,
+          "mul": 1,
+          "madd": 1,
+          "lsl": 1,
+          "add": 4,
+          "str": 2,
+          "cmp": 2,
+          "b.lo": 2
+        }
+      ]
+    ]
+  }
+}

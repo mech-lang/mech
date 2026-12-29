@@ -1,0 +1,7 @@
+{
+  "baseline": "6545c916b2900177b2920603829616b7ff94ba2b",
+  "candidate": "9369d53dc6ac14c8fe196c03296201d0189bde53",
+  "optimization_result_sha256": "080691aeb9e5a2eb80c40bd4cc24598b5f134a9cb6d65cbdae9aa8eb28a90dc4",
+  "selected": false,
+  "reason": "For odd interior heights the output suffix replaced 7,824 bytes of stack or a 132,624-byte heap allocation. One address operation was added per repeating group on both altered paths. No changed case had a supported gain. Large Stencil 2D regressed on both boundaries and small regressed at entry. The apparent complete-call aggregate gain occurred on unchanged binaries. Keep the previous layout. All 383 tests, 968 recovery comparisons, 4,608 direct comparisons and an exhaustive bounded layout test passed."
+}

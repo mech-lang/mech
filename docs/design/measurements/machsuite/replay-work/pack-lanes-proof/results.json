@@ -1,0 +1,224 @@
+{
+  "ellpack/small": {
+    "before": {
+      "sha": "301e23f12931f4edf81ff4d38cd3b5f2cbbb85a8d34e3bc41e6c1df6821c445e",
+      "fold": {
+        "fixed_width": 10,
+        "gather_length": 247,
+        "header": 7,
+        "rows": 247,
+        "seed_bits": 0,
+        "term_capacity": 2470,
+        "unrolled": true
+      },
+      "hot": {
+        "ldp": 7,
+        "mov": 9,
+        "cmp": 4,
+        "ccmp": 7,
+        "b.hs": 3,
+        "ldr": 11,
+        "fmov": 5,
+        "mov.d": 5,
+        "fmul.2d": 5,
+        "fadd": 10,
+        "str": 1,
+        "add": 4,
+        "b.eq": 1,
+        "b": 1
+      },
+      "bounds": [
+        24,
+        312
+      ],
+      "leaf_bytes": 340,
+      "instructions": 73
+    },
+    "after": {
+      "sha": "db31503ce38259594959256d6b1c4a37e33bb4674236e2f2cf5132ad47aa610d",
+      "fold": {
+        "fixed_width": 10,
+        "gather_length": 247,
+        "header": 7,
+        "rows": 247,
+        "seed_bits": 0,
+        "term_capacity": 2470,
+        "unrolled": true
+      },
+      "hot": {
+        "ldp": 7,
+        "mov": 9,
+        "cmp": 4,
+        "ccmp": 7,
+        "b.hs": 3,
+        "ldr": 11,
+        "zip1.2d": 5,
+        "fmul.2d": 5,
+        "fadd": 10,
+        "str": 1,
+        "add": 4,
+        "b.eq": 1,
+        "b": 1
+      },
+      "bounds": [
+        24,
+        292
+      ],
+      "leaf_bytes": 320,
+      "instructions": 68
+    },
+    "body_pct": [
+      95.29936974789916,
+      95.5443463640185
+    ],
+    "strict_c": 48
+  },
+  "ellpack/stock": {
+    "before": {
+      "sha": "a80b63f545614db053accf3363334ec7b2a1b07c13ac647d6c037e747b126013",
+      "fold": {
+        "fixed_width": 10,
+        "gather_length": 494,
+        "header": 7,
+        "rows": 494,
+        "seed_bits": 0,
+        "term_capacity": 4940,
+        "unrolled": true
+      },
+      "hot": {
+        "ldp": 7,
+        "mov": 9,
+        "cmp": 4,
+        "ccmp": 7,
+        "b.hs": 3,
+        "ldr": 11,
+        "fmov": 5,
+        "mov.d": 5,
+        "fmul.2d": 5,
+        "fadd": 10,
+        "str": 1,
+        "add": 4,
+        "b.eq": 1,
+        "b": 1
+      },
+      "bounds": [
+        24,
+        312
+      ],
+      "leaf_bytes": 340,
+      "instructions": 73
+    },
+    "after": {
+      "sha": "d1641b02fdc2008116b2ba9feb3e6f75fb0807286b6af3fb3e67463bf0bead7f",
+      "fold": {
+        "fixed_width": 10,
+        "gather_length": 494,
+        "header": 7,
+        "rows": 494,
+        "seed_bits": 0,
+        "term_capacity": 4940,
+        "unrolled": true
+      },
+      "hot": {
+        "ldp": 7,
+        "mov": 9,
+        "cmp": 4,
+        "ccmp": 7,
+        "b.hs": 3,
+        "ldr": 11,
+        "zip1.2d": 5,
+        "fmul.2d": 5,
+        "fadd": 10,
+        "str": 1,
+        "add": 4,
+        "b.eq": 1,
+        "b": 1
+      },
+      "bounds": [
+        24,
+        292
+      ],
+      "leaf_bytes": 320,
+      "instructions": 68
+    },
+    "body_pct": [
+      97.2882303606374,
+      97.52028854824167
+    ],
+    "strict_c": 48
+  },
+  "ellpack/large": {
+    "before": {
+      "sha": "279da3db7a817475776d24569578759a32e03927ef85d14f45ed40117bb95c15",
+      "fold": {
+        "fixed_width": 10,
+        "gather_length": 988,
+        "header": 7,
+        "rows": 988,
+        "seed_bits": 0,
+        "term_capacity": 9880,
+        "unrolled": true
+      },
+      "hot": {
+        "ldp": 7,
+        "mov": 9,
+        "cmp": 4,
+        "ccmp": 7,
+        "b.hs": 3,
+        "ldr": 11,
+        "fmov": 5,
+        "mov.d": 5,
+        "fmul.2d": 5,
+        "fadd": 10,
+        "str": 1,
+        "add": 4,
+        "b.eq": 1,
+        "b": 1
+      },
+      "bounds": [
+        28,
+        316
+      ],
+      "leaf_bytes": 344,
+      "instructions": 73
+    },
+    "after": {
+      "sha": "3c8106ca2b95c3e015df4a203171efbaa3371e69982b4f3ecc1a99adf96730e7",
+      "fold": {
+        "fixed_width": 10,
+        "gather_length": 988,
+        "header": 7,
+        "rows": 988,
+        "seed_bits": 0,
+        "term_capacity": 9880,
+        "unrolled": true
+      },
+      "hot": {
+        "ldp": 7,
+        "mov": 9,
+        "cmp": 4,
+        "ccmp": 7,
+        "b.hs": 3,
+        "ldr": 11,
+        "zip1.2d": 5,
+        "fmul.2d": 5,
+        "fadd": 10,
+        "str": 1,
+        "add": 4,
+        "b.eq": 1,
+        "b": 1
+      },
+      "bounds": [
+        28,
+        296
+      ],
+      "leaf_bytes": 324,
+      "instructions": 68
+    },
+    "body_pct": [
+      99.10227072698468,
+      99.2065741003117
+    ],
+    "strict_c": 48
+  }
+}

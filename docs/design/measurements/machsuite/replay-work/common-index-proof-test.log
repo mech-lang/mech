@@ -1,0 +1,101 @@
+
+running 1 test
+test native_artifact::program::prepare::numeric_maps::dots::tests::row_major_reindex_checks_affine_intermediates_and_both_source_selectors ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1884 filtered out; finished in 0.05s
+
+
+running 1 test
+test native_artifact::program::compact::integer_windows::proof::halfword_sums_count_repeated_inputs_and_leave_products_wide ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1884 filtered out; finished in 0.00s
+
+
+running 1 test
+test native_artifact::program::compact::integer_windows::proof::balanced_additions_keep_shared_terms_and_the_original_checked_range ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1884 filtered out; finished in 0.00s
+
+
+running 1 test
+test native_artifact::program::compact::gather_folds::tests::fixed_folds_visit_each_pending_lane_across_complete_and_partial_masks ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1884 filtered out; finished in 0.06s
+
+
+running 1 test
+test native_artifact::program::compact::private_indexed_runs::span_cycle::register_spans_preserve_reflection_and_each_inward_choice ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1884 filtered out; finished in 0.00s
+
+
+running 1 test
+test native_artifact::program::compact::integer_windows::proof::whole_row_lanes_cannot_overrun_inputs_or_the_reserved_bank ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1884 filtered out; finished in 0.00s
+
+
+running 1 test
+test native_artifact::program::compact::private_indexed_runs::ordered_float_fold::ranges::schedule::origins::origin_memo_preserves_every_pending_lane_and_expires_at_the_last ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1884 filtered out; finished in 0.00s
+
+
+running 1 test
+test native_artifact::program::compact::private_indexed_runs::span_cycle::four_selections_stay_inside_their_own_slices ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1884 filtered out; finished in 0.00s
+
+
+running 1 test
+test native_artifact::program::compact::private_indexed_runs::span_cycle::equal_halves_preserve_odd_and_even_ends ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1884 filtered out; finished in 0.00s
+
+
+running 1 test
+test native_artifact::program::compact::private_indexed_runs::ordered_float_fold::paired::origins::records::record_cursor_visits_disjoint_overlapping_and_single_ranges_in_order ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1884 filtered out; finished in 0.00s
+
+
+running 1 test
+test native_artifact::program::compact::integer_windows::kernel::reuse::complete_row_reuse_proves_every_staged_input_and_shift ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1884 filtered out; finished in 0.00s
+
+
+running 1 test
+test native_artifact::program::compact::integer_windows::kernel::reuse::complete_row_pairs_end_at_the_last_proved_tap ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1884 filtered out; finished in 0.00s
+
+
+running 1 test
+test native_artifact::program::compact::integer_windows::kernel::reuse::row_pairing_requires_multiple_vectors_within_the_trip_budget ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1884 filtered out; finished in 0.00s
+
+
+running 1 test
+test native_artifact::program::compact::private_indexed_runs::ordered_float_fold::paired::origins::first_comparison_must_settle_both_origin_lanes ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1884 filtered out; finished in 0.00s
+
+
+running 1 test
+test native_artifact::program::compact::integer_windows::kernel::reuse::border_identity_requires_independent_weights_and_the_requested_cell ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1884 filtered out; finished in 0.00s
+
+
+running 1 test
+test native_artifact::program::compact::private_indexed_runs::ordered_float_fold::ranges::clipped::tests::only_strict_counted_subspans_use_local_placement ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1884 filtered out; finished in 0.00s
+
+
+running 1 test
+test native_artifact::program::compact::private_indexed_runs::ordered_float_fold::ranges::schedule::fixed_index_requires_the_complete_cursor_set ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1884 filtered out; finished in 0.00s

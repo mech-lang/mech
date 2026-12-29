@@ -1,0 +1,7 @@
+{
+  "baseline": "6545c916b2900177b2920603829616b7ff94ba2b",
+  "candidate": "527da6d6733dfc5d51791350c52ea17da88913f7",
+  "optimization_result_sha256": "f769d4bf11b6aa586f40cc34f408bb047fb590bee2c2e31ed0b8099963afe6d7",
+  "frozen_before_holdout": true,
+  "reason": "Use shared ordered SIMD terms for branches decided by both lanes of a contiguous range. Four supported gains on three sizes, including +13.5% stock and +24.4% large complete calls. Keep the small entry gain despite the inconclusive small complete-call dip. Freeze on the changed optimization cases before opening the holdout."
+}

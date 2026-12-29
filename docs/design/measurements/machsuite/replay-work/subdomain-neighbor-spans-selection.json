@@ -1,0 +1,7 @@
+{
+  "baseline": "16702c159e8e392fb2aae1961926bef7c7306e77",
+  "candidate": "ba8e89e32cd0244c2356095e04a44de385b75139",
+  "optimization_result_sha256": "8f38d6188e379f43a1e2f3e64aa075af1e0031870a3a63037e51d254a75882bf",
+  "frozen_before_holdout": true,
+  "reason": "Retain the previously confirmed stock entry and large complete-call and entry gains under the strict subdomain proof. The primary and both diagnostic A/B/C binaries and placements for stock and large match the first trial byte for byte. Restore the accepted small executable at both boundaries. In the fresh primary run all changed speedup intervals span zero; the 0x2e80 large-entry diagnostic independently confirms a gain, and no fresh changed comparison confirms a regression."
+}

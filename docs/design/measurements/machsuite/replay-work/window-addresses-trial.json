@@ -1,0 +1,7 @@
+{
+  "baseline": "54ac4bcea9bba69a3339addae857f20f0d5b0ee7",
+  "candidate": "a7606e57d6a595195acea117193ef3aa26599b0d",
+  "optimization_result_sha256": "efdd07c3d98f78fcb4990275521a00d32eea437326247d52c14269a474859d27",
+  "selected": false,
+  "reason": "A shared output base reduced the stock Stencil 2D main loop from 123 instructions to 107 for 24 results. Small and large have odd row strides, so only their final unbatched rows changed. Small entry improved 6.8% at the median, with a paired 95% interval from exactly 0.0% to +14.3%. Stock and large entry gains were inconclusive. Stock complete calls lost 4.0% at the median, also inconclusive. All 550 focused tests, 6,912 independent vector tests, and 1,544 linked recovery comparisons passed. Save this version and try sharing an address within each row so odd strides benefit from the main loop as well. No measured improvement excluded zero, and the 27 untouched executables did not influence the decision."
+}

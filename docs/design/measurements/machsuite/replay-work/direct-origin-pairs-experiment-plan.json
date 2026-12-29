@@ -1,0 +1,13 @@
+{
+  "previous": "e7c57b3e4d7586f98c43e42a687cd0e2912d668d",
+  "candidate": "5ed0caba149f96a7fe703086f9af78eae6aa8b54",
+  "profile": "d74fb89d2e2ccd0fe34d5834c0b81ab4f1285ba2998f01652cc7d0eb278420b1",
+  "proof": "ffa1616ebf277dfd7305017807be8f43f89535aa9d3cdbd4fce61f3e343c3bbf",
+  "changed": [
+    "md-grid/small"
+  ],
+  "hypothesis": "On direct streams eliminate the duplicate middle lane and calculate the second address with a fixed offset. Preserve overlapping tails only where they can avoid staging a reused neighborhood. Recover the old direct worker and retain the two packed workers exactly.",
+  "design": "All 30 primary cases. Every changed case gets two fixed entries and a first-paired-vector-division matched arm. Four equal layout weights with 48 paired blocks and all six ABC orders eight times per layout and boundary. 10000 bootstrap draws. Compiled entry and complete call.",
+  "criterion": "Retain supported local gains in changed cases. Diagnose confirmed tradeoffs. Ignore variation on identical workers. Parity requires both unrounded upper 95% Mech/C bounds below one. Freeze before opening holdout.",
+  "schedule": "16ace0287a6efe3e0cd90adc275f85d8b7820df154096f1350f479d29b0a1d03"
+}

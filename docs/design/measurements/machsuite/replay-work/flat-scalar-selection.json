@@ -1,0 +1,7 @@
+{
+  "baseline": "0c3efcc96dc352f4221cb081e68e91fabdc3bf91",
+  "candidate": "6fddb01d70fcb23b072b6d81f423f1715938ac4f",
+  "optimization_result_sha256": "781893ac4e8ad23a9137c451413df1daa590cf74f1027176b73c5f79ac1712f0",
+  "frozen_before_holdout": true,
+  "reason": "Both boundaries improve at all three Backprop sizes. All six paired 95% intervals are above zero for this general scalar broadcast and shared division lowering. Frozen before holdout qualification."
+}

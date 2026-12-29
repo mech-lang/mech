@@ -1,0 +1,37 @@
+{
+  "stages": {
+    "binding": {
+      "speedup": 1.224,
+      "ci95": [
+        0.834,
+        1.748502994011976
+      ],
+      "difference_vs_parent_total": -0.00766563241467421
+    },
+    "native": {
+      "speedup": 0.995717984465246,
+      "ci95": [
+        0.9265196441808747,
+        1.1069435141772717
+      ],
+      "difference_vs_parent_total": 0.003924073736083227
+    },
+    "cleanup": {
+      "speedup": 1.0,
+      "ci95": [
+        0.7496251874062968,
+        1.168
+      ],
+      "difference_vs_parent_total": 0.0
+    },
+    "total": {
+      "speedup": 1.0151710187568959,
+      "ci95": [
+        0.9556065197804898,
+        1.1219512195121952
+      ]
+    }
+  },
+  "plan_sha": "a062496ca03b8c42ae607eb2411e25a872481b448a1e73384bde685cdc86670b",
+  "observations_sha": "45c9cb6488ab88f3fb8fead7e6e32c053ac1f5e7d0261952159e2289bde9c992"
+}

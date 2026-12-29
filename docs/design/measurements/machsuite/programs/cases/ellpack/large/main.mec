@@ -1,0 +1,14 @@
+-- Each ELLPACK row consumes all ten stride-fixed entries in source order.
+#EllRow(weights<[f64]:9880,1>, columns<[u64]:9880,1>, vector<[f64]:988,1>, first<u64>) => <f64>
+  | :Term(index<u64>, total<f64>)
+  | :Done(total<f64>).
+#EllRow(weights, columns, vector, first) -> :Term(first, 0.0)
+  :Term(index, total)
+    | index < first + 10u64 -> {
+        col := columns[index] + 1u64
+        term := weights[index] * vector[col]
+      } -> :Term(index + 1u64, total + term)
+    | * -> :Done(total)
+  :Done(total) => total.
+
+[#EllRow(weights<[f64]:9880,1>, columns<[u64]:9880,1>, vector<[f64]:988,1>, (row - 1u64) * 10u64 + 1u64) | row <- 1u64..=988u64]'

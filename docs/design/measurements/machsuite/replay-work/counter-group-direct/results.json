@@ -1,0 +1,152 @@
+{
+  "4-8/histogram/original": {
+    "comparisons": 1980,
+    "before": "eef1a286ed0ddb0dbefe557fb8834aae2cd0dae2733d6b80eecc9c45cc68f824",
+    "after": "a2bc19727f4c8edfdd6da35bbc982bfd0f6337adc689bf14c90d19be70d522ed"
+  },
+  "4-8/histogram/decoded": {
+    "comparisons": 1980,
+    "before": "eef1a286ed0ddb0dbefe557fb8834aae2cd0dae2733d6b80eecc9c45cc68f824",
+    "after": "a2bc19727f4c8edfdd6da35bbc982bfd0f6337adc689bf14c90d19be70d522ed"
+  },
+  "4-8/histogram-mismatched/original": {
+    "comparisons": 1980,
+    "before": "e76d26d5f552359e1c7ee4d39f64b249a22be833514d8c570d83d5f71eff78f0",
+    "after": "e76d26d5f552359e1c7ee4d39f64b249a22be833514d8c570d83d5f71eff78f0"
+  },
+  "4-8/histogram-mismatched/decoded": {
+    "comparisons": 1980,
+    "before": "e76d26d5f552359e1c7ee4d39f64b249a22be833514d8c570d83d5f71eff78f0",
+    "after": "e76d26d5f552359e1c7ee4d39f64b249a22be833514d8c570d83d5f71eff78f0"
+  },
+  "4-8/unsigned/original": {
+    "comparisons": 1980,
+    "before": "62290bf06bae180d7024593210bfc5035a2e83c52bf4fcf0826812b3fa7eeb50",
+    "after": "79f9b8718594472f2e7f2539dd8186605d8f2890017ca15a1f74f6545a533303"
+  },
+  "4-8/unsigned/decoded": {
+    "comparisons": 1980,
+    "before": "62290bf06bae180d7024593210bfc5035a2e83c52bf4fcf0826812b3fa7eeb50",
+    "after": "79f9b8718594472f2e7f2539dd8186605d8f2890017ca15a1f74f6545a533303"
+  },
+  "4-8/unsigned-mismatched/original": {
+    "comparisons": 1980,
+    "before": "b21079738d58da749d0756452f8c0e46bbf7269e9bd8bf24dbf71a64a2377efc",
+    "after": "b21079738d58da749d0756452f8c0e46bbf7269e9bd8bf24dbf71a64a2377efc"
+  },
+  "4-8/unsigned-mismatched/decoded": {
+    "comparisons": 1980,
+    "before": "b21079738d58da749d0756452f8c0e46bbf7269e9bd8bf24dbf71a64a2377efc",
+    "after": "b21079738d58da749d0756452f8c0e46bbf7269e9bd8bf24dbf71a64a2377efc"
+  },
+  "4-8/scatter/original": {
+    "comparisons": 1800,
+    "before": "dff53e8b959b9da4477ec65392420a8d017cae4ee5716187c5b9ba303b523206",
+    "after": "a8e0ce059fd3da81b224b3658ae580fca236b2b2c46e10825bfa18434e08a218"
+  },
+  "4-8/scatter/decoded": {
+    "comparisons": 1800,
+    "before": "dff53e8b959b9da4477ec65392420a8d017cae4ee5716187c5b9ba303b523206",
+    "after": "a8e0ce059fd3da81b224b3658ae580fca236b2b2c46e10825bfa18434e08a218"
+  },
+  "4-8/scatter-mismatched/original": {
+    "comparisons": 1800,
+    "before": "36a8972c62f588522a0cd53b9d96fe1041e3b9da970ab919b79ef09470c4104b",
+    "after": "36a8972c62f588522a0cd53b9d96fe1041e3b9da970ab919b79ef09470c4104b"
+  },
+  "4-8/scatter-mismatched/decoded": {
+    "comparisons": 1800,
+    "before": "36a8972c62f588522a0cd53b9d96fe1041e3b9da970ab919b79ef09470c4104b",
+    "after": "36a8972c62f588522a0cd53b9d96fe1041e3b9da970ab919b79ef09470c4104b"
+  },
+  "3-9/histogram/original": {
+    "comparisons": 1860,
+    "before": "164b7079f09011285d42789a438a014288b21f6f1cf21a9253540872797cd2d4",
+    "after": "7cd2e76edf479ab4151c9adf85f2a6c533bf2a6b1263267f39a68fc8d35ee934"
+  },
+  "3-9/histogram/decoded": {
+    "comparisons": 1860,
+    "before": "164b7079f09011285d42789a438a014288b21f6f1cf21a9253540872797cd2d4",
+    "after": "7cd2e76edf479ab4151c9adf85f2a6c533bf2a6b1263267f39a68fc8d35ee934"
+  },
+  "3-9/unsigned/original": {
+    "comparisons": 1860,
+    "before": "51f073774221f027a7f948f681d378bc951e928e6e9eaadac549adad50003e35",
+    "after": "f9b72dd207a1cb6a4dbe4ca755402d630412f7990970724276cc64c686b4ba96"
+  },
+  "3-9/unsigned/decoded": {
+    "comparisons": 1860,
+    "before": "51f073774221f027a7f948f681d378bc951e928e6e9eaadac549adad50003e35",
+    "after": "f9b72dd207a1cb6a4dbe4ca755402d630412f7990970724276cc64c686b4ba96"
+  },
+  "3-9/scatter/original": {
+    "comparisons": 1680,
+    "before": "235fbc69122ee907f4b5c0413bdbeb93d1004b05cd55908a9ad9beef9a275951",
+    "after": "a578f627e23b68281baddb866bb537bce951879c9af26e151493231a39daca2c"
+  },
+  "3-9/scatter/decoded": {
+    "comparisons": 1680,
+    "before": "235fbc69122ee907f4b5c0413bdbeb93d1004b05cd55908a9ad9beef9a275951",
+    "after": "a578f627e23b68281baddb866bb537bce951879c9af26e151493231a39daca2c"
+  },
+  "2-8/histogram/original": {
+    "comparisons": 1740,
+    "before": "a20ee0c404a570ce4fc90c3189c4376250b4da223f88015a4e0e42813d8bdb27",
+    "after": "fadfe174b6f057499c715300ce54db812ec24ed55479641e73bfd37bb5473c92"
+  },
+  "2-8/histogram/decoded": {
+    "comparisons": 1740,
+    "before": "a20ee0c404a570ce4fc90c3189c4376250b4da223f88015a4e0e42813d8bdb27",
+    "after": "fadfe174b6f057499c715300ce54db812ec24ed55479641e73bfd37bb5473c92"
+  },
+  "2-8/unsigned/original": {
+    "comparisons": 1740,
+    "before": "e338d97dbe9788ee06ac7dbf5ebc2da2044b4675881d2dade2ec4e22d75ccfd9",
+    "after": "122d1347ca29c230d88393bf3e5faef59debdd718ed90f9e443d2e46ee9e2562"
+  },
+  "2-8/unsigned/decoded": {
+    "comparisons": 1740,
+    "before": "e338d97dbe9788ee06ac7dbf5ebc2da2044b4675881d2dade2ec4e22d75ccfd9",
+    "after": "122d1347ca29c230d88393bf3e5faef59debdd718ed90f9e443d2e46ee9e2562"
+  },
+  "2-8/scatter/original": {
+    "comparisons": 1560,
+    "before": "06dcbabb601f4f8a17701d8e853938314dafdbbc014b5272aaf77b6561794d43",
+    "after": "1f066351316cb0b1d7c0c95a4af594eca23f5e20ab50b34ce22269268e579bb6"
+  },
+  "2-8/scatter/decoded": {
+    "comparisons": 1560,
+    "before": "06dcbabb601f4f8a17701d8e853938314dafdbbc014b5272aaf77b6561794d43",
+    "after": "1f066351316cb0b1d7c0c95a4af594eca23f5e20ab50b34ce22269268e579bb6"
+  },
+  "4-9/histogram/original": {
+    "comparisons": 1980,
+    "before": "3764e5fb6515fbf7f8bada1329c9b7578c729457fa4e8c5a521532e6622c80a0",
+    "after": "e990a5c5868d093415420855eebb16270e7c3d0124e6817f56f16bcd6f04e545"
+  },
+  "4-9/histogram/decoded": {
+    "comparisons": 1980,
+    "before": "3764e5fb6515fbf7f8bada1329c9b7578c729457fa4e8c5a521532e6622c80a0",
+    "after": "e990a5c5868d093415420855eebb16270e7c3d0124e6817f56f16bcd6f04e545"
+  },
+  "4-9/unsigned/original": {
+    "comparisons": 1980,
+    "before": "207f9e0e4b9a4e3bac0fa04815fd444afcff4c3131501a02ac5ddd6ae44442cb",
+    "after": "bb982a053ecef89376e6e25295f83489ee10d9b76d227673fd2080f6d4b42db9"
+  },
+  "4-9/unsigned/decoded": {
+    "comparisons": 1980,
+    "before": "207f9e0e4b9a4e3bac0fa04815fd444afcff4c3131501a02ac5ddd6ae44442cb",
+    "after": "bb982a053ecef89376e6e25295f83489ee10d9b76d227673fd2080f6d4b42db9"
+  },
+  "4-9/scatter/original": {
+    "comparisons": 1800,
+    "before": "1c9e84ba66df1c96810d09371ce2232982d5a78bc54cb4cd001cfd24b246f02e",
+    "after": "202a8ff5622400bb741feda57b93a1c2c50bc8eb7be65b6fb840e8e57f001b1b"
+  },
+  "4-9/scatter/decoded": {
+    "comparisons": 1800,
+    "before": "1c9e84ba66df1c96810d09371ce2232982d5a78bc54cb4cd001cfd24b246f02e",
+    "after": "202a8ff5622400bb741feda57b93a1c2c50bc8eb7be65b6fb840e8e57f001b1b"
+  }
+}

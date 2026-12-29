@@ -1,0 +1,14 @@
+{
+  "previous": "f5713c28e13cde916ce7a0b98aad162914d861d3",
+  "candidate": "cf9293f827bfa4552e6275a9ab556c901d6b10f5",
+  "profile": "8dbd750b9575400949cb263260a78085cfd1750a5dde2da95ffd5e31ca1e0f06",
+  "proof": "1375b839c6cfa5a1bb631446ed135abcd7c6846e7613329d80f831deb6752df5",
+  "changed": [
+    "stencil3d/stock",
+    "stencil3d/large"
+  ],
+  "hypothesis": "Use the unpublished result tail as packed workspace for complete-row maps once both possible widths have separate nonoverlap proofs. Remove one scratch request and release per call.",
+  "design": "All 30 primary cases. Every changed case gets two fixed entries and a stencil-arithmetic-loop matched arm. Four equal layout weights with 48 paired blocks and all six ABC orders eight times per layout and boundary. 10000 bootstrap draws. Compiled entry and complete call.",
+  "criterion": "Retain supported local gains in changed cases. Diagnose confirmed tradeoffs. Ignore variation on identical workers. Parity requires both unrounded upper 95% Mech/C bounds below one. Freeze before opening holdout.",
+  "schedule": "12a00abd81b750850f31cf1f0784a973e81fca72220ce4f7f6935c4a302ef03b"
+}

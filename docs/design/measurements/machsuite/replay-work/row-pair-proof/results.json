@@ -1,0 +1,565 @@
+{
+  "stencil2d/small": {
+    "before": {
+      "leaf_bytes": 836,
+      "sha": "fed4322dfb58443169c3233fc7327708936780636780a60561e693a0a887b078",
+      "scan": {
+        "lo": 52,
+        "hi": 152,
+        "ops": {
+          "ldp": 4,
+          "sqxtn.2s": 4,
+          "sqxtn2.4s": 4,
+          "stp": 2,
+          "sub": 1,
+          "add": 2,
+          "abs.4s": 4,
+          "umax.4s": 4,
+          "cbnz": 1
+        },
+        "size": 26,
+        "stack": 0,
+        "loads": 8
+      },
+      "vectors": [
+        {
+          "lo": 544,
+          "hi": 656,
+          "ops": {
+            "add": 4,
+            "ldr": 3,
+            "ldur": 6,
+            "mul.4s": 1,
+            "mla.4s": 8,
+            "sshll.2d": 1,
+            "lsl": 1,
+            "str": 2,
+            "sshll2.2d": 1,
+            "cmp": 1,
+            "b.lo": 1
+          },
+          "size": 29,
+          "stack": 0,
+          "loads": 9
+        }
+      ],
+      "main": {
+        "lo": 544,
+        "hi": 656,
+        "ops": {
+          "add": 4,
+          "ldr": 3,
+          "ldur": 6,
+          "mul.4s": 1,
+          "mla.4s": 8,
+          "sshll.2d": 1,
+          "lsl": 1,
+          "str": 2,
+          "sshll2.2d": 1,
+          "cmp": 1,
+          "b.lo": 1
+        },
+        "size": 29,
+        "stack": 0,
+        "loads": 9
+      },
+      "addresses": {
+        "entry": 4295212416,
+        "whole": 4295212416
+      },
+      "samples": [
+        {
+          "total": 2267,
+          "leaf": 2199,
+          "scan": 664,
+          "main": 1103
+        },
+        {
+          "total": 1378,
+          "leaf": 1338,
+          "scan": 429,
+          "main": 649
+        }
+      ],
+      "rows": 61,
+      "width": 29,
+      "retired_vector_reads": 3843,
+      "paired_scalar_tail_terms": 549
+    },
+    "after": {
+      "leaf_bytes": 1108,
+      "sha": "2b77702c81cb3c8478e51fffedf43dae58ed0d8fe7bee85cdd452eb2e3545ced",
+      "scan": {
+        "lo": 56,
+        "hi": 156,
+        "ops": {
+          "ldp": 4,
+          "sqxtn.2s": 4,
+          "sqxtn2.4s": 4,
+          "stp": 2,
+          "sub": 1,
+          "add": 2,
+          "abs.4s": 4,
+          "umax.4s": 4,
+          "cbnz": 1
+        },
+        "size": 26,
+        "stack": 0,
+        "loads": 8
+      },
+      "vectors": [
+        {
+          "lo": 812,
+          "hi": 920,
+          "ops": {
+            "add": 3,
+            "ldr": 3,
+            "ldur": 6,
+            "mul.4s": 1,
+            "mla.4s": 8,
+            "sshll.2d": 1,
+            "lsl": 1,
+            "str": 2,
+            "sshll2.2d": 1,
+            "cmp": 1,
+            "b.lo": 1
+          },
+          "size": 28,
+          "stack": 0,
+          "loads": 9
+        },
+        {
+          "lo": 440,
+          "hi": 636,
+          "ops": {
+            "add": 8,
+            "ldr": 4,
+            "ldur": 8,
+            "mul.4s": 2,
+            "mla.4s": 16,
+            "sshll.2d": 2,
+            "lsl": 2,
+            "str": 4,
+            "sshll2.2d": 2,
+            "cmp": 1,
+            "b.lo": 1
+          },
+          "size": 50,
+          "stack": 0,
+          "loads": 12
+        }
+      ],
+      "main": {
+        "lo": 440,
+        "hi": 636,
+        "ops": {
+          "add": 8,
+          "ldr": 4,
+          "ldur": 8,
+          "mul.4s": 2,
+          "mla.4s": 16,
+          "sshll.2d": 2,
+          "lsl": 2,
+          "str": 4,
+          "sshll2.2d": 2,
+          "cmp": 1,
+          "b.lo": 1
+        },
+        "size": 50,
+        "stack": 0,
+        "loads": 12
+      },
+      "addresses": {
+        "entry": 4295212416,
+        "whole": 4295212416
+      },
+      "samples": [
+        {
+          "total": 1738,
+          "leaf": 1687,
+          "scan": 614,
+          "main": 853
+        },
+        {
+          "total": 1049,
+          "leaf": 1016,
+          "scan": 331,
+          "main": 538
+        }
+      ],
+      "rows": 61,
+      "width": 29,
+      "retired_vector_reads": 2583,
+      "paired_scalar_tail_terms": 369
+    }
+  },
+  "stencil2d/stock": {
+    "before": {
+      "leaf_bytes": 784,
+      "sha": "a645601cb01036dab56dff51483e376b8335aa50d5bd62eda17316d302cd3e35",
+      "scan": {
+        "lo": 36,
+        "hi": 136,
+        "ops": {
+          "ldp": 4,
+          "sqxtn.2s": 4,
+          "sqxtn2.4s": 4,
+          "stp": 2,
+          "sub": 1,
+          "add": 2,
+          "abs.4s": 4,
+          "umax.4s": 4,
+          "cbnz": 1
+        },
+        "size": 26,
+        "stack": 0,
+        "loads": 8
+      },
+      "vectors": [
+        {
+          "lo": 400,
+          "hi": 532,
+          "ops": {
+            "lsl": 2,
+            "add": 8,
+            "ldr": 7,
+            "ldur": 2,
+            "mul.4s": 1,
+            "mla.4s": 8,
+            "sshll.2d": 1,
+            "str": 2,
+            "sshll2.2d": 1,
+            "cmp": 1,
+            "b.lo": 1
+          },
+          "size": 34,
+          "stack": 0,
+          "loads": 9
+        }
+      ],
+      "main": {
+        "lo": 400,
+        "hi": 532,
+        "ops": {
+          "lsl": 2,
+          "add": 8,
+          "ldr": 7,
+          "ldur": 2,
+          "mul.4s": 1,
+          "mla.4s": 8,
+          "sshll.2d": 1,
+          "str": 2,
+          "sshll2.2d": 1,
+          "cmp": 1,
+          "b.lo": 1
+        },
+        "size": 34,
+        "stack": 0,
+        "loads": 9
+      },
+      "addresses": {
+        "entry": 4295227264,
+        "whole": 4295227264
+      },
+      "samples": [
+        {
+          "total": 2638,
+          "leaf": 2486,
+          "scan": 756,
+          "main": 1477
+        },
+        {
+          "total": 1588,
+          "leaf": 1497,
+          "scan": 485,
+          "main": 868
+        }
+      ],
+      "rows": 126,
+      "width": 62,
+      "retired_vector_reads": 17010,
+      "paired_scalar_tail_terms": 2268
+    },
+    "after": {
+      "leaf_bytes": 996,
+      "sha": "6eaf5fab7456aa42c4ceb1143388a0c759f9cc4fc224af221a2d1040f7e75cef",
+      "scan": {
+        "lo": 36,
+        "hi": 136,
+        "ops": {
+          "ldp": 4,
+          "sqxtn.2s": 4,
+          "sqxtn2.4s": 4,
+          "stp": 2,
+          "sub": 1,
+          "add": 2,
+          "abs.4s": 4,
+          "umax.4s": 4,
+          "cbnz": 1
+        },
+        "size": 26,
+        "stack": 0,
+        "loads": 8
+      },
+      "vectors": [
+        {
+          "lo": 376,
+          "hi": 592,
+          "ops": {
+            "lsl": 3,
+            "add": 12,
+            "ldr": 8,
+            "ldur": 4,
+            "mul.4s": 2,
+            "mla.4s": 16,
+            "sshll.2d": 2,
+            "str": 4,
+            "sshll2.2d": 2,
+            "cmp": 1,
+            "b.lo": 1
+          },
+          "size": 55,
+          "stack": 0,
+          "loads": 12
+        }
+      ],
+      "main": {
+        "lo": 376,
+        "hi": 592,
+        "ops": {
+          "lsl": 3,
+          "add": 12,
+          "ldr": 8,
+          "ldur": 4,
+          "mul.4s": 2,
+          "mla.4s": 16,
+          "sshll.2d": 2,
+          "str": 4,
+          "sshll2.2d": 2,
+          "cmp": 1,
+          "b.lo": 1
+        },
+        "size": 55,
+        "stack": 0,
+        "loads": 12
+      },
+      "addresses": {
+        "entry": 4295227264,
+        "whole": 4295227264
+      },
+      "samples": [
+        {
+          "total": 2663,
+          "leaf": 2499,
+          "scan": 806,
+          "main": 1366
+        },
+        {
+          "total": 1466,
+          "leaf": 1408,
+          "scan": 475,
+          "main": 750
+        }
+      ],
+      "rows": 126,
+      "width": 62,
+      "retired_vector_reads": 11340,
+      "paired_scalar_tail_terms": 1512
+    }
+  },
+  "stencil2d/large": {
+    "before": {
+      "leaf_bytes": 1000,
+      "sha": "0ff8cc9a8a3abcb133f07a47712ee3fe7e2435c3453dd261aade863a2a0cf48a",
+      "scan": {
+        "lo": 40,
+        "hi": 140,
+        "ops": {
+          "ldp": 4,
+          "sqxtn.2s": 4,
+          "sqxtn2.4s": 4,
+          "stp": 2,
+          "sub": 1,
+          "add": 2,
+          "abs.4s": 4,
+          "umax.4s": 4,
+          "cbnz": 1
+        },
+        "size": 26,
+        "stack": 0,
+        "loads": 8
+      },
+      "vectors": [
+        {
+          "lo": 520,
+          "hi": 656,
+          "ops": {
+            "lsl": 2,
+            "add": 9,
+            "ldr": 7,
+            "ldur": 2,
+            "mul.4s": 1,
+            "mla.4s": 8,
+            "sshll.2d": 1,
+            "str": 2,
+            "sshll2.2d": 1,
+            "cmp": 1,
+            "b.lo": 1
+          },
+          "size": 35,
+          "stack": 0,
+          "loads": 9
+        }
+      ],
+      "main": {
+        "lo": 520,
+        "hi": 656,
+        "ops": {
+          "lsl": 2,
+          "add": 9,
+          "ldr": 7,
+          "ldur": 2,
+          "mul.4s": 1,
+          "mla.4s": 8,
+          "sshll.2d": 1,
+          "str": 2,
+          "sshll2.2d": 1,
+          "cmp": 1,
+          "b.lo": 1
+        },
+        "size": 35,
+        "stack": 0,
+        "loads": 9
+      },
+      "addresses": {
+        "entry": 4295220992,
+        "whole": 4295220992
+      },
+      "samples": [
+        {
+          "total": 4643,
+          "leaf": 4555,
+          "scan": 1259,
+          "main": 2899
+        },
+        {
+          "total": 2867,
+          "leaf": 2800,
+          "scan": 744,
+          "main": 1773
+        }
+      ],
+      "rows": 255,
+      "width": 127,
+      "retired_vector_reads": 71145,
+      "paired_scalar_tail_terms": 6885
+    },
+    "after": {
+      "leaf_bytes": 1704,
+      "sha": "2daa8b1492e9d87bb7512a1205476fac6b5ae16330d5b233b36315f4f9541cb6",
+      "scan": {
+        "lo": 48,
+        "hi": 148,
+        "ops": {
+          "ldp": 4,
+          "sqxtn.2s": 4,
+          "sqxtn2.4s": 4,
+          "stp": 2,
+          "sub": 1,
+          "add": 2,
+          "abs.4s": 4,
+          "umax.4s": 4,
+          "cbnz": 1
+        },
+        "size": 26,
+        "stack": 0,
+        "loads": 8
+      },
+      "vectors": [
+        {
+          "lo": 1160,
+          "hi": 1296,
+          "ops": {
+            "lsl": 2,
+            "add": 8,
+            "ldr": 7,
+            "ldur": 2,
+            "mul.4s": 1,
+            "mla.4s": 8,
+            "sshll.2d": 1,
+            "str": 2,
+            "sshll2.2d": 1,
+            "mov": 1,
+            "cmp": 1,
+            "b.lo": 1
+          },
+          "size": 35,
+          "stack": 0,
+          "loads": 9
+        },
+        {
+          "lo": 448,
+          "hi": 668,
+          "ops": {
+            "lsl": 3,
+            "add": 13,
+            "ldr": 8,
+            "ldur": 4,
+            "mul.4s": 2,
+            "mla.4s": 16,
+            "sshll.2d": 2,
+            "str": 4,
+            "sshll2.2d": 2,
+            "cmp": 1,
+            "b.lo": 1
+          },
+          "size": 56,
+          "stack": 0,
+          "loads": 12
+        }
+      ],
+      "main": {
+        "lo": 448,
+        "hi": 668,
+        "ops": {
+          "lsl": 3,
+          "add": 13,
+          "ldr": 8,
+          "ldur": 4,
+          "mul.4s": 2,
+          "mla.4s": 16,
+          "sshll.2d": 2,
+          "str": 4,
+          "sshll2.2d": 2,
+          "cmp": 1,
+          "b.lo": 1
+        },
+        "size": 56,
+        "stack": 0,
+        "loads": 12
+      },
+      "addresses": {
+        "entry": 4295220992,
+        "whole": 4295220992
+      },
+      "samples": [
+        {
+          "total": 4352,
+          "leaf": 4262,
+          "scan": 1266,
+          "main": 2511
+        },
+        {
+          "total": 2687,
+          "leaf": 2612,
+          "scan": 784,
+          "main": 1536
+        }
+      ],
+      "rows": 255,
+      "width": 127,
+      "retired_vector_reads": 47523,
+      "paired_scalar_tail_terms": 4599
+    }
+  }
+}

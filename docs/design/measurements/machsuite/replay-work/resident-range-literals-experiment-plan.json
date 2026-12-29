@@ -1,0 +1,15 @@
+{
+  "previous": "9d0ae231941a11f41976020db1a551ad7ff3ee1f",
+  "candidate": "b37f3156a76a2cfba3065cc871035d9692bbe3b1",
+  "profile": "06c31e976dc7fbfb9b42e4d824334f58259f512ddcb2ad28f4848be1f014f418",
+  "proof": "0103fbb318a8f4bf77a77dd61fac2e3ee46b13d22b7478d7bb8d2002e7d71aa8",
+  "changed": [
+    "md-grid/small",
+    "md-grid/stock",
+    "md-grid/large"
+  ],
+  "hypothesis": "Combine a continuous one-based range traversal with update-local exact SIMD constants. Remove both per-record work and duplicated stack reloads witnessed inside the continuous loop, preserving strict member order.",
+  "design": "All 30 primary cases. Every changed case gets two fixed entries and a first-paired-vector-division matched arm. Four equal layout weights with 48 paired blocks and all six ABC orders eight times per layout and boundary. 10000 bootstrap draws. Compiled entry and complete call.",
+  "criterion": "Retain supported local gains in changed cases. Diagnose confirmed tradeoffs. Ignore variation on identical workers. Parity requires both unrounded upper 95% Mech/C bounds below one. Freeze before opening holdout.",
+  "schedule": "16ace0287a6efe3e0cd90adc275f85d8b7820df154096f1350f479d29b0a1d03"
+}

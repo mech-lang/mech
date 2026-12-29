@@ -1,0 +1,38 @@
+{
+  "Optimization/whole": {
+    "geometric_mean": {
+      "baseline": 1.3154398312894335,
+      "candidate": 1.3188930378417407,
+      "speedup": 0.9973817387360252
+    },
+    "parity": 6,
+    "cases": 30
+  },
+  "Optimization/entry": {
+    "geometric_mean": {
+      "baseline": 1.3816325385332415,
+      "candidate": 1.3913475948954817,
+      "speedup": 0.9930175202818604
+    },
+    "parity": 5,
+    "cases": 30
+  },
+  "Frozen holdout/whole": {
+    "geometric_mean": {
+      "baseline": 3.67778867698608,
+      "candidate": 3.6713334633428722,
+      "speedup": 1.0017582749449654
+    },
+    "parity": 1,
+    "cases": 9
+  },
+  "Frozen holdout/entry": {
+    "geometric_mean": {
+      "baseline": 3.674890956305841,
+      "candidate": 3.7051146921028906,
+      "speedup": 0.9918426989962097
+    },
+    "parity": 1,
+    "cases": 9
+  }
+}

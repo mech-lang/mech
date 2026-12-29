@@ -1,0 +1,15 @@
+{
+  "previous": "16d8b4a02e69414d7e5d2561ed1bd53aba3c8ad9",
+  "candidate": "c9e7c9fb9c882e6e7240344551453ba533e3ec42",
+  "profile": "f4511d24fccbc8fc5a2c79cac5e3c690900130decf4c11b2218c93993b57aa22",
+  "proof": "368148d399082dde3f588899c59df42a0f413e1ae6e090e987f764bd14779aa0",
+  "changed": [
+    "md-grid/small",
+    "md-grid/stock",
+    "md-grid/large"
+  ],
+  "hypothesis": "Keep immutable shape, stream bound and borrowing predicates at call entry during code generation. Verify that the repeated origin loop no longer recomputes the descriptor checks and that all ordinary failure points are retained.",
+  "design": "All 30 primary cases. Every changed case gets two fixed entries and a first-paired-vector-division matched arm. Four equal layout weights with 48 paired blocks and all six ABC orders eight times per layout and boundary. 10000 bootstrap draws. Compiled entry and complete call.",
+  "criterion": "Retain supported local gains in changed cases. Diagnose confirmed tradeoffs. Ignore variation on identical workers. Parity requires both unrounded upper 95% Mech/C bounds below one. Freeze before opening holdout.",
+  "schedule": "d1be9be69e9c1015aaa001cf92f9e231e8ccdfe78d7606dc7bb3bf04e96003b2"
+}

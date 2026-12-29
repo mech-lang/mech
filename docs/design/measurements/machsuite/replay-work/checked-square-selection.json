@@ -1,0 +1,11 @@
+{
+  "baseline": "b25ac2a18b2758c1a437f0f9afa931498fce056f",
+  "candidate": "a5384ef0efb80c732c6c6329e0d5a925244b5fed",
+  "earlier": "26824db469fef1bace79ce233eb1a45331f6e73a",
+  "frozen_before_holdout": true,
+  "optimization_result_sha256": "8142f348044b3490280a395b79f540fc4cc31f3a576989318fdf9c2df032f498",
+  "optimization_qualification_sha256": "3d1b05406411c722668e4328d7a071e8c27fe61565d50fd4fcf6fc3230c33c35",
+  "checked_span_replay_sha256": "c933b61c269f98107fb6d15e4f20b2dbecade1dbb519227cda57559fb78552e1",
+  "recovery_replay_sha256": "c33d203b60b5192a6a69424d20e740179f38258438b584e9f08817e7a3217b36",
+  "reason": "Retain the ordered square-fold gains on all three Backprop sizes, with fresh confidence intervals above zero gain at both boundaries versus both comparators."
+}

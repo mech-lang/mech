@@ -1,0 +1,50 @@
+{
+  "A/173": {
+    "pack_samples": 583,
+    "total": 1975,
+    "paired_load": 91,
+    "structure_load": 0,
+    "paired_store": 9,
+    "narrowing": 233,
+    "transfer": 2,
+    "unpack": 0,
+    "union": 0,
+    "arithmetic": 1185
+  },
+  "A/277": {
+    "pack_samples": 373,
+    "total": 1185,
+    "paired_load": 60,
+    "structure_load": 0,
+    "paired_store": 13,
+    "narrowing": 151,
+    "transfer": 0,
+    "unpack": 0,
+    "union": 0,
+    "arithmetic": 684
+  },
+  "B/173": {
+    "pack_samples": 624,
+    "total": 2011,
+    "paired_load": 106,
+    "structure_load": 0,
+    "paired_store": 171,
+    "narrowing": 0,
+    "transfer": 3,
+    "unpack": 27,
+    "union": 316,
+    "arithmetic": 1152
+  },
+  "B/277": {
+    "pack_samples": 441,
+    "total": 1256,
+    "paired_load": 100,
+    "structure_load": 0,
+    "paired_store": 121,
+    "narrowing": 0,
+    "transfer": 0,
+    "unpack": 22,
+    "union": 198,
+    "arithmetic": 675
+  }
+}

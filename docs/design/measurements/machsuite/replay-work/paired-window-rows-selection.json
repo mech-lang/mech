@@ -1,0 +1,15 @@
+{
+  "baseline": "f5713c28e13cde916ce7a0b98aad162914d861d3",
+  "candidate": "bef5b707d6d37777e200b41c4da3784f60c519b8",
+  "frozen_before_holdout": true,
+  "optimization_result_sha256": "228e8f5a92f886c6ed1899f64c11f874b61c00c97d19078a23149a8b230be21c",
+  "qualification_sha256": "11f9298f15d69415afcf27c2ef14d84192df92b85117fd5a0454bfe65ffac103",
+  "emitted_sha256": "829bff8ea9039b82af796ab38a4ed5d51833769e2038fdd5c4d0a697007c9f20",
+  "timed_sha256": "2ab5268cbe8ab37ec07174516674d08964846cc2479fe3cd3922ce244d09dafd",
+  "all_layouts_sha256": "b948099481c3682c7376460ae03236764632e61b14d901355a401b65fc8a9ebb",
+  "recovery_sha256": "8bbca82a18d22f80f60e1e243c09468b9290480edb12305cba77e95e1a5255b9",
+  "direct_checks_sha256": "6c69859f3e06be0cc0f0a35c502717eb2e133ee4a047a4bf87d175110d8472e1",
+  "reason": "The four equally weighted matched placements support improvements in stencil3d/stock/entry, stencil3d/stock/whole. Confirmed losses in the changed code: stencil3d/small/entry, stencil3d/small/whole. Keep the supported stock improvement. Restore the original one-vector row path separately and verify its code identity.",
+  "alignment_sha256": "19f7342eee7bdc4ebb90b4b2e0f121b41f61869c9d7c0221c33530f78a445a68",
+  "experiment_sha256": "a8c8c278b15a03a7cda7f95fd6fe119a01e2110679d392a08ffb4bd3d71d8273"
+}

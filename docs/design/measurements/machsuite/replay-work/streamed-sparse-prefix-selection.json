@@ -1,0 +1,12 @@
+{
+  "baseline": "0612dbb1898708048c41940ba3b435632831c79c",
+  "candidate": "5123c0941543d3feb007c66d3fa55dc5bcb83543",
+  "optimization_result_sha256": "b5b47af8dd9b8888bbf4cd943a3d4a036fe58e13b5a18de4680ba26f936a1a6c",
+  "timed_word_audit_sha256": "7729c1a1fc5159034704120c994bd661e81630e9def5ae09406523a26bdd2515",
+  "alternate_result_sha256": {
+    "large": "30232e51dad9d01df794519858031c1e4783298733e535ad5aa7f5354a11a4ee"
+  },
+  "broad_stock_diagnosis_sha256": "427ffcd8b8be5fb50ba1de2b5b053e77852445a281082ab534a37501cba59435",
+  "frozen_before_holdout": true,
+  "reason": "Retain the large ELLPACK compiled-entry gain (19.9% primary, 9.7% and 34.6% at the alternate entries, all with positive paired 95% bounds). This emitted numerical object also showed a gain at all three positions in the broad trial. The primary complete-call result is inconclusive. Alternate complete calls gain 17.6% at 0x2e00 and lose 9.7% at 0x2e80. Record this remaining loss separately. The original small and stock schedules have byte-identical workers, and all 29 other optimization workers match. No new strict parity case. All focused tests, original and decoded outputs and linked replay checks passed."
+}

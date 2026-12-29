@@ -1,0 +1,17 @@
+{
+  "previous": "c9e7c9fb9c882e6e7240344551453ba533e3ec42",
+  "candidate": "906d14183a2584589229d9aaf478107dd7f96594",
+  "profile": "94e1ee45b40fc195f6c38a8189437455848d60e63c69354a45446ce45240b87d",
+  "proof": "609234c912ee7bd746cd7d9a72c14e2542bf1339bef90e11b9c69d110e7ae22e",
+  "changed": [
+    "md-grid/small",
+    "md-grid/stock",
+    "md-grid/large"
+  ],
+  "hypothesis": "When adjacent origins share records, remove the one-use tail copy and keep clipped bounds on the rebuild path. Place biased cursor bases inside the selected traversal so that the clip-only spill penalty is avoided. Verify the emitted endpoints, pointer traffic, code size, stack size and arithmetic in every changed object.",
+  "design": "All 30 primary cases. Every changed case gets two fixed entries and a first-paired-vector-division matched arm. Four equal layout weights with 48 paired blocks and all six ABC orders eight times per layout and boundary. 10000 bootstrap draws. Compiled entry and complete call. The first 48 observations per changed layout and boundary plus 144 more interleaved observations are one fixed 192-block sample. All six orders occur 32 times. Use all 192 in each layout, with 4 equally weighted layouts and 10000 paired bootstrap draws. The full primary table retains the 48 common blocks per case.",
+  "criterion": "Retain supported local gains in changed cases. Diagnose confirmed tradeoffs. Ignore variation on identical workers. Parity requires both unrounded upper 95% Mech/C bounds below one. Freeze before opening holdout. The combined change must improve a stock or large boundary under the full 192-block plan. A small worker identical to the prior isolated bounds trial cannot justify selection.",
+  "schedule": "2b233fa3a033760a382cf39d843048acc390b85e24849158342db88f7db0231e",
+  "precision_plan": "ab7619c5b01876af1a5d37f5123754590d40800dbf372f1efad5283e3ccfad9c",
+  "clip_proof": "e769e2f622f7044a4a67a30fb22cf982b59ff2054e0b1eb32abbc81c4d81d5ec"
+}

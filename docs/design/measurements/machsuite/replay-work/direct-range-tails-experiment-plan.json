@@ -1,0 +1,14 @@
+{
+  "previous": "c9e7c9fb9c882e6e7240344551453ba533e3ec42",
+  "candidate": "348c54fee5884e40635ef07b3df71336e06990da",
+  "profile": "94e1ee45b40fc195f6c38a8189437455848d60e63c69354a45446ce45240b87d",
+  "proof": "cd6143fb21da83bd8bf75b439587e5e4aefde94676e8f4e9694ab9101f826142",
+  "changed": [
+    "md-grid/stock",
+    "md-grid/large"
+  ],
+  "hypothesis": "Read directly from the admitted records for single-origin tails after shared traversal. Avoid packing a neighbor span and reserving the associated stack storage. Price the added disjoint transitions in the same timed call.",
+  "design": "All 30 primary cases. Every changed case gets two fixed entries and a first-paired-vector-division matched arm. Four equal layout weights with 48 paired blocks and all six ABC orders eight times per layout and boundary. 10000 bootstrap draws. Compiled entry and complete call.",
+  "criterion": "Retain supported local gains in changed cases. Diagnose confirmed tradeoffs. Ignore variation on identical workers. Parity requires both unrounded upper 95% Mech/C bounds below one. Freeze before opening holdout.",
+  "schedule": "7e32a518bffc2e911766af8743bdae76f021e9f3054dacb7c5369e838b003b99"
+}

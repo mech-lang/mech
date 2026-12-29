@@ -1,0 +1,82 @@
+{
+  "g7-11-17/original": {
+    "selected": true,
+    "count": 3,
+    "words": 187
+  },
+  "g7-11-17/decoded": {
+    "selected": true,
+    "count": 3,
+    "words": 187
+  },
+  "g1-15-12/original": {
+    "selected": true,
+    "count": 3,
+    "words": 180
+  },
+  "g1-15-12/decoded": {
+    "selected": true,
+    "count": 3,
+    "words": 180
+  },
+  "g19-20-11/original": {
+    "selected": true,
+    "count": 3,
+    "words": 220
+  },
+  "g19-20-11/decoded": {
+    "selected": true,
+    "count": 3,
+    "words": 220
+  },
+  "g3-9-26/original": {
+    "selected": true,
+    "count": 3,
+    "words": 234
+  },
+  "g3-9-26/decoded": {
+    "selected": true,
+    "count": 3,
+    "words": 234
+  },
+  "uneven/original": {
+    "selected": false,
+    "count": 3,
+    "words": 186
+  },
+  "uneven/decoded": {
+    "selected": false,
+    "count": 3,
+    "words": 186
+  },
+  "two-widths/original": {
+    "selected": false,
+    "count": 3,
+    "words": 187
+  },
+  "two-widths/decoded": {
+    "selected": false,
+    "count": 3,
+    "words": 187
+  },
+  "signed-overflow/original": {
+    "selected": false,
+    "count": 3,
+    "words": null
+  },
+  "signed-overflow/decoded": {
+    "selected": false,
+    "count": 3,
+    "words": null
+  },
+  "unsigned-underflow/original": {
+    "selected": false,
+    "count": 3,
+    "words": null
+  },
+  "unsigned-underflow/decoded": {
+    "selected": false,
+    "count": 3,
+    "words": null
+  }
+}

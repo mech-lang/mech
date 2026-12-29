@@ -1,0 +1,8 @@
+{
+  "baseline": "ce6b15b8457a09c1b342da189121007816e9e601",
+  "candidate": "fcaf78cded1de2c6146ed7eaa945e3f14180bd19",
+  "optimization_result_sha256": "6cfd1cae6dfe0b00959838909bb76523b8d66dfd34446d9aa1cad2a871b9fa37",
+  "timed_word_audit_sha256": "74889942e221baa1ccf510242677ab62da8b961939c745de4e4992f125dc64a1",
+  "frozen_before_holdout": true,
+  "reason": "Moving four input shuffles ahead of the shared lane products improves stock and large Backprop at both boundaries in the primary comparison. Large confirms at both additional entry positions. Stock compiled entry confirms at both positions and small entry gains at 0x2e00. The remaining changed intervals include zero. All 27 other optimization workers are byte-identical. Checked output, IEEE arithmetic order, and recovery evidence passed."
+}

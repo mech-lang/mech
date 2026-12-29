@@ -1,0 +1,663 @@
+{
+  "compiler": "f7283193cdae81db373b823850248a18553a6c6c",
+  "partition_sha256": "f2d9e12d0045d6a8b1da3d21b179cc1f3485b7ad4f1e34d08aa4ca9fbda2f6fe",
+  "scope": "optimization",
+  "method": "Integer counters are from a separate instrumented runtime link of the exact qualified Object. Program-counter samples are from warm replay of the exact Object with uninstrumented allocation helpers and position-mapped disassembly. Archived timings use matched strict Clang controls.",
+  "historical_before": "5dbbe82d347d3fd64c3b08de9a89a227fdbda28a",
+  "historical_after": "38373ecb6ea23a8856168c5e5904cca962b362b3",
+  "cases": {
+    "backprop/backprop": {
+      "runner_case": "backprop",
+      "past_timing_ratios": {
+        "compiled_entry": {
+          "mech_over_clang": 3.5145807087584404,
+          "paired_ci95": [
+            3.5079886468731063,
+            3.51850207223209
+          ]
+        },
+        "complete_call": {
+          "mech_over_clang": 3.5209357226069997,
+          "paired_ci95": [
+            3.5164828490818585,
+            3.523928790262221
+          ]
+        }
+      },
+      "historical_objects_identical": null,
+      "historical_payload_requests": null,
+      "current_runtime_calls": {
+        "mech_compact_allocate": 3423,
+        "mech_compact_writable": 326,
+        "mech_compact_free": 3743
+      },
+      "current_storage": {
+        "requests": 3749,
+        "requested_bytes": 14317920,
+        "copied_bytes_runtime_counter": 0,
+        "zeroed_bytes": 0,
+        "peak_payload_bytes": 76848
+      },
+      "warm_replay": {
+        "sample_count": 1322,
+        "entry_count": 1258,
+        "entry_stack_load_store_count": 361,
+        "selected_instruction_ranges_object_addresses": [
+          [
+            "0xc104",
+            "0xc16c"
+          ],
+          [
+            "0xd644",
+            "0xd680"
+          ]
+        ],
+        "selected_range_samples": 674
+      },
+      "executed_object_sha256": "eaea3f77e275350cf3a3a804a1632b3430686b664bd473f1ebd930a7b9ea28f8"
+    },
+    "md/grid": {
+      "runner_case": "md-grid",
+      "past_timing_ratios": {
+        "compiled_entry": {
+          "before_mech_c": 4.1144686774942,
+          "before_mech_c_ci95": [
+            4.020043266830612,
+            4.170144522144522
+          ],
+          "after_mech_c": 3.7053178654292345,
+          "after_mech_c_ci95": [
+            3.6736752642081147,
+            3.747432611908191
+          ],
+          "speedup": 1.1104225944776178,
+          "speedup_ci95": [
+            1.0849593170868235,
+            1.1248880976090607
+          ],
+          "speedup_percent": 11.042259447761783
+        },
+        "complete_call": {
+          "before_mech_c": 4.132294570494951,
+          "before_mech_c_ci95": [
+            4.056817133686288,
+            4.204276497695853
+          ],
+          "after_mech_c": 3.7676814296527406,
+          "after_mech_c_ci95": [
+            3.6880847601789877,
+            3.9106234155548565
+          ],
+          "speedup": 1.0967738774230218,
+          "speedup_ci95": [
+            1.0505296469651892,
+            1.126050709999113
+          ],
+          "speedup_percent": 9.67738774230218
+        }
+      },
+      "historical_objects_identical": false,
+      "historical_payload_requests": {
+        "before": 12,
+        "after": 3
+      },
+      "current_runtime_calls": {
+        "mech_compact_allocate": 1,
+        "mech_compact_writable": 2
+      },
+      "current_storage": {
+        "requests": 3,
+        "requested_bytes": 15360,
+        "copied_bytes_runtime_counter": 10240,
+        "zeroed_bytes": 5120,
+        "peak_payload_bytes": 15360
+      },
+      "warm_replay": {
+        "sample_count": 1322,
+        "entry_count": 1309,
+        "entry_stack_load_store_count": 225
+      },
+      "executed_object_sha256": "de9f3febe32b21071eb16c5821c9c05040b1714654da138c9fc301d0962941f0"
+    },
+    "md/knn": {
+      "runner_case": "md",
+      "past_timing_ratios": {
+        "compiled_entry": {
+          "before_mech_c": 10.404785572280602,
+          "before_mech_c_ci95": [
+            10.162319644839068,
+            10.555603603603604
+          ],
+          "after_mech_c": 10.097202499289974,
+          "after_mech_c_ci95": [
+            9.873265815760266,
+            10.304497772668487
+          ],
+          "speedup": 1.03046220703331,
+          "speedup_ci95": [
+            1.010674382865608,
+            1.0439003558718862
+          ],
+          "speedup_percent": 3.046220703331004
+        },
+        "complete_call": {
+          "before_mech_c": 9.524258064516129,
+          "before_mech_c_ci95": [
+            9.284992420414351,
+            9.747386415937932
+          ],
+          "after_mech_c": 9.47858064516129,
+          "after_mech_c_ci95": [
+            9.222744301225475,
+            9.704983606557377
+          ],
+          "speedup": 1.0048190146884657,
+          "speedup_ci95": [
+            0.9902037854508072,
+            1.025494667463882
+          ],
+          "speedup_percent": 0.48190146884656837
+        }
+      },
+      "historical_objects_identical": false,
+      "historical_payload_requests": {
+        "before": 10,
+        "after": 3
+      },
+      "current_runtime_calls": {
+        "mech_compact_allocate": 1,
+        "mech_compact_writable": 2
+      },
+      "current_storage": {
+        "requests": 3,
+        "requested_bytes": 6144,
+        "copied_bytes_runtime_counter": 4096,
+        "zeroed_bytes": 2048,
+        "peak_payload_bytes": 6144
+      },
+      "warm_replay": {
+        "sample_count": 1322,
+        "entry_count": 1310,
+        "entry_stack_load_store_count": 997,
+        "selected_instruction_ranges_object_addresses": [
+          [
+            "0x484",
+            "0x557"
+          ]
+        ],
+        "selected_range_samples": 504
+      },
+      "executed_object_sha256": "cfa272927306dea94213ccd69f7917bb4f6a22351faf7ccc2a07b2f1bc21adff"
+    },
+    "nw/nw": {
+      "runner_case": "nw",
+      "past_timing_ratios": {
+        "compiled_entry": {
+          "before_mech_c": 8.732187331278192,
+          "before_mech_c_ci95": [
+            8.600454148471616,
+            8.816440528634361
+          ],
+          "after_mech_c": 8.597923959802845,
+          "after_mech_c_ci95": [
+            8.469637237611094,
+            8.740410426674202
+          ],
+          "speedup": 1.015615789590959,
+          "speedup_ci95": [
+            0.9995812429032752,
+            1.0253603058923493
+          ],
+          "speedup_percent": 1.5615789590958995
+        },
+        "complete_call": {
+          "before_mech_c": 7.080788767764397,
+          "before_mech_c_ci95": [
+            6.921038596491228,
+            7.197533709807537
+          ],
+          "after_mech_c": 6.98921294446664,
+          "after_mech_c_ci95": [
+            6.852631578947369,
+            7.074345323741007
+          ],
+          "speedup": 1.013102451452743,
+          "speedup_ci95": [
+            0.9979698893995745,
+            1.0273657289002556
+          ],
+          "speedup_percent": 1.3102451452742914
+        }
+      },
+      "historical_objects_identical": true,
+      "historical_payload_requests": {
+        "before": 17,
+        "after": 17
+      },
+      "current_runtime_calls": {
+        "mech_compact_allocate": 2,
+        "mech_compact_writable": 15,
+        "mech_compact_free": 15
+      },
+      "current_storage": {
+        "requests": 17,
+        "requested_bytes": 541409,
+        "copied_bytes_runtime_counter": 262368,
+        "zeroed_bytes": 16641,
+        "peak_payload_bytes": 393216
+      },
+      "warm_replay": {
+        "sample_count": 1323,
+        "entry_count": 1291,
+        "entry_stack_load_store_count": 565
+      },
+      "executed_object_sha256": "abe8004beb965208c59640bf42dc6b3ed1365c26e69eeb61bf643e88c32073dc"
+    },
+    "sort/merge": {
+      "runner_case": "merge",
+      "past_timing_ratios": {
+        "compiled_entry": {
+          "before_mech_c": 20.880294659300183,
+          "before_mech_c_ci95": [
+            20.674033149171272,
+            21.01802599165081
+          ],
+          "after_mech_c": 20.847764272559854,
+          "after_mech_c_ci95": [
+            20.6875,
+            20.993660995960727
+          ],
+          "speedup": 1.0015603777131703,
+          "speedup_ci95": [
+            0.9905443216040856,
+            1.012437833930502
+          ],
+          "speedup_percent": 0.15603777131703023
+        },
+        "complete_call": {
+          "before_mech_c": 20.904561134534305,
+          "before_mech_c_ci95": [
+            20.577507509276163,
+            21.03837855411716
+          ],
+          "after_mech_c": 20.788483651266326,
+          "after_mech_c_ci95": [
+            20.602986702833388,
+            20.970890132774077
+          ],
+          "speedup": 1.0055837397866634,
+          "speedup_ci95": [
+            0.987470830053108,
+            1.0144760213143873
+          ],
+          "speedup_percent": 0.5583739786663378
+        }
+      },
+      "historical_objects_identical": true,
+      "historical_payload_requests": {
+        "before": 11,
+        "after": 11
+      },
+      "current_runtime_calls": {
+        "mech_compact_writable": 11,
+        "mech_compact_free": 10
+      },
+      "current_storage": {
+        "requests": 11,
+        "requested_bytes": 49120,
+        "copied_bytes_runtime_counter": 32736,
+        "zeroed_bytes": 0,
+        "peak_payload_bytes": 32768
+      },
+      "warm_replay": {
+        "sample_count": 1323,
+        "entry_count": 1317,
+        "entry_stack_load_store_count": 956
+      },
+      "executed_object_sha256": "e6d3440f9060d294ce170676325b26c0ec9a6ccb0d67cd63ad15b960bb8c6f87"
+    },
+    "sort/radix": {
+      "runner_case": "radix",
+      "past_timing_ratios": {
+        "compiled_entry": {
+          "before_mech_c": 63.363476383265855,
+          "before_mech_c_ci95": [
+            62.90098267999743,
+            63.63149618254381
+          ],
+          "after_mech_c": 63.32837786774629,
+          "after_mech_c_ci95": [
+            62.85149852077348,
+            63.585810298102984
+          ],
+          "speedup": 1.0005542304524657,
+          "speedup_ci95": [
+            0.9991196319018405,
+            1.0025522403975347
+          ],
+          "speedup_percent": 0.055423045246572045
+        },
+        "complete_call": {
+          "before_mech_c": 60.950761125340996,
+          "before_mech_c_ci95": [
+            60.364045686432455,
+            61.446039318479684
+          ],
+          "after_mech_c": 60.80499156618979,
+          "after_mech_c_ci95": [
+            60.243137740876136,
+            61.26115485564304
+          ],
+          "speedup": 1.002397328827725,
+          "speedup_ci95": [
+            1.0005134523313148,
+            1.0045664622301227
+          ],
+          "speedup_percent": 0.23973288277250315
+        }
+      },
+      "historical_objects_identical": true,
+      "historical_payload_requests": {
+        "before": 43,
+        "after": 43
+      },
+      "current_runtime_calls": {
+        "mech_compact_allocate": 32,
+        "mech_compact_writable": 11,
+        "mech_compact_free": 42
+      },
+      "current_storage": {
+        "requests": 43,
+        "requested_bytes": 327776,
+        "copied_bytes_runtime_counter": 32736,
+        "zeroed_bytes": 278656,
+        "peak_payload_bytes": 50184
+      },
+      "warm_replay": {
+        "sample_count": 1327,
+        "entry_count": 1324,
+        "entry_stack_load_store_count": 1102,
+        "selected_instruction_ranges_object_addresses": [
+          [
+            "0x374",
+            "0x464"
+          ]
+        ],
+        "selected_range_samples": 456
+      },
+      "executed_object_sha256": "d7b983a619c1e75bf717249b7743ec4f7edbe3ea1b49e6b6a67a9012ac310f30"
+    },
+    "spmv/crs": {
+      "runner_case": "spmv",
+      "past_timing_ratios": {
+        "compiled_entry": {
+          "before_mech_c": 3.65089722675367,
+          "before_mech_c_ci95": [
+            3.518689432395016,
+            3.837950138504155
+          ],
+          "after_mech_c": 2.4954556047541367,
+          "after_mech_c_ci95": [
+            2.303764705882353,
+            2.6091650671785027
+          ],
+          "speedup": 1.463018304071722,
+          "speedup_ci95": [
+            1.4118353028064992,
+            1.5847655852740772
+          ],
+          "speedup_percent": 46.3018304071722
+        },
+        "complete_call": {
+          "before_mech_c": 2.943526170798898,
+          "before_mech_c_ci95": [
+            2.814047987616099,
+            3.115976804639072
+          ],
+          "after_mech_c": 2.4020070838252656,
+          "after_mech_c_ci95": [
+            2.2911907066795743,
+            2.483896779355871
+          ],
+          "speedup": 1.225444417137708,
+          "speedup_ci95": [
+            1.1758838793383068,
+            1.2982836193967673
+          ],
+          "speedup_percent": 22.54444171377079
+        }
+      },
+      "historical_objects_identical": false,
+      "historical_payload_requests": {
+        "before": 9,
+        "after": 1
+      },
+      "current_runtime_calls": {
+        "mech_compact_allocate": 1
+      },
+      "current_storage": {
+        "requests": 1,
+        "requested_bytes": 4096,
+        "copied_bytes_runtime_counter": 0,
+        "zeroed_bytes": 0,
+        "peak_payload_bytes": 4096
+      },
+      "warm_replay": {
+        "sample_count": 1322,
+        "entry_count": 1072,
+        "entry_stack_load_store_count": 394
+      },
+      "executed_object_sha256": "8caf55bbc32aed4b93265fcdd357762c988e0342adc0e97f4767a9917de2daff"
+    },
+    "spmv/ellpack": {
+      "runner_case": "ellpack",
+      "past_timing_ratios": {
+        "compiled_entry": {
+          "before_mech_c": 4.799666110183639,
+          "before_mech_c_ci95": [
+            4.626804962375433,
+            5.20597555454957
+          ],
+          "after_mech_c": 4.451794657762938,
+          "after_mech_c_ci95": [
+            4.280105777054516,
+            4.812047101449275
+          ],
+          "speedup": 1.0781418459663432,
+          "speedup_ci95": [
+            1.0583181584722416,
+            1.1049329911605361
+          ],
+          "speedup_percent": 7.8141845966343215
+        },
+        "complete_call": {
+          "before_mech_c": 4.37567665102851,
+          "before_mech_c_ci95": [
+            4.243205082950936,
+            4.649629340616465
+          ],
+          "after_mech_c": 3.826777336701552,
+          "after_mech_c_ci95": [
+            3.5850666666666666,
+            4.136136712749616
+          ],
+          "speedup": 1.1434364390795926,
+          "speedup_ci95": [
+            1.0962292887801726,
+            1.2107507686204502
+          ],
+          "speedup_percent": 14.343643907959258
+        }
+      },
+      "historical_objects_identical": false,
+      "historical_payload_requests": {
+        "before": 9,
+        "after": 1
+      },
+      "current_runtime_calls": {
+        "mech_compact_allocate": 1
+      },
+      "current_storage": {
+        "requests": 1,
+        "requested_bytes": 4096,
+        "copied_bytes_runtime_counter": 0,
+        "zeroed_bytes": 0,
+        "peak_payload_bytes": 4096
+      },
+      "warm_replay": {
+        "sample_count": 1322,
+        "entry_count": 1079,
+        "entry_stack_load_store_count": 312,
+        "selected_instruction_ranges_object_addresses": [
+          [
+            "0x3fc",
+            "0x414"
+          ],
+          [
+            "0x5c8",
+            "0x638"
+          ]
+        ],
+        "selected_range_samples": 1032
+      },
+      "executed_object_sha256": "786a1aaa838c15d67a1e277b77750c3493d8b7989780d3f095cb90a00303dbd7"
+    },
+    "stencil/stencil2d": {
+      "runner_case": "stencil2d",
+      "past_timing_ratios": {
+        "compiled_entry": {
+          "before_mech_c": 51.6416,
+          "before_mech_c_ci95": [
+            50.80487804878049,
+            52.572706935123044
+          ],
+          "after_mech_c": 51.5834,
+          "after_mech_c_ci95": [
+            50.927616050354054,
+            52.578690524603495
+          ],
+          "speedup": 1.0011282699473085,
+          "speedup_ci95": [
+            0.9954985265795763,
+            1.003563913627505
+          ],
+          "speedup_percent": 0.11282699473085245
+        },
+        "complete_call": {
+          "before_mech_c": 36.233735608267445,
+          "before_mech_c_ci95": [
+            32.6145,
+            38.21679344645992
+          ],
+          "after_mech_c": 36.35511166597309,
+          "after_mech_c_ci95": [
+            32.74975,
+            38.35001463271876
+          ],
+          "speedup": 0.9966613757421284,
+          "speedup_ci95": [
+            0.9925276921668549,
+            1.0012786744663258
+          ],
+          "speedup_percent": -0.33386242578715697
+        }
+      },
+      "historical_objects_identical": true,
+      "historical_payload_requests": {
+        "before": 12,
+        "after": 12
+      },
+      "current_runtime_calls": {
+        "mech_compact_writable": 12,
+        "mech_compact_free": 11
+      },
+      "current_storage": {
+        "requests": 12,
+        "requested_bytes": 131040,
+        "copied_bytes_runtime_counter": 65504,
+        "zeroed_bytes": 0,
+        "peak_payload_bytes": 98304
+      },
+      "warm_replay": {
+        "sample_count": 1323,
+        "entry_count": 1295,
+        "entry_stack_load_store_count": 153,
+        "selected_instruction_ranges_object_addresses": [
+          [
+            "0x2a0",
+            "0x364"
+          ],
+          [
+            "0x4a4",
+            "0x4ac"
+          ]
+        ],
+        "selected_range_samples": 1132
+      },
+      "executed_object_sha256": "bf30ef9507a6c590374c46b0f3d3890c35800eaeae71fbe079953ee2ecedfadf"
+    },
+    "stencil/stencil3d": {
+      "runner_case": "stencil3d",
+      "past_timing_ratios": {
+        "compiled_entry": {
+          "before_mech_c": 6.222985404145713,
+          "before_mech_c_ci95": [
+            6.100008026326351,
+            6.299570389953734
+          ],
+          "after_mech_c": 6.217915695653952,
+          "after_mech_c_ci95": [
+            6.093788944723618,
+            6.278916060806345
+          ],
+          "speedup": 1.0008153388916652,
+          "speedup_ci95": [
+            0.9953497536945812,
+            1.0087956430577716
+          ],
+          "speedup_percent": 0.08153388916651849
+        },
+        "complete_call": {
+          "before_mech_c": 5.870613620017413,
+          "before_mech_c_ci95": [
+            5.768919222980575,
+            5.949198681082739
+          ],
+          "after_mech_c": 5.908505886361056,
+          "after_mech_c_ci95": [
+            5.820483012075302,
+            6.0046388590706945
+          ],
+          "speedup": 0.9935868276900407,
+          "speedup_ci95": [
+            0.9774349035351565,
+            1.0
+          ],
+          "speedup_percent": -0.6413172309959303
+        }
+      },
+      "historical_objects_identical": true,
+      "historical_payload_requests": {
+        "before": 13,
+        "after": 13
+      },
+      "current_runtime_calls": {
+        "mech_compact_writable": 13,
+        "mech_compact_free": 12
+      },
+      "current_storage": {
+        "requests": 13,
+        "requested_bytes": 262112,
+        "copied_bytes_runtime_counter": 131040,
+        "zeroed_bytes": 0,
+        "peak_payload_bytes": 196608
+      },
+      "warm_replay": {
+        "sample_count": 1323,
+        "entry_count": 1220,
+        "entry_stack_load_store_count": 167
+      },
+      "executed_object_sha256": "bf98653e889e01e32709ba09d493c0b6fb5161020f44d026215389246555c419"
+    }
+  }
+}

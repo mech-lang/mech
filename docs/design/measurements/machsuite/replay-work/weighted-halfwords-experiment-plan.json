@@ -1,0 +1,15 @@
+{
+  "previous": "e7c57b3e4d7586f98c43e42a687cd0e2912d668d",
+  "candidate": "6528ab642a9f147f8dc0a1dcccea58cd3bfdf542",
+  "profile": "8786fe329a2a32e7bccde17e4770024c4b089c18b78cb4bd1439ccfb31eac97c",
+  "proof": "27baba91569b3f3fff61dd76fc20f1e84c9a859be0a496f49cfe672d8a17fe13",
+  "changed": [
+    "stencil3d/small",
+    "stencil3d/stock",
+    "stencil3d/large"
+  ],
+  "hypothesis": "Derive the allowed magnitude of varying inputs from the current absolute coefficients, counting every repeated tap. On passage keep products, sums and copied edges in a single halfword vector and widen only the final output. The immutable i32 schedule handles a miss.",
+  "design": "All 30 primary cases. Every changed case gets two fixed entries and a stencil-arithmetic-loop matched arm. Four equal layout weights with 48 paired blocks and all six ABC orders eight times per layout and boundary. 10000 bootstrap draws. Compiled entry and complete call.",
+  "criterion": "Retain supported local gains in changed cases. Diagnose confirmed tradeoffs. Ignore variation on identical workers. Parity requires both unrounded upper 95% Mech/C bounds below one. Freeze before opening holdout.",
+  "schedule": "564929622f95445e005f1d1264404819c05b5cd6ecf6523e98c71fc8fbdd01ba"
+}

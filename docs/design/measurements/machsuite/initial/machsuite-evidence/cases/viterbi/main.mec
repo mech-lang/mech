@@ -1,0 +1,60 @@
+-- Forward likelihoods and backward traceback use the first state on a tie.
+#Viterbi(observations<[u8]:140,1>, initial<[f64]:64,1>, transitions<[f64]:64,64>, emissions<[f64]:64,64>) => <[u8]:1,140>
+  | :Start
+  | :Cell(table<[f64]:140,64>, t<u64>, state<u64>)
+  | :Fold(table<[f64]:140,64>, t<u64>, state<u64>, previous<u64>, best<f64>, emission<f64>)
+  | :Finish(table<[f64]:140,64>, state<u64>, choice<u64>, best<f64>)
+  | :Trace(table<[f64]:140,64>, path<[u8]:1,140>, t<u64>, next<u64>)
+  | :TraceFold(table<[f64]:140,64>, path<[u8]:1,140>, t<u64>, next<u64>, state<u64>, choice<u64>, best<f64>)
+  | :Done(path<[u8]:1,140>).
+#Viterbi(observations, initial, transitions, emissions) -> :Start
+  :Start -> {
+    token<u64> := observations[1u64]
+    first := [[(t == 1u64? | true => initial[s] + emissions[s, token + 1u64] | false => 0.0) | t <- 1u64..=140u64]' | s <- 1u64..=64u64]
+  } -> :Cell(first, 2u64, 1u64)
+  :Cell(table, t, state)
+    | t > 140u64 -> :Finish(table, 2u64, 1u64, table[140u64,1u64])
+    | state > 64u64 -> :Cell(table, t + 1u64, 1u64)
+    | * -> {
+        token<u64> := observations[t]
+        emission := emissions[state, token + 1u64]
+        first := table[t - 1u64,1u64] + transitions[1u64,state] + emission
+      } -> :Fold(table, t, state, 2u64, first, emission)
+  :Fold(table, t, state, previous, best, emission)
+    | previous <= 64u64 -> {
+        candidate := table[t - 1u64,previous] + transitions[previous,state] + emission
+        score := (candidate < best? | true => candidate | false => best)
+      } -> :Fold(table, t, state, previous + 1u64, score, emission)
+    | * -> {
+        ~next-table := table
+        next-table[t,state] = best
+      } -> :Cell(next-table, t, state + 1u64)
+  :Finish(table, state, choice, best)
+    | state <= 64u64 -> {
+        candidate := table[140u64,state]
+        better := candidate < best
+        next-choice := (better? | true => state | false => choice)
+        next-best := (better? | true => candidate | false => best)
+      } -> :Finish(table, state + 1u64, next-choice, next-best)
+    | * -> {
+        final-choice<u8> := choice - 1u64
+        path := [(i == 140u64? | true => final-choice | false => 0u8) | i <- 1u64..=140u64]
+      } -> :Trace(table, path, 139u64, choice)
+  :Trace(table, path, t, next)
+    | t > 0u64 -> :TraceFold(table, path, t, next, 2u64, 1u64, table[t,1u64] + transitions[1u64,next])
+    | * -> :Done(path)
+  :TraceFold(table, path, t, next, state, choice, best)
+    | state <= 64u64 -> {
+        candidate := table[t,state] + transitions[state,next]
+        better := candidate < best
+        next-choice := (better? | true => state | false => choice)
+        next-best := (better? | true => candidate | false => best)
+      } -> :TraceFold(table, path, t, next, state + 1u64, next-choice, next-best)
+    | * -> {
+        selected<u8> := choice - 1u64
+        ~next-path := path
+        next-path[t] = selected
+      } -> :Trace(table, next-path, t - 1u64, choice)
+  :Done(path) => path.
+
+#Viterbi(observations<[u8]:140,1>, initial<[f64]:64,1>, transitions<[f64]:64,64>, emissions<[f64]:64,64>)

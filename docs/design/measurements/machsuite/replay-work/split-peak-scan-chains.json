@@ -1,0 +1,362 @@
+{
+  "stencil2d/small": {
+    "before": {
+      "depth": 4,
+      "carry_count": 1,
+      "instructions": 26,
+      "maxima": [
+        [
+          "0",
+          "16",
+          "0"
+        ],
+        [
+          "0",
+          "0",
+          "1"
+        ],
+        [
+          "0",
+          "0",
+          "1"
+        ],
+        [
+          "16",
+          "0",
+          "1"
+        ]
+      ],
+      "finish": 0,
+      "object_sha": "2b77702c81cb3c8478e51fffedf43dae58ed0d8fe7bee85cdd452eb2e3545ced"
+    },
+    "after": {
+      "depth": 1,
+      "carry_count": 4,
+      "instructions": 26,
+      "maxima": [
+        [
+          "16",
+          "16",
+          "0"
+        ],
+        [
+          "19",
+          "19",
+          "0"
+        ],
+        [
+          "18",
+          "18",
+          "0"
+        ],
+        [
+          "17",
+          "17",
+          "0"
+        ]
+      ],
+      "finish": 3,
+      "object_sha": "7098a72cf2e3b121a34c58486b13970f639a5060cb036f76b5670c8e0e1029cf"
+    }
+  },
+  "stencil3d/small": {
+    "before": {
+      "depth": 4,
+      "carry_count": 1,
+      "instructions": 26,
+      "maxima": [
+        [
+          "0",
+          "16",
+          "0"
+        ],
+        [
+          "0",
+          "0",
+          "1"
+        ],
+        [
+          "0",
+          "0",
+          "1"
+        ],
+        [
+          "16",
+          "0",
+          "1"
+        ]
+      ],
+      "finish": 0,
+      "object_sha": "c39ae316d0de568e32da0a52eed5a21d92f5e246b866810f1c6a410988ce954f"
+    },
+    "after": {
+      "depth": 1,
+      "carry_count": 4,
+      "instructions": 26,
+      "maxima": [
+        [
+          "16",
+          "16",
+          "3"
+        ],
+        [
+          "19",
+          "19",
+          "3"
+        ],
+        [
+          "18",
+          "18",
+          "3"
+        ],
+        [
+          "17",
+          "17",
+          "3"
+        ]
+      ],
+      "finish": 3,
+      "object_sha": "3c4f81a9debc5754976e13bb5db69c49690e3aaf460ad20553188b9c8ad9ef18"
+    }
+  },
+  "stencil2d/stock": {
+    "before": {
+      "depth": 4,
+      "carry_count": 1,
+      "instructions": 26,
+      "maxima": [
+        [
+          "0",
+          "16",
+          "0"
+        ],
+        [
+          "0",
+          "0",
+          "1"
+        ],
+        [
+          "0",
+          "0",
+          "1"
+        ],
+        [
+          "16",
+          "0",
+          "1"
+        ]
+      ],
+      "finish": 0,
+      "object_sha": "6eaf5fab7456aa42c4ceb1143388a0c759f9cc4fc224af221a2d1040f7e75cef"
+    },
+    "after": {
+      "depth": 1,
+      "carry_count": 4,
+      "instructions": 26,
+      "maxima": [
+        [
+          "16",
+          "16",
+          "0"
+        ],
+        [
+          "19",
+          "19",
+          "0"
+        ],
+        [
+          "18",
+          "18",
+          "0"
+        ],
+        [
+          "17",
+          "17",
+          "0"
+        ]
+      ],
+      "finish": 3,
+      "object_sha": "1af9e20b69d59b0d050e86aa32b89feeffbde857d25d63730a409a4d875f288a"
+    }
+  },
+  "stencil3d/stock": {
+    "before": {
+      "depth": 4,
+      "carry_count": 1,
+      "instructions": 26,
+      "maxima": [
+        [
+          "7",
+          "18",
+          "7"
+        ],
+        [
+          "7",
+          "7",
+          "16"
+        ],
+        [
+          "7",
+          "7",
+          "16"
+        ],
+        [
+          "18",
+          "7",
+          "16"
+        ]
+      ],
+      "finish": 0,
+      "object_sha": "32f2769de75cd89b39e00b37627719121eca183e34b07d1f484d3cdc0e66def1"
+    },
+    "after": {
+      "depth": 1,
+      "carry_count": 4,
+      "instructions": 26,
+      "maxima": [
+        [
+          "17",
+          "17",
+          "16"
+        ],
+        [
+          "21",
+          "21",
+          "16"
+        ],
+        [
+          "20",
+          "20",
+          "16"
+        ],
+        [
+          "19",
+          "19",
+          "16"
+        ]
+      ],
+      "finish": 3,
+      "object_sha": "3f9f229534e349058dfe00e59b1d3ae436c6ea549ac83d5009c459264ef018ec"
+    }
+  },
+  "stencil2d/large": {
+    "before": {
+      "depth": 4,
+      "carry_count": 1,
+      "instructions": 26,
+      "maxima": [
+        [
+          "1",
+          "16",
+          "1"
+        ],
+        [
+          "1",
+          "1",
+          "2"
+        ],
+        [
+          "1",
+          "1",
+          "2"
+        ],
+        [
+          "16",
+          "1",
+          "2"
+        ]
+      ],
+      "finish": 0,
+      "object_sha": "2daa8b1492e9d87bb7512a1205476fac6b5ae16330d5b233b36315f4f9541cb6"
+    },
+    "after": {
+      "depth": 1,
+      "carry_count": 4,
+      "instructions": 26,
+      "maxima": [
+        [
+          "16",
+          "16",
+          "7"
+        ],
+        [
+          "19",
+          "19",
+          "7"
+        ],
+        [
+          "18",
+          "18",
+          "7"
+        ],
+        [
+          "17",
+          "17",
+          "7"
+        ]
+      ],
+      "finish": 3,
+      "object_sha": "e40fdd4708d1dd80a64b4264f083f96b513a44bd16df323de258948388e0e5ea"
+    }
+  },
+  "stencil3d/large": {
+    "before": {
+      "depth": 4,
+      "carry_count": 1,
+      "instructions": 26,
+      "maxima": [
+        [
+          "30",
+          "16",
+          "30"
+        ],
+        [
+          "30",
+          "30",
+          "31"
+        ],
+        [
+          "30",
+          "30",
+          "31"
+        ],
+        [
+          "16",
+          "30",
+          "31"
+        ]
+      ],
+      "finish": 0,
+      "object_sha": "ec3dadd489132ef707ed5978d66d14f86533ec6b3bb70ca2ad68cbf8c57cd478"
+    },
+    "after": {
+      "depth": 1,
+      "carry_count": 4,
+      "instructions": 26,
+      "maxima": [
+        [
+          "16",
+          "16",
+          "0"
+        ],
+        [
+          "19",
+          "19",
+          "0"
+        ],
+        [
+          "18",
+          "18",
+          "0"
+        ],
+        [
+          "17",
+          "17",
+          "0"
+        ]
+      ],
+      "finish": 3,
+      "object_sha": "33a0673ec2a505160725b17bf67404310635c0e1cd76ba88df395a79db41f1e1"
+    }
+  }
+}

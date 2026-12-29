@@ -1,0 +1,65 @@
+{
+  "small": {
+    "entry_object_sha256": "ba3eb469942696efe44c2dd4f4b2f44a06cc313f766a3bc5bc4a27e39abd24a3",
+    "samples": {
+      "173": {
+        "mech_entry_samples": 4591,
+        "mech_init_helper_samples": 1229,
+        "mech_execution_samples": 5871,
+        "mech_entry_stack_samples": 1680,
+        "clang_entry_samples": 3983,
+        "clang_entry_stack_samples": 1
+      },
+      "277": {
+        "mech_entry_samples": 2766,
+        "mech_init_helper_samples": 751,
+        "mech_execution_samples": 3556,
+        "mech_entry_stack_samples": 1018,
+        "clang_entry_samples": 2463,
+        "clang_entry_stack_samples": 1
+      }
+    }
+  },
+  "stock": {
+    "entry_object_sha256": "dc56a65d8856c1cdda5458834df08b868a42ba3dd4754227569df5e40274db0c",
+    "samples": {
+      "173": {
+        "mech_entry_samples": 4971,
+        "mech_init_helper_samples": 1332,
+        "mech_execution_samples": 6333,
+        "mech_entry_stack_samples": 2001,
+        "clang_entry_samples": 3982,
+        "clang_entry_stack_samples": 0
+      },
+      "277": {
+        "mech_entry_samples": 3057,
+        "mech_init_helper_samples": 834,
+        "mech_execution_samples": 3910,
+        "mech_entry_stack_samples": 1227,
+        "clang_entry_samples": 2295,
+        "clang_entry_stack_samples": 0
+      }
+    }
+  },
+  "large": {
+    "entry_object_sha256": "b08f8b18bcccac6d58ba1a4a9ff6a0c39d916bc036030bb53718d5c4725a9e43",
+    "samples": {
+      "173": {
+        "mech_entry_samples": 5943,
+        "mech_init_helper_samples": 1368,
+        "mech_execution_samples": 7328,
+        "mech_entry_stack_samples": 2701,
+        "clang_entry_samples": 3916,
+        "clang_entry_stack_samples": 0
+      },
+      "277": {
+        "mech_entry_samples": 3668,
+        "mech_init_helper_samples": 851,
+        "mech_execution_samples": 4531,
+        "mech_entry_stack_samples": 1677,
+        "clang_entry_samples": 2411,
+        "clang_entry_stack_samples": 0
+      }
+    }
+  }
+}

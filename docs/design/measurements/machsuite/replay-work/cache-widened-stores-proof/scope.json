@@ -1,0 +1,28 @@
+{
+  "baseline": "c41c965ef08f3a4f691560d237142a1447a6e8f2",
+  "original_experiment": "d748d2f4b453f6f4eb58fc73f7116f9a5269ab7c",
+  "equivalent_small_object": "cbc5ffdbbdaa42616e924a5059bfde97957c54ccdd19f7ace15f4e6f3d19571f",
+  "unchanged_objects": 29,
+  "original_proof": "7c47ce67515089cea457b4cc6e134ec64ff42130d428869ea3a060016e10fd8c",
+  "target_limit_bytes": 131072,
+  "fixture_span_estimates": {
+    "stencil2d/large": {
+      "input_bytes": 265296,
+      "output_bytes": 265224,
+      "bytes_if_packed_in_output": 530520,
+      "bytes_if_separate_packed_bank": 596840
+    },
+    "stencil2d/small": {
+      "input_bytes": 15696,
+      "output_bytes": 15624,
+      "bytes_if_packed_in_output": 31320,
+      "bytes_if_separate_packed_bank": 35240
+    },
+    "stencil2d/stock": {
+      "input_bytes": 65608,
+      "output_bytes": 65536,
+      "bytes_if_packed_in_output": 131144,
+      "bytes_if_separate_packed_bank": 147528
+    }
+  }
+}

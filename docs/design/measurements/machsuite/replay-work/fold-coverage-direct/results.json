@@ -1,0 +1,10 @@
+{
+  "plain/original": 304,
+  "plain/decoded": 304,
+  "filtered/original": 304,
+  "filtered/decoded": 304,
+  "guarded-read/original": 304,
+  "guarded-read/decoded": 304,
+  "shifted/original": 304,
+  "shifted/decoded": 304
+}

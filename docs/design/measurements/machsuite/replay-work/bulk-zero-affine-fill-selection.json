@@ -1,0 +1,7 @@
+{
+  "baseline": "77fcecb4f37d0bfb5a92755fd516ebf1dda8b175",
+  "candidate": "6093e48721c621e400eb2f3fc61d3b54d8d2e23c",
+  "optimization_result_sha256": "555cc90389c4aaafbfde1a9bb1cafaf660557d809816bfb3d05d7d22b78e8080",
+  "frozen_before_holdout": true,
+  "reason": "Retain the bulk clear for these proved sparse affine fills. Both alternate placements confirm the small entry gain and both stock and large gains. Small complete improves 27.1 percent in the primary comparison and 7.6 percent at 0x2e00, and loses 14.0 percent at 0x2e80. The small loss appears in all four chronological quarters and both A B order groups at that offset. The linked initializer starts at the same address within each pair. Its cause remains unresolved. Preserve the supported gains."
+}

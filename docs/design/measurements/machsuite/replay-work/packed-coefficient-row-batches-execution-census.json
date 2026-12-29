@@ -1,0 +1,56 @@
+{
+  "stencil2d/large": {
+    "before": {
+      "rows": 3,
+      "row_batches": 84,
+      "tail_rows": 3,
+      "column_groups": 16,
+      "wide_neighbor_loads": 20592,
+      "numerical_leaf_bytes": 1880
+    },
+    "after": {
+      "rows": 5,
+      "row_batches": 50,
+      "tail_rows": 5,
+      "column_groups": 16,
+      "wide_neighbor_loads": 17520,
+      "numerical_leaf_bytes": 2352
+    }
+  },
+  "stencil2d/small": {
+    "before": {
+      "rows": 3,
+      "row_batches": 20,
+      "tail_rows": 1,
+      "column_groups": 4,
+      "wide_neighbor_loads": 1236,
+      "numerical_leaf_bytes": 1712
+    },
+    "after": {
+      "rows": 5,
+      "row_batches": 12,
+      "tail_rows": 1,
+      "column_groups": 4,
+      "wide_neighbor_loads": 1044,
+      "numerical_leaf_bytes": 2184
+    }
+  },
+  "stencil2d/stock": {
+    "before": {
+      "rows": 3,
+      "row_batches": 41,
+      "tail_rows": 3,
+      "column_groups": 8,
+      "wide_neighbor_loads": 5136,
+      "numerical_leaf_bytes": 1740
+    },
+    "after": {
+      "rows": 5,
+      "row_batches": 24,
+      "tail_rows": 6,
+      "column_groups": 8,
+      "wide_neighbor_loads": 4464,
+      "numerical_leaf_bytes": 2212
+    }
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "baseline": "2c07edc22f452dd51a62572d425e7cc32efb661d",
+  "candidate": "fcbc47fc61a72a338b2e4d5e9546c78ccdf9d12c",
+  "optimization_result_sha256": "d64e3f260006b8eac5205cb2629b31fa1660b6829f2a1d3de048e42e11b3bed8",
+  "frozen_before_holdout": true,
+  "reason": "All six stencil complete-call gains are supported, ranging from +9.2% to +20.0%. Both stock and large entry gains for each stencil are also supported. Small Stencil 3D crosses complete-call parity. The other 24 programs at their measured sizes are byte-identical. Select before any holdout measurement."
+}

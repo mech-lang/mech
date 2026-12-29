@@ -1,0 +1,9 @@
+{
+  "baseline": "e53dacfbec7b2c1e4ca4613018ccf4a1a3d96cda",
+  "provisional": "a67e3919b9e83c17929145cee5538bbae5e4f92d",
+  "candidate": "65b59988d42c9eef38e4f8da4664f457742ab3c8",
+  "optimization_result_sha256": "ea1a0c11cf519f19a6e6bf7578b2b67a5c10ecb406e864bd13ea1ec30ce584d5",
+  "replay_sha256": "816250daaded30605b7115b7c9bc0b85d7a222a421e52e2ddcd0a5ce57f1fe8e",
+  "frozen_before_holdout": true,
+  "reason": "Retain the two-register backing ABI and native floating-point loop carriers. A fresh 48-block three-revision comparison improves both optimization-set geometric means, with large matched Backprop and ELLPACK gains at all three sizes. Carry forward the stock SpMV CRS complete-call and stock and large Needleman-Wunsch entry losses as explicit optimization targets. Stock Stencil 3D compiled entry clears parity in this comparison; the complete-call interval crosses 1. The selection uses only the 30 optimization cases."
+}

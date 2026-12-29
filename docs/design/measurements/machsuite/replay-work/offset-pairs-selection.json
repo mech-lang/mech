@@ -1,0 +1,7 @@
+{
+  "baseline": "41b8dd47564a16ece62d7b3ea0eb013d50cbc104",
+  "candidate": "7916521099fc70ea0af55c58c6b6a21204963dcd",
+  "optimization_result_sha256": "81b964eb0cba29b291d6aeec3f1337b3c27ade83741b972b1620d82bf4b6a0a4",
+  "frozen_before_holdout": true,
+  "reason": "Large CRS complete calls and entry improved with positive paired intervals under the primary schedule. Preserve the compiler gain and track placement sensitivity and stock entry. Selection frozen before holdout."
+}

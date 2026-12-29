@@ -1,0 +1,35 @@
+{
+  "md-grid/small": {
+    "lone_tails": 7,
+    "source_records": 90,
+    "logical_tail_members": 308,
+    "scratch": 0,
+    "fixture": "320004f9413b868d9e85784ef87c65c917e40288243a7e05f76363c32ea485ce",
+    "obj": "36ea93b968c4c88afb96406f9511147ceb4d9ac34d4ce068ca24b53302540b63",
+    "meta": "f3dffab51dba9a9537acdaa862a125038808a582f5baf3bca5a49d4f440dec78"
+  },
+  "md-grid/stock": {
+    "lone_tails": 10,
+    "source_records": 151,
+    "logical_tail_members": 598,
+    "copied_cells": 1794,
+    "packed_read_and_write_bytes": 28704,
+    "extra_ranges_without_packing": 141,
+    "scratch": 6496,
+    "fixture": "67f46a0b1b29d8a8e1894f58a59d3c440982edc01eed493967989f145beb998c",
+    "obj": "dc63a8f8db99ca7ab43dea682244b7a44ddd771f891ff049256ed0a538a816ac",
+    "meta": "16e860cc06a1d4caf2818aad1d8284b741c47eff983da9c62bf359bedccfbec2"
+  },
+  "md-grid/large": {
+    "lone_tails": 27,
+    "source_records": 494,
+    "logical_tail_members": 1863,
+    "copied_cells": 5589,
+    "packed_read_and_write_bytes": 89424,
+    "extra_ranges_without_packing": 467,
+    "scratch": 6496,
+    "fixture": "1354a83bc346634fb637fa3672518b290d4702562d511c55b5056238d25a2c83",
+    "obj": "7102f70ef14075e903f7eb3344761b82a39d9584797a8c0f09143338a1201a3a",
+    "meta": "7c17198ed79863d4b175f4253067de2461303ad6de0f25175dfa66b384aa5af9"
+  }
+}

@@ -1,0 +1,264 @@
+{
+  "stencil2d/large": {
+    "before": {
+      "sha": "7219e578cbc26253183a35439c72c41f313be1bbaf46a881a8d68f8b2d260394",
+      "body": [
+        552,
+        1056
+      ],
+      "scan": [
+        48,
+        228
+      ],
+      "body_instructions": 127,
+      "bytes_per_group": 240,
+      "leaf_bytes": 2072,
+      "ops": {
+        "add": 25,
+        "lsl": 7,
+        "ldr": 9,
+        "ldur": 6,
+        "smull.4s": 3,
+        "smlal.4s": 24,
+        "sshll.2d": 6,
+        "str": 12,
+        "sshll2.2d": 6,
+        "smull2.4s": 3,
+        "smlal2.4s": 24,
+        "cmp": 1,
+        "b.lo": 1
+      },
+      "spills": 0,
+      "addresses": {
+        "whole": 4295221120,
+        "entry": 4295221120
+      }
+    },
+    "after": {
+      "sha": "822d065eeda24040f95993e878146a794f28c848f6f452195e4062f3b3ef7bc5",
+      "body": [
+        552,
+        1084
+      ],
+      "scan": [
+        48,
+        228
+      ],
+      "body_instructions": 134,
+      "bytes_per_group": 100,
+      "leaf_bytes": 2128,
+      "ops": {
+        "add": 22,
+        "lsl": 7,
+        "ldr": 10,
+        "smull.4s": 3,
+        "fmov": 5,
+        "ext.16b": 10,
+        "smlal.4s": 24,
+        "sshll.2d": 6,
+        "str": 12,
+        "sshll2.2d": 6,
+        "smull2.4s": 3,
+        "smlal2.4s": 24,
+        "cmp": 1,
+        "b.lo": 1
+      },
+      "spills": 0,
+      "addresses": {
+        "whole": 4295221120,
+        "entry": 4295221120
+      }
+    },
+    "geometry": {
+      "object_sha256": "7219e578cbc26253183a35439c72c41f313be1bbaf46a881a8d68f8b2d260394",
+      "body_range": [
+        552,
+        1056
+      ],
+      "body_instructions": 127,
+      "present_issued_vector_load_bytes": 240,
+      "source_row_width": 129,
+      "vector_results": 24,
+      "source_rows": 5,
+      "eligible_full_groups": 15,
+      "full_groups": 15,
+      "overlap_tail": 7,
+      "paired_load_operand_bytes_if_emitted": 160
+    }
+  },
+  "stencil2d/small": {
+    "before": {
+      "sha": "2b6cb1a7702fcfcc898a451396096acc6ff2b7aa39479d44efabd45fb728ea3d",
+      "body": [
+        540,
+        1012
+      ],
+      "scan": [
+        52,
+        232
+      ],
+      "body_instructions": 119,
+      "bytes_per_group": 240,
+      "leaf_bytes": 1896,
+      "ops": {
+        "add": 18,
+        "ldr": 5,
+        "ldur": 10,
+        "smull.4s": 3,
+        "smlal.4s": 24,
+        "sshll.2d": 6,
+        "lsl": 6,
+        "str": 12,
+        "sshll2.2d": 6,
+        "smull2.4s": 3,
+        "smlal2.4s": 24,
+        "cmp": 1,
+        "b.lo": 1
+      },
+      "spills": 0,
+      "addresses": {
+        "whole": 4295212416,
+        "entry": 4295212416
+      }
+    },
+    "after": {
+      "sha": "e1741f5ff6ddae74fd97a6be273b836f8822b277da6dd865fe3168b8d6a8c69d",
+      "body": [
+        536,
+        1048
+      ],
+      "scan": [
+        48,
+        228
+      ],
+      "body_instructions": 129,
+      "bytes_per_group": 100,
+      "leaf_bytes": 1972,
+      "ops": {
+        "add": 18,
+        "ldr": 7,
+        "ldur": 3,
+        "smull.4s": 3,
+        "fmov": 5,
+        "ext.16b": 10,
+        "smlal.4s": 24,
+        "sshll.2d": 6,
+        "lsl": 6,
+        "str": 12,
+        "sshll2.2d": 6,
+        "smull2.4s": 3,
+        "smlal2.4s": 24,
+        "cmp": 1,
+        "b.lo": 1
+      },
+      "spills": 0,
+      "addresses": {
+        "whole": 4295212416,
+        "entry": 4295212416
+      }
+    },
+    "geometry": {
+      "object_sha256": "2b6cb1a7702fcfcc898a451396096acc6ff2b7aa39479d44efabd45fb728ea3d",
+      "body_range": [
+        540,
+        1012
+      ],
+      "body_instructions": 119,
+      "present_issued_vector_load_bytes": 240,
+      "source_row_width": 31,
+      "vector_results": 24,
+      "source_rows": 5,
+      "eligible_full_groups": 2,
+      "full_groups": 3,
+      "overlap_tail": 5,
+      "paired_load_operand_bytes_if_emitted": 160
+    }
+  },
+  "stencil2d/stock": {
+    "before": {
+      "sha": "f2641cd16d12f443ca715754a806721fdf120c070fcce48336f65b31175c291e",
+      "body": [
+        480,
+        968
+      ],
+      "scan": [
+        36,
+        216
+      ],
+      "body_instructions": 123,
+      "bytes_per_group": 240,
+      "leaf_bytes": 1932,
+      "ops": {
+        "add": 21,
+        "lsl": 7,
+        "ldr": 7,
+        "ldur": 8,
+        "smull.4s": 3,
+        "smlal.4s": 24,
+        "sshll.2d": 6,
+        "str": 12,
+        "sshll2.2d": 6,
+        "smull2.4s": 3,
+        "smlal2.4s": 24,
+        "cmp": 1,
+        "b.lo": 1
+      },
+      "spills": 0,
+      "addresses": {
+        "whole": 4295227136,
+        "entry": 4295227136
+      }
+    },
+    "after": {
+      "sha": "669428afd91bcef17785aa698c360c76c012b0d40532a0700cbcacb46eb82aec",
+      "body": [
+        480,
+        996
+      ],
+      "scan": [
+        36,
+        216
+      ],
+      "body_instructions": 130,
+      "bytes_per_group": 100,
+      "leaf_bytes": 1988,
+      "ops": {
+        "add": 19,
+        "ldr": 10,
+        "smull.4s": 3,
+        "fmov": 5,
+        "ext.16b": 10,
+        "smlal.4s": 24,
+        "sshll.2d": 6,
+        "lsl": 6,
+        "str": 12,
+        "sshll2.2d": 6,
+        "smull2.4s": 3,
+        "smlal2.4s": 24,
+        "cmp": 1,
+        "b.lo": 1
+      },
+      "spills": 0,
+      "addresses": {
+        "whole": 4295227136,
+        "entry": 4295227136
+      }
+    },
+    "geometry": {
+      "object_sha256": "f2641cd16d12f443ca715754a806721fdf120c070fcce48336f65b31175c291e",
+      "body_range": [
+        480,
+        968
+      ],
+      "body_instructions": 123,
+      "present_issued_vector_load_bytes": 240,
+      "source_row_width": 64,
+      "vector_results": 24,
+      "source_rows": 5,
+      "eligible_full_groups": 7,
+      "full_groups": 7,
+      "overlap_tail": 6,
+      "paired_load_operand_bytes_if_emitted": 160
+    }
+  }
+}

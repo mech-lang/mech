@@ -1,0 +1,7 @@
+{
+  "baseline": "f8362e075327e55f8954989cee88a0aa2c259a3a",
+  "candidate": "4b8e69b7b464b9eb1338374c421f885561e21f18",
+  "optimization_result_sha256": "c2679bbb954e7c093e846ad1da7e5fe93b4c6ce7a27c28e3c03cab9538f67a3d",
+  "frozen_before_holdout": true,
+  "reason": "Both small ELLPACK speedups exceed zero at the lower 95% bound. Keep them despite a supported large entry loss and unresolved stock complete calls. Only three optimization programs changed at matched entry addresses. Freeze before the nine holdouts. The two placement diagnostics stay separate."
+}

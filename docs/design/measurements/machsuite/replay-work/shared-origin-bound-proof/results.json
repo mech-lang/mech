@@ -1,0 +1,560 @@
+{
+  "md-grid/large": {
+    "before": {
+      "ready": 2772,
+      "fixed_checks": 3,
+      "admission_instructions": 9,
+      "admission_stack_loads": 0,
+      "admission": [
+        [
+          2700,
+          "d2800009",
+          "mov",
+          "x9, #0x0                ; =0"
+        ],
+        [
+          2704,
+          "eb19037f",
+          "cmp",
+          "x27, x25"
+        ],
+        [
+          2708,
+          "54000083",
+          "b.lo",
+          "0xaa4 <_mech_compact_closed_v2+0xaa4>"
+        ],
+        [
+          2724,
+          "d2800009",
+          "mov",
+          "x9, #0x0                ; =0"
+        ],
+        [
+          2728,
+          "eb1a037f",
+          "cmp",
+          "x27, x26"
+        ],
+        [
+          2732,
+          "54000083",
+          "b.lo",
+          "0xabc <_mech_compact_closed_v2+0xabc>"
+        ],
+        [
+          2748,
+          "d2800009",
+          "mov",
+          "x9, #0x0                ; =0"
+        ],
+        [
+          2752,
+          "eb16037f",
+          "cmp",
+          "x27, x22"
+        ],
+        [
+          2756,
+          "54000083",
+          "b.lo",
+          "0xad4 <_mech_compact_closed_v2+0xad4>"
+        ]
+      ],
+      "head": 4172,
+      "backedge": 4304,
+      "arithmetic": {
+        "ldr": 3,
+        "dup.2d": 3,
+        "fcmeq.2d": 1,
+        "umaxp.4s": 1,
+        "mov.d": 1,
+        "cbnz": 1,
+        "add": 1,
+        "fsub.2d": 4,
+        "fmul.2d": 11,
+        "fadd.2d": 5,
+        "fdiv.2d": 1,
+        "cmp": 1,
+        "b.lo": 1
+      },
+      "size": 34,
+      "object_sha256": "a6dfeefec711e1b0ecffb877ab4dbec77f3dbbb7d7b95d70bd9ef1654dd8bf9b",
+      "neighbor_bytes": 24,
+      "linked": {
+        "entry/primary": {
+          "entry": 4294987008,
+          "body": 4294991180
+        },
+        "whole/primary": {
+          "entry": 4294986880,
+          "body": 4294991052
+        },
+        "entry/2e00": {
+          "entry": 4294995456,
+          "body": 4294999628
+        },
+        "entry/2e80": {
+          "entry": 4294995584,
+          "body": 4294999756
+        },
+        "whole/2e00": {
+          "entry": 4294995456,
+          "body": 4294999628
+        },
+        "whole/2e80": {
+          "entry": 4294995584,
+          "body": 4294999756
+        }
+      }
+    },
+    "after": {
+      "ready": 2716,
+      "fixed_checks": 1,
+      "admission_instructions": 4,
+      "admission_stack_loads": 1,
+      "admission": [
+        [
+          2688,
+          "d2800009",
+          "mov",
+          "x9, #0x0                ; =0"
+        ],
+        [
+          2692,
+          "f94e7bfc",
+          "ldr",
+          "x28, [sp, #0x1cf0]"
+        ],
+        [
+          2696,
+          "eb1c037f",
+          "cmp",
+          "x27, x28"
+        ],
+        [
+          2700,
+          "54000083",
+          "b.lo",
+          "0xa9c <_mech_compact_closed_v2+0xa9c>"
+        ]
+      ],
+      "head": 4124,
+      "backedge": 4256,
+      "arithmetic": {
+        "ldr": 3,
+        "dup.2d": 3,
+        "fcmeq.2d": 1,
+        "umaxp.4s": 1,
+        "mov.d": 1,
+        "cbnz": 1,
+        "add": 1,
+        "fsub.2d": 4,
+        "fmul.2d": 11,
+        "fadd.2d": 5,
+        "fdiv.2d": 1,
+        "cmp": 1,
+        "b.lo": 1
+      },
+      "size": 34,
+      "object_sha256": "314837a2a60afa04013eba393fb1908579a6667ba52bc44d8fc40af159f47825",
+      "neighbor_bytes": 24,
+      "linked": {
+        "entry/primary": {
+          "entry": 4294987008,
+          "body": 4294991132
+        },
+        "whole/primary": {
+          "entry": 4294986880,
+          "body": 4294991004
+        },
+        "entry/2e00": {
+          "entry": 4294995456,
+          "body": 4294999580
+        },
+        "entry/2e80": {
+          "entry": 4294995584,
+          "body": 4294999708
+        },
+        "whole/2e00": {
+          "entry": 4294995456,
+          "body": 4294999580
+        },
+        "whole/2e80": {
+          "entry": 4294995584,
+          "body": 4294999708
+        }
+      }
+    }
+  },
+  "md-grid/small": {
+    "before": {
+      "ready": 2756,
+      "fixed_checks": 3,
+      "admission_instructions": 9,
+      "admission_stack_loads": 0,
+      "admission": [
+        [
+          2648,
+          "d2800009",
+          "mov",
+          "x9, #0x0                ; =0"
+        ],
+        [
+          2652,
+          "eb1a029f",
+          "cmp",
+          "x20, x26"
+        ],
+        [
+          2656,
+          "540000e3",
+          "b.lo",
+          "0xa7c <_mech_compact_closed_v2+0xa7c>"
+        ],
+        [
+          2684,
+          "d2800009",
+          "mov",
+          "x9, #0x0                ; =0"
+        ],
+        [
+          2688,
+          "eb15029f",
+          "cmp",
+          "x20, x21"
+        ],
+        [
+          2692,
+          "540000e3",
+          "b.lo",
+          "0xaa0 <_mech_compact_closed_v2+0xaa0>"
+        ],
+        [
+          2720,
+          "d2800009",
+          "mov",
+          "x9, #0x0                ; =0"
+        ],
+        [
+          2724,
+          "eb16029f",
+          "cmp",
+          "x20, x22"
+        ],
+        [
+          2728,
+          "540000e3",
+          "b.lo",
+          "0xac4 <_mech_compact_closed_v2+0xac4>"
+        ]
+      ],
+      "head": 3860,
+      "backedge": 3992,
+      "arithmetic": {
+        "ldr": 3,
+        "dup.2d": 3,
+        "fcmeq.2d": 1,
+        "umaxp.4s": 1,
+        "mov.d": 1,
+        "cbnz": 1,
+        "add": 1,
+        "fsub.2d": 4,
+        "fmul.2d": 11,
+        "fadd.2d": 5,
+        "fdiv.2d": 1,
+        "cmp": 1,
+        "b.lo": 1
+      },
+      "size": 34,
+      "object_sha256": "db09d252dac1e2f57b7e5b91067c7e65364e3d6113fd1d9cbc2087887f40627e",
+      "neighbor_bytes": 24,
+      "linked": {
+        "entry/primary": {
+          "entry": 4294997760,
+          "body": 4295001620
+        },
+        "whole/primary": {
+          "entry": 4294997632,
+          "body": 4295001492
+        },
+        "entry/2e00": {
+          "entry": 4294995456,
+          "body": 4294999316
+        },
+        "entry/2e80": {
+          "entry": 4294995584,
+          "body": 4294999444
+        },
+        "whole/2e00": {
+          "entry": 4294995456,
+          "body": 4294999316
+        },
+        "whole/2e80": {
+          "entry": 4294995584,
+          "body": 4294999444
+        }
+      }
+    },
+    "after": {
+      "ready": 2680,
+      "fixed_checks": 1,
+      "admission_instructions": 3,
+      "admission_stack_loads": 0,
+      "admission": [
+        [
+          2652,
+          "d2800007",
+          "mov",
+          "x7, #0x0                ; =0"
+        ],
+        [
+          2656,
+          "eb0a029f",
+          "cmp",
+          "x20, x10"
+        ],
+        [
+          2660,
+          "540000a3",
+          "b.lo",
+          "0xa78 <_mech_compact_closed_v2+0xa78>"
+        ]
+      ],
+      "head": 3760,
+      "backedge": 3892,
+      "arithmetic": {
+        "ldr": 3,
+        "dup.2d": 3,
+        "fcmeq.2d": 1,
+        "umaxp.4s": 1,
+        "mov.d": 1,
+        "cbnz": 1,
+        "add": 1,
+        "fsub.2d": 4,
+        "fmul.2d": 11,
+        "fadd.2d": 5,
+        "fdiv.2d": 1,
+        "cmp": 1,
+        "b.lo": 1
+      },
+      "size": 34,
+      "object_sha256": "8b45586c3a836726dc8d6e6bfc1f6479e3e270c77e147e33ba1d686ea89365eb",
+      "neighbor_bytes": 24,
+      "linked": {
+        "entry/primary": {
+          "entry": 4294997760,
+          "body": 4295001520
+        },
+        "whole/primary": {
+          "entry": 4294997632,
+          "body": 4295001392
+        },
+        "entry/2e00": {
+          "entry": 4294995456,
+          "body": 4294999216
+        },
+        "entry/2e80": {
+          "entry": 4294995584,
+          "body": 4294999344
+        },
+        "whole/2e00": {
+          "entry": 4294995456,
+          "body": 4294999216
+        },
+        "whole/2e80": {
+          "entry": 4294995584,
+          "body": 4294999344
+        }
+      }
+    }
+  },
+  "md-grid/stock": {
+    "before": {
+      "ready": 2684,
+      "fixed_checks": 3,
+      "admission_instructions": 9,
+      "admission_stack_loads": 0,
+      "admission": [
+        [
+          2624,
+          "d2800008",
+          "mov",
+          "x8, #0x0                ; =0"
+        ],
+        [
+          2628,
+          "eb13037f",
+          "cmp",
+          "x27, x19"
+        ],
+        [
+          2632,
+          "54000063",
+          "b.lo",
+          "0xa54 <_mech_compact_closed_v2+0xa54>"
+        ],
+        [
+          2644,
+          "d2800008",
+          "mov",
+          "x8, #0x0                ; =0"
+        ],
+        [
+          2648,
+          "eb14037f",
+          "cmp",
+          "x27, x20"
+        ],
+        [
+          2652,
+          "54000063",
+          "b.lo",
+          "0xa68 <_mech_compact_closed_v2+0xa68>"
+        ],
+        [
+          2664,
+          "d2800008",
+          "mov",
+          "x8, #0x0                ; =0"
+        ],
+        [
+          2668,
+          "eb18037f",
+          "cmp",
+          "x27, x24"
+        ],
+        [
+          2672,
+          "54000063",
+          "b.lo",
+          "0xa7c <_mech_compact_closed_v2+0xa7c>"
+        ]
+      ],
+      "head": 4072,
+      "backedge": 4204,
+      "arithmetic": {
+        "ldr": 3,
+        "dup.2d": 3,
+        "fcmeq.2d": 1,
+        "umaxp.4s": 1,
+        "mov.d": 1,
+        "cbnz": 1,
+        "add": 1,
+        "fsub.2d": 4,
+        "fmul.2d": 11,
+        "fadd.2d": 5,
+        "fdiv.2d": 1,
+        "cmp": 1,
+        "b.lo": 1
+      },
+      "size": 34,
+      "object_sha256": "7753bcca951cb270c42c1bc0b69c1c7a15a61469b7d7511d340051c4464c829f",
+      "neighbor_bytes": 24,
+      "linked": {
+        "entry/primary": {
+          "entry": 4294995712,
+          "body": 4294999784
+        },
+        "whole/primary": {
+          "entry": 4294995584,
+          "body": 4294999656
+        },
+        "entry/2e00": {
+          "entry": 4294995456,
+          "body": 4294999528
+        },
+        "entry/2e80": {
+          "entry": 4294995584,
+          "body": 4294999656
+        },
+        "whole/2e00": {
+          "entry": 4294995456,
+          "body": 4294999528
+        },
+        "whole/2e80": {
+          "entry": 4294995584,
+          "body": 4294999656
+        }
+      }
+    },
+    "after": {
+      "ready": 2660,
+      "fixed_checks": 1,
+      "admission_instructions": 4,
+      "admission_stack_loads": 1,
+      "admission": [
+        [
+          2636,
+          "d2800006",
+          "mov",
+          "x6, #0x0                ; =0"
+        ],
+        [
+          2640,
+          "f94e77fc",
+          "ldr",
+          "x28, [sp, #0x1ce8]"
+        ],
+        [
+          2644,
+          "eb1c037f",
+          "cmp",
+          "x27, x28"
+        ],
+        [
+          2648,
+          "54000063",
+          "b.lo",
+          "0xa64 <_mech_compact_closed_v2+0xa64>"
+        ]
+      ],
+      "head": 4052,
+      "backedge": 4184,
+      "arithmetic": {
+        "ldr": 3,
+        "dup.2d": 3,
+        "fcmeq.2d": 1,
+        "umaxp.4s": 1,
+        "mov.d": 1,
+        "cbnz": 1,
+        "add": 1,
+        "fsub.2d": 4,
+        "fmul.2d": 11,
+        "fadd.2d": 5,
+        "fdiv.2d": 1,
+        "cmp": 1,
+        "b.lo": 1
+      },
+      "size": 34,
+      "object_sha256": "e6215615e401c9ea2dd679025e8e6a5bc37b5a9ebb13ebf27eda572bfb5e2675",
+      "neighbor_bytes": 24,
+      "linked": {
+        "entry/primary": {
+          "entry": 4294995712,
+          "body": 4294999764
+        },
+        "whole/primary": {
+          "entry": 4294995584,
+          "body": 4294999636
+        },
+        "entry/2e00": {
+          "entry": 4294995456,
+          "body": 4294999508
+        },
+        "entry/2e80": {
+          "entry": 4294995584,
+          "body": 4294999636
+        },
+        "whole/2e00": {
+          "entry": 4294995456,
+          "body": 4294999508
+        },
+        "whole/2e80": {
+          "entry": 4294995584,
+          "body": 4294999636
+        }
+      }
+    }
+  }
+}

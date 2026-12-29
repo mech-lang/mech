@@ -1,0 +1,20 @@
+{
+  "small/original": {
+    "probe_count": 7
+  },
+  "small/decoded": {
+    "probe_count": 7
+  },
+  "stock/original": {
+    "probe_count": 7
+  },
+  "stock/decoded": {
+    "probe_count": 7
+  },
+  "large/original": {
+    "probe_count": 7
+  },
+  "large/decoded": {
+    "probe_count": 7
+  }
+}

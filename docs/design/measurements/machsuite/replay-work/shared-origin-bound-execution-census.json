@@ -1,0 +1,56 @@
+{
+  "large": {
+    "origins": 801,
+    "checks_removed": 1602,
+    "instructions_removed": 4005,
+    "stack_loads_added": 801,
+    "baseline_samples": [
+      {
+        "period": 173,
+        "admission": 14,
+        "entry": 4870
+      },
+      {
+        "period": 277,
+        "admission": 20,
+        "entry": 3033
+      }
+    ]
+  },
+  "small": {
+    "origins": 95,
+    "checks_removed": 190,
+    "instructions_removed": 570,
+    "stack_loads_added": 0,
+    "baseline_samples": [
+      {
+        "period": 173,
+        "admission": 20,
+        "entry": 4195
+      },
+      {
+        "period": 277,
+        "admission": 17,
+        "entry": 2568
+      }
+    ]
+  },
+  "stock": {
+    "origins": 256,
+    "checks_removed": 512,
+    "instructions_removed": 1280,
+    "stack_loads_added": 256,
+    "baseline_samples": [
+      {
+        "period": 173,
+        "admission": 18,
+        "entry": 4530
+      },
+      {
+        "period": 277,
+        "admission": 12,
+        "entry": 2767
+      }
+    ]
+  }
+}

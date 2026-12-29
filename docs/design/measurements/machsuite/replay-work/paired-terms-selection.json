@@ -1,0 +1,7 @@
+{
+  "baseline": "4b2568542dd2463a6a3fc1abb58999bf46b56085",
+  "candidate": "ceaae4b4a4041ea06677e292e3050646256d1baa",
+  "optimization_result_sha256": "ed96bdaa50a84f6bb4df9f21e5b8129b73519482830aa02298c07430c584b003",
+  "frozen_before_holdout": true,
+  "reason": "All three indexed MD sizes improved at both boundaries with positive lower speedup bounds. The entry comparison at stock size recovered the prior loss. Verified 48 instructions per pair in place of 60, with the scalar accumulation order unchanged."
+}

@@ -1,0 +1,7 @@
+{
+  "baseline": "b15abc64d0fc0efeeed71fa52158fdf7e70618e4",
+  "candidate": "432610d49e958d39905582f17f5f6dc96f92b7f4",
+  "optimization_result_sha256": "4fa5562726e87cf8d12a4c3cd633d0393bc7159c86cf9f707781a88d14352372",
+  "frozen_before_holdout": true,
+  "reason": "Keep the grouped rows. All six size and boundary comparisons improved with positive lower confidence bounds. The three affected cases improved 8.7% on complete calls and 10.7% at entry. All other optimization executables have matching hashes."
+}

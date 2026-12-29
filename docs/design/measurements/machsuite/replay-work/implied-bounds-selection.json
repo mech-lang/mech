@@ -1,0 +1,7 @@
+{
+  "baseline": "3825fed7e58199c6e7801ee78905950bfbb03010",
+  "candidate": "44ba6586bd284b01be5d6883d4948dea3381cb96",
+  "optimization_result_sha256": "0470af517939bdc2fc93594b03d151b9bc8e7d9663d188fefe3ffe94588fb22c",
+  "frozen_before_holdout": true,
+  "reason": "Keep the six supported local gains across four kernels, including both large MD Grid measurements and small Needleman-Wunsch complete. Compiled entry improves 0.3% overall while complete declines 0.5%. Stock MD KNN entry loses 3.7% with matched placement. Retain this loss in the record and investigate its generated instruction stream next. No holdout measurements used."
+}

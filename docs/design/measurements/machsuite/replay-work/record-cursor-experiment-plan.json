@@ -1,0 +1,15 @@
+{
+  "previous": "c9e7c9fb9c882e6e7240344551453ba533e3ec42",
+  "candidate": "8a0647e11382b71babbceb20f89b546297c6610f",
+  "profile": "19d888bea29273965dc91d071b67e074475f6b1c82de555838ff8de1e51223a1",
+  "proof": "97f63863645de368a10d3621965d43ee792aafc5aea7e24509b04edbefb5c819",
+  "changed": [
+    "md-grid/small",
+    "md-grid/stock",
+    "md-grid/large"
+  ],
+  "hypothesis": "Use the checked output cursor to replace two indexed stores and the per-record emptiness branch. Test empty, overlapping and failing schedules independently. Check both ordered SIMD loops before selection.",
+  "design": "All 30 primary cases. Every changed case gets two fixed entries and a first-paired-vector-division matched arm. Four equal layout weights with 48 paired blocks and all six ABC orders eight times per layout and boundary. 10000 bootstrap draws. Compiled entry and complete call.",
+  "criterion": "Retain supported local gains in changed cases. Diagnose confirmed tradeoffs. Ignore variation on identical workers. Parity requires both unrounded upper 95% Mech/C bounds below one. Freeze before opening holdout.",
+  "schedule": "5053897afb7e32e47057178942d4c6c9f09a015296d9ab08e8af6b947f16cfe3"
+}

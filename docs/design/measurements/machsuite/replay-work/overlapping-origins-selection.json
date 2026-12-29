@@ -1,0 +1,15 @@
+{
+  "baseline": "dd83ff7962996e9098eda3a7af7b146d14b3b614",
+  "candidate": "c0ab28bd252dabadb80316e1de8afc16f34a68ef",
+  "frozen_before_holdout": true,
+  "optimization_result_sha256": "2f22a9e064bf901def569b9e86facc4fa58de15bca3fa2c0fbb6d5bac3851d61",
+  "qualification_sha256": "39526dd823b438c557067e6af8f92b13b0383af4dee3480e31b55665d4a20122",
+  "emitted_sha256": "f517c3c2a4324e462024f6f729bc8d6fe5642404cb7e84579e5041a118c7ab87",
+  "timed_sha256": "384bab389c19ce273b3be64d56b854d8bbea66d3c52fb7075f6fbb41e8ebd618",
+  "all_layouts_sha256": "d74fb89d2e2ccd0fe34d5834c0b81ab4f1285ba2998f01652cc7d0eb278420b1",
+  "recovery_sha256": "7164469510c78990a5c6ca00a67b2abdb6586ee29d76a462a774e0a406ba7dc5",
+  "direct_checks_sha256": "fbc79a6d5a580f94c708c1ecb34abe3f59829847feae2dec7a8441ed9d07cfd2",
+  "reason": "The four equally weighted matched placements support improvements in md-grid/large/entry, md-grid/large/whole, md-grid/stock/entry. Confirmed losses in the changed code: md-grid/small/whole. Preserve both large parity crossings and the stock entry gain. Carry the small complete-call loss forward for a separate repair.",
+  "alignment_sha256": "c2b8b9567d98d7a2d45d2200edb010bb490e932a7eb14ad9c40c1f24e4161ec2",
+  "experiment_sha256": "d4577d3e7a155e3352f4824237c17f7c6b996fa70d0485d7f542d6df2c992adc"
+}

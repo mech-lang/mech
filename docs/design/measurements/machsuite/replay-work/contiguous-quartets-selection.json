@@ -1,0 +1,7 @@
+{
+  "baseline": "ecfbedb0550d4d38eaccc7dc089cce0d78926447",
+  "candidate": "419c3d3e140a827c43bef51e515f435827f65b38",
+  "optimization_result_sha256": "5aa5279681e07333367e43f82b717508d2d30ad3f9e71bffb6fecf9981353455",
+  "frozen_before_holdout": true,
+  "reason": "All six affected comparisons favor the single-column SIMD schedule with 95% intervals above zero. Across the three Backprop sizes the complete-call speedup is 8.3% and compiled entry is 7.4%. The apparent aggregate complete-call loss is due to 27 byte-identical binaries and is not a reason to discard the supported local gain."
+}

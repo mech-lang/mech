@@ -1,0 +1,7 @@
+{
+  "baseline": "d9f0ce538847596753da345b02807a14217baac9",
+  "candidate": "5c8b5ad9bff3fd3f9b0ee03393bab353a61649a8",
+  "optimization_result_sha256": "f2e9e06565bf4c36adc6b6d668e3a61bd5f6e1fe4a73df060c2c902dba4413f6",
+  "frozen_before_holdout": true,
+  "reason": "Stock sparse entry improves 43.2% in the primary 48-block comparison. Small sparse entry improves 41.7% at one separate matched address. The other entry placements and all changed complete-call comparisons are inconclusive. The general padding proof removes 164 and 104 issued input reads with exact recovery. Both observed gains are placement-sensitive. Keep every comparison in the archive."
+}

@@ -1,0 +1,200 @@
+{
+  "nw/small": {
+    "sha": "956fcd6831b84a149379c7c02714558cad5f5c9d81388befa7ad835064adf1a4",
+    "samples": [
+      0.4965129794653235,
+      0.5028195488721805
+    ],
+    "instructions": 192,
+    "ops": {
+      "pacibsp": 1,
+      "stp": 1,
+      "mov": 25,
+      "sub": 3,
+      "ldr": 5,
+      "str": 3,
+      "stur": 18,
+      "lsl": 2,
+      "ldur": 13,
+      "mul": 1,
+      "umulh": 1,
+      "cmp": 37,
+      "cset": 11,
+      "uxtb": 10,
+      "b.ne": 14,
+      "cbz": 5,
+      "b.eq": 6,
+      "b.hi": 3,
+      "orr": 2,
+      "adds": 2,
+      "b.lo": 7,
+      "add": 6,
+      "ldp": 2,
+      "retab": 2,
+      "udiv": 2,
+      "msub": 1,
+      "b": 4,
+      "subs": 2,
+      "udf": 3
+    },
+    "loops": [
+      [
+        412,
+        736,
+        {
+          "cmp": 19,
+          "b.lo": 7,
+          "stur": 1,
+          "mov": 17,
+          "add": 5,
+          "ldp": 1,
+          "retab": 1,
+          "b.eq": 5,
+          "sub": 1,
+          "cbz": 2,
+          "udiv": 2,
+          "msub": 1,
+          "cset": 4,
+          "uxtb": 4,
+          "b.ne": 3,
+          "b": 4,
+          "b.hi": 2,
+          "subs": 2,
+          "str": 1
+        }
+      ]
+    ]
+  },
+  "nw/stock": {
+    "sha": "87d813e171d8a824c835dad6eea233bfc693566119205dc9e4b4c70eb9e5f444",
+    "samples": [
+      0.5007420599584447,
+      0.5057915057915058
+    ],
+    "instructions": 192,
+    "ops": {
+      "pacibsp": 1,
+      "stp": 1,
+      "mov": 25,
+      "sub": 3,
+      "ldr": 5,
+      "str": 3,
+      "stur": 18,
+      "lsl": 2,
+      "ldur": 13,
+      "mul": 1,
+      "umulh": 1,
+      "cmp": 37,
+      "cset": 11,
+      "uxtb": 10,
+      "b.ne": 14,
+      "cbz": 5,
+      "b.eq": 6,
+      "b.hi": 3,
+      "orr": 2,
+      "adds": 2,
+      "b.lo": 7,
+      "add": 6,
+      "ldp": 2,
+      "retab": 2,
+      "udiv": 2,
+      "msub": 1,
+      "b": 4,
+      "subs": 2,
+      "udf": 3
+    },
+    "loops": [
+      [
+        412,
+        736,
+        {
+          "cmp": 19,
+          "b.lo": 7,
+          "stur": 1,
+          "mov": 17,
+          "add": 5,
+          "ldp": 1,
+          "retab": 1,
+          "b.eq": 5,
+          "sub": 1,
+          "cbz": 2,
+          "udiv": 2,
+          "msub": 1,
+          "cset": 4,
+          "uxtb": 4,
+          "b.ne": 3,
+          "b": 4,
+          "b.hi": 2,
+          "subs": 2,
+          "str": 1
+        }
+      ]
+    ]
+  },
+  "nw/large": {
+    "sha": "26cb0256608b572a3a6b02068941a1e15a523b1ed25c62462a4b3270e62b0050",
+    "samples": [
+      0.5077315931337778,
+      0.504950495049505
+    ],
+    "instructions": 192,
+    "ops": {
+      "pacibsp": 1,
+      "stp": 1,
+      "mov": 25,
+      "sub": 3,
+      "ldr": 5,
+      "str": 3,
+      "stur": 18,
+      "lsl": 2,
+      "ldur": 13,
+      "mul": 1,
+      "umulh": 1,
+      "cmp": 37,
+      "cset": 11,
+      "uxtb": 10,
+      "b.ne": 14,
+      "cbz": 5,
+      "b.eq": 6,
+      "b.hi": 3,
+      "orr": 2,
+      "adds": 2,
+      "b.lo": 7,
+      "add": 6,
+      "ldp": 2,
+      "retab": 2,
+      "udiv": 2,
+      "msub": 1,
+      "b": 4,
+      "subs": 2,
+      "udf": 3
+    },
+    "loops": [
+      [
+        412,
+        736,
+        {
+          "cmp": 19,
+          "b.lo": 7,
+          "stur": 1,
+          "mov": 17,
+          "add": 5,
+          "ldp": 1,
+          "retab": 1,
+          "b.eq": 5,
+          "sub": 1,
+          "cbz": 2,
+          "udiv": 2,
+          "msub": 1,
+          "cset": 4,
+          "uxtb": 4,
+          "b.ne": 3,
+          "b": 4,
+          "b.hi": 2,
+          "subs": 2,
+          "str": 1
+        }
+      ]
+    ]
+  }
+}

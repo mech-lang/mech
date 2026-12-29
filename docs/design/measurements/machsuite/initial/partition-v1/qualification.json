@@ -1,0 +1,1202 @@
+{
+  "compiler": "f7283193cdae81db373b823850248a18553a6c6c",
+  "driver_sha256": "a74006486ae3abaf9898579005908e6c1477331540d6255b5b89f7133bf106b1",
+  "partition_sha256": "f2d9e12d0045d6a8b1da3d21b179cc1f3485b7ad4f1e34d08aa4ca9fbda2f6fe",
+  "coverage": {
+    "optimization": {
+      "qualified": 10,
+      "total": 10
+    },
+    "holdout": {
+      "qualified": 9,
+      "total": 9
+    }
+  },
+  "float_input_controls_with_identical_objects": [
+    "backprop/backprop",
+    "fft/strided",
+    "fft/transpose",
+    "gemm/blocked",
+    "gemm/ncubed"
+  ],
+  "cases": {
+    "aes/aes": {
+      "qualified": true,
+      "checked_output_values": 80,
+      "original": {
+        "object_sha256": "c5613f433abf760da090380539a960cea12202231557af26aabf3b1d99a33974",
+        "qualified": {
+          "entry": {
+            "binary_sha256": "e2c2eb79aa38f5c1413e84eddc678e30315bed7605add0bd3a72ca422ba67c9c",
+            "output_sha256": "a317ea95de9edef7040b6e33f0ce77e1988a8183815b3d35b42ddee1a945b2b4",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 128,
+              "requested_bytes": 9920,
+              "copied_bytes_runtime_counter": 4544,
+              "zeroed_bytes": 0,
+              "peak_payload_bytes": 832
+            }
+          },
+          "whole": {
+            "binary_sha256": "2416bde1e5b9559a3d117ad5128fae5333d96c25f34dea28928becb43fa1dd5d",
+            "output_sha256": "a317ea95de9edef7040b6e33f0ce77e1988a8183815b3d35b42ddee1a945b2b4",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 128,
+              "requested_bytes": 9920,
+              "copied_bytes_runtime_counter": 4544,
+              "zeroed_bytes": 0,
+              "peak_payload_bytes": 832
+            }
+          }
+        }
+      },
+      "decoded": {
+        "object_sha256": "c5613f433abf760da090380539a960cea12202231557af26aabf3b1d99a33974",
+        "qualified": {
+          "entry": {
+            "binary_sha256": "e2c2eb79aa38f5c1413e84eddc678e30315bed7605add0bd3a72ca422ba67c9c",
+            "output_sha256": "a317ea95de9edef7040b6e33f0ce77e1988a8183815b3d35b42ddee1a945b2b4",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 128,
+              "requested_bytes": 9920,
+              "copied_bytes_runtime_counter": 4544,
+              "zeroed_bytes": 0,
+              "peak_payload_bytes": 832
+            }
+          },
+          "whole": {
+            "binary_sha256": "2416bde1e5b9559a3d117ad5128fae5333d96c25f34dea28928becb43fa1dd5d",
+            "output_sha256": "a317ea95de9edef7040b6e33f0ce77e1988a8183815b3d35b42ddee1a945b2b4",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 128,
+              "requested_bytes": 9920,
+              "copied_bytes_runtime_counter": 4544,
+              "zeroed_bytes": 0,
+              "peak_payload_bytes": 832
+            }
+          }
+        }
+      }
+    },
+    "backprop/backprop": {
+      "qualified": true,
+      "checked_output_values": 5251,
+      "original": {
+        "object_sha256": "eaea3f77e275350cf3a3a804a1632b3430686b664bd473f1ebd930a7b9ea28f8",
+        "qualified": {
+          "entry": {
+            "binary_sha256": "5095d9997bc68be0e6427a18c740958aca683714962e0083f3eadb3b5da48dda",
+            "output_sha256": "906156489d924d674cc3a6a1b1e005aaa3c5fd75c83a7181499d2e2eac24918f",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 3749,
+              "requested_bytes": 14317920,
+              "copied_bytes_runtime_counter": 0,
+              "zeroed_bytes": 0,
+              "peak_payload_bytes": 76848
+            }
+          },
+          "whole": {
+            "binary_sha256": "7697fa8e36e71acf37c9fa89b769461628133729cabcc8329992a7167dee4c8f",
+            "output_sha256": "906156489d924d674cc3a6a1b1e005aaa3c5fd75c83a7181499d2e2eac24918f",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 3749,
+              "requested_bytes": 14317920,
+              "copied_bytes_runtime_counter": 0,
+              "zeroed_bytes": 0,
+              "peak_payload_bytes": 76848
+            }
+          }
+        }
+      },
+      "decoded": {
+        "object_sha256": "eaea3f77e275350cf3a3a804a1632b3430686b664bd473f1ebd930a7b9ea28f8",
+        "qualified": {
+          "entry": {
+            "binary_sha256": "5095d9997bc68be0e6427a18c740958aca683714962e0083f3eadb3b5da48dda",
+            "output_sha256": "906156489d924d674cc3a6a1b1e005aaa3c5fd75c83a7181499d2e2eac24918f",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 3749,
+              "requested_bytes": 14317920,
+              "copied_bytes_runtime_counter": 0,
+              "zeroed_bytes": 0,
+              "peak_payload_bytes": 76848
+            }
+          },
+          "whole": {
+            "binary_sha256": "7697fa8e36e71acf37c9fa89b769461628133729cabcc8329992a7167dee4c8f",
+            "output_sha256": "906156489d924d674cc3a6a1b1e005aaa3c5fd75c83a7181499d2e2eac24918f",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 3749,
+              "requested_bytes": 14317920,
+              "copied_bytes_runtime_counter": 0,
+              "zeroed_bytes": 0,
+              "peak_payload_bytes": 76848
+            }
+          }
+        }
+      }
+    },
+    "bfs/bulk": {
+      "qualified": true,
+      "checked_output_values": 266,
+      "original": {
+        "object_sha256": "9072a854c9ba4aa026ecfef59b9455fa61cfd5ad04aa35209d487d761990b82a",
+        "qualified": {
+          "entry": {
+            "binary_sha256": "8d03a7d1eb66af661260fe48ae044a44184d8b77fe82b5faf163091942bc8d8e",
+            "output_sha256": "ed66234065e64d0467e9c4d52868aeef6f0c1accfd33514fc252e6da7dff8bda",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 2,
+              "requested_bytes": 2128,
+              "copied_bytes_runtime_counter": 2128,
+              "zeroed_bytes": 0,
+              "peak_payload_bytes": 2128
+            }
+          },
+          "whole": {
+            "binary_sha256": "1511681a5924e7832d7022e451572e62c30df4ef1704bd4c465458914bf2a7da",
+            "output_sha256": "ed66234065e64d0467e9c4d52868aeef6f0c1accfd33514fc252e6da7dff8bda",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 2,
+              "requested_bytes": 2128,
+              "copied_bytes_runtime_counter": 2128,
+              "zeroed_bytes": 0,
+              "peak_payload_bytes": 2128
+            }
+          }
+        }
+      },
+      "decoded": {
+        "object_sha256": "9072a854c9ba4aa026ecfef59b9455fa61cfd5ad04aa35209d487d761990b82a",
+        "qualified": {
+          "entry": {
+            "binary_sha256": "8d03a7d1eb66af661260fe48ae044a44184d8b77fe82b5faf163091942bc8d8e",
+            "output_sha256": "ed66234065e64d0467e9c4d52868aeef6f0c1accfd33514fc252e6da7dff8bda",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 2,
+              "requested_bytes": 2128,
+              "copied_bytes_runtime_counter": 2128,
+              "zeroed_bytes": 0,
+              "peak_payload_bytes": 2128
+            }
+          },
+          "whole": {
+            "binary_sha256": "1511681a5924e7832d7022e451572e62c30df4ef1704bd4c465458914bf2a7da",
+            "output_sha256": "ed66234065e64d0467e9c4d52868aeef6f0c1accfd33514fc252e6da7dff8bda",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 2,
+              "requested_bytes": 2128,
+              "copied_bytes_runtime_counter": 2128,
+              "zeroed_bytes": 0,
+              "peak_payload_bytes": 2128
+            }
+          }
+        }
+      }
+    },
+    "bfs/queue": {
+      "qualified": true,
+      "checked_output_values": 266,
+      "original": {
+        "object_sha256": "dd1d65a0d895b157643ca66dd98382299c75bef37c2c1dd2467c7e7a688e0893",
+        "qualified": {
+          "entry": {
+            "binary_sha256": "c3ab2d0e5ae3bda42d82478dfb0db6e274faea728170e6f805484e076ab023ba",
+            "output_sha256": "ed66234065e64d0467e9c4d52868aeef6f0c1accfd33514fc252e6da7dff8bda",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 3,
+              "requested_bytes": 4176,
+              "copied_bytes_runtime_counter": 2128,
+              "zeroed_bytes": 2048,
+              "peak_payload_bytes": 4176
+            }
+          },
+          "whole": {
+            "binary_sha256": "8ed54163c5256de68092cd0bb3c549f7b7038883a2c6f1f3b77a657f42130d7d",
+            "output_sha256": "ed66234065e64d0467e9c4d52868aeef6f0c1accfd33514fc252e6da7dff8bda",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 3,
+              "requested_bytes": 4176,
+              "copied_bytes_runtime_counter": 2128,
+              "zeroed_bytes": 2048,
+              "peak_payload_bytes": 4176
+            }
+          }
+        }
+      },
+      "decoded": {
+        "object_sha256": "dd1d65a0d895b157643ca66dd98382299c75bef37c2c1dd2467c7e7a688e0893",
+        "qualified": {
+          "entry": {
+            "binary_sha256": "c3ab2d0e5ae3bda42d82478dfb0db6e274faea728170e6f805484e076ab023ba",
+            "output_sha256": "ed66234065e64d0467e9c4d52868aeef6f0c1accfd33514fc252e6da7dff8bda",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 3,
+              "requested_bytes": 4176,
+              "copied_bytes_runtime_counter": 2128,
+              "zeroed_bytes": 2048,
+              "peak_payload_bytes": 4176
+            }
+          },
+          "whole": {
+            "binary_sha256": "8ed54163c5256de68092cd0bb3c549f7b7038883a2c6f1f3b77a657f42130d7d",
+            "output_sha256": "ed66234065e64d0467e9c4d52868aeef6f0c1accfd33514fc252e6da7dff8bda",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 3,
+              "requested_bytes": 4176,
+              "copied_bytes_runtime_counter": 2128,
+              "zeroed_bytes": 2048,
+              "peak_payload_bytes": 4176
+            }
+          }
+        }
+      }
+    },
+    "fft/strided": {
+      "qualified": true,
+      "checked_output_values": 2048,
+      "original": {
+        "object_sha256": "61028bd9aec6f403de8323ecfa24bc2f643f599c4ab28ac9e46e9166b916e4a3",
+        "qualified": {
+          "entry": {
+            "binary_sha256": "b48fd698cf6f1c355b55a456a72aa72ecbfa394d328a1020acb662f307bdaaf9",
+            "output_sha256": "c355ad9d6a0609477e2c5f1045fbc21f2fecbabb4826f505de91ec83189fc92c",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 20,
+              "requested_bytes": 163840,
+              "copied_bytes_runtime_counter": 0,
+              "zeroed_bytes": 0,
+              "peak_payload_bytes": 32768
+            }
+          },
+          "whole": {
+            "binary_sha256": "701b560c26e8febdd83f47b64fecf650c9f3614fc675a1847dbb0621a207f991",
+            "output_sha256": "c355ad9d6a0609477e2c5f1045fbc21f2fecbabb4826f505de91ec83189fc92c",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 20,
+              "requested_bytes": 163840,
+              "copied_bytes_runtime_counter": 0,
+              "zeroed_bytes": 0,
+              "peak_payload_bytes": 32768
+            }
+          }
+        }
+      },
+      "decoded": {
+        "object_sha256": "61028bd9aec6f403de8323ecfa24bc2f643f599c4ab28ac9e46e9166b916e4a3",
+        "qualified": {
+          "entry": {
+            "binary_sha256": "b48fd698cf6f1c355b55a456a72aa72ecbfa394d328a1020acb662f307bdaaf9",
+            "output_sha256": "c355ad9d6a0609477e2c5f1045fbc21f2fecbabb4826f505de91ec83189fc92c",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 20,
+              "requested_bytes": 163840,
+              "copied_bytes_runtime_counter": 0,
+              "zeroed_bytes": 0,
+              "peak_payload_bytes": 32768
+            }
+          },
+          "whole": {
+            "binary_sha256": "701b560c26e8febdd83f47b64fecf650c9f3614fc675a1847dbb0621a207f991",
+            "output_sha256": "c355ad9d6a0609477e2c5f1045fbc21f2fecbabb4826f505de91ec83189fc92c",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 20,
+              "requested_bytes": 163840,
+              "copied_bytes_runtime_counter": 0,
+              "zeroed_bytes": 0,
+              "peak_payload_bytes": 32768
+            }
+          }
+        }
+      }
+    },
+    "fft/transpose": {
+      "qualified": true,
+      "checked_output_values": 1024,
+      "original": {
+        "object_sha256": "a3f9402123a9349b87f07986b53d1f78a8041768683517e9394d168056bf1e79",
+        "qualified": {
+          "entry": {
+            "binary_sha256": "dad93de30d8dce1b443952db1d706a81a3685dd31192a595bee83fd9eabd2f55",
+            "output_sha256": "1ac623644d4da96823434ac7184d3a4644a5c9de69356cd5ccbb6d385ab66f7c",
+            "max_error": 8.881784197001252e-16,
+            "storage": {
+              "requests": 774,
+              "requested_bytes": 73728,
+              "copied_bytes_runtime_counter": 12288,
+              "zeroed_bytes": 12288,
+              "peak_payload_bytes": 16512
+            }
+          },
+          "whole": {
+            "binary_sha256": "c9da3ca7634e093f9d025bf3d8f6e1c01fa8934e9fa1012a797a46de6f8888a6",
+            "output_sha256": "1ac623644d4da96823434ac7184d3a4644a5c9de69356cd5ccbb6d385ab66f7c",
+            "max_error": 8.881784197001252e-16,
+            "storage": {
+              "requests": 774,
+              "requested_bytes": 73728,
+              "copied_bytes_runtime_counter": 12288,
+              "zeroed_bytes": 12288,
+              "peak_payload_bytes": 16512
+            }
+          }
+        }
+      },
+      "decoded": {
+        "object_sha256": "a3f9402123a9349b87f07986b53d1f78a8041768683517e9394d168056bf1e79",
+        "qualified": {
+          "entry": {
+            "binary_sha256": "dad93de30d8dce1b443952db1d706a81a3685dd31192a595bee83fd9eabd2f55",
+            "output_sha256": "1ac623644d4da96823434ac7184d3a4644a5c9de69356cd5ccbb6d385ab66f7c",
+            "max_error": 8.881784197001252e-16,
+            "storage": {
+              "requests": 774,
+              "requested_bytes": 73728,
+              "copied_bytes_runtime_counter": 12288,
+              "zeroed_bytes": 12288,
+              "peak_payload_bytes": 16512
+            }
+          },
+          "whole": {
+            "binary_sha256": "c9da3ca7634e093f9d025bf3d8f6e1c01fa8934e9fa1012a797a46de6f8888a6",
+            "output_sha256": "1ac623644d4da96823434ac7184d3a4644a5c9de69356cd5ccbb6d385ab66f7c",
+            "max_error": 8.881784197001252e-16,
+            "storage": {
+              "requests": 774,
+              "requested_bytes": 73728,
+              "copied_bytes_runtime_counter": 12288,
+              "zeroed_bytes": 12288,
+              "peak_payload_bytes": 16512
+            }
+          }
+        }
+      }
+    },
+    "gemm/blocked": {
+      "qualified": true,
+      "checked_output_values": 4096,
+      "original": {
+        "object_sha256": "a5f99d880f16641d5b2944f8ad85782e2f4e9367bc19e371d03aee92d4adfb53",
+        "qualified": {
+          "entry": {
+            "binary_sha256": "a9a4060d1823fe0d9ec63ca53860ac7419d8ecd2b38dec05a1f7ecb412071ec3",
+            "output_sha256": "3f146ab88a7da9229161f5e41f8ba9cfe9ef8395196c1a664af0e5808cfe8baa",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 527,
+              "requested_bytes": 2274816,
+              "copied_bytes_runtime_counter": 65536,
+              "zeroed_bytes": 0,
+              "peak_payload_bytes": 74240
+            }
+          },
+          "whole": {
+            "binary_sha256": "182b93feaea523ccd0d2d42cbeb33ea19fa1bb1be6fefd4c1ced1b7e9286147d",
+            "output_sha256": "3f146ab88a7da9229161f5e41f8ba9cfe9ef8395196c1a664af0e5808cfe8baa",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 527,
+              "requested_bytes": 2274816,
+              "copied_bytes_runtime_counter": 65536,
+              "zeroed_bytes": 0,
+              "peak_payload_bytes": 74240
+            }
+          }
+        }
+      },
+      "decoded": {
+        "object_sha256": "a5f99d880f16641d5b2944f8ad85782e2f4e9367bc19e371d03aee92d4adfb53",
+        "qualified": {
+          "entry": {
+            "binary_sha256": "a9a4060d1823fe0d9ec63ca53860ac7419d8ecd2b38dec05a1f7ecb412071ec3",
+            "output_sha256": "3f146ab88a7da9229161f5e41f8ba9cfe9ef8395196c1a664af0e5808cfe8baa",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 527,
+              "requested_bytes": 2274816,
+              "copied_bytes_runtime_counter": 65536,
+              "zeroed_bytes": 0,
+              "peak_payload_bytes": 74240
+            }
+          },
+          "whole": {
+            "binary_sha256": "182b93feaea523ccd0d2d42cbeb33ea19fa1bb1be6fefd4c1ced1b7e9286147d",
+            "output_sha256": "3f146ab88a7da9229161f5e41f8ba9cfe9ef8395196c1a664af0e5808cfe8baa",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 527,
+              "requested_bytes": 2274816,
+              "copied_bytes_runtime_counter": 65536,
+              "zeroed_bytes": 0,
+              "peak_payload_bytes": 74240
+            }
+          }
+        }
+      }
+    },
+    "gemm/ncubed": {
+      "qualified": true,
+      "checked_output_values": 4096,
+      "original": {
+        "object_sha256": "dd1225d0e6268e6e0be8d0d9eba6cbf200ec9d91151efc61c1a51c854805c195",
+        "qualified": {
+          "entry": {
+            "binary_sha256": "f6580985c49fd09adeb69fea2b96d5f4e158a46d08c4a05a8d09d6b01b577efd",
+            "output_sha256": "3f146ab88a7da9229161f5e41f8ba9cfe9ef8395196c1a664af0e5808cfe8baa",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 1,
+              "requested_bytes": 32768,
+              "copied_bytes_runtime_counter": 0,
+              "zeroed_bytes": 0,
+              "peak_payload_bytes": 32768
+            }
+          },
+          "whole": {
+            "binary_sha256": "3be3ebeb0409cd023f52a9d1e30a6850db99e9fba6b18368f7dc5285368a130e",
+            "output_sha256": "3f146ab88a7da9229161f5e41f8ba9cfe9ef8395196c1a664af0e5808cfe8baa",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 1,
+              "requested_bytes": 32768,
+              "copied_bytes_runtime_counter": 0,
+              "zeroed_bytes": 0,
+              "peak_payload_bytes": 32768
+            }
+          }
+        }
+      },
+      "decoded": {
+        "object_sha256": "dd1225d0e6268e6e0be8d0d9eba6cbf200ec9d91151efc61c1a51c854805c195",
+        "qualified": {
+          "entry": {
+            "binary_sha256": "f6580985c49fd09adeb69fea2b96d5f4e158a46d08c4a05a8d09d6b01b577efd",
+            "output_sha256": "3f146ab88a7da9229161f5e41f8ba9cfe9ef8395196c1a664af0e5808cfe8baa",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 1,
+              "requested_bytes": 32768,
+              "copied_bytes_runtime_counter": 0,
+              "zeroed_bytes": 0,
+              "peak_payload_bytes": 32768
+            }
+          },
+          "whole": {
+            "binary_sha256": "3be3ebeb0409cd023f52a9d1e30a6850db99e9fba6b18368f7dc5285368a130e",
+            "output_sha256": "3f146ab88a7da9229161f5e41f8ba9cfe9ef8395196c1a664af0e5808cfe8baa",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 1,
+              "requested_bytes": 32768,
+              "copied_bytes_runtime_counter": 0,
+              "zeroed_bytes": 0,
+              "peak_payload_bytes": 32768
+            }
+          }
+        }
+      }
+    },
+    "kmp/kmp": {
+      "qualified": true,
+      "checked_output_values": 1,
+      "original": {
+        "object_sha256": "89cfbe8fd66f6b861ba2964869e3e211585c9a92f1d2e52779bddecb395066f2",
+        "qualified": {
+          "entry": {
+            "binary_sha256": "7bddb1c9110a43afccfbebf677e09f16702f2a75c65a3245212db8bbfd4823eb",
+            "output_sha256": "5b59042c32568a6b2aea52c12aed2dcd2b7f65718dc8e54ed1b37835c3b3f986",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 2,
+              "requested_bytes": 40,
+              "copied_bytes_runtime_counter": 0,
+              "zeroed_bytes": 32,
+              "peak_payload_bytes": 32
+            }
+          },
+          "whole": {
+            "binary_sha256": "fd33012eeb193e41b9c632b332add833c21e326c235431c7f0194fe39e654406",
+            "output_sha256": "5b59042c32568a6b2aea52c12aed2dcd2b7f65718dc8e54ed1b37835c3b3f986",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 2,
+              "requested_bytes": 40,
+              "copied_bytes_runtime_counter": 0,
+              "zeroed_bytes": 32,
+              "peak_payload_bytes": 32
+            }
+          }
+        }
+      },
+      "decoded": {
+        "object_sha256": "89cfbe8fd66f6b861ba2964869e3e211585c9a92f1d2e52779bddecb395066f2",
+        "qualified": {
+          "entry": {
+            "binary_sha256": "7bddb1c9110a43afccfbebf677e09f16702f2a75c65a3245212db8bbfd4823eb",
+            "output_sha256": "5b59042c32568a6b2aea52c12aed2dcd2b7f65718dc8e54ed1b37835c3b3f986",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 2,
+              "requested_bytes": 40,
+              "copied_bytes_runtime_counter": 0,
+              "zeroed_bytes": 32,
+              "peak_payload_bytes": 32
+            }
+          },
+          "whole": {
+            "binary_sha256": "fd33012eeb193e41b9c632b332add833c21e326c235431c7f0194fe39e654406",
+            "output_sha256": "5b59042c32568a6b2aea52c12aed2dcd2b7f65718dc8e54ed1b37835c3b3f986",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 2,
+              "requested_bytes": 40,
+              "copied_bytes_runtime_counter": 0,
+              "zeroed_bytes": 32,
+              "peak_payload_bytes": 32
+            }
+          }
+        }
+      }
+    },
+    "md/grid": {
+      "qualified": true,
+      "checked_output_values": 1920,
+      "original": {
+        "object_sha256": "de9f3febe32b21071eb16c5821c9c05040b1714654da138c9fc301d0962941f0",
+        "qualified": {
+          "entry": {
+            "binary_sha256": "3438d3ec584cea432a42caeda512b76eccc31af7cfe15f266ef2e83781444dee",
+            "output_sha256": "054fbb026edf40215616385741c85eec7f577be4ed90fd9f6899c38e9496840c",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 3,
+              "requested_bytes": 15360,
+              "copied_bytes_runtime_counter": 10240,
+              "zeroed_bytes": 5120,
+              "peak_payload_bytes": 15360
+            }
+          },
+          "whole": {
+            "binary_sha256": "414432d23512f76dcb669cfb52f8a02fd4fe33b597f21025a9e7ba1286927aa6",
+            "output_sha256": "054fbb026edf40215616385741c85eec7f577be4ed90fd9f6899c38e9496840c",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 3,
+              "requested_bytes": 15360,
+              "copied_bytes_runtime_counter": 10240,
+              "zeroed_bytes": 5120,
+              "peak_payload_bytes": 15360
+            }
+          }
+        }
+      },
+      "decoded": {
+        "object_sha256": "de9f3febe32b21071eb16c5821c9c05040b1714654da138c9fc301d0962941f0",
+        "qualified": {
+          "entry": {
+            "binary_sha256": "3438d3ec584cea432a42caeda512b76eccc31af7cfe15f266ef2e83781444dee",
+            "output_sha256": "054fbb026edf40215616385741c85eec7f577be4ed90fd9f6899c38e9496840c",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 3,
+              "requested_bytes": 15360,
+              "copied_bytes_runtime_counter": 10240,
+              "zeroed_bytes": 5120,
+              "peak_payload_bytes": 15360
+            }
+          },
+          "whole": {
+            "binary_sha256": "414432d23512f76dcb669cfb52f8a02fd4fe33b597f21025a9e7ba1286927aa6",
+            "output_sha256": "054fbb026edf40215616385741c85eec7f577be4ed90fd9f6899c38e9496840c",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 3,
+              "requested_bytes": 15360,
+              "copied_bytes_runtime_counter": 10240,
+              "zeroed_bytes": 5120,
+              "peak_payload_bytes": 15360
+            }
+          }
+        }
+      }
+    },
+    "md/knn": {
+      "qualified": true,
+      "checked_output_values": 768,
+      "original": {
+        "object_sha256": "cfa272927306dea94213ccd69f7917bb4f6a22351faf7ccc2a07b2f1bc21adff",
+        "qualified": {
+          "entry": {
+            "binary_sha256": "91cb929214ce98bbf2b19a5e3dfc706e951880a164f9eeadfc09350891ee92ed",
+            "output_sha256": "1c076754125b06b72326b3161daafd243cf54a3b7d3cbec60188e663b70b8296",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 3,
+              "requested_bytes": 6144,
+              "copied_bytes_runtime_counter": 4096,
+              "zeroed_bytes": 2048,
+              "peak_payload_bytes": 6144
+            }
+          },
+          "whole": {
+            "binary_sha256": "11e54bc1b9c1f8ca5324088e6e07b1ab1bf266d3e65752afc028b6ad4743cae3",
+            "output_sha256": "1c076754125b06b72326b3161daafd243cf54a3b7d3cbec60188e663b70b8296",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 3,
+              "requested_bytes": 6144,
+              "copied_bytes_runtime_counter": 4096,
+              "zeroed_bytes": 2048,
+              "peak_payload_bytes": 6144
+            }
+          }
+        }
+      },
+      "decoded": {
+        "object_sha256": "cfa272927306dea94213ccd69f7917bb4f6a22351faf7ccc2a07b2f1bc21adff",
+        "qualified": {
+          "entry": {
+            "binary_sha256": "91cb929214ce98bbf2b19a5e3dfc706e951880a164f9eeadfc09350891ee92ed",
+            "output_sha256": "1c076754125b06b72326b3161daafd243cf54a3b7d3cbec60188e663b70b8296",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 3,
+              "requested_bytes": 6144,
+              "copied_bytes_runtime_counter": 4096,
+              "zeroed_bytes": 2048,
+              "peak_payload_bytes": 6144
+            }
+          },
+          "whole": {
+            "binary_sha256": "11e54bc1b9c1f8ca5324088e6e07b1ab1bf266d3e65752afc028b6ad4743cae3",
+            "output_sha256": "1c076754125b06b72326b3161daafd243cf54a3b7d3cbec60188e663b70b8296",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 3,
+              "requested_bytes": 6144,
+              "copied_bytes_runtime_counter": 4096,
+              "zeroed_bytes": 2048,
+              "peak_payload_bytes": 6144
+            }
+          }
+        }
+      }
+    },
+    "nw/nw": {
+      "qualified": true,
+      "checked_output_values": 512,
+      "original": {
+        "object_sha256": "abe8004beb965208c59640bf42dc6b3ed1365c26e69eeb61bf643e88c32073dc",
+        "qualified": {
+          "entry": {
+            "binary_sha256": "71d2d110ea4faa1c10da4e2bce2e920c26ca747047dab8a0d36136e42648b0ac",
+            "output_sha256": "06d79a4320c68ad770e555db5361dc4ac75d7ea53aa7d906416c067e507bf405",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 17,
+              "requested_bytes": 541409,
+              "copied_bytes_runtime_counter": 262368,
+              "zeroed_bytes": 16641,
+              "peak_payload_bytes": 393216
+            }
+          },
+          "whole": {
+            "binary_sha256": "19218020dd9992cc7d1a0712af0d3ebdcddafc2ef645fc6a79694d2662e8fabf",
+            "output_sha256": "06d79a4320c68ad770e555db5361dc4ac75d7ea53aa7d906416c067e507bf405",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 17,
+              "requested_bytes": 541409,
+              "copied_bytes_runtime_counter": 262368,
+              "zeroed_bytes": 16641,
+              "peak_payload_bytes": 393216
+            }
+          }
+        }
+      },
+      "decoded": {
+        "object_sha256": "abe8004beb965208c59640bf42dc6b3ed1365c26e69eeb61bf643e88c32073dc",
+        "qualified": {
+          "entry": {
+            "binary_sha256": "71d2d110ea4faa1c10da4e2bce2e920c26ca747047dab8a0d36136e42648b0ac",
+            "output_sha256": "06d79a4320c68ad770e555db5361dc4ac75d7ea53aa7d906416c067e507bf405",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 17,
+              "requested_bytes": 541409,
+              "copied_bytes_runtime_counter": 262368,
+              "zeroed_bytes": 16641,
+              "peak_payload_bytes": 393216
+            }
+          },
+          "whole": {
+            "binary_sha256": "19218020dd9992cc7d1a0712af0d3ebdcddafc2ef645fc6a79694d2662e8fabf",
+            "output_sha256": "06d79a4320c68ad770e555db5361dc4ac75d7ea53aa7d906416c067e507bf405",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 17,
+              "requested_bytes": 541409,
+              "copied_bytes_runtime_counter": 262368,
+              "zeroed_bytes": 16641,
+              "peak_payload_bytes": 393216
+            }
+          }
+        }
+      }
+    },
+    "sort/merge": {
+      "qualified": true,
+      "checked_output_values": 2048,
+      "original": {
+        "object_sha256": "e6d3440f9060d294ce170676325b26c0ec9a6ccb0d67cd63ad15b960bb8c6f87",
+        "qualified": {
+          "entry": {
+            "binary_sha256": "d69aadea4c752cdbbc93317d4f9f13bf716e7128c3c0b5922efe16fd0a4bd706",
+            "output_sha256": "242f934fb91d1d45f3f9cde4c84662fa8393a22903f2fcefd64e236aa9baaff8",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 11,
+              "requested_bytes": 49120,
+              "copied_bytes_runtime_counter": 32736,
+              "zeroed_bytes": 0,
+              "peak_payload_bytes": 32768
+            }
+          },
+          "whole": {
+            "binary_sha256": "76d7dcbf70b686b36bb8f8323f9aac4711949f552af0a612683663ef6e919985",
+            "output_sha256": "242f934fb91d1d45f3f9cde4c84662fa8393a22903f2fcefd64e236aa9baaff8",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 11,
+              "requested_bytes": 49120,
+              "copied_bytes_runtime_counter": 32736,
+              "zeroed_bytes": 0,
+              "peak_payload_bytes": 32768
+            }
+          }
+        }
+      },
+      "decoded": {
+        "object_sha256": "e6d3440f9060d294ce170676325b26c0ec9a6ccb0d67cd63ad15b960bb8c6f87",
+        "qualified": {
+          "entry": {
+            "binary_sha256": "d69aadea4c752cdbbc93317d4f9f13bf716e7128c3c0b5922efe16fd0a4bd706",
+            "output_sha256": "242f934fb91d1d45f3f9cde4c84662fa8393a22903f2fcefd64e236aa9baaff8",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 11,
+              "requested_bytes": 49120,
+              "copied_bytes_runtime_counter": 32736,
+              "zeroed_bytes": 0,
+              "peak_payload_bytes": 32768
+            }
+          },
+          "whole": {
+            "binary_sha256": "76d7dcbf70b686b36bb8f8323f9aac4711949f552af0a612683663ef6e919985",
+            "output_sha256": "242f934fb91d1d45f3f9cde4c84662fa8393a22903f2fcefd64e236aa9baaff8",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 11,
+              "requested_bytes": 49120,
+              "copied_bytes_runtime_counter": 32736,
+              "zeroed_bytes": 0,
+              "peak_payload_bytes": 32768
+            }
+          }
+        }
+      }
+    },
+    "sort/radix": {
+      "qualified": true,
+      "checked_output_values": 2048,
+      "original": {
+        "object_sha256": "d7b983a619c1e75bf717249b7743ec4f7edbe3ea1b49e6b6a67a9012ac310f30",
+        "qualified": {
+          "entry": {
+            "binary_sha256": "59331d906612dca3ea9dfd1fa08726a96d495260668b82163b214eb8f56c3095",
+            "output_sha256": "242f934fb91d1d45f3f9cde4c84662fa8393a22903f2fcefd64e236aa9baaff8",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 43,
+              "requested_bytes": 327776,
+              "copied_bytes_runtime_counter": 32736,
+              "zeroed_bytes": 278656,
+              "peak_payload_bytes": 50184
+            }
+          },
+          "whole": {
+            "binary_sha256": "4821eeab52cd0c5c2ef05baa917e4c2e0e5816e9e8671c231cec86c0aa6fb3ca",
+            "output_sha256": "242f934fb91d1d45f3f9cde4c84662fa8393a22903f2fcefd64e236aa9baaff8",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 43,
+              "requested_bytes": 327776,
+              "copied_bytes_runtime_counter": 32736,
+              "zeroed_bytes": 278656,
+              "peak_payload_bytes": 50184
+            }
+          }
+        }
+      },
+      "decoded": {
+        "object_sha256": "d7b983a619c1e75bf717249b7743ec4f7edbe3ea1b49e6b6a67a9012ac310f30",
+        "qualified": {
+          "entry": {
+            "binary_sha256": "59331d906612dca3ea9dfd1fa08726a96d495260668b82163b214eb8f56c3095",
+            "output_sha256": "242f934fb91d1d45f3f9cde4c84662fa8393a22903f2fcefd64e236aa9baaff8",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 43,
+              "requested_bytes": 327776,
+              "copied_bytes_runtime_counter": 32736,
+              "zeroed_bytes": 278656,
+              "peak_payload_bytes": 50184
+            }
+          },
+          "whole": {
+            "binary_sha256": "4821eeab52cd0c5c2ef05baa917e4c2e0e5816e9e8671c231cec86c0aa6fb3ca",
+            "output_sha256": "242f934fb91d1d45f3f9cde4c84662fa8393a22903f2fcefd64e236aa9baaff8",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 43,
+              "requested_bytes": 327776,
+              "copied_bytes_runtime_counter": 32736,
+              "zeroed_bytes": 278656,
+              "peak_payload_bytes": 50184
+            }
+          }
+        }
+      }
+    },
+    "spmv/crs": {
+      "qualified": true,
+      "checked_output_values": 494,
+      "original": {
+        "object_sha256": "8caf55bbc32aed4b93265fcdd357762c988e0342adc0e97f4767a9917de2daff",
+        "qualified": {
+          "entry": {
+            "binary_sha256": "740d450c72fc327721120762fe4648dec620dd248bfa13337b2eb14f2c231e84",
+            "output_sha256": "c9ae0def72dd76626cfb4475077daaa405d7f8bb7011d93cae413899d546ba03",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 1,
+              "requested_bytes": 4096,
+              "copied_bytes_runtime_counter": 0,
+              "zeroed_bytes": 0,
+              "peak_payload_bytes": 4096
+            }
+          },
+          "whole": {
+            "binary_sha256": "066b9864fa83a75245686646aa3e9550146241beb790568a3b671388723e3788",
+            "output_sha256": "c9ae0def72dd76626cfb4475077daaa405d7f8bb7011d93cae413899d546ba03",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 1,
+              "requested_bytes": 4096,
+              "copied_bytes_runtime_counter": 0,
+              "zeroed_bytes": 0,
+              "peak_payload_bytes": 4096
+            }
+          }
+        }
+      },
+      "decoded": {
+        "object_sha256": "8caf55bbc32aed4b93265fcdd357762c988e0342adc0e97f4767a9917de2daff",
+        "qualified": {
+          "entry": {
+            "binary_sha256": "740d450c72fc327721120762fe4648dec620dd248bfa13337b2eb14f2c231e84",
+            "output_sha256": "c9ae0def72dd76626cfb4475077daaa405d7f8bb7011d93cae413899d546ba03",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 1,
+              "requested_bytes": 4096,
+              "copied_bytes_runtime_counter": 0,
+              "zeroed_bytes": 0,
+              "peak_payload_bytes": 4096
+            }
+          },
+          "whole": {
+            "binary_sha256": "066b9864fa83a75245686646aa3e9550146241beb790568a3b671388723e3788",
+            "output_sha256": "c9ae0def72dd76626cfb4475077daaa405d7f8bb7011d93cae413899d546ba03",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 1,
+              "requested_bytes": 4096,
+              "copied_bytes_runtime_counter": 0,
+              "zeroed_bytes": 0,
+              "peak_payload_bytes": 4096
+            }
+          }
+        }
+      }
+    },
+    "spmv/ellpack": {
+      "qualified": true,
+      "checked_output_values": 494,
+      "original": {
+        "object_sha256": "786a1aaa838c15d67a1e277b77750c3493d8b7989780d3f095cb90a00303dbd7",
+        "qualified": {
+          "entry": {
+            "binary_sha256": "0ae09d1f422f6347a2dcbb80140f9917f2ab3275d2514ec1be7a9ff0644fe383",
+            "output_sha256": "c9ae0def72dd76626cfb4475077daaa405d7f8bb7011d93cae413899d546ba03",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 1,
+              "requested_bytes": 4096,
+              "copied_bytes_runtime_counter": 0,
+              "zeroed_bytes": 0,
+              "peak_payload_bytes": 4096
+            }
+          },
+          "whole": {
+            "binary_sha256": "38a094b0e2be67c7a7c001f67f04773bc1b9b4293982ee2b7d7f28cc25382256",
+            "output_sha256": "c9ae0def72dd76626cfb4475077daaa405d7f8bb7011d93cae413899d546ba03",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 1,
+              "requested_bytes": 4096,
+              "copied_bytes_runtime_counter": 0,
+              "zeroed_bytes": 0,
+              "peak_payload_bytes": 4096
+            }
+          }
+        }
+      },
+      "decoded": {
+        "object_sha256": "786a1aaa838c15d67a1e277b77750c3493d8b7989780d3f095cb90a00303dbd7",
+        "qualified": {
+          "entry": {
+            "binary_sha256": "0ae09d1f422f6347a2dcbb80140f9917f2ab3275d2514ec1be7a9ff0644fe383",
+            "output_sha256": "c9ae0def72dd76626cfb4475077daaa405d7f8bb7011d93cae413899d546ba03",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 1,
+              "requested_bytes": 4096,
+              "copied_bytes_runtime_counter": 0,
+              "zeroed_bytes": 0,
+              "peak_payload_bytes": 4096
+            }
+          },
+          "whole": {
+            "binary_sha256": "38a094b0e2be67c7a7c001f67f04773bc1b9b4293982ee2b7d7f28cc25382256",
+            "output_sha256": "c9ae0def72dd76626cfb4475077daaa405d7f8bb7011d93cae413899d546ba03",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 1,
+              "requested_bytes": 4096,
+              "copied_bytes_runtime_counter": 0,
+              "zeroed_bytes": 0,
+              "peak_payload_bytes": 4096
+            }
+          }
+        }
+      }
+    },
+    "stencil/stencil2d": {
+      "qualified": true,
+      "checked_output_values": 8192,
+      "original": {
+        "object_sha256": "bf30ef9507a6c590374c46b0f3d3890c35800eaeae71fbe079953ee2ecedfadf",
+        "qualified": {
+          "entry": {
+            "binary_sha256": "d5da07f23d2815048b48b72c547cd1be866dae7d841c09cc135fdc3a3874f1cd",
+            "output_sha256": "46bb70772ffc0a2ab4c4d6dd88a6c6ce691753816294b71df01297223d4ed194",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 12,
+              "requested_bytes": 131040,
+              "copied_bytes_runtime_counter": 65504,
+              "zeroed_bytes": 0,
+              "peak_payload_bytes": 98304
+            }
+          },
+          "whole": {
+            "binary_sha256": "8d536836192468f52db29ea45287bb609728b748363a25cd1e7e64a23c7eb409",
+            "output_sha256": "46bb70772ffc0a2ab4c4d6dd88a6c6ce691753816294b71df01297223d4ed194",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 12,
+              "requested_bytes": 131040,
+              "copied_bytes_runtime_counter": 65504,
+              "zeroed_bytes": 0,
+              "peak_payload_bytes": 98304
+            }
+          }
+        }
+      },
+      "decoded": {
+        "object_sha256": "bf30ef9507a6c590374c46b0f3d3890c35800eaeae71fbe079953ee2ecedfadf",
+        "qualified": {
+          "entry": {
+            "binary_sha256": "d5da07f23d2815048b48b72c547cd1be866dae7d841c09cc135fdc3a3874f1cd",
+            "output_sha256": "46bb70772ffc0a2ab4c4d6dd88a6c6ce691753816294b71df01297223d4ed194",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 12,
+              "requested_bytes": 131040,
+              "copied_bytes_runtime_counter": 65504,
+              "zeroed_bytes": 0,
+              "peak_payload_bytes": 98304
+            }
+          },
+          "whole": {
+            "binary_sha256": "8d536836192468f52db29ea45287bb609728b748363a25cd1e7e64a23c7eb409",
+            "output_sha256": "46bb70772ffc0a2ab4c4d6dd88a6c6ce691753816294b71df01297223d4ed194",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 12,
+              "requested_bytes": 131040,
+              "copied_bytes_runtime_counter": 65504,
+              "zeroed_bytes": 0,
+              "peak_payload_bytes": 98304
+            }
+          }
+        }
+      }
+    },
+    "stencil/stencil3d": {
+      "qualified": true,
+      "checked_output_values": 16384,
+      "original": {
+        "object_sha256": "bf98653e889e01e32709ba09d493c0b6fb5161020f44d026215389246555c419",
+        "qualified": {
+          "entry": {
+            "binary_sha256": "e78fbbaf1bd3099798cf3905ad9817836cd30bca8e6d2c3bcee5438209a489ce",
+            "output_sha256": "4d011c331a250b4552208e49e778cf15269a4b79ea4a709fd6c006979b4479a7",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 13,
+              "requested_bytes": 262112,
+              "copied_bytes_runtime_counter": 131040,
+              "zeroed_bytes": 0,
+              "peak_payload_bytes": 196608
+            }
+          },
+          "whole": {
+            "binary_sha256": "73066156e9e39e2b083dedd58e89138a390492776492f0a9eba41466ad113d44",
+            "output_sha256": "4d011c331a250b4552208e49e778cf15269a4b79ea4a709fd6c006979b4479a7",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 13,
+              "requested_bytes": 262112,
+              "copied_bytes_runtime_counter": 131040,
+              "zeroed_bytes": 0,
+              "peak_payload_bytes": 196608
+            }
+          }
+        }
+      },
+      "decoded": {
+        "object_sha256": "bf98653e889e01e32709ba09d493c0b6fb5161020f44d026215389246555c419",
+        "qualified": {
+          "entry": {
+            "binary_sha256": "e78fbbaf1bd3099798cf3905ad9817836cd30bca8e6d2c3bcee5438209a489ce",
+            "output_sha256": "4d011c331a250b4552208e49e778cf15269a4b79ea4a709fd6c006979b4479a7",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 13,
+              "requested_bytes": 262112,
+              "copied_bytes_runtime_counter": 131040,
+              "zeroed_bytes": 0,
+              "peak_payload_bytes": 196608
+            }
+          },
+          "whole": {
+            "binary_sha256": "73066156e9e39e2b083dedd58e89138a390492776492f0a9eba41466ad113d44",
+            "output_sha256": "4d011c331a250b4552208e49e778cf15269a4b79ea4a709fd6c006979b4479a7",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 13,
+              "requested_bytes": 262112,
+              "copied_bytes_runtime_counter": 131040,
+              "zeroed_bytes": 0,
+              "peak_payload_bytes": 196608
+            }
+          }
+        }
+      }
+    },
+    "viterbi/viterbi": {
+      "qualified": true,
+      "checked_output_values": 140,
+      "original": {
+        "object_sha256": "dbec0f39e2c2da8975e12f1f23352eb90bb331a532a1b0405526d88bf27693a8",
+        "qualified": {
+          "entry": {
+            "binary_sha256": "51e79157a1db0f20ce3370baabd6ed523c9e70d55d8ae2a1ea06084bd86774e4",
+            "output_sha256": "1ab97f57e3bea073cb023b69173612f231d31854a402ffa7dfd83807e202142d",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 8,
+              "requested_bytes": 72188,
+              "copied_bytes_runtime_counter": 252,
+              "zeroed_bytes": 0,
+              "peak_payload_bytes": 72064
+            }
+          },
+          "whole": {
+            "binary_sha256": "41df83564b37a7ca2a929748f73d614311616dba1033389a1e81e7c736bde0d6",
+            "output_sha256": "1ab97f57e3bea073cb023b69173612f231d31854a402ffa7dfd83807e202142d",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 8,
+              "requested_bytes": 72188,
+              "copied_bytes_runtime_counter": 252,
+              "zeroed_bytes": 0,
+              "peak_payload_bytes": 72064
+            }
+          }
+        }
+      },
+      "decoded": {
+        "object_sha256": "dbec0f39e2c2da8975e12f1f23352eb90bb331a532a1b0405526d88bf27693a8",
+        "qualified": {
+          "entry": {
+            "binary_sha256": "51e79157a1db0f20ce3370baabd6ed523c9e70d55d8ae2a1ea06084bd86774e4",
+            "output_sha256": "1ab97f57e3bea073cb023b69173612f231d31854a402ffa7dfd83807e202142d",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 8,
+              "requested_bytes": 72188,
+              "copied_bytes_runtime_counter": 252,
+              "zeroed_bytes": 0,
+              "peak_payload_bytes": 72064
+            }
+          },
+          "whole": {
+            "binary_sha256": "41df83564b37a7ca2a929748f73d614311616dba1033389a1e81e7c736bde0d6",
+            "output_sha256": "1ab97f57e3bea073cb023b69173612f231d31854a402ffa7dfd83807e202142d",
+            "max_error": 0.0,
+            "storage": {
+              "requests": 8,
+              "requested_bytes": 72188,
+              "copied_bytes_runtime_counter": 252,
+              "zeroed_bytes": 0,
+              "peak_payload_bytes": 72064
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "baseline": "d7bb5b5fa0c3d360003d9a1d199c64bb27f8f361",
+  "candidate": "54ac4bcea9bba69a3339addae857f20f0d5b0ee7",
+  "optimization_result_sha256": "4a36932aaf6369e8f8dca342bcb325fec12355e35c0482d35e161e2691b40bc5",
+  "frozen_before_holdout": true,
+  "reason": "Stock and large speedup intervals exclude zero at both boundaries. Automatic storage saved three allocations per step and caller-funded storage was unchanged. Small is inconclusive. No other optimization case changed. Freeze before holdout."
+}

@@ -1,0 +1,7 @@
+{
+  "baseline": "0dbca77db34b6ffaf9bc80c1cea1f10d932870a4",
+  "candidate": "36ea9d0303818cbc14f848a4b9ac28195402d067",
+  "optimization_result_sha256": "06630cfef53506c6c372d8239f9368a8de083f2b3b5040628b8b6843496840f4",
+  "frozen_before_holdout": true,
+  "reason": "Retain the supported small stencil entry gain. Complete call was inconclusive. Other optimization executables were unchanged. Selection uses the optimization cases only."
+}

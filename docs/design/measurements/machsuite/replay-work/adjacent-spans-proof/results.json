@@ -1,0 +1,316 @@
+{
+  "spmv/small": {
+    "histogram": {
+      "3": 62,
+      "2": 118,
+      "5": 9,
+      "1": 24,
+      "4": 25,
+      "7": 2,
+      "6": 7
+    },
+    "before": {
+      "overall": {
+        "instructions": 9129,
+        "branches": 1660,
+        "opcodes": {
+          "add": 894,
+          "ldr": 1519,
+          "sub": 247,
+          "cmp": 1390,
+          "ccmp": 470,
+          "b.ls": 247,
+          "lsl": 223,
+          "ldp": 223,
+          "mov": 938,
+          "b.hs": 671,
+          "zip1.2d": 223,
+          "fmul.2d": 223,
+          "fadd": 647,
+          "b.eq": 223,
+          "fmul": 201,
+          "b.lo": 225,
+          "str": 247,
+          "b": 270,
+          "b.hi": 24,
+          "mov.16b": 24
+        }
+      },
+      "paired": 0,
+      "singles": 247,
+      "pair_span": [
+        80,
+        148
+      ],
+      "all_terms": 647,
+      "sha": "4eb4b8757401d6776de863e302d7e4d07ae920ce9b02a408865519682d1e3245",
+      "leaf_bytes": 240,
+      "placement": {
+        "whole": 4295211392,
+        "entry": 4295211392
+      }
+    },
+    "after": {
+      "overall": {
+        "instructions": 8818,
+        "branches": 1472,
+        "opcodes": {
+          "add": 1141,
+          "cmp": 1254,
+          "b.hs": 708,
+          "ldp": 365,
+          "sub": 321,
+          "ccmp": 649,
+          "b.ls": 179,
+          "lsl": 223,
+          "mov": 414,
+          "ldr": 1309,
+          "zip1.2d": 223,
+          "fmul.2d": 223,
+          "uzp1.2d": 105,
+          "fadd.2d": 210,
+          "uzp2.2d": 105,
+          "b.lo": 330,
+          "mov.16b": 129,
+          "fmul": 201,
+          "fadd": 227,
+          "str": 247,
+          "b": 218,
+          "b.hi": 24,
+          "b.eq": 13
+        }
+      },
+      "paired": 105,
+      "singles": 37,
+      "pair_span": [
+        260,
+        512
+      ],
+      "all_terms": 647,
+      "sha": "9cb88cdf2f64166404c9dc6a937917c34cdf374de4dc485d004625ce619c58a1",
+      "leaf_bytes": 540,
+      "placement": {
+        "whole": 4295211392,
+        "entry": 4295211392
+      },
+      "pair_samples": [
+        [
+          1090,
+          2026
+        ],
+        [
+          657,
+          1165
+        ]
+      ]
+    }
+  },
+  "spmv/stock": {
+    "histogram": {
+      "4": 101,
+      "2": 146,
+      "3": 172,
+      "7": 11,
+      "5": 34,
+      "6": 19,
+      "8": 7,
+      "9": 3,
+      "10": 1
+    },
+    "before": {
+      "overall": {
+        "instructions": 21597,
+        "branches": 3825,
+        "opcodes": {
+          "add": 2160,
+          "ldr": 4010,
+          "sub": 494,
+          "cmp": 3332,
+          "ccmp": 988,
+          "b.ls": 494,
+          "lsl": 494,
+          "ldp": 494,
+          "mov": 1974,
+          "b.hs": 1666,
+          "zip1.2d": 494,
+          "fmul.2d": 494,
+          "fadd": 1666,
+          "b.eq": 494,
+          "fmul": 678,
+          "b.lo": 678,
+          "str": 494,
+          "b": 493
+        }
+      },
+      "paired": 0,
+      "singles": 494,
+      "pair_span": [
+        80,
+        148
+      ],
+      "all_terms": 1666,
+      "sha": "57ecbeabf6193e94854a99baaa772696a98a04fc5a795ec5ae22c5d1d35ebd56",
+      "leaf_bytes": 240,
+      "placement": {
+        "whole": 4295221888,
+        "entry": 4295221888
+      }
+    },
+    "after": {
+      "overall": {
+        "instructions": 19944,
+        "branches": 3159,
+        "opcodes": {
+          "add": 2654,
+          "cmp": 2838,
+          "b.hs": 1666,
+          "ldp": 741,
+          "sub": 494,
+          "ccmp": 1235,
+          "b.ls": 247,
+          "lsl": 494,
+          "mov": 740,
+          "ldr": 3516,
+          "zip1.2d": 494,
+          "fmul.2d": 494,
+          "uzp1.2d": 247,
+          "fadd.2d": 494,
+          "uzp2.2d": 247,
+          "b.lo": 925,
+          "mov.16b": 247,
+          "fmul": 678,
+          "fadd": 678,
+          "str": 494,
+          "b": 321
+        }
+      },
+      "paired": 247,
+      "singles": 0,
+      "pair_span": [
+        260,
+        512
+      ],
+      "all_terms": 1666,
+      "sha": "514339fbf964ab5f433a76447cf5ca05c1f8c747af317c43026b54a64a585082",
+      "leaf_bytes": 540,
+      "placement": {
+        "whole": 4295221888,
+        "entry": 4295221888
+      },
+      "pair_samples": [
+        [
+          1631,
+          2084
+        ],
+        [
+          973,
+          1262
+        ]
+      ]
+    }
+  },
+  "spmv/large": {
+    "histogram": {
+      "4": 202,
+      "2": 292,
+      "3": 344,
+      "7": 22,
+      "5": 68,
+      "6": 38,
+      "8": 14,
+      "9": 6,
+      "10": 2
+    },
+    "before": {
+      "overall": {
+        "instructions": 43197,
+        "branches": 7651,
+        "opcodes": {
+          "add": 4320,
+          "ldr": 8020,
+          "sub": 988,
+          "cmp": 6664,
+          "ccmp": 1976,
+          "b.ls": 988,
+          "lsl": 988,
+          "ldp": 988,
+          "mov": 3950,
+          "b.hs": 3332,
+          "zip1.2d": 988,
+          "fmul.2d": 988,
+          "fadd": 3332,
+          "b.eq": 988,
+          "fmul": 1356,
+          "b.lo": 1356,
+          "str": 988,
+          "b": 987
+        }
+      },
+      "paired": 0,
+      "singles": 988,
+      "pair_span": [
+        80,
+        148
+      ],
+      "all_terms": 3332,
+      "sha": "31f5a5c8b3c779eefc9fa25181bc14d8333c3e88935ef37e7fd038d81798e0fe",
+      "leaf_bytes": 240,
+      "placement": {
+        "whole": 4295216128,
+        "entry": 4295216128
+      }
+    },
+    "after": {
+      "overall": {
+        "instructions": 39890,
+        "branches": 6319,
+        "opcodes": {
+          "add": 5308,
+          "cmp": 5676,
+          "b.hs": 3332,
+          "ldp": 1482,
+          "sub": 988,
+          "ccmp": 2470,
+          "b.ls": 494,
+          "lsl": 988,
+          "mov": 1481,
+          "ldr": 7032,
+          "zip1.2d": 988,
+          "fmul.2d": 988,
+          "uzp1.2d": 494,
+          "fadd.2d": 988,
+          "uzp2.2d": 494,
+          "b.lo": 1850,
+          "mov.16b": 494,
+          "fmul": 1356,
+          "fadd": 1356,
+          "str": 988,
+          "b": 643
+        }
+      },
+      "paired": 494,
+      "singles": 0,
+      "pair_span": [
+        260,
+        512
+      ],
+      "all_terms": 3332,
+      "sha": "3a5f1ce765aae320337f39c1db6a932848e27e4d60b1431c392dc0a419012d3a",
+      "leaf_bytes": 540,
+      "placement": {
+        "whole": 4295216128,
+        "entry": 4295216128
+      },
+      "pair_samples": [
+        [
+          2403,
+          3071
+        ],
+        [
+          1433,
+          1823
+        ]
+      ]
+    }
+  }
+}

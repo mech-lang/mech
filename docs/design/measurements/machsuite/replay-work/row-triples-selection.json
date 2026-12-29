@@ -1,0 +1,7 @@
+{
+  "baseline": "e319c0b5ab6110c8c6dbef35c6034b2ad083e42b",
+  "candidate": "0f7155cd5787c61cfc8f643b472c2060fe4b1f15",
+  "optimization_result_sha256": "1ea605be0f31e897f702182155284eb9b168d44ad94ccd211122012b576b2a5d",
+  "frozen_before_holdout": true,
+  "reason": "Small Stencil 2D complete calls improved with a positive speedup confidence interval. Preserve the supported gain, retain the small entry and stock complete losses as open questions, and inspect internal procedure placement. Selection frozen before holdout qualification."
+}

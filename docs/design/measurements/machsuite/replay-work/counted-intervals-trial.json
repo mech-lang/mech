@@ -1,0 +1,7 @@
+{
+  "baseline": "840011beba8775cb170ce1a28d4f769263272823",
+  "candidate": "4026d8a99132c056022e1dcc71034e53217d8f92",
+  "optimization_result_sha256": "5970b7d520a5b44152d6d6e7ea989046939eb7bd848cbe1c0bf8a01d40953c0a",
+  "selected": false,
+  "reason": "The compiler moved grid table bounds and maximum stream offsets to entry, checking each count once against the remaining initialized span. Interval safety branches dropped from 3,582 to 1,289 on small, 11,892 to 4,220 on stock and 45,933 to 16,112 on large. The stock entry moved from 1.656\u00d7 to 1.618\u00d7 C (+2.4%, \u22122.2% to +10.7%), while small entry moved from 2.008\u00d7 to 2.242\u00d7 (\u221210.4%, \u221223.6% to \u22122.8%). No changed comparison had a supported gain. Keep the sparse row optimization as parent. All 550 focused tests, 66,560 direct checks across both operand orders, 162 linked replay checks and 30 program comparisons in original and decoded form passed. Small and stock frames grew by 16 bytes with unchanged arithmetic loop lengths. The companion archive retains both sets of direct outcomes. The holdout was not used."
+}

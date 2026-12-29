@@ -1,0 +1,7 @@
+{
+  "baseline": "d010195f6845139fc125ba30b052e0abfc3f321a",
+  "candidate": "592e676478b579786f23e64ef3547b19b4d05ed1",
+  "optimization_result_sha256": "e124662606eb184237f88263aef4fa06a90feb04924d31c4b425404fe5ed9a88",
+  "selected": false,
+  "reason": "The fixed-span check removed 20 instructions per ten-term row but required an additional index pass. In two profiles the scan accounted for 14.6\u201319.5% of entry samples. The primary large complete-call gain of 14.0% reversed at both diagnostic placements. Small and stock slowed at both boundaries, and all three compiled entries slowed. The original measurements and source are retained for diagnosis. This version was set aside to test checking paired loads within the original pass."
+}

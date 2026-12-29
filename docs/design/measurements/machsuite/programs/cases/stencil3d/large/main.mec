@@ -1,0 +1,12 @@
+-- A seven-point stencil preserves every cell on the volume's boundary.
+neighbor-sum(source-grid<[i64]:1,38400>, i<u64>) => (sum<i64>) :=
+  sum := source-grid[i + 960u64] + source-grid[i - 960u64] + source-grid[i + 24u64] + source-grid[i - 24u64] + source-grid[i + 1u64] + source-grid[i - 1u64].
+
+volume-cell(source-grid<[i64]:1,38400>, coefficients<[i64]:1,2>, i<u64>) => (value<i64>) :=
+  x := (i - 1u64) % 24u64
+  y := ((i - 1u64) / 24u64) % 40u64
+  z := (i - 1u64) / 960u64
+  interior := x > 0u64 && x < 23u64 && y > 0u64 && y < 39u64 && z > 0u64 && z < 39u64
+  value := (interior? | true => source-grid[i] * coefficients[1u64] + neighbor-sum(source-grid, i) * coefficients[2u64] | false => source-grid[i]).
+
+[volume-cell(source-grid<[i64]:1,38400>, coefficients<[i64]:1,2>, cell) | cell <- 1u64..=38400u64]

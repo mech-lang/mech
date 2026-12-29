@@ -1,0 +1,7 @@
+{
+  "baseline": "e6c5107c5c320928fcb45d2970c60e5dbbdaf32a",
+  "candidate": "884206a66c93fcc36d90aec79eeeb1d46844a04f",
+  "optimization_result_sha256": "586d688bdfe65d2bef5c05fded77c7ebb64f522e2b782938e3d6bc3e490aafed",
+  "frozen_before_holdout": true,
+  "reason": "Large ELLPACK alone changes. Primary compiled entry improved 1.948\u00d7 to 1.480\u00d7 C (+31.6%, 95% speedup interval +18.4% to +47.3%) with gains in all four chronological quarters. The primary complete call is inconclusive. At the two alternate fixed addresses, entry measured +45.0% and \u221226.5%, and complete calls +18.6% and \u22127.8%. The second placement lost at both boundaries. Retain the supported gain at the primary placement and keep the other placement losses open. The remaining 29 optimization executables reproduced their published bytes. This selection precedes all holdout measurements."
+}

@@ -1,0 +1,35 @@
+-- Each particle accumulates its neighbor list in source order.
+#Forces(xs<[f64]:801,1>, ys<[f64]:801,1>, zs<[f64]:801,1>, neighbors<[u64]:12816,1>) => <([f64]:801,1, [f64]:801,1, [f64]:801,1)>
+  | :Start
+  | :Particle(xforce<[f64]:801,1>, yforce<[f64]:801,1>, zforce<[f64]:801,1>, atom<u64>)
+  | :Neighbor(xforce<[f64]:801,1>, yforce<[f64]:801,1>, zforce<[f64]:801,1>, atom<u64>, entry<u64>, fx<f64>, fy<f64>, fz<f64>)
+  | :Done(xforce<[f64]:801,1>, yforce<[f64]:801,1>, zforce<[f64]:801,1>).
+#Forces(xs, ys, zs, neighbors) -> :Start
+  :Start -> {
+    zero := [0.0 | atom <- 1u64..=801u64]'
+  } -> :Particle(zero, zero, zero, 1u64)
+  :Particle(xforce, yforce, zforce, atom)
+    | atom <= 801u64 -> :Neighbor(xforce, yforce, zforce, atom, 1u64, 0.0, 0.0, 0.0)
+    | * -> :Done(xforce, yforce, zforce)
+  :Neighbor(xforce, yforce, zforce, atom, entry, fx, fy, fz)
+    | entry <= 16u64 -> {
+        index<u64> := neighbors[(atom - 1u64) * 16u64 + entry]
+        dx := xs[atom] - xs[index + 1u64]
+        dy := ys[atom] - ys[index + 1u64]
+        dz := zs[atom] - zs[index + 1u64]
+        inverse-square := 1.0 / (dx * dx + dy * dy + dz * dz)
+        inverse-sixth := inverse-square * inverse-square * inverse-square
+        potential := inverse-sixth * (1.5 * inverse-sixth - 2.0)
+        force := inverse-square * potential
+      } -> :Neighbor(xforce, yforce, zforce, atom, entry + 1u64, fx + dx * force, fy + dy * force, fz + dz * force)
+    | * -> {
+        ~next-x := xforce
+        ~next-y := yforce
+        ~next-z := zforce
+        next-x[atom] = fx
+        next-y[atom] = fy
+        next-z[atom] = fz
+      } -> :Particle(next-x, next-y, next-z, atom + 1u64)
+  :Done(xforce, yforce, zforce) => (xforce, yforce, zforce).
+
+#Forces(xs<[f64]:801,1>, ys<[f64]:801,1>, zs<[f64]:801,1>, neighbors<[u64]:12816,1>)

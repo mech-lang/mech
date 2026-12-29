@@ -1,0 +1,50 @@
+{
+  "stencil2d/small": {
+    "object_sha256": "2b6cb1a7702fcfcc898a451396096acc6ff2b7aa39479d44efabd45fb728ea3d",
+    "body_range": [
+      540,
+      1012
+    ],
+    "body_instructions": 119,
+    "present_issued_vector_load_bytes": 240,
+    "source_row_width": 31,
+    "vector_results": 24,
+    "source_rows": 5,
+    "eligible_full_groups": 2,
+    "full_groups": 3,
+    "overlap_tail": 5,
+    "paired_load_operand_bytes_if_emitted": 160
+  },
+  "stencil2d/stock": {
+    "object_sha256": "f2641cd16d12f443ca715754a806721fdf120c070fcce48336f65b31175c291e",
+    "body_range": [
+      480,
+      968
+    ],
+    "body_instructions": 123,
+    "present_issued_vector_load_bytes": 240,
+    "source_row_width": 64,
+    "vector_results": 24,
+    "source_rows": 5,
+    "eligible_full_groups": 7,
+    "full_groups": 7,
+    "overlap_tail": 6,
+    "paired_load_operand_bytes_if_emitted": 160
+  },
+  "stencil2d/large": {
+    "object_sha256": "7219e578cbc26253183a35439c72c41f313be1bbaf46a881a8d68f8b2d260394",
+    "body_range": [
+      552,
+      1056
+    ],
+    "body_instructions": 127,
+    "present_issued_vector_load_bytes": 240,
+    "source_row_width": 129,
+    "vector_results": 24,
+    "source_rows": 5,
+    "eligible_full_groups": 15,
+    "full_groups": 15,
+    "overlap_tail": 7,
+    "paired_load_operand_bytes_if_emitted": 160
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "baseline": "117add23f527a090fae1dbf204dac3e73d3d9ca3",
+  "candidate": "8313721d7436f30ff547b80367577df8a1f2360c",
+  "optimization_result_sha256": "008b7eb7fc56d35de3fd5d8f5985e171dbfe8ee18cdeb3d5604e5b62360397a0",
+  "selected": false,
+  "reason": "All six measured Merge Sort comparisons regressed. The three sizes moved from 1.694\u00d7 to 1.856\u00d7 C on complete calls (\u22128.7%) and 1.651\u00d7 to 1.817\u00d7 on entry (\u22129.1%). Carrying bounds as addresses eliminated both stack re-reads and reduced the continuing loop from 18 instructions to 14. Both updates waited on CSET, UXTB and subtraction. Selection moved from 51.1\u201352.4% of execution samples to 56.8\u201357.5% at stock size. Preserve this version and test independent address choices against the same accepted parent. All 376 focused tests, 6,000 direct checks and 48 linked recovery comparisons passed."
+}

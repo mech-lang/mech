@@ -1,0 +1,524 @@
+{
+  "spmv/large": {
+    "A": {
+      "173": [
+        {
+          "site": "0x130",
+          "operation": "b.hs",
+          "share": 0.17506733358984225
+        },
+        {
+          "site": "0x1c",
+          "operation": "add",
+          "share": 0.10234705656021546
+        },
+        {
+          "site": "0x184",
+          "operation": "ldr",
+          "share": 0.09580607926125433
+        },
+        {
+          "site": "0x1ec",
+          "operation": "str",
+          "share": 0.09311273566756445
+        },
+        {
+          "site": "0x164",
+          "operation": "fadd.2d",
+          "share": 0.0834936514043863
+        },
+        {
+          "site": "0x44",
+          "operation": "b.ls",
+          "share": 0.07849172758753367
+        },
+        {
+          "site": "0x1bc",
+          "operation": "ldr",
+          "share": 0.0700269334359369
+        },
+        {
+          "site": "0x1cc",
+          "operation": "ldr",
+          "share": 0.0596383224317045
+        }
+      ],
+      "277": [
+        {
+          "site": "0x130",
+          "operation": "b.hs",
+          "share": 0.17192331478045764
+        },
+        {
+          "site": "0x1ec",
+          "operation": "str",
+          "share": 0.10636982065553494
+        },
+        {
+          "site": "0x1c",
+          "operation": "add",
+          "share": 0.10327767470624613
+        },
+        {
+          "site": "0x184",
+          "operation": "ldr",
+          "share": 0.08534322820037106
+        },
+        {
+          "site": "0x44",
+          "operation": "b.ls",
+          "share": 0.08534322820037106
+        },
+        {
+          "site": "0x1bc",
+          "operation": "ldr",
+          "share": 0.07854050711193568
+        },
+        {
+          "site": "0x164",
+          "operation": "fadd.2d",
+          "share": 0.07050092764378478
+        },
+        {
+          "site": "0x1cc",
+          "operation": "ldr",
+          "share": 0.06926406926406926
+        }
+      ]
+    },
+    "B": {
+      "173": [
+        {
+          "site": "0x11c",
+          "operation": "ldp",
+          "share": 0.17133017649591045
+        },
+        {
+          "site": "0x20",
+          "operation": "add",
+          "share": 0.09384416702539819
+        },
+        {
+          "site": "0x240",
+          "operation": "str",
+          "share": 0.09255273353422298
+        },
+        {
+          "site": "0x164",
+          "operation": "uzp1.2d",
+          "share": 0.07619457597933707
+        },
+        {
+          "site": "0x48",
+          "operation": "b.ls",
+          "share": 0.0705983641842445
+        },
+        {
+          "site": "0x1c8",
+          "operation": "cmp",
+          "share": 0.06887645286267757
+        },
+        {
+          "site": "0x184",
+          "operation": "ldr",
+          "share": 0.06241928540680155
+        },
+        {
+          "site": "0x210",
+          "operation": "ldr",
+          "share": 0.05725355144210073
+        }
+      ],
+      "277": [
+        {
+          "site": "0x11c",
+          "operation": "ldp",
+          "share": 0.15988156920799407
+        },
+        {
+          "site": "0x20",
+          "operation": "add",
+          "share": 0.10362694300518134
+        },
+        {
+          "site": "0x240",
+          "operation": "str",
+          "share": 0.08364174685418209
+        },
+        {
+          "site": "0x164",
+          "operation": "uzp1.2d",
+          "share": 0.07994078460399703
+        },
+        {
+          "site": "0x48",
+          "operation": "b.ls",
+          "share": 0.07772020725388601
+        },
+        {
+          "site": "0x1c8",
+          "operation": "cmp",
+          "share": 0.07253886010362694
+        },
+        {
+          "site": "0x1dc",
+          "operation": "ldr",
+          "share": 0.05699481865284974
+        },
+        {
+          "site": "0x1bc",
+          "operation": "cmp",
+          "share": 0.05699481865284974
+        }
+      ]
+    }
+  },
+  "spmv/small": {
+    "A": {
+      "173": [
+        {
+          "site": "0x130",
+          "operation": "b.hs",
+          "share": 0.14754098360655737
+        },
+        {
+          "site": "0x1c",
+          "operation": "add",
+          "share": 0.10950819672131147
+        },
+        {
+          "site": "0x44",
+          "operation": "b.ls",
+          "share": 0.09967213114754099
+        },
+        {
+          "site": "0x1ec",
+          "operation": "str",
+          "share": 0.07344262295081967
+        },
+        {
+          "site": "0x184",
+          "operation": "ldr",
+          "share": 0.06885245901639345
+        },
+        {
+          "site": "0x164",
+          "operation": "fadd.2d",
+          "share": 0.05180327868852459
+        },
+        {
+          "site": "0x1ac",
+          "operation": "add",
+          "share": 0.04852459016393443
+        },
+        {
+          "site": "0x48",
+          "operation": "ldr",
+          "share": 0.04524590163934426
+        }
+      ],
+      "277": [
+        {
+          "site": "0x130",
+          "operation": "b.hs",
+          "share": 0.132829373650108
+        },
+        {
+          "site": "0x1c",
+          "operation": "add",
+          "share": 0.12526997840172785
+        },
+        {
+          "site": "0x44",
+          "operation": "b.ls",
+          "share": 0.09503239740820735
+        },
+        {
+          "site": "0x164",
+          "operation": "fadd.2d",
+          "share": 0.07019438444924406
+        },
+        {
+          "site": "0x1ec",
+          "operation": "str",
+          "share": 0.06479481641468683
+        },
+        {
+          "site": "0x1ac",
+          "operation": "add",
+          "share": 0.05183585313174946
+        },
+        {
+          "site": "0x48",
+          "operation": "ldr",
+          "share": 0.04859611231101512
+        },
+        {
+          "site": "0x184",
+          "operation": "ldr",
+          "share": 0.04643628509719223
+        }
+      ]
+    },
+    "B": {
+      "173": [
+        {
+          "site": "0x11c",
+          "operation": "ldp",
+          "share": 0.11930091185410334
+        },
+        {
+          "site": "0x48",
+          "operation": "b.ls",
+          "share": 0.10182370820668693
+        },
+        {
+          "site": "0x20",
+          "operation": "add",
+          "share": 0.08966565349544073
+        },
+        {
+          "site": "0x240",
+          "operation": "str",
+          "share": 0.07446808510638298
+        },
+        {
+          "site": "0x164",
+          "operation": "uzp1.2d",
+          "share": 0.06838905775075987
+        },
+        {
+          "site": "0x1c8",
+          "operation": "cmp",
+          "share": 0.04331306990881459
+        },
+        {
+          "site": "0x184",
+          "operation": "ldr",
+          "share": 0.0364741641337386
+        },
+        {
+          "site": "0x210",
+          "operation": "ldr",
+          "share": 0.03571428571428571
+        }
+      ],
+      "277": [
+        {
+          "site": "0x11c",
+          "operation": "ldp",
+          "share": 0.16879795396419436
+        },
+        {
+          "site": "0x48",
+          "operation": "b.ls",
+          "share": 0.10869565217391304
+        },
+        {
+          "site": "0x20",
+          "operation": "add",
+          "share": 0.09718670076726342
+        },
+        {
+          "site": "0x164",
+          "operation": "uzp1.2d",
+          "share": 0.08312020460358056
+        },
+        {
+          "site": "0x240",
+          "operation": "str",
+          "share": 0.07672634271099744
+        },
+        {
+          "site": "0x1c8",
+          "operation": "cmp",
+          "share": 0.052429667519181586
+        },
+        {
+          "site": "0x1dc",
+          "operation": "ldr",
+          "share": 0.03836317135549872
+        },
+        {
+          "site": "0xd8",
+          "operation": "ldr",
+          "share": 0.029411764705882353
+        }
+      ]
+    }
+  },
+  "spmv/stock": {
+    "A": {
+      "173": [
+        {
+          "site": "0x130",
+          "operation": "b.hs",
+          "share": 0.17096931320019484
+        },
+        {
+          "site": "0x1c",
+          "operation": "add",
+          "share": 0.10764734534827082
+        },
+        {
+          "site": "0x1ec",
+          "operation": "str",
+          "share": 0.09936678032148076
+        },
+        {
+          "site": "0x184",
+          "operation": "ldr",
+          "share": 0.09157330735509012
+        },
+        {
+          "site": "0x44",
+          "operation": "b.ls",
+          "share": 0.08524111056989771
+        },
+        {
+          "site": "0x164",
+          "operation": "fadd.2d",
+          "share": 0.07208962493911349
+        },
+        {
+          "site": "0x1ac",
+          "operation": "add",
+          "share": 0.06819288845591817
+        },
+        {
+          "site": "0x1bc",
+          "operation": "ldr",
+          "share": 0.06673161227471992
+        }
+      ],
+      "277": [
+        {
+          "site": "0x130",
+          "operation": "b.hs",
+          "share": 0.15642915642915642
+        },
+        {
+          "site": "0x1ec",
+          "operation": "str",
+          "share": 0.11793611793611794
+        },
+        {
+          "site": "0x1c",
+          "operation": "add",
+          "share": 0.09582309582309582
+        },
+        {
+          "site": "0x184",
+          "operation": "ldr",
+          "share": 0.08353808353808354
+        },
+        {
+          "site": "0x44",
+          "operation": "b.ls",
+          "share": 0.07780507780507781
+        },
+        {
+          "site": "0x164",
+          "operation": "fadd.2d",
+          "share": 0.07125307125307126
+        },
+        {
+          "site": "0x1ac",
+          "operation": "add",
+          "share": 0.07043407043407043
+        },
+        {
+          "site": "0x1bc",
+          "operation": "ldr",
+          "share": 0.06961506961506962
+        }
+      ]
+    },
+    "B": {
+      "173": [
+        {
+          "site": "0x11c",
+          "operation": "ldp",
+          "share": 0.1572052401746725
+        },
+        {
+          "site": "0x20",
+          "operation": "add",
+          "share": 0.09357454772301933
+        },
+        {
+          "site": "0x240",
+          "operation": "str",
+          "share": 0.08858390517779165
+        },
+        {
+          "site": "0x48",
+          "operation": "b.ls",
+          "share": 0.08359326263256395
+        },
+        {
+          "site": "0x164",
+          "operation": "uzp1.2d",
+          "share": 0.07673112913287586
+        },
+        {
+          "site": "0x1c8",
+          "operation": "cmp",
+          "share": 0.07485963817841547
+        },
+        {
+          "site": "0x184",
+          "operation": "ldr",
+          "share": 0.06363069245165315
+        },
+        {
+          "site": "0x210",
+          "operation": "ldr",
+          "share": 0.059263880224578916
+        }
+      ],
+      "277": [
+        {
+          "site": "0x11c",
+          "operation": "ldp",
+          "share": 0.1431578947368421
+        },
+        {
+          "site": "0x20",
+          "operation": "add",
+          "share": 0.11157894736842106
+        },
+        {
+          "site": "0x184",
+          "operation": "ldr",
+          "share": 0.08736842105263158
+        },
+        {
+          "site": "0x240",
+          "operation": "str",
+          "share": 0.08315789473684211
+        },
+        {
+          "site": "0x1c8",
+          "operation": "cmp",
+          "share": 0.07894736842105263
+        },
+        {
+          "site": "0x48",
+          "operation": "b.ls",
+          "share": 0.07578947368421053
+        },
+        {
+          "site": "0x164",
+          "operation": "uzp1.2d",
+          "share": 0.07157894736842105
+        },
+        {
+          "site": "0x220",
+          "operation": "ldr",
+          "share": 0.05263157894736842
+        }
+      ]
+    }
+  }
+}

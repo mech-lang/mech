@@ -1,0 +1,155 @@
+{
+  "baseline": {
+    "branch": 220,
+    "tree": [
+      [
+        [
+          [
+            "columns/4",
+            "columns/5"
+          ],
+          [
+            "weights/4",
+            "weights/5"
+          ]
+        ],
+        [
+          [
+            "columns/6",
+            "columns/7"
+          ],
+          [
+            "weights/6",
+            "weights/7"
+          ]
+        ]
+      ],
+      [
+        [
+          "columns/8",
+          "columns/9"
+        ],
+        [
+          "weights/8",
+          "weights/9"
+        ]
+      ]
+    ],
+    "depths": {
+      "columns/4": 4,
+      "columns/5": 4,
+      "weights/4": 4,
+      "weights/5": 4,
+      "columns/6": 4,
+      "columns/7": 4,
+      "weights/6": 4,
+      "weights/7": 4,
+      "columns/8": 3,
+      "columns/9": 3,
+      "weights/8": 3,
+      "weights/9": 3
+    }
+  },
+  "reassociated": {
+    "branch": 220,
+    "tree": [
+      [
+        [
+          "columns/4",
+          "columns/5"
+        ],
+        [
+          "weights/4",
+          "weights/5"
+        ]
+      ],
+      [
+        [
+          [
+            "columns/6",
+            "columns/7"
+          ],
+          [
+            "weights/6",
+            "weights/7"
+          ]
+        ],
+        [
+          [
+            "columns/8",
+            "columns/9"
+          ],
+          [
+            "weights/8",
+            "weights/9"
+          ]
+        ]
+      ]
+    ],
+    "depths": {
+      "columns/4": 3,
+      "columns/5": 3,
+      "weights/4": 3,
+      "weights/5": 3,
+      "columns/6": 4,
+      "columns/7": 4,
+      "weights/6": 4,
+      "weights/7": 4,
+      "columns/8": 4,
+      "columns/9": 4,
+      "weights/8": 4,
+      "weights/9": 4
+    }
+  },
+  "deferred": {
+    "branch": 220,
+    "tree": [
+      [
+        [
+          [
+            "columns/4",
+            "columns/5"
+          ],
+          [
+            "weights/4",
+            "weights/5"
+          ]
+        ],
+        [
+          [
+            "columns/6",
+            "columns/7"
+          ],
+          [
+            "weights/6",
+            "weights/7"
+          ]
+        ]
+      ],
+      [
+        [
+          "columns/8",
+          "columns/9"
+        ],
+        [
+          "weights/8",
+          "weights/9"
+        ]
+      ]
+    ],
+    "depths": {
+      "columns/4": 4,
+      "columns/5": 4,
+      "weights/4": 4,
+      "weights/5": 4,
+      "columns/6": 4,
+      "columns/7": 4,
+      "weights/6": 4,
+      "weights/7": 4,
+      "columns/8": 3,
+      "columns/9": 3,
+      "weights/8": 3,
+      "weights/9": 3
+    }
+  }
+}

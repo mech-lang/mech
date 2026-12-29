@@ -1,0 +1,7 @@
+{
+  "baseline": "2f22fee78b3f9aa608e97e6c686ae592d17a3bb0",
+  "candidate": "301684338a504327e9866a67aad58520d37488c5",
+  "optimization_result_sha256": "2ccc45e0790e0ebd39f4eeac25aac61c640bd0b6f5a8394d84609c87449f65c7",
+  "frozen_before_holdout": true,
+  "reason": "Small Stencil 3D recovered to 0.893x C on complete calls with the upper confidence bound at 0.952x. All three 3D complete-call speedups and stock and large 3D entry speedups have intervals above zero. All six changed cases improved on point estimates at both boundaries. No step depends on the frozen set."
+}

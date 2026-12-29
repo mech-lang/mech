@@ -1,0 +1,13 @@
+{
+  "baseline": "c41c965ef08f3a4f691560d237142a1447a6e8f2",
+  "candidate": "757c4da3619e6d5137ae98145a8fea8cab52b834",
+  "optimization_result_sha256": "91ad2895c275541b2c33681d9e53339e76dc4653656dba8464ebe9b3954b9ba5",
+  "timed_word_audit_sha256": "a25a162a65fc57b6325094ddef285aa424247817c832167a3aad1e98412507b9",
+  "scoped_objects_sha256": "f2a1a5a34162bdff8c6252a9709ff8966d2853a825b0271da73c5835486cc5b2",
+  "original_optimization_result_sha256": "b0d421d5ca859ac96165d4189cc3be25c715fca6d09e516110e42b9d19fa5408",
+  "cross_campaign_result_sha256": "3f1f5907b36d25f0400ee199605473c3db2e9dc51b647e57ce16e55adda7c2e6",
+  "alternate_result_sha256": "84aeeef6b21d6c73dd86684baaec52839475ce08ab8c61543706b68fa97e7103",
+  "aligned_result_sha256": "c219a74751b894464e0ed7ae1d59aea6060eb0f7fd94dd55643912d0e6a32f0f",
+  "frozen_before_holdout": true,
+  "reason": "Retain the small-window complete-call gain while restoring stock and large to the published code. The broad small result gained 6.6% across three matched entry placements. The fresh scoped primary comparison is inconclusive at -2.5%. Across both comparisons the same A, B and C executables gain 3.2493% (95% +0.0409% to +6.0280%) using all 288 matched entry-placement triplets. Including the additional loop-aligned comparisons gives +1.5476%, with a confidence interval spanning zero. Compiled entry remains inconclusive. All 29 other optimization executables match the published compiler. Seven of 30 satisfy both parity bounds in this comparison. The selector uses the existing 128 KiB Apple working-set limit and the admitted spans, including separate packing. This is a bounded local selection with placement-sensitive evidence."
+}

@@ -1,0 +1,15 @@
+-- The upstream block order consumes one eight-column slab at a time.
+#ColumnSlab(lhs<[f64]:64,64>, rhs<[f64]:64,64>, first<u64>) => <[f64]:64,8>
+  | :Start
+  | :Depth(k<u64>, slab<[f64]:64,8>)
+  | :Done(slab<[f64]:64,8>).
+#ColumnSlab(lhs, rhs, first) -> :Start
+  :Start -> :Depth(1u64, [[0.0 | row <- 1u64..=64u64]' | col <- 1u64..=8u64])
+  :Depth(k, slab)
+    | k <= 64u64 -> {
+        accumulated := [[slab[row,col] + lhs[row,k] * rhs[k,first + col] | row <- 1u64..=64u64]' | col <- 1u64..=8u64]
+      } -> :Depth(k + 1u64, accumulated)
+    | * -> :Done(slab)
+  :Done(slab) => slab.
+
+[#ColumnSlab(lhs<[f64]:64,64>, rhs<[f64]:64,64>, (block - 1u64) * 8u64) | block <- 1u64..=8u64]

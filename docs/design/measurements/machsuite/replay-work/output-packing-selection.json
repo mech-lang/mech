@@ -1,0 +1,7 @@
+{
+  "baseline": "16e1e70b0b6fc0e21544bceb6265c39aac299e8b",
+  "candidate": "6802f5311e84a0fe3a746370e2b154a5f75bbb65",
+  "optimization_result_sha256": "6acbb2b0796c041477aeb81ea09011fa468c71075b3573599f389e99c5f259df",
+  "frozen_before_holdout": true,
+  "reason": "Keep stock 2D gains on both boundaries and a supported small 3D complete-call gain. Recover the supported stock and large 3D regressions in a separate change. The four affected cases together improved 1.1% on complete calls and lost 3.4% at entry. The optimization set alone determined the decision before holdout."
+}

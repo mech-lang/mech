@@ -1,0 +1,299 @@
+{
+  "ellpack/small": {
+    "before": {
+      "overall": {
+        "instructions": 12201,
+        "branches": 1252,
+        "opcodes": {
+          "ldp": 1307,
+          "mov": 1077,
+          "cmp": 530,
+          "ccmp": 813,
+          "b.hs": 283,
+          "ldr": 1608,
+          "orr.16b": 1235,
+          "umaxp.4s": 247,
+          "mov.d": 247,
+          "cbnz": 247,
+          "zip1.2d": 548,
+          "fmul.2d": 548,
+          "fadd": 1325,
+          "fcmp": 229,
+          "b.vc": 229,
+          "str": 247,
+          "add": 988,
+          "b.eq": 247,
+          "b": 246
+        }
+      },
+      "padded": 229,
+      "rows": 247,
+      "indirect_gathers": 1096,
+      "body_range": [
+        56,
+        424
+      ],
+      "products": 1096,
+      "zero_reads": 1,
+      "prefetches": 0,
+      "sha": "6fe30abc5014b43ff633d43d838ec811e1290ffa88c951f72a0d74b5d6d0c3f8",
+      "leaf_bytes": 452,
+      "placement": {
+        "whole": 4295216768,
+        "entry": 4295216640
+      }
+    },
+    "after": {
+      "overall": {
+        "instructions": 13422,
+        "branches": 1499,
+        "opcodes": {
+          "add": 1235,
+          "cmp": 777,
+          "b.hs": 530,
+          "prfm": 480,
+          "ldp": 1307,
+          "mov": 1077,
+          "ccmp": 813,
+          "ldr": 1608,
+          "orr.16b": 1235,
+          "umaxp.4s": 247,
+          "mov.d": 247,
+          "cbnz": 247,
+          "zip1.2d": 548,
+          "fmul.2d": 548,
+          "fadd": 1325,
+          "fcmp": 229,
+          "b.vc": 229,
+          "str": 247,
+          "b.eq": 247,
+          "b": 246
+        }
+      },
+      "padded": 229,
+      "rows": 247,
+      "indirect_gathers": 1096,
+      "body_range": [
+        56,
+        444
+      ],
+      "products": 1096,
+      "zero_reads": 1,
+      "prefetches": 480,
+      "sha": "16252e4459f6abb71ca5af4fcda199fd6edeed21d147b043582bd08a565c394d",
+      "leaf_bytes": 472,
+      "placement": {
+        "whole": 4295216768,
+        "entry": 4295216640
+      },
+      "body_samples": [
+        [
+          2186,
+          2304
+        ],
+        [
+          1398,
+          1487
+        ]
+      ]
+    }
+  },
+  "ellpack/stock": {
+    "before": {
+      "overall": {
+        "instructions": 25691,
+        "branches": 2544,
+        "opcodes": {
+          "ldp": 2770,
+          "mov": 2350,
+          "cmp": 1138,
+          "ccmp": 1782,
+          "b.hs": 644,
+          "ldr": 3489,
+          "orr.16b": 2470,
+          "umaxp.4s": 494,
+          "mov.d": 494,
+          "cbnz": 494,
+          "zip1.2d": 1213,
+          "fmul.2d": 1213,
+          "fadd": 2845,
+          "fcmp": 419,
+          "b.vc": 419,
+          "str": 494,
+          "add": 1976,
+          "b.eq": 494,
+          "b": 493
+        }
+      },
+      "padded": 419,
+      "rows": 494,
+      "indirect_gathers": 2426,
+      "body_range": [
+        56,
+        424
+      ],
+      "products": 2426,
+      "zero_reads": 1,
+      "prefetches": 0,
+      "sha": "dfd20d6b65ad3222f8da5e8ecbb2b48a15d281a2ecf04d56515ab584d90821f8",
+      "leaf_bytes": 452,
+      "placement": {
+        "whole": 4295222528,
+        "entry": 4295222400
+      }
+    },
+    "after": {
+      "overall": {
+        "instructions": 28147,
+        "branches": 3038,
+        "opcodes": {
+          "add": 2470,
+          "cmp": 1632,
+          "b.hs": 1138,
+          "prfm": 974,
+          "ldp": 2770,
+          "mov": 2350,
+          "ccmp": 1782,
+          "ldr": 3489,
+          "orr.16b": 2470,
+          "umaxp.4s": 494,
+          "mov.d": 494,
+          "cbnz": 494,
+          "zip1.2d": 1213,
+          "fmul.2d": 1213,
+          "fadd": 2845,
+          "fcmp": 419,
+          "b.vc": 419,
+          "str": 494,
+          "b.eq": 494,
+          "b": 493
+        }
+      },
+      "padded": 419,
+      "rows": 494,
+      "indirect_gathers": 2426,
+      "body_range": [
+        56,
+        444
+      ],
+      "products": 2426,
+      "zero_reads": 1,
+      "prefetches": 974,
+      "sha": "65135067fb206b014a325a138edbd1242d67248164ea5dddc7700248e452c343",
+      "leaf_bytes": 472,
+      "placement": {
+        "whole": 4295222528,
+        "entry": 4295222400
+      },
+      "body_samples": [
+        [
+          2729,
+          2792
+        ],
+        [
+          1691,
+          1726
+        ]
+      ]
+    }
+  },
+  "ellpack/large": {
+    "before": {
+      "overall": {
+        "instructions": 51384,
+        "branches": 5089,
+        "opcodes": {
+          "ldp": 5540,
+          "mov": 4701,
+          "cmp": 2276,
+          "ccmp": 3564,
+          "b.hs": 1288,
+          "ldr": 6978,
+          "orr.16b": 4940,
+          "umaxp.4s": 988,
+          "mov.d": 988,
+          "cbnz": 988,
+          "zip1.2d": 2426,
+          "fmul.2d": 2426,
+          "fadd": 5690,
+          "fcmp": 838,
+          "b.vc": 838,
+          "str": 988,
+          "add": 3952,
+          "b.eq": 988,
+          "b": 987
+        }
+      },
+      "padded": 838,
+      "rows": 988,
+      "indirect_gathers": 4852,
+      "body_range": [
+        60,
+        428
+      ],
+      "products": 4852,
+      "zero_reads": 1,
+      "prefetches": 0,
+      "sha": "de06dfaecfe690974d81ed1ff589fb10a8b67beacdc0f696f5e55cd00ca47fab",
+      "leaf_bytes": 456,
+      "placement": {
+        "whole": 4295217408,
+        "entry": 4295217408
+      }
+    },
+    "after": {
+      "overall": {
+        "instructions": 56310,
+        "branches": 6077,
+        "opcodes": {
+          "add": 4940,
+          "cmp": 3264,
+          "b.hs": 2276,
+          "prfm": 1962,
+          "ldp": 5540,
+          "mov": 4701,
+          "ccmp": 3564,
+          "ldr": 6978,
+          "orr.16b": 4940,
+          "umaxp.4s": 988,
+          "mov.d": 988,
+          "cbnz": 988,
+          "zip1.2d": 2426,
+          "fmul.2d": 2426,
+          "fadd": 5690,
+          "fcmp": 838,
+          "b.vc": 838,
+          "str": 988,
+          "b.eq": 988,
+          "b": 987
+        }
+      },
+      "padded": 838,
+      "rows": 988,
+      "indirect_gathers": 4852,
+      "body_range": [
+        64,
+        452
+      ],
+      "products": 4852,
+      "zero_reads": 1,
+      "prefetches": 1962,
+      "sha": "6ecab7e7e317a7179e7edf197a4f3f5665939f81d57caa9aaedc21afa9b17699",
+      "leaf_bytes": 480,
+      "placement": {
+        "whole": 4295217408,
+        "entry": 4295217408
+      },
+      "body_samples": [
+        [
+          4492,
+          4551
+        ],
+        [
+          2757,
+          2783
+        ]
+      ]
+    }
+  }
+}

@@ -1,0 +1,74 @@
+{
+  "small/A": [
+    {
+      "samples": 4076,
+      "paired": 1690,
+      "fraction": 0.41462217860647693
+    },
+    {
+      "samples": 2476,
+      "paired": 1048,
+      "fraction": 0.42326332794830374
+    }
+  ],
+  "small/B": [
+    {
+      "samples": 3704,
+      "paired": 1644,
+      "fraction": 0.44384449244060475
+    },
+    {
+      "samples": 2227,
+      "paired": 977,
+      "fraction": 0.4387067804220925
+    }
+  ],
+  "stock/A": [
+    {
+      "samples": 4266,
+      "paired": 2182,
+      "fraction": 0.5114861697140178
+    },
+    {
+      "samples": 2617,
+      "paired": 1358,
+      "fraction": 0.518914787925105
+    }
+  ],
+  "stock/B": [
+    {
+      "samples": 4032,
+      "paired": 2120,
+      "fraction": 0.5257936507936508
+    },
+    {
+      "samples": 2489,
+      "paired": 1307,
+      "fraction": 0.5251104861390117
+    }
+  ],
+  "large/A": [
+    {
+      "samples": 4430,
+      "paired": 2300,
+      "fraction": 0.5191873589164786
+    },
+    {
+      "samples": 2731,
+      "paired": 1446,
+      "fraction": 0.529476382277554
+    }
+  ],
+  "large/B": [
+    {
+      "samples": 4026,
+      "paired": 2154,
+      "fraction": 0.5350223546944859
+    },
+    {
+      "samples": 2511,
+      "paired": 1383,
+      "fraction": 0.5507765830346476
+    }
+  ]
+}

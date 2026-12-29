@@ -1,0 +1,67 @@
++> bits
+-- Two-bit stable passes use the upstream block histogram and three-part scan.
+radix-digit(value<i64>, shift<u64>) => (digit<u64>) :=
+  unsigned<u64> := (value < 0i64? | true => value + 4294967296i64 | false => value)
+  digit := bits/and(bits/shift-right-wrap(unsigned, shift), 3u64).
+
+scan-start(i<u64>) => (first<bool>) :=
+  first := (i - 1u64) % 16u64 == 0u64.
+
+#Radix(items<[i64]:1,8192>) => <[i64]:1,8192>
+  | :Start
+  | :Pass(values<[i64]:1,8192>, destination<[i64]:1,8192>, shift<u64>)
+  | :Histogram(values<[i64]:1,8192>, destination<[i64]:1,8192>, counts<[u64]:1,8193>, shift<u64>, i<u64>)
+  | :LocalScan(values<[i64]:1,8192>, destination<[i64]:1,8192>, counts<[u64]:1,8193>, shift<u64>, i<u64>)
+  | :Totals(values<[i64]:1,8192>, destination<[i64]:1,8192>, counts<[u64]:1,8193>, starts<[u64]:1,512>, shift<u64>, block<u64>, total<u64>)
+  | :AddOffsets(values<[i64]:1,8192>, destination<[i64]:1,8192>, counts<[u64]:1,8193>, starts<[u64]:1,512>, shift<u64>, i<u64>)
+  | :Scatter(values<[i64]:1,8192>, destination<[i64]:1,8192>, counts<[u64]:1,8193>, shift<u64>, i<u64>)
+  | :Done(values<[i64]:1,8192>).
+#Radix(items) -> :Start
+  :Start -> {
+    empty := [0i64 | i <- 1u64..=8192u64]
+  } -> :Pass(items, empty, 0u64)
+  :Pass(values, destination, shift)
+    | shift >= 32u64 -> :Done(values)
+    | * -> {
+        counts := [0u64 | i <- 1u64..=8193u64]
+      } -> :Histogram(values, destination, counts, shift, 1u64)
+  :Histogram(values, destination, counts, shift, i)
+    | i > 8192u64 -> :LocalScan(values, destination, counts, shift, 2u64)
+    | * -> {
+        slot := radix-digit(values[i], shift) * 2048u64 + (i - 1u64) / 4u64 + 2u64
+        ~next := counts
+        next[slot] = counts[slot] + 1u64
+      } -> :Histogram(values, destination, next, shift, i + 1u64)
+  :LocalScan(values, destination, counts, shift, i)
+    | i > 8192u64 -> {
+        zero := [0u64 | b <- 1u64..=512u64]
+      } -> :Totals(values, destination, counts, zero, shift, 1u64, 0u64)
+    | scan-start(i) -> :LocalScan(values, destination, counts, shift, i + 1u64)
+    | * -> {
+        ~next := counts
+        next[i] = counts[i] + counts[i - 1u64]
+      } -> :LocalScan(values, destination, next, shift, i + 1u64)
+  :Totals(values, destination, counts, starts, shift, block, total)
+    | block > 512u64 -> :AddOffsets(values, destination, counts, starts, shift, 1u64)
+    | * -> {
+        ~next := starts
+        next[block] = total
+      } -> :Totals(values, destination, counts, next, shift, block + 1u64, total + counts[block * 16u64])
+  :AddOffsets(values, destination, counts, starts, shift, i)
+    | i > 8192u64 -> :Scatter(values, destination, counts, shift, 1u64)
+    | * -> {
+        ~next := counts
+        next[i] = counts[i] + starts[(i - 1u64) / 16u64 + 1u64]
+      } -> :AddOffsets(values, destination, next, starts, shift, i + 1u64)
+  :Scatter(values, destination, counts, shift, i)
+    | i > 8192u64 -> :Pass(destination, values, shift + 2u64)
+    | * -> {
+        slot := radix-digit(values[i], shift) * 2048u64 + (i - 1u64) / 4u64 + 1u64
+        ~next-output := destination
+        ~next-counts := counts
+        next-output[counts[slot] + 1u64] = values[i]
+        next-counts[slot] = counts[slot] + 1u64
+      } -> :Scatter(values, next-output, next-counts, shift, i + 1u64)
+  :Done(values) => values.
+
+#Radix(items<[i64]:1,8192>)

@@ -1,0 +1,341 @@
+{
+  "small": {
+    "before": {
+      "lo": 1684,
+      "hi": 1752,
+      "ops": {
+        "ldur": 2,
+        "sub": 2,
+        "ldr": 2,
+        "cmp": 4,
+        "csel": 3,
+        "str": 1,
+        "add": 2,
+        "b.hs": 1,
+        "b": 1
+      },
+      "instructions": 18,
+      "stack": 2,
+      "bits": [
+        "f84883e1",
+        "d1002023",
+        "f8747861",
+        "f87c7863",
+        "eb01007f",
+        "9a81b065",
+        "f9000085",
+        "91002084",
+        "91000685",
+        "eb01007f",
+        "9a85b294",
+        "d1000785",
+        "eb01007f",
+        "9a9cb0bc",
+        "eb02009f",
+        "54000062",
+        "f84883e1",
+        "17ffffef"
+      ],
+      "sha": "3d4f22248eaa4a9ecd067c99ccdc66e521e7c03ea2ad04a63ad650e5af57cba6",
+      "root_bytes": 5256,
+      "frame": 352,
+      "selection": {
+        "entry": 114,
+        "guard": 161,
+        "tag": 3,
+        "update": 153
+      },
+      "samples": {
+        "173": {
+          "total": 12748,
+          "body": 6035
+        },
+        "277": {
+          "total": 10299,
+          "body": 4655
+        }
+      }
+    },
+    "after": {
+      "lo": 1680,
+      "hi": 1732,
+      "ops": {
+        "ldr": 1,
+        "ldur": 1,
+        "cmp": 4,
+        "csel": 3,
+        "str": 1,
+        "add": 2,
+        "sub": 1,
+        "b.lo": 1
+      },
+      "instructions": 14,
+      "stack": 0,
+      "bits": [
+        "f94000a1",
+        "f85f8046",
+        "eb0100df",
+        "9a81b0c8",
+        "f9000088",
+        "91002084",
+        "910020a8",
+        "eb0100df",
+        "9a88b0a5",
+        "d1002048",
+        "eb0100df",
+        "9a82b102",
+        "eb03009f",
+        "54fffe63"
+      ],
+      "sha": "cfa0abeef4dd42e9d324b67d956bb7ae6eaabf9d80d869748f3cf1c84bca1256",
+      "root_bytes": 5256,
+      "frame": 352,
+      "selection": {
+        "entry": 114,
+        "guard": 161,
+        "tag": 3,
+        "update": 153
+      },
+      "samples": {
+        "173": {
+          "total": 8327,
+          "body": 4254
+        },
+        "277": {
+          "total": 5138,
+          "body": 2562
+        }
+      }
+    },
+    "clang": [
+      10,
+      11
+    ]
+  },
+  "stock": {
+    "before": {
+      "lo": 1684,
+      "hi": 1752,
+      "ops": {
+        "ldur": 2,
+        "sub": 2,
+        "ldr": 2,
+        "cmp": 4,
+        "csel": 3,
+        "str": 1,
+        "add": 2,
+        "b.hs": 1,
+        "b": 1
+      },
+      "instructions": 18,
+      "stack": 2,
+      "bits": [
+        "f84883e1",
+        "d1002023",
+        "f8747861",
+        "f87c7863",
+        "eb01007f",
+        "9a81b065",
+        "f9000085",
+        "91002084",
+        "91000685",
+        "eb01007f",
+        "9a85b294",
+        "d1000785",
+        "eb01007f",
+        "9a9cb0bc",
+        "eb02009f",
+        "54000062",
+        "f84883e1",
+        "17ffffef"
+      ],
+      "sha": "0a7ee0285f914f9c62ababfa198c395758a2a26df93ee5b0ce26d031ce267c75",
+      "root_bytes": 5256,
+      "frame": 352,
+      "selection": {
+        "entry": 114,
+        "guard": 161,
+        "tag": 3,
+        "update": 153
+      },
+      "samples": {
+        "173": {
+          "total": 16619,
+          "body": 8713
+        },
+        "277": {
+          "total": 10497,
+          "body": 5366
+        }
+      }
+    },
+    "after": {
+      "lo": 1680,
+      "hi": 1732,
+      "ops": {
+        "ldr": 1,
+        "ldur": 1,
+        "cmp": 4,
+        "csel": 3,
+        "str": 1,
+        "add": 2,
+        "sub": 1,
+        "b.lo": 1
+      },
+      "instructions": 14,
+      "stack": 0,
+      "bits": [
+        "f94000a1",
+        "f85f8046",
+        "eb0100df",
+        "9a81b0c8",
+        "f9000088",
+        "91002084",
+        "910020a8",
+        "eb0100df",
+        "9a88b0a5",
+        "d1002048",
+        "eb0100df",
+        "9a82b102",
+        "eb03009f",
+        "54fffe63"
+      ],
+      "sha": "1e334743c7ef670282ad7576a9f75a14ab9f7f7958acc1ac7bcd1eabc6286182",
+      "root_bytes": 5256,
+      "frame": 352,
+      "selection": {
+        "entry": 114,
+        "guard": 161,
+        "tag": 3,
+        "update": 153
+      },
+      "samples": {
+        "173": {
+          "total": 9606,
+          "body": 5529
+        },
+        "277": {
+          "total": 5948,
+          "body": 3410
+        }
+      }
+    },
+    "clang": [
+      10,
+      11
+    ]
+  },
+  "large": {
+    "before": {
+      "lo": 1684,
+      "hi": 1752,
+      "ops": {
+        "ldur": 2,
+        "sub": 2,
+        "ldr": 2,
+        "cmp": 4,
+        "csel": 3,
+        "str": 1,
+        "add": 2,
+        "b.hs": 1,
+        "b": 1
+      },
+      "instructions": 18,
+      "stack": 2,
+      "bits": [
+        "f84883e1",
+        "d1002023",
+        "f8747861",
+        "f87c7863",
+        "eb01007f",
+        "9a81b065",
+        "f9000085",
+        "91002084",
+        "91000685",
+        "eb01007f",
+        "9a85b294",
+        "d1000785",
+        "eb01007f",
+        "9a9cb0bc",
+        "eb02009f",
+        "54000062",
+        "f84883e1",
+        "17ffffef"
+      ],
+      "sha": "0f2bd3edf140768f9a6a77ba808ff099165c2eac7f198412f05740cb306c3d35",
+      "root_bytes": 5256,
+      "frame": 352,
+      "selection": {
+        "entry": 114,
+        "guard": 161,
+        "tag": 3,
+        "update": 153
+      },
+      "samples": {
+        "173": {
+          "total": 16530,
+          "body": 9271
+        },
+        "277": {
+          "total": 8716,
+          "body": 5086
+        }
+      }
+    },
+    "after": {
+      "lo": 1680,
+      "hi": 1732,
+      "ops": {
+        "ldr": 1,
+        "ldur": 1,
+        "cmp": 4,
+        "csel": 3,
+        "str": 1,
+        "add": 2,
+        "sub": 1,
+        "b.lo": 1
+      },
+      "instructions": 14,
+      "stack": 0,
+      "bits": [
+        "f94000a1",
+        "f85f8046",
+        "eb0100df",
+        "9a81b0c8",
+        "f9000088",
+        "91002084",
+        "910020a8",
+        "eb0100df",
+        "9a88b0a5",
+        "d1002048",
+        "eb0100df",
+        "9a82b102",
+        "eb03009f",
+        "54fffe63"
+      ],
+      "sha": "a0d11edf1a11206872e1198908e84880f6d9c253f3abcf624c2b222738208c5f",
+      "root_bytes": 5256,
+      "frame": 352,
+      "selection": {
+        "entry": 114,
+        "guard": 161,
+        "tag": 3,
+        "update": 153
+      },
+      "samples": {
+        "173": {
+          "total": 9998,
+          "body": 6168
+        },
+        "277": {
+          "total": 6170,
+          "body": 3893
+        }
+      }
+    },
+    "clang": [
+      10,
+      11
+    ]
+  }
+}

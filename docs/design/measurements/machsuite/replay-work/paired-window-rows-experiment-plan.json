@@ -1,0 +1,15 @@
+{
+  "previous": "f5713c28e13cde916ce7a0b98aad162914d861d3",
+  "candidate": "bef5b707d6d37777e200b41c4da3784f60c519b8",
+  "profile": "5676ef54e84968250bed4c59912d78250378fa40c282d8683d0a34fbf495ceac",
+  "proof": "829bff8ea9039b82af796ab38a4ed5d51833769e2038fdd5c4d0a697007c9f20",
+  "changed": [
+    "stencil3d/small",
+    "stencil3d/stock",
+    "stencil3d/large"
+  ],
+  "hypothesis": "Backedges for two proved complete rows replace both carried rows at once. Remove the intervening loop control and register rotation. Keep shifts, products, addresses and output writes unchanged.",
+  "design": "All 30 primary cases. Every changed case gets two fixed entries and a stencil-arithmetic-loop matched arm. Four equal layout weights with 48 paired blocks and all six ABC orders eight times per layout and boundary. 10000 bootstrap draws. Compiled entry and complete call.",
+  "criterion": "Retain supported local gains in changed cases. Diagnose confirmed tradeoffs. Ignore variation on identical workers. Parity requires both unrounded upper 95% Mech/C bounds below one. Freeze before opening holdout.",
+  "schedule": "e90dd9a4a1d4b36284b9fd6a58ff46156906284410825c0115d1279d8d3df5e6"
+}

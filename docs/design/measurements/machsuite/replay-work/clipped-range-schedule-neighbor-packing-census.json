@@ -1,0 +1,110 @@
+{
+  "small": {
+    "baseline": {
+      "pairs": 1638,
+      "scalar": 863,
+      "packed_members": 0,
+      "packs": 0,
+      "reached_ranges": 1194,
+      "interactions": 4139
+    },
+    "when_at_least": {
+      "2": {
+        "pairs": 1883,
+        "scalar": 373,
+        "packed_members": 1129,
+        "packs": 25,
+        "reached_ranges": 411,
+        "interactions": 4139
+      },
+      "3": {
+        "pairs": 1860,
+        "scalar": 419,
+        "packed_members": 861,
+        "packs": 20,
+        "reached_ranges": 481,
+        "interactions": 4139
+      },
+      "4": {
+        "pairs": 1805,
+        "scalar": 529,
+        "packed_members": 521,
+        "packs": 13,
+        "reached_ranges": 655,
+        "interactions": 4139
+      }
+    }
+  },
+  "stock": {
+    "baseline": {
+      "pairs": 6667,
+      "scalar": 2388,
+      "packed_members": 0,
+      "packs": 0,
+      "reached_ranges": 3964,
+      "interactions": 15722
+    },
+    "when_at_least": {
+      "2": {
+        "pairs": 7380,
+        "scalar": 962,
+        "packed_members": 3745,
+        "packs": 60,
+        "reached_ranges": 1192,
+        "interactions": 15722
+      },
+      "3": {
+        "pairs": 7346,
+        "scalar": 1030,
+        "packed_members": 3172,
+        "packs": 51,
+        "reached_ranges": 1327,
+        "interactions": 15722
+      },
+      "4": {
+        "pairs": 7240,
+        "scalar": 1242,
+        "packed_members": 2286,
+        "packs": 37,
+        "reached_ranges": 1751,
+        "interactions": 15722
+      }
+    }
+  },
+  "large": {
+    "baseline": {
+      "pairs": 24455,
+      "scalar": 8781,
+      "packed_members": 0,
+      "packs": 0,
+      "reached_ranges": 15311,
+      "interactions": 57691
+    },
+    "when_at_least": {
+      "2": {
+        "pairs": 27139,
+        "scalar": 3413,
+        "packed_members": 14362,
+        "packs": 201,
+        "reached_ranges": 4681,
+        "interactions": 57691
+      },
+      "3": {
+        "pairs": 26981,
+        "scalar": 3729,
+        "packed_members": 11911,
+        "packs": 164,
+        "reached_ranges": 5330,
+        "interactions": 57691
+      },
+      "4": {
+        "pairs": 26474,
+        "scalar": 4743,
+        "packed_members": 7916,
+        "packs": 108,
+        "reached_ranges": 7352,
+        "interactions": 57691
+      }
+    }
+  }
+}

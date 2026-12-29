@@ -1,0 +1,7 @@
+{
+  "baseline": "679bb88a76e724c81f78467c5c0c4b9744d16393",
+  "candidate": "406cc3d11adbce1db618f953d27743adaf2ccf8f",
+  "optimization_result_sha256": "ff642e32b70641ba94ce921a43116caab90eb7e3180e7f511971809ed3829b18",
+  "frozen_before_holdout": true,
+  "reason": "Keep the small Backprop compiled-entry gain (1.377\u00d7 to 1.087\u00d7 C, +26.7%, paired 95% interval +14.2% to +28.9%) and the large complete-call gain (1.345\u00d7 to 1.046\u00d7 C, +28.6%, +0.4% to +29.3%) at matched primary entry addresses. Both effects are placement-sensitive. The alternate estimates are under 1% in magnitude. The large primary compiled entry moves from 1.043\u00d7 to 1.048\u00d7 C (\u22120.4%). That small loss remains open. The 27 other optimization executables are byte-identical. The reached four-cell loop saves three validation instructions and preserves arithmetic, nonfinite checks and recovery."
+}

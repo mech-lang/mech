@@ -1,0 +1,278 @@
+{
+  "ellpack/large": {
+    "before": {
+      "object_sha256": "8232aff3fdd27242aeed7c9e0ee69862180a25c0774db5fee8b6b4db8c0c4340",
+      "full_leaf_bytes": 512,
+      "row_bounds_branches": 4,
+      "scan": null,
+      "contract": {
+        "fixed_width": 10,
+        "gather_length": 988,
+        "header": 7,
+        "rows": 988,
+        "seed_bits": 0,
+        "term_capacity": 9880,
+        "unrolled": true
+      },
+      "match": {
+        "entry/primary": {
+          "entry": 4294990848,
+          "leaf": 4295217408
+        },
+        "whole/primary": {
+          "entry": 4294990720,
+          "leaf": 4295217408
+        },
+        "entry/2e00": {
+          "entry": 4294995456,
+          "leaf": 4295222016
+        },
+        "entry/2e80": {
+          "entry": 4294995584,
+          "leaf": 4295222144
+        },
+        "whole/2e00": {
+          "entry": 4294995456,
+          "leaf": 4295222144
+        },
+        "whole/2e80": {
+          "entry": 4294995584,
+          "leaf": 4295222272
+        }
+      }
+    },
+    "after": {
+      "object_sha256": "4e3ec1a5aadfd69b17b9e238e5791614a9ed6b8ca3f5a1f49fcd6d6215803f9f",
+      "full_leaf_bytes": 668,
+      "row_bounds_branches": 0,
+      "scan": {
+        "start": 44,
+        "backedge": 144,
+        "decline_gate": 236,
+        "terms": 16,
+        "iterations": 617,
+        "tail_terms": 8,
+        "loop_instructions": 26
+      },
+      "contract": {
+        "fixed_width": 10,
+        "gather_length": 988,
+        "header": 7,
+        "rows": 988,
+        "seed_bits": 0,
+        "term_capacity": 9880,
+        "unrolled": true
+      },
+      "match": {
+        "entry/primary": {
+          "entry": 4294990848,
+          "leaf": 4295217408
+        },
+        "whole/primary": {
+          "entry": 4294990720,
+          "leaf": 4295217408
+        },
+        "entry/2e00": {
+          "entry": 4294995456,
+          "leaf": 4295222016
+        },
+        "entry/2e80": {
+          "entry": 4294995584,
+          "leaf": 4295222144
+        },
+        "whole/2e00": {
+          "entry": 4294995456,
+          "leaf": 4295222144
+        },
+        "whole/2e80": {
+          "entry": 4294995584,
+          "leaf": 4295222272
+        }
+      }
+    }
+  },
+  "ellpack/small": {
+    "before": {
+      "object_sha256": "f9416fb51a1a2353bdb2c4fa0135225fddc643274484e311bdf797f8f6461699",
+      "full_leaf_bytes": 1568,
+      "row_bounds_branches": 14,
+      "scan": null,
+      "contract": {
+        "fixed_width": 10,
+        "gather_length": 247,
+        "header": 7,
+        "rows": 247,
+        "seed_bits": 0,
+        "term_capacity": 2470,
+        "unrolled": true
+      },
+      "match": {
+        "entry/primary": {
+          "entry": 4294990208,
+          "leaf": 4295216640
+        },
+        "whole/primary": {
+          "entry": 4294990080,
+          "leaf": 4295216768
+        },
+        "entry/2e00": {
+          "entry": 4294995456,
+          "leaf": 4295221888
+        },
+        "entry/2e80": {
+          "entry": 4294995584,
+          "leaf": 4295222016
+        },
+        "whole/2e00": {
+          "entry": 4294995456,
+          "leaf": 4295222144
+        },
+        "whole/2e80": {
+          "entry": 4294995584,
+          "leaf": 4295222272
+        }
+      }
+    },
+    "after": {
+      "object_sha256": "82b7b62a9c5de8e79957876632de72279fb4185b05a2c719dc01b72b1b31e90f",
+      "full_leaf_bytes": 1508,
+      "row_bounds_branches": 0,
+      "scan": {
+        "start": 44,
+        "backedge": 144,
+        "decline_gate": 192,
+        "terms": 16,
+        "iterations": 154,
+        "tail_terms": 6,
+        "loop_instructions": 26
+      },
+      "contract": {
+        "fixed_width": 10,
+        "gather_length": 247,
+        "header": 7,
+        "rows": 247,
+        "seed_bits": 0,
+        "term_capacity": 2470,
+        "unrolled": true
+      },
+      "match": {
+        "entry/primary": {
+          "entry": 4294990208,
+          "leaf": 4295216640
+        },
+        "whole/primary": {
+          "entry": 4294990080,
+          "leaf": 4295216768
+        },
+        "entry/2e00": {
+          "entry": 4294995456,
+          "leaf": 4295221888
+        },
+        "entry/2e80": {
+          "entry": 4294995584,
+          "leaf": 4295222016
+        },
+        "whole/2e00": {
+          "entry": 4294995456,
+          "leaf": 4295222144
+        },
+        "whole/2e80": {
+          "entry": 4294995584,
+          "leaf": 4295222272
+        }
+      }
+    }
+  },
+  "ellpack/stock": {
+    "before": {
+      "object_sha256": "2253c3d201d97264ee59b5d4b7503a8610f685147700ac90e1f83d3a415666d9",
+      "full_leaf_bytes": 1196,
+      "row_bounds_branches": 10,
+      "scan": null,
+      "contract": {
+        "fixed_width": 10,
+        "gather_length": 494,
+        "header": 7,
+        "rows": 494,
+        "seed_bits": 0,
+        "term_capacity": 4940,
+        "unrolled": true
+      },
+      "match": {
+        "entry/primary": {
+          "entry": 4294995968,
+          "leaf": 4295222400
+        },
+        "whole/primary": {
+          "entry": 4294995840,
+          "leaf": 4295222528
+        },
+        "entry/2e00": {
+          "entry": 4294995456,
+          "leaf": 4295221888
+        },
+        "entry/2e80": {
+          "entry": 4294995584,
+          "leaf": 4295222016
+        },
+        "whole/2e00": {
+          "entry": 4294995456,
+          "leaf": 4295222144
+        },
+        "whole/2e80": {
+          "entry": 4294995584,
+          "leaf": 4295222272
+        }
+      }
+    },
+    "after": {
+      "object_sha256": "809ac7559f8c67103ec3da2f02d498b6ee10d732a4a47552503012a666cc3c2f",
+      "full_leaf_bytes": 1236,
+      "row_bounds_branches": 0,
+      "scan": {
+        "start": 44,
+        "backedge": 144,
+        "decline_gate": 228,
+        "terms": 16,
+        "iterations": 308,
+        "tail_terms": 12,
+        "loop_instructions": 26
+      },
+      "contract": {
+        "fixed_width": 10,
+        "gather_length": 494,
+        "header": 7,
+        "rows": 494,
+        "seed_bits": 0,
+        "term_capacity": 4940,
+        "unrolled": true
+      },
+      "match": {
+        "entry/primary": {
+          "entry": 4294995968,
+          "leaf": 4295222400
+        },
+        "whole/primary": {
+          "entry": 4294995840,
+          "leaf": 4295222528
+        },
+        "entry/2e00": {
+          "entry": 4294995456,
+          "leaf": 4295221888
+        },
+        "entry/2e80": {
+          "entry": 4294995584,
+          "leaf": 4295222016
+        },
+        "whole/2e00": {
+          "entry": 4294995456,
+          "leaf": 4295222144
+        },
+        "whole/2e80": {
+          "entry": 4294995584,
+          "leaf": 4295222272
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "baseline": "fd726ea401937bebdb822e84779f746dd6bd4ff4",
+  "candidate": "8da56f539a9d3d486cb71275f102e2221ac266d5",
+  "optimization_result_sha256": "e625de30d787b306ee1fd0cc8bb1783f8671d3564a50858fdf3b32e7be3294d4",
+  "frozen_before_holdout": true,
+  "reason": "All six Radix Sort speedup intervals exclude zero. The three sizes gained 17.6% complete and 18.4% on entry. A proved full segment replaces fifteen checked additions with one conservative range guard and ordered paired writes. Other optimization executables are identical. Selection precedes holdout qualification and timing."
+}

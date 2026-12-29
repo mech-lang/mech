@@ -1,0 +1,15 @@
+{
+  "previous": "155dd33a6bb36593cba7010624d59df800b67ba9",
+  "candidate": "732cf9c9f5959128be96431be047f576bbdb7bdb",
+  "profile": "66ffaa4361198698361539342f7b560bc8732329762c8156d1883a294522d966",
+  "proof": "90abc9f0ce2d3e0d19b1b0a6ddef8cfe43cd3f38844c46e8ad3b527366511dbb",
+  "changed": [
+    "md-grid/small",
+    "md-grid/stock",
+    "md-grid/large"
+  ],
+  "hypothesis": "Admit two ordered contributions per horizontal SIMD test. Share three vector loads between the two members. A nondecisive comparison causes the single-member loop to reread from the first position, with all original accumulator values.",
+  "design": "All 30 primary cases. Every changed case gets two fixed entries and a first-paired-vector-division matched arm. Four equal layout weights with 48 paired blocks and all six ABC orders eight times per layout and boundary. 10000 bootstrap draws. Compiled entry and complete call.",
+  "criterion": "Retain supported local gains in changed cases. Diagnose confirmed tradeoffs. Ignore variation on identical workers. Parity requires both unrounded upper 95% Mech/C bounds below one. Freeze before opening holdout.",
+  "schedule": "b9f2d4f53829a43dee3c103901757c0676f56eac5db6fa535747b02a76632bab"
+}

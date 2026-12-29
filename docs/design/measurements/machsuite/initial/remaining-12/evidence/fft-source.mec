@@ -1,0 +1,60 @@
++> math
+-- Three radix-eight stages separated by the two upstream scratch transposes.
+reverse-three(j<u64>) => (reversed<u64>) :=
+  reversed := (j % 2u64) * 4u64 + ((j / 2u64) % 2u64) * 2u64 + j / 4u64.
+
+stage-input(phase<u64>, group<u64>, j<u64>) => (index<u64>) :=
+  hi := group / 8u64
+  lo := group % 8u64
+  index := (phase?
+    | 1u64 => j * 64u64 + group + 1u64
+    | 2u64 => (j * 8u64 + hi) * 8u64 + reverse-three(lo) + 1u64
+    | * => (j * 8u64 + lo) * 8u64 + reverse-three(hi) + 1u64
+  ).
+
+@FFT8@
+
+twiddle(real<f64>, imag<f64>, phase<u64>, group<u64>, j<u64>) => (value<(f64, f64)>) :=
+  lane<f64> := reverse-three(j)
+  group-factor<f64> := (phase == 1u64? | true => group | false => group / 8u64)
+  length := (phase == 1u64? | true => 512.0 | false => 64.0)
+  angle := ((0.0 - 2.0) * 3.1415926535 * lane / length) * group-factor
+  cosine := math/cos(angle)
+  sine := math/sin(angle)
+  value := (real * cosine - imag * sine, real * sine + imag * cosine).
+
+#EightStage(real<[f64]:1,512>, imag<[f64]:1,512>, phase<u64>) => <([f64]:1,512, [f64]:1,512)>
+  | :Start
+  | :Group(out-x<[f64]:1,512>, out-y<[f64]:1,512>, g<u64>)
+  | :Store(out-x<[f64]:1,512>, out-y<[f64]:1,512>, g<u64>, x<[f64]:1,8>, y<[f64]:1,8>, j<u64>)
+  | :Done(out-x<[f64]:1,512>, out-y<[f64]:1,512>).
+#EightStage(real, imag, phase) -> :Start
+  :Start -> {
+    empty := [0.0 | i <- 1u64..=512u64]
+  } -> :Group(empty, empty, 0u64)
+  :Group(out-x, out-y, g)
+    | g >= 64u64 -> :Done(out-x, out-y)
+    | * -> {
+        group-x := [real[stage-input(phase, g, j)] | j <- 0u64..8u64]
+        group-y := [imag[stage-input(phase, g, j)] | j <- 0u64..8u64]
+        (x, y) := fft-eight(group-x, group-y)
+      } -> :Store(out-x, out-y, g, x, y, 0u64)
+  :Store(out-x, out-y, g, x, y, j)
+    | j >= 8u64 -> :Group(out-x, out-y, g + 1u64)
+    | * -> {
+        source := (phase == 3u64? | true => reverse-three(j) + 1u64 | false => j + 1u64)
+        target := (phase == 3u64? | true => j * 64u64 + g + 1u64 | false => g * 8u64 + j + 1u64)
+        (cell-x, cell-y) := (j != 0u64 && phase != 3u64? | true => twiddle(x[source], y[source], phase, g, j) | false => (x[source], y[source]))
+        ~next-x := out-x
+        ~next-y := out-y
+        next-x[target] = cell-x
+        next-y[target] = cell-y
+      } -> :Store(next-x, next-y, g, x, y, j + 1u64)
+  :Done(out-x, out-y) => (out-x, out-y).
+
+transpose-fft(real-input<[f64]:1,512>, imag-input<[f64]:1,512>) => (result<([f64]:1,512, [f64]:1,512)>) :=
+  (first-x, first-y) := #EightStage(real-input, imag-input, 1u64)
+  (second-x, second-y) := #EightStage(first-x, first-y, 2u64)
+  result := #EightStage(second-x, second-y, 3u64).
+
+transpose-fft(real-input<[f64]:1,512>, imag-input<[f64]:1,512>)

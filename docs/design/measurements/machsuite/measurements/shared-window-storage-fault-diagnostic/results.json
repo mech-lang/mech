@@ -1,0 +1,70 @@
+{
+  "results": {
+    "stencil3d/stock/A": {
+      "reuse": 48,
+      "faults": {
+        "0": 48
+      },
+      "medians": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "addresses_mod_16k": {
+        "0": 48
+      }
+    },
+    "stencil3d/stock/B": {
+      "reuse": 48,
+      "faults": {
+        "1": 48
+      },
+      "medians": [
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "addresses_mod_16k": {
+        "0": 48
+      }
+    },
+    "stencil3d/large/A": {
+      "reuse": 48,
+      "faults": {
+        "0": 48
+      },
+      "medians": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "addresses_mod_16k": {
+        "0": 48
+      }
+    },
+    "stencil3d/large/B": {
+      "reuse": 48,
+      "faults": {
+        "1": 48
+      },
+      "medians": [
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "addresses_mod_16k": {
+        "0": 48
+      }
+    }
+  },
+  "observation_sha256": "e79ca8567375ffa599c944a368c9548d1dbe59970e963aa3236fc9a6dfc30fb3",
+  "plan_sha256": "e6104a13b230500af2fabff6c9ed3b89f3e029eb35fd6c6b85f2444fdfc40023"
+}

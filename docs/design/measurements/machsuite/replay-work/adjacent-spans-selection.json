@@ -1,0 +1,7 @@
+{
+  "baseline": "24f58af79bdad7e4bfffec6af0d95ca2186f6ad4",
+  "candidate": "840011beba8775cb170ce1a28d4f769263272823",
+  "optimization_result_sha256": "ce50eeb5875875440b14d14434fb546c36443b68a67fc728792e72c9551f0689",
+  "frozen_before_holdout": true,
+  "reason": "Retain the supported stock SpMV CRS entry gain at matched placement. Its paired lower limit narrowly exceeds one. Keep the stock complete and large entry improvements labeled inconclusive. Track the estimated small losses at both boundaries and the large complete loss, also inconclusive. Only changed optimization executables inform selection."
+}

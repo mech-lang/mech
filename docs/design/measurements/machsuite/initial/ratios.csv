@@ -1,0 +1,8 @@
+case,Mech_over_C,CI95_lower,CI95_upper,earlier_compile_failure
+viterbi/viterbi,40.160378,39.630096,40.369787,Integer transpose
+sort/merge,20.902652,20.485553,21.013471,Narrow integer storage and integer transpose
+bfs/queue,13.166796,12.896432,13.437789,Narrow integer levels and integer transpose
+md/knn,10.020491,9.906526,10.147401,Narrow integer neighbor indices
+fft/strided,8.959184,8.793813,9.180583,None
+nw/nw,8.598208,8.461056,8.677138,Narrow integer storage and integer transpose
+spmv/crs,2.472147,2.312902,2.578024,Narrow integer index arrays

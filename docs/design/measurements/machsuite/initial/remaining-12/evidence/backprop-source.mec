@@ -1,0 +1,65 @@
++> math
+-- Reproduce the training loop's sigmoid, signed softmax and ordered normalization.
+logistic(value<f64>) => (activation<f64>) :=
+  activation := 1.0 / (1.0 + math/exp(0.0 - value)).
+
+gradient(value<f64>) => (derivative<f64>) :=
+  derivative := value * (1.0 - value).
+
+@NORMS@
+
+first-update(w<[f64]:64,13>, sample<[f64]:13,1>, error<[f64]:64,1>, row<u64>, col<u64>) => (value<f64>) :=
+  offset := (row - 1u64) * 13u64 + col - 1u64
+  delta := sample[offset / 64u64 + 1u64] * error[offset % 64u64 + 1u64]
+  value := w[row,col] - delta * 0.01.
+
+output-update(w<[f64]:3,64>, activations<[f64]:64,1>, error<[f64]:3,1>, row<u64>, col<u64>) => (value<f64>) :=
+  offset := (row - 1u64) * 64u64 + col - 1u64
+  delta := activations[offset / 3u64 + 1u64] * error[offset % 3u64 + 1u64]
+  value := w[row,col] - delta * 0.01.
+
+#Train(first-weights<[f64]:64,13>, second-weights<[f64]:64,64>, output-weights<[f64]:3,64>, first-bias<[f64]:64,1>, second-bias<[f64]:64,1>, output-bias<[f64]:3,1>, examples<[f64]:163,13>, targets<[f64]:163,3>) => <([f64]:64,13, [f64]:64,64, [f64]:3,64, [f64]:64,1, [f64]:64,1, [f64]:3,1)>
+  | :Example(w1<[f64]:64,13>, w2<[f64]:64,64>, w3<[f64]:3,64>, b1<[f64]:64,1>, b2<[f64]:64,1>, b3<[f64]:3,1>, step<u64>)
+  | :Done(w1<[f64]:64,13>, w2<[f64]:64,64>, w3<[f64]:3,64>, b1<[f64]:64,1>, b2<[f64]:64,1>, b3<[f64]:3,1>).
+#Train(first-weights, second-weights, output-weights, first-bias, second-bias, output-bias, examples, targets) -> :Example(first-weights, second-weights, output-weights, first-bias, second-bias, output-bias, 1u64)
+  :Example(w1, w2, w3, b1, b2, b3, step)
+    | step > 163u64 -> :Done(w1, w2, w3, b1, b2, b3)
+    | * -> {
+        example := [examples[step,i] | i <- 1u64..=13u64]'
+        answers := [targets[step,i] | i <- 1u64..=3u64]'
+        z1 := (w1 ** example) + b1
+        a1 := [logistic(z1[i]) | i <- 1u64..=64u64]'
+        z2 := (w2 ** a1) + b2
+        a2 := [logistic(z2[i]) | i <- 1u64..=64u64]'
+        z3 := (w3 ** a2) + b3
+        a3 := [logistic(z3[i]) | i <- 1u64..=3u64]'
+        e := [math/exp(0.0 - a3[i]) | i <- 1u64..=3u64]'
+        mass := 0.0 + e[1u64] + e[2u64] + e[3u64]
+        probs := e / mass
+        d3 := [((probs[i] - answers[i]) * (0.0 - 1.0)) * gradient(z3[i]) | i <- 1u64..=3u64]'
+        -- C reads the same output weight bytes with a 64 by 3 shape in the backward step.
+        backward := [[w3[(r - 1u64) * 3u64 + c] | r <- 1u64..=64u64]' | c <- 1u64..=3u64]
+        d2 := (backward ** d3) * [gradient(z2[i]) | i <- 1u64..=64u64]'
+        d1 := (w2 ** d2) * [gradient(z1[i]) | i <- 1u64..=64u64]'
+        u1 := [[first-update(w1, example, d1, r, c) | r <- 1u64..=64u64]' | c <- 1u64..=13u64]
+        u2 := [[w2[r,c] - (a1[r] * d2[c]) * 0.01 | r <- 1u64..=64u64]' | c <- 1u64..=64u64]
+        u3 := [[output-update(w3, a2, d3, r, c) | r <- 1u64..=3u64]' | c <- 1u64..=64u64]
+        ub1 := b1 - d1 * 0.01
+        ub2 := b2 - d2 * 0.01
+        ub3 := b3 - d3 * 0.01
+        norm-next-w1 := #Norm64x13(u1)
+        next-w1 := u1 / norm-next-w1
+        norm-next-w2 := #Norm64x64(u2)
+        next-w2 := u2 / norm-next-w2
+        norm-next-w3 := #Norm3x64(u3)
+        next-w3 := u3 / norm-next-w3
+        norm-next-b1 := #Norm64x1(ub1)
+        next-b1 := ub1 / norm-next-b1
+        norm-next-b2 := #Norm64x1(ub2)
+        next-b2 := ub2 / norm-next-b2
+        norm-next-b3 := #Norm3x1(ub3)
+        next-b3 := ub3 / norm-next-b3
+      } -> :Example(next-w1, next-w2, next-w3, next-b1, next-b2, next-b3, step + 1u64)
+  :Done(w1, w2, w3, b1, b2, b3) => (w1, w2, w3, b1, b2, b3).
+
+#Train(first-weights<[f64]:64,13>, second-weights<[f64]:64,64>, output-weights<[f64]:3,64>, first-bias<[f64]:64,1>, second-bias<[f64]:64,1>, output-bias<[f64]:3,1>, examples<[f64]:163,13>, targets<[f64]:163,3>)

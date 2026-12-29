@@ -1,0 +1,12 @@
+{
+  "baseline": "c03fd7b20f3e8e77d33742dad609b300f6a19b92",
+  "candidate": "099c1ceb4c15a429fdc78bbd92eac6087427aa45",
+  "optimization_result_sha256": "4ac863292352569799ac46dfe9afb7ff18e57f2b29687124c4a2fe9766010a36",
+  "frozen_before_holdout": true,
+  "qualification_sha256": "ffb0a39610ae439b9ad9bf6b894dce9b2230171e55a5d39f812c575ac19f5cd2",
+  "emitted_sha256": "0b5c0ca269091c9014769876ae5820795f2d5e5540950cec602da3872c098104",
+  "timed_sha256": "1aed0f6c1238f8bb5c017e40910627c32b52a6ad59ce134c185953252b3b8779",
+  "layout_stratified_sha256": "0b0b11d52d753b0ff3caf995264db436fc98963be1c16fecb214e0670799fe93",
+  "arithmetic_alignment_sha256": "1ed57bb98bea070136163a5bb0660e4059acfd271fb69cc6d0f2489c0403db32",
+  "reason": "Retain the exact checked tail for the large Stencil 3D gain. The direction agrees across all four measured placements at both boundaries. Equal weight across the three entry layouts resolves a small gain in both boundaries. The matched arithmetic-loop comparison is inconclusive. Small and stock effects are inconclusive. The same nine optimization cases clear both primary confidence bounds. Only the three Stencil 3D workers differ. The observed small NW complete-call loss is on byte-identical actors."
+}

@@ -1,0 +1,7 @@
+{
+  "baseline": "5463751d115576dcd3e1f3aadbfef9c3eb06b125",
+  "candidate": "e6c5107c5c320928fcb45d2970c60e5dbbdaf32a",
+  "optimization_result_sha256": "22baa93026ef77f4c240e8dc2e263442ebf8b09be7f9808349fef2182856fb2d",
+  "frozen_before_holdout": true,
+  "reason": "The primary comparison supports stock and large ELLPACK complete-call gains of 14.6 and 44.2 percent and a small compiled-entry gain of 12.8 percent. Each gain has the same direction in all four chronological quarters. The supported 7.5 percent stock entry loss remains open, with negative point estimates across all three placements. Complete-call effects vary across placements and the alternate runs are retained separately. Selection used optimization data."
+}

@@ -1,0 +1,7 @@
+{
+  "baseline": "e9f3c44efec022a8f507833a3e4abb5ca9a62a6d",
+  "candidate": "ecfbedb0550d4d38eaccc7dc089cce0d78926447",
+  "optimization_result_sha256": "398274a96a2881a9f04f832264ad1badac54b43ca7ba631b9497d5c002e0b7f3",
+  "frozen_before_holdout": true,
+  "reason": "All three Backprop sizes improved on both boundaries. Matched speedup intervals exclude zero for all six comparisons. The division loop emits a single broadcast before its full groups and keeps strict arithmetic. All 27 other optimization objects are identical."
+}

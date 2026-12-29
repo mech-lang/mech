@@ -1,0 +1,7 @@
+{
+  "baseline": "62a4c55bde74d5d56e7535a5b92c72bdf17e6b74",
+  "candidate": "86ead5f6f90c1aaea3db8e11eda83944a5acd15e",
+  "optimization_result_sha256": "7a0a4ac58037a818ce6815e1564a842db40886545f1e2c9c67ae4ae49d60ce71",
+  "frozen_before_holdout": true,
+  "reason": "Keep the general ordered fold over a checked row of indirect reads. All six changed MD KNN comparisons have positive 95% speedup intervals at matching root addresses. The paired optimization means improve from 1.940x to 1.837x complete and 2.069x to 1.967x entry. All 27 other cases use identical workers. The stock Stencil 3D complete upper bound is 1.002x, so count zero complete and one entry win. No regression has a speedup interval wholly below one. No holdout result used."
+}

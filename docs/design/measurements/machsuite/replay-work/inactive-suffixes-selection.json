@@ -1,0 +1,7 @@
+{
+  "baseline": "4aec4a6f638fecd26f590b0fc03d1b68cb15f262",
+  "candidate": "9c67a7f17400bf0495fefa9f69d919d7d5bc5970",
+  "optimization_result_sha256": "285390da6af5dd588affd1999bc378915f2d1cadbec3e7a4db50c6a9511be060",
+  "frozen_before_holdout": true,
+  "reason": "Keep the supported large MD Grid compiled entry speedup of 10.2% from 1.505 to 1.366 times C. Its 95% paired lower speedup bound is +0.75%. The three-size aggregate slowed and the small and stock losses remain open. No other optimization object changed."
+}

@@ -1,0 +1,7 @@
+{
+  "baseline": "0f7155cd5787c61cfc8f643b472c2060fe4b1f15",
+  "candidate": "0dbca77db34b6ffaf9bc80c1cea1f10d932870a4",
+  "optimization_result_sha256": "89a6ec26e859f09eeac92818cd136d69b75f6572b7a9f982b09014bd97cb32dc",
+  "frozen_before_holdout": true,
+  "reason": "Keep the halfword schedule for its supported large complete-call and stock and large entry gains. The supported small complete-call loss needs a separate storage and tail investigation. Selection uses only changed optimization cases."
+}

@@ -1,0 +1,15 @@
+{
+  "previous": "9d0ae231941a11f41976020db1a551ad7ff3ee1f",
+  "candidate": "f5713c28e13cde916ce7a0b98aad162914d861d3",
+  "profile": "8499eb316cff205ef22c26691d33b4624131cf9b6f8c871b0dcf005bba97f7f6",
+  "proof": "39ddb91e32261c9d6aa556bbd0f335e1fadb3a8678d53e7b9a3b4e7bd9b84a8d",
+  "changed": [
+    "stencil3d/small",
+    "stencil3d/stock",
+    "stencil3d/large"
+  ],
+  "hypothesis": "Read each adjoining packed source row once per slab. Reuse it for proved vertical taps and exact horizontal extracts. Preserve the checked scan, each multiplication, copied edges, and output storage.",
+  "design": "All 30 primary cases. Every changed case gets two fixed entries and a stencil-arithmetic-loop matched arm. Four equal layout weights with 48 paired blocks and all six ABC orders eight times per layout and boundary. 10000 bootstrap draws. Compiled entry and complete call.",
+  "criterion": "Retain supported local gains in changed cases. Diagnose confirmed tradeoffs. Ignore variation on identical workers. Parity requires both unrounded upper 95% Mech/C bounds below one. Freeze before opening holdout.",
+  "schedule": "59af158c0a2de6947d22df509d2d642d3599fede0250b1d7a0f8dedc7a08086b"
+}

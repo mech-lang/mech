@@ -1,0 +1,7 @@
+{
+  "baseline": "596268c2add532738b4404b2dcc602e6e0eef3de",
+  "candidate": "d7bb5b5fa0c3d360003d9a1d199c64bb27f8f361",
+  "optimization_result_sha256": "8a1aa6d6397c0d3f11fff7ea8857e249f7f2900ae75e37c4d0fdc8a1462851a4",
+  "frozen_before_holdout": true,
+  "reason": "Retain verified stock and large gather gains on both boundaries. Small is inconclusive. All other optimization objects are identical. Freeze before opening the holdouts."
+}

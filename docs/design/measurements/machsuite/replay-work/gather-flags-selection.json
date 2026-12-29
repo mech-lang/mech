@@ -1,0 +1,7 @@
+{
+  "baseline": "ceaae4b4a4041ea06677e292e3050646256d1baa",
+  "candidate": "117add23f527a090fae1dbf204dac3e73d3d9ca3",
+  "optimization_result_sha256": "bc8813fb78f495af40e8b8b9db02c82e9f9c1684cb2be7cbcd7549c5027dd30b",
+  "frozen_before_holdout": true,
+  "reason": "Retain a supported 34.7% gain on large compiled entry also positive at both diagnostic offsets. Stock entry lost 29.0% and varied from a loss to a gain across placements. Complete calls improved at small and stock across all placements. Keep the full tradeoff visible and recover the stock entry loss."
+}

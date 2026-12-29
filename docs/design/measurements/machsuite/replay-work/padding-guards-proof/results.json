@@ -1,0 +1,296 @@
+{
+  "ellpack/small": {
+    "before": {
+      "overall": {
+        "instructions": 13382,
+        "branches": 1252,
+        "opcodes": {
+          "ldp": 813,
+          "mov": 1077,
+          "cmp": 530,
+          "ccmp": 813,
+          "b.hs": 283,
+          "ldr": 2825,
+          "orr.16b": 1235,
+          "umaxp.4s": 247,
+          "mov.d": 247,
+          "cbnz": 247,
+          "zip1.2d": 548,
+          "fmul.2d": 548,
+          "fadd": 1325,
+          "movi.2s": 229,
+          "fmul": 229,
+          "fcmp": 229,
+          "b.vc": 229,
+          "str": 247,
+          "add": 988,
+          "b.eq": 247,
+          "b": 246
+        }
+      },
+      "padded": 229,
+      "rows": 247,
+      "indirect_gathers": 1096,
+      "body_range": [
+        24,
+        412
+      ],
+      "products": 1325,
+      "zero_reads": 229,
+      "sha": "792b5e294bfcb702ea8bf56bf5d531e45827589cd621ce8bd58c45ebc71e2b2a",
+      "leaf_bytes": 440,
+      "placement": {
+        "whole": 4295216768,
+        "entry": 4295216640
+      }
+    },
+    "after": {
+      "overall": {
+        "instructions": 12201,
+        "branches": 1252,
+        "opcodes": {
+          "ldp": 1307,
+          "mov": 1077,
+          "cmp": 530,
+          "ccmp": 813,
+          "b.hs": 283,
+          "ldr": 1608,
+          "orr.16b": 1235,
+          "umaxp.4s": 247,
+          "mov.d": 247,
+          "cbnz": 247,
+          "zip1.2d": 548,
+          "fmul.2d": 548,
+          "fadd": 1325,
+          "fcmp": 229,
+          "b.vc": 229,
+          "str": 247,
+          "add": 988,
+          "b.eq": 247,
+          "b": 246
+        }
+      },
+      "padded": 229,
+      "rows": 247,
+      "indirect_gathers": 1096,
+      "body_range": [
+        56,
+        424
+      ],
+      "products": 1096,
+      "zero_reads": 1,
+      "sha": "6fe30abc5014b43ff633d43d838ec811e1290ffa88c951f72a0d74b5d6d0c3f8",
+      "leaf_bytes": 452,
+      "placement": {
+        "whole": 4295216768,
+        "entry": 4295216640
+      },
+      "body_samples": [
+        [
+          2365,
+          2496
+        ],
+        [
+          1423,
+          1513
+        ]
+      ]
+    }
+  },
+  "ellpack/stock": {
+    "before": {
+      "overall": {
+        "instructions": 27936,
+        "branches": 2544,
+        "opcodes": {
+          "ldp": 1782,
+          "mov": 2350,
+          "cmp": 1138,
+          "ccmp": 1782,
+          "b.hs": 644,
+          "ldr": 5884,
+          "orr.16b": 2470,
+          "umaxp.4s": 494,
+          "mov.d": 494,
+          "cbnz": 494,
+          "zip1.2d": 1213,
+          "fmul.2d": 1213,
+          "fadd": 2845,
+          "movi.2s": 419,
+          "fmul": 419,
+          "fcmp": 419,
+          "b.vc": 419,
+          "str": 494,
+          "add": 1976,
+          "b.eq": 494,
+          "b": 493
+        }
+      },
+      "padded": 419,
+      "rows": 494,
+      "indirect_gathers": 2426,
+      "body_range": [
+        24,
+        412
+      ],
+      "products": 2845,
+      "zero_reads": 419,
+      "sha": "854d028dd227de1e6bc8564ea03e0870eb79c28e7d55a9f5b07fa7fbe9c926c5",
+      "leaf_bytes": 440,
+      "placement": {
+        "whole": 4295222528,
+        "entry": 4295222400
+      }
+    },
+    "after": {
+      "overall": {
+        "instructions": 25691,
+        "branches": 2544,
+        "opcodes": {
+          "ldp": 2770,
+          "mov": 2350,
+          "cmp": 1138,
+          "ccmp": 1782,
+          "b.hs": 644,
+          "ldr": 3489,
+          "orr.16b": 2470,
+          "umaxp.4s": 494,
+          "mov.d": 494,
+          "cbnz": 494,
+          "zip1.2d": 1213,
+          "fmul.2d": 1213,
+          "fadd": 2845,
+          "fcmp": 419,
+          "b.vc": 419,
+          "str": 494,
+          "add": 1976,
+          "b.eq": 494,
+          "b": 493
+        }
+      },
+      "padded": 419,
+      "rows": 494,
+      "indirect_gathers": 2426,
+      "body_range": [
+        56,
+        424
+      ],
+      "products": 2426,
+      "zero_reads": 1,
+      "sha": "dfd20d6b65ad3222f8da5e8ecbb2b48a15d281a2ecf04d56515ab584d90821f8",
+      "leaf_bytes": 452,
+      "placement": {
+        "whole": 4295222528,
+        "entry": 4295222400
+      },
+      "body_samples": [
+        [
+          2744,
+          2816
+        ],
+        [
+          1684,
+          1731
+        ]
+      ]
+    }
+  },
+  "ellpack/large": {
+    "before": {
+      "overall": {
+        "instructions": 55874,
+        "branches": 5089,
+        "opcodes": {
+          "ldp": 3564,
+          "mov": 4701,
+          "cmp": 2276,
+          "ccmp": 3564,
+          "b.hs": 1288,
+          "ldr": 11768,
+          "orr.16b": 4940,
+          "umaxp.4s": 988,
+          "mov.d": 988,
+          "cbnz": 988,
+          "zip1.2d": 2426,
+          "fmul.2d": 2426,
+          "fadd": 5690,
+          "movi.2s": 838,
+          "fmul": 838,
+          "fcmp": 838,
+          "b.vc": 838,
+          "str": 988,
+          "add": 3952,
+          "b.eq": 988,
+          "b": 987
+        }
+      },
+      "padded": 838,
+      "rows": 988,
+      "indirect_gathers": 4852,
+      "body_range": [
+        28,
+        416
+      ],
+      "products": 5690,
+      "zero_reads": 838,
+      "sha": "07394f7bd57a04f9c59e555fab858c28ca40b4615944cfec535960e0eb2d219a",
+      "leaf_bytes": 444,
+      "placement": {
+        "whole": 4295217408,
+        "entry": 4295217408
+      }
+    },
+    "after": {
+      "overall": {
+        "instructions": 51384,
+        "branches": 5089,
+        "opcodes": {
+          "ldp": 5540,
+          "mov": 4701,
+          "cmp": 2276,
+          "ccmp": 3564,
+          "b.hs": 1288,
+          "ldr": 6978,
+          "orr.16b": 4940,
+          "umaxp.4s": 988,
+          "mov.d": 988,
+          "cbnz": 988,
+          "zip1.2d": 2426,
+          "fmul.2d": 2426,
+          "fadd": 5690,
+          "fcmp": 838,
+          "b.vc": 838,
+          "str": 988,
+          "add": 3952,
+          "b.eq": 988,
+          "b": 987
+        }
+      },
+      "padded": 838,
+      "rows": 988,
+      "indirect_gathers": 4852,
+      "body_range": [
+        60,
+        428
+      ],
+      "products": 4852,
+      "zero_reads": 1,
+      "sha": "de06dfaecfe690974d81ed1ff589fb10a8b67beacdc0f696f5e55cd00ca47fab",
+      "leaf_bytes": 456,
+      "placement": {
+        "whole": 4295217408,
+        "entry": 4295217408
+      },
+      "body_samples": [
+        [
+          3256,
+          3302
+        ],
+        [
+          2053,
+          2079
+        ]
+      ]
+    }
+  }
+}

@@ -1,0 +1,59 @@
+-- Each particle keeps the reference's neighbor-block and neighbor-particle order.
+#PointForce(counts<[u64]:64,1>, xs<[f64]:640,1>, ys<[f64]:640,1>, zs<[f64]:640,1>, point<u64>, bx<u64>, by<u64>, bz<u64>) => <(f64, f64, f64)>
+  | :Block(offset<u64>, fx<f64>, fy<f64>, fz<f64>)
+  | :Members(offset<u64>, q<u64>, end<u64>, fx<f64>, fy<f64>, fz<f64>)
+  | :Done(fx<f64>, fy<f64>, fz<f64>).
+#PointForce(counts, xs, ys, zs, point, bx, by, bz) -> :Block(0u64, 0.0, 0.0, 0.0)
+  :Block(offset, fx, fy, fz)
+    | offset >= 27u64 -> :Done(fx, fy, fz)
+    | * -> {
+        x := bx + offset / 9u64
+        y := by + (offset / 3u64) % 3u64
+        z := bz + offset % 3u64
+        valid := x > 0u64 && x < 5u64 && y > 0u64 && y < 5u64 && z > 0u64 && z < 5u64
+        block := (valid? | true => (x - 1u64) * 16u64 + (y - 1u64) * 4u64 + z | false => 1u64)
+        first := (block - 1u64) * 10u64 + 1u64
+        end := (valid? | true => first + counts[block] | false => first)
+      } -> :Members(offset, first, end, fx, fy, fz)
+  :Members(offset, q, end, fx, fy, fz)
+    | q >= end -> :Block(offset + 1u64, fx, fy, fz)
+    | xs[point] == xs[q] && ys[point] == ys[q] && zs[point] == zs[q] -> :Members(offset, q + 1u64, end, fx, fy, fz)
+    | * -> {
+        dx := xs[point] - xs[q]
+        dy := ys[point] - ys[q]
+        dz := zs[point] - zs[q]
+        inverse-square := 1.0 / (dx * dx + dy * dy + dz * dz)
+        inverse-sixth := inverse-square * inverse-square * inverse-square
+        potential := inverse-sixth * (1.5 * inverse-sixth - 2.0)
+        force := inverse-square * potential
+      } -> :Members(offset, q + 1u64, end, fx + force * dx, fy + force * dy, fz + force * dz)
+  :Done(fx, fy, fz) => (fx, fy, fz).
+
+unused-particle(counts<[u64]:64,1>, i<u64>) => (unused<bool>) :=
+  slot := i - 1u64
+  unused := slot % 10u64 >= counts[slot / 10u64 + 1u64].
+
+#GridForces(counts<[u64]:64,1>, xs<[f64]:640,1>, ys<[f64]:640,1>, zs<[f64]:640,1>) => <([f64]:640,1, [f64]:640,1, [f64]:640,1)>
+  | :Start
+  | :Particle(fx<[f64]:640,1>, fy<[f64]:640,1>, fz<[f64]:640,1>, i<u64>)
+  | :Done(fx<[f64]:640,1>, fy<[f64]:640,1>, fz<[f64]:640,1>).
+#GridForces(counts, xs, ys, zs) -> :Start
+  :Start -> {
+    empty := [0.0 | i <- 1u64..=640u64]'
+  } -> :Particle(empty, empty, empty, 1u64)
+  :Particle(fx, fy, fz, i)
+    | i > 640u64 -> :Done(fx, fy, fz)
+    | unused-particle(counts, i) -> :Particle(fx, fy, fz, i + 1u64)
+    | * -> {
+        block := (i - 1u64) / 10u64
+        (x, y, z) := #PointForce(counts, xs, ys, zs, i, block / 16u64, (block / 4u64) % 4u64, block % 4u64)
+        ~next-x := fx
+        ~next-y := fy
+        ~next-z := fz
+        next-x[i] = x
+        next-y[i] = y
+        next-z[i] = z
+      } -> :Particle(next-x, next-y, next-z, i + 1u64)
+  :Done(fx, fy, fz) => (fx, fy, fz).
+
+#GridForces(counts<[u64]:64,1>, xs<[f64]:640,1>, ys<[f64]:640,1>, zs<[f64]:640,1>)

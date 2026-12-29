@@ -1,0 +1,7 @@
+{
+  "baseline": "ff41a9cf894cc6d2ca6abfccf794a79b17537252",
+  "candidate": "0c3efcc96dc352f4221cb081e68e91fabdc3bf91",
+  "optimization_result_sha256": "2ae14fa5fe8fc44c1030819cb290f63e9c3133fb5536270d28f66fffb948233a",
+  "frozen_before_holdout": true,
+  "reason": "Retain the removal of four redundant shift masks in standalone histogram groups. Stock complete and entry and large entry improve with positive paired intervals. No supported regression on the other affected paths. Frozen before holdout qualification."
+}

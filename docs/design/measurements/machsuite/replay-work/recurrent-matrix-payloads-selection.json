@@ -1,0 +1,18 @@
+{
+  "baseline": "5123c0941543d3feb007c66d3fa55dc5bcb83543",
+  "candidate": "c41c965ef08f3a4f691560d237142a1447a6e8f2",
+  "optimization_result_sha256": "bb77e79853f901325f60f2c3ce99824314974519ee80027d6705fc4659f335c2",
+  "timed_word_audit_sha256": "addb4a8b315b9780dc0cf2ee38db2d26d94f8722f4918ddcffd42c6bfa736b48",
+  "alternate_result_sha256": {
+    "small": "2bdf6298273fcc9cd7e320de96e6314b7aa2b3a5ea3591e5dc240c9120b3c526",
+    "stock": "726afc22c4f5b32dffbcd2e757e6d83490a32d9f870863e8635039f872225b6c",
+    "large": "a998bf61aff8dec55589603eec996a4faa5e06951621995d46ccfe27c7728612"
+  },
+  "aligned_dot_result_sha256": "e8ae98cfb478f2449aa0d020e660327941ccfcc48a03d396a21f5975b9631476",
+  "regression_result_sha256": {
+    "ellpack-large": "dfcaaf240e56fddc892e71ec905bb264913257f0e469326e71ff627292bbb0cc",
+    "merge-small": "c19a302c80544eb0e554ec3b60df657ae0451d2a837ae033c31a4363c343639a"
+  },
+  "frozen_before_holdout": true,
+  "reason": "Retain Backprop gains at both boundaries across all three sizes. Each of the six primary paired 95% speedup bounds and each of the twelve fixed-entry bounds is positive. Aligning the numerical product leaf confirms five gains and one inconclusive result. The site census verifies 213, 854 and 1,710 individual backing-allocator calls fall to nine at every size. The scoped compiler restores ordinary allocation for large ELLPACK and small Merge Sort, with byte-identical Objects for both. Their full linked workers still contain the rebuilt runtime. The primary complete-call losses do not recur with confidence at fixed entries. A large ELLPACK entry loss of 10.4% at 0x2e00 and a small Merge Sort entry loss of 3.5% at 0x2e80 remain. Primary aggregate complete calls lose 0.8% and compiled entry gains 0.2%, with the same seven cases meeting both parity thresholds. Large Backprop meets the entry confidence threshold only. Choose the scoped change for the confirmed cross-size gain and carry the remaining losses into subsequent work."
+}

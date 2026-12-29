@@ -1,0 +1,59 @@
+{
+  "small": {
+    "object_sha256": "430863b69bb52fad10593f4e8e188adf559d2d38b40d562d16794b4547688a29",
+    "body_range": [
+      2032,
+      2544
+    ],
+    "samples": {
+      "173": {
+        "merge_samples": 6035,
+        "execution_samples": 8173,
+        "share": 0.7384069497124679
+      },
+      "277": {
+        "merge_samples": 3706,
+        "execution_samples": 5067,
+        "share": 0.7313992500493388
+      }
+    }
+  },
+  "stock": {
+    "object_sha256": "0808e0e7064a8fb295883389a8fbeed1e28a589106306d03434990b13eb39d3e",
+    "body_range": [
+      2032,
+      2544
+    ],
+    "samples": {
+      "173": {
+        "merge_samples": 7328,
+        "execution_samples": 9496,
+        "share": 0.7716933445661331
+      },
+      "277": {
+        "merge_samples": 4446,
+        "execution_samples": 5864,
+        "share": 0.7581855388813097
+      }
+    }
+  },
+  "large": {
+    "object_sha256": "ee3b7f40a6d12a3f838860e660f6ff7f16cce04315bfa6bf19c6dc70b9ccee61",
+    "body_range": [
+      2032,
+      2544
+    ],
+    "samples": {
+      "173": {
+        "merge_samples": 8090,
+        "execution_samples": 10289,
+        "share": 0.7862766060841676
+      },
+      "277": {
+        "merge_samples": 5079,
+        "execution_samples": 6393,
+        "share": 0.7944626935710933
+      }
+    }
+  }
+}

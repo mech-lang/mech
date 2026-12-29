@@ -1,0 +1,2101 @@
+{
+  "stencil2d": {
+    "mech": {
+      "symbols": {
+        "entry": 1566,
+        "mach_vm_reclaim_update_kernel_accounting_trap": 10,
+        "_platform_memmove": 65,
+        "mach_absolute_time": 10,
+        "_xzm_xzone_malloc": 1,
+        "xzm_segment_group_free_chunk": 1,
+        "__ulock_wait": 1
+      },
+      "instructions": {
+        "ldur": 156,
+        "cmp": 470,
+        "add": 194,
+        "mov": 267,
+        "str": 65,
+        "adds": 141,
+        "ldr": 152,
+        "msub": 20,
+        "b.ne": 37,
+        "uxtb": 21,
+        "cset": 17,
+        "cbz": 13,
+        "b.ls": 6,
+        "b.eq": 5,
+        "b.lo": 1,
+        "mul": 1
+      },
+      "pcs": [
+        {
+          "offset": 1780,
+          "count": 49,
+          "instruction": "ldur",
+          "operands": "x1, [sp, #0x88]"
+        },
+        {
+          "offset": 952,
+          "count": 46,
+          "instruction": "cmp",
+          "operands": "x22, #0x2"
+        },
+        {
+          "offset": 932,
+          "count": 41,
+          "instruction": "cmp",
+          "operands": "x1, #0x0"
+        },
+        {
+          "offset": 980,
+          "count": 40,
+          "instruction": "add",
+          "operands": "x15, x28, #0x2"
+        },
+        {
+          "offset": 824,
+          "count": 39,
+          "instruction": "mov",
+          "operands": "w14, #0x1               ; =1"
+        },
+        {
+          "offset": 1220,
+          "count": 39,
+          "instruction": "add",
+          "operands": "x3, x28, #0x82"
+        },
+        {
+          "offset": 1860,
+          "count": 39,
+          "instruction": "ldur",
+          "operands": "x1, [sp, #0x78]"
+        },
+        {
+          "offset": 1536,
+          "count": 35,
+          "instruction": "cmp",
+          "operands": "x11, #0x0"
+        },
+        {
+          "offset": 792,
+          "count": 34,
+          "instruction": "mov",
+          "operands": "x2, #0x0                ; =0"
+        },
+        {
+          "offset": 1996,
+          "count": 33,
+          "instruction": "str",
+          "operands": "x27, [x26, x12, lsl #3]"
+        },
+        {
+          "offset": 1584,
+          "count": 32,
+          "instruction": "add",
+          "operands": "x3, x28, #0x103"
+        },
+        {
+          "offset": 1556,
+          "count": 32,
+          "instruction": "cmp",
+          "operands": "x22, #0x7"
+        },
+        {
+          "offset": 2044,
+          "count": 32,
+          "instruction": "str",
+          "operands": "x0, [x1]"
+        },
+        {
+          "offset": 1632,
+          "count": 30,
+          "instruction": "adds",
+          "operands": "x2, x2, x3"
+        },
+        {
+          "offset": 1660,
+          "count": 30,
+          "instruction": "mov",
+          "operands": "w3, #0x1                ; =1"
+        },
+        {
+          "offset": 604,
+          "count": 29,
+          "instruction": "ldur",
+          "operands": "x11, [sp, #0x80]"
+        },
+        {
+          "offset": 1172,
+          "count": 27,
+          "instruction": "cmp",
+          "operands": "x1, #0x0"
+        },
+        {
+          "offset": 1680,
+          "count": 27,
+          "instruction": "ldr",
+          "operands": "x1, [x21, #0x40]"
+        },
+        {
+          "offset": 1088,
+          "count": 27,
+          "instruction": "ldr",
+          "operands": "x3, [x21, #0x18]"
+        },
+        {
+          "offset": 1308,
+          "count": 26,
+          "instruction": "cmp",
+          "operands": "x22, #0x5"
+        },
+        {
+          "offset": 1288,
+          "count": 23,
+          "instruction": "cmp",
+          "operands": "x1, #0x0"
+        },
+        {
+          "offset": 752,
+          "count": 23,
+          "instruction": "cmp",
+          "operands": "x28, x20"
+        },
+        {
+          "offset": 1408,
+          "count": 23,
+          "instruction": "mov",
+          "operands": "x11, #0x81              ; =129"
+        },
+        {
+          "offset": 1468,
+          "count": 22,
+          "instruction": "add",
+          "operands": "x4, x28, #0x102"
+        },
+        {
+          "offset": 904,
+          "count": 22,
+          "instruction": "cmp",
+          "operands": "w3, #0x0"
+        },
+        {
+          "offset": 1028,
+          "count": 22,
+          "instruction": "adds",
+          "operands": "x2, x2, x1"
+        },
+        {
+          "offset": 1388,
+          "count": 22,
+          "instruction": "adds",
+          "operands": "x2, x2, x4"
+        },
+        {
+          "offset": 716,
+          "count": 21,
+          "instruction": "mov",
+          "operands": "w2, #0x1                ; =1"
+        },
+        {
+          "offset": 1144,
+          "count": 21,
+          "instruction": "cmp",
+          "operands": "w8, #0x0"
+        },
+        {
+          "offset": 844,
+          "count": 21,
+          "instruction": "ldr",
+          "operands": "x3, [x21, #0x8]"
+        },
+        {
+          "offset": 1740,
+          "count": 21,
+          "instruction": "cmp",
+          "operands": "w11, #0x0"
+        },
+        {
+          "offset": 1152,
+          "count": 20,
+          "instruction": "adds",
+          "operands": "x13, x2, x5"
+        },
+        {
+          "offset": 656,
+          "count": 20,
+          "instruction": "msub",
+          "operands": "x14, x13, x14, x28"
+        },
+        {
+          "offset": 616,
+          "count": 20,
+          "instruction": "mov",
+          "operands": "x1, #-0x1               ; =-1"
+        },
+        {
+          "offset": 1068,
+          "count": 20,
+          "instruction": "mov",
+          "operands": "w3, #0x1                ; =1"
+        },
+        {
+          "offset": 1340,
+          "count": 20,
+          "instruction": "add",
+          "operands": "x4, x28, #0x83"
+        },
+        {
+          "offset": 696,
+          "count": 20,
+          "instruction": "mov",
+          "operands": "x1, #0x81               ; =129"
+        },
+        {
+          "offset": 1672,
+          "count": 19,
+          "instruction": "cmp",
+          "operands": "x22, #0x8"
+        },
+        {
+          "offset": 728,
+          "count": 19,
+          "instruction": "cmp",
+          "operands": "x22, #0x0"
+        },
+        {
+          "offset": 1516,
+          "count": 19,
+          "instruction": "adds",
+          "operands": "x2, x2, x4"
+        },
+        {
+          "offset": 1440,
+          "count": 18,
+          "instruction": "cmp",
+          "operands": "x22, #0x6"
+        },
+        {
+          "offset": 1320,
+          "count": 17,
+          "instruction": "ldr",
+          "operands": "x3, [x21, #0x28]"
+        },
+        {
+          "offset": 1652,
+          "count": 15,
+          "instruction": "cmp",
+          "operands": "x11, #0x0"
+        },
+        {
+          "offset": 736,
+          "count": 15,
+          "instruction": "ldr",
+          "operands": "x2, [x21]"
+        },
+        {
+          "offset": 1448,
+          "count": 15,
+          "instruction": "ldr",
+          "operands": "x3, [x21, #0x30]"
+        },
+        {
+          "offset": 1748,
+          "count": 15,
+          "instruction": "adds",
+          "operands": "x27, x2, x8"
+        },
+        {
+          "offset": 1544,
+          "count": 15,
+          "instruction": "mov",
+          "operands": "w5, #0x1                ; =1"
+        },
+        {
+          "offset": 264,
+          "count": 14,
+          "instruction": "ldur",
+          "operands": "x3, [sp, #0x80]"
+        },
+        {
+          "offset": 1700,
+          "count": 14,
+          "instruction": "add",
+          "operands": "x6, x28, #0x104"
+        },
+        {
+          "offset": 1052,
+          "count": 14,
+          "instruction": "ldur",
+          "operands": "x3, [sp, #0x88]"
+        },
+        {
+          "offset": 864,
+          "count": 14,
+          "instruction": "add",
+          "operands": "x4, x28, #0x1"
+        },
+        {
+          "offset": 1296,
+          "count": 12,
+          "instruction": "mov",
+          "operands": "w1, #0x1                ; =1"
+        },
+        {
+          "offset": 1564,
+          "count": 12,
+          "instruction": "ldr",
+          "operands": "x13, [x21, #0x38]"
+        },
+        {
+          "offset": 1428,
+          "count": 11,
+          "instruction": "mov",
+          "operands": "w3, #0x1                ; =1"
+        },
+        {
+          "offset": 1508,
+          "count": 11,
+          "instruction": "cmp",
+          "operands": "w3, #0x0"
+        },
+        {
+          "offset": 1268,
+          "count": 11,
+          "instruction": "adds",
+          "operands": "x2, x13, x3"
+        },
+        {
+          "offset": 2028,
+          "count": 11,
+          "instruction": "ldur",
+          "operands": "x1, [sp, #0x78]"
+        },
+        {
+          "offset": 1804,
+          "count": 10,
+          "instruction": "cmp",
+          "operands": "x24, x23"
+        },
+        {
+          "offset": 1192,
+          "count": 10,
+          "instruction": "cmp",
+          "operands": "x22, #0x4"
+        },
+        {
+          "offset": 1200,
+          "count": 10,
+          "instruction": "ldr",
+          "operands": "x2, [x21, #0x20]"
+        },
+        {
+          "offset": 1380,
+          "count": 9,
+          "instruction": "cmp",
+          "operands": "w3, #0x0"
+        },
+        {
+          "offset": 1744,
+          "count": 8,
+          "instruction": "b.ne",
+          "operands": "0x12dc <_mech_compact_closed_v2+0x12dc>"
+        },
+        {
+          "offset": 784,
+          "count": 8,
+          "instruction": "cmp",
+          "operands": "w2, #0x0"
+        },
+        {
+          "offset": 1260,
+          "count": 8,
+          "instruction": "cmp",
+          "operands": "w2, #0x0"
+        },
+        {
+          "offset": 1180,
+          "count": 8,
+          "instruction": "mov",
+          "operands": "w2, #0x1                ; =1"
+        },
+        {
+          "offset": 908,
+          "count": 7,
+          "instruction": "b.ne",
+          "operands": "0xb08 <_mech_compact_closed_v2+0xb08>"
+        },
+        {
+          "offset": 1256,
+          "count": 7,
+          "instruction": "uxtb",
+          "operands": "w2, w2"
+        },
+        {
+          "offset": 1080,
+          "count": 7,
+          "instruction": "cmp",
+          "operands": "x22, #0x3"
+        },
+        {
+          "offset": 1032,
+          "count": 7,
+          "instruction": "cset",
+          "operands": "x1, vs"
+        },
+        {
+          "offset": 1868,
+          "count": 7,
+          "instruction": "ldr",
+          "operands": "x1, [x1]"
+        },
+        {
+          "offset": 1272,
+          "count": 6,
+          "instruction": "cset",
+          "operands": "x3, vs"
+        },
+        {
+          "offset": 676,
+          "count": 6,
+          "instruction": "mov",
+          "operands": "x27, #0x0               ; =0"
+        },
+        {
+          "offset": 1076,
+          "count": 6,
+          "instruction": "cbz",
+          "operands": "x3, 0xca0 <_mech_compact_closed_v2+0xca0>"
+        },
+        {
+          "offset": 1196,
+          "count": 6,
+          "instruction": "b.ls",
+          "operands": "0xde8 <_mech_compact_closed_v2+0xde8>"
+        },
+        {
+          "offset": 1324,
+          "count": 5,
+          "instruction": "add",
+          "operands": "x4, x28, #0x84"
+        },
+        {
+          "offset": 740,
+          "count": 5,
+          "instruction": "mov",
+          "operands": "w3, #0x1                ; =1"
+        },
+        {
+          "offset": 732,
+          "count": 5,
+          "instruction": "b.eq",
+          "operands": "0x968 <_mech_compact_closed_v2+0x968>"
+        },
+        {
+          "offset": 816,
+          "count": 5,
+          "instruction": "cmp",
+          "operands": "x1, #0x0"
+        },
+        {
+          "offset": 852,
+          "count": 4,
+          "instruction": "add",
+          "operands": "x5, x28, #0x1"
+        },
+        {
+          "offset": 1148,
+          "count": 4,
+          "instruction": "b.ne",
+          "operands": "0xd48 <_mech_compact_closed_v2+0xd48>"
+        },
+        {
+          "offset": 1024,
+          "count": 4,
+          "instruction": "b.ne",
+          "operands": "0xc28 <_mech_compact_closed_v2+0xc28>"
+        },
+        {
+          "offset": 1108,
+          "count": 4,
+          "instruction": "add",
+          "operands": "x4, x28, #0x81"
+        },
+        {
+          "offset": 664,
+          "count": 4,
+          "instruction": "cmp",
+          "operands": "x13, #0xff"
+        },
+        {
+          "offset": 1640,
+          "count": 4,
+          "instruction": "uxtb",
+          "operands": "w3, w3"
+        },
+        {
+          "offset": 1736,
+          "count": 4,
+          "instruction": "uxtb",
+          "operands": "w11, w13"
+        },
+        {
+          "offset": 836,
+          "count": 4,
+          "instruction": "cmp",
+          "operands": "x22, #0x1"
+        },
+        {
+          "offset": 652,
+          "count": 3,
+          "instruction": "mov",
+          "operands": "x14, #0x81              ; =129"
+        },
+        {
+          "offset": 1188,
+          "count": 3,
+          "instruction": "cbz",
+          "operands": "x2, 0xdc0 <_mech_compact_closed_v2+0xdc0>"
+        },
+        {
+          "offset": 928,
+          "count": 3,
+          "instruction": "b.ne",
+          "operands": "0xb30 <_mech_compact_closed_v2+0xb30>"
+        },
+        {
+          "offset": 828,
+          "count": 3,
+          "instruction": "uxtb",
+          "operands": "w14, w14"
+        },
+        {
+          "offset": 1628,
+          "count": 3,
+          "instruction": "b.ne",
+          "operands": "0x11c0 <_mech_compact_closed_v2+0x11c0>"
+        },
+        {
+          "offset": 1436,
+          "count": 3,
+          "instruction": "cbz",
+          "operands": "x3, 0x1000 <_mech_compact_closed_v2+0x1000>"
+        },
+        {
+          "offset": 1512,
+          "count": 2,
+          "instruction": "b.ne",
+          "operands": "0x10a4 <_mech_compact_closed_v2+0x10a4>"
+        },
+        {
+          "offset": 1376,
+          "count": 2,
+          "instruction": "uxtb",
+          "operands": "w3, w3"
+        },
+        {
+          "offset": 896,
+          "count": 2,
+          "instruction": "cset",
+          "operands": "x3, ne"
+        },
+        {
+          "offset": 1796,
+          "count": 2,
+          "instruction": "cmp",
+          "operands": "w1, #0x0"
+        },
+        {
+          "offset": 608,
+          "count": 2,
+          "instruction": "cmp",
+          "operands": "x28, x11"
+        },
+        {
+          "offset": 788,
+          "count": 2,
+          "instruction": "b.ne",
+          "operands": "0x9e8 <_mech_compact_closed_v2+0x9e8>"
+        },
+        {
+          "offset": 832,
+          "count": 1,
+          "instruction": "cbz",
+          "operands": "x14, 0xa60 <_mech_compact_closed_v2+0xa60>"
+        },
+        {
+          "offset": 1624,
+          "count": 1,
+          "instruction": "cmp",
+          "operands": "w4, #0x0"
+        },
+        {
+          "offset": 672,
+          "count": 1,
+          "instruction": "b.lo",
+          "operands": "0x2b8 <_mech_compact_closed_v2+0x2b8>"
+        },
+        {
+          "offset": 1784,
+          "count": 1,
+          "instruction": "adds",
+          "operands": "x24, x12, x1"
+        },
+        {
+          "offset": 1168,
+          "count": 1,
+          "instruction": "b.ne",
+          "operands": "0xd70 <_mech_compact_closed_v2+0xd70>"
+        },
+        {
+          "offset": 884,
+          "count": 1,
+          "instruction": "mul",
+          "operands": "x4, x3, x5"
+        },
+        {
+          "offset": 1392,
+          "count": 1,
+          "instruction": "cset",
+          "operands": "x3, vs"
+        },
+        {
+          "offset": 1264,
+          "count": 1,
+          "instruction": "b.ne",
+          "operands": "0xe68 <_mech_compact_closed_v2+0xe68>"
+        },
+        {
+          "offset": 2012,
+          "count": 1,
+          "instruction": "ldr",
+          "operands": "x12, [x25]"
+        },
+        {
+          "offset": 912,
+          "count": 1,
+          "instruction": "adds",
+          "operands": "x2, x2, x4"
+        },
+        {
+          "offset": 808,
+          "count": 1,
+          "instruction": "cmp",
+          "operands": "w3, #0x0"
+        },
+        {
+          "offset": 1072,
+          "count": 1,
+          "instruction": "uxtb",
+          "operands": "w3, w3"
+        },
+        {
+          "offset": 1424,
+          "count": 1,
+          "instruction": "b.ne",
+          "operands": "0xfd8 <_mech_compact_closed_v2+0xfd8>"
+        },
+        {
+          "offset": 1384,
+          "count": 1,
+          "instruction": "b.ne",
+          "operands": "0xf88 <_mech_compact_closed_v2+0xf88>"
+        },
+        {
+          "offset": 1500,
+          "count": 1,
+          "instruction": "cset",
+          "operands": "x3, ne"
+        }
+      ]
+    },
+    "clang": {
+      "symbols": {
+        "entry": 1649,
+        "mach_absolute_time": 2,
+        "__ulock_wait": 1
+      },
+      "instructions": {
+        "str": 1016,
+        "ldr": 518,
+        "mla.4s": 32,
+        "ldur": 31,
+        "add": 30,
+        "tbz": 7,
+        "fmov": 6,
+        "mul.4s": 4,
+        "ldp": 3,
+        "ld1.s": 1,
+        "mov.d": 1
+      },
+      "pcs": [
+        {
+          "offset": 180,
+          "count": 923,
+          "instruction": "str",
+          "operands": "q17, [x1, x10]"
+        },
+        {
+          "offset": 152,
+          "count": 198,
+          "instruction": "ldr",
+          "operands": "q18, [x12]"
+        },
+        {
+          "offset": 164,
+          "count": 137,
+          "instruction": "ldr",
+          "operands": "q18, [x12]"
+        },
+        {
+          "offset": 292,
+          "count": 93,
+          "instruction": "str",
+          "operands": "w14, [x12, x10]"
+        },
+        {
+          "offset": 172,
+          "count": 56,
+          "instruction": "ldr",
+          "operands": "q18, [x11, #0x410]"
+        },
+        {
+          "offset": 268,
+          "count": 39,
+          "instruction": "ldr",
+          "operands": "w15, [x2, #0x20]"
+        },
+        {
+          "offset": 128,
+          "count": 31,
+          "instruction": "ldr",
+          "operands": "q18, [x12]"
+        },
+        {
+          "offset": 140,
+          "count": 26,
+          "instruction": "ldr",
+          "operands": "q18, [x12]"
+        },
+        {
+          "offset": 120,
+          "count": 22,
+          "instruction": "mla.4s",
+          "operands": "v17, v18, v3[0]"
+        },
+        {
+          "offset": 116,
+          "count": 19,
+          "instruction": "ldr",
+          "operands": "q18, [x12]"
+        },
+        {
+          "offset": 96,
+          "count": 16,
+          "instruction": "ldur",
+          "operands": "q18, [x11, #0x4]"
+        },
+        {
+          "offset": 104,
+          "count": 15,
+          "instruction": "ldur",
+          "operands": "q18, [x11, #0x8]"
+        },
+        {
+          "offset": 124,
+          "count": 12,
+          "instruction": "add",
+          "operands": "x12, x11, #0x208"
+        },
+        {
+          "offset": 48,
+          "count": 7,
+          "instruction": "tbz",
+          "operands": "w9, #0x0, 0x100001370 <_stencil+0x3c>"
+        },
+        {
+          "offset": 136,
+          "count": 7,
+          "instruction": "add",
+          "operands": "x12, x11, #0x20c"
+        },
+        {
+          "offset": 284,
+          "count": 6,
+          "instruction": "fmov",
+          "operands": "w16, s0"
+        },
+        {
+          "offset": 132,
+          "count": 6,
+          "instruction": "mla.4s",
+          "operands": "v17, v18, v4[0]"
+        },
+        {
+          "offset": 148,
+          "count": 5,
+          "instruction": "add",
+          "operands": "x12, x11, #0x408"
+        },
+        {
+          "offset": 272,
+          "count": 5,
+          "instruction": "ldr",
+          "operands": "w14, [x14, #0x410]"
+        },
+        {
+          "offset": 84,
+          "count": 4,
+          "instruction": "add",
+          "operands": "x11, x0, x10"
+        },
+        {
+          "offset": 88,
+          "count": 4,
+          "instruction": "ldr",
+          "operands": "q17, [x11]"
+        },
+        {
+          "offset": 144,
+          "count": 4,
+          "instruction": "mla.4s",
+          "operands": "v17, v18, v5[0]"
+        },
+        {
+          "offset": 264,
+          "count": 4,
+          "instruction": "mul.4s",
+          "operands": "v1, v1, v3"
+        },
+        {
+          "offset": 260,
+          "count": 3,
+          "instruction": "ldp",
+          "operands": "q2, q3, [x2]"
+        },
+        {
+          "offset": 248,
+          "count": 3,
+          "instruction": "ldr",
+          "operands": "d3, [x14, #0x408]"
+        },
+        {
+          "offset": 308,
+          "count": 2,
+          "instruction": "add",
+          "operands": "x0, x0, #0x204"
+        },
+        {
+          "offset": 244,
+          "count": 1,
+          "instruction": "ld1.s",
+          "operands": "{ v2 }[1], [x15]"
+        },
+        {
+          "offset": 256,
+          "count": 1,
+          "instruction": "mov.d",
+          "operands": "v1[1], v3[0]"
+        }
+      ]
+    }
+  },
+  "stencil3d": {
+    "mech": {
+      "symbols": {
+        "entry": 1506,
+        "_platform_memmove": 121,
+        "mach_vm_reclaim_update_kernel_accounting_trap": 9,
+        "_RINvMs0_NtCsgCpIlc87b9K_7profile15compact_runtimeNtB6_4Heap24allocate_numeric_scratchKb0_EB8_": 2,
+        "_malloc_zone_malloc": 2,
+        "mach_absolute_time": 4,
+        "_xzm_free_large_huge": 1,
+        "_RNvMNtNtCsgCpIlc87b9K_7profile15compact_runtime14owner_registryNtB2_13OwnerRegistry6insert": 1,
+        "_xzm_segment_group_segment_span_free": 2,
+        "_RNvMs0_NtCsgCpIlc87b9K_7profile15compact_runtimeNtB5_4Heap7release": 1,
+        "_xzm_free": 1,
+        "mech_compact_free": 1,
+        "_xzm_xzone_malloc": 1,
+        "__ulock_wait": 1
+      },
+      "instructions": {
+        "ccmp": 207,
+        "cmp": 263,
+        "ldur": 192,
+        "str": 116,
+        "adds": 57,
+        "sub": 89,
+        "ldr": 251,
+        "b.lo": 46,
+        "add": 168,
+        "mul": 19,
+        "cset": 18,
+        "mov": 21,
+        "movk": 17,
+        "b.ne": 18,
+        "b.hs": 8,
+        "lsr": 4,
+        "smulh": 4,
+        "msub": 3,
+        "stur": 1,
+        "b": 1,
+        "uxtb": 1,
+        "ldp": 1,
+        "umulh": 1
+      },
+      "pcs": [
+        {
+          "offset": 708,
+          "count": 115,
+          "instruction": "ccmp",
+          "operands": "x1, x15, #0x4, lo"
+        },
+        {
+          "offset": 720,
+          "count": 88,
+          "instruction": "cmp",
+          "operands": "x28, x20"
+        },
+        {
+          "offset": 1132,
+          "count": 64,
+          "instruction": "ldur",
+          "operands": "x0, [sp, #0x78]"
+        },
+        {
+          "offset": 1328,
+          "count": 63,
+          "instruction": "str",
+          "operands": "x22, [x24, x25, lsl #3]"
+        },
+        {
+          "offset": 1212,
+          "count": 58,
+          "instruction": "ldur",
+          "operands": "x1, [sp, #0x70]"
+        },
+        {
+          "offset": 1112,
+          "count": 57,
+          "instruction": "adds",
+          "operands": "x22, x0, x1"
+        },
+        {
+          "offset": 576,
+          "count": 55,
+          "instruction": "cmp",
+          "operands": "x28, x26"
+        },
+        {
+          "offset": 936,
+          "count": 54,
+          "instruction": "sub",
+          "operands": "x11, x28, #0x18"
+        },
+        {
+          "offset": 1376,
+          "count": 53,
+          "instruction": "str",
+          "operands": "x0, [x1]"
+        },
+        {
+          "offset": 860,
+          "count": 52,
+          "instruction": "ldr",
+          "operands": "x5, [x19, x5, lsl #3]"
+        },
+        {
+          "offset": 828,
+          "count": 52,
+          "instruction": "ldr",
+          "operands": "x3, [x19, x3, lsl #3]"
+        },
+        {
+          "offset": 704,
+          "count": 48,
+          "instruction": "ccmp",
+          "operands": "x14, x0, #0x2, ne"
+        },
+        {
+          "offset": 748,
+          "count": 48,
+          "instruction": "ldur",
+          "operands": "x1, [sp, #0x88]"
+        },
+        {
+          "offset": 1048,
+          "count": 46,
+          "instruction": "ldr",
+          "operands": "x5, [x19, x5, lsl #3]"
+        },
+        {
+          "offset": 716,
+          "count": 46,
+          "instruction": "b.lo",
+          "operands": "0x2e0 <_mech_compact_closed_v2+0x2e0>"
+        },
+        {
+          "offset": 976,
+          "count": 43,
+          "instruction": "add",
+          "operands": "x3, x28, #0x2"
+        },
+        {
+          "offset": 796,
+          "count": 43,
+          "instruction": "add",
+          "operands": "x3, x28, #0x3c1"
+        },
+        {
+          "offset": 712,
+          "count": 39,
+          "instruction": "ccmp",
+          "operands": "x1, x0, #0x2, ne"
+        },
+        {
+          "offset": 1008,
+          "count": 38,
+          "instruction": "ldr",
+          "operands": "x3, [x19, x3, lsl #3]"
+        },
+        {
+          "offset": 992,
+          "count": 30,
+          "instruction": "add",
+          "operands": "x3, x28, #0x1"
+        },
+        {
+          "offset": 260,
+          "count": 29,
+          "instruction": "cmp",
+          "operands": "x28, x26"
+        },
+        {
+          "offset": 1220,
+          "count": 29,
+          "instruction": "ldr",
+          "operands": "x6, [x1]"
+        },
+        {
+          "offset": 952,
+          "count": 23,
+          "instruction": "ldr",
+          "operands": "x14, [x19, x14, lsl #3]"
+        },
+        {
+          "offset": 1072,
+          "count": 23,
+          "instruction": "cmp",
+          "operands": "x1, #0x1"
+        },
+        {
+          "offset": 900,
+          "count": 22,
+          "instruction": "add",
+          "operands": "x5, x28, #0x18"
+        },
+        {
+          "offset": 1032,
+          "count": 22,
+          "instruction": "sub",
+          "operands": "x5, x28, #0x1"
+        },
+        {
+          "offset": 1360,
+          "count": 20,
+          "instruction": "ldur",
+          "operands": "x1, [sp, #0x70]"
+        },
+        {
+          "offset": 1084,
+          "count": 19,
+          "instruction": "mul",
+          "operands": "x1, x3, x5"
+        },
+        {
+          "offset": 1096,
+          "count": 18,
+          "instruction": "cset",
+          "operands": "x2, ne"
+        },
+        {
+          "offset": 584,
+          "count": 16,
+          "instruction": "mov",
+          "operands": "x0, #-0x1               ; =-1"
+        },
+        {
+          "offset": 680,
+          "count": 15,
+          "instruction": "movk",
+          "operands": "x1, #0x8888, lsl #32"
+        },
+        {
+          "offset": 812,
+          "count": 15,
+          "instruction": "add",
+          "operands": "x3, x28, #0x3c0"
+        },
+        {
+          "offset": 884,
+          "count": 15,
+          "instruction": "add",
+          "operands": "x5, x28, #0x19"
+        },
+        {
+          "offset": 1156,
+          "count": 14,
+          "instruction": "cmp",
+          "operands": "x21, x23"
+        },
+        {
+          "offset": 792,
+          "count": 14,
+          "instruction": "b.ne",
+          "operands": "0x6f8 <_mech_compact_closed_v2+0x6f8>"
+        },
+        {
+          "offset": 844,
+          "count": 13,
+          "instruction": "sub",
+          "operands": "x5, x28, #0x3c0"
+        },
+        {
+          "offset": 904,
+          "count": 13,
+          "instruction": "cmp",
+          "operands": "x5, x20"
+        },
+        {
+          "offset": 736,
+          "count": 13,
+          "instruction": "cmp",
+          "operands": "x28, x20"
+        },
+        {
+          "offset": 1092,
+          "count": 12,
+          "instruction": "cmp",
+          "operands": "x2, x1, asr #63"
+        },
+        {
+          "offset": 696,
+          "count": 12,
+          "instruction": "cmp",
+          "operands": "x13, #0x15"
+        },
+        {
+          "offset": 912,
+          "count": 9,
+          "instruction": "ldr",
+          "operands": "x5, [x19, x5, lsl #3]"
+        },
+        {
+          "offset": 908,
+          "count": 8,
+          "instruction": "b.hs",
+          "operands": "0x818 <_mech_compact_closed_v2+0x818>"
+        },
+        {
+          "offset": 700,
+          "count": 5,
+          "instruction": "ccmp",
+          "operands": "x14, x15, #0x4, ls"
+        },
+        {
+          "offset": 1152,
+          "count": 4,
+          "instruction": "b.ne",
+          "operands": "0xa0c <_mech_compact_closed_v2+0xa0c>"
+        },
+        {
+          "offset": 692,
+          "count": 4,
+          "instruction": "lsr",
+          "operands": "x1, x1, #9"
+        },
+        {
+          "offset": 772,
+          "count": 3,
+          "instruction": "smulh",
+          "operands": "x3, x3, x5"
+        },
+        {
+          "offset": 624,
+          "count": 3,
+          "instruction": "msub",
+          "operands": "x13, x14, x13, x28"
+        },
+        {
+          "offset": 668,
+          "count": 3,
+          "instruction": "mov",
+          "operands": "x0, #0x27               ; =39"
+        },
+        {
+          "offset": 1148,
+          "count": 2,
+          "instruction": "cmp",
+          "operands": "w0, #0x0"
+        },
+        {
+          "offset": 676,
+          "count": 1,
+          "instruction": "movk",
+          "operands": "x1, #0x8888, lsl #16"
+        },
+        {
+          "offset": 1416,
+          "count": 1,
+          "instruction": "stur",
+          "operands": "x27, [sp, #0x70]"
+        },
+        {
+          "offset": 268,
+          "count": 1,
+          "instruction": "ldur",
+          "operands": "x1, [sp, #0x98]"
+        },
+        {
+          "offset": 728,
+          "count": 1,
+          "instruction": "ldr",
+          "operands": "x22, [x19, x28, lsl #3]"
+        },
+        {
+          "offset": 684,
+          "count": 1,
+          "instruction": "movk",
+          "operands": "x1, #0x8888, lsl #48"
+        },
+        {
+          "offset": 1420,
+          "count": 1,
+          "instruction": "b",
+          "operands": "0x104 <_mech_compact_closed_v2+0x104>"
+        },
+        {
+          "offset": 788,
+          "count": 1,
+          "instruction": "cmp",
+          "operands": "w3, #0x0"
+        },
+        {
+          "offset": 1104,
+          "count": 1,
+          "instruction": "cmp",
+          "operands": "w2, #0x0"
+        },
+        {
+          "offset": 1144,
+          "count": 1,
+          "instruction": "uxtb",
+          "operands": "w0, w0"
+        },
+        {
+          "offset": 1368,
+          "count": 1,
+          "instruction": "ldr",
+          "operands": "x0, [x1]"
+        },
+        {
+          "offset": 1088,
+          "count": 1,
+          "instruction": "smulh",
+          "operands": "x2, x3, x5"
+        },
+        {
+          "offset": 664,
+          "count": 1,
+          "instruction": "mov",
+          "operands": "x15, #0x0               ; =0"
+        },
+        {
+          "offset": 1356,
+          "count": 1,
+          "instruction": "ldur",
+          "operands": "x1, [sp, #0x70]"
+        },
+        {
+          "offset": 672,
+          "count": 1,
+          "instruction": "mov",
+          "operands": "x1, #0x8889             ; =34953"
+        },
+        {
+          "offset": 568,
+          "count": 1,
+          "instruction": "ldp",
+          "operands": "x29, x30, [sp], #0x10"
+        },
+        {
+          "offset": 688,
+          "count": 1,
+          "instruction": "umulh",
+          "operands": "x1, x28, x1"
+        }
+      ]
+    },
+    "clang": {
+      "symbols": {
+        "entry": 1651,
+        "mach_timebase_info": 1,
+        "__ulock_wait": 1
+      },
+      "instructions": {
+        "subs": 334,
+        "str": 331,
+        "fmov": 60,
+        "ld1.s": 125,
+        "add": 53,
+        "ldr": 252,
+        "ldur": 380,
+        "ldp": 36,
+        "tbz": 31,
+        "cmp": 21,
+        "add.4s": 12,
+        "mul": 4,
+        "csinc": 3,
+        "ld1r.4s": 2,
+        "stur": 4,
+        "ccmp": 1,
+        "mov": 1,
+        "madd": 1
+      },
+      "pcs": [
+        {
+          "offset": 920,
+          "count": 334,
+          "instruction": "subs",
+          "operands": "x13, x13, #0x1"
+        },
+        {
+          "offset": 1560,
+          "count": 201,
+          "instruction": "str",
+          "operands": "w9, [x21, x23]"
+        },
+        {
+          "offset": 1536,
+          "count": 60,
+          "instruction": "fmov",
+          "operands": "w9, s0"
+        },
+        {
+          "offset": 1528,
+          "count": 56,
+          "instruction": "ld1.s",
+          "operands": "{ v0 }[3], [x27]"
+        },
+        {
+          "offset": 1576,
+          "count": 45,
+          "instruction": "add",
+          "operands": "x22, x22, #0x1"
+        },
+        {
+          "offset": 1456,
+          "count": 40,
+          "instruction": "ldr",
+          "operands": "q5, [x26, #0x40]"
+        },
+        {
+          "offset": 1440,
+          "count": 40,
+          "instruction": "ldur",
+          "operands": "q5, [x28, #0x44]"
+        },
+        {
+          "offset": 1164,
+          "count": 39,
+          "instruction": "ldur",
+          "operands": "q4, [x25, #0x4]"
+        },
+        {
+          "offset": 1524,
+          "count": 37,
+          "instruction": "ld1.s",
+          "operands": "{ v0 }[2], [x26]"
+        },
+        {
+          "offset": 1328,
+          "count": 36,
+          "instruction": "ldr",
+          "operands": "q5, [x26, #0x20]"
+        },
+        {
+          "offset": 1548,
+          "count": 36,
+          "instruction": "ldp",
+          "operands": "w24, w26, [x0]"
+        },
+        {
+          "offset": 1376,
+          "count": 34,
+          "instruction": "ldur",
+          "operands": "q5, [x28, #0x34]"
+        },
+        {
+          "offset": 1392,
+          "count": 33,
+          "instruction": "ldr",
+          "operands": "q5, [x26, #0x30]"
+        },
+        {
+          "offset": 1520,
+          "count": 32,
+          "instruction": "ld1.s",
+          "operands": "{ v0 }[1], [x24]"
+        },
+        {
+          "offset": 1084,
+          "count": 31,
+          "instruction": "tbz",
+          "operands": "w19, #0x0, 0x100001470 <_stencil3d+0x448>"
+        },
+        {
+          "offset": 1168,
+          "count": 30,
+          "instruction": "ldur",
+          "operands": "q5, [x23, #0x4]"
+        },
+        {
+          "offset": 1264,
+          "count": 30,
+          "instruction": "ldr",
+          "operands": "q5, [x26, #0x10]"
+        },
+        {
+          "offset": 1312,
+          "count": 30,
+          "instruction": "ldur",
+          "operands": "q5, [x28, #0x24]"
+        },
+        {
+          "offset": 1476,
+          "count": 28,
+          "instruction": "str",
+          "operands": "q0, [x2, x9]"
+        },
+        {
+          "offset": 1248,
+          "count": 26,
+          "instruction": "ldur",
+          "operands": "q5, [x28, #0x14]"
+        },
+        {
+          "offset": 1496,
+          "count": 21,
+          "instruction": "ldr",
+          "operands": "w25, [x9, #0xf60]"
+        },
+        {
+          "offset": 1568,
+          "count": 20,
+          "instruction": "cmp",
+          "operands": "x23, #0x5c"
+        },
+        {
+          "offset": 1300,
+          "count": 17,
+          "instruction": "ldur",
+          "operands": "q4, [x25, #0x24]"
+        },
+        {
+          "offset": 1236,
+          "count": 17,
+          "instruction": "ldur",
+          "operands": "q4, [x25, #0x14]"
+        },
+        {
+          "offset": 1284,
+          "count": 17,
+          "instruction": "str",
+          "operands": "q2, [x2, x9]"
+        },
+        {
+          "offset": 1220,
+          "count": 16,
+          "instruction": "str",
+          "operands": "q2, [x2, x9]"
+        },
+        {
+          "offset": 1388,
+          "count": 15,
+          "instruction": "ldur",
+          "operands": "q4, [x26, #0x38]"
+        },
+        {
+          "offset": 1436,
+          "count": 14,
+          "instruction": "ldur",
+          "operands": "q4, [x23, #0x44]"
+        },
+        {
+          "offset": 1428,
+          "count": 13,
+          "instruction": "ldur",
+          "operands": "q4, [x25, #0x44]"
+        },
+        {
+          "offset": 1200,
+          "count": 12,
+          "instruction": "ldr",
+          "operands": "q4, [x26]"
+        },
+        {
+          "offset": 1348,
+          "count": 12,
+          "instruction": "str",
+          "operands": "q2, [x2, x9]"
+        },
+        {
+          "offset": 1364,
+          "count": 12,
+          "instruction": "ldur",
+          "operands": "q4, [x25, #0x34]"
+        },
+        {
+          "offset": 1452,
+          "count": 11,
+          "instruction": "ldur",
+          "operands": "q4, [x26, #0x48]"
+        },
+        {
+          "offset": 1324,
+          "count": 11,
+          "instruction": "ldur",
+          "operands": "q4, [x26, #0x28]"
+        },
+        {
+          "offset": 1260,
+          "count": 10,
+          "instruction": "ldur",
+          "operands": "q4, [x26, #0x18]"
+        },
+        {
+          "offset": 1424,
+          "count": 10,
+          "instruction": "ldur",
+          "operands": "q3, [x24, #0x44]"
+        },
+        {
+          "offset": 1412,
+          "count": 10,
+          "instruction": "str",
+          "operands": "q2, [x2, x9]"
+        },
+        {
+          "offset": 1512,
+          "count": 10,
+          "instruction": "ldr",
+          "operands": "w30, [x9, #0xf5c]"
+        },
+        {
+          "offset": 1420,
+          "count": 10,
+          "instruction": "ldr",
+          "operands": "q2, [x1, x9]"
+        },
+        {
+          "offset": 1292,
+          "count": 10,
+          "instruction": "ldr",
+          "operands": "q2, [x1, x9]"
+        },
+        {
+          "offset": 916,
+          "count": 9,
+          "instruction": "str",
+          "operands": "w14, [x11], #0x60"
+        },
+        {
+          "offset": 1256,
+          "count": 9,
+          "instruction": "add.4s",
+          "operands": "v3, v3, v4"
+        },
+        {
+          "offset": 1508,
+          "count": 8,
+          "instruction": "ldr",
+          "operands": "w28, [x9, #0xf64]"
+        },
+        {
+          "offset": 1296,
+          "count": 8,
+          "instruction": "ldur",
+          "operands": "q3, [x24, #0x24]"
+        },
+        {
+          "offset": 1356,
+          "count": 8,
+          "instruction": "ldr",
+          "operands": "q2, [x1, x9]"
+        },
+        {
+          "offset": 1360,
+          "count": 8,
+          "instruction": "ldur",
+          "operands": "q3, [x24, #0x34]"
+        },
+        {
+          "offset": 1160,
+          "count": 6,
+          "instruction": "ldur",
+          "operands": "q3, [x24, #0x4]"
+        },
+        {
+          "offset": 1516,
+          "count": 6,
+          "instruction": "ldr",
+          "operands": "s0, [x9, #0x60]"
+        },
+        {
+          "offset": 1244,
+          "count": 6,
+          "instruction": "ldur",
+          "operands": "q4, [x23, #0x14]"
+        },
+        {
+          "offset": 432,
+          "count": 5,
+          "instruction": "str",
+          "operands": "w12, [x13, #0x2c]"
+        },
+        {
+          "offset": 1372,
+          "count": 5,
+          "instruction": "ldur",
+          "operands": "q4, [x23, #0x34]"
+        },
+        {
+          "offset": 864,
+          "count": 5,
+          "instruction": "str",
+          "operands": "w11, [x12, #0xefc]"
+        },
+        {
+          "offset": 1228,
+          "count": 4,
+          "instruction": "ldr",
+          "operands": "q2, [x1, x9]"
+        },
+        {
+          "offset": 1180,
+          "count": 4,
+          "instruction": "ldur",
+          "operands": "q4, [x28, #0x4]"
+        },
+        {
+          "offset": 1552,
+          "count": 4,
+          "instruction": "mul",
+          "operands": "w24, w24, w25"
+        },
+        {
+          "offset": 1308,
+          "count": 4,
+          "instruction": "ldur",
+          "operands": "q4, [x23, #0x24]"
+        },
+        {
+          "offset": 188,
+          "count": 3,
+          "instruction": "ldur",
+          "operands": "w14, [x12, #-0x10]"
+        },
+        {
+          "offset": 1232,
+          "count": 3,
+          "instruction": "ldur",
+          "operands": "q3, [x24, #0x14]"
+        },
+        {
+          "offset": 288,
+          "count": 3,
+          "instruction": "str",
+          "operands": "w14, [x13, #0x8]"
+        },
+        {
+          "offset": 1068,
+          "count": 3,
+          "instruction": "csinc",
+          "operands": "w19, w21, wzr, hs"
+        },
+        {
+          "offset": 1204,
+          "count": 3,
+          "instruction": "add.4s",
+          "operands": "v4, v5, v4"
+        },
+        {
+          "offset": 1096,
+          "count": 2,
+          "instruction": "add",
+          "operands": "x23, x22, x3"
+        },
+        {
+          "offset": 424,
+          "count": 2,
+          "instruction": "str",
+          "operands": "w14, [x10, #0x5c]"
+        },
+        {
+          "offset": 216,
+          "count": 2,
+          "instruction": "str",
+          "operands": "w14, [x10, #0x28]"
+        },
+        {
+          "offset": 1584,
+          "count": 2,
+          "instruction": "add",
+          "operands": "x20, x20, #0x60"
+        },
+        {
+          "offset": 1128,
+          "count": 2,
+          "instruction": "ld1r.4s",
+          "operands": "{ v1 }, [x24]"
+        },
+        {
+          "offset": 928,
+          "count": 2,
+          "instruction": "add",
+          "operands": "x10, x10, #0x1"
+        },
+        {
+          "offset": 772,
+          "count": 2,
+          "instruction": "ldr",
+          "operands": "w13, [x11, #0xf48]"
+        },
+        {
+          "offset": 248,
+          "count": 2,
+          "instruction": "str",
+          "operands": "w14, [x10, #0x30]"
+        },
+        {
+          "offset": 112,
+          "count": 2,
+          "instruction": "stur",
+          "operands": "w14, [x13, #-0x24]"
+        },
+        {
+          "offset": 320,
+          "count": 2,
+          "instruction": "str",
+          "operands": "w14, [x13, #0x10]"
+        },
+        {
+          "offset": 324,
+          "count": 1,
+          "instruction": "ldr",
+          "operands": "w14, [x11, #0x44]"
+        },
+        {
+          "offset": 1612,
+          "count": 1,
+          "instruction": "cmp",
+          "operands": "x11, #0x27"
+        },
+        {
+          "offset": 668,
+          "count": 1,
+          "instruction": "ldr",
+          "operands": "w13, [x11, #0xf30]"
+        },
+        {
+          "offset": 780,
+          "count": 1,
+          "instruction": "ldr",
+          "operands": "w13, [x11, #0x1de8]"
+        },
+        {
+          "offset": 360,
+          "count": 1,
+          "instruction": "str",
+          "operands": "w14, [x10, #0x4c]"
+        },
+        {
+          "offset": 240,
+          "count": 1,
+          "instruction": "stur",
+          "operands": "w14, [x13, #-0x4]"
+        },
+        {
+          "offset": 692,
+          "count": 1,
+          "instruction": "ldr",
+          "operands": "w13, [x11, #0x1dd4]"
+        },
+        {
+          "offset": 1596,
+          "count": 1,
+          "instruction": "add",
+          "operands": "x11, x11, #0x1"
+        },
+        {
+          "offset": 196,
+          "count": 1,
+          "instruction": "ldr",
+          "operands": "w14, [x11, #0x24]"
+        },
+        {
+          "offset": 716,
+          "count": 1,
+          "instruction": "ldr",
+          "operands": "w13, [x11, #0xf3c]"
+        },
+        {
+          "offset": 312,
+          "count": 1,
+          "instruction": "str",
+          "operands": "w14, [x10, #0x40]"
+        },
+        {
+          "offset": 332,
+          "count": 1,
+          "instruction": "ldr",
+          "operands": "w14, [x12, #0x14]"
+        },
+        {
+          "offset": 1064,
+          "count": 1,
+          "instruction": "ccmp",
+          "operands": "x0, x19, #0x2, lo"
+        },
+        {
+          "offset": 364,
+          "count": 1,
+          "instruction": "ldr",
+          "operands": "w14, [x12, #0x1c]"
+        },
+        {
+          "offset": 628,
+          "count": 1,
+          "instruction": "ldr",
+          "operands": "w13, [x11, #0x1dc4]"
+        },
+        {
+          "offset": 540,
+          "count": 1,
+          "instruction": "ldr",
+          "operands": "w13, [x11, #0xf10]"
+        },
+        {
+          "offset": 180,
+          "count": 1,
+          "instruction": "ldr",
+          "operands": "w14, [x11, #0x20]"
+        },
+        {
+          "offset": 844,
+          "count": 1,
+          "instruction": "ldr",
+          "operands": "w13, [x11, #0x1df8]"
+        },
+        {
+          "offset": 1056,
+          "count": 1,
+          "instruction": "add",
+          "operands": "x9, x0, #0x8"
+        },
+        {
+          "offset": 592,
+          "count": 1,
+          "instruction": "str",
+          "operands": "w13, [x12, #0x1c]"
+        },
+        {
+          "offset": 808,
+          "count": 1,
+          "instruction": "str",
+          "operands": "w13, [x12, #0x50]"
+        },
+        {
+          "offset": 56,
+          "count": 1,
+          "instruction": "ldur",
+          "operands": "w14, [x12, #-0x30]"
+        },
+        {
+          "offset": 784,
+          "count": 1,
+          "instruction": "str",
+          "operands": "w13, [x12, #0xee8]"
+        },
+        {
+          "offset": 400,
+          "count": 1,
+          "instruction": "str",
+          "operands": "w14, [x13, #0x24]"
+        },
+        {
+          "offset": 316,
+          "count": 1,
+          "instruction": "ldr",
+          "operands": "w14, [x12, #0x10]"
+        },
+        {
+          "offset": 408,
+          "count": 1,
+          "instruction": "str",
+          "operands": "w14, [x10, #0x58]"
+        },
+        {
+          "offset": 200,
+          "count": 1,
+          "instruction": "str",
+          "operands": "w14, [x10, #0x24]"
+        },
+        {
+          "offset": 632,
+          "count": 1,
+          "instruction": "str",
+          "operands": "w13, [x12, #0xec4]"
+        },
+        {
+          "offset": 704,
+          "count": 1,
+          "instruction": "str",
+          "operands": "w13, [x12, #0x38]"
+        },
+        {
+          "offset": 276,
+          "count": 1,
+          "instruction": "ldr",
+          "operands": "w14, [x11, #0x38]"
+        },
+        {
+          "offset": 1192,
+          "count": 1,
+          "instruction": "ldur",
+          "operands": "q5, [x26, #0x8]"
+        },
+        {
+          "offset": 584,
+          "count": 1,
+          "instruction": "str",
+          "operands": "w13, [x12, #0xeb8]"
+        },
+        {
+          "offset": 108,
+          "count": 1,
+          "instruction": "ldur",
+          "operands": "w14, [x12, #-0x24]"
+        },
+        {
+          "offset": 948,
+          "count": 1,
+          "instruction": "mov",
+          "operands": "x8, #0x0                ; =0"
+        },
+        {
+          "offset": 728,
+          "count": 1,
+          "instruction": "str",
+          "operands": "w13, [x12, #0xedc]"
+        },
+        {
+          "offset": 232,
+          "count": 1,
+          "instruction": "str",
+          "operands": "w14, [x10, #0x2c]"
+        },
+        {
+          "offset": 156,
+          "count": 1,
+          "instruction": "ldur",
+          "operands": "w14, [x12, #-0x18]"
+        },
+        {
+          "offset": 852,
+          "count": 1,
+          "instruction": "ldr",
+          "operands": "w13, [x11, #0xf5c]"
+        },
+        {
+          "offset": 116,
+          "count": 1,
+          "instruction": "ldr",
+          "operands": "w14, [x11, #0x10]"
+        },
+        {
+          "offset": 160,
+          "count": 1,
+          "instruction": "stur",
+          "operands": "w14, [x13, #-0x18]"
+        },
+        {
+          "offset": 228,
+          "count": 1,
+          "instruction": "ldr",
+          "operands": "w14, [x11, #0x2c]"
+        },
+        {
+          "offset": 740,
+          "count": 1,
+          "instruction": "str",
+          "operands": "w13, [x12, #0x40]"
+        },
+        {
+          "offset": 596,
+          "count": 1,
+          "instruction": "ldr",
+          "operands": "w13, [x11, #0x1dbc]"
+        },
+        {
+          "offset": 404,
+          "count": 1,
+          "instruction": "ldr",
+          "operands": "w14, [x11, #0x58]"
+        },
+        {
+          "offset": 856,
+          "count": 1,
+          "instruction": "str",
+          "operands": "w13, [x12, #0x5c]"
+        },
+        {
+          "offset": 832,
+          "count": 1,
+          "instruction": "str",
+          "operands": "w13, [x12, #0xef4]"
+        },
+        {
+          "offset": 1144,
+          "count": 1,
+          "instruction": "madd",
+          "operands": "x23, x28, x14, x1"
+        },
+        {
+          "offset": 788,
+          "count": 1,
+          "instruction": "ldr",
+          "operands": "w13, [x11, #0xf4c]"
+        },
+        {
+          "offset": 244,
+          "count": 1,
+          "instruction": "ldr",
+          "operands": "w14, [x11, #0x30]"
+        },
+        {
+          "offset": 568,
+          "count": 1,
+          "instruction": "str",
+          "operands": "w13, [x12, #0xeb4]"
+        },
+        {
+          "offset": 300,
+          "count": 1,
+          "instruction": "ldr",
+          "operands": "w14, [x12, #0xc]"
+        }
+      ]
+    }
+  }
+}

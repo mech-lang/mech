@@ -1,0 +1,7 @@
+{
+  "baseline": "54ac4bcea9bba69a3339addae857f20f0d5b0ee7",
+  "candidate": "24f58af79bdad7e4bfffec6af0d95ca2186f6ad4",
+  "optimization_result_sha256": "3c00650a7a921a50435678595e9cf15506a1238f422d584a40b71e65829c3d65",
+  "frozen_before_holdout": true,
+  "reason": "Keep the supported speedups on all three sizes of the offset-based scatter and counting loops at both boundaries. Complete calls improve by 4.6 to 4.8 percent and compiled entries improve by 3.9 to 8.2 percent. Selection uses only the three changed optimization executables before holdout access."
+}

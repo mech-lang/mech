@@ -1,0 +1,15 @@
+{
+  "previous": "e7c57b3e4d7586f98c43e42a687cd0e2912d668d",
+  "candidate": "4b3fc9f35afbddd4d3107607af9bc4336646d03d",
+  "profile": "f2c8aa26a35fb65af762528b029f22958a884c2571b004524a3295bc95e89677",
+  "proof": "2d47ab384757c8c4fb4da031ed998098fec476a9174a39f8b5b210c8794f45e3",
+  "changed": [
+    "md-grid/small",
+    "md-grid/stock",
+    "md-grid/large"
+  ],
+  "hypothesis": "Use an AArch64 vector immediate at the first arithmetic use in a wide update, sharing it with the adjacent pair. Reduce stack reloads while retaining arithmetic, memory obligations and ordered conditional guards.",
+  "design": "All 30 primary cases. Every changed case gets two fixed entries and a first-paired-vector-division matched arm. Four equal layout weights with 48 paired blocks and all six ABC orders eight times per layout and boundary. 10000 bootstrap draws. Compiled entry and complete call.",
+  "criterion": "Retain supported local gains in changed cases. Diagnose confirmed tradeoffs. Ignore variation on identical workers. Parity requires both unrounded upper 95% Mech/C bounds below one. Freeze before opening holdout.",
+  "schedule": "16ace0287a6efe3e0cd90adc275f85d8b7820df154096f1350f479d29b0a1d03"
+}

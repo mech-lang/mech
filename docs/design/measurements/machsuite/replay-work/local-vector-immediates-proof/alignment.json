@@ -1,0 +1,86 @@
+{
+  "entry/md-grid/large": {
+    "A": {
+      "paired_division": "0x100008398",
+      "leaf": "0x100006f80",
+      "verified_words": 98,
+      "worker": "15fd207622906ee86153f5551475dc9dd435cb259e76afb2d17ecca30379ee54"
+    },
+    "B": {
+      "paired_division": "0x100008398",
+      "leaf": "0x100006f8c",
+      "verified_words": 98,
+      "worker": "220b5874b6fd713bf07f0b4d27a8dbcc8060df93101efb48a9975277f607d095"
+    }
+  },
+  "whole/md-grid/stock": {
+    "A": {
+      "paired_division": "0x100008344",
+      "leaf": "0x100006f80",
+      "verified_words": 99,
+      "worker": "34d0df97cea6e516f0bed268c83f2808187082e097053b38369c97968631e686"
+    },
+    "B": {
+      "paired_division": "0x100008344",
+      "leaf": "0x100006f90",
+      "verified_words": 98,
+      "worker": "dc4e98805100a10954210815ab56b7a962f8b86aeb1a30550a3f5521753bc6bc"
+    }
+  },
+  "entry/md-grid/stock": {
+    "A": {
+      "paired_division": "0x100008344",
+      "leaf": "0x100006f80",
+      "verified_words": 99,
+      "worker": "c4939cb5fe0075ace9d83e93038ae902fe161286899199d1fad65cfc15c89293"
+    },
+    "B": {
+      "paired_division": "0x100008344",
+      "leaf": "0x100006f90",
+      "verified_words": 98,
+      "worker": "b1a6a9f683a224dd80930a2a24ebd68d80580a88d1cd39ebcb59bb8e2e45dd4c"
+    }
+  },
+  "whole/md-grid/small": {
+    "A": {
+      "paired_division": "0x10000821c",
+      "leaf": "0x100006f80",
+      "verified_words": 99,
+      "worker": "fcf31d1caa75b8d90b19298faea69aeca6684524ba97ebcaefc34739d1e606bc"
+    },
+    "B": {
+      "paired_division": "0x10000821c",
+      "leaf": "0x100006f90",
+      "verified_words": 98,
+      "worker": "663807b7d514837cb11417590c8c72675630d3be2f9e700f65e0cdcdd10adff6"
+    }
+  },
+  "whole/md-grid/large": {
+    "A": {
+      "paired_division": "0x100008398",
+      "leaf": "0x100006f80",
+      "verified_words": 98,
+      "worker": "5bd68a52cba68c6a270c37c2db7b7656b306de4e6be0800b1d4f33e8598af453"
+    },
+    "B": {
+      "paired_division": "0x100008398",
+      "leaf": "0x100006f8c",
+      "verified_words": 98,
+      "worker": "fbac85c5e748342bbe4dfbf73b7ba854a67fc791501307061a98c6401c222bb4"
+    }
+  },
+  "entry/md-grid/small": {
+    "A": {
+      "paired_division": "0x10000821c",
+      "leaf": "0x100006f80",
+      "verified_words": 99,
+      "worker": "370dd913aef63336e58d7b0dcf43ca1d57b0dc3fc9380f7a64c7c0dd034a49a7"
+    },
+    "B": {
+      "paired_division": "0x10000821c",
+      "leaf": "0x100006f90",
+      "verified_words": 98,
+      "worker": "d4c6308a3594e297fe75aca23cadca0e4f9267adea9fcb4e7acda6c48bd0dafe"
+    }
+  }
+}

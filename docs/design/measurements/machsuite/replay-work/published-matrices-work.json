@@ -1,0 +1,362 @@
+{
+  "small/original": {
+    "before": {
+      "size": 73568,
+      "frame": 5488,
+      "object": "c8ddfc876b5b2e67a9400fd0baebd24c11018090efbdadabeecdbde7ecaa69aa",
+      "eligible": [
+        507,
+        546,
+        585
+      ]
+    },
+    "after": {
+      "size": 73792,
+      "frame": 5424,
+      "object": "c1ed0ab81269d680ed5a3592062c8993b52d92e33103e2ec5a90aefcbac6b65c",
+      "eligible": [
+        380,
+        424,
+        468,
+        507,
+        546,
+        585
+      ]
+    },
+    "scales": [
+      380,
+      424,
+      468
+    ],
+    "steps": 41,
+    "cells": [
+      832,
+      4096,
+      192
+    ],
+    "stock": [
+      [
+        0,
+        0,
+        943,
+        943,
+        3601440,
+        0,
+        0,
+        42008
+      ],
+      [
+        0,
+        0,
+        820,
+        820,
+        1922080,
+        0,
+        0,
+        42008
+      ]
+    ],
+    "saved_requests": 123,
+    "saved_payload": 1679360
+  },
+  "small/decoded": {
+    "before": {
+      "size": 73568,
+      "frame": 5488,
+      "object": "c8ddfc876b5b2e67a9400fd0baebd24c11018090efbdadabeecdbde7ecaa69aa",
+      "eligible": [
+        507,
+        546,
+        585
+      ]
+    },
+    "after": {
+      "size": 73792,
+      "frame": 5424,
+      "object": "c1ed0ab81269d680ed5a3592062c8993b52d92e33103e2ec5a90aefcbac6b65c",
+      "eligible": [
+        380,
+        424,
+        468,
+        507,
+        546,
+        585
+      ]
+    },
+    "scales": [
+      380,
+      424,
+      468
+    ],
+    "steps": 41,
+    "cells": [
+      832,
+      4096,
+      192
+    ],
+    "stock": [
+      [
+        0,
+        0,
+        943,
+        943,
+        3601440,
+        0,
+        0,
+        42008
+      ],
+      [
+        0,
+        0,
+        820,
+        820,
+        1922080,
+        0,
+        0,
+        42008
+      ]
+    ],
+    "saved_requests": 123,
+    "saved_payload": 1679360
+  },
+  "stock/original": {
+    "before": {
+      "size": 73568,
+      "frame": 5488,
+      "object": "feb250ddde6dbda395a7dd9ba3de5c38dee8d6e3e3f30bb5ccdea17e24fb4229",
+      "eligible": [
+        507,
+        546,
+        585
+      ]
+    },
+    "after": {
+      "size": 73792,
+      "frame": 5424,
+      "object": "68c537ac3411bb488e46a82ce2fd5dfd987f3ce342dec5d8f7dc7cb34e18da88",
+      "eligible": [
+        380,
+        424,
+        468,
+        507,
+        546,
+        585
+      ]
+    },
+    "scales": [
+      380,
+      424,
+      468
+    ],
+    "steps": 163,
+    "cells": [
+      832,
+      4096,
+      192
+    ],
+    "stock": [
+      [
+        0,
+        0,
+        3749,
+        3749,
+        14317920,
+        0,
+        0,
+        42008
+      ],
+      [
+        0,
+        0,
+        3260,
+        3260,
+        7641440,
+        0,
+        0,
+        42008
+      ]
+    ],
+    "saved_requests": 489,
+    "saved_payload": 6676480
+  },
+  "stock/decoded": {
+    "before": {
+      "size": 73568,
+      "frame": 5488,
+      "object": "feb250ddde6dbda395a7dd9ba3de5c38dee8d6e3e3f30bb5ccdea17e24fb4229",
+      "eligible": [
+        507,
+        546,
+        585
+      ]
+    },
+    "after": {
+      "size": 73792,
+      "frame": 5424,
+      "object": "68c537ac3411bb488e46a82ce2fd5dfd987f3ce342dec5d8f7dc7cb34e18da88",
+      "eligible": [
+        380,
+        424,
+        468,
+        507,
+        546,
+        585
+      ]
+    },
+    "scales": [
+      380,
+      424,
+      468
+    ],
+    "steps": 163,
+    "cells": [
+      832,
+      4096,
+      192
+    ],
+    "stock": [
+      [
+        0,
+        0,
+        3749,
+        3749,
+        14317920,
+        0,
+        0,
+        42008
+      ],
+      [
+        0,
+        0,
+        3260,
+        3260,
+        7641440,
+        0,
+        0,
+        42008
+      ]
+    ],
+    "saved_requests": 489,
+    "saved_payload": 6676480
+  },
+  "large/original": {
+    "before": {
+      "size": 73568,
+      "frame": 5488,
+      "object": "7de80c54a99aed1309b424a7e0a0fa83c4a5db510a28804183e6e8182cb4e5cd",
+      "eligible": [
+        507,
+        546,
+        585
+      ]
+    },
+    "after": {
+      "size": 73792,
+      "frame": 5424,
+      "object": "3b7b43cd420426481c38a1f0135780799b6f3c2e2b774891dcadaad535b7455d",
+      "eligible": [
+        380,
+        424,
+        468,
+        507,
+        546,
+        585
+      ]
+    },
+    "scales": [
+      380,
+      424,
+      468
+    ],
+    "steps": 326,
+    "cells": [
+      832,
+      4096,
+      192
+    ],
+    "stock": [
+      [
+        0,
+        0,
+        7498,
+        7498,
+        28635840,
+        0,
+        0,
+        42008
+      ],
+      [
+        0,
+        0,
+        6520,
+        6520,
+        15282880,
+        0,
+        0,
+        42008
+      ]
+    ],
+    "saved_requests": 978,
+    "saved_payload": 13352960
+  },
+  "large/decoded": {
+    "before": {
+      "size": 73568,
+      "frame": 5488,
+      "object": "7de80c54a99aed1309b424a7e0a0fa83c4a5db510a28804183e6e8182cb4e5cd",
+      "eligible": [
+        507,
+        546,
+        585
+      ]
+    },
+    "after": {
+      "size": 73792,
+      "frame": 5424,
+      "object": "3b7b43cd420426481c38a1f0135780799b6f3c2e2b774891dcadaad535b7455d",
+      "eligible": [
+        380,
+        424,
+        468,
+        507,
+        546,
+        585
+      ]
+    },
+    "scales": [
+      380,
+      424,
+      468
+    ],
+    "steps": 326,
+    "cells": [
+      832,
+      4096,
+      192
+    ],
+    "stock": [
+      [
+        0,
+        0,
+        7498,
+        7498,
+        28635840,
+        0,
+        0,
+        42008
+      ],
+      [
+        0,
+        0,
+        6520,
+        6520,
+        15282880,
+        0,
+        0,
+        42008
+      ]
+    ],
+    "saved_requests": 978,
+    "saved_payload": 13352960
+  }
+}

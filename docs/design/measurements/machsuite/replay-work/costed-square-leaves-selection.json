@@ -1,0 +1,7 @@
+{
+  "baseline": "2ea9ea27835b9013b5ff9dba168adb7669293265",
+  "candidate": "3c59716bddbdaafeeb7d4fd277485b127b67e384",
+  "optimization_result_sha256": "1c211ec783759b45de21f2943153d766b69cda3c3dec8ed862e0707904f62c73",
+  "frozen_before_holdout": true,
+  "reason": "The packed-work cost rule removes 624 loop stack accesses and 1,456 reached instructions per example in the smaller complete Backprop map. Its larger map hot loop remains byte-identical. Primary matched results support small and stock gains at both boundaries and large entry. The separate 0x2e00 large entry comparison confirms the gain. Other alternate intervals span zero. Select for these retained local gains while all nine holdouts remain closed."
+}

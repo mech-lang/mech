@@ -1,0 +1,7 @@
+{
+  "baseline": "54ac4bcea9bba69a3339addae857f20f0d5b0ee7",
+  "candidate": "511da9eb2708bc27672392f496af42b3d0e5f80c",
+  "optimization_result_sha256": "8e2e82fcdf4998c495819af3359f2fc3a1bd9de33aad41befae170cec800ed4a",
+  "selected": false,
+  "reason": "Ordered SIMD accumulation removed two instructions per completed pair in MD Grid, with no additional stack accesses inside either loop. Small, stock and large executed 1,584, 6,481 and 23,940 such pairs. The source grids, arithmetic order and result words were unchanged. The scalar remainder still requires unpacking and repacking totals. That path is more common for the smaller workload. Stock and large complete calls improved by 5.4% and 3.2% at the median, but all four stock and large confidence intervals include no change. Small complete calls slowed by 11.1% with a paired 95% interval entirely below zero. The 27 other optimization executables were identical. Archive this version for further work on the scalar transitions and repeated per-span broadcasts. No changed executable showed a supported gain. All 549 focused tests, 54,720 independent comparisons and 162 original and decoded recovery comparisons passed."
+}

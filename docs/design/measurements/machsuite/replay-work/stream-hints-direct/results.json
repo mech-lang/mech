@@ -1,0 +1,90 @@
+{
+  "7/original": {
+    "changed": true,
+    "cases": 896
+  },
+  "7/decoded": {
+    "changed": true,
+    "cases": 896
+  },
+  "8/original": {
+    "changed": true,
+    "cases": 1152
+  },
+  "8/decoded": {
+    "changed": true,
+    "cases": 1152
+  },
+  "9/original": {
+    "changed": true,
+    "cases": 1440
+  },
+  "9/decoded": {
+    "changed": true,
+    "cases": 1440
+  },
+  "10/original": {
+    "changed": true,
+    "cases": 1760
+  },
+  "10/decoded": {
+    "changed": true,
+    "cases": 1760
+  },
+  "11/original": {
+    "changed": true,
+    "cases": 2112
+  },
+  "11/decoded": {
+    "changed": true,
+    "cases": 2112
+  },
+  "12/original": {
+    "changed": true,
+    "cases": 2496
+  },
+  "12/decoded": {
+    "changed": true,
+    "cases": 2496
+  },
+  "13/original": {
+    "changed": true,
+    "cases": 2912
+  },
+  "13/decoded": {
+    "changed": true,
+    "cases": 2912
+  },
+  "14/original": {
+    "changed": true,
+    "cases": 3360
+  },
+  "14/decoded": {
+    "changed": true,
+    "cases": 3360
+  },
+  "15/original": {
+    "changed": true,
+    "cases": 3840
+  },
+  "15/decoded": {
+    "changed": true,
+    "cases": 3840
+  },
+  "16/original": {
+    "changed": true,
+    "cases": 4352
+  },
+  "16/decoded": {
+    "changed": true,
+    "cases": 4352
+  },
+  "17/original": {
+    "changed": false,
+    "cases": 4896
+  },
+  "17/decoded": {
+    "changed": false,
+    "cases": 4896
+  }
+}

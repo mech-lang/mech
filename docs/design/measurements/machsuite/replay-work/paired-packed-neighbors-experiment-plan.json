@@ -1,0 +1,22 @@
+{
+  "baseline": "9de0620501c7fbbd07230fce6b336d4e2b59d695",
+  "revision": "3f185818bfac913a7a48889ef967cc4e6a443061",
+  "changed_cases": [
+    "md-grid/stock",
+    "md-grid/large"
+  ],
+  "boundaries": [
+    "whole",
+    "entry"
+  ],
+  "placements": [
+    "primary equal entry",
+    "entry 0x2e00",
+    "entry 0x2e80",
+    "aligned paired-origin arithmetic"
+  ],
+  "blocks_per_placement": 48,
+  "work_removed": "Reuse packed records across adjacent origins. Let a later single origin share preparation. Preserve raw fixed-origin reads.",
+  "promotion": "Confirm gains at both affected sizes or a supported local gain without a confirmed changed-case loss.",
+  "holdout": "Do not inspect until an optimization-only selection is frozen"
+}

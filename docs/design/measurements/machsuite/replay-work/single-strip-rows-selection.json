@@ -1,0 +1,15 @@
+{
+  "baseline": "bef5b707d6d37777e200b41c4da3784f60c519b8",
+  "candidate": "f07c0d63380cd0972ebf54833342c54deb73e1b7",
+  "frozen_before_holdout": true,
+  "optimization_result_sha256": "2dca8ae00ddd0210faee053546b0a8b03dde2c1e4949b2d185176d7b53b7799c",
+  "qualification_sha256": "27b14af23d6cf3e647c3f155c216732dcaf619a8240abb6ba8153388c766fb94",
+  "emitted_sha256": "8a42443ba78d5cca1632fa11de827910d47237a00162acb8447ff862bfa97876",
+  "timed_sha256": "7500b6fc82d919a6d25dc40dbaba3e2abd14a628b143caed3d019bf3ab0d5827",
+  "all_layouts_sha256": "7178ff2838755580fc52939a97b6ffabee2a3cc22c3a3f3ccedf145a0120a48b",
+  "recovery_sha256": "8bbca82a18d22f80f60e1e243c09468b9290480edb12305cba77e95e1a5255b9",
+  "direct_checks_sha256": "526474c2300ef322f8c044b97ff2e28135e6e2401a834ff8ceb6e6ae4447c889",
+  "reason": "Restore the single-vector object with the previously established advantage. Supported improvements in this new comparison include stencil3d/small/whole. Confirmed losses in the changed code: none. The complete-call recovery is supported. Preserve the paired schedule on all wider eligible inputs.",
+  "alignment_sha256": "ae7fd1f46ab9bbd1c46fae09ee4f6bf326d3f7404e6f813bdbd4d2c80b1083b1",
+  "experiment_sha256": "dab5f22dd50532c1ec40cf4da028adc31b35cdada9724f874e79f2da14571da9"
+}

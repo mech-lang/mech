@@ -1,0 +1,7 @@
+{
+  "baseline": "884206a66c93fcc36d90aec79eeeb1d46844a04f",
+  "candidate": "7a97401cda06cea606eda591527ccf84764d57b1",
+  "optimization_result_sha256": "6346eae8dab3fbd1b297ca870056c531e1a42828d73f870bd18ccc374d6bf832",
+  "frozen_before_holdout": true,
+  "reason": "Confirmed stock parity at both boundaries and supported gains in both stock and large comparisons at all three fixed placements. Small compiled entry improved in the primary and one alternate placement. The private SIMD lanes preserve source arithmetic and exact first-error recovery."
+}

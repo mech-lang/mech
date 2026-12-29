@@ -1,0 +1,114 @@
+{
+  "80-40-9/False/original": {
+    "changed": false,
+    "checks": 36
+  },
+  "80-40-9/False/decoded": {
+    "changed": false,
+    "checks": 36
+  },
+  "80-40-9/True/original": {
+    "changed": false,
+    "checks": 36
+  },
+  "80-40-9/True/decoded": {
+    "changed": false,
+    "checks": 36
+  },
+  "132-64-9/False/original": {
+    "changed": true,
+    "checks": 36
+  },
+  "132-64-9/False/decoded": {
+    "changed": true,
+    "checks": 36
+  },
+  "132-64-9/True/original": {
+    "changed": true,
+    "checks": 36
+  },
+  "132-64-9/True/decoded": {
+    "changed": true,
+    "checks": 36
+  },
+  "182-51-9/False/original": {
+    "changed": true,
+    "checks": 36
+  },
+  "182-51-9/False/decoded": {
+    "changed": true,
+    "checks": 36
+  },
+  "182-51-9/True/original": {
+    "changed": true,
+    "checks": 36
+  },
+  "182-51-9/True/decoded": {
+    "changed": true,
+    "checks": 36
+  },
+  "206-47-9/False/original": {
+    "changed": true,
+    "checks": 36
+  },
+  "206-47-9/False/decoded": {
+    "changed": true,
+    "checks": 36
+  },
+  "206-47-9/True/original": {
+    "changed": true,
+    "checks": 36
+  },
+  "206-47-9/True/decoded": {
+    "changed": true,
+    "checks": 36
+  },
+  "174-49-9/False/original": {
+    "changed": false,
+    "checks": 36
+  },
+  "174-49-9/False/decoded": {
+    "changed": false,
+    "checks": 36
+  },
+  "174-49-9/True/original": {
+    "changed": false,
+    "checks": 36
+  },
+  "174-49-9/True/decoded": {
+    "changed": false,
+    "checks": 36
+  },
+  "174-50-9/False/original": {
+    "changed": false,
+    "checks": 36
+  },
+  "174-50-9/False/decoded": {
+    "changed": false,
+    "checks": 36
+  },
+  "174-50-9/True/original": {
+    "changed": false,
+    "checks": 36
+  },
+  "174-50-9/True/decoded": {
+    "changed": false,
+    "checks": 36
+  },
+  "162-56-9/False/original": {
+    "changed": true,
+    "checks": 36
+  },
+  "162-56-9/False/decoded": {
+    "changed": true,
+    "checks": 36
+  },
+  "162-56-9/True/original": {
+    "changed": true,
+    "checks": 36
+  },
+  "162-56-9/True/decoded": {
+    "changed": true,
+    "checks": 36
+  }
+}

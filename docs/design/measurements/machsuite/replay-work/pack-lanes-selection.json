@@ -1,0 +1,7 @@
+{
+  "baseline": "84e788fe106150bf767ac04465d26629a376786c",
+  "candidate": "fd726ea401937bebdb822e84779f746dd6bd4ff4",
+  "optimization_result_sha256": "6923b7df5cfbc934554e3d7a91c908c3a2bb17f5dc0ce11a4433b375166d211f",
+  "frozen_before_holdout": true,
+  "reason": "Retain ZIP1 for the supported gains on all six MD KNN comparisons, stock and large ELLPACK complete-call recoveries and large ELLPACK entry gain. Stock ELLPACK entry regressed 32.9% in the primary comparison and had inconclusive effects of both signs at two alternate positions. The stock and large complete effects are layout sensitive. Keep the loss open while pursuing the independent local prefix cost. No holdout evidence used."
+}

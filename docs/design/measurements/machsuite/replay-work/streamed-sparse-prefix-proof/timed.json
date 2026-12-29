@@ -1,0 +1,78 @@
+{
+  "primary": {
+    "ellpack/large/entry": {
+      "A": {
+        "leaf": "0x10003d100",
+        "words": 127,
+        "worker": "7d4f8e50a1f3abc26bcebf6d6715854604ff97293134229797288c9041a8db88"
+      },
+      "B": {
+        "leaf": "0x10003d100",
+        "words": 130,
+        "worker": "a57861bfaf40fa39661aafe90261f38adbb732a518b467d48200d1c58ea8ae22"
+      }
+    },
+    "ellpack/large/whole": {
+      "A": {
+        "leaf": "0x10003d100",
+        "words": 127,
+        "worker": "7076b95e91bfd81163a78e80b850c7933d3c7e5f9ad82db97e3a0e9db277cda8"
+      },
+      "B": {
+        "leaf": "0x10003d100",
+        "words": 130,
+        "worker": "6a753f6428e21622442c3333609f9aa392abce8abc991c5b1dbc67a6db8a231a"
+      }
+    }
+  },
+  "alternates": {
+    "ellpack/large/whole/2e80": {
+      "A": {
+        "leaf": "0x10003e400",
+        "words": 127,
+        "worker": "eadc50eb156a81715f67a5ca835d302af664d1554c549d0fce991ef65264cdb1"
+      },
+      "B": {
+        "leaf": "0x10003e400",
+        "words": 130,
+        "worker": "b88bd620b5234c772ce5c58329f012f21be0ba29641f0fb27d3b342124f84807"
+      }
+    },
+    "ellpack/large/entry/2e80": {
+      "A": {
+        "leaf": "0x10003e380",
+        "words": 127,
+        "worker": "20d6048a0b6b1ca9eaed1f966680bf7691cc2bf795ea62f6250571647e816e06"
+      },
+      "B": {
+        "leaf": "0x10003e380",
+        "words": 130,
+        "worker": "39ae8bf8041382e3787875c443bc28d84fc9454e24b2dbdeb85753c85bc2230e"
+      }
+    },
+    "ellpack/large/whole/2e00": {
+      "A": {
+        "leaf": "0x10003e380",
+        "words": 127,
+        "worker": "1cb8ff511d8df4a1e7a8989e7b8e949cf719add25a8c117f4782578eb3be042a"
+      },
+      "B": {
+        "leaf": "0x10003e380",
+        "words": 130,
+        "worker": "1a1ef882b5f1264f80036b823471bb310cac9cd23d0016a9cf619a062128b85a"
+      }
+    },
+    "ellpack/large/entry/2e00": {
+      "A": {
+        "leaf": "0x10003e300",
+        "words": 127,
+        "worker": "621ff109254b3af368695801fc24b89eff42fd0978eba22d6641a117bd9d689f"
+      },
+      "B": {
+        "leaf": "0x10003e300",
+        "words": 130,
+        "worker": "d9da6f9b12b391f9f3bd2665e591e5ea2bf7dfb7ec58a702e43a4c4aaa6fff57"
+      }
+    }
+  }
+}

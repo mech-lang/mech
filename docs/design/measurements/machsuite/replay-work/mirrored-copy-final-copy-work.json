@@ -1,0 +1,71 @@
+{
+  "small": {
+    "elements": 512,
+    "ordinary_copy_steps": 4608,
+    "admitted_intervals": 511,
+    "paired_copies": 2048,
+    "scalar_copies": 512,
+    "profile_offsets": {
+      "forward": 1044,
+      "reflected": 1132
+    },
+    "profile_samples": {
+      "173": {
+        "forward": 71,
+        "reflected": 75,
+        "entry": 7783
+      },
+      "277": {
+        "forward": 37,
+        "reflected": 43,
+        "entry": 4791
+      }
+    }
+  },
+  "stock": {
+    "elements": 2048,
+    "ordinary_copy_steps": 22528,
+    "admitted_intervals": 2047,
+    "paired_copies": 10240,
+    "scalar_copies": 2048,
+    "profile_offsets": {
+      "forward": 1044,
+      "reflected": 1132
+    },
+    "profile_samples": {
+      "173": {
+        "forward": 84,
+        "reflected": 90,
+        "entry": 9246
+      },
+      "277": {
+        "forward": 45,
+        "reflected": 56,
+        "entry": 5752
+      }
+    }
+  },
+  "large": {
+    "elements": 8192,
+    "ordinary_copy_steps": 106496,
+    "admitted_intervals": 8191,
+    "paired_copies": 49152,
+    "scalar_copies": 8192,
+    "profile_offsets": {
+      "forward": 1044,
+      "reflected": 1132
+    },
+    "profile_samples": {
+      "173": {
+        "forward": 95,
+        "reflected": 86,
+        "entry": 9748
+      },
+      "277": {
+        "forward": 44,
+        "reflected": 65,
+        "entry": 6000
+      }
+    }
+  }
+}

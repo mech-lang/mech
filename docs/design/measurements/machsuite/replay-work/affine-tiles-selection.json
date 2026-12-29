@@ -1,0 +1,7 @@
+{
+  "baseline": "419c3d3e140a827c43bef51e515f435827f65b38",
+  "candidate": "4aec4a6f638fecd26f590b0fc03d1b68cb15f262",
+  "optimization_result_sha256": "71fc8d5d8d64ea59628504730ef19a21fa8ce9fd53800acb8c4c9b9432f84f7f",
+  "frozen_before_holdout": true,
+  "reason": "The two-by-four affine cell update has a positive 95% speedup interval at all three Backprop sizes for both timing boundaries. The affected geometric means improve 1.7% on complete calls and 1.9% on compiled entry. Keep the change despite timing variation among 27 byte-identical optimization executables."
+}

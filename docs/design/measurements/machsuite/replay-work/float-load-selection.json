@@ -1,0 +1,9 @@
+{
+  "baseline": "65b59988d42c9eef38e4f8da4664f457742ab3c8",
+  "candidate": "ce7d0405d56106dac98259358ca864cdd1078f2e",
+  "frozen_before_holdout": true,
+  "optimization_result_sha256": "cb38e413040b5a22c3afac5bd7c35d04e9b1a720c7667abb05479972adcd5f5d",
+  "physical_sha256": "d0eb4ca7965528d3933c8e805d5c7f5d7677d2e8a9faec6a941e565612aa8f39",
+  "replay_sha256": "816250daaded30605b7115b7c9bc0b85d7a222a421e52e2ddcd0a5ce57f1fe8e",
+  "reason": "Keep checked F64 reads into typed homes. The native stock CRS loop removes two integer-to-float operand moves per dot term, with matched entry addresses in each boundary. ELLPACK at every size and large CRS improve on complete calls. Stock CRS moves toward parity by the complete-call point estimate, with an interval that includes no change. All three MD KNN sizes improve at both boundaries; the Backprop improvement carries forward. Needleman-Wunsch objects match the preceding revision. Selection uses only the 30 optimization cases."
+}

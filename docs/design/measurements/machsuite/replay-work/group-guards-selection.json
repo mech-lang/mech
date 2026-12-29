@@ -1,0 +1,9 @@
+{
+  "baseline": "eb9d8fd0c48389f3097b8b91647462295ecb5e5e",
+  "candidate": "42c472b642cb72d93f1f9b8223552c4af43ebe11",
+  "purpose": "correctness-only binary equivalence",
+  "new_performance_measurement": false,
+  "frozen_before_holdout": true,
+  "optimization_result_sha256": "9cf8f5151a9fbbeb8f2f3c6ab2993c06f195ee72e42adeddc0fca69a28660739",
+  "reason": "Keep the proof restriction. All 30 optimization objects and linked workers reproduced exactly. No performance claim or retiming."
+}

@@ -1,0 +1,257 @@
+{
+  "small": {
+    "before": {
+      "first": "0x648",
+      "last": "0x848",
+      "continuing_instructions": 111,
+      "stack_references": 13,
+      "floating_loads": 6,
+      "ops": {
+        "cbz": 6,
+        "ldr": 18,
+        "add": 7,
+        "str": 6,
+        "sub": 9,
+        "cbnz": 3,
+        "cmp": 13,
+        "b.lo": 5,
+        "ldur": 5,
+        "b.hs": 7,
+        "fsub": 4,
+        "mov": 3,
+        "fmov": 3,
+        "fmul": 11,
+        "fadd": 5,
+        "fdiv": 1,
+        "stur": 3,
+        "b.hi": 1,
+        "b": 1
+      },
+      "root_bytes": 4448,
+      "stack_frame": 416,
+      "object_sha256": "1d15a889feee427d831eb06adf34d092403de498fff9290bd7723fd79e75cc88",
+      "stack_sample_fraction": {
+        "mech-173": 0.2863718559921092,
+        "mech-277": 0.2994755727297819
+      }
+    },
+    "after": {
+      "first": "0xa2c",
+      "last": "0xaa8",
+      "continuing_instructions": 32,
+      "stack_references": 1,
+      "floating_loads": 3,
+      "ops": {
+        "sub": 1,
+        "ldr": 5,
+        "cmp": 2,
+        "b.hs": 1,
+        "add": 1,
+        "fsub": 4,
+        "fmul": 11,
+        "fadd": 5,
+        "fdiv": 1,
+        "b.lo": 1
+      },
+      "root_bytes": 5552,
+      "stack_frame": 672,
+      "object_sha256": "651241e1d1e454bf9efb992dec741c83f8b795959e565164c0c5e6d80b8d57de",
+      "stack_sample_fraction": {
+        "mech-173": 0.1856168902573125,
+        "mech-277": 0.19769949676491733
+      }
+    },
+    "clang": {
+      "first": "0x2c",
+      "last": "0x98",
+      "continuing_instructions": 28,
+      "stack_references": 0,
+      "floating_loads": 3,
+      "ops": {
+        "ldrsw": 1,
+        "ldr": 3,
+        "fsub": 3,
+        "fmul": 11,
+        "fadd": 6,
+        "fdiv": 1,
+        "add": 1,
+        "cmp": 1,
+        "b.ne": 1
+      }
+    },
+    "terms": 1520,
+    "rows": 95,
+    "avoided_invariant_loads": 4275,
+    "avoided_owner_retain_release_pairs": 4560
+  },
+  "stock": {
+    "before": {
+      "first": "0x654",
+      "last": "0x854",
+      "continuing_instructions": 111,
+      "stack_references": 13,
+      "floating_loads": 6,
+      "ops": {
+        "cbz": 6,
+        "ldr": 18,
+        "add": 7,
+        "str": 6,
+        "sub": 9,
+        "cbnz": 3,
+        "cmp": 13,
+        "b.lo": 5,
+        "ldur": 5,
+        "b.hs": 7,
+        "fsub": 4,
+        "mov": 3,
+        "fmov": 3,
+        "fmul": 11,
+        "fadd": 5,
+        "fdiv": 1,
+        "stur": 3,
+        "b.hi": 1,
+        "b": 1
+      },
+      "root_bytes": 4480,
+      "stack_frame": 416,
+      "object_sha256": "942747185569302af68e192e2c14a9f0d73dd28f00c832045b174a4742752034",
+      "stack_sample_fraction": {
+        "mech-173": 0.25074720780242254,
+        "mech-277": 0.24481964696853414
+      }
+    },
+    "after": {
+      "first": "0xa30",
+      "last": "0xaac",
+      "continuing_instructions": 32,
+      "stack_references": 1,
+      "floating_loads": 3,
+      "ops": {
+        "sub": 1,
+        "ldr": 5,
+        "cmp": 2,
+        "b.hs": 1,
+        "add": 1,
+        "fsub": 4,
+        "fmul": 11,
+        "fadd": 5,
+        "fdiv": 1,
+        "b.lo": 1
+      },
+      "root_bytes": 5564,
+      "stack_frame": 672,
+      "object_sha256": "8ed05a9fd513443775abca167b153df9b2c6b9f118b121edec3d5c2bbd252fe9",
+      "stack_sample_fraction": {
+        "mech-173": 0.18596153846153846,
+        "mech-277": 0.18224009900990099
+      }
+    },
+    "clang": {
+      "first": "0x2c",
+      "last": "0x98",
+      "continuing_instructions": 28,
+      "stack_references": 0,
+      "floating_loads": 3,
+      "ops": {
+        "ldrsw": 1,
+        "ldr": 3,
+        "fsub": 3,
+        "fmul": 11,
+        "fadd": 6,
+        "fdiv": 1,
+        "add": 1,
+        "cmp": 1,
+        "b.ne": 1
+      }
+    },
+    "terms": 4096,
+    "rows": 256,
+    "avoided_invariant_loads": 11520,
+    "avoided_owner_retain_release_pairs": 12288
+  },
+  "large": {
+    "before": {
+      "first": "0x654",
+      "last": "0x854",
+      "continuing_instructions": 111,
+      "stack_references": 13,
+      "floating_loads": 6,
+      "ops": {
+        "cbz": 6,
+        "ldr": 18,
+        "add": 7,
+        "str": 6,
+        "sub": 9,
+        "cbnz": 3,
+        "cmp": 13,
+        "b.lo": 5,
+        "ldur": 5,
+        "b.hs": 7,
+        "fsub": 4,
+        "mov": 3,
+        "fmov": 3,
+        "fmul": 11,
+        "fadd": 5,
+        "fdiv": 1,
+        "stur": 3,
+        "b.hi": 1,
+        "b": 1
+      },
+      "root_bytes": 4480,
+      "stack_frame": 416,
+      "object_sha256": "c8ae5aded53e8849ef52cbd78d2875b74f270ca09d654834b489ac696d303521",
+      "stack_sample_fraction": {
+        "mech-173": 0.25788208680899194,
+        "mech-277": 0.24409268180775406
+      }
+    },
+    "after": {
+      "first": "0xa30",
+      "last": "0xaac",
+      "continuing_instructions": 32,
+      "stack_references": 1,
+      "floating_loads": 3,
+      "ops": {
+        "sub": 1,
+        "ldr": 5,
+        "cmp": 2,
+        "b.hs": 1,
+        "add": 1,
+        "fsub": 4,
+        "fmul": 11,
+        "fadd": 5,
+        "fdiv": 1,
+        "b.lo": 1
+      },
+      "root_bytes": 5564,
+      "stack_frame": 672,
+      "object_sha256": "daf3eb46e68eff67d9ed62e131e36d123bed7fd4f1d2218470b4a0e1c4855778",
+      "stack_sample_fraction": {
+        "mech-173": 0.1802638006839277,
+        "mech-277": 0.18626155878467635
+      }
+    },
+    "clang": {
+      "first": "0x2c",
+      "last": "0x98",
+      "continuing_instructions": 28,
+      "stack_references": 0,
+      "floating_loads": 3,
+      "ops": {
+        "ldrsw": 1,
+        "ldr": 3,
+        "fsub": 3,
+        "fmul": 11,
+        "fadd": 6,
+        "fdiv": 1,
+        "add": 1,
+        "cmp": 1,
+        "b.ne": 1
+      }
+    },
+    "terms": 12816,
+    "rows": 801,
+    "avoided_invariant_loads": 36045,
+    "avoided_owner_retain_release_pairs": 38448
+  }
+}

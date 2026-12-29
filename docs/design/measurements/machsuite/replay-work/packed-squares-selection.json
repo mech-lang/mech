@@ -1,0 +1,7 @@
+{
+  "baseline": "0bf4cc36bfa163d096fe2a540001d79e8733f8ff",
+  "candidate": "9e412bf69c77ceb0d79eb30d19e5dedbaf2a4f5c",
+  "optimization_result_sha256": "4b76c3183973970fe7e1b07188c3e19b56c34b740f66815dd96af436e8e7e67f",
+  "frozen_before_holdout": true,
+  "reason": "Retain the four-cell packed producer on the optimization evidence. Backprop entry improved on small, stock and large, with positive paired intervals in all three cases. Large complete calls also improved, while small and stock complete-call intervals include zero. All 27 other optimization executables are byte-identical. The slower optimization aggregate is not evidence of a compiler regression in those cases. Backprop is still above C parity."
+}

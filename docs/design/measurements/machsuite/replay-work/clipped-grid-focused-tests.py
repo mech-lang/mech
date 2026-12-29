@@ -1,0 +1,16 @@
+from pathlib import Path
+import json,subprocess,sys
+stem=sys.argv[1]
+artifacts=[json.loads(line) for line in Path(stem+'-tests-build.jsonl').read_text().splitlines()]
+assert artifacts[-1]['success']
+[exe] = [item['executable'] for item in artifacts if item.get('target',{}).get('name') == 'mech_gpu' and item.get('executable')]
+names=sorted({line.split()[1] for line in Path('float-empty-tests.log').read_text().splitlines() if line.startswith('test native_artifact::')})
+assert len(names)==358
+listed=subprocess.check_output([exe,'--list'],text=True).splitlines()
+extra=[line.split(': test')[0] for line in listed if ('::compact_range_clipping_requires_a_complete_grid_and_an_infallible_empty_arm:' in line or '::compound_edges_must_imply_every_reused_coordinate_bound:' in line or '::compact_fold_branches_require_a_pure_comparison_tree:' in line or '::compact_range_producers_must_round_trip_every_cursor_and_accumulator:' in line or '::packed_origins_are_local_to_each_input_and_cursor:' in line or '::integer_windows::fill::tests::' in line or '::gather_folds::tests::' in line or '::compact_indexed_folds_require_one_key_and_an_invariant_carrier:' in line) and ': test' in line]
+assert len(extra)==12,extra
+names=sorted(set(names+extra))
+assert len(names)==370
+with Path(stem+'-tests.log').open('x') as log:
+    subprocess.run([exe, '--exact', *names], stdout=log, stderr=subprocess.STDOUT, check=True)
+print(Path(stem+'-tests.log').read_text().splitlines()[-2],flush=True)

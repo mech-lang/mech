@@ -1,0 +1,13 @@
+{
+  "baseline": "099c1ceb4c15a429fdc78bbd92eac6087427aa45",
+  "candidate": "95ee2f8f8c23a6f82b8a10ee3cc414ba33fffa37",
+  "optimization_result_sha256": "309ed98bfb50937752aea8d548185e79492ed19496a9ce46790563a58e0f52e0",
+  "frozen_before_holdout": true,
+  "qualification_sha256": "46ac92509a5de540587fc365ec83785e8cc13220efcc43d3a3e723b37de12f93",
+  "emitted_sha256": "98cf37f925a8cd1ea49a168b623096f2263cfcccb0ab6b1da3c6eb4d138b9e81",
+  "timed_sha256": "114785e1329d9aaac4f78576ba63b8b420bb3871665e12671343286142e088d8",
+  "layout_stratified_sha256": "c95afa482a9bf4f0fdb2ed1a45c7b020950f67cc8b40c57bd04f766fe4467180",
+  "all_layouts_sha256": "12f2df4a2c32fed7d8167281b5d7f6315a18b2e28030f6947a65168eda6bae5c",
+  "arithmetic_alignment_sha256": "19e58edfce728c3d211c1f17b5f4998ad31d13dc07c9063bacc20f8a4c0dbdbb",
+  "reason": "Small Stencil 3D entry improves in every preplanned placement. The three entry-layout diagnostic alone is borderline. Including the matched arithmetic loop gives +4.56% (+1.04% to +9.48%). Use all observations. Small complete, stock, and large effects remain inconclusive. Stock Stencil 3D keeps both bounds. Only three Stencil 3D executables change. Both primary groups clear eight of 30 at both boundaries. The previously strict stock Backprop complete bound crosses 1 by 0.00041 on unchanged bytes, and MD KNN stock newly clears both on unchanged bytes. Keep the verified local entry improvement."
+}

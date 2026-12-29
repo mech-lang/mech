@@ -1,0 +1,12 @@
+whole md-grid/large matched arithmetic loop at 0x100008114
+entry md-grid/large matched arithmetic loop at 0x100008114
+whole md-grid/small matched arithmetic loop at 0x100008144
+entry md-grid/small matched arithmetic loop at 0x100008144
+whole md-grid/stock matched arithmetic loop at 0x100008100
+entry md-grid/stock matched arithmetic loop at 0x100008100
+entry md-grid/large {'ratio': 1.0031089941606712, 'ci95': [0.9612821846053113, 1.0460728523173366]}
+whole md-grid/stock {'ratio': 0.9768054823405377, 'ci95': [0.9170724023370375, 1.053193674265763]}
+entry md-grid/stock {'ratio': 1.0220116504854369, 'ci95': [0.9474324364413065, 1.0647912543586844]}
+whole md-grid/small {'ratio': 0.9319912948857454, 'ci95': [0.8341579935164648, 1.06042195623262]}
+whole md-grid/large {'ratio': 1.002052628202914, 'ci95': [0.9794010212287688, 1.0439110012845783]}
+entry md-grid/small {'ratio': 1.0665141778310279, 'ci95': [0.978232051908184, 1.148102007914407]}

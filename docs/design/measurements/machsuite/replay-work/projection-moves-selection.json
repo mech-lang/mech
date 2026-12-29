@@ -1,0 +1,7 @@
+{
+  "baseline": "d1703f56a7b27a692f58b8d6781ed6412ae53bf1",
+  "candidate": "596268c2add532738b4404b2dcc602e6e0eef3de",
+  "optimization_result_sha256": "7b3e709edc2693f82209c43ab61a7fc739ea9f0b42a319f3e7254c9559fed3f1",
+  "frozen_before_holdout": true,
+  "reason": "Keep supported small NW, Merge, Grid and Radix and large Backprop gains. Investigate stock and large MD KNN losses on both boundaries, stock Grid entry and stock Backprop complete. Timing used only optimization cases. ABI assertion in a managed scanner test is stale in the parent and candidate."
+}

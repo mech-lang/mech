@@ -1,0 +1,7 @@
+{
+  "baseline": "fcbc47fc61a72a338b2e4d5e9546c78ccdf9d12c",
+  "candidate": "2f22fee78b3f9aa608e97e6c686ae592d17a3bb0",
+  "optimization_result_sha256": "dad78e4bfffe597558af01de91d0d7816786027ff5fb3a12e0f2c1419576a996",
+  "frozen_before_holdout": true,
+  "reason": "Keep all three Stencil 2D complete and entry gains of 5.4 to 8.9 percent with paired intervals above zero. Large Stencil 3D entry also improved. Recover the 7.6 percent small Stencil 3D complete-call loss next. Identical binaries exclude a direct change to Radix or ELLPACK."
+}

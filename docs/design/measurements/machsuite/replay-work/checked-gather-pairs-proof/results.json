@@ -1,0 +1,581 @@
+{
+  "ellpack/small": {
+    "before": {
+      "sha": "16252e4459f6abb71ca5af4fcda199fd6edeed21d147b043582bd08a565c394d",
+      "proof": {
+        "fixed_width": 10,
+        "gather_length": 247,
+        "header": 7,
+        "rows": 247,
+        "seed_bits": 0,
+        "term_capacity": 2470,
+        "unrolled": true
+      },
+      "leaf_bytes": 472,
+      "guard_sites": [
+        104,
+        256,
+        296
+      ],
+      "checked_keys_per_guard": [
+        4,
+        4,
+        2
+      ],
+      "first_pair_gathers": [
+        112,
+        116,
+        120,
+        124
+      ],
+      "bound_constant_loads": [
+        [
+          84,
+          "x9, #0xf7               ; =247"
+        ],
+        [
+          236,
+          "x9, #0xf7               ; =247"
+        ],
+        [
+          284,
+          "x7, #0xf7               ; =247"
+        ]
+      ],
+      "loop_first_hint": 68,
+      "loop_end": 444,
+      "counts": {
+        "prfm": 2,
+        "ldp": 9,
+        "mov": 11,
+        "cmp": 4,
+        "ccmp": 7,
+        "b.hs": 3,
+        "ldr": 13,
+        "orr.16b": 5,
+        "umaxp.4s": 1,
+        "mov.d": 1,
+        "cbnz": 1,
+        "zip1.2d": 7,
+        "fmul.2d": 7,
+        "fadd": 15,
+        "fcmp": 1,
+        "b.vc": 1,
+        "str": 1,
+        "add": 4,
+        "b.eq": 1,
+        "b": 1
+      },
+      "rows": {
+        "rows": 247,
+        "padded_rows": 229,
+        "gathers": 1096,
+        "instructions": 13422,
+        "branches": 1499,
+        "bounds_branches": 283,
+        "opcodes": {
+          "add": 1235,
+          "cmp": 777,
+          "b.hs": 530,
+          "prfm": 480,
+          "ldp": 1307,
+          "mov": 1077,
+          "ccmp": 813,
+          "ldr": 1608,
+          "orr.16b": 1235,
+          "umaxp.4s": 247,
+          "mov.d": 247,
+          "cbnz": 247,
+          "zip1.2d": 548,
+          "fmul.2d": 548,
+          "fadd": 1325,
+          "fcmp": 229,
+          "b.vc": 229,
+          "str": 247,
+          "b.eq": 247,
+          "b": 246
+        }
+      },
+      "addresses": {
+        "entry": 4295216640,
+        "whole": 4295216768
+      }
+    },
+    "after": {
+      "sha": "5ba6dcd643d4ee17fafef702e359716080b5287f60dced4b728a394bf399da4f",
+      "proof": {
+        "fixed_width": 10,
+        "gather_length": 247,
+        "header": 7,
+        "rows": 247,
+        "seed_bits": 0,
+        "term_capacity": 2470,
+        "unrolled": true
+      },
+      "leaf_bytes": 472,
+      "guard_sites": [
+        96,
+        120,
+        248,
+        272,
+        296
+      ],
+      "checked_keys_per_guard": [
+        2,
+        2,
+        2,
+        2,
+        2
+      ],
+      "first_pair_gathers": [
+        100,
+        104
+      ],
+      "bound_constant_loads": [],
+      "loop_first_hint": 72,
+      "loop_end": 444,
+      "counts": {
+        "prfm": 2,
+        "ldp": 9,
+        "cmp": 6,
+        "ccmp": 5,
+        "b.hs": 5,
+        "ldr": 13,
+        "orr.16b": 5,
+        "umaxp.4s": 1,
+        "mov.d": 1,
+        "cbnz": 1,
+        "zip1.2d": 7,
+        "fmul.2d": 7,
+        "fadd": 15,
+        "mov": 8,
+        "fcmp": 1,
+        "b.vc": 1,
+        "str": 1,
+        "add": 4,
+        "b.eq": 1,
+        "b": 1
+      },
+      "rows": {
+        "rows": 247,
+        "padded_rows": 229,
+        "gathers": 1096,
+        "instructions": 13404,
+        "branches": 1764,
+        "bounds_branches": 548,
+        "opcodes": {
+          "add": 1235,
+          "cmp": 1042,
+          "b.hs": 795,
+          "prfm": 480,
+          "ldp": 1307,
+          "ccmp": 548,
+          "ldr": 1608,
+          "orr.16b": 1235,
+          "umaxp.4s": 247,
+          "mov.d": 247,
+          "cbnz": 247,
+          "zip1.2d": 548,
+          "fmul.2d": 548,
+          "fadd": 1325,
+          "mov": 794,
+          "fcmp": 229,
+          "b.vc": 229,
+          "str": 247,
+          "b.eq": 247,
+          "b": 246
+        }
+      },
+      "addresses": {
+        "entry": 4295216640,
+        "whole": 4295216768
+      }
+    }
+  },
+  "ellpack/stock": {
+    "before": {
+      "sha": "65135067fb206b014a325a138edbd1242d67248164ea5dddc7700248e452c343",
+      "proof": {
+        "fixed_width": 10,
+        "gather_length": 494,
+        "header": 7,
+        "rows": 494,
+        "seed_bits": 0,
+        "term_capacity": 4940,
+        "unrolled": true
+      },
+      "leaf_bytes": 472,
+      "guard_sites": [
+        104,
+        256,
+        296
+      ],
+      "checked_keys_per_guard": [
+        4,
+        4,
+        2
+      ],
+      "first_pair_gathers": [
+        112,
+        116,
+        120,
+        124
+      ],
+      "bound_constant_loads": [
+        [
+          84,
+          "x9, #0x1ee              ; =494"
+        ],
+        [
+          236,
+          "x9, #0x1ee              ; =494"
+        ],
+        [
+          284,
+          "x7, #0x1ee              ; =494"
+        ]
+      ],
+      "loop_first_hint": 68,
+      "loop_end": 444,
+      "counts": {
+        "prfm": 2,
+        "ldp": 9,
+        "mov": 11,
+        "cmp": 4,
+        "ccmp": 7,
+        "b.hs": 3,
+        "ldr": 13,
+        "orr.16b": 5,
+        "umaxp.4s": 1,
+        "mov.d": 1,
+        "cbnz": 1,
+        "zip1.2d": 7,
+        "fmul.2d": 7,
+        "fadd": 15,
+        "fcmp": 1,
+        "b.vc": 1,
+        "str": 1,
+        "add": 4,
+        "b.eq": 1,
+        "b": 1
+      },
+      "rows": {
+        "rows": 494,
+        "padded_rows": 419,
+        "gathers": 2426,
+        "instructions": 28147,
+        "branches": 3038,
+        "bounds_branches": 644,
+        "opcodes": {
+          "add": 2470,
+          "cmp": 1632,
+          "b.hs": 1138,
+          "prfm": 974,
+          "ldp": 2770,
+          "mov": 2350,
+          "ccmp": 1782,
+          "ldr": 3489,
+          "orr.16b": 2470,
+          "umaxp.4s": 494,
+          "mov.d": 494,
+          "cbnz": 494,
+          "zip1.2d": 1213,
+          "fmul.2d": 1213,
+          "fadd": 2845,
+          "fcmp": 419,
+          "b.vc": 419,
+          "str": 494,
+          "b.eq": 494,
+          "b": 493
+        }
+      },
+      "addresses": {
+        "entry": 4295222400,
+        "whole": 4295222528
+      }
+    },
+    "after": {
+      "sha": "48f2f7c186af17c15fd1fcc67e83560698ba15e8ce94a4866920df7ace165ecd",
+      "proof": {
+        "fixed_width": 10,
+        "gather_length": 494,
+        "header": 7,
+        "rows": 494,
+        "seed_bits": 0,
+        "term_capacity": 4940,
+        "unrolled": true
+      },
+      "leaf_bytes": 472,
+      "guard_sites": [
+        96,
+        120,
+        248,
+        272,
+        296
+      ],
+      "checked_keys_per_guard": [
+        2,
+        2,
+        2,
+        2,
+        2
+      ],
+      "first_pair_gathers": [
+        100,
+        104
+      ],
+      "bound_constant_loads": [],
+      "loop_first_hint": 72,
+      "loop_end": 444,
+      "counts": {
+        "prfm": 2,
+        "ldp": 9,
+        "cmp": 6,
+        "ccmp": 5,
+        "b.hs": 5,
+        "ldr": 13,
+        "orr.16b": 5,
+        "umaxp.4s": 1,
+        "mov.d": 1,
+        "cbnz": 1,
+        "zip1.2d": 7,
+        "fmul.2d": 7,
+        "fadd": 15,
+        "mov": 8,
+        "fcmp": 1,
+        "b.vc": 1,
+        "str": 1,
+        "add": 4,
+        "b.eq": 1,
+        "b": 1
+      },
+      "rows": {
+        "rows": 494,
+        "padded_rows": 419,
+        "gathers": 2426,
+        "instructions": 28072,
+        "branches": 3607,
+        "bounds_branches": 1213,
+        "opcodes": {
+          "add": 2470,
+          "cmp": 2201,
+          "b.hs": 1707,
+          "prfm": 974,
+          "ldp": 2770,
+          "ccmp": 1213,
+          "ldr": 3489,
+          "orr.16b": 2470,
+          "umaxp.4s": 494,
+          "mov.d": 494,
+          "cbnz": 494,
+          "zip1.2d": 1213,
+          "fmul.2d": 1213,
+          "fadd": 2845,
+          "mov": 1706,
+          "fcmp": 419,
+          "b.vc": 419,
+          "str": 494,
+          "b.eq": 494,
+          "b": 493
+        }
+      },
+      "addresses": {
+        "entry": 4295222400,
+        "whole": 4295222528
+      }
+    }
+  },
+  "ellpack/large": {
+    "before": {
+      "sha": "6ecab7e7e317a7179e7edf197a4f3f5665939f81d57caa9aaedc21afa9b17699",
+      "proof": {
+        "fixed_width": 10,
+        "gather_length": 988,
+        "header": 7,
+        "rows": 988,
+        "seed_bits": 0,
+        "term_capacity": 9880,
+        "unrolled": true
+      },
+      "leaf_bytes": 480,
+      "guard_sites": [
+        112,
+        264,
+        304
+      ],
+      "checked_keys_per_guard": [
+        4,
+        4,
+        2
+      ],
+      "first_pair_gathers": [
+        120,
+        124,
+        128,
+        132
+      ],
+      "bound_constant_loads": [
+        [
+          92,
+          "x11, #0x3dc             ; =988"
+        ],
+        [
+          244,
+          "x11, #0x3dc             ; =988"
+        ],
+        [
+          292,
+          "x9, #0x3dc              ; =988"
+        ]
+      ],
+      "loop_first_hint": 76,
+      "loop_end": 452,
+      "counts": {
+        "prfm": 2,
+        "ldp": 9,
+        "mov": 11,
+        "cmp": 4,
+        "ccmp": 7,
+        "b.hs": 3,
+        "ldr": 13,
+        "orr.16b": 5,
+        "umaxp.4s": 1,
+        "mov.d": 1,
+        "cbnz": 1,
+        "zip1.2d": 7,
+        "fmul.2d": 7,
+        "fadd": 15,
+        "fcmp": 1,
+        "b.vc": 1,
+        "str": 1,
+        "add": 4,
+        "b.eq": 1,
+        "b": 1
+      },
+      "rows": {
+        "rows": 988,
+        "padded_rows": 838,
+        "gathers": 4852,
+        "instructions": 56310,
+        "branches": 6077,
+        "bounds_branches": 1288,
+        "opcodes": {
+          "add": 4940,
+          "cmp": 3264,
+          "b.hs": 2276,
+          "prfm": 1962,
+          "ldp": 5540,
+          "mov": 4701,
+          "ccmp": 3564,
+          "ldr": 6978,
+          "orr.16b": 4940,
+          "umaxp.4s": 988,
+          "mov.d": 988,
+          "cbnz": 988,
+          "zip1.2d": 2426,
+          "fmul.2d": 2426,
+          "fadd": 5690,
+          "fcmp": 838,
+          "b.vc": 838,
+          "str": 988,
+          "b.eq": 988,
+          "b": 987
+        }
+      },
+      "addresses": {
+        "entry": 4295217408,
+        "whole": 4295217408
+      }
+    },
+    "after": {
+      "sha": "92b1697fe46d28658923db143ed63e5a507cd3e3888ab3a8978cd8a7878b5b6d",
+      "proof": {
+        "fixed_width": 10,
+        "gather_length": 988,
+        "header": 7,
+        "rows": 988,
+        "seed_bits": 0,
+        "term_capacity": 9880,
+        "unrolled": true
+      },
+      "leaf_bytes": 480,
+      "guard_sites": [
+        104,
+        128,
+        256,
+        280,
+        304
+      ],
+      "checked_keys_per_guard": [
+        2,
+        2,
+        2,
+        2,
+        2
+      ],
+      "first_pair_gathers": [
+        108,
+        112
+      ],
+      "bound_constant_loads": [],
+      "loop_first_hint": 80,
+      "loop_end": 452,
+      "counts": {
+        "prfm": 2,
+        "ldp": 9,
+        "cmp": 6,
+        "ccmp": 5,
+        "b.hs": 5,
+        "ldr": 13,
+        "orr.16b": 5,
+        "umaxp.4s": 1,
+        "mov.d": 1,
+        "cbnz": 1,
+        "zip1.2d": 7,
+        "fmul.2d": 7,
+        "fadd": 15,
+        "mov": 8,
+        "fcmp": 1,
+        "b.vc": 1,
+        "str": 1,
+        "add": 4,
+        "b.eq": 1,
+        "b": 1
+      },
+      "rows": {
+        "rows": 988,
+        "padded_rows": 838,
+        "gathers": 4852,
+        "instructions": 56160,
+        "branches": 7215,
+        "bounds_branches": 2426,
+        "opcodes": {
+          "add": 4940,
+          "cmp": 4402,
+          "b.hs": 3414,
+          "prfm": 1962,
+          "ldp": 5540,
+          "ccmp": 2426,
+          "ldr": 6978,
+          "orr.16b": 4940,
+          "umaxp.4s": 988,
+          "mov.d": 988,
+          "cbnz": 988,
+          "zip1.2d": 2426,
+          "fmul.2d": 2426,
+          "fadd": 5690,
+          "mov": 3413,
+          "fcmp": 838,
+          "b.vc": 838,
+          "str": 988,
+          "b.eq": 988,
+          "b": 987
+        }
+      },
+      "addresses": {
+        "entry": 4295217408,
+        "whole": 4295217408
+      }
+    }
+  }
+}

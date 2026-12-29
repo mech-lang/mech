@@ -1,0 +1,114 @@
+{
+  "ok-5x6-by-10/original": {
+    "comparisons": 429,
+    "changed": true
+  },
+  "ok-5x6-by-10/decoded": {
+    "comparisons": 429,
+    "changed": true
+  },
+  "ok-4x7-by-4/original": {
+    "comparisons": 429,
+    "changed": true
+  },
+  "ok-4x7-by-4/decoded": {
+    "comparisons": 429,
+    "changed": true
+  },
+  "ok-9x4-by-3/original": {
+    "comparisons": 429,
+    "changed": true
+  },
+  "ok-9x4-by-3/decoded": {
+    "comparisons": 429,
+    "changed": true
+  },
+  "ok-3x8-by-6/original": {
+    "comparisons": 429,
+    "changed": true
+  },
+  "ok-3x8-by-6/decoded": {
+    "comparisons": 429,
+    "changed": true
+  },
+  "ok-6x5-by-15/original": {
+    "comparisons": 429,
+    "changed": true
+  },
+  "ok-6x5-by-15/decoded": {
+    "comparisons": 429,
+    "changed": true
+  },
+  "ok-5x9-by-5/original": {
+    "comparisons": 429,
+    "changed": true
+  },
+  "ok-5x9-by-5/decoded": {
+    "comparisons": 429,
+    "changed": true
+  },
+  "ok-7x4-by-7/original": {
+    "comparisons": 429,
+    "changed": true
+  },
+  "ok-7x4-by-7/decoded": {
+    "comparisons": 429,
+    "changed": true
+  },
+  "ok-8x7-by-2/original": {
+    "comparisons": 429,
+    "changed": true
+  },
+  "ok-8x7-by-2/decoded": {
+    "comparisons": 429,
+    "changed": true
+  },
+  "ragged-5x6-by-4/original": {
+    "comparisons": 429,
+    "changed": true
+  },
+  "ragged-5x6-by-4/decoded": {
+    "comparisons": 429,
+    "changed": true
+  },
+  "mixed-5x6-by-10/original": {
+    "comparisons": 429,
+    "changed": false
+  },
+  "mixed-5x6-by-10/decoded": {
+    "comparisons": 429,
+    "changed": false
+  },
+  "shifted-5x6-by-10/original": {
+    "comparisons": 429,
+    "changed": false
+  },
+  "shifted-5x6-by-10/decoded": {
+    "comparisons": 429,
+    "changed": false
+  },
+  "stride-5x6-by-10/original": {
+    "comparisons": 429,
+    "changed": true
+  },
+  "stride-5x6-by-10/decoded": {
+    "comparisons": 429,
+    "changed": true
+  },
+  "transposed-5x5-by-5/original": {
+    "comparisons": 429,
+    "changed": false
+  },
+  "transposed-5x5-by-5/decoded": {
+    "comparisons": 429,
+    "changed": false
+  },
+  "axis-5x6-by-10/original": {
+    "comparisons": 429,
+    "changed": false
+  },
+  "axis-5x6-by-10/decoded": {
+    "comparisons": 429,
+    "changed": false
+  }
+}

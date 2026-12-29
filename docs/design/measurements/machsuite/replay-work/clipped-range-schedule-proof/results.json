@@ -1,0 +1,807 @@
+{
+  "md-grid/small": {
+    "before": {
+      "start": 3052,
+      "backedge": 3188,
+      "offsets": [
+        3052,
+        3056,
+        3060,
+        3064,
+        3068,
+        3072,
+        3076,
+        3080,
+        3084,
+        3088,
+        3092,
+        3096,
+        3100,
+        3104,
+        3108,
+        3112,
+        3116,
+        3120,
+        3124,
+        3128,
+        3132,
+        3136,
+        3140,
+        3144,
+        3148,
+        3152,
+        3156,
+        3160,
+        3164,
+        3168,
+        3172,
+        3176,
+        3180,
+        3184,
+        3188
+      ],
+      "instructions": 35,
+      "ops": {
+        "ldr": 3,
+        "fcmeq.2d": 1,
+        "umaxp.4s": 1,
+        "mov.d": 1,
+        "cbnz": 1,
+        "add": 1,
+        "fsub.2d": 4,
+        "fmul.2d": 11,
+        "fadd.2d": 4,
+        "fdiv.2d": 1,
+        "uzp1.2d": 1,
+        "uzp2.2d": 1,
+        "fadd": 2,
+        "mov": 1,
+        "cmp": 1,
+        "b.lo": 1
+      },
+      "stack_operands": 0,
+      "branches": 2,
+      "input_broadcasts": 0,
+      "address_shifts": 0,
+      "object_sha256": "391c2c52eeefe717e755629a3d8a39a4bf67f58d386cb25aae4de9e389e664f7",
+      "code_bytes": 7460,
+      "stack_bytes": 736,
+      "capacity": null,
+      "visits": {
+        "paired_iterations": 1638,
+        "scalar_members": 863,
+        "scalar_updates": 768,
+        "identity_members": 95,
+        "unsuccessful_pair_admissions": 107,
+        "nonempty_ranges": 1194,
+        "active_updates": 4044,
+        "all_members": 4139,
+        "schedule_builds": 27,
+        "schedule_hits": 68,
+        "coordinate_visits": 1194,
+        "scheduled_coordinates": 343,
+        "schedule_records": 343
+      },
+      "schedule": null,
+      "match": {
+        "whole/primary": {
+          "entry": 4294999040,
+          "loop": 4295002092
+        },
+        "whole/2e00": {
+          "entry": 4294995456,
+          "loop": 4294998508
+        },
+        "whole/2e80": {
+          "entry": 4294995584,
+          "loop": 4294998636
+        },
+        "entry/primary": {
+          "entry": 4294999168,
+          "loop": 4295002220
+        },
+        "entry/2e00": {
+          "entry": 4294995456,
+          "loop": 4294998508
+        },
+        "entry/2e80": {
+          "entry": 4294995584,
+          "loop": 4294998636
+        }
+      }
+    },
+    "after": {
+      "start": 3152,
+      "backedge": 3288,
+      "offsets": [
+        3152,
+        3156,
+        3160,
+        3164,
+        3168,
+        3172,
+        3176,
+        3180,
+        3184,
+        3188,
+        3192,
+        3196,
+        3200,
+        3204,
+        3208,
+        3212,
+        3216,
+        3220,
+        3224,
+        3228,
+        3232,
+        3236,
+        3240,
+        3244,
+        3248,
+        3252,
+        3256,
+        3260,
+        3264,
+        3268,
+        3272,
+        3276,
+        3280,
+        3284,
+        3288
+      ],
+      "instructions": 35,
+      "ops": {
+        "ldr": 3,
+        "fcmeq.2d": 1,
+        "umaxp.4s": 1,
+        "mov.d": 1,
+        "cbnz": 1,
+        "add": 1,
+        "fsub.2d": 4,
+        "fmul.2d": 11,
+        "fadd.2d": 4,
+        "fdiv.2d": 1,
+        "uzp1.2d": 1,
+        "uzp2.2d": 1,
+        "fadd": 2,
+        "mov": 1,
+        "cmp": 1,
+        "b.lo": 1
+      },
+      "stack_operands": 0,
+      "branches": 2,
+      "input_broadcasts": 0,
+      "address_shifts": 0,
+      "object_sha256": "fe606c5355d648cfadcaaf209168bf671c0e7d331db950efaa1f821a26951767",
+      "code_bytes": 7164,
+      "stack_bytes": 1088,
+      "capacity": 27,
+      "visits": {
+        "paired_iterations": 1638,
+        "scalar_members": 863,
+        "scalar_updates": 768,
+        "identity_members": 95,
+        "unsuccessful_pair_admissions": 107,
+        "nonempty_ranges": 1194,
+        "active_updates": 4044,
+        "all_members": 4139,
+        "schedule_builds": 27,
+        "schedule_hits": 68,
+        "coordinate_visits": 1194,
+        "scheduled_coordinates": 343,
+        "schedule_records": 343
+      },
+      "schedule": {
+        "build_at": 2800,
+        "count_read_at": 2808,
+        "stores": [
+          2876,
+          2888
+        ],
+        "hit_jump": 2712,
+        "reads": [
+          3064,
+          3068
+        ],
+        "schedule_backedge": 3448,
+        "checked_offsets": [
+          2712,
+          2800,
+          2804,
+          2808,
+          2812,
+          2816,
+          2820,
+          2824,
+          2828,
+          2832,
+          2836,
+          2840,
+          2844,
+          2848,
+          2852,
+          2856,
+          2860,
+          2864,
+          2868,
+          2872,
+          2876,
+          2880,
+          2884,
+          2888,
+          2892,
+          2896,
+          2900,
+          2904,
+          2908,
+          3064,
+          3068,
+          3448
+        ]
+      },
+      "match": {
+        "whole/primary": {
+          "entry": 4294999040,
+          "loop": 4295002192
+        },
+        "whole/2e00": {
+          "entry": 4294995456,
+          "loop": 4294998608
+        },
+        "whole/2e80": {
+          "entry": 4294995584,
+          "loop": 4294998736
+        },
+        "entry/primary": {
+          "entry": 4294999168,
+          "loop": 4295002320
+        },
+        "entry/2e00": {
+          "entry": 4294995456,
+          "loop": 4294998608
+        },
+        "entry/2e80": {
+          "entry": 4294995584,
+          "loop": 4294998736
+        }
+      }
+    }
+  },
+  "md-grid/stock": {
+    "before": {
+      "start": 3008,
+      "backedge": 3144,
+      "offsets": [
+        3008,
+        3012,
+        3016,
+        3020,
+        3024,
+        3028,
+        3032,
+        3036,
+        3040,
+        3044,
+        3048,
+        3052,
+        3056,
+        3060,
+        3064,
+        3068,
+        3072,
+        3076,
+        3080,
+        3084,
+        3088,
+        3092,
+        3096,
+        3100,
+        3104,
+        3108,
+        3112,
+        3116,
+        3120,
+        3124,
+        3128,
+        3132,
+        3136,
+        3140,
+        3144
+      ],
+      "instructions": 35,
+      "ops": {
+        "ldr": 3,
+        "fcmeq.2d": 1,
+        "umaxp.4s": 1,
+        "mov.d": 1,
+        "cbnz": 1,
+        "add": 1,
+        "fsub.2d": 4,
+        "fmul.2d": 11,
+        "fadd.2d": 4,
+        "fdiv.2d": 1,
+        "uzp1.2d": 1,
+        "uzp2.2d": 1,
+        "fadd": 2,
+        "mov": 1,
+        "cmp": 1,
+        "b.lo": 1
+      },
+      "stack_operands": 0,
+      "branches": 2,
+      "input_broadcasts": 0,
+      "address_shifts": 0,
+      "object_sha256": "ee315c83e3ca1942a99255102f28d64ed628b1f69a4ae2e375492bf990351833",
+      "code_bytes": 7416,
+      "stack_bytes": 736,
+      "capacity": null,
+      "visits": {
+        "paired_iterations": 6667,
+        "scalar_members": 2388,
+        "scalar_updates": 2132,
+        "identity_members": 256,
+        "unsuccessful_pair_admissions": 303,
+        "nonempty_ranges": 3964,
+        "active_updates": 15466,
+        "all_members": 15722,
+        "schedule_builds": 64,
+        "schedule_hits": 192,
+        "coordinate_visits": 3964,
+        "scheduled_coordinates": 1000,
+        "schedule_records": 1000
+      },
+      "schedule": null,
+      "match": {
+        "whole/primary": {
+          "entry": 4294997376,
+          "loop": 4295000384
+        },
+        "whole/2e00": {
+          "entry": 4294995456,
+          "loop": 4294998464
+        },
+        "whole/2e80": {
+          "entry": 4294995584,
+          "loop": 4294998592
+        },
+        "entry/primary": {
+          "entry": 4294997504,
+          "loop": 4295000512
+        },
+        "entry/2e00": {
+          "entry": 4294995456,
+          "loop": 4294998464
+        },
+        "entry/2e80": {
+          "entry": 4294995584,
+          "loop": 4294998592
+        }
+      }
+    },
+    "after": {
+      "start": 3072,
+      "backedge": 3208,
+      "offsets": [
+        3072,
+        3076,
+        3080,
+        3084,
+        3088,
+        3092,
+        3096,
+        3100,
+        3104,
+        3108,
+        3112,
+        3116,
+        3120,
+        3124,
+        3128,
+        3132,
+        3136,
+        3140,
+        3144,
+        3148,
+        3152,
+        3156,
+        3160,
+        3164,
+        3168,
+        3172,
+        3176,
+        3180,
+        3184,
+        3188,
+        3192,
+        3196,
+        3200,
+        3204,
+        3208
+      ],
+      "instructions": 35,
+      "ops": {
+        "ldr": 3,
+        "fcmeq.2d": 1,
+        "umaxp.4s": 1,
+        "mov.d": 1,
+        "cbnz": 1,
+        "add": 1,
+        "fsub.2d": 4,
+        "fmul.2d": 11,
+        "fadd.2d": 4,
+        "fdiv.2d": 1,
+        "uzp1.2d": 1,
+        "uzp2.2d": 1,
+        "fadd": 2,
+        "mov": 1,
+        "cmp": 1,
+        "b.lo": 1
+      },
+      "stack_operands": 0,
+      "branches": 2,
+      "input_broadcasts": 0,
+      "address_shifts": 0,
+      "object_sha256": "48ba75d0775705b699b2310c51252d770fdb5d3c08f4fcd16b882d9e2ea3b837",
+      "code_bytes": 7092,
+      "stack_bytes": 1088,
+      "capacity": 27,
+      "visits": {
+        "paired_iterations": 6667,
+        "scalar_members": 2388,
+        "scalar_updates": 2132,
+        "identity_members": 256,
+        "unsuccessful_pair_admissions": 303,
+        "nonempty_ranges": 3964,
+        "active_updates": 15466,
+        "all_members": 15722,
+        "schedule_builds": 64,
+        "schedule_hits": 192,
+        "coordinate_visits": 3964,
+        "scheduled_coordinates": 1000,
+        "schedule_records": 1000
+      },
+      "schedule": {
+        "build_at": 2728,
+        "count_read_at": 2736,
+        "stores": [
+          2800,
+          2812
+        ],
+        "hit_jump": 2644,
+        "reads": [
+          2984,
+          2988
+        ],
+        "schedule_backedge": 3368,
+        "checked_offsets": [
+          2644,
+          2728,
+          2732,
+          2736,
+          2740,
+          2744,
+          2748,
+          2752,
+          2756,
+          2760,
+          2764,
+          2768,
+          2772,
+          2776,
+          2780,
+          2784,
+          2788,
+          2792,
+          2796,
+          2800,
+          2804,
+          2808,
+          2812,
+          2816,
+          2820,
+          2824,
+          2828,
+          2832,
+          2984,
+          2988,
+          3368
+        ]
+      },
+      "match": {
+        "whole/primary": {
+          "entry": 4294997376,
+          "loop": 4295000448
+        },
+        "whole/2e00": {
+          "entry": 4294995456,
+          "loop": 4294998528
+        },
+        "whole/2e80": {
+          "entry": 4294995584,
+          "loop": 4294998656
+        },
+        "entry/primary": {
+          "entry": 4294997504,
+          "loop": 4295000576
+        },
+        "entry/2e00": {
+          "entry": 4294995456,
+          "loop": 4294998528
+        },
+        "entry/2e80": {
+          "entry": 4294995584,
+          "loop": 4294998656
+        }
+      }
+    }
+  },
+  "md-grid/large": {
+    "before": {
+      "start": 3056,
+      "backedge": 3192,
+      "offsets": [
+        3056,
+        3060,
+        3064,
+        3068,
+        3072,
+        3076,
+        3080,
+        3084,
+        3088,
+        3092,
+        3096,
+        3100,
+        3104,
+        3108,
+        3112,
+        3116,
+        3120,
+        3124,
+        3128,
+        3132,
+        3136,
+        3140,
+        3144,
+        3148,
+        3152,
+        3156,
+        3160,
+        3164,
+        3168,
+        3172,
+        3176,
+        3180,
+        3184,
+        3188,
+        3192
+      ],
+      "instructions": 35,
+      "ops": {
+        "ldr": 3,
+        "fcmeq.2d": 1,
+        "umaxp.4s": 1,
+        "mov.d": 1,
+        "cbnz": 1,
+        "add": 1,
+        "fsub.2d": 4,
+        "fmul.2d": 11,
+        "fadd.2d": 4,
+        "fdiv.2d": 1,
+        "uzp1.2d": 1,
+        "uzp2.2d": 1,
+        "fadd": 2,
+        "mov": 1,
+        "cmp": 1,
+        "b.lo": 1
+      },
+      "stack_operands": 0,
+      "branches": 2,
+      "input_broadcasts": 0,
+      "address_shifts": 0,
+      "object_sha256": "5542387ff79badd904d8a56ebf1bb7e4608a9891087c09d815d268c63a46bc5f",
+      "code_bytes": 7496,
+      "stack_bytes": 736,
+      "capacity": null,
+      "visits": {
+        "paired_iterations": 24455,
+        "scalar_members": 8781,
+        "scalar_updates": 7980,
+        "identity_members": 801,
+        "unsuccessful_pair_admissions": 931,
+        "nonempty_ranges": 15311,
+        "active_updates": 56890,
+        "all_members": 57691,
+        "schedule_builds": 216,
+        "schedule_hits": 585,
+        "coordinate_visits": 15311,
+        "scheduled_coordinates": 4096,
+        "schedule_records": 4096
+      },
+      "schedule": null,
+      "match": {
+        "whole/primary": {
+          "entry": 4294988672,
+          "loop": 4294991728
+        },
+        "whole/2e00": {
+          "entry": 4294995456,
+          "loop": 4294998512
+        },
+        "whole/2e80": {
+          "entry": 4294995584,
+          "loop": 4294998640
+        },
+        "entry/primary": {
+          "entry": 4294988800,
+          "loop": 4294991856
+        },
+        "entry/2e00": {
+          "entry": 4294995456,
+          "loop": 4294998512
+        },
+        "entry/2e80": {
+          "entry": 4294995584,
+          "loop": 4294998640
+        }
+      }
+    },
+    "after": {
+      "start": 3100,
+      "backedge": 3236,
+      "offsets": [
+        3100,
+        3104,
+        3108,
+        3112,
+        3116,
+        3120,
+        3124,
+        3128,
+        3132,
+        3136,
+        3140,
+        3144,
+        3148,
+        3152,
+        3156,
+        3160,
+        3164,
+        3168,
+        3172,
+        3176,
+        3180,
+        3184,
+        3188,
+        3192,
+        3196,
+        3200,
+        3204,
+        3208,
+        3212,
+        3216,
+        3220,
+        3224,
+        3228,
+        3232,
+        3236
+      ],
+      "instructions": 35,
+      "ops": {
+        "ldr": 3,
+        "fcmeq.2d": 1,
+        "umaxp.4s": 1,
+        "mov.d": 1,
+        "cbnz": 1,
+        "add": 1,
+        "fsub.2d": 4,
+        "fmul.2d": 11,
+        "fadd.2d": 4,
+        "fdiv.2d": 1,
+        "uzp1.2d": 1,
+        "uzp2.2d": 1,
+        "fadd": 2,
+        "mov": 1,
+        "cmp": 1,
+        "b.lo": 1
+      },
+      "stack_operands": 0,
+      "branches": 2,
+      "input_broadcasts": 0,
+      "address_shifts": 0,
+      "object_sha256": "22e23be581333b047e44a194f921775260baa1eb1c3d626ecabbd2676489c512",
+      "code_bytes": 7104,
+      "stack_bytes": 1088,
+      "capacity": 27,
+      "visits": {
+        "paired_iterations": 24455,
+        "scalar_members": 8781,
+        "scalar_updates": 7980,
+        "identity_members": 801,
+        "unsuccessful_pair_admissions": 931,
+        "nonempty_ranges": 15311,
+        "active_updates": 56890,
+        "all_members": 57691,
+        "schedule_builds": 216,
+        "schedule_hits": 585,
+        "coordinate_visits": 15311,
+        "scheduled_coordinates": 4096,
+        "schedule_records": 4096
+      },
+      "schedule": {
+        "build_at": 2756,
+        "count_read_at": 2764,
+        "stores": [
+          2828,
+          2840
+        ],
+        "hit_jump": 2672,
+        "reads": [
+          3012,
+          3016
+        ],
+        "schedule_backedge": 3396,
+        "checked_offsets": [
+          2672,
+          2756,
+          2760,
+          2764,
+          2768,
+          2772,
+          2776,
+          2780,
+          2784,
+          2788,
+          2792,
+          2796,
+          2800,
+          2804,
+          2808,
+          2812,
+          2816,
+          2820,
+          2824,
+          2828,
+          2832,
+          2836,
+          2840,
+          2844,
+          2848,
+          2852,
+          2856,
+          2860,
+          3012,
+          3016,
+          3396
+        ]
+      },
+      "match": {
+        "whole/primary": {
+          "entry": 4294988672,
+          "loop": 4294991772
+        },
+        "whole/2e00": {
+          "entry": 4294995456,
+          "loop": 4294998556
+        },
+        "whole/2e80": {
+          "entry": 4294995584,
+          "loop": 4294998684
+        },
+        "entry/primary": {
+          "entry": 4294988800,
+          "loop": 4294991900
+        },
+        "entry/2e00": {
+          "entry": 4294995456,
+          "loop": 4294998556
+        },
+        "entry/2e80": {
+          "entry": 4294995584,
+          "loop": 4294998684
+        }
+      }
+    }
+  }
+}

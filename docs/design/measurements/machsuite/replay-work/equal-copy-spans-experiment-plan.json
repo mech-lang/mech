@@ -1,0 +1,15 @@
+{
+  "previous": "c0ab28bd252dabadb80316e1de8afc16f34a68ef",
+  "candidate": "e7c57b3e4d7586f98c43e42a687cd0e2912d668d",
+  "profile": "cbc4d783e63db421f8b26eceb01935ac1dfbda84fbc55e23bc42c4945789da77",
+  "proof": "a573cb96a25f5476e211abf3b3dffec63a68750b1d47dc112e12708e214aac7b",
+  "changed": [
+    "merge/small",
+    "merge/stock",
+    "merge/large"
+  ],
+  "hypothesis": "Group equal-length forward and reflected private copies under one offset and loop test. Keep the exact ordered selection, both scratch halves and any odd cell. Audit the number of branches and reached instructions in the paired copy bodies.",
+  "design": "All 30 primary cases. Every changed case gets two fixed entries and a dominant four-range selection loop matched arm. Four equal layout weights with 48 paired blocks and all six ABC orders eight times per layout and boundary. 10000 bootstrap draws. Compiled entry and complete call.",
+  "criterion": "Retain supported local gains in changed cases. Diagnose confirmed tradeoffs. Ignore variation on identical workers. Parity requires both unrounded upper 95% Mech/C bounds below one. Freeze before opening holdout.",
+  "schedule": "0f10c75945fd91b50f534ed822731dcf1900c2bef48e0787d0e96bdbf6b5d336"
+}

@@ -1,0 +1,13 @@
+{
+  "baseline": "c74edc3245fdb6547949f610e88b0009cef721cb",
+  "candidate": "e1a42d5ca86fedb4d56d4d798a447464d543c5dd",
+  "frozen_before_holdout": true,
+  "optimization_result_sha256": "5610c54bddea869bdc4deb7041bfe5ad29446d973a2945b6a53679fbd3edcd40",
+  "qualification_sha256": "4653ed80cab7ff08bf91c622b92789b9fae6034c979baf52287f8e08d813a643",
+  "emitted_sha256": "d552d143c123ef4d59b24eecbd9e2f0640dbabb847bca1ca2dc1c05a6e7b8fa6",
+  "timed_sha256": "85cb7eec77676805111ab2730d587f452022b04c5cadbcc4ad5f0ceae0f47e3f",
+  "all_layouts_sha256": "2a884e200692a219b18d301f5fb8f73471695242ca75a43f439dae2ff58f3ad1",
+  "recovery_sha256": "01b68757b105f51e17c71a34826e0a6b057a0ee0746b6d00a83d6e975c15478d",
+  "direct_checks_sha256": "fb387f88d56d9157a5f6d89420afcc6209760bd99beb3a8fbd706cd2a9d04213",
+  "reason": "Both changed complete calls and small compiled entry improve with all four planned layouts equally weighted. Stock entry is inconclusive with losses in the primary and indexed-load-matched layouts, a gain at 0x2e00 and no clear effect at 0x2e80. Keep the gains and investigate that placement-dependent regression. No change to the large streamed path or the other 27 optimization objects. No new parity crossing."
+}

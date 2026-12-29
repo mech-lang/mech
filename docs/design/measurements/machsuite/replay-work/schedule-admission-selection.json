@@ -1,0 +1,15 @@
+{
+  "baseline": "16d8b4a02e69414d7e5d2561ed1bd53aba3c8ad9",
+  "candidate": "c9e7c9fb9c882e6e7240344551453ba533e3ec42",
+  "frozen_before_holdout": true,
+  "optimization_result_sha256": "a4ccceaf70a4f7f7695281e471a4662e756c4eaa48575f7f0fbdf67c4c3750b5",
+  "qualification_sha256": "51ee03d372ba613d1e392bc67bfa28c220928438752f5b478d025b84bcf68347",
+  "emitted_sha256": "368148d399082dde3f588899c59df42a0f413e1ae6e090e987f764bd14779aa0",
+  "timed_sha256": "7fbbf697a38cecdaac8749480496f2cbaa06412c14e030561c402ebbee6120f2",
+  "all_layouts_sha256": "dd5a327402bf5a12d20074706d2ded35f0cdbf4a5cf289587e6e2bbaa5d3c5b1",
+  "recovery_sha256": "7164469510c78990a5c6ca00a67b2abdb6586ee29d76a462a774e0a406ba7dc5",
+  "direct_checks_sha256": "8ff6d8c65ab4ef79b97833acef56e7f79f6668931bb870e378e5b6ac909ccbbd",
+  "reason": "The four equally weighted matched placements support improvements in md-grid/large/entry, md-grid/large/whole, md-grid/small/entry, md-grid/small/whole, md-grid/stock/whole. Confirmed losses in the changed code: none. The stock complete-call loss in the primary placement reverses with all four placements combined. Keep the five supported effects and report stock entry as inconclusive.",
+  "alignment_sha256": "7d58fba2456a70abdd1812a5613a5220357d0c0a540b067b6b792a331a6c4a40",
+  "experiment_sha256": "1e3de79d50a593b38c4b73730720596ed2d24d6a0c508e1caf12c5f10bcf62cb"
+}

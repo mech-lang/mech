@@ -1,0 +1,269 @@
+{
+  "backprop/small": {
+    "text": {
+      "A": {
+        "object_sha256": "aefc30ef7eae9ac37af52a3e4f9dab89c1f0e704294b8ea16b843fae237260b2",
+        "stack_bytes": 4304,
+        "code_bytes": 67376
+      },
+      "B": {
+        "object_sha256": "42873ec9a9078e4c883858d7750281bf1a4ccb83657f56087d8548a64946e2f5",
+        "stack_bytes": 3936,
+        "code_bytes": 65480
+      }
+    },
+    "update_loops": {
+      "A": {
+        "symbol": "_.Lfn13",
+        "offset": 1896,
+        "address": 12520,
+        "words": [
+          "8b0002d8",
+          "ad404f14",
+          "8b000198",
+          "ad405716",
+          "6e76de36",
+          "6e72ded6",
+          "4ef6d694",
+          "6e75de35",
+          "6e72deb5",
+          "4ef5d673",
+          "8b0002f8",
+          "ad004f14",
+          "91008000",
+          "6e74de94",
+          "1e742815",
+          "5e180694",
+          "1e742ab4",
+          "6e73de73",
+          "1e732a94",
+          "5e180673",
+          "1e732a80",
+          "eb14001f",
+          "54fffd43"
+        ]
+      },
+      "B": {
+        "symbol": "_.Lfn13",
+        "offset": 1896,
+        "address": 12520,
+        "words": [
+          "8b0002d8",
+          "ad404f14",
+          "8b000198",
+          "ad405716",
+          "6e76de36",
+          "6e72ded6",
+          "4ef6d694",
+          "6e75de35",
+          "6e72deb5",
+          "4ef5d673",
+          "8b0002f8",
+          "ad004f14",
+          "91008000",
+          "6e74de94",
+          "1e742815",
+          "5e180694",
+          "1e742ab4",
+          "6e73de73",
+          "1e732a94",
+          "5e180673",
+          "1e732a80",
+          "eb14001f",
+          "54fffd43"
+        ]
+      }
+    },
+    "removed_request": {
+      "offset": "0x3a54",
+      "cells": 192,
+      "bytes": 1536,
+      "zeroed": 0,
+      "allocator_calls": 0
+    },
+    "allocation_counts": [
+      820,
+      779
+    ],
+    "omitted_copy_cells": 7872,
+    "omitted_payload_bytes": 62976
+  },
+  "backprop/stock": {
+    "text": {
+      "A": {
+        "object_sha256": "d9edc041cfdab627abeb253621c3ac6de9f9176eca2ebd4b0cf9d14d0c2eec24",
+        "stack_bytes": 4304,
+        "code_bytes": 67376
+      },
+      "B": {
+        "object_sha256": "470d63838256edad5e3aea514180952f9f420ab0d76432b0c7ec24fbbf809f30",
+        "stack_bytes": 3936,
+        "code_bytes": 65480
+      }
+    },
+    "update_loops": {
+      "A": {
+        "symbol": "_.Lfn13",
+        "offset": 1896,
+        "address": 12520,
+        "words": [
+          "8b0002d8",
+          "ad404f14",
+          "8b000198",
+          "ad405716",
+          "6e76de36",
+          "6e72ded6",
+          "4ef6d694",
+          "6e75de35",
+          "6e72deb5",
+          "4ef5d673",
+          "8b0002f8",
+          "ad004f14",
+          "91008000",
+          "6e74de94",
+          "1e742815",
+          "5e180694",
+          "1e742ab4",
+          "6e73de73",
+          "1e732a94",
+          "5e180673",
+          "1e732a80",
+          "eb14001f",
+          "54fffd43"
+        ]
+      },
+      "B": {
+        "symbol": "_.Lfn13",
+        "offset": 1896,
+        "address": 12520,
+        "words": [
+          "8b0002d8",
+          "ad404f14",
+          "8b000198",
+          "ad405716",
+          "6e76de36",
+          "6e72ded6",
+          "4ef6d694",
+          "6e75de35",
+          "6e72deb5",
+          "4ef5d673",
+          "8b0002f8",
+          "ad004f14",
+          "91008000",
+          "6e74de94",
+          "1e742815",
+          "5e180694",
+          "1e742ab4",
+          "6e73de73",
+          "1e732a94",
+          "5e180673",
+          "1e732a80",
+          "eb14001f",
+          "54fffd43"
+        ]
+      }
+    },
+    "removed_request": {
+      "offset": "0x3a54",
+      "cells": 192,
+      "bytes": 1536,
+      "zeroed": 0,
+      "allocator_calls": 0
+    },
+    "allocation_counts": [
+      3260,
+      3097
+    ],
+    "omitted_copy_cells": 31296,
+    "omitted_payload_bytes": 250368
+  },
+  "backprop/large": {
+    "text": {
+      "A": {
+        "object_sha256": "5466579881bec48fcb979857c9a459eef5171e3e1222a48241a97084e0531c98",
+        "stack_bytes": 4304,
+        "code_bytes": 67376
+      },
+      "B": {
+        "object_sha256": "462ef32ff55725c4d7a230655c5ce1755d7cfee078ac08f16cc554f3e484024c",
+        "stack_bytes": 3936,
+        "code_bytes": 65480
+      }
+    },
+    "update_loops": {
+      "A": {
+        "symbol": "_.Lfn13",
+        "offset": 1896,
+        "address": 12520,
+        "words": [
+          "8b0002d8",
+          "ad404f14",
+          "8b000198",
+          "ad405716",
+          "6e76de36",
+          "6e72ded6",
+          "4ef6d694",
+          "6e75de35",
+          "6e72deb5",
+          "4ef5d673",
+          "8b0002f8",
+          "ad004f14",
+          "91008000",
+          "6e74de94",
+          "1e742815",
+          "5e180694",
+          "1e742ab4",
+          "6e73de73",
+          "1e732a94",
+          "5e180673",
+          "1e732a80",
+          "eb14001f",
+          "54fffd43"
+        ]
+      },
+      "B": {
+        "symbol": "_.Lfn13",
+        "offset": 1896,
+        "address": 12520,
+        "words": [
+          "8b0002d8",
+          "ad404f14",
+          "8b000198",
+          "ad405716",
+          "6e76de36",
+          "6e72ded6",
+          "4ef6d694",
+          "6e75de35",
+          "6e72deb5",
+          "4ef5d673",
+          "8b0002f8",
+          "ad004f14",
+          "91008000",
+          "6e74de94",
+          "1e742815",
+          "5e180694",
+          "1e742ab4",
+          "6e73de73",
+          "1e732a94",
+          "5e180673",
+          "1e732a80",
+          "eb14001f",
+          "54fffd43"
+        ]
+      }
+    },
+    "removed_request": {
+      "offset": "0x3a54",
+      "cells": 192,
+      "bytes": 1536,
+      "zeroed": 0,
+      "allocator_calls": 0
+    },
+    "allocation_counts": [
+      6520,
+      6194
+    ],
+    "omitted_copy_cells": 62592,
+    "omitted_payload_bytes": 500736
+  }
+}

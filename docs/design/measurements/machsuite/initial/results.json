@@ -1,0 +1,171 @@
+{
+  "compiler_commit": "38373ecb6ea23a8856168c5e5904cca962b362b3",
+  "machine": "Apple M3",
+  "clang": "Homebrew clang version 23.1.4",
+  "cases": {
+    "spmv": {
+      "mech_driver_sha256": "ed4823d4da5b6a045e331db30e3be7ffd9ed3109e7e456385fafefc823b4a36d",
+      "status": "qualified",
+      "object_sha256": "8caf55bbc32aed4b93265fcdd357762c988e0342adc0e97f4767a9917de2daff",
+      "binary_sha256": "c0d697d4757a761fc1b40df50e04356303103ec32ab13331942922afdc2c09ab",
+      "output_sha256": "c9ae0def72dd76626cfb4475077daaa405d7f8bb7011d93cae413899d546ba03",
+      "max_absolute_error": 0.0,
+      "c_median_ns": 2208.0,
+      "ratio": 2.4721467391304346,
+      "mech_median_ns": 5458.5,
+      "ci95": [
+        2.312901843120446,
+        2.578024007386888
+      ]
+    },
+    "md": {
+      "mech_driver_sha256": "ed4823d4da5b6a045e331db30e3be7ffd9ed3109e7e456385fafefc823b4a36d",
+      "status": "qualified",
+      "object_sha256": "cfa272927306dea94213ccd69f7917bb4f6a22351faf7ccc2a07b2f1bc21adff",
+      "binary_sha256": "97e0d65027aad6935cf1a5b493e3e477ba41060c9eb18b44c35d2dab0a515ae2",
+      "output_sha256": "1c076754125b06b72326b3161daafd243cf54a3b7d3cbec60188e663b70b8296",
+      "max_absolute_error": 0.0,
+      "c_median_ns": 7125.0,
+      "ratio": 10.020491228070176,
+      "mech_median_ns": 71396.0,
+      "ci95": [
+        9.906526315789474,
+        10.147401306447032
+      ]
+    },
+    "fft": {
+      "mech_driver_sha256": "0a7fedf07b8dcff419938dae70aa8781852cb5cbf7ffb396e377e521449f7c89",
+      "status": "qualified",
+      "object_sha256": "61028bd9aec6f403de8323ecfa24bc2f643f599c4ab28ac9e46e9166b916e4a3",
+      "binary_sha256": "c9f4e9a36a8d489b737a9fe22650b58e38a219ab9313870ce62a7a25fa4d7ce7",
+      "output_sha256": "c355ad9d6a0609477e2c5f1045fbc21f2fecbabb4826f505de91ec83189fc92c",
+      "max_absolute_error": 0.0,
+      "c_median_ns": 6125.0,
+      "ratio": 8.959183673469388,
+      "mech_median_ns": 54875.0,
+      "ci95": [
+        8.793812789028863,
+        9.180583333333333
+      ]
+    },
+    "merge": {
+      "mech_driver_sha256": "ed4823d4da5b6a045e331db30e3be7ffd9ed3109e7e456385fafefc823b4a36d",
+      "status": "qualified",
+      "object_sha256": "e6d3440f9060d294ce170676325b26c0ec9a6ccb0d67cd63ad15b960bb8c6f87",
+      "binary_sha256": "c2ee00bb8fe2a149e1f4f0b3eeb09f0d94ff2a39630f2bc3d8d2be19b0d9a7a0",
+      "output_sha256": "242f934fb91d1d45f3f9cde4c84662fa8393a22903f2fcefd64e236aa9baaff8",
+      "max_absolute_error": 0.0,
+      "c_median_ns": 34104.5,
+      "ratio": 20.90265214267912,
+      "mech_median_ns": 712874.5,
+      "ci95": [
+        20.48555270070478,
+        21.013470588235293
+      ]
+    },
+    "viterbi": {
+      "mech_driver_sha256": "ed4823d4da5b6a045e331db30e3be7ffd9ed3109e7e456385fafefc823b4a36d",
+      "status": "qualified",
+      "object_sha256": "dbec0f39e2c2da8975e12f1f23352eb90bb331a532a1b0405526d88bf27693a8",
+      "binary_sha256": "10e9178f95ab00f7aeb38a0ec15b28a305e30ab5953c00c73388c50295579e96",
+      "output_sha256": "1ab97f57e3bea073cb023b69173612f231d31854a402ffa7dfd83807e202142d",
+      "max_absolute_error": 0.0,
+      "c_median_ns": 222041.5,
+      "ratio": 40.16037767714594,
+      "mech_median_ns": 8917270.5,
+      "ci95": [
+        39.63009609376925,
+        40.369786701486
+      ]
+    },
+    "bfs": {
+      "mech_driver_sha256": "ed4823d4da5b6a045e331db30e3be7ffd9ed3109e7e456385fafefc823b4a36d",
+      "status": "qualified",
+      "object_sha256": "dd1d65a0d895b157643ca66dd98382299c75bef37c2c1dd2467c7e7a688e0893",
+      "binary_sha256": "e043c2511bf7278eefa577088a65c8732e697817e3c821ba6c35833351250c9b",
+      "output_sha256": "ed66234065e64d0467e9c4d52868aeef6f0c1accfd33514fc252e6da7dff8bda",
+      "max_absolute_error": 0.0,
+      "c_median_ns": 4520.5,
+      "ratio": 13.166795708439333,
+      "mech_median_ns": 59520.5,
+      "ci95": [
+        12.896432432432432,
+        13.437789033252587
+      ]
+    },
+    "nw": {
+      "mech_driver_sha256": "ed4823d4da5b6a045e331db30e3be7ffd9ed3109e7e456385fafefc823b4a36d",
+      "status": "qualified",
+      "object_sha256": "abe8004beb965208c59640bf42dc6b3ed1365c26e69eeb61bf643e88c32073dc",
+      "binary_sha256": "1088bbd817352c822ad9b5b5e71a359669aacd92101936ecbad9f2ef095b678d",
+      "output_sha256": "06d79a4320c68ad770e555db5361dc4ac75d7ea53aa7d906416c067e507bf405",
+      "max_absolute_error": 0.0,
+      "c_median_ns": 28521.0,
+      "ratio": 8.598208337716068,
+      "mech_median_ns": 245229.5,
+      "ci95": [
+        8.461056277056278,
+        8.677137625017608
+      ]
+    }
+  },
+  "boundary": "Prepared compiled entry, with one untimed warm-up and a cache wash before each timed call",
+  "blocks": 48,
+  "plan_sha256": "c7021eb3d97c5594bc457d8e005bed58adc0e4014f9a6b6d058a0f509c2e125e",
+  "observations_sha256": "e851cb46cb3fae68f2e35ff8098413d67005d5bc833a07df603dfc953039cf08",
+  "upstream_commit": "6236e593012cb86b0d2f08d9fb9ba0411ff989b4",
+  "geometric_mean_ratio": 11.125068810002208,
+  "qualified_cases": 7,
+  "cases_with_upper_ci_below_parity": 0,
+  "earlier_compile_diagnostics": {
+    "viterbi": {
+      "integer_transpose": "Backend(\"compact source operation has no executable implementation at site 204: MatrixTranspose\")"
+    },
+    "merge": {
+      "narrow_layout": "Backend(\"canonical native artifact lowering: UnsupportedNode { node: NodeId(0), feature: \\\"native collected element kind\\\" }\")",
+      "integer_transpose": "Backend(\"compact source operation has no executable implementation at site 22: MatrixTranspose\")"
+    },
+    "bfs": {
+      "narrow_layout": "Backend(\"canonical native artifact lowering: WitnessTypeMismatch { node: NodeId(0) }\")",
+      "integer_transpose": "Backend(\"compact source operation has no executable implementation at site 22: MatrixTranspose\")"
+    },
+    "md": {
+      "narrow_layout": "Backend(\"canonical native artifact lowering: WitnessTypeMismatch { node: NodeId(0) }\")"
+    },
+    "fft": {},
+    "nw": {
+      "narrow_layout": "Backend(\"canonical native artifact lowering: UnsupportedNode { node: NodeId(0), feature: \\\"native collected element kind\\\" }\")",
+      "integer_transpose": "Backend(\"compact source operation has no executable implementation at site 55: MatrixTranspose\")"
+    },
+    "spmv": {
+      "narrow_layout": "Backend(\"canonical native artifact lowering: WitnessTypeMismatch { node: NodeId(0) }\")"
+    }
+  },
+  "compiler_controls": {
+    "doitgen": {
+      "archived": "1626a42f58fdd30db02eb15766eb900694a2f9c722cb9b1b877f732f4c642ff8",
+      "typed": "1626a42f58fdd30db02eb15766eb900694a2f9c722cb9b1b877f732f4c642ff8",
+      "accepted_object": "1626a42f58fdd30db02eb15766eb900694a2f9c722cb9b1b877f732f4c642ff8",
+      "same_bytes_as_archived": true,
+      "same_bytes_as_accepted": true
+    },
+    "jacobi-1d": {
+      "archived": "25f3e28293bbd62bb93c7b5695690e0bd8b82706f5ffe24ce0f70e209c9593ea",
+      "typed": "25f3e28293bbd62bb93c7b5695690e0bd8b82706f5ffe24ce0f70e209c9593ea",
+      "accepted_object": "25f3e28293bbd62bb93c7b5695690e0bd8b82706f5ffe24ce0f70e209c9593ea",
+      "same_bytes_as_archived": true,
+      "same_bytes_as_accepted": true
+    },
+    "fft": {
+      "archived": "61028bd9aec6f403de8323ecfa24bc2f643f599c4ab28ac9e46e9166b916e4a3",
+      "rebuilt": "61028bd9aec6f403de8323ecfa24bc2f643f599c4ab28ac9e46e9166b916e4a3",
+      "same_object_bytes": true
+    }
+  },
+  "clang_optimization_flags": [
+    "-O3",
+    "-mcpu=native",
+    "-fno-fast-math",
+    "-ffp-contract=off"
+  ]
+}

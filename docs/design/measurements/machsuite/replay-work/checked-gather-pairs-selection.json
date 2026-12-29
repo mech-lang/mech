@@ -1,0 +1,7 @@
+{
+  "baseline": "9e412bf69c77ceb0d79eb30d19e5dedbaf2a4f5c",
+  "candidate": "5463751d115576dcd3e1f3aadbfef9c3eb06b125",
+  "optimization_result_sha256": "9970b5479f186cef11f827cd60ec098768351581dde98358cac9a5da1fa5da82",
+  "frozen_before_holdout": true,
+  "reason": "Kept the stock ELLPACK compiled-entry improvement of 6.3 percent, paired 95 percent range 0.5 to 13.8 percent. The first alternate placement also improved by 6.7 percent. The second was inconclusive. The stock and large complete losses and the large entry loss on the primary schedule remain repair targets. The placement comparisons vary and every sample is retained. Selection used optimization data."
+}

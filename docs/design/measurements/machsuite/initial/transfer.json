@@ -1,0 +1,127 @@
+{
+  "before_commit": "58c085a5e508b21766482d5c12c45009d53871f3",
+  "after_commit": "38373ecb6ea23a8856168c5e5904cca962b362b3",
+  "hardware": "Apple M3",
+  "clang": "Homebrew clang version 23.1.4",
+  "boundary": "Prepared compiled entry, with one untimed warm-up and a cache wash before each timed call",
+  "blocks": 48,
+  "before_qualified": 1,
+  "after_qualified": 7,
+  "after_all_seven_mech_c_geomean": 10.869867909421817,
+  "cases": {
+    "spmv": {
+      "after_mech_c": 2.410854451670778,
+      "after_mech_c_ci95": [
+        2.148,
+        2.586063682510383
+      ],
+      "before_mech_c": null,
+      "before_mech_c_ci95": null,
+      "before_over_after": null,
+      "before_over_after_ci95": null,
+      "mech_speedup_percent": null,
+      "before_compiled": false,
+      "before_detail": "Backend(\"compact source operation has no executable implementation at site 58: MatrixTranspose\")",
+      "after_compiled": true
+    },
+    "fft": {
+      "after_mech_c": 8.96474358974359,
+      "after_mech_c_ci95": [
+        8.8058956185567,
+        9.097166666666666
+      ],
+      "before_mech_c": null,
+      "before_mech_c_ci95": null,
+      "before_over_after": null,
+      "before_over_after_ci95": null,
+      "mech_speedup_percent": null,
+      "before_compiled": false,
+      "before_detail": "Backend(\"compact source operation has no executable implementation at site 73: MatrixTranspose\")",
+      "after_compiled": true
+    },
+    "md": {
+      "after_mech_c": 9.948009236582465,
+      "after_mech_c_ci95": [
+        9.809655937846836,
+        10.101346057973078
+      ],
+      "before_mech_c": null,
+      "before_mech_c_ci95": null,
+      "before_over_after": null,
+      "before_over_after_ci95": null,
+      "mech_speedup_percent": null,
+      "before_compiled": false,
+      "before_detail": "Backend(\"compact source operation has no executable implementation at site 22: MatrixTranspose\")",
+      "after_compiled": true
+    },
+    "viterbi": {
+      "after_mech_c": 37.86915638817254,
+      "after_mech_c_ci95": [
+        37.445352112676055,
+        38.13273935813385
+      ],
+      "before_mech_c": null,
+      "before_mech_c_ci95": null,
+      "before_over_after": null,
+      "before_over_after_ci95": null,
+      "mech_speedup_percent": null,
+      "before_compiled": false,
+      "before_detail": "Backend(\"compact source operation has no executable implementation at site 16: RangeInclusive\")",
+      "after_compiled": true
+    },
+    "nw": {
+      "after_mech_c": 8.635291028446389,
+      "after_mech_c_ci95": [
+        8.521143932005016,
+        8.743013215859031
+      ],
+      "before_mech_c": null,
+      "before_mech_c_ci95": null,
+      "before_over_after": null,
+      "before_over_after_ci95": null,
+      "mech_speedup_percent": null,
+      "before_compiled": false,
+      "before_detail": "Backend(\"canonical native artifact lowering: WitnessTypeMismatch { node: NodeId(0) }\")",
+      "after_compiled": true
+    },
+    "bfs": {
+      "after_mech_c": 12.147320504862405,
+      "after_mech_c_ci95": [
+        11.872076469391905,
+        12.641954146132418
+      ],
+      "before_mech_c": 12.16904614111318,
+      "before_mech_c_ci95": [
+        11.856401911929218,
+        12.66109503910854
+      ],
+      "before_over_after": 1.0017885126388226,
+      "before_over_after_ci95": [
+        0.9866413502109704,
+        1.0121197596590035
+      ],
+      "mech_speedup_percent": 0.17885126388226258,
+      "before_compiled": true,
+      "before_detail": "{\"metadata\":\"entry.metadata.json\",\"mode\":\"emit-compact\",\"path\":\"entry.o\",\"status\":\"ok\"}",
+      "after_compiled": true,
+      "identical_object_bytes": true
+    },
+    "merge": {
+      "after_mech_c": 20.9933488331028,
+      "after_mech_c_ci95": [
+        20.664361755765878,
+        21.124236162361623
+      ],
+      "before_mech_c": null,
+      "before_mech_c_ci95": null,
+      "before_over_after": null,
+      "before_over_after_ci95": null,
+      "mech_speedup_percent": null,
+      "before_compiled": false,
+      "before_detail": "Backend(\"canonical native artifact lowering: WitnessTypeMismatch { node: NodeId(0) }\")",
+      "after_compiled": true
+    }
+  },
+  "plan_sha256": "c84022bcdc21f7da09eb89f5094190217a33deb7cc6791bfc99807c94cb7634b",
+  "observations_sha256": "082e8b6fe53267e52c3be1c669b150ae0efa6442bf185fc8b3c5cc8215888995"
+}

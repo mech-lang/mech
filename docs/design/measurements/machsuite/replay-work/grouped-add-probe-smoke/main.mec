@@ -1,0 +1,16 @@
+#GroupAdd(data<[u64]:1,12>, bias<[u64]:1,4>, carried<[u64]:1,12>, spare<[u64]:1,3>, start<u64>, mode<u64>) => <([u64]:1,12, [u64]:1,12, [u64]:1,3)>
+  | :Start
+  | :Add(data<[u64]:1,12>, bias<[u64]:1,4>, carried<[u64]:1,12>, spare<[u64]:1,3>, i<u64>)
+  | :Done(data<[u64]:1,12>, carried<[u64]:1,12>, spare<[u64]:1,3>).
+#GroupAdd(data, bias, carried, spare, start, mode) -> :Start
+  :Start
+    | mode == 0u64 -> :Add([data[i] | i <- 1u64..=12u64], bias, carried, spare, start)
+    | * -> :Add(data, bias, carried, spare, start)
+  :Add(data, bias, carried, spare, i)
+    | i > 11u64 -> :Done(data, carried, spare)
+    | * -> {
+        ~next := data
+        next[i] = data[i] + bias[(i - 1u64) / 3u64 + 1u64]
+      } -> :Add(next, bias, carried, spare, i + 1u64)
+  :Done(data, carried, spare) => (data, carried, spare).
+#GroupAdd(data<[u64]:1,12>, bias<[u64]:1,4>, carried<[u64]:1,12>, spare<[u64]:1,3>, start<u64>, mode<u64>)

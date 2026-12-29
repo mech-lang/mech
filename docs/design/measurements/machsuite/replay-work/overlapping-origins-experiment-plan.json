@@ -1,0 +1,15 @@
+{
+  "previous": "dd83ff7962996e9098eda3a7af7b146d14b3b614",
+  "candidate": "c0ab28bd252dabadb80316e1de8afc16f34a68ef",
+  "profile": "269b1e5f8f98578f16fa7bb591ba6bf31a5107441d31cf037af4254211610c69",
+  "proof": "f517c3c2a4324e462024f6f729bc8d6fe5642404cb7e84579e5041a118c7ab87",
+  "changed": [
+    "md-grid/small",
+    "md-grid/stock",
+    "md-grid/large"
+  ],
+  "hypothesis": "Use two overlapping pairs for a run with three active fixed origins left. The final pair covers the last two real origins and the memo expires on the third result. Eliminate a separate single-origin visit to each member of each remaining neighborhood. Count duplicate arithmetic and stack traffic independently.",
+  "design": "All 30 primary cases. Every changed case gets two fixed entries and a first-paired-vector-division matched arm. Four equal layout weights with 48 paired blocks and all six ABC orders eight times per layout and boundary. 10000 bootstrap draws. Compiled entry and complete call.",
+  "criterion": "Retain supported local gains in changed cases. Diagnose confirmed tradeoffs. Ignore variation on identical workers. Parity requires both unrounded upper 95% Mech/C bounds below one. Freeze before opening holdout.",
+  "schedule": "16ace0287a6efe3e0cd90adc275f85d8b7820df154096f1350f479d29b0a1d03"
+}

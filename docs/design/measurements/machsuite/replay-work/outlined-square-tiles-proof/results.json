@@ -1,0 +1,398 @@
+{
+  "backprop/large": {
+    "before": {
+      "symbol": "_.Lfn10",
+      "loop": [
+        1932,
+        2032
+      ],
+      "groups": 1024,
+      "opcode_counts": {
+        "add": 4,
+        "ldp": 2,
+        "fmul.2d": 6,
+        "fsub.2d": 2,
+        "stp": 1,
+        "fadd": 4,
+        "mov": 2,
+        "uzp2.4s": 1,
+        "shl.4s": 1,
+        "umax.4s": 1,
+        "cmp": 1,
+        "b.lo": 1
+      },
+      "stack_operands_per_group": 0,
+      "loop_instructions_per_example": 26624,
+      "object_sha256": "519f751ff2b36b92c2a42927d5f495904e766f59531ca036847cfbf692eb354d",
+      "root_bytes": 70132,
+      "root_frame": 4832,
+      "matched": {
+        "entry/primary": {
+          "root": 4294987136,
+          "function": 4295290880,
+          "loop": 4295292812
+        },
+        "whole/primary": {
+          "root": 4294987008,
+          "function": 4295291776,
+          "loop": 4295293708
+        },
+        "entry/2e00": {
+          "root": 4294995456,
+          "function": 4295299200,
+          "loop": 4295301132
+        },
+        "entry/2e80": {
+          "root": 4294995584,
+          "function": 4295299328,
+          "loop": 4295301260
+        },
+        "whole/2e00": {
+          "root": 4294995456,
+          "function": 4295300224,
+          "loop": 4295302156
+        },
+        "whole/2e80": {
+          "root": 4294995584,
+          "function": 4295300352,
+          "loop": 4295302284
+        }
+      },
+      "root_text_sha256": "4c2f397ed8f5488d367882e625c0f463053cf68f939c81e4a3528db17c35879f",
+      "leaf_bytes": 2296
+    },
+    "after": {
+      "symbol": "_.Lfn10",
+      "loop": [
+        1940,
+        2120
+      ],
+      "groups": 512,
+      "opcode_counts": {
+        "add": 4,
+        "ldp": 4,
+        "fmul.2d": 12,
+        "fsub.2d": 4,
+        "stp": 2,
+        "fadd": 8,
+        "mov": 4,
+        "uzp2.4s": 2,
+        "shl.4s": 2,
+        "umax.4s": 2,
+        "cmp": 1,
+        "b.lo": 1
+      },
+      "stack_operands_per_group": 0,
+      "loop_instructions_per_example": 23552,
+      "object_sha256": "417a07386a1cf02549cbfe46b8d923975ca6671ea5fcc018f6f692b82b4ea68f",
+      "root_bytes": 70132,
+      "root_frame": 4832,
+      "matched": {
+        "entry/primary": {
+          "root": 4294987136,
+          "function": 4295290880,
+          "loop": 4295292820
+        },
+        "whole/primary": {
+          "root": 4294987008,
+          "function": 4295291776,
+          "loop": 4295293716
+        },
+        "entry/2e00": {
+          "root": 4294995456,
+          "function": 4295299200,
+          "loop": 4295301140
+        },
+        "entry/2e80": {
+          "root": 4294995584,
+          "function": 4295299328,
+          "loop": 4295301268
+        },
+        "whole/2e00": {
+          "root": 4294995456,
+          "function": 4295300224,
+          "loop": 4295302164
+        },
+        "whole/2e80": {
+          "root": 4294995584,
+          "function": 4295300352,
+          "loop": 4295302292
+        }
+      },
+      "root_text_sha256": "4c2f397ed8f5488d367882e625c0f463053cf68f939c81e4a3528db17c35879f",
+      "leaf_bytes": 2384
+    }
+  },
+  "backprop/small": {
+    "before": {
+      "symbol": "_.Lfn10",
+      "loop": [
+        1932,
+        2032
+      ],
+      "groups": 1024,
+      "opcode_counts": {
+        "add": 4,
+        "ldp": 2,
+        "fmul.2d": 6,
+        "fsub.2d": 2,
+        "stp": 1,
+        "fadd": 4,
+        "mov": 2,
+        "uzp2.4s": 1,
+        "shl.4s": 1,
+        "umax.4s": 1,
+        "cmp": 1,
+        "b.lo": 1
+      },
+      "stack_operands_per_group": 0,
+      "loop_instructions_per_example": 26624,
+      "object_sha256": "10b50024d0e7ae021bf57e722351651e0d17bae7092a8973a4a5d3d3bd9be2a5",
+      "root_bytes": 70132,
+      "root_frame": 4832,
+      "matched": {
+        "entry/primary": {
+          "root": 4294990848,
+          "function": 4295294592,
+          "loop": 4295296524
+        },
+        "whole/primary": {
+          "root": 4294990720,
+          "function": 4295295488,
+          "loop": 4295297420
+        },
+        "entry/2e00": {
+          "root": 4294995456,
+          "function": 4295299200,
+          "loop": 4295301132
+        },
+        "entry/2e80": {
+          "root": 4294995584,
+          "function": 4295299328,
+          "loop": 4295301260
+        },
+        "whole/2e00": {
+          "root": 4294995456,
+          "function": 4295300224,
+          "loop": 4295302156
+        },
+        "whole/2e80": {
+          "root": 4294995584,
+          "function": 4295300352,
+          "loop": 4295302284
+        }
+      },
+      "root_text_sha256": "28a37066a1294dfbf5a73f3495b7d0815c1311456f56a8f02a7943b0c4c1e91f",
+      "leaf_bytes": 2296
+    },
+    "after": {
+      "symbol": "_.Lfn10",
+      "loop": [
+        1940,
+        2120
+      ],
+      "groups": 512,
+      "opcode_counts": {
+        "add": 4,
+        "ldp": 4,
+        "fmul.2d": 12,
+        "fsub.2d": 4,
+        "stp": 2,
+        "fadd": 8,
+        "mov": 4,
+        "uzp2.4s": 2,
+        "shl.4s": 2,
+        "umax.4s": 2,
+        "cmp": 1,
+        "b.lo": 1
+      },
+      "stack_operands_per_group": 0,
+      "loop_instructions_per_example": 23552,
+      "object_sha256": "7c551d9aef59ea17326709f5e32bca679d3b454c45209ba831496392e9979053",
+      "root_bytes": 70132,
+      "root_frame": 4832,
+      "matched": {
+        "entry/primary": {
+          "root": 4294990848,
+          "function": 4295294592,
+          "loop": 4295296532
+        },
+        "whole/primary": {
+          "root": 4294990720,
+          "function": 4295295488,
+          "loop": 4295297428
+        },
+        "entry/2e00": {
+          "root": 4294995456,
+          "function": 4295299200,
+          "loop": 4295301140
+        },
+        "entry/2e80": {
+          "root": 4294995584,
+          "function": 4295299328,
+          "loop": 4295301268
+        },
+        "whole/2e00": {
+          "root": 4294995456,
+          "function": 4295300224,
+          "loop": 4295302164
+        },
+        "whole/2e80": {
+          "root": 4294995584,
+          "function": 4295300352,
+          "loop": 4295302292
+        }
+      },
+      "root_text_sha256": "28a37066a1294dfbf5a73f3495b7d0815c1311456f56a8f02a7943b0c4c1e91f",
+      "leaf_bytes": 2384
+    }
+  },
+  "backprop/stock": {
+    "before": {
+      "symbol": "_.Lfn10",
+      "loop": [
+        1932,
+        2032
+      ],
+      "groups": 1024,
+      "opcode_counts": {
+        "add": 4,
+        "ldp": 2,
+        "fmul.2d": 6,
+        "fsub.2d": 2,
+        "stp": 1,
+        "fadd": 4,
+        "mov": 2,
+        "uzp2.4s": 1,
+        "shl.4s": 1,
+        "umax.4s": 1,
+        "cmp": 1,
+        "b.lo": 1
+      },
+      "stack_operands_per_group": 0,
+      "loop_instructions_per_example": 26624,
+      "object_sha256": "53853895dd10f5c4a8359431f1a2883560c88af8a55a870fac65530fe70c29a8",
+      "root_bytes": 70132,
+      "root_frame": 4832,
+      "matched": {
+        "entry/primary": {
+          "root": 4294991616,
+          "function": 4295295360,
+          "loop": 4295297292
+        },
+        "whole/primary": {
+          "root": 4294991488,
+          "function": 4295296256,
+          "loop": 4295298188
+        },
+        "entry/2e00": {
+          "root": 4294995456,
+          "function": 4295299200,
+          "loop": 4295301132
+        },
+        "entry/2e80": {
+          "root": 4294995584,
+          "function": 4295299328,
+          "loop": 4295301260
+        },
+        "whole/2e00": {
+          "root": 4294995456,
+          "function": 4295300224,
+          "loop": 4295302156
+        },
+        "whole/2e80": {
+          "root": 4294995584,
+          "function": 4295300352,
+          "loop": 4295302284
+        }
+      },
+      "root_text_sha256": "cb7c2d00d2bedba250acbf75eab0bf653fd8793638ac5c9f991c96378f09e8c0",
+      "leaf_bytes": 2296,
+      "samples": {
+        "173": {
+          "total": 4580,
+          "update": 1642,
+          "sum_stack": 0
+        },
+        "277": {
+          "total": 2823,
+          "update": 1023,
+          "sum_stack": 0
+        }
+      }
+    },
+    "after": {
+      "symbol": "_.Lfn10",
+      "loop": [
+        1940,
+        2120
+      ],
+      "groups": 512,
+      "opcode_counts": {
+        "add": 4,
+        "ldp": 4,
+        "fmul.2d": 12,
+        "fsub.2d": 4,
+        "stp": 2,
+        "fadd": 8,
+        "mov": 4,
+        "uzp2.4s": 2,
+        "shl.4s": 2,
+        "umax.4s": 2,
+        "cmp": 1,
+        "b.lo": 1
+      },
+      "stack_operands_per_group": 0,
+      "loop_instructions_per_example": 23552,
+      "object_sha256": "2090bca22f94ccb7d175ef6e51c2df09dd748d02a341a2fe5c4fd7cd40d52eb8",
+      "root_bytes": 70132,
+      "root_frame": 4832,
+      "matched": {
+        "entry/primary": {
+          "root": 4294991616,
+          "function": 4295295360,
+          "loop": 4295297300
+        },
+        "whole/primary": {
+          "root": 4294991488,
+          "function": 4295296256,
+          "loop": 4295298196
+        },
+        "entry/2e00": {
+          "root": 4294995456,
+          "function": 4295299200,
+          "loop": 4295301140
+        },
+        "entry/2e80": {
+          "root": 4294995584,
+          "function": 4295299328,
+          "loop": 4295301268
+        },
+        "whole/2e00": {
+          "root": 4294995456,
+          "function": 4295300224,
+          "loop": 4295302164
+        },
+        "whole/2e80": {
+          "root": 4294995584,
+          "function": 4295300352,
+          "loop": 4295302292
+        }
+      },
+      "root_text_sha256": "cb7c2d00d2bedba250acbf75eab0bf653fd8793638ac5c9f991c96378f09e8c0",
+      "leaf_bytes": 2384,
+      "samples": {
+        "173": {
+          "total": 4567,
+          "update": 1630,
+          "sum_stack": 0
+        },
+        "277": {
+          "total": 2823,
+          "update": 1010,
+          "sum_stack": 0
+        }
+      }
+    }
+  }
+}

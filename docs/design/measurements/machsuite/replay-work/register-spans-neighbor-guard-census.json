@@ -1,0 +1,44 @@
+{
+  "md-grid/small": {
+    "fixture_sha256": "320004f9413b868d9e85784ef87c65c917e40288243a7e05f76363c32ea485ce",
+    "object_sha256": "8ebe9bf41215afa565d7dc4533562e53ec4b99790ccde56ce477f0698dd09f81",
+    "record_visits": 489,
+    "guarded_pairs": 639,
+    "unresolved_probes": 39,
+    "unpaired_members": 414,
+    "single_tails": 282,
+    "old_transfers": 1692,
+    "new_transfers": 1092,
+    "old_loads": 5076,
+    "new_loads": 3276,
+    "extra_read_bytes": 1872
+  },
+  "md-grid/stock": {
+    "fixture_sha256": "67f46a0b1b29d8a8e1894f58a59d3c440982edc01eed493967989f145beb998c",
+    "object_sha256": "2263ac0b940e21efea4f950ba98b47070a8f268d67e00aae1ea670525b9397bb",
+    "record_visits": 1725,
+    "guarded_pairs": 2797,
+    "unresolved_probes": 111,
+    "unpaired_members": 1243,
+    "single_tails": 835,
+    "old_transfers": 6837,
+    "new_transfers": 4151,
+    "old_loads": 20511,
+    "new_loads": 12453,
+    "extra_read_bytes": 5328
+  },
+  "md-grid/large": {
+    "fixture_sha256": "1354a83bc346634fb637fa3672518b290d4702562d511c55b5056238d25a2c83",
+    "object_sha256": "858fec61331b3edcdb1522e6e82cb55cb27547c9a4b9496e22f38bef3707cb3d",
+    "record_visits": 6638,
+    "guarded_pairs": 10316,
+    "unresolved_probes": 346,
+    "unpaired_members": 4372,
+    "single_tails": 3165,
+    "old_transfers": 25004,
+    "new_transfers": 15034,
+    "old_loads": 75012,
+    "new_loads": 45102,
+    "extra_read_bytes": 16608
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "previous": "c74edc3245fdb6547949f610e88b0009cef721cb",
+  "candidate": "e1a42d5ca86fedb4d56d4d798a447464d543c5dd",
+  "profile": "21aadf43ce5ee69ff2d59d1474ecd84a649c6b9dbab248580c2028b006a114d3",
+  "proof": "d552d143c123ef4d59b24eecbd9e2f0640dbabb847bca1ca2dc1c05a6e7b8fa6",
+  "changed": [
+    "ellpack/small",
+    "ellpack/stock"
+  ],
+  "hypothesis": "Batch checked prefix rows to eliminate per-pair suffix control and SIMD predicate transfers. Measure the tradeoff against extra prefix gathers, indexed fix-ups and output rereads.",
+  "design": "All 30 primary cases. Every changed case gets two fixed entries and a first-indirect-load matched arm. Four equal layout weights with 48 paired blocks and all six ABC orders eight times per layout and boundary. 10000 bootstrap draws. Compiled entry and complete call.",
+  "criterion": "Retain supported local gains in changed cases. Diagnose confirmed tradeoffs. Ignore variation on identical workers. Parity requires both unrounded upper 95% Mech/C bounds below one. Freeze before opening holdout."
+}

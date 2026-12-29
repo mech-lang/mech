@@ -1,0 +1,33 @@
+md-grid/large A scalar updates 826 packed updates 582
+md-grid/large A fixed index guards 3 ['0x914', '0x938', '0x958']
+md-grid/large A clipping 216 0x9c4 0x9d0 ['0x9ec', '0x9f8', '0xa0c', '0xa14', '0xa20', '0xa28']
+md-grid/large A descriptor checks 1 0x174 0x2dc origin loop 0x7a0
+md-grid/large A range transitions 3150 instructions 15 stack bytes 96 body stack loads 0
+md-grid/large B scalar updates 826 packed updates 582
+md-grid/large B fixed index guards 0 []
+md-grid/large B clipping 216 0x964 0x970 ['0x98c', '0x998', '0x9b0', '0x9b8', '0x9c8', '0x9d0']
+md-grid/large B descriptor checks 1 0x16c 0x2d4 origin loop 0x794
+md-grid/large B range transitions 3150 instructions 15 stack bytes 96 body stack loads 0
+md-grid/large per two origin pairs 57 57 retained single 34
+md-grid/small A scalar updates 94 packed updates 68
+md-grid/small A fixed index guards 3 ['0x9cc', '0x9f0', '0xa18']
+md-grid/small A clipping 95 0xa84 0xa98 ['0x858', '0x86c', '0x880', '0x88c', '0x8a0', '0x8ac']
+md-grid/small A descriptor checks 1 0x174 0x2e4 origin loop 0x7a4
+md-grid/small A range transitions 226 instructions 15 stack bytes 96 body stack loads 0
+md-grid/small B scalar updates 94 packed updates 68
+md-grid/small B fixed index guards 0 []
+md-grid/small B clipping 95 0xa1c 0xa30 ['0x860', '0x874', '0x888', '0x894', '0x8a8', '0x8b4']
+md-grid/small B descriptor checks 1 0x174 0x2dc origin loop 0x79c
+md-grid/small B range transitions 226 instructions 15 stack bytes 96 body stack loads 0
+md-grid/small per two origin pairs 57 57 retained single 34
+md-grid/stock A scalar updates 262 packed updates 196
+md-grid/stock A fixed index guards 3 ['0x900', '0x920', '0x944']
+md-grid/stock A clipping 64 0x9b0 0x9bc ['0x9e0', '0x9ec', '0xa00', '0xa08', '0xa18', '0xa20']
+md-grid/stock A descriptor checks 1 0x178 0x2e8 origin loop 0x7b8
+md-grid/stock A range transitions 819 instructions 15 stack bytes 96 body stack loads 0
+md-grid/stock B scalar updates 262 packed updates 196
+md-grid/stock B fixed index guards 0 []
+md-grid/stock B clipping 64 0x950 0x95c ['0x980', '0x98c', '0x9a0', '0x9a8', '0x9b8', '0x9c0']
+md-grid/stock B descriptor checks 1 0x174 0x2dc origin loop 0x7ac
+md-grid/stock B range transitions 819 instructions 15 stack bytes 96 body stack loads 0
+md-grid/stock per two origin pairs 57 57 retained single 34

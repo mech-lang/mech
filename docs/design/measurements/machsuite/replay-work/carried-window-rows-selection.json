@@ -1,0 +1,15 @@
+{
+  "baseline": "9d0ae231941a11f41976020db1a551ad7ff3ee1f",
+  "candidate": "f5713c28e13cde916ce7a0b98aad162914d861d3",
+  "frozen_before_holdout": true,
+  "optimization_result_sha256": "6650cd4db51fce77d32939144121ecf9fd6f71f9c3519169f608282409fc0117",
+  "qualification_sha256": "665de3618f79947964fe59380699651e3d8b95aa5bcc72ee35987e029219a574",
+  "emitted_sha256": "39ddb91e32261c9d6aa556bbd0f335e1fadb3a8678d53e7b9a3b4e7bd9b84a8d",
+  "timed_sha256": "57ac28e3c04b4e6578c8f3da19abee2d4d5e22ef801486ad8dfc83e9122c8fb6",
+  "all_layouts_sha256": "de5831e8903d752a28fc804d26e25ae3550059d70719235abfdbb0c02a373e7c",
+  "recovery_sha256": "8bbca82a18d22f80f60e1e243c09468b9290480edb12305cba77e95e1a5255b9",
+  "direct_checks_sha256": "6aefeb2113fc240b1abc2b6ff7114bba785847eebc99f94b035cf15086ec6864",
+  "reason": "The four equally weighted matched placements support improvements in stencil3d/large/entry, stencil3d/large/whole. Confirmed losses in the changed code: none. Retain the supported large-input improvements at both boundaries. The other two sizes have no supported losses. Their tests and all active arithmetic, signed recovery, masks and output comparisons passed.",
+  "alignment_sha256": "90972013753e4ba4c2b70678fad3d1375a2836e0dedc2445be5b47dadb1ff7c9",
+  "experiment_sha256": "613b4e0c52f78ea2585b07f7dee0b9b98f1fe2e2bd3da505b516352803432afc"
+}

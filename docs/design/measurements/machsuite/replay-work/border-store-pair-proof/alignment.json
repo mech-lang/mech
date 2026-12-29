@@ -1,0 +1,30 @@
+{
+  "entry/stencil2d/stock": {
+    "A": {
+      "first_arithmetic": "0x10003f060",
+      "leaf": "0x10003ee80",
+      "verified_words": 435,
+      "worker": "e0215934f41b132ce0edcbee52fb675c5cc35ecd5dde0a80f11d770d80f2fb33"
+    },
+    "B": {
+      "first_arithmetic": "0x10003f060",
+      "leaf": "0x10003eea4",
+      "verified_words": 423,
+      "worker": "a70d3ee8c6c08d0befb7371aae177090e78d04547f2d2740ecd0079c06910fd1"
+    }
+  },
+  "whole/stencil2d/stock": {
+    "A": {
+      "first_arithmetic": "0x10003f160",
+      "leaf": "0x10003ef80",
+      "verified_words": 435,
+      "worker": "d22eeb4f80555522ab72924a9a8de457eb436b753fe789467abaa4a227946d31"
+    },
+    "B": {
+      "first_arithmetic": "0x10003f160",
+      "leaf": "0x10003efa4",
+      "verified_words": 423,
+      "worker": "869420700e122d1274a89a2343c4aa2fbded7ac4cbb24ab8d67d2effe5fc3762"
+    }
+  }
+}

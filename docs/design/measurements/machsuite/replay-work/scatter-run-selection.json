@@ -1,0 +1,7 @@
+{
+  "baseline": "956c90c7792591894fdcb02a8da53e9ecd929c84",
+  "candidate": "979026382d8ac4e98723d8ec0af5e361728020e6",
+  "optimization_result_sha256": "a4b3dc7f6b774e2a7d71cab151e5dcd4031821a8445af8523ce294f970266e3b",
+  "frozen_before_holdout": true,
+  "reason": "All six Radix Sort measurements improve with lower 95% speedup bounds above 1 under equal linked entry placement. Only the three Radix Sort optimization cases change their generated objects. The scatter run carries the same checked position and input through both writes, with exact checked recovery."
+}

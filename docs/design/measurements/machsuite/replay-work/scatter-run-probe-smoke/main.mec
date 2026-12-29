@@ -1,0 +1,26 @@
++> bits
+scatter-key(value<i64>, shift<u64>) => (key<u64>) :=
+  word<u64> := (value < 0i64? | true => value + 64i64 | false => value)
+  key := bits/and(bits/shift-right-wrap(word, shift), 3u64).
+
+#ScatterRows(items<[i64]:1,9>, seed<[i64]:1,12>, bins<[u64]:1,14>, shift<u64>, start<u64>, mode<u64>) => <([i64]:1,12, [u64]:1,14)>
+  | :Start
+  | :Place(items<[i64]:1,9>, dest<[i64]:1,12>, bins<[u64]:1,14>, shift<u64>, i<u64>)
+  | :Done(dest<[i64]:1,12>, bins<[u64]:1,14>).
+#ScatterRows(items, seed, bins, shift, start, mode) -> :Start
+  :Start
+    | mode == 0u64 -> :Place(items, [seed[i] | i <- 1u64..=12u64], [bins[i] | i <- 1u64..=14u64], shift, start)
+    | mode == 1u64 -> :Place(items, [seed[i] | i <- 1u64..=12u64], bins, shift, start)
+    | mode == 2u64 -> :Place(items, seed, [bins[i] | i <- 1u64..=14u64], shift, start)
+    | * -> :Place(items, seed, bins, shift, start)
+  :Place(items, dest, bins, shift, i)
+    | i > 9u64 -> :Done(dest, bins)
+    | * -> {
+        slot := scatter-key(items[i], shift) * 3u64 + (i - 1u64) / 3u64 + 2u64
+        ~next-output := dest
+        ~next-bins := bins
+        next-output[bins[slot] + 1u64] = items[i]
+        next-bins[slot] = bins[slot] + 1u64
+      } -> :Place(items, next-output, next-bins, shift, i + 1u64)
+  :Done(dest, bins) => (dest, bins).
+#ScatterRows(items<[i64]:1,9>, seed<[i64]:1,12>, bins<[u64]:1,14>, shift<u64>, start<u64>, mode<u64>)

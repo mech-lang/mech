@@ -1,0 +1,82 @@
+{
+  "35-6/original": {
+    "changed": false,
+    "cases": 96,
+    "words": 20160
+  },
+  "35-6/decoded": {
+    "changed": false,
+    "cases": 96,
+    "words": 20160
+  },
+  "34-7/original": {
+    "changed": true,
+    "cases": 96,
+    "words": 22848
+  },
+  "34-7/decoded": {
+    "changed": true,
+    "cases": 96,
+    "words": 22848
+  },
+  "33-8/original": {
+    "changed": true,
+    "cases": 96,
+    "words": 25344
+  },
+  "33-8/decoded": {
+    "changed": true,
+    "cases": 96,
+    "words": 25344
+  },
+  "36-9/original": {
+    "changed": true,
+    "cases": 96,
+    "words": 31104
+  },
+  "36-9/decoded": {
+    "changed": true,
+    "cases": 96,
+    "words": 31104
+  },
+  "13-14/original": {
+    "changed": false,
+    "cases": 96,
+    "words": 17472
+  },
+  "13-14/decoded": {
+    "changed": false,
+    "cases": 96,
+    "words": 17472
+  },
+  "12-15/original": {
+    "changed": true,
+    "cases": 96,
+    "words": 17280
+  },
+  "12-15/decoded": {
+    "changed": true,
+    "cases": 96,
+    "words": 17280
+  },
+  "15-16/original": {
+    "changed": true,
+    "cases": 96,
+    "words": 23040
+  },
+  "15-16/decoded": {
+    "changed": true,
+    "cases": 96,
+    "words": 23040
+  },
+  "14-17/original": {
+    "changed": true,
+    "cases": 96,
+    "words": 22848
+  },
+  "14-17/decoded": {
+    "changed": true,
+    "cases": 96,
+    "words": 22848
+  }
+}

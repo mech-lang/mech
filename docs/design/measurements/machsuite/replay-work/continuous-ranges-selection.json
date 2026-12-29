@@ -1,0 +1,15 @@
+{
+  "baseline": "e7c57b3e4d7586f98c43e42a687cd0e2912d668d",
+  "candidate": "9d0ae231941a11f41976020db1a551ad7ff3ee1f",
+  "frozen_before_holdout": true,
+  "optimization_result_sha256": "7acc4285a355478906f1b0a27bad78662b6aae5cb89f0143009b70f5c22cd47b",
+  "qualification_sha256": "760aea0c8a77c883db71186cf93137645563bd87fa671e311913604135676103",
+  "emitted_sha256": "4af6b4d3cb5e9177fd3b837f321c3a755e2e7bd617ec4c152d6c93278a31e587",
+  "timed_sha256": "57329bd2614f33e06d7525d052d2cf174f2ae4430d9d112108dfce9c5343bda7",
+  "all_layouts_sha256": "afea74e08643e369626995215be6f7b50b203efea96b11e884f695551f9f3240",
+  "recovery_sha256": "7164469510c78990a5c6ca00a67b2abdb6586ee29d76a462a774e0a406ba7dc5",
+  "direct_checks_sha256": "e47a5672595e6955997178feab201113c5308282650a7c2a5d61c83bf1a19d6f",
+  "reason": "The four equally weighted matched placements support improvements in md-grid/small/entry, md-grid/small/whole. Confirmed losses in the changed code: none. Preserve both small-input gains. Stock remains an open optimization target, large clears both upper bounds, and six vector stack loads fetch duplicate literals in the common loop.",
+  "alignment_sha256": "10eaf895d8beff20a1d1a39fb0682edba82e79b35baf7ced5a85837df09b4ec0",
+  "experiment_sha256": "942f3feb330c5bb5e93dba4a726c22071ca591a2ed6110c8f0764ba667c32b90"
+}

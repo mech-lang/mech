@@ -1,0 +1,10 @@
+{
+  "baseline": "757c4da3619e6d5137ae98145a8fea8cab52b834",
+  "candidate": "e60213bc7784eac829d65e934a53c4a3104c5a76",
+  "optimization_result_sha256": "c20637caed3f3f7b2bddf0995cd790b69a0c8014a570bd68ccf5574c901b5545",
+  "frozen_before_holdout": true,
+  "alternate_layout_sha256": "fd732a6dce07c2f1c4599c5b1271a41b154fcd99f8b2139b49b6eda6edc48671",
+  "aligned_arithmetic_sha256": "6c0beb5d1426f8d03ec9e5d5c3b2899b62b0b4b0b4ee24a447277383e1cae114",
+  "objects_sha256": "ce4e251d5e041b8855091dccab4c715e8db110bc733fd268ab04f9a4d5fd75af",
+  "reason": "Retain source-proved rectangular traversal. Small and large improve at compiled entry across the matched entry layouts. Large also improves on the primary comparison. The stock point difference at entry is inconclusive and stock has margin at both boundaries. The other 27 executable pairs match byte for byte."
+}

@@ -1,0 +1,7 @@
+{
+  "baseline": "8da56f539a9d3d486cb71275f102e2221ac266d5",
+  "candidate": "16e1e70b0b6fc0e21544bceb6265c39aac299e8b",
+  "optimization_result_sha256": "3d67dfa4864b526e3726153703ae6f7a70c72ffde7146768d6dc0efd1d57c713",
+  "frozen_before_holdout": true,
+  "reason": "All six Radix Sort speedup intervals exclude zero. The three sizes gained 10.3% complete and 10.7% on entry. Reducing wrap masks before paired stores replaces eight per-pair decisions with one group decision and preserves exact checked recovery. Other optimization executables unchanged. Selection precedes holdout."
+}

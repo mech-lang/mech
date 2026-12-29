@@ -1,0 +1,7 @@
+{
+  "baseline": "117add23f527a090fae1dbf204dac3e73d3d9ca3",
+  "candidate": "15c40902f247b7dd2d1b8191512836311aab8753",
+  "optimization_result_sha256": "1c6c5c9fcc0989bff6d4d6212c4565e69b493cdf1e4c5b34a5f2493ce5261652",
+  "frozen_before_holdout": true,
+  "reason": "Join adjacent reflected writes and ordered selections on independently proved private spans. Complete calls improved 31.9%, 32.4% and 27.3% at small, stock and large. Entry improved 31.7%, 31.4% and 27.3%. All six paired intervals favor the change. The other 27 pairs had identical binaries. Retain all supported gains before examining the nine holdouts."
+}

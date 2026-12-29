@@ -1,0 +1,77 @@
+{
+  "small": {
+    "object_sha256": "b3ec4d39476087b0cefa425676bc2f7f820cff321fba2d3bcceeba628d8360a1",
+    "checked_coordinate_range": [
+      2844,
+      3032
+    ],
+    "samples": {
+      "173": {
+        "execution": 5988,
+        "entry": 5965,
+        "coordinate_reads_comparison_and_bounds": 1725,
+        "entry_stack": 884,
+        "clang_entry": 6115,
+        "clang_entry_stack": 25
+      },
+      "277": {
+        "execution": 3700,
+        "entry": 3686,
+        "coordinate_reads_comparison_and_bounds": 1059,
+        "entry_stack": 550,
+        "clang_entry": 3774,
+        "clang_entry_stack": 8
+      }
+    }
+  },
+  "stock": {
+    "object_sha256": "67a3da0e44e5155dccbb2e5971d5725383e000743c3bfe7857e38eef927d6aff",
+    "checked_coordinate_range": [
+      2808,
+      2992
+    ],
+    "samples": {
+      "173": {
+        "execution": 6418,
+        "entry": 6396,
+        "coordinate_reads_comparison_and_bounds": 2191,
+        "entry_stack": 890,
+        "clang_entry": 6832,
+        "clang_entry_stack": 14
+      },
+      "277": {
+        "execution": 3939,
+        "entry": 3932,
+        "coordinate_reads_comparison_and_bounds": 1340,
+        "entry_stack": 574,
+        "clang_entry": 4218,
+        "clang_entry_stack": 9
+      }
+    }
+  },
+  "large": {
+    "object_sha256": "2174fd0cd31d4b5b8f9c956658f4aa6aeee8f6635fc1e0a162db2aba39d42d82",
+    "checked_coordinate_range": [
+      2868,
+      3052
+    ],
+    "samples": {
+      "173": {
+        "execution": 6757,
+        "entry": 6731,
+        "coordinate_reads_comparison_and_bounds": 2556,
+        "entry_stack": 1098,
+        "clang_entry": 6338,
+        "clang_entry_stack": 7
+      },
+      "277": {
+        "execution": 4167,
+        "entry": 4146,
+        "coordinate_reads_comparison_and_bounds": 1607,
+        "entry_stack": 718,
+        "clang_entry": 3795,
+        "clang_entry_stack": 7
+      }
+    }
+  }
+}

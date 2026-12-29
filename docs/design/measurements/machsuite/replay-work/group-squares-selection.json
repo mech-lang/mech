@@ -1,0 +1,7 @@
+{
+  "baseline": "f0f31cff3e27609e31b49b4395a16cddf927e107",
+  "candidate": "0bf4cc36bfa163d096fe2a540001d79e8733f8ff",
+  "optimization_result_sha256": "98b64198ad87d6e7c6d74db60cb3d9462110b8898e99e1463706f1d564687b7d",
+  "frozen_before_holdout": true,
+  "reason": "Keep regrouped full matrix sums on evidence from optimization cases. Matched large Backprop complete calls gained 0.9% (95% interval +0.6% to +1.2%) and small entry gained 2.4% (+1.0% to +3.6%). Small and stock complete-call estimates moved -0.6% and -0.1%, both inconclusive. The other 27 executables are unchanged. The two proven eliminated rereads are retained while reducing spill traffic in the next candidate."
+}

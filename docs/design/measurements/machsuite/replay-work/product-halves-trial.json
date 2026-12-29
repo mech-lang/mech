@@ -1,0 +1,7 @@
+{
+  "baseline": "41b8dd47564a16ece62d7b3ea0eb013d50cbc104",
+  "candidate": "4266d637f74b9f13b2a9c468d7d937fa9fd3f08e",
+  "optimization_result_sha256": "375d935a23c26e2fd2a204782d45e8f6dff235aa73706ed9fb45c81366a5a1c0",
+  "selected": false,
+  "reason": "Splitting each independent signed product sum shortens the dependence chain from nine instructions to six. It adds two instructions for eight results, with the same twelve packed loads and zero loop spills. Complete calls across all three changed cases moved from 1.463\u00d7 to 1.418\u00d7 (+3.2%) and compiled entry from 2.191\u00d7 to 2.154\u00d7 (+1.7%). Small complete reached 0.982\u00d7 with a 95% interval of 0.909\u00d7 to 1.118\u00d7. All six speedup intervals include zero, so the result is inconclusive. No loss elsewhere vetoed this experiment. Preserve the trial for work on the packing path. All 386 focused tests, 4,608 independent comparisons and 972 linked replay cases passed."
+}

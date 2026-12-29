@@ -1,0 +1,332 @@
+{
+  "stencil2d/small": {
+    "changed": false,
+    "code": [
+      4280,
+      4280
+    ],
+    "frame": [
+      320,
+      320
+    ]
+  },
+  "radix/small": {
+    "changed": true,
+    "code": [
+      10084,
+      9712
+    ],
+    "frame": [
+      384,
+      384
+    ]
+  },
+  "merge/small": {
+    "changed": true,
+    "code": [
+      4888,
+      4616
+    ],
+    "frame": [
+      304,
+      304
+    ]
+  },
+  "nw/small": {
+    "changed": true,
+    "code": [
+      7404,
+      6276
+    ],
+    "frame": [
+      400,
+      384
+    ]
+  },
+  "stencil3d/small": {
+    "changed": false,
+    "code": [
+      3112,
+      3112
+    ],
+    "frame": [
+      512,
+      512
+    ]
+  },
+  "ellpack/small": {
+    "changed": false,
+    "code": [
+      1952,
+      1952
+    ],
+    "frame": [
+      304,
+      304
+    ]
+  },
+  "md/small": {
+    "changed": true,
+    "code": [
+      5808,
+      5612
+    ],
+    "frame": [
+      416,
+      432
+    ]
+  },
+  "md-grid/small": {
+    "changed": true,
+    "code": [
+      5956,
+      5872
+    ],
+    "frame": [
+      384,
+      384
+    ]
+  },
+  "backprop/small": {
+    "changed": true,
+    "code": [
+      73632,
+      73424
+    ],
+    "frame": [
+      5504,
+      5456
+    ]
+  },
+  "spmv/small": {
+    "changed": false,
+    "code": [
+      2164,
+      2164
+    ],
+    "frame": [
+      320,
+      320
+    ]
+  },
+  "stencil2d/stock": {
+    "changed": false,
+    "code": [
+      4336,
+      4336
+    ],
+    "frame": [
+      320,
+      320
+    ]
+  },
+  "radix/stock": {
+    "changed": true,
+    "code": [
+      10084,
+      9712
+    ],
+    "frame": [
+      384,
+      384
+    ]
+  },
+  "merge/stock": {
+    "changed": true,
+    "code": [
+      4888,
+      4616
+    ],
+    "frame": [
+      304,
+      304
+    ]
+  },
+  "nw/stock": {
+    "changed": true,
+    "code": [
+      7392,
+      6260
+    ],
+    "frame": [
+      400,
+      368
+    ]
+  },
+  "stencil3d/stock": {
+    "changed": false,
+    "code": [
+      3200,
+      3200
+    ],
+    "frame": [
+      528,
+      528
+    ]
+  },
+  "ellpack/stock": {
+    "changed": false,
+    "code": [
+      1952,
+      1952
+    ],
+    "frame": [
+      304,
+      304
+    ]
+  },
+  "md/stock": {
+    "changed": true,
+    "code": [
+      5820,
+      5628
+    ],
+    "frame": [
+      416,
+      432
+    ]
+  },
+  "md-grid/stock": {
+    "changed": true,
+    "code": [
+      5924,
+      5852
+    ],
+    "frame": [
+      384,
+      384
+    ]
+  },
+  "backprop/stock": {
+    "changed": true,
+    "code": [
+      73632,
+      73424
+    ],
+    "frame": [
+      5504,
+      5456
+    ]
+  },
+  "spmv/stock": {
+    "changed": false,
+    "code": [
+      2164,
+      2164
+    ],
+    "frame": [
+      320,
+      320
+    ]
+  },
+  "stencil2d/large": {
+    "changed": false,
+    "code": [
+      4372,
+      4372
+    ],
+    "frame": [
+      320,
+      320
+    ]
+  },
+  "radix/large": {
+    "changed": true,
+    "code": [
+      10084,
+      9712
+    ],
+    "frame": [
+      384,
+      384
+    ]
+  },
+  "merge/large": {
+    "changed": true,
+    "code": [
+      4888,
+      4616
+    ],
+    "frame": [
+      304,
+      304
+    ]
+  },
+  "nw/large": {
+    "changed": true,
+    "code": [
+      7396,
+      6256
+    ],
+    "frame": [
+      400,
+      368
+    ]
+  },
+  "stencil3d/large": {
+    "changed": false,
+    "code": [
+      3288,
+      3288
+    ],
+    "frame": [
+      528,
+      528
+    ]
+  },
+  "ellpack/large": {
+    "changed": false,
+    "code": [
+      1952,
+      1952
+    ],
+    "frame": [
+      304,
+      304
+    ]
+  },
+  "md/large": {
+    "changed": true,
+    "code": [
+      5820,
+      5628
+    ],
+    "frame": [
+      416,
+      432
+    ]
+  },
+  "md-grid/large": {
+    "changed": true,
+    "code": [
+      5968,
+      5888
+    ],
+    "frame": [
+      384,
+      384
+    ]
+  },
+  "backprop/large": {
+    "changed": true,
+    "code": [
+      73632,
+      73424
+    ],
+    "frame": [
+      5504,
+      5456
+    ]
+  },
+  "spmv/large": {
+    "changed": false,
+    "code": [
+      2164,
+      2164
+    ],
+    "frame": [
+      320,
+      320
+    ]
+  }
+}

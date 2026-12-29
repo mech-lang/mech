@@ -1,0 +1,23 @@
+{
+  "baseline": "9de0620501c7fbbd07230fce6b336d4e2b59d695",
+  "revision": "c74edc3245",
+  "changed_cases": [
+    "merge/small",
+    "merge/stock",
+    "merge/large"
+  ],
+  "boundaries": [
+    "whole",
+    "entry"
+  ],
+  "placements": [
+    "primary equal entry",
+    "entry 0x2e00",
+    "entry 0x2e80",
+    "aligned single remaining span"
+  ],
+  "blocks_per_placement": 48,
+  "work_removed": "Reuse the shared-position proof for a single complete inward span. Skip the two low cursor updates and repeated value compares per output. Retain the paired loop.",
+  "promotion": "Preserve stock and large parity margins. Require confirmed gains where the reached work changes, and investigate clear regressions before selecting.",
+  "holdout": "Do not inspect until an optimization-only selection is frozen"
+}

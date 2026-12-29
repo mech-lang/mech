@@ -1,0 +1,372 @@
+{
+  "stencil2d/small": {
+    "before": {
+      "bulk_scan_samples": 1786,
+      "leaf_samples": 4578,
+      "all_entry_samples": 4666,
+      "bulk_fraction": 0.39012669287898644,
+      "arithmetic": {
+        "first": 496,
+        "last": 672,
+        "counts": {
+          "lsl": 2,
+          "ldr": 9,
+          "add": 11,
+          "mul.4s": 9,
+          "add.4s": 8,
+          "sshll.2d": 1,
+          "str": 2,
+          "sshll2.2d": 1,
+          "cmp": 1,
+          "b.lo": 1
+        },
+        "samples": 2185
+      },
+      "timed_leaf_addresses": {
+        "entry": "10003bd80",
+        "whole": "10003bd80"
+      },
+      "object_sha": "eb892fa8fa3c85f078353747c290a6ae36c4bf7e4af5eb85cd16d1d3050700ef"
+    },
+    "after": {
+      "bulk_scan_samples": 906,
+      "leaf_samples": 3831,
+      "all_entry_samples": 3905,
+      "bulk_fraction": 0.2364917776037588,
+      "arithmetic": {
+        "first": 544,
+        "last": 720,
+        "counts": {
+          "lsl": 2,
+          "ldr": 9,
+          "add": 11,
+          "mul.4s": 9,
+          "add.4s": 8,
+          "sshll.2d": 1,
+          "str": 2,
+          "sshll2.2d": 1,
+          "cmp": 1,
+          "b.lo": 1
+        },
+        "samples": 2259
+      },
+      "timed_leaf_addresses": {
+        "entry": "10003bd80",
+        "whole": "10003bd80"
+      },
+      "object_sha": "5bd1e2253878da3714a6d4b785518b2d0d5f0df7fa67d6358ea81e3021ef4fd7"
+    }
+  },
+  "stencil3d/small": {
+    "before": {
+      "bulk_scan_samples": 1517,
+      "leaf_samples": 4594,
+      "all_entry_samples": 4676,
+      "bulk_fraction": 0.3302133217239878,
+      "arithmetic": {
+        "first": 280,
+        "last": 768,
+        "counts": {
+          "lsr": 2,
+          "and": 2,
+          "sub": 2,
+          "mov": 20,
+          "cmp": 3,
+          "ccmp": 1,
+          "b.lo": 3,
+          "lsl": 3,
+          "ldr": 24,
+          "str": 7,
+          "add": 39,
+          "b": 1,
+          "mul.4s": 2,
+          "add.4s": 6,
+          "sshll.2d": 1,
+          "sshll2.2d": 1,
+          "mul": 2,
+          "madd": 2,
+          "sxtw": 2
+        },
+        "samples": 3057
+      },
+      "timed_leaf_addresses": {
+        "entry": "10003b780",
+        "whole": "10003b780"
+      },
+      "object_sha": "62b95bd56fd029b043478c7eb0d5a49e8aa6d649e4c87e4d915a1224b07c6fbe"
+    },
+    "after": {
+      "bulk_scan_samples": 892,
+      "leaf_samples": 3903,
+      "all_entry_samples": 3970,
+      "bulk_fraction": 0.22854214706635922,
+      "arithmetic": {
+        "first": 440,
+        "last": 928,
+        "counts": {
+          "lsr": 2,
+          "and": 2,
+          "sub": 2,
+          "mov": 20,
+          "cmp": 3,
+          "ccmp": 1,
+          "b.lo": 3,
+          "lsl": 3,
+          "ldr": 24,
+          "str": 7,
+          "add": 39,
+          "b": 1,
+          "mul.4s": 2,
+          "add.4s": 6,
+          "sshll.2d": 1,
+          "sshll2.2d": 1,
+          "mul": 2,
+          "madd": 2,
+          "sxtw": 2
+        },
+        "samples": 2982
+      },
+      "timed_leaf_addresses": {
+        "entry": "10003b780",
+        "whole": "10003b780"
+      },
+      "object_sha": "7135de82ed69eb53eefc092b38071ae6aa512d2b8e1c6e3fc650f3ed43c06c9e"
+    }
+  },
+  "stencil2d/stock": {
+    "before": {
+      "bulk_scan_samples": 2119,
+      "leaf_samples": 4831,
+      "all_entry_samples": 5068,
+      "bulk_fraction": 0.43862554336576276,
+      "arithmetic": {
+        "first": 344,
+        "last": 520,
+        "counts": {
+          "lsl": 2,
+          "ldr": 9,
+          "add": 11,
+          "mul.4s": 9,
+          "add.4s": 8,
+          "sshll.2d": 1,
+          "str": 2,
+          "sshll2.2d": 1,
+          "cmp": 1,
+          "b.lo": 1
+        },
+        "samples": 2337
+      },
+      "timed_leaf_addresses": {
+        "entry": "10003f780",
+        "whole": "10003f780"
+      },
+      "object_sha": "7ebbfd602be8a4fce9385e622c98b6119163d2dfc4d1d8d929db9bfa7194b84b"
+    },
+    "after": {
+      "bulk_scan_samples": 1178,
+      "leaf_samples": 4260,
+      "all_entry_samples": 4495,
+      "bulk_fraction": 0.2765258215962441,
+      "arithmetic": {
+        "first": 400,
+        "last": 576,
+        "counts": {
+          "lsl": 2,
+          "ldr": 9,
+          "add": 11,
+          "mul.4s": 9,
+          "add.4s": 8,
+          "sshll.2d": 1,
+          "str": 2,
+          "sshll2.2d": 1,
+          "cmp": 1,
+          "b.lo": 1
+        },
+        "samples": 2642
+      },
+      "timed_leaf_addresses": {
+        "entry": "10003f780",
+        "whole": "10003f780"
+      },
+      "object_sha": "e6fd8ac36bb5c8e8f2803c79e177ffbf969c53431726a494fbf3f84e8830b241"
+    }
+  },
+  "stencil3d/stock": {
+    "before": {
+      "bulk_scan_samples": 3124,
+      "leaf_samples": 7237,
+      "all_entry_samples": 7433,
+      "bulk_fraction": 0.4316705817327622,
+      "arithmetic": {
+        "first": 372,
+        "last": 524,
+        "counts": {
+          "lsl": 2,
+          "mov": 6,
+          "add": 10,
+          "ldr": 7,
+          "mul.4s": 2,
+          "add.4s": 6,
+          "sshll.2d": 1,
+          "str": 2,
+          "sshll2.2d": 1,
+          "cmp": 1,
+          "b.lo": 1
+        },
+        "samples": 2298
+      },
+      "timed_leaf_addresses": {
+        "entry": "10003b780",
+        "whole": "10003f780"
+      },
+      "object_sha": "dc6a676887fb19985adf060440217d2a68c3f261c464a53af8ff5ab7951797ee"
+    },
+    "after": {
+      "bulk_scan_samples": 1814,
+      "leaf_samples": 6559,
+      "all_entry_samples": 6814,
+      "bulk_fraction": 0.2765665497789297,
+      "arithmetic": {
+        "first": 544,
+        "last": 696,
+        "counts": {
+          "lsl": 2,
+          "mov": 6,
+          "add": 10,
+          "ldr": 7,
+          "mul.4s": 2,
+          "add.4s": 6,
+          "sshll.2d": 1,
+          "str": 2,
+          "sshll2.2d": 1,
+          "cmp": 1,
+          "b.lo": 1
+        },
+        "samples": 2596
+      },
+      "timed_leaf_addresses": {
+        "entry": "10003b780",
+        "whole": "10003f780"
+      },
+      "object_sha": "e622fafa15117582c9e6e534813b28002a1e9d27adb65980472278242e3c0122"
+    }
+  },
+  "stencil2d/large": {
+    "before": {
+      "bulk_scan_samples": 3188,
+      "leaf_samples": 7779,
+      "all_entry_samples": 7932,
+      "bulk_fraction": 0.40982131379354675,
+      "arithmetic": {
+        "first": 468,
+        "last": 644,
+        "counts": {
+          "lsl": 2,
+          "ldr": 9,
+          "add": 11,
+          "mul.4s": 9,
+          "add.4s": 8,
+          "sshll.2d": 1,
+          "str": 2,
+          "sshll2.2d": 1,
+          "cmp": 1,
+          "b.lo": 1
+        },
+        "samples": 4050
+      },
+      "timed_leaf_addresses": {
+        "entry": "10003df00",
+        "whole": "10003df00"
+      },
+      "object_sha": "df91902f33d8e4763cc38332b62b806cd52abea186464ff61be28f227e2620f0"
+    },
+    "after": {
+      "bulk_scan_samples": 1594,
+      "leaf_samples": 7030,
+      "all_entry_samples": 7197,
+      "bulk_fraction": 0.2267425320056899,
+      "arithmetic": {
+        "first": 528,
+        "last": 704,
+        "counts": {
+          "lsl": 2,
+          "ldr": 9,
+          "add": 11,
+          "mul.4s": 9,
+          "add.4s": 8,
+          "sshll.2d": 1,
+          "str": 2,
+          "sshll2.2d": 1,
+          "cmp": 1,
+          "b.lo": 1
+        },
+        "samples": 4801
+      },
+      "timed_leaf_addresses": {
+        "entry": "10003df00",
+        "whole": "10003df00"
+      },
+      "object_sha": "47d4bf7e9976036d855f48632f83903df9a8202ec5d0a3244dba575310ca133f"
+    }
+  },
+  "stencil3d/large": {
+    "before": {
+      "bulk_scan_samples": 2998,
+      "leaf_samples": 7760,
+      "all_entry_samples": 7876,
+      "bulk_fraction": 0.386340206185567,
+      "arithmetic": {
+        "first": 456,
+        "last": 608,
+        "counts": {
+          "lsl": 2,
+          "mov": 6,
+          "add": 10,
+          "ldr": 7,
+          "mul.4s": 2,
+          "add.4s": 6,
+          "sshll.2d": 1,
+          "str": 2,
+          "sshll2.2d": 1,
+          "cmp": 1,
+          "b.lo": 1
+        },
+        "samples": 2883
+      },
+      "timed_leaf_addresses": {
+        "entry": "10003d800",
+        "whole": "10003d780"
+      },
+      "object_sha": "3a2b7abde9bf84679887c96a3126f607380366e6154d340dbcb56182386aee9e"
+    },
+    "after": {
+      "bulk_scan_samples": 1921,
+      "leaf_samples": 7231,
+      "all_entry_samples": 7369,
+      "bulk_fraction": 0.26566173419997235,
+      "arithmetic": {
+        "first": 624,
+        "last": 776,
+        "counts": {
+          "lsl": 2,
+          "mov": 6,
+          "add": 10,
+          "ldr": 7,
+          "mul.4s": 2,
+          "add.4s": 6,
+          "sshll.2d": 1,
+          "str": 2,
+          "sshll2.2d": 1,
+          "cmp": 1,
+          "b.lo": 1
+        },
+        "samples": 3244
+      },
+      "timed_leaf_addresses": {
+        "entry": "10003d800",
+        "whole": "10003d780"
+      },
+      "object_sha": "54996b1e07918653a067640a1f895a8c99e0ecf0f624f682a27c54d045eb6c6b"
+    }
+  }
+}

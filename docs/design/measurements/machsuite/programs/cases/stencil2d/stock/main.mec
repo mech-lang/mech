@@ -1,0 +1,19 @@
+-- The unfilled bottom and right edges keep the reference's initialized zero.
+#Convolve(source-grid<[i64]:1,8192>, filter<[i64]:1,9>, cell<u64>) => <i64>
+  | :Tap(k<u64>, total<i64>)
+  | :Done(total<i64>).
+#Convolve(source-grid, filter, cell) -> :Tap(0u64, 0i64)
+  :Tap(k, total)
+    | k < 9u64 -> {
+        offset := 64u64 * (k / 3u64) + k % 3u64
+        term := filter[k + 1u64] * source-grid[cell + offset]
+      } -> :Tap(k + 1u64, total + term)
+    | * -> :Done(total)
+  :Done(total) => total.
+
+stencil-cell(source-grid<[i64]:1,8192>, filter<[i64]:1,9>, i<u64>) => (value<i64>) :=
+  row := (i - 1u64) / 64u64
+  col := (i - 1u64) % 64u64
+  value := (row < 126u64 && col < 62u64? | true => #Convolve(source-grid, filter, i) | false => 0i64).
+
+[stencil-cell(source-grid<[i64]:1,8192>, filter<[i64]:1,9>, cell) | cell <- 1u64..=8192u64]

@@ -1,0 +1,431 @@
+{
+  "small": [
+    {
+      "revision": "merge-run",
+      "object": "194c93e9f1c9e0c6f309fba11cd5d0f373f211f9222bef781a3d85af4e6cb607",
+      "bytes": 74456,
+      "stack": 5440,
+      "square": [
+        340,
+        384,
+        428,
+        472,
+        511,
+        550
+      ],
+      "general": []
+    },
+    {
+      "revision": "float-range",
+      "object": "9871527ccf057db2823d11845cff2eecefbd55867fb39bcc2f3d1ecd5cef2e3b",
+      "bytes": 75280,
+      "stack": 5472,
+      "square": [
+        340,
+        384,
+        428,
+        472,
+        511,
+        550
+      ],
+      "general": [
+        {
+          "accumulators": 1,
+          "entry": 479,
+          "guard": 490,
+          "streams": 1,
+          "tag": 0
+        },
+        {
+          "accumulators": 1,
+          "entry": 518,
+          "guard": 529,
+          "streams": 1,
+          "tag": 0
+        },
+        {
+          "accumulators": 1,
+          "entry": 557,
+          "guard": 568,
+          "streams": 1,
+          "tag": 0
+        }
+      ]
+    },
+    {
+      "revision": "float-empty",
+      "object": "f4e519bc35970e6b4fabba7cc9d5794e10a161c8a3889d49d797a56f9cd84d7d",
+      "bytes": 75008,
+      "stack": 5488,
+      "square": [
+        340,
+        384,
+        428,
+        472,
+        511,
+        550
+      ],
+      "general": [
+        {
+          "accumulators": 1,
+          "entry": 479,
+          "guard": 490,
+          "streams": 1,
+          "tag": 0
+        },
+        {
+          "accumulators": 1,
+          "entry": 518,
+          "guard": 529,
+          "streams": 1,
+          "tag": 0
+        },
+        {
+          "accumulators": 1,
+          "entry": 557,
+          "guard": 568,
+          "streams": 1,
+          "tag": 0
+        }
+      ]
+    },
+    {
+      "revision": "counter-fold",
+      "object": "f4e519bc35970e6b4fabba7cc9d5794e10a161c8a3889d49d797a56f9cd84d7d",
+      "bytes": 75008,
+      "stack": 5488,
+      "square": [
+        340,
+        384,
+        428,
+        472,
+        511,
+        550
+      ],
+      "general": [
+        {
+          "accumulators": 1,
+          "entry": 479,
+          "guard": 490,
+          "streams": 1,
+          "tag": 0
+        },
+        {
+          "accumulators": 1,
+          "entry": 518,
+          "guard": 529,
+          "streams": 1,
+          "tag": 0
+        },
+        {
+          "accumulators": 1,
+          "entry": 557,
+          "guard": 568,
+          "streams": 1,
+          "tag": 0
+        }
+      ]
+    },
+    {
+      "revision": "fold-coverage",
+      "object": "194c93e9f1c9e0c6f309fba11cd5d0f373f211f9222bef781a3d85af4e6cb607",
+      "bytes": 74456,
+      "stack": 5440,
+      "square": [
+        340,
+        384,
+        428,
+        472,
+        511,
+        550
+      ],
+      "general": []
+    }
+  ],
+  "stock": [
+    {
+      "revision": "merge-run",
+      "object": "f887ae21a47cb9eca7ebdf3dd405b5c71a019d57dffef9a5181440eb836d8a4b",
+      "bytes": 74456,
+      "stack": 5440,
+      "square": [
+        340,
+        384,
+        428,
+        472,
+        511,
+        550
+      ],
+      "general": []
+    },
+    {
+      "revision": "float-range",
+      "object": "2b3224590e432835bf400eb57ddfe9c3c5ca9f7108d236d304b23dfd38813935",
+      "bytes": 75280,
+      "stack": 5472,
+      "square": [
+        340,
+        384,
+        428,
+        472,
+        511,
+        550
+      ],
+      "general": [
+        {
+          "accumulators": 1,
+          "entry": 479,
+          "guard": 490,
+          "streams": 1,
+          "tag": 0
+        },
+        {
+          "accumulators": 1,
+          "entry": 518,
+          "guard": 529,
+          "streams": 1,
+          "tag": 0
+        },
+        {
+          "accumulators": 1,
+          "entry": 557,
+          "guard": 568,
+          "streams": 1,
+          "tag": 0
+        }
+      ]
+    },
+    {
+      "revision": "float-empty",
+      "object": "f0be3ea43f28deaf0dd0ab00105526e0fb3b77762e408b017b62c6aa018df0db",
+      "bytes": 75008,
+      "stack": 5488,
+      "square": [
+        340,
+        384,
+        428,
+        472,
+        511,
+        550
+      ],
+      "general": [
+        {
+          "accumulators": 1,
+          "entry": 479,
+          "guard": 490,
+          "streams": 1,
+          "tag": 0
+        },
+        {
+          "accumulators": 1,
+          "entry": 518,
+          "guard": 529,
+          "streams": 1,
+          "tag": 0
+        },
+        {
+          "accumulators": 1,
+          "entry": 557,
+          "guard": 568,
+          "streams": 1,
+          "tag": 0
+        }
+      ]
+    },
+    {
+      "revision": "counter-fold",
+      "object": "f0be3ea43f28deaf0dd0ab00105526e0fb3b77762e408b017b62c6aa018df0db",
+      "bytes": 75008,
+      "stack": 5488,
+      "square": [
+        340,
+        384,
+        428,
+        472,
+        511,
+        550
+      ],
+      "general": [
+        {
+          "accumulators": 1,
+          "entry": 479,
+          "guard": 490,
+          "streams": 1,
+          "tag": 0
+        },
+        {
+          "accumulators": 1,
+          "entry": 518,
+          "guard": 529,
+          "streams": 1,
+          "tag": 0
+        },
+        {
+          "accumulators": 1,
+          "entry": 557,
+          "guard": 568,
+          "streams": 1,
+          "tag": 0
+        }
+      ]
+    },
+    {
+      "revision": "fold-coverage",
+      "object": "f887ae21a47cb9eca7ebdf3dd405b5c71a019d57dffef9a5181440eb836d8a4b",
+      "bytes": 74456,
+      "stack": 5440,
+      "square": [
+        340,
+        384,
+        428,
+        472,
+        511,
+        550
+      ],
+      "general": []
+    }
+  ],
+  "large": [
+    {
+      "revision": "merge-run",
+      "object": "17ececc4fcb5ed225b8332df7853bed096a9aa47caf662a47e77f3695cfa8508",
+      "bytes": 74456,
+      "stack": 5440,
+      "square": [
+        340,
+        384,
+        428,
+        472,
+        511,
+        550
+      ],
+      "general": []
+    },
+    {
+      "revision": "float-range",
+      "object": "4766a6208babb4048add19e61bc0523ea31b065f8370acf650997c7672cfa1fa",
+      "bytes": 75280,
+      "stack": 5472,
+      "square": [
+        340,
+        384,
+        428,
+        472,
+        511,
+        550
+      ],
+      "general": [
+        {
+          "accumulators": 1,
+          "entry": 479,
+          "guard": 490,
+          "streams": 1,
+          "tag": 0
+        },
+        {
+          "accumulators": 1,
+          "entry": 518,
+          "guard": 529,
+          "streams": 1,
+          "tag": 0
+        },
+        {
+          "accumulators": 1,
+          "entry": 557,
+          "guard": 568,
+          "streams": 1,
+          "tag": 0
+        }
+      ]
+    },
+    {
+      "revision": "float-empty",
+      "object": "71854e10a02d901f683e02c3f078b396dec3c18a644ccb09e74c7b4f6e7686df",
+      "bytes": 75008,
+      "stack": 5488,
+      "square": [
+        340,
+        384,
+        428,
+        472,
+        511,
+        550
+      ],
+      "general": [
+        {
+          "accumulators": 1,
+          "entry": 479,
+          "guard": 490,
+          "streams": 1,
+          "tag": 0
+        },
+        {
+          "accumulators": 1,
+          "entry": 518,
+          "guard": 529,
+          "streams": 1,
+          "tag": 0
+        },
+        {
+          "accumulators": 1,
+          "entry": 557,
+          "guard": 568,
+          "streams": 1,
+          "tag": 0
+        }
+      ]
+    },
+    {
+      "revision": "counter-fold",
+      "object": "71854e10a02d901f683e02c3f078b396dec3c18a644ccb09e74c7b4f6e7686df",
+      "bytes": 75008,
+      "stack": 5488,
+      "square": [
+        340,
+        384,
+        428,
+        472,
+        511,
+        550
+      ],
+      "general": [
+        {
+          "accumulators": 1,
+          "entry": 479,
+          "guard": 490,
+          "streams": 1,
+          "tag": 0
+        },
+        {
+          "accumulators": 1,
+          "entry": 518,
+          "guard": 529,
+          "streams": 1,
+          "tag": 0
+        },
+        {
+          "accumulators": 1,
+          "entry": 557,
+          "guard": 568,
+          "streams": 1,
+          "tag": 0
+        }
+      ]
+    },
+    {
+      "revision": "fold-coverage",
+      "object": "17ececc4fcb5ed225b8332df7853bed096a9aa47caf662a47e77f3695cfa8508",
+      "bytes": 74456,
+      "stack": 5440,
+      "square": [
+        340,
+        384,
+        428,
+        472,
+        511,
+        550
+      ],
+      "general": []
+    }
+  ]
+}

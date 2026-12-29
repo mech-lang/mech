@@ -1,0 +1,18 @@
+{
+  "plain/original": 1056,
+  "plain/decoded": 1056,
+  "external/original": 1056,
+  "external/decoded": 1056,
+  "shifted/original": 1056,
+  "shifted/decoded": 1056,
+  "parallel/original": 1056,
+  "parallel/decoded": 1056,
+  "shorter/original": 1056,
+  "shorter/decoded": 1056,
+  "overlap/original": 1056,
+  "overlap/decoded": 1056,
+  "dynamic/original": 1056,
+  "dynamic/decoded": 1056,
+  "too_long/original": 1056,
+  "too_long/decoded": 1056
+}

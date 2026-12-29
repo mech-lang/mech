@@ -1,0 +1,29 @@
+{
+  "small": {
+    "points": 95,
+    "occupied_cells": 27,
+    "nonempty_range_visits": 1194,
+    "nonempty_ranges_per_cell": 343,
+    "nonempty_ranges_per_point_pair": 705,
+    "candidate_neighbor_visits": 4139,
+    "candidate_neighbor_loads_per_point_pair": 2447
+  },
+  "stock": {
+    "points": 256,
+    "occupied_cells": 64,
+    "nonempty_range_visits": 3964,
+    "nonempty_ranges_per_cell": 1000,
+    "nonempty_ranges_per_point_pair": 2239,
+    "candidate_neighbor_visits": 15722,
+    "candidate_neighbor_loads_per_point_pair": 8885
+  },
+  "large": {
+    "points": 801,
+    "occupied_cells": 216,
+    "nonempty_range_visits": 15311,
+    "nonempty_ranges_per_cell": 4096,
+    "nonempty_ranges_per_point_pair": 8673,
+    "candidate_neighbor_visits": 57691,
+    "candidate_neighbor_loads_per_point_pair": 32687
+  }
+}

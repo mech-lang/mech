@@ -1,0 +1,392 @@
+{
+  "backprop/large": {
+    "before": {
+      "symbol": "_mech_compact_closed_v2",
+      "loop": [
+        25612,
+        25728
+      ],
+      "groups": 1024,
+      "opcode_counts": {
+        "add": 4,
+        "ldp": 2,
+        "fmul.2d": 6,
+        "fsub.2d": 2,
+        "stp": 1,
+        "mov": 4,
+        "ldr": 1,
+        "fadd": 4,
+        "str": 1,
+        "uzp2.4s": 1,
+        "shl.4s": 1,
+        "umax.4s": 1,
+        "cmp": 1,
+        "b.lo": 1
+      },
+      "stack_operands_per_group": 2,
+      "loop_instructions_per_example": 30720,
+      "object_sha256": "9d9647d5f92b98006422f870d7e5d7ec671201ffe61f1fd89a40c823af450f55",
+      "root_bytes": 72848,
+      "root_frame": 5328,
+      "matched": {
+        "entry/primary": {
+          "root": 4294984320,
+          "function": 4294984320,
+          "loop": 4295009932
+        },
+        "whole/primary": {
+          "root": 4294984192,
+          "function": 4294984192,
+          "loop": 4295009804
+        },
+        "entry/2e00": {
+          "root": 4294995456,
+          "function": 4294995456,
+          "loop": 4295021068
+        },
+        "entry/2e80": {
+          "root": 4294995584,
+          "function": 4294995584,
+          "loop": 4295021196
+        },
+        "whole/2e00": {
+          "root": 4294995456,
+          "function": 4294995456,
+          "loop": 4295021068
+        },
+        "whole/2e80": {
+          "root": 4294995584,
+          "function": 4294995584,
+          "loop": 4295021196
+        }
+      }
+    },
+    "after": {
+      "symbol": "_.Lfn10",
+      "loop": [
+        1932,
+        2032
+      ],
+      "groups": 1024,
+      "opcode_counts": {
+        "add": 4,
+        "ldp": 2,
+        "fmul.2d": 6,
+        "fsub.2d": 2,
+        "stp": 1,
+        "fadd": 4,
+        "mov": 2,
+        "uzp2.4s": 1,
+        "shl.4s": 1,
+        "umax.4s": 1,
+        "cmp": 1,
+        "b.lo": 1
+      },
+      "stack_operands_per_group": 0,
+      "loop_instructions_per_example": 26624,
+      "object_sha256": "519f751ff2b36b92c2a42927d5f495904e766f59531ca036847cfbf692eb354d",
+      "root_bytes": 70132,
+      "root_frame": 4832,
+      "matched": {
+        "entry/primary": {
+          "root": 4294984320,
+          "function": 4295288064,
+          "loop": 4295289996
+        },
+        "whole/primary": {
+          "root": 4294984192,
+          "function": 4295288960,
+          "loop": 4295290892
+        },
+        "entry/2e00": {
+          "root": 4294995456,
+          "function": 4295299200,
+          "loop": 4295301132
+        },
+        "entry/2e80": {
+          "root": 4294995584,
+          "function": 4295299328,
+          "loop": 4295301260
+        },
+        "whole/2e00": {
+          "root": 4294995456,
+          "function": 4295300224,
+          "loop": 4295302156
+        },
+        "whole/2e80": {
+          "root": 4294995584,
+          "function": 4295300352,
+          "loop": 4295302284
+        }
+      }
+    }
+  },
+  "backprop/small": {
+    "before": {
+      "symbol": "_mech_compact_closed_v2",
+      "loop": [
+        25612,
+        25728
+      ],
+      "groups": 1024,
+      "opcode_counts": {
+        "add": 4,
+        "ldp": 2,
+        "fmul.2d": 6,
+        "fsub.2d": 2,
+        "stp": 1,
+        "mov": 4,
+        "ldr": 1,
+        "fadd": 4,
+        "str": 1,
+        "uzp2.4s": 1,
+        "shl.4s": 1,
+        "umax.4s": 1,
+        "cmp": 1,
+        "b.lo": 1
+      },
+      "stack_operands_per_group": 2,
+      "loop_instructions_per_example": 30720,
+      "object_sha256": "f885f472673dcf8e29e855b1d2847c1fe020d132f9aaa1b1ab184f899a9b7b18",
+      "root_bytes": 72848,
+      "root_frame": 5328,
+      "matched": {
+        "entry/primary": {
+          "root": 4294988032,
+          "function": 4294988032,
+          "loop": 4295013644
+        },
+        "whole/primary": {
+          "root": 4294987904,
+          "function": 4294987904,
+          "loop": 4295013516
+        },
+        "entry/2e00": {
+          "root": 4294995456,
+          "function": 4294995456,
+          "loop": 4295021068
+        },
+        "entry/2e80": {
+          "root": 4294995584,
+          "function": 4294995584,
+          "loop": 4295021196
+        },
+        "whole/2e00": {
+          "root": 4294995456,
+          "function": 4294995456,
+          "loop": 4295021068
+        },
+        "whole/2e80": {
+          "root": 4294995584,
+          "function": 4294995584,
+          "loop": 4295021196
+        }
+      }
+    },
+    "after": {
+      "symbol": "_.Lfn10",
+      "loop": [
+        1932,
+        2032
+      ],
+      "groups": 1024,
+      "opcode_counts": {
+        "add": 4,
+        "ldp": 2,
+        "fmul.2d": 6,
+        "fsub.2d": 2,
+        "stp": 1,
+        "fadd": 4,
+        "mov": 2,
+        "uzp2.4s": 1,
+        "shl.4s": 1,
+        "umax.4s": 1,
+        "cmp": 1,
+        "b.lo": 1
+      },
+      "stack_operands_per_group": 0,
+      "loop_instructions_per_example": 26624,
+      "object_sha256": "10b50024d0e7ae021bf57e722351651e0d17bae7092a8973a4a5d3d3bd9be2a5",
+      "root_bytes": 70132,
+      "root_frame": 4832,
+      "matched": {
+        "entry/primary": {
+          "root": 4294988032,
+          "function": 4295291776,
+          "loop": 4295293708
+        },
+        "whole/primary": {
+          "root": 4294987904,
+          "function": 4295292672,
+          "loop": 4295294604
+        },
+        "entry/2e00": {
+          "root": 4294995456,
+          "function": 4295299200,
+          "loop": 4295301132
+        },
+        "entry/2e80": {
+          "root": 4294995584,
+          "function": 4295299328,
+          "loop": 4295301260
+        },
+        "whole/2e00": {
+          "root": 4294995456,
+          "function": 4295300224,
+          "loop": 4295302156
+        },
+        "whole/2e80": {
+          "root": 4294995584,
+          "function": 4295300352,
+          "loop": 4295302284
+        }
+      }
+    }
+  },
+  "backprop/stock": {
+    "before": {
+      "symbol": "_mech_compact_closed_v2",
+      "loop": [
+        25612,
+        25728
+      ],
+      "groups": 1024,
+      "opcode_counts": {
+        "add": 4,
+        "ldp": 2,
+        "fmul.2d": 6,
+        "fsub.2d": 2,
+        "stp": 1,
+        "mov": 4,
+        "ldr": 1,
+        "fadd": 4,
+        "str": 1,
+        "uzp2.4s": 1,
+        "shl.4s": 1,
+        "umax.4s": 1,
+        "cmp": 1,
+        "b.lo": 1
+      },
+      "stack_operands_per_group": 2,
+      "loop_instructions_per_example": 30720,
+      "object_sha256": "db07fcb37d8ef01599025da9215c34e511bf2b4f87dbcd5c106b1f45828e8433",
+      "root_bytes": 72848,
+      "root_frame": 5328,
+      "matched": {
+        "entry/primary": {
+          "root": 4294988800,
+          "function": 4294988800,
+          "loop": 4295014412
+        },
+        "whole/primary": {
+          "root": 4294988672,
+          "function": 4294988672,
+          "loop": 4295014284
+        },
+        "entry/2e00": {
+          "root": 4294995456,
+          "function": 4294995456,
+          "loop": 4295021068
+        },
+        "entry/2e80": {
+          "root": 4294995584,
+          "function": 4294995584,
+          "loop": 4295021196
+        },
+        "whole/2e00": {
+          "root": 4294995456,
+          "function": 4294995456,
+          "loop": 4295021068
+        },
+        "whole/2e80": {
+          "root": 4294995584,
+          "function": 4294995584,
+          "loop": 4295021196
+        }
+      },
+      "samples": {
+        "173": {
+          "total": 4844,
+          "update": 1661,
+          "sum_stack": 828
+        },
+        "277": {
+          "total": 2858,
+          "update": 1011,
+          "sum_stack": 503
+        }
+      }
+    },
+    "after": {
+      "symbol": "_.Lfn10",
+      "loop": [
+        1932,
+        2032
+      ],
+      "groups": 1024,
+      "opcode_counts": {
+        "add": 4,
+        "ldp": 2,
+        "fmul.2d": 6,
+        "fsub.2d": 2,
+        "stp": 1,
+        "fadd": 4,
+        "mov": 2,
+        "uzp2.4s": 1,
+        "shl.4s": 1,
+        "umax.4s": 1,
+        "cmp": 1,
+        "b.lo": 1
+      },
+      "stack_operands_per_group": 0,
+      "loop_instructions_per_example": 26624,
+      "object_sha256": "53853895dd10f5c4a8359431f1a2883560c88af8a55a870fac65530fe70c29a8",
+      "root_bytes": 70132,
+      "root_frame": 4832,
+      "matched": {
+        "entry/primary": {
+          "root": 4294988800,
+          "function": 4295292544,
+          "loop": 4295294476
+        },
+        "whole/primary": {
+          "root": 4294988672,
+          "function": 4295293440,
+          "loop": 4295295372
+        },
+        "entry/2e00": {
+          "root": 4294995456,
+          "function": 4295299200,
+          "loop": 4295301132
+        },
+        "entry/2e80": {
+          "root": 4294995584,
+          "function": 4295299328,
+          "loop": 4295301260
+        },
+        "whole/2e00": {
+          "root": 4294995456,
+          "function": 4295300224,
+          "loop": 4295302156
+        },
+        "whole/2e80": {
+          "root": 4294995584,
+          "function": 4295300352,
+          "loop": 4295302284
+        }
+      },
+      "samples": {
+        "173": {
+          "total": 4573,
+          "update": 1662,
+          "sum_stack": 0
+        },
+        "277": {
+          "total": 2821,
+          "update": 1052,
+          "sum_stack": 0
+        }
+      }
+    }
+  }
+}

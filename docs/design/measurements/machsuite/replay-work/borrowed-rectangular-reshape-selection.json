@@ -1,0 +1,12 @@
+{
+  "baseline": "40630f7eedb270aab6ceeddb58fd4297874d97e0",
+  "candidate": "02a3f245712b5b1b5694d80be50fe6ad2982f2b4",
+  "optimization_result_sha256": "c576f203aa65e0253af14ba51a8dd57ea31a7bc050581ae40d6098f05e1281cc",
+  "frozen_before_holdout": true,
+  "qualification_sha256": "25f2ca8aa05af8af4b4ac194bda96c04b29e3e32f507b053b9725083196c306c",
+  "emitted_sha256": "7b2a51a97b0167f0676184a5836dfab05791fe14d1c244aaf1f0986674584421",
+  "timed_sha256": "55703f82e4e5843742639a18b341da7e76b133685c8cf8ccb21f489c4ecae361",
+  "all_layouts_sha256": "b11090c0e9010c7f7f9e30a2261a9da8bb032a3cccb80525b7744d3c410e39ea",
+  "recovery_sha256": "c305e9de2333dc2280fbc22e403b7a516ef3dfd444184585b651ff0cbe17bed1",
+  "reason": "Retain the proved borrowed reshape. All six Backprop comparisons improve across the four matched placements with paired 95% intervals above zero. Small joins stock and large below both upper Mech/C bounds. One complete copy and one logical request disappear per training step."
+}

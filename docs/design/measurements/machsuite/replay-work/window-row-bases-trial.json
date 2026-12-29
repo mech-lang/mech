@@ -1,0 +1,7 @@
+{
+  "baseline": "54ac4bcea9bba69a3339addae857f20f0d5b0ee7",
+  "candidate": "5fdd071891d8a4976047c51701a74d88c702453b",
+  "optimization_result_sha256": "ec2aaea3964e504b2855f6407e6146bc9d03f1c85ebc183a67ee64798cc76211",
+  "selected": false,
+  "reason": "Sharing each output row base removed twelve address operations per group of 24 results on all three Stencil 2D sizes. The same 15 vector loads, 54 widening multiplies and 12 stores remain. For the three sizes the reduction was 732, 3,528 and 15,300 executed instructions in the full vectors, excluding the overlapping tails. No timing interval on changed code excluded zero. Large complete calls moved from 1.293\u00d7 to 1.277\u00d7 (+1.2%) while small entry moved from 2.542\u00d7 to 2.685\u00d7 (\u22125.3%). All 549 selected tests, 6,912 independent cases and 1,544 linked failure and recovery checks passed. Keep the evidence and move on to another computation. Unchanged executables and holdout effects were excluded from the decision."
+}

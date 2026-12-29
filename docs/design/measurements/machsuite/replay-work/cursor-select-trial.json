@@ -1,0 +1,7 @@
+{
+  "baseline": "117add23f527a090fae1dbf204dac3e73d3d9ca3",
+  "candidate": "a0b4ceb15bc7f6caccda68d4bcced8347077a083",
+  "optimization_result_sha256": "e6ea0e47724e007ed5892163d5dda324c251be3e85d7cc52fad270321d023135",
+  "selected": false,
+  "reason": "Independent pointer choices eliminated the first trial\u2019s conversion and subtraction dependency. They did not outperform the accepted parent on any measured size. Merge Sort complete calls across the three sizes measured 1.700\u00d7 \u2192 1.708\u00d7 (\u22120.4%) and entries 1.662\u00d7 \u2192 1.677\u00d7 (\u22120.9%). Small entry lost 2.4% with an interval excluding zero. The other five comparisons were inconclusive. The selection loop still used 14 instructions with no stack traffic and accounted for 57.3\u201357.6% of stock samples. All 376 compiler tests, 6,000 synthetic checks and 48 linked recovery comparisons passed. Leave the accepted parent in place and target repeated admission around short runs."
+}

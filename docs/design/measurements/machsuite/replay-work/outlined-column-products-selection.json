@@ -1,0 +1,13 @@
+{
+  "baseline": "fcaf78cded1de2c6146ed7eaa945e3f14180bd19",
+  "candidate": "a1917dacaa8fbb6d6e417ffbf24f11cf2c052cfd",
+  "optimization_result_sha256": "53eb2ffc2ad3c9bdfd10ec2329a9c1c0de44aaf277ce8613314d55890f9436dc",
+  "timed_word_audit_sha256": "3f28b573d44614a2c4db829dd372e87cf188848217d77d3239761f9d96fbb440",
+  "alternate_result_sha256": {
+    "small": "0afe621c752ddbcafab89250f7536e4a307180ec90cd0fcaf63884e232dda07e",
+    "stock": "2177f5fe939a36be0a42cdec82806f33980623e8216ae745dc63a818b885191c",
+    "large": "36b49d07bb1f66fb639ee2b1c6adedd96a438a7175821f69afc760b15cd7dac3"
+  },
+  "frozen_before_holdout": true,
+  "reason": "The shared column leaf yields five supported primary Backprop gains and no resolved primary loss. Stock complete and large entry confirm with matched alternate entry positions. All 27 unrelated optimization workers are byte-identical across the arms. Full checked outputs, exact bit tests, recovery, publication and native word verification passed."
+}

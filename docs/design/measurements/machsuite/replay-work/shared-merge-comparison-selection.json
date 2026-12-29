@@ -1,0 +1,13 @@
+{
+  "baseline": "dceba886041f4142e303375a65953030b8854049",
+  "candidate": "251991a1cebfd0928e004488602adc8df370b0f5",
+  "frozen_before_holdout": true,
+  "optimization_result_sha256": "18fd30ce70e6aa08af67d96e3c8dcc111667fbd35f2127875dfaf85ce59d2ab2",
+  "qualification_sha256": "d34c6160661b992ec00f6bc3a539508004d538b725b896478b5fe7ea82d035d9",
+  "emitted_sha256": "7bfd349add2df936c545d50b816f988d67a56a942d6f9a2d8e8f60dd04f963ce",
+  "timed_sha256": "fd99e2ccfd15d0f80ff1da827da2992751a7e8bb6d3687d0942fb8ee9d0e1042",
+  "all_layouts_sha256": "d4c7a6594b2dc692244532b91ad79d6aa796c2a1d0b763b316a32e93de123c59",
+  "recovery_sha256": "f5701547e6b5c792963f96aa0bd04e25e27121c251d1d1da0a18c3bbf6544655",
+  "direct_checks_sha256": "93464d54b21899e3bf6f84fc6e52d8dc8de822856a0abfa86f99af9de4d689b4",
+  "reason": "The preplanned four-placement comparison confirms gains for all three Merge Sort sizes at both timing boundaries. Stock and large preserve all parity confidence bounds. Only three optimization objects change and the exact typed source and fixtures are unchanged."
+}

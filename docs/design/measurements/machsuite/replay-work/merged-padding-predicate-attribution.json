@@ -1,0 +1,66 @@
+{
+  "samples": {
+    "A": {
+      "173": {
+        "padding_transfer": 234,
+        "total": 1807,
+        "addresses": {
+          "entry": "0x10003e480",
+          "whole": "0x10003e500",
+          "profile": "0x10003a880"
+        }
+      },
+      "277": {
+        "padding_transfer": 145,
+        "total": 1078,
+        "addresses": {
+          "entry": "0x10003e480",
+          "whole": "0x10003e500",
+          "profile": "0x10003a880"
+        }
+      }
+    },
+    "B": {
+      "173": {
+        "padding_transfer": 255,
+        "total": 1806,
+        "addresses": {
+          "entry": "0x10003e480",
+          "whole": "0x10003e500",
+          "profile": "0x10003a880"
+        }
+      },
+      "277": {
+        "padding_transfer": 186,
+        "total": 1084,
+        "addresses": {
+          "entry": "0x10003e480",
+          "whole": "0x10003e500",
+          "profile": "0x10003a880"
+        }
+      }
+    }
+  },
+  "stock_entry_2e80_quarters": [
+    {
+      "before": 1.9641081081081082,
+      "after": 3.116972972972973,
+      "speedup": 0.6301331853496115
+    },
+    {
+      "before": 1.763866877971474,
+      "after": 3.018791034638895,
+      "speedup": 0.5842957852107394
+    },
+    {
+      "before": 1.5297504798464492,
+      "after": 2.8790786948176583,
+      "speedup": 0.5313333333333333
+    },
+    {
+      "before": 1.4670781893004115,
+      "after": 2.7149062642889805,
+      "speedup": 0.5403789473684211
+    }
+  ]
+}

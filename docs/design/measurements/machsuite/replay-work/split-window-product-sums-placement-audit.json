@@ -1,0 +1,80 @@
+{
+  "stencil2d/small": {
+    "entry/primary": {
+      "entry": 4294984704,
+      "helper": 4295212416
+    },
+    "whole/primary": {
+      "entry": 4294984576,
+      "helper": 4295212416
+    },
+    "entry/2e00": {
+      "entry": 4294995456,
+      "helper": 4295223168
+    },
+    "entry/2e80": {
+      "entry": 4294995584,
+      "helper": 4295223296
+    },
+    "whole/2e00": {
+      "entry": 4294995456,
+      "helper": 4295223296
+    },
+    "whole/2e80": {
+      "entry": 4294995584,
+      "helper": 4295223424
+    }
+  },
+  "stencil2d/stock": {
+    "entry/primary": {
+      "entry": 4294999552,
+      "helper": 4295227136
+    },
+    "whole/primary": {
+      "entry": 4294999424,
+      "helper": 4295227136
+    },
+    "entry/2e00": {
+      "entry": 4294995456,
+      "helper": 4295223040
+    },
+    "entry/2e80": {
+      "entry": 4294995584,
+      "helper": 4295223168
+    },
+    "whole/2e00": {
+      "entry": 4294995456,
+      "helper": 4295223168
+    },
+    "whole/2e80": {
+      "entry": 4294995584,
+      "helper": 4295223296
+    }
+  },
+  "stencil2d/large": {
+    "entry/primary": {
+      "entry": 4294993408,
+      "helper": 4295221120
+    },
+    "whole/primary": {
+      "entry": 4294993280,
+      "helper": 4295221120
+    },
+    "entry/2e00": {
+      "entry": 4294995456,
+      "helper": 4295223168
+    },
+    "entry/2e80": {
+      "entry": 4294995584,
+      "helper": 4295223296
+    },
+    "whole/2e00": {
+      "entry": 4294995456,
+      "helper": 4295223296
+    },
+    "whole/2e80": {
+      "entry": 4294995584,
+      "helper": 4295223424
+    }
+  }
+}

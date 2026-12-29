@@ -1,0 +1,35 @@
+-- Bottom-up merge sort uses the reference's reflected right-hand run.
+#MergeSort(items<[i64]:8192,1>) => <[i64]:8192,1>
+  | :Start
+  | :Run(values<[i64]:8192,1>, scratch<[i64]:1,8192>, width<u64>, first<u64>)
+  | :Copy(values<[i64]:8192,1>, scratch<[i64]:1,8192>, width<u64>, first<u64>, at<u64>)
+  | :Merge(values<[i64]:8192,1>, scratch<[i64]:1,8192>, width<u64>, first<u64>, at<u64>, lo<u64>, hi<u64>)
+  | :Done(values<[i64]:8192,1>).
+#MergeSort(items) -> :Start
+  :Start -> :Run(items, [0i64 | i <- 1u64..=8192u64], 1u64, 1u64)
+  :Run(values, scratch, width, first)
+    | width >= 8192u64 -> :Done(values)
+    | first > 8192u64 -> :Run(values, scratch, width * 2u64, 1u64)
+    | * -> :Copy(values, scratch, width, first, first)
+  :Copy(values, scratch, width, first, at)
+    | at < first + width * 2u64 -> {
+        midpoint := first + width
+        last := first + width * 2u64 - 1u64
+        source := (at < midpoint? | true => at | false => last - (at - midpoint))
+        ~next := scratch
+        next[at] = values[source]
+      } -> :Copy(values, next, width, first, at + 1u64)
+    | * -> :Merge(values, scratch, width, first, first, first, first + width * 2u64 - 1u64)
+  :Merge(values, scratch, width, first, at, lo, hi)
+    | at < first + width * 2u64 -> {
+        take-right := scratch[hi] < scratch[lo]
+        chosen := (take-right? | true => scratch[hi] | false => scratch[lo])
+        next-lo := (take-right? | true => lo | false => lo + 1u64)
+        next-hi := (take-right? | true => hi - 1u64 | false => hi)
+        ~next := values
+        next[at] = chosen
+      } -> :Merge(next, scratch, width, first, at + 1u64, next-lo, next-hi)
+    | * -> :Run(values, scratch, width, at)
+  :Done(values) => values.
+
+#MergeSort(items<[i64]:8192,1>)

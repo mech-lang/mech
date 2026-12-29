@@ -1,0 +1,23 @@
+{
+  "baseline": "251991a1cebfd0928e004488602adc8df370b0f5",
+  "revision": "9de0620501",
+  "changed_cases": [
+    "merge/small",
+    "merge/stock",
+    "merge/large"
+  ],
+  "boundaries": [
+    "whole",
+    "entry"
+  ],
+  "placements": [
+    "primary equal entry",
+    "entry 0x2e00",
+    "entry 0x2e80",
+    "aligned paired selection"
+  ],
+  "blocks_per_placement": 48,
+  "work_removed": "Track both output positions and both low inputs with one shared byte offset. Keep the high cursor update an unshifted subtraction. Use the architectural zero register for the zero-extended selection arm.",
+  "promotion": "Preserve stock and large parity margins. Require confirmed gains where the reached work changes, and investigate clear regressions before selecting.",
+  "holdout": "Do not inspect until an optimization-only selection is frozen"
+}

@@ -1,0 +1,7 @@
+{
+  "baseline": "2934756670e8aa224fbbd6b988e95aae6b111308",
+  "candidate": "b3a3f585a1eed275a3ea28197e3113c9ed63d242",
+  "optimization_result_sha256": "5b522e0645e5622361061a8bf97e68b14f261e664c95836e00eccf699757c3af",
+  "frozen_before_holdout": true,
+  "reason": "Every measured Merge Sort size improves at both timing boundaries under matched entry placement. All six lower 95% bounds for speedup exceed 1. The new route verifies both indexed spans and the destination's sole ownership once per copy run."
+}

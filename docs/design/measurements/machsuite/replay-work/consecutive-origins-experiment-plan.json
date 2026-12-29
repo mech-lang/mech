@@ -1,0 +1,15 @@
+{
+  "previous": "2727cca3ee148227537db5c4dd5a31f66e461746",
+  "candidate": "dd83ff7962996e9098eda3a7af7b146d14b3b614",
+  "profile": "66ffaa4361198698361539342f7b560bc8732329762c8156d1883a294522d966",
+  "proof": "26134e93996144daa21ac92b4d7ff0d36372c29700f03ef350538ab9b0d6b50e",
+  "changed": [
+    "md-grid/small",
+    "md-grid/stock",
+    "md-grid/large"
+  ],
+  "hypothesis": "Share a member load, a decisive guard transfer and the record walk across two independent SIMD origin pairs. Recheck key, next origin and seed at each memo use. Count extra scalar lanes on mixed guards and retain both ordinary schedules.",
+  "design": "All 30 primary cases. Every changed case gets two fixed entries and a first-paired-vector-division matched arm. Four equal layout weights with 48 paired blocks and all six ABC orders eight times per layout and boundary. 10000 bootstrap draws. Compiled entry and complete call.",
+  "criterion": "Retain supported local gains in changed cases. Diagnose confirmed tradeoffs. Ignore variation on identical workers. Parity requires both unrounded upper 95% Mech/C bounds below one. Freeze before opening holdout.",
+  "schedule": "20fdfdd9258cdd57c92e980a7a0ce491f1b2abe7d5ed4d781dbd6c6a88cd2130"
+}

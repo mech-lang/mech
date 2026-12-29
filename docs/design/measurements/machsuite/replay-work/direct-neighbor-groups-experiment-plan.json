@@ -1,0 +1,15 @@
+{
+  "previous": "155dd33a6bb36593cba7010624d59df800b67ba9",
+  "candidate": "2e29fc366bc6ea9f8b457a8a8b003f0db46dfa72",
+  "profile": "66ffaa4361198698361539342f7b560bc8732329762c8156d1883a294522d966",
+  "proof": "11e13b6057c5a5cfa7cf79f9c1a2895398568cf54c5c934dcebaf4180a2881ac",
+  "changed": [
+    "md-grid/small"
+  ],
+  "hypothesis": "Keep the published code for folds with optional packed traversal. For direct schedules admit two ordered contributions per horizontal SIMD test. Share three vector loads between the two members. A nondecisive comparison causes the single-member loop to reread from the first position, with all original accumulator values.",
+  "design": "All 30 primary cases. Every changed case gets two fixed entries and a first-paired-vector-division matched arm. Four equal layout weights with 48 paired blocks and all six ABC orders eight times per layout and boundary. 10000 bootstrap draws. Compiled entry and complete call.",
+  "criterion": "Retain supported local gains in changed cases. Diagnose confirmed tradeoffs. Ignore variation on identical workers. Parity requires both unrounded upper 95% Mech/C bounds below one. Freeze before opening holdout.",
+  "schedule": "b9f2d4f53829a43dee3c103901757c0676f56eac5db6fa535747b02a76632bab",
+  "confirmation": "Use the fresh four-layout result for confirmation. Keep the earlier direct-worker effect separately and report a combined sensitivity calculation using all eight equal-weight strata only if all corresponding A/B/C worker hashes match. Verify every other object against the published compiler.",
+  "prototype_sha256": "3395b5149fd54888d39e8a1d09d807d5f0eee8c76c95283272bdc58e0d699f51"
+}

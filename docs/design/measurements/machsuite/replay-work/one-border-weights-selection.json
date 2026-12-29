@@ -1,0 +1,15 @@
+{
+  "baseline": "8e1d980dc5ab49e74ff0d702ca484eeaaf6b7a92",
+  "candidate": "16d8b4a02e69414d7e5d2561ed1bd53aba3c8ad9",
+  "frozen_before_holdout": true,
+  "optimization_result_sha256": "73fd323bbd62077f4637c1b786cce7eb43ddc6a9e2db5559d0f836240c5b5d70",
+  "qualification_sha256": "0bef8427816929530b602664404065f37605b83e4685f037d8c790db3cd469a3",
+  "emitted_sha256": "c061430c2792eb2c8be21e85372ae6e10484bcda567ebede352ca89426eeb7bb",
+  "timed_sha256": "432a627cd4a91825224686807bfbb3bd2407513cb4319fe1792cb37a97c2c939",
+  "all_layouts_sha256": "e91c9b2e4504457c64a5d7f47aaa254253842ab9c9dd1860ba4022ccba58aee5",
+  "recovery_sha256": "8bbca82a18d22f80f60e1e243c09468b9290480edb12305cba77e95e1a5255b9",
+  "direct_checks_sha256": "afc5989ecf7e37c3d8ed82a6255ddaeade2d3a6e230ae6406a06e65a6bb74d4e",
+  "reason": "Retain the two previously supported byte-identical wide objects with unchanged narrow code. New four-placement improvements in none. Confirmed losses in the changed code: none. No independently conclusive change in the new comparison. All 48 wide workers and addresses match the first experiment and all other optimization objects match the published build.",
+  "alignment_sha256": "6cc33254c03bf617c85c539feca752e05742906c23cb3064b6d3e98164c08eb3",
+  "experiment_sha256": "07a526fc6cea3b10e3d2e48ca2be6ec8b47fc1a33aeb61aae066a144b2e7f3ac"
+}

@@ -1,0 +1,42 @@
+{
+  "13-14/original": {
+    "changed": true,
+    "cases": 96,
+    "words": 17472
+  },
+  "13-14/decoded": {
+    "changed": true,
+    "cases": 96,
+    "words": 17472
+  },
+  "12-15/original": {
+    "changed": true,
+    "cases": 96,
+    "words": 17280
+  },
+  "12-15/decoded": {
+    "changed": true,
+    "cases": 96,
+    "words": 17280
+  },
+  "15-16/original": {
+    "changed": true,
+    "cases": 96,
+    "words": 23040
+  },
+  "15-16/decoded": {
+    "changed": true,
+    "cases": 96,
+    "words": 23040
+  },
+  "14-17/original": {
+    "changed": true,
+    "cases": 96,
+    "words": 22848
+  },
+  "14-17/decoded": {
+    "changed": true,
+    "cases": 96,
+    "words": 22848
+  }
+}

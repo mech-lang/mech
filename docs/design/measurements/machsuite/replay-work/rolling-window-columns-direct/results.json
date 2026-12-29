@@ -1,0 +1,114 @@
+{
+  "7-26-10/False/original": {
+    "changed": false,
+    "checks": 36
+  },
+  "7-26-10/False/decoded": {
+    "changed": false,
+    "checks": 36
+  },
+  "7-26-10/True/original": {
+    "changed": false,
+    "checks": 36
+  },
+  "7-26-10/True/decoded": {
+    "changed": false,
+    "checks": 36
+  },
+  "8-27-10/False/original": {
+    "changed": true,
+    "checks": 36
+  },
+  "8-27-10/False/decoded": {
+    "changed": true,
+    "checks": 36
+  },
+  "8-27-10/True/original": {
+    "changed": true,
+    "checks": 36
+  },
+  "8-27-10/True/decoded": {
+    "changed": true,
+    "checks": 36
+  },
+  "9-28-10/False/original": {
+    "changed": true,
+    "checks": 36
+  },
+  "9-28-10/False/decoded": {
+    "changed": true,
+    "checks": 36
+  },
+  "9-28-10/True/original": {
+    "changed": true,
+    "checks": 36
+  },
+  "9-28-10/True/decoded": {
+    "changed": true,
+    "checks": 36
+  },
+  "25-34-10/False/original": {
+    "changed": true,
+    "checks": 36
+  },
+  "25-34-10/False/decoded": {
+    "changed": true,
+    "checks": 36
+  },
+  "25-34-10/True/original": {
+    "changed": true,
+    "checks": 36
+  },
+  "25-34-10/True/decoded": {
+    "changed": true,
+    "checks": 36
+  },
+  "25-35-10/False/original": {
+    "changed": true,
+    "checks": 36
+  },
+  "25-35-10/False/decoded": {
+    "changed": true,
+    "checks": 36
+  },
+  "25-35-10/True/original": {
+    "changed": true,
+    "checks": 36
+  },
+  "25-35-10/True/decoded": {
+    "changed": true,
+    "checks": 36
+  },
+  "60-40-10/False/original": {
+    "changed": true,
+    "checks": 36
+  },
+  "60-40-10/False/decoded": {
+    "changed": true,
+    "checks": 36
+  },
+  "60-40-10/True/original": {
+    "changed": true,
+    "checks": 36
+  },
+  "60-40-10/True/decoded": {
+    "changed": true,
+    "checks": 36
+  },
+  "129-64-10/False/original": {
+    "changed": true,
+    "checks": 36
+  },
+  "129-64-10/False/decoded": {
+    "changed": true,
+    "checks": 36
+  },
+  "129-64-10/True/original": {
+    "changed": true,
+    "checks": 36
+  },
+  "129-64-10/True/decoded": {
+    "changed": true,
+    "checks": 36
+  }
+}

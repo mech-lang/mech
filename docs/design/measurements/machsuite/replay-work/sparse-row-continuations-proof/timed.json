@@ -1,0 +1,648 @@
+{
+  "primary": {
+    "whole/spmv/large": {
+      "entry": "0x100005480",
+      "links": {
+        "A": {
+          "leaf": "0x10003d280",
+          "loop": "0x10003d3b0",
+          "arithmetic": "0x10003d3b0",
+          "words": 135,
+          "hash": "4f787a00164d384f70d8a0eddaf4ec863ea8269ec6174279d7ab378044a9ce33"
+        },
+        "B": {
+          "leaf": "0x10003d280",
+          "loop": "0x10003d2e4",
+          "arithmetic": "0x10003d2e4",
+          "words": 136,
+          "hash": "d01ec4aaa5908d9295867bb37a89b5c8ec9f4d3d179b45c377dfca45c468db2c"
+        }
+      }
+    },
+    "entry/spmv/small": {
+      "entry": "0x100004200",
+      "links": {
+        "A": {
+          "leaf": "0x10003bf00",
+          "loop": "0x10003c030",
+          "arithmetic": "0x10003c030",
+          "words": 135,
+          "hash": "8cd0f33ec2abbc715bc88e8a3a2f2fa2b7c46ec59c98a228f46e2fc21cd4d164"
+        },
+        "B": {
+          "leaf": "0x10003bf00",
+          "loop": "0x10003bf64",
+          "arithmetic": "0x10003bf64",
+          "words": 136,
+          "hash": "94f09275d8b37e0d0a998d0bc7731c5d30305550831fbd493f9bdfed263983de"
+        }
+      }
+    },
+    "whole/spmv/stock": {
+      "entry": "0x100006b00",
+      "links": {
+        "A": {
+          "leaf": "0x10003e900",
+          "loop": "0x10003ea30",
+          "arithmetic": "0x10003ea30",
+          "words": 135,
+          "hash": "5ba7804e216b3c2a0d33f9fdabd745c36a5d71b94bf84f00d84dc0fec6723a40"
+        },
+        "B": {
+          "leaf": "0x10003e900",
+          "loop": "0x10003e964",
+          "arithmetic": "0x10003e964",
+          "words": 136,
+          "hash": "b20270add3777131c55b98a4d22bfee2526c7bad0832d88dc9d5344ecc68d2f5"
+        }
+      }
+    },
+    "entry/spmv/large": {
+      "entry": "0x100005500",
+      "links": {
+        "A": {
+          "leaf": "0x10003d200",
+          "loop": "0x10003d330",
+          "arithmetic": "0x10003d330",
+          "words": 135,
+          "hash": "ac660b4b0105a36c6052d7e69f2fd39f79c41136de08b77ee429d04dda823d63"
+        },
+        "B": {
+          "leaf": "0x10003d200",
+          "loop": "0x10003d264",
+          "arithmetic": "0x10003d264",
+          "words": 136,
+          "hash": "89c55463b229b29d1ab8ce19ddcd99e798e65fdbb02c5a5fdf1c5ce3dac3cd68"
+        }
+      }
+    },
+    "entry/spmv/stock": {
+      "entry": "0x100006b80",
+      "links": {
+        "A": {
+          "leaf": "0x10003e880",
+          "loop": "0x10003e9b0",
+          "arithmetic": "0x10003e9b0",
+          "words": 135,
+          "hash": "631a102d65953fe7462b82ff4f49ca3222a400c797e85846ea779ee0cb27a426"
+        },
+        "B": {
+          "leaf": "0x10003e880",
+          "loop": "0x10003e8e4",
+          "arithmetic": "0x10003e8e4",
+          "words": 136,
+          "hash": "7d8b9afe4652e78449b5ba6457898d2b593730afafb914e270502ad180f1e014"
+        }
+      }
+    },
+    "whole/spmv/small": {
+      "entry": "0x100004180",
+      "links": {
+        "A": {
+          "leaf": "0x10003bf80",
+          "loop": "0x10003c0b0",
+          "arithmetic": "0x10003c0b0",
+          "words": 135,
+          "hash": "696e7ae5f86e3d4e66e07e5836fabd813055a62ad60c74e4297e1a0b6c02ab14"
+        },
+        "B": {
+          "leaf": "0x10003bf80",
+          "loop": "0x10003bfe4",
+          "arithmetic": "0x10003bfe4",
+          "words": 136,
+          "hash": "dcba4c9b34281fddecd4f4a505ccb7847f37a183b4d8772b8933721ef35ce04b"
+        }
+      }
+    }
+  },
+  "alternate": {
+    "spmv/large/whole/2e80": {
+      "layout": {
+        "entry": "0x100006e80",
+        "links": {
+          "A": {
+            "leaf": "0x10003ec80",
+            "loop": "0x10003edb0",
+            "arithmetic": "0x10003edb0",
+            "words": 135,
+            "hash": "d6bb367d008148b384a299528bbc050cfc7fbfa83a7f0ee190feb192fd28ebad"
+          },
+          "B": {
+            "leaf": "0x10003ec80",
+            "loop": "0x10003ece4",
+            "arithmetic": "0x10003ece4",
+            "words": 136,
+            "hash": "8c5dc45c411950f7dd282908ac28f51d9b327c525f4076a1e6ef2fb34d6b13b2"
+          }
+        }
+      },
+      "ratios": {
+        "baseline": {
+          "ratio": 1.2128695652173913,
+          "ci95": [
+            1.1134510869565217,
+            1.4521117009000692
+          ]
+        },
+        "candidate": {
+          "ratio": 0.9516521739130435,
+          "ci95": [
+            0.8397871376811594,
+            1.1178823529411765
+          ]
+        },
+        "speedup": {
+          "ratio": 1.2744883040935673,
+          "ci95": [
+            1.0784641068447411,
+            1.5677218474312402
+          ]
+        }
+      }
+    },
+    "spmv/large/entry/2e80": {
+      "layout": {
+        "entry": "0x100006e80",
+        "links": {
+          "A": {
+            "leaf": "0x10003eb80",
+            "loop": "0x10003ecb0",
+            "arithmetic": "0x10003ecb0",
+            "words": 135,
+            "hash": "5cbd38905b3d640fec5212eac333f8cb381700c558433c13817a8f1e65ac48e1"
+          },
+          "B": {
+            "leaf": "0x10003eb80",
+            "loop": "0x10003ebe4",
+            "arithmetic": "0x10003ebe4",
+            "words": 136,
+            "hash": "a21bba04aea4924e534aca1502cd5f37732dc988cd0aacddfdd555d4bf1af736"
+          }
+        }
+      },
+      "ratios": {
+        "baseline": {
+          "ratio": 1.4861666666666666,
+          "ci95": [
+            1.331135902636917,
+            1.5626666666666666
+          ]
+        },
+        "candidate": {
+          "ratio": 1.3958333333333333,
+          "ci95": [
+            1.111,
+            1.671085752643061
+          ]
+        },
+        "speedup": {
+          "ratio": 1.0647164179104478,
+          "ci95": [
+            0.8585386576040781,
+            1.3459622641509434
+          ]
+        }
+      }
+    },
+    "spmv/large/whole/2e00": {
+      "layout": {
+        "entry": "0x100006e00",
+        "links": {
+          "A": {
+            "leaf": "0x10003ec00",
+            "loop": "0x10003ed30",
+            "arithmetic": "0x10003ed30",
+            "words": 135,
+            "hash": "079916e8df8f60a9356227c9cf116ad2126a787e41e07e9f53a3adf861693f61"
+          },
+          "B": {
+            "leaf": "0x10003ec00",
+            "loop": "0x10003ec64",
+            "arithmetic": "0x10003ec64",
+            "words": 136,
+            "hash": "e9d23fdaf65b537c63e919851861a8dcf0b2cce98d0db8521f1643f0b9ab9077"
+          }
+        }
+      },
+      "ratios": {
+        "baseline": {
+          "ratio": 1.0045871559633028,
+          "ci95": [
+            0.8700969081679741,
+            1.285612956614257
+          ]
+        },
+        "candidate": {
+          "ratio": 1.2006586685485767,
+          "ci95": [
+            1.0971688220901783,
+            1.319649165550006
+          ]
+        },
+        "speedup": {
+          "ratio": 0.8366967084639498,
+          "ci95": [
+            0.7191913597341457,
+            1.0607686305111197
+          ]
+        }
+      }
+    },
+    "spmv/large/entry/2e00": {
+      "layout": {
+        "entry": "0x100006e00",
+        "links": {
+          "A": {
+            "leaf": "0x10003eb00",
+            "loop": "0x10003ec30",
+            "arithmetic": "0x10003ec30",
+            "words": 135,
+            "hash": "68795eb31d1c562dfef22dd4afae63b21b3dc76b299b7e04dec3de70560b45c7"
+          },
+          "B": {
+            "leaf": "0x10003eb00",
+            "loop": "0x10003eb64",
+            "arithmetic": "0x10003eb64",
+            "words": 136,
+            "hash": "2ec7b54ea5e43a48c493b45a29ad82061aaad1d834704acc9adca251e77fbfce"
+          }
+        }
+      },
+      "ratios": {
+        "baseline": {
+          "ratio": 1.4503210544102738,
+          "ci95": [
+            1.3700476738451421,
+            1.532667717638816
+          ]
+        },
+        "candidate": {
+          "ratio": 1.408246029063873,
+          "ci95": [
+            1.2726967612015438,
+            1.6528333333333334
+          ]
+        },
+        "speedup": {
+          "ratio": 1.0298776097912168,
+          "ci95": [
+            0.8802062673542245,
+            1.1315928270042195
+          ]
+        }
+      }
+    },
+    "spmv/small/whole/2e80": {
+      "layout": {
+        "entry": "0x100006e80",
+        "links": {
+          "A": {
+            "leaf": "0x10003ec80",
+            "loop": "0x10003edb0",
+            "arithmetic": "0x10003edb0",
+            "words": 135,
+            "hash": "d608a825a8c4ce88a5bf82eeac4fcbca31f104141219e497183479687eb53ab6"
+          },
+          "B": {
+            "leaf": "0x10003ec80",
+            "loop": "0x10003ece4",
+            "arithmetic": "0x10003ece4",
+            "words": 136,
+            "hash": "8b85de46e7acc068747b462d1d35db30a576dac5868f2843584bdb0f0f748e35"
+          }
+        }
+      },
+      "ratios": {
+        "baseline": {
+          "ratio": 1.8425787106446776,
+          "ci95": [
+            1.6973444889050564,
+            1.9223555888972244
+          ]
+        },
+        "candidate": {
+          "ratio": 1.780359820089955,
+          "ci95": [
+            1.61864406779661,
+            1.92003046458492
+          ]
+        },
+        "speedup": {
+          "ratio": 1.0349473684210526,
+          "ci95": [
+            0.943476577622919,
+            1.1276456469561422
+          ]
+        }
+      }
+    },
+    "spmv/small/entry/2e80": {
+      "layout": {
+        "entry": "0x100006e80",
+        "links": {
+          "A": {
+            "leaf": "0x10003eb80",
+            "loop": "0x10003ecb0",
+            "arithmetic": "0x10003ecb0",
+            "words": 135,
+            "hash": "74d488e199440efda5433a9365e2fd4e1030239ad22ce4b0c4f916a97c6b7c81"
+          },
+          "B": {
+            "leaf": "0x10003eb80",
+            "loop": "0x10003ebe4",
+            "arithmetic": "0x10003ebe4",
+            "words": 136,
+            "hash": "679ce6589b296603c5e9c3e133164dfd8094b3b50f090640bb8cfe524c022cde"
+          }
+        }
+      },
+      "ratios": {
+        "baseline": {
+          "ratio": 1.6547359231776517,
+          "ci95": [
+            1.5164,
+            1.7964444444444445
+          ]
+        },
+        "candidate": {
+          "ratio": 1.5643823657791358,
+          "ci95": [
+            1.4290612944706387,
+            1.7404444444444447
+          ]
+        },
+        "speedup": {
+          "ratio": 1.0577566964285714,
+          "ci95": [
+            0.9291949563530553,
+            1.1512276785714286
+          ]
+        }
+      }
+    },
+    "spmv/small/whole/2e00": {
+      "layout": {
+        "entry": "0x100006e00",
+        "links": {
+          "A": {
+            "leaf": "0x10003ec00",
+            "loop": "0x10003ed30",
+            "arithmetic": "0x10003ed30",
+            "words": 135,
+            "hash": "971a0699424ead1d3d81fc02ef84d2cdbfa732b41814be47ebe3f88ac981822d"
+          },
+          "B": {
+            "leaf": "0x10003ec00",
+            "loop": "0x10003ec64",
+            "arithmetic": "0x10003ec64",
+            "words": 136,
+            "hash": "51fd71cf0716b245ca8af816b12330c4e69ff6ff65243920af856814563fe3ad"
+          }
+        }
+      },
+      "ratios": {
+        "baseline": {
+          "ratio": 1.728395061728395,
+          "ci95": [
+            1.605814739688979,
+            1.8615552325581395
+          ]
+        },
+        "candidate": {
+          "ratio": 1.6289437585733881,
+          "ci95": [
+            1.5565188396132044,
+            1.7863372093023255
+          ]
+        },
+        "speedup": {
+          "ratio": 1.0610526315789475,
+          "ci95": [
+            0.9662327095199349,
+            1.1244911077780158
+          ]
+        }
+      }
+    },
+    "spmv/small/entry/2e00": {
+      "layout": {
+        "entry": "0x100006e00",
+        "links": {
+          "A": {
+            "leaf": "0x10003eb00",
+            "loop": "0x10003ec30",
+            "arithmetic": "0x10003ec30",
+            "words": 135,
+            "hash": "545ed932b49967c4b20b3afd32cc29210506d99c5a234d41162df49f87f9cd2b"
+          },
+          "B": {
+            "leaf": "0x10003eb00",
+            "loop": "0x10003eb64",
+            "arithmetic": "0x10003eb64",
+            "words": 136,
+            "hash": "1fd2e339d6950d9ef28414a4f7c327c9e643da77760fb7a65a519273004c5372"
+          }
+        }
+      },
+      "ratios": {
+        "baseline": {
+          "ratio": 1.6293333333333333,
+          "ci95": [
+            1.4995715509854328,
+            1.704
+          ]
+        },
+        "candidate": {
+          "ratio": 1.6853333333333333,
+          "ci95": [
+            1.5088547815820543,
+            1.7595555555555555
+          ]
+        },
+        "speedup": {
+          "ratio": 0.9667721518987342,
+          "ci95": [
+            0.9032258064516129,
+            1.0463169642857142
+          ]
+        }
+      }
+    },
+    "spmv/stock/whole/2e80": {
+      "layout": {
+        "entry": "0x100006e80",
+        "links": {
+          "A": {
+            "leaf": "0x10003ec80",
+            "loop": "0x10003edb0",
+            "arithmetic": "0x10003edb0",
+            "words": 135,
+            "hash": "1324f985aab6ce25228c3d5b0cd122d2a130b0778005324e0243899d3e6eae0d"
+          },
+          "B": {
+            "leaf": "0x10003ec80",
+            "loop": "0x10003ece4",
+            "arithmetic": "0x10003ece4",
+            "words": 136,
+            "hash": "3d587ba0d2148cf09232ca8b0edd69d50b7fd19971e60842075fce05ed063e32"
+          }
+        }
+      },
+      "ratios": {
+        "baseline": {
+          "ratio": 1.2937142857142858,
+          "ci95": [
+            1.1166374781085815,
+            1.4792254941508673
+          ]
+        },
+        "candidate": {
+          "ratio": 1.8253333333333333,
+          "ci95": [
+            1.5825868864206378,
+            2.0881336405529956
+          ]
+        },
+        "speedup": {
+          "ratio": 0.7087550871334655,
+          "ci95": [
+            0.6105157094439865,
+            0.8332761970060565
+          ]
+        }
+      }
+    },
+    "spmv/stock/entry/2e80": {
+      "layout": {
+        "entry": "0x100006e80",
+        "links": {
+          "A": {
+            "leaf": "0x10003eb80",
+            "loop": "0x10003ecb0",
+            "arithmetic": "0x10003ecb0",
+            "words": 135,
+            "hash": "0ba1339f74702fadb17cd29972ea13d97c69d08e393e193ae66dd59fa2d9e756"
+          },
+          "B": {
+            "leaf": "0x10003eb80",
+            "loop": "0x10003ebe4",
+            "arithmetic": "0x10003ebe4",
+            "words": 136,
+            "hash": "d4e0ae68e38cf56ea8d65e01347651c7da6544b8e5a6f7c45cf67ad3d657ac6f"
+          }
+        }
+      },
+      "ratios": {
+        "baseline": {
+          "ratio": 1.7305029995385326,
+          "ci95": [
+            1.6442085832948776,
+            1.9018823529411766
+          ]
+        },
+        "candidate": {
+          "ratio": 1.7787263497923396,
+          "ci95": [
+            1.6151361329026304,
+            1.9814311594202898
+          ]
+        },
+        "speedup": {
+          "ratio": 0.9728888312362174,
+          "ci95": [
+            0.8642665734591635,
+            1.1040510543840178
+          ]
+        }
+      }
+    },
+    "spmv/stock/whole/2e00": {
+      "layout": {
+        "entry": "0x100006e00",
+        "links": {
+          "A": {
+            "leaf": "0x10003ec00",
+            "loop": "0x10003ed30",
+            "arithmetic": "0x10003ed30",
+            "words": 135,
+            "hash": "e7f64e2e81105a33c937c2f5a2f7988b68de36772ca9dd0cf9ed3157a735b256"
+          },
+          "B": {
+            "leaf": "0x10003ec00",
+            "loop": "0x10003ec64",
+            "arithmetic": "0x10003ec64",
+            "words": 136,
+            "hash": "8a3a3c9fc9dc7dfc501c5979b90911b464d5fe64d08169be836c739c6ead1b15"
+          }
+        }
+      },
+      "ratios": {
+        "baseline": {
+          "ratio": 1.3207051762940736,
+          "ci95": [
+            1.2152085640457733,
+            1.4506294256490952
+          ]
+        },
+        "candidate": {
+          "ratio": 1.5943360840210052,
+          "ci95": [
+            1.5120042681842434,
+            1.8360840210052514
+          ]
+        },
+        "speedup": {
+          "ratio": 0.8283731325726386,
+          "ci95": [
+            0.7150153217568948,
+            0.90625
+          ]
+        }
+      }
+    },
+    "spmv/stock/entry/2e00": {
+      "layout": {
+        "entry": "0x100006e00",
+        "links": {
+          "A": {
+            "leaf": "0x10003eb00",
+            "loop": "0x10003ec30",
+            "arithmetic": "0x10003ec30",
+            "words": 135,
+            "hash": "eeee2e586a00fccb92c955a64af45c8f96f4e86dbf2d2fa8800fb5622645bdc8"
+          },
+          "B": {
+            "leaf": "0x10003eb00",
+            "loop": "0x10003eb64",
+            "arithmetic": "0x10003eb64",
+            "words": 136,
+            "hash": "76a0ebe583f07b58100a381c2ef6d10caf0e3fd79c549bfac7c4a064a4a6b627"
+          }
+        }
+      },
+      "ratios": {
+        "baseline": {
+          "ratio": 1.8749134548811448,
+          "ci95": [
+            1.7180801491146318,
+            2.081292850146915
+          ]
+        },
+        "candidate": {
+          "ratio": 1.6252019386106624,
+          "ci95": [
+            1.4816625916870416,
+            1.7881864328564836
+          ]
+        },
+        "speedup": {
+          "ratio": 1.1536495313831299,
+          "ci95": [
+            1.0327004219409284,
+            1.3115837884449555
+          ]
+        }
+      }
+    }
+  }
+}

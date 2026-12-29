@@ -1,0 +1,7 @@
+{
+  "baseline": "387a1cfa2cf608b506f8189cd17007ed091c1a4e",
+  "candidate": "2fa84864655aa679f1ca68c1802bedef91216779",
+  "optimization_result_sha256": "f6498904b0bef103444a3465a90de23021e3e18900c895ddd9c9bda26680b173",
+  "frozen_before_holdout": true,
+  "reason": "All six Needleman\u2013Wunsch paired intervals favor the change across small, stock and large. The three changed cases gain 13.6% complete and 8.9% at entry. Large complete clears strict parity. Stock complete and large entry have ratios under one and upper bounds above one. The other 27 optimization cases have identical executables. Selection uses optimization results only."
+}

@@ -1,0 +1,7 @@
+{
+  "baseline": "a0fc1a7245338207585bfb54b66233f783db75e0",
+  "candidate": "af59fba3005626f98f8c04d349855b5c84ec1697",
+  "optimization_result_sha256": "7374c97ae2e9cab1ec48a712cea924d1950dd0fd738f419ca0a1bf863434125f",
+  "frozen_before_holdout": true,
+  "reason": "Retain the 3.9% supported stock Backprop complete-call gain and smaller code and frame. Large Backprop costs 0.2% more on complete calls and 0.3% more at entry. Stock entry and both small comparisons remain inconclusive. Keep the large regressions visible for follow-up. The other 27 optimization cases have identical workers."
+}

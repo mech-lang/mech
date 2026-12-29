@@ -1,0 +1,7 @@
+{
+  "baseline": "fed1754445a0680442639be1814c6538b87e42b4",
+  "candidate": "62a4c55bde74d5d56e7535a5b92c72bdf17e6b74",
+  "optimization_result_sha256": "e4f8a370acfbde263fb4696fe2e9b0af31a1c98d45e41466c7a1b9dcb2c99075",
+  "frozen_before_holdout": true,
+  "reason": "Retain the ordered gather fold. All twelve changed case and boundary pairs have positive 95% speedup intervals with matched Mech root addresses. Across 30 freshly paired optimization cases, complete calls improve 2.092x to 1.904x and compiled entries 2.287x to 2.089x. All other 24 cases retain identical workers. Stock Stencil 3D remains below parity on both upper bounds. No holdout results used."
+}

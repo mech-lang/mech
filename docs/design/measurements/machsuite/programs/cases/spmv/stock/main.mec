@@ -1,0 +1,19 @@
+-- A compressed-row matrix product preserves the order of each row's dot product.
+#SparseRow(weights<[f64]:1666,1>, columns<[u64]:1666,1>, vector<[f64]:494,1>, first<u64>, stop<u64>) => <f64>
+  | :Term(at<u64>, sum<f64>)
+  | :Done(sum<f64>).
+#SparseRow(weights, columns, vector, first, stop) -> :Term(first, 0.0)
+  :Term(at, sum)
+    | at < stop -> {
+        col<u64> := columns[at + 1u64]
+        product := weights[at + 1u64] * vector[col + 1u64]
+      } -> :Term(at + 1u64, sum + product)
+    | * -> :Done(sum)
+  :Done(sum) => sum.
+
+row-product(weights<[f64]:1666,1>, columns<[u64]:1666,1>, offsets<[u64]:495,1>, vector<[f64]:494,1>, row<u64>) => (value<f64>) :=
+  first<u64> := offsets[row]
+  stop<u64> := offsets[row + 1u64]
+  value := #SparseRow(weights, columns, vector, first, stop).
+
+[row-product(weights<[f64]:1666,1>, columns<[u64]:1666,1>, offsets<[u64]:495,1>, vector<[f64]:494,1>, row) | row <- 1u64..=494u64]'

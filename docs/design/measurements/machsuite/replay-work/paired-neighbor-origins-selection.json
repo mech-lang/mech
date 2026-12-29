@@ -1,0 +1,7 @@
+{
+  "baseline": "5c8b5ad9bff3fd3f9b0ee03393bab353a61649a8",
+  "candidate": "ce6b15b8457a09c1b342da189121007816e9e601",
+  "optimization_result_sha256": "5a27368ede779b8f56d44b12adfb8c6b6179533d65747aa9ebee1546c2c13068",
+  "frozen_before_holdout": true,
+  "reason": "Paired independent origins improve large MD Grid at both measured boundaries and all three placements. Stock entry gains in its primary comparison and one alternate. Small gains at one alternate per boundary. The remaining changed comparisons are inconclusive. Full output and checked recovery agree. The compiler shares each admitted neighbor observation without changing either accumulation order."
+}

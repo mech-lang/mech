@@ -1,0 +1,7 @@
+{
+  "baseline": "4b8e69b7b464b9eb1338374c421f885561e21f18",
+  "candidate": "e9f3c44efec022a8f507833a3e4abb5ca9a62a6d",
+  "optimization_result_sha256": "ae9cbbdc0330ed5c69ac641fc5b7cebd6012c99c4479c5b257ab170c6d2cb027",
+  "frozen_before_holdout": true,
+  "reason": "Keep the supported ELLPACK stock complete and large entry gains. The small case lost at both boundaries and the large complete call lost 26.8%. Recover those losses separately. Only these three ELLPACK objects changed."
+}

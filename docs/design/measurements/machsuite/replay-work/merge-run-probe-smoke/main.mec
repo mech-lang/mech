@@ -1,0 +1,20 @@
+#SelectRange(items<[i64]:1,12>, seed<[i64]:1,12>, first<u64>, groups<u64>, cursor<u64>, low<u64>, high<u64>, mode<u64>) => <([i64]:1,12, u64, u64, u64)>
+  | :Start
+  | :Choose(items<[i64]:1,12>, dest<[i64]:1,12>, first<u64>, groups<u64>, at<u64>, lo<u64>, hi<u64>)
+  | :Done(dest<[i64]:1,12>, at<u64>, lo<u64>, hi<u64>).
+#SelectRange(items, seed, first, groups, cursor, low, high, mode) -> :Start
+  :Start
+    | mode == 0u64 -> :Choose(items, [seed[k] | k <- 1u64..=12u64], first, groups, cursor, low, high)
+    | * -> :Choose(items, seed, first, groups, cursor, low, high)
+  :Choose(items, dest, first, groups, at, lo, hi)
+    | at >= first + 3u64 * groups -> :Done(dest, at, lo, hi)
+    | * -> {
+        take-high := items[hi] < items[lo]
+        item := (take-high? | true => items[hi] | false => items[lo])
+        next-lo := (take-high? | true => lo | false => lo + 1u64)
+        next-hi := (take-high? | true => hi - 1u64 | false => hi)
+        ~next := dest
+        next[at] = item
+      } -> :Choose(items, next, first, groups, at + 1u64, next-lo, next-hi)
+  :Done(dest, at, lo, hi) => (dest, at, lo, hi).
+#SelectRange(items<[i64]:1,12>, seed<[i64]:1,12>, first<u64>, groups<u64>, cursor<u64>, low<u64>, high<u64>, mode<u64>)

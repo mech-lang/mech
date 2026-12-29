@@ -1,0 +1,9 @@
+{
+  "baseline": "a5384ef0efb80c732c6c6329e0d5a925244b5fed",
+  "candidate": "2934756670e8aa224fbbd6b988e95aae6b111308",
+  "frozen_before_holdout": true,
+  "optimization_result_sha256": "1d50d0f71afd67f7528748f68fb1a6958afb1f14240d876d6cfa96dcc98d7618",
+  "probe_sha256": "43d5a9ef1882737ac9b09a7bc35cbfbf1f0837d97d3ae25eb4c9da22e95453da",
+  "allocation_replay_sha256": "f5701547e6b5c792963f96aa0bd04e25e27121c251d1d1da0a18c3bbf6544655",
+  "reason": "Retain the positive Merge Sort effects at all three sizes, with supported gains on large complete calls and stock entry."
+}

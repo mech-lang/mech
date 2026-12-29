@@ -1,0 +1,62 @@
+{
+  "entry/backprop/small": {
+    "A": {
+      "mech_compact_closed_v2": 4294986880,
+      "mech_compact_ordered_square_fold": 4295298048
+    },
+    "B": {
+      "mech_compact_closed_v2": 4294986880,
+      "mech_compact_ordered_square_fold": 4295298048
+    }
+  },
+  "whole/backprop/small": {
+    "A": {
+      "mech_compact_closed_v2": 4294986752,
+      "mech_compact_ordered_square_fold": 4295298944
+    },
+    "B": {
+      "mech_compact_closed_v2": 4294986752,
+      "mech_compact_ordered_square_fold": 4295298944
+    }
+  },
+  "entry/backprop/stock": {
+    "A": {
+      "mech_compact_closed_v2": 4294987648,
+      "mech_compact_ordered_square_fold": 4295298816
+    },
+    "B": {
+      "mech_compact_closed_v2": 4294987648,
+      "mech_compact_ordered_square_fold": 4295298816
+    }
+  },
+  "whole/backprop/stock": {
+    "A": {
+      "mech_compact_closed_v2": 4294987520,
+      "mech_compact_ordered_square_fold": 4295299712
+    },
+    "B": {
+      "mech_compact_closed_v2": 4294987520,
+      "mech_compact_ordered_square_fold": 4295299712
+    }
+  },
+  "entry/backprop/large": {
+    "A": {
+      "mech_compact_closed_v2": 4294999552,
+      "mech_compact_ordered_square_fold": 4295310720
+    },
+    "B": {
+      "mech_compact_closed_v2": 4294999552,
+      "mech_compact_ordered_square_fold": 4295310720
+    }
+  },
+  "whole/backprop/large": {
+    "A": {
+      "mech_compact_closed_v2": 4294999424,
+      "mech_compact_ordered_square_fold": 4295311616
+    },
+    "B": {
+      "mech_compact_closed_v2": 4294999424,
+      "mech_compact_ordered_square_fold": 4295311616
+    }
+  }
+}

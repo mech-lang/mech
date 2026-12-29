@@ -1,0 +1,86 @@
+{
+  "md-grid/small": {
+    "fixture_sha256": "320004f9413b868d9e85784ef87c65c917e40288243a7e05f76363c32ea485ce",
+    "object_sha256": "8ebe9bf41215afa565d7dc4533562e53ec4b99790ccde56ce477f0698dd09f81",
+    "before": {
+      "groups_2": 39,
+      "origins": 78,
+      "records": 489,
+      "horizontal_tests": 1692,
+      "scalar_loads": 5076,
+      "lanes": 3384,
+      "mixed": 78,
+      "lanes_requiring_full_guard": 156,
+      "unmixed_2": 1614
+    },
+    "after": {
+      "groups_4": 13,
+      "origins": 78,
+      "records": 335,
+      "horizontal_tests": 1171,
+      "scalar_loads": 3513,
+      "lanes": 3384,
+      "mixed": 78,
+      "lanes_requiring_full_guard": 260,
+      "unmixed_4": 469,
+      "groups_2": 13,
+      "unmixed_2": 624
+    }
+  },
+  "md-grid/stock": {
+    "fixture_sha256": "67f46a0b1b29d8a8e1894f58a59d3c440982edc01eed493967989f145beb998c",
+    "object_sha256": "2263ac0b940e21efea4f950ba98b47070a8f268d67e00aae1ea670525b9397bb",
+    "before": {
+      "groups_2": 111,
+      "origins": 222,
+      "records": 1725,
+      "horizontal_tests": 6837,
+      "scalar_loads": 20511,
+      "lanes": 13674,
+      "mixed": 222,
+      "lanes_requiring_full_guard": 444,
+      "unmixed_2": 6615
+    },
+    "after": {
+      "groups_4": 39,
+      "origins": 222,
+      "records": 1119,
+      "horizontal_tests": 4436,
+      "scalar_loads": 13308,
+      "lanes": 13674,
+      "mixed": 222,
+      "lanes_requiring_full_guard": 756,
+      "unmixed_4": 2245,
+      "groups_2": 33,
+      "unmixed_2": 1969
+    }
+  },
+  "md-grid/large": {
+    "fixture_sha256": "1354a83bc346634fb637fa3672518b290d4702562d511c55b5056238d25a2c83",
+    "object_sha256": "858fec61331b3edcdb1522e6e82cb55cb27547c9a4b9496e22f38bef3707cb3d",
+    "before": {
+      "groups_2": 346,
+      "origins": 692,
+      "records": 6638,
+      "horizontal_tests": 25004,
+      "scalar_loads": 75012,
+      "lanes": 50008,
+      "mixed": 692,
+      "lanes_requiring_full_guard": 1384,
+      "unmixed_2": 24312
+    },
+    "after": {
+      "groups_4": 112,
+      "origins": 692,
+      "records": 4476,
+      "horizontal_tests": 16819,
+      "scalar_loads": 50457,
+      "lanes": 50008,
+      "mixed": 692,
+      "lanes_requiring_full_guard": 2280,
+      "unmixed_4": 7737,
+      "groups_2": 122,
+      "unmixed_2": 8390
+    }
+  }
+}

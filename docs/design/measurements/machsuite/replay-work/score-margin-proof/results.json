@@ -1,0 +1,251 @@
+{
+  "nw/small": {
+    "before": {
+      "lo": 1760,
+      "hi": 1900,
+      "counts": {
+        "ldr": 3,
+        "sub": 1,
+        "ldrb": 1,
+        "uxtb": 2,
+        "cmp": 6,
+        "csel": 5,
+        "adds": 3,
+        "cset": 3,
+        "orr": 2,
+        "cbnz": 1,
+        "str": 1,
+        "mov": 4,
+        "strb": 1,
+        "add": 1,
+        "b.hs": 1,
+        "b": 1
+      },
+      "stack": 2,
+      "instructions": 36,
+      "bytes": "f8657801d10004a8f940cfe93868692853001d086b22011ff9409fe89a9c0108ab0800e99a9f77eaab1c00289a9f77ebab1c00c79a9f77e62a0b014a2a06014653001cc6b5000266eb0800ff9a88c0e6eb0900df9a89c0c6f8257866528000495280006aeb0800df9a8a012852800029eb0700df9a88012738256887910004a5f10108bf54000062aa0103e717ffffdd",
+      "cells": 4225,
+      "rows": 65,
+      "sha": "366c1c0fed7e22ac51e43bcc43125595c1d9018e2d446495789964f40b0ac2ba",
+      "entry_bytes": 7084,
+      "stack_bytes": 512,
+      "samples": [
+        {
+          "hits": 3403,
+          "total": 4290,
+          "fraction": 0.7932400932400933
+        },
+        {
+          "hits": 2057,
+          "total": 2625,
+          "fraction": 0.7836190476190477
+        }
+      ]
+    },
+    "after": {
+      "lo": 1796,
+      "hi": 1924,
+      "counts": {
+        "ldr": 3,
+        "sub": 3,
+        "ldrb": 1,
+        "mov": 5,
+        "add": 3,
+        "cmp": 7,
+        "b.lt": 1,
+        "csel": 5,
+        "uxtb": 1,
+        "str": 1,
+        "strb": 1,
+        "b.hs": 1,
+        "b": 1
+      },
+      "stack": 2,
+      "instructions": 33,
+      "bytes": "f86c7801d1000587f940cfe838676909d2e800078b070027f10000ff5400034bd10004a7d1000428eb0800ff9a88c0e553001d296b22013ff9409fe99a9401298b0900c6eb0600bf9a86c0a5f82c78655280004652800069eb0800bf9a8900c652800028eb0700bf9a860106382c68869100058cf101099f54000062aa0103e617ffffe0",
+      "cells": 4225,
+      "rows": 65,
+      "sha": "ff8fc7992b7c0485e8c8e917fdd918650e312eae020c787a034bc6edd7218cd0",
+      "entry_bytes": 7104,
+      "stack_bytes": 512,
+      "samples": [
+        {
+          "hits": 3028,
+          "total": 4098,
+          "fraction": 0.7388970229380185
+        },
+        {
+          "hits": 1873,
+          "total": 2522,
+          "fraction": 0.7426645519429025
+        }
+      ]
+    }
+  },
+  "nw/stock": {
+    "before": {
+      "lo": 1760,
+      "hi": 1900,
+      "counts": {
+        "ldr": 3,
+        "sub": 1,
+        "ldrb": 1,
+        "uxtb": 2,
+        "cmp": 6,
+        "csel": 5,
+        "adds": 3,
+        "cset": 3,
+        "orr": 2,
+        "cbnz": 1,
+        "str": 1,
+        "mov": 4,
+        "strb": 1,
+        "add": 1,
+        "b.hs": 1,
+        "b": 1
+      },
+      "stack": 2,
+      "instructions": 36,
+      "bytes": "f8667801d10004c8f940cfe93868692853001d086b22011ff9409fe89a980108ab0800e99a9f77eaab1800289a9f77ebab1800a79a9f77e52a0b014a2a05014553001ca5b5000265eb0800ff9a88c0e5eb0900bf9a89c0a5f8267865528000495280006aeb0800bf9a8a012852800029eb0700bf9a88012738266887910004c6f10204df54000062aa0103e717ffffdd",
+      "cells": 16384,
+      "rows": 128,
+      "sha": "4b100a0235b1b519662288dd4f2a1213ca9a9f3c4ccec9d72e6b817e6a309c72",
+      "entry_bytes": 7080,
+      "stack_bytes": 512,
+      "samples": [
+        {
+          "hits": 5194,
+          "total": 6272,
+          "fraction": 0.828125
+        },
+        {
+          "hits": 3145,
+          "total": 3886,
+          "fraction": 0.8093154915079773
+        }
+      ]
+    },
+    "after": {
+      "lo": 1800,
+      "hi": 1928,
+      "counts": {
+        "ldr": 3,
+        "sub": 3,
+        "ldrb": 1,
+        "mov": 5,
+        "add": 3,
+        "cmp": 7,
+        "b.lt": 1,
+        "csel": 5,
+        "uxtb": 1,
+        "str": 1,
+        "strb": 1,
+        "b.hs": 1,
+        "b": 1
+      },
+      "stack": 2,
+      "instructions": 33,
+      "bytes": "f86d7801d10005a7f940cfe838676909d2e800078b070027f10000ff5400034bd10004a7d1000428eb0800ff9a88c0e553001d296b22013ff9409fe99a9401298b0900c6eb0600bf9a86c0a5f82d78655280004652800069eb0800bf9a8900c652800028eb0700bf9a860106382d6886910005adf10205bf54000062aa0103e617ffffe0",
+      "cells": 16384,
+      "rows": 128,
+      "sha": "48c6890de6466fae6f81f6c971f02d01a5558790e1b0f10f3c992b83d9a82727",
+      "entry_bytes": 7112,
+      "stack_bytes": 512,
+      "samples": [
+        {
+          "hits": 5025,
+          "total": 6207,
+          "fraction": 0.8095698405026583
+        },
+        {
+          "hits": 2978,
+          "total": 3817,
+          "fraction": 0.7801938695310453
+        }
+      ]
+    }
+  },
+  "nw/large": {
+    "before": {
+      "lo": 1780,
+      "hi": 1920,
+      "counts": {
+        "ldr": 3,
+        "sub": 1,
+        "ldrb": 1,
+        "uxtb": 2,
+        "cmp": 6,
+        "csel": 5,
+        "adds": 3,
+        "cset": 3,
+        "orr": 2,
+        "cbnz": 1,
+        "str": 1,
+        "mov": 4,
+        "strb": 1,
+        "add": 1,
+        "b.hs": 1,
+        "b": 1
+      },
+      "stack": 2,
+      "instructions": 36,
+      "bytes": "f86c7801d1000585f940cfe7386568e553001ca56b2200bff9409fe59a9600a5ab0501079a9f77e8ab1600269a9f77e9ab1601459a9f77ea2a0901082a0a010853001d08b5000268eb0600bf9a86c0a8eb07011f9a87c10af82c786a5280004752800068eb06015f9a8800e652800027eb05015f9a8600e5382c68859100058cf104099f54000062aa0103e817ffffdd",
+      "cells": 66049,
+      "rows": 257,
+      "sha": "5366fbe82f9643536c2c2ec629b8ab337088b8867162a265a55ccd5b3bf82a24",
+      "entry_bytes": 7108,
+      "stack_bytes": 512,
+      "samples": [
+        {
+          "hits": 5986,
+          "total": 7021,
+          "fraction": 0.8525851018373451
+        },
+        {
+          "hits": 3628,
+          "total": 4290,
+          "fraction": 0.8456876456876457
+        }
+      ]
+    },
+    "after": {
+      "lo": 1816,
+      "hi": 1944,
+      "counts": {
+        "ldr": 3,
+        "sub": 3,
+        "ldrb": 1,
+        "mov": 5,
+        "add": 3,
+        "cmp": 7,
+        "b.lt": 1,
+        "csel": 5,
+        "uxtb": 1,
+        "str": 1,
+        "strb": 1,
+        "b.hs": 1,
+        "b": 1
+      },
+      "stack": 2,
+      "instructions": 33,
+      "bytes": "f8647841d1000486f940cfe7386668e9d2e800068b060026f10000df5400034bd1000546d1000427eb0700df9a87c0ca53001d296b20013ff9409fe99a9401298b090108eb08015f9a88c14af824786a5280004852800069eb07015f9a89010752800028eb06015f9a870107382468a791000484f104089f54000062aa0103e817ffffe0",
+      "cells": 66049,
+      "rows": 257,
+      "sha": "fd0d65152ba3e01cd72e08c921271dfaa91ec3243edb251f6793265bc53f6686",
+      "entry_bytes": 7140,
+      "stack_bytes": 512,
+      "samples": [
+        {
+          "hits": 5837,
+          "total": 6975,
+          "fraction": 0.8368458781362007
+        },
+        {
+          "hits": 3606,
+          "total": 4299,
+          "fraction": 0.8387997208653175
+        }
+      ]
+    }
+  }
+}

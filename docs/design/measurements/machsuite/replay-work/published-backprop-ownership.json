@@ -1,0 +1,83 @@
+{
+  "commit": "5123c0941543d3feb007c66d3fa55dc5bcb83543",
+  "cases": {
+    "backprop/small": {
+      "original": {
+        "facts": {
+          "payload_requests": 820,
+          "requested_payload_bytes": 1922080,
+          "initialized_bytes_copied": 0,
+          "zeroed_bytes": 0,
+          "peak_payload_bytes": 76848
+        },
+        "object_sha256": "80d82fdbb85aaed55c3e56642e9f50678be4fe634f9d0dfc98aecc76d64b0e12",
+        "binary_sha256": "3bb9e39b063555bb252a59c03b9095aff099073afeba7b11c0f01ae41c6e3201",
+        "output_sha256": "6f21d53fe03e943225190b005bf7831b7913e0d29c09d25656aaa1f82d4f6949"
+      },
+      "decoded": {
+        "facts": {
+          "payload_requests": 820,
+          "requested_payload_bytes": 1922080,
+          "initialized_bytes_copied": 0,
+          "zeroed_bytes": 0,
+          "peak_payload_bytes": 76848
+        },
+        "object_sha256": "80d82fdbb85aaed55c3e56642e9f50678be4fe634f9d0dfc98aecc76d64b0e12",
+        "binary_sha256": "3bb9e39b063555bb252a59c03b9095aff099073afeba7b11c0f01ae41c6e3201",
+        "output_sha256": "6f21d53fe03e943225190b005bf7831b7913e0d29c09d25656aaa1f82d4f6949"
+      }
+    },
+    "backprop/stock": {
+      "original": {
+        "facts": {
+          "payload_requests": 3260,
+          "requested_payload_bytes": 7641440,
+          "initialized_bytes_copied": 0,
+          "zeroed_bytes": 0,
+          "peak_payload_bytes": 76848
+        },
+        "object_sha256": "3d1c64e464938aada9c6a10bbff9420d1e44f49caf3d4a7e5c4f6a216b1636d6",
+        "binary_sha256": "d052a37a1632c165faf038d62c88d44c4a82de6103a9a8798b691a2cd3195917",
+        "output_sha256": "906156489d924d674cc3a6a1b1e005aaa3c5fd75c83a7181499d2e2eac24918f"
+      },
+      "decoded": {
+        "facts": {
+          "payload_requests": 3260,
+          "requested_payload_bytes": 7641440,
+          "initialized_bytes_copied": 0,
+          "zeroed_bytes": 0,
+          "peak_payload_bytes": 76848
+        },
+        "object_sha256": "3d1c64e464938aada9c6a10bbff9420d1e44f49caf3d4a7e5c4f6a216b1636d6",
+        "binary_sha256": "d052a37a1632c165faf038d62c88d44c4a82de6103a9a8798b691a2cd3195917",
+        "output_sha256": "906156489d924d674cc3a6a1b1e005aaa3c5fd75c83a7181499d2e2eac24918f"
+      }
+    },
+    "backprop/large": {
+      "original": {
+        "facts": {
+          "payload_requests": 6520,
+          "requested_payload_bytes": 15282880,
+          "initialized_bytes_copied": 0,
+          "zeroed_bytes": 0,
+          "peak_payload_bytes": 76848
+        },
+        "object_sha256": "7ee960e84cf29f29ff7c1b96b5ce89d0e84b5bb67e37466285d64ecd153c3efb",
+        "binary_sha256": "e64b1a7484db16a8e839df361512654084f64432c17728aee4b2eead5af9fd8d",
+        "output_sha256": "6a1ff49abbc9da0440fe8bdc92066a069f83b0a5bc631322c66a56814516a4ea"
+      },
+      "decoded": {
+        "facts": {
+          "payload_requests": 6520,
+          "requested_payload_bytes": 15282880,
+          "initialized_bytes_copied": 0,
+          "zeroed_bytes": 0,
+          "peak_payload_bytes": 76848
+        },
+        "object_sha256": "7ee960e84cf29f29ff7c1b96b5ce89d0e84b5bb67e37466285d64ecd153c3efb",
+        "binary_sha256": "e64b1a7484db16a8e839df361512654084f64432c17728aee4b2eead5af9fd8d",
+        "output_sha256": "6a1ff49abbc9da0440fe8bdc92066a069f83b0a5bc631322c66a56814516a4ea"
+      }
+    }
+  }
+}

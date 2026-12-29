@@ -1,0 +1,7 @@
+{
+  "baseline": "bf73b5bcb7e9919c4f71586adb422e9b9359ff1d",
+  "candidate": "d783ccff092de62609e9c04b3c59d28d7df10544",
+  "optimization_result_sha256": "235db7238165b3e8421197dc9cb4b46cfdcb48a4b5cf3d74fb3f0dfdfb4a8cb5",
+  "frozen_before_holdout": true,
+  "reason": "Retain the measured large MD Grid complete-call gain of 2.8% with a paired interval of +1.5% to +4.4%. Alternate placed comparisons are inconclusive. The remaining changed primary comparisons are inconclusive. Linked outputs, failure origins and retries match. The packed range proof applies to independent same-operation carriers and consumes a single member on an undecided pair."
+}

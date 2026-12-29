@@ -1,0 +1,620 @@
+{
+  "ellpack/small": {
+    "before": {
+      "sha": "a2be0dd7a92725ef53834b8d60a166d3411cb8e87937fe124497665d6bf15b9e",
+      "proof": {
+        "fixed_width": 10,
+        "gather_length": 247,
+        "header": 7,
+        "rows": 247,
+        "seed_bits": 0,
+        "term_capacity": 2470,
+        "unrolled": true
+      },
+      "leaf_bytes": 464,
+      "guard_sites": [
+        96,
+        120,
+        260,
+        292
+      ],
+      "checked_keys_per_guard": [
+        2,
+        2,
+        4,
+        2
+      ],
+      "first_pair_gathers": [
+        100,
+        104
+      ],
+      "bound_constant_loads": [],
+      "loop_first_hint": 72,
+      "loop_end": 436,
+      "counts": {
+        "prfm": 2,
+        "ldp": 9,
+        "cmp": 5,
+        "ccmp": 6,
+        "b.hs": 4,
+        "ldr": 13,
+        "orr.16b": 5,
+        "umaxp.4s": 1,
+        "mov.d": 1,
+        "cbnz": 1,
+        "zip1.2d": 7,
+        "fmul.2d": 7,
+        "fadd": 15,
+        "mov": 8,
+        "fcmp": 1,
+        "b.vc": 1,
+        "str": 1,
+        "add": 3,
+        "b.eq": 1,
+        "b": 1
+      },
+      "repeated_output_limits": [],
+      "padding_branch": 176,
+      "raw_key_load_pairs": [
+        84,
+        108,
+        236,
+        240,
+        280
+      ],
+      "padding_lane_transfers": [
+        172
+      ],
+      "frame_accesses_outside_loop": 3,
+      "rows": {
+        "rows": 247,
+        "padded_rows": 229,
+        "gathers": 1096,
+        "fp_pair_reads": 0,
+        "lane_extracts": 548,
+        "instructions": 12892,
+        "branches": 1746,
+        "bounds_branches": 530,
+        "opcodes": {
+          "cmp": 1024,
+          "b.hs": 777,
+          "prfm": 480,
+          "ldp": 1307,
+          "ccmp": 566,
+          "ldr": 1608,
+          "orr.16b": 1235,
+          "umaxp.4s": 247,
+          "mov.d": 247,
+          "cbnz": 247,
+          "zip1.2d": 548,
+          "fmul.2d": 548,
+          "fadd": 1325,
+          "mov": 794,
+          "fcmp": 229,
+          "b.vc": 229,
+          "str": 247,
+          "add": 741,
+          "b.eq": 247,
+          "b": 246
+        }
+      },
+      "addresses": {
+        "entry": 4295216640,
+        "whole": 4295216768
+      }
+    },
+    "after": {
+      "sha": "e6a8ebc6600234e7d5368f58064004167fa60b791c505b72f5c443de7c555fce",
+      "proof": {
+        "fixed_width": 10,
+        "gather_length": 247,
+        "header": 7,
+        "rows": 247,
+        "seed_bits": 0,
+        "term_capacity": 2470,
+        "unrolled": true
+      },
+      "leaf_bytes": 452,
+      "guard_sites": [
+        92,
+        120,
+        256,
+        288
+      ],
+      "checked_keys_per_guard": [
+        2,
+        2,
+        4,
+        2
+      ],
+      "first_pair_gathers": [
+        100,
+        104
+      ],
+      "bound_constant_loads": [],
+      "loop_first_hint": 72,
+      "loop_end": 424,
+      "counts": {
+        "prfm": 2,
+        "ldp": 10,
+        "cmp": 5,
+        "ccmp": 6,
+        "b.hs": 4,
+        "ldr": 13,
+        "orr.16b": 5,
+        "umaxp.4s": 1,
+        "mov.d": 1,
+        "cbnz": 1,
+        "fmul": 8,
+        "fadd": 15,
+        "fcmp": 1,
+        "b.vc": 1,
+        "zip1.2d": 3,
+        "fmul.2d": 3,
+        "mov": 4,
+        "str": 1,
+        "add": 3,
+        "b.eq": 1,
+        "b": 1
+      },
+      "repeated_output_limits": [],
+      "padding_branch": 180,
+      "raw_key_load_pairs": [
+        80,
+        108,
+        232,
+        236,
+        276
+      ],
+      "padding_lane_transfers": [
+        176
+      ],
+      "frame_accesses_outside_loop": 3,
+      "rows": {
+        "rows": 247,
+        "padded_rows": 229,
+        "gathers": 1096,
+        "fp_pair_reads": 494,
+        "lane_extracts": 54,
+        "instructions": 12645,
+        "branches": 1746,
+        "bounds_branches": 530,
+        "opcodes": {
+          "cmp": 1024,
+          "b.hs": 777,
+          "prfm": 480,
+          "ldp": 1554,
+          "ccmp": 566,
+          "ldr": 1608,
+          "orr.16b": 1235,
+          "umaxp.4s": 247,
+          "mov.d": 247,
+          "cbnz": 247,
+          "fmul": 988,
+          "fadd": 1325,
+          "fcmp": 229,
+          "b.vc": 229,
+          "str": 247,
+          "add": 741,
+          "b.eq": 247,
+          "mov": 300,
+          "b": 246,
+          "zip1.2d": 54,
+          "fmul.2d": 54
+        }
+      },
+      "addresses": {
+        "entry": 4295216640,
+        "whole": 4295216768
+      }
+    }
+  },
+  "ellpack/stock": {
+    "before": {
+      "sha": "1d2436914844c810cf63a0d094b0a80c1dcd84bd9e3f0f3fbb38f4a0c6ac7bf9",
+      "proof": {
+        "fixed_width": 10,
+        "gather_length": 494,
+        "header": 7,
+        "rows": 494,
+        "seed_bits": 0,
+        "term_capacity": 4940,
+        "unrolled": true
+      },
+      "leaf_bytes": 464,
+      "guard_sites": [
+        96,
+        120,
+        260,
+        292
+      ],
+      "checked_keys_per_guard": [
+        2,
+        2,
+        4,
+        2
+      ],
+      "first_pair_gathers": [
+        100,
+        104
+      ],
+      "bound_constant_loads": [],
+      "loop_first_hint": 72,
+      "loop_end": 436,
+      "counts": {
+        "prfm": 2,
+        "ldp": 9,
+        "cmp": 5,
+        "ccmp": 6,
+        "b.hs": 4,
+        "ldr": 13,
+        "orr.16b": 5,
+        "umaxp.4s": 1,
+        "mov.d": 1,
+        "cbnz": 1,
+        "zip1.2d": 7,
+        "fmul.2d": 7,
+        "fadd": 15,
+        "mov": 8,
+        "fcmp": 1,
+        "b.vc": 1,
+        "str": 1,
+        "add": 3,
+        "b.eq": 1,
+        "b": 1
+      },
+      "repeated_output_limits": [],
+      "padding_branch": 176,
+      "raw_key_load_pairs": [
+        84,
+        108,
+        236,
+        240,
+        280
+      ],
+      "padding_lane_transfers": [
+        172
+      ],
+      "frame_accesses_outside_loop": 3,
+      "rows": {
+        "rows": 494,
+        "padded_rows": 419,
+        "gathers": 2426,
+        "fp_pair_reads": 0,
+        "lane_extracts": 1213,
+        "instructions": 27009,
+        "branches": 3532,
+        "bounds_branches": 1138,
+        "opcodes": {
+          "cmp": 2126,
+          "b.hs": 1632,
+          "prfm": 974,
+          "ldp": 2770,
+          "ccmp": 1288,
+          "ldr": 3489,
+          "orr.16b": 2470,
+          "umaxp.4s": 494,
+          "mov.d": 494,
+          "cbnz": 494,
+          "zip1.2d": 1213,
+          "fmul.2d": 1213,
+          "fadd": 2845,
+          "mov": 1706,
+          "fcmp": 419,
+          "b.vc": 419,
+          "str": 494,
+          "add": 1482,
+          "b.eq": 494,
+          "b": 493
+        }
+      },
+      "addresses": {
+        "entry": 4295222400,
+        "whole": 4295222528
+      }
+    },
+    "after": {
+      "sha": "a4a730b09b1ab6fbe700b5f823954f2fb3fb7b024ee08b1657879ddfe974e2fb",
+      "proof": {
+        "fixed_width": 10,
+        "gather_length": 494,
+        "header": 7,
+        "rows": 494,
+        "seed_bits": 0,
+        "term_capacity": 4940,
+        "unrolled": true
+      },
+      "leaf_bytes": 452,
+      "guard_sites": [
+        92,
+        120,
+        256,
+        288
+      ],
+      "checked_keys_per_guard": [
+        2,
+        2,
+        4,
+        2
+      ],
+      "first_pair_gathers": [
+        100,
+        104
+      ],
+      "bound_constant_loads": [],
+      "loop_first_hint": 72,
+      "loop_end": 424,
+      "counts": {
+        "prfm": 2,
+        "ldp": 10,
+        "cmp": 5,
+        "ccmp": 6,
+        "b.hs": 4,
+        "ldr": 13,
+        "orr.16b": 5,
+        "umaxp.4s": 1,
+        "mov.d": 1,
+        "cbnz": 1,
+        "fmul": 8,
+        "fadd": 15,
+        "fcmp": 1,
+        "b.vc": 1,
+        "zip1.2d": 3,
+        "fmul.2d": 3,
+        "mov": 4,
+        "str": 1,
+        "add": 3,
+        "b.eq": 1,
+        "b": 1
+      },
+      "repeated_output_limits": [],
+      "padding_branch": 180,
+      "raw_key_load_pairs": [
+        80,
+        108,
+        232,
+        236,
+        276
+      ],
+      "padding_lane_transfers": [
+        176
+      ],
+      "frame_accesses_outside_loop": 3,
+      "rows": {
+        "rows": 494,
+        "padded_rows": 419,
+        "gathers": 2426,
+        "fp_pair_reads": 988,
+        "lane_extracts": 225,
+        "instructions": 26515,
+        "branches": 3532,
+        "bounds_branches": 1138,
+        "opcodes": {
+          "cmp": 2126,
+          "b.hs": 1632,
+          "prfm": 974,
+          "ldp": 3264,
+          "ccmp": 1288,
+          "ldr": 3489,
+          "orr.16b": 2470,
+          "umaxp.4s": 494,
+          "mov.d": 494,
+          "cbnz": 494,
+          "fmul": 1976,
+          "fadd": 2845,
+          "fcmp": 419,
+          "b.vc": 419,
+          "str": 494,
+          "add": 1482,
+          "b.eq": 494,
+          "mov": 718,
+          "b": 493,
+          "zip1.2d": 225,
+          "fmul.2d": 225
+        }
+      },
+      "addresses": {
+        "entry": 4295222400,
+        "whole": 4295222528
+      }
+    }
+  },
+  "ellpack/large": {
+    "before": {
+      "sha": "8232aff3fdd27242aeed7c9e0ee69862180a25c0774db5fee8b6b4db8c0c4340",
+      "proof": {
+        "fixed_width": 10,
+        "gather_length": 988,
+        "header": 7,
+        "rows": 988,
+        "seed_bits": 0,
+        "term_capacity": 9880,
+        "unrolled": true
+      },
+      "leaf_bytes": 512,
+      "guard_sites": [
+        112,
+        136,
+        292,
+        320
+      ],
+      "checked_keys_per_guard": [
+        2,
+        2,
+        4,
+        2
+      ],
+      "first_pair_gathers": [
+        116,
+        120
+      ],
+      "bound_constant_loads": [],
+      "loop_first_hint": 88,
+      "loop_end": 464,
+      "counts": {
+        "prfm": 2,
+        "ldp": 10,
+        "cmp": 5,
+        "ccmp": 6,
+        "b.hs": 4,
+        "ldr": 11,
+        "orr": 11,
+        "cbnz": 1,
+        "zip1.2d": 7,
+        "fmul.2d": 7,
+        "fadd": 15,
+        "mov": 8,
+        "fcmp": 1,
+        "b.vc": 1,
+        "str": 1,
+        "add": 3,
+        "b.eq": 1,
+        "b": 1
+      },
+      "repeated_output_limits": [],
+      "padding_branch": 216,
+      "raw_key_load_pairs": [
+        100,
+        124,
+        148,
+        156,
+        164
+      ],
+      "padding_lane_transfers": [],
+      "frame_accesses_outside_loop": 9,
+      "rows": {
+        "rows": 988,
+        "padded_rows": 838,
+        "gathers": 4852,
+        "fp_pair_reads": 0,
+        "lane_extracts": 2426,
+        "instructions": 59512,
+        "branches": 7065,
+        "bounds_branches": 2276,
+        "opcodes": {
+          "cmp": 4252,
+          "b.hs": 3264,
+          "prfm": 1962,
+          "ldp": 9042,
+          "ccmp": 2576,
+          "ldr": 5002,
+          "orr": 10868,
+          "cbnz": 988,
+          "zip1.2d": 2426,
+          "fmul.2d": 2426,
+          "fadd": 5690,
+          "mov": 3413,
+          "fcmp": 838,
+          "b.vc": 838,
+          "str": 988,
+          "add": 2964,
+          "b.eq": 988,
+          "b": 987
+        }
+      },
+      "addresses": {
+        "entry": 4295217408,
+        "whole": 4295217408
+      }
+    },
+    "after": {
+      "sha": "872f58f16301dd881a5597d9b1d59df1b2919acb6ff4cd9edc1c04db7de18330",
+      "proof": {
+        "fixed_width": 10,
+        "gather_length": 988,
+        "header": 7,
+        "rows": 988,
+        "seed_bits": 0,
+        "term_capacity": 9880,
+        "unrolled": true
+      },
+      "leaf_bytes": 496,
+      "guard_sites": [
+        108,
+        136,
+        288,
+        316
+      ],
+      "checked_keys_per_guard": [
+        2,
+        2,
+        4,
+        2
+      ],
+      "first_pair_gathers": [
+        116,
+        120
+      ],
+      "bound_constant_loads": [],
+      "loop_first_hint": 88,
+      "loop_end": 452,
+      "counts": {
+        "prfm": 2,
+        "ldp": 11,
+        "cmp": 5,
+        "ccmp": 6,
+        "b.hs": 4,
+        "ldr": 11,
+        "orr": 11,
+        "cbnz": 1,
+        "fmul": 8,
+        "fadd": 15,
+        "fcmp": 1,
+        "b.vc": 1,
+        "zip1.2d": 3,
+        "fmul.2d": 3,
+        "mov": 4,
+        "str": 1,
+        "add": 3,
+        "b.eq": 1,
+        "b": 1
+      },
+      "repeated_output_limits": [],
+      "padding_branch": 220,
+      "raw_key_load_pairs": [
+        96,
+        124,
+        152,
+        160,
+        168
+      ],
+      "padding_lane_transfers": [],
+      "frame_accesses_outside_loop": 9,
+      "rows": {
+        "rows": 988,
+        "padded_rows": 838,
+        "gathers": 4852,
+        "fp_pair_reads": 1976,
+        "lane_extracts": 450,
+        "instructions": 58524,
+        "branches": 7065,
+        "bounds_branches": 2276,
+        "opcodes": {
+          "cmp": 4252,
+          "b.hs": 3264,
+          "prfm": 1962,
+          "ldp": 10030,
+          "ccmp": 2576,
+          "ldr": 5002,
+          "orr": 10868,
+          "cbnz": 988,
+          "fmul": 3952,
+          "fadd": 5690,
+          "fcmp": 838,
+          "b.vc": 838,
+          "str": 988,
+          "add": 2964,
+          "b.eq": 988,
+          "mov": 1437,
+          "b": 987,
+          "zip1.2d": 450,
+          "fmul.2d": 450
+        }
+      },
+      "addresses": {
+        "entry": 4295217408,
+        "whole": 4295217408
+      }
+    }
+  }
+}

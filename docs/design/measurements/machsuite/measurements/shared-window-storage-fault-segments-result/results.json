@@ -1,0 +1,82 @@
+{
+  "results": {
+    "stencil3d/stock/A": {
+      "missing": {
+        "0": 48
+      },
+      "reuse": 48,
+      "faults": {
+        "0": 48
+      },
+      "medians": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "addresses_mod_16k": {
+        "0": 48
+      }
+    },
+    "stencil3d/stock/B": {
+      "missing": {
+        "0": 48
+      },
+      "reuse": 48,
+      "faults": {
+        "1": 48
+      },
+      "medians": [
+        1.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0
+      ],
+      "addresses_mod_16k": {
+        "0": 48
+      }
+    },
+    "stencil3d/large/A": {
+      "missing": {
+        "0": 48
+      },
+      "reuse": 48,
+      "faults": {
+        "0": 48
+      },
+      "medians": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "addresses_mod_16k": {
+        "0": 48
+      }
+    },
+    "stencil3d/large/B": {
+      "missing": {
+        "0": 48
+      },
+      "reuse": 48,
+      "faults": {
+        "1": 48
+      },
+      "medians": [
+        1.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0
+      ],
+      "addresses_mod_16k": {
+        "0": 48
+      }
+    }
+  },
+  "observation_sha256": "3023526dee42c062e4dc6375ddb18d1bbd1559f4b83b147b1b755f5620282489",
+  "plan_sha256": "eed31e1b0fb9cca59956ad92e80408033873a0bb06525c5e88be3fa1c019a296"
+}

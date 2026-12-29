@@ -1,0 +1,6 @@
+entry 0x2e00 qualified equal entry addresses
+entry 0x2e80 qualified equal entry addresses
+whole 0x2e00 qualified equal entry addresses
+whole 0x2e80 qualified equal entry addresses
+entry {'baseline': 1.0451933215999585, 'candidate': 1.0078886451130744, 'speedup': 1.0370126964598345}
+whole {'baseline': 1.0860347003959632, 'candidate': 1.0714050241163502, 'speedup': 1.0136546646229132}

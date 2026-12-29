@@ -1,0 +1,29 @@
++> bits
+-- A radix-two decimation stage reads all butterflies from the previous pair of banks.
+real-cell(real<[f64]:1024,1>, imag<[f64]:1024,1>, wr<[f64]:512,1>, wi<[f64]:512,1>, index<u64>, span<u64>, stride<u64>) => (value<f64>) :=
+  even := bits/and(index, 1023u64 - span)
+  odd := even + span
+  root := bits/and(even * stride, 1023u64)
+  difference := real[even + 1u64] - real[odd + 1u64]
+  value := (index == even? | true => real[even + 1u64] + real[odd + 1u64] | false => (root == 0u64? | true => difference | false => wr[root + 1u64] * difference - wi[root + 1u64] * (imag[even + 1u64] - imag[odd + 1u64]))).
+
+imag-cell(real<[f64]:1024,1>, imag<[f64]:1024,1>, wr<[f64]:512,1>, wi<[f64]:512,1>, index<u64>, span<u64>, stride<u64>) => (value<f64>) :=
+  even := bits/and(index, 1023u64 - span)
+  odd := even + span
+  root := bits/and(even * stride, 1023u64)
+  difference := imag[even + 1u64] - imag[odd + 1u64]
+  value := (index == even? | true => imag[even + 1u64] + imag[odd + 1u64] | false => (root == 0u64? | true => difference | false => wr[root + 1u64] * difference + wi[root + 1u64] * (real[even + 1u64] - real[odd + 1u64]))).
+
+#Transform(original-real<[f64]:1024,1>, original-imag<[f64]:1024,1>, wr<[f64]:512,1>, wi<[f64]:512,1>) => <([f64]:1024,1, [f64]:1024,1)>
+  | :Stage(real<[f64]:1024,1>, imag<[f64]:1024,1>, span<u64>, stride<u64>)
+  | :Done(real<[f64]:1024,1>, imag<[f64]:1024,1>).
+#Transform(original-real, original-imag, wr, wi) -> :Stage(original-real, original-imag, 512u64, 1u64)
+  :Stage(real, imag, span, stride)
+    | span > 0u64 -> {
+        next-real := [real-cell(real, imag, wr, wi, i, span, stride) | i <- 0u64..1024u64]'
+        next-imag := [imag-cell(real, imag, wr, wi, i, span, stride) | i <- 0u64..1024u64]'
+      } -> :Stage(next-real, next-imag, span / 2u64, stride * 2u64)
+    | * -> :Done(real, imag)
+  :Done(real, imag) => (real, imag).
+
+#Transform(real-input<[f64]:1024,1>, imag-input<[f64]:1024,1>, real-roots<[f64]:512,1>, imag-roots<[f64]:512,1>)

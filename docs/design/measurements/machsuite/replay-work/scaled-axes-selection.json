@@ -1,0 +1,7 @@
+{
+  "baseline": "9c67a7f17400bf0495fefa9f69d919d7d5bc5970",
+  "candidate": "eb9d8fd0c48389f3097b8b91647462295ecb5e5e",
+  "optimization_result_sha256": "53c7f4b61d39e9e3241c9a26bf7272e9b1d2bf63c74c76707d8c90d04b19c21a",
+  "frozen_before_holdout": true,
+  "reason": "Small and large MD Grid complete calls improved by 22.6% and 11.3% with positive per-comparison 95% lower bounds. Keep both gains. All entry comparisons and stock complete remain inconclusive. Only three optimization objects changed."
+}

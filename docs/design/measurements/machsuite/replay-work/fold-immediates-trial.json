@@ -1,0 +1,7 @@
+{
+  "baseline": "24f58af79bdad7e4bfffec6af0d95ca2186f6ad4",
+  "candidate": "337f8523175c96a4db375d2c165c5da5aee6d0e4",
+  "optimization_result_sha256": "3f06eabef9f377b2a9e8ad7d99597fb8889cdac215c41d8ba299da4dbab3e63e",
+  "selected": false,
+  "reason": "Typed F64 vector constants replace nine instructions with three in every nonempty grid span. The small, stock and large fixtures eliminate 7,164, 23,784 and 91,866 constant setup instructions respectively. The indexed loop keeps 86 instructions per four terms. All 550 focused tests, 80,064 direct comparisons, 498 linked recovery checks and the 30 original and decoded output comparisons passed. Large MD Grid complete calls improved from 1.519\u00d7 to 1.447\u00d7 (+5.0%) but the interval spans \u221212.5% to +15.1%. None of the 12 changed measurements has a supported gain. The small grid entry regressed from 1.699\u00d7 to 2.216\u00d7 (\u221223.3%), the stock MD KNN complete call lost 4.3% and its large entry lost 5.2%. Preserve the trial for follow-up and keep the accepted parent. The holdout remains sealed for this candidate."
+}

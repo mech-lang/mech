@@ -1,0 +1,7 @@
+{
+  "baseline": "77d91e8137bbac97c06be672a9c54ebc8ee4006d",
+  "candidate": "766e52b290de6dbbf289288fb33af586b7fa91d1",
+  "optimization_result_sha256": "b96f8190db56b7b479f064a19d311c58ee2ec53533a2c144fa0522cb335cde49",
+  "frozen_before_holdout": true,
+  "reason": "Select clipped rectangular traversal. MD Grid small, stock and large improve 22.9%, 20.4% and 18.9% complete, and 24.6%, 21.5% and 15.3% at entry. The speedup intervals favor the change on all six comparisons. Other 27 optimization binaries are byte identical. The small Stencil 3D complete interval now straddles parity on identical binaries and remains a margin target. The significant small radix difference is on an unchanged executable. Decision based only on the optimization set."
+}

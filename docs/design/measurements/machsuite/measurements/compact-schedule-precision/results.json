@@ -1,0 +1,726 @@
+{
+  "plan_sha256": "ab7619c5b01876af1a5d37f5123754590d40800dbf372f1efad5283e3ccfad9c",
+  "observations_sha256": "2d92c8f7b96b1732a2f52c8f58a2cb13eeab5dba720e3c3ae7c4c1e93054af1c",
+  "actors": {
+    "md-grid/large/whole/root": {
+      "C": {
+        "path": "cases/md-grid/large",
+        "binary": "c-worker",
+        "arguments": [
+          "cases/md-grid/large/input.data",
+          "-"
+        ],
+        "binary_sha256": "55de1dbd22a11818a036ad306feda70784e6b83697891bff2bf28b37a8b4b81d",
+        "input_data_sha256": "738b7ce7e97a498f71ddca7a3f3195fba4ee375b45549df8bd2cca7bacbe94d7",
+        "identical_binary": true,
+        "sanitized_output": true
+      },
+      "A": {
+        "path": "compact-schedule-matched/placements/md-grid/large/0680/whole/A",
+        "binary": "mech-whole",
+        "binary_sha256": "78ef653ba13b65514f1cdb3b0c01622fe5669c773ec8bbf9fff5960b9412347f",
+        "output_sha256": "90592a727cfdc078e88da6fd8f31cda6c15c78c810dadc696de4cc8112c2e2d3",
+        "entry_address": 4294985344,
+        "object_sha256": "7102f70ef14075e903f7eb3344761b82a39d9584797a8c0f09143338a1201a3a"
+      },
+      "B": {
+        "path": "compact-schedule-matched/placements/md-grid/large/0680/whole/B",
+        "binary": "mech-whole",
+        "binary_sha256": "7f75fd1e0f332fe7d9bb55542ff162c1d09c49767685448b57b68fde4391dd4c",
+        "output_sha256": "90592a727cfdc078e88da6fd8f31cda6c15c78c810dadc696de4cc8112c2e2d3",
+        "entry_address": 4294985344,
+        "object_sha256": "30bf71258b105847c83768ff0bfea918d2fe511155a15b3bd506e2f07235106a"
+      }
+    },
+    "md-grid/large/whole/2e00": {
+      "C": {
+        "path": "cases/md-grid/large",
+        "binary": "c-worker",
+        "arguments": [
+          "cases/md-grid/large/input.data",
+          "-"
+        ],
+        "binary_sha256": "55de1dbd22a11818a036ad306feda70784e6b83697891bff2bf28b37a8b4b81d",
+        "input_data_sha256": "738b7ce7e97a498f71ddca7a3f3195fba4ee375b45549df8bd2cca7bacbe94d7",
+        "identical_binary": true,
+        "sanitized_output": true
+      },
+      "A": {
+        "path": "compact-schedule-placement-md-grid-large/2e00/whole/A",
+        "binary": "mech-whole",
+        "binary_sha256": "18df8c7be76a61a59a505f3d239e6ed11969ddcd3138616a2e0092cb9dfc43f7",
+        "output_sha256": "90592a727cfdc078e88da6fd8f31cda6c15c78c810dadc696de4cc8112c2e2d3",
+        "entry_address": 4294995456,
+        "object_sha256": "7102f70ef14075e903f7eb3344761b82a39d9584797a8c0f09143338a1201a3a"
+      },
+      "B": {
+        "path": "compact-schedule-placement-md-grid-large/2e00/whole/B",
+        "binary": "mech-whole",
+        "binary_sha256": "50b7b980346d498c6294964a113a0e15f0115ac27de1e4f70895387b9346139f",
+        "output_sha256": "90592a727cfdc078e88da6fd8f31cda6c15c78c810dadc696de4cc8112c2e2d3",
+        "entry_address": 4294995456,
+        "object_sha256": "30bf71258b105847c83768ff0bfea918d2fe511155a15b3bd506e2f07235106a"
+      }
+    },
+    "md-grid/large/whole/2e80": {
+      "C": {
+        "path": "cases/md-grid/large",
+        "binary": "c-worker",
+        "arguments": [
+          "cases/md-grid/large/input.data",
+          "-"
+        ],
+        "binary_sha256": "55de1dbd22a11818a036ad306feda70784e6b83697891bff2bf28b37a8b4b81d",
+        "input_data_sha256": "738b7ce7e97a498f71ddca7a3f3195fba4ee375b45549df8bd2cca7bacbe94d7",
+        "identical_binary": true,
+        "sanitized_output": true
+      },
+      "A": {
+        "path": "compact-schedule-placement-md-grid-large/2e80/whole/A",
+        "binary": "mech-whole",
+        "binary_sha256": "7066f91e2ad19d048793b20b9e207823f668cb3f3a107ee0b7d7cf1060736300",
+        "output_sha256": "90592a727cfdc078e88da6fd8f31cda6c15c78c810dadc696de4cc8112c2e2d3",
+        "entry_address": 4294995584,
+        "object_sha256": "7102f70ef14075e903f7eb3344761b82a39d9584797a8c0f09143338a1201a3a"
+      },
+      "B": {
+        "path": "compact-schedule-placement-md-grid-large/2e80/whole/B",
+        "binary": "mech-whole",
+        "binary_sha256": "29faaa3d92fbc94f5bf412fab2a5f468a66117154693798bfa4200f55377c525",
+        "output_sha256": "90592a727cfdc078e88da6fd8f31cda6c15c78c810dadc696de4cc8112c2e2d3",
+        "entry_address": 4294995584,
+        "object_sha256": "30bf71258b105847c83768ff0bfea918d2fe511155a15b3bd506e2f07235106a"
+      }
+    },
+    "md-grid/large/whole/divide": {
+      "C": {
+        "path": "cases/md-grid/large",
+        "binary": "c-worker",
+        "arguments": [
+          "cases/md-grid/large/input.data",
+          "-"
+        ],
+        "binary_sha256": "55de1dbd22a11818a036ad306feda70784e6b83697891bff2bf28b37a8b4b81d",
+        "input_data_sha256": "738b7ce7e97a498f71ddca7a3f3195fba4ee375b45549df8bd2cca7bacbe94d7",
+        "identical_binary": true,
+        "sanitized_output": true
+      },
+      "A": {
+        "path": "compact-schedule-aligned-arithmetic/md-grid/large/whole/anchor/2f80/whole/A",
+        "binary": "mech-whole",
+        "binary_sha256": "b50a9713f609352cfcf97c5c9988f42a637744d4e1ffb3c2f8454770f0219439",
+        "output_sha256": "90592a727cfdc078e88da6fd8f31cda6c15c78c810dadc696de4cc8112c2e2d3",
+        "entry_address": 4294995840,
+        "object_sha256": "7102f70ef14075e903f7eb3344761b82a39d9584797a8c0f09143338a1201a3a"
+      },
+      "B": {
+        "path": "compact-schedule-aligned-arithmetic/md-grid/large/whole/0/3140/whole/B",
+        "binary": "mech-whole",
+        "binary_sha256": "14f44cf3c5fabd73d7db6604f24a800cc43f53a6ef8a86b91237df4dfbd80222",
+        "output_sha256": "90592a727cfdc078e88da6fd8f31cda6c15c78c810dadc696de4cc8112c2e2d3",
+        "entry_address": 4294996288,
+        "object_sha256": "81773ca997b5cb9c23b91fdcaffa6e02975f165133909469d04d28660408485d"
+      }
+    },
+    "md-grid/large/entry/root": {
+      "C": {
+        "path": "cases/md-grid/large",
+        "binary": "c-worker",
+        "arguments": [
+          "cases/md-grid/large/input.data",
+          "-"
+        ],
+        "binary_sha256": "55de1dbd22a11818a036ad306feda70784e6b83697891bff2bf28b37a8b4b81d",
+        "input_data_sha256": "738b7ce7e97a498f71ddca7a3f3195fba4ee375b45549df8bd2cca7bacbe94d7",
+        "identical_binary": true,
+        "sanitized_output": true
+      },
+      "A": {
+        "path": "compact-schedule-matched/placements/md-grid/large/0700/entry/A",
+        "binary": "mech-entry",
+        "binary_sha256": "c9ef4e101a106b4b1ac7e64e693df01b4c21f4a723b38a4a76fab1b45ad55444",
+        "output_sha256": "90592a727cfdc078e88da6fd8f31cda6c15c78c810dadc696de4cc8112c2e2d3",
+        "entry_address": 4294985472,
+        "object_sha256": "7102f70ef14075e903f7eb3344761b82a39d9584797a8c0f09143338a1201a3a"
+      },
+      "B": {
+        "path": "compact-schedule-matched/placements/md-grid/large/0700/entry/B",
+        "binary": "mech-entry",
+        "binary_sha256": "3ce1afa8781f94261d8d4bc5c5c20c1c343796b882f39ec47e03017a4bad26f5",
+        "output_sha256": "90592a727cfdc078e88da6fd8f31cda6c15c78c810dadc696de4cc8112c2e2d3",
+        "entry_address": 4294985472,
+        "object_sha256": "30bf71258b105847c83768ff0bfea918d2fe511155a15b3bd506e2f07235106a"
+      }
+    },
+    "md-grid/large/entry/2e00": {
+      "C": {
+        "path": "cases/md-grid/large",
+        "binary": "c-worker",
+        "arguments": [
+          "cases/md-grid/large/input.data",
+          "-"
+        ],
+        "binary_sha256": "55de1dbd22a11818a036ad306feda70784e6b83697891bff2bf28b37a8b4b81d",
+        "input_data_sha256": "738b7ce7e97a498f71ddca7a3f3195fba4ee375b45549df8bd2cca7bacbe94d7",
+        "identical_binary": true,
+        "sanitized_output": true
+      },
+      "A": {
+        "path": "compact-schedule-placement-md-grid-large/2e00/entry/A",
+        "binary": "mech-entry",
+        "binary_sha256": "84e48a2af9588db3a96f2449c850368bd3bfc6e88cee4d5cfcc0c289246bc1ae",
+        "output_sha256": "90592a727cfdc078e88da6fd8f31cda6c15c78c810dadc696de4cc8112c2e2d3",
+        "entry_address": 4294995456,
+        "object_sha256": "7102f70ef14075e903f7eb3344761b82a39d9584797a8c0f09143338a1201a3a"
+      },
+      "B": {
+        "path": "compact-schedule-placement-md-grid-large/2e00/entry/B",
+        "binary": "mech-entry",
+        "binary_sha256": "082c5cac5e9279caf0138c32bac6b3072fa2fa2ad52573b2ddc7cf84c4f5e0ab",
+        "output_sha256": "90592a727cfdc078e88da6fd8f31cda6c15c78c810dadc696de4cc8112c2e2d3",
+        "entry_address": 4294995456,
+        "object_sha256": "30bf71258b105847c83768ff0bfea918d2fe511155a15b3bd506e2f07235106a"
+      }
+    },
+    "md-grid/large/entry/2e80": {
+      "C": {
+        "path": "cases/md-grid/large",
+        "binary": "c-worker",
+        "arguments": [
+          "cases/md-grid/large/input.data",
+          "-"
+        ],
+        "binary_sha256": "55de1dbd22a11818a036ad306feda70784e6b83697891bff2bf28b37a8b4b81d",
+        "input_data_sha256": "738b7ce7e97a498f71ddca7a3f3195fba4ee375b45549df8bd2cca7bacbe94d7",
+        "identical_binary": true,
+        "sanitized_output": true
+      },
+      "A": {
+        "path": "compact-schedule-placement-md-grid-large/2e80/entry/A",
+        "binary": "mech-entry",
+        "binary_sha256": "b365a7d0db803fe7751aef09a51fac563bbaeb202f41617be521b3ecf062e834",
+        "output_sha256": "90592a727cfdc078e88da6fd8f31cda6c15c78c810dadc696de4cc8112c2e2d3",
+        "entry_address": 4294995584,
+        "object_sha256": "7102f70ef14075e903f7eb3344761b82a39d9584797a8c0f09143338a1201a3a"
+      },
+      "B": {
+        "path": "compact-schedule-placement-md-grid-large/2e80/entry/B",
+        "binary": "mech-entry",
+        "binary_sha256": "76222a83e5428f50be13fcd35d607a468f5da80d5f515c03a906912ee834d1e1",
+        "output_sha256": "90592a727cfdc078e88da6fd8f31cda6c15c78c810dadc696de4cc8112c2e2d3",
+        "entry_address": 4294995584,
+        "object_sha256": "30bf71258b105847c83768ff0bfea918d2fe511155a15b3bd506e2f07235106a"
+      }
+    },
+    "md-grid/large/entry/divide": {
+      "C": {
+        "path": "cases/md-grid/large",
+        "binary": "c-worker",
+        "arguments": [
+          "cases/md-grid/large/input.data",
+          "-"
+        ],
+        "binary_sha256": "55de1dbd22a11818a036ad306feda70784e6b83697891bff2bf28b37a8b4b81d",
+        "input_data_sha256": "738b7ce7e97a498f71ddca7a3f3195fba4ee375b45549df8bd2cca7bacbe94d7",
+        "identical_binary": true,
+        "sanitized_output": true
+      },
+      "A": {
+        "path": "compact-schedule-aligned-arithmetic/md-grid/large/entry/anchor/2f80/entry/A",
+        "binary": "mech-entry",
+        "binary_sha256": "47caaf3ad61452fe94d8e3e91b7809c4381943da3415240630e54a7b0e56fe4b",
+        "output_sha256": "90592a727cfdc078e88da6fd8f31cda6c15c78c810dadc696de4cc8112c2e2d3",
+        "entry_address": 4294995840,
+        "object_sha256": "7102f70ef14075e903f7eb3344761b82a39d9584797a8c0f09143338a1201a3a"
+      },
+      "B": {
+        "path": "compact-schedule-aligned-arithmetic/md-grid/large/entry/0/3140/entry/B",
+        "binary": "mech-entry",
+        "binary_sha256": "ca8aed9f957fbcf2a44669e0189c2dc4d52bb7ee5123cde5e1d6533a1b795c66",
+        "output_sha256": "90592a727cfdc078e88da6fd8f31cda6c15c78c810dadc696de4cc8112c2e2d3",
+        "entry_address": 4294996288,
+        "object_sha256": "81773ca997b5cb9c23b91fdcaffa6e02975f165133909469d04d28660408485d"
+      }
+    },
+    "md-grid/small/whole/root": {
+      "C": {
+        "path": "cases/md-grid/small",
+        "binary": "c-worker",
+        "arguments": [
+          "cases/md-grid/small/input.data",
+          "-"
+        ],
+        "binary_sha256": "98431e088a2bb41f85ad3fbed68f73b64234e39e5860786c3e152c7b5603eb67",
+        "input_data_sha256": "6fc350f0051776f173fcaec04f029ff20b257ae073933e92f155cc1b770b494e",
+        "identical_binary": true,
+        "sanitized_output": true
+      },
+      "A": {
+        "path": "compact-schedule-matched/placements/md-grid/small/3100/whole/A",
+        "binary": "mech-whole",
+        "binary_sha256": "bc3347c1beae13878ca0b090522527b4c013e0a0ec6bf6131fc903eaa794a142",
+        "output_sha256": "ac545298e450ca81e6eff0747d7e19a9b673d0fdc60bc0bb089b6fca69f4814f",
+        "entry_address": 4294996224,
+        "object_sha256": "36ea93b968c4c88afb96406f9511147ceb4d9ac34d4ce068ca24b53302540b63"
+      },
+      "B": {
+        "path": "compact-schedule-matched/placements/md-grid/small/3100/whole/B",
+        "binary": "mech-whole",
+        "binary_sha256": "d45da0ebbd0985973b68cdc46fa13c0355b01e005c2d147803d4642c126652c8",
+        "output_sha256": "ac545298e450ca81e6eff0747d7e19a9b673d0fdc60bc0bb089b6fca69f4814f",
+        "entry_address": 4294996224,
+        "object_sha256": "5d6388c4007377da90f73b4a833993e15018e6d00de9fbfe181b7ee634967970"
+      }
+    },
+    "md-grid/small/whole/2e00": {
+      "C": {
+        "path": "cases/md-grid/small",
+        "binary": "c-worker",
+        "arguments": [
+          "cases/md-grid/small/input.data",
+          "-"
+        ],
+        "binary_sha256": "98431e088a2bb41f85ad3fbed68f73b64234e39e5860786c3e152c7b5603eb67",
+        "input_data_sha256": "6fc350f0051776f173fcaec04f029ff20b257ae073933e92f155cc1b770b494e",
+        "identical_binary": true,
+        "sanitized_output": true
+      },
+      "A": {
+        "path": "compact-schedule-placement-md-grid-small/2e00/whole/A",
+        "binary": "mech-whole",
+        "binary_sha256": "e0eafa4155bcbe3541d3100f870d1166ad57843e6cd2e49bc79a8d1088055a2e",
+        "output_sha256": "ac545298e450ca81e6eff0747d7e19a9b673d0fdc60bc0bb089b6fca69f4814f",
+        "entry_address": 4294995456,
+        "object_sha256": "36ea93b968c4c88afb96406f9511147ceb4d9ac34d4ce068ca24b53302540b63"
+      },
+      "B": {
+        "path": "compact-schedule-placement-md-grid-small/2e00/whole/B",
+        "binary": "mech-whole",
+        "binary_sha256": "56c2a85cd1b3312dd64c05ef5cfbb92783bc062e9e1b3a583327d8c01dc6a60a",
+        "output_sha256": "ac545298e450ca81e6eff0747d7e19a9b673d0fdc60bc0bb089b6fca69f4814f",
+        "entry_address": 4294995456,
+        "object_sha256": "5d6388c4007377da90f73b4a833993e15018e6d00de9fbfe181b7ee634967970"
+      }
+    },
+    "md-grid/small/whole/2e80": {
+      "C": {
+        "path": "cases/md-grid/small",
+        "binary": "c-worker",
+        "arguments": [
+          "cases/md-grid/small/input.data",
+          "-"
+        ],
+        "binary_sha256": "98431e088a2bb41f85ad3fbed68f73b64234e39e5860786c3e152c7b5603eb67",
+        "input_data_sha256": "6fc350f0051776f173fcaec04f029ff20b257ae073933e92f155cc1b770b494e",
+        "identical_binary": true,
+        "sanitized_output": true
+      },
+      "A": {
+        "path": "compact-schedule-placement-md-grid-small/2e80/whole/A",
+        "binary": "mech-whole",
+        "binary_sha256": "44bc6d9e97202321551426b37675c61bace6cd5630a533c6c160dcd7dea25006",
+        "output_sha256": "ac545298e450ca81e6eff0747d7e19a9b673d0fdc60bc0bb089b6fca69f4814f",
+        "entry_address": 4294995584,
+        "object_sha256": "36ea93b968c4c88afb96406f9511147ceb4d9ac34d4ce068ca24b53302540b63"
+      },
+      "B": {
+        "path": "compact-schedule-placement-md-grid-small/2e80/whole/B",
+        "binary": "mech-whole",
+        "binary_sha256": "ac2671e45f8b0b92e784c26fa383048a666fb59fefaff3fe857f47d56c34f864",
+        "output_sha256": "ac545298e450ca81e6eff0747d7e19a9b673d0fdc60bc0bb089b6fca69f4814f",
+        "entry_address": 4294995584,
+        "object_sha256": "5d6388c4007377da90f73b4a833993e15018e6d00de9fbfe181b7ee634967970"
+      }
+    },
+    "md-grid/small/whole/divide": {
+      "C": {
+        "path": "cases/md-grid/small",
+        "binary": "c-worker",
+        "arguments": [
+          "cases/md-grid/small/input.data",
+          "-"
+        ],
+        "binary_sha256": "98431e088a2bb41f85ad3fbed68f73b64234e39e5860786c3e152c7b5603eb67",
+        "input_data_sha256": "6fc350f0051776f173fcaec04f029ff20b257ae073933e92f155cc1b770b494e",
+        "identical_binary": true,
+        "sanitized_output": true
+      },
+      "A": {
+        "path": "compact-schedule-aligned-arithmetic/md-grid/small/whole/anchor/2f80/whole/A",
+        "binary": "mech-whole",
+        "binary_sha256": "36d3c1e6cfb933b4fc4054eb80120195fb9e4651aed2b4fcaa72924a6f4500a0",
+        "output_sha256": "ac545298e450ca81e6eff0747d7e19a9b673d0fdc60bc0bb089b6fca69f4814f",
+        "entry_address": 4294995840,
+        "object_sha256": "36ea93b968c4c88afb96406f9511147ceb4d9ac34d4ce068ca24b53302540b63"
+      },
+      "B": {
+        "path": "compact-schedule-aligned-arithmetic/md-grid/small/whole/0/2fa4/whole/B",
+        "binary": "mech-whole",
+        "binary_sha256": "c754196291afc918ac4f5ffb56d98b1a7c3815d6d64c0120032955fff29e1490",
+        "output_sha256": "ac545298e450ca81e6eff0747d7e19a9b673d0fdc60bc0bb089b6fca69f4814f",
+        "entry_address": 4294995876,
+        "object_sha256": "fed9e5899a9cb56d52f107c92ff0b8977ace596238fddb10523900f79c77e825"
+      }
+    },
+    "md-grid/small/entry/root": {
+      "C": {
+        "path": "cases/md-grid/small",
+        "binary": "c-worker",
+        "arguments": [
+          "cases/md-grid/small/input.data",
+          "-"
+        ],
+        "binary_sha256": "98431e088a2bb41f85ad3fbed68f73b64234e39e5860786c3e152c7b5603eb67",
+        "input_data_sha256": "6fc350f0051776f173fcaec04f029ff20b257ae073933e92f155cc1b770b494e",
+        "identical_binary": true,
+        "sanitized_output": true
+      },
+      "A": {
+        "path": "compact-schedule-matched/placements/md-grid/small/3180/entry/A",
+        "binary": "mech-entry",
+        "binary_sha256": "1fdad21e5900fa7b0bcb2b3802e8080da3ce9a94fa6dcc9a3446e8d49d9d9ea2",
+        "output_sha256": "ac545298e450ca81e6eff0747d7e19a9b673d0fdc60bc0bb089b6fca69f4814f",
+        "entry_address": 4294996352,
+        "object_sha256": "36ea93b968c4c88afb96406f9511147ceb4d9ac34d4ce068ca24b53302540b63"
+      },
+      "B": {
+        "path": "compact-schedule-matched/placements/md-grid/small/3180/entry/B",
+        "binary": "mech-entry",
+        "binary_sha256": "afe98e03dca830602f88e664435db60d07d7698b8ca998998e62bc81407676cb",
+        "output_sha256": "ac545298e450ca81e6eff0747d7e19a9b673d0fdc60bc0bb089b6fca69f4814f",
+        "entry_address": 4294996352,
+        "object_sha256": "5d6388c4007377da90f73b4a833993e15018e6d00de9fbfe181b7ee634967970"
+      }
+    },
+    "md-grid/small/entry/2e00": {
+      "C": {
+        "path": "cases/md-grid/small",
+        "binary": "c-worker",
+        "arguments": [
+          "cases/md-grid/small/input.data",
+          "-"
+        ],
+        "binary_sha256": "98431e088a2bb41f85ad3fbed68f73b64234e39e5860786c3e152c7b5603eb67",
+        "input_data_sha256": "6fc350f0051776f173fcaec04f029ff20b257ae073933e92f155cc1b770b494e",
+        "identical_binary": true,
+        "sanitized_output": true
+      },
+      "A": {
+        "path": "compact-schedule-placement-md-grid-small/2e00/entry/A",
+        "binary": "mech-entry",
+        "binary_sha256": "f5ffa803621e6765f80331e63a738bd095df0c58db61debb5847694cfe19d4b0",
+        "output_sha256": "ac545298e450ca81e6eff0747d7e19a9b673d0fdc60bc0bb089b6fca69f4814f",
+        "entry_address": 4294995456,
+        "object_sha256": "36ea93b968c4c88afb96406f9511147ceb4d9ac34d4ce068ca24b53302540b63"
+      },
+      "B": {
+        "path": "compact-schedule-placement-md-grid-small/2e00/entry/B",
+        "binary": "mech-entry",
+        "binary_sha256": "4f2d7ded5f75b650c036ccdc11259292e1c3c53e5b345d61788d4ad14d1e3674",
+        "output_sha256": "ac545298e450ca81e6eff0747d7e19a9b673d0fdc60bc0bb089b6fca69f4814f",
+        "entry_address": 4294995456,
+        "object_sha256": "5d6388c4007377da90f73b4a833993e15018e6d00de9fbfe181b7ee634967970"
+      }
+    },
+    "md-grid/small/entry/2e80": {
+      "C": {
+        "path": "cases/md-grid/small",
+        "binary": "c-worker",
+        "arguments": [
+          "cases/md-grid/small/input.data",
+          "-"
+        ],
+        "binary_sha256": "98431e088a2bb41f85ad3fbed68f73b64234e39e5860786c3e152c7b5603eb67",
+        "input_data_sha256": "6fc350f0051776f173fcaec04f029ff20b257ae073933e92f155cc1b770b494e",
+        "identical_binary": true,
+        "sanitized_output": true
+      },
+      "A": {
+        "path": "compact-schedule-placement-md-grid-small/2e80/entry/A",
+        "binary": "mech-entry",
+        "binary_sha256": "2469561d11ae63286c5525b8153727a5da346022487e4761a4d3abecf496f646",
+        "output_sha256": "ac545298e450ca81e6eff0747d7e19a9b673d0fdc60bc0bb089b6fca69f4814f",
+        "entry_address": 4294995584,
+        "object_sha256": "36ea93b968c4c88afb96406f9511147ceb4d9ac34d4ce068ca24b53302540b63"
+      },
+      "B": {
+        "path": "compact-schedule-placement-md-grid-small/2e80/entry/B",
+        "binary": "mech-entry",
+        "binary_sha256": "bf8e4886fa62dd9774a2a2ab83b123e77c3c29249435b32b94f014a6773e4ee9",
+        "output_sha256": "ac545298e450ca81e6eff0747d7e19a9b673d0fdc60bc0bb089b6fca69f4814f",
+        "entry_address": 4294995584,
+        "object_sha256": "5d6388c4007377da90f73b4a833993e15018e6d00de9fbfe181b7ee634967970"
+      }
+    },
+    "md-grid/small/entry/divide": {
+      "C": {
+        "path": "cases/md-grid/small",
+        "binary": "c-worker",
+        "arguments": [
+          "cases/md-grid/small/input.data",
+          "-"
+        ],
+        "binary_sha256": "98431e088a2bb41f85ad3fbed68f73b64234e39e5860786c3e152c7b5603eb67",
+        "input_data_sha256": "6fc350f0051776f173fcaec04f029ff20b257ae073933e92f155cc1b770b494e",
+        "identical_binary": true,
+        "sanitized_output": true
+      },
+      "A": {
+        "path": "compact-schedule-aligned-arithmetic/md-grid/small/entry/anchor/2f80/entry/A",
+        "binary": "mech-entry",
+        "binary_sha256": "1fdc2baad788ab0a7182f40f4a99a0007d3a977cc834e5425caf990a57d93e47",
+        "output_sha256": "ac545298e450ca81e6eff0747d7e19a9b673d0fdc60bc0bb089b6fca69f4814f",
+        "entry_address": 4294995840,
+        "object_sha256": "36ea93b968c4c88afb96406f9511147ceb4d9ac34d4ce068ca24b53302540b63"
+      },
+      "B": {
+        "path": "compact-schedule-aligned-arithmetic/md-grid/small/entry/0/2fa4/entry/B",
+        "binary": "mech-entry",
+        "binary_sha256": "ef57ca3463be40f30bcfd565a23cd4d773cee03220b9cf44fd14c2c755d21d46",
+        "output_sha256": "ac545298e450ca81e6eff0747d7e19a9b673d0fdc60bc0bb089b6fca69f4814f",
+        "entry_address": 4294995876,
+        "object_sha256": "fed9e5899a9cb56d52f107c92ff0b8977ace596238fddb10523900f79c77e825"
+      }
+    },
+    "md-grid/stock/whole/root": {
+      "C": {
+        "path": "cases/md-grid/stock",
+        "binary": "c-worker",
+        "arguments": [
+          "cases/md-grid/stock/input.data",
+          "-"
+        ],
+        "binary_sha256": "b9a682d88c6038b91ae53321bf1d111c1e2b041a4d4f2133bd6fdc2cbb9aa8d9",
+        "input_data_sha256": "2817a49c7839203b1481f5094ed6e50367534b3c64639835bfa63eab8a062b8e",
+        "identical_binary": true,
+        "sanitized_output": true
+      },
+      "A": {
+        "path": "compact-schedule-matched/placements/md-grid/stock/2880/whole/A",
+        "binary": "mech-whole",
+        "binary_sha256": "d2460474aeafefb398b2282a980d6ce12d468bba961c3600916420b39f65fb9a",
+        "output_sha256": "054fbb026edf40215616385741c85eec7f577be4ed90fd9f6899c38e9496840c",
+        "entry_address": 4294994048,
+        "object_sha256": "dc63a8f8db99ca7ab43dea682244b7a44ddd771f891ff049256ed0a538a816ac"
+      },
+      "B": {
+        "path": "compact-schedule-matched/placements/md-grid/stock/2880/whole/B",
+        "binary": "mech-whole",
+        "binary_sha256": "d41ad7865dde71029e523809c7d70320c7d334be63916064d4d79ebf36d3912a",
+        "output_sha256": "054fbb026edf40215616385741c85eec7f577be4ed90fd9f6899c38e9496840c",
+        "entry_address": 4294994048,
+        "object_sha256": "209a49f18cec5ce3788c5d86f3d13e6203c1ee660ccbccf0adfba43dcf94ae84"
+      }
+    },
+    "md-grid/stock/whole/2e00": {
+      "C": {
+        "path": "cases/md-grid/stock",
+        "binary": "c-worker",
+        "arguments": [
+          "cases/md-grid/stock/input.data",
+          "-"
+        ],
+        "binary_sha256": "b9a682d88c6038b91ae53321bf1d111c1e2b041a4d4f2133bd6fdc2cbb9aa8d9",
+        "input_data_sha256": "2817a49c7839203b1481f5094ed6e50367534b3c64639835bfa63eab8a062b8e",
+        "identical_binary": true,
+        "sanitized_output": true
+      },
+      "A": {
+        "path": "compact-schedule-placement-md-grid-stock/2e00/whole/A",
+        "binary": "mech-whole",
+        "binary_sha256": "7835105289f1b767e510c1e5acf0ba5ecb2444024e39ef29648bc6a47a16540f",
+        "output_sha256": "054fbb026edf40215616385741c85eec7f577be4ed90fd9f6899c38e9496840c",
+        "entry_address": 4294995456,
+        "object_sha256": "dc63a8f8db99ca7ab43dea682244b7a44ddd771f891ff049256ed0a538a816ac"
+      },
+      "B": {
+        "path": "compact-schedule-placement-md-grid-stock/2e00/whole/B",
+        "binary": "mech-whole",
+        "binary_sha256": "b9ec3bcd9b01febd2afd67c2d44ae1a68ef445fe1ebf0872e3448bf13be7553f",
+        "output_sha256": "054fbb026edf40215616385741c85eec7f577be4ed90fd9f6899c38e9496840c",
+        "entry_address": 4294995456,
+        "object_sha256": "209a49f18cec5ce3788c5d86f3d13e6203c1ee660ccbccf0adfba43dcf94ae84"
+      }
+    },
+    "md-grid/stock/whole/2e80": {
+      "C": {
+        "path": "cases/md-grid/stock",
+        "binary": "c-worker",
+        "arguments": [
+          "cases/md-grid/stock/input.data",
+          "-"
+        ],
+        "binary_sha256": "b9a682d88c6038b91ae53321bf1d111c1e2b041a4d4f2133bd6fdc2cbb9aa8d9",
+        "input_data_sha256": "2817a49c7839203b1481f5094ed6e50367534b3c64639835bfa63eab8a062b8e",
+        "identical_binary": true,
+        "sanitized_output": true
+      },
+      "A": {
+        "path": "compact-schedule-placement-md-grid-stock/2e80/whole/A",
+        "binary": "mech-whole",
+        "binary_sha256": "2e3e9420f34e7467ed3b12bf58190e8f716f86b2a6dee472a22f4560086a55a9",
+        "output_sha256": "054fbb026edf40215616385741c85eec7f577be4ed90fd9f6899c38e9496840c",
+        "entry_address": 4294995584,
+        "object_sha256": "dc63a8f8db99ca7ab43dea682244b7a44ddd771f891ff049256ed0a538a816ac"
+      },
+      "B": {
+        "path": "compact-schedule-placement-md-grid-stock/2e80/whole/B",
+        "binary": "mech-whole",
+        "binary_sha256": "85212a2f6a8d12f3df16782d535ba37a6629994556d3b733d789e4f50cfe0e6a",
+        "output_sha256": "054fbb026edf40215616385741c85eec7f577be4ed90fd9f6899c38e9496840c",
+        "entry_address": 4294995584,
+        "object_sha256": "209a49f18cec5ce3788c5d86f3d13e6203c1ee660ccbccf0adfba43dcf94ae84"
+      }
+    },
+    "md-grid/stock/whole/divide": {
+      "C": {
+        "path": "cases/md-grid/stock",
+        "binary": "c-worker",
+        "arguments": [
+          "cases/md-grid/stock/input.data",
+          "-"
+        ],
+        "binary_sha256": "b9a682d88c6038b91ae53321bf1d111c1e2b041a4d4f2133bd6fdc2cbb9aa8d9",
+        "input_data_sha256": "2817a49c7839203b1481f5094ed6e50367534b3c64639835bfa63eab8a062b8e",
+        "identical_binary": true,
+        "sanitized_output": true
+      },
+      "A": {
+        "path": "compact-schedule-aligned-arithmetic/md-grid/stock/whole/anchor/2f80/whole/A",
+        "binary": "mech-whole",
+        "binary_sha256": "cb0892a89b2f2ac16eadabc274f9f38d74acd8d9c0d239913665fff8def5eb45",
+        "output_sha256": "054fbb026edf40215616385741c85eec7f577be4ed90fd9f6899c38e9496840c",
+        "entry_address": 4294995840,
+        "object_sha256": "dc63a8f8db99ca7ab43dea682244b7a44ddd771f891ff049256ed0a538a816ac"
+      },
+      "B": {
+        "path": "compact-schedule-aligned-arithmetic/md-grid/stock/whole/0/3118/whole/B",
+        "binary": "mech-whole",
+        "binary_sha256": "8460c097aa5cf586ca85b0a70c94867774949623ab157fc9322498457d461896",
+        "output_sha256": "054fbb026edf40215616385741c85eec7f577be4ed90fd9f6899c38e9496840c",
+        "entry_address": 4294996248,
+        "object_sha256": "0f7fa9db1f41a027a523995dd67e957c2162b09457ae98936e46742cf86755b9"
+      }
+    },
+    "md-grid/stock/entry/root": {
+      "C": {
+        "path": "cases/md-grid/stock",
+        "binary": "c-worker",
+        "arguments": [
+          "cases/md-grid/stock/input.data",
+          "-"
+        ],
+        "binary_sha256": "b9a682d88c6038b91ae53321bf1d111c1e2b041a4d4f2133bd6fdc2cbb9aa8d9",
+        "input_data_sha256": "2817a49c7839203b1481f5094ed6e50367534b3c64639835bfa63eab8a062b8e",
+        "identical_binary": true,
+        "sanitized_output": true
+      },
+      "A": {
+        "path": "compact-schedule-matched/placements/md-grid/stock/2900/entry/A",
+        "binary": "mech-entry",
+        "binary_sha256": "9cff344bb6242f15c93a05b5e03ab709a1dfd17f8f64569d34ab85e30c812ed7",
+        "output_sha256": "054fbb026edf40215616385741c85eec7f577be4ed90fd9f6899c38e9496840c",
+        "entry_address": 4294994176,
+        "object_sha256": "dc63a8f8db99ca7ab43dea682244b7a44ddd771f891ff049256ed0a538a816ac"
+      },
+      "B": {
+        "path": "compact-schedule-matched/placements/md-grid/stock/2900/entry/B",
+        "binary": "mech-entry",
+        "binary_sha256": "5768910ab013155a9e34260e47f909c6d60a6c5fb7edc7ba86b51b9135929dc5",
+        "output_sha256": "054fbb026edf40215616385741c85eec7f577be4ed90fd9f6899c38e9496840c",
+        "entry_address": 4294994176,
+        "object_sha256": "209a49f18cec5ce3788c5d86f3d13e6203c1ee660ccbccf0adfba43dcf94ae84"
+      }
+    },
+    "md-grid/stock/entry/2e00": {
+      "C": {
+        "path": "cases/md-grid/stock",
+        "binary": "c-worker",
+        "arguments": [
+          "cases/md-grid/stock/input.data",
+          "-"
+        ],
+        "binary_sha256": "b9a682d88c6038b91ae53321bf1d111c1e2b041a4d4f2133bd6fdc2cbb9aa8d9",
+        "input_data_sha256": "2817a49c7839203b1481f5094ed6e50367534b3c64639835bfa63eab8a062b8e",
+        "identical_binary": true,
+        "sanitized_output": true
+      },
+      "A": {
+        "path": "compact-schedule-placement-md-grid-stock/2e00/entry/A",
+        "binary": "mech-entry",
+        "binary_sha256": "fae2c982b931f42d6f03165d9c26327dc0b21b1e5e748b4c5f6f4961af2d0db8",
+        "output_sha256": "054fbb026edf40215616385741c85eec7f577be4ed90fd9f6899c38e9496840c",
+        "entry_address": 4294995456,
+        "object_sha256": "dc63a8f8db99ca7ab43dea682244b7a44ddd771f891ff049256ed0a538a816ac"
+      },
+      "B": {
+        "path": "compact-schedule-placement-md-grid-stock/2e00/entry/B",
+        "binary": "mech-entry",
+        "binary_sha256": "5dc97a423b4fffe54ced5b3ff267568a7aae6317cef22b2864911fcaf9b37f11",
+        "output_sha256": "054fbb026edf40215616385741c85eec7f577be4ed90fd9f6899c38e9496840c",
+        "entry_address": 4294995456,
+        "object_sha256": "209a49f18cec5ce3788c5d86f3d13e6203c1ee660ccbccf0adfba43dcf94ae84"
+      }
+    },
+    "md-grid/stock/entry/2e80": {
+      "C": {
+        "path": "cases/md-grid/stock",
+        "binary": "c-worker",
+        "arguments": [
+          "cases/md-grid/stock/input.data",
+          "-"
+        ],
+        "binary_sha256": "b9a682d88c6038b91ae53321bf1d111c1e2b041a4d4f2133bd6fdc2cbb9aa8d9",
+        "input_data_sha256": "2817a49c7839203b1481f5094ed6e50367534b3c64639835bfa63eab8a062b8e",
+        "identical_binary": true,
+        "sanitized_output": true
+      },
+      "A": {
+        "path": "compact-schedule-placement-md-grid-stock/2e80/entry/A",
+        "binary": "mech-entry",
+        "binary_sha256": "65728214f339f38d9e64976d9be51b1ca58584f2f21607cb0e2ce51576debe58",
+        "output_sha256": "054fbb026edf40215616385741c85eec7f577be4ed90fd9f6899c38e9496840c",
+        "entry_address": 4294995584,
+        "object_sha256": "dc63a8f8db99ca7ab43dea682244b7a44ddd771f891ff049256ed0a538a816ac"
+      },
+      "B": {
+        "path": "compact-schedule-placement-md-grid-stock/2e80/entry/B",
+        "binary": "mech-entry",
+        "binary_sha256": "bdec0a8663a9cbeaa8af3f4d2b348ef3aa06128c975a027f7389398acff79a54",
+        "output_sha256": "054fbb026edf40215616385741c85eec7f577be4ed90fd9f6899c38e9496840c",
+        "entry_address": 4294995584,
+        "object_sha256": "209a49f18cec5ce3788c5d86f3d13e6203c1ee660ccbccf0adfba43dcf94ae84"
+      }
+    },
+    "md-grid/stock/entry/divide": {
+      "C": {
+        "path": "cases/md-grid/stock",
+        "binary": "c-worker",
+        "arguments": [
+          "cases/md-grid/stock/input.data",
+          "-"
+        ],
+        "binary_sha256": "b9a682d88c6038b91ae53321bf1d111c1e2b041a4d4f2133bd6fdc2cbb9aa8d9",
+        "input_data_sha256": "2817a49c7839203b1481f5094ed6e50367534b3c64639835bfa63eab8a062b8e",
+        "identical_binary": true,
+        "sanitized_output": true
+      },
+      "A": {
+        "path": "compact-schedule-aligned-arithmetic/md-grid/stock/entry/anchor/2f80/entry/A",
+        "binary": "mech-entry",
+        "binary_sha256": "912155cd11e1a24deae4b15ed53d7df11e5981df1b6464e5ac6215d5e13997ad",
+        "output_sha256": "054fbb026edf40215616385741c85eec7f577be4ed90fd9f6899c38e9496840c",
+        "entry_address": 4294995840,
+        "object_sha256": "dc63a8f8db99ca7ab43dea682244b7a44ddd771f891ff049256ed0a538a816ac"
+      },
+      "B": {
+        "path": "compact-schedule-aligned-arithmetic/md-grid/stock/entry/0/3118/entry/B",
+        "binary": "mech-entry",
+        "binary_sha256": "af3c90f6c37be53a7b0b5b72d6af6d26cad497fdaf7c616065381398641c174f",
+        "output_sha256": "054fbb026edf40215616385741c85eec7f577be4ed90fd9f6899c38e9496840c",
+        "entry_address": 4294996248,
+        "object_sha256": "0f7fa9db1f41a027a523995dd67e957c2162b09457ae98936e46742cf86755b9"
+      }
+    }
+  }
+}

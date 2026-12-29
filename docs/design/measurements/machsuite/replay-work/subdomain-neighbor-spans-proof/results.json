@@ -1,0 +1,662 @@
+{
+  "md-grid/stock": {
+    "before": {
+      "start": 3072,
+      "backedge": 3208,
+      "offsets": [
+        3072,
+        3076,
+        3080,
+        3084,
+        3088,
+        3092,
+        3096,
+        3100,
+        3104,
+        3108,
+        3112,
+        3116,
+        3120,
+        3124,
+        3128,
+        3132,
+        3136,
+        3140,
+        3144,
+        3148,
+        3152,
+        3156,
+        3160,
+        3164,
+        3168,
+        3172,
+        3176,
+        3180,
+        3184,
+        3188,
+        3192,
+        3196,
+        3200,
+        3204,
+        3208
+      ],
+      "instructions": 35,
+      "ops": {
+        "ldr": 3,
+        "fcmeq.2d": 1,
+        "umaxp.4s": 1,
+        "mov.d": 1,
+        "cbnz": 1,
+        "add": 1,
+        "fsub.2d": 4,
+        "fmul.2d": 11,
+        "fadd.2d": 4,
+        "fdiv.2d": 1,
+        "uzp1.2d": 1,
+        "uzp2.2d": 1,
+        "fadd": 2,
+        "mov": 1,
+        "cmp": 1,
+        "b.lo": 1
+      },
+      "stack_operands": 0,
+      "branches": 2,
+      "input_broadcasts": 0,
+      "address_shifts": 0,
+      "object_sha256": "48ba75d0775705b699b2310c51252d770fdb5d3c08f4fcd16b882d9e2ea3b837",
+      "code_bytes": 7092,
+      "stack_bytes": 1088,
+      "capacity": 27,
+      "packed_span_bytes": null,
+      "visits": {
+        "paired_iterations": 6667,
+        "scalar_members": 2388,
+        "scalar_updates": 2132,
+        "identity_members": 256,
+        "unsuccessful_pair_admissions": 303,
+        "nonempty_ranges": 3964,
+        "active_updates": 15466,
+        "all_members": 15722,
+        "schedule_builds": 64,
+        "schedule_hits": 192,
+        "coordinate_visits": 3964,
+        "scheduled_coordinates": 1000,
+        "schedule_records": 1000
+      },
+      "schedule": {
+        "build_at": 2728,
+        "count_read_at": 2736,
+        "stores": [
+          2800,
+          2812
+        ],
+        "hit_jump": 2644,
+        "reads": [
+          2984,
+          2988
+        ],
+        "schedule_backedge": 3368,
+        "checked_offsets": [
+          2644,
+          2728,
+          2732,
+          2736,
+          2740,
+          2744,
+          2748,
+          2752,
+          2756,
+          2760,
+          2764,
+          2768,
+          2772,
+          2776,
+          2780,
+          2784,
+          2788,
+          2792,
+          2796,
+          2800,
+          2804,
+          2808,
+          2812,
+          2816,
+          2820,
+          2824,
+          2828,
+          2832,
+          2984,
+          2988,
+          3368
+        ]
+      },
+      "copy": null,
+      "match": {
+        "whole/primary": {
+          "entry": 4294997632,
+          "loop": 4295000704
+        },
+        "whole/2e00": {
+          "entry": 4294995456,
+          "loop": 4294998528
+        },
+        "whole/2e80": {
+          "entry": 4294995584,
+          "loop": 4294998656
+        },
+        "entry/primary": {
+          "entry": 4294997760,
+          "loop": 4295000832
+        },
+        "entry/2e00": {
+          "entry": 4294995456,
+          "loop": 4294998528
+        },
+        "entry/2e80": {
+          "entry": 4294995584,
+          "loop": 4294998656
+        }
+      }
+    },
+    "after": {
+      "start": 3332,
+      "backedge": 3468,
+      "offsets": [
+        3332,
+        3336,
+        3340,
+        3344,
+        3348,
+        3352,
+        3356,
+        3360,
+        3364,
+        3368,
+        3372,
+        3376,
+        3380,
+        3384,
+        3388,
+        3392,
+        3396,
+        3400,
+        3404,
+        3408,
+        3412,
+        3416,
+        3420,
+        3424,
+        3428,
+        3432,
+        3436,
+        3440,
+        3444,
+        3448,
+        3452,
+        3456,
+        3460,
+        3464,
+        3468
+      ],
+      "instructions": 35,
+      "ops": {
+        "ldr": 3,
+        "fcmeq.2d": 1,
+        "umaxp.4s": 1,
+        "mov.d": 1,
+        "cbnz": 1,
+        "add": 1,
+        "fsub.2d": 4,
+        "fmul.2d": 11,
+        "fadd.2d": 4,
+        "fdiv.2d": 1,
+        "uzp1.2d": 1,
+        "uzp2.2d": 1,
+        "fadd": 2,
+        "mov": 1,
+        "cmp": 1,
+        "b.lo": 1
+      },
+      "stack_operands": 0,
+      "branches": 2,
+      "input_broadcasts": 0,
+      "address_shifts": 0,
+      "object_sha256": "36c75ece64701102a1aa9cd7d0e3e4f3f6cfd50b2c49e75e69a21288cfa64dad",
+      "code_bytes": 7456,
+      "stack_bytes": 7632,
+      "capacity": 27,
+      "packed_span_bytes": 6496,
+      "visits": {
+        "paired_iterations": 6667,
+        "scalar_members": 2388,
+        "scalar_updates": 2132,
+        "identity_members": 256,
+        "unsuccessful_pair_admissions": 303,
+        "nonempty_ranges": 3964,
+        "active_updates": 15466,
+        "all_members": 15722,
+        "schedule_builds": 64,
+        "schedule_hits": 192,
+        "coordinate_visits": 3964,
+        "scheduled_coordinates": 1000,
+        "schedule_records": 1000
+      },
+      "schedule": null,
+      "copy": {
+        "start": 3056,
+        "tail": 3088,
+        "stores": [
+          3060,
+          3068,
+          3076
+        ],
+        "capacity_guard": 2968,
+        "checked_offsets": [
+          3056,
+          3060,
+          3064,
+          3068,
+          3072,
+          3076,
+          3080,
+          3084,
+          3088,
+          2968,
+          2972
+        ]
+      },
+      "match": {
+        "whole/primary": {
+          "entry": 4294997632,
+          "loop": 4295000964
+        },
+        "whole/2e00": {
+          "entry": 4294995456,
+          "loop": 4294998788
+        },
+        "whole/2e80": {
+          "entry": 4294995584,
+          "loop": 4294998916
+        },
+        "entry/primary": {
+          "entry": 4294997760,
+          "loop": 4295001092
+        },
+        "entry/2e00": {
+          "entry": 4294995456,
+          "loop": 4294998788
+        },
+        "entry/2e80": {
+          "entry": 4294995584,
+          "loop": 4294998916
+        }
+      }
+    },
+    "model": {
+      "baseline": {
+        "pairs": 6667,
+        "scalar": 2388,
+        "packed_members": 0,
+        "packs": 0,
+        "reached_ranges": 3964,
+        "interactions": 15722
+      },
+      "when_at_least": {
+        "2": {
+          "pairs": 7380,
+          "scalar": 962,
+          "packed_members": 3745,
+          "packs": 60,
+          "reached_ranges": 1192,
+          "interactions": 15722
+        },
+        "3": {
+          "pairs": 7346,
+          "scalar": 1030,
+          "packed_members": 3172,
+          "packs": 51,
+          "reached_ranges": 1327,
+          "interactions": 15722
+        },
+        "4": {
+          "pairs": 7240,
+          "scalar": 1242,
+          "packed_members": 2286,
+          "packs": 37,
+          "reached_ranges": 1751,
+          "interactions": 15722
+        }
+      }
+    }
+  },
+  "md-grid/large": {
+    "before": {
+      "start": 3100,
+      "backedge": 3236,
+      "offsets": [
+        3100,
+        3104,
+        3108,
+        3112,
+        3116,
+        3120,
+        3124,
+        3128,
+        3132,
+        3136,
+        3140,
+        3144,
+        3148,
+        3152,
+        3156,
+        3160,
+        3164,
+        3168,
+        3172,
+        3176,
+        3180,
+        3184,
+        3188,
+        3192,
+        3196,
+        3200,
+        3204,
+        3208,
+        3212,
+        3216,
+        3220,
+        3224,
+        3228,
+        3232,
+        3236
+      ],
+      "instructions": 35,
+      "ops": {
+        "ldr": 3,
+        "fcmeq.2d": 1,
+        "umaxp.4s": 1,
+        "mov.d": 1,
+        "cbnz": 1,
+        "add": 1,
+        "fsub.2d": 4,
+        "fmul.2d": 11,
+        "fadd.2d": 4,
+        "fdiv.2d": 1,
+        "uzp1.2d": 1,
+        "uzp2.2d": 1,
+        "fadd": 2,
+        "mov": 1,
+        "cmp": 1,
+        "b.lo": 1
+      },
+      "stack_operands": 0,
+      "branches": 2,
+      "input_broadcasts": 0,
+      "address_shifts": 0,
+      "object_sha256": "22e23be581333b047e44a194f921775260baa1eb1c3d626ecabbd2676489c512",
+      "code_bytes": 7104,
+      "stack_bytes": 1088,
+      "capacity": 27,
+      "packed_span_bytes": null,
+      "visits": {
+        "paired_iterations": 24455,
+        "scalar_members": 8781,
+        "scalar_updates": 7980,
+        "identity_members": 801,
+        "unsuccessful_pair_admissions": 931,
+        "nonempty_ranges": 15311,
+        "active_updates": 56890,
+        "all_members": 57691,
+        "schedule_builds": 216,
+        "schedule_hits": 585,
+        "coordinate_visits": 15311,
+        "scheduled_coordinates": 4096,
+        "schedule_records": 4096
+      },
+      "schedule": {
+        "build_at": 2756,
+        "count_read_at": 2764,
+        "stores": [
+          2828,
+          2840
+        ],
+        "hit_jump": 2672,
+        "reads": [
+          3012,
+          3016
+        ],
+        "schedule_backedge": 3396,
+        "checked_offsets": [
+          2672,
+          2756,
+          2760,
+          2764,
+          2768,
+          2772,
+          2776,
+          2780,
+          2784,
+          2788,
+          2792,
+          2796,
+          2800,
+          2804,
+          2808,
+          2812,
+          2816,
+          2820,
+          2824,
+          2828,
+          2832,
+          2836,
+          2840,
+          2844,
+          2848,
+          2852,
+          2856,
+          2860,
+          3012,
+          3016,
+          3396
+        ]
+      },
+      "copy": null,
+      "match": {
+        "whole/primary": {
+          "entry": 4294989056,
+          "loop": 4294992156
+        },
+        "whole/2e00": {
+          "entry": 4294995456,
+          "loop": 4294998556
+        },
+        "whole/2e80": {
+          "entry": 4294995584,
+          "loop": 4294998684
+        },
+        "entry/primary": {
+          "entry": 4294989184,
+          "loop": 4294992284
+        },
+        "entry/2e00": {
+          "entry": 4294995456,
+          "loop": 4294998556
+        },
+        "entry/2e80": {
+          "entry": 4294995584,
+          "loop": 4294998684
+        }
+      }
+    },
+    "after": {
+      "start": 3384,
+      "backedge": 3520,
+      "offsets": [
+        3384,
+        3388,
+        3392,
+        3396,
+        3400,
+        3404,
+        3408,
+        3412,
+        3416,
+        3420,
+        3424,
+        3428,
+        3432,
+        3436,
+        3440,
+        3444,
+        3448,
+        3452,
+        3456,
+        3460,
+        3464,
+        3468,
+        3472,
+        3476,
+        3480,
+        3484,
+        3488,
+        3492,
+        3496,
+        3500,
+        3504,
+        3508,
+        3512,
+        3516,
+        3520
+      ],
+      "instructions": 35,
+      "ops": {
+        "ldr": 3,
+        "fcmeq.2d": 1,
+        "umaxp.4s": 1,
+        "mov.d": 1,
+        "cbnz": 1,
+        "add": 1,
+        "fsub.2d": 4,
+        "fmul.2d": 11,
+        "fadd.2d": 4,
+        "fdiv.2d": 1,
+        "uzp1.2d": 1,
+        "uzp2.2d": 1,
+        "fadd": 2,
+        "mov": 1,
+        "cmp": 1,
+        "b.lo": 1
+      },
+      "stack_operands": 0,
+      "branches": 2,
+      "input_broadcasts": 0,
+      "address_shifts": 0,
+      "object_sha256": "62c8ba98b9f7a4de1e722c3a4d459cabd15691b7c5a51c32ab834efab320c372",
+      "code_bytes": 7676,
+      "stack_bytes": 7632,
+      "capacity": 27,
+      "packed_span_bytes": 6496,
+      "visits": {
+        "paired_iterations": 24455,
+        "scalar_members": 8781,
+        "scalar_updates": 7980,
+        "identity_members": 801,
+        "unsuccessful_pair_admissions": 931,
+        "nonempty_ranges": 15311,
+        "active_updates": 56890,
+        "all_members": 57691,
+        "schedule_builds": 216,
+        "schedule_hits": 585,
+        "coordinate_visits": 15311,
+        "scheduled_coordinates": 4096,
+        "schedule_records": 4096
+      },
+      "schedule": null,
+      "copy": {
+        "start": 3108,
+        "tail": 3140,
+        "stores": [
+          3112,
+          3120,
+          3128
+        ],
+        "capacity_guard": 3020,
+        "checked_offsets": [
+          3108,
+          3112,
+          3116,
+          3120,
+          3124,
+          3128,
+          3132,
+          3136,
+          3140,
+          3020,
+          3024
+        ]
+      },
+      "match": {
+        "whole/primary": {
+          "entry": 4294989056,
+          "loop": 4294992440
+        },
+        "whole/2e00": {
+          "entry": 4294995456,
+          "loop": 4294998840
+        },
+        "whole/2e80": {
+          "entry": 4294995584,
+          "loop": 4294998968
+        },
+        "entry/primary": {
+          "entry": 4294989184,
+          "loop": 4294992568
+        },
+        "entry/2e00": {
+          "entry": 4294995456,
+          "loop": 4294998840
+        },
+        "entry/2e80": {
+          "entry": 4294995584,
+          "loop": 4294998968
+        }
+      }
+    },
+    "model": {
+      "baseline": {
+        "pairs": 24455,
+        "scalar": 8781,
+        "packed_members": 0,
+        "packs": 0,
+        "reached_ranges": 15311,
+        "interactions": 57691
+      },
+      "when_at_least": {
+        "2": {
+          "pairs": 27139,
+          "scalar": 3413,
+          "packed_members": 14362,
+          "packs": 201,
+          "reached_ranges": 4681,
+          "interactions": 57691
+        },
+        "3": {
+          "pairs": 26981,
+          "scalar": 3729,
+          "packed_members": 11911,
+          "packs": 164,
+          "reached_ranges": 5330,
+          "interactions": 57691
+        },
+        "4": {
+          "pairs": 26474,
+          "scalar": 4743,
+          "packed_members": 7916,
+          "packs": 108,
+          "reached_ranges": 7352,
+          "interactions": 57691
+        }
+      }
+    }
+  }
+}

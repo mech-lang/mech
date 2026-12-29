@@ -1,0 +1,72 @@
+{
+  "cases": {
+    "ellpack/small": {
+      "binding": {
+        "ratio": 0.25149700598802394,
+        "excess_over_c_complete": -0.08333333333333333,
+        "within_c_complete": 0.11133333333333334
+      },
+      "native": {
+        "ratio": 2.016266775111834,
+        "excess_over_c_complete": 0.833,
+        "within_c_complete": 0.8196666666666667
+      },
+      "cleanup": {
+        "ratio": 2.5060240963855422,
+        "excess_over_c_complete": 0.08333333333333333,
+        "within_c_complete": 0.05533333333333333
+      },
+      "total": {
+        "ratio": 1.889,
+        "excess_over_c_complete": 0.889,
+        "within_c_complete": 1.0
+      }
+    },
+    "ellpack/stock": {
+      "binding": {
+        "ratio": 0.14383561643835616,
+        "excess_over_c_complete": -0.0959877135726627,
+        "within_c_complete": 0.11211364945287003
+      },
+      "native": {
+        "ratio": 1.728098788443616,
+        "excess_over_c_complete": 0.5999232098291418,
+        "within_c_complete": 0.8239585333077366
+      },
+      "cleanup": {
+        "ratio": 3.4702380952380953,
+        "excess_over_c_complete": 0.07966980226531004,
+        "within_c_complete": 0.03225187176041467
+      },
+      "total": {
+        "ratio": 1.5358034171626032,
+        "excess_over_c_complete": 0.5358034171626032,
+        "within_c_complete": 1.0
+      }
+    },
+    "ellpack/large": {
+      "binding": {
+        "ratio": 0.12612612612612611,
+        "excess_over_c_complete": -0.06881059352092693,
+        "within_c_complete": 0.0787420193899267
+      },
+      "native": {
+        "ratio": 1.9225714285714286,
+        "excess_over_c_complete": 0.7635374793095294,
+        "within_c_complete": 0.827618822416647
+      },
+      "cleanup": {
+        "ratio": 1.748502994011976,
+        "excess_over_c_complete": 0.02955781508630882,
+        "within_c_complete": 0.039489240955308584
+      },
+      "total": {
+        "ratio": 1.6651690707022937,
+        "excess_over_c_complete": 0.6651690707022937,
+        "within_c_complete": 1.0
+      }
+    }
+  },
+  "plan_sha": "517a8dc159a211db2febb75cb21f886929be3acef0c0a37510a79c882801dbbc",
+  "observations_sha": "c9696f01bfe7d386384bcfa2af9bfa6087b635acab7d6fa75d7679e715f98816"
+}

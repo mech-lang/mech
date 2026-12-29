@@ -1,0 +1,13 @@
+{
+  "previous": "bef5b707d6d37777e200b41c4da3784f60c519b8",
+  "candidate": "f07c0d63380cd0972ebf54833342c54deb73e1b7",
+  "profile": "a77af02908fdfc3b0d1449ea20b71e2c835b80c2f6ca5f49bc125f5e062f9954",
+  "proof": "8a42443ba78d5cca1632fa11de827910d47237a00162acb8447ff862bfa97876",
+  "changed": [
+    "stencil3d/small"
+  ],
+  "hypothesis": "A single-vector strip needs only one copy of the two-border body. Restore the byte-identical smaller loop that had a supported advantage across four layouts. Require unchanged wider objects. Report the fresh reverse comparison and investigate evidence of a new loss before selection.",
+  "design": "All 30 primary cases. Every changed case gets two fixed entries and a stencil-arithmetic-loop matched arm. Four equal layout weights with 48 paired blocks and all six ABC orders eight times per layout and boundary. 10000 bootstrap draws. Compiled entry and complete call.",
+  "criterion": "Retain supported local gains in changed cases. Diagnose confirmed tradeoffs. Ignore variation on identical workers. Parity requires both unrounded upper 95% Mech/C bounds below one. Freeze before opening holdout.",
+  "schedule": "ee656e021b6cc5995a3d84647279a3af30ef514d9353565395da3ac61a89d420"
+}

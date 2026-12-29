@@ -1,0 +1,7 @@
+{
+  "baseline": "6fddb01d70fcb23b072b6d81f423f1715938ac4f",
+  "candidate": "41b8dd47564a16ece62d7b3ea0eb013d50cbc104",
+  "optimization_result_sha256": "4b4d26714bc3577e0a9b58ed73d788d071947bcfe14b8e0a6440491e05e5eb4e",
+  "frozen_before_holdout": true,
+  "reason": "Keep the general grouped-cell map proof. Backprop complete calls improve 11.8% across three sizes, compiled entry improves 11.3%, and all six speedup intervals exclude parity. All 27 other optimization executables are byte-identical. Frozen before holdout qualification."
+}

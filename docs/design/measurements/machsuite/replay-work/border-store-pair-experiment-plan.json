@@ -1,0 +1,13 @@
+{
+  "previous": "c9e7c9fb9c882e6e7240344551453ba533e3ec42",
+  "candidate": "af408dc75005017087743dcbc19922bb4616f0be",
+  "profile": "e85f8e0694df7e0194737a6030eed9491df718c8d214ec9dd730d15bcf2d85e5",
+  "proof": "952c8fa8e0a208ba3ac0a8d981b9268b8f151d559fea592f8a1f6d7af47015a7",
+  "changed": [
+    "stencil2d/stock"
+  ],
+  "hypothesis": "For batches with another valid row, combine a literal two-cell border with the final row stores. Require fewer output writes and result widenings without any extra input traffic or reassociation.",
+  "design": "All 30 primary cases. Every changed case gets two fixed entries and a stencil-arithmetic-loop matched arm. Four equal layout weights with 48 paired blocks and all six ABC orders eight times per layout and boundary. 10000 bootstrap draws. Compiled entry and complete call.",
+  "criterion": "Retain supported local gains in changed cases. Diagnose confirmed tradeoffs. Ignore variation on identical workers. Parity requires both unrounded upper 95% Mech/C bounds below one. Freeze before opening holdout.",
+  "schedule": "3eacd272f621de1587835f867cd0718fe754c0c6080152a8194a52c5ddb2965d"
+}

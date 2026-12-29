@@ -1,0 +1,425 @@
+{
+  "backprop/large": {
+    "before": {
+      "object_sha256": "9d9647d5f92b98006422f870d7e5d7ec671201ffe61f1fd89a40c823af450f55",
+      "root_bytes": 72848,
+      "root_frame": 5328,
+      "helper_bytes": 208,
+      "short_group": {
+        "start": 60,
+        "backedge": 108,
+        "ops": {
+          "add": 3,
+          "ldp": 2,
+          "fdiv.2d": 4,
+          "stp": 2,
+          "cmp": 1,
+          "b.ne": 1
+        },
+        "instructions": 13,
+        "stack_operands": 0
+      },
+      "wide_group": null,
+      "steps": 326,
+      "short_groups": 656,
+      "wide_groups": 0,
+      "complete_group_instructions": 8528,
+      "match": {
+        "entry/primary": {
+          "leaf": 4295294208,
+          "entry": 4294984320
+        },
+        "whole/primary": {
+          "leaf": 4295295104,
+          "entry": 4294984192
+        },
+        "entry/2e00": {
+          "leaf": 4295305344,
+          "entry": 4294995456
+        },
+        "entry/2e80": {
+          "leaf": 4295305472,
+          "entry": 4294995584
+        },
+        "whole/2e00": {
+          "leaf": 4295306368,
+          "entry": 4294995456
+        },
+        "whole/2e80": {
+          "leaf": 4295306496,
+          "entry": 4294995584
+        }
+      },
+      "samples": {
+        "173": {
+          "division": 317,
+          "reached_group": 311,
+          "all_sampled": 3855
+        },
+        "277": {
+          "division": 198,
+          "reached_group": 191,
+          "all_sampled": 2375
+        }
+      }
+    },
+    "after": {
+      "object_sha256": "ef71fa587eeee3950436cea96b7109f6b055316571b0bcf07b3c500123d0611c",
+      "root_bytes": 72848,
+      "root_frame": 5328,
+      "helper_bytes": 492,
+      "short_group": {
+        "start": 344,
+        "backedge": 392,
+        "ops": {
+          "add": 3,
+          "ldp": 2,
+          "fdiv.2d": 4,
+          "stp": 2,
+          "cmp": 1,
+          "b.ne": 1
+        },
+        "instructions": 13,
+        "stack_operands": 0
+      },
+      "wide_group": {
+        "start": 40,
+        "backedge": 312,
+        "ops": {
+          "add": 3,
+          "ldp": 16,
+          "fdiv.2d": 32,
+          "stp": 16,
+          "cmp": 1,
+          "b.ne": 1
+        },
+        "instructions": 69,
+        "stack_operands": 0
+      },
+      "steps": 326,
+      "short_groups": 0,
+      "wide_groups": 82,
+      "complete_group_instructions": 5658,
+      "match": {
+        "entry/primary": {
+          "leaf": 4295294208,
+          "entry": 4294984320
+        },
+        "whole/primary": {
+          "leaf": 4295295104,
+          "entry": 4294984192
+        },
+        "entry/2e00": {
+          "leaf": 4295305344,
+          "entry": 4294995456
+        },
+        "entry/2e80": {
+          "leaf": 4295305472,
+          "entry": 4294995584
+        },
+        "whole/2e00": {
+          "leaf": 4295306368,
+          "entry": 4294995456
+        },
+        "whole/2e80": {
+          "leaf": 4295306496,
+          "entry": 4294995584
+        }
+      },
+      "samples": {
+        "173": {
+          "division": 320,
+          "reached_group": 315,
+          "all_sampled": 3844
+        },
+        "277": {
+          "division": 187,
+          "reached_group": 181,
+          "all_sampled": 2367
+        }
+      }
+    }
+  },
+  "backprop/small": {
+    "before": {
+      "object_sha256": "f885f472673dcf8e29e855b1d2847c1fe020d132f9aaa1b1ab184f899a9b7b18",
+      "root_bytes": 72848,
+      "root_frame": 5328,
+      "helper_bytes": 208,
+      "short_group": {
+        "start": 60,
+        "backedge": 108,
+        "ops": {
+          "add": 3,
+          "ldp": 2,
+          "fdiv.2d": 4,
+          "stp": 2,
+          "cmp": 1,
+          "b.ne": 1
+        },
+        "instructions": 13,
+        "stack_operands": 0
+      },
+      "wide_group": null,
+      "steps": 41,
+      "short_groups": 656,
+      "wide_groups": 0,
+      "complete_group_instructions": 8528,
+      "match": {
+        "entry/primary": {
+          "leaf": 4295297920,
+          "entry": 4294988032
+        },
+        "whole/primary": {
+          "leaf": 4295298816,
+          "entry": 4294987904
+        },
+        "entry/2e00": {
+          "leaf": 4295305344,
+          "entry": 4294995456
+        },
+        "entry/2e80": {
+          "leaf": 4295305472,
+          "entry": 4294995584
+        },
+        "whole/2e00": {
+          "leaf": 4295306368,
+          "entry": 4294995456
+        },
+        "whole/2e80": {
+          "leaf": 4295306496,
+          "entry": 4294995584
+        }
+      },
+      "samples": {
+        "173": {
+          "division": 352,
+          "reached_group": 335,
+          "all_sampled": 3526
+        },
+        "277": {
+          "division": 221,
+          "reached_group": 218,
+          "all_sampled": 2144
+        }
+      }
+    },
+    "after": {
+      "object_sha256": "410c5f1636799150edfc2a546c6a62a580b244fa26a3877c1860628b810a3e15",
+      "root_bytes": 72848,
+      "root_frame": 5328,
+      "helper_bytes": 492,
+      "short_group": {
+        "start": 344,
+        "backedge": 392,
+        "ops": {
+          "add": 3,
+          "ldp": 2,
+          "fdiv.2d": 4,
+          "stp": 2,
+          "cmp": 1,
+          "b.ne": 1
+        },
+        "instructions": 13,
+        "stack_operands": 0
+      },
+      "wide_group": {
+        "start": 40,
+        "backedge": 312,
+        "ops": {
+          "add": 3,
+          "ldp": 16,
+          "fdiv.2d": 32,
+          "stp": 16,
+          "cmp": 1,
+          "b.ne": 1
+        },
+        "instructions": 69,
+        "stack_operands": 0
+      },
+      "steps": 41,
+      "short_groups": 0,
+      "wide_groups": 82,
+      "complete_group_instructions": 5658,
+      "match": {
+        "entry/primary": {
+          "leaf": 4295297920,
+          "entry": 4294988032
+        },
+        "whole/primary": {
+          "leaf": 4295298816,
+          "entry": 4294987904
+        },
+        "entry/2e00": {
+          "leaf": 4295305344,
+          "entry": 4294995456
+        },
+        "entry/2e80": {
+          "leaf": 4295305472,
+          "entry": 4294995584
+        },
+        "whole/2e00": {
+          "leaf": 4295306368,
+          "entry": 4294995456
+        },
+        "whole/2e80": {
+          "leaf": 4295306496,
+          "entry": 4294995584
+        }
+      },
+      "samples": {
+        "173": {
+          "division": 332,
+          "reached_group": 325,
+          "all_sampled": 3510
+        },
+        "277": {
+          "division": 208,
+          "reached_group": 201,
+          "all_sampled": 2148
+        }
+      }
+    }
+  },
+  "backprop/stock": {
+    "before": {
+      "object_sha256": "db07fcb37d8ef01599025da9215c34e511bf2b4f87dbcd5c106b1f45828e8433",
+      "root_bytes": 72848,
+      "root_frame": 5328,
+      "helper_bytes": 208,
+      "short_group": {
+        "start": 60,
+        "backedge": 108,
+        "ops": {
+          "add": 3,
+          "ldp": 2,
+          "fdiv.2d": 4,
+          "stp": 2,
+          "cmp": 1,
+          "b.ne": 1
+        },
+        "instructions": 13,
+        "stack_operands": 0
+      },
+      "wide_group": null,
+      "steps": 163,
+      "short_groups": 656,
+      "wide_groups": 0,
+      "complete_group_instructions": 8528,
+      "match": {
+        "entry/primary": {
+          "leaf": 4295298688,
+          "entry": 4294988800
+        },
+        "whole/primary": {
+          "leaf": 4295299584,
+          "entry": 4294988672
+        },
+        "entry/2e00": {
+          "leaf": 4295305344,
+          "entry": 4294995456
+        },
+        "entry/2e80": {
+          "leaf": 4295305472,
+          "entry": 4294995584
+        },
+        "whole/2e00": {
+          "leaf": 4295306368,
+          "entry": 4294995456
+        },
+        "whole/2e80": {
+          "leaf": 4295306496,
+          "entry": 4294995584
+        }
+      },
+      "samples": {
+        "173": {
+          "division": 404,
+          "reached_group": 398,
+          "all_sampled": 4234
+        },
+        "277": {
+          "division": 225,
+          "reached_group": 217,
+          "all_sampled": 2368
+        }
+      }
+    },
+    "after": {
+      "object_sha256": "56584b9351f745a919181ba53882013f3dc7a603593ef0d7ef01d0c64ac2eb76",
+      "root_bytes": 72848,
+      "root_frame": 5328,
+      "helper_bytes": 492,
+      "short_group": {
+        "start": 344,
+        "backedge": 392,
+        "ops": {
+          "add": 3,
+          "ldp": 2,
+          "fdiv.2d": 4,
+          "stp": 2,
+          "cmp": 1,
+          "b.ne": 1
+        },
+        "instructions": 13,
+        "stack_operands": 0
+      },
+      "wide_group": {
+        "start": 40,
+        "backedge": 312,
+        "ops": {
+          "add": 3,
+          "ldp": 16,
+          "fdiv.2d": 32,
+          "stp": 16,
+          "cmp": 1,
+          "b.ne": 1
+        },
+        "instructions": 69,
+        "stack_operands": 0
+      },
+      "steps": 163,
+      "short_groups": 0,
+      "wide_groups": 82,
+      "complete_group_instructions": 5658,
+      "match": {
+        "entry/primary": {
+          "leaf": 4295298688,
+          "entry": 4294988800
+        },
+        "whole/primary": {
+          "leaf": 4295299584,
+          "entry": 4294988672
+        },
+        "entry/2e00": {
+          "leaf": 4295305344,
+          "entry": 4294995456
+        },
+        "entry/2e80": {
+          "leaf": 4295305472,
+          "entry": 4294995584
+        },
+        "whole/2e00": {
+          "leaf": 4295306368,
+          "entry": 4294995456
+        },
+        "whole/2e80": {
+          "leaf": 4295306496,
+          "entry": 4294995584
+        }
+      },
+      "samples": {
+        "173": {
+          "division": 320,
+          "reached_group": 313,
+          "all_sampled": 3898
+        },
+        "277": {
+          "division": 195,
+          "reached_group": 191,
+          "all_sampled": 2375
+        }
+      }
+    }
+  }
+}

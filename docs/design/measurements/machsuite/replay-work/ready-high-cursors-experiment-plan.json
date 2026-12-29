@@ -1,0 +1,15 @@
+{
+  "previous": "dd83ff7962996e9098eda3a7af7b146d14b3b614",
+  "candidate": "c8654cfd4596adc312d783861e3d15c917758519",
+  "profile": "268720335967cec9a5386392bc971c1b20597aefe0839a12191ff9114db65ebf",
+  "proof": "aa29f383a0c9a3e0f65fd9974e548f1f0851a661d121566d2fbc5ea58fdaa6b9",
+  "changed": [
+    "merge/small",
+    "merge/stock",
+    "merge/large"
+  ],
+  "hypothesis": "Instead of subtracting a conditional offset after the choice, prepare the preceding address before selection and choose it alongside the value. Remove one instruction from the serial next-load dependency for each proved cell. Preserve memory traffic, comparison, ties, bounds and cursor advancement.",
+  "design": "All 30 primary cases. Every changed case gets two fixed entries and a dominant four-range selection loop matched arm. Four equal layout weights with 48 paired blocks and all six ABC orders eight times per layout and boundary. 10000 bootstrap draws. Compiled entry and complete call.",
+  "criterion": "Retain supported local gains in changed cases. Diagnose confirmed tradeoffs. Ignore variation on identical workers. Parity requires both unrounded upper 95% Mech/C bounds below one. Freeze before opening holdout.",
+  "schedule": "ad835d955799df1156a2ab4a462db04c6efef59ab86b93b756fd382d104388ae"
+}

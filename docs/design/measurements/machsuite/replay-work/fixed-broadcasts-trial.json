@@ -1,0 +1,7 @@
+{
+  "baseline": "4aec4a6f638fecd26f590b0fc03d1b68cb15f262",
+  "candidate": "38d98589bbd105999c0c30507a433fa7dda0f8eb",
+  "optimization_result_sha256": "ceca56450c89bb42e9e20463dca280f1fb5e571bab9b1317cc3401f61aaf726a",
+  "selected": false,
+  "reason": "The MD KNN trial broadcasts fixed inputs once per private row. Four groups of four neighbors use three broadcasts in total instead of twelve, saving 837, 2,286 and 7,191 on the small, stock and large interiors. Each group still loads three vectors from the stack. Across these three changed cases, complete calls moved from 1.145\u00d7 to 1.121\u00d7 C (+2.1%) and compiled entry from 1.091\u00d7 to 1.112\u00d7 C (\u22121.9%). No individual improvement cleared the primary paired 95% interval. Large entry slowed from 0.871\u00d7 to 0.902\u00d7 C (\u22123.5%, interval \u22126.3% to \u22121.3%). At two alternative linked positions that loss was unresolved (+3.0% and \u22120.2%). Stock complete calls improved at one alternative position (+4.9%, interval +0.5% to +8.7%) but the other interval includes zero. This sensitivity limits causal attribution. All placements and the patch are retained for diagnosis. The original comparison determines selection. The three earlier Backprop changes stay in the compiler. All 622 focused tests, 50,688 standalone calls, 20,768 row checks and 336 linked recovery checks passed."
+}

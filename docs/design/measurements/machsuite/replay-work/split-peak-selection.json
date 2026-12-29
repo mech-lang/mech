@@ -1,0 +1,7 @@
+{
+  "baseline": "303a3c9371de68ebf0b2b8de274c219d14a215af",
+  "candidate": "c1f0a3b3eb1683618bdcf1d952d84889a5943887",
+  "optimization_result_sha256": "9fe8a7f3ea94e97ba4f2da35f563d64415bfc07b36e22e023a1d27c10fc28d01",
+  "frozen_before_holdout": true,
+  "reason": "Keep seven supported local wins including stock and large 2D complete, stock 3D complete, small 2D entry and both large entries. The six changed entries improve 4.1% together. Small 2D complete regresses 8.3% with the entire paired interval below zero and is an explicit recovery target despite a 14.1% entry win. Other 24 cases use identical executables. Only optimization results used."
+}

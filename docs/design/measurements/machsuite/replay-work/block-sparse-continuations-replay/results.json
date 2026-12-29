@@ -1,0 +1,74 @@
+{
+  "ellpack/small/original": {
+    "cases": 61,
+    "ok": 35,
+    "failed": 25,
+    "declined_allocation": 1
+  },
+  "ellpack/small/decoded": {
+    "cases": 61,
+    "ok": 35,
+    "failed": 25,
+    "declined_allocation": 1
+  },
+  "ellpack/stock/original": {
+    "cases": 61,
+    "ok": 35,
+    "failed": 25,
+    "declined_allocation": 1
+  },
+  "ellpack/stock/decoded": {
+    "cases": 61,
+    "ok": 35,
+    "failed": 25,
+    "declined_allocation": 1
+  },
+  "ellpack/large/original": {
+    "cases": 61,
+    "ok": 35,
+    "failed": 25,
+    "declined_allocation": 1
+  },
+  "ellpack/large/decoded": {
+    "cases": 61,
+    "ok": 35,
+    "failed": 25,
+    "declined_allocation": 1
+  },
+  "spmv/small/original": {
+    "cases": 177,
+    "ok": 112,
+    "failed": 51,
+    "declined_allocation": 14
+  },
+  "spmv/small/decoded": {
+    "cases": 177,
+    "ok": 112,
+    "failed": 51,
+    "declined_allocation": 14
+  },
+  "spmv/stock/original": {
+    "cases": 177,
+    "ok": 112,
+    "failed": 51,
+    "declined_allocation": 14
+  },
+  "spmv/stock/decoded": {
+    "cases": 177,
+    "ok": 112,
+    "failed": 51,
+    "declined_allocation": 14
+  },
+  "spmv/large/original": {
+    "cases": 177,
+    "ok": 112,
+    "failed": 51,
+    "declined_allocation": 14
+  },
+  "spmv/large/decoded": {
+    "cases": 177,
+    "ok": 112,
+    "failed": 51,
+    "declined_allocation": 14
+  }
+}

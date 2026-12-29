@@ -1,0 +1,15 @@
+{
+  "baseline": "155dd33a6bb36593cba7010624d59df800b67ba9",
+  "candidate": "5b8044f263599dc00cd1960a3d4cfd81bfd56c9f",
+  "frozen_before_holdout": true,
+  "optimization_result_sha256": "cae0d4004eddd23bb788456233a5fb9c2a0c9cbcdd590ba2cc94d86cce0d9aaf",
+  "qualification_sha256": "176e9b515dc14cfe538559bf8db06328ee7e54b125a974b881eb02cc5bacbd2b",
+  "emitted_sha256": "67c1878f0e49c8db2ea73fea0d1dbe1a817411eaf0c09732ac6192e5a8654074",
+  "timed_sha256": "a2fdba28bbc92f6f9e48fd724c4c3d4f3a9d965c56dae86c16d1c87734aba625",
+  "all_layouts_sha256": "73bab8f607d54439c14deece0a3d55e4f3b6b4f084be6bf2e6fc1dab202447cd",
+  "recovery_sha256": "8bbca82a18d22f80f60e1e243c09468b9290480edb12305cba77e95e1a5255b9",
+  "direct_checks_sha256": "881ecdf815014a2eaaf903215f57b67d3466eb94da73fdf02421f4ebb0c40b2c",
+  "reason": "The four equally weighted matched placements support improvements in stencil3d/large/entry, stencil3d/large/whole, stencil3d/small/entry, stencil3d/stock/entry, stencil3d/stock/whole. Confirmed losses in the changed code: none. Retain the bounded row rule. Across all four placements all three entries and both stock and large complete calls have positive speedup intervals. Small complete calls are inconclusive. The wide arithmetic fallback and resource behavior are unchanged.",
+  "alignment_sha256": "86c8a8580b34e6e59f7f7f28117e43ea9d4bf127af0281b9470cf975dff7eb85",
+  "experiment_sha256": "d051218ed8eb05106fdd72c9614e11296b9463d978eb02ca6ef688bb42915b61"
+}

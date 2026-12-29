@@ -1,0 +1,83 @@
+{
+  "small": {
+    "object_sha256": "2c6579bc83ca6ee80adde39f4c6ba79985a380b603bf01c87ef3d32a4df072b9",
+    "run": {
+      "accumulators": 3,
+      "entry": 151,
+      "guard": 163,
+      "streams": 3,
+      "tag": 1
+    },
+    "steady_range": [
+      2784,
+      2944
+    ],
+    "steady_instructions": 41,
+    "samples": {
+      "173": {
+        "fold": 1555,
+        "entry_stack": 2336,
+        "execution": 5814
+      },
+      "277": {
+        "fold": 1063,
+        "entry_stack": 1463,
+        "execution": 3773
+      }
+    }
+  },
+  "stock": {
+    "object_sha256": "dd9b425f5dee8e63ee60bc3b3367c6c663b53f179ed0f8c2e0a8a18da86dfd87",
+    "run": {
+      "accumulators": 3,
+      "entry": 151,
+      "guard": 163,
+      "streams": 3,
+      "tag": 1
+    },
+    "steady_range": [
+      2752,
+      2912
+    ],
+    "steady_instructions": 41,
+    "samples": {
+      "173": {
+        "fold": 2269,
+        "entry_stack": 1973,
+        "execution": 6507
+      },
+      "277": {
+        "fold": 1462,
+        "entry_stack": 1310,
+        "execution": 4275
+      }
+    }
+  },
+  "large": {
+    "object_sha256": "7b1e4be2e5af15a013d401c7228b12fa71ffa97f80a69b448006b2e62834ceac",
+    "run": {
+      "accumulators": 3,
+      "entry": 151,
+      "guard": 163,
+      "streams": 3,
+      "tag": 1
+    },
+    "steady_range": [
+      2800,
+      2960
+    ],
+    "steady_instructions": 41,
+    "samples": {
+      "173": {
+        "fold": 2551,
+        "entry_stack": 1867,
+        "execution": 6732
+      },
+      "277": {
+        "fold": 1554,
+        "entry_stack": 1157,
+        "execution": 4168
+      }
+    }
+  }
+}

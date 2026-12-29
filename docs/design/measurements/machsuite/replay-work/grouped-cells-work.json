@@ -1,0 +1,206 @@
+{
+  "backprop/small": {
+    "before": {
+      "sha": "ffc27ab2ec14cafaa648dd46afb1ced844f9732f67a08d3eb072f32d85357987",
+      "code": 70632,
+      "frame": 5472,
+      "loops": [
+        {
+          "first": 47280,
+          "last": 47620,
+          "packed_subtracts": 2,
+          "packed_multiplies": 4,
+          "instructions": "927ff82eeb0e01bf540005e3927ff82deb0101bf54000081d2825b103cf0ebe014000024d10004ae8b0e0c6f8b0c25f3927ff82dfc6d7a64910005938b1325effc6d79e38b0e0ccefc6d79c51e650842d2825b103cf0ebe01e6008421e623882d37df02e9b0e098efc2d79c21e6508211e6008211e6138618b010dcefc2d79c14e083c4d924c29add2effe0eeb0e01bf9a9f17ed2a0d01084e083c2d924c29add2effe0eeb0e01bf9a9f17ed2a0d01089100098caa1b03f8d2825b103cb0ebe017ffe9ddd2825b103cf0ebe0d10004af8b0f0c738b0c2675d37df1ae3cee6aa4910005958b1526733cee6a638b0f0ccf3cee69e64e0804456e66dca7d28259103cf0ebe56e65dce74ee7d484d37df02f9b0f098f3cae69e44e0804276e66dce66e65dcc64ee6d4638b010def3cae69e3910009add28257103cf0ebf34e331c846ef38c844ea41fe44e331c636ef38c634ea31c9f17ffffab"
+        }
+      ]
+    },
+    "after": {
+      "sha": "b48234d5dc5ef5f86953d49a9bc338e277fe12d11a2d98c0d114c865dc659d4e",
+      "code": 74024,
+      "frame": 5520,
+      "loops": [
+        {
+          "first": 46604,
+          "last": 46712,
+          "packed_subtracts": 2,
+          "packed_multiplies": 4,
+          "instructions": "d37df2c03ce06b303ce06b673ce06b916e70dc926e63de524ef2d4e73ca068276e70dcd06e63de10d2825d103cb0ebe34ef0d6233ca06b0391000ad64e251ce76ee58ce74ea71e874e251c636ee58c63d2825b103cb0ebe54ea31cf4f1000adf54000082d2825d103cf0ebe317ffffe5"
+        },
+        {
+          "first": 49448,
+          "last": 49792,
+          "packed_subtracts": 2,
+          "packed_multiplies": 4,
+          "instructions": "927ff82eeb0e01bf54000603927ff82deb0101bf54000081d2825f103cf0ebe114000024d10004ce8b0e0c6f8b0c25f3927ff82dfc6d7a65910005938b1325effc6d79e48b0e0caefc6d79c61e660863d2825f103cf0ebe11e6108631e6338a3d37df02e9b0e098efc2d79c31e6608421e6108421e6238828b010dcefc2d79c24e083c6d924c29add2effe0eeb0e01bf9a9f17ed2a0d01294e083c4d924c29add2effe0eeb0e01bf9a9f17ed2a0d01299100098caa1403faf94873fbd2825f103cb0ebe117ffe874d2825f103cf0ebe1d10004cf8b0f0c738b0c2675d37df1ae3cee6aa5910005958b1526733cee6a648b0f0caf3cee69e64e0804676e66dce7d2825d103cf0ebf86e78dce74ee7d4a5d37df02f9b0f098f3cae69e54e0804476e66dce66e78dcc64ee6d4868b010def3cae69e6910009add2825b103cf0ebe44e241ca56ee48ca54ea51c004e241cc56ee48ca54ea51c0017ffffaa"
+        },
+        {
+          "first": 52544,
+          "last": 52628,
+          "packed_subtracts": 2,
+          "packed_multiplies": 4,
+          "instructions": "d37df1753cf569c63cf569e53cf56a676e66dc306e62de104ef0d4a53cb56a856e66dc666e62dcc64ee6d4e6910802963cb56ac69100096b4e241ca56ee48ca54ea51c004e241cc56ee48ca54ea51c00f101017f54fffd63"
+        }
+      ]
+    }
+  },
+  "backprop/stock": {
+    "before": {
+      "sha": "b6864cf242102ace6931895f9e5d669e25d92383c036b1d532e7d2c6904c9358",
+      "code": 70632,
+      "frame": 5472,
+      "loops": [
+        {
+          "first": 47280,
+          "last": 47620,
+          "packed_subtracts": 2,
+          "packed_multiplies": 4,
+          "instructions": "927ff82eeb0e01bf540005e3927ff82deb0101bf54000081d2825b103cf0ebe014000024d10004ae8b0e0c6f8b0c25f3927ff82dfc6d7a64910005938b1325effc6d79e38b0e0ccefc6d79c51e650842d2825b103cf0ebe01e6008421e623882d37df02e9b0e098efc2d79c21e6508211e6008211e6138618b010dcefc2d79c14e083c4d924c29add2effe0eeb0e01bf9a9f17ed2a0d01084e083c2d924c29add2effe0eeb0e01bf9a9f17ed2a0d01089100098caa1b03f8d2825b103cb0ebe017ffe9ddd2825b103cf0ebe0d10004af8b0f0c738b0c2675d37df1ae3cee6aa4910005958b1526733cee6a638b0f0ccf3cee69e64e0804456e66dca7d28259103cf0ebe56e65dce74ee7d484d37df02f9b0f098f3cae69e44e0804276e66dce66e65dcc64ee6d4638b010def3cae69e3910009add28257103cf0ebf34e331c846ef38c844ea41fe44e331c636ef38c634ea31c9f17ffffab"
+        }
+      ],
+      "samples": [
+        {
+          "period": 173,
+          "total": 11801,
+          "paired": [
+            1017
+          ]
+        },
+        {
+          "period": 277,
+          "total": 7296,
+          "paired": [
+            707
+          ]
+        }
+      ]
+    },
+    "after": {
+      "sha": "ff4a2fcb5fc9f901282c9211b4c4433e8df2575d0eeec9bdf9726c5805361472",
+      "code": 74024,
+      "frame": 5520,
+      "loops": [
+        {
+          "first": 46604,
+          "last": 46712,
+          "packed_subtracts": 2,
+          "packed_multiplies": 4,
+          "instructions": "d37df2c03ce06b303ce06b673ce06b916e70dc926e63de524ef2d4e73ca068276e70dcd06e63de10d2825d103cb0ebe34ef0d6233ca06b0391000ad64e251ce76ee58ce74ea71e874e251c636ee58c63d2825b103cb0ebe54ea31cf4f1000adf54000082d2825d103cf0ebe317ffffe5"
+        },
+        {
+          "first": 49448,
+          "last": 49792,
+          "packed_subtracts": 2,
+          "packed_multiplies": 4,
+          "instructions": "927ff82eeb0e01bf54000603927ff82deb0101bf54000081d2825f103cf0ebe114000024d10004ce8b0e0c6f8b0c25f3927ff82dfc6d7a65910005938b1325effc6d79e48b0e0caefc6d79c61e660863d2825f103cf0ebe11e6108631e6338a3d37df02e9b0e098efc2d79c31e6608421e6108421e6238828b010dcefc2d79c24e083c6d924c29add2effe0eeb0e01bf9a9f17ed2a0d01294e083c4d924c29add2effe0eeb0e01bf9a9f17ed2a0d01299100098caa1403faf94873fbd2825f103cb0ebe117ffe874d2825f103cf0ebe1d10004cf8b0f0c738b0c2675d37df1ae3cee6aa5910005958b1526733cee6a648b0f0caf3cee69e64e0804676e66dce7d2825d103cf0ebf86e78dce74ee7d4a5d37df02f9b0f098f3cae69e54e0804476e66dce66e78dcc64ee6d4868b010def3cae69e6910009add2825b103cf0ebe44e241ca56ee48ca54ea51c004e241cc56ee48ca54ea51c0017ffffaa"
+        },
+        {
+          "first": 52544,
+          "last": 52628,
+          "packed_subtracts": 2,
+          "packed_multiplies": 4,
+          "instructions": "d37df1753cf569c63cf569e53cf56a676e66dc306e62de104ef0d4a53cb56a856e66dc666e62dcc64ee6d4e6910802963cb56ac69100096b4e241ca56ee48ca54ea51c004e241cc56ee48ca54ea51c00f101017f54fffd63"
+        }
+      ],
+      "samples": [
+        {
+          "period": 173,
+          "total": 10725,
+          "paired": [
+            29,
+            1407,
+            192
+          ]
+        },
+        {
+          "period": 277,
+          "total": 6633,
+          "paired": [
+            27,
+            888,
+            103
+          ]
+        }
+      ]
+    }
+  },
+  "backprop/large": {
+    "before": {
+      "sha": "a8e6b8cc4d595cd414fba33af45815de007dfe6fc1107344bfe1692e4b8dd4a4",
+      "code": 70632,
+      "frame": 5472,
+      "loops": [
+        {
+          "first": 47280,
+          "last": 47620,
+          "packed_subtracts": 2,
+          "packed_multiplies": 4,
+          "instructions": "927ff82eeb0e01bf540005e3927ff82deb0101bf54000081d2825b103cf0ebe014000024d10004ae8b0e0c6f8b0c25f3927ff82dfc6d7a64910005938b1325effc6d79e38b0e0ccefc6d79c51e650842d2825b103cf0ebe01e6008421e623882d37df02e9b0e098efc2d79c21e6508211e6008211e6138618b010dcefc2d79c14e083c4d924c29add2effe0eeb0e01bf9a9f17ed2a0d01084e083c2d924c29add2effe0eeb0e01bf9a9f17ed2a0d01089100098caa1b03f8d2825b103cb0ebe017ffe9ddd2825b103cf0ebe0d10004af8b0f0c738b0c2675d37df1ae3cee6aa4910005958b1526733cee6a638b0f0ccf3cee69e64e0804456e66dca7d28259103cf0ebe56e65dce74ee7d484d37df02f9b0f098f3cae69e44e0804276e66dce66e65dcc64ee6d4638b010def3cae69e3910009add28257103cf0ebf34e331c846ef38c844ea41fe44e331c636ef38c634ea31c9f17ffffab"
+        }
+      ],
+      "samples": [
+        {
+          "period": 173,
+          "total": 11811,
+          "paired": [
+            1065
+          ]
+        },
+        {
+          "period": 277,
+          "total": 7287,
+          "paired": [
+            697
+          ]
+        }
+      ]
+    },
+    "after": {
+      "sha": "6be15bc32bfd92407cebe730768fcc98c45b8fcddd6b87d1d0975c85df10be80",
+      "code": 74024,
+      "frame": 5520,
+      "loops": [
+        {
+          "first": 46604,
+          "last": 46712,
+          "packed_subtracts": 2,
+          "packed_multiplies": 4,
+          "instructions": "d37df2c03ce06b303ce06b673ce06b916e70dc926e63de524ef2d4e73ca068276e70dcd06e63de10d2825d103cb0ebe34ef0d6233ca06b0391000ad64e251ce76ee58ce74ea71e874e251c636ee58c63d2825b103cb0ebe54ea31cf4f1000adf54000082d2825d103cf0ebe317ffffe5"
+        },
+        {
+          "first": 49448,
+          "last": 49792,
+          "packed_subtracts": 2,
+          "packed_multiplies": 4,
+          "instructions": "927ff82eeb0e01bf54000603927ff82deb0101bf54000081d2825f103cf0ebe114000024d10004ce8b0e0c6f8b0c25f3927ff82dfc6d7a65910005938b1325effc6d79e48b0e0caefc6d79c61e660863d2825f103cf0ebe11e6108631e6338a3d37df02e9b0e098efc2d79c31e6608421e6108421e6238828b010dcefc2d79c24e083c6d924c29add2effe0eeb0e01bf9a9f17ed2a0d01294e083c4d924c29add2effe0eeb0e01bf9a9f17ed2a0d01299100098caa1403faf94873fbd2825f103cb0ebe117ffe874d2825f103cf0ebe1d10004cf8b0f0c738b0c2675d37df1ae3cee6aa5910005958b1526733cee6a648b0f0caf3cee69e64e0804676e66dce7d2825d103cf0ebf86e78dce74ee7d4a5d37df02f9b0f098f3cae69e54e0804476e66dce66e78dcc64ee6d4868b010def3cae69e6910009add2825b103cf0ebe44e241ca56ee48ca54ea51c004e241cc56ee48ca54ea51c0017ffffaa"
+        },
+        {
+          "first": 52544,
+          "last": 52628,
+          "packed_subtracts": 2,
+          "packed_multiplies": 4,
+          "instructions": "d37df1753cf569c63cf569e53cf56a676e66dc306e62de104ef0d4a53cb56a856e66dc666e62dcc64ee6d4e6910802963cb56ac69100096b4e241ca56ee48ca54ea51c004e241cc56ee48ca54ea51c00f101017f54fffd63"
+        }
+      ],
+      "samples": [
+        {
+          "period": 173,
+          "total": 10554,
+          "paired": [
+            36,
+            1403,
+            166
+          ]
+        },
+        {
+          "period": 277,
+          "total": 6510,
+          "paired": [
+            30,
+            668,
+            118
+          ]
+        }
+      ]
+    }
+  }
+}

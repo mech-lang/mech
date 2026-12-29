@@ -1,0 +1,15 @@
+{
+  "baseline": "a1917dacaa8fbb6d6e417ffbf24f11cf2c052cfd",
+  "candidate": "0612dbb1898708048c41940ba3b435632831c79c",
+  "optimization_result_sha256": "ac42a62c3b29019ea5a673520f0e23c99ab4a680250ee997661d4e6474226c93",
+  "timed_word_audit_sha256": "cac2925e8318354ee92acdeffe1cfd158ec869a4aa18945a20e520ed7a5f38d1",
+  "layout_diagnostic_sha256": "d7cc07959edbbd3ade1912160e98fb2ca25cbb7965e2977edb01135d14136fa8",
+  "test_comparison_sha256": "30ff45ceead0f3fb474fccdc845e60ebd354a28f3c5ef32add0b5e09407f6599",
+  "alternate_result_sha256": {
+    "small": "64a1bc5aad318780b6d4f67f321adce9f319736e8c82663dcb1e8933bf760e20",
+    "stock": "5c1a2f3e7a7fafcf316af87b67d113d5e8f4a72598f92e14e00654d44aaa6a65",
+    "large": "3ae0b2b495aeddbbd491aed624a86616a603a8f1d6d6ecb8bbf692b0d8227b5a"
+  },
+  "frozen_before_holdout": true,
+  "reason": "Retain bounded shape dispatch as a small local improvement. All six small Backprop comparisons move in the faster direction. The 0x2e80 entry comparison supports a 1.7% gain. The exploratory equal-weight analysis of the three measured locations gives a 1.85% complete gain for small Backprop. Every primary interval spans zero. There are no supported losses on any changed case or new parity cases. All exact output, focused native, replay, and publication checks passed. Seven failures in the broader test command reproduced on the accepted revision. The 27 unrelated optimization binaries matched."
+}

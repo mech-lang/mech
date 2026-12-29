@@ -1,0 +1,44 @@
+{
+  "scores": {
+    "fft-transpose": {
+      "entry": {
+        "mech_over_clang": 9.738695064769928,
+        "paired_ci95": [
+          9.435923076923077,
+          9.921015862579107
+        ]
+      },
+      "whole": {
+        "mech_over_clang": 9.842282687214063,
+        "paired_ci95": [
+          9.678035686088743,
+          10.093280000000002
+        ]
+      }
+    },
+    "backprop": {
+      "entry": {
+        "mech_over_clang": 3.5145807087584404,
+        "paired_ci95": [
+          3.5079886468731063,
+          3.51850207223209
+        ]
+      },
+      "whole": {
+        "mech_over_clang": 3.5209357226069997,
+        "paired_ci95": [
+          3.5164828490818585,
+          3.523928790262221
+        ]
+      }
+    }
+  },
+  "host": "Apple M3",
+  "clang": "Homebrew clang version 23.1.4",
+  "blocks": 48,
+  "driver_sha256": "7edc1631cf601edc63e4ddf0d5612da2d3ecf0a6381d9a4fed13d003e445a847",
+  "base": "224ab591f98f7c61d9df018f7961802f5f6b97b1",
+  "implementation_patch_sha256": "79d42c8cb60299daebb27b1ac5ea412cfad9fa512062004a4efe5c8eb92d74b8",
+  "plan_sha256": "3b8e737350028eec2e5eb54d0137a93b7f8064041cbf175c8b588f6dc3604291",
+  "observations_sha256": "ba55c3b8693584e4fd3008810e2149af6998a5e4f15a60e7a5fe50acaa62ce0d"
+}

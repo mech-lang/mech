@@ -1,0 +1,17 @@
+{
+  "small": {
+    "calls": 82,
+    "ordered_inputs": 41984,
+    "bytes_read": 335872
+  },
+  "stock": {
+    "calls": 326,
+    "ordered_inputs": 166912,
+    "bytes_read": 1335296
+  },
+  "large": {
+    "calls": 652,
+    "ordered_inputs": 333824,
+    "bytes_read": 2670592
+  }
+}

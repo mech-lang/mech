@@ -1,0 +1,77 @@
+{
+  "small": {
+    "sha256": "9451e62ba643b3f7f7baa84562e07c68a51d6b2ec10fed58bfb644a82b629f6b",
+    "add_offsets_range": [
+      3572,
+      3944
+    ],
+    "traces": {
+      "173": {
+        "mech_entry_samples": 3743,
+        "mech_add_offsets_samples": 789,
+        "mech_add_offsets_entry_fraction": 0.21079348116484103,
+        "mech_stack_entry_fraction": 0.2893401015228426,
+        "clang_kernel_samples": 4648,
+        "clang_offset_scan_samples": 524
+      },
+      "277": {
+        "mech_entry_samples": 2310,
+        "mech_add_offsets_samples": 514,
+        "mech_add_offsets_entry_fraction": 0.22251082251082252,
+        "mech_stack_entry_fraction": 0.2813852813852814,
+        "clang_kernel_samples": 2865,
+        "clang_offset_scan_samples": 335
+      }
+    }
+  },
+  "stock": {
+    "sha256": "68bef15bc69b816bc25d709eea930af2d86431f82b330bf3ae9afa6c394681dd",
+    "add_offsets_range": [
+      3572,
+      3944
+    ],
+    "traces": {
+      "173": {
+        "mech_entry_samples": 14996,
+        "mech_add_offsets_samples": 3200,
+        "mech_add_offsets_entry_fraction": 0.2133902373966391,
+        "mech_stack_entry_fraction": 0.281141637770072,
+        "clang_kernel_samples": 18221,
+        "clang_offset_scan_samples": 2137
+      },
+      "277": {
+        "mech_entry_samples": 9263,
+        "mech_add_offsets_samples": 1942,
+        "mech_add_offsets_entry_fraction": 0.20965130087444672,
+        "mech_stack_entry_fraction": 0.28867537514844005,
+        "clang_kernel_samples": 11242,
+        "clang_offset_scan_samples": 1329
+      }
+    }
+  },
+  "large": {
+    "sha256": "dda092335634bbdbd16e86074724ba1553108bfd6edc12be993bb7206de5550f",
+    "add_offsets_range": [
+      3572,
+      3944
+    ],
+    "traces": {
+      "173": {
+        "mech_entry_samples": 60168,
+        "mech_add_offsets_samples": 13130,
+        "mech_add_offsets_entry_fraction": 0.21822231086291716,
+        "mech_stack_entry_fraction": 0.2842873288126579,
+        "clang_kernel_samples": 72829,
+        "clang_offset_scan_samples": 8310
+      },
+      "277": {
+        "mech_entry_samples": 37076,
+        "mech_add_offsets_samples": 7576,
+        "mech_add_offsets_entry_fraction": 0.2043370374366167,
+        "mech_stack_entry_fraction": 0.28290538353651956,
+        "clang_kernel_samples": 45538,
+        "clang_offset_scan_samples": 5202
+      }
+    }
+  }
+}

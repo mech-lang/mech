@@ -1,0 +1,7 @@
+{
+  "baseline": "c1f0a3b3eb1683618bdcf1d952d84889a5943887",
+  "candidate": "387a1cfa2cf608b506f8189cd17007ed091c1a4e",
+  "optimization_result_sha256": "a11f51a7f1d32648fb164a68b9879554567b459debb47ffd8c9b3b38dc57de10",
+  "frozen_before_holdout": true,
+  "reason": "All six changed optimization programs improve on both boundaries by point estimates. Eight paired 95% intervals favor the packed tail, with no supported losses on changed binaries. Entry improves 7.1% across those six, complete calls 3.5%. Small 2D complete gains 3.5% but the interval still includes no change. The remaining 24 optimization programs have identical executables. Freeze on optimization evidence only."
+}

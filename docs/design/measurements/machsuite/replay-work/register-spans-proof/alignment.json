@@ -1,0 +1,86 @@
+{
+  "entry/merge/large": {
+    "A": {
+      "paired_load": "0x100007560",
+      "leaf": "0x100006f80",
+      "verified_words": 38,
+      "worker": "8759940cf393d47cc4ed7611fb09cb0721683d3e5a58e13b996a662adb889f44"
+    },
+    "B": {
+      "paired_load": "0x100007560",
+      "leaf": "0x100006f84",
+      "verified_words": 63,
+      "worker": "da8d085661bd76062897356a26c54a5120fc067cb787cace947ad764863e0aa4"
+    }
+  },
+  "whole/merge/stock": {
+    "A": {
+      "paired_load": "0x100007560",
+      "leaf": "0x100006f80",
+      "verified_words": 38,
+      "worker": "f234a4f55fe831e7c8a0b821ed16efe35eeedadb6b0e68730c415368546b2d39"
+    },
+    "B": {
+      "paired_load": "0x100007560",
+      "leaf": "0x100006f84",
+      "verified_words": 63,
+      "worker": "0a99dcaa50a5ffcb15462cbc0223ec463b5c5ddddf05386911b93dcf6276bdb8"
+    }
+  },
+  "entry/merge/stock": {
+    "A": {
+      "paired_load": "0x100007560",
+      "leaf": "0x100006f80",
+      "verified_words": 38,
+      "worker": "e38e151b080c7c5fae331fa1a2a62e2fce25ac0e5a50db5c4fff4fd9d41332c9"
+    },
+    "B": {
+      "paired_load": "0x100007560",
+      "leaf": "0x100006f84",
+      "verified_words": 63,
+      "worker": "ddef08b7ef2862d5bb41039ab25d48cfa2f4afeb96f0846f027085fa21c415a8"
+    }
+  },
+  "whole/merge/small": {
+    "A": {
+      "paired_load": "0x100007560",
+      "leaf": "0x100006f80",
+      "verified_words": 38,
+      "worker": "adfc79d1c6e697527f5278a5ed2a7b42724a6849e65639168ad7cf255f01836e"
+    },
+    "B": {
+      "paired_load": "0x100007560",
+      "leaf": "0x100006f84",
+      "verified_words": 63,
+      "worker": "5d3fe1ff4a4af4d84ed1e8fe3772f39d14929fd9d7c851cfbad5410f8df5636b"
+    }
+  },
+  "whole/merge/large": {
+    "A": {
+      "paired_load": "0x100007560",
+      "leaf": "0x100006f80",
+      "verified_words": 38,
+      "worker": "4b3af50dd9fb029c894fe58b94f8b55c076114d6235dc747bb5b23ce64161fd5"
+    },
+    "B": {
+      "paired_load": "0x100007560",
+      "leaf": "0x100006f84",
+      "verified_words": 63,
+      "worker": "1dbfe0b238cf81d89bc27e10573c186772b43a479e6c9c20d88771ee2199c915"
+    }
+  },
+  "entry/merge/small": {
+    "A": {
+      "paired_load": "0x100007560",
+      "leaf": "0x100006f80",
+      "verified_words": 38,
+      "worker": "938a1bb78dd7f450cd7d063aace4168a95537214a07ba781471e75ca977915aa"
+    },
+    "B": {
+      "paired_load": "0x100007560",
+      "leaf": "0x100006f84",
+      "verified_words": 63,
+      "worker": "3684b516d67d81358481ee383def2a8c22a2cfef53c9912f24f221439c1d2676"
+    }
+  }
+}

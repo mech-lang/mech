@@ -1,0 +1,1607 @@
+[
+  {
+    "trial": "accepted",
+    "commit": "cc99f46dc7533c8e0fc6240199f187fcf6c9298a",
+    "in_pr_history": true
+  },
+  {
+    "trial": "adjacent-spans",
+    "commit": "840011beba8775cb170ce1a28d4f769263272823",
+    "in_pr_history": true,
+    "driver_sha256": "efb18378eda096afb4bd5d5b29f2d62a48f8ab0b95f5857dc526c94a1b673f9b"
+  },
+  {
+    "trial": "admitted-ragged-stream",
+    "commit": "10593ffbf8f36a9fa6c588b4bbc8a7055c0a247a",
+    "in_pr_history": false,
+    "driver_sha256": "6ea0152bf39fadba36d662afc46f82fe6e4ae6038832204d697a40fd7b092910"
+  },
+  {
+    "trial": "advancing-weight-streams",
+    "commit": "75bba4afdde6fe61679de6653cb637c7ec0240c1",
+    "in_pr_history": false,
+    "driver_sha256": "e17f761ec10d7580cf4459e5b3e20d06b5ef291dc484a86168f39d6fd27830f4"
+  },
+  {
+    "trial": "affine-grid",
+    "commit": "77d91e8137bbac97c06be672a9c54ebc8ee4006d",
+    "in_pr_history": true,
+    "driver_sha256": "fbacd32933d09731c3e76e493fb0d7d3a3fda594e079f17db0d54e898c06aadc"
+  },
+  {
+    "trial": "affine-tiles",
+    "commit": "4aec4a6f638fecd26f590b0fc03d1b68cb15f262",
+    "in_pr_history": true,
+    "driver_sha256": "af8f3cf7213d89142a890abe1c59372b2ba91c01bf0d5e7fb1e4a4d937e83f87"
+  },
+  {
+    "trial": "balanced-window-additions",
+    "commit": "8ea848cc3d0675dd8640d0bb884ce3ae6c54ffc5",
+    "in_pr_history": true,
+    "driver_sha256": "472643a535a0514ac7d9550e651559e2d71e1d98d453854249f421e00af54e99"
+  },
+  {
+    "trial": "band-local-window",
+    "commit": "c3fc08c5b9fb369d6619c10430028c836f6067bc",
+    "in_pr_history": false,
+    "driver_sha256": "6726206ac01209d828ed93ced749a2d0a8971b8d3c5c80a8514d00a3a37bfc79"
+  },
+  {
+    "trial": "band-storage",
+    "commit": "6545c916b2900177b2920603829616b7ff94ba2b",
+    "in_pr_history": true,
+    "driver_sha256": "3823d932988696211905f76fcd76137e516449c8a31162e71a99bdc95c771172"
+  },
+  {
+    "trial": "banded-stencil-tiles",
+    "commit": "7c50e6e250121d2f9c5a039383588afd68a2935a",
+    "in_pr_history": false,
+    "driver_sha256": "af29b0ef27841097c8a453a27c144c9fa227116318558c75c9e74c2cc5838201"
+  },
+  {
+    "trial": "banked-halfword-packs",
+    "commit": "f62984a1c2ff709253923409050257b6d81043e9",
+    "in_pr_history": false,
+    "driver_sha256": "0934573d98f1f59cec31974526e36725cbba2603166d8906714f02161d6a0b2d"
+  },
+  {
+    "trial": "batched-halfword-validation",
+    "commit": "4c967a96f5d8a381cfac35f797b0bcffb947c6b2",
+    "in_pr_history": false,
+    "driver_sha256": "09d8b3dc2c761a05fba494a24f7523df52ffbd7072c9cced47e3fdd6eb709b40"
+  },
+  {
+    "trial": "batched-range-predicates",
+    "commit": "657a08d65c167e020723be8dbc9207049ff018d4",
+    "in_pr_history": false,
+    "driver_sha256": "dffda2788ee53dedcb6b13567d56c4f604f5e1baec52aaaea577a0e1948502b5"
+  },
+  {
+    "trial": "block-sparse-continuations",
+    "commit": "e1a42d5ca86fedb4d56d4d798a447464d543c5dd",
+    "in_pr_history": true,
+    "driver_sha256": "316124212ff2ec4e04d2dc951be58fe385b7e33f290dc39d1763e6fca5552609"
+  },
+  {
+    "trial": "border-store-pair",
+    "commit": "af408dc75005017087743dcbc19922bb4616f0be",
+    "in_pr_history": false,
+    "local_branch": "codex/diagnostics/border-store-pair",
+    "driver_sha256": "5030e7cd1033667c2dea3eb3a86a5302ce1bc1e9daf7a05014e25ece83ce6712"
+  },
+  {
+    "trial": "borrowed-rectangular-reshape",
+    "commit": "02a3f245712b5b1b5694d80be50fe6ad2982f2b4",
+    "in_pr_history": true,
+    "driver_sha256": "4ece25086c708495afc73f500a79b3b566754f79409ca5d680b0de451de359b0"
+  },
+  {
+    "trial": "bulk-zero-affine-fill",
+    "commit": "6093e48721c621e400eb2f3fc61d3b54d8d2e23c",
+    "in_pr_history": true,
+    "driver_sha256": "7ffc14543becd41ee0da4ecfa8d425fba0fa8f0fda5745a381e2349f06629389"
+  },
+  {
+    "trial": "cache-widened-stores",
+    "commit": "757c4da3619e6d5137ae98145a8fea8cab52b834",
+    "in_pr_history": true,
+    "driver_sha256": "dd4e2b355247fe1ce94ae114f1b6d943f32ea242224535a75f120efa24e85434"
+  },
+  {
+    "trial": "candidate",
+    "commit": "b3397159887ae93f2db16921568aa5a27334ddf1",
+    "in_pr_history": true
+  },
+  {
+    "trial": "carried-gather-suffix-cursor",
+    "commit": "0653fb1391be9936af06a897384295e07ca36d9a",
+    "in_pr_history": false,
+    "driver_sha256": "7725114661750d6aa60859d182569e7a4b63b0814a5036b431d8f0064d3678fc"
+  },
+  {
+    "trial": "carried-single-column-bands",
+    "commit": "2deaddaf86c080b4dd2f70036c30a03ec678d0dd",
+    "in_pr_history": false,
+    "driver_sha256": "95e95261688348b3d22bb6a6c7887b74b7caab687729ac1544a7c610719b7d09"
+  },
+  {
+    "trial": "carried-sparse-prefix",
+    "commit": "2f454821430e9499a04e897cdcbc0a98cbb1f8a8",
+    "in_pr_history": false,
+    "driver_sha256": "a43c0acd715f80e0d1c45a2a3965c42ad55a025f57ae9551a6e7f62af2f7ef6f"
+  },
+  {
+    "trial": "carried-sparse-row-tails",
+    "commit": "a44e5ffedbb7ce62de06f8e7419de47a5c46b6a5",
+    "in_pr_history": false,
+    "driver_sha256": "ac2ef9100b73d79b19626d11682a5c65e61487836c34adfc12e65ad058fa7ecb"
+  },
+  {
+    "trial": "carried-window-rows",
+    "commit": "f5713c28e13cde916ce7a0b98aad162914d861d3",
+    "in_pr_history": true,
+    "driver_sha256": "ca319c1722a0b13ac98658dd2594ab4cc837faf3969e605e198dc440a93b8a17"
+  },
+  {
+    "trial": "checked-deinterleaved-packs",
+    "commit": "27b90b62cbb7c84703dbf00cb50971e1769d7e0b",
+    "in_pr_history": false,
+    "driver_sha256": "0934573d98f1f59cec31974526e36725cbba2603166d8906714f02161d6a0b2d"
+  },
+  {
+    "trial": "checked-gather-pairs",
+    "commit": "5463751d115576dcd3e1f3aadbfef9c3eb06b125",
+    "in_pr_history": true,
+    "driver_sha256": "66bc821dbc7d089df260c890581e8d0657ab7a0e66579f891f144c3b9c628d43"
+  },
+  {
+    "trial": "checked-ragged-bank",
+    "commit": "e96afc7935e63cd92da52f9842449068ac50fbab",
+    "in_pr_history": false,
+    "driver_sha256": "5253d1082c505296006cbaea212bc2e2a9858d07ea58f825da3f568fe1a26a4c"
+  },
+  {
+    "trial": "checked-square",
+    "commit": "a5384ef0efb80c732c6c6329e0d5a925244b5fed",
+    "in_pr_history": true,
+    "driver_sha256": "a64c8c27e0711e887c1345ba1c365102673db59268e534cec003acdb93433915"
+  },
+  {
+    "trial": "checked-word-planes",
+    "commit": "23781bc9d5e03ff116ea1f8b2169d33480e4802a",
+    "in_pr_history": false,
+    "driver_sha256": "2cfe3c0d69ce41599bc1630f4ee7aab1dee1ec7fd92ed3b47f3499441735ad57"
+  },
+  {
+    "trial": "clipped-grid",
+    "commit": "766e52b290de6dbbf289288fb33af586b7fa91d1",
+    "in_pr_history": true,
+    "driver_sha256": "e090a46330c17a62870cbdc66c26f79461ba6fb1e14804d50d507d2ba0794f78"
+  },
+  {
+    "trial": "clipped-range-schedule",
+    "commit": "16702c159e8e392fb2aae1961926bef7c7306e77",
+    "in_pr_history": true,
+    "driver_sha256": "55dfaba395d037dd3e00234455b98f637dc05c4cf4f57479b2f436984e1912bc"
+  },
+  {
+    "trial": "common-index",
+    "commit": "2abe1f96d1d9a9fc01fc5c060e40117dd475b2b8",
+    "in_pr_history": true,
+    "driver_sha256": "3a412fe5f7f44989c34cb1d856c121e2cef2a5f27c943d03aac687301c97eb60"
+  },
+  {
+    "trial": "compact-schedule",
+    "commit": "906d14183a2584589229d9aaf478107dd7f96594",
+    "in_pr_history": true,
+    "driver_sha256": "6c290777c22d0e114e23df9db0b88a8de06976544485ec7f0a53c53b35584fc4"
+  },
+  {
+    "trial": "compacted-gather-suffix-loop",
+    "commit": "e33d7d81285bdddf79752caaa8d125829a8b9024",
+    "in_pr_history": false,
+    "driver_sha256": "4f5416e35515b13d608c8a5d463b64ea40d5eb09988ae7282f1ed13e1068c73c"
+  },
+  {
+    "trial": "complete-span-progress",
+    "commit": "c74edc3245fdb6547949f610e88b0009cef721cb",
+    "in_pr_history": true,
+    "driver_sha256": "62adf778557dde3babb1217b2cda3d2086d438923ad227c14328736d41a7cfea"
+  },
+  {
+    "trial": "conditional-origin-flags",
+    "commit": "4074e68fb4b512c8b24799eebda2ef085472c303",
+    "in_pr_history": false,
+    "driver_sha256": "4a8da0be11bee61bb74e411989ef80da5f6c5e012d3b7f7316feb61b0bfe5879"
+  },
+  {
+    "trial": "conditional-pairs",
+    "commit": "527da6d6733dfc5d51791350c52ea17da88913f7",
+    "in_pr_history": true,
+    "driver_sha256": "2988d9abba42c17e3734029f949a3b5410c4b824ca190992a6e1a441007d87a2"
+  },
+  {
+    "trial": "consecutive-origins",
+    "commit": "dd83ff7962996e9098eda3a7af7b146d14b3b614",
+    "in_pr_history": true,
+    "driver_sha256": "a6cd62a367e524f9fc5a1a3bad6a4570e655af40a5729307e99ccf72eb0b419e"
+  },
+  {
+    "trial": "contiguous-quartets",
+    "commit": "419c3d3e140a827c43bef51e515f435827f65b38",
+    "in_pr_history": true,
+    "driver_sha256": "de38d95def4089770927f797faa2b7505626e7fef09bc3b0b86d24a9d60d87f2"
+  },
+  {
+    "trial": "continuous-ranges",
+    "commit": "9d0ae231941a11f41976020db1a551ad7ff3ee1f",
+    "in_pr_history": true,
+    "driver_sha256": "ae76ca79543e998a1ec187ad8b6f54fcd428f9337c1039d5574eec5f6eadb7e7"
+  },
+  {
+    "trial": "coordinate-ranges",
+    "commit": "7c2372761515b50245442124801e2b715b279550",
+    "in_pr_history": true,
+    "driver_sha256": "9c83eb9e4b755250187e7f12151af55a5a15513e13a9d1fee0df82f246cf3231"
+  },
+  {
+    "trial": "costed-square-leaves",
+    "commit": "3c59716bddbdaafeeb7d4fd277485b127b67e384",
+    "in_pr_history": true,
+    "driver_sha256": "6adf3c811e143640234b071315443fa6464bf423bc843fa7b23edb0e6f8869de"
+  },
+  {
+    "trial": "counted-intervals",
+    "commit": "4026d8a99132c056022e1dcc71034e53217d8f92",
+    "in_pr_history": false,
+    "driver_sha256": "b2bffe01a6ba46afac5544a020381a9fc2523c8059a90e16a59e5f4e5bf4f709"
+  },
+  {
+    "trial": "counter-bits",
+    "commit": "d010195f6845139fc125ba30b052e0abfc3f321a",
+    "in_pr_history": true,
+    "driver_sha256": "97a1ca82fa71bb8bc09400b11462fd9fb7e73f42b6818b285be56738dbb16397"
+  },
+  {
+    "trial": "counter-fold",
+    "commit": "a0fc1a7245338207585bfb54b66233f783db75e0",
+    "in_pr_history": true,
+    "driver_sha256": "79244a3d9746e797741fa29a57eff0c3af3d6896ccaface3b3465c31920dd7c0"
+  },
+  {
+    "trial": "counter-group",
+    "commit": "432610d49e958d39905582f17f5f6dc96f92b7f4",
+    "in_pr_history": true,
+    "driver_sha256": "8236b71ae395e7bca93825f8eaf58db00d0fcbe9c91d32dc27087146e08b65e1"
+  },
+  {
+    "trial": "csr-key-relative-addresses",
+    "commit": "1af4d5922def592e64808a4c17bf6995fc075c7e",
+    "in_pr_history": true,
+    "driver_sha256": "1598ddf07c638bea54487679683ab31fc8cd0c228685393382f8748f17ca4a9b"
+  },
+  {
+    "trial": "csr-shared-stream-addresses",
+    "commit": "1d19bacf7b8460fa3a89efae9ce3f378394e28e6",
+    "in_pr_history": false,
+    "driver_sha256": "a29a00727e932bf9230e434a44f01ed3c116f03e394bbb9ffb71595bdb56656f"
+  },
+  {
+    "trial": "csr-weight-columns",
+    "commit": "20c697522c5773ccb01dae3dd922c43960c6c356",
+    "in_pr_history": false,
+    "driver_sha256": "ec8a6140a5aaa7f6600f5c93d69569e32abca8e1d1ee6bf76e4d2337cd5a922f"
+  },
+  {
+    "trial": "cursor-select",
+    "commit": "a0b4ceb15bc7f6caccda68d4bcced8347077a083",
+    "in_pr_history": false,
+    "driver_sha256": "c116332492763d80cf8629e71e01cb676365bea33702fdf31b2ca50efcebfb3e"
+  },
+  {
+    "trial": "decisive-origin-pairs",
+    "commit": "8e1d980dc5ab49e74ff0d702ca484eeaaf6b7a92",
+    "in_pr_history": true,
+    "driver_sha256": "365f7da9b383c46541b35e6dec9979232111ccd00b232599f35744b0ba2ec3a1"
+  },
+  {
+    "trial": "deferred-sparse-tail",
+    "commit": "fe766847fc8b5e3d89091fc4a23393a11b976d99",
+    "in_pr_history": false,
+    "driver_sha256": "45d3d19ea448ecbdd6c074f96be61ba33cd69435cff47cbeb62908cfc736c83d"
+  },
+  {
+    "trial": "deinterleaved-halfword-packs",
+    "commit": "3f6766caf4077b8a5bcca42a10b2511018cab090",
+    "in_pr_history": false,
+    "driver_sha256": "a506c0b5eb67974e589d67d7cd7dcffd8e8641c6a81cb4dec6280b8e55943eed"
+  },
+  {
+    "trial": "delayed-sparse-prefix",
+    "commit": "6566b8741f3dd9e8b039f3ddc2b9b50c07ec448e",
+    "in_pr_history": false,
+    "driver_sha256": "6d0da73e9ce14f9c83b3a7ffb99be6b8b751d33f2093d347a03647d6a54b15f2"
+  },
+  {
+    "trial": "dense-squares",
+    "commit": "f0f31cff3e27609e31b49b4395a16cddf927e107",
+    "in_pr_history": true,
+    "driver_sha256": "e6ad42bd64dc52d63e71d812ba06e9e94651f590dddd756f9577fb6336f05a4b"
+  },
+  {
+    "trial": "direct-neighbor-groups",
+    "commit": "2e29fc366bc6ea9f8b457a8a8b003f0db46dfa72",
+    "in_pr_history": false,
+    "local_branch": "codex/diagnostics/direct-neighbor-groups",
+    "driver_sha256": "749347909f3bffee7e7907a31920da7d8aa3050d8115e1d95e54acb47c404449"
+  },
+  {
+    "trial": "direct-origin-pairs",
+    "commit": "5ed0caba149f96a7fe703086f9af78eae6aa8b54",
+    "in_pr_history": false,
+    "local_branch": "codex/diagnostics/direct-origin-pairs",
+    "driver_sha256": "d9bec65d37937ebcf09c5417393d1357010f9081f6a55ec21e927098c5600b87"
+  },
+  {
+    "trial": "direct-range-tails",
+    "commit": "348c54fee5884e40635ef07b3df71336e06990da",
+    "in_pr_history": false,
+    "local_branch": "codex/diagnostics/direct-range-tails",
+    "driver_sha256": "070387f0deb6ae1596f770a7e89e85147f06f2c95063ecd0424070281ca99b45"
+  },
+  {
+    "trial": "direct-short-segments",
+    "commit": "aa7c32e71139393d0daf709bd2d563393b93e6c3",
+    "in_pr_history": false,
+    "driver_sha256": "3a8e7e34fa7bbebd5e81185e6aaef648fbc009528831b8107b077fd153586f65"
+  },
+  {
+    "trial": "division-groups",
+    "commit": "ecfbedb0550d4d38eaccc7dc089cce0d78926447",
+    "in_pr_history": true,
+    "driver_sha256": "15708f1d629e75b3a683b9bbb331a304eb2333825496c1b9d99e0f764a4454d3"
+  },
+  {
+    "trial": "double-gather",
+    "commit": "e319c0b5ab6110c8c6dbef35c6034b2ad083e42b",
+    "in_pr_history": true,
+    "driver_sha256": "12dfc9f1bbe54a830effaa62d40bdc3b2def268a7d1390ee0e22518fb0efd6de"
+  },
+  {
+    "trial": "dual-spans",
+    "commit": "7f58cc610b46036799bb147078a77ff3dc988972",
+    "in_pr_history": true,
+    "driver_sha256": "a453b0bbbebc019f42d010c4b5fa2843612d7ec4a8da8849cddc799c5dc7addd"
+  },
+  {
+    "trial": "early-sparse-contribution",
+    "commit": "31e92d49f4ae71054b63fc7e2ce70ed00e4b6fd3",
+    "in_pr_history": false,
+    "local_branch": "codex/diagnostics/early-sparse-contribution",
+    "driver_sha256": "85b0b6fb9ac9e9b8f2c908b169ef7e376077b2c1fad59db057d9df4a633318df"
+  },
+  {
+    "trial": "equal-copy-spans",
+    "commit": "e7c57b3e4d7586f98c43e42a687cd0e2912d668d",
+    "in_pr_history": true,
+    "driver_sha256": "217e45524647a0d64fe97a26920cce151746edadfa13a18d7d4884bf223d785f"
+  },
+  {
+    "trial": "even-column-bands",
+    "commit": "0612dbb1898708048c41940ba3b435632831c79c",
+    "in_pr_history": true,
+    "driver_sha256": "1300c3105f7c45db1edc7482e2b09c0e17711e5c641d1dfa6bd53ece2aedc5d6"
+  },
+  {
+    "trial": "exact-halfword-window-tails",
+    "commit": "ba42d69dc20b00c4d7c6de4115dbaf63dc2fc047",
+    "in_pr_history": false,
+    "local_branch": "codex/diagnostics/exact-halfword-window-tails",
+    "driver_sha256": "92d922c43ebccba94283a741a34a797634009fa70d937420d8f4af5ff85c1b57"
+  },
+  {
+    "trial": "exact-stencil-tails",
+    "commit": "099c1ceb4c15a429fdc78bbd92eac6087427aa45",
+    "in_pr_history": true,
+    "driver_sha256": "739c9de52b348fd6f3512b54434cde6d6fba255beb4821d98013801656619c0d"
+  },
+  {
+    "trial": "exact-window-pairs",
+    "commit": "43e562661dd615daaee8261db4fc78e63a1df50e",
+    "in_pr_history": false,
+    "driver_sha256": "7f8d0dc2f403a57e8894a1dac2df96499eda5ec0c2634bc86b5025a564af29b6"
+  },
+  {
+    "trial": "finite-square-sum",
+    "commit": "5a446e5770c8f4d169dfd9c54db408132bcfca0f",
+    "in_pr_history": false,
+    "driver_sha256": "226a4e9c6732a76ecea2b174d74ae54f07b53969c9dd15d2c235f6acc981d975"
+  },
+  {
+    "trial": "fixed-broadcasts",
+    "commit": "38d98589bbd105999c0c30507a433fa7dda0f8eb",
+    "in_pr_history": false,
+    "driver_sha256": "e5a0780a542da19ee329fe4877465ca9cc103213dcd896a9d5cc55eba08cca9e"
+  },
+  {
+    "trial": "flag-forward",
+    "commit": "82756935819015f89a5c96fe71480e4c75af7743",
+    "in_pr_history": false,
+    "driver_sha256": "888cb056a5bcb4a6deecd35bb2b63955d5b46c88003dff67f9a84f2c284952ff"
+  },
+  {
+    "trial": "flat-scalar",
+    "commit": "6fddb01d70fcb23b072b6d81f423f1715938ac4f",
+    "in_pr_history": true,
+    "driver_sha256": "02aea03aaebb503822c41d25d610df32f407cf3fd2f14e8ef25f2fe69fa21d97"
+  },
+  {
+    "trial": "float-carrier",
+    "commit": "65b59988d42c9eef38e4f8da4664f457742ab3c8",
+    "in_pr_history": true,
+    "driver_sha256": "4eaabf694f7c1a822ac3591cbe4a8f7e33c88feba2de258471f25cc367d81821"
+  },
+  {
+    "trial": "float-empty",
+    "commit": "a588543fb1be9ff138803e5020a95fa441ec543e",
+    "in_pr_history": true,
+    "driver_sha256": "82bd0a6b08bd881eb52dd4657565bb87674de222d6aee05b65b3dda4346f4867"
+  },
+  {
+    "trial": "float-load",
+    "commit": "ce7d0405d56106dac98259358ca864cdd1078f2e",
+    "in_pr_history": true,
+    "driver_sha256": "dec160d6b27c594e4fdc67cd5e98b542579793240c57e5099ec8665364dda548"
+  },
+  {
+    "trial": "float-range",
+    "commit": "fb38ba76d97841d2656660b8354295eb047e5c81",
+    "in_pr_history": true,
+    "driver_sha256": "c6f21b89914afd8a46fd0259d604e5e7819a933487f6b4a8e0cc469b9f96bcf0"
+  },
+  {
+    "trial": "fold-branches",
+    "commit": "3825fed7e58199c6e7801ee78905950bfbb03010",
+    "in_pr_history": true,
+    "driver_sha256": "385d164b3b36fc3d5089f7083c1f839cad7d76566b28265c6b2fcf315772eecc"
+  },
+  {
+    "trial": "fold-coverage",
+    "commit": "af59fba3005626f98f8c04d349855b5c84ec1697",
+    "in_pr_history": true,
+    "driver_sha256": "ea6e0f6429681e25af1b5ddff675a2380391681a0cbd58751725af25a194760f"
+  },
+  {
+    "trial": "fold-immediates",
+    "commit": "337f8523175c96a4db375d2c165c5da5aee6d0e4",
+    "in_pr_history": false,
+    "driver_sha256": "8395bcc16e024d829763e9ddf43bd57ac88948620614b45e4cbf161248984a3b"
+  },
+  {
+    "trial": "four-complete-ranges",
+    "commit": "2727cca3ee148227537db5c4dd5a31f66e461746",
+    "in_pr_history": true,
+    "driver_sha256": "19dfbb108bac17da88545b8aae49e0276d3ed9fb30f8a1726f8395446afb50a4"
+  },
+  {
+    "trial": "full-domain-schedule",
+    "commit": "1525078e2fa01472da5efa2bc33638c6437a44b6",
+    "in_pr_history": true,
+    "driver_sha256": "278171761e813317bcbade5da78b0c30229d38ec1a87bafde0779c1782aeecce"
+  },
+  {
+    "trial": "full-width-ordered-row-pairs",
+    "commit": "2540c1a897a5ad02c246e127f1be02dd912003d4",
+    "in_pr_history": false,
+    "driver_sha256": "ff30d34c3c072d3b47973c01389b65e5627ffd377721e2bfb6bd4f891e44f95c"
+  },
+  {
+    "trial": "gather-flags",
+    "commit": "117add23f527a090fae1dbf204dac3e73d3d9ca3",
+    "in_pr_history": true,
+    "driver_sha256": "86137aaec6181510792259f7ad46291d58f833738a5e9c6cfd39c0f9a20a5fb9"
+  },
+  {
+    "trial": "gather-pair",
+    "commit": "4b2568542dd2463a6a3fc1abb58999bf46b56085",
+    "in_pr_history": true,
+    "driver_sha256": "a373be617a732f4791ee7617efec7ba2324343cfe97993cdbbd63e360f3db2a8"
+  },
+  {
+    "trial": "gather-products",
+    "commit": "84e788fe106150bf767ac04465d26629a376786c",
+    "in_pr_history": true,
+    "driver_sha256": "34705cb213b319523f3a7e4bba0cda8c0ee064dc372fab4253c2dcbe84824f91"
+  },
+  {
+    "trial": "gather-rows",
+    "commit": "40c870a730326a3a0ce390a61fe0e9c753cf92e5",
+    "in_pr_history": false,
+    "driver_sha256": "00fd3052cd993ecd7090f01087df2ec9851b97c2e30fd42154f66dad2421eb36"
+  },
+  {
+    "trial": "gather-span",
+    "commit": "592e676478b579786f23e64ef3547b19b4d05ed1",
+    "in_pr_history": false,
+    "driver_sha256": "2a4d0d2323f03b96eb82c856dffc4203dc18c3e2625ebb221d911b182d1b2630"
+  },
+  {
+    "trial": "group-guards",
+    "commit": "42c472b642cb72d93f1f9b8223552c4af43ebe11",
+    "in_pr_history": true,
+    "driver_sha256": "51e2e09035bf5d78fbfbeb11dcd4ae71df3043c97e995624aec376a49a51f66a"
+  },
+  {
+    "trial": "group-squares",
+    "commit": "0bf4cc36bfa163d096fe2a540001d79e8733f8ff",
+    "in_pr_history": true,
+    "driver_sha256": "511b90b81a2f0e44d75867dcd4224f1e9b05f032d74eb281958b4169d5b492d6"
+  },
+  {
+    "trial": "grouped-add",
+    "commit": "956c90c7792591894fdcb02a8da53e9ecd929c84",
+    "in_pr_history": true,
+    "driver_sha256": "c70f49eb6d56caabc86ee460093185e5ddc1782883a02e1a96f09e72c539a13e"
+  },
+  {
+    "trial": "grouped-cells",
+    "commit": "41b8dd47564a16ece62d7b3ea0eb013d50cbc104",
+    "in_pr_history": true,
+    "driver_sha256": "96d13707660f154747e04a41070fed46918b079e4f947b3fa27c2d4963e895c4"
+  },
+  {
+    "trial": "grouped-keys",
+    "commit": "2aeaf983fa5a0f1806f67df111ef973d3e1b8b68",
+    "in_pr_history": false,
+    "driver_sha256": "4181b8492c6227368f7d2e00e6276dcf22b8c8ed3088b201bca766ab638667ae"
+  },
+  {
+    "trial": "grouped-neighbor-loads",
+    "commit": "732cf9c9f5959128be96431be047f576bbdb7bdb",
+    "in_pr_history": false,
+    "local_branch": "codex/diagnostics/grouped-neighbor-loads",
+    "driver_sha256": "47746fe1e83d9bf13cad6c846a2014d8b91f1a755c1f6748b03f8f481a99bc7e"
+  },
+  {
+    "trial": "grouped-squares",
+    "commit": "fed1754445a0680442639be1814c6538b87e42b4",
+    "in_pr_history": true,
+    "driver_sha256": "639e54a7762dafac1eb47eb262cab9f2a29f8d40dadbc1ab778db5634e651ed6"
+  },
+  {
+    "trial": "hot-gather-prefix-v2",
+    "commit": "e6c5107c5c320928fcb45d2970c60e5dbbdaf32a",
+    "in_pr_history": true,
+    "driver_sha256": "02eb3c438eb5422fc6ae8bda93347a5d2bd4c406bbe8c754cf1b32e42581c3f2"
+  },
+  {
+    "trial": "identity-weights",
+    "commit": "bfccc4e003e3ddf4a3a261deeb2478191e46b19e",
+    "in_pr_history": false,
+    "local_branch": "codex/diagnostics/identity-weights",
+    "driver_sha256": "dd5e26123739e116875379d4b67b6d5eb401a386fcca8519cd0eca9c7b74f1cf"
+  },
+  {
+    "trial": "implied-bounds",
+    "commit": "44ba6586bd284b01be5d6883d4948dea3381cb96",
+    "in_pr_history": true,
+    "driver_sha256": "d0054e69a43afefc4fad8982f0c8e8c56ffecf68ab469290ec14040db432c050"
+  },
+  {
+    "trial": "inactive-suffixes",
+    "commit": "9c67a7f17400bf0495fefa9f69d919d7d5bc5970",
+    "in_pr_history": true,
+    "driver_sha256": "689087ee7c3704dc0b16c70b8498d642fe2b9b6e7586f3f6631545fa82335313"
+  },
+  {
+    "trial": "independent-gather-rows",
+    "commit": "7a97401cda06cea606eda591527ccf84764d57b1",
+    "in_pr_history": true,
+    "driver_sha256": "07e80305ca043ef483f020948acb18f0d07a02f2bb3304313613a9d9a904ba3e"
+  },
+  {
+    "trial": "indexed-float",
+    "commit": "86ead5f6f90c1aaea3db8e11eda83944a5acd15e",
+    "in_pr_history": true,
+    "driver_sha256": "b6f3726ef4bd71f812a03561b5976d0eca73b7b0d2db1fbdbbca0599df0d40b5"
+  },
+  {
+    "trial": "indexed-window-coefficients",
+    "commit": "cbfad12d5d6242cfce2d9a5868e5030b30ed8ece",
+    "in_pr_history": false,
+    "driver_sha256": "70a937b8499984ece69d627760ee8ca172a7535a77a540d3ee7e63e2a2df8ec8"
+  },
+  {
+    "trial": "integer-mla",
+    "commit": "2f22fee78b3f9aa608e97e6c686ae592d17a3bb0",
+    "in_pr_history": true,
+    "driver_sha256": "1604ff88e2794355950355ccec19c51fc3ec91e541e64b177240d86d26e19fd4"
+  },
+  {
+    "trial": "integer-padding-keys",
+    "commit": "c426862f02ed9231e25dfc5b8fa71aa881915017",
+    "in_pr_history": false,
+    "driver_sha256": "b7350cd56f317341a2879bf96aa6a9ddd8c28967b72cdecf700be7a97a1985f7"
+  },
+  {
+    "trial": "interleaved-gather-guards",
+    "commit": "5d7c55b871a6384cfc127f0f9ae4999b3f9f0761",
+    "in_pr_history": false,
+    "local_branch": "codex/diagnostics/interleaved-gather-guards",
+    "driver_sha256": "2b06fcdd12fe83d980cc1377d3b8bb302674d9a2d36f04fc8a047855bd055bb5"
+  },
+  {
+    "trial": "interleaved-gather-guards-initial",
+    "commit": "025a4f488593c5194fb65110d5ed4b49b0ba4209",
+    "in_pr_history": false,
+    "driver_sha256": "0e44b41cb78bca07b83a3f837823ddc5627cf6d28fd9301832710615fc516f7f"
+  },
+  {
+    "trial": "interleaved-widened-stores",
+    "commit": "d748d2f4b453f6f4eb58fc73f7116f9a5269ab7c",
+    "in_pr_history": false,
+    "driver_sha256": "d3438592bb4697d428c07484b118630f6329cd2e9c07c548a01e8c099c641b16"
+  },
+  {
+    "trial": "interleaved-window-accumulators",
+    "commit": "3d66481ef455900d07450c951a48ae84a7f52979",
+    "in_pr_history": false,
+    "driver_sha256": "a1f5aa4493b7e6e64064f87745b492c6bb73bb537a48dd6a8d62da91dffa69ff"
+  },
+  {
+    "trial": "invariant-edges",
+    "commit": "38eac61724db3da07895d84eadbfb2fabe4d95a0",
+    "in_pr_history": false,
+    "local_branch": "codex/diagnostics/invariant-edges",
+    "driver_sha256": "3943ba153314ddf6d8ce81694ccb511acecf5d57dbb6ef6c0c19168f8fe2b60f"
+  },
+  {
+    "trial": "joined-spans",
+    "commit": "15c40902f247b7dd2d1b8191512836311aab8753",
+    "in_pr_history": true,
+    "driver_sha256": "459a8f0241dcd5271e1f1db3ab52fff745c87be9d4f3740d4c7580265ac4fea0"
+  },
+  {
+    "trial": "keep-packed-base",
+    "commit": "68801b8e6e3fad0cc568ee5b6ccf521d39d39371",
+    "in_pr_history": false,
+    "driver_sha256": "df35e2584388e23e8be80d8eaa5f92f4c101b72f5a3092dbbc32e8b487308c83"
+  },
+  {
+    "trial": "local-halfwords",
+    "commit": "36ea9d0303818cbc14f848a4b9ac28195402d067",
+    "in_pr_history": true,
+    "driver_sha256": "0a9b60eb3e4148365749f69885fc670259f3a99fc73240e37404fb8815b8fde6"
+  },
+  {
+    "trial": "local-square-carry",
+    "commit": "3a708b5ff9d700bf91825ad640d577a82f22c0dd",
+    "in_pr_history": false,
+    "driver_sha256": "0979031fd9cda365bbfc2480af7cbcaa9e212cf76d0032bf3a239a527175221e"
+  },
+  {
+    "trial": "local-vector-immediates",
+    "commit": "4b3fc9f35afbddd4d3107607af9bc4336646d03d",
+    "in_pr_history": false,
+    "local_branch": "codex/diagnostics/local-vector-immediates",
+    "driver_sha256": "974e64775114dcddddd7415dc3dca71e916d723d69060fbf0803bbcaf8dc32e5"
+  },
+  {
+    "trial": "loop-select",
+    "commit": "26824db469fef1bace79ce233eb1a45331f6e73a",
+    "in_pr_history": true,
+    "driver_sha256": "dd2bb1ccb5f4422666ab9a32b7604786d14ac73af193eca68cddcea421f31e11"
+  },
+  {
+    "trial": "masked-window-edges",
+    "commit": "5b8044f263599dc00cd1960a3d4cfd81bfd56c9f",
+    "in_pr_history": true,
+    "driver_sha256": "66bb9f1e6ac512832b2f56bcf58eae7d2b74de6614a645fcd8fdfe71cab4a32a"
+  },
+  {
+    "trial": "merge-run",
+    "commit": "d3a38ad9eb749c786a9c193268e1804d6b93e835",
+    "in_pr_history": true,
+    "driver_sha256": "ec55e04d3c96e160d6ab48fed51217683549f1bf1de7ab23119893fd3349b738"
+  },
+  {
+    "trial": "merged-padding-predicate",
+    "commit": "af1efaf0f5fefde1d0a4a729c5735963fb5adb0b",
+    "in_pr_history": false,
+    "driver_sha256": "25e04fcf4e2b4485021d50164fea2d4081f18e9e167f64477d4c5aa796f69915"
+  },
+  {
+    "trial": "mirrored-copy",
+    "commit": "fe77eca0fdf75a238e56f3e56ea89b28db354555",
+    "in_pr_history": false,
+    "driver_sha256": "8098b3f98c8eb5a82d23079a35ddc5e3ec44fa5ebee372fbf3dabd9dc2392c56"
+  },
+  {
+    "trial": "mirrored-copy-final",
+    "commit": "b3a3f585a1eed275a3ea28197e3113c9ed63d242",
+    "in_pr_history": true,
+    "driver_sha256": "8223bc42ad32b0e892176f78c0529ad6f366d545297b51ae07f01790b48baaeb"
+  },
+  {
+    "trial": "mirrored-copy-v2",
+    "commit": "48eb2067a1bc55a8f4ef2564f5ff158f9634067a",
+    "in_pr_history": false,
+    "driver_sha256": "2b174e497367964a5e7e47d1e1929e65b731dba3ef3323e5b495b0e8dccc66d1"
+  },
+  {
+    "trial": "miss-intervals",
+    "commit": "944fa47328f3c0c065bcba947955927c420d5612",
+    "in_pr_history": false,
+    "local_branch": "codex/diagnostics/miss-intervals",
+    "driver_sha256": "97240a28cedd321511079eb2022aa009e30703fccdd8ba238f5438620a40509f"
+  },
+  {
+    "trial": "narrow-stencil-sums",
+    "commit": "6199f337322b4c7429cab5893bb3539a8d43f4a3",
+    "in_pr_history": true,
+    "driver_sha256": "c78e2cf6676d4d01f1c0bdceab2bfbc61606a68b08b11b0e8e2a6a596c3d1aaf"
+  },
+  {
+    "trial": "neighbor-guard-groups",
+    "commit": "7b7d60ffb9d417138b69a6ba380cfa242bb2c77c",
+    "in_pr_history": false,
+    "local_branch": "codex/diagnostics/neighbor-guard-groups",
+    "driver_sha256": "c310b15d632f8604c1883dd8855325734c295cdd08e0e99982eccea6467e0745"
+  },
+  {
+    "trial": "nested-fold",
+    "commit": "9fdff6e8ede5666e606023b84d32d2c185440efc",
+    "in_pr_history": true,
+    "driver_sha256": "a33798fbbdb33ad106ec8ac82de03499164143e3fe5d4b9062c714c955c288ef"
+  },
+  {
+    "trial": "odd-packing",
+    "commit": "9369d53dc6ac14c8fe196c03296201d0189bde53",
+    "in_pr_history": false,
+    "driver_sha256": "006f322bdccc25a1145fbb4dd19cd08eaf51b4e6c021104f348694d3a692c578"
+  },
+  {
+    "trial": "offset-pairs",
+    "commit": "7916521099fc70ea0af55c58c6b6a21204963dcd",
+    "in_pr_history": true,
+    "driver_sha256": "e02e32f4fc9c17220f814d24dad40a1f9301ad9a4f2a8c57325484e1675fa17c"
+  },
+  {
+    "trial": "one-border-weights",
+    "commit": "16d8b4a02e69414d7e5d2561ed1bd53aba3c8ad9",
+    "in_pr_history": true,
+    "driver_sha256": "5a6b91618efc6520ee642fec9a248d5ef712aeaa283248d4bf386d615260e1df"
+  },
+  {
+    "trial": "ordinal-gather",
+    "commit": "2c07edc22f452dd51a62572d425e7cc32efb661d",
+    "in_pr_history": true,
+    "driver_sha256": "3bdc2a18baac0c3ed7df7d3a51f73a689494fcd8809b096f146fc594d78ca500"
+  },
+  {
+    "trial": "outlined-column-products",
+    "commit": "a1917dacaa8fbb6d6e417ffbf24f11cf2c052cfd",
+    "in_pr_history": true,
+    "driver_sha256": "639d5a75ff63b45aa9829d448b826c6a4ec0405b646db18164f9652dfd40380c"
+  },
+  {
+    "trial": "outlined-short-window-fallback",
+    "commit": "9ac7c6766143f4f4b37eab0f25d5d54bd8827642",
+    "in_pr_history": false,
+    "local_branch": "codex/diagnostics/outlined-short-window-fallback",
+    "driver_sha256": "8e4b5352246c39740243572ab165babb3fb1ea661b286a0fdd0ee8cf37ca163f"
+  },
+  {
+    "trial": "outlined-square-maps",
+    "commit": "62d189e6a58784d82b3000fdfd15d62c27487351",
+    "in_pr_history": true,
+    "driver_sha256": "2a1e304fe1747f183092b1c85f99401125e9cbc8077bb60cc4ca7ed216d976c0"
+  },
+  {
+    "trial": "outlined-square-tiles",
+    "commit": "53e6385d1c48303564503b0a3b5a3d0bf447aafc",
+    "in_pr_history": false,
+    "driver_sha256": "254a5989dd0feccccb77d427883b72adbdd3a1f8382b56b8d3b24b1a43c6b99a"
+  },
+  {
+    "trial": "outlined-sum-check",
+    "commit": "2ea9ea27835b9013b5ff9dba168adb7669293265",
+    "in_pr_history": true,
+    "driver_sha256": "d00b0a65fe8a417729742b456f3e19829a8f2b6e3ecc75dcc2e0aeb6ce797118"
+  },
+  {
+    "trial": "output-packing",
+    "commit": "6802f5311e84a0fe3a746370e2b154a5f75bbb65",
+    "in_pr_history": true,
+    "driver_sha256": "c6efb500f5a709308d7f6aecd7bb54c2884f22d400ae4f082f37ad758467be94"
+  },
+  {
+    "trial": "overlapping-origins",
+    "commit": "c0ab28bd252dabadb80316e1de8afc16f34a68ef",
+    "in_pr_history": true,
+    "driver_sha256": "ff18fae34735c6f1b186bd9ff6092a2b2ca20f179fd5b53495c586cf4a483f48"
+  },
+  {
+    "trial": "overlapping-vector-loads",
+    "commit": "08f1e5fbe7859edc943328cc9c950d28c36e7e4c",
+    "in_pr_history": false,
+    "driver_sha256": "0ac78c4d23884ebee039c0025917da37eef6086f422e7760768add51c20c0e08"
+  },
+  {
+    "trial": "pack-lanes",
+    "commit": "fd726ea401937bebdb822e84779f746dd6bd4ff4",
+    "in_pr_history": true,
+    "driver_sha256": "262e671876bbf51925ebfd3f0df6b02f2eacfe47a40e66c7a68f8d1b84d6c484"
+  },
+  {
+    "trial": "packed-coefficient-row-batches",
+    "commit": "f3ea8872de2ac75d2b2cbf9806ddbd305e52778f",
+    "in_pr_history": false,
+    "driver_sha256": "54f82d16a3ec6b20369d5a46b0576d55eceff9cccd5062c5dd7be27253eb7cf4"
+  },
+  {
+    "trial": "packed-coefficient-row-batches-verifier-error",
+    "commit": "b8c9c86035572e271839f343d5ad95b405e10076",
+    "in_pr_history": false,
+    "driver_sha256": "14b31ba2f5985be2f76bd319317a45f0bc4cbb56a71afeb9a9afd816259b1598"
+  },
+  {
+    "trial": "packed-column-bias",
+    "commit": "40630f7eedb270aab6ceeddb58fd4297874d97e0",
+    "in_pr_history": true,
+    "driver_sha256": "a921c83663b60faf6fc15915c2295d53b0a033a7ad81dabdb73c1cb5797e1c99"
+  },
+  {
+    "trial": "packed-dot-result-stores",
+    "commit": "18aca03e882673d99e83fe40e74e5c01c96adda9",
+    "in_pr_history": false,
+    "driver_sha256": "8d62de705e1e44e42e1652923453acaa98d23116d33b2418086a5caa5f938c59"
+  },
+  {
+    "trial": "packed-exponent-maxima",
+    "commit": "406cc3d11adbce1db618f953d27743adaf2ccf8f",
+    "in_pr_history": true,
+    "driver_sha256": "dfad6714bc60b1c61a8b1bd2162f37571d95e5e33bf15e31ef94007b1671f488"
+  },
+  {
+    "trial": "packed-magnitude",
+    "commit": "fcbc47fc61a72a338b2e4d5e9546c78ccdf9d12c",
+    "in_pr_history": true,
+    "driver_sha256": "3de44aa7055e28f56177d5aaa4223b4ce6b2e7091663089255fa7ef408a4f29b"
+  },
+  {
+    "trial": "packed-neighbor-spans",
+    "commit": "68ce035933cf33b536cfefd069fc37f054043975",
+    "in_pr_history": false,
+    "driver_sha256": "4a3a25cb45b0098a1555aef050fb0944a4ecf57aa5c1d149a63ab83000027fc3"
+  },
+  {
+    "trial": "packed-offsets",
+    "commit": "16e1e70b0b6fc0e21544bceb6265c39aac299e8b",
+    "in_pr_history": true,
+    "driver_sha256": "206cd836fd95bcfa29db45762765a8801f285bf634a94f9d417f56223fafcadb"
+  },
+  {
+    "trial": "packed-range-carriers",
+    "commit": "d783ccff092de62609e9c04b3c59d28d7df10544",
+    "in_pr_history": true,
+    "driver_sha256": "d428e2b308b010a4eaa9aeb5959a09c599c3a4af4ca18371141fd80e12a98c5f"
+  },
+  {
+    "trial": "packed-range-carriers-initial",
+    "commit": "3f4b8b2f5c692461c053e95554fb889436364ca6",
+    "in_pr_history": false,
+    "driver_sha256": "39620176fe106b0c219c438bc3da9976a319c572cf9e9b37cadeb3862ea42ad7"
+  },
+  {
+    "trial": "packed-range-carriers-unplaced",
+    "commit": "7d9702c45be359211de8186a8a50245398deb891",
+    "in_pr_history": false,
+    "driver_sha256": "de6d1e306373511dc9840ce00e2761bbc02f8b2c6bd1d45c8a9d9c45ab6bc05a"
+  },
+  {
+    "trial": "packed-ranges",
+    "commit": "511da9eb2708bc27672392f496af42b3d0e5f80c",
+    "in_pr_history": false,
+    "driver_sha256": "763ecb54b842d72cae40a9f3d7e3211bcaf3b06e8b9b5a7874c22ee6b75c55fa"
+  },
+  {
+    "trial": "packed-score-row",
+    "commit": "61ee3e910e2fe752d9af10ff953e0a3b8f82c37a",
+    "in_pr_history": true,
+    "driver_sha256": "b5d32b67b735c11e7f576ae1e4ab371ef7266fe361e3d3d70939d76ca5bea7dc"
+  },
+  {
+    "trial": "packed-select-bit",
+    "commit": "3731844a62ac3c8af6679ae4bb39f89e192349c0",
+    "in_pr_history": false,
+    "local_branch": "codex/diagnostics/packed-select-bit-preflight",
+    "driver_sha256": "b4299cd809ec850721e0b20160934ca4c791a95cfbfc83084a9826fc6fb6d188"
+  },
+  {
+    "trial": "packed-select-flags",
+    "commit": "b72049bdde9187c41e49297ad1947095bf0914da",
+    "in_pr_history": false,
+    "local_branch": "codex/diagnostics/packed-select-flags",
+    "driver_sha256": "d0c7325624bef5e6cc9330497c7dfca156f45e02e65f1f75d6d78a053653d2dd"
+  },
+  {
+    "trial": "packed-squares",
+    "commit": "9e412bf69c77ceb0d79eb30d19e5dedbaf2a4f5c",
+    "in_pr_history": true,
+    "driver_sha256": "c96d0b1ab5028fa83f06a66c4500b4f0b7ac109ca0dd9c6b6016ced47a45d1ac"
+  },
+  {
+    "trial": "packed-stencil-row-pairs",
+    "commit": "9ccb65732abac61e73b6bbe9d2d2d21909c00ec6",
+    "in_pr_history": false,
+    "local_branch": "codex/diagnostics/packed-stencil-row-pairs-preflight",
+    "driver_sha256": "5cc0ad150cf22c28d1a95ccf98523e53378c19218da51f537915ab05b1bb72aa"
+  },
+  {
+    "trial": "packed-sums",
+    "commit": "d1703f56a7b27a692f58b8d6781ed6412ae53bf1",
+    "in_pr_history": true,
+    "driver_sha256": "68471354e086ef34cecae567acb028d20fec1f8c027907f7209950e4e66f5f27"
+  },
+  {
+    "trial": "packed-tail",
+    "commit": "387a1cfa2cf608b506f8189cd17007ed091c1a4e",
+    "in_pr_history": true,
+    "driver_sha256": "bb69cd408c50d912f536decac5b2f44fde73cf2093e4b3e6f179ca2f889f553b"
+  },
+  {
+    "trial": "padded-halfword-stencil-rows",
+    "commit": "c4c290fbcf33217eb02859a901d7cc33fdf2315a",
+    "in_pr_history": false,
+    "local_branch": "codex/diagnostics/padded-halfword-stencil-rows",
+    "driver_sha256": "3f86c95c9777946fdf9e947729ba3fa09453d93f5ac09756c36afc0e9e1cb78a"
+  },
+  {
+    "trial": "padding-guards",
+    "commit": "4b8e69b7b464b9eb1338374c421f885561e21f18",
+    "in_pr_history": true,
+    "driver_sha256": "ebbedf105f883a905eea56e3dd83f4c60cbc018ee37a61df0b66586f5f1c353e"
+  },
+  {
+    "trial": "paired-halfword-window-stores",
+    "commit": "d9f0ce538847596753da345b02807a14217baac9",
+    "in_pr_history": true,
+    "driver_sha256": "e8fa6d200af90f88a8c4508401d66f99fb2cb18d524a0b7ecff200ab29171039"
+  },
+  {
+    "trial": "paired-merge-cursor-choice",
+    "commit": "ef3851f4d3e310293002d56c92fc12ecddd75d2b",
+    "in_pr_history": false,
+    "local_branch": "codex/diagnostics/paired-merge-cursor-choice",
+    "driver_sha256": "5e3a458d48ab4d44ed82139b7e1ec9a2d891c772cee7176f008ae801d374b6d0"
+  },
+  {
+    "trial": "paired-neighbor-origins",
+    "commit": "ce6b15b8457a09c1b342da189121007816e9e601",
+    "in_pr_history": true,
+    "driver_sha256": "b841ff596e8784b87ffe066a733ebbcd969ea1cf8e2e246e8556415528f03c8a"
+  },
+  {
+    "trial": "paired-packed-neighbors",
+    "commit": "3f185818bfac913a7a48889ef967cc4e6a443061",
+    "in_pr_history": false,
+    "local_branch": "codex/diagnostics/paired-packed-neighbors",
+    "driver_sha256": "c8f127d2e3301bde73d3e023a228b3088f5b3ca083be28dfabff97c42d7cb850"
+  },
+  {
+    "trial": "paired-padded-gathers",
+    "commit": "2d136cbf04b1efb8ad239f92a3e37c699d171c70",
+    "in_pr_history": false,
+    "driver_sha256": "89671d3523653b1708f8e8389e15dba3fd54a57b068eecc0186ddd380569611e"
+  },
+  {
+    "trial": "paired-padded-gathers-initial",
+    "commit": "c7f07df7fdb3d432a6c19acf01cb4cb6d4a8619e",
+    "in_pr_history": false,
+    "driver_sha256": "7d16184025b7f32a7d4fd25fe0ecec85b77dcb22cd0bdcbafb29c23bd2495516"
+  },
+  {
+    "trial": "paired-short-sparse-prefix",
+    "commit": "d6c5e7c5e47df7775c3fa1ad76b91656e20d9d4e",
+    "in_pr_history": false,
+    "driver_sha256": "f146ae941ff85c1b80b5d70c2961ec662fdbaca775b7460128e58e4a3b1fdd3f"
+  },
+  {
+    "trial": "paired-sparse-tails",
+    "commit": "c336cd0e4d5b57c6f178d41d58778b66b11455b2",
+    "in_pr_history": false,
+    "driver_sha256": "d530f5d812933e80d482f23184dd83088038e770730a638af5399abcbd70641b"
+  },
+  {
+    "trial": "paired-stencil-edges",
+    "commit": "95ee2f8f8c23a6f82b8a10ee3cc414ba33fffa37",
+    "in_pr_history": true,
+    "driver_sha256": "f88484251372390ded64468cd009459c97315609c53521d614016362233e08b7"
+  },
+  {
+    "trial": "paired-stores",
+    "commit": "7b149f283ae0115a8e2c299deb7ce47b5dcdf53c",
+    "in_pr_history": false,
+    "driver_sha256": "56f47f9385057eed090d34e3f96f6e0d6b2a1c68fa29c52ddb129b5c46af3702"
+  },
+  {
+    "trial": "paired-terms",
+    "commit": "ceaae4b4a4041ea06677e292e3050646256d1baa",
+    "in_pr_history": true,
+    "driver_sha256": "33a97a39797455460fd7cb9ff9558b135d9fbd5461d7d0112dfdf078e2a31ef1"
+  },
+  {
+    "trial": "paired-widened-window-stores",
+    "commit": "10808d5e7c25ea5d9b445f5b4c7a31d7550a1eb7",
+    "in_pr_history": false,
+    "driver_sha256": "a8ad35f87b41a1f0066c6cd261332bb6594f3fbe1379295add7d597d0c0f9d3e"
+  },
+  {
+    "trial": "paired-window-rows",
+    "commit": "bef5b707d6d37777e200b41c4da3784f60c519b8",
+    "in_pr_history": true,
+    "driver_sha256": "726ae3aceed8b76cdad89eff61fec08d87ef1f0187e24dd02512be8b705f4f20"
+  },
+  {
+    "trial": "prefetched-full-width-row-pairs",
+    "commit": "364fe9ca02a6c784fc358da3a41b72c81768f0f0",
+    "in_pr_history": false,
+    "driver_sha256": "0d5fa73f84081da331bc701b05299354d5cb91a899755025176cdf68570412fc"
+  },
+  {
+    "trial": "prevalidated-fixed-gathers",
+    "commit": "fff90dd65ebc58636e20ac138cc066452c09ae11",
+    "in_pr_history": false,
+    "driver_sha256": "b31a49fa1e5b7e821c424bcdf1a3620e9b1748d04e9c7a2a209a97e129bd32b4"
+  },
+  {
+    "trial": "private-gather-rows",
+    "commit": "d7bb5b5fa0c3d360003d9a1d199c64bb27f8f361",
+    "in_pr_history": true,
+    "driver_sha256": "d3f8fb978d6700b2069c380edb04eaddb4564ce4089bd901d368c37abf0dbacd"
+  },
+  {
+    "trial": "private-increment",
+    "commit": "ff41a9cf894cc6d2ca6abfccf794a79b17537252",
+    "in_pr_history": true,
+    "driver_sha256": "388fa756822180916dc43a8c2f57628c1ad70d69e3981da6e005871c67f4f0d8"
+  },
+  {
+    "trial": "product-halves",
+    "commit": "4266d637f74b9f13b2a9c468d7d937fa9fd3f08e",
+    "in_pr_history": false,
+    "driver_sha256": "3326f22ba95f01c0783c4b834a4ec4093f34579d8ef8dbd292abb0f2ad552461"
+  },
+  {
+    "trial": "projected-owners",
+    "commit": "b25ac2a18b2758c1a437f0f9afa931498fce056f",
+    "in_pr_history": true,
+    "driver_sha256": "d55f460614d3d1a8af9c8fb1e951093bbb7bf1b81f8020ff779ab7d5d9676183"
+  },
+  {
+    "trial": "projection-moves",
+    "commit": "596268c2add532738b4404b2dcc602e6e0eef3de",
+    "in_pr_history": true,
+    "driver_sha256": "755a2ed2b06587a4ed26d008297d2b374d2c0631a2eadfeda6b6cac06ffe92f5"
+  },
+  {
+    "trial": "proved-sparse-row-availability",
+    "commit": "e6a2a85fe2aa0f522092cb41597741379c9d5d2c",
+    "in_pr_history": false,
+    "local_branch": "codex/diagnostics/proved-sparse-row-availability",
+    "driver_sha256": "61f424ac2aca74d6d16d922853b9930f7eb7465cb6566cfcc66c166bffa45605"
+  },
+  {
+    "trial": "published-matrices",
+    "commit": "54ac4bcea9bba69a3339addae857f20f0d5b0ee7",
+    "in_pr_history": true,
+    "driver_sha256": "1d06f84c3e36e539613f807079a810c9923bbf7a321a6a190e20f0bb5fd89ced"
+  },
+  {
+    "trial": "ragged-prefixes",
+    "commit": "9714b77d36eea2817ceb474f5e7e232b2a592a84",
+    "in_pr_history": false,
+    "driver_sha256": "848b6a6386228c230326afcde023499a00b8166da152af7be6386cb658ab6b84"
+  },
+  {
+    "trial": "range",
+    "commit": "e53dacfbec7b2c1e4ca4613018ccf4a1a3d96cda",
+    "in_pr_history": true,
+    "driver_sha256": "caf92ad542d75717dad26d1e834b061a078d7a48b54e3e2dba88c9d2408fa96f"
+  },
+  {
+    "trial": "range-splats",
+    "commit": "9286b711bbb57ca926cd688bcc2142bcab1506a2",
+    "in_pr_history": false,
+    "driver_sha256": "0a8a1009868068edc561f6f7bdcb99bd73746d413cccb1dd0be0f15508d392be"
+  },
+  {
+    "trial": "read-edges",
+    "commit": "49bf598b74b085cceced5119e535084df6f5dbd7",
+    "in_pr_history": false,
+    "driver_sha256": "fadb32ae33a4892566db5a655c0b2807843302cb54e5658869716651359d6dfc"
+  },
+  {
+    "trial": "read-reuse",
+    "commit": "2934756670e8aa224fbbd6b988e95aae6b111308",
+    "in_pr_history": true,
+    "driver_sha256": "93355af9abdf13392030d3f51b1771f02931b25301d356eb68115d816c59e21f"
+  },
+  {
+    "trial": "ready-high-cursors",
+    "commit": "c8654cfd4596adc312d783861e3d15c917758519",
+    "in_pr_history": false,
+    "local_branch": "codex/diagnostics/ready-high-cursors",
+    "driver_sha256": "c54cf8d76248e694f6b31e5e7d173fe92d043dbd121b017ea910b305aa337be1"
+  },
+  {
+    "trial": "rebased-stencil-plane",
+    "commit": "5aec21bc66e0c548c4c103e5b68cd4628f5d9fbe",
+    "in_pr_history": false,
+    "local_branch": "codex/diagnostics/rebased-stencil-plane",
+    "driver_sha256": "56677df269b312566c1f76bfcae3cd67dd7474f190897fc8fb58768164968ef1"
+  },
+  {
+    "trial": "record-cursor",
+    "commit": "8a0647e11382b71babbceb20f89b546297c6610f",
+    "in_pr_history": false,
+    "local_branch": "codex/diagnostics/record-cursor",
+    "driver_sha256": "1ee6f4fb9740de5142ddba31e8696bb03c9db37eeaa27e43e6907a4640738adc"
+  },
+  {
+    "trial": "rectangular-stencil-slabs",
+    "commit": "e60213bc7784eac829d65e934a53c4a3104c5a76",
+    "in_pr_history": true,
+    "driver_sha256": "808defa382b3d1c6d9f4afe6f09c8ee7ea60cdf90524d5c33572af5ab07273aa"
+  },
+  {
+    "trial": "recurrent-matrix-payloads",
+    "commit": "c41c965ef08f3a4f691560d237142a1447a6e8f2",
+    "in_pr_history": true,
+    "driver_sha256": "34b09735686e5ab8bbc5ef9450bda39735175743db17e0e1b455acbd16467d0e"
+  },
+  {
+    "trial": "recycled-loop-owners",
+    "commit": "c03fd7b20f3e8e77d33742dad609b300f6a19b92",
+    "in_pr_history": true,
+    "driver_sha256": "0a015b85d3e5c9a5602929be05adc9e5a32b4969dd137189503dc4cae60d8679"
+  },
+  {
+    "trial": "register-backing",
+    "commit": "a67e3919b9e83c17929145cee5538bbae5e4f92d",
+    "in_pr_history": true,
+    "driver_sha256": "08d685d3246ecdb4ccf22b2c407ca87e30ffad927f92bdb52f6a950f2dcbaf4e"
+  },
+  {
+    "trial": "register-spans",
+    "commit": "155dd33a6bb36593cba7010624d59df800b67ba9",
+    "in_pr_history": true,
+    "driver_sha256": "5740226685da746b9446f0c826396ba9927af5a9faf5d6ec80e4895dd0fe0159"
+  },
+  {
+    "trial": "resident-range-literals",
+    "commit": "b37f3156a76a2cfba3065cc871035d9692bbe3b1",
+    "in_pr_history": false,
+    "local_branch": "codex/diagnostics/resident-range-literals",
+    "driver_sha256": "3cb82d5e37bd1a4baa42e3d4b538a1c43d88f460eeff5244228ff0c6f86ef4c5"
+  },
+  {
+    "trial": "retained-distant-sparse-hints",
+    "commit": "e8d4f0f80db3ad949300c4a16e310108f1daa64d",
+    "in_pr_history": false,
+    "driver_sha256": "d12f4eba6329a8ba90a94bf44e69e7b969eef6a89256b3971f007b9757036ebb"
+  },
+  {
+    "trial": "retired-loop-payloads",
+    "commit": "1b68efe03c373c5f5798e425cadc397fffe4d73e",
+    "in_pr_history": false,
+    "driver_sha256": "7f56cc803b2cd083ed6c3d9d69eb226b8978ca98abfda47c5a4b52f777afccb2"
+  },
+  {
+    "trial": "reused-gather-suffixes",
+    "commit": "9ae982844cad590754442229c200668d62481c86",
+    "in_pr_history": false,
+    "driver_sha256": "96001f5f766bb6288ae5104d5e82741fb8eccdc7040ca394a197b66345703d43"
+  },
+  {
+    "trial": "rolling-window-columns",
+    "commit": "10e235fa53e64a4b5b435865c9949cad5b1a7fc2",
+    "in_pr_history": false,
+    "local_branch": "codex/diagnostics/rolling-window-columns",
+    "driver_sha256": "d34bc72e39c6f60f747656de7f39416052cf4c7c801e8331cb7c93228b5a9618"
+  },
+  {
+    "trial": "rotated-offsets",
+    "commit": "24f58af79bdad7e4bfffec6af0d95ca2186f6ad4",
+    "in_pr_history": true,
+    "driver_sha256": "8f1d98581c91ac9a6f8c132795e43dc6a30f76ed51d3d3229544b2b31825dfec"
+  },
+  {
+    "trial": "row-pair",
+    "commit": "303a3c9371de68ebf0b2b8de274c219d14a215af",
+    "in_pr_history": true,
+    "driver_sha256": "5927c6950e2d040ff500c74119581fc7dd802e68d2133804e70cf1502433c8a3"
+  },
+  {
+    "trial": "row-triples",
+    "commit": "0f7155cd5787c61cfc8f643b472c2060fe4b1f15",
+    "in_pr_history": true,
+    "driver_sha256": "cddfe553e6e4e11f99185fa3d6a961aba5343307c315d14e44a2ebcae788961b"
+  },
+  {
+    "trial": "scalar-gather-prefix",
+    "commit": "82ebb5682393188e41b725fd9ad26e8851fd278d",
+    "in_pr_history": false,
+    "driver_sha256": "dbe81b66230d2929e97db1597c83c7ecd4de2884da046dc9cbb2ab2f8d988bf6"
+  },
+  {
+    "trial": "scalar-origin-comparisons",
+    "commit": "3b44dcce0e6c885b2dd4b07f434017eb35aa0e5d",
+    "in_pr_history": false,
+    "driver_sha256": "c7a9010a69b3fcdceefb30a6e47f30a25e082fc95ad87478eacaf067b5b38544"
+  },
+  {
+    "trial": "scaled-axes",
+    "commit": "eb9d8fd0c48389f3097b8b91647462295ecb5e5e",
+    "in_pr_history": true,
+    "driver_sha256": "9dc951ae4ff3ed6d7f346c0fad08f42ea30dd2a61bf2f9982eeb88c670e86919"
+  },
+  {
+    "trial": "scatter-run",
+    "commit": "979026382d8ac4e98723d8ec0af5e361728020e6",
+    "in_pr_history": true,
+    "driver_sha256": "57d70dbb370b609b649f503726e6e703252d0fa2f3cb8c789344deb4488984ef"
+  },
+  {
+    "trial": "schedule-admission",
+    "commit": "c9e7c9fb9c882e6e7240344551453ba533e3ec42",
+    "in_pr_history": true,
+    "driver_sha256": "8fb83d87735211aa6a4e0f3b2fc58c48a1e235284e0fb7670df109e981f05e73"
+  },
+  {
+    "trial": "score-margin",
+    "commit": "2fa84864655aa679f1ca68c1802bedef91216779",
+    "in_pr_history": true,
+    "driver_sha256": "6debaaa8938f1a044cee1ee2dcd0b3421322c76547882c3b49ac09e07cb321f4"
+  },
+  {
+    "trial": "score-order",
+    "commit": "b15abc64d0fc0efeeed71fa52158fdf7e70618e4",
+    "in_pr_history": true,
+    "driver_sha256": "fae81db3fc8a5d9edf6e089e35cbe84d6a617a6783f76e5d4c197d383bcb637d"
+  },
+  {
+    "trial": "score-row",
+    "commit": "732d85e000f66c988eec459e8331e9411d467574",
+    "in_pr_history": true,
+    "driver_sha256": "e31fcacec5190ef52beca93d2d4a058d62568b80e2d2cd2d4fdaffd679d4180a"
+  },
+  {
+    "trial": "segmented-gather",
+    "commit": "62a4c55bde74d5d56e7535a5b92c72bdf17e6b74",
+    "in_pr_history": true,
+    "driver_sha256": "ec87cf2a93fe3c839db716525fd9451b02744a175bc104471c9a0e5c15372c4e"
+  },
+  {
+    "trial": "segmented-prefix",
+    "commit": "7599f3b66580aa4497172725930f0f518d91e8c1",
+    "in_pr_history": true,
+    "driver_sha256": "3e801bc52c3aefb0ab08d3ef19ad0997c98f716624b64766e151fc0a78078685"
+  },
+  {
+    "trial": "shared-column-workspace-mode",
+    "commit": "d8bfe5e2f0683e4b7a1e2c97a53d377e1e9aac54",
+    "in_pr_history": false,
+    "local_branch": "codex/diagnostics/shared-column-workspace-mode",
+    "driver_sha256": "e681f5683afb95f7703f3459d1bb8840f843f997e00b73ee84705f605cd1b4f0"
+  },
+  {
+    "trial": "shared-dot-byte-offset",
+    "commit": "6fee3915cc53cc5aa65b0131f15c27d5bf9deb90",
+    "in_pr_history": false,
+    "driver_sha256": "06aa1a962dcd274ec1c4a52f0d1753a0592d8da8d3c529867e93c6440e9cc0c1"
+  },
+  {
+    "trial": "shared-dot-end-relative",
+    "commit": "b4a5a228e6e0a0b7ce7ef659666d6910c5a75712",
+    "in_pr_history": false,
+    "driver_sha256": "fb44a4684459893a1a98deea8e46fab986511f8ef3541f566c06d1f965842d3a"
+  },
+  {
+    "trial": "shared-gather-prefix",
+    "commit": "bf73b5bcb7e9919c4f71586adb422e9b9359ff1d",
+    "in_pr_history": true,
+    "driver_sha256": "aa87f9f1517bbbb82feb17e1286a117ad0266c26dc491e9ce1a0ba63414ae892"
+  },
+  {
+    "trial": "shared-halfword-tail-stores",
+    "commit": "06731c000aaa56672e61dbbc96defa08c4c480ec",
+    "in_pr_history": false,
+    "local_branch": "codex/diagnostics/shared-halfword-tail-stores",
+    "driver_sha256": "25fca9fd0754f9c90759713be528009c10e4eb1e7e30788e1a8d488187f0eb96"
+  },
+  {
+    "trial": "shared-merge-comparison",
+    "commit": "251991a1cebfd0928e004488602adc8df370b0f5",
+    "in_pr_history": true,
+    "driver_sha256": "7e2fb67a37d0d3e21e746c6645b6508fdf7c47aa49e4bca5465e2e4a183092ee"
+  },
+  {
+    "trial": "shared-merge-progress",
+    "commit": "9de0620501c7fbbd07230fce6b336d4e2b59d695",
+    "in_pr_history": true,
+    "driver_sha256": "f669ee3afea896db44c9323775d6da8cb1d8b762ea6e1e3f7a154e434cda4b68"
+  },
+  {
+    "trial": "shared-origin-bound",
+    "commit": "569a0da40ee0300f4ee4bb8fcf1e5b6db48c4a9d",
+    "in_pr_history": false,
+    "driver_sha256": "3aec7e27bf6417c0505be42f5f0a70f1476d63c83c4567ed9bd00a635b5cd83d"
+  },
+  {
+    "trial": "shared-origin-stencil-pairs",
+    "commit": "4c086c0fefb5996e0d8b3bd76b89a789022bb311",
+    "in_pr_history": false,
+    "local_branch": "codex/diagnostics/shared-origin-stencil-pairs",
+    "driver_sha256": "6f366b6cf60861dff3c7108d050917fd622d0b1bcc37f7d59171951a6840654c"
+  },
+  {
+    "trial": "shared-right-lane-products",
+    "commit": "fcaf78cded1de2c6146ed7eaa945e3f14180bd19",
+    "in_pr_history": true,
+    "driver_sha256": "a3054d0ff41a2abe8722e4fa4d0ffe8a8e5e103f6dc85cf7d9c453ce7c54f164"
+  },
+  {
+    "trial": "shared-sparse-prefix-addresses",
+    "commit": "33b34b8488685c410cabe19dfc4809b6cdd78daf",
+    "in_pr_history": false,
+    "local_branch": "codex/diagnostics/shared-sparse-prefix-addresses",
+    "driver_sha256": "6a247aa41a9c957be5e5ea481beea62c8e6ebbee71bee716f24a3132eebbb78a"
+  },
+  {
+    "trial": "shared-sparse-row-tails",
+    "commit": "a28c2f09096a7c210121c1dea61153b4ad8d50e6",
+    "in_pr_history": false,
+    "driver_sha256": "6f57a19a3f5f6b302eab0ccca8612cc7c45603e90d762348b7aced43c658d546"
+  },
+  {
+    "trial": "shared-strip-origin",
+    "commit": "0beddd0ba5bf187d4e6d486f4f78e614a4cc08d1",
+    "in_pr_history": false,
+    "local_branch": "codex/diagnostics/shared-strip-origin",
+    "driver_sha256": "44805d64dfcb75f4e70b45cae95bd117b0b2dc32e5156f11757d42b9f8243ce9"
+  },
+  {
+    "trial": "shared-window-storage",
+    "commit": "cf9293f827bfa4552e6275a9ab556c901d6b10f5",
+    "in_pr_history": false,
+    "local_branch": "codex/diagnostics/shared-window-storage",
+    "driver_sha256": "ba3cfb302a5e8f1ff31ed16aa27560d335acd862ed324343660efe19520bde6e"
+  },
+  {
+    "trial": "shift-residue",
+    "commit": "0c3efcc96dc352f4221cb081e68e91fabdc3bf91",
+    "in_pr_history": true,
+    "driver_sha256": "6d631e44e184bb9176fc255a30ab5ed4db521c889ec460fbd6d3634000ae566a"
+  },
+  {
+    "trial": "short-prefix",
+    "commit": "8da56f539a9d3d486cb71275f102e2221ac266d5",
+    "in_pr_history": true,
+    "driver_sha256": "63fb46e623acf43850026ab9805761bb27a5f662e540d7702b9ba4586de9b580"
+  },
+  {
+    "trial": "short-shifted-loads",
+    "commit": "4e1ee56b6d7ec8e3029473a54904425f629cf22d",
+    "in_pr_history": false,
+    "driver_sha256": "7876a79343ad3eb577c4c50bd56672137659907fc36204879ca4abf295fe4b7e"
+  },
+  {
+    "trial": "short-sparse-key-gate",
+    "commit": "5c8b5ad9bff3fd3f9b0ee03393bab353a61649a8",
+    "in_pr_history": true,
+    "driver_sha256": "54cbc5c169a824ae62eb2e2c957257720c08309c0ad5beef733d140a932340aa"
+  },
+  {
+    "trial": "single-strip-rows",
+    "commit": "f07c0d63380cd0972ebf54833342c54deb73e1b7",
+    "in_pr_history": true,
+    "driver_sha256": "56b617c1e24567204e8887da6b9f20690fb937d218e97056c0f4383119ade3a0"
+  },
+  {
+    "trial": "source-cursors",
+    "commit": "8313721d7436f30ff547b80367577df8a1f2360c",
+    "in_pr_history": false,
+    "driver_sha256": "bc621ba726efa7ee4514c5388a9095f8efc3f13f836875c6643368cbed05e52b"
+  },
+  {
+    "trial": "sparse-row-continuations",
+    "commit": "d55c2a8cf105d2b45d6e4ea2c2e35c491a14a9ae",
+    "in_pr_history": false,
+    "local_branch": "codex/diagnostics/sparse-row-continuations",
+    "driver_sha256": "3412cdad68f9241dc2a07165f878936a05d86b39c9559b74cfb3be82db5713e1"
+  },
+  {
+    "trial": "split-gather-groups",
+    "commit": "650b59e782da3c76f6b600f79503f74ca444272a",
+    "in_pr_history": false,
+    "driver_sha256": "27e33447f5b1983599beec1ae822bd41004062555233d139a25480fdca7458d5"
+  },
+  {
+    "trial": "split-peak",
+    "commit": "c1f0a3b3eb1683618bdcf1d952d84889a5943887",
+    "in_pr_history": true,
+    "driver_sha256": "87ce3d8939b0fc938be58db8e4d0eea931e5c3ad333501872e089c03b99173bb"
+  },
+  {
+    "trial": "split-sparse-tail",
+    "commit": "b2660aba4dd3efac3c9ab8405686a6219b00436f",
+    "in_pr_history": false,
+    "driver_sha256": "9d10a6c1addede55f51e1a72670600c90cf7e7652afe32f5f457d5542c30a80e"
+  },
+  {
+    "trial": "split-window-product-sums",
+    "commit": "99ae28e7f0aa57b94a4c64b807b43021ae770fcd",
+    "in_pr_history": false,
+    "driver_sha256": "c6894f3dfb57181a9ad069db4092751298c90fe365f0aa01d14dfa0aa006f2c9"
+  },
+  {
+    "trial": "square-fold",
+    "commit": "0730abca030a0e78ccd587bc0c36c1b2eecf67a3",
+    "in_pr_history": false,
+    "driver_sha256": "826f76e8b520fdfc0ebb5b130d1e99e74866392842412ddb0c1ce801bdb792ec"
+  },
+  {
+    "trial": "stable-gathers",
+    "commit": "373fe6122509439732162bd757d6beac5fdb0e76",
+    "in_pr_history": true,
+    "driver_sha256": "a9ccd7b5045c5ec4ea963f238b6a0950038f410b0bc5d24ef85a632877f900e4"
+  },
+  {
+    "trial": "staged-packed-magnitude",
+    "commit": "06db2347572f8dd78ccaf213dbd80a8e14ffc4bf",
+    "in_pr_history": false,
+    "driver_sha256": "73790ef0fa82c6f20fea8a378cd569a20523263de4e5869e0d4fd8d02cb56ad9"
+  },
+  {
+    "trial": "staged-signed-peaks",
+    "commit": "6a00a2f4f1afa680af729e4372b6b4649153e33c",
+    "in_pr_history": false,
+    "driver_sha256": "73790ef0fa82c6f20fea8a378cd569a20523263de4e5869e0d4fd8d02cb56ad9"
+  },
+  {
+    "trial": "stream-hints",
+    "commit": "e9f3c44efec022a8f507833a3e4abb5ca9a62a6d",
+    "in_pr_history": true,
+    "driver_sha256": "66ecc27498ef27e6694865a1d12823becf216e73762273e0f9d7800aa2d1f9b9"
+  },
+  {
+    "trial": "streamed-padding-keys",
+    "commit": "884206a66c93fcc36d90aec79eeeb1d46844a04f",
+    "in_pr_history": true,
+    "driver_sha256": "4bb1b7808213d26bbab1a5e83ac1cbc827777e3647ab458f8a20cc6740d042bf"
+  },
+  {
+    "trial": "streamed-sparse-prefix",
+    "commit": "5123c0941543d3feb007c66d3fa55dc5bcb83543",
+    "in_pr_history": true,
+    "driver_sha256": "40115f95efe5f8b4fe1dc7b876d503604ff83ff1a4e4ec3a3f7028c9264d6a40"
+  },
+  {
+    "trial": "streamed-stencil-tiles",
+    "commit": "4068d3710340fcf01468dcce08a1c835f644e73e",
+    "in_pr_history": false,
+    "driver_sha256": "8d2c6ab3a0fcb635eee5045df020ad7a06f6e4a25e50c2b82b0ba0eb8a5029dc"
+  },
+  {
+    "trial": "streamed-stencil-tiles-initial",
+    "commit": "221dedcca257d17f3cf007f01a6b44ebfa6f3851",
+    "in_pr_history": false,
+    "driver_sha256": "64a6956aafce84541a05b9336c5772b2ef03631a6738a75b839a0884b57a37e7"
+  },
+  {
+    "trial": "streaming-wide-row-gathers",
+    "commit": "679bb88a76e724c81f78467c5c0c4b9744d16393",
+    "in_pr_history": true,
+    "driver_sha256": "4d8f9f5e06bbd5cae39a086996e2a7d97fce9286a2e736e4eb84aab957731465"
+  },
+  {
+    "trial": "subdomain-neighbor-spans",
+    "commit": "ba8e89e32cd0244c2356095e04a44de385b75139",
+    "in_pr_history": true,
+    "driver_sha256": "61de0815b2480417fcf3f76f5293dd9482655744251bb0ecad4af4980cc7178b"
+  },
+  {
+    "trial": "typed-fold-literals",
+    "commit": "dceba886041f4142e303375a65953030b8854049",
+    "in_pr_history": true,
+    "driver_sha256": "4494b4efdd7f341c4629558150bc94811ebb7e3ed17a8fb2e507a538779aedbc"
+  },
+  {
+    "trial": "uncovered-halfword-tail-stores",
+    "commit": "ea87c34dbeafc7d031505a66aa21188e63b48331",
+    "in_pr_history": false,
+    "local_branch": "codex/diagnostics/uncovered-halfword-tail-stores",
+    "driver_sha256": "fd3835cf9a89178c520a8d130cef954c6fcedd2b854432521a88b2ec5c466034"
+  },
+  {
+    "trial": "unit-pairs",
+    "commit": "4fc47b3ecd6ca28f9d5d5d9d6fa7f92aa30b5baa",
+    "in_pr_history": true,
+    "driver_sha256": "a9be53b869ce52430934a38a779d76b49c3936266f9008671a821b65920c2729"
+  },
+  {
+    "trial": "vector-score-broadcast",
+    "commit": "77fcecb4f37d0bfb5a92755fd516ebf1dda8b175",
+    "in_pr_history": true,
+    "driver_sha256": "5e1ffd718e55c5cd680707db1e587a3e1c1d3f29027c0cd431d67320e4fa955c"
+  },
+  {
+    "trial": "vector-score-carries",
+    "commit": "dcfb636497322e54a330944e92f275f0c43ebbcc",
+    "in_pr_history": false,
+    "driver_sha256": "298e8165653836ce1dcb989bc7e71e9a81fdce6e94aae385baffc045d82969df"
+  },
+  {
+    "trial": "weighted-halfwords",
+    "commit": "6528ab642a9f147f8dc0a1dcccea58cd3bfdf542",
+    "in_pr_history": false,
+    "local_branch": "codex/diagnostics/weighted-halfwords",
+    "driver_sha256": "6d08646c3f88f14062b3990c1e9a13589ad0de7e637ac64ae66fa690fe60df4d"
+  },
+  {
+    "trial": "wide-scalar-division",
+    "commit": "ee5d9ffe0f0188a86056e6ca5a93e6a6e3730cc4",
+    "in_pr_history": false,
+    "driver_sha256": "e6d7fa054d29715341b1e293c23cea47ec29409bee31dcd856f86bac8aae66fd"
+  },
+  {
+    "trial": "wide-square-map",
+    "commit": "d5cf1bf9d363f64fa991b35fc73fb3126cd41c35",
+    "in_pr_history": false,
+    "driver_sha256": "ecc6712944b8d45e32115f73ba0d12c72ce91681f3fe92969e7325c6a27fa0eb"
+  },
+  {
+    "trial": "widening-products",
+    "commit": "0dbca77db34b6ffaf9bc80c1cea1f10d932870a4",
+    "in_pr_history": true,
+    "driver_sha256": "fe710eb69ae7e5b16e6a3c51bfce089e4e651fa64b6ac5dcd967ed65884f48e4"
+  },
+  {
+    "trial": "wider-independent-gathers",
+    "commit": "d0dfcb7476ff52903a89d4f611a02ce304e94f04",
+    "in_pr_history": false,
+    "driver_sha256": "fb2cc1f69c542b6ab562ffbed477a193f1cb5966ff670aa20042ed6732453fc7"
+  },
+  {
+    "trial": "window-addresses",
+    "commit": "a7606e57d6a595195acea117193ef3aa26599b0d",
+    "in_pr_history": false,
+    "driver_sha256": "67b029f4275f0109f3099d92df6f9e85499495a97bee331df86fe77b21dd31dd"
+  },
+  {
+    "trial": "window-origin",
+    "commit": "301684338a504327e9866a67aad58520d37488c5",
+    "in_pr_history": true,
+    "driver_sha256": "2e13846e1018c7cab461b4ed6a22565ff44c58cb911899fd57419c189ea460e7"
+  },
+  {
+    "trial": "window-pair-loads",
+    "commit": "b5a201c53728f9eec6f5a5ca260f8e757bd7335f",
+    "in_pr_history": false,
+    "driver_sha256": "739c9de52b348fd6f3512b54434cde6d6fba255beb4821d98013801656619c0d"
+  },
+  {
+    "trial": "window-row-bases",
+    "commit": "5fdd071891d8a4976047c51701a74d88c702453b",
+    "in_pr_history": false,
+    "driver_sha256": "1032b41cab8aa3d56cf7aa02959ce3fdf2aea4ae9ec4674ba786e737b02393cf"
+  },
+  {
+    "trial": "zero-records",
+    "commit": "f8362e075327e55f8954989cee88a0aa2c259a3a",
+    "in_pr_history": true,
+    "driver_sha256": "8e7b19bf6cc002eefa861c66709dc432ba11526f6231bb69880b84247f8af8a0"
+  }
+]

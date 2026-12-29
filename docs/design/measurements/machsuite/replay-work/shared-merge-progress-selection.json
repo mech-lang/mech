@@ -1,0 +1,13 @@
+{
+  "baseline": "251991a1cebfd0928e004488602adc8df370b0f5",
+  "candidate": "9de0620501c7fbbd07230fce6b336d4e2b59d695",
+  "frozen_before_holdout": true,
+  "optimization_result_sha256": "a71fc312935a15665eaad0f43a551d789f3e1b7a0f073fb559a7e85e9dce6e9f",
+  "qualification_sha256": "864b2cc64dad0720da93c19c306f4cffc03579395bda08abf2076d3ad6c86c5c",
+  "emitted_sha256": "93e9ac756430c4fc79284c3210202e6488dc3a0cb7b37fafba890730bb9ddd75",
+  "timed_sha256": "22a42cc8d13834a9b06eb039ec060d9405b0ec172d193fb59827e059291b574e",
+  "all_layouts_sha256": "c0f46e200cbc7e6c07591039a569e0752aa1c0ffd9b8e3b4649591a7db8a2cae",
+  "recovery_sha256": "f5701547e6b5c792963f96aa0bd04e25e27121c251d1d1da0a18c3bbf6544655",
+  "direct_checks_sha256": "93464d54b21899e3bf6f84fc6e52d8dc8de822856a0abfa86f99af9de4d689b4",
+  "reason": "The preplanned four-placement comparison confirms a gain in the changed Merge Sort code. Stock and large preserve their parity confidence bounds. Only the three Merge Sort objects change and the exact typed source and fixtures are unchanged."
+}

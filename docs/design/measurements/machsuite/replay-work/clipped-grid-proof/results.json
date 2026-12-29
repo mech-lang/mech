@@ -1,0 +1,359 @@
+{
+  "small": {
+    "before": {
+      "sha256": "f4a43be077a765e633a0b1d6f8f290fa8cef1cdc6153441c2ca41559f7a6cec8",
+      "code_bytes": 7784,
+      "stack_bytes": 608,
+      "clipped_rank": null,
+      "high_multiplications": 3,
+      "remainder_msubs": 2,
+      "outer_loop": [
+        2888,
+        3360
+      ],
+      "inner_loop": [
+        3208,
+        3340
+      ],
+      "inner_instructions": 34,
+      "inner_math": [
+        "fcmp",
+        "fcmp",
+        "fcmp",
+        "fsub",
+        "fmul",
+        "fsub",
+        "fmul",
+        "fadd",
+        "fsub",
+        "fmul",
+        "fadd",
+        "fdiv",
+        "fmul",
+        "fmul",
+        "fmul",
+        "fsub",
+        "fmul",
+        "fmul",
+        "fmul",
+        "fadd",
+        "fmul",
+        "fadd",
+        "fmul",
+        "fadd"
+      ],
+      "samples": [
+        {
+          "total": 4353,
+          "inner": 2300,
+          "outer_including_inner": 3669
+        },
+        {
+          "total": 2630,
+          "inner": 1395,
+          "outer_including_inner": 2216
+        }
+      ]
+    },
+    "after": {
+      "sha256": "9eaabe2ff1ceb9829030a7d7ad1a2132fc6f31a85b6e993102d0f082fe9e687a",
+      "code_bytes": 7872,
+      "stack_bytes": 656,
+      "clipped_rank": 3,
+      "high_multiplications": 0,
+      "remainder_msubs": 0,
+      "outer_loop": [
+        3044,
+        3468
+      ],
+      "inner_loop": [
+        3268,
+        3400
+      ],
+      "inner_instructions": 34,
+      "inner_math": [
+        "fcmp",
+        "fcmp",
+        "fcmp",
+        "fsub",
+        "fmul",
+        "fsub",
+        "fmul",
+        "fadd",
+        "fsub",
+        "fmul",
+        "fadd",
+        "fdiv",
+        "fmul",
+        "fmul",
+        "fmul",
+        "fsub",
+        "fmul",
+        "fmul",
+        "fmul",
+        "fadd",
+        "fmul",
+        "fadd",
+        "fmul",
+        "fadd"
+      ],
+      "samples": [
+        {
+          "total": 4389,
+          "inner": 2827,
+          "outer_including_inner": 3458
+        },
+        {
+          "total": 2691,
+          "inner": 1701,
+          "outer_including_inner": 2088
+        }
+      ]
+    },
+    "traversal": {
+      "particles": 95,
+      "before": 2565,
+      "after": 1194,
+      "empty_skipped": 1371,
+      "member_visits": 4139
+    }
+  },
+  "stock": {
+    "before": {
+      "sha256": "d1091abf105ef339473cc03272cdd9cd1f5b76d65e04963ced6b8b764cbfc48a",
+      "code_bytes": 7708,
+      "stack_bytes": 624,
+      "clipped_rank": null,
+      "high_multiplications": 3,
+      "remainder_msubs": 2,
+      "outer_loop": [
+        2788,
+        3276
+      ],
+      "inner_loop": [
+        3120,
+        3252
+      ],
+      "inner_instructions": 34,
+      "inner_math": [
+        "fcmp",
+        "fcmp",
+        "fcmp",
+        "fsub",
+        "fmul",
+        "fsub",
+        "fmul",
+        "fadd",
+        "fsub",
+        "fmul",
+        "fadd",
+        "fdiv",
+        "fmul",
+        "fmul",
+        "fmul",
+        "fsub",
+        "fmul",
+        "fmul",
+        "fmul",
+        "fadd",
+        "fmul",
+        "fadd",
+        "fmul",
+        "fadd"
+      ],
+      "samples": [
+        {
+          "total": 5493,
+          "inner": 3275,
+          "outer_including_inner": 4878
+        },
+        {
+          "total": 3370,
+          "inner": 2012,
+          "outer_including_inner": 2991
+        }
+      ]
+    },
+    "after": {
+      "sha256": "3cd67b5d44847f3ea46472355fe754c802e5bda21330fee8803ce1f2f48e8ebd",
+      "code_bytes": 7828,
+      "stack_bytes": 656,
+      "clipped_rank": 3,
+      "high_multiplications": 0,
+      "remainder_msubs": 0,
+      "outer_loop": [
+        3000,
+        3420
+      ],
+      "inner_loop": [
+        3220,
+        3352
+      ],
+      "inner_instructions": 34,
+      "inner_math": [
+        "fcmp",
+        "fcmp",
+        "fcmp",
+        "fsub",
+        "fmul",
+        "fsub",
+        "fmul",
+        "fadd",
+        "fsub",
+        "fmul",
+        "fadd",
+        "fdiv",
+        "fmul",
+        "fmul",
+        "fmul",
+        "fsub",
+        "fmul",
+        "fmul",
+        "fmul",
+        "fadd",
+        "fmul",
+        "fadd",
+        "fmul",
+        "fadd"
+      ],
+      "samples": [
+        {
+          "total": 5038,
+          "inner": 3657,
+          "outer_including_inner": 4348
+        },
+        {
+          "total": 3108,
+          "inner": 2243,
+          "outer_including_inner": 2673
+        }
+      ]
+    },
+    "traversal": {
+      "particles": 256,
+      "before": 6912,
+      "after": 3964,
+      "empty_skipped": 2948,
+      "member_visits": 15722
+    }
+  },
+  "large": {
+    "before": {
+      "sha256": "d71d5f06ea39ce837a235eb6ad2ffe731af682f690bf4a37a4bf205ccbc67bf6",
+      "code_bytes": 7756,
+      "stack_bytes": 608,
+      "clipped_rank": null,
+      "high_multiplications": 3,
+      "remainder_msubs": 2,
+      "outer_loop": [
+        2832,
+        3320
+      ],
+      "inner_loop": [
+        3164,
+        3296
+      ],
+      "inner_instructions": 34,
+      "inner_math": [
+        "fcmp",
+        "fcmp",
+        "fcmp",
+        "fsub",
+        "fmul",
+        "fsub",
+        "fmul",
+        "fadd",
+        "fsub",
+        "fmul",
+        "fadd",
+        "fdiv",
+        "fmul",
+        "fmul",
+        "fmul",
+        "fsub",
+        "fmul",
+        "fmul",
+        "fmul",
+        "fadd",
+        "fmul",
+        "fadd",
+        "fmul",
+        "fadd"
+      ],
+      "samples": [
+        {
+          "total": 5494,
+          "inner": 3423,
+          "outer_including_inner": 4899
+        },
+        {
+          "total": 3391,
+          "inner": 2130,
+          "outer_including_inner": 3036
+        }
+      ]
+    },
+    "after": {
+      "sha256": "d9dd8d9c218b16b88ad5224114a660a1a1c70db73285c73d19288c951d44d37e",
+      "code_bytes": 7876,
+      "stack_bytes": 656,
+      "clipped_rank": 3,
+      "high_multiplications": 0,
+      "remainder_msubs": 0,
+      "outer_loop": [
+        3048,
+        3476
+      ],
+      "inner_loop": [
+        3276,
+        3408
+      ],
+      "inner_instructions": 34,
+      "inner_math": [
+        "fcmp",
+        "fcmp",
+        "fcmp",
+        "fsub",
+        "fmul",
+        "fsub",
+        "fmul",
+        "fadd",
+        "fsub",
+        "fmul",
+        "fadd",
+        "fdiv",
+        "fmul",
+        "fmul",
+        "fmul",
+        "fsub",
+        "fmul",
+        "fmul",
+        "fmul",
+        "fadd",
+        "fmul",
+        "fadd",
+        "fmul",
+        "fadd"
+      ],
+      "samples": [
+        {
+          "total": 5427,
+          "inner": 3932,
+          "outer_including_inner": 4775
+        },
+        {
+          "total": 3353,
+          "inner": 2383,
+          "outer_including_inner": 2929
+        }
+      ]
+    },
+    "traversal": {
+      "particles": 801,
+      "before": 21627,
+      "after": 15311,
+      "empty_skipped": 6316,
+      "member_visits": 57691
+    }
+  }
+}

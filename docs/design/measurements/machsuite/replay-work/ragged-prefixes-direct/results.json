@@ -1,0 +1,50 @@
+{
+  "1/original": {
+    "changed": false,
+    "cases": 60
+  },
+  "1/decoded": {
+    "changed": false,
+    "cases": 60
+  },
+  "2/original": {
+    "changed": false,
+    "cases": 150
+  },
+  "2/decoded": {
+    "changed": false,
+    "cases": 150
+  },
+  "3/original": {
+    "changed": false,
+    "cases": 300
+  },
+  "3/decoded": {
+    "changed": false,
+    "cases": 300
+  },
+  "7/original": {
+    "changed": true,
+    "cases": 1800
+  },
+  "7/decoded": {
+    "changed": true,
+    "cases": 1800
+  },
+  "12/original": {
+    "changed": true,
+    "cases": 6825
+  },
+  "12/decoded": {
+    "changed": true,
+    "cases": 6825
+  },
+  "17/original": {
+    "changed": true,
+    "cases": 17100
+  },
+  "17/decoded": {
+    "changed": true,
+    "cases": 17100
+  }
+}

@@ -1,0 +1,32 @@
+best(a<i64>, b<i64>) => <i64> := (a > b? | true => a | false => b).
+cell(r<u64>, c<u64>) => (index<u64>) :=
+  index := (r - 1u64) * 6u64 + c.
+
+#ScoreRows(seq-a<[u8]:4,1>, seq-b<[u8]:4,1>, seed<[i64]:1,30>, trace-table<[u8]:1,30>, start-row<u64>, start-column<u64>, mode<u64>) => <([i64]:1,30, [u8]:1,30)>
+  | :Start
+  | :Cell(scores<[i64]:1,30>, directions<[u8]:1,30>, row<u64>, column<u64>)
+  | :Done(scores<[i64]:1,30>, directions<[u8]:1,30>).
+#ScoreRows(seq-a, seq-b, seed, trace-table, start-row, start-column, mode) -> :Start
+  :Start
+    | mode == 0u64 -> :Cell([seed[i] | i <- 1u64..=30u64], [trace-table[i] | i <- 1u64..=30u64], start-row, start-column)
+    | mode == 1u64 -> :Cell([seed[i] | i <- 1u64..=30u64], trace-table, start-row, start-column)
+    | mode == 2u64 -> :Cell(seed, [trace-table[i] | i <- 1u64..=30u64], start-row, start-column)
+    | * -> :Cell(seed, trace-table, start-row, start-column)
+  :Cell(scores, directions, row, column)
+    | row > 5u64 -> :Done(scores, directions)
+    | column > 5u64 -> :Cell(scores, directions, row + 1u64, 2u64)
+    | * -> {
+        equal := seq-a[column - 1u64] == seq-b[row - 1u64]
+        gain := (equal? | true => 4i64 | false => 0i64 - 3i64)
+        diagonal := scores[cell(row - 1u64, column - 1u64)] + gain
+        up := scores[cell(row - 1u64, column)] - 5i64
+        left := scores[cell(row, column - 1u64)] + 2i64
+        score := best(diagonal, best(up, left))
+        direction := (score == up? | true => 7u8 | false => (score == diagonal? | true => 11u8 | false => 5u8))
+        ~next-scores := scores
+        ~next-directions := directions
+        next-scores[cell(row, column)] = score
+        next-directions[cell(row, column)] = direction
+      } -> :Cell(next-scores, next-directions, row, column + 1u64)
+  :Done(scores, directions) => (scores, directions).
+#ScoreRows(seq-a<[u8]:4,1>, seq-b<[u8]:4,1>, seed<[i64]:1,30>, trace-table<[u8]:1,30>, start-row<u64>, start-column<u64>, mode<u64>)

@@ -1,0 +1,258 @@
+{
+  "2x4/original": {
+    "changed": false,
+    "cases": 96
+  },
+  "2x4/decoded": {
+    "changed": false,
+    "cases": 96
+  },
+  "3x37/original": {
+    "changed": false,
+    "cases": 192
+  },
+  "3x37/decoded": {
+    "changed": false,
+    "cases": 192
+  },
+  "7x41/original": {
+    "changed": true,
+    "cases": 896
+  },
+  "7x41/decoded": {
+    "changed": true,
+    "cases": 896
+  },
+  "8x4/original": {
+    "changed": true,
+    "cases": 1152
+  },
+  "8x4/decoded": {
+    "changed": true,
+    "cases": 1152
+  },
+  "9x513/original": {
+    "changed": true,
+    "cases": 1440
+  },
+  "9x513/decoded": {
+    "changed": true,
+    "cases": 1440
+  },
+  "10x37/original": {
+    "changed": true,
+    "cases": 1760
+  },
+  "10x37/decoded": {
+    "changed": true,
+    "cases": 1760
+  },
+  "11x37/original": {
+    "changed": true,
+    "cases": 2112
+  },
+  "11x37/decoded": {
+    "changed": true,
+    "cases": 2112
+  },
+  "12x37/original": {
+    "changed": true,
+    "cases": 2496
+  },
+  "12x37/decoded": {
+    "changed": true,
+    "cases": 2496
+  },
+  "13x65/original": {
+    "changed": true,
+    "cases": 2912
+  },
+  "13x65/decoded": {
+    "changed": true,
+    "cases": 2912
+  },
+  "16x32/original": {
+    "changed": true,
+    "cases": 4352
+  },
+  "16x32/decoded": {
+    "changed": true,
+    "cases": 4352
+  },
+  "17x37/original": {
+    "changed": false,
+    "cases": 4896
+  },
+  "17x37/decoded": {
+    "changed": false,
+    "cases": 4896
+  },
+  "7x15888/original": {
+    "changed": true,
+    "cases": 896
+  },
+  "7x15888/decoded": {
+    "changed": true,
+    "cases": 896
+  },
+  "7x15889/original": {
+    "changed": true,
+    "cases": 896
+  },
+  "7x15889/decoded": {
+    "changed": true,
+    "cases": 896
+  },
+  "7x15890/original": {
+    "changed": true,
+    "cases": 896
+  },
+  "7x15890/decoded": {
+    "changed": true,
+    "cases": 896
+  },
+  "8x15822/original": {
+    "changed": true,
+    "cases": 1152
+  },
+  "8x15822/decoded": {
+    "changed": true,
+    "cases": 1152
+  },
+  "8x15823/original": {
+    "changed": true,
+    "cases": 1152
+  },
+  "8x15823/decoded": {
+    "changed": true,
+    "cases": 1152
+  },
+  "8x15824/original": {
+    "changed": true,
+    "cases": 1152
+  },
+  "8x15824/decoded": {
+    "changed": true,
+    "cases": 1152
+  },
+  "9x15756/original": {
+    "changed": true,
+    "cases": 1440
+  },
+  "9x15756/decoded": {
+    "changed": true,
+    "cases": 1440
+  },
+  "9x15757/original": {
+    "changed": true,
+    "cases": 1440
+  },
+  "9x15757/decoded": {
+    "changed": true,
+    "cases": 1440
+  },
+  "9x15758/original": {
+    "changed": true,
+    "cases": 1440
+  },
+  "9x15758/decoded": {
+    "changed": true,
+    "cases": 1440
+  },
+  "10x15690/original": {
+    "changed": true,
+    "cases": 1760
+  },
+  "10x15690/decoded": {
+    "changed": true,
+    "cases": 1760
+  },
+  "10x15691/original": {
+    "changed": true,
+    "cases": 1760
+  },
+  "10x15691/decoded": {
+    "changed": true,
+    "cases": 1760
+  },
+  "10x15692/original": {
+    "changed": true,
+    "cases": 1760
+  },
+  "10x15692/decoded": {
+    "changed": true,
+    "cases": 1760
+  },
+  "11x15624/original": {
+    "changed": true,
+    "cases": 2112
+  },
+  "11x15624/decoded": {
+    "changed": true,
+    "cases": 2112
+  },
+  "11x15625/original": {
+    "changed": true,
+    "cases": 2112
+  },
+  "11x15625/decoded": {
+    "changed": true,
+    "cases": 2112
+  },
+  "11x15626/original": {
+    "changed": true,
+    "cases": 2112
+  },
+  "11x15626/decoded": {
+    "changed": true,
+    "cases": 2112
+  },
+  "12x15558/original": {
+    "changed": true,
+    "cases": 2496
+  },
+  "12x15558/decoded": {
+    "changed": true,
+    "cases": 2496
+  },
+  "12x15559/original": {
+    "changed": true,
+    "cases": 2496
+  },
+  "12x15559/decoded": {
+    "changed": true,
+    "cases": 2496
+  },
+  "12x15560/original": {
+    "changed": true,
+    "cases": 2496
+  },
+  "12x15560/decoded": {
+    "changed": true,
+    "cases": 2496
+  },
+  "13x15492/original": {
+    "changed": true,
+    "cases": 2912
+  },
+  "13x15492/decoded": {
+    "changed": true,
+    "cases": 2912
+  },
+  "13x15493/original": {
+    "changed": true,
+    "cases": 2912
+  },
+  "13x15493/decoded": {
+    "changed": true,
+    "cases": 2912
+  },
+  "13x15494/original": {
+    "changed": true,
+    "cases": 2912
+  },
+  "13x15494/decoded": {
+    "changed": true,
+    "cases": 2912
+  }
+}

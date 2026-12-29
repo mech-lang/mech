@@ -1,0 +1,86 @@
+{
+  "case": "nw/large",
+  "baseline_clif_sha256": "5ed203ef94abef4ec33e086cabacf0f589d281c23e9991b1ee5ed3438a2dcf2b",
+  "candidate_clif_sha256": "2991a7c2e88f80849fbd80612eb951936fb55c21912dba02b4a02c2efaaeb90a",
+  "direct_guards": [
+    {
+      "block": "103",
+      "test": "v1103 = icmp uge v1102, v1088",
+      "old": "brif v1103, block725, block724",
+      "new": "jump block725",
+      "removed_route": [
+        "v1105 = iconst.i64 98",
+        "return v1104, v1105  ; v1104 = 1, v1105 = 98"
+      ]
+    },
+    {
+      "block": "117",
+      "test": "v1246 = icmp.i64 uge v1094, v7  ; v7 = 1",
+      "old": "brif v1246, block822, block821",
+      "new": "jump block822",
+      "removed_route": [
+        "v1249 = iconst.i64 112",
+        "return v1247, v1249  ; v1247 = 1, v1249 = 112"
+      ]
+    },
+    {
+      "block": "134",
+      "test": "v1395 = icmp_imm eq v1394, 0",
+      "old": "brif v1395, block864, block863",
+      "new": "jump block864",
+      "removed_route": [
+        "v1398 = iconst.i64 129",
+        "return v1396, v1398  ; v1396 = 1, v1398 = 129"
+      ]
+    },
+    {
+      "block": "140",
+      "test": "v1441 = icmp_imm eq v1440, 0",
+      "old": "brif v1441, block876, block875",
+      "new": "jump block876",
+      "removed_route": [
+        "v1444 = iconst.i64 135",
+        "return v1442, v1444  ; v1442 = 1, v1444 = 135"
+      ]
+    },
+    {
+      "block": "146",
+      "test": "v1486 = icmp_imm eq v1485, 0",
+      "old": "brif v1486, block888, block887",
+      "new": "jump block888",
+      "removed_route": [
+        "v1489 = iconst.i64 141",
+        "return v1487, v1489  ; v1487 = 1, v1489 = 141"
+      ]
+    },
+    {
+      "block": "187",
+      "test": "v1735 = icmp_imm eq v1734, 0",
+      "old": "brif v1735, block1002, block1001",
+      "new": "jump block1002",
+      "removed_route": [
+        "v1738 = iconst.i64 182",
+        "return v1736, v1738  ; v1736 = 1, v1738 = 182"
+      ]
+    },
+    {
+      "block": "191",
+      "test": "v1799 = icmp_imm eq v1798, 0",
+      "old": "brif v1799, block1022, block1021",
+      "new": "jump block1022",
+      "removed_route": [
+        "v1802 = iconst.i64 186",
+        "return v1800, v1802  ; v1800 = 1, v1802 = 186"
+      ]
+    },
+    {
+      "block": "216",
+      "test": "v2189 = uextend.i64 v2188",
+      "old": "brif v2189, block217, block1198",
+      "new": "jump block217",
+      "removed_route": [
+        "brif.i64 v28, block1199, block1201"
+      ]
+    }
+  ]
+}

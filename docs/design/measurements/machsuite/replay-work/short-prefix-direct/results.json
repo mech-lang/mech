@@ -1,0 +1,22 @@
+{
+  "thirds/original": 648,
+  "thirds/decoded": 648,
+  "inverted/original": 648,
+  "inverted/decoded": 648,
+  "aligned/original": 648,
+  "aligned/decoded": 648,
+  "wide/original": 648,
+  "wide/decoded": 648,
+  "full/original": 648,
+  "full/decoded": 648,
+  "pairs/original": 648,
+  "pairs/decoded": 648,
+  "long/original": 648,
+  "long/decoded": 648,
+  "lag/original": 648,
+  "lag/decoded": 648,
+  "wrong-origin/original": 648,
+  "wrong-origin/decoded": 648,
+  "clear-seed/original": 648,
+  "clear-seed/decoded": 648
+}

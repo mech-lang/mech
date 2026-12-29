@@ -1,0 +1,391 @@
+{
+  "original": {
+    "stencil3d/stock/entry/primary/C": {
+      "sha": "43d3c11242a14cb59fa196fa75f88463714dfe84f0f5fe002e81103a640a3604",
+      "entry": null
+    },
+    "stencil3d/stock/entry/primary/A": {
+      "sha": "44856bf40af1f728df63f53b702c9ed39d23fb37eeb48412f21ba489a55350b6",
+      "entry": 4294983808
+    },
+    "stencil3d/stock/entry/primary/B": {
+      "sha": "03534615e3509c31bce33dd35a417b17eca8339e7390aa99b84c02b2e34082e2",
+      "entry": 4294983808
+    },
+    "stencil3d/stock/entry/2e00/C": {
+      "sha": "43d3c11242a14cb59fa196fa75f88463714dfe84f0f5fe002e81103a640a3604",
+      "entry": null
+    },
+    "stencil3d/stock/entry/2e00/A": {
+      "sha": "62e4719477a7e5d1f5b71b0e2ce7402cd5bc0cfea3344a6ed4176acd9618a575",
+      "entry": 4294995456
+    },
+    "stencil3d/stock/entry/2e00/B": {
+      "sha": "cf930fed053676553845acce1dfdfb72f5db01e4323a700fc0938f42dd96bbaf",
+      "entry": 4294995456
+    },
+    "stencil3d/stock/entry/2e80/C": {
+      "sha": "43d3c11242a14cb59fa196fa75f88463714dfe84f0f5fe002e81103a640a3604",
+      "entry": null
+    },
+    "stencil3d/stock/entry/2e80/A": {
+      "sha": "70273ac8a46dbf159ddde5f8e8ccbaa0a9adaf33633faf9c8bb22b8d93759b89",
+      "entry": 4294995584
+    },
+    "stencil3d/stock/entry/2e80/B": {
+      "sha": "0e2b5c9bb2f8591bbb0ec7050a4199751e7859f57416f623f24e5062866cdc00",
+      "entry": 4294995584
+    },
+    "stencil3d/stock/entry/loop/C": {
+      "sha": "43d3c11242a14cb59fa196fa75f88463714dfe84f0f5fe002e81103a640a3604",
+      "entry": null
+    },
+    "stencil3d/stock/entry/loop/A": {
+      "sha": "a91a5b3ac25c98dd25c70354c5763f546c432f45c34b8cf092c8a50b1cc85566",
+      "entry": 4294995840
+    },
+    "stencil3d/stock/entry/loop/B": {
+      "sha": "72645132a7af36010fffcce25004c90503fc11e4a644d0e3c1d90ffb01d09df0",
+      "entry": 4294995880
+    },
+    "stencil3d/stock/whole/primary/C": {
+      "sha": "43d3c11242a14cb59fa196fa75f88463714dfe84f0f5fe002e81103a640a3604",
+      "entry": null
+    },
+    "stencil3d/stock/whole/primary/A": {
+      "sha": "1c8aca452847ac87bfd55c3931f1692a444f0781ddc58479df92729dfe74ba99",
+      "entry": 4294999936
+    },
+    "stencil3d/stock/whole/primary/B": {
+      "sha": "1f772030fad1d2fa3d17927c6b847d61b6578abe34ad43cb2f39dd7e1bc8ca69",
+      "entry": 4294999936
+    },
+    "stencil3d/stock/whole/2e00/C": {
+      "sha": "43d3c11242a14cb59fa196fa75f88463714dfe84f0f5fe002e81103a640a3604",
+      "entry": null
+    },
+    "stencil3d/stock/whole/2e00/A": {
+      "sha": "b74144dcfa4ce6e9b4561a104990c25e9695ef8a2b430a2fa43c4f5939c0392a",
+      "entry": 4294995456
+    },
+    "stencil3d/stock/whole/2e00/B": {
+      "sha": "cfa721bd2a58a94527bf0959f30b0e208fb9317cbf7539830d23049c8e9083f7",
+      "entry": 4294995456
+    },
+    "stencil3d/stock/whole/2e80/C": {
+      "sha": "43d3c11242a14cb59fa196fa75f88463714dfe84f0f5fe002e81103a640a3604",
+      "entry": null
+    },
+    "stencil3d/stock/whole/2e80/A": {
+      "sha": "4f1ca924eab8fcbdd2aaaf4e200b550daff3c2973399fa249f9de59a7905bbdd",
+      "entry": 4294995584
+    },
+    "stencil3d/stock/whole/2e80/B": {
+      "sha": "f36947a635abe1d5325b910c855fcfd8d43c24a3ff7425c998a7a42f524d3298",
+      "entry": 4294995584
+    },
+    "stencil3d/stock/whole/loop/C": {
+      "sha": "43d3c11242a14cb59fa196fa75f88463714dfe84f0f5fe002e81103a640a3604",
+      "entry": null
+    },
+    "stencil3d/stock/whole/loop/A": {
+      "sha": "7f36d078662b57632b744ac3b4c9958126b5a787852b204f4f5e444d15a885ca",
+      "entry": 4294995840
+    },
+    "stencil3d/stock/whole/loop/B": {
+      "sha": "382b81b2d5a438605aba2b54a0b5b63ab2573ed4b11c8e27ffb032f4a4f1629d",
+      "entry": 4294995864
+    },
+    "stencil3d/large/entry/primary/C": {
+      "sha": "0606620617a7fc3107ad2ee0fc50d3e029a48d500c09d93b55a983da3dbecc7c",
+      "entry": null
+    },
+    "stencil3d/large/entry/primary/A": {
+      "sha": "0a974dafb5d7c2366448e357be170f53093ee3d8eb18fd82a7ff2f24476d1845",
+      "entry": 4294991872
+    },
+    "stencil3d/large/entry/primary/B": {
+      "sha": "83f3fa604653a02c3294649ec18a5128e06e05815be42f8073744a318727152a",
+      "entry": 4294991872
+    },
+    "stencil3d/large/entry/2e00/C": {
+      "sha": "0606620617a7fc3107ad2ee0fc50d3e029a48d500c09d93b55a983da3dbecc7c",
+      "entry": null
+    },
+    "stencil3d/large/entry/2e00/A": {
+      "sha": "2e8233fd02eda79d0d9b8e5e3f33239e905bf5004fa3fddb92a39ef63cdb7be6",
+      "entry": 4294995456
+    },
+    "stencil3d/large/entry/2e00/B": {
+      "sha": "220a8267ff2264f0f1abb43ff540d88ae359fcf7c53931315f1da118b8ea71ad",
+      "entry": 4294995456
+    },
+    "stencil3d/large/entry/2e80/C": {
+      "sha": "0606620617a7fc3107ad2ee0fc50d3e029a48d500c09d93b55a983da3dbecc7c",
+      "entry": null
+    },
+    "stencil3d/large/entry/2e80/A": {
+      "sha": "699236e8c7c0d5297a99c27dfa7d046b9c61de7ba55645d0da431b51a1c03d17",
+      "entry": 4294995584
+    },
+    "stencil3d/large/entry/2e80/B": {
+      "sha": "9758aae13352dd890438f3e6055f5394062dfd8968db2af484c7046ba02e35c7",
+      "entry": 4294995584
+    },
+    "stencil3d/large/entry/loop/C": {
+      "sha": "0606620617a7fc3107ad2ee0fc50d3e029a48d500c09d93b55a983da3dbecc7c",
+      "entry": null
+    },
+    "stencil3d/large/entry/loop/A": {
+      "sha": "9e01ceb664b68489bdac8e412edcded987f2c28c8e85d2c0aab283b74ddda47e",
+      "entry": 4294995840
+    },
+    "stencil3d/large/entry/loop/B": {
+      "sha": "1cf74f45f04aa234aea436dc0f150a2c26f67f4052f0c2ba721f17790f8e8401",
+      "entry": 4294995812
+    },
+    "stencil3d/large/whole/primary/C": {
+      "sha": "0606620617a7fc3107ad2ee0fc50d3e029a48d500c09d93b55a983da3dbecc7c",
+      "entry": null
+    },
+    "stencil3d/large/whole/primary/A": {
+      "sha": "663774cc4d83c970ca33b100bd40bb10332e1ec3a8fd545624073ce8fe094beb",
+      "entry": 4294991744
+    },
+    "stencil3d/large/whole/primary/B": {
+      "sha": "8301d8b8c69b8e736358cc0665f8db767d82da3b18f0b8870efff122409d5196",
+      "entry": 4294991744
+    },
+    "stencil3d/large/whole/2e00/C": {
+      "sha": "0606620617a7fc3107ad2ee0fc50d3e029a48d500c09d93b55a983da3dbecc7c",
+      "entry": null
+    },
+    "stencil3d/large/whole/2e00/A": {
+      "sha": "89b795bd92605cfc28126f447a33fecde02924c6b1071df89d86da6b30c28a83",
+      "entry": 4294995456
+    },
+    "stencil3d/large/whole/2e00/B": {
+      "sha": "2d785ba8fa3c343b3153edc0c99d20d1b57552d42da4581a872d44e0d1e653ba",
+      "entry": 4294995456
+    },
+    "stencil3d/large/whole/2e80/C": {
+      "sha": "0606620617a7fc3107ad2ee0fc50d3e029a48d500c09d93b55a983da3dbecc7c",
+      "entry": null
+    },
+    "stencil3d/large/whole/2e80/A": {
+      "sha": "b270b2891843489d5ffd0870ad3a7f64bb5317cd0c58d67976d139cea10c7fa1",
+      "entry": 4294995584
+    },
+    "stencil3d/large/whole/2e80/B": {
+      "sha": "ae9f54079c2f88c5291bf782a540d44bc55891012462f20ab35df4169c735c3e",
+      "entry": 4294995584
+    },
+    "stencil3d/large/whole/loop/C": {
+      "sha": "0606620617a7fc3107ad2ee0fc50d3e029a48d500c09d93b55a983da3dbecc7c",
+      "entry": null
+    },
+    "stencil3d/large/whole/loop/A": {
+      "sha": "e004d95e2a02b96111ece87551fc75aaec9123841babc0b7f736c7aa0cda4f84",
+      "entry": 4294995840
+    },
+    "stencil3d/large/whole/loop/B": {
+      "sha": "ad800e03efb6fe2975df37dc47d19dc8dbe5c17e0d3df366012f5cf31ffb7e1d",
+      "entry": 4294995904
+    }
+  },
+  "verification": {
+    "stencil3d/stock/entry/primary/C": {
+      "sha": "43d3c11242a14cb59fa196fa75f88463714dfe84f0f5fe002e81103a640a3604",
+      "entry": null
+    },
+    "stencil3d/stock/entry/primary/A": {
+      "sha": "44856bf40af1f728df63f53b702c9ed39d23fb37eeb48412f21ba489a55350b6",
+      "entry": 4294983808
+    },
+    "stencil3d/stock/entry/primary/B": {
+      "sha": "03534615e3509c31bce33dd35a417b17eca8339e7390aa99b84c02b2e34082e2",
+      "entry": 4294983808
+    },
+    "stencil3d/stock/entry/2e00/C": {
+      "sha": "43d3c11242a14cb59fa196fa75f88463714dfe84f0f5fe002e81103a640a3604",
+      "entry": null
+    },
+    "stencil3d/stock/entry/2e00/A": {
+      "sha": "62e4719477a7e5d1f5b71b0e2ce7402cd5bc0cfea3344a6ed4176acd9618a575",
+      "entry": 4294995456
+    },
+    "stencil3d/stock/entry/2e00/B": {
+      "sha": "cf930fed053676553845acce1dfdfb72f5db01e4323a700fc0938f42dd96bbaf",
+      "entry": 4294995456
+    },
+    "stencil3d/stock/entry/2e80/C": {
+      "sha": "43d3c11242a14cb59fa196fa75f88463714dfe84f0f5fe002e81103a640a3604",
+      "entry": null
+    },
+    "stencil3d/stock/entry/2e80/A": {
+      "sha": "70273ac8a46dbf159ddde5f8e8ccbaa0a9adaf33633faf9c8bb22b8d93759b89",
+      "entry": 4294995584
+    },
+    "stencil3d/stock/entry/2e80/B": {
+      "sha": "0e2b5c9bb2f8591bbb0ec7050a4199751e7859f57416f623f24e5062866cdc00",
+      "entry": 4294995584
+    },
+    "stencil3d/stock/entry/loop/C": {
+      "sha": "43d3c11242a14cb59fa196fa75f88463714dfe84f0f5fe002e81103a640a3604",
+      "entry": null
+    },
+    "stencil3d/stock/entry/loop/A": {
+      "sha": "a91a5b3ac25c98dd25c70354c5763f546c432f45c34b8cf092c8a50b1cc85566",
+      "entry": 4294995840
+    },
+    "stencil3d/stock/entry/loop/B": {
+      "sha": "72645132a7af36010fffcce25004c90503fc11e4a644d0e3c1d90ffb01d09df0",
+      "entry": 4294995880
+    },
+    "stencil3d/stock/whole/primary/C": {
+      "sha": "43d3c11242a14cb59fa196fa75f88463714dfe84f0f5fe002e81103a640a3604",
+      "entry": null
+    },
+    "stencil3d/stock/whole/primary/A": {
+      "sha": "1c8aca452847ac87bfd55c3931f1692a444f0781ddc58479df92729dfe74ba99",
+      "entry": 4294999936
+    },
+    "stencil3d/stock/whole/primary/B": {
+      "sha": "1f772030fad1d2fa3d17927c6b847d61b6578abe34ad43cb2f39dd7e1bc8ca69",
+      "entry": 4294999936
+    },
+    "stencil3d/stock/whole/2e00/C": {
+      "sha": "43d3c11242a14cb59fa196fa75f88463714dfe84f0f5fe002e81103a640a3604",
+      "entry": null
+    },
+    "stencil3d/stock/whole/2e00/A": {
+      "sha": "b74144dcfa4ce6e9b4561a104990c25e9695ef8a2b430a2fa43c4f5939c0392a",
+      "entry": 4294995456
+    },
+    "stencil3d/stock/whole/2e00/B": {
+      "sha": "cfa721bd2a58a94527bf0959f30b0e208fb9317cbf7539830d23049c8e9083f7",
+      "entry": 4294995456
+    },
+    "stencil3d/stock/whole/2e80/C": {
+      "sha": "43d3c11242a14cb59fa196fa75f88463714dfe84f0f5fe002e81103a640a3604",
+      "entry": null
+    },
+    "stencil3d/stock/whole/2e80/A": {
+      "sha": "4f1ca924eab8fcbdd2aaaf4e200b550daff3c2973399fa249f9de59a7905bbdd",
+      "entry": 4294995584
+    },
+    "stencil3d/stock/whole/2e80/B": {
+      "sha": "f36947a635abe1d5325b910c855fcfd8d43c24a3ff7425c998a7a42f524d3298",
+      "entry": 4294995584
+    },
+    "stencil3d/stock/whole/loop/C": {
+      "sha": "43d3c11242a14cb59fa196fa75f88463714dfe84f0f5fe002e81103a640a3604",
+      "entry": null
+    },
+    "stencil3d/stock/whole/loop/A": {
+      "sha": "7f36d078662b57632b744ac3b4c9958126b5a787852b204f4f5e444d15a885ca",
+      "entry": 4294995840
+    },
+    "stencil3d/stock/whole/loop/B": {
+      "sha": "382b81b2d5a438605aba2b54a0b5b63ab2573ed4b11c8e27ffb032f4a4f1629d",
+      "entry": 4294995864
+    },
+    "stencil3d/large/entry/primary/C": {
+      "sha": "0606620617a7fc3107ad2ee0fc50d3e029a48d500c09d93b55a983da3dbecc7c",
+      "entry": null
+    },
+    "stencil3d/large/entry/primary/A": {
+      "sha": "0a974dafb5d7c2366448e357be170f53093ee3d8eb18fd82a7ff2f24476d1845",
+      "entry": 4294991872
+    },
+    "stencil3d/large/entry/primary/B": {
+      "sha": "83f3fa604653a02c3294649ec18a5128e06e05815be42f8073744a318727152a",
+      "entry": 4294991872
+    },
+    "stencil3d/large/entry/2e00/C": {
+      "sha": "0606620617a7fc3107ad2ee0fc50d3e029a48d500c09d93b55a983da3dbecc7c",
+      "entry": null
+    },
+    "stencil3d/large/entry/2e00/A": {
+      "sha": "2e8233fd02eda79d0d9b8e5e3f33239e905bf5004fa3fddb92a39ef63cdb7be6",
+      "entry": 4294995456
+    },
+    "stencil3d/large/entry/2e00/B": {
+      "sha": "220a8267ff2264f0f1abb43ff540d88ae359fcf7c53931315f1da118b8ea71ad",
+      "entry": 4294995456
+    },
+    "stencil3d/large/entry/2e80/C": {
+      "sha": "0606620617a7fc3107ad2ee0fc50d3e029a48d500c09d93b55a983da3dbecc7c",
+      "entry": null
+    },
+    "stencil3d/large/entry/2e80/A": {
+      "sha": "699236e8c7c0d5297a99c27dfa7d046b9c61de7ba55645d0da431b51a1c03d17",
+      "entry": 4294995584
+    },
+    "stencil3d/large/entry/2e80/B": {
+      "sha": "9758aae13352dd890438f3e6055f5394062dfd8968db2af484c7046ba02e35c7",
+      "entry": 4294995584
+    },
+    "stencil3d/large/entry/loop/C": {
+      "sha": "0606620617a7fc3107ad2ee0fc50d3e029a48d500c09d93b55a983da3dbecc7c",
+      "entry": null
+    },
+    "stencil3d/large/entry/loop/A": {
+      "sha": "9e01ceb664b68489bdac8e412edcded987f2c28c8e85d2c0aab283b74ddda47e",
+      "entry": 4294995840
+    },
+    "stencil3d/large/entry/loop/B": {
+      "sha": "1cf74f45f04aa234aea436dc0f150a2c26f67f4052f0c2ba721f17790f8e8401",
+      "entry": 4294995812
+    },
+    "stencil3d/large/whole/primary/C": {
+      "sha": "0606620617a7fc3107ad2ee0fc50d3e029a48d500c09d93b55a983da3dbecc7c",
+      "entry": null
+    },
+    "stencil3d/large/whole/primary/A": {
+      "sha": "663774cc4d83c970ca33b100bd40bb10332e1ec3a8fd545624073ce8fe094beb",
+      "entry": 4294991744
+    },
+    "stencil3d/large/whole/primary/B": {
+      "sha": "8301d8b8c69b8e736358cc0665f8db767d82da3b18f0b8870efff122409d5196",
+      "entry": 4294991744
+    },
+    "stencil3d/large/whole/2e00/C": {
+      "sha": "0606620617a7fc3107ad2ee0fc50d3e029a48d500c09d93b55a983da3dbecc7c",
+      "entry": null
+    },
+    "stencil3d/large/whole/2e00/A": {
+      "sha": "89b795bd92605cfc28126f447a33fecde02924c6b1071df89d86da6b30c28a83",
+      "entry": 4294995456
+    },
+    "stencil3d/large/whole/2e00/B": {
+      "sha": "2d785ba8fa3c343b3153edc0c99d20d1b57552d42da4581a872d44e0d1e653ba",
+      "entry": 4294995456
+    },
+    "stencil3d/large/whole/2e80/C": {
+      "sha": "0606620617a7fc3107ad2ee0fc50d3e029a48d500c09d93b55a983da3dbecc7c",
+      "entry": null
+    },
+    "stencil3d/large/whole/2e80/A": {
+      "sha": "b270b2891843489d5ffd0870ad3a7f64bb5317cd0c58d67976d139cea10c7fa1",
+      "entry": 4294995584
+    },
+    "stencil3d/large/whole/2e80/B": {
+      "sha": "ae9f54079c2f88c5291bf782a540d44bc55891012462f20ab35df4169c735c3e",
+      "entry": 4294995584
+    },
+    "stencil3d/large/whole/loop/C": {
+      "sha": "0606620617a7fc3107ad2ee0fc50d3e029a48d500c09d93b55a983da3dbecc7c",
+      "entry": null
+    },
+    "stencil3d/large/whole/loop/A": {
+      "sha": "e004d95e2a02b96111ece87551fc75aaec9123841babc0b7f736c7aa0cda4f84",
+      "entry": 4294995840
+    },
+    "stencil3d/large/whole/loop/B": {
+      "sha": "ad800e03efb6fe2975df37dc47d19dc8dbe5c17e0d3df366012f5cf31ffb7e1d",
+      "entry": 4294995904
+    }
+  },
+  "mismatches": []
+}

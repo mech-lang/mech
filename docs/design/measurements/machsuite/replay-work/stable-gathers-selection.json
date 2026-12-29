@@ -1,0 +1,7 @@
+{
+  "baseline": "7916521099fc70ea0af55c58c6b6a21204963dcd",
+  "candidate": "373fe6122509439732162bd757d6beac5fdb0e76",
+  "optimization_result_sha256": "b3270c47f00b3a292d36083cc0d5c3ca34754849ebed62589e38c74b54fdccac",
+  "frozen_before_holdout": true,
+  "reason": "All three MD KNN sizes have lower point ratios on both boundaries. Both large, stock complete and small compiled entry improve with supported paired intervals. Preserve the local compiler change. Freeze before holdout qualification."
+}

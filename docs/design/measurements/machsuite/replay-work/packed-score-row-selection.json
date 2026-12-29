@@ -1,0 +1,7 @@
+{
+  "baseline": "3c59716bddbdaafeeb7d4fd277485b127b67e384",
+  "candidate": "61ee3e910e2fe752d9af10ff953e0a3b8f82c37a",
+  "optimization_result_sha256": "03793d43204f5072e06e09e4994954c5478dd814ea86a6120e4f5fcc9ecffd1f",
+  "frozen_before_holdout": true,
+  "reason": "Retain the general checked integer prefix schedule. Stock Needleman\u2013Wunsch improves at both boundaries in the primary and both controlled placements. Small entry improves in the primary and one alternate placement. Small complete calls vary by placement. Large complete loses 2.1% primarily and 1.2% at one alternate, with a primary upper Mech/C bound of 0.716\u00d7. Preserve the supported gains and test the remaining loop transfers as a separate change. Other optimization executables match byte for byte."
+}

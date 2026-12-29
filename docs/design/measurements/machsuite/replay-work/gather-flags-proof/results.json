@@ -1,0 +1,212 @@
+{
+  "ellpack/small": {
+    "before": {
+      "sha": "a69fb78f734ca842afc07f43e34163d2ba67f0bcd5a78b7fee8c36942828ee87",
+      "fold": {
+        "fixed_width": 10,
+        "gather_length": 247,
+        "header": 7,
+        "rows": 247,
+        "seed_bits": 0,
+        "term_capacity": 2470,
+        "unrolled": true
+      },
+      "hot": {
+        "ldp": 5,
+        "cmp": 11,
+        "b.hs": 10,
+        "ldr": 20,
+        "fmul": 10,
+        "fadd": 10,
+        "str": 1,
+        "add": 4,
+        "b.eq": 1,
+        "mov": 1,
+        "b": 1
+      },
+      "bounds": [
+        24,
+        316
+      ],
+      "leaf_bytes": 344,
+      "instructions": 74
+    },
+    "after": {
+      "sha": "cb42edf9136a65884631956ffc274c1f7939cd8b137a59c54e387d75af07573a",
+      "fold": {
+        "fixed_width": 10,
+        "gather_length": 247,
+        "header": 7,
+        "rows": 247,
+        "seed_bits": 0,
+        "term_capacity": 2470,
+        "unrolled": true
+      },
+      "hot": {
+        "ldp": 5,
+        "mov": 4,
+        "cmp": 4,
+        "ccmp": 7,
+        "b.hs": 3,
+        "ldr": 20,
+        "fmul": 10,
+        "fadd": 10,
+        "str": 1,
+        "add": 4,
+        "b.eq": 1,
+        "b": 1
+      },
+      "bounds": [
+        24,
+        300
+      ],
+      "leaf_bytes": 328,
+      "instructions": 70
+    },
+    "body_pct": [
+      96.08497723823976,
+      95.05628976994616
+    ],
+    "strict_c": 48
+  },
+  "ellpack/stock": {
+    "before": {
+      "sha": "90027e2f3a0a2ba65231655408a2fff84d60966e02e1e7cbcc2f3f7ea4a5cdf0",
+      "fold": {
+        "fixed_width": 10,
+        "gather_length": 494,
+        "header": 7,
+        "rows": 494,
+        "seed_bits": 0,
+        "term_capacity": 4940,
+        "unrolled": true
+      },
+      "hot": {
+        "ldp": 5,
+        "cmp": 11,
+        "b.hs": 10,
+        "ldr": 20,
+        "fmul": 10,
+        "fadd": 10,
+        "str": 1,
+        "add": 4,
+        "b.eq": 1,
+        "mov": 1,
+        "b": 1
+      },
+      "bounds": [
+        24,
+        316
+      ],
+      "leaf_bytes": 344,
+      "instructions": 74
+    },
+    "after": {
+      "sha": "c4bb77f81cc7208a96a05730ccfe22b2752f44581b5962df71ac290f304aa772",
+      "fold": {
+        "fixed_width": 10,
+        "gather_length": 494,
+        "header": 7,
+        "rows": 494,
+        "seed_bits": 0,
+        "term_capacity": 4940,
+        "unrolled": true
+      },
+      "hot": {
+        "ldp": 5,
+        "mov": 4,
+        "cmp": 4,
+        "ccmp": 7,
+        "b.hs": 3,
+        "ldr": 20,
+        "fmul": 10,
+        "fadd": 10,
+        "str": 1,
+        "add": 4,
+        "b.eq": 1,
+        "b": 1
+      },
+      "bounds": [
+        24,
+        300
+      ],
+      "leaf_bytes": 328,
+      "instructions": 70
+    },
+    "body_pct": [
+      97.67871274070166,
+      97.16981132075472
+    ],
+    "strict_c": 48
+  },
+  "ellpack/large": {
+    "before": {
+      "sha": "bf723f986f5158c1b9d2c8463f365564f3cc9da6796c82454bcd15c8013d4740",
+      "fold": {
+        "fixed_width": 10,
+        "gather_length": 988,
+        "header": 7,
+        "rows": 988,
+        "seed_bits": 0,
+        "term_capacity": 9880,
+        "unrolled": true
+      },
+      "hot": {
+        "ldp": 5,
+        "cmp": 11,
+        "b.hs": 10,
+        "ldr": 20,
+        "fmul": 10,
+        "fadd": 10,
+        "str": 1,
+        "add": 4,
+        "b.eq": 1,
+        "mov": 1,
+        "b": 1
+      },
+      "bounds": [
+        28,
+        320
+      ],
+      "leaf_bytes": 348,
+      "instructions": 74
+    },
+    "after": {
+      "sha": "d550bfe97056085153f3b2f36df4ee9f42334061a0b60c749038a518475123d0",
+      "fold": {
+        "fixed_width": 10,
+        "gather_length": 988,
+        "header": 7,
+        "rows": 988,
+        "seed_bits": 0,
+        "term_capacity": 9880,
+        "unrolled": true
+      },
+      "hot": {
+        "ldp": 5,
+        "mov": 4,
+        "cmp": 4,
+        "ccmp": 7,
+        "b.hs": 3,
+        "ldr": 20,
+        "fmul": 10,
+        "fadd": 10,
+        "str": 1,
+        "add": 4,
+        "b.eq": 1,
+        "b": 1
+      },
+      "bounds": [
+        28,
+        304
+      ],
+      "leaf_bytes": 332,
+      "instructions": 70
+    },
+    "body_pct": [
+      98.96751447997985,
+      98.75311720698254
+    ],
+    "strict_c": 48
+  }
+}

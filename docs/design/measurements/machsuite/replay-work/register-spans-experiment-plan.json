@@ -1,0 +1,14 @@
+{
+  "previous": "e1a42d5ca86fedb4d56d4d798a447464d543c5dd",
+  "candidate": "155dd33a6bb36593cba7010624d59df800b67ba9",
+  "profile": "01f53c66d259c1e21ef842272825f6f395bea9447726723a1936c55caff4420b",
+  "proof": "309f0ab4b6a4d8143d7ed258a7286456e7a3fff346f3b91a4cd80e74f44532af",
+  "changed": [
+    "merge/small",
+    "merge/stock",
+    "merge/large"
+  ],
+  "hypothesis": "Select four cells directly in registers after reflection. Remove all eight indexed scratch reads per group while retaining both mirrored scratch stores. Count the additional conditional selects and compare the wider hot loops.",
+  "design": "All 30 primary cases. Every changed case gets two fixed entries and a dominant-paired-loop matched arm. Four equal layout weights with 48 paired blocks and all six ABC orders eight times per layout and boundary. 10000 bootstrap draws. Compiled entry and complete call.",
+  "criterion": "Retain supported local gains in changed cases. Diagnose confirmed tradeoffs. Ignore variation on identical workers. Parity requires both unrounded upper 95% Mech/C bounds below one. Freeze before opening holdout."
+}

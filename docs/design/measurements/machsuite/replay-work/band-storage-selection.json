@@ -1,0 +1,7 @@
+{
+  "baseline": "6802f5311e84a0fe3a746370e2b154a5f75bbb65",
+  "candidate": "6545c916b2900177b2920603829616b7ff94ba2b",
+  "optimization_result_sha256": "ba9b430b730a9bb06cc8008df8c2564a3661e234b80fcf13a0479200b41e30e5",
+  "frozen_before_holdout": true,
+  "reason": "Restore the pre-regression machine code for both large interrupted row layouts and retain the previous faster code on the two winning layouts. Both changed sizes have supported improvements at each boundary. Complete calls gained 9.1% and compiled entry 10.7% across those two cases. Other 28 optimization cases byte-identical. Freeze before holdout."
+}

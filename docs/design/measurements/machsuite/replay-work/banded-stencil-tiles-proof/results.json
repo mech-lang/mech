@@ -1,0 +1,485 @@
+{
+  "stencil2d/large": {
+    "before": {
+      "sha": "7219e578cbc26253183a35439c72c41f313be1bbaf46a881a8d68f8b2d260394",
+      "addresses": {
+        "whole": 4295221120,
+        "entry": 4295221120
+      },
+      "body": [
+        {
+          "start": 552,
+          "end": 1056,
+          "load_bytes": 240,
+          "store_bytes": 192,
+          "stack_accesses": 0,
+          "instructions": 127,
+          "operations": {
+            "add": 25,
+            "lsl": 7,
+            "ldr": 9,
+            "ldur": 6,
+            "smull.4s": 3,
+            "smlal.4s": 24,
+            "sshll.2d": 6,
+            "str": 12,
+            "sshll2.2d": 6,
+            "smull2.4s": 3,
+            "smlal2.4s": 24,
+            "cmp": 1,
+            "b.lo": 1
+          }
+        }
+      ],
+      "leaf_bytes": 2072,
+      "scan_loops": [
+        {
+          "start": 48,
+          "end": 228,
+          "instructions": 46,
+          "load_bytes": 256,
+          "store_bytes": 64,
+          "stack_accesses": 0
+        }
+      ]
+    },
+    "after": {
+      "sha": "63c541f118f1a3d47ea85ec46a30ef772a6a55745d641be61592ec00779095fd",
+      "addresses": {
+        "whole": 4295221120,
+        "entry": 4295221120
+      },
+      "body": [
+        {
+          "start": 408,
+          "end": 812,
+          "instructions": 102,
+          "operations": {
+            "ldp": 4,
+            "ldr": 2,
+            "smull.4s": 2,
+            "smlal.4s": 16,
+            "sqxtn.2s": 6,
+            "sqxtn2.4s": 6,
+            "sqxtn.4h": 4,
+            "sqxtn2.8h": 4,
+            "ext.16b": 4,
+            "sshll.2d": 4,
+            "sshll2.2d": 4,
+            "stp": 4,
+            "smull2.4s": 2,
+            "smlal2.4s": 16,
+            "add": 5,
+            "mov": 2,
+            "abs.8h": 4,
+            "umax.8h": 4,
+            "cmp": 1,
+            "b.eq": 1,
+            "mov.16b": 6,
+            "b": 1
+          },
+          "load_bytes": 160,
+          "store_bytes": 128,
+          "stack_accesses": 0
+        },
+        {
+          "start": 1036,
+          "end": 1440,
+          "instructions": 102,
+          "operations": {
+            "ldp": 4,
+            "ldr": 2,
+            "smull.4s": 2,
+            "smlal.4s": 16,
+            "sqxtn.2s": 6,
+            "sqxtn2.4s": 6,
+            "sqxtn.4h": 4,
+            "sqxtn2.8h": 4,
+            "ext.16b": 4,
+            "sshll.2d": 4,
+            "sshll2.2d": 4,
+            "stp": 4,
+            "smull2.4s": 2,
+            "smlal2.4s": 16,
+            "add": 5,
+            "mov": 2,
+            "abs.8h": 4,
+            "umax.8h": 4,
+            "cmp": 1,
+            "b.eq": 1,
+            "mov.16b": 6,
+            "b": 1
+          },
+          "load_bytes": 160,
+          "store_bytes": 128,
+          "stack_accesses": 0
+        },
+        {
+          "start": 1664,
+          "end": 2068,
+          "instructions": 102,
+          "operations": {
+            "ldp": 4,
+            "ldr": 2,
+            "smull.4s": 2,
+            "smlal.4s": 16,
+            "sqxtn.2s": 6,
+            "sqxtn2.4s": 6,
+            "sqxtn.4h": 4,
+            "sqxtn2.8h": 4,
+            "ext.16b": 4,
+            "sshll.2d": 4,
+            "sshll2.2d": 4,
+            "stp": 4,
+            "smull2.4s": 2,
+            "smlal2.4s": 16,
+            "add": 4,
+            "mov": 3,
+            "abs.8h": 4,
+            "umax.8h": 4,
+            "cmp": 1,
+            "b.eq": 1,
+            "mov.16b": 6,
+            "b": 1
+          },
+          "load_bytes": 160,
+          "store_bytes": 128,
+          "stack_accesses": 0
+        },
+        {
+          "start": 2480,
+          "end": 2888,
+          "instructions": 103,
+          "operations": {
+            "ldp": 4,
+            "ldr": 2,
+            "smull.4s": 2,
+            "smlal.4s": 16,
+            "sqxtn.2s": 6,
+            "sqxtn2.4s": 6,
+            "sqxtn.4h": 4,
+            "sqxtn2.8h": 4,
+            "ext.16b": 4,
+            "sshll.2d": 4,
+            "sshll2.2d": 4,
+            "stp": 4,
+            "smull2.4s": 2,
+            "smlal2.4s": 16,
+            "add": 5,
+            "mov": 3,
+            "abs.8h": 4,
+            "umax.8h": 4,
+            "cmp": 1,
+            "b.eq": 1,
+            "mov.16b": 6,
+            "b": 1
+          },
+          "load_bytes": 160,
+          "store_bytes": 128,
+          "stack_accesses": 0
+        }
+      ],
+      "leaf_bytes": 3180,
+      "scan_loops": []
+    },
+    "grid": 33153,
+    "height": 255,
+    "stripes": 16,
+    "bands": 19,
+    "band_rows": 14,
+    "source_and_packed_bytes": [
+      661002,
+      375040
+    ]
+  },
+  "stencil2d/small": {
+    "before": {
+      "sha": "2b6cb1a7702fcfcc898a451396096acc6ff2b7aa39479d44efabd45fb728ea3d",
+      "addresses": {
+        "whole": 4295195648,
+        "entry": 4295195776
+      },
+      "body": [
+        {
+          "start": 540,
+          "end": 1012,
+          "load_bytes": 240,
+          "store_bytes": 192,
+          "stack_accesses": 0,
+          "instructions": 119,
+          "operations": {
+            "add": 18,
+            "ldr": 5,
+            "ldur": 10,
+            "smull.4s": 3,
+            "smlal.4s": 24,
+            "sshll.2d": 6,
+            "lsl": 6,
+            "str": 12,
+            "sshll2.2d": 6,
+            "smull2.4s": 3,
+            "smlal2.4s": 24,
+            "cmp": 1,
+            "b.lo": 1
+          }
+        }
+      ],
+      "leaf_bytes": 1896,
+      "scan_loops": [
+        {
+          "start": 52,
+          "end": 232,
+          "instructions": 46,
+          "load_bytes": 256,
+          "store_bytes": 64,
+          "stack_accesses": 0
+        }
+      ]
+    },
+    "after": {
+      "sha": "2b6cb1a7702fcfcc898a451396096acc6ff2b7aa39479d44efabd45fb728ea3d",
+      "addresses": {
+        "whole": 4295195648,
+        "entry": 4295195776
+      },
+      "body": [
+        {
+          "start": 540,
+          "end": 1012,
+          "load_bytes": 240,
+          "store_bytes": 192,
+          "stack_accesses": 0,
+          "instructions": 119,
+          "operations": {
+            "add": 18,
+            "ldr": 5,
+            "ldur": 10,
+            "smull.4s": 3,
+            "smlal.4s": 24,
+            "sshll.2d": 6,
+            "lsl": 6,
+            "str": 12,
+            "sshll2.2d": 6,
+            "smull2.4s": 3,
+            "smlal2.4s": 24,
+            "cmp": 1,
+            "b.lo": 1
+          }
+        }
+      ],
+      "leaf_bytes": 1896,
+      "scan_loops": [
+        {
+          "start": 52,
+          "end": 232,
+          "instructions": 46,
+          "load_bytes": 256,
+          "store_bytes": 64,
+          "stack_accesses": 0
+        }
+      ]
+    },
+    "grid": 1953,
+    "height": 61,
+    "stripes": 4,
+    "bands": 0,
+    "band_rows": 64,
+    "source_and_packed_bytes": [
+      39306,
+      39306
+    ]
+  },
+  "stencil2d/stock": {
+    "before": {
+      "sha": "f2641cd16d12f443ca715754a806721fdf120c070fcce48336f65b31175c291e",
+      "addresses": {
+        "whole": 4295227136,
+        "entry": 4295227136
+      },
+      "body": [
+        {
+          "start": 480,
+          "end": 968,
+          "load_bytes": 240,
+          "store_bytes": 192,
+          "stack_accesses": 0,
+          "instructions": 123,
+          "operations": {
+            "add": 21,
+            "lsl": 7,
+            "ldr": 7,
+            "ldur": 8,
+            "smull.4s": 3,
+            "smlal.4s": 24,
+            "sshll.2d": 6,
+            "str": 12,
+            "sshll2.2d": 6,
+            "smull2.4s": 3,
+            "smlal2.4s": 24,
+            "cmp": 1,
+            "b.lo": 1
+          }
+        }
+      ],
+      "leaf_bytes": 1932,
+      "scan_loops": [
+        {
+          "start": 36,
+          "end": 216,
+          "instructions": 46,
+          "load_bytes": 256,
+          "store_bytes": 64,
+          "stack_accesses": 0
+        }
+      ]
+    },
+    "after": {
+      "sha": "22ec72723fd755dbe42cfe4743cba3c6c654590e829f9e5f4d680120f71552aa",
+      "addresses": {
+        "whole": 4295227136,
+        "entry": 4295227136
+      },
+      "body": [
+        {
+          "start": 408,
+          "end": 808,
+          "instructions": 101,
+          "operations": {
+            "ldp": 4,
+            "ldr": 2,
+            "smull.4s": 2,
+            "smlal.4s": 16,
+            "sqxtn.2s": 6,
+            "sqxtn2.4s": 6,
+            "sqxtn.4h": 4,
+            "sqxtn2.8h": 4,
+            "ext.16b": 4,
+            "sshll.2d": 4,
+            "sshll2.2d": 4,
+            "stp": 4,
+            "smull2.4s": 2,
+            "smlal2.4s": 16,
+            "add": 5,
+            "abs.8h": 4,
+            "umax.8h": 4,
+            "cmp": 1,
+            "b.eq": 1,
+            "mov": 1,
+            "mov.16b": 6,
+            "b": 1
+          },
+          "load_bytes": 160,
+          "store_bytes": 128,
+          "stack_accesses": 0
+        },
+        {
+          "start": 1032,
+          "end": 1432,
+          "instructions": 101,
+          "operations": {
+            "ldp": 4,
+            "ldr": 2,
+            "smull.4s": 2,
+            "smlal.4s": 16,
+            "sqxtn.2s": 6,
+            "sqxtn2.4s": 6,
+            "sqxtn.4h": 4,
+            "sqxtn2.8h": 4,
+            "ext.16b": 4,
+            "sshll.2d": 4,
+            "sshll2.2d": 4,
+            "stp": 4,
+            "smull2.4s": 2,
+            "smlal2.4s": 16,
+            "add": 5,
+            "abs.8h": 4,
+            "umax.8h": 4,
+            "cmp": 1,
+            "b.eq": 1,
+            "mov": 1,
+            "mov.16b": 6,
+            "b": 1
+          },
+          "load_bytes": 160,
+          "store_bytes": 128,
+          "stack_accesses": 0
+        },
+        {
+          "start": 1656,
+          "end": 2056,
+          "instructions": 101,
+          "operations": {
+            "ldp": 4,
+            "ldr": 2,
+            "smull.4s": 2,
+            "smlal.4s": 16,
+            "sqxtn.2s": 6,
+            "sqxtn2.4s": 6,
+            "sqxtn.4h": 4,
+            "sqxtn2.8h": 4,
+            "ext.16b": 4,
+            "sshll.2d": 4,
+            "sshll2.2d": 4,
+            "stp": 4,
+            "smull2.4s": 2,
+            "smlal2.4s": 16,
+            "add": 5,
+            "abs.8h": 4,
+            "umax.8h": 4,
+            "cmp": 1,
+            "b.eq": 1,
+            "mov": 1,
+            "mov.16b": 6,
+            "b": 1
+          },
+          "load_bytes": 160,
+          "store_bytes": 128,
+          "stack_accesses": 0
+        },
+        {
+          "start": 2276,
+          "end": 2676,
+          "instructions": 101,
+          "operations": {
+            "ldp": 4,
+            "ldr": 2,
+            "smull.4s": 2,
+            "smlal.4s": 16,
+            "sqxtn.2s": 6,
+            "sqxtn2.4s": 6,
+            "sqxtn.4h": 4,
+            "sqxtn2.8h": 4,
+            "ext.16b": 4,
+            "sshll.2d": 4,
+            "sshll2.2d": 4,
+            "stp": 4,
+            "smull2.4s": 2,
+            "smlal2.4s": 16,
+            "add": 5,
+            "abs.8h": 4,
+            "umax.8h": 4,
+            "cmp": 1,
+            "b.eq": 1,
+            "mov": 1,
+            "mov.16b": 6,
+            "b": 1
+          },
+          "load_bytes": 160,
+          "store_bytes": 128,
+          "stack_accesses": 0
+        }
+      ],
+      "leaf_bytes": 2792,
+      "scan_loops": []
+    },
+    "grid": 8192,
+    "height": 126,
+    "stripes": 8,
+    "bands": 5,
+    "band_rows": 30,
+    "source_and_packed_bytes": [
+      164096,
+      87040
+    ]
+  }
+}

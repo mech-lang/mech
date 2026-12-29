@@ -1,0 +1,7 @@
+{
+  "baseline": "15c40902f247b7dd2d1b8191512836311aab8753",
+  "candidate": "4fc47b3ecd6ca28f9d5d5d9d6fa7f92aa30b5baa",
+  "optimization_result_sha256": "b2e850038da9c75f1b8d0d99c2a3380f6d153a08db2085177bcf4ebeb8c59ece",
+  "frozen_before_holdout": true,
+  "reason": "Retain the singleton compare and exchange. Small, stock and large Merge Sort gained 2.0%, 4.1%, 1.9% on complete calls and 6.1%, 3.9%, 2.0% at compiled entry. All six matched speedup intervals were positive, narrowly so for small complete calls. The other 27 pairs were byte-identical."
+}

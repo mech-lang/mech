@@ -1,0 +1,7 @@
+{
+  "baseline": "36ea9d0303818cbc14f848a4b9ac28195402d067",
+  "candidate": "40c870a730326a3a0ce390a61fe0e9c753cf92e5",
+  "optimization_result_sha256": "463cc350dd2d096ac7d05369813c99a0c13cdbfd5460e6ada1e0c34469727f78",
+  "selected": false,
+  "reason": "Processing two independent rows removed 19 instructions per pair, 136 to 117, by reusing ordered SIMD accumulation. The six primary intervals showed no supported gain. Large ELLPACK regressed 13.7% on complete calls and 28.6% at entry. The two diagnostic offsets favored stock complete by 16.4% and 48.4%, but large complete reversed from a 35.7% loss to a 40.7% gain across the same offsets. Keep the code and its placement evidence for follow-up. All 405 tests and 1,734 linked checks passed. The two profiles placed 93.5% to 98.8% of samples inside the paired loop. Its timed bytes matched, with a different profile address for large. The two kernels had equal entry and leaf addresses within every timed comparison. No holdout was measured."
+}

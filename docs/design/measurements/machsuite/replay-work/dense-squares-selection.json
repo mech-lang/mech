@@ -1,0 +1,7 @@
+{
+  "baseline": "42c472b642cb72d93f1f9b8223552c4af43ebe11",
+  "candidate": "f0f31cff3e27609e31b49b4395a16cddf927e107",
+  "optimization_result_sha256": "a6a68ec99135f866d45a338898abe94bafeeda3ae904c393caee57feace6dee0",
+  "frozen_before_holdout": true,
+  "reason": "Keep the dense producer and ordered square fold. All three affected Backprop sizes improve on both boundaries with matched placement. The paired 95% speedup intervals exceed +10% in every comparison. All other 27 optimization cases retain byte-identical executables. Backprop still needs more work to reach C parity. No holdout observations were used."
+}

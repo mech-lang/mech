@@ -1,0 +1,20 @@
+#CopyInterval(values<[i64]:1,12>, seed<[i64]:1,12>, first<u64>, width<u64>, start<u64>, mode<u64>) => <[i64]:1,12>
+  | :Start
+  | :Copy(values<[i64]:1,12>, scratch<[i64]:1,12>, width<u64>, first<u64>, at<u64>)
+  | :Done(result<[i64]:1,12>).
+#CopyInterval(values, seed, first, width, start, mode) -> :Start
+  :Start
+    | mode == 0u64 -> :Copy(values, [0i64 | i <- 1u64..=12u64], width, first, start)
+    | mode == 1u64 -> :Copy(values, seed, width, first, start)
+    | * -> :Copy(values, values, width, first, start)
+  :Copy(values, scratch, width, first, at)
+    | at < first + width * 2u64 -> {
+        midpoint := first + width
+        last := first + width * 2u64 - 1u64
+        index := (at < midpoint? | true => at | false => last - (at - midpoint))
+        ~next := scratch
+        next[at] = values[index]
+      } -> :Copy(values, next, width, first, at + 1u64)
+    | * -> :Done(scratch)
+  :Done(result) => result.
+#CopyInterval(values<[i64]:1,12>, seed<[i64]:1,12>, first<u64>, width<u64>, start<u64>, mode<u64>)

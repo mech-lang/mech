@@ -1,0 +1,138 @@
+{
+  "2x1/original": {
+    "comparisons": 320,
+    "changed": true
+  },
+  "2x1/decoded": {
+    "comparisons": 320,
+    "changed": true
+  },
+  "2x2/original": {
+    "comparisons": 320,
+    "changed": true
+  },
+  "2x2/decoded": {
+    "comparisons": 320,
+    "changed": true
+  },
+  "3x3/original": {
+    "comparisons": 320,
+    "changed": true
+  },
+  "3x3/decoded": {
+    "comparisons": 320,
+    "changed": true
+  },
+  "2x4/original": {
+    "comparisons": 320,
+    "changed": true
+  },
+  "2x4/decoded": {
+    "comparisons": 320,
+    "changed": true
+  },
+  "3x5/original": {
+    "comparisons": 320,
+    "changed": true
+  },
+  "3x5/decoded": {
+    "comparisons": 320,
+    "changed": true
+  },
+  "2x6/original": {
+    "comparisons": 320,
+    "changed": true
+  },
+  "2x6/decoded": {
+    "comparisons": 320,
+    "changed": true
+  },
+  "4x7/original": {
+    "comparisons": 320,
+    "changed": true
+  },
+  "4x7/decoded": {
+    "comparisons": 320,
+    "changed": true
+  },
+  "5x8/original": {
+    "comparisons": 320,
+    "changed": true
+  },
+  "5x8/decoded": {
+    "comparisons": 320,
+    "changed": true
+  },
+  "6x9/original": {
+    "comparisons": 320,
+    "changed": true
+  },
+  "6x9/decoded": {
+    "comparisons": 320,
+    "changed": true
+  },
+  "3x10/original": {
+    "comparisons": 320,
+    "changed": true
+  },
+  "3x10/decoded": {
+    "comparisons": 320,
+    "changed": true
+  },
+  "4x11/original": {
+    "comparisons": 320,
+    "changed": true
+  },
+  "4x11/decoded": {
+    "comparisons": 320,
+    "changed": true
+  },
+  "5x12/original": {
+    "comparisons": 320,
+    "changed": true
+  },
+  "5x12/decoded": {
+    "comparisons": 320,
+    "changed": true
+  },
+  "2x13/original": {
+    "comparisons": 320,
+    "changed": true
+  },
+  "2x13/decoded": {
+    "comparisons": 320,
+    "changed": true
+  },
+  "11x17/original": {
+    "comparisons": 320,
+    "changed": true
+  },
+  "11x17/decoded": {
+    "comparisons": 320,
+    "changed": true
+  },
+  "12x33/original": {
+    "comparisons": 320,
+    "changed": true
+  },
+  "12x33/decoded": {
+    "comparisons": 320,
+    "changed": true
+  },
+  "4x65/original": {
+    "comparisons": 320,
+    "changed": true
+  },
+  "4x65/decoded": {
+    "comparisons": 320,
+    "changed": true
+  },
+  "9x66/original": {
+    "comparisons": 320,
+    "changed": true
+  },
+  "9x66/decoded": {
+    "comparisons": 320,
+    "changed": true
+  }
+}

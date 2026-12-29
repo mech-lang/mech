@@ -1,0 +1,995 @@
+{
+  "stencil2d/small": {
+    "before": {
+      "code_bytes": 4280,
+      "frame": 320,
+      "sha256": "c010deece4b8051c5107abc1b72259d8b1f6addec61355f1a4ce84b02e67ee2a",
+      "guards": 19
+    },
+    "after": {
+      "code_bytes": 3772,
+      "frame": 320,
+      "sha256": "eb892fa8fa3c85f078353747c290a6ae36c4bf7e4af5eb85cd16d1d3050700ef",
+      "guards": 28
+    },
+    "removed": [
+      [
+        "brif v998, block599, block617",
+        "jump block599"
+      ],
+      [
+        "brif v946, block553, block571",
+        "jump block553"
+      ],
+      [
+        "brif v894, block507, block525",
+        "jump block507"
+      ],
+      [
+        "brif v842, block461, block479",
+        "jump block461"
+      ],
+      [
+        "brif v790, block415, block433",
+        "jump block415"
+      ],
+      [
+        "brif v738, block369, block387",
+        "jump block369"
+      ],
+      [
+        "brif v686, block323, block341",
+        "jump block323"
+      ],
+      [
+        "brif v634, block277, block295",
+        "jump block277"
+      ],
+      [
+        "brif v330, block183, block182",
+        "jump block183"
+      ]
+    ]
+  },
+  "radix/small": {
+    "before": {
+      "code_bytes": 11312,
+      "frame": 464,
+      "sha256": "af605b8ae8fa82a53c02c83b419fc938567b080e53faf205af0a131865750d06",
+      "guards": 16
+    },
+    "after": {
+      "code_bytes": 11100,
+      "frame": 464,
+      "sha256": "8a09057ad1629a6602f2d4cc45ec91163a4fdbc4e3f3bce35b3222dac3df3b0f",
+      "guards": 20
+    },
+    "removed": [
+      [
+        "brif v1430, block906, block905",
+        "jump block906"
+      ],
+      [
+        "brif v2462, block1331, block1330",
+        "jump block1331"
+      ],
+      [
+        "brif v3698, block1845, block1844",
+        "jump block1845"
+      ],
+      [
+        "brif v4468, block2128, block2127",
+        "jump block2128"
+      ]
+    ]
+  },
+  "merge/small": {
+    "before": {
+      "code_bytes": 5296,
+      "frame": 352,
+      "sha256": "ae7fe605d341b9595122d3c2b9a2c33661248f4178761987282068d525c97252",
+      "guards": 5
+    },
+    "after": {
+      "code_bytes": 5256,
+      "frame": 352,
+      "sha256": "3d4f22248eaa4a9ecd067c99ccdc66e521e7c03ea2ad04a63ad650e5af57cba6",
+      "guards": 6
+    },
+    "removed": [
+      [
+        "brif v1531, block810, block809",
+        "jump block810"
+      ]
+    ]
+  },
+  "nw/small": {
+    "before": {
+      "code_bytes": 7372,
+      "frame": 512,
+      "sha256": "ad5b36694bc8814f38157bb35448ee7b8aade84e7e5a7b1a3c85ca91ca97eaba",
+      "guards": 18
+    },
+    "after": {
+      "code_bytes": 7108,
+      "frame": 496,
+      "sha256": "956fcd6831b84a149379c7c02714558cad5f5c9d81388befa7ad835064adf1a4",
+      "guards": 23
+    },
+    "removed": [
+      [
+        "brif v1575, block875, block874",
+        "jump block875"
+      ],
+      [
+        "brif v1621, block887, block886",
+        "jump block887"
+      ],
+      [
+        "brif v1666, block899, block898",
+        "jump block899"
+      ],
+      [
+        "brif v1915, block1013, block1012",
+        "jump block1013"
+      ],
+      [
+        "brif v1979, block1033, block1032",
+        "jump block1033"
+      ]
+    ]
+  },
+  "md/small": {
+    "before": {
+      "code_bytes": 5552,
+      "frame": 672,
+      "sha256": "651241e1d1e454bf9efb992dec741c83f8b795959e565164c0c5e6d80b8d57de",
+      "guards": 9
+    },
+    "after": {
+      "code_bytes": 5500,
+      "frame": 672,
+      "sha256": "82edbe64fdf498db2555865e6faf9e2dac6d3671bd2951c40ccec92ba8ba9132",
+      "guards": 10
+    },
+    "removed": [
+      [
+        "brif v1295, block535, block534",
+        "jump block535"
+      ]
+    ]
+  },
+  "md-grid/small": {
+    "before": {
+      "code_bytes": 7884,
+      "frame": 608,
+      "sha256": "86d1ce5465f4cbb4e827852cbcbcfa1dc48d65614dd568c12dd195c180b14793",
+      "guards": 13,
+      "producer": [
+        2888,
+        3308
+      ],
+      "high_multiplies": 6,
+      "inner": [
+        3308,
+        3440
+      ],
+      "inner_arithmetic": [
+        "fsub",
+        "fmul",
+        "fsub",
+        "fmul",
+        "fadd",
+        "fsub",
+        "fmul",
+        "fadd",
+        "fdiv",
+        "fmul",
+        "fmul",
+        "fmul",
+        "fsub",
+        "fmul",
+        "fmul",
+        "fmul",
+        "fadd",
+        "fmul",
+        "fadd",
+        "fmul",
+        "fadd"
+      ]
+    },
+    "after": {
+      "code_bytes": 7784,
+      "frame": 608,
+      "sha256": "f4a43be077a765e633a0b1d6f8f290fa8cef1cdc6153441c2ca41559f7a6cec8",
+      "guards": 20,
+      "producer": [
+        2888,
+        3208
+      ],
+      "high_multiplies": 3,
+      "inner": [
+        3208,
+        3340
+      ],
+      "inner_arithmetic": [
+        "fsub",
+        "fmul",
+        "fsub",
+        "fmul",
+        "fadd",
+        "fsub",
+        "fmul",
+        "fadd",
+        "fdiv",
+        "fmul",
+        "fmul",
+        "fmul",
+        "fsub",
+        "fmul",
+        "fmul",
+        "fmul",
+        "fadd",
+        "fmul",
+        "fadd",
+        "fmul",
+        "fadd"
+      ]
+    },
+    "removed": [
+      [
+        "brif v1549, block757, block732(v3780)",
+        "jump block757"
+      ],
+      [
+        "brif v1558, block759, block732(v3780)",
+        "jump block759"
+      ],
+      [
+        "brif v1562, block760, block732(v3780)",
+        "jump block760"
+      ],
+      [
+        "brif v1565, block761, block732(v3780)",
+        "jump block761"
+      ],
+      [
+        "brif v1568, block762, block732(v3780)",
+        "jump block762"
+      ],
+      [
+        "brif v1573, block763, block732(v3780)",
+        "jump block763"
+      ],
+      [
+        "brif v1578, block764, block732(v3780)",
+        "jump block764"
+      ]
+    ],
+    "valid_neighbor_blocks": 1194,
+    "removed_overflow_tests": 8358,
+    "removed_high_multiplies": 3582
+  },
+  "backprop/small": {
+    "before": {
+      "code_bytes": 74456,
+      "frame": 5440,
+      "sha256": "ba26eeaf0235564950343e715ddc2c4f62115297b6e8505f4c08ee0e2ff2b848",
+      "guards": 62
+    },
+    "after": {
+      "code_bytes": 74184,
+      "frame": 5440,
+      "sha256": "3ec8abba768b5d47dc3c65f3ed4cede7524855a5d2e30a7e87e5e96cd18bd637",
+      "guards": 73
+    },
+    "removed": [
+      [
+        "brif v5117, block2114, block2113",
+        "jump block2114"
+      ],
+      [
+        "brif v7963, block2829, block2828",
+        "jump block2829"
+      ],
+      [
+        "brif v8622, block3018, block3006(v8410, v8411, v8412, v8413, v8414, v8415, v8416, v9293, v8420)",
+        "jump block3018"
+      ],
+      [
+        "brif v8628, block3020, block3006(v8410, v8411, v8412, v8413, v8414, v8415, v8416, v9293, v8420)",
+        "jump block3020"
+      ],
+      [
+        "brif v8650, block3028, block3006(v8410, v8411, v8412, v8413, v8414, v8415, v8416, v9293, v8420)",
+        "jump block3028"
+      ],
+      [
+        "brif v8741, block3039, block3006(v8410, v8411, v8412, v8413, v8414, v8415, v8416, v9293, v8420)",
+        "jump block3039"
+      ],
+      [
+        "brif v8763, block3041, block3006(v8410, v8411, v8412, v8413, v8414, v8415, v8416, v9293, v8420)",
+        "jump block3041"
+      ],
+      [
+        "brif v8774, block3042, block3006(v8410, v8411, v8412, v8413, v8414, v8415, v8416, v9293, v8420)",
+        "jump block3042"
+      ],
+      [
+        "brif v9000, block3079, block2968",
+        "jump block3079"
+      ],
+      [
+        "brif v9005, block3080, block2968",
+        "jump block3080"
+      ],
+      [
+        "brif v10719, block3412, block3411",
+        "jump block3412"
+      ]
+    ]
+  },
+  "stencil2d/stock": {
+    "before": {
+      "code_bytes": 4336,
+      "frame": 320,
+      "sha256": "a033a68e5ec0e214d311becbcc0c2c439ac71bc151dfc6f61bab59c877e5e9f7",
+      "guards": 19
+    },
+    "after": {
+      "code_bytes": 3840,
+      "frame": 320,
+      "sha256": "7ebbfd602be8a4fce9385e622c98b6119163d2dfc4d1d8d929db9bfa7194b84b",
+      "guards": 28
+    },
+    "removed": [
+      [
+        "brif v1008, block605, block623",
+        "jump block605"
+      ],
+      [
+        "brif v956, block559, block577",
+        "jump block559"
+      ],
+      [
+        "brif v904, block513, block531",
+        "jump block513"
+      ],
+      [
+        "brif v852, block467, block485",
+        "jump block467"
+      ],
+      [
+        "brif v800, block421, block439",
+        "jump block421"
+      ],
+      [
+        "brif v748, block375, block393",
+        "jump block375"
+      ],
+      [
+        "brif v696, block329, block347",
+        "jump block329"
+      ],
+      [
+        "brif v644, block283, block301",
+        "jump block283"
+      ],
+      [
+        "brif v340, block189, block188",
+        "jump block189"
+      ]
+    ]
+  },
+  "radix/stock": {
+    "before": {
+      "code_bytes": 11312,
+      "frame": 464,
+      "sha256": "16396856f0daeb5c02ffa416575875a1717d6cf34efce1ffd6f58670136a48a0",
+      "guards": 16
+    },
+    "after": {
+      "code_bytes": 11100,
+      "frame": 464,
+      "sha256": "9443e72e41dc04bbe427ec0f8939351dc2d02a42c7af7bfb6215cbf75280de28",
+      "guards": 20
+    },
+    "removed": [
+      [
+        "brif v1431, block906, block905",
+        "jump block906"
+      ],
+      [
+        "brif v2463, block1331, block1330",
+        "jump block1331"
+      ],
+      [
+        "brif v3700, block1845, block1844",
+        "jump block1845"
+      ],
+      [
+        "brif v4473, block2128, block2127",
+        "jump block2128"
+      ]
+    ]
+  },
+  "merge/stock": {
+    "before": {
+      "code_bytes": 5296,
+      "frame": 352,
+      "sha256": "294f9a2d2831d832beb2d10cd06b462ffc5f74e9ba45ed2fa45bd5ad479555aa",
+      "guards": 5
+    },
+    "after": {
+      "code_bytes": 5256,
+      "frame": 352,
+      "sha256": "0a7ee0285f914f9c62ababfa198c395758a2a26df93ee5b0ce26d031ce267c75",
+      "guards": 6
+    },
+    "removed": [
+      [
+        "brif v1531, block810, block809",
+        "jump block810"
+      ]
+    ]
+  },
+  "nw/stock": {
+    "before": {
+      "code_bytes": 7376,
+      "frame": 512,
+      "sha256": "9becd4a6e67a29288f2c241b12ce4cc2413665e9a6290040c2836cfb97286a69",
+      "guards": 18
+    },
+    "after": {
+      "code_bytes": 7104,
+      "frame": 496,
+      "sha256": "87d813e171d8a824c835dad6eea233bfc693566119205dc9e4b4c70eb9e5f444",
+      "guards": 23
+    },
+    "removed": [
+      [
+        "brif v1575, block875, block874",
+        "jump block875"
+      ],
+      [
+        "brif v1621, block887, block886",
+        "jump block887"
+      ],
+      [
+        "brif v1666, block899, block898",
+        "jump block899"
+      ],
+      [
+        "brif v1915, block1013, block1012",
+        "jump block1013"
+      ],
+      [
+        "brif v1979, block1033, block1032",
+        "jump block1033"
+      ]
+    ]
+  },
+  "md/stock": {
+    "before": {
+      "code_bytes": 5564,
+      "frame": 672,
+      "sha256": "8ed05a9fd513443775abca167b153df9b2c6b9f118b121edec3d5c2bbd252fe9",
+      "guards": 9
+    },
+    "after": {
+      "code_bytes": 5508,
+      "frame": 672,
+      "sha256": "67b7d32fddcb941b8205f4c44636ee9cbc977c90c87f5faee50517b8e31f4ddd",
+      "guards": 10
+    },
+    "removed": [
+      [
+        "brif v1295, block535, block534",
+        "jump block535"
+      ]
+    ]
+  },
+  "md-grid/stock": {
+    "before": {
+      "code_bytes": 7744,
+      "frame": 624,
+      "sha256": "cd6a2b65d8c70071016d6ee063b05e980091f614095baf9eab0eb67ef6aa14ad",
+      "guards": 13,
+      "producer": [
+        2780,
+        3180
+      ],
+      "high_multiplies": 6,
+      "inner": [
+        3180,
+        3312
+      ],
+      "inner_arithmetic": [
+        "fsub",
+        "fmul",
+        "fsub",
+        "fmul",
+        "fadd",
+        "fsub",
+        "fmul",
+        "fadd",
+        "fdiv",
+        "fmul",
+        "fmul",
+        "fmul",
+        "fsub",
+        "fmul",
+        "fmul",
+        "fmul",
+        "fadd",
+        "fmul",
+        "fadd",
+        "fmul",
+        "fadd"
+      ]
+    },
+    "after": {
+      "code_bytes": 7708,
+      "frame": 624,
+      "sha256": "d1091abf105ef339473cc03272cdd9cd1f5b76d65e04963ced6b8b764cbfc48a",
+      "guards": 20,
+      "producer": [
+        2788,
+        3120
+      ],
+      "high_multiplies": 3,
+      "inner": [
+        3120,
+        3252
+      ],
+      "inner_arithmetic": [
+        "fsub",
+        "fmul",
+        "fsub",
+        "fmul",
+        "fadd",
+        "fsub",
+        "fmul",
+        "fadd",
+        "fdiv",
+        "fmul",
+        "fmul",
+        "fmul",
+        "fsub",
+        "fmul",
+        "fmul",
+        "fmul",
+        "fadd",
+        "fmul",
+        "fadd",
+        "fmul",
+        "fadd"
+      ]
+    },
+    "removed": [
+      [
+        "brif v1551, block757, block732(v3804)",
+        "jump block757"
+      ],
+      [
+        "brif v1560, block759, block732(v3804)",
+        "jump block759"
+      ],
+      [
+        "brif v1564, block760, block732(v3804)",
+        "jump block760"
+      ],
+      [
+        "brif v1567, block761, block732(v3804)",
+        "jump block761"
+      ],
+      [
+        "brif v1570, block762, block732(v3804)",
+        "jump block762"
+      ],
+      [
+        "brif v1575, block763, block732(v3804)",
+        "jump block763"
+      ],
+      [
+        "brif v1580, block764, block732(v3804)",
+        "jump block764"
+      ]
+    ],
+    "valid_neighbor_blocks": 3964,
+    "removed_overflow_tests": 27748,
+    "removed_high_multiplies": 11892
+  },
+  "backprop/stock": {
+    "before": {
+      "code_bytes": 74456,
+      "frame": 5440,
+      "sha256": "bf7e802b133f8ff1bd44321ef2c769771d5eebba80592b1f67b3c341dd5c9286",
+      "guards": 62
+    },
+    "after": {
+      "code_bytes": 74184,
+      "frame": 5440,
+      "sha256": "3347e3f21190a3943069180eceecd28c7fd89c49cfd3a05daed848aa44aea3b2",
+      "guards": 73
+    },
+    "removed": [
+      [
+        "brif v5117, block2114, block2113",
+        "jump block2114"
+      ],
+      [
+        "brif v7963, block2829, block2828",
+        "jump block2829"
+      ],
+      [
+        "brif v8622, block3018, block3006(v8410, v8411, v8412, v8413, v8414, v8415, v8416, v9293, v8420)",
+        "jump block3018"
+      ],
+      [
+        "brif v8628, block3020, block3006(v8410, v8411, v8412, v8413, v8414, v8415, v8416, v9293, v8420)",
+        "jump block3020"
+      ],
+      [
+        "brif v8650, block3028, block3006(v8410, v8411, v8412, v8413, v8414, v8415, v8416, v9293, v8420)",
+        "jump block3028"
+      ],
+      [
+        "brif v8741, block3039, block3006(v8410, v8411, v8412, v8413, v8414, v8415, v8416, v9293, v8420)",
+        "jump block3039"
+      ],
+      [
+        "brif v8763, block3041, block3006(v8410, v8411, v8412, v8413, v8414, v8415, v8416, v9293, v8420)",
+        "jump block3041"
+      ],
+      [
+        "brif v8774, block3042, block3006(v8410, v8411, v8412, v8413, v8414, v8415, v8416, v9293, v8420)",
+        "jump block3042"
+      ],
+      [
+        "brif v9000, block3079, block2968",
+        "jump block3079"
+      ],
+      [
+        "brif v9005, block3080, block2968",
+        "jump block3080"
+      ],
+      [
+        "brif v10719, block3412, block3411",
+        "jump block3412"
+      ]
+    ]
+  },
+  "stencil2d/large": {
+    "before": {
+      "code_bytes": 4372,
+      "frame": 320,
+      "sha256": "424aaf638534510e889819ff16be08395f9a12679840753d87feb856a74e1342",
+      "guards": 19
+    },
+    "after": {
+      "code_bytes": 3868,
+      "frame": 320,
+      "sha256": "df91902f33d8e4763cc38332b62b806cd52abea186464ff61be28f227e2620f0",
+      "guards": 28
+    },
+    "removed": [
+      [
+        "brif v1008, block605, block623",
+        "jump block605"
+      ],
+      [
+        "brif v956, block559, block577",
+        "jump block559"
+      ],
+      [
+        "brif v904, block513, block531",
+        "jump block513"
+      ],
+      [
+        "brif v852, block467, block485",
+        "jump block467"
+      ],
+      [
+        "brif v800, block421, block439",
+        "jump block421"
+      ],
+      [
+        "brif v748, block375, block393",
+        "jump block375"
+      ],
+      [
+        "brif v696, block329, block347",
+        "jump block329"
+      ],
+      [
+        "brif v644, block283, block301",
+        "jump block283"
+      ],
+      [
+        "brif v340, block189, block188",
+        "jump block189"
+      ]
+    ]
+  },
+  "radix/large": {
+    "before": {
+      "code_bytes": 11300,
+      "frame": 464,
+      "sha256": "0f64e89aaec2f24945ecae6ad32e9ae78c291e83d21d98ee00b39652e1bdcf9e",
+      "guards": 16
+    },
+    "after": {
+      "code_bytes": 11112,
+      "frame": 464,
+      "sha256": "efe3f63093ef91dc33ca32cf7796e15881bd01d45e5458799ee1e8859cd7efed",
+      "guards": 20
+    },
+    "removed": [
+      [
+        "brif v1431, block906, block905",
+        "jump block906"
+      ],
+      [
+        "brif v2463, block1331, block1330",
+        "jump block1331"
+      ],
+      [
+        "brif v3700, block1845, block1844",
+        "jump block1845"
+      ],
+      [
+        "brif v4473, block2128, block2127",
+        "jump block2128"
+      ]
+    ]
+  },
+  "merge/large": {
+    "before": {
+      "code_bytes": 5296,
+      "frame": 352,
+      "sha256": "67f7ec556f8b1643ab14ed93bf5f98dde97994a467745db59066f524a73fc833",
+      "guards": 5
+    },
+    "after": {
+      "code_bytes": 5256,
+      "frame": 352,
+      "sha256": "0f2bd3edf140768f9a6a77ba808ff099165c2eac7f198412f05740cb306c3d35",
+      "guards": 6
+    },
+    "removed": [
+      [
+        "brif v1531, block810, block809",
+        "jump block810"
+      ]
+    ]
+  },
+  "nw/large": {
+    "before": {
+      "code_bytes": 7388,
+      "frame": 512,
+      "sha256": "e2025076e98e4c3f9767c47cb16b2d760631f3a9dfe6af45b81e6cdbea0453c4",
+      "guards": 18
+    },
+    "after": {
+      "code_bytes": 7144,
+      "frame": 512,
+      "sha256": "26cb0256608b572a3a6b02068941a1e15a523b1ed25c62462a4b3270e62b0050",
+      "guards": 23
+    },
+    "removed": [
+      [
+        "brif v1575, block875, block874",
+        "jump block875"
+      ],
+      [
+        "brif v1621, block887, block886",
+        "jump block887"
+      ],
+      [
+        "brif v1666, block899, block898",
+        "jump block899"
+      ],
+      [
+        "brif v1915, block1013, block1012",
+        "jump block1013"
+      ],
+      [
+        "brif v1979, block1033, block1032",
+        "jump block1033"
+      ]
+    ]
+  },
+  "md/large": {
+    "before": {
+      "code_bytes": 5564,
+      "frame": 672,
+      "sha256": "daf3eb46e68eff67d9ed62e131e36d123bed7fd4f1d2218470b4a0e1c4855778",
+      "guards": 9
+    },
+    "after": {
+      "code_bytes": 5508,
+      "frame": 672,
+      "sha256": "e16cbbf7941dc4edb97bc7f01c4f831bb1d2d099a219f9d1d4b95a73955465d8",
+      "guards": 10
+    },
+    "removed": [
+      [
+        "brif v1295, block535, block534",
+        "jump block535"
+      ]
+    ]
+  },
+  "md-grid/large": {
+    "before": {
+      "code_bytes": 7864,
+      "frame": 608,
+      "sha256": "28f43e3d993279699868c9f72153075488dfe7e5e680b00e69b9404a8b046841",
+      "guards": 13,
+      "producer": [
+        2856,
+        3288
+      ],
+      "high_multiplies": 6,
+      "inner": [
+        3288,
+        3420
+      ],
+      "inner_arithmetic": [
+        "fsub",
+        "fmul",
+        "fsub",
+        "fmul",
+        "fadd",
+        "fsub",
+        "fmul",
+        "fadd",
+        "fdiv",
+        "fmul",
+        "fmul",
+        "fmul",
+        "fsub",
+        "fmul",
+        "fmul",
+        "fmul",
+        "fadd",
+        "fmul",
+        "fadd",
+        "fmul",
+        "fadd"
+      ]
+    },
+    "after": {
+      "code_bytes": 7756,
+      "frame": 608,
+      "sha256": "d71d5f06ea39ce837a235eb6ad2ffe731af682f690bf4a37a4bf205ccbc67bf6",
+      "guards": 20,
+      "producer": [
+        2832,
+        3164
+      ],
+      "high_multiplies": 3,
+      "inner": [
+        3164,
+        3296
+      ],
+      "inner_arithmetic": [
+        "fsub",
+        "fmul",
+        "fsub",
+        "fmul",
+        "fadd",
+        "fsub",
+        "fmul",
+        "fadd",
+        "fdiv",
+        "fmul",
+        "fmul",
+        "fmul",
+        "fsub",
+        "fmul",
+        "fmul",
+        "fmul",
+        "fadd",
+        "fmul",
+        "fadd",
+        "fmul",
+        "fadd"
+      ]
+    },
+    "removed": [
+      [
+        "brif v1551, block757, block732(v3804)",
+        "jump block757"
+      ],
+      [
+        "brif v1560, block759, block732(v3804)",
+        "jump block759"
+      ],
+      [
+        "brif v1564, block760, block732(v3804)",
+        "jump block760"
+      ],
+      [
+        "brif v1567, block761, block732(v3804)",
+        "jump block761"
+      ],
+      [
+        "brif v1570, block762, block732(v3804)",
+        "jump block762"
+      ],
+      [
+        "brif v1575, block763, block732(v3804)",
+        "jump block763"
+      ],
+      [
+        "brif v1580, block764, block732(v3804)",
+        "jump block764"
+      ]
+    ],
+    "valid_neighbor_blocks": 15311,
+    "removed_overflow_tests": 107177,
+    "removed_high_multiplies": 45933
+  },
+  "backprop/large": {
+    "before": {
+      "code_bytes": 74456,
+      "frame": 5440,
+      "sha256": "0a54a981c50c744d3b2b72e7aa53bcacab92896d57385856852a85dcba2fbf18",
+      "guards": 62
+    },
+    "after": {
+      "code_bytes": 74184,
+      "frame": 5440,
+      "sha256": "abb3da186d5dca0300b371061e05ff91a209723f95f28b72859321cc364858e9",
+      "guards": 73
+    },
+    "removed": [
+      [
+        "brif v5117, block2114, block2113",
+        "jump block2114"
+      ],
+      [
+        "brif v7963, block2829, block2828",
+        "jump block2829"
+      ],
+      [
+        "brif v8622, block3018, block3006(v8410, v8411, v8412, v8413, v8414, v8415, v8416, v9293, v8420)",
+        "jump block3018"
+      ],
+      [
+        "brif v8628, block3020, block3006(v8410, v8411, v8412, v8413, v8414, v8415, v8416, v9293, v8420)",
+        "jump block3020"
+      ],
+      [
+        "brif v8650, block3028, block3006(v8410, v8411, v8412, v8413, v8414, v8415, v8416, v9293, v8420)",
+        "jump block3028"
+      ],
+      [
+        "brif v8741, block3039, block3006(v8410, v8411, v8412, v8413, v8414, v8415, v8416, v9293, v8420)",
+        "jump block3039"
+      ],
+      [
+        "brif v8763, block3041, block3006(v8410, v8411, v8412, v8413, v8414, v8415, v8416, v9293, v8420)",
+        "jump block3041"
+      ],
+      [
+        "brif v8774, block3042, block3006(v8410, v8411, v8412, v8413, v8414, v8415, v8416, v9293, v8420)",
+        "jump block3042"
+      ],
+      [
+        "brif v9000, block3079, block2968",
+        "jump block3079"
+      ],
+      [
+        "brif v9005, block3080, block2968",
+        "jump block3080"
+      ],
+      [
+        "brif v10719, block3412, block3411",
+        "jump block3412"
+      ]
+    ]
+  }
+}

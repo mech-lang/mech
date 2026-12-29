@@ -1,0 +1,16 @@
+from pathlib import Path
+import json,subprocess,sys
+stem=sys.argv[1]
+artifacts=[json.loads(line) for line in Path(stem+'-tests-build.jsonl').read_text().splitlines()]
+assert artifacts[-1]['success']
+[exe] = [item['executable'] for item in artifacts if item.get('target',{}).get('name') == 'mech_gpu' and item.get('executable')]
+names=sorted({line.split()[1] for line in Path('float-empty-tests.log').read_text().splitlines() if line.startswith('test native_artifact::')})
+assert len(names)==358
+listed=subprocess.check_output([exe,'--list'],text=True).splitlines()
+extra=[line.split(': test')[0] for line in listed if ('::separate_long_bands_keep_independent_storage:' in line or '::packed_banks_fit_only_above_every_unfinished_row:' in line or '::packed_group_checks_all_lanes_before_publication:' in line or '::complete_prefix_requires_a_safe_bound_before_any_store:' in line or '::neighboring_selections_stay_inside_their_own_slices:' in line or '::unit_pairs_preserve_both_views_and_stop_before_an_incomplete_pair:' in line or '::adjacent_span_cycles_require_the_full_handoff_and_unchanged_owners:' in line or '::only_independent_terms_feed_ordered_carriers:' in line or '::unadjusted_counter_bits_require_an_invariant_mask_and_checked_floor:' in line or '::grouped_counters_only_share_rows_for_complete_aligned_spans:' in line or '::score_row_margin_covers_all_deltas_and_rejects_wide_steps:' in line or '::adjacent_rows_share_only_equal_locations_within_the_same_input:' in line or '::compact_range_clipping_requires_a_complete_grid_and_an_infallible_empty_arm:' in line or '::compound_edges_must_imply_every_reused_coordinate_bound:' in line or '::compact_fold_branches_require_a_pure_comparison_tree:' in line or '::compact_range_producers_must_round_trip_every_cursor_and_accumulator:' in line or '::packed_origins_are_local_to_each_input_and_cursor:' in line or '::integer_windows::fill::tests::' in line or '::gather_folds::tests::' in line or '::compact_indexed_folds_require_one_key_and_an_invariant_carrier:' in line) and ': test' in line]
+assert len(extra)==24,extra
+names=sorted(set(names+extra))
+assert len(names)==382
+with Path(stem+'-tests.log').open('x') as log:
+    subprocess.run([exe, '--exact', *names], stdout=log, stderr=subprocess.STDOUT, check=True)
+print(Path(stem+'-tests.log').read_text().splitlines()[-2],flush=True)

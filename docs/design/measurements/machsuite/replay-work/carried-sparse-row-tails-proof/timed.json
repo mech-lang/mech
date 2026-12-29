@@ -1,0 +1,612 @@
+{
+  "primary": {
+    "whole/spmv/large": {
+      "entry": "0x100005480",
+      "leaves": {
+        "A": {
+          "leaf": "0x10003cc00",
+          "words": 135,
+          "worker": "a506f2bbd09bc4b7a2adc24551c372824f9f7db6171970953156917d5edd7bce",
+          "paired_prefix_guard": "0x10003cd30"
+        },
+        "B": {
+          "leaf": "0x10003cc00",
+          "words": 156,
+          "worker": "4323ad6e1d790bc10722545dab746856add12f25e17ed9c73a7c6a47b6cf2e4c",
+          "paired_prefix_guard": "0x10003cd30"
+        }
+      }
+    },
+    "entry/spmv/small": {
+      "entry": "0x100004280",
+      "leaves": {
+        "A": {
+          "leaf": "0x10003b980",
+          "words": 135,
+          "worker": "8e37a9d3e2a50fbe434af5cc2d07f3c5c3ff402879f0b868716c3f4b42fc2c44",
+          "paired_prefix_guard": "0x10003bab0"
+        },
+        "B": {
+          "leaf": "0x10003b980",
+          "words": 156,
+          "worker": "a8f419c487fab9214f3befcde54646aa5cd75cedb0d35b7ee6e299cb4c44c6f6",
+          "paired_prefix_guard": "0x10003bab0"
+        }
+      }
+    },
+    "whole/spmv/stock": {
+      "entry": "0x100006b00",
+      "leaves": {
+        "A": {
+          "leaf": "0x10003e280",
+          "words": 135,
+          "worker": "604760426226a3fb0a830f2c02364646bdb8ece7e4ccc7f21c379ceddccad744",
+          "paired_prefix_guard": "0x10003e3b0"
+        },
+        "B": {
+          "leaf": "0x10003e280",
+          "words": 156,
+          "worker": "03ea1026ebb088c4b8c1c50ebcff5f9e59290fc0e1ff88a6a06c181a97356327",
+          "paired_prefix_guard": "0x10003e3b0"
+        }
+      }
+    },
+    "entry/spmv/large": {
+      "entry": "0x100005500",
+      "leaves": {
+        "A": {
+          "leaf": "0x10003cc00",
+          "words": 135,
+          "worker": "2cd0cdfa6922cbb3239d48fddd891da7744538efa2fcffe905c7498d72f31b67",
+          "paired_prefix_guard": "0x10003cd30"
+        },
+        "B": {
+          "leaf": "0x10003cc00",
+          "words": 156,
+          "worker": "cfaf9c67f3f3a475cb8fd6cbebf50689b4f33b7793c36b8722cfba09ff6a0657",
+          "paired_prefix_guard": "0x10003cd30"
+        }
+      }
+    },
+    "entry/spmv/stock": {
+      "entry": "0x100006b80",
+      "leaves": {
+        "A": {
+          "leaf": "0x10003e280",
+          "words": 135,
+          "worker": "67841e98b7b19856ef1cb66094f68e818e85fd733fcf3e2ba569b94b642b5743",
+          "paired_prefix_guard": "0x10003e3b0"
+        },
+        "B": {
+          "leaf": "0x10003e280",
+          "words": 156,
+          "worker": "d38431e88805af489bc1fbc66574734578ff714319e53e4b9413d95a761c4cbb",
+          "paired_prefix_guard": "0x10003e3b0"
+        }
+      }
+    },
+    "whole/spmv/small": {
+      "entry": "0x100004200",
+      "leaves": {
+        "A": {
+          "leaf": "0x10003b980",
+          "words": 135,
+          "worker": "1b2ecf4d3520198d6f88609342617bb578717353a03dac307c584baa4d73019b",
+          "paired_prefix_guard": "0x10003bab0"
+        },
+        "B": {
+          "leaf": "0x10003b980",
+          "words": 156,
+          "worker": "5bdaaf0f0446e2dd3fba486958085583c7ae3a05d4c0daf00d73d489aed9af7f",
+          "paired_prefix_guard": "0x10003bab0"
+        }
+      }
+    }
+  },
+  "alternate": {
+    "spmv/small/whole/2e80": {
+      "layout": {
+        "entry": "0x100006e80",
+        "leaves": {
+          "A": {
+            "leaf": "0x10003e600",
+            "words": 135,
+            "worker": "8b64c1da5537b4b9273dd25d6f6ef22e41997d384129105b669d671f83edf61f",
+            "paired_prefix_guard": "0x10003e730"
+          },
+          "B": {
+            "leaf": "0x10003e600",
+            "words": 156,
+            "worker": "c803effce7f7eec829cf7016d008813707b038837edcb192dd1d869cccfb5b4e",
+            "paired_prefix_guard": "0x10003e730"
+          }
+        }
+      },
+      "ratios": {
+        "baseline": {
+          "ratio": 1.8758439609902475,
+          "ci95": [
+            1.7294238683127572,
+            2.0007745933384973
+          ]
+        },
+        "candidate": {
+          "ratio": 1.9069767441860466,
+          "ci95": [
+            1.781695423855964,
+            2.1244377811094455
+          ]
+        },
+        "speedup": {
+          "ratio": 0.9836742722265932,
+          "ci95": [
+            0.8770310192023634,
+            1.0597601323407775
+          ]
+        }
+      }
+    },
+    "spmv/small/entry/2e80": {
+      "layout": {
+        "entry": "0x100006e80",
+        "leaves": {
+          "A": {
+            "leaf": "0x10003e580",
+            "words": 135,
+            "worker": "9668cc439e94490fb368269ece3bbf68c1f6afa2073ca9e901cf7b80b5e4b705",
+            "paired_prefix_guard": "0x10003e6b0"
+          },
+          "B": {
+            "leaf": "0x10003e580",
+            "words": 156,
+            "worker": "c7495e1a64f4495bdc015d502bb4b140ef925b482b682560477b22d09cf74421",
+            "paired_prefix_guard": "0x10003e6b0"
+          }
+        }
+      },
+      "ratios": {
+        "baseline": {
+          "ratio": 1.759111111111111,
+          "ci95": [
+            1.5587637250915005,
+            1.9626666666666666
+          ]
+        },
+        "candidate": {
+          "ratio": 1.7404444444444447,
+          "ci95": [
+            1.5668,
+            1.8142222222222222
+          ]
+        },
+        "speedup": {
+          "ratio": 1.0107252298263534,
+          "ci95": [
+            0.9182174338883448,
+            1.1549121504578075
+          ]
+        }
+      }
+    },
+    "spmv/small/whole/2e00": {
+      "layout": {
+        "entry": "0x100006e00",
+        "leaves": {
+          "A": {
+            "leaf": "0x10003e580",
+            "words": 135,
+            "worker": "c02b925a56477cb9ee0e0745d9f28bd7d9c32d75f633b48e07eff821e42a2589",
+            "paired_prefix_guard": "0x10003e6b0"
+          },
+          "B": {
+            "leaf": "0x10003e580",
+            "words": 156,
+            "worker": "0fe93027adae03a59b463e0cc12d379b9ccbe5cf71b3383b69c1f88fa3b71d70",
+            "paired_prefix_guard": "0x10003e6b0"
+          }
+        }
+      },
+      "ratios": {
+        "baseline": {
+          "ratio": 1.8272113943028485,
+          "ci95": [
+            1.6570644718792866,
+            1.9831334332833583
+          ]
+        },
+        "candidate": {
+          "ratio": 1.9209145427286356,
+          "ci95": [
+            1.7648305084745763,
+            2.1252813203300827
+          ]
+        },
+        "speedup": {
+          "ratio": 0.9512195121951219,
+          "ci95": [
+            0.8357620435453454,
+            1.048780487804878
+          ]
+        }
+      }
+    },
+    "spmv/small/entry/2e00": {
+      "layout": {
+        "entry": "0x100006e00",
+        "leaves": {
+          "A": {
+            "leaf": "0x10003e500",
+            "words": 135,
+            "worker": "99bed5dc5e3987d227e5b8b39eaecb4038d58acb8a6de45e8a05ae2cf801795f",
+            "paired_prefix_guard": "0x10003e630"
+          },
+          "B": {
+            "leaf": "0x10003e500",
+            "words": 156,
+            "worker": "a8b8325c416007d2f355a6843cd8399f01ab27d09a5a1566fdfd5e87e5afa1f0",
+            "paired_prefix_guard": "0x10003e630"
+          }
+        }
+      },
+      "ratios": {
+        "baseline": {
+          "ratio": 1.7642950676560454,
+          "ci95": [
+            1.5900514579759863,
+            1.9215867158671587
+          ]
+        },
+        "candidate": {
+          "ratio": 1.6909646442601485,
+          "ci95": [
+            1.5715509854327334,
+            1.845018450184502
+          ]
+        },
+        "speedup": {
+          "ratio": 1.0433660299432113,
+          "ci95": [
+            0.9396363636363636,
+            1.1333333333333333
+          ]
+        }
+      }
+    },
+    "spmv/stock/whole/2e80": {
+      "layout": {
+        "entry": "0x100006e80",
+        "leaves": {
+          "A": {
+            "leaf": "0x10003e600",
+            "words": 135,
+            "worker": "3613214ccc06f571aaaab129c0484760c9de7d8e227da50bfdc5d123882fcd03",
+            "paired_prefix_guard": "0x10003e730"
+          },
+          "B": {
+            "leaf": "0x10003e600",
+            "words": 156,
+            "worker": "6e9271a96a8415036652d079b3f853f05d1f87c11e17490c9c2b43472f41767e",
+            "paired_prefix_guard": "0x10003e730"
+          }
+        }
+      },
+      "ratios": {
+        "baseline": {
+          "ratio": 1.5850565743269605,
+          "ci95": [
+            1.2535847880299251,
+            1.6821271491403438
+          ]
+        },
+        "candidate": {
+          "ratio": 1.7477565353101834,
+          "ci95": [
+            1.3768703241895262,
+            1.9652461729416633
+          ]
+        },
+        "speedup": {
+          "ratio": 0.9069092532648733,
+          "ci95": [
+            0.7640932759791714,
+            0.9519963074082621
+          ]
+        }
+      }
+    },
+    "spmv/stock/entry/2e80": {
+      "layout": {
+        "entry": "0x100006e80",
+        "leaves": {
+          "A": {
+            "leaf": "0x10003e580",
+            "words": 135,
+            "worker": "fc4aee5bea53abc024e81a5f1e66459b285a12aae8141561506f996009981969",
+            "paired_prefix_guard": "0x10003e6b0"
+          },
+          "B": {
+            "leaf": "0x10003e580",
+            "words": 156,
+            "worker": "4ee17f8046d631c9a30028e91329cb1e3105ab28a69436dab4731d29b8cb55f0",
+            "paired_prefix_guard": "0x10003e6b0"
+          }
+        }
+      },
+      "ratios": {
+        "baseline": {
+          "ratio": 1.80610580284316,
+          "ci95": [
+            1.7313019390581716,
+            2.0783529411764707
+          ]
+        },
+        "candidate": {
+          "ratio": 1.7476112794220462,
+          "ci95": [
+            1.6693857965451055,
+            1.897649363369246
+          ]
+        },
+        "speedup": {
+          "ratio": 1.0334711294839312,
+          "ci95": [
+            0.952133062468258,
+            1.181780990045002
+          ]
+        }
+      }
+    },
+    "spmv/stock/whole/2e00": {
+      "layout": {
+        "entry": "0x100006e00",
+        "leaves": {
+          "A": {
+            "leaf": "0x10003e580",
+            "words": 135,
+            "worker": "287e786f624bb3621dde314151cd726096cdc2b3356d897b5253f3af9e6e1996",
+            "paired_prefix_guard": "0x10003e6b0"
+          },
+          "B": {
+            "leaf": "0x10003e580",
+            "words": 156,
+            "worker": "b03cbbee312da73a1bcf10eac83751ad2bc7948f1cc418868ffe37cdaa2873f1",
+            "paired_prefix_guard": "0x10003e6b0"
+          }
+        }
+      },
+      "ratios": {
+        "baseline": {
+          "ratio": 1.325265053010602,
+          "ci95": [
+            1.2170434086817363,
+            1.5292456635740217
+          ]
+        },
+        "candidate": {
+          "ratio": 2.0422084416883375,
+          "ci95": [
+            1.7628635346756152,
+            2.3783783783783785
+          ]
+        },
+        "speedup": {
+          "ratio": 0.648937212263689,
+          "ci95": [
+            0.5450198484301696,
+            0.7781110896071222
+          ]
+        }
+      }
+    },
+    "spmv/stock/entry/2e00": {
+      "layout": {
+        "entry": "0x100006e00",
+        "leaves": {
+          "A": {
+            "leaf": "0x10003e500",
+            "words": 135,
+            "worker": "132913af7103b17e701957b07a6004eb010aebb2912c8ea9a1d7197d06e961c6",
+            "paired_prefix_guard": "0x10003e630"
+          },
+          "B": {
+            "leaf": "0x10003e500",
+            "words": 156,
+            "worker": "92d6db746f5edb54b14100ae510d017d51ee68990ccb205a65f09a34d6d06cf9",
+            "paired_prefix_guard": "0x10003e630"
+          }
+        }
+      },
+      "ratios": {
+        "baseline": {
+          "ratio": 1.8809693513898789,
+          "ci95": [
+            1.7313019390581716,
+            2.1470588235294117
+          ]
+        },
+        "candidate": {
+          "ratio": 1.851271085768591,
+          "ci95": [
+            1.7119113573407203,
+            2.01025
+          ]
+        },
+        "speedup": {
+          "ratio": 1.0160420944558521,
+          "ci95": [
+            0.9178421182875526,
+            1.1700280827163645
+          ]
+        }
+      }
+    },
+    "spmv/large/whole/2e80": {
+      "layout": {
+        "entry": "0x100006e80",
+        "leaves": {
+          "A": {
+            "leaf": "0x10003e600",
+            "words": 135,
+            "worker": "71576f8044274fffbb15a91f5867822161c83071a2ca1d57fc2d1aa70e161846",
+            "paired_prefix_guard": "0x10003e730"
+          },
+          "B": {
+            "leaf": "0x10003e600",
+            "words": 156,
+            "worker": "fde01671890ba951c1fbc7d67922cf43a9489a94518ccff76ee734186715ca7e",
+            "paired_prefix_guard": "0x10003e730"
+          }
+        }
+      },
+      "ratios": {
+        "baseline": {
+          "ratio": 1.0687139663489822,
+          "ci95": [
+            0.9312941176470588,
+            1.2770254217153718
+          ]
+        },
+        "candidate": {
+          "ratio": 1.0835392399105777,
+          "ci95": [
+            0.9709857841994873,
+            1.3185507587342666
+          ]
+        },
+        "speedup": {
+          "ratio": 0.9863177326528396,
+          "ci95": [
+            0.7732179498617182,
+            1.2135138209532477
+          ]
+        }
+      }
+    },
+    "spmv/large/entry/2e80": {
+      "layout": {
+        "entry": "0x100006e80",
+        "leaves": {
+          "A": {
+            "leaf": "0x10003e580",
+            "words": 135,
+            "worker": "33bb1b1a154cde7e0d6da0de3e831cb001bb2f9ab9fb4c3d4fae498b2f082936",
+            "paired_prefix_guard": "0x10003e6b0"
+          },
+          "B": {
+            "leaf": "0x10003e580",
+            "words": 156,
+            "worker": "bf5f0571e51c90fb1a37afc22047aa03ef2e9f3a1a8e3546fb529b701297dc27",
+            "paired_prefix_guard": "0x10003e6b0"
+          }
+        }
+      },
+      "ratios": {
+        "baseline": {
+          "ratio": 2.0210833047651695,
+          "ci95": [
+            1.6141583818992116,
+            2.107148979941711
+          ]
+        },
+        "candidate": {
+          "ratio": 2.11381556393555,
+          "ci95": [
+            1.4475583151535492,
+            2.212773465067043
+          ]
+        },
+        "speedup": {
+          "ratio": 0.9561303924748622,
+          "ci95": [
+            0.7693017791205102,
+            1.3881640260950605
+          ]
+        }
+      }
+    },
+    "spmv/large/whole/2e00": {
+      "layout": {
+        "entry": "0x100006e00",
+        "leaves": {
+          "A": {
+            "leaf": "0x10003e580",
+            "words": 135,
+            "worker": "6cd387361cae129c602a82940cafe0af43c0fdc3bc96fa82f752f02c226cd8ef",
+            "paired_prefix_guard": "0x10003e6b0"
+          },
+          "B": {
+            "leaf": "0x10003e580",
+            "words": 156,
+            "worker": "9835373ffb1846e0e2c7fcc43cdbff1ac988333a411fe5c9c7d63a1e35a7e41d",
+            "paired_prefix_guard": "0x10003e6b0"
+          }
+        }
+      },
+      "ratios": {
+        "baseline": {
+          "ratio": 1.405964120232862,
+          "ci95": [
+            1.1665882352941177,
+            1.5491803278688525
+          ]
+        },
+        "candidate": {
+          "ratio": 1.5791849827729594,
+          "ci95": [
+            1.220705882352941,
+            1.6902180533560727
+          ]
+        },
+        "speedup": {
+          "ratio": 0.890309960878724,
+          "ci95": [
+            0.7207927927927928,
+            1.1859489051094891
+          ]
+        }
+      }
+    },
+    "spmv/large/entry/2e00": {
+      "layout": {
+        "entry": "0x100006e00",
+        "leaves": {
+          "A": {
+            "leaf": "0x10003e500",
+            "words": 135,
+            "worker": "feb968d5adb6b073a95625209a7e6a76e0882411a97ded8f9e270730cb5021ad",
+            "paired_prefix_guard": "0x10003e630"
+          },
+          "B": {
+            "leaf": "0x10003e500",
+            "words": 156,
+            "worker": "a2e95b4c630e848f97242c7415998ebf4a12f6d83533be23955354506cf15ab0",
+            "paired_prefix_guard": "0x10003e630"
+          }
+        }
+      },
+      "ratios": {
+        "baseline": {
+          "ratio": 1.372620427081609,
+          "ci95": [
+            1.25,
+            1.6526666666666667
+          ]
+        },
+        "candidate": {
+          "ratio": 1.4689620923688131,
+          "ci95": [
+            1.3649043139798898,
+            1.9861666666666666
+          ]
+        },
+        "speedup": {
+          "ratio": 0.9344151453684922,
+          "ci95": [
+            0.6966812877596623,
+            1.123657142857143
+          ]
+        }
+      }
+    }
+  }
+}

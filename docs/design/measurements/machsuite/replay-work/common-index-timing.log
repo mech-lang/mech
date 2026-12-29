@@ -1,0 +1,14 @@
+md-grid/small whole qualified matched entry placement 0x100007100
+md-grid/small entry qualified matched entry placement 0x100007180
+md-grid/stock entry qualified matched entry placement 0x100006b00
+md-grid/stock whole qualified matched entry placement 0x100006a80
+md-grid/large entry qualified matched entry placement 0x100004900
+md-grid/large whole qualified matched entry placement 0x100004880
+8/48 matched blocks, every output verified
+16/48 matched blocks, every output verified
+24/48 matched blocks, every output verified
+32/48 matched blocks, every output verified
+40/48 matched blocks, every output verified
+48/48 matched blocks, every output verified
+entry {'small': {'baseline': 1.3566647915458614, 'candidate': 1.3262070039317022, 'speedup': 1.022966088645184}, 'stock': {'baseline': 1.0310969968536037, 'candidate': 1.066114049464, 'speedup': 0.967154496624445}, 'large': {'baseline': 0.9674007776772499, 'candidate': 0.9786622646047651, 'speedup': 0.98849297930981}}
+whole {'small': {'baseline': 1.2432378684288015, 'candidate': 1.2732010234544577, 'speedup': 0.9764662810713426}, 'stock': {'baseline': 1.0494326091169741, 'candidate': 1.0410129521043188, 'speedup': 1.0080879464521895}, 'large': {'baseline': 0.9098852264272564, 'candidate': 0.9106931999601727, 'speedup': 0.9991127928341272}}

@@ -1,0 +1,287 @@
+{
+  "spmv/small": {
+    "before": {
+      "sha": "9cb88cdf2f64166404c9dc6a937917c34cdf374de4dc485d004625ce619c58a1",
+      "leaf_bytes": 540,
+      "proof": {
+        "fixed_width": null,
+        "gather_length": 247,
+        "header": 7,
+        "rows": 247,
+        "seed_bits": 0,
+        "term_capacity": 647,
+        "unrolled": false
+      },
+      "rows": {
+        "instructions": 8818,
+        "branches": 1472,
+        "pair_loads": 0,
+        "gathers": 647,
+        "opcodes": {
+          "add": 1141,
+          "cmp": 1254,
+          "b.hs": 708,
+          "ldp": 365,
+          "sub": 321,
+          "ccmp": 649,
+          "b.ls": 179,
+          "lsl": 223,
+          "mov": 414,
+          "ldr": 1309,
+          "zip1.2d": 223,
+          "fmul.2d": 223,
+          "uzp1.2d": 105,
+          "fadd.2d": 210,
+          "uzp2.2d": 105,
+          "b.lo": 330,
+          "mov.16b": 129,
+          "fmul": 201,
+          "fadd": 227,
+          "str": 247,
+          "b": 218,
+          "b.hi": 24,
+          "b.eq": 13
+        }
+      },
+      "addresses": {
+        "entry": 4295211392,
+        "whole": 4295211392
+      }
+    },
+    "after": {
+      "sha": "605d45e0ec604bb4267b667ebd3bd9d319fd4ae70bb04aac9127bad858c333ec",
+      "leaf_bytes": 744,
+      "proof": {
+        "fixed_width": null,
+        "gather_length": 247,
+        "header": 7,
+        "rows": 247,
+        "seed_bits": 0,
+        "term_capacity": 647,
+        "unrolled": false
+      },
+      "rows": {
+        "instructions": 8785,
+        "branches": 1502,
+        "pair_loads": 65,
+        "gathers": 647,
+        "opcodes": {
+          "add": 1234,
+          "cmp": 1232,
+          "b.hs": 811,
+          "ldp": 482,
+          "sub": 370,
+          "ccmp": 701,
+          "b.ls": 244,
+          "lsl": 210,
+          "ldr": 1088,
+          "zip1.2d": 210,
+          "fmul.2d": 210,
+          "uzp1.2d": 105,
+          "fadd.2d": 210,
+          "uzp2.2d": 105,
+          "b.lo": 153,
+          "mov.16b": 142,
+          "b": 270,
+          "fmul": 227,
+          "fadd": 227,
+          "mov": 283,
+          "str": 247,
+          "b.hi": 24
+        }
+      },
+      "addresses": {
+        "entry": 4295211392,
+        "whole": 4295211392
+      }
+    }
+  },
+  "spmv/stock": {
+    "before": {
+      "sha": "514339fbf964ab5f433a76447cf5ca05c1f8c747af317c43026b54a64a585082",
+      "leaf_bytes": 540,
+      "proof": {
+        "fixed_width": null,
+        "gather_length": 494,
+        "header": 7,
+        "rows": 494,
+        "seed_bits": 0,
+        "term_capacity": 1666,
+        "unrolled": false
+      },
+      "rows": {
+        "instructions": 19944,
+        "branches": 3159,
+        "pair_loads": 0,
+        "gathers": 1666,
+        "opcodes": {
+          "add": 2654,
+          "cmp": 2838,
+          "b.hs": 1666,
+          "ldp": 741,
+          "sub": 494,
+          "ccmp": 1235,
+          "b.ls": 247,
+          "lsl": 494,
+          "mov": 740,
+          "ldr": 3516,
+          "zip1.2d": 494,
+          "fmul.2d": 494,
+          "uzp1.2d": 247,
+          "fadd.2d": 494,
+          "uzp2.2d": 247,
+          "b.lo": 925,
+          "mov.16b": 247,
+          "fmul": 678,
+          "fadd": 678,
+          "str": 494,
+          "b": 321
+        }
+      },
+      "addresses": {
+        "entry": 4295221888,
+        "whole": 4295221888
+      }
+    },
+    "after": {
+      "sha": "979155e0b584b124035297b5e385b0f8ed617791f4d5ace05379a1d84a32c145",
+      "leaf_bytes": 744,
+      "proof": {
+        "fixed_width": null,
+        "gather_length": 494,
+        "header": 7,
+        "rows": 494,
+        "seed_bits": 0,
+        "term_capacity": 1666,
+        "unrolled": false
+      },
+      "rows": {
+        "instructions": 19865,
+        "branches": 3177,
+        "pair_loads": 229,
+        "gathers": 1666,
+        "opcodes": {
+          "add": 3011,
+          "cmp": 2684,
+          "b.hs": 1961,
+          "ldp": 1199,
+          "sub": 670,
+          "ccmp": 1464,
+          "b.ls": 476,
+          "lsl": 494,
+          "ldr": 2600,
+          "zip1.2d": 494,
+          "fmul.2d": 494,
+          "uzp1.2d": 247,
+          "fadd.2d": 494,
+          "uzp2.2d": 247,
+          "b.lo": 247,
+          "mov.16b": 247,
+          "b": 493,
+          "fmul": 678,
+          "fadd": 678,
+          "mov": 493,
+          "str": 494
+        }
+      },
+      "addresses": {
+        "entry": 4295221888,
+        "whole": 4295221888
+      }
+    }
+  },
+  "spmv/large": {
+    "before": {
+      "sha": "3a5f1ce765aae320337f39c1db6a932848e27e4d60b1431c392dc0a419012d3a",
+      "leaf_bytes": 540,
+      "proof": {
+        "fixed_width": null,
+        "gather_length": 988,
+        "header": 7,
+        "rows": 988,
+        "seed_bits": 0,
+        "term_capacity": 3332,
+        "unrolled": false
+      },
+      "rows": {
+        "instructions": 39890,
+        "branches": 6319,
+        "pair_loads": 0,
+        "gathers": 3332,
+        "opcodes": {
+          "add": 5308,
+          "cmp": 5676,
+          "b.hs": 3332,
+          "ldp": 1482,
+          "sub": 988,
+          "ccmp": 2470,
+          "b.ls": 494,
+          "lsl": 988,
+          "mov": 1481,
+          "ldr": 7032,
+          "zip1.2d": 988,
+          "fmul.2d": 988,
+          "uzp1.2d": 494,
+          "fadd.2d": 988,
+          "uzp2.2d": 494,
+          "b.lo": 1850,
+          "mov.16b": 494,
+          "fmul": 1356,
+          "fadd": 1356,
+          "str": 988,
+          "b": 643
+        }
+      },
+      "addresses": {
+        "entry": 4295216128,
+        "whole": 4295216128
+      }
+    },
+    "after": {
+      "sha": "d821d30c16e6bd4390c2cba15edcd8b56c05ade59b8ed0ca64fade4c23fbcb03",
+      "leaf_bytes": 744,
+      "proof": {
+        "fixed_width": null,
+        "gather_length": 988,
+        "header": 7,
+        "rows": 988,
+        "seed_bits": 0,
+        "term_capacity": 3332,
+        "unrolled": false
+      },
+      "rows": {
+        "instructions": 39732,
+        "branches": 6355,
+        "pair_loads": 458,
+        "gathers": 3332,
+        "opcodes": {
+          "add": 6022,
+          "cmp": 5368,
+          "b.hs": 3922,
+          "ldp": 2398,
+          "sub": 1340,
+          "ccmp": 2928,
+          "b.ls": 952,
+          "lsl": 988,
+          "ldr": 5200,
+          "zip1.2d": 988,
+          "fmul.2d": 988,
+          "uzp1.2d": 494,
+          "fadd.2d": 988,
+          "uzp2.2d": 494,
+          "b.lo": 494,
+          "mov.16b": 494,
+          "b": 987,
+          "fmul": 1356,
+          "fadd": 1356,
+          "mov": 987,
+          "str": 988
+        }
+      },
+      "addresses": {
+        "entry": 4295216128,
+        "whole": 4295216128
+      }
+    }
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "baseline": "301684338a504327e9866a67aad58520d37488c5",
+  "candidate": "77d91e8137bbac97c06be672a9c54ebc8ee4006d",
+  "optimization_result_sha256": "0b44ea1b268e6bad17d3ef00e2caf9f2dc33ebfb89db7f9567c2335e18775435",
+  "frozen_before_holdout": true,
+  "reason": "Retain the bounded rectangular integer fill. All three Needleman-Wunsch sizes have matched speedup intervals above one on both boundaries. Across those sizes complete calls improved 64.4% and entry improved 68.4%. Large complete calls are 1.036x C, still above parity. All other 27 optimization binaries are byte identical for both boundaries, including small MD KNN complete and small Stencil 3D entry where point estimates fell. No change to parity counts. Selection uses optimization data only."
+}

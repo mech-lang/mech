@@ -1,0 +1,7 @@
+{
+  "baseline": "44ba6586bd284b01be5d6883d4948dea3381cb96",
+  "candidate": "2c07edc22f452dd51a62572d425e7cc32efb661d",
+  "optimization_result_sha256": "43f0955142fda0863dfa9462c37dfd8122d3a30e8dceba99feb0809da0abbc8e",
+  "frozen_before_holdout": true,
+  "reason": "Retain the 5.5% small complete and 3.7% large compiled-entry gains with paired intervals above one. All six changed point estimates favor the new compiler. The 0.4% stock entry point estimate is inconclusive, so the prior regression is still open. All 27 other optimization workers are unchanged. Freeze before any holdout measurements."
+}

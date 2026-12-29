@@ -1,0 +1,26 @@
+{
+  "original": {
+    "before": {
+      "object": "33930817aded40b7276f7c7a748cf4b3285a72dd7699dd2cad1eaebd16b09724",
+      "outcomes": "1c17199cb6da2edf6a2b17d4690a7b692fb80eba96470dac4ceff6a2c35f5123",
+      "cases": 32
+    },
+    "after": {
+      "object": "5b99fdc5f7bb77f05dbbc5a2bf1f7891e91c8082b18820e6be42383b4e887603",
+      "outcomes": "1c17199cb6da2edf6a2b17d4690a7b692fb80eba96470dac4ceff6a2c35f5123",
+      "cases": 32
+    }
+  },
+  "decoded": {
+    "before": {
+      "object": "33930817aded40b7276f7c7a748cf4b3285a72dd7699dd2cad1eaebd16b09724",
+      "outcomes": "1c17199cb6da2edf6a2b17d4690a7b692fb80eba96470dac4ceff6a2c35f5123",
+      "cases": 32
+    },
+    "after": {
+      "object": "5b99fdc5f7bb77f05dbbc5a2bf1f7891e91c8082b18820e6be42383b4e887603",
+      "outcomes": "1c17199cb6da2edf6a2b17d4690a7b692fb80eba96470dac4ceff6a2c35f5123",
+      "cases": 32
+    }
+  }
+}
