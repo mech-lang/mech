@@ -3229,6 +3229,35 @@ and qualifying the integrated stack remain open.
 MECH_REQUIRE_GPU=1 cargo test --offline --locked -p mech-gpu -p mech-stdlib --no-default-features --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native,mech-gpu/draft16-native,mech-gpu/draft16-gpu --test draft16_conformance --lib --no-fail-fast -- --nocapture --test-threads=1 ieee_intermediates_all_executors draft16_native::tests typed_gpu_turn_commits_only_after_successful_readback a_failed_float_turn nonfinite_host_packets live_selection_ gpu_binary_rounding selected_quotient_retains scheduled_writes_all_executors
 ```
 
+### Project arithmetic defaults
+
+At `fd017c2f9d`, loading `config := {compiler: {float-intermediates: "ieee"}}`
+failed during config validation, before source planning. For
+[#1075](https://github.com/mech-lang/mech/issues/1075), `cee3abb94b` adds the
+two accepted strings to the config lowerer. The explicit flag wins over the
+project for check, run, compute and build. The run plan carries the default
+separately until the input kind is known. Compact builds take it before
+discarding host settings. The hosted JIT example passes it to the compiler.
+Managed Cranelift still refuses runtime configuration at build time.
+`--no-config` and an explicit flag work for that host.
+
+The regression uses `1.0 / (1.0 / 0.0)`. Checked mode fails at the inner
+division. The project setting permits a finite zero in IEEE mode, including
+inline input and an unoptimized run. A checked flag stops the build before
+it can create a file. A successful IEEE build still runs when the project
+switches to checked. An explicit bytecode override is refused. The existing
+compiler and artifact instructions remain the owners of the arithmetic.
+
+`git diff --numstat cb0d624a2a cee3abb94b` gives +78/−14 in production and
+the example, +137/−0 in tests and +39/−4 in documentation. The CLI passed
+161 library tests, 23 Draft 16 cases and 31 host tests. The strict config
+test rejected a misspelled key, an unknown mode and non-string values.
+
+```sh
+cargo test --offline --locked --target-dir target/graph-tests -p mech --no-default-features --features run,build,cranelift_build,draft16-native,draft16-gpu,pretty_print --lib --test draft16_run --test mech_cli_host --no-fail-fast -- --test-threads=2
+cargo test --locked --offline -p mech-runtime --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks --lib --test canonical_config_profile -- compiler_float_intermediates
+```
+
 ## Measurements as collection keys
 
 One more requirement, C-0390 in §11.4.3, concerns a difference you can
@@ -5211,6 +5240,93 @@ cargo test --locked --offline -p mech-engine --features full_compiler,serde,resi
 cargo test --locked --offline -p mech-runtime --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks --test draft16_graph checked_platform_composition
 cargo test --locked --offline -p mech-runtime --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks --lib prefix
 ```
+
+### Range verification and retained planning
+
+These controls extend C-0603 in
+[#1034](https://github.com/mech-lang/mech/issues/1034). The group stays partial.
+At `fd017c2f9d`, removing the range decision passed verification. The checked
+matrix emitter reselected inclusion from source text and repeated endpoint
+promotion. A selected matrix update could also allocate a second ordinal
+after preparing its read. These failures were visible before optimization.
+
+At `1e7131ce81`, `Frame` records the range operation on `CheckedBinary`.
+The verifier rejects missing decisions, mismatched terminals and invalid
+ports before publication. `Scalars::aggregate` no longer chooses a terminal.
+`emit_resolved_range` checks the endpoint representations, then owns extent
+and graph construction for both callers. `document_assignment_selection`
+normalizes a positive ordinal in the prepared inputs once. The read and
+write have the same selector edge. Tests preserve signed relative indices,
+live inputs, tuple ordinals and map keys. Four range tests and the selector
+test passed.
+
+The engine review suite also had two failures on the unchanged starting
+revision. The assertions treated the last node as the producer of the
+value. At `568ae2702b`, the tests check the scale ports of the complex
+operations, the producer-to-guard edge where required, the published
+schema and the decoded operations. Both controls passed under
+`full_compiler`. This change affects only tests.
+
+Before `cb0d624a2a`, the inline interactive planner lost the captured
+result. Rooted planning rejected an unrelated unit declaration. Inline
+products lost both transitive import hashes. Adding a unit elsewhere in
+a document also made an unannotated host read fail with a missing schema.
+The fixes share these responsibilities.
+
+- `plan_interactive_document` now uses `compile_canonical_graph_document`.
+  The separate call to the interactive frontend is gone. Both plans and
+  both compilation products retain 41 at the prefix and 42 at the final
+  expression through bytecode. A known module name cannot grant a file import.
+- `admit_inline_source` checks raw input size. The canonical source and
+  artifact compatibility methods delegate to their ordinary counterparts.
+  `compile_document_parts` replaces the two inline artifact wrappers.
+  `finish_source_artifact` carries the dependency map into `source_product`
+  for both rooted and inline products. A changed or absent leaf invalidates
+  a decoded bundle.
+- `Module::bind_view` asks for a missing concrete read schema through
+  `check_module_with_read_schemas`. The runtime uses the ordinary lexical
+  occurrence and grant checks. It caches a validated representative by the
+  complete request for write preflight. The provider sees one plan and no
+  live read during inference. The first live value of 41 produces 42.
+  A denied second path stops before either plan. Decoded schemas preserve
+  f32, u64 and bool. An explicit and an inferred read together require two
+  plans and no write preparation. Aggregate and wildcard payloads still
+  need explicit evidence.
+
+All seven targeted runtime tests passed. In the broader run at
+`cee3abb94b`, 1,330 engine checks passed. The runtime passed 917 library,
+49 configuration, 52 constant binding, 362 graph and 69 source acceptance
+checks with one ignored profiler. The first build lacked the tracked
+particle kernel in this sparse checkout. Including `hosts/gpu/fixtures`
+restored the fixture without changing the test or its input.
+
+For each row run
+`git diff --numstat BASE HEAD`. The counts separate embedded tests.
+
+| Base | Head | Production | Tests |
+| --- | --- | ---: | ---: |
+| `fd017c2f9d` | `1e7131ce81` | +85/−40 | +111/−0 |
+| `1e7131ce81` | `568ae2702b` | +0/−0 | +131/−72 |
+| `568ae2702b` | `cb0d624a2a` | +227/−120 | +246/−10 |
+
+```sh
+export CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=4 CARGO_PROFILE_TEST_DEBUG=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_TARGET_DIR="$PWD/target/graph-tests"
+cargo test --locked --offline -p mech-engine --features full_compiler,serde,resident-artifact,mech-core/full --lib --test canonical_source_review --test canonical_source_semantics --no-fail-fast -- range_decisions_are_verified_before_emission checked_and_ordinary_ranges_keep_the_same_terminal_and_extent dynamic_range_peers_are_resolved_in_every_endpoint_position bare_ranges_use_unsigned_filter_context
+cargo test --locked --offline -p mech-engine --features full_compiler,serde,resident-artifact,mech-core/full --lib -- matrix_assignment_shares_one_selector_with_its_read range_decisions_are_verified_before_emission checked_and_ordinary_ranges_keep_the_same_terminal_and_extent
+cargo test --locked --offline -p mech-engine --features full_compiler,serde,resident-artifact,mech-core/full --test canonical_source_review -- shared_contracts_preserve_variadic c32_arithmetic_has_portable
+cargo test --locked --offline -p mech-runtime --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks --lib -- inline_products_keep_transitive_imports_for_bundle_freshness resident_graph_checks_inline_imports_and_uses_the_retained_document_uri host_observation_schema_survives_an_unrelated_quantity interactive_plan_preserves inline_and_rooted_interactive host_observation --nocapture
+cargo test --locked --offline -p mech-engine --features full_compiler,serde,resident-artifact,mech-core/full --lib --test canonical_source_review --test canonical_source_semantics --test canonical_source_structures --test resident_ekf_artifact_closure --test canonical_source_completion --no-fail-fast
+cargo test --locked --offline -p mech-runtime --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks --lib --test draft16_graph --test canonical_constant_binding --test source_acceptance --test canonical_config_profile --no-fail-fast
+git ls-tree -r --name-only 7e6bf7f6fa -- src/engine/src/source_semantics/ | grep '/typed_.*\.rs$'
+python3 "$HANDOFF/landing/stack_audit.py" --retirement HEAD
+```
+
+The pinned inventory has seven files. At each of these revisions the audit
+exited 1 with three old files and 13 references. At `cb0d624a2a` the three
+files total 4,080 lines. `needs_type_environment` still selects a document
+path, `lower_linked_types` still returns an optional program and the ordinary
+and checked expression and call traversals still differ. Dependency, explicit
+input, mixed and multi-root targets still need separate qualification.
 
 ### CI before the provider changes
 
