@@ -500,6 +500,48 @@ d"#;
 }
 
 #[test]
+fn retained_table_row_and_direct_cells_share_live_selection_and_rollback() {
+    cpu(|ex, opt| {
+        for (binding, distance, offset) in [
+            ("", "t[i].distance", "t.offset[i]"),
+            ("picked := t[i]", "picked.distance", "picked.offset"),
+        ] {
+            let source = format!(
+                r#"~t := | distance<m> offset<cm> | 1 200 | 3 500 |
+~i<u64> := 1
+~> tick {{
+  t.distance[2] += 100<cm>
+  i += 1u64
+}}
+{binding}
+out<[m]:1,2> := [{distance} {offset}]
+out"#
+            );
+            on_routes(ex, opt, &source, |rt| {
+                assert_row(rt, &[1., 2.]);
+                let first = rt.program_output_value().unwrap().unwrap();
+                let initial = output(rt);
+                rt.step_active_program().unwrap();
+                assert_row(rt, &[4., 5.]);
+                assert_eq!(first.value().canonical_data_draft().unwrap(), initial);
+                for _ in 0..2 {
+                    let error = rt
+                        .step_active_program()
+                        .expect_err("row 3 is out of bounds");
+                    assert!(
+                        format!("{error:?}")
+                            .contains("IndexOutOfRange { index: 3, upper_bound: 2 }"),
+                        "{error:?}"
+                    );
+                    assert_row(rt, &[4., 5.]);
+                    assert_eq!(rt.resident_staged_effect_count(), Some(0));
+                }
+            });
+        }
+    });
+}
+
+#[test]
 fn table_receivers_preserve_column_conversions_across_calls_and_selections() {
     cpu(table_results);
 }

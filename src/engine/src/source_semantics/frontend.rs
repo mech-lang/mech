@@ -8682,6 +8682,33 @@ impl SemanticBuilder {
         Ok((value, selector))
     }
 
+    /// Use the columns of this exact table version. Every projected cell in
+    /// a row shares the same one-based selector, including a live ordinal.
+    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    fn table_columns<'a>(
+        &mut self,
+        table: PendingValue,
+        names: impl Iterator<Item = &'a str>,
+        syntax: &SyntaxNode,
+    ) -> Result<Vec<PendingValue>, SourceSemanticError> {
+        names
+            .map(|name| self.select_field(table, name, syntax))
+            .collect()
+    }
+
+    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    fn select_table_cells(
+        &mut self,
+        columns: &[PendingValue],
+        row: PendingValue,
+        syntax: &SyntaxNode,
+    ) -> Result<Vec<PendingValue>, SourceSemanticError> {
+        columns
+            .iter()
+            .map(|&column| self.select_values(column, vec![Some(row)], syntax))
+            .collect()
+    }
+
     fn select_values(
         &mut self,
         source: PendingValue,

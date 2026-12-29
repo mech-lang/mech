@@ -279,23 +279,20 @@ impl Scalars<'_> {
                     .ok_or_else(|| self.error("excessive table specialization"))?;
                 // Project each column once. Row indices refer to the same
                 // checked, immutable source edge throughout this store.
-                let columns = source
-                    .iter()
-                    .map(|(key, _)| self.builder.select_field(edge, key, self.syntax))
-                    .collect::<Result<Vec<_>>>()?;
+                let columns = self.builder.table_columns(
+                    edge,
+                    source.iter().map(|(name, _)| name.as_str()),
+                    self.syntax,
+                )?;
                 let mut values = Vec::new();
                 for i in 1..=*rows {
                     let index = self
                         .builder
                         .constant(BuiltinSchema::U64, ValueDataDraft::U64(i));
-                    let cells = columns
-                        .iter()
-                        .map(|column| {
-                            self.builder
-                                .select_values(*column, vec![Some(index)], self.syntax)
-                        })
-                        .collect::<Result<Vec<_>>>()?;
-                    values.push(cells);
+                    values.push(
+                        self.builder
+                            .select_table_cells(&columns, index, self.syntax)?,
+                    );
                 }
                 self.store_table(module, source, values, to, site)
             }
@@ -640,15 +637,6 @@ impl Scalars<'_> {
     }
 }
 
-/// Matrix, table and map access use one checked selector edge per cell.
-/// A table update also needs its parent to write the changed column back.
-struct CellAddress<'a> {
-    kind: &'a Kind,
-    column: PendingValue,
-    selector: PendingValue,
-    parent: Option<AssignmentPlace>,
-}
-
 impl<'g> Scalars<'g> {
     /// Each occurrence captures a new candidate matrix. A later occurrence
     /// sees the stored lane, including rounding. The selector and RHS are
@@ -830,16 +818,7 @@ impl<'g> Scalars<'g> {
         let (old, destination) = if matches!(kind, Kind::Numeric(_) | Kind::Bool) {
             (Some(current), kind)
         } else {
-            let cell = self.cell_address(module, target)?;
-            layers.extend(cell.parent);
-            let (old, _, place) = self.builder.document_assignment_selection(
-                cell.column,
-                vec![Some(cell.selector)],
-                self.syntax,
-                op != "=",
-            )?;
-            layers.push(place);
-            (old, cell.kind)
+            self.resolve_cell(module, target, Some((&mut layers, op != "=")))?
         };
         let mut value = if op == "=" {
             self.value(module, rhs, destination, Destination::Assignment)?
@@ -1048,12 +1027,42 @@ impl<'g> Scalars<'g> {
     where
         'g: 'a,
     {
-        // A field has a checked source and result even when the selection
-        // starts at a call, another projection or a concrete generic argument.
-        // t[i].field uses the same physical column access as t.field[i].
-        if let Expr::Field(base, key, site) = expr
-            && !matches!(base.as_ref(), Expr::Index(_, _, ix)
-                if ix.get().is_some_and(|s| matches!(s.base, Kind::Table(..))))
+        let (value, kind) = self.resolve_cell(module, expr, None)?;
+        Ok((
+            value.ok_or_else(|| self.error("missing selected value"))?,
+            kind,
+        ))
+    }
+
+    /// Resolve the occurrence once, using the document builder's projection and
+    /// assignment operations. A simple store needs the address but no old value.
+    fn resolve_cell<'a>(
+        &mut self,
+        module: &Module,
+        expr: &'a Expr,
+        mut write: Option<(&mut Vec<AssignmentPlace>, bool)>,
+    ) -> Result<(Option<PendingValue>, &'a Kind)>
+    where
+        'g: 'a,
+    {
+        let (source, selector, result) = if let Some((base, key, index, first, last)) =
+            expr.table_cell()
+            && let Some(producer) = first.get()
+            && matches!(producer.base, Kind::Table(..))
+        {
+            // Fuse either spelling of a single cell without materializing
+            // the other columns or transposing a column to its logical row.
+            let plan = last
+                .get()
+                .ok_or_else(|| self.error("missing checked table cell"))?;
+            let table = self.value(module, base, &producer.base, Destination::Operand)?;
+            let (column, parent) = self.builder.addressed_field(table, key, self.syntax)?;
+            if let Some((path, _)) = &mut write {
+                path.push(parent);
+            }
+            (column, self.index_ordinal(module, index)?, &plan.result)
+        } else if let Expr::Field(base, key, site) = expr
+            && write.is_none()
         {
             let plan = site
                 .get()
@@ -1061,69 +1070,70 @@ impl<'g> Scalars<'g> {
             let source = self.value(module, base, &plan.base, Destination::Operand)?;
             let mut selected = self.builder.select_field(source, key, self.syntax)?;
             if matches!(plan.base, Kind::Table(..)) {
-                // Physical columns are exposed as logical rows.
                 selected = self.builder.transpose_value(selected, self.syntax)?;
             }
-            return Ok((selected, &plan.result));
-        }
-        let cell = self.cell_address(module, expr)?;
-        let value =
-            self.builder
-                .select_values(cell.column, vec![Some(cell.selector)], self.syntax)?;
-        Ok((value, cell.kind))
-    }
-
-    fn cell_address<'a>(&mut self, module: &Module, expr: &'a Expr) -> Result<CellAddress<'a>>
-    where
-        'g: 'a,
-    {
-        // Select the physical column directly for t.key[i] and t[i].key.
-        // Only a whole-column expression needs the logical row transpose.
-        let (column, kind, index, parent) = if let Some((base, key, index, first, last)) =
-            expr.table_cell()
-            && let Some(producer) = first.get()
-            && matches!(producer.base, Kind::Table(..))
-        {
-            let plan = last
+            return Ok((Some(selected), &plan.result));
+        } else if let Expr::Index(base, index, site) = expr {
+            let plan = site
                 .get()
-                .ok_or_else(|| self.error("missing checked table cell"))?;
-            let table = self.value(module, base, &producer.base, Destination::Operand)?;
-            let (column, place) = self.builder.addressed_field(table, key, self.syntax)?;
-            (column, &plan.result, index, Some(place))
-        } else if let Expr::Index(base, index, site) = expr
-            && let Some(plan) = site.get()
-            && (matches!(plan.base, Kind::Matrix(..) | Kind::Tuple(_) | Kind::Map(..))
-                || matches!(&plan.base,Kind::Nominal{repr,..} if matches!(repr.as_ref(),Kind::Matrix(..) | Kind::Tuple(_))))
-            && plan.indices.is_none()
-        {
-            let data = self.value(module, base, &plan.base, Destination::Operand)?;
-            (data, &plan.result, index.as_ref(), None)
-        } else {
-            return Err(self.error("unsupported cell selection"));
-        };
-        let selector = match expr {
-            Expr::Index(_, _, site)
-                if let Some(plan) = site.get()
-                    && let Kind::Map(key, _) = &plan.base =>
-            {
+                .filter(|p| p.indices.is_none())
+                .ok_or_else(|| self.error("missing checked scalar selection"))?;
+            let source = self.value(module, base, &plan.base, Destination::Operand)?;
+            let selector = if let Kind::Map(key, _) = &plan.base {
                 let projection = plan
                     .key
                     .as_ref()
                     .ok_or_else(|| self.error("missing map key"))?;
                 self.key_value(module, index, key, projection, Destination::Operand)?
-            }
-            Expr::Index(_, _, site) if let Some(i) = site.get().and_then(|p| p.tuple_ordinal) => {
+            } else if let Some(i) = plan.tuple_ordinal {
                 self.builder
                     .constant(BuiltinSchema::U64, ValueDataDraft::U64(i))
+            } else {
+                self.index_ordinal(module, index)?
+            };
+            if let Kind::Table(columns, _) = &plan.base {
+                let Kind::Record(fields) = &plan.result else {
+                    return Err(self.error("missing checked table row"));
+                };
+                if write.is_some() || fields != columns || fields.is_empty() {
+                    return Err(self.error("invalid checked table row"));
+                }
+                self.emission.remaining = self
+                    .emission
+                    .remaining
+                    .checked_sub(fields.len())
+                    .ok_or_else(|| self.error("excessive table specialization"))?;
+                let values = self.builder.table_columns(
+                    source,
+                    fields.iter().map(|(name, _)| name.as_str()),
+                    self.syntax,
+                )?;
+                let cells = self
+                    .builder
+                    .select_table_cells(&values, selector, self.syntax)?;
+                let members = fields
+                    .iter()
+                    .map(|(name, _)| name.clone())
+                    .zip(cells)
+                    .collect();
+                let row = self.builder.pack_record(members, self.syntax)?;
+                return Ok((Some(row), &plan.result));
             }
-            _ => self.index_ordinal(module, index)?,
+            (source, selector, &plan.result)
+        } else {
+            return Err(self.error("unsupported cell selection"));
         };
-        Ok(CellAddress {
-            kind,
-            column,
-            selector,
-            parent,
-        })
+        let selectors = vec![Some(selector)];
+        let value = if let Some((path, read)) = write {
+            let (value, _, place) =
+                self.builder
+                    .document_assignment_selection(source, selectors, self.syntax, read)?;
+            path.push(place);
+            value
+        } else {
+            Some(self.builder.select_values(source, selectors, self.syntax)?)
+        };
+        Ok((value, result))
     }
 }
 
