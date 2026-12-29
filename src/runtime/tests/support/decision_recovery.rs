@@ -1150,6 +1150,7 @@ fn source_and_serialized_exports_produce_the_same_checked_turn() {
             ),
             source.replace("forward(log, @out, \"first\")", "forward(log, @out, 1u64)"),
             source.replace("progress += 0.5<m>", "progress += 0.5<s>"),
+            source.replace("+> @out := cli/stdout", "+> @out := cli/args"),
         ] {
             let err = Module::compile("main", &bad, &imports)
                 .err()
@@ -1200,6 +1201,19 @@ fn source_and_serialized_exports_produce_the_same_checked_turn() {
                 assert!(host.trace.lock().unwrap().applied.is_empty());
             }
             rt.select_callback("adjust", "main", "unchanged").unwrap();
+            // The even turn passes arithmetic and reaches a different
+            // decision point. Revoke after prepare on each export path.
+            host.trace.lock().unwrap().revoke_prepare = true;
+            let failure = rt.step_active_program().unwrap_err();
+            assert!(format!("{failure:?}").contains("resident authorization denied"));
+            check_with_initial_progress(&rt, 7, 10, 0.39624);
+            {
+                let mut trace = host.trace.lock().unwrap();
+                assert!(trace.applied.is_empty());
+                assert!(trace.events.ends_with(&["prepare".into(), "abort".into()]));
+                trace.revoke_prepare = false;
+            }
+            host.enabled.store(true, Ordering::SeqCst);
             rt.step_active_program().unwrap();
             check_with_initial_progress(&rt, 8, 5, 0.39624);
             let trace = host.trace.lock().unwrap();
