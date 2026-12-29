@@ -9,6 +9,7 @@ requirements. This comparison starts at `ce6b77b561` on
 fetched. The specification date is 21 December 2026. MechScript is deferred.
 
 See the [verification percentage](../draft16-implementation-plan.md#work-list-for-pr-1030),
+[provider assignments and shared observations](#provider-assignments-and-shared-observations),
 [counted calls and recursive observations](#counted-calls-and-recursive-observations) and
 [restart and recovery checks](#restart-after-a-lost-reply) for the latest results.
 
@@ -2646,6 +2647,112 @@ controls. The fixed denominator remains 283.
 cargo test --locked --offline -p mech-runtime --test draft16_graph --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks --no-fail-fast --target-dir target/graph-tests -- ownership_parity --nocapture
 python3 -B scripts/draft16_progress.py --case C-0416 --case C-0559
 python3 -B scripts/draft16_progress.py --check --audit-references --since 56d3c673a7
+```
+
+## Provider assignments and shared observations
+
+At [60661a65ef](https://github.com/mech-lang/mech/commit/60661a65ef4439c79391afe0d8dbd0be656590b9)
+an assignment changes the value seen by later reads during the turn. A
+send captures its payload and leaves the current observation alone. Both
+cost one logical write. This covers S-0686, S-0775, S-0781 and C-0411 in
+[#1038](https://github.com/mech-lang/mech/issues/1038), plus C-0585 in
+[#1042](https://github.com/mech-lang/mech/issues/1042).
+
+```mech
+@panel := sensor://controls/panel{:read(level<m>), :write(level<m>), :write(event<m>)}
+@reader := @panel{:read(level<m>)}
+@panel/event <- @reader/level
+@panel/level = @panel/level + 4<m>
+@panel/event <- @reader/level
+@panel/level = @reader/level + 1<m>
+@reader/level
+```
+
+With the test provider starting at 3 m, there is one host read. After
+acceptance the provider receives **send 3, assign 7, send 7, assign 8**
+in order. The output and final provider value are 8 m. Retaining a
+binding from before the assignment preserves its earlier sample.
+
+| Boundary | Observed before the repair | Observed with the repair |
+| --- | --- | --- |
+| Protocol | At `25e586e193` the send-only control preserved 3 m. The decoded summaries already counted two writes. The mixed program failed during lowering with `unsupported-checked-call` for an unsupported or untyped provider operation. | Calls, conditional arms and top-level writes distinguish assignment from send. Two assignments retain one required permission and two ordered sites. Changing a checked intent fails before emission. Changing the operation in encoded sections fails artifact validation. |
+| Visibility | Enabling assignment alone published 3 m after assigning 7 m. Fixing the direct read still gave 6 for the sum of the old and new observations through a read-only alias. | The sum is 10 with the original view or the alias, with and without a typed neighbor. A meter read and centimeter assignment on the same path cannot reinterpret a payload. |
+| Sharing | The four-action test initially reached 8 m but sampled twice. Comparing persisted snapshots by address alone then changed the diagnostic for a forged host packet. | All views require admission before sampling. Sharing across names applies to compatible readings in this turn. Held values retain view identity. The forged packet is refused and the original evidence replays. |
+| Failure | The assignment could not be emitted at the starting revision. | An input commits 5 m. Two odd integer stores each fail after staging both actions. The output, stored quantity and two deliveries remain unchanged. A revoked assignment grant also blocks the turn. After authorization returns, the next turn publishes 7 m and delivers one more assignment and one more send. |
+| Inference | The initial check covered sequential counts only. | The two recursive exports retain the typed read, assignment, send, possible failure and unknown count after interface decoding. Dormant branches require an assignment protocol and a live grant. The tests deny each separately with zero observations or deliveries. |
+
+### Compiler and runtime changes
+
+The checker attaches the protocol, context and path to the statement's
+`CheckedValue`. `Scalars::stage_write` and `SemanticBuilder::checked_write`
+replace the send-only helpers. The ordinary and specialized callers use
+`SemanticBuilder::emit_resource_effect`. The redundant
+`emit_bound_resource_write` wrapper and caller-selected operation strings
+are gone. Ordinary planning passes the same retained context records into
+emission, including for each root of an ordered document. Both paths
+use `current_observation` to select the last applicable assignment in
+graph order. The coordinator still checks all requirements before capture,
+at acceptance and on deferred delivery.
+
+The artifact format is unchanged. The new conditional assignment uses
+`resource/assign-if` with a separate Boolean input. A consumer that only
+supports conditional sends cannot execute that site. Decoding checks the
+operation against the requirement and arity. The activated plan keeps
+the original payloads, predicates and ordinals. No provider operation
+executes on the numeric device.
+
+`git diff --numstat 25e586e193 60661a65ef` gives **+596 / −232** in
+production and **+659 / −1** in tests, including the 27-line verifier
+test in the engine source. Three surviving `typed_*.rs` files gained 120
+lines and lost 54. They total 4,080 lines compared with 4,754 across
+seven files at `7e6bf7f6fa`. The retirement audit found 14 references to
+review. Document routing, separate call environments, some aggregate
+conversion decisions and the send-only host adapter still need work.
+The new evidence covers deferred provider assignment. Removing an item
+from a queue still needs an isolated operation and recovery evidence
+(C-0586).
+
+### Reproducing the provider checks
+
+```sh
+cargo test --locked -p mech-runtime --no-default-features \
+  --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks \
+  --lib --test source_acceptance --test draft16_graph --no-fail-fast -- --test-threads=3
+MECH_REQUIRE_GPU=1 cargo test --locked -p mech-gpu -p mech-stdlib --no-default-features \
+  --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native,mech-gpu/draft16-native,mech-gpu/draft16-gpu \
+  --test draft16_conformance -- callback_contracts_survive_all_loaders --nocapture --test-threads=1
+```
+
+The focused callback test passed on the interpreter, resident CPU,
+native JIT and Apple M3 Metal. Each configuration loaded source, a compiled
+artifact and decoded bytecode in fresh runtimes with optimizations off and
+on. The four-action program asserted two binary64 additions per run,
+two host lanes on the interpreter and two dispatched lanes on each other
+executor. The surrounding provider, guard and publication logic ran on
+the resident host. The other backend test binaries were filtered out.
+
+The locked offline run passed 903 runtime unit tests, 188 graph tests
+and 69 source acceptance tests. One manual phase profiler was ignored.
+The core suite passed 484 tests. Compiler-only passed 418 unit, 93
+canonical semantics and 29 memory tests. Full engine passed 1,023 unit,
+177 canonical semantics, 22 structures, 37 artifact contract and five
+EKF closure tests. Core no-std and engine artifact-only, source and
+compiler profile checks passed.
+
+The additional `canonical_document_state` suite reported 101 passes
+and 20 failures at this checkpoint. The same command at `25e586e193`
+gave the same failing names and first diagnostics. The PR base
+`2c084ec712` stopped before tests on the unused `MatrixEqual` and
+`line_shape` declarations. A separate diagnostic build capped
+`mech-engine` lints at warnings on both comparison revisions. It gave
+18 failures on the base and the same 20 on the previous head. Five names
+overlapped, four with matching first diagnostics. The known geometry
+mismatch now names the two shapes. These diagnostic builds do not count
+as passing checks.
+
+```sh
+cargo test --locked -p mech-engine --features full_compiler,serde,resident-artifact,mech-core/full \
+  --test canonical_document_state -- --test-threads=3
 ```
 
 ## Counted calls and recursive observations

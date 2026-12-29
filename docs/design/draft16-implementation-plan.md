@@ -3,7 +3,7 @@
 ## Work list for PR #1030
 
 <!-- draft16-progress -->
-**79.5% verified** · 225 of 283 groups complete · 21 partial · 37 unverified
+**81.3% verified** · 230 of 283 groups complete · 19 partial · 34 unverified
 
 Each required group in the [case ledger](measurements/draft16-platform.csv)
 counts once. A group earns credit when its parent and **every** recorded
@@ -56,13 +56,13 @@ contribute more. Unverified means the ledger lacks evidence for that group.
 | §§1–2 Syntax, names and modules | 100.0% | 12/12 | 0 | 0 |
 | §3 Parameters and shapes | 28.6% | 2/7 | 3 | 2 |
 | §§4–5 Numbers, units and refinements | 63.3% | 19/30 | 5 | 6 |
-| §§6–9 Calls, authority, ownership and turns | 38.5% | 10/26 | 5 | 11 |
+| §§6–9 Calls, authority, ownership and turns | 50.0% | 13/26 | 4 | 9 |
 | §10 Worked examples | 100.0% | 4/4 | 0 | 0 |
 | §11.1 Revised compiler baseline | 100.0% | 30/30 | 0 | 0 |
 | §§11.2–11.3 Interfaces, syntax and inference | 97.0% | 32/33 | 0 | 1 |
 | §11.4 Numeric and dimensional results | 91.7% | 44/48 | 3 | 1 |
-| §§11.5–11.8 Calls, bounds, names and scope | 80.4% | 37/46 | 2 | 7 |
-| §11.9 Combined cases, recovery and write limits | 82.9% | 34/41 | 2 | 5 |
+| §§11.5–11.8 Calls, bounds, names and scope | 82.6% | 38/46 | 1 | 7 |
+| §11.9 Combined cases, recovery and write limits | 85.4% | 35/41 | 2 | 4 |
 | §§12–13 and Appendix A Implementation and migration | 16.7% | 1/6 | 1 | 4 |
 <!-- /draft16-sections -->
 
@@ -81,9 +81,8 @@ evidence. Issue closure and CI checks are tracked separately.
 | [#1043](https://github.com/mech-lang/mech/issues/1043) · 14 left | 87.5% | 98/112 | 8 | 6 |
 | [#1039](https://github.com/mech-lang/mech/issues/1039) · 9 left | 35.7% | 5/14 | 1 | 8 |
 | [#1036](https://github.com/mech-lang/mech/issues/1036) · 7 left | 56.2% | 9/16 | 4 | 3 |
-| [#1042](https://github.com/mech-lang/mech/issues/1042) · 6 left | 81.8% | 27/33 | 3 | 3 |
 | [#1035](https://github.com/mech-lang/mech/issues/1035) · 5 left | 83.9% | 26/31 | 0 | 5 |
-| [#1038](https://github.com/mech-lang/mech/issues/1038) · 4 left | 63.6% | 7/11 | 2 | 2 |
+| [#1042](https://github.com/mech-lang/mech/issues/1042) · 5 left | 84.8% | 28/33 | 3 | 2 |
 | [#1034](https://github.com/mech-lang/mech/issues/1034) · 3 left | 25.0% | 1/4 | 0 | 3 |
 | [#1040](https://github.com/mech-lang/mech/issues/1040) · 3 left | 66.7% | 6/9 | 2 | 1 |
 | [#1044](https://github.com/mech-lang/mech/issues/1044) · 3 left | 0.0% | 0/3 | 1 | 2 |
@@ -123,8 +122,8 @@ column uses the original counts before rounding. The comparison with
 `--since` names every group that advanced or regressed.
 
 To check citations, run `python3 scripts/draft16_progress.py --audit-references`
-in a checkout with the cited Git history. At this checkpoint, 225 groups
-draw on 398 rows from 47 revisions. The audit found 163 distinct Rust
+in a checkout with the cited Git history. At this checkpoint, 230 groups
+draw on 405 rows from 48 revisions. The audit found 172 distinct Rust
 function names at their cited revisions and two CLI control descriptions
 in the migration report. It checks that names can be found. It cannot
 verify the assertions, identify duplicate function names or rerun tests.
@@ -139,7 +138,16 @@ had 17 of 38 required issues closed (44.7%). The open work comprises 13
 language and qualification issues, five CI issues and three stack issues.
 Four follow-ups are outside that count.
 
-**Current checkpoint.** [Counted calls and recursive observations](measurements/draft16-platform.md#counted-calls-and-recursive-observations)
+**Current checkpoint.** [Provider assignments and shared observations](measurements/draft16-platform.md#provider-assignments-and-shared-observations)
+adds five groups. A single sample of 3 m supports two aliases, two
+assignments and two sends. The provider sees 3, 7, 7 and 8 in order.
+After a failed turn the provider still has the last committed value.
+One group checks that a recursive summary retains the read, both kinds
+of write and the possibility of failure even when its write count is
+unknown. The other four cover independent permission checks, sampling,
+captured payloads and write counts.
+
+**Earlier checkpoint.** [Counted calls and recursive observations](measurements/draft16-platform.md#counted-calls-and-recursive-observations)
 adds four groups. A program can choose between a silent function and a
 one-write logger and use the result in a one-write slot. A recursive
 reader can keep a read-only contract. Diagnostics identify the operations
@@ -147,7 +155,7 @@ that exceed a write limit. An indexed quantity store evaluates the
 selector once and preserves the prior row on failure. A sample can commit
 when a division on a different clock would fail.
 
-The six remaining groups in [#1042](https://github.com/mech-lang/mech/issues/1042)
+The five remaining groups in [#1042](https://github.com/mech-lang/mech/issues/1042)
 include counting writes inside a loop. A loop with a live trip count and a
 pure body has verified evidence for zero writes. A loop with three calls
 to a one-write provider still needs execution support. That group earns

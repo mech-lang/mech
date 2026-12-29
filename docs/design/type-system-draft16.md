@@ -857,8 +857,13 @@ provider. Multiple independent triggers can share one artifact. The GPS example'
 between a quiet body and a one-line logger between packets. A two-send body
 fails selection before staging anything. Admission retains the typed path
 and grant of the declared slot, including while the quiet body is installed.
-Host kernels with provider reads or variable send counts, owner transfers
-through selected callbacks and provider assignment protocols still need work. The selector is a
+A [deferred assignment](measurements/draft16-platform.md#provider-assignments-and-shared-observations)
+updates the current sample for later reads through any authorized view.
+A send retains the sample and captures its own payload. Each consumes
+one write. Aliases retain separate permission checks. Host kernels with
+provider reads or variable send counts, owner transfers through selected
+callbacks and operations that remove a queued item still need work.
+The selector is a
 between-turn host edit. Replaying a sequence of edits requires the host to
 reapply them. Pending deliveries block edits. Imported generics with
 borrowed affine parameters require additional evidence. Guard inference recognizes a direct
