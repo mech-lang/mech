@@ -1396,6 +1396,31 @@ fn contextual_all_empty_matrix_blocks_receive_element_expectations() {
     assert!(failures.is_empty(), "{failures:?}");
 }
 
+#[test]
+fn direct_and_piped_catalog_calls_share_numeric_checks() {
+    for source in [
+        "math/div(4.0, 0.0)",
+        "4.0 |> math/div(_, 0.0)",
+        "0.0 |> math/div(4.0, _)",
+    ] {
+        let error = CanonicalSourceFrontend
+            .compile_expression(&expression(source))
+            .err()
+            .expect("a known zero divisor must fail during checking");
+        assert_eq!(error.code, "source-semantics/zero-divisor", "{source}");
+    }
+    for source in ["math/div(x<f64>, 2.0)", "x<f64> |> math/div(_, 2.0)"] {
+        for (ieee, operation) in [(false, "math/div"), (true, "core/ieee-div")] {
+            let graph = CanonicalSourceFrontend
+                .with_ieee_intermediates(ieee)
+                .compile_expression(&expression(source))
+                .unwrap();
+            result_producer(&graph, source, operation, true);
+            graph.compile_artifact().unwrap();
+        }
+    }
+}
+
 fn c32_arithmetic_cases() -> impl Iterator<Item = (&'static str, &'static str, bool)> {
     [
         ("1<c32> + 2<c32>", "math/add", false),

@@ -243,7 +243,9 @@ impl SemanticBuilder {
                 }
                 let (inputs, output) =
                     self.resolve_declared_call(name, inputs, syntax, declaration.clone())?;
-                Ok(self.emit_with_schema_draft(name, inputs, output, syntax, "application", None))
+                // Preserve the direct and linked call's checked numeric boundary,
+                // including inside a counted stage.
+                self.emit_checked_operation(name, inputs, output, syntax, "application", None)
             }
         }
     }
