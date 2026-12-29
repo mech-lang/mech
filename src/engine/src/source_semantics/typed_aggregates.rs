@@ -439,27 +439,6 @@ impl Scalars<'_> {
                 let result = self.builder.select_values(data, selectors, self.syntax)?;
                 self.store_matrix(result, &plan.result, kind)
             }
-            (Expr::Binary(start, op, end, checked), Kind::Matrix(..))
-                if matches!(op.as_str(), "..=" | "..") =>
-            {
-                let plan = checked
-                    .get()
-                    .ok_or_else(|| self.error("missing range decision"))?;
-                let Kind::Matrix(element, _) = &plan.result else {
-                    return Err(self.error("a range must produce a matrix"));
-                };
-                let bounds = [start, end]
-                    .into_iter()
-                    .map(|x| self.value(module, x, element, Destination::Initializer))
-                    .collect::<Result<Vec<_>>>()?;
-                let terminal = if op == "..=" {
-                    CanonicalOperator::RangeInclusive
-                } else {
-                    CanonicalOperator::RangeExclusive
-                };
-                let edge = self.builder.emit_range(self.syntax, bounds, terminal)?;
-                self.store_matrix(edge, &plan.result, kind)
-            }
             (Expr::Index(base, idx, site), Kind::Matrix(..)) => {
                 let plan = site
                     .get()
@@ -497,6 +476,21 @@ impl Scalars<'_> {
                 let checked = resolved
                     .get()
                     .ok_or_else(|| self.error("an unchecked matrix operation"))?;
+                if let Some(CheckedOperation::Range(terminal)) = &checked.operation {
+                    let Kind::Matrix(element, _) = &checked.result else {
+                        return Err(self.error("a range must produce a matrix"));
+                    };
+                    let schema = builtin_schema_for_body(&self.cell_schema(element)?.body)
+                        .ok_or_else(|| self.error("missing range element representation"))?;
+                    let bounds = [left, right]
+                        .into_iter()
+                        .map(|x| self.value(module, x, element, Destination::Initializer))
+                        .collect::<Result<Vec<_>>>()?;
+                    let edge =
+                        self.builder
+                            .emit_resolved_range(self.syntax, bounds, *terminal, schema)?;
+                    return self.store_matrix(edge, &checked.result, kind);
+                }
                 let a = self.arithmetic_operand(module, left, &checked.left)?;
                 let b = self.arithmetic_operand(module, right, &checked.right)?;
                 let result = match &checked.operation {

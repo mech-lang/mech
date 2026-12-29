@@ -424,7 +424,7 @@ impl SemanticBuilder {
         // Validate once through the read-selection authority, but emit a read
         // only when nested or mixed-kind arithmetic actually consumes it.
         // Whole-value writes preserve the destination geometry.
-        let selection = if matches!(selectors.as_slice(), [None] | [None, None]) {
+        let mut selection = if matches!(selectors.as_slice(), [None] | [None, None]) {
             PendingSelection {
                 operation: None,
                 inputs: vec![base],
@@ -434,17 +434,20 @@ impl SemanticBuilder {
             self.prepare_selection(base, selectors.clone(), syntax)?
         };
         let selected_schema = selection.schema.clone();
-        let mut resolved_selectors = selection.inputs[1..].to_vec();
-        // The read and write of a matrix slot have identical positional
-        // semantics. Pass known positive ordinals in the native word kind.
-        // Map keys and tuple selectors retain their own kinds.
+        // Normalize a positive matrix ordinal once, on the prepared inputs.
+        // A checked u64 already has the kernel representation. Keep relative
+        // selectors, live edges, map keys and tuple ordinals as supplied.
         if matches!(self.schema_draft_of(base)?.body, SchemaBody::Matrix { .. }) {
-            for selector in &mut resolved_selectors {
-                if let Some(index) = self.constant_selection_ordinal(*selector) {
+            for selector in &mut selection.inputs[1..] {
+                if matches!(*selector, PendingValue::Constant(_))
+                    && self.schema_of(*selector)? != Some(BuiltinSchema::U64)
+                    && let Some(index) = self.constant_selection_ordinal(*selector)
+                {
                     *selector = self.constant(BuiltinSchema::U64, ValueDataDraft::U64(index));
                 }
             }
         }
+        let resolved_selectors = selection.inputs[1..].to_vec();
         let selected =
             (read || selection.operation.is_none()).then(|| self.emit_selection(selection, syntax));
         let operation = match selectors.as_slice() {
@@ -507,4 +510,62 @@ fn field_assignment_reuses_the_projection_selector() {
     let write = &builder.nodes[result as usize].inputs;
     assert!(read[0] == base && write[0] == base);
     assert!(read[1] == write[2]);
+}
+
+#[test]
+fn matrix_assignment_shares_one_selector_with_its_read() {
+    use mech_syntax::document::{ParseConfig, TextSnapshot, parse_canonical_document};
+
+    let parsed = parse_canonical_document(
+        TextSnapshot::new(DocumentId(1), Revision(1), "a[1] = true").unwrap(),
+        ParseConfig::default(),
+    );
+    let syntax = parsed.syntax();
+    let mut builder = SemanticBuilder::new(SourceSemanticAnchor::for_node(&syntax));
+    let matrix = builder.constant_exact(
+        SchemaBody::Matrix {
+            element: Box::new(SchemaBody::Bool),
+            dimensions: vec![DimensionExpr::Constant(1); 2].into_boxed_slice(),
+        },
+        ValueDataDraft::Matrix(vec![ValueDataDraft::Bool(false)].into_boxed_slice()),
+    );
+    let cell = builder.constant(BuiltinSchema::Bool, ValueDataDraft::Bool(true));
+    let native = builder.constant(BuiltinSchema::U64, ValueDataDraft::U64(1));
+    let small = builder.constant(BuiltinSchema::U8, ValueDataDraft::U8(1));
+    let relative = builder.constant(BuiltinSchema::I32, ValueDataDraft::I32(-1));
+    let live = builder.declare_state("index", small, &syntax).unwrap();
+    let map = builder.pack_map(vec![(small, cell)], &syntax).unwrap();
+    let tuple = builder.pack_tuple(vec![cell, cell], &syntax).unwrap();
+
+    // Observe the edges before finalization can deduplicate constants.
+    for (base, selector, normalize) in [
+        (matrix, native, false),
+        (matrix, small, true),
+        (matrix, relative, false),
+        (matrix, live, false),
+        (map, small, false),
+        (tuple, small, false),
+    ] {
+        let before = builder.constants.len();
+        let (Some(PendingValue::Node(read)), _, place) = builder
+            .document_assignment_selection(base, vec![Some(selector)], &syntax, true)
+            .unwrap()
+        else {
+            panic!("expected a selected read");
+        };
+        let PendingValue::Node(write) =
+            builder.emit_addressed_update(place, cell, &syntax).unwrap()
+        else {
+            panic!("expected an addressed update");
+        };
+        let edge = builder.nodes[read as usize].inputs[1];
+        assert!(edge == builder.nodes[write as usize].inputs[2]);
+        if normalize {
+            assert_eq!(builder.schema_of(edge).unwrap(), Some(BuiltinSchema::U64));
+            assert_eq!(builder.constant_selection_ordinal(edge), Some(1));
+        } else {
+            assert!(edge == selector);
+        }
+        assert_eq!(builder.constants.len(), before + usize::from(normalize));
+    }
 }

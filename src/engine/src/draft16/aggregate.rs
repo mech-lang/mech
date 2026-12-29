@@ -961,7 +961,7 @@ impl Frame<'_> {
         })
     }
 
-    pub fn range(&self, a: &Number, op: &str, b: &Number) -> Result<Value> {
+    pub fn range(&self, a: &Number, b: &Number, inclusive: bool) -> Result<Value> {
         let k = NumericKind::scalar(Repr::U64);
         let start = a.convert(&k, Destination::Initializer)?;
         let end = b.convert(&k, Destination::Initializer)?;
@@ -976,7 +976,7 @@ impl Frame<'_> {
             0
         } else {
             (end - start)
-                .checked_add(u64::from(op == "..="))
+                .checked_add(u64::from(inclusive))
                 .ok_or("range overflow")?
         };
         let kind = Kind::Matrix(elem, vec![Size::Fixed(1), Size::Fixed(width)]);

@@ -11,6 +11,8 @@ pub(crate) enum CheckedOperation {
     Comparison(Op, ResolvedBinary<Option<bool>>),
     #[cfg(all(feature = "compiler", not(feature = "no_std")))]
     Equality(Op),
+    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    Range(Op),
 }
 
 // Source aliases map to one canonical operator. The reverse mapping is
@@ -99,11 +101,19 @@ numeric_operators! {
 
 #[cfg(all(feature = "compiler", not(feature = "no_std")))]
 impl CheckedOperation {
+    pub(crate) fn range(op: &str) -> Option<Op> {
+        match op {
+            ".." => Some(Op::RangeExclusive),
+            "..=" => Some(Op::RangeInclusive),
+            _ => None,
+        }
+    }
+
     pub(crate) fn inputs(&self) -> Option<[&Number; 2]> {
         match self {
             Self::Arithmetic(_, p) => Some([&p.left, &p.right]),
             Self::Comparison(_, p) => Some([&p.left, &p.right]),
-            Self::Equality(_) => None,
+            Self::Equality(_) | Self::Range(_) => None,
         }
     }
 }

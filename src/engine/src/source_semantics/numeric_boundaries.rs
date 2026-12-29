@@ -413,7 +413,7 @@ impl SemanticBuilder {
                 self.refine_numeric_result(edge, &plan.result, edges, syntax)?
             }
             #[cfg(all(feature = "compiler", not(feature = "no_std")))]
-            CheckedOperation::Equality(_) => unreachable!(),
+            CheckedOperation::Equality(_) | CheckedOperation::Range(_) => unreachable!(),
         };
         Ok(Some(edge))
     }

@@ -346,7 +346,7 @@ impl Verify<'_> {
                         }
                         selected
                     }
-                    CheckedOperation::Arithmetic(..) => unreachable!(),
+                    CheckedOperation::Arithmetic(..) | CheckedOperation::Range(_) => unreachable!(),
                 };
                 if Some(*selected) != comparison {
                     return Err(error("wrong primitive"));
@@ -355,7 +355,22 @@ impl Verify<'_> {
                     return Err(error("wrong result kind"));
                 }
             }
-            None if comparison.is_some()
+            Some(CheckedOperation::Range(terminal)) => {
+                if Some(*terminal) != CheckedOperation::range(op) {
+                    return Err(error("wrong range primitive"));
+                }
+                if !matches!(&checked.result, Kind::Matrix(_, axes)
+                    if matches!(axes.as_slice(), [Size::Fixed(1), Size::Fixed(_) | Size::Any]))
+                    || result != &Kind::Numeric(NumericKind::scalar(Repr::U64))
+                    || [&checked.left, &checked.right]
+                        .into_iter()
+                        .any(|kind| eval::numeric(kind).is_none())
+                {
+                    return Err(error("wrong range ports"));
+                }
+            }
+            None if CheckedOperation::range(op).is_some()
+                || comparison.is_some()
                 || (arithmetic.is_some() && matches!(result, Kind::Numeric(_))) =>
             {
                 return Err(error("missing operand plan"));
@@ -1553,6 +1568,20 @@ out := pick(width,j)"#,
             },
             "inconsistent comparison conversion",
         );
+    }
+
+    #[test]
+    fn range_decisions_are_verified_before_emission() {
+        use mech_syntax::document::CanonicalOperator::RangeExclusive;
+        let source = "ids<[u64]:1,3> := 1..=3";
+        invalid_binary(source, |p| p.operation = None, "missing operand plan");
+        invalid_binary(
+            source,
+            |p| p.operation = Some(CheckedOperation::Range(RangeExclusive)),
+            "wrong range primitive",
+        );
+        invalid_binary(source, |p| p.result = Kind::Bool, "wrong range ports");
+        invalid_binary(source, |p| p.left = Kind::Bool, "wrong range ports");
     }
 
     #[test]

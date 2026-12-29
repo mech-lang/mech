@@ -1267,6 +1267,12 @@ impl<'a> Frame<'a> {
                         .cloned()
                         .map(Kind::Numeric)
                         .unwrap_or(Kind::Any),
+                    (Kind::Any, None)
+                        if matches!(operation, Some(CheckedOperation::Range(_)))
+                            && let Kind::Matrix(element, _) = &result.kind =>
+                    {
+                        element.as_ref().clone()
+                    }
                     _ => kind.clone(),
                 };
                 Box::new(CheckedBinary {
@@ -1339,15 +1345,21 @@ impl<'a> Frame<'a> {
                         self.flow.may_fail |= !a.is_known() || !b.is_known();
                         Value::numeric(p.result.clone())
                     }
-                    CheckedOperation::Equality(_) => unreachable!(),
+                    CheckedOperation::Equality(_) | CheckedOperation::Range(_) => unreachable!(),
                 };
                 if let Some(cell) = record {
                     *cell = Some(plan);
                 }
                 return Ok(result);
             }
-            if matches!(op, ".." | "..=") {
-                return Ok(self.range(a, op, b)?);
+            if let Some(terminal) = CheckedOperation::range(op) {
+                let inclusive =
+                    terminal == mech_syntax::document::CanonicalOperator::RangeInclusive;
+                let result = self.range(a, b, inclusive)?;
+                if let Some(cell) = record {
+                    *cell = Some(CheckedOperation::Range(terminal));
+                }
+                return Ok(result);
             }
             self.flow.may_fail |= !a.is_known() || !b.is_known();
             let target = dest.and_then(numeric);

@@ -650,6 +650,45 @@ fn qualified_calls_resolve_only_to_imported_declarations() {
 }
 
 #[test]
+fn checked_and_ordinary_ranges_keep_the_same_terminal_and_extent() {
+    use crate::CanonicalSourceFrontend;
+    use mech_core::{DimensionExpr, FunctionCatalog, SchemaBody};
+    use std::sync::Arc;
+
+    let frontend = CanonicalSourceFrontend::default();
+    let catalog = Arc::new(FunctionCatalog::empty());
+    for (op, name, width) in [("..", "range/exclusive", 2), ("..=", "range/inclusive", 3)] {
+        let source = format!("ids := 1u64{op}3u64");
+        let document = mech_syntax::draft16::parse_document(&source).unwrap();
+        let module = frontend.check_module(&document, "app", &[], None).unwrap();
+        let mut program = Program::default();
+        program.link(module).unwrap();
+        let checked = frontend
+            .compile_checked_calls(&document, &program, "app", catalog.clone())
+            .unwrap();
+        let ordinary = frontend
+            .compile_document_with_catalog(&document, catalog.clone())
+            .unwrap();
+        for graph in [checked, ordinary] {
+            assert_eq!(graph.source_map().nodes.len(), 1);
+            assert_eq!(graph.source_map().nodes[0].operation, name);
+            let schema = graph
+                .schemas()
+                .get(graph.program().outputs[0].schema)
+                .unwrap();
+            let SchemaBody::Matrix { dimensions, .. } = schema.body() else {
+                panic!("expected a range matrix")
+            };
+            assert_eq!(
+                dimensions.as_ref(),
+                &[DimensionExpr::Constant(1), DimensionExpr::Constant(width)]
+            );
+            graph.compile_artifact().unwrap();
+        }
+    }
+}
+
+#[test]
 fn closed_quantity_graphs_share_the_f64_operator_only_at_identical_scale() {
     use crate::CanonicalSourceFrontend;
     use mech_core::FunctionCatalog;

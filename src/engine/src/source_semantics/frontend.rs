@@ -6205,14 +6205,18 @@ impl SemanticBuilder {
         values: Vec<PendingValue>,
         terminal: CanonicalOperator,
     ) -> Result<PendingValue, SourceSemanticError> {
-        self.emit_range(range.syntax(), values, terminal)
+        let (values, element) = self.conform_range_bounds(range.syntax(), values)?;
+        self.emit_resolved_range(range.syntax(), values, terminal, element)
     }
 
-    fn emit_range(
+    /// Both callers supply converted endpoints. Check their physical ports
+    /// without choosing a new peer or inserting a second conversion.
+    fn emit_resolved_range(
         &mut self,
         syntax: &SyntaxNode,
         values: Vec<PendingValue>,
         terminal: CanonicalOperator,
+        element_schema: BuiltinSchema,
     ) -> Result<PendingValue, SourceSemanticError> {
         let name = match (terminal, values.len()) {
             (CanonicalOperator::RangeInclusive, 2) => "range/inclusive",
@@ -6227,7 +6231,14 @@ impl SemanticBuilder {
                 });
             }
         };
-        let (values, element_schema) = self.conform_range_bounds(syntax, values)?;
+        for &value in &values {
+            if self.schema_of(value)? != Some(element_schema) {
+                return Err(internal(
+                    SourceSemanticAnchor::for_node(syntax),
+                    "inconsistent checked range endpoint".into(),
+                ));
+            }
+        }
         let constant_extent = values
             .iter()
             .map(|value| self.constant_value(*value))
