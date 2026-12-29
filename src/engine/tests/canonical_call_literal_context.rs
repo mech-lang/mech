@@ -334,6 +334,38 @@ fn numeric_operator_rejects_catalog_observation_with_identical_types() {
 
 #[cfg(all(feature = "compiler", not(feature = "no_std")))]
 #[test]
+fn linked_modules_must_agree_on_the_intermediate_float_policy() {
+    use mech_engine::{CanonicalSourceFrontend, draft16::Program};
+    use mech_syntax::draft16::parse_document;
+    let producer = parse_document("ratio(x<f64>) => <f64> := x / (x * x).\n<+ ratio").unwrap();
+    let consumer = parse_document("+> dep/{ratio}\nanswer := ratio(1.0)").unwrap();
+    for policy in [false, true] {
+        let frontend = CanonicalSourceFrontend::default().with_ieee_intermediates(policy);
+        let dep = frontend.check_module(&producer, "dep", &[], None).unwrap();
+        let imports = [dep.interface().clone()];
+        let mut program = Program::default();
+        program.link(dep).unwrap();
+        let mismatched = CanonicalSourceFrontend::default()
+            .with_ieee_intermediates(!policy)
+            .check_module(&consumer, "app", &imports, None)
+            .unwrap();
+        let message = program
+            .link(mismatched)
+            .expect_err("incompatible float policies");
+        assert!(
+            message.contains("float policy") && message.contains("dep"),
+            "{message}"
+        );
+        assert!(program.module("app").is_none());
+        let matched = frontend
+            .check_module(&consumer, "app", &imports, None)
+            .unwrap();
+        program.link(matched).unwrap();
+    }
+}
+
+#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+#[test]
 fn linked_emission_rejects_substituting_an_unchecked_document() {
     use mech_engine::draft16::{Optimizations, Program};
 

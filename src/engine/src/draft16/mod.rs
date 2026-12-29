@@ -653,8 +653,18 @@ pub struct Program {
 impl Program {
     pub fn link(&mut self, module: Module) -> Result<()> {
         for (name, expected) in &module.dependencies {
-            if self.modules.get(name).map(Module::interface) != Some(expected) {
-                return Err(format!("missing or incompatible implementation of {name}"));
+            let dependency = self
+                .modules
+                .get(name)
+                .filter(|dep| dep.interface() == expected)
+                .ok_or_else(|| format!("missing or incompatible implementation of {name}"))?;
+            // A resident graph has one intermediate arithmetic policy.
+            // Validate it before committing any requested specialization.
+            if dependency.ieee_intermediates != module.ieee_intermediates {
+                return Err(format!(
+                    "incompatible float policy for {name} in {}",
+                    module.name
+                ));
             }
         }
         if self.modules.contains_key(&module.name) {
