@@ -38,11 +38,11 @@ pub enum TensorLayout {
 
 /// The single host-to-compute numeric narrowing boundary.
 ///
-/// Existing non-finite values retain IEEE semantics. A finite f64 that would
-/// become an infinity is rejected rather than silently changing meaning.
+/// Only finite samples with a finite binary32 representation may enter a
+/// compute region. A cast to subnormal or signed zero remains admissible.
 pub fn narrow_compute_f64(value: f64) -> Result<f32, f64> {
     let narrowed = value as f32;
-    if value.is_finite() && !narrowed.is_finite() {
+    if !narrowed.is_finite() {
         Err(value)
     } else {
         Ok(narrowed)
@@ -72,9 +72,44 @@ impl ComputePort {
         dimensions_elements(&self.dimensions)
     }
 
+    /// Validate every lane, including lanes a later selection may discard.
+    pub fn require_finite(&self, values: &[f32]) -> Result<(), ComputeValueError> {
+        if let Some(index) = values.iter().position(|value| !value.is_finite()) {
+            return Err(ComputeValueError::NonFinite {
+                port: self.name.clone(),
+                index,
+            });
+        }
+        Ok(())
+    }
+
+    fn row_major_values(
+        &self,
+        dimensions: &[u64],
+        layout: TensorLayout,
+        values: Arc<[f32]>,
+    ) -> Result<Arc<[f32]>, ComputeValueError> {
+        let values = match layout {
+            TensorLayout::RowMajor => values,
+            TensorLayout::ColumnMajor => Arc::from(column_major_to_row_major(dimensions, &values)?),
+            TensorLayout::Scalar => {
+                return Err(ComputeValueError::LayoutMismatch {
+                    port: self.name.clone(),
+                    expected: TensorLayout::RowMajor,
+                    actual: TensorLayout::Scalar,
+                });
+            }
+        };
+        self.require_finite(&values)?;
+        Ok(values)
+    }
+
     pub fn normalize_value(&self, value: ComputeValue) -> Result<ComputeValue, ComputeValueError> {
         match (self.dimensions.is_empty(), value) {
-            (true, ComputeValue::ScalarF32(value)) => Ok(ComputeValue::ScalarF32(value)),
+            (true, ComputeValue::ScalarF32(value)) => {
+                self.require_finite(&[value])?;
+                Ok(ComputeValue::ScalarF32(value))
+            }
             (true, value) => Err(ComputeValueError::KindMismatch {
                 port: self.name.clone(),
                 expected: "scalar f32",
@@ -103,20 +138,7 @@ impl ComputePort {
                         actual: values.len(),
                     });
                 }
-                let values = match layout {
-                    TensorLayout::RowMajor => values,
-                    TensorLayout::ColumnMajor => Arc::from(column_major_to_row_major(
-                        &self.dimensions,
-                        values.as_ref(),
-                    )?),
-                    TensorLayout::Scalar => {
-                        return Err(ComputeValueError::LayoutMismatch {
-                            port: self.name.clone(),
-                            expected: TensorLayout::RowMajor,
-                            actual: TensorLayout::Scalar,
-                        });
-                    }
-                };
+                let values = self.row_major_values(&dimensions, layout, values)?;
                 Ok(ComputeValue::TensorF32 {
                     dimensions: self.dimensions.clone(),
                     layout: TensorLayout::RowMajor,
@@ -144,10 +166,6 @@ impl ComputePort {
         value: ComputeValue,
         expected_instances: Option<u32>,
     ) -> Result<(ComputeValue, u32), ComputeValueError> {
-        if let Ok(value) = self.normalize_value(value.clone()) {
-            return Ok((value, 1));
-        }
-
         let ComputeValue::TensorF32 {
             dimensions,
             layout,
@@ -156,6 +174,15 @@ impl ComputePort {
         else {
             return self.normalize_value(value).map(|value| (value, 1));
         };
+        if dimensions == self.dimensions {
+            return self
+                .normalize_value(ComputeValue::TensorF32 {
+                    dimensions,
+                    layout,
+                    values,
+                })
+                .map(|value| (value, 1));
+        }
         let inner_elements = self.elements()?;
         if inner_elements == 0 || values.is_empty() || values.len() % inner_elements != 0 {
             return Err(ComputeValueError::ElementCountMismatch {
@@ -211,19 +238,7 @@ impl ComputePort {
                 expected: usize::try_from(u32::MAX).unwrap_or(usize::MAX),
                 actual: values.len(),
             })?;
-        let values = match layout {
-            TensorLayout::RowMajor => values,
-            TensorLayout::ColumnMajor => {
-                Arc::from(column_major_to_row_major(&dimensions, values.as_ref())?)
-            }
-            TensorLayout::Scalar => {
-                return Err(ComputeValueError::LayoutMismatch {
-                    port: self.name.clone(),
-                    expected: TensorLayout::RowMajor,
-                    actual: TensorLayout::Scalar,
-                });
-            }
-        };
+        let values = self.row_major_values(&dimensions, layout, values)?;
         if instances == 1 {
             if self.dimensions.is_empty() {
                 return Ok((ComputeValue::ScalarF32(values[0]), 1));
@@ -347,6 +362,10 @@ impl ComputeValue {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum ComputeValueError {
+    NonFinite {
+        port: Box<str>,
+        index: usize,
+    },
     KindMismatch {
         port: Box<str>,
         expected: &'static str,
@@ -861,6 +880,56 @@ mod tests {
             schema: SchemaId::new(0),
             element: ComputeElementType::F32,
             dimensions: dimensions.into(),
+        }
+    }
+
+    #[test]
+    fn nonfinite_samples_cannot_enter_a_compute_port() {
+        let scalar = port(&[]);
+        let matrix = port(&[1, 2]);
+        for sample in [f32::INFINITY, f32::NEG_INFINITY, f32::NAN] {
+            assert!(
+                scalar
+                    .normalize_value(ComputeValue::ScalarF32(sample))
+                    .is_err()
+            );
+            for layout in [TensorLayout::RowMajor, TensorLayout::ColumnMajor] {
+                let pair = ComputeValue::TensorF32 {
+                    dimensions: vec![1, 2].into(),
+                    values: Arc::from([1.0, sample]),
+                    layout,
+                };
+                assert!(matrix.normalize_value(pair.clone()).is_err());
+                assert!(
+                    matrix
+                        .normalize_broadcast_value(pair.clone(), None)
+                        .is_err()
+                );
+                assert!(scalar.normalize_broadcast_value(pair, Some(2)).is_err());
+            }
+            let batch = ComputeValue::TensorF32 {
+                dimensions: vec![2, 1, 2].into(),
+                values: Arc::from([0.0, 1.0, 2.0, sample]),
+                layout: TensorLayout::RowMajor,
+            };
+            assert!(matrix.normalize_broadcast_value(batch, Some(2)).is_err());
+        }
+    }
+
+    #[test]
+    fn host_narrowing_rejects_nonfinite_and_preserves_finite_boundaries() {
+        for sample in [f64::INFINITY, f64::NEG_INFINITY, f64::NAN, f64::MAX] {
+            assert!(narrow_compute_f64(sample).is_err());
+        }
+        for sample in [f32::MAX, -0.0, 0.0, f32::from_bits(1), -f32::from_bits(1)] {
+            let narrowed = narrow_compute_f64(f64::from(sample)).unwrap();
+            let ComputeValue::ScalarF32(actual) = port(&[])
+                .normalize_value(ComputeValue::ScalarF32(narrowed))
+                .unwrap()
+            else {
+                panic!("scalar normalized as matrix");
+            };
+            assert_eq!(sample.to_bits(), actual.to_bits());
         }
     }
 
