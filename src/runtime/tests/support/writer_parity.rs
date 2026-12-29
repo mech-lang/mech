@@ -63,6 +63,11 @@ impl mech_terminal::CliBackend for Sink {
 
 const RELAY: &str = include_str!("../../../../examples/draft16/relay.mec");
 const FORWARDER: &str = include_str!("../../../../tests/fixtures/draft16/client.mec");
+const GUARDS: &str = r#"checked(n<f64>) => <f64> :=
+  allowed! := n > 0
+  n.
+factor(n<f64>) => <f64> := checked(n).
+<+ factor"#;
 
 #[path = "linked_exports.rs"]
 pub(crate) mod linked_exports;
@@ -75,7 +80,8 @@ fn builder(sink: Sink, sources: bool) -> RuntimeBuilder {
         b.source_resolver(
             InMemorySourceResolver::new()
                 .with_string("./relay.mec", RELAY)
-                .with_string("./client.mec", FORWARDER),
+                .with_string("./client.mec", FORWARDER)
+                .with_string("./guards.mec", GUARDS),
         )
     } else {
         b
@@ -371,22 +377,34 @@ two(n<f64>) => <f64> := 2.
 ~denominator<f64 => f64> := two
 ~distance<m> := 20
 "#;
-    for guard in [
-        "allowed! := factor > 0",
-        "allowed! := enabled(positive(factor))",
-        "ok := factor > 0\n  allowed! := ok == true",
-        "ok := factor > 0\n  allowed! := ok",
-        "ok := factor > 0\n  slot(@out, \"x\")\n  allowed! := ok",
+    for (imports, check, divisor) in [
+        ("", "slot(@out, \"x\")\n  allowed! := n > 0", "n"),
+        (
+            "",
+            "slot(@out, \"x\")\n  allowed! := enabled(positive(n))",
+            "n",
+        ),
+        (
+            "",
+            "slot(@out, \"x\")\n  ok := n > 0\n  allowed! := ok == true",
+            "n",
+        ),
+        (
+            "",
+            "slot(@out, \"x\")\n  ok := n > 0\n  allowed! := ok",
+            "n",
+        ),
+        (
+            "",
+            "ok := n > 0\n  slot(@out, \"x\")\n  allowed! := ok",
+            "n",
+        ),
+        ("+> guards/{factor}\n", "slot(@out, \"x\")", "factor(n)"),
     ] {
-        let prefix = if guard.contains("slot(") {
-            ""
-        } else {
-            "slot(@out, \"x\")\n  "
-        };
         let body = format!(
-            "sanity! := true\n  factor := denominator(0)\n  {prefix}{guard}\n  distance /= factor\n  slot(@out, \"done\")"
+            "sanity! := true\n  n := denominator(0)\n  {check}\n  distance /= {divisor}\n  slot(@out, \"done\")"
         );
-        let source = CLIENT
+        let source = format!("{imports}{CLIENT}")
             .replace("~> tick", &format!("{helpers}~> tick"))
             .replace("slot(@out, \"x\")", &body);
         writer_routes(executor, options, &source, true, |rt, sink, _| {

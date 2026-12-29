@@ -622,6 +622,7 @@ impl<'a> Frame<'a> {
                     return Err(format!("invariant {label} failed"));
                 }
                 self.flow.may_fail |= !matches!(checked.data, Data::Bool(true));
+                self.flow.checks_before_return = true;
             }
             Form::Evaluate(e) => {
                 let v = self.receive(e, None, Destination::Operand)?;

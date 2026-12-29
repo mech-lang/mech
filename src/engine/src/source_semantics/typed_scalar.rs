@@ -861,7 +861,7 @@ impl Scalars<'_> {
         inputs: CallInputs<'_>,
     ) -> Result<PendingValue> {
         let values = inputs.values;
-        let (home, body, captures) = match target {
+        let (home, body, captures, summary) = match target {
             Operand::Function(id, _) if self.builder.in_call_frame(id) => {
                 // An active frame may accept a new width. Bind its runtime
                 // arguments directly after checking the original formals.
@@ -909,21 +909,22 @@ impl Scalars<'_> {
                     self.check_arguments(&plan.sizes.returns, values, Some(output))?;
                     return Ok(output);
                 }
-                (home, body, None)
+                (home, body, None, summary)
             }
             Operand::Lambda(home, literal, closure) => {
-                if !plan.signature.accepts(&literal.body.signature) {
+                if !plan.signature.accepts(&literal.body.signature)
+                    || !plan.summary.permits(&literal.summary)
+                {
                     return Err(self.error("incompatible checked lambda"));
                 }
-                (home, &literal.body, Some(*closure))
+                (home, &literal.body, Some(*closure), &literal.summary)
             }
             _ => return Err(self.error("missing callable body")),
         };
         let invoke = |frame: &mut Scalars<'_>| {
             frame.inline_body(home, body, inputs, frame.depth + 1, Some(plan), captures)
         };
-        if matches!(&body.body, Body::Block(stmts) if stmts.iter().any(|s|matches!(s.form,Form::Assert(..))))
-        {
+        if summary.checks_before_return {
             self.ordered_value(invoke)
         } else {
             invoke(self)

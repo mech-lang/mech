@@ -122,6 +122,9 @@ impl CheckedCall {
 struct Verify<'a> {
     module: &'a str,
     linked: &'a Verified<'a>,
+    // Globals and handlers run in their own publication region. Every
+    // concrete invocation must carry its own result ordering obligation.
+    checks_before_return: bool,
     #[cfg(test)]
     dump: Option<&'a mut String>,
 }
@@ -192,10 +195,18 @@ impl Verify<'_> {
                         )?;
                     }
                 }
-                Form::Assert(_, guard) => self.expr(guard)?,
+                Form::Assert(_, guard) => {
+                    if !self.checks_before_return {
+                        return Err(Failure(
+                            s.checked.source.clone(),
+                            "missing assertion order".into(),
+                        ));
+                    }
+                    self.expr(guard)?;
+                }
                 Form::Function(_, site) => {
                     let local = self.record(site, "local function")?;
-                    self.function(&local.body)?;
+                    self.function(&local.body, &local.summary)?;
                 }
             }
         }
@@ -286,6 +297,9 @@ impl Verify<'_> {
 
     fn call(&self, call: &CheckedCall, count: usize) -> Result<()> {
         call.verify(count)?;
+        if call.summary.checks_before_return && !self.checks_before_return {
+            return Err("missing forwarded assertion order".into());
+        }
         if let Dispatch::Linked(origin) = &call.target {
             self.linked.resolve(origin, Some(call), None)?;
         }
@@ -425,7 +439,7 @@ impl Verify<'_> {
             Expr::Negate(x, _) => self.expr(x)?,
             Expr::Lambda(_, _, site) => {
                 let f = self.record(site, "lambda")?;
-                self.function(&f.body)?;
+                self.function(&f.body, &f.summary)?;
             }
             Expr::Name(_)
             | Expr::Bool(_)
@@ -437,7 +451,11 @@ impl Verify<'_> {
         Ok(())
     }
 
-    fn function(&mut self, f: &Function) -> Check {
+    fn function(&mut self, f: &Function, summary: &Summary) -> Check {
+        summary
+            .verify_obligations(&f.signature)
+            .map_err(|msg| Failure(None, msg))?;
+        let outer = std::mem::replace(&mut self.checks_before_return, summary.checks_before_return);
         match &f.body {
             Body::Block(stmts) => self.block(stmts)?,
             Body::Match(arms) => {
@@ -449,6 +467,7 @@ impl Verify<'_> {
                 }
             }
         }
+        self.checks_before_return = outer;
         Ok(())
     }
 
@@ -458,10 +477,7 @@ impl Verify<'_> {
             self.block(stmts)?;
         }
         for f in instances.values().flat_map(|set| &set.bodies) {
-            f.summary
-                .verify_obligations(&f.body.signature)
-                .map_err(|msg| Failure(None, msg))?;
-            self.function(&f.body)?;
+            self.function(&f.body, &f.summary)?;
         }
         Ok(())
     }
@@ -549,6 +565,7 @@ impl Program {
             Verify {
                 module: name,
                 linked: &linked,
+                checks_before_return: true,
                 #[cfg(test)]
                 dump: None,
             }
@@ -834,6 +851,35 @@ out := take(n,a,b)"#,
             assert_eq!(range, source.range());
             assert!(message.contains(reason), "{message}");
         }
+    }
+
+    #[test]
+    fn generic_failure_evidence_cannot_erase_a_forwarded_result_check() {
+        let mut module = Module::compile("guards",
+            "checked(n<f64>) => <f64> :=\n  valid! := n > 0\n  n.\nforward(n<f64>) => <f64> := checked(n).\n~n<f64> := 2\nresult := forward(n)", &[]).unwrap();
+        let Form::Define {
+            value: Expr::Call(_, _, _, site),
+            ..
+        } = &mut module.globals.last_mut().unwrap().form
+        else {
+            panic!()
+        };
+        let source = site.source.clone().unwrap();
+        let mut call = site.get().unwrap().clone();
+        assert!(call.summary.may_fail);
+        // Keep the same signature and possible failure. Removing only
+        // the requirement to run a check before yielding must be detected.
+        call.summary = Summary::local(&call.signature, true).unwrap();
+        *site = Site::at(&source);
+        site.set(call).unwrap();
+        let mut program = Program::default();
+        program.link(module).unwrap();
+        let (range, message) = program
+            .verify_checked(|node, msg| (node.map(|n| n.range()), msg))
+            .err()
+            .expect("lost result order");
+        assert_eq!(range, Some(source.range()));
+        assert!(message.contains("call obligations"), "{message}");
     }
 
     #[test]
@@ -1182,6 +1228,7 @@ out := measure(@feed)"#,
             Verify {
                 module: "units",
                 linked: &linked,
+                checks_before_return: true,
                 dump: Some(&mut text),
             }
             .module(m, &linked.0["units"].1)

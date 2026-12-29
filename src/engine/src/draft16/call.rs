@@ -272,7 +272,11 @@ impl Frame<'_> {
                 let mut body = function.clone();
                 body.signature = signature.clone();
                 body.module_inputs = self.module.constant_inputs(module_inputs.into_iter());
-                Box::new(CheckedLambda { body, constants })
+                Box::new(CheckedLambda {
+                    body,
+                    constants,
+                    summary,
+                })
             });
         }
         let inline = Inline {
@@ -397,6 +401,7 @@ impl Frame<'_> {
 
     fn authorize(&mut self, summary: &Summary, values: &[Value], _open: bool) -> Result<()> {
         self.flow.may_fail |= summary.may_fail;
+        self.flow.checks_before_return |= summary.checks_before_return;
         for (req, action) in summary.accesses() {
             let Some(Value {
                 kind: Kind::Context(view),

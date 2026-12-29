@@ -176,11 +176,16 @@ impl CallObligations {
         writes: Bound,
         requires: &[Requirement],
         may_fail: bool,
+        checks_before_return: bool,
     ) -> Result<Self> {
         use mech_core::AccessMode;
         let mut schedule = if writes != Bound::ZERO || !requires.is_empty() {
             Schedule::InTurn
-        } else if may_fail || sig.inputs.iter().any(|p| p.consume) || sig.result.affine() {
+        } else if may_fail
+            || checks_before_return
+            || sig.inputs.iter().any(|p| p.consume)
+            || sig.result.affine()
+        {
             Schedule::Ordered
         } else {
             Schedule::Pure
@@ -249,6 +254,9 @@ pub struct Summary {
     pub writes: Bound,
     pub requires: Vec<Requirement>,
     pub may_fail: bool,
+    /// A lexical assertion must precede the consumer of the result.
+    /// A fallible arithmetic operation already orders its own data edge.
+    pub(crate) checks_before_return: bool,
     obligations: CallObligations,
 }
 
@@ -306,18 +314,21 @@ impl Summary {
         writes: Bound,
         requires: Vec<Requirement>,
         may_fail: bool,
+        checks_before_return: bool,
     ) -> Result<Self> {
-        let obligations = CallObligations::resolve(sig, writes, &requires, may_fail)?;
+        let obligations =
+            CallObligations::resolve(sig, writes, &requires, may_fail, checks_before_return)?;
         Ok(Self {
             writes,
             requires,
             may_fail,
+            checks_before_return,
             obligations,
         })
     }
 
     pub(super) fn local(sig: &Signature, may_fail: bool) -> Result<Self> {
-        Self::checked(sig, Bound::ZERO, Vec::new(), may_fail)
+        Self::checked(sig, Bound::ZERO, Vec::new(), may_fail, false)
     }
 
     pub(super) fn consumes(&self, input: usize) -> bool {
@@ -359,7 +370,8 @@ impl Summary {
                 writes = sig.writes.map_or(Bound::Unknown, Bound::Finite);
             }
         }
-        Self::checked(sig, writes, requires, true)
+        // An open target may assert before returning, even in a quiet slot.
+        Self::checked(sig, writes, requires, true, true)
     }
 
     pub(super) fn validate(&self, sig: &Signature) -> Result<()> {
@@ -374,11 +386,12 @@ impl Summary {
 
     /// The implementation may need fewer permissions than the public
     /// contract. Compare the whole operation, including its protocol.
-    pub(super) fn permits(&self, actual: &Self) -> bool {
+    pub(crate) fn permits(&self, actual: &Self) -> bool {
         self.obligations.inputs == actual.obligations.inputs
             && (self.obligations.result == ResultOwnership::Specialize
                 || self.obligations.result == actual.obligations.result)
             && (self.may_fail || !actual.may_fail)
+            && (self.checks_before_return || !actual.checks_before_return)
             && self.writes >= actual.writes
             && actual.requires.iter().all(|r| {
                 self.requires.iter().any(|allowed| {
@@ -391,7 +404,13 @@ impl Summary {
     }
 
     pub(super) fn verify_obligations(&self, sig: &Signature) -> Result<()> {
-        let expected = CallObligations::resolve(sig, self.writes, &self.requires, self.may_fail)?;
+        let expected = CallObligations::resolve(
+            sig,
+            self.writes,
+            &self.requires,
+            self.may_fail,
+            self.checks_before_return,
+        )?;
         // Inspect the resolved actions only after validating the path,
         // protocol and recovery of every supplied requirement.
         if self.writes != Bound::ZERO
@@ -544,6 +563,7 @@ pub(super) struct Flow {
     pub sites: Vec<WriteSite>,
     pub calls: BTreeSet<String>,
     pub may_fail: bool,
+    pub checks_before_return: bool,
 }
 impl Flow {
     pub fn writes(&self) -> Bound {
@@ -606,6 +626,7 @@ impl Flow {
             self.access(&action.provider, action.access, action.protocol);
         }
         self.may_fail |= other.may_fail;
+        self.checks_before_return |= other.checks_before_return;
     }
     pub fn summary(&self, sig: &Signature) -> Result<Summary> {
         let mut requires = vec![];
@@ -637,6 +658,12 @@ impl Flow {
                 &b.access.path,
             ))
         });
-        Summary::checked(sig, self.writes(), requires, self.may_fail)
+        Summary::checked(
+            sig,
+            self.writes(),
+            requires,
+            self.may_fail,
+            self.checks_before_return,
+        )
     }
 }

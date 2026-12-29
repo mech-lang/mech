@@ -72,6 +72,7 @@ pub(crate) struct Function {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct CheckedLambda {
     pub body: Function,
+    pub summary: Summary,
     /// Only free names proven to be immutable, closed and copyable. The
     /// enclosing specialization supplies their already checked data edges.
     pub constants: BTreeSet<String>,
