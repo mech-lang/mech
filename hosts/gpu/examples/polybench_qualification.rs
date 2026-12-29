@@ -2,6 +2,8 @@
 //! The default keeps the PolyBench cache walk. `verified-warm` checks every
 //! sample against an untimed call. `resident-check` publishes one untimed turn.
 //! `resident-warm` times fresh turns and `compute-check` only tests lowering.
+mod qualification;
+
 use mech_core::ReactiveInstanceId;
 use mech_core::{
     FloatWidth, IntegerWidth, ManagedMemoryBudget, MemoryBudgetLimits, SchemaBody, Value,
@@ -9,16 +11,13 @@ use mech_core::{
     snapshot::{F32Bits, F64Bits, SnapshotValidationContext, ValueDraft},
 };
 use mech_engine::{
-    CanonicalSourceFrontend, ProgramArtifact,
+    ProgramArtifact,
     resident::{ActivationFacts, CapturedValueInput, ResidentWorkLimits, activate},
 };
 use mech_gpu::native_artifact::{
     JitProgramArtifact, NativeExecutionLimits, NativeProgramExecutionLimits,
 };
-use mech_syntax::document::{
-    AstNode, DocumentId, DocumentSyntax, ParseConfig, Revision, TextSnapshot,
-    parse_canonical_document,
-};
+use mech_syntax::document::DocumentId;
 use serde_json::{Value as Json, json};
 use std::{hint::black_box, time::Instant};
 
@@ -210,34 +209,6 @@ fn inputs(
         })
         .collect()
 }
-/// Qualify a single document using the same choice of type environment
-/// as the runtime. A linked contract must pass its own checker, even when
-/// its underlying storage would be accepted by the plain frontend.
-fn source_artifact(
-    source: &str,
-    catalog: std::sync::Arc<mech_core::FunctionCatalog>,
-) -> Result<ProgramArtifact, String> {
-    let parsed = parse_canonical_document(
-        TextSnapshot::new(DocumentId(0x504f4c59), Revision(1), source).map_err(err)?,
-        ParseConfig::default(),
-    );
-    if !parsed.is_strictly_clean() {
-        return Err(format!("parse: {:?}", parsed.diagnostics));
-    }
-    let syntax = DocumentSyntax::cast(parsed.syntax()).unwrap();
-    let frontend = CanonicalSourceFrontend;
-    let product = if frontend.needs_type_environment(&syntax) {
-        let module = frontend.check_module(&syntax, "main", &[], Some(catalog.clone()))?;
-        let mut program = mech_engine::draft16::Program::default();
-        program.link(module)?;
-        frontend.compile_checked_calls(&syntax, &program, "main", catalog)
-    } else {
-        frontend.compile_document_with_catalog(&syntax, catalog)
-    }
-    .map_err(|e| format!("frontend: {e:?}"))?;
-    product.compile_artifact().map_err(|e| format!("artifact: {e:?}"))
-}
-
 fn run(args: &[String]) -> Result<Json, String> {
     if !(3..=5).contains(&args.len()) {
         return Err(
@@ -275,7 +246,7 @@ fn run(args: &[String]) -> Result<Json, String> {
     let catalog = mech_stdlib::source_catalog();
     let catalog_seconds = catalog_start.elapsed().as_secs_f64();
     let start = Instant::now();
-    let artifact = source_artifact(&source, catalog.clone())?;
+    let artifact = qualification::source_artifact(DocumentId(0x504f4c59), &source, catalog.clone())?;
     let frontend_seconds = start.elapsed().as_secs_f64();
     if args.get(4).map(String::as_str) == Some("compute-check") {
         if samples != 0 {
@@ -618,26 +589,6 @@ mod tests {
     }
 
     #[test]
-    fn structural_fields_do_not_authorize_implicit_nominal_construction() {
-        let source = "<factors> := <{gain<f64>}>\nread(x<factors>) => <f64> := x.gain.\nvalue := read({gain: 2.0})\n";
-        let catalog = mech_stdlib::source_catalog();
-        source_artifact(source, catalog.clone()).unwrap();
-        let nominal = source.replacen(":=", "::=", 1);
-        let error = source_artifact(&nominal, catalog).err().expect("nominal check");
-        assert!(error.contains("explicit constructor"), "{error}");
-    }
-
-    #[test]
-    fn symbolic_extents_are_checked_before_artifact_generation() {
-        let catalog = mech_stdlib::source_catalog();
-        let valid = "scale(x<[f64]:1,*n>) => <[f64]:1,n> := x * 2.\nrow := scale([1 2 3])\n";
-        source_artifact(valid, catalog.clone()).unwrap();
-        let bad = "pair(x<[f64]:1,*n>, y<[f64]:1,n>) => <f64> := 0.\ntotal := pair([1 2 3], [1 2])\n";
-        let error = source_artifact(bad, catalog).err().expect("shape check");
-        assert!(error.contains("shape mismatch"), "{error}");
-    }
-
-    #[test]
     fn warm_identity_preserves_input_bits_and_geometry() {
         let result = qualify("f64", 2, Some("verified-warm")).unwrap();
         assert_eq!(result["mode"], "verified-warm");
@@ -672,18 +623,9 @@ mod tests {
         let bytes: Vec<_> = values.into_iter().flat_map(u32::to_le_bytes).collect();
         for (kind, width) in [("u32", 4), ("f64", 8)] {
             let source = format!("a := A<[{kind}]>\na\n");
-            let parsed = parse_canonical_document(
-                TextSnapshot::new(DocumentId(1), Revision(1), source.as_str()).unwrap(),
-                ParseConfig::default(),
-            );
-            let artifact = CanonicalSourceFrontend
-                .compile_document_with_catalog(
-                    &DocumentSyntax::cast(parsed.syntax()).unwrap(),
-                    mech_stdlib::source_catalog(),
-                )
-                .unwrap()
-                .compile_artifact()
-                .unwrap();
+            let artifact =
+                qualification::source_artifact(DocumentId(1), &source, mech_stdlib::source_catalog())
+                    .unwrap();
             let read = |encoding: &str, shape: [u64; 2]| {
                 let spec = json!({"packed_le": encoding, "shape": shape});
                 packed_input(&artifact, artifact.inputs()[0].schema, &spec, path)

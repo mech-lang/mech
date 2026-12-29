@@ -2,16 +2,15 @@
 //! The row and product profiles reuse the batched backend’s scalar IR.
 //! The fast profile uses the optional arithmetic and scheduling passes of
 //! the five-body campaign. Its rounding contract differs from strict FP64.
+mod qualification;
+
 use mech_core::ReactiveInstanceId;
 use mech_engine::{
-    CanonicalSourceFrontend, SlotRole,
+    SlotRole,
     resident::{ActivationFacts, ResidentValueBorrow, activate},
 };
 use mech_gpu::fused_f64::FusedProgram;
-use mech_syntax::document::{
-    AstNode, DocumentId, DocumentSyntax, ParseConfig, Revision, TextSnapshot,
-    parse_canonical_document,
-};
+use mech_syntax::document::DocumentId;
 use serde_json::json;
 fn err(e: impl std::fmt::Debug) -> String {
     format!("{e:?}")
@@ -31,19 +30,7 @@ fn main() -> Result<(), String> {
     }
     let src = std::fs::read_to_string(&a[1]).map_err(err)?;
     let catalog = mech_stdlib::source_catalog();
-    let parsed = parse_canonical_document(
-        TextSnapshot::new(DocumentId(130), Revision(1), src.as_str()).map_err(err)?,
-        ParseConfig::default(),
-    );
-    if !parsed.is_strictly_clean() {
-        return Err(err(parsed.diagnostics));
-    }
-    let syntax = DocumentSyntax::cast(parsed.syntax()).unwrap();
-    let art = CanonicalSourceFrontend
-        .compile_document_with_catalog(&syntax, catalog.clone())
-        .map_err(err)?
-        .compile_artifact()
-        .map_err(err)?;
+    let art = qualification::source_artifact(DocumentId(130), &src, catalog.clone())?;
     if matches!(a[3].as_str(), "metal" | "metal-f64") {
         if a.len() != 5 {
             return Err("metal takes a matrix shape map".into());

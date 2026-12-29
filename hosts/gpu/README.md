@@ -637,9 +637,12 @@ the requested tile extents `m, k, n` gives the exact grid `(r, t)`.
 The backend accepts only integral, fixed witnesses that reconstruct
 both arguments without conversion. If a valid product cannot use a full
 tile, the CPU handles tails and Metal can use separate operations.
-This qualification driver reads a canonical source artifact. The solver
-checks its concrete matrix extents. It does not require the separate
-Draft 16 module parser to accept every expression in the source.
+The FP32, fused and PolyBench drivers use the same
+[source frontend](examples/qualification/mod.rs). When a document needs
+a type environment, the frontend checks and links it against the runtime
+catalog before generating the artifact. A type error ends compilation.
+Plain array programs use the canonical catalog directly. The product solver
+checks concrete extents when it specializes the artifact.
 
 ### Finite intermediate results
 
