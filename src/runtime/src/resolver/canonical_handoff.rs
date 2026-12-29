@@ -147,11 +147,7 @@ impl CanonicalDocumentCompilation {
     ) -> Result<Self, CanonicalDocumentHandoffError> {
         let syntax = document.document();
         let index = SourceIndex::from_document(&syntax)?;
-        let program = if let Some(origin) = document.nominal_origin() {
-            CanonicalSourceFrontend.compile_document_with_nominal_origin(&syntax, origin)?
-        } else {
-            CanonicalSourceFrontend.compile_document(&syntax)?
-        };
+        let program = document.canonical_frontend().compile_document(&syntax)?;
         Self::from_parts(index, SourceScope::Program, program)
     }
 

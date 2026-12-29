@@ -1114,6 +1114,11 @@ pub(super) fn bind_inner(
                 let fixed_scalar = scalar
                     && (mech_core::maintained_math_operation(&name).is_some()
                         && !matches!(name.as_str(), "math/bessel/jn" | "math/bessel/yn")
+                        || crate::resident::numeric::ieee_arithmetic(
+                            &reference.module_path,
+                            &reference.operation_name,
+                        )
+                        .is_some()
                         || matches!(
                             name.as_str(),
                             "core/require-finite"

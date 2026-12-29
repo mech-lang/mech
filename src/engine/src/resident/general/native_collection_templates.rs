@@ -1289,6 +1289,24 @@ fn validate_contract(
     Ok(())
 }
 
+// The shared matrix primitives also support some integer operations. A
+// selected IEEE factory always requires the homogeneous f64 specialization,
+// both when lowering an artifact and restoring its native image.
+fn selected_f64_matrix(
+    key: &ResidentOperationKey,
+    primitive: NativeCollectionPrimitive,
+    inputs: &[Schema],
+    output: &Schema,
+) -> Result<Option<F64MatrixFactory>, &'static str> {
+    let factory = F64MatrixFactory::derive(primitive, inputs, output);
+    if crate::resident::numeric::ieee_arithmetic(&key.module_path, &key.operation_name).is_some()
+        && !matches!(factory, Some(F64MatrixFactory::Elementwise(_)))
+    {
+        return Err("IEEE arithmetic requires homogeneous f64 matrix operands and output");
+    }
+    Ok(factory)
+}
+
 fn select_leaf(
     artifact: &ProgramArtifact,
     node: NodeId,
@@ -1329,7 +1347,8 @@ fn select_leaf(
     )?;
     Ok(SelectedCollectionLeaf {
         primitive,
-        f64_matrix: F64MatrixFactory::derive(primitive, &inputs, &output),
+        f64_matrix: selected_f64_matrix(entry.key(), primitive, &inputs, &output)
+            .map_err(|_| Error::WitnessTypeMismatch { node })?,
         implementation_memory: entry.implementation_memory(),
         metadata: Arc::new(SelectedCollectionMetadata {
             selected_key: entry.key().clone(),
@@ -1541,6 +1560,51 @@ mod tests {
         AccessMode, AliasPolicy, ChangeDetectionPolicy, DeclaredOperationContract, DeliveryMode,
         ExternalInteraction, OutputConstruction, ResolvedInputPort, ResolvedOutputPort, ShapeRule,
     };
+
+    #[test]
+    fn ieee_matrix_templates_exclude_integer_and_mixed_arithmetic() {
+        use NativeCollectionPrimitive::*;
+        let matrix = |element| {
+            mech_core::SchemaDraft {
+                dimension_parameters: Box::new([]),
+                body: SchemaBody::Matrix {
+                    element: Box::new(element),
+                    dimensions: vec![mech_core::DimensionExpr::Constant(2); 2].into_boxed_slice(),
+                },
+            }
+            .finalize()
+            .unwrap()
+        };
+        let floats = matrix(SchemaBody::FloatingPoint(mech_core::FloatWidth::W64));
+        let words = matrix(SchemaBody::UnsignedInteger(mech_core::IntegerWidth::W64));
+        let integers = [words.clone(), words.clone()];
+        let key = |module: &str, name: &str| {
+            ResidentOperationKey::new(Box::new([module.to_owned()]), name.to_owned()).unwrap()
+        };
+        for (name, primitive) in [
+            ("ieee-add", MatrixAdd),
+            ("ieee-sub", MatrixSubtract),
+            ("ieee-mul", MatrixMultiply),
+            ("ieee-div", MatrixDivide),
+        ] {
+            let ieee = key("core", name);
+            let select = |inputs: &[Schema], out: &Schema| {
+                selected_f64_matrix(&ieee, primitive, inputs, out)
+            };
+            assert!(
+                select(&[floats.clone(), floats.clone()], &floats)
+                    .unwrap()
+                    .is_some()
+            );
+            assert!(select(&integers, &words).is_err());
+            assert!(select(&[floats.clone(), words.clone()], &floats).is_err());
+        }
+        // The original integer matrix primitive keeps its own selection route.
+        assert_eq!(
+            selected_f64_matrix(&key("math", "add"), MatrixAdd, &integers, &words),
+            Ok(None)
+        );
+    }
 
     #[test]
     fn collection_templates_require_exact_ports_effects_shapes_alias_and_change_contracts() {

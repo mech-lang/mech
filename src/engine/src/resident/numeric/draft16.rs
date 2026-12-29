@@ -99,23 +99,25 @@ pub(super) fn admit_float_buffers<T>(len: usize, temporary: u64) -> Result<(), S
     budget::observe_control_work(demand).map_err(|e| format!("resident arithmetic: {e:?}"))
 }
 
-fn checked<T: Copy + Default + PartialEq>(
+fn run_lanes<T: Copy + Default + PartialEq>(
     op: FloatOp,
     left: &[T],
     right: &[T],
-    finite: impl Fn(T) -> bool,
+    finite: Option<fn(T) -> bool>,
     run: impl FnOnce(&[T], &[T], &mut [T]) -> Result<(), ResidentKernelError>,
 ) -> Result<Vec<T>, String> {
     if left.len() != right.len() {
         return Err("resident shape mismatch".into());
     }
     admit_float_lanes::<T>(left.len())?;
-    if left.iter().chain(right).any(|&x| !finite(x)) {
+    if let Some(finite) = finite
+        && left.iter().chain(right).any(|&x| !finite(x))
+    {
         return Err("non-finite floating input".into());
     }
     // Execute the prefix before a zero divisor. Its first overflow takes
     // precedence and the candidate cannot escape on either error.
-    let n = if op == FloatOp::Div {
+    let n = if finite.is_some() && op == FloatOp::Div {
         right
             .iter()
             .position(|&x| x == T::default())
@@ -131,7 +133,9 @@ fn checked<T: Copy + Default + PartialEq>(
         result.resize(n, T::default());
         run(&left[..n], &right[..n], &mut result)
             .map_err(|e| format!("resident arithmetic: {e:?}"))?;
-        if result.iter().any(|&x| !finite(x)) {
+        if let Some(finite) = finite
+            && result.iter().any(|&x| !finite(x))
+        {
             return Err("floating overflow".into());
         }
     }
@@ -159,6 +163,44 @@ fn f32_zip(
     Ok(())
 }
 
+pub(super) fn ieee_lane(op: FloatOp, x: f64, y: f64) -> Result<f64, ResidentKernelError> {
+    let cell = |x| ValueDataDraft::F64(F64Bits::from_f64(x));
+    let ValueDataDraft::F64(v) = numeric_arithmetic(arithmetic(op), cell(x), cell(y))? else {
+        return Err(ResidentKernelError::InvalidOutput);
+    };
+    Ok(v.to_f64())
+}
+
+impl ResidentBackend {
+    fn execute_f64(
+        &self,
+        op: FloatOp,
+        left: &[f64],
+        right: &[f64],
+        optimized: bool,
+        finite: Option<fn(f64) -> bool>,
+    ) -> Result<FloatOutput, String> {
+        let values = run_lanes(op, left, right, finite, |a, b, out| {
+            if optimized {
+                let kernel = match op {
+                    FloatOp::Add => &self.add,
+                    FloatOp::Sub => &self.sub,
+                    FloatOp::Mul => &self.mul,
+                    FloatOp::Div => &self.div,
+                };
+                return kernel
+                    .execute(&Pair([a, b]), ResidentValueMut::F64(out))
+                    .map(drop);
+            }
+            for ((&x, &y), dst) in a.iter().zip(b).zip(out) {
+                *dst = ieee_lane(op, x, y)?;
+            }
+            Ok(())
+        })?;
+        Ok(FloatOutput::F64(values))
+    }
+}
+
 impl NumericBackend for ResidentBackend {
     fn name(&self) -> &'static str {
         "resident"
@@ -173,7 +215,7 @@ impl NumericBackend for ResidentBackend {
     ) -> Result<Option<FloatOutput>, String> {
         let output = match (left, right) {
             (FloatSlice::F32(a), FloatSlice::F32(b)) => {
-                FloatOutput::F32(checked(op, a, b, f32::is_finite, |a, b, out| {
+                FloatOutput::F32(run_lanes(op, a, b, Some(f32::is_finite), |a, b, out| {
                     if !optimized {
                         let kind = arithmetic(op);
                         return f32_zip(a, b, out, |x, y| numeric_arithmetic(kind, x, y));
@@ -188,33 +230,24 @@ impl NumericBackend for ResidentBackend {
                 })?)
             }
             (FloatSlice::F64(a), FloatSlice::F64(b)) => {
-                FloatOutput::F64(checked(op, a, b, f64::is_finite, |a, b, out| {
-                    if optimized {
-                        let kernel = match op {
-                            FloatOp::Add => &self.add,
-                            FloatOp::Sub => &self.sub,
-                            FloatOp::Mul => &self.mul,
-                            FloatOp::Div => &self.div,
-                        };
-                        return kernel
-                            .execute(&Pair([a, b]), ResidentValueMut::F64(out))
-                            .map(drop);
-                    }
-                    let kind = arithmetic(op);
-                    let cell = |x| ValueDataDraft::F64(F64Bits::from_f64(x));
-                    for ((&x, &y), dst) in a.iter().zip(b).zip(out) {
-                        let ValueDataDraft::F64(v) = numeric_arithmetic(kind, cell(x), cell(y))?
-                        else {
-                            return Err(ResidentKernelError::InvalidOutput);
-                        };
-                        *dst = v.to_f64();
-                    }
-                    Ok(())
-                })?)
+                self.execute_f64(op, a, b, optimized, Some(f64::is_finite))?
             }
             _ => return Err("resident operands must use the same floating representation".into()),
         };
         Ok(Some(output))
+    }
+
+    fn execute_ieee(
+        &self,
+        op: FloatOp,
+        left: FloatSlice<'_>,
+        right: FloatSlice<'_>,
+        optimized: bool,
+    ) -> Result<Option<FloatOutput>, String> {
+        let (FloatSlice::F64(a), FloatSlice::F64(b)) = (left, right) else {
+            return Err("resident IEEE intermediates require f64 operands".into());
+        };
+        self.execute_f64(op, a, b, optimized, None).map(Some)
     }
 }
 

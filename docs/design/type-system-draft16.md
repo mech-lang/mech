@@ -802,6 +802,54 @@ the turn even if a later visit would produce a finite value. Browser compute
 preserves these guards as per-lane integrity conditions. The [source and decoded tests](../../src/runtime/tests/draft16_graph.rs)
 check that failed updates leave the previous publication readable.
 
+### Explicit IEEE intermediates
+
+The default for source is `--float-intermediates checked`. For a program
+that needs a transient infinity, use `--float-intermediates ieee` with
+`mech check`, `mech run` or `mech build`. For example, bind the input to
+`-1010.583223419007` in this program.
+
+```mech
++> math
+logistic(value<f64>) => (activation<f64>) :=
+  activation := 1.0 / (1.0 + math/exp(0.0 - value)).
+
+logistic(x<f64>)
+```
+
+In checked mode the exponential overflows. The turn aborts and the
+previous output remains visible. In IEEE mode the exponential and sum
+are positive infinity. The reciprocal is positive zero. At zero both
+modes give 0.5. Evaluation order and the rounding point of each operation
+stay the same with optimizations on or off.
+
+The option applies across the source root and its imported functions.
+`ProgramCompiler::with_ieee_intermediates(true)` overrides the source
+document's choice for a compilation. A root built with
+`SourceDocument::with_ieee_intermediates(true)` carries its own choice.
+Ordered roots must agree. Compiled bytecode fixes the operations and
+guard positions. Recompile the source to change modes.
+
+Eligible operations are binary64 addition, subtraction, multiplication,
+division, negation, exponential and square root. Scalar and two-dimensional
+elementwise arithmetic use the same rule, including broadcasts.
+Overflow may give a signed infinity. A finite nonzero numerator divided by
+either zero gives infinity with the quotient sign. Zero divided by zero
+and invalid combinations of infinities give NaN. Reciprocal signs follow
+the operands, including for signed zero. NaN payloads are unspecified.
+Exceptional constants stay as operations in the graph.
+
+An implicit finite check can move to the end of an expression only when
+all intervening uses accept IEEE intermediates. This applies inside a
+pure function, comprehension or control arm. A shared producer with a
+checked use retains its check. Explicit finite checks, input admission,
+conversions, reduction boundaries, loop carries, collection elements,
+state, effects and public outputs stay checked. A nonfinite result at a
+checked boundary aborts the turn. Integer, rational, complex and binary32
+rules are unchanged. The interpreter, resident and Cranelift executors
+support the binary64 operations. The GPU numeric executor reports an
+unsupported operation for this mode.
+
 The [call builder](../../src/engine/src/source_semantics/typed_calls.rs)
 binds contexts and function inputs alongside the checked argument values.
 A call can send a line and return a quantity for use in an expression.

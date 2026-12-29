@@ -221,7 +221,8 @@ pub fn maintained_operation_contract(
         )),
         "compare/neq" | "compare/eq" | "compare/sneq" | "compare/seq" | "compare/gt"
         | "compare/lt" | "compare/gte" | "compare/lte" | "compare/min" | "compare/max"
-        | "logic/or" | "logic/and" | "logic/xor" | "string/concat"
+        | "logic/or" | "logic/and" | "logic/xor" | "string/concat" | "core/ieee-add"
+        | "core/ieee-sub" | "core/ieee-mul" | "core/ieee-div"
             if input_count == 2 =>
         {
             Some(elementwise_operation_contract(2, change_detection))

@@ -45,6 +45,7 @@ impl ProgramCompilerView<'_> {
         &self,
         declaration: &SourceImportDeclaration,
         uri: Option<&str>,
+        ieee: bool,
         cache: &mut HashMap<SourceRequest, ResolvedSource>,
     ) -> MResult<Option<ResolvedSource>> {
         let request = source_request_for_import(declaration, uri);
@@ -66,7 +67,12 @@ impl ProgramCompilerView<'_> {
         let Some(resolved) = resolved else {
             return Ok(None);
         };
-        let source = self.admit_resolved_source(resolved)?;
+        // The import cache belongs to one compilation. Apply the root's
+        // arithmetic policy to a private copy, leaving resolver caches intact.
+        let mut source = self.admit_resolved_source(resolved)?;
+        source.source_document = source
+            .source_document
+            .map(|doc| doc.with_ieee_intermediates(ieee));
         cache.insert(request, source.clone());
         Ok(Some(source))
     }
@@ -96,7 +102,13 @@ impl ProgramCompilerView<'_> {
             {
                 continue;
             }
-            let Some(dep) = self.resolve_import(&declaration, uri, &mut context.resolved)? else {
+            let Some(dep) = self.resolve_import(
+                &declaration,
+                uri,
+                self.ieee_for(document),
+                &mut context.resolved,
+            )?
+            else {
                 continue;
             };
             imports.insert(name.to_owned(), dep.canonical_uri.clone());
@@ -178,7 +190,8 @@ impl ProgramCompilerView<'_> {
                 }
                 dependencies.push(producer.clone());
             }
-            let module = canonical_frontend(doc)
+            let module = self
+                .frontend(doc)
                 .with_imported_enum_qualifiers(context.enum_qualifiers()?)
                 .check_module(
                     &doc.document(),
@@ -209,7 +222,8 @@ impl ProgramCompilerView<'_> {
             self.retain_compilation_source(uri, document, true);
         }
         link(entry, document, None, &imports)?;
-        let source = canonical_frontend(document)
+        let source = self
+            .frontend(document)
             .compile_checked_graph(
                 &document.document(),
                 &program,

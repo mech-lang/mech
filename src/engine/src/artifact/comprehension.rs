@@ -364,6 +364,15 @@ pub(super) fn validate_comprehension_inner(
         .checked_add(1)
         .ok_or_else(|| invalid("block count overflow"))?;
     let mut locals = Vec::new();
+    let mut unchecked = Vec::new();
+    let require_checked = |value, unchecked: &[bool]| {
+        if super::validation::ieee::raw_local(value, unchecked) {
+            return Err(invalid(
+                "IEEE intermediate must pass through core/require-finite before collection use",
+            ));
+        }
+        Ok(())
+    };
     if declaration
         .steps
         .iter()
@@ -415,6 +424,7 @@ pub(super) fn validate_comprehension_inner(
     for step in &declaration.steps {
         match step {
             ComprehensionStep::Generator { source, pattern } => {
+                require_checked(*source, &unchecked)?;
                 let source = value_schema(*source, &draft.constants, inputs, &locals)
                     .and_then(|id| draft.schemas.get(id))
                     .ok_or_else(|| invalid("unknown generator source"))?;
@@ -429,10 +439,12 @@ pub(super) fn validate_comprehension_inner(
                     .ok_or_else(|| invalid("collection pattern admission limit"))?;
                 let element = component_schema(source, element)
                     .ok_or_else(|| invalid("invalid generator component schema"))?;
-                validate_pattern(draft, pattern, &element, inputs, &mut locals)
+                validate_pattern(draft, pattern, &element, inputs, &mut locals, &unchecked)
                     .ok_or_else(|| invalid("invalid collection pattern or binding"))?;
+                unchecked.resize(locals.len(), false);
             }
             ComprehensionStep::Filter(value) => {
+                require_checked(*value, &unchecked)?;
                 if !value_schema(*value, &draft.constants, inputs, &locals)
                     .and_then(|id| draft.schemas.get(id))
                     .is_some_and(|schema| matches!(schema.body(), SchemaBody::Bool))
@@ -567,10 +579,21 @@ pub(super) fn validate_comprehension_inner(
                         ));
                     }
                 }
+                let raw = operation
+                    .inputs
+                    .iter()
+                    .any(|value| super::validation::ieee::raw_local(*value, &unchecked));
+                unchecked.push(super::validation::ieee::local(
+                    draft,
+                    node,
+                    &operation.body,
+                    raw,
+                )?);
                 locals.push(operation.schema);
             }
         }
     }
+    require_checked(declaration.yield_value, &unchecked)?;
     let yielded = value_schema(declaration.yield_value, &draft.constants, inputs, &locals)
         .and_then(|id| draft.schemas.get(id))
         .ok_or_else(|| invalid("unknown collection yield"))?;
@@ -875,6 +898,7 @@ fn validate_pattern(
     expected: &mech_core::Schema,
     inputs: &[SchemaId],
     locals: &mut Vec<SchemaId>,
+    unchecked: &[bool],
 ) -> Option<()> {
     use mech_core::SchemaBody;
     let compatible = |schema: &mech_core::Schema| {
@@ -892,6 +916,9 @@ fn validate_pattern(
             locals.push(*schema);
         }
         CollectionPattern::Equal(value) => {
+            if super::validation::ieee::raw_local(*value, unchecked) {
+                return None;
+            }
             let schema = value_schema(*value, &draft.constants, inputs, locals)?;
             if !compatible(draft.schemas.get(schema)?) {
                 return None;
@@ -916,6 +943,7 @@ fn validate_pattern(
                     &component_schema(&enum_expected, schema)?,
                     inputs,
                     locals,
+                    unchecked,
                 )?,
                 (None, None) => {}
                 _ => return None,
@@ -937,6 +965,7 @@ fn validate_pattern(
                     )?,
                     inputs,
                     locals,
+                    unchecked,
                 )?;
             }
         }
@@ -959,6 +988,7 @@ fn validate_pattern(
                     &component_schema(expected, element)?,
                     inputs,
                     locals,
+                    unchecked,
                 )?;
             }
             if let Some(rest) = rest {
@@ -968,6 +998,7 @@ fn validate_pattern(
                     &array_rest_schema(expected, element, None)?,
                     inputs,
                     locals,
+                    unchecked,
                 )?;
             }
             for item in suffix.iter() {
@@ -977,6 +1008,7 @@ fn validate_pattern(
                     &component_schema(expected, element)?,
                     inputs,
                     locals,
+                    unchecked,
                 )?;
             }
         }
@@ -1107,6 +1139,7 @@ mod schema_tests {
                 expected,
                 &[],
                 &mut locals,
+                &[],
             )
             .is_none()
         );

@@ -35,9 +35,10 @@ macro_rules! numeric_operators {
                 left: &Number,
                 right: &Number,
                 expected: Option<&NumericKind>,
+                ieee_intermediates: bool,
             ) -> Option<Result<Self, BinaryError>> {
                 match operator {
-                    $($(Op::$op => Some($resolve(left, $text, right, expected)
+                    $($(Op::$op => Some($resolve(left, $text, right, expected, ieee_intermediates)
                         .map(|plan| Self::$variant(operator, plan))),)+)+
                     _ => None,
                 }
@@ -80,12 +81,13 @@ fn comparison(
     op: &str,
     right: &Number,
     _: Option<&NumericKind>,
+    _: bool,
 ) -> Result<ResolvedBinary<Option<bool>>, BinaryError> {
     left.resolve_comparison(op, right)
 }
 
 numeric_operators! {
-    arithmetic(Arithmetic, Number::resolve_binary) {
+    arithmetic(Arithmetic, Number::resolve_binary_with_intermediates) {
         Add => "+", Subtract => "-", Multiply => "*", Divide => "/", Modulus => "%", Power => "^",
     }
     comparison(Comparison, comparison) {

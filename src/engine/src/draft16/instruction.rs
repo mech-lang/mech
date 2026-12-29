@@ -374,6 +374,7 @@ impl CheckedInterval {
                 &Number::unknown(kind.clone()),
                 &Number::unknown(threshold),
                 None,
+                false,
             )
             .ok_or("unavailable interval comparison")??;
             bounds.push((extent, compare));

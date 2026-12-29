@@ -434,6 +434,7 @@ impl CanonicalSourceFrontend {
             .extend(program.declarations().cloned());
         inliner.builder.install_machines(module);
         inliner.builder.collection_identities = options.tagging;
+        inliner.builder.ieee_intermediates = self.ieee_intermediates;
         inliner.emit_document(document, module)
     }
 }

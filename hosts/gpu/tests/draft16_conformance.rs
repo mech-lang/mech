@@ -304,6 +304,22 @@ fn typed_gpu_turn_commits_only_after_successful_readback() {
 }
 
 #[test]
+fn ieee_intermediates_all_executors() {
+    use parity::review_composition::ieee_intermediates;
+    each_numeric_executor(|name, ex, opt| {
+        ieee_intermediates::checked_logistic(ex, opt);
+        ex.reset_stats();
+        if name == "gpu" {
+            ieee_intermediates::unsupported_ieee_logistic(ex, opt);
+        } else {
+            ieee_intermediates::ieee_logistic(ex, opt);
+            ieee_intermediates::ieee_arithmetic(ex, opt);
+        }
+        eprintln!("{name} {opt:?} IEEE logistic {:?}", ex.stats());
+    });
+}
+
+#[test]
 fn suspended_ticket_all_executors() {
     each_numeric_executor(|name, executor, opt| {
         parity::review_composition::suspension::saved_ticket(executor, opt);

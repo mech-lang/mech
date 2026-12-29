@@ -4972,12 +4972,18 @@ enum ClosedUnaryNumericOperation {
 #[derive(Clone, Copy)]
 enum ClosedBinaryNumericOperation {
     Arithmetic(super::numeric::SemanticArithmetic),
+    Ieee(super::numeric::SemanticArithmetic),
     Float(super::numeric::SemanticFloatBinary),
 }
 
 fn closed_binary_numeric_operation(
     operation: &OperationReference,
 ) -> Option<ClosedBinaryNumericOperation> {
+    if let Some(op) =
+        super::numeric::ieee_arithmetic(&operation.module_path, &operation.operation_name)
+    {
+        return Some(ClosedBinaryNumericOperation::Ieee(op));
+    }
     if operation.module_path.as_ref() == ["math"] {
         let arithmetic = match operation.operation_name.as_str() {
             "add" => Some(super::numeric::SemanticArithmetic::Add),
@@ -9163,6 +9169,16 @@ fn constant_comparison_operand_at_depth_impl<'a>(
                     && right.element == SchemaBody::SignedInteger(mech_core::IntegerWidth::W32)
                     && target_element == &SchemaBody::Rational64;
                 let supported = match numeric {
+                    ClosedBinaryNumericOperation::Ieee(_) => {
+                        // Activation analysis uses the same raw f64 leaf as
+                        // execution. Explicit finite guards remain separate.
+                        let matrix = |body: &SchemaBody| matches!(body, SchemaBody::Matrix { .. });
+                        target_element == &SchemaBody::FloatingPoint(mech_core::FloatWidth::W64)
+                            && left.element == *target_element
+                            && right.element == *target_element
+                            && matrix(target_schema.body())
+                                == (matrix(&left.schema) || matrix(&right.schema))
+                    }
                     ClosedBinaryNumericOperation::Arithmetic(arithmetic) => {
                         rational_power
                             || (left.element == *target_element
@@ -9193,7 +9209,8 @@ fn constant_comparison_operand_at_depth_impl<'a>(
                             || closed_operand_resident_kind(artifact, &right, facts)?
                                 == ResidentValueKind::Snapshot);
                 let compute_work = match numeric {
-                    ClosedBinaryNumericOperation::Arithmetic(arithmetic) => {
+                    ClosedBinaryNumericOperation::Arithmetic(arithmetic)
+                    | ClosedBinaryNumericOperation::Ieee(arithmetic) => {
                         let Some(work) =
                             closed_arithmetic_compute_work(arithmetic, target_element, count)
                         else {
@@ -9269,7 +9286,8 @@ fn constant_comparison_operand_at_depth_impl<'a>(
                                     right_values[right_index].clone(),
                                 )
                             }
-                            ClosedBinaryNumericOperation::Arithmetic(arithmetic) => {
+                            ClosedBinaryNumericOperation::Arithmetic(arithmetic)
+                            | ClosedBinaryNumericOperation::Ieee(arithmetic) => {
                                 super::numeric::numeric_arithmetic(
                                     arithmetic,
                                     left_values[left_index].clone(),
@@ -23139,6 +23157,10 @@ mod shape_fact_tests {
             (&["set"], "difference"),
             (&["set"], "symmetric-difference"),
             (&["set"], "size"),
+            (&["core"], "ieee-add"),
+            (&["core"], "ieee-sub"),
+            (&["core"], "ieee-mul"),
+            (&["core"], "ieee-div"),
             (&["math"], "add"),
             (&["math"], "sub"),
             (&["math"], "mul"),

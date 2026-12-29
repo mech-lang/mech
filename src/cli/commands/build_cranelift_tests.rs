@@ -10,6 +10,7 @@ fn options(path: &Path) -> BuildOptions {
         native_compile_limits: None,
         native_scalar: false,
         native_loop_fma: false,
+        ieee_intermediates: None,
         name: Some("canonical-cli-test".into()),
         output_path: None,
         target: None,

@@ -37,6 +37,22 @@ pub trait NumericBackend {
         right: FloatSlice<'_>,
         optimized: bool,
     ) -> Result<Option<FloatOutput>, String>;
+
+    /// One IEEE operation per lane, including infinities, NaNs and signed
+    /// zero. Only explicit IEEE graph nodes request this entry point. A
+    /// checked device must decline instead of substituting its own policy.
+    fn execute_ieee(
+        &self,
+        _op: FloatOp,
+        _left: FloatSlice<'_>,
+        _right: FloatSlice<'_>,
+        _optimized: bool,
+    ) -> Result<Option<FloatOutput>, String> {
+        Err(format!(
+            "{} does not support IEEE floating-point intermediates",
+            self.name()
+        ))
+    }
 }
 
 use super::{Data, Frame, Kind, Size, Value};

@@ -1,3 +1,5 @@
+pub(super) mod ieee;
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use mech_core::{
@@ -1230,8 +1232,16 @@ fn validate_combinational_graph(draft: &ProgramArtifactDraft) -> Result<(), Arti
         .filter_map(|(node, count)| (*count == 0).then_some(node))
         .collect::<Vec<_>>();
     let mut visited = 0usize;
+    let mut unchecked = draft
+        .nodes
+        .iter()
+        .any(ieee::starts_expression)
+        .then(|| vec![false; draft.slots.len()]);
     while let Some(node) = ready.pop() {
         visited += 1;
+        if let Some(unchecked) = &mut unchecked {
+            ieee::visit(draft, &draft.nodes[node], unchecked)?;
+        }
         for next in &downstream[node] {
             incoming[*next] -= 1;
             if incoming[*next] == 0 {
@@ -1241,6 +1251,9 @@ fn validate_combinational_graph(draft: &ProgramArtifactDraft) -> Result<(), Arti
     }
     if visited != draft.nodes.len() {
         return Err(ArtifactBuildError::CombinationalCycle);
+    }
+    if let Some(unchecked) = &unchecked {
+        ieee::validate_boundaries(draft, unchecked)?;
     }
     Ok(())
 }

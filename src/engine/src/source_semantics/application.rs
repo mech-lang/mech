@@ -443,11 +443,12 @@ impl SemanticBuilder {
         let result = apply(self, carrier_value)
             .and_then(|result| self.schema_draft_of(result).map(|schema| (result, schema)));
         self.control_depth -= 1;
-        let nodes = self.nodes.split_off(start);
+        let mut nodes = self.nodes.split_off(start);
         if self.control_depth == 0 {
             self.next_control_block = saved_next;
         }
-        let (result, result_schema) = result?;
+        let (mut result, result_schema) = result?;
+        self.lower_ieee_block(start, &mut nodes, &mut result);
         let result_type = result_schema.finalize().map_err(|_| error())?;
         if !crate::iteration_carrier_compatible(&result_type, &carrier_type) {
             return Err(error());

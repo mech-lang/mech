@@ -1,7 +1,7 @@
 //! Cranelift kernels for Draft 16. The frontend owns operand promotion,
 //! scaling and destination conversions. Each entry computes one rounded
-//! operation per lane and stops at the first invalid lane. The cache key
-//! excludes units, sizes and source values so live extents can change.
+//! operation per lane. Checked kernels stop at the first invalid lane.
+//! IEEE kernels propagate non-finite intermediates to explicit graph guards.
 
 use crate::batched::{emit_float_binary, lower_is_finite};
 use cranelift_codegen::ir::{
@@ -16,8 +16,14 @@ use mech_compute::BinaryOperation;
 use mech_engine::draft16::{FloatOp, FloatOutput, FloatSlice, NumericBackend};
 use std::{cell::RefCell, collections::HashMap, hint::black_box};
 
-/// One private code cache per backend, bounded by the four primitives, two
-/// precisions and two optimization levels. Scalar calls use one lane.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+enum FloatPolicy {
+    Checked,
+    Ieee,
+}
+
+/// The code cache distinguishes policy, primitive, precision and optimization
+/// level. Scalar calls use one lane. Live extents never enter the cache key.
 pub struct NativeBackend {
     single: Cache<f32>,
     double: Cache<f64>,
@@ -52,13 +58,32 @@ impl NumericBackend for NativeBackend {
     ) -> Result<Option<FloatOutput>, String> {
         Ok(Some(match (left, right) {
             (FloatSlice::F32(a), FloatSlice::F32(b)) => {
-                FloatOutput::F32(self.single.run(op, a, b, optimized)?)
+                FloatOutput::F32(self.single.run(op, a, b, optimized, FloatPolicy::Checked)?)
             }
             (FloatSlice::F64(a), FloatSlice::F64(b)) => {
-                FloatOutput::F64(self.double.run(op, a, b, optimized)?)
+                FloatOutput::F64(self.double.run(op, a, b, optimized, FloatPolicy::Checked)?)
             }
             _ => return Err("native operands must have the same floating width".into()),
         }))
+    }
+
+    fn execute_ieee(
+        &self,
+        op: FloatOp,
+        left: FloatSlice<'_>,
+        right: FloatSlice<'_>,
+        optimized: bool,
+    ) -> Result<Option<FloatOutput>, String> {
+        let (FloatSlice::F64(a), FloatSlice::F64(b)) = (left, right) else {
+            return Err("native IEEE intermediates require f64 operands".into());
+        };
+        Ok(Some(FloatOutput::F64(self.double.run(
+            op,
+            a,
+            b,
+            optimized,
+            FloatPolicy::Ieee,
+        )?)))
     }
 }
 
@@ -108,10 +133,17 @@ impl Drop for Code {
 }
 
 #[derive(Default)]
-struct Cache<T>(RefCell<HashMap<(FloatOp, bool), Kernel<T>>>);
+struct Cache<T>(RefCell<HashMap<(FloatOp, bool, FloatPolicy), Kernel<T>>>);
 
 impl<T: Lane> Cache<T> {
-    fn run(&self, op: FloatOp, left: &[T], right: &[T], optimized: bool) -> Result<Vec<T>, String> {
+    fn run(
+        &self,
+        op: FloatOp,
+        left: &[T],
+        right: &[T],
+        optimized: bool,
+        policy: FloatPolicy,
+    ) -> Result<Vec<T>, String> {
         if left.len() != right.len() {
             return Err("native operands must have equal extents".into());
         }
@@ -129,10 +161,10 @@ impl<T: Lane> Cache<T> {
             .try_reserve_exact(left.len())
             .map_err(|e| format!("native result allocation failed: {e}"))?;
         let mut cache = self.0.borrow_mut();
-        let kernel = match cache.entry((op, optimized)) {
+        let kernel = match cache.entry((op, optimized, policy)) {
             std::collections::hash_map::Entry::Occupied(k) => k.into_mut(),
             std::collections::hash_map::Entry::Vacant(k) => {
-                k.insert(Kernel::compile(op, optimized)?)
+                k.insert(Kernel::compile(op, optimized, policy)?)
             }
         };
         // SAFETY: The code uses T::TY for every memory operation. Both inputs
@@ -162,7 +194,7 @@ impl<T: Lane> Cache<T> {
 }
 
 impl<T: Lane> Kernel<T> {
-    fn compile(op: FloatOp, optimized: bool) -> Result<Self, String> {
+    fn compile(op: FloatOp, optimized: bool, policy: FloatPolicy) -> Result<Self, String> {
         let level = if optimized { "speed" } else { "none" };
         let jit = JITBuilder::with_flags(&[("opt_level", level)], default_libcall_names())
             .map_err(|e| e.to_string())?;
@@ -172,8 +204,12 @@ impl<T: Lane> Kernel<T> {
         let mut signature = module.make_signature();
         signature.params.extend([AbiParam::new(ptr); 4]);
         signature.returns.push(AbiParam::new(ptr));
+        let name = match policy {
+            FloatPolicy::Checked => "mech_checked_float",
+            FloatPolicy::Ieee => "mech_ieee_float",
+        };
         let id = module
-            .declare_function("mech_checked_float", Linkage::Local, &signature)
+            .declare_function(name, Linkage::Local, &signature)
             .map_err(|e| e.to_string())?;
         let mut context = module.make_context();
         context.func.signature = signature;
@@ -184,6 +220,7 @@ impl<T: Lane> Kernel<T> {
             ptr,
             T::TY,
             op,
+            policy,
         );
         module
             .define_function(id, &mut context)
@@ -198,7 +235,7 @@ impl<T: Lane> Kernel<T> {
     }
 }
 
-fn emit_loop(mut b: FunctionBuilder<'_>, ptr: Type, ty: Type, op: FloatOp) {
+fn emit_loop(mut b: FunctionBuilder<'_>, ptr: Type, ty: Type, op: FloatOp, policy: FloatPolicy) {
     let operation = match op {
         FloatOp::Add => BinaryOperation::Add,
         FloatOp::Sub => BinaryOperation::Subtract,
@@ -208,8 +245,6 @@ fn emit_loop(mut b: FunctionBuilder<'_>, ptr: Type, ty: Type, op: FloatOp) {
     let entry = b.create_block();
     let header = b.create_block();
     let read = b.create_block();
-    let compute = b.create_block();
-    let store = b.create_block();
     let exit = b.create_block();
     b.append_block_params_for_function_params(entry);
     b.append_block_param(header, ptr);
@@ -233,26 +268,31 @@ fn emit_loop(mut b: FunctionBuilder<'_>, ptr: Type, ty: Type, op: FloatOp) {
     let flags = MemFlags::trusted();
     let x = b.ins().load(ty, flags, lhs, 0);
     let y = b.ins().load(ty, flags, rhs, 0);
-    let finite_x = lower_is_finite(&mut b, x);
-    let finite_y = lower_is_finite(&mut b, y);
-    let mut valid = b.ins().band(finite_x, finite_y);
-    if op == FloatOp::Div {
-        let zero = if ty == types::F32 {
-            b.ins().f32const(0.0)
-        } else {
-            b.ins().f64const(0.0)
-        };
-        let nonzero = b.ins().fcmp(FloatCC::NotEqual, y, zero);
-        valid = b.ins().band(valid, nonzero);
+    if policy == FloatPolicy::Checked {
+        let compute = b.create_block();
+        let finite_x = lower_is_finite(&mut b, x);
+        let finite_y = lower_is_finite(&mut b, y);
+        let mut valid = b.ins().band(finite_x, finite_y);
+        if op == FloatOp::Div {
+            let zero = if ty == types::F32 {
+                b.ins().f32const(0.0)
+            } else {
+                b.ins().f64const(0.0)
+            };
+            let nonzero = b.ins().fcmp(FloatCC::NotEqual, y, zero);
+            valid = b.ins().band(valid, nonzero);
+        }
+        b.ins().brif(valid, compute, &[], exit, &[]);
+
+        b.switch_to_block(compute);
     }
-    b.ins().brif(valid, compute, &[], exit, &[]);
-
-    b.switch_to_block(compute);
     let value = emit_float_binary(&mut b, operation, x, y);
-    let finite = lower_is_finite(&mut b, value);
-    b.ins().brif(finite, store, &[], exit, &[]);
-
-    b.switch_to_block(store);
+    if policy == FloatPolicy::Checked {
+        let store = b.create_block();
+        let finite = lower_is_finite(&mut b, value);
+        b.ins().brif(finite, store, &[], exit, &[]);
+        b.switch_to_block(store);
+    }
     let dst = b.ins().iadd(out, offset);
     b.ins().store(flags, value, dst, 0);
     let next = b.ins().iadd_imm(index, 1);
@@ -267,6 +307,44 @@ fn emit_loop(mut b: FunctionBuilder<'_>, ptr: Type, ty: Type, op: FloatOp) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ieee_intermediates_and_checked_calls_use_distinct_kernels() {
+        let native = NativeBackend::new().unwrap();
+        for optimized in [false, true] {
+            let divide = |checked| {
+                let x = FloatSlice::F64(&[1., 1., 0., f64::MAX, -1.]);
+                let y = FloatSlice::F64(&[f64::INFINITY, -0., 0., 0.5, f64::INFINITY]);
+                if checked {
+                    native.execute(FloatOp::Div, x, y, optimized)
+                } else {
+                    native.execute_ieee(FloatOp::Div, x, y, optimized)
+                }
+            };
+            for _ in 0..2 {
+                let Some(FloatOutput::F64(values)) = divide(false).unwrap() else {
+                    panic!("native IEEE f64 division declined");
+                };
+                assert_eq!(values[0].to_bits(), 0);
+                assert_eq!(values[1], f64::NEG_INFINITY);
+                assert!(values[2].is_nan());
+                assert_eq!(values[3], f64::INFINITY);
+                assert_eq!(values[4].to_bits(), (-0.0_f64).to_bits());
+                assert!(divide(true).unwrap_err().contains("element 1"));
+            }
+            assert!(
+                native
+                    .execute_ieee(
+                        FloatOp::Mul,
+                        FloatSlice::F64(&[]),
+                        FloatSlice::F64(&[2.]),
+                        optimized
+                    )
+                    .is_err()
+            );
+        }
+        assert_eq!(native.double.0.borrow().len(), 4);
+    }
 
     #[test]
     fn cranelift_preserves_both_binary_widths_and_all_primitive_boundaries() {

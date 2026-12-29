@@ -18,6 +18,7 @@ pub(crate) struct RunCliArgs {
     pub runtime_info: bool,
     pub max_live_turns: Option<usize>,
     pub optimized: bool,
+    pub ieee_intermediates: Option<bool>,
     pub backend_override: Option<String>,
     pub payload_arguments: Vec<OsString>,
     pub cli_capability_selection: host_grants::CliHostCapabilitySelection,
@@ -54,6 +55,8 @@ impl RunCliArgs {
             max_live_turns: run_matches
                 .and_then(|matches| matches.get_one::<usize>("max-live-turns").copied()),
             optimized: !run_matches.is_some_and(|matches| matches.get_flag("no-opt")),
+            ieee_intermediates: run_matches
+                .and_then(|m| m.get_one::<bool>("float-intermediates").copied()),
             backend_override: run_matches
                 .and_then(|matches| matches.get_one::<String>("backend").cloned()),
             payload_arguments: run_matches
@@ -76,6 +79,7 @@ pub(crate) struct PreparedRunOptions {
     pub runtime_info: bool,
     pub max_live_turns: Option<usize>,
     pub optimized: bool,
+    pub ieee_intermediates: Option<bool>,
     pub backend_override: Option<String>,
     pub payload_arguments: Vec<OsString>,
     pub loaded_config: Option<crate::LoadedMechConfig>,
@@ -107,6 +111,7 @@ pub(crate) fn prepare_run_options(
         runtime_info: args.runtime_info,
         max_live_turns: args.max_live_turns,
         optimized: args.optimized,
+        ieee_intermediates: args.ieee_intermediates,
         backend_override: args.backend_override,
         payload_arguments: args.payload_arguments,
         loaded_config,

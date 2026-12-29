@@ -52,6 +52,38 @@ macro_rules! factory {
 }
 
 factory!(
+    NUMERIC_IEEE_ADD,
+    &["core"],
+    "ieee-add",
+    NoAdditionalScratch,
+    super::bind_ieee_add,
+    NativeCollectionPrimitive::MatrixAdd
+);
+factory!(
+    NUMERIC_IEEE_SUB,
+    &["core"],
+    "ieee-sub",
+    NoAdditionalScratch,
+    super::bind_ieee_sub,
+    NativeCollectionPrimitive::MatrixSubtract
+);
+factory!(
+    NUMERIC_IEEE_MUL,
+    &["core"],
+    "ieee-mul",
+    NoAdditionalScratch,
+    super::bind_ieee_mul,
+    NativeCollectionPrimitive::MatrixMultiply
+);
+factory!(
+    NUMERIC_IEEE_DIV,
+    &["core"],
+    "ieee-div",
+    NoAdditionalScratch,
+    super::bind_ieee_div,
+    NativeCollectionPrimitive::MatrixDivide
+);
+factory!(
     NUMERIC_MATH_ADD,
     &["math"],
     "add",

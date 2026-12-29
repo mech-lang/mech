@@ -181,6 +181,7 @@ impl CanonicalSourceFrontend {
             PendingEnums::collect(&enums, self.nominal_origin.as_ref(), &mut declarations)
                 .map_err(|e| e.to_string())?;
         module.imported_enum_qualifiers = self.imported_enum_qualifiers.clone();
+        module.ieee_intermediates = self.ieee_intermediates;
         module.collect(
             members
                 .into_iter()
@@ -257,12 +258,11 @@ pub(super) fn root_state_mutation_names(
 
 pub(super) fn compile_document(
     document: &DocumentSyntax,
-    nominal_origin: Option<&CanonicalNominalPath>,
+    frontend: &CanonicalSourceFrontend,
 ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
     compile_document_with_options(
         document,
-        nominal_origin,
-        &BTreeMap::new(),
+        frontend,
         None,
         BTreeMap::new(),
         false,
@@ -273,22 +273,14 @@ pub(super) fn compile_document(
     )
 }
 
-pub(super) fn compile_document_with_nominal_origin(
-    document: &DocumentSyntax,
-    origin: &CanonicalNominalPath,
-) -> Result<CanonicalSourceProgram, SourceSemanticError> {
-    compile_document(document, Some(origin))
-}
-
 pub(super) fn compile_document_with_catalog(
     document: &DocumentSyntax,
-    nominal_origin: Option<&CanonicalNominalPath>,
+    frontend: &CanonicalSourceFrontend,
     catalog: Arc<mech_core::FunctionCatalog>,
 ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
     compile_document_with_options(
         document,
-        nominal_origin,
-        &BTreeMap::new(),
+        frontend,
         Some(catalog),
         BTreeMap::new(),
         false,
@@ -301,13 +293,12 @@ pub(super) fn compile_document_with_catalog(
 
 pub(super) fn compile_interactive_document_with_catalog(
     document: &DocumentSyntax,
-    nominal_origin: Option<&CanonicalNominalPath>,
+    frontend: &CanonicalSourceFrontend,
     catalog: Arc<mech_core::FunctionCatalog>,
 ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
     compile_document_with_options(
         document,
-        nominal_origin,
-        &BTreeMap::new(),
+        frontend,
         Some(catalog),
         BTreeMap::new(),
         true,
@@ -320,14 +311,13 @@ pub(super) fn compile_interactive_document_with_catalog(
 
 pub(super) fn compile_document_with_catalog_and_input_schemas(
     document: &DocumentSyntax,
-    nominal_origin: Option<&CanonicalNominalPath>,
+    frontend: &CanonicalSourceFrontend,
     catalog: Arc<mech_core::FunctionCatalog>,
     input_schemas: BTreeMap<String, SchemaDraft>,
 ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
     compile_document_with_options(
         document,
-        nominal_origin,
-        &BTreeMap::new(),
+        frontend,
         Some(catalog),
         input_schemas,
         false,
@@ -341,7 +331,7 @@ pub(super) fn compile_document_with_catalog_and_input_schemas(
 pub(super) fn compile_document_with_catalog_and_resources(
     document: &DocumentSyntax,
     checked_contexts: Option<&Arc<ContextRecords>>,
-    nominal_origin: Option<&CanonicalNominalPath>,
+    frontend: &CanonicalSourceFrontend,
     catalog: Arc<mech_core::FunctionCatalog>,
     input_schemas: BTreeMap<String, SchemaDraft>,
     resource_writes: BTreeMap<String, mech_core::ExecutionResourceRequest>,
@@ -350,8 +340,7 @@ pub(super) fn compile_document_with_catalog_and_resources(
     compile_document_with_capture_options(
         document,
         checked_contexts,
-        nominal_origin,
-        &BTreeMap::new(),
+        frontend,
         Some(catalog),
         input_schemas,
         interactive,
@@ -372,8 +361,7 @@ pub struct CanonicalCoordinatorPlan {
     retained_result_boundary: Option<mech_syntax::document::TextSize>,
     owner: DocumentScopeId,
     anchor: SourceSemanticAnchor,
-    nominal_origin: Option<CanonicalNominalPath>,
-    imported_enum_qualifiers: BTreeMap<NominalKey, String>,
+    frontend: CanonicalSourceFrontend,
     units: Vec<DocumentUnit>,
     nominal_declarations: Vec<PendingNominalDeclaration>,
     exports: Vec<ExportDeclarationSyntax>,
@@ -402,8 +390,7 @@ impl CanonicalCoordinatorPlan {
             self.checked_contexts,
             self.owner,
             self.anchor,
-            self.nominal_origin.as_ref(),
-            &self.imported_enum_qualifiers,
+            &self.frontend,
             self.units,
             self.exports,
             Some(self.catalog),
@@ -422,8 +409,7 @@ impl CanonicalCoordinatorPlan {
 
 pub(super) fn prepare_mixed_document_with_catalog_and_resources(
     document: &DocumentSyntax,
-    nominal_origin: Option<&CanonicalNominalPath>,
-    imported_enum_qualifiers: &BTreeMap<NominalKey, String>,
+    frontend: &CanonicalSourceFrontend,
     catalog: Arc<mech_core::FunctionCatalog>,
     input_schemas: BTreeMap<String, SchemaDraft>,
     resource_writes: BTreeMap<String, mech_core::ExecutionResourceRequest>,
@@ -501,11 +487,13 @@ pub(super) fn prepare_mixed_document_with_catalog_and_resources(
         retained_result_boundary,
         owner: document.scope_id(),
         anchor,
-        nominal_origin: nominal_origin.cloned(),
-        imported_enum_qualifiers: imported_enum_qualifiers.clone(),
+        frontend: frontend.clone(),
         units: coordinator_units,
         // Retain full-source declaration schemas without moving compute FSM implementations.
-        nominal_declarations: nominal_declaration_evidence(document, nominal_origin)?,
+        nominal_declarations: nominal_declaration_evidence(
+            document,
+            frontend.nominal_origin.as_ref(),
+        )?,
         exports: coordinator_exports,
         catalog: Arc::clone(&catalog),
         input_schemas: input_schemas.clone(),
@@ -519,8 +507,7 @@ pub(super) fn prepare_mixed_document_with_catalog_and_resources(
         ContextRecords::for_document(document, checked_contexts, &compute_units)?,
         document.scope_id(),
         anchor,
-        nominal_origin,
-        imported_enum_qualifiers,
+        frontend,
         compute_units,
         compute_exports,
         Some(catalog),
@@ -548,8 +535,7 @@ pub(super) fn prepare_mixed_document_with_catalog_and_resources(
 
 pub(super) fn compile_document_with_options(
     document: &DocumentSyntax,
-    nominal_origin: Option<&CanonicalNominalPath>,
-    imported_enum_qualifiers: &BTreeMap<NominalKey, String>,
+    frontend: &CanonicalSourceFrontend,
     catalog: Option<Arc<mech_core::FunctionCatalog>>,
     input_schemas: BTreeMap<String, SchemaDraft>,
     interactive: bool,
@@ -561,8 +547,7 @@ pub(super) fn compile_document_with_options(
     compile_document_with_capture_options(
         document,
         None,
-        nominal_origin,
-        imported_enum_qualifiers,
+        frontend,
         catalog,
         input_schemas,
         interactive,
@@ -578,8 +563,7 @@ pub(super) fn compile_document_with_options(
 pub(super) fn compile_document_with_capture_options(
     document: &DocumentSyntax,
     checked_contexts: Option<&Arc<ContextRecords>>,
-    nominal_origin: Option<&CanonicalNominalPath>,
-    imported_enum_qualifiers: &BTreeMap<NominalKey, String>,
+    frontend: &CanonicalSourceFrontend,
     catalog: Option<Arc<mech_core::FunctionCatalog>>,
     input_schemas: BTreeMap<String, SchemaDraft>,
     interactive: bool,
@@ -598,8 +582,7 @@ pub(super) fn compile_document_with_capture_options(
         ContextRecords::for_document(document, checked_contexts, &units)?,
         document.scope_id(),
         anchor,
-        nominal_origin,
-        imported_enum_qualifiers,
+        frontend,
         units,
         exports,
         catalog,
@@ -618,16 +601,16 @@ pub(super) fn compile_document_with_capture_options(
 pub(super) fn compile_named_document_scope(
     document: &DocumentSyntax,
     name: &str,
-    nominal_origin: Option<&CanonicalNominalPath>,
+    frontend: &CanonicalSourceFrontend,
 ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
-    compile_named_scope(document.syntax(), document.scope_id(), name, nominal_origin)
+    compile_named_scope(document.syntax(), document.scope_id(), name, frontend)
 }
 
 fn compile_named_scope(
     root: &SyntaxNode,
     owner: DocumentScopeId,
     name: &str,
-    nominal_origin: Option<&CanonicalNominalPath>,
+    frontend: &CanonicalSourceFrontend,
 ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
     let anchor = SourceSemanticAnchor::for_node(root);
     let mut units = Vec::new();
@@ -665,8 +648,7 @@ fn compile_named_scope(
         None,
         owner,
         anchor,
-        nominal_origin,
-        &BTreeMap::new(),
+        frontend,
         units,
         exports,
         None,
@@ -685,14 +667,14 @@ fn compile_named_scope(
 pub(super) fn compile_mika_section(
     section: &mech_syntax::document::MikaSectionSyntax,
     name: Option<&str>,
-    nominal_origin: Option<&CanonicalNominalPath>,
+    frontend: &CanonicalSourceFrontend,
 ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
     let anchor = SourceSemanticAnchor::for_node(section.syntax());
     let body = section
         .body()
         .ok_or_else(|| internal(anchor, "Mika section has no retained body".to_owned()))?;
     if let Some(name) = name {
-        return compile_named_scope(body.syntax(), section.scope_id(), name, nominal_origin);
+        return compile_named_scope(body.syntax(), section.scope_id(), name, frontend);
     }
     let mut units = Vec::new();
     let mut exports = Vec::new();
@@ -702,8 +684,7 @@ pub(super) fn compile_mika_section(
         None,
         section.scope_id(),
         anchor,
-        nominal_origin,
-        &BTreeMap::new(),
+        frontend,
         units,
         exports,
         None,
@@ -736,8 +717,7 @@ fn compile_collected_document(
     checked_contexts: Option<Arc<ContextRecords>>,
     owner: DocumentScopeId,
     anchor: SourceSemanticAnchor,
-    nominal_origin: Option<&CanonicalNominalPath>,
-    imported_enum_qualifiers: &BTreeMap<NominalKey, String>,
+    frontend: &CanonicalSourceFrontend,
     units: Vec<DocumentUnit>,
     exports: Vec<ExportDeclarationSyntax>,
     catalog: Option<Arc<mech_core::FunctionCatalog>>,
@@ -762,10 +742,12 @@ fn compile_collected_document(
         Some(catalog) => SemanticBuilder::with_function_catalog(anchor, catalog)?,
         None => SemanticBuilder::new(anchor),
     };
+    let nominal_origin = frontend.nominal_origin.as_ref();
     builder.retained_result_boundary = retained_result_boundary;
     builder.checked_contexts = checked_contexts;
     builder.resource_writes = resource_writes;
-    builder.imported_enum_qualifiers = imported_enum_qualifiers.clone();
+    builder.imported_enum_qualifiers = frontend.imported_enum_qualifiers.clone();
+    builder.ieee_intermediates = frontend.ieee_intermediates;
     builder.external_definitions = external_definitions.clone();
     builder.input_defaults = projection.as_ref().map(|_| Default::default());
     builder.resolved_source_modules = resolved_source_modules.clone();
@@ -2696,7 +2678,7 @@ impl OrderedDocumentScope {
 pub(super) fn compile_ordered_documents(
     documents: &[CanonicalOrderedDocument<SchemaDraft>],
     catalog: Arc<mech_core::FunctionCatalog>,
-    imported_enum_qualifiers: &BTreeMap<NominalKey, String>,
+    frontend: &CanonicalSourceFrontend,
     roots: &BTreeMap<usize, CanonicalSourceFrontend>,
 ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
     let first = documents.first().ok_or_else(|| {
@@ -2711,7 +2693,8 @@ pub(super) fn compile_ordered_documents(
     })?;
     let anchor = SourceSemanticAnchor::for_node(first.document.syntax());
     let mut builder = SemanticBuilder::with_function_catalog(anchor, catalog)?;
-    builder.imported_enum_qualifiers = imported_enum_qualifiers.clone();
+    builder.imported_enum_qualifiers = frontend.imported_enum_qualifiers.clone();
+    builder.ieee_intermediates = frontend.ieee_intermediates;
     let mut exports_by_root = BTreeMap::<usize, BTreeMap<String, OrderedRootExport>>::new();
     let mut constants = BTreeMap::new();
     let mut results = BTreeMap::new();

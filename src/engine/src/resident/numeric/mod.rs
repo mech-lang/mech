@@ -801,6 +801,10 @@ impl SemanticComparison {
 pub(crate) fn install(builder: &mut FunctionCatalogBuilder) -> MResult<()> {
     // ProgramArtifact nodes carry semantic identities. These factories select
     // the resident implementation from the resolved contract and layouts.
+    linkage_factories::NUMERIC_IEEE_ADD.install(builder)?;
+    linkage_factories::NUMERIC_IEEE_SUB.install(builder)?;
+    linkage_factories::NUMERIC_IEEE_MUL.install(builder)?;
+    linkage_factories::NUMERIC_IEEE_DIV.install(builder)?;
     linkage_factories::NUMERIC_MATH_ADD.install(builder)?;
     linkage_factories::NUMERIC_MATH_ADD_ASSIGN.install(builder)?;
     linkage_factories::NUMERIC_MATH_DIV_ASSIGN.install(builder)?;
@@ -2094,6 +2098,98 @@ fn bind_binary_float_snapshot(
     } else {
         Ok(kernel)
     }
+}
+
+// The ordinary f64 leaves already implement IEEE arithmetic. Retain the
+// operation's policy for scoped executors, which otherwise impose their own
+// finite checks. A separate core/require-finite node still checks its input.
+struct IeeeIntermediates;
+
+pub(super) fn ieee_arithmetic(module: &[String], name: &str) -> Option<SemanticArithmetic> {
+    if module != ["core"] {
+        return None;
+    }
+    Some(match name {
+        "ieee-add" => SemanticArithmetic::Add,
+        "ieee-sub" => SemanticArithmetic::Subtract,
+        "ieee-mul" => SemanticArithmetic::Multiply,
+        "ieee-div" => SemanticArithmetic::Divide,
+        _ => return None,
+    })
+}
+
+fn bind_ieee(
+    request: &ResidentKernelBindRequest<'_>,
+    arithmetic: SemanticArithmetic,
+) -> Result<BoundResidentKernel, ResidentKernelBindError> {
+    use super::native_semantics::{NativeScalarOp, certify};
+    let [left, right] = request.inputs else {
+        return Err(ResidentKernelBindError::UnsupportedLayout);
+    };
+    let dimensions = |port: &mech_core::ResidentPortLayout| {
+        let (element, shape) = comparison_logical_layout(request, port)?;
+        if element != &SchemaBody::FloatingPoint(mech_core::FloatWidth::W64)
+            || (port.kind != ResidentValueKind::Snapshot && port.shape != shape)
+        {
+            return Err(ResidentKernelBindError::UnsupportedLayout);
+        }
+        Ok((shape.rows as usize, shape.columns as usize))
+    };
+    let lhs = dimensions(left)?;
+    let rhs = dimensions(right)?;
+    let result = dimensions(&request.output)?;
+    let matrix = |port: &mech_core::ResidentPortLayout| {
+        request
+            .schemas
+            .get(port.schema_id)
+            .is_some_and(|schema| matches!(schema.body(), SchemaBody::Matrix { .. }))
+    };
+    if matrix(&request.output) != (matrix(left) || matrix(right)) {
+        return Err(ResidentKernelBindError::UnsupportedLayout);
+    }
+    // Dynamic snapshots establish their live broadcast in snapshot_numeric_binary.
+    if left.activation_fixed_shape
+        && right.activation_fixed_shape
+        && request.output.activation_fixed_shape
+        && snapshot_broadcast_dimensions(lhs, rhs).ok() != Some(result)
+    {
+        return Err(ResidentKernelBindError::UnsupportedLayout);
+    }
+    let (executor, native): (mech_core::ResidentKernelExecutor, _) = match arithmetic {
+        SemanticArithmetic::Add => (add, NativeScalarOp::F64Add),
+        SemanticArithmetic::Subtract => (subtract, NativeScalarOp::F64Sub),
+        SemanticArithmetic::Multiply => (multiply, NativeScalarOp::F64Mul),
+        SemanticArithmetic::Divide => (divide, NativeScalarOp::F64Div),
+        _ => return Err(ResidentKernelBindError::InvalidParameters),
+    };
+    let kernel = bind_binary(request, executor)
+        .or_else(|_| bind_snapshot_numeric_binary(request, arithmetic))?
+        .with_retained_state(Arc::new(IeeeIntermediates));
+    Ok(certify(request, kernel, native))
+}
+
+fn bind_ieee_add(
+    request: &ResidentKernelBindRequest<'_>,
+) -> Result<BoundResidentKernel, ResidentKernelBindError> {
+    bind_ieee(request, SemanticArithmetic::Add)
+}
+
+fn bind_ieee_sub(
+    request: &ResidentKernelBindRequest<'_>,
+) -> Result<BoundResidentKernel, ResidentKernelBindError> {
+    bind_ieee(request, SemanticArithmetic::Subtract)
+}
+
+fn bind_ieee_mul(
+    request: &ResidentKernelBindRequest<'_>,
+) -> Result<BoundResidentKernel, ResidentKernelBindError> {
+    bind_ieee(request, SemanticArithmetic::Multiply)
+}
+
+fn bind_ieee_div(
+    request: &ResidentKernelBindRequest<'_>,
+) -> Result<BoundResidentKernel, ResidentKernelBindError> {
+    bind_ieee(request, SemanticArithmetic::Divide)
 }
 
 fn bind_sub(
@@ -12469,7 +12565,8 @@ fn binary_f64_leaf(
     };
     #[cfg(all(feature = "compiler", not(feature = "no_std")))]
     if let Some(op) = _arithmetic
-        && let Some(values) = graph_backend::dispatch(op, output_len, |index| Ok(pair(index)))?
+        && let Some(values) =
+            graph_backend::dispatch(kernel, op, output_len, |index| Ok(pair(index)))?
     {
         return Ok(replace_f64(output, |index| values[index]));
     }
@@ -19725,7 +19822,7 @@ fn snapshot_numeric_binary(
                     SchemaBody::FloatingPoint(mech_core::FloatWidth::W64)
                 )
             }) {
-        graph_backend::dispatch(arithmetic, output_len, |index| {
+        graph_backend::dispatch(kernel, arithmetic, output_len, |index| {
             let (ValueDataDraft::F64(a), ValueDataDraft::F64(b)) =
                 operands(index / columns, index % columns)?
             else {
@@ -25003,6 +25100,121 @@ mod tests {
         );
         assert_eq!(column_output, [3.0, 7.0]);
         assert_eq!(row_output, [4.0, 6.0]);
+    }
+
+    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    #[test]
+    fn ieee_broadcasts_keep_geometry_and_explicit_finite_checks() {
+        use crate::resident::{GraphNumericBackend, ResidentBackend};
+        use mech_core::{DimensionExpr::Constant, FloatWidth};
+        let matrix = |rows, cols, width| SchemaBody::Matrix {
+            element: Box::new(SchemaBody::FloatingPoint(width)),
+            dimensions: Box::new([Constant(rows), Constant(cols)]),
+        };
+        let (schemas, ids) = test_schema_table([
+            matrix(2, 1, FloatWidth::W64),
+            matrix(1, 3, FloatWidth::W64),
+            matrix(2, 3, FloatWidth::W64),
+            matrix(2, 1, FloatWidth::W32),
+        ]);
+        let dense = |index: usize, rows, columns| {
+            test_layout(
+                &schemas,
+                ids[index],
+                ResidentValueKind::F64,
+                ResidentShape { rows, columns },
+            )
+        };
+        let snapshot = |index: usize| {
+            test_layout(
+                &schemas,
+                ids[index],
+                ResidentValueKind::Snapshot,
+                ResidentShape::SCALAR,
+            )
+        };
+        let bind = |left: mech_core::ResidentPortLayout, output: mech_core::ResidentPortLayout| {
+            let contract = test_contract(
+                &[left.schema_id, ids[1]],
+                output.schema_id,
+                OutputConstruction::FullWrite {
+                    shape: ShapeRule::Declared,
+                },
+                AccessMode::Write,
+                AliasPolicy::NoAlias,
+                ChangeDetectionPolicy::KernelReported,
+            );
+            bind_ieee_div(&ResidentKernelBindRequest {
+                schemas: &schemas,
+                contract: &contract,
+                inputs: &[left, dense(1, 1, 3)],
+                output,
+            })
+        };
+        let output = dense(2, 2, 3);
+        assert!(bind(snapshot(3), output.clone()).is_err());
+        assert!(bind(dense(0, 2, 1), dense(1, 1, 3)).is_err());
+        let finite = checked_boundary::bind_finite(&ResidentKernelBindRequest {
+            schemas: &schemas,
+            contract: &test_contract(
+                &[ids[2]],
+                ids[2],
+                OutputConstruction::FullWrite {
+                    shape: ShapeRule::SameAsInput { input: 0 },
+                },
+                AccessMode::Write,
+                AliasPolicy::NoAlias,
+                ChangeDetectionPolicy::KernelReported,
+            ),
+            inputs: std::slice::from_ref(&output),
+            output: output.clone(),
+        })
+        .unwrap();
+        let column = [1., -1.];
+        let stored = [Some(test_value(
+            &schemas,
+            ids[0],
+            ValueDataDraft::Matrix(
+                column
+                    .map(|x| ValueDataDraft::F64(F64Bits::from_f64(x)))
+                    .into(),
+            ),
+        ))];
+        let expected = [0., -0., f64::NEG_INFINITY, f64::INFINITY, 0.5, -0.5];
+        for (layout, left) in [
+            (dense(0, 2, 1), ResidentValueRef::F64(&column)),
+            (snapshot(0), ResidentValueRef::Snapshot(&stored)),
+        ] {
+            let div = bind(layout, output.clone()).unwrap();
+            let args = Inputs(&[left, ResidentValueRef::F64(&[f64::INFINITY, -0., 2.])]);
+            for optimized in [false, true] {
+                for graph in [
+                    GraphNumericBackend::new(None, optimized, optimized),
+                    GraphNumericBackend::new(
+                        Some(Box::new(ResidentBackend::default())),
+                        optimized,
+                        optimized,
+                    ),
+                ] {
+                    graph.with(|| {
+                        let mut values = [0.; 6];
+                        div.execute(&args, ResidentValueMut::F64(&mut values))
+                            .unwrap();
+                        assert_eq!(values.map(f64::to_bits), expected.map(f64::to_bits));
+                        assert_eq!(graph.stats().calls, [0, 0, 0, 1]);
+                        let mut prior = [17.; 6];
+                        assert_eq!(
+                            finite.execute(
+                                &Inputs(&[ResidentValueRef::F64(&values)]),
+                                ResidentValueMut::F64(&mut prior)
+                            ),
+                            Err(ResidentKernelError::Arithmetic)
+                        );
+                        assert_eq!(prior, [17.; 6]);
+                    });
+                }
+            }
+        }
     }
 
     #[test]

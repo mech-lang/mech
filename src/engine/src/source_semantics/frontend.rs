@@ -284,12 +284,7 @@ impl CanonicalSourceFrontend {
         for root in documents {
             reject_recovered_syntax(&root.document)?;
         }
-        document_lowering::compile_ordered_documents(
-            documents,
-            catalog,
-            &self.imported_enum_qualifiers,
-            roots,
-        )
+        document_lowering::compile_ordered_documents(documents, catalog, self, roots)
     }
 }
 
@@ -957,6 +952,7 @@ impl ContextRecords {
 /// Engine entry point for canonical typed source.
 #[derive(Clone, Debug)]
 pub struct CanonicalSourceFrontend {
+    ieee_intermediates: bool,
     retained_result_boundary: Option<mech_syntax::document::TextSize>,
     checked_contexts: Option<Arc<ContextRecords>>,
     nominal_origin: Option<CanonicalNominalPath>,
@@ -968,6 +964,7 @@ pub struct CanonicalSourceFrontend {
     reason = "preserve unit-style frontend construction while adding explicit nominal provenance"
 )]
 pub const CanonicalSourceFrontend: CanonicalSourceFrontend = CanonicalSourceFrontend {
+    ieee_intermediates: false,
     retained_result_boundary: None,
     checked_contexts: None,
     nominal_origin: None,
@@ -1017,8 +1014,16 @@ impl CanonicalSourceFrontend {
         Ok(())
     }
 
+    /// Allow IEEE binary64 intermediates between eligible arithmetic operations.
+    /// Checked results remain mandatory at publication and conversion boundaries.
+    pub fn with_ieee_intermediates(mut self, enabled: bool) -> Self {
+        self.ieee_intermediates = enabled;
+        self
+    }
+
     pub fn with_nominal_origin(&self, origin: CanonicalNominalPath) -> Self {
         Self {
+            ieee_intermediates: self.ieee_intermediates,
             retained_result_boundary: self.retained_result_boundary,
             checked_contexts: self.checked_contexts.clone(),
             nominal_origin: Some(origin),
@@ -1028,6 +1033,7 @@ impl CanonicalSourceFrontend {
 
     pub fn with_imported_enum_qualifiers(&self, qualifiers: BTreeMap<NominalKey, String>) -> Self {
         Self {
+            ieee_intermediates: self.ieee_intermediates,
             retained_result_boundary: self.retained_result_boundary,
             checked_contexts: self.checked_contexts.clone(),
             nominal_origin: self.nominal_origin.clone(),
@@ -1050,6 +1056,7 @@ impl CanonicalSourceFrontend {
         reject_recovered_syntax(expression)?;
         let anchor = SourceSemanticAnchor::for_node(expression.syntax());
         let mut builder = SemanticBuilder::new(anchor);
+        builder.ieee_intermediates = self.ieee_intermediates;
         builder.declare_input_annotations(expression.syntax(), &BTreeSet::new())?;
         let output = builder.expression(expression)?;
         builder.publish("result", None, output.0, expression.syntax());
@@ -1063,6 +1070,7 @@ impl CanonicalSourceFrontend {
         reject_recovered_syntax(definition)?;
         let anchor = SourceSemanticAnchor::for_node(definition.syntax());
         let mut builder = SemanticBuilder::new(anchor);
+        builder.ieee_intermediates = self.ieee_intermediates;
         builder.declare_definition_input_annotations(definition, &BTreeSet::new())?;
         let (value, syntax) = builder.definition(definition)?;
         builder.publish("result", None, value, &syntax);
@@ -1076,7 +1084,7 @@ impl CanonicalSourceFrontend {
         document: &DocumentSyntax,
     ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
         reject_recovered_syntax(document)?;
-        document_lowering::compile_document(document, self.nominal_origin.as_ref())
+        document_lowering::compile_document(document, self)
     }
 
     /// Compile nominal declarations using the defining package and module
@@ -1088,7 +1096,7 @@ impl CanonicalSourceFrontend {
         origin: &CanonicalNominalPath,
     ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
         reject_recovered_syntax(document)?;
-        document_lowering::compile_document_with_nominal_origin(document, origin)
+        document_lowering::compile_document(document, &self.with_nominal_origin(origin.clone()))
     }
 
     /// Executable root statements selected by the document compiler.
@@ -1176,11 +1184,7 @@ impl CanonicalSourceFrontend {
         catalog: Arc<mech_core::FunctionCatalog>,
     ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
         reject_recovered_syntax(document)?;
-        document_lowering::compile_document_with_catalog(
-            document,
-            self.nominal_origin.as_ref(),
-            catalog,
-        )
+        document_lowering::compile_document_with_catalog(document, self, catalog)
     }
 
     pub fn compile_interactive_document_with_catalog(
@@ -1189,11 +1193,7 @@ impl CanonicalSourceFrontend {
         catalog: Arc<mech_core::FunctionCatalog>,
     ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
         reject_recovered_syntax(document)?;
-        document_lowering::compile_interactive_document_with_catalog(
-            document,
-            self.nominal_origin.as_ref(),
-            catalog,
-        )
+        document_lowering::compile_interactive_document_with_catalog(document, self, catalog)
     }
 
     /// Compile with detached planning-value schemas supplied by the product
@@ -1222,7 +1222,7 @@ impl CanonicalSourceFrontend {
         reject_recovered_syntax(document)?;
         document_lowering::compile_document_with_catalog_and_input_schemas(
             document,
-            self.nominal_origin.as_ref(),
+            self,
             catalog,
             input_schemas,
         )
@@ -1323,7 +1323,7 @@ impl CanonicalSourceFrontend {
         let mut program = document_lowering::compile_document_with_catalog_and_resources(
             document,
             resolved.checked_contexts.as_ref(),
-            self.nominal_origin.as_ref(),
+            self,
             catalog,
             input_schemas,
             resource_writes,
@@ -1471,8 +1471,7 @@ impl CanonicalSourceFrontend {
         document_lowering::compile_document_with_capture_options(
             document,
             self.checked_contexts.as_ref(),
-            self.nominal_origin.as_ref(),
-            &self.imported_enum_qualifiers,
+            self,
             Some(catalog),
             input_schemas,
             true,
@@ -1501,8 +1500,7 @@ impl CanonicalSourceFrontend {
         let live = document_lowering::compile_document_with_capture_options(
             document,
             self.checked_contexts.as_ref(),
-            self.nominal_origin.as_ref(),
-            &self.imported_enum_qualifiers,
+            self,
             Some(catalog),
             input_schemas,
             false,
@@ -1536,8 +1534,7 @@ impl CanonicalSourceFrontend {
         document_lowering::compile_document_with_capture_options(
             document,
             self.checked_contexts.as_ref(),
-            self.nominal_origin.as_ref(),
-            &self.imported_enum_qualifiers,
+            self,
             Some(catalog),
             input_schemas,
             interactive,
@@ -1722,8 +1719,7 @@ impl CanonicalSourceFrontend {
             .collect();
         document_lowering::prepare_mixed_document_with_catalog_and_resources(
             document,
-            self.nominal_origin.as_ref(),
-            &self.imported_enum_qualifiers,
+            self,
             catalog,
             input_schemas,
             resource_writes,
@@ -1744,11 +1740,7 @@ impl CanonicalSourceFrontend {
         name: &str,
     ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
         reject_recovered_syntax(document)?;
-        document_lowering::compile_named_document_scope(
-            document,
-            name,
-            self.nominal_origin.as_ref(),
-        )
+        document_lowering::compile_named_document_scope(document, name, self)
     }
     /// Compile one retained Mika-local body without importing its parent's or
     /// nested Mika children's bindings. The artifact owns this section's state.
@@ -1757,7 +1749,7 @@ impl CanonicalSourceFrontend {
         section: &mech_syntax::document::MikaSectionSyntax,
     ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
         reject_recovered_syntax(section)?;
-        document_lowering::compile_mika_section(section, None, self.nominal_origin.as_ref())
+        document_lowering::compile_mika_section(section, None, self)
     }
 
     /// Compile repeated named fences within one Mika-local owner.
@@ -1767,7 +1759,7 @@ impl CanonicalSourceFrontend {
         name: &str,
     ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
         reject_recovered_syntax(section)?;
-        document_lowering::compile_mika_section(section, Some(name), self.nominal_origin.as_ref())
+        document_lowering::compile_mika_section(section, Some(name), self)
     }
 }
 
@@ -4325,6 +4317,7 @@ impl DocumentTypes {
 }
 
 struct SemanticBuilder {
+    ieee_intermediates: bool,
     #[cfg(all(feature = "compiler", not(feature = "no_std")))]
     collection_identities: bool,
     function_catalog: Option<Arc<mech_core::FunctionCatalog>>,
@@ -4438,6 +4431,7 @@ impl SemanticBuilder {
             types: DocumentTypes::default(),
             declaration_schemas: Vec::new(),
             imported_enum_qualifiers: BTreeMap::new(),
+            ieee_intermediates: false,
             nodes: Vec::new(),
             states: Vec::new(),
             outputs: Vec::new(),
@@ -10191,10 +10185,6 @@ impl SemanticBuilder {
 
     // Rewrite every external reference in the same index space. Replacement
     // values name original producers, including when earlier nodes disappear.
-    #[cfg(any(
-        feature = "semantic-compiler",
-        all(feature = "resident-artifact", feature = "pure_text")
-    ))]
     fn replace_pending_nodes(&mut self, replacements: BTreeMap<u32, Option<PendingValue>>) {
         let mut next = 0;
         let mut remap = (0..self.nodes.len() as u32)
@@ -10305,6 +10295,9 @@ impl SemanticBuilder {
             }))
         {
             value.resolved()?;
+        }
+        if self.ieee_intermediates {
+            self.lower_ieee_intermediates();
         }
         #[cfg(feature = "semantic-compiler")]
         let output_keys = {
@@ -13598,8 +13591,9 @@ impl SemanticBuilder {
         let result =
             build(self).and_then(|value| self.schema_draft_of(value).map(|schema| (value, schema)));
         self.control_depth -= 1;
-        let nodes = self.nodes.split_off(start);
-        let (value, schema) = result?;
+        let mut nodes = self.nodes.split_off(start);
+        let (mut value, schema) = result?;
+        self.lower_ieee_block(start, &mut nodes, &mut value);
         let result_value = |schema: &PendingSchema| {
             schema
                 .finalize_ref()

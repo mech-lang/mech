@@ -82,6 +82,7 @@ pub(crate) fn command() -> Command {
       .help("Stop after this many accepted live turns")
       .required(false))
     .arg(graph::no_opt_arg())
+    .arg(super::float_intermediates_arg())
     .arg(Arg::new("backend")
       .long("backend")
       .value_name("BACKEND")
@@ -216,6 +217,9 @@ pub(crate) fn check(plan: RunExecutionPlan, execute: bool) -> MResult<CliOutcome
         ));
     }
     let mut compiler = runtime_builder(&plan, Vec::new())?.build_compiler()?;
+    if let Some(enabled) = plan.ieee_intermediates {
+        compiler = compiler.with_ieee_intermediates(enabled);
+    }
     if !plan.optimized {
         compiler = compiler.with_graph_optimizations(mech_engine::draft16::Optimizations::NONE);
     }
@@ -530,7 +534,11 @@ fn execute_plan(
             } else {
                 match &plan.input_mode {
                     RunInputMode::InlineSource(source) => runtime
-                        .load_source_program(source.trim(), plan.resident_durability)
+                        .load_source_program_with_ieee_intermediates(
+                            source.trim(),
+                            plan.ieee_intermediates.unwrap_or(false),
+                            plan.resident_durability,
+                        )
                         .map(|outcome| outcome.initial_value),
                     _ => {
                         if targets.is_none() {
@@ -538,13 +546,21 @@ fn execute_plan(
                         } else {
                             let targets = targets.as_ref().expect("target presence was checked");
                             let canonical_target = canonical_run_target(&targets[0])?;
-                            runtime
-                                .load_root_program(
-                                    SourceRequest::from_filesystem_path(canonical_target)?,
+                            let request = SourceRequest::from_filesystem_path(canonical_target)?;
+                            match plan.ieee_intermediates {
+                                Some(enabled) => runtime.load_root_program_with_ieee_intermediates(
+                                    request,
+                                    cli_module_options(),
+                                    enabled,
+                                    plan.resident_durability,
+                                ),
+                                None => runtime.load_root_program(
+                                    request,
                                     cli_module_options(),
                                     plan.resident_durability,
-                                )
-                                .map(|outcome| outcome.initial_value)
+                                ),
+                            }
+                            .map(|outcome| outcome.initial_value)
                         }
                     }
                 }
@@ -579,12 +595,36 @@ fn execute_plan(
         }
     };
     match &graph {
-        Some(executor) if !plan.optimized => {
-            executor.with(|| mech_engine::resident::with_filter_options(false, false, execute).0)
-        }
-        Some(executor) => executor.with(execute),
+        Some(executor) => execute_with_graph(executor, plan.optimized, execute),
         None => execute(),
     }
+}
+
+fn execute_with_graph<T>(
+    executor: &mech_engine::resident::GraphNumericBackend,
+    optimized: bool,
+    execute: impl FnOnce() -> MResult<T>,
+) -> MResult<T> {
+    let result = executor.with(|| {
+        if optimized {
+            execute()
+        } else {
+            mech_engine::resident::with_filter_options(false, false, execute).0
+        }
+    });
+    // The resident error identifies the failing node. A backend can also
+    // explain why that operation could not run on the requested device.
+    result.map_err(|error| match executor.take_error() {
+        None => error,
+        Some(reason) => MechError::new(
+            CliRunError {
+                operation: format!("{} numeric execution", executor.name()),
+                reason,
+            },
+            None,
+        )
+        .with_source(error),
+    })
 }
 
 fn collect_execution_targets(plan: &RunExecutionPlan) -> MResult<Option<Vec<PathBuf>>> {
@@ -740,6 +780,58 @@ mod command_outcome_tests {
     fn run_command_outcome_reports_exit_code_without_exiting_process() {
         let outcome = CliOutcome::exit(0);
         assert!(matches!(outcome, CliOutcome::Exit(0)));
+    }
+
+    #[test]
+    fn unsupported_ieee_includes_executor_and_resident_diagnostics() {
+        use mech_engine::draft16::{
+            FloatOp, FloatOutput, FloatSlice, NumericBackend, Optimizations,
+        };
+        use mech_engine::resident::GraphNumericBackend;
+        struct CheckedOnly;
+        impl NumericBackend for CheckedOnly {
+            fn name(&self) -> &'static str {
+                "checked-only"
+            }
+
+            fn execute(
+                &self,
+                _: FloatOp,
+                _: FloatSlice<'_>,
+                _: FloatSlice<'_>,
+                _: bool,
+            ) -> Result<Option<FloatOutput>, String> {
+                panic!("unexpected checked fallback")
+            }
+        }
+        for optimized in [false, true] {
+            let executor =
+                GraphNumericBackend::new(Some(Box::new(CheckedOnly)), optimized, optimized);
+            let mut runtime = mech_runtime::RuntimeBuilder::new()
+                .function_catalog(mech_stdlib::source_catalog())
+                .build()
+                .unwrap();
+            if !optimized {
+                runtime.set_graph_optimizations(Optimizations::NONE);
+            }
+            let error = execute_with_graph(&executor, optimized, || {
+                runtime.load_source_program_with_ieee_intermediates(
+                    "~x<f64> := 2.0\n1.0 / x",
+                    true,
+                    mech_runtime::ResidentDurabilityPolicy::Retained,
+                )
+            })
+            .err()
+            .expect("unsupported IEEE backend");
+            let diagnostic = error.full_chain_message();
+            assert!(
+                diagnostic.contains("checked-only does not support IEEE"),
+                "{diagnostic}"
+            );
+            assert!(diagnostic.contains("Arithmetic"), "{diagnostic}");
+            assert!(executor.take_error().is_none());
+            assert!(runtime.program_output_value().unwrap().is_none());
+        }
     }
 
     #[test]
@@ -902,6 +994,7 @@ mod command_outcome_tests {
             runtime_info: false,
             max_live_turns: None,
             optimized: true,
+            ieee_intermediates: None,
             backend_override: None,
             payload_arguments: Vec::new(),
             loaded_config: None,

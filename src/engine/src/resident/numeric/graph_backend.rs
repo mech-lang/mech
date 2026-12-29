@@ -1,8 +1,11 @@
 //! Scoped execution policy for ordinary resident f64 arithmetic. Graph edges,
 //! guards, state publication and provider actions stay with the resident plan.
-//! Only the checked elementwise primitive can be sent to a numeric executor.
+//! Each elementwise operation selects its own checked or IEEE entry point.
 
-use super::{ResidentKernelError, SemanticArithmetic, draft16::admit_float_buffers};
+use super::{
+    BoundResidentKernel, IeeeIntermediates, ResidentKernelError, SemanticArithmetic,
+    draft16::{admit_float_buffers, ieee_lane},
+};
 use crate::draft16::{FloatOp, FloatOutput, FloatSlice, Number, NumericBackend};
 use std::{cell::Cell, rc::Rc};
 
@@ -51,7 +54,7 @@ impl Drop for Restore {
 }
 
 impl GraphNumericBackend {
-    /// With no device executor use the interpreter's checked scalar primitive.
+    /// With no device executor use the corresponding host scalar primitive.
     /// Kernel specialization and batching are independent switches.
     pub fn new(backend: Option<Box<dyn NumericBackend>>, optimized: bool, lanes: bool) -> Self {
         Self(Rc::new(Policy {
@@ -110,6 +113,7 @@ impl GraphNumericBackend {
     fn batch(
         &self,
         op: FloatOp,
+        ieee: bool,
         left: &[f64],
         right: &[f64],
     ) -> Result<Vec<f64>, ResidentKernelError> {
@@ -117,36 +121,44 @@ impl GraphNumericBackend {
             s.binary_plans += 1;
             s.hoisted_lanes += left.len() - 1;
         });
-        if left.iter().chain(right).any(|v| !v.is_finite()) {
+        if !ieee && left.iter().chain(right).any(|v| !v.is_finite()) {
             return Err(self.fail("non-finite floating input"));
         }
         if let Some(backend) = &self.0.backend {
-            let result = backend
-                .execute(
-                    op,
-                    FloatSlice::F64(left),
-                    FloatSlice::F64(right),
-                    self.0.optimized,
-                )
-                .map_err(|message| self.fail(message))?;
+            let (a, b) = (FloatSlice::F64(left), FloatSlice::F64(right));
+            let result = if ieee {
+                backend.execute_ieee(op, a, b, self.0.optimized)
+            } else {
+                backend.execute(op, a, b, self.0.optimized)
+            }
+            .map_err(|message| self.fail(message))?;
             let Some(FloatOutput::F64(values)) = result else {
                 return Err(self.fail("selected executor did not implement this f64 primitive"));
             };
             if values.len() != left.len() {
                 return Err(self.fail("executor returned the wrong number of lanes"));
             }
-            for (y, value) in right.iter().zip(&values) {
-                if op == FloatOp::Div && *y == 0.0 {
-                    return Err(self.fail("division by zero"));
-                }
-                if !value.is_finite() {
-                    return Err(self.fail("floating overflow"));
+            if !ieee {
+                for (y, value) in right.iter().zip(&values) {
+                    if op == FloatOp::Div && *y == 0.0 {
+                        return Err(self.fail("division by zero"));
+                    }
+                    if !value.is_finite() {
+                        return Err(self.fail("floating overflow"));
+                    }
                 }
             }
             self.record(|s| {
                 s.dispatched_kernels += 1;
                 s.dispatched_lanes += values.len();
             });
+            Ok(values)
+        } else if ieee {
+            let mut values = buffer(left.len())?;
+            for (&x, &y) in left.iter().zip(right) {
+                values.push(ieee_lane(op, x, y)?);
+            }
+            self.record(|s| s.host_lanes += values.len());
             Ok(values)
         } else {
             let symbol = match op {
@@ -183,6 +195,7 @@ fn buffer(len: usize) -> Result<Vec<f64>, ResidentKernelError> {
 /// homogeneous output. Gather in the resident leaf's own order. The caller
 /// installs the candidate only after every batch succeeds.
 pub(super) fn dispatch(
+    kernel: &BoundResidentKernel,
     arithmetic: SemanticArithmetic,
     len: usize,
     pair: impl Fn(usize) -> Result<(f64, f64), ResidentKernelError>,
@@ -194,6 +207,7 @@ pub(super) fn dispatch(
     // Suspend dispatch for that invocation to prevent recursive offload.
     let restore = Restore(Some(policy));
     let policy = restore.0.as_ref().unwrap();
+    let ieee = kernel.retained_state::<IeeeIntermediates>().is_some();
     let op = match arithmetic {
         SemanticArithmetic::Add => FloatOp::Add,
         SemanticArithmetic::Subtract => FloatOp::Sub,
@@ -212,13 +226,13 @@ pub(super) fn dispatch(
         let mut output = buffer(len)?;
         for index in 0..len {
             let (x, y) = pair(index)?;
-            output.push(policy.batch(op, &[x], &[y])?[0]);
+            output.push(policy.batch(op, ieee, &[x], &[y])?[0]);
         }
         return Ok(Some(output));
     }
     if len == 1 {
         let (x, y) = pair(0)?;
-        return policy.batch(op, &[x], &[y]).map(Some);
+        return policy.batch(op, ieee, &[x], &[y]).map(Some);
     }
     let mut left = buffer(len)?;
     let mut right = buffer(len)?;
@@ -227,7 +241,7 @@ pub(super) fn dispatch(
         left.push(x);
         right.push(y);
     }
-    policy.batch(op, &left, &right).map(Some)
+    policy.batch(op, ieee, &left, &right).map(Some)
 }
 
 #[cfg(test)]
@@ -256,6 +270,7 @@ mod tests {
     #[test]
     fn graph_numeric_rejects_unadmitted_or_unsupported_work_without_fallback() {
         let graph = GraphNumericBackend::new(Some(Box::new(RefusingDevice)), true, true);
+        let add = BoundResidentKernel::new(super::super::add, Box::new([]));
         graph.with(|| {
             let zero_scratch = ResidentExecutionLimits {
                 temporary_bytes: 0,
@@ -263,7 +278,7 @@ mod tests {
             };
             zero_scratch.with(|| {
                 assert!(
-                    dispatch(SemanticArithmetic::Add, 3, |_| panic!(
+                    dispatch(&add, SemanticArithmetic::Add, 3, |_| panic!(
                         "read before admission"
                     ))
                     .is_err()
@@ -271,8 +286,22 @@ mod tests {
                 assert_eq!(graph.stats().binary_plans, 0);
                 assert!(graph.take_error().unwrap().contains("TemporaryBytes"));
             });
-            assert!(dispatch(SemanticArithmetic::Add, 3, |_| Ok((1., 2.))).is_err());
+            assert!(dispatch(&add, SemanticArithmetic::Add, 3, |_| Ok((1., 2.))).is_err());
             assert!(graph.take_error().unwrap().contains("did not implement"));
+            let ieee = add.with_retained_state(std::sync::Arc::new(IeeeIntermediates));
+            assert!(
+                dispatch(&ieee, SemanticArithmetic::Add, 1, |_| Ok((
+                    f64::INFINITY,
+                    2.
+                )))
+                .is_err()
+            );
+            assert!(
+                graph
+                    .take_error()
+                    .unwrap()
+                    .contains("refusing does not support IEEE")
+            );
             assert_eq!(graph.stats().host_lanes, 0);
             assert_eq!(graph.stats().dispatched_kernels, 0);
         });

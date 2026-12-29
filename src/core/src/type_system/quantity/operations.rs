@@ -1,5 +1,12 @@
 use super::*;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Evaluation {
+    Checked,
+    IeeeIntermediates,
+    Backend,
+}
+
 /// Promotion fails for the complete pair of representations, regardless
 /// of their current values. Keep the operand order for source diagnostics.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -374,8 +381,25 @@ impl Number {
         rhs: &Self,
         expected: Option<&NumericKind>,
     ) -> Result<ResolvedBinary<Number>, BinaryError> {
+        self.resolve_binary_with_intermediates(op, rhs, expected, false)
+    }
+
+    /// Keep an exceptional binary64 intermediate in the executable graph.
+    /// Literals, conversions and stored constants retain the finite domain.
+    pub fn resolve_binary_with_intermediates(
+        &self,
+        op: &str,
+        rhs: &Self,
+        expected: Option<&NumericKind>,
+        ieee: bool,
+    ) -> Result<ResolvedBinary<Number>, BinaryError> {
+        let evaluation = if ieee {
+            Evaluation::IeeeIntermediates
+        } else {
+            Evaluation::Checked
+        };
         Ok(self
-            .plan_binary(op, rhs, expected, false)?
+            .plan_binary(op, rhs, expected, evaluation)?
             .map(|plan| match plan {
                 BinaryPlan::Evaluated(value) => value,
                 BinaryPlan::Float { .. } => unreachable!("no backend requested"),
@@ -422,7 +446,9 @@ impl Number {
         rhs: &Self,
         expected: Option<&NumericKind>,
     ) -> Result<BinaryPlan, String> {
-        Ok(self.plan_binary(op, rhs, expected, true)?.result)
+        Ok(self
+            .plan_binary(op, rhs, expected, Evaluation::Backend)?
+            .result)
     }
 
     pub fn from_float_lane(kind: NumericKind, lane: f64) -> Result<Self, String> {
@@ -437,7 +463,7 @@ impl Number {
         op: &str,
         rhs: &Self,
         expected: Option<&NumericKind>,
-        lower: bool,
+        evaluation: Evaluation,
     ) -> Result<ResolvedBinary<BinaryPlan>, BinaryError> {
         if op == "^" {
             return self.plan_power(rhs, expected);
@@ -462,7 +488,12 @@ impl Number {
             }
         }
         let promoted = a.repr.promote(b.repr)?;
-        if matches!(op, "/" | "%") {
+        let ieee = evaluation == Evaluation::IeeeIntermediates
+            && promoted == Repr::F64
+            && matches!(op, "+" | "-" | "*" | "/")
+            && a.unit.is_scalar()
+            && b.unit.is_scalar();
+        if !ieee && matches!(op, "/" | "%") {
             if right.is_zero() || b.bounds().is_some_and(|r| r.lo.is_zero() && r.hi.is_zero()) {
                 return Err("division by zero".into());
             }
@@ -524,8 +555,9 @@ impl Number {
             }
         };
         let value = match (operand(&left, a, steps[0])?, operand(&right, b, steps[1])?) {
+            (Some(_), Some(_)) if ieee && op == "/" && right.is_zero() => None,
             (Some(x), Some(y)) => {
-                if lower && repr.is_float() && !cancel_scale {
+                if evaluation == Evaluation::Backend && repr.is_float() && !cancel_scale {
                     return Ok(ResolvedBinary {
                         left,
                         right,
@@ -539,11 +571,13 @@ impl Number {
                     });
                 }
                 let z = x.arithmetic(op, &y, repr)?;
-                Some(if cancel_scale {
-                    z.scale(unit.scale())
+                if ieee && z.re.as_float().is_none() {
+                    None
+                } else if cancel_scale {
+                    Some(z.scale(unit.scale()))
                 } else {
-                    z
-                })
+                    Some(z)
+                }
             }
             _ => None,
         };

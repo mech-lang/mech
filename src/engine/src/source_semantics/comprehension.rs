@@ -1330,6 +1330,22 @@ impl SemanticBuilder {
         // the generator declares its bindings.
         let start_node = u32::try_from(start)
             .map_err(|_| unsupported(syntax, "collection local identity space was exhausted"))?;
+        // Qualifiers and yields leave the arithmetic expression. Protect
+        // their uses before assigning canonical local identities.
+        let mut boundaries = vec![result];
+        boundaries.extend(row_source);
+        if self.ieee_intermediates {
+            for (_, event) in &events {
+                match event {
+                    Qualifier::Filter(value) => boundaries.push(*value),
+                    Qualifier::Generator { source, pattern } => {
+                        boundaries.push(*source);
+                        collect_pattern_values(pattern, &mut boundaries);
+                    }
+                }
+            }
+        }
+        let guards = self.ieee_guards(&self.nodes[start..], start, boundaries);
         let mut local_ids = BTreeMap::new();
         let mut next_local = 0_u32;
         let mut event_index = 0;
@@ -1355,6 +1371,10 @@ impl SemanticBuilder {
                     .ok_or_else(|| {
                         unsupported(syntax, "collection local identity space was exhausted")
                     })?;
+                if let Some(source) = guards.get(&node) {
+                    local_ids.insert(node, local_ids[source]);
+                    continue;
+                }
                 local_ids.insert(node, next_local);
                 next_local = next_local.checked_add(1).ok_or_else(|| {
                     unsupported(syntax, "collection local identity space was exhausted")
@@ -1464,6 +1484,9 @@ impl SemanticBuilder {
                 .ok_or_else(|| {
                     unsupported(syntax, "collection local identity space was exhausted")
                 })?;
+            if guards.contains_key(&raw_node) {
+                continue;
+            }
             let scheduled_local = *local_ids.get(&raw_node).ok_or_else(|| {
                 internal(
                     SourceSemanticAnchor::for_node(syntax),

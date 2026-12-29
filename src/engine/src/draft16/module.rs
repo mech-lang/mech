@@ -13,6 +13,7 @@ impl Module {
         identifier(name)?;
         Ok(Self {
             name: name.into(),
+            ieee_intermediates: false,
             kinds: Kinds::new(name),
             types: Default::default(),
             machines: Default::default(),

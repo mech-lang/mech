@@ -196,6 +196,7 @@ fn admit_resolved_canonical_source(mut resolved: ResolvedSource) -> MResult<Reso
 pub struct ProgramCompiler {
     #[cfg(all(feature = "compiler", not(feature = "no_std")))]
     pub(super) graph_options: mech_engine::draft16::Optimizations,
+    ieee_intermediates: Option<bool>,
     retained_result_boundary: Option<mech_syntax::document::TextSize>,
     function_catalog: Arc<mech_core::FunctionCatalog>,
     source_resolver: Box<dyn SourceResolver>,
@@ -294,6 +295,7 @@ impl std::fmt::Debug for ProgramCompiler {
             .field("host_interfaces", &self.host_interfaces)
             .field("module_manifests", &self.module_manifests)
             .field("program_config", &self.program_config)
+            .field("ieee_intermediates", &self.ieee_intermediates)
             .field("max_source_bytes", &self.runtime_limits.max_source_bytes)
             .finish()
     }
@@ -313,6 +315,7 @@ impl ProgramCompiler {
         Self {
             #[cfg(all(feature = "compiler", not(feature = "no_std")))]
             graph_options: Default::default(),
+            ieee_intermediates: None,
             retained_result_boundary: None,
             function_catalog,
             source_resolver,
@@ -323,6 +326,14 @@ impl ProgramCompiler {
             program_config,
             runtime_limits,
         }
+    }
+
+    /// Choose floating-point intermediate semantics for each source program
+    /// compiled by this compiler, including its dependencies. Without an
+    /// override the root document selects the mode, which defaults to checked.
+    pub fn with_ieee_intermediates(mut self, enabled: bool) -> Self {
+        self.ieee_intermediates = Some(enabled);
+        self
     }
 
     /// Choose independent graph rewrites after checking. Execution policies
@@ -682,6 +693,7 @@ impl ProgramCompiler {
             #[cfg(all(feature = "compiler", not(feature = "no_std")))]
             self.graph_options,
         );
+        view.ieee_intermediates = self.ieee_intermediates;
         view.retained_result_boundary = self.retained_result_boundary;
         view
     }
@@ -692,6 +704,7 @@ impl ProgramCompiler {
 pub(crate) struct ProgramCompilerView<'a> {
     #[cfg(all(feature = "compiler", not(feature = "no_std")))]
     pub(super) graph_options: mech_engine::draft16::Optimizations,
+    ieee_intermediates: Option<bool>,
     retained_result_boundary: Option<mech_syntax::document::TextSize>,
     function_catalog: Arc<mech_core::FunctionCatalog>,
     source_resolver: &'a dyn SourceResolver,
@@ -803,6 +816,7 @@ impl<'a> ProgramCompilerView<'a> {
         Self {
             #[cfg(all(feature = "compiler", not(feature = "no_std")))]
             graph_options,
+            ieee_intermediates: None,
             retained_result_boundary: None,
             function_catalog,
             source_resolver,
@@ -814,6 +828,22 @@ impl<'a> ProgramCompilerView<'a> {
             max_source_bytes,
             retained_sources: None,
         }
+    }
+
+    pub(super) fn with_ieee_intermediates(mut self, enabled: bool) -> Self {
+        self.ieee_intermediates = Some(enabled);
+        self
+    }
+
+    fn ieee_for(&self, document: &SourceDocument) -> bool {
+        self.ieee_intermediates
+            .unwrap_or(document.ieee_intermediates())
+    }
+
+    fn frontend(&self, document: &SourceDocument) -> CanonicalSourceFrontend {
+        document
+            .canonical_frontend()
+            .with_ieee_intermediates(self.ieee_for(document))
     }
 
     fn admit_resolved_source(&self, resolved: ResolvedSource) -> MResult<ResolvedSource> {
@@ -831,7 +861,13 @@ impl<'a> ProgramCompilerView<'a> {
                 })?;
             super::super::limits::enforce_source_byte_limit(self.max_source_bytes, bytes)?;
         }
-        admit_resolved_canonical_source(resolved)
+        let mut resolved = admit_resolved_canonical_source(resolved)?;
+        if let Some(enabled) = self.ieee_intermediates {
+            resolved.source_document = resolved
+                .source_document
+                .map(|doc| doc.with_ieee_intermediates(enabled));
+        }
+        Ok(resolved)
     }
 
     pub(crate) fn compile_source(&self, source: &str) -> MResult<ProgramCompilationProduct> {
@@ -879,7 +915,7 @@ impl<'a> ProgramCompilerView<'a> {
             u64::from(document.source().byte_len().0),
         )?;
         let index = document.index_with_diagnostics()?;
-        let mut frontend = canonical_frontend(document);
+        let mut frontend = self.frontend(document);
         let (input_schemas, resource_reads, resource_writes, planned_reads) =
             self.canonical_document_resources(&mut frontend, &index.root, &document.document())?;
         let program = frontend
@@ -917,7 +953,7 @@ impl<'a> ProgramCompilerView<'a> {
         let index = document.index_with_diagnostics()?;
         #[cfg(all(feature = "compiler", not(feature = "no_std")))]
         require_artifact_syntax(document)?;
-        let mut frontend = canonical_frontend(document);
+        let mut frontend = self.frontend(document);
         let (mut schemas, reads, writes, mut values) =
             self.canonical_document_resources(&mut frontend, &index.root, &document.document())?;
         for (name, input) in inputs {
@@ -1228,7 +1264,7 @@ impl<'a> ProgramCompilerView<'a> {
                 import.specifier,
             )));
         }
-        let mut frontend = canonical_frontend(document);
+        let mut frontend = self.frontend(document);
         let (input_schemas, resource_reads, resource_writes, _) =
             self.canonical_document_resources(&mut frontend, &index.root, &document.document())?;
         let compile = if interactive {
@@ -1370,6 +1406,18 @@ impl<'a> ProgramCompilerView<'a> {
                 )));
             }
         }
+        // An ordered program has a single arithmetic policy, including imports.
+        let ieee = resolved[0]
+            .source_document()
+            .is_some_and(SourceDocument::ieee_intermediates);
+        if resolved.iter().any(|root| {
+            root.source_document()
+                .is_some_and(|doc| doc.ieee_intermediates() != ieee)
+        }) {
+            return Err(canonical_compilation_error(
+                "ordered roots must agree on floating-point intermediate semantics",
+            ));
+        }
         let requested_roots = resolved.len();
         let mut indexes = Vec::new();
         let mut root_imports = Vec::new();
@@ -1390,7 +1438,8 @@ impl<'a> ProgramCompilerView<'a> {
                 if !import_may_resolve_source_dependency(&declaration) {
                     continue;
                 }
-                let Some(dependency) = self.resolve_import(&declaration, Some(&uri), &mut cache)?
+                let Some(dependency) =
+                    self.resolve_import(&declaration, Some(&uri), ieee, &mut cache)?
                 else {
                     continue;
                 };
@@ -1481,6 +1530,7 @@ impl<'a> ProgramCompilerView<'a> {
             let mut detached = self.canonical_graph_imports(
                 &detached_indexes[ordinal],
                 &root.canonical_uri,
+                ieee,
                 &mut context,
             )?;
             let mut imports = detached
@@ -1545,7 +1595,7 @@ impl<'a> ProgramCompilerView<'a> {
             import_uses.push((ordinal, imports.clone()));
             let imports = canonical_import_values(index, &SourceScope::Program, &imports)
                 .map_err(|error| canonical_compilation_error(error.to_string()))?;
-            let mut frontend = canonical_frontend(document);
+            let mut frontend = self.frontend(document);
             let (schemas, resource_reads, writes, _) =
                 self.canonical_document_resources(&mut frontend, index, &document.document())?;
             frontends.insert(ordinal, frontend);
@@ -1566,6 +1616,7 @@ impl<'a> ProgramCompilerView<'a> {
             self.canonical_graph_module_identity(root, &detached, &mut context)?;
         }
         let program = CanonicalSourceFrontend
+            .with_ieee_intermediates(ieee)
             .with_imported_enum_qualifiers(context.enum_qualifiers()?)
             .compile_resolved_documents(&documents, Arc::clone(&self.function_catalog), &frontends)
             .map_err(|error| canonical_compilation_error(error.to_string()))?;
@@ -1618,8 +1669,12 @@ impl<'a> ProgramCompilerView<'a> {
         let mut context = CanonicalGraphCompilation::new(Some(options));
         self.register_nominal_declarations(document, &mut context)?;
         context.active.push(resolved.canonical_uri.clone());
-        let imports =
-            self.canonical_graph_imports(&index.root, &resolved.canonical_uri, &mut context)?;
+        let imports = self.canonical_graph_imports(
+            &index.root,
+            &resolved.canonical_uri,
+            document.ieee_intermediates(),
+            &mut context,
+        )?;
         self.canonical_graph_module_identity(&resolved, &imports, &mut context)?;
         let imported = crate::resolver::canonical_import_values(
             &index.root,
@@ -1633,8 +1688,9 @@ impl<'a> ProgramCompilerView<'a> {
             .iter()
             .map(|name| name.split('.').next().unwrap_or(name).to_owned())
             .collect();
-        let mut frontend =
-            canonical_frontend(document).with_imported_enum_qualifiers(context.enum_qualifiers()?);
+        let mut frontend = self
+            .frontend(document)
+            .with_imported_enum_qualifiers(context.enum_qualifiers()?);
         let (mut input_schemas, reads, writes, planned_reads) = self
             .canonical_document_resources_with_read_planner(
                 &mut frontend,
@@ -1786,7 +1842,7 @@ impl<'a> ProgramCompilerView<'a> {
         let document = resolved.source_document().ok_or_else(|| {
             canonical_compilation_error("canonical root has no retained document")
         })?;
-        let mut frontend = canonical_frontend(document);
+        let mut frontend = self.frontend(document);
         if interactive && context.active.is_empty() {
             if let Some(boundary) = self.retained_result_boundary {
                 frontend = frontend.with_retained_result_boundary(boundary);
@@ -1811,7 +1867,8 @@ impl<'a> ProgramCompilerView<'a> {
         if purpose != CanonicalGraphPurpose::Artifact {
             require_artifact_syntax(document)?;
         }
-        let imports = self.canonical_graph_imports(&index.root, uri, context)?;
+        let imports =
+            self.canonical_graph_imports(&index.root, uri, document.ieee_intermediates(), context)?;
         let mut frontend = frontend.with_imported_enum_qualifiers(context.enum_qualifiers()?);
         let imported = canonical_import_values(&index.root, &SourceScope::Program, &imports)
             .map_err(|error| canonical_compilation_error(error.to_string()))?;
@@ -2010,6 +2067,7 @@ impl<'a> ProgramCompilerView<'a> {
         &self,
         index: &SourceIndex,
         uri: &str,
+        ieee: bool,
         context: &mut CanonicalGraphCompilation<'_>,
     ) -> MResult<Vec<crate::resolver::CanonicalResolvedImport>> {
         use crate::resolver::CanonicalResolvedImport;
@@ -2019,7 +2077,7 @@ impl<'a> ProgramCompilerView<'a> {
                 continue;
             }
             let Some(dependency) =
-                self.resolve_import(&declaration, Some(uri), &mut context.resolved)?
+                self.resolve_import(&declaration, Some(uri), ieee, &mut context.resolved)?
             else {
                 if import_requires_source_dependency(&declaration) {
                     let request = source_request_for_import(&declaration, Some(uri));
@@ -2289,8 +2347,12 @@ impl<'a> ProgramCompilerView<'a> {
         let mut context = CanonicalGraphCompilation::new(options);
         self.register_nominal_declarations(document, &mut context)?;
         context.active.push(resolved.canonical_uri.clone());
-        let imports =
-            self.canonical_graph_imports(&index.root, &resolved.canonical_uri, &mut context)?;
+        let imports = self.canonical_graph_imports(
+            &index.root,
+            &resolved.canonical_uri,
+            document.ieee_intermediates(),
+            &mut context,
+        )?;
         self.canonical_graph_module_identity(&resolved, &imports, &mut context)?;
         let mut mixed =
             self.plan_mixed_document_with_imports(document, &imports, context.enum_qualifiers()?)?;
@@ -2329,8 +2391,9 @@ impl<'a> ProgramCompilerView<'a> {
             .iter()
             .map(|name| name.split('.').next().unwrap_or(name).to_owned())
             .collect();
-        let mut frontend =
-            canonical_frontend(document).with_imported_enum_qualifiers(imported_enum_qualifiers);
+        let mut frontend = self
+            .frontend(document)
+            .with_imported_enum_qualifiers(imported_enum_qualifiers);
         let (mut input_schemas, resource_reads, resource_writes, mut planned_reads) = self
             .canonical_document_resources_with_read_planner(
                 &mut frontend,

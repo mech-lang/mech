@@ -78,6 +78,49 @@ fn draft16_controls_reach_execution_only_before_the_payload_boundary() {
 }
 
 #[test]
+fn float_intermediates_are_explicit_and_independent_of_optimizations() {
+    let (_, defaults) = parse(arguments(&[
+        "mech",
+        "run",
+        "x := 1",
+        "--",
+        "--float-intermediates",
+        "ieee",
+    ]));
+    assert_eq!(defaults.ieee_intermediates, None);
+    assert_eq!(
+        defaults.payload_arguments,
+        arguments(&["--float-intermediates", "ieee"])
+    );
+    for command in ["run", "check"] {
+        for (name, enabled) in [("checked", false), ("ieee", true)] {
+            let matches = build_cli()
+                .try_get_matches_from([
+                    "mech",
+                    command,
+                    "--no-config",
+                    "--float-intermediates",
+                    name,
+                    "--no-opt",
+                    "x := 1",
+                ])
+                .unwrap();
+            let local = matches.subcommand_matches(command).unwrap();
+            let args =
+                RunCliArgs::from_matches(root_flags(&matches), &matches, Some(local)).unwrap();
+            let plan = build_run_execution_plan(prepare_run_options(args, local).unwrap()).unwrap();
+            assert_eq!(plan.ieee_intermediates, Some(enabled));
+            assert!(!plan.optimized);
+        }
+        assert!(
+            build_cli()
+                .try_get_matches_from(["mech", command, "--float-intermediates", "fast", "x := 1",])
+                .is_err()
+        );
+    }
+}
+
+#[test]
 fn source_selectors_are_not_guessed_to_be_payload_without_the_separator() {
     for values in [
         vec!["mech", "run", "first.mec", "second.mec"],

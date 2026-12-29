@@ -54,6 +54,7 @@ impl From<BuildProfile> for NativeBuildProfile {
 pub(crate) fn command() -> Command {
     Command::new("build")
         .about("Build a Mech program as a native application, bytecode, plan, or Cargo project.")
+        .arg(super::float_intermediates_arg())
         .arg(
             Arg::new("mech_build_file_paths")
                 .help("Exactly one resident source root or one .mecb bytecode file")
@@ -225,6 +226,7 @@ impl PreparedBuildInput {
 pub(crate) struct BuildOptions {
     pub paths: Vec<String>,
     pub emit: BuildEmit,
+    pub ieee_intermediates: Option<bool>,
     pub cranelift: bool,
     pub compact: bool,
     pub thin_host: bool,
@@ -266,6 +268,7 @@ impl BuildOptions {
                 .get_many::<String>("mech_build_file_paths")
                 .map_or_else(Vec::new, |files| files.cloned().collect()),
             emit,
+            ieee_intermediates: matches.get_one::<bool>("float-intermediates").copied(),
             compact: matches
                 .get_one::<String>("build_backend")
                 .is_some_and(|b| b == "compact"),
@@ -319,6 +322,11 @@ fn prepare_build_input(
     native_planning: bool,
 ) -> MResult<(PreparedBuildInput, Option<crate::LoadedMechConfig>)> {
     Ok(if bytecode_count == 1 {
+        if options.ieee_intermediates.is_some() {
+            return build_error(
+                "--float-intermediates applies only to source. Bytecode already fixes its arithmetic checks.",
+            );
+        }
         let path = PathBuf::from(&options.paths[0]);
         let bytecode = fs::read(&path)?;
         let config = load_build_config(options, Some(&path))?;
@@ -378,6 +386,9 @@ fn prepare_build_input(
             None,
             &source_roots,
         )?;
+        if let Some(enabled) = options.ieee_intermediates {
+            compiler = compiler.with_ieee_intermediates(enabled);
+        }
         let requests = roots
             .iter()
             .map(|root| SourceRequest::from_filesystem_path(root))
@@ -1004,6 +1015,7 @@ mod tests {
                 native_compile_limits: None,
                 native_scalar: false,
                 native_loop_fma: false,
+                ieee_intermediates: None,
                 name: Some("demo".into()),
                 output_path: Some(output.clone()),
                 target: None,

@@ -138,11 +138,17 @@ fn source_version_input(resolved: &ResolvedSource) -> String {
     // bytes repeat. A stored version must identify that revision as well as text.
     #[cfg(feature = "source")]
     if let Some(document) = resolved.source_document() {
-        return format!(
+        let mut version = format!(
             "{input}\nsource_document={:?}\nsource_revision={:?}",
             document.source().document(),
             document.source().revision(),
         );
+        // Keep existing checked identities while distinguishing an IEEE
+        // compilation of the exact same retained source revision.
+        if document.ieee_intermediates() {
+            version.push_str("\nfloat_intermediates=ieee");
+        }
+        return version;
     }
     input
 }
@@ -228,6 +234,33 @@ mod tests {
 
         assert_eq!(first.module_id, second.module_id);
         assert_eq!(first.module_version, second.module_version);
+    }
+
+    #[cfg(feature = "source")]
+    #[test]
+    fn float_intermediates_distinguish_versions_of_a_shared_revision() {
+        let checked = ResolvedSource::new(
+            "main.mec",
+            "memory://main.mec",
+            MechSourceCode::String("value := 1.0".to_owned()),
+        )
+        .with_kind(crate::SourceKind::Mech)
+        .retain_source_document(mech_syntax::document::Revision(0), Default::default())
+        .unwrap();
+        let document = checked.source_document().unwrap().clone();
+        let compile = |enabled| {
+            build(
+                checked
+                    .clone()
+                    .with_source_document(document.clone().with_ieee_intermediates(enabled))
+                    .unwrap(),
+            )
+            .unwrap()
+            .module_version
+        };
+        let original = build(checked.clone()).unwrap().module_version;
+        assert_eq!(original, compile(false));
+        assert_ne!(original, compile(true));
     }
 
     #[test]

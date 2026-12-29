@@ -1168,6 +1168,7 @@ pub(super) fn validate_match_inner(
                 }
             }
             let yielded = value_schema(block.yield_value, block.operations.len())?;
+            super::validation::ieee::block(draft, node, block)?;
             if (is_guard && !boolean(yielded)) || (!is_guard && yielded != output) {
                 return Err(invalid("guard or arm yield schema mismatch"));
             }

@@ -48,8 +48,17 @@ pub(super) fn complex_key(kind: &NumericKind) -> [u8; 32] {
     hash.finalize().into()
 }
 
+#[derive(Default, PartialEq, Eq)]
+enum FloatEdge {
+    #[default]
+    Checked,
+    Ieee,
+    ImplicitGuard,
+}
+
 #[derive(Default)]
 pub(super) struct ScalarFacts {
+    float_edge: FloatEdge,
     pub(super) constant: Option<Box<ValueDataDraft>>,
     // A known initial value can diagnose a bad activation. It must never
     // contribute to a range, remove a live check or fold a future value.
@@ -347,7 +356,9 @@ impl SemanticBuilder {
             .and_then(builtin_kind)
             .and_then(Repr::from_builtin)
             .map(NumericKind::scalar);
-        let Some(decision) = CheckedOperation::resolve(operator, a, b, receiver.as_ref()) else {
+        let Some(decision) =
+            CheckedOperation::resolve(operator, a, b, receiver.as_ref(), self.ieee_intermediates)
+        else {
             return Ok(None);
         };
         let edges = operands.map(Operand::edge);
@@ -1067,6 +1078,118 @@ impl SemanticBuilder {
         Ok(Some(ValueDataDraft::Matrix(values.into_boxed_slice())))
     }
 
+    /// Only erase a compiler-inserted finite check if every use stays in the
+    /// same IEEE expression. Named outputs, stores, user checks, conversions
+    /// and other operations are checked boundaries, including on shared edges.
+    pub(super) fn ieee_guards(
+        &self,
+        nodes: &[PendingNode],
+        start: usize,
+        boundaries: impl IntoIterator<Item = PendingValue>,
+    ) -> BTreeMap<u32, u32> {
+        let mut replacements = BTreeMap::new();
+        if !self.ieee_intermediates {
+            return replacements;
+        }
+        let mut internal = vec![false; nodes.len()];
+        let mut checked = vec![false; nodes.len()];
+        let mark = |used: &mut [bool], value: PendingValue| {
+            if let PendingValue::Node(index) = value
+                && let Some(local) = (index as usize).checked_sub(start)
+                && let Some(slot) = used.get_mut(local)
+            {
+                *slot = true;
+            }
+        };
+        for node in nodes {
+            let ieee = matches!(&node.body, PendingNodeBody::Operation { facts, .. }
+                if facts.float_edge == FloatEdge::Ieee);
+            let used = if ieee { &mut internal } else { &mut checked };
+            for input in &node.inputs {
+                mark(used, *input);
+            }
+        }
+        for value in boundaries {
+            mark(&mut checked, value);
+        }
+        for (index, node) in nodes.iter().enumerate() {
+            if internal[index]
+                && !checked[index]
+                && node.state.is_none()
+                && let PendingNodeBody::Operation { facts, .. } = &node.body
+                && facts.float_edge == FloatEdge::ImplicitGuard
+                && let [PendingValue::Node(source)] = node.inputs.as_slice()
+                && (*source as usize) >= start
+            {
+                replacements.insert((start + index) as u32, *source);
+            }
+        }
+        replacements
+    }
+
+    pub(super) fn lower_ieee_intermediates(&mut self) {
+        let boundaries = self
+            .outputs
+            .iter()
+            .map(|o| o.source)
+            .chain(self.constraints.iter().map(|c| c.value))
+            .chain(
+                self.states
+                    .iter()
+                    .flat_map(|s| [s.initializer, PendingValue::Node(s.producer_node)]),
+            );
+        let guards = self.ieee_guards(&self.nodes, 0, boundaries);
+        if !guards.is_empty() {
+            self.replace_pending_nodes(
+                guards
+                    .into_iter()
+                    .map(|(check, source)| (check, Some(PendingValue::Node(source))))
+                    .collect(),
+            );
+        }
+    }
+
+    /// A lexical block has its own numbering and an explicit checked yield.
+    /// Captured slots precede the block and must retain their outer identity.
+    pub(super) fn lower_ieee_block(
+        &self,
+        start: usize,
+        nodes: &mut Vec<PendingNode>,
+        result: &mut PendingValue,
+    ) {
+        let guards = self.ieee_guards(nodes, start, [*result]);
+        if guards.is_empty() {
+            return;
+        }
+        let mut remap = Vec::with_capacity(nodes.len());
+        let mut next = start as u32;
+        for index in start..start + nodes.len() {
+            if let Some(source) = guards.get(&(index as u32)) {
+                remap.push(remap[*source as usize - start]);
+            } else {
+                remap.push(next);
+                next += 1;
+            }
+        }
+        let rewrite = |value: &mut PendingValue| {
+            if let PendingValue::Node(index) = value
+                && let Some(local) = (*index as usize).checked_sub(start)
+            {
+                *index = remap[local];
+            }
+        };
+        let mut index = start as u32;
+        nodes.retain_mut(|node| {
+            let keep = !guards.contains_key(&index);
+            index += 1;
+            if keep {
+                node.inputs.iter_mut().for_each(rewrite);
+            }
+            keep
+        });
+        rewrite(result);
+    }
+
     fn emit_numeric_operation(
         &mut self,
         name: &str,
@@ -1076,6 +1199,58 @@ impl SemanticBuilder {
         role: &'static str,
         detail: Option<String>,
     ) -> Result<PendingValue, SourceSemanticError> {
+        // These identities belong to the sealed graph. Never let a source
+        // call opt into a different contract by naming an internal primitive.
+        if matches!(
+            name,
+            "core/ieee-add" | "core/ieee-sub" | "core/ieee-mul" | "core/ieee-div"
+        ) {
+            return Err(SourceSemanticError {
+                code: "source-semantics/internal-operation",
+                message: "IEEE primitives are private compiler operations".to_string(),
+                anchor: SourceSemanticAnchor::for_node(syntax),
+            });
+        }
+        if self.ieee_intermediates {
+            let ieee = match (name, inputs.len()) {
+                ("math/add", 2) => Some("core/ieee-add"),
+                ("math/sub", 2) => Some("core/ieee-sub"),
+                ("math/mul", 2) => Some("core/ieee-mul"),
+                ("math/div", 2) => Some("core/ieee-div"),
+                ("math/exp" | "math/sqrt" | "math/neg", 1) => Some(name),
+                _ => None,
+            };
+            let binary64 = |body: &SchemaBody| {
+                let scalar = match body {
+                    SchemaBody::Matrix {
+                        element,
+                        dimensions,
+                    } if dimensions.len() == 2 => element.as_ref(),
+                    other => other,
+                };
+                matches!(scalar, SchemaBody::FloatingPoint(FloatWidth::W64))
+            };
+            if let Some(ieee) = ieee
+                && binary64(&output.body)
+                && inputs
+                    .iter()
+                    .all(|edge| self.schema_draft_of(*edge).is_ok_and(|s| binary64(&s.body)))
+            {
+                // Even a constant exceptional intermediate stays a live
+                // operation. A stored artifact constant must remain finite.
+                let value = self.emit_with_schema_draft(ieee, inputs, output, syntax, role, detail);
+                let guard = self.require_finite(value, syntax)?;
+                for (edge, kind) in [(value, FloatEdge::Ieee), (guard, FloatEdge::ImplicitGuard)] {
+                    if let PendingValue::Node(index) = edge
+                        && let PendingNodeBody::Operation { facts, .. } =
+                            &mut self.nodes[index as usize].body
+                    {
+                        facts.float_edge = kind;
+                    }
+                }
+                return Ok(guard);
+            }
+        }
         let operation = name.rsplit_once('/').map(|(_, op)| op);
         let arithmetic = matches!(
             name,

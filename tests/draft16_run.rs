@@ -531,6 +531,46 @@ fn run_prints_the_program_result_before_named_tick_bindings() {
 
 #[cfg(feature = "build")]
 #[test]
+fn ieee_intermediates_are_a_source_choice_preserved_by_build() {
+    let directory = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
+    let source = directory.path().join("activation.mec");
+    let bytecode = source.with_extension("mecb");
+    std::fs::write(
+        &source,
+        "+> math\n~x<f64> := -1010.583223419007\n1.0 / (1.0 + math/exp(0.0 - x))",
+    )
+    .unwrap();
+    let source = source.to_str().unwrap();
+    let bytecode = bytecode.to_str().unwrap();
+    let mode = ["--float-intermediates", "ieee"];
+    success(
+        Command::new(env!("CARGO_BIN_EXE_mech"))
+            .args(["--no-config", "build", "--emit", "bytecode", "-o", bytecode])
+            .args(mode)
+            .arg(source)
+            .current_dir(env!("CARGO_MANIFEST_DIR"))
+            .output()
+            .unwrap(),
+    );
+    for flags in [&[][..], &["--no-opt"]] {
+        rejected(run(&[flags, &[source]].concat()), "Arithmetic");
+        let args = [flags, &mode, &[source]].concat();
+        success(check(&[&["--run"][..], &args].concat()));
+        assert_eq!(
+            graph_revision(&args),
+            graph_revision(&[flags, &[bytecode]].concat())
+        );
+    }
+    for value in ["checked", "ieee"] {
+        rejected(
+            run(&["--float-intermediates", value, bytecode]),
+            "fixed in bytecode",
+        );
+    }
+}
+
+#[cfg(feature = "build")]
+#[test]
 fn build_uses_the_same_default_graph_and_bytecode_needs_no_source_flags() {
     let directory = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
     let source = directory.path().join("counter.mec");

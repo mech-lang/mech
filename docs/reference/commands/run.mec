@@ -38,3 +38,23 @@ mech run '1 + 1'
 mech run main.mec --debug
 mech run main.mec --trace
 ```
+
+5. Floating-point intermediates
+-------------------------------------------------------------------------------
+
+The default `checked` mode requires each floating-point result to be finite.
+Use `ieee` when an intermediate binary64 infinity is intentional. For example,
+the following expression yields positive zero in IEEE mode.
+
+```sh
+mech run --float-intermediates ieee '1.0 / (1.0 / 0.0)'
+mech check --float-intermediates ieee main.mec
+```
+
+The choice covers the source program and its imports. It applies to binary64
+addition, subtraction, multiplication, division, negation, exponential and
+square root within an expression. Inputs, conversions, reductions, stored
+state and published results still require finite values. A division by zero
+in integer arithmetic still fails. The interpreter, resident and native
+backends support the option. The GPU backend rejects IEEE arithmetic.
+When running bytecode, omit the option. The build already made the choice.

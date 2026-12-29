@@ -1337,8 +1337,14 @@ impl<'a> Frame<'a> {
                 }
             });
             if let Some(operator) = operator {
-                let plan = CheckedOperation::resolve(operator, a, b, dest.and_then(numeric))
-                    .ok_or_else(|| format!("unsupported numeric operation {op}"))??;
+                let plan = CheckedOperation::resolve(
+                    operator,
+                    a,
+                    b,
+                    dest.and_then(numeric),
+                    self.module.ieee_intermediates,
+                )
+                .ok_or_else(|| format!("unsupported numeric operation {op}"))??;
                 let result = match &plan {
                     CheckedOperation::Comparison(_, p) => p
                         .result

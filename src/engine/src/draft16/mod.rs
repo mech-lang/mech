@@ -231,6 +231,7 @@ type Instances = BTreeMap<String, Specializations>;
 
 #[derive(Clone, Debug)]
 pub struct Module {
+    pub(crate) ieee_intermediates: bool,
     name: String,
     pub(crate) kinds: Kinds,
     pub(crate) types: crate::source_semantics::DocumentTypes,

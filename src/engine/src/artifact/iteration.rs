@@ -513,6 +513,7 @@ pub(super) fn validate_iteration_inner(
         }
     }
     let yielded = value_schema(block.yield_value, block.operations.len())?;
+    super::validation::ieee::block(draft, node, block)?;
     if !draft
         .schemas
         .get(yielded)

@@ -302,9 +302,10 @@ impl SemanticBuilder {
         self.control_depth += 1;
         let result = build(self);
         self.control_depth -= 1;
-        let nodes = self.nodes.split_off(start);
+        let mut nodes = self.nodes.split_off(start);
         self.next_control_block = first;
-        let result = result?;
+        let mut result = result?;
+        self.lower_ieee_block(start, &mut nodes, &mut result);
         let local = |v: PendingValue| match v {
             PendingValue::Node(id) => (id as usize).checked_sub(start),
             _ => None,

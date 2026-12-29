@@ -99,12 +99,25 @@ impl MechRuntime {
         source: &str,
         durability: crate::ResidentDurabilityPolicy,
     ) -> MResult<RuntimeProgramLoadOutcome> {
+        self.load_source_program_with_ieee_intermediates(source, false, durability)
+    }
+
+    /// Select floating-point intermediate semantics for this source load only.
+    /// The selected checks are part of the compiled artifact.
+    #[cfg(feature = "resident-routing-source")]
+    pub fn load_source_program_with_ieee_intermediates(
+        &mut self,
+        source: &str,
+        enabled: bool,
+        durability: crate::ResidentDurabilityPolicy,
+    ) -> MResult<RuntimeProgramLoadOutcome> {
         self.load_production_with_projection(
             durability,
             InitialValueProjection::FirstPublishedOutput,
             |runtime| {
                 Ok(runtime
                     .compiler_view()?
+                    .with_ieee_intermediates(enabled)
                     .compile_inline_executable(source, false)?
                     .artifact)
             },
@@ -161,6 +174,26 @@ impl MechRuntime {
             module_options,
             durability,
             InitialValueProjection::FirstPublishedOutput,
+            None,
+        )
+    }
+
+    /// Compile one source root and all imports with the requested arithmetic
+    /// policy. A bytecode root already fixes its checks and rejects overrides.
+    #[cfg(feature = "resident-routing-source")]
+    pub fn load_root_program_with_ieee_intermediates(
+        &mut self,
+        request: SourceRequest,
+        module_options: ModuleBuildOptions<'_>,
+        enabled: bool,
+        durability: crate::ResidentDurabilityPolicy,
+    ) -> MResult<RuntimeProgramLoadOutcome> {
+        self.load_resolved_program(
+            request,
+            module_options,
+            durability,
+            InitialValueProjection::FirstPublishedOutput,
+            Some(enabled),
         )
     }
 
@@ -179,6 +212,7 @@ impl MechRuntime {
             module_options,
             durability,
             InitialValueProjection::InteractiveRootResult,
+            None,
         )
     }
 
@@ -196,6 +230,7 @@ impl MechRuntime {
             module_options,
             durability,
             InitialValueProjection::InteractiveRootResult,
+            None,
         )
     }
 
@@ -206,14 +241,22 @@ impl MechRuntime {
         module_options: ModuleBuildOptions<'_>,
         durability: crate::ResidentDurabilityPolicy,
         projection: InitialValueProjection,
+        ieee_intermediates: Option<bool>,
     ) -> MResult<RuntimeProgramLoadOutcome> {
         let root = self.resolve_program_request(request, durability)?;
         let interactive = matches!(projection, InitialValueProjection::InteractiveRootResult);
         self.load_production_with_projection(durability, projection, |runtime| match &root.source {
-            MechSourceCode::String(_) => Ok(runtime
-                .compiler_view()?
-                .compile_root_executable(root, interactive, module_options)?
-                .artifact),
+            MechSourceCode::String(_) => {
+                let mut compiler = runtime.compiler_view()?;
+                if let Some(enabled) = ieee_intermediates {
+                    compiler = compiler.with_ieee_intermediates(enabled);
+                }
+                Ok(compiler.compile_root_executable(root, interactive, module_options)?.artifact)
+            }
+            MechSourceCode::ByteCode(_) if ieee_intermediates.is_some() => Err(route_failure(
+                ResidentRouteFailureClass::SemanticUnsupported,
+                "floating-point intermediate semantics are fixed in bytecode and cannot be overridden",
+            )),
             MechSourceCode::ByteCode(bytecode) => {
                 runtime.enforce_source_byte_limit(bytecode.len() as u64)?;
                 runtime.decode_artifact(bytecode)
