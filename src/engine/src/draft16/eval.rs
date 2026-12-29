@@ -686,14 +686,9 @@ impl<'a> Frame<'a> {
                     } else {
                         b.value.clone()
                     };
-                    let rhs = self.expr(value, None, Destination::Operand)?;
-                    let result = self.check_binary(
-                        checked,
-                        &old,
-                        operator.trim_end_matches('='),
-                        &rhs,
-                        Some(&destination),
-                    )?;
+                    let op = operator.trim_end_matches('=');
+                    let rhs = self.right_operand(value, op)?;
+                    let result = self.check_binary(checked, &old, op, &rhs, Some(&destination))?;
                     if ordered {
                         scatter_rhs = Some(rhs);
                     }
@@ -986,6 +981,20 @@ impl<'a> Frame<'a> {
         self.module.owns_origin(origin)
     }
 
+    /// Only an immutable expression can determine a unit exponent.
+    /// A retained cell's initializer is evidence for that version alone.
+    pub(super) fn right_operand(&mut self, expr: &Expr, op: &str) -> Result<Value> {
+        let value = self.arithmetic_operand(expr, op)?;
+        if op == "^"
+            && self.checking()
+            && value.number().is_some_and(Number::is_known)
+            && !expr.constant(self)
+        {
+            return Ok(Value::unknown(&value.kind));
+        }
+        Ok(value)
+    }
+
     fn arithmetic_operand(&mut self, expr: &Expr, op: &str) -> Result<Value> {
         let value = self.expr(expr, None, Destination::Operand)?;
         // An observed integer may have a known magnitude on this turn.
@@ -1182,7 +1191,7 @@ impl<'a> Frame<'a> {
             }
             Expr::Binary(x, op, y, resolved) => {
                 let left = self.arithmetic_operand(x, op)?;
-                let right = self.arithmetic_operand(y, op)?;
+                let right = self.right_operand(y, op)?;
                 // A call may fix the representation of two open operands.
                 // It cannot select a scale for their mixed-unit sum.
                 // The operation produces a payload. Only its direct receiver

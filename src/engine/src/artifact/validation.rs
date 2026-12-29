@@ -72,6 +72,35 @@ pub(super) fn validate_operation(operation: &OperationReference) -> Result<(), A
     Ok(())
 }
 
+/// The power's last port is the fixed exponent that determined the
+/// output kind. It must remain a constant in every kind of control block.
+/// The actual exponent edge is compared with it at the point of use.
+pub(super) fn validate_call<T>(
+    draft: &ProgramArtifactDraft,
+    node: NodeId,
+    operation: &OperationReference,
+    inputs: &[T],
+    constant: impl FnOnce(&T) -> Option<ConstantId>,
+) -> Result<(), ArtifactBuildError> {
+    validate_operation(operation)?;
+    if operation.module_path.as_ref() == ["core"]
+        && operation.operation_name == "quantity-power"
+        && !(inputs.len() == 3
+            && matches!(
+                constant(&inputs[2])
+                    .and_then(|id| draft.constants.get(id))
+                    .map(|v| v.data()),
+                Some(mech_core::ValueData::I32(_))
+            ))
+    {
+        return Err(ArtifactBuildError::InvalidControl {
+            node,
+            reason: "integer power requires a fixed i32 witness",
+        });
+    }
+    Ok(())
+}
+
 fn expect_dense(
     identity: &'static str,
     expected: usize,
@@ -424,7 +453,19 @@ fn validate_nodes_and_bindings(draft: &ProgramArtifactDraft) -> Result<(), Artif
 
         let (input_schemas, output_schemas, operation_contract) = match &node.body {
             super::ExecutableNodeBody::Operation(operation) => {
-                validate_operation(&operation.operation)?;
+                validate_call(
+                    draft,
+                    node.node,
+                    &operation.operation,
+                    &draft.bindings[inputs.clone()],
+                    |input| match input {
+                        BindingDeclaration::Input {
+                            source: ArtifactSource::Constant(id),
+                            ..
+                        } => Some(*id),
+                        _ => None,
+                    },
+                )?;
                 let contract = require_contract(draft, operation.contract)?;
                 validate_node_requirement(draft, node.node, operation, contract)?;
                 validate_signal_bindings(contract)?;

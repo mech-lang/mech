@@ -399,7 +399,9 @@ pub fn maintained_operation_contract(
         {
             Some(full(ShapeRule::Declared))
         }
-        "core/quantity-key" if input_count == 3 => Some(full(ShapeRule::Declared)),
+        "core/quantity-key" | "core/quantity-power" if input_count == 3 => {
+            Some(full(ShapeRule::Declared))
+        }
         "core/matrix-extent" if input_count == 2 => Some(full(ShapeRule::Declared)),
         "core/rescale-f64" if input_count == 3 => Some(full(ShapeRule::SameAsInput { input: 0 })),
         "core/quantity-compare" | "core/quantity-integer" if input_count == 5 => {

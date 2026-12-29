@@ -478,8 +478,7 @@ impl SemanticBuilder {
         let Some(op) = operation else {
             return self.store_input(expression, target, false);
         };
-        if op != CanonicalOperator::Power
-            && expression.match_arms().is_empty()
+        if expression.match_arms().is_empty()
             && let Some(ExpressionBodySyntax::Formula(rhs)) = expression.body()
         {
             let operand = self.operand(&rhs)?;

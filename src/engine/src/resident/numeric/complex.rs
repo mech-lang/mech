@@ -25,6 +25,7 @@ enum Primitive {
     Convert,
     Equal(bool),
     Key,
+    Power,
     Component(Component),
 }
 
@@ -37,7 +38,7 @@ impl Primitive {
         let unsupported = ResidentKernelBindError::UnsupportedLayout;
         let arity = match self {
             Self::Binary(_) | Self::Equal(_) => 4,
-            Self::Convert | Self::Key => 3,
+            Self::Convert | Self::Key | Self::Power => 3,
             _ => 1,
         };
         validate_full_write(
@@ -46,7 +47,9 @@ impl Primitive {
             ShapeRule::Declared,
             ChangeDetectionPolicy::KernelReported,
         )?;
-        if request.inputs.len() != arity || (arity > 1 && !scale_ports(request, arity - 2)) {
+        if request.inputs.len() != arity
+            || (arity > 1 && !matches!(self, Self::Power) && !scale_ports(request, arity - 2))
+        {
             return Err(unsupported);
         }
         let repr = |port: &mech_core::ResidentPortLayout| {
@@ -61,6 +64,14 @@ impl Primitive {
         let first = repr(&request.inputs[0]).ok_or(ResidentKernelBindError::UnsupportedLayout)?;
         let target = repr(&request.output);
         let valid = match self {
+            Self::Power => {
+                request.inputs[1..]
+                    .iter()
+                    .all(|port| !lanes::snapshot_matrix(request, port))
+                    && repr(&request.inputs[1]).is_some_and(Repr::is_integer)
+                    && repr(&request.inputs[2]) == Some(Repr::I32)
+                    && (target == Some(first) || first.is_integer() && target == Some(Repr::R64))
+            }
             Self::Key => {
                 !lanes::snapshot_matrix(request, &request.inputs[0])
                     && !lanes::snapshot_matrix(request, &request.output)
@@ -111,18 +122,45 @@ impl Primitive {
         // at most 2,150 denominator bits before the next rounding point.
         // Reserve scratch before constructing any exact intermediates.
         let key = matches!(self, Self::Key);
+        let mut scratch = 32 * 1024usize;
+        let mut work = 512usize;
+        let mut exponent = None;
+        if matches!(self, Self::Power) {
+            let ValueDataDraft::I32(n) = lanes::scalar(inputs, 2)? else {
+                return Err(ResidentKernelError::InvalidInput);
+            };
+            // Bound exact growth before allocating a numerator or denominator.
+            // A represented real takes at most 1,075 bits. Account for eight
+            // temporaries of that size after exponentiation. Matrix lanes
+            // share scratch but are charged separately for compute work.
+            let bits = (n.unsigned_abs() as usize)
+                .checked_mul(1075)
+                .ok_or(ResidentKernelError::InvalidInput)?;
+            scratch = scratch.max(bits);
+            work = work
+                .checked_add(bits.div_ceil(64))
+                .ok_or(ResidentKernelError::InvalidInput)?;
+            exponent = Some(n);
+        }
         PreparedKernel::new(
             (),
             budget::resident_cost! {
-                compute_work: 512, comparison_work: 2, output_elements: if key { 12 } else { 2 },
+                compute_work: work, comparison_work: 2, output_elements: if key { 12 } else { 2 },
                 output_bytes: if key { 1024 } else { 256 },
-                retained_nodes: if key { 15 } else { 3 }, temporary_bytes: 32 * 1024,
+                retained_nodes: if key { 15 } else { 3 }, temporary_bytes: scratch,
                 ..budget::KernelCostEstimate::default()
             },
         )
         .admit()?
         .into_plan();
-        let scale = if matches!(self, Self::Component(_)) {
+        let scale = if let Some(n) = exponent {
+            let actual = crate::numeric_storage::number(&lanes::scalar(inputs, 1)?)
+                .map_err(|_| ResidentKernelError::InvalidInput)?;
+            if actual.as_i64() != Some(i64::from(n)) {
+                return Err(ResidentKernelError::InvalidInput);
+            }
+            (1, 1)
+        } else if matches!(self, Self::Component(_)) {
             (1, 1)
         } else {
             scale_inputs(inputs, self.operands())?
@@ -153,6 +191,9 @@ impl Primitive {
             }
             let repr = repr.ok_or(ResidentKernelError::InvalidOutput)?;
             let result = match self {
+                Self::Power => {
+                    x.represented_power(exponent.ok_or(ResidentKernelError::InvalidInput)?, repr)
+                }
                 Self::Binary(op) => x.represented_binary(op, &y()?, repr, scale),
                 Self::Key => {
                     // For a map with one declared storage unit the only
@@ -174,7 +215,7 @@ impl Primitive {
             crate::numeric_storage::data(&result).ok_or(ResidentKernelError::InvalidOutput)
         };
         if !kernel.parameters().is_empty() {
-            return lanes::matrix(kernel, inputs, output, 512, 2, compute);
+            return lanes::matrix(kernel, inputs, output, work, 2, compute);
         }
         let left = lanes::scalar(inputs, 0)?;
         let right = (self.operands() == 2)
@@ -210,6 +251,7 @@ binder!(product, Primitive::Binary("*"));
 binder!(ratio, Primitive::Binary("/"));
 binder!(convert, Primitive::Convert);
 binder!(key, Primitive::Key);
+binder!(power, Primitive::Power);
 binder!(equal, Primitive::Equal(true));
 binder!(not_equal, Primitive::Equal(false));
 binder!(real, Primitive::Component(Component::Real));

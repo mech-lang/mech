@@ -470,7 +470,16 @@ pub(super) fn validate_comprehension_inner(
                         operation: reference,
                         contract: contract_id,
                     } => {
-                        super::validation::validate_operation(reference)?;
+                        super::validation::validate_call(
+                            draft,
+                            node,
+                            reference,
+                            &operation.inputs,
+                            |input| match input {
+                                ComprehensionValue::Constant(id) => Some(*id),
+                                _ => None,
+                            },
+                        )?;
                         let Some(ResolvedOperationContract::Declared(contract)) =
                             draft.contracts.get(*contract_id)
                         else {

@@ -429,7 +429,13 @@ pub(super) fn validate_iteration_inner(
                 operation: reference,
                 contract: id,
             } => {
-                super::validation::validate_operation(reference)?;
+                super::validation::validate_call(
+                    draft,
+                    node,
+                    reference,
+                    &operation.inputs,
+                    ControlValue::constant_id,
+                )?;
                 let Some(ResolvedOperationContract::Declared(contract)) = draft.contracts.get(*id)
                 else {
                     return Err(invalid("iteration operation requires an ordinary contract"));

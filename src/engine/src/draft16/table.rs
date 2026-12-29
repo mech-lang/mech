@@ -185,14 +185,9 @@ impl Frame<'_> {
             }
             "+=" | "-=" | "*=" | "/=" | "%=" => {
                 let old = cell(&self.element(&table, i)?, j, kind)?;
-                let operand = self.expr(rhs, None, Destination::Operand)?;
-                let result = self.check_binary(
-                    checked,
-                    &old,
-                    op.trim_end_matches('='),
-                    &operand,
-                    Some(kind),
-                )?;
+                let op = op.trim_end_matches('=');
+                let operand = self.right_operand(rhs, op)?;
+                let result = self.check_binary(checked, &old, op, &operand, Some(kind))?;
                 self.convert(result, kind, Destination::Compound)?
             }
             _ => return Err(format!("invalid table update {op}")),

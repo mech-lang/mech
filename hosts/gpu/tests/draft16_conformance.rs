@@ -115,6 +115,17 @@ fn counted_provider_stages_all_executors() {
 }
 
 #[test]
+fn quantity_powers_all_executors() {
+    use parity::review_composition::quantity_powers;
+    each_numeric_executor(|_, ex, opt| {
+        quantity_powers::quantities(ex, opt);
+        quantity_powers::ordinary(ex, opt);
+        quantity_powers::failures(ex, opt);
+        quantity_powers::boundaries(ex, opt);
+    });
+}
+
+#[test]
 fn map_keys_all_executors() {
     each_numeric_executor(|_, ex, opt| {
         parity::review_composition::quantity_keys::access(ex, opt);

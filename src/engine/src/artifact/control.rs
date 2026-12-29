@@ -64,6 +64,15 @@ pub enum ControlValue {
     Local { block: ControlBlockId, node: u32 },
 }
 
+impl ControlValue {
+    pub(super) fn constant_id(&self) -> Option<ConstantId> {
+        match self {
+            Self::Constant(id) => Some(*id),
+            Self::Parameter { .. } | Self::Local { .. } => None,
+        }
+    }
+}
+
 /// Each local has one writer and one exactly typed owned result.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ControlOperation<C = OperationContractId> {
@@ -1059,7 +1068,13 @@ pub(super) fn validate_match_inner(
                     }
                     continue;
                 };
-                super::validation::validate_operation(reference)?;
+                super::validation::validate_call(
+                    draft,
+                    node,
+                    reference,
+                    &operation.inputs,
+                    ControlValue::constant_id,
+                )?;
                 let Some(ResolvedOperationContract::Declared(contract)) =
                     draft.contracts.get(*contract_id)
                 else {

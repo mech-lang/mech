@@ -64,6 +64,9 @@ pub enum OperandStep {
     Keep,
     Promote(Repr),
     Scale,
+    /// A scalar integer whose value determines the result unit. Keep its
+    /// edge in the original representation, independent of the base.
+    FixedExponent(i32),
 }
 
 impl OperandStep {
@@ -85,7 +88,7 @@ impl OperandStep {
     /// scale, even if the subsequent product cancels that dimension.
     pub fn target(self, source: &NumericKind, result: &NumericKind) -> Result<NumericKind, String> {
         match self {
-            Self::Keep => Ok(source.clone()),
+            Self::Keep | Self::FixedExponent(_) => Ok(source.clone()),
             Self::Promote(repr) => NumericKind::new(repr, source.unit.clone()),
             Self::Scale => Ok(result.clone()),
         }
@@ -124,7 +127,24 @@ impl ResolvedBinary<Number> {
         let a = self.left.kind().ok_or("unresolved left operand")?;
         let b = self.right.kind().ok_or("unresolved right operand")?;
         let result = self.result.kind().ok_or("unresolved arithmetic result")?;
+        if let [OperandStep::Keep, OperandStep::FixedExponent(n)] = self.steps {
+            if op != "^"
+                || !self.residual.is_scalar()
+                || self.right.fixed_exponent()? != n
+                || *result != a.raised(n)?
+            {
+                return Err("inconsistent fixed power".into());
+            }
+            return Ok(());
+        }
         let unit = match op {
+            "^" if a.unit.is_scalar()
+                && b.unit.is_scalar()
+                && a.repr.lossless_to(result.repr)
+                && b.repr.lossless_to(result.repr) =>
+            {
+                Unit::one()
+            }
             "+" | "-"
                 if a.unit.same_dimension(&result.unit) && b.unit.same_dimension(&result.unit) =>
             {
@@ -147,6 +167,22 @@ impl ResolvedBinary<Number> {
             return Err("inconsistent operand conversion".into());
         }
         Ok(())
+    }
+}
+
+impl Repr {
+    fn raised(self, n: i32) -> Self {
+        if n < 0 && self.is_integer() {
+            Repr::R64
+        } else {
+            self
+        }
+    }
+}
+
+impl NumericKind {
+    fn raised(&self, n: i32) -> Result<Self, String> {
+        NumericKind::new(self.repr.raised(n), self.unit.power(n)?)
     }
 }
 
@@ -310,9 +346,6 @@ impl Number {
         rhs: &Self,
         expected: Option<&NumericKind>,
     ) -> Result<Self, String> {
-        if op == "^" {
-            return self.power(rhs, expected);
-        }
         Ok(self.resolve_binary(op, rhs, expected)?.result)
     }
 
@@ -372,9 +405,6 @@ impl Number {
         rhs: &Self,
         expected: Option<&NumericKind>,
     ) -> Result<BinaryPlan, String> {
-        if op == "^" {
-            return self.power(rhs, expected).map(BinaryPlan::Evaluated);
-        }
         Ok(self.plan_binary(op, rhs, expected, true)?.result)
     }
 
@@ -392,6 +422,9 @@ impl Number {
         expected: Option<&NumericKind>,
         lower: bool,
     ) -> Result<ResolvedBinary<BinaryPlan>, BinaryError> {
+        if op == "^" {
+            return self.plan_power(rhs, expected);
+        }
         let (left, right) = self.operands(rhs, expected, op)?;
         let (a, b) = (left.kind().unwrap(), right.kind().unwrap());
         if op == "%" {
@@ -514,28 +547,99 @@ impl Number {
         })
     }
 
-    fn power(&self, rhs: &Self, expected: Option<&NumericKind>) -> Result<Self, String> {
-        let base = self.resolve(expected)?;
-        let kind = base.kind().unwrap();
-        let exponent = rhs.resolve(Some(&NumericKind::scalar(Repr::I64)))?;
-        if !exponent
+    fn fixed_exponent(&self) -> Result<i32, String> {
+        if !self
             .kind()
             .is_some_and(|k| k.unit.is_scalar() && k.repr.is_integer())
         {
             return Err("an integer exponent is required".into());
         }
-        let n = exponent
-            .as_integer()
+        self.as_integer()
             .and_then(ToPrimitive::to_i32)
-            .ok_or("a fixed integer exponent is required")?;
-        let repr = if n < 0 && kind.repr.is_integer() {
-            Repr::R64
-        } else {
-            kind.repr
+            .ok_or_else(|| "a fixed integer exponent is required".into())
+    }
+
+    fn plan_power(
+        &self,
+        rhs: &Self,
+        expected: Option<&NumericKind>,
+    ) -> Result<ResolvedBinary<BinaryPlan>, BinaryError> {
+        if rhs.unit().is_some_and(|unit| !unit.is_scalar()) {
+            return Err("an integer exponent is required".into());
+        }
+        let integer = match &rhs.form {
+            Form::Literal { default, .. } => !default.is_complex() && rhs.as_integer().is_some(),
+            Form::Typed(kind) => kind.repr.is_integer() && rhs.is_known(),
         };
-        let result = NumericKind::new(repr, kind.unit.power(n)?)?;
-        let value = base.value.map(|v| v.power(n, repr)).transpose()?;
-        Self::checked(result, value)
+        if integer || self.unit().is_some_and(|unit| !unit.is_scalar()) {
+            // The exponent is a size-like operand. Neither operand sets the
+            // other's representation. Check the power before any final store.
+            let right = rhs.resolve(Some(&NumericKind::scalar(Repr::I64)))?;
+            let n = right.fixed_exponent()?;
+            let left = self.resolve(expected)?;
+            let kind = left.kind().unwrap().raised(n)?;
+            let catalog = kind.unit.is_scalar()
+                && left.kind().unwrap().unit.is_scalar()
+                && kind.repr.is_float()
+                && rhs.is_open();
+            let result = left.power_magnitude(n, kind)?;
+            // An open exponent of a plain float may stay on the catalog
+            // operation. Preserve closed-mask evaluation and native kernels,
+            // but never silently round an exponent (even/odd affects sign).
+            if catalog {
+                let right = rhs.resolve(result.kind())?;
+                if right.as_integer() == rhs.as_integer() {
+                    return Ok(ResolvedBinary {
+                        left,
+                        right,
+                        steps: [OperandStep::Keep; 2],
+                        residual: Unit::one(),
+                        result: BinaryPlan::Evaluated(result),
+                    });
+                }
+            }
+            return Ok(ResolvedBinary {
+                left,
+                right,
+                steps: [OperandStep::Keep, OperandStep::FixedExponent(n)],
+                residual: Unit::one(),
+                result: BinaryPlan::Evaluated(result),
+            });
+        }
+
+        // Dimensionless powers with a live or nonintegral exponent retain
+        // math/pow's domain. Do not manufacture integer evidence by rounding
+        // the exponent. The catalog primitive evaluates and checks the result.
+        let (left, right) = self.operands(rhs, expected, "^")?;
+        let (a, b) = (left.kind().unwrap(), right.kind().unwrap());
+        let result = NumericKind::scalar(a.repr.promote(b.repr)?);
+        let steps = [a, b].map(|k| OperandStep::required("^", k, &result, false));
+        Ok(ResolvedBinary {
+            left,
+            right,
+            steps,
+            residual: Unit::one(),
+            result: BinaryPlan::Evaluated(Self::unknown(result)),
+        })
+    }
+
+    fn power_magnitude(&self, n: i32, kind: NumericKind) -> Result<Self, String> {
+        let value = self
+            .value
+            .as_ref()
+            .map(|v| v.power(n, kind.repr))
+            .transpose()?;
+        Self::checked(kind, value)
+    }
+
+    /// Apply an integer power to a represented lane. Unit exponents and
+    /// scales have already been raised by the compiler.
+    pub fn represented_power(&self, n: i32, repr: Repr) -> Result<Self, String> {
+        let base = self.kind().ok_or("unresolved power base")?;
+        if base.repr.raised(n) != repr || !self.is_known() {
+            return Err("invalid power output representation".into());
+        }
+        self.power_magnitude(n, NumericKind::scalar(repr))
     }
 
     /// Execute already resolved operands. The only scale here is the

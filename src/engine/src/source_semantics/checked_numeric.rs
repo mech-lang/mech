@@ -86,7 +86,7 @@ fn comparison(
 
 numeric_operators! {
     arithmetic(Arithmetic, Number::resolve_binary) {
-        Add => "+", Subtract => "-", Multiply => "*", Divide => "/", Modulus => "%",
+        Add => "+", Subtract => "-", Multiply => "*", Divide => "/", Modulus => "%", Power => "^",
     }
     comparison(Comparison, comparison) {
         EqualTo => "==" | "=", NotEqual => "!=" | "≠",

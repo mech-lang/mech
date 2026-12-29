@@ -5056,12 +5056,12 @@ impl SemanticBuilder {
         for (operator, rhs) in operators.into_iter().zip(operands) {
             use CanonicalOperator::*;
             let operator = self.operator(&operator)?;
-            // A power's exponent has its own domain and cannot type the base.
             let numeric = matches!(
                 operator,
                 Add | Subtract
                     | Multiply
                     | Divide
+                    | Power
                     | Modulus
                     | And
                     | Or

@@ -5831,6 +5831,7 @@ fn closed_producer_disposition(
                     | "quantity-product"
                     | "quantity-compare"
                     | "quantity-key"
+                    | "quantity-power"
                     | "quantity-integer"
                     | "require-whole"
             )

@@ -320,7 +320,7 @@ impl SemanticBuilder {
         let source = magnitude
             .kind()
             .ok_or_else(|| failure(syntax, "missing checked arithmetic input"))?;
-        if step == OperandStep::Keep {
+        if matches!(step, OperandStep::Keep | OperandStep::FixedExponent(_)) {
             return self.checked_port(edge, magnitude, syntax);
         }
         let target = step
@@ -358,6 +358,41 @@ impl SemanticBuilder {
             .ok_or_else(|| failure(syntax, "unresolved arithmetic result"))?;
         let x = self.numeric_operand(edges[0], &plan.left, plan.steps[0], k, syntax)?;
         let y = self.numeric_operand(edges[1], &plan.right, plan.steps[1], k, syntax)?;
+        if let OperandStep::FixedExponent(n) = plan.steps[1] {
+            let name = operator_name(op).0;
+            self.verify_resolved_operator(name, syntax)?;
+            let output = self.numeric_output_shape([x], Self::numeric_schema(k.repr), syntax)?;
+            // The catalog already has an exact scalar (r64, i32) kernel
+            // shared with activation-time shape evaluation. No result unit
+            // or representation depends on the exponent in that signature.
+            if plan.left.unit().is_some_and(Unit::is_scalar)
+                && matches!(self.schema_draft_of(x)?.body, SchemaBody::Rational64)
+                && matches!(
+                    self.schema_draft_of(y)?.body,
+                    SchemaBody::SignedInteger(mech_core::IntegerWidth::W32)
+                )
+            {
+                return Ok(self.emit_with_schema_draft(
+                    name,
+                    vec![x, y],
+                    output,
+                    syntax,
+                    "operator",
+                    None,
+                ));
+            }
+            // Keep the real exponent edge so previous checks cannot be
+            // erased. The immutable third port is the compiler's proof.
+            let exponent = self.constant(BuiltinSchema::I32, ValueDataDraft::I32(n));
+            return Ok(self.emit_with_schema_draft(
+                "core/quantity-power",
+                vec![x, y, exponent],
+                output,
+                syntax,
+                "operator",
+                None,
+            ));
+        }
         if !needs_lane_kernel(op, plan) {
             return self.emit_resolved_arithmetic(op, [x, y], k, syntax);
         }
@@ -474,6 +509,11 @@ impl SemanticBuilder {
 }
 
 fn needs_lane_kernel(operator: CanonicalOperator, plan: &ResolvedBinary<Number>) -> bool {
+    // A fixed power already consumed its witness above. The remaining
+    // power operation belongs to the catalog, including complex bases.
+    if operator == CanonicalOperator::Power {
+        return false;
+    }
     plan.result.kind().is_some_and(|k| {
         k.repr.is_complex() || (operator == CanonicalOperator::Divide && k.repr == Repr::R64)
     }) || !plan.residual.is_scalar()

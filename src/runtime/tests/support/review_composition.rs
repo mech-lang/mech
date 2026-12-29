@@ -21,6 +21,8 @@ pub mod namespace_parity;
 pub mod promotion_parity;
 #[path = "quantity_keys.rs"]
 pub mod quantity_keys;
+#[path = "quantity_powers.rs"]
+pub mod quantity_powers;
 #[path = "retained_intervals.rs"]
 pub mod retained_intervals;
 #[path = "scaled_arguments.rs"]

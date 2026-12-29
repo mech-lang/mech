@@ -646,6 +646,50 @@ fn a_checked_integer_store_still_needs_one_possible_exact_result() {
 }
 
 #[test]
+fn fixed_power_plans_keep_the_exponent_and_validate_the_result() {
+    for (base, exp, target) in [
+        (kind(F32, "cm"), 2, F32),
+        (kind(U32, "m"), -1, R64),
+        (kind(Cr64, "ft"), 0, Cr64),
+        (kind(U8, "m"), 2, U8),
+    ] {
+        let plan = Number::unknown(base.clone())
+            .resolve_binary("^", &lit(&exp.to_string()), None)
+            .unwrap();
+        assert_eq!(
+            plan.steps,
+            [OperandStep::Keep, OperandStep::FixedExponent(exp)]
+        );
+        assert_eq!(plan.left.kind(), Some(&base));
+        assert_eq!(
+            plan.result.kind(),
+            Some(&NumericKind::new(target, base.unit.power(exp).unwrap()).unwrap())
+        );
+        assert!(plan.residual.is_scalar());
+        plan.validate_ports("^").unwrap();
+        let mut bad = plan.clone();
+        bad.steps[1] = OperandStep::Keep;
+        assert!(bad.validate_ports("^").is_err());
+        bad = plan.clone();
+        bad.right = Number::from_integer(exp + 1, I64).unwrap();
+        assert!(bad.validate_ports("^").is_err());
+        bad = plan;
+        bad.result = Number::unknown(kind(target, "s"));
+        assert!(bad.validate_ports("^").is_err());
+    }
+    let live = Number::unknown(NumericKind::scalar(I32));
+    let d = Number::unknown(kind(F64, "m"));
+    assert!(d.resolve_binary("^", &live, None).is_err());
+    assert!(d.resolve_binary("^", &typed("2", F64, "1"), None).is_err());
+    assert!(d.resolve_binary("^", &typed("2", I32, "s"), None).is_err());
+    let n = Number::unknown(NumericKind::scalar(F64));
+    n.resolve_binary("^", &live, None)
+        .unwrap()
+        .validate_ports("^")
+        .unwrap();
+}
+
+#[test]
 fn powers_raise_complex_components_and_the_unit_together() {
     let z = Number::complex(&lit("3"), &lit("4"), &kind(Cr64, "ft")).unwrap();
     let square = z.binary("^", &lit("2"), None).unwrap();
