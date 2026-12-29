@@ -17,6 +17,16 @@ entry points `Module::compile` and `Module::compile_with_catalog` still work.
 The syntax adapter's `Form::Import` now carries the canonical import body
 with its original nodes. Use its module, alias and item accessors.
 
+Recompile clients using [nested functions and kind arguments](measurements/draft16-platform.md#kind-arguments-and-lexical-captures).
+A closed constant comes from the function's defining scope. A same-named
+caller binding cannot replace it. Pass live values and contexts explicitly.
+A kind like `<u8>` can itself be an argument. A function taking `t<<*T>>`
+can return `t` as `<<T>>` or use `T` to constrain a separate value.
+The existing canonical kind encoding preserves unit scales, representation,
+axes and opaque origin for the tested forms. The bytecode and interface
+formats are unchanged. Newly generated operation diagnostics include
+one-based line and byte positions.
+
 In a unit expression, `m/s` looks up one name and `m / s` computes a
 quotient. The formatter now honors the same pending and imported names
 as the checker. A local declaration can shadow a prelude abbreviation.

@@ -9,6 +9,7 @@ requirements. This comparison starts at `ce6b77b561` on
 fetched. The specification date is 21 December 2026. MechScript is deferred.
 
 See the [verification percentage](../draft16-implementation-plan.md#work-list-for-pr-1030),
+[kind arguments and lexical captures](#kind-arguments-and-lexical-captures),
 [public sizes across opaque calls](#public-sizes-across-opaque-calls),
 [matrix storage and numeric receivers](#matrix-storage-and-numeric-receivers),
 [provider assignments and shared observations](#provider-assignments-and-shared-observations),
@@ -2651,6 +2652,137 @@ python3 -B scripts/draft16_progress.py --case C-0416 --case C-0559
 python3 -B scripts/draft16_progress.py --check --audit-references --since 56d3c673a7
 ```
 
+## Kind arguments and lexical captures
+
+The client can pass a kind as an argument, store a returned kind and
+use it to specialize the next call. For example, these two calls have
+different argument and result kinds. The second result must retain its
+low bit.
+
+```mech
+chosen(t<<*T>>, value<T>) => <T> := value.
+witness(t<<*T>>) => <<T>> := t.
+t<<u8>> := <u8>
+small := chosen(witness(t), 5u8)
+large := chosen(<u64>, 9007199254740993u64)
+(small, large)
+```
+
+The tests also pass the named kind through an import. They reject
+`chosen(5u8, 5u8)` during checking. A number cannot fill a slot for a
+kind, even when the kind describes that number.
+
+Four groups advanced from 239 to 243 of 283 in the
+[ledger](draft16-platform.csv). Each group counts once across all
+settings, test functions and loading routes.
+
+| Group | First observation | Production evidence |
+| --- | --- | --- |
+| [C-0460](../../../src/runtime/tests/support/lexical_constants.rs) · closed constants | At `1a5a667ef3`, two nested functions read the module text and Boolean instead of the local values. Capturing a row hit `a change of aggregate storage kind`. Numeric capture returned the expected 7. | At `0b26394a3d`, the two values were `"local"` and `false`. A function using its module's [2 3] m row with 4 m returned 9 m even when its caller had [11 12] m. Nested captures of sensor samples, activation values, contexts and owners were refused before execution. |
+| [S-0201](../../../src/runtime/tests/support/declaration_identity.rs) · passing kinds | Before `b6f6293662` the compiler reported `unsupported scalar expression or recursive call` for the literal argument and `unknown scalar t` for the named one. A number in the kind position was already refused. | The two specializations returned 5u8 and 9007199254740993u64. A published matrix kind decoded with axes 2 and 3. A meter alias matched meters. Feet and a different float width were distinct. A re-exported nominal alias retained its origin without disclosing the private representation. |
+| [C-0166](../../../src/runtime/tests/support/linked_exports.rs) · imported rights | At `b6f6293662` a direct or re-exported opaque packet already moved once. An independent client compiled against decoded interfaces. Existing nominal access checks refused a stale owner and a private constructor. | Both import orders passed through the same nominal alias and generic call, publishing 3 ft as `0x3fed42c3c9eecbfb` m. Both programs staged and committed the same sends. The compiler now locates the rejected operation in each client. |
+| [C-0420](../../../src/runtime/tests/support/linked_exports.rs) · location and rollback | At `b6f6293662`, a stale packet was reported on line 6 with no distinction between two calls on that line. The first repair pointed one byte before `+`. The rejected turns already preserved 5 m. | At `d08e1f2caa` the stale uses point to byte 11 or 24. Addition of mismatched dimensions points to byte 22 or 25 as the spacing changes. One successful turn halved 10 m and delivered once. Each failed repeat staged one send, preserved 5 m and delivered nothing. Replacing the divisor with one committed 5 m and delivered the second message. |
+
+Tests compare fresh loads from source, an in-memory artifact and decoded
+bytecode with optimizations off and on. Static failures stop before
+artifact creation. The linked client also runs against body-free decoded
+interfaces during checking. The compiler reports one-based byte columns
+for these operation occurrences in the diagnostic text. Bare operands
+without an operation site still rely on the surrounding context.
+
+### What the compiler reuses
+
+| Revision | Production +/− | Tests +/− | Change |
+| --- | ---: | ---: | --- |
+| `0b26394a3d` | 272/142 | 222/0 | Name and index reads share the binding lookup. Record free inputs where they are read. Local functions and lambdas carry approved constant edges. Resolve imported constants in dependency order in the defining module. Removed the indexed lookup and numeric capture map as independent sources of binding decisions. |
+| `b6f6293662` | 260/121 | 202/0 | A checked value edge retains its kind for calls, selectors and returns. Removed the separate numeric operand and scalar-only kind encoder. Closed kinds feed the existing `KindExpr` and `ReifiedKind` encoder. The public identity of an opaque kind is distinct from owning an instance. |
+| `d08e1f2caa` | 52/6 | 192/0 | Write evidence and operation diagnostics now use the same retained syntax coordinates. The compiler skips leading spacing before measuring the operator column. |
+
+Existing bytecode and interface formats suffice. Recompile affected
+programs to bind the right constants and emit the new kind identities.
+Quantity names encode representation, exact scale, optional interval
+and ordered dimensions. Nominal names carry the origin and a digest of
+any arguments. A stored kind gets a semantic key for migration. Kinds
+that require an unsupported storage identity, including a function or
+context as a published kind value, still fail explicitly.
+
+The three remaining `typed_*.rs` files grew from 3,987 to 4,038 lines
+(+225/−174). The seven original files had 4,754 lines at `7e6bf7f6fa`.
+The retirement audit still finds 14 references and exits 1. Separate
+document eligibility decisions, the linked checker and separate scalar
+and aggregate traversal remain under [#1034](https://github.com/mech-lang/mech/issues/1034).
+The four groups bring [#1035](https://github.com/mech-lang/mech/issues/1035)
+to 30 of 31. S-0678 remains open. These cases do not prove that all
+mandatory scheduling, isolation, recovery and successor obligations cross
+module boundaries or that every missing obligation prevents admission.
+
+### Reproducing the module checks
+
+The core suite passed 487 tests. The compiler-only run passed 540 and
+the resident engine run passed 1,390. The core build with `no_std` and
+three isolated engine feature checks passed. The runtime passed 903 unit,
+231 graph and 69 source tests. Its manual admission profiler was ignored.
+The ledger audit found 453 credited rows from 55 revisions, 219 Rust names
+and two documented CLI controls. All 11 counter tests passed.
+
+The focused module set passed 26/26. The three additional artifact
+suites passed 6, 12 and 3 tests. The clean-source linked iteration
+executable test remained explicitly ignored. Standalone physics AOT,
+the browser canary and full synchronous Metal EKF execution were outside
+this rerun.
+
+Four selected conformance tests passed with hardware required. The filter
+left 220 tests unexecuted in this binary.
+`checked_call_boundaries` ran the imported row, nested captures, kind
+values and linked packet client in both optimization modes on all four
+executors. For the last decoded load of the imported row case the
+measured arithmetic was `4 + 2 + 3` meters. All eight runs returned 9 m.
+
+| Executor | Host lanes | Dispatched lanes | Kernels | Readbacks |
+| --- | ---: | ---: | ---: | ---: |
+| Interpreter | 2 | 0 | 0 | 0 |
+| Resident CPU | 0 | 2 | 2 | 0 |
+| Native JIT | 0 | 2 | 2 | 0 |
+| Apple M3 Metal | 0 | 2 | 2 | 2 |
+
+These counts were the same with optimization off and on. They measure
+the two additions. Name resolution, kind encoding, authorization and
+transaction coordination remain host work. Running those tests with
+a Metal executor does not put those activities on the device.
+
+The [starting native job](https://github.com/mech-lang/mech/actions/runs/52485393894/job/162370335434)
+reported 63 passes, ten failures and two ignored cases. Comparing its log
+to the [base job](https://github.com/mech-lang/mech/actions/runs/51489184203/job/159120607946)
+matched all ten names and the individual reasons in the [CI controls](#ci-controls).
+These were three incompatible function argument diagnostics, two local
+annotation errors, two range endpoint errors, two differing pairs of
+counts and one missing factory lookup. The [CLI selection](https://github.com/mech-lang/mech/actions/runs/52485393894/job/162370335565)
+and the [base selection](https://github.com/mech-lang/mech/actions/runs/51489184203/job/159120607940)
+listed the same 101 tests in the same order. The checker expects three.
+Neither run qualified those executables. [#1055](https://github.com/mech-lang/mech/issues/1055)
+remains open.
+
+The [formatting job](https://github.com/mech-lang/mech/actions/runs/52485393894/job/162370335084)
+also failed. Comparing Rust changes between `1a5a667ef3` and `d08e1f2caa`
+against rustfmt found no differences in the edited hunks. There were
+61 pre-existing differences elsewhere in `frontend.rs`. This check
+covers only the changes in this series.
+
+Use the [size verification commands](#reproducing-the-size-checks)
+below for the same feature profiles. The full graph run includes all
+three module suites. For a focused run and the evidence by requirement,
+use the following commands.
+
+```sh
+export CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_INCREMENTAL=0
+export CARGO_TARGET_DIR=target/graph-tests
+runtime_features=full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks
+cargo test --locked --offline -p mech-runtime --no-default-features --features "$runtime_features" \
+  --test draft16_graph -- --test-threads=3 declaration_identity lexical_constants linked_exports
+python3 -B scripts/draft16_progress.py --case S-0201 --case C-0460 --case C-0166 --case C-0420
+git diff --numstat 1a5a667ef3 d08e1f2caa
+```
+
 ## Public sizes across opaque calls
 
 A client can check that two packets have the same width without seeing
@@ -4192,7 +4324,7 @@ at the receiver with `arithmetic requires matching dimensions`. The
 `source-semantics/unsupported-checked-call` and
 `unsupported scalar representation`. The CLI's initial observation
 of 10 for the writer and division control says nothing about failed
-turns. See the runtime rollback controls and the open combined case
+turns. See the runtime rollback controls and the subsequent combined case
 [C-0559](https://github.com/mech-lang/mech/issues/1040).
 
 ## CI controls
