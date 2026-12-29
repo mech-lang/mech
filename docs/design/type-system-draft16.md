@@ -10,6 +10,15 @@ source or bytecode. Unsupported programs fail during compilation.
 
 See the [verification percentage and work list](draft16-implementation-plan.md#work-list-for-pr-1030).
 
+**Use the same equality for measurement keys and comparisons.** An
+inferred map can distinguish three lengths that would round to the same
+binary64 number in meters. Use `keys{distance}` or `keys[distance]`.
+A map with an explicit storage unit converts its keys at that boundary.
+A duplicate after conversion is an error. No source migration is needed
+for a homogeneous map. Mixed keys use `core/quantity-key` and require a
+runtime with that operation. See the [lookup and rollback cases](measurements/draft16-platform.md#measurements-as-collection-keys)
+for details of the physical tuple stored in snapshots.
+
 **Check the receiver and its inputs.** A helper can forward an index
 bounded by its row width. A test such as `i <= row_length` can supply
 the upper bound in the selected arm. A measurement of a different row or

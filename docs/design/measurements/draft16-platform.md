@@ -9,6 +9,7 @@ requirements. This comparison starts at `ce6b77b561` on
 fetched. The specification date is 21 December 2026. MechScript is deferred.
 
 See the [verification percentage](../draft16-implementation-plan.md#work-list-for-pr-1030),
+[measurements as collection keys](#measurements-as-collection-keys),
 [dependent intervals across calls and turns](#dependent-intervals-across-calls-and-turns),
 [checked intervals and measurement contracts](#checked-intervals-and-measurement-contracts),
 [ordered calls and optional inputs](#ordered-calls-and-optional-inputs),
@@ -2659,6 +2660,140 @@ python3 -B scripts/draft16_progress.py --case C-0416 --case C-0559
 python3 -B scripts/draft16_progress.py --check --audit-references --since 56d3c673a7
 ```
 
+## Measurements as collection keys
+
+One more requirement, C-0390 in §11.4.3, concerns a difference you can
+observe without a debugger. A measurement can be rounded when stored in
+meters. Using it as a key preserves the represented value until an explicit
+store requests that rounding.
+
+```mech
+low<in_f64> := 7
+middle<m_f64> := 0.1778
+high<in_f64> := 7.000000000000001
+keys := {(low): 1u64, (middle): 2u64, (high): 3u64}
+keys{middle}
+```
+
+The result is `2u64`. The other lookups return 1 and 3. Forcing both
+inch keys through a declared `m_f64` store first makes them equal. That
+map must be rejected for a duplicate key. An inferred set containing
+12 inches, one foot and the stored binary64 value of 0.3048 meters
+has two elements. Only the first two are equal.
+
+### Where the result changed
+
+The CLI controls used `1438a072cf` with optimizations off and on. The
+production tests use fresh runtimes for source, the compiled artifact
+and decoded bytecode in each configuration.
+
+| Case | Earlier observation | Required and observed after the change |
+| --- | --- | --- |
+| `keys{"hi"}` and `keys["hi"]` on a text map with an unrelated meter declaration | The checked route refused `BraceSubscript` or asked for an integer selector. Without the declaration both already returned 7. | Both forms return binary64 7. Missing keys fail at activation. A live callback selecting a missing key fails twice, preserves 7 m, and recovers. |
+| Mixed set and map above | Both stopped at `incompatible collection element kinds`, including at `3d8fda7992` after repairing selection. | Three entries, also with reversed source order or direct literals. The map of just the two inch keys refuses a lookup for the meter value at activation with `InvalidInput`. |
+| Known equal or incompatible keys | The mixed set control stopped at the common element check. | `12<in>` and `1<ft>` are duplicate keys. Signed zeros likewise compare equal. Time and length fail dimension checking. Equal sets use equal hashes. |
+| Live map with one changing inch key and one fixed foot | Mixed keys could not be constructed. | 13 inches advances to 14. Switching to 12 fails twice at the same `core/composite-pack` node with `InvalidInput`, 14 still visible and zero staged effects. Restoring the original callback commits 15. |
+
+### Decisions and compatibility
+
+| Commit | Lines added and removed | What changed |
+| --- | ---: | --- |
+| `3d8fda7992` | +123 / −8 | A map selection uses the checked key and the existing cell address path. A brace no longer needs its own refusal and a bracket no longer forces a map key through integer indexing. |
+| `bea6a92d96` | +550 / −73 | The comparison planner and collections share the representation check. A checked projection on each occurrence replaces the single common storage conversion for heterogeneous inferred keys. Duplicate detection uses the same reduced values as equality. A verifier test drops a projection before emission and requires a diagnostic at that occurrence. |
+
+The new bound operation `core/quantity-key` runs in the resident exact
+component kernel. The ordinary tuple codec, map and set operations still
+handle packing, hashing and lookup. Each component uses a sign, a binary
+exponent, three numerator words and an odd denominator. The explicit
+exponent preserves subnormals. A map with a single declared storage unit
+keeps its native keys. An alternate-unit lookup can hit only when its
+represented value exactly equals the candidate.
+
+The artifact version is unchanged. Consumers of a mixed-key graph need
+the new operation. The inferred key carries a semantic dimension and
+representation. Raw snapshots expose the component tuples. The mixed key
+has no single source unit, and the wider catalog surface for returning
+keys as source quantities remains unqualified. Across the consolidation
+since `7e6bf7f6fa`, the original typed frontend files have +2,695 / −3,354
+lines. Three files remain with 4,095 lines total, up 49 in these changes.
+Selection still needs the checked aggregate traversal. This work does
+not complete convergence of the ordinary and linked document paths.
+
+### Checks for measurements as keys
+
+At `bea6a92d96` the runtime passed 1,347 tests. Only the manual
+source admission profiler was ignored. The core passed 488 tests and
+the compiler-only and full engine configurations passed 549 and 1,238
+respectively. The core also checked without the standard library.
+`map_keys_all_executors` passed on the interpreter, resident CPU,
+Cranelift JIT and Apple M3 Metal with both optimization settings and all
+three load routes. The exact key projection, hashing and packing run on
+the host for all four. This test makes no device performance claim.
+The direct numeric controls in `host_scaling_at_binary64_limits` check
+source bits as well as comparisons and explicit conversion.
+
+Run the following from the repository root. Remove `--offline` if the
+local Cargo cache needs dependencies. The runtime command includes the
+three new `quantity_keys` tests. The focused host command requires a
+hardware GPU.
+
+```sh
+export CARGO_TARGET_DIR="$PWD/target/graph-tests" CARGO_INCREMENTAL=0
+export CARGO_BUILD_JOBS=4 CARGO_PROFILE_TEST_DEBUG=0 CARGO_PROFILE_DEV_DEBUG=0
+cargo test --offline --locked --target-dir target/graph-tests -p mech-core --features full --lib
+cargo test --offline --locked -p mech-engine --features full_compiler,serde,resident-artifact,mech-core/full --lib --test canonical_source_semantics --test canonical_source_structures --test resident_ekf_artifact_closure --no-fail-fast
+cargo test --offline --locked -p mech-engine --no-default-features --features full_compiler --lib --test memory_runtime --test canonical_source_semantics --no-fail-fast
+cargo test --offline --locked -p mech-runtime --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks --lib --test canonical_constant_binding --test source_acceptance --test draft16_graph --no-fail-fast -- --test-threads=2
+cargo check --locked --offline --target-dir target/graph-tests -p mech-core --no-default-features --features no_std
+CARGO_BUILD_JOBS=2 MECH_REQUIRE_GPU=1 cargo test --offline --locked -p mech-gpu -p mech-stdlib --no-default-features --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native,mech-gpu/draft16-native,mech-gpu/draft16-gpu --test draft16_conformance --target-dir target/graph-tests --no-fail-fast -- --nocapture --test-threads=1 map_keys_all_executors
+python3 -B scripts/draft16_progress.py --check --audit-references --by-outcome --since 1438a072cf
+python3 -B -m unittest discover -s scripts/tests -p 'test_draft16_progress.py'
+```
+
+The percentage counts requirements. The new `--by-outcome` view counts
+each complete group once per observed stage. It includes setup and child
+rows, and excludes incomplete groups. For instance, C-0390 appears in
+the publication, compile rejection and abort rows. Each of those rows
+increases by one while the score increases by just one group. The
+citation audit checked 544 rows from 76 revisions, 318 Rust function
+names and two documented CLI controls. The 12 counter tests passed.
+The audit checks names and revisions. Only the suites execute Mech.
+
+### An open arithmetic requirement
+
+In S-0509 a fixed integer power must raise the unit, scale and magnitude
+together. On `1438a072cf` both optimization settings agreed on each of
+these CLI cases. Use `mech --no-config run`, then repeat with `--no-opt`.
+
+```mech
+d<m> := 10
+x := d ^ 2
+x
+```
+
+Replacing the power by `d * d` returned 100. The power stopped at graph
+construction with `missing checked arithmetic plan for ^`. A row of two
+centimeter values raised to the same power stopped with `missing matrix
+lane plan`. The ordinary expression `2 ^ 3` returned 8. The same expression
+after an unrelated meter declaration hit the scalar refusal. By contrast,
+a time-valued exponent and a live exponent on a length were rejected
+during checking. The checker currently returns a value for the fixed
+power without recording the operand decision the graph needs. This
+group remains open in [#1043](https://github.com/mech-lang/mech/issues/1043).
+
+On the [previous CI run](https://github.com/mech-lang/mech/actions/runs/52546067200/job/162578142899),
+the same-binary job recorded 63 passes, ten failures and two ignored
+tests. The [base job](https://github.com/mech-lang/mech/actions/runs/51489184203/job/159120607946)
+had 62 passes, ten failures and two ignored. All ten failing names and
+first diagnostics matched after normalizing line numbers and paths.
+This comparison covers those jobs only. For the Rust files touched in
+this change, `rustfmt --edition 2024 --config skip_children=true --check`
+reported differences in `operation_contract/maintained.rs`,
+`resident/general/mod.rs` and `numeric/linkage_factories.rs`.
+I compared the sequences of lines rustfmt would add and remove with the
+same invocation at `1438a072cf`. They were identical for all three files.
+All other Rust files touched here passed. The full formatting gate is open.
+
 ## Dependent intervals across calls and turns
 
 One requirement in [the ledger](draft16-platform.csv), S-0324, covers all
@@ -2811,7 +2946,9 @@ remain separate. Rustfmt on the 26 changed Rust files now reports only
 `function_argument_shape.rs` and `measurements.rs` are gone. The CI
 observations above apply to the previous head.
 
-### Comparison and collection keys remain separate checks
+### Initial comparison and collection key controls
+
+The [later key checks](#measurements-as-collection-keys) address these failures.
 
 For C-0390 I ran ten CLI cases on `47fbdcdd82` with and without
 `--no-opt`, then repeated with `tag<m> := 4` before the declarations.

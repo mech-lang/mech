@@ -3,7 +3,7 @@
 ## Work list for PR #1030
 
 <!-- draft16-progress -->
-**95.4% verified** · 270 of 283 groups complete · 11 partial · 2 unverified
+**95.8% verified** · 271 of 283 groups complete · 10 partial · 2 unverified
 
 Each required group in the [case ledger](measurements/draft16-platform.csv)
 counts once. A group earns credit when its parent and **every** recorded
@@ -56,13 +56,13 @@ backend qualification and green integration checks.
 <!-- draft16-outcomes -->
 | Observed outcome | Completed groups |
 | --- | ---: |
-| Result published | 224 |
-| Compile rejection | 151 |
+| Result published | 225 |
+| Compile rejection | 152 |
 | Admission rejection | 11 |
-| Turn aborted | 51 |
+| Turn aborted | 52 |
 | Regression passed | 28 |
 
-These rows overlap. Each of the 270 distinct completed groups earns one point, even when it covers several outcomes.
+These rows overlap. Each of the 271 distinct completed groups earns one point, even when it covers several outcomes.
 <!-- /draft16-outcomes -->
 
 The stages come from the [ledger](measurements/draft16-platform.csv).
@@ -90,7 +90,7 @@ contribute more. Unverified means the ledger lacks evidence for that group.
 | §10 Worked examples | 100.0% | 4/4 | 0 | 0 |
 | §11.1 Revised compiler baseline | 100.0% | 30/30 | 0 | 0 |
 | §§11.2–11.3 Interfaces, syntax and inference | 100.0% | 33/33 | 0 | 0 |
-| §11.4 Numeric and dimensional results | 97.9% | 47/48 | 1 | 0 |
+| §11.4 Numeric and dimensional results | 100.0% | 48/48 | 0 | 0 |
 | §§11.5–11.8 Calls, bounds, names and scope | 100.0% | 46/46 | 0 | 0 |
 | §11.9 Combined cases, recovery and write limits | 100.0% | 41/41 | 0 | 0 |
 | §§12–13 and Appendix A Implementation and migration | 50.0% | 3/6 | 1 | 2 |
@@ -108,7 +108,7 @@ evidence. Issue closure and CI checks are tracked separately.
 <!-- draft16-issues -->
 | Issue | Verified | Complete | Partial | Unverified |
 | --- | ---: | ---: | ---: | ---: |
-| [#1043](https://github.com/mech-lang/mech/issues/1043) · 6 left | 94.6% | 106/112 | 6 | 0 |
+| [#1043](https://github.com/mech-lang/mech/issues/1043) · 5 left | 95.5% | 107/112 | 5 | 0 |
 | [#1034](https://github.com/mech-lang/mech/issues/1034) · 2 left | 50.0% | 2/4 | 1 | 1 |
 | [#1039](https://github.com/mech-lang/mech/issues/1039) · 2 left | 85.7% | 12/14 | 2 | 0 |
 | [#1044](https://github.com/mech-lang/mech/issues/1044) · 2 left | 33.3% | 1/3 | 1 | 1 |
@@ -138,7 +138,6 @@ observations and missing checks.
 | S-0836 · §9.1 | partial | Invalidate observation evidence when its version changes | [#1034](https://github.com/mech-lang/mech/issues/1034) |
 | S-0854 · §9.3 | partial | Require exactly one retained successor on success | [#1039](https://github.com/mech-lang/mech/issues/1039) |
 | S-0867 · §9.4 | partial | Keep rollback storage separate from logical ownership | [#1039](https://github.com/mech-lang/mech/issues/1039) |
-| C-0390 · §11.4.3 | partial | Check reverse order, pairwise inequality and three distinct mixed-unit keys where supported. Explicit `m_f64` stores of both inch values equal `middle`. Twelve inches equal one foot. Both fall below stored `0.3048` meters but round to it on conversion. | [#1043](https://github.com/mech-lang/mech/issues/1043) |
 | C-0603 · §12.2 | unverified | Enforce conversions, witnesses, ownership and provider access before use | [#1034](https://github.com/mech-lang/mech/issues/1034) |
 | C-0610 · §12.3 | partial | Verify all execution observations including matching-unit code generation | [#1044](https://github.com/mech-lang/mech/issues/1044) |
 | C-0653 · §13.1 | unverified | Require identical observations from source and wire | [#1044](https://github.com/mech-lang/mech/issues/1044) |
@@ -190,7 +189,15 @@ had 19 of 38 required issues closed (50.0%). The open work comprises 11
 language and qualification issues, five CI issues and three stack issues.
 Four follow-ups are outside that count.
 
-**Current checkpoint.** [Dependent intervals across calls and turns](measurements/draft16-platform.md#dependent-intervals-across-calls-and-turns)
+**Current checkpoint.** [Measurements as collection keys](measurements/draft16-platform.md#measurements-as-collection-keys)
+earn one group, C-0390. A map can keep three nearby inch and meter values
+apart until a programmer chooses a storage unit. Converting them all to
+binary64 meters deliberately loses that distinction. Checking scalar
+comparisons alone left this group open. Use
+`python3 scripts/draft16_progress.py --by-outcome --case C-0390` to see
+the lookup results and what happens when a tick creates a duplicate.
+
+**Earlier checkpoint.** [Dependent intervals across calls and turns](measurements/draft16-platform.md#dependent-intervals-across-calls-and-turns)
 earn one group, S-0324. A helper that accepts an index checked against
 a row can pass it to a separately compiled function. If the row changes,
 the old measurement cannot authorize a read. Two failed attempts preserve
