@@ -101,6 +101,7 @@ log(@out, "hi")"#
     independent_arguments(executor, options);
     named_arguments(executor, options);
     composed_calls(executor, options);
+    checked_writer_expressions(executor, options);
     for (kind, call) in [
         ("limited", "slot(@out, \"x\")"),
         ("quiet", "slot(@out, \"x\")"),
@@ -530,4 +531,227 @@ fn source_context_obligations_precede_host_access() {
             "{source}: {msg}"
         );
     }
+}
+
+// A checked call's effect contract is independent of its result type.
+fn checked_writer_expressions(executor: &GraphNumericBackend, options: Optimizations) {
+    pure_text_from_a_quantity_uses_checked_arguments(executor, options);
+    a_send_can_return_a_quantity_to_an_expression(executor, options);
+    a_selected_writer_returns_a_quantity_and_checks_only_the_active_body(executor, options);
+    write_limit_bindings(executor, options);
+    checked_prefix_before_failure(executor, options);
+}
+
+fn pure_text_from_a_quantity_uses_checked_arguments(
+    executor: &GraphNumericBackend,
+    options: Optimizations,
+) {
+    let source = r#"describe(x<m>) => <string>
+  ├ * if x > 1<m> => "far"
+  └ * => "near".
+describe(150<cm>)"#;
+    writer_routes(executor, options, source, false, |rt, sink, _| {
+        let value = rt.program_output_value().unwrap().unwrap();
+        assert_eq!(
+            value.value().canonical_data_draft().unwrap(),
+            mech_core::ValueDataDraft::String("far".into())
+        );
+        assert!(sink.0.lock().unwrap().is_empty());
+    });
+}
+
+const REPORT: &str = r#"+> relay/{<logger>}
++> @out := cli/stdout
+report(@dest<logger>, label<string>, x<m_u32>) => (result<m_u32>) :=
+  @dest/line <- label
+  result := x + 1<m_u32>.
+"#;
+
+fn a_send_can_return_a_quantity_to_an_expression(
+    executor: &GraphNumericBackend,
+    options: Optimizations,
+) {
+    let source =
+        format!("{REPORT}answer<m_u32> := report(@out, \"observed\", 6<m_u32>) + 2<m_u32>\nanswer");
+    writer_routes(executor, options, &source, true, |rt, sink, _| {
+        assert_eq!(sink.0.lock().unwrap().concat(), "observed\n");
+        let result = rt.program_output_value().unwrap().unwrap();
+        assert!(matches!(
+            result.value().data(),
+            mech_core::ValueData::U32(9)
+        ));
+    });
+}
+
+fn a_selected_writer_returns_a_quantity_and_checks_only_the_active_body(
+    executor: &GraphNumericBackend,
+    options: Optimizations,
+) {
+    let source = format!(
+        r#"{REPORT}<reporter> := <(logger, string, m_u32) => m_u32>
+<single> := <writes-at-most(reporter, 1)>
+silent(@dest<logger>, label<string>, x<m_u32>) => <m_u32> := x.
+halve(@dest<logger>, label<string>, x<m_u32>) => (result<m_u32>) :=
+  @dest/line <- label
+  result := x / 2.
+sends-two(@dest<logger>, label<string>, x<m_u32>) => (result<m_u32>) :=
+  @dest/line <- "unexpected"
+  @dest/line <- label
+  result := x.
+forward(f<single>, @dest<logger>, x<m_u32>) => <m_u32> := f(@dest, "step", x).
+<+ silent
+<+ report
+<+ halve
+<+ sends-two
+~slot<single> := silent
+~d<m_u32> := 5
+~> tick {{
+  before := d
+  d = forward(slot, @out, before)
+}}
+d"#
+    );
+    writer_routes(executor, options, &source, true, |rt, sink, _| {
+        let state = |rt: &mech_runtime::MechRuntime, expected| {
+            assert!(
+                matches!(rt.root_symbol_value("d").unwrap().value().data(), mech_core::ValueData::U32(n) if *n == expected)
+            );
+        };
+        rt.step_active_program().unwrap();
+        state(rt, 5);
+        assert!(sink.0.lock().unwrap().is_empty());
+        rt.select_callback("slot", "main", "halve").unwrap();
+        for _ in 0..2 {
+            let failure = rt.step_active_program().unwrap_err();
+            assert!(format!("{failure:?}").contains("Arithmetic"), "{failure:?}");
+            assert_eq!(rt.resident_staged_effect_count(), Some(1));
+            assert!(sink.0.lock().unwrap().is_empty());
+            state(rt, 5);
+        }
+        rt.select_callback("slot", "main", "report").unwrap();
+        assert!(rt.select_callback("slot", "main", "sends-two").is_err());
+        rt.step_active_program().unwrap();
+        state(rt, 6);
+        assert_eq!(sink.0.lock().unwrap().concat(), "step\n");
+        rt.select_callback("slot", "main", "halve").unwrap();
+        rt.step_active_program().unwrap();
+        state(rt, 3);
+        assert_eq!(sink.0.lock().unwrap().concat(), "step\nstep\n");
+    });
+}
+
+fn rejected_write_limit(source: &str, options: Optimizations, bound: u64, actual: u64) {
+    let e = builder(Sink::default(), true)
+        .build_compiler()
+        .unwrap()
+        .with_graph_optimizations(options)
+        .compile_source_artifact(source)
+        .err()
+        .expect("write limit must fail before activation");
+    let detail = format!("{e:?}");
+    assert!(
+        detail.contains("CanonicalProgramCompilationError")
+            && detail.contains(&format!("write limit {bound} exceeded"))
+            && detail.contains(&format!("bound {actual}"))
+            && !detail.contains("unsupported"),
+        "{source}\n{detail}"
+    );
+}
+
+// §11.9.2. Bind once and use the declared contract at the next binding.
+fn write_limit_bindings(executor: &GraphNumericBackend, options: Optimizations) {
+    let declarations = CLIENT.split_once("~slot").unwrap().0;
+    let ok = format!(
+        r#"{declarations}silent<quiet> := echo
+one<limited> := log
+also-valid<limited> := silent
+"#
+    );
+    for (binding, bound, actual) in [
+        ("too-many<limited> := twice", 1, 2),
+        ("may-write<quiet> := one", 0, 1),
+        ("loud<quiet> := twice", 0, 2),
+    ] {
+        rejected_write_limit(&format!("{ok}{binding}"), options, bound, actual);
+    }
+    let program = format!(
+        r#"{ok}first<writer> := echo
+second<writer> := log
+third<writer> := twice
+first(@out, "silent")
+second(@out, "y")
+third(@out, "x")
+one(@out, also-valid(@out, "z"))"#
+    );
+    writer_routes(executor, options, &program, true, |rt, sink, _| {
+        assert_eq!(sink.0.lock().unwrap().concat(), "y\naudit\nx\nz\n");
+        assert_eq!(
+            rt.drain_resident_evidence().unwrap().receipts[0]
+                .1
+                .body
+                .effect_count,
+            4
+        );
+    });
+}
+
+// Send sites after a failing operation do not count as staged, and failed
+// prefixes never become deliveries. A new selection must recover in order.
+fn checked_prefix_before_failure(executor: &GraphNumericBackend, options: Optimizations) {
+    let source = format!(
+        r#"{REPORT}<reporter> := <(logger, string, m_u32) => m_u32>
+<single> := <writes-at-most(reporter, 1)>
+before(@dest<logger>, label<string>, x<m_u32>) => (r<m_u32>) :=
+  @dest/line <- "audit"
+  @dest/line <- label
+  r := x / 2.
+after(@dest<logger>, label<string>, x<m_u32>) => (r<m_u32>) :=
+  half<m_u32> := x / 2
+  @dest/line <- "audit"
+  @dest/line <- label
+  r := half.
+<+ report
+<+ before
+<+ after
+~slot<reporter> := before
+~d<m_u32> := 5
+~> tick {{
+  d = slot(@out, "message", d)
+}}
+d"#
+    );
+    rejected_write_limit(
+        &source.replace("slot<reporter>", "slot<single>"),
+        options,
+        1,
+        2,
+    );
+    writer_routes(executor, options, &source, true, |rt, sink, _| {
+        let state = |rt: &mech_runtime::MechRuntime| match rt
+            .root_symbol_value("d")
+            .unwrap()
+            .value()
+            .data()
+        {
+            mech_core::ValueData::U32(n) => *n,
+            data => panic!("expected m_u32, got {data:?}"),
+        };
+        for (target, staged) in [("before", 2), ("after", 0)] {
+            rt.select_callback("slot", "main", target).unwrap();
+            for _ in 0..2 {
+                let e = rt.step_active_program().unwrap_err();
+                assert!(format!("{e:?}").contains("Arithmetic"), "{e:?}");
+                assert_eq!(rt.resident_staged_effect_count(), Some(staged), "{target}");
+                assert!(sink.0.lock().unwrap().is_empty());
+                assert_eq!(state(rt), 5);
+            }
+        }
+        rt.select_callback("slot", "main", "report").unwrap();
+        rt.step_active_program().unwrap();
+        assert_eq!(state(rt), 6);
+        rt.select_callback("slot", "main", "before").unwrap();
+        rt.step_active_program().unwrap();
+        assert_eq!(state(rt), 3);
+        assert_eq!(sink.0.lock().unwrap().concat(), "message\naudit\nmessage\n");
+    });
 }

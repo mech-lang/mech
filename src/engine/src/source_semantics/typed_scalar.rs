@@ -66,7 +66,7 @@ pub(super) struct Scalars<'g> {
     pub(super) builder: &'g mut SemanticBuilder,
     pub(super) program: &'g crate::draft16::Verified<'g>,
     pub(super) syntax: &'g SyntaxNode,
-    pub(super) remaining: &'g mut usize,
+    pub(super) emission: &'g mut Emission,
 }
 
 impl Scalars<'_> {
@@ -364,7 +364,8 @@ impl Scalars<'_> {
         slots: &super::tick::Slots<'_>,
     ) -> Result<Scalar> {
         let depth = depth.max(self.depth);
-        *self.remaining = self
+        self.emission.remaining = self
+            .emission
             .remaining
             .checked_sub(1)
             .ok_or_else(|| self.error("excessive scalar specialization"))?;
@@ -422,15 +423,6 @@ impl Scalars<'_> {
                 }
                 Err(self.error(format!("missing checked arithmetic plan for {op}")))
             }
-            Expr::Call(name, args, _, site)
-                if depth < 32
-                    && let Some(slot) = slots.get(name.as_str()) =>
-            {
-                let call = site
-                    .get()
-                    .ok_or_else(|| self.error("an unchecked callback"))?;
-                slot.call(self, module, locals, args, depth + 1, slots, call)
-            }
             Expr::Call(..) | Expr::Project(..) if depth < 32 => {
                 let (edge, result) = self.invocation(module, locals, expr, slots)?;
                 Scalar::declared(edge, result)
@@ -440,30 +432,66 @@ impl Scalars<'_> {
         }
     }
 
-    /// Replaceable slots have already admitted each concrete target. Their
-    /// argument edges belong to the caller, outside the selected arm.
-    pub(super) fn slot_target(
+    /// Alternatives share the caller's already converted argument edges.
+    /// Only the chosen target may evaluate a fallible instruction or stage
+    /// a send. The declared limit is unchanged by the linked inventory.
+    fn selected_call(
         &mut self,
-        caller: &Module,
-        origin: &str,
-        args: &[Scalar],
-        depth: usize,
-    ) -> Result<Scalar> {
-        let (module, f) = self
-            .program
-            .resolve(origin, None, None)
-            .map_err(|e| self.error(e))?;
-        let mut values = Vec::with_capacity(args.len());
-        for (param, arg) in f.signature.inputs.iter().zip(args) {
-            values.push(Operand::Numeric(
-                self.convert_kind(caller, arg.clone(), &param.kind, Destination::Argument)?
-                    .edge(),
-                &param.kind,
-            ));
+        slot: &tick::Slot<'_>,
+        call: &crate::draft16::CheckedCall,
+        args: &[Operand<'_>],
+    ) -> Result<PendingValue> {
+        let program = self.program;
+        let depth = self.depth + 1;
+        let syntax = self.syntax;
+        let emission = &mut *self.emission;
+        let body = |builder: &mut SemanticBuilder, emission: &mut Emission, origin: &str| {
+            let (home, f) = program
+                .resolve(origin, Some(call), None)
+                .map_err(|message| internal(SourceSemanticAnchor::for_node(syntax), message))?;
+            let mut frame = Scalars {
+                builder,
+                program,
+                depth,
+                syntax,
+                aggregates: None,
+                emission,
+            };
+            frame.inline_body(home, f, args, depth, &call.sizes.returns, None)
+        };
+        if call.summary.writes == Bound::ZERO {
+            return self.builder.select_cases(
+                slot.selected,
+                slot.origins.len(),
+                syntax,
+                |builder, i| body(builder, emission, slot.origins[i]),
+            );
         }
-        let edge = self.inline_body(module, f, &values, depth, &Default::default(), None)?;
-        Scalar::declared(edge, &f.signature.result)
-            .ok_or_else(|| self.error("non-numeric callback result"))
+        let prior = emission.writes;
+        let parent = emission.guard;
+        let mut maximum = Bound::ZERO;
+        let mut results = Vec::with_capacity(slot.origins.len());
+        for (index, origin) in slot.origins.iter().enumerate() {
+            let guard = self
+                .builder
+                .selector_guard(slot.selected, index, parent, syntax)?;
+            emission.guard = Some(guard);
+            emission.writes = Bound::ZERO;
+            let result = self
+                .builder
+                .ordered_region(Region::Guard(guard), syntax, |builder| {
+                    body(builder, emission, origin)
+                })?;
+            maximum = maximum.max(emission.writes);
+            results.push(result);
+        }
+        emission.guard = parent;
+        if maximum > call.summary.writes {
+            return Err(self.error("a linked alternative exceeds the checked call bound"));
+        }
+        emission.writes = prior.sequence(maximum);
+        self.builder
+            .select_cases(slot.selected, results.len(), syntax, |_, i| Ok(results[i]))
     }
 
     /// A projection has exactly the same checked call as its explicit form.
@@ -506,6 +534,13 @@ impl Scalars<'_> {
         for (source, arg) in args.iter().enumerate() {
             let i = plan.order.parameter(source);
             let param = &plan.signature.inputs[i].kind;
+            if matches!(param, Kind::Context(_)) {
+                let Expr::Name(key) = arg else {
+                    return Err(self.error("expected a context argument"));
+                };
+                values.push(self.context(caller, key)?);
+                continue;
+            }
             if matches!(param, Kind::Function(..)) {
                 let target = match arg {
                     Expr::Lambda(_, _, site) => Operand::Lambda(
@@ -518,7 +553,10 @@ impl Scalars<'_> {
                         .map(Operand::function)
                         .or_else(|| {
                             let Expr::Name(key) = arg else { return None };
-                            self.aggregates?.get(key.as_str()).copied()
+                            slots
+                                .get(key.as_str())
+                                .map(Operand::Selector)
+                                .or_else(|| self.aggregates?.get(key.as_str()).copied())
                         })
                         .ok_or_else(|| self.error("missing checked function argument"))?,
                 };
@@ -611,7 +649,10 @@ impl Scalars<'_> {
         }
         let target = match &plan.target {
             Dispatch::Linked(id) => Some(Operand::Function(id, None)),
-            Dispatch::Slot(_) => self.aggregates.and_then(|s| s.get(name)).copied(),
+            Dispatch::Slot(_) => slots
+                .get(name)
+                .map(Operand::Selector)
+                .or_else(|| self.aggregates.and_then(|s| s.get(name)).copied()),
             _ => None,
         };
         // The checker has already proved the kind and unit substitutions.
@@ -629,6 +670,17 @@ impl Scalars<'_> {
             return Ok(edge);
         }
         let (home, body, captures) = match target {
+            Some(Operand::Selector(slot)) => {
+                let invoke = |frame: &mut Scalars<'_>| {
+                    frame.check_arguments(&plan.sizes.inputs, &values, None)?;
+                    frame.selected_call(slot, plan, &values)
+                };
+                return if plan.sizes.inputs.is_empty() {
+                    invoke(self)
+                } else {
+                    self.ordered_value(invoke)
+                };
+            }
             Some(Operand::Function(id, instance)) => {
                 let (home, body) = self
                     .program
@@ -748,7 +800,7 @@ impl Scalars<'_> {
                     syntax,
                     depth: self.depth,
                     aggregates: None,
-                    remaining: self.remaining,
+                    emission: self.emission,
                 };
                 frame.inline_body(home, body, &args, self.depth + 1, &Default::default(), None)
             },
@@ -765,40 +817,17 @@ impl Scalars<'_> {
         if self.builder.control_depth != 0 {
             return build(self);
         }
-        let pattern = crate::MatchPattern::Wildcard;
-        let trigger = self
-            .builder
-            .constant(BuiltinSchema::Bool, ValueDataDraft::Bool(true));
-        let mut inputs = vec![trigger];
-        let mut captures = Vec::new();
-        let syntax = self.syntax;
-        self.builder.begin_control_tree();
-        let (block, schema) = self.builder.control_block_with(
-            syntax,
-            &pattern,
-            &BTreeMap::new(),
-            trigger,
-            &mut inputs,
-            &mut captures,
-            |builder| {
+        self.builder
+            .ordered_region(Region::Sequence, self.syntax, |builder| {
                 build(&mut Scalars {
                     builder,
                     depth: self.depth,
-                    syntax,
+                    syntax: self.syntax,
                     program: self.program,
-                    remaining: self.remaining,
-                    aggregates: None,
+                    emission: self.emission,
+                    aggregates: self.aggregates,
                 })
-            },
-        )?;
-        let arm = PendingMatchArm {
-            pattern,
-            guard: None,
-            body: block,
-        };
-        Ok(self
-            .builder
-            .push_selected(false, inputs, captures, vec![arm], schema, syntax))
+            })
     }
 
     fn inline_body(
@@ -813,7 +842,8 @@ impl Scalars<'_> {
         if depth > 32 {
             return Err(self.error("excessive function specialization depth"));
         }
-        *self.remaining = self
+        self.emission.remaining = self
+            .emission
             .remaining
             .checked_sub(1)
             .ok_or_else(|| self.error("excessive call specialization"))?;
@@ -863,8 +893,11 @@ impl Scalars<'_> {
                 aggregates: Some(&scope),
                 program: self.program,
                 syntax: stmt.checked.source.as_ref().unwrap_or(self.syntax),
-                remaining: self.remaining,
+                emission: self.emission,
             };
+            if callee.provider_update(module, &locals, stmt, &slots)? {
+                continue;
+            }
             let (expr, binding) = match &stmt.form {
                 Form::Evaluate(expr) => (expr, None),
                 Form::Define {
@@ -880,7 +913,7 @@ impl Scalars<'_> {
                         .lexical_assertion(edge, label.clone(), callee.syntax)?;
                     continue;
                 }
-                _ => return Err(callee.error("function requires a pure expression body")),
+                _ => return Err(callee.error("unsupported function-local update")),
             };
             let checked = stmt
                 .checked
@@ -986,7 +1019,7 @@ impl Scalars<'_> {
                             aggregates: Some(scope),
                             program: self.program,
                             syntax: self.syntax,
-                            remaining: self.remaining,
+                            emission: self.emission,
                         };
                         if guard {
                             return graph.boolean(module, locals, expr, depth, &BTreeMap::new());
@@ -1018,7 +1051,7 @@ impl Scalars<'_> {
         let output = output.ok_or_else(|| self.error("empty function match"))?;
         let edge = self
             .builder
-            .push_selected(false, inputs, captures, arms, output, self.syntax);
+            .push_selected(None, inputs, captures, arms, output, self.syntax);
         Ok(edge)
     }
 }

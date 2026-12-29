@@ -6,9 +6,6 @@ use crate::artifact::CallbackSelector;
 use crate::draft16::Signature;
 use sha2::{Digest, Sha256};
 
-#[path = "typed_writer.rs"]
-pub(super) mod writer;
-
 type Result<T> = std::result::Result<T, SourceSemanticError>;
 
 pub(super) type Slots<'a> = BTreeMap<&'a str, Slot<'a>>;
@@ -16,8 +13,7 @@ pub(super) type Slots<'a> = BTreeMap<&'a str, Slot<'a>>;
 #[derive(Clone)]
 pub(super) struct Slot<'a> {
     pub(super) selected: PendingValue,
-    signature: &'a Signature,
-    origins: Vec<&'a str>,
+    pub(super) origins: Vec<&'a str>,
 }
 
 impl<'a> Inliner<'a, '_> {
@@ -31,16 +27,8 @@ impl<'a> Inliner<'a, '_> {
         // Dispatch uses the checked parameter list. The host only needs
         // the selector and the target contract, irrespective of arity or
         // the location of context inputs in that list.
-        let writer = *signature.result == Kind::String;
-        if signature.inputs.iter().any(|p| p.consume)
-            || (!writer
-                && (!matches!(*signature.result, Kind::Numeric(_))
-                    || signature
-                        .inputs
-                        .iter()
-                        .any(|p| !matches!(p.kind, Kind::Numeric(_)))))
-        {
-            return Err(self.unsupported("a callback outside the scalar or text contracts"));
+        if signature.inputs.iter().any(|p| p.consume) {
+            return Err(self.unsupported("a callback with an unverified transfer boundary"));
         }
         let first = module
             .callable_origin(initial)
@@ -53,7 +41,6 @@ impl<'a> Inliner<'a, '_> {
             let origin = f.origin.as_str();
             if !signature.accepts(&f.signature)
                 || f.summary.check_slot_protocol().is_err()
-                || (!writer && (f.summary.writes != Bound::ZERO || !f.summary.requires.is_empty()))
                 || origins.contains(&origin)
             {
                 continue;
@@ -99,11 +86,7 @@ impl<'a> Inliner<'a, '_> {
         };
         Ok((
             id,
-            Slot {
-                selected,
-                signature,
-                origins,
-            },
+            Slot { selected, origins },
             CallbackSelector {
                 name: name.into(),
                 contract,
@@ -169,12 +152,11 @@ impl<'a> Inliner<'a, '_> {
                 self.source,
             )?
         };
-        self.event = Some(if observations.is_empty() {
+        let event = if observations.is_empty() {
             Trigger::Tick(trigger)
         } else {
-            Trigger::Observation("tick", trigger)
-        });
-        let mut text = Scope::new();
+            Trigger::Observation("tick".into(), trigger)
+        };
         let mut slots = BTreeMap::new();
         let mut selectors = BTreeMap::new();
         let mut locals = Locals::new();
@@ -199,45 +181,21 @@ impl<'a> Inliner<'a, '_> {
                 for (name, (value, _, _)) in &observations {
                     locals.insert(name, value.clone());
                 }
-                self.prepare_writer_view(module)?;
-                // The artifact represents external actions as graph nodes.
-                // Keep checked lexical blocks on either side in source order.
-                // A block can change a selector, so bind the current versions
-                // when entering the next group of external actions.
-                for group in module.handlers["tick"]
-                    .chunk_by(|a, b| string_boundary(a) == string_boundary(b))
-                {
-                    if string_boundary(&group[0]) {
-                        self.bind_handler_slots(&mut text, &slots);
-                        self.block(module, &mut text, group, 0)?;
-                    } else {
-                        self.activation_block(
-                            module,
-                            trigger,
-                            group,
-                            &mut slots,
-                            &states,
-                            &mut locals,
-                            &mut values,
-                        )?;
-                    }
+                let required = module.handler_requirements("tick").unwrap_or_default();
+                if module.requirements().iter().any(|a| !required.contains(a)) {
+                    return Err(self.unsupported("a tick missing a checked provider requirement"));
                 }
-                if self.writes > module.handler_writes("tick").unwrap_or(Bound::ZERO)
-                    || module.requirements().iter().any(|a| {
-                        if a.access.operation == ":read" {
-                            return !module
-                                .handler_requirements("tick")
-                                .unwrap_or_default()
-                                .contains(a);
-                        }
-                        !self
-                            .required
-                            .contains(&(a.provider.as_str(), a.access.path.as_str()))
-                    })
-                {
-                    return Err(self.unsupported("a tick exceeding its checked writer contract"));
-                }
-                self.retain_writer_view(module)?;
+                self.begin_effects(required, Some(event.clone()))?;
+                self.activation_block(
+                    module,
+                    trigger,
+                    &module.handlers["tick"],
+                    &mut slots,
+                    &states,
+                    &mut locals,
+                    &mut values,
+                )?;
+                self.finish_effects(module, module.handler_writes("tick").unwrap_or(Bound::ZERO))?;
             }
             let Some(stmt) = module.globals.get(i) else {
                 break;
@@ -260,7 +218,6 @@ impl<'a> Inliner<'a, '_> {
             let kind = self.binding_kind(module, stmt)?;
             if let Some(target) = Operand::bound(stmt) {
                 values.insert(name, target);
-                text.insert(name, target);
                 continue;
             }
             if let Kind::Function(sig) = kind {
@@ -273,14 +230,6 @@ impl<'a> Inliner<'a, '_> {
                     states.insert(name.as_str(), id);
                 }
                 slots.insert(name.as_str(), slot);
-                continue;
-            }
-            if kind == &Kind::String && !*mutable {
-                let v = self.operand(module, &mut text, value, 0)?;
-                if !matches!(v, Operand::Value(_)) {
-                    return Err(self.unsupported("a non-text initializer"));
-                }
-                text.insert(name.as_str(), v);
                 continue;
             }
             // Initialization must satisfy the declaration. The live kind
@@ -375,135 +324,117 @@ impl<'a> Inliner<'a, '_> {
     where
         'a: 'local,
     {
-        let pattern = crate::MatchPattern::Wildcard;
-        let mut inputs = vec![trigger];
-        let mut captures = Vec::new();
         let mut outputs = BTreeMap::new();
         let syntax = self.source;
-        self.builder.begin_control_tree();
-        let (block, schema) = self.builder.control_block_with(
-            syntax,
-            &pattern,
-            &BTreeMap::new(),
-            trigger,
-            &mut inputs,
-            &mut captures,
-            |builder| {
-                for stmt in body {
-                    let mut graph = Scalars {
-                        depth: 0,
-                        aggregates: Some(values),
-                        builder,
-                        program: self.modules,
-                        syntax: stmt.checked.source.as_ref().unwrap_or(syntax),
-                        remaining: &mut self.remaining,
-                    };
-                    if let Form::Assert(label, condition) = &stmt.form {
-                        let edge = graph.boolean(module, locals, condition, 0, slots)?;
-                        graph
-                            .builder
-                            .lexical_assertion(edge, label.clone(), syntax)?;
-                        continue;
-                    }
-                    if let Form::Update {
-                        target,
-                        operator,
-                        value,
-                        checked,
-                    } = &stmt.form
-                    {
-                        let root = match target {
-                            Expr::Name(key) => key.as_str(),
-                            _ => aggregates::address(target).map(|p| p.0).unwrap_or_default(),
+        let activation =
+            self.builder
+                .ordered_region(Region::Activation(trigger), syntax, |builder| {
+                    for stmt in body {
+                        let mut graph = Scalars {
+                            depth: 0,
+                            aggregates: Some(values),
+                            builder,
+                            program: self.modules,
+                            syntax: stmt.checked.source.as_ref().unwrap_or(syntax),
+                            emission: &mut self.emission,
                         };
-                        if let Some(Operand::Numeric(current, kind)) = values.get(root).copied() {
-                            if !states.contains_key(root) {
-                                return Err(graph.error("invalid state update"));
-                            }
-                            let next = graph.updated_value(
-                                module,
-                                locals,
-                                target,
-                                operator,
-                                value,
-                                current,
-                                kind,
-                                slots,
-                                checked.get().map(Box::as_ref),
-                            )?;
-                            outputs.insert(root, next);
-                            if let Some(scalar) = Scalar::declared(next, kind) {
-                                locals.insert(root, scalar);
-                            }
-                            values.insert(root, Operand::Numeric(next, kind));
+                        if graph.provider_update(module, locals, stmt, slots)? {
                             continue;
                         }
-                    }
-                    let (target, expr) = match &stmt.form {
-                        Form::Evaluate(value) => (None, value),
-                        Form::Define {
-                            name,
+                        if let Form::Assert(label, condition) = &stmt.form {
+                            let edge = graph.boolean(module, locals, condition, 0, slots)?;
+                            graph
+                                .builder
+                                .lexical_assertion(edge, label.clone(), syntax)?;
+                            continue;
+                        }
+                        if let Form::Update {
+                            target,
+                            operator,
                             value,
-                            mutable: false,
-                            ..
-                        } => (Some(name.as_str()), value),
-                        Form::Update {
-                            target: Expr::Name(name),
-                            value,
-                            ..
-                        } => (Some(name.as_str()), value),
-                        _ => return Err(graph.error("unsupported tick statement")),
-                    };
-                    if let Some(name) = target
-                        && let Some(slot) = slots.get_mut(name)
-                    {
-                        let Expr::Name(key) = expr else {
-                            return Err(graph.error("expected a linked replacement"));
+                            checked,
+                        } = &stmt.form
+                        {
+                            let root = match target {
+                                Expr::Name(key) => key.as_str(),
+                                _ => aggregates::address(target).map(|p| p.0).unwrap_or_default(),
+                            };
+                            if let Some(Operand::Numeric(current, kind)) = values.get(root).copied()
+                            {
+                                if !states.contains_key(root) {
+                                    return Err(graph.error("invalid state update"));
+                                }
+                                let next = graph.updated_value(
+                                    module,
+                                    locals,
+                                    target,
+                                    operator,
+                                    value,
+                                    current,
+                                    kind,
+                                    slots,
+                                    checked.get().map(Box::as_ref),
+                                )?;
+                                outputs.insert(root, next);
+                                if let Some(scalar) = Scalar::declared(next, kind) {
+                                    locals.insert(root, scalar);
+                                }
+                                values.insert(root, Operand::Numeric(next, kind));
+                                continue;
+                            }
+                        }
+                        let (target, expr) = match &stmt.form {
+                            Form::Evaluate(value) => (None, value),
+                            Form::Define {
+                                name,
+                                value,
+                                mutable: false,
+                                ..
+                            } => (Some(name.as_str()), value),
+                            Form::Update {
+                                target: Expr::Name(name),
+                                value,
+                                ..
+                            } => (Some(name.as_str()), value),
+                            _ => return Err(graph.error("unsupported tick statement")),
                         };
-                        if !states.contains_key(name) {
-                            return Err(graph.error("immutable callback"));
-                        };
-                        let index = slot
-                            .origins
-                            .iter()
-                            .position(|&n| Some(n) == module.callable_origin(key))
-                            .ok_or_else(|| graph.error("invalid callback replacement"))?;
-                        let next = graph.builder.constant_exact(
-                            SchemaBody::Index,
-                            ValueDataDraft::Index(index as u64 + 1),
-                        );
-                        outputs.insert(name, next);
-                        slot.selected = next;
-                        continue;
-                    }
-                    let binding = stmt
-                        .checked
-                        .get()
-                        .ok_or_else(|| graph.error("missing checked tick binding"))?;
-                    let edge = graph.checked_value(module, locals, expr, binding, slots)?;
-                    if let Some(name) = target {
-                        outputs.insert(name, edge);
-                        values.insert(name, Operand::Numeric(edge, &binding.kind));
-                        if let Some(scalar) = Scalar::binding(edge, binding) {
-                            locals.insert(name, scalar);
+                        if let Some(name) = target
+                            && let Some(slot) = slots.get_mut(name)
+                        {
+                            let Expr::Name(key) = expr else {
+                                return Err(graph.error("expected a linked replacement"));
+                            };
+                            if !states.contains_key(name) {
+                                return Err(graph.error("immutable callback"));
+                            };
+                            let index = slot
+                                .origins
+                                .iter()
+                                .position(|&n| Some(n) == module.callable_origin(key))
+                                .ok_or_else(|| graph.error("invalid callback replacement"))?;
+                            let next = graph.builder.constant_exact(
+                                SchemaBody::Index,
+                                ValueDataDraft::Index(index as u64 + 1),
+                            );
+                            outputs.insert(name, next);
+                            slot.selected = next;
+                            continue;
+                        }
+                        let binding = stmt
+                            .checked
+                            .get()
+                            .ok_or_else(|| graph.error("missing checked tick binding"))?;
+                        let edge = graph.checked_value(module, locals, expr, binding, slots)?;
+                        if let Some(name) = target {
+                            outputs.insert(name, edge);
+                            values.insert(name, Operand::Numeric(edge, &binding.kind));
+                            if let Some(scalar) = Scalar::binding(edge, binding) {
+                                locals.insert(name, scalar);
+                            }
                         }
                     }
-                }
-                builder.pack_activation_values(outputs.values().copied().collect(), syntax)
-            },
-        )?;
-        let activation = self.builder.push_selected(
-            true,
-            inputs,
-            captures,
-            vec![PendingMatchArm {
-                pattern,
-                guard: None,
-                body: block,
-            }],
-            schema,
-            syntax,
-        );
+                    builder.pack_activation_values(outputs.values().copied().collect(), syntax)
+                })?;
         for (i, &name) in outputs.keys().enumerate() {
             let index = self
                 .builder
@@ -525,124 +456,5 @@ impl<'a> Inliner<'a, '_> {
             self.builder.activation_publications.insert(state);
         }
         Ok(())
-    }
-}
-
-impl Slot<'_> {
-    pub(super) fn call(
-        &self,
-        graph: &mut Scalars<'_>,
-        module: &Module,
-        locals: &Locals<'_>,
-        args: &[Expr],
-        depth: usize,
-        slots: &Slots<'_>,
-        plan: &crate::draft16::CheckedCall,
-    ) -> Result<Scalar> {
-        if self.signature.inputs.len() != args.len() || plan.conversions.len() != args.len() {
-            return Err(graph.error("callback arity mismatch"));
-        }
-        // Arguments belong to the caller and are evaluated exactly once.
-        let mut values = Vec::new();
-        for (source, arg) in args.iter().enumerate() {
-            let i = plan.order.parameter(source);
-            let k = graph.numeric(&self.signature.inputs[i].kind)?;
-            let raw = graph.expression_in(module, locals, arg, depth, slots)?;
-            values.push(graph.convert(raw, k, plan.conversions[i])?);
-        }
-        let values = plan.order.bind(values);
-        let result = graph.numeric(&self.signature.result)?;
-        graph.builder.begin_control_tree();
-        let mut inputs = vec![self.selected];
-        let mut captures = Vec::new();
-        let mut arms = Vec::new();
-        let mut output = None;
-        for (i, origin) in self.origins.iter().enumerate() {
-            let pattern = if i + 1 == self.origins.len() {
-                crate::MatchPattern::Wildcard
-            } else {
-                let PendingValue::Constant(c) = graph
-                    .builder
-                    .constant_exact(SchemaBody::Index, ValueDataDraft::Index(i as u64 + 1))
-                else {
-                    unreachable!()
-                };
-                crate::MatchPattern::Literal(c)
-            };
-            let (body, schema) = graph.builder.control_block_with(
-                graph.syntax,
-                &pattern,
-                &BTreeMap::new(),
-                self.selected,
-                &mut inputs,
-                &mut captures,
-                |builder| {
-                    let mut arm = Scalars {
-                        depth: 0,
-                        aggregates: None,
-                        builder,
-                        program: graph.program,
-                        syntax: graph.syntax,
-                        remaining: graph.remaining,
-                    };
-                    let raw = arm.slot_target(module, origin, &values, depth)?;
-                    Ok(arm.convert(raw, result, Destination::Return)?.edge())
-                },
-            )?;
-            output = Some(schema);
-            arms.push(PendingMatchArm {
-                pattern,
-                guard: None,
-                body,
-            });
-        }
-        let edge = graph.builder.push_selected(
-            false,
-            inputs,
-            captures,
-            arms,
-            output.unwrap(),
-            graph.syntax,
-        );
-        Ok(Scalar::stored(edge, result))
-    }
-}
-
-impl SemanticBuilder {
-    pub(super) fn push_selected(
-        &mut self,
-        activation: bool,
-        inputs: Vec<PendingValue>,
-        captures: Vec<(u16, PendingSchema, bool)>,
-        arms: Vec<PendingMatchArm>,
-        schema: SchemaDraft,
-        syntax: &SyntaxNode,
-    ) -> PendingValue {
-        let index = self.nodes.len() as u32;
-        let control = PendingMatch {
-            partial: false,
-            captures,
-            arms,
-        };
-        let role = if activation { "activation" } else { "match" };
-        self.nodes.push(PendingNode {
-            body: if activation {
-                PendingNodeBody::Activation(control)
-            } else {
-                PendingNodeBody::Match(control)
-            },
-            inputs,
-            schema: schema.into(),
-            inferable_projection: false,
-            exposes_output: true,
-            state: None,
-            semantic: SourceSemanticNode {
-                operation: role.into(),
-                role,
-                detail: activation.then(|| "tick".to_owned()),
-                anchor: SourceSemanticAnchor::for_node(syntax),
-            },
-        });
-        PendingValue::Node(index)
     }
 }

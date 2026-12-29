@@ -7,68 +7,6 @@ use crate::draft16::{Optimizations, ProviderAccess, Value};
 type Result<T> = std::result::Result<T, SourceSemanticError>;
 
 impl SemanticBuilder {
-    /// Each terminal branch has a real activation dependency. The control
-    /// captures are pure graph producers, evaluated on demand. The gate
-    /// protects the state write or send that consumes the result.
-    pub(super) fn event_value(
-        &mut self,
-        event: &str,
-        trigger: PendingValue,
-        value: PendingValue,
-        pack: bool,
-        syntax: &SyntaxNode,
-    ) -> Result<PendingValue> {
-        let mut inputs = vec![trigger];
-        let mut captures = Vec::new();
-        self.begin_control_tree();
-        let pattern = crate::MatchPattern::Wildcard;
-        let (block, schema) = self.control_block_with(
-            syntax,
-            &pattern,
-            &BTreeMap::new(),
-            trigger,
-            &mut inputs,
-            &mut captures,
-            |b| {
-                if pack {
-                    b.pack_activation_values(vec![value], syntax)
-                } else {
-                    Ok(value)
-                }
-            },
-        )?;
-        let index = self.nodes.len() as u32;
-        self.nodes.push(PendingNode {
-            body: PendingNodeBody::Activation(PendingMatch {
-                partial: false,
-                captures,
-                arms: vec![PendingMatchArm {
-                    pattern,
-                    guard: None,
-                    body: block,
-                }],
-            }),
-            inputs,
-            schema: schema.into(),
-            inferable_projection: false,
-            exposes_output: true,
-            state: None,
-            semantic: SourceSemanticNode {
-                operation: "activation".into(),
-                role: "activation",
-                detail: Some(event.into()),
-                anchor: SourceSemanticAnchor::for_node(syntax),
-            },
-        });
-        let output = PendingValue::Node(index);
-        if pack {
-            let index = self.constant_exact(SchemaBody::Index, ValueDataDraft::Index(1));
-            self.select_values(output, vec![Some(index)], syntax)
-        } else {
-            Ok(output)
-        }
-    }
-
     pub(super) fn event_state(
         &mut self,
         name: &str,
@@ -248,11 +186,6 @@ impl<'a> Inliner<'a, '_> {
                 let Expr::Name(target) = value else {
                     return Err(self.unsupported("a dynamic callback initializer"));
                 };
-                if *signature.result != Kind::String {
-                    return Err(
-                        self.unsupported("an event callback outside the typed text protocol")
-                    );
-                }
                 let (id, slot, selector) = self.callback_slot(module, name, signature, target)?;
                 if *mutable {
                     selectors.insert(id, selector);
@@ -308,25 +241,11 @@ impl<'a> Inliner<'a, '_> {
             let trigger =
                 trigger.ok_or_else(|| self.unsupported("missing or overlapping event sources"))?;
             self.builder.collection_identities = opts.tagging;
-            let before = self.writes;
-            self.required.clear();
-            self.emitted.clear();
-            for action in context.required {
-                if !action.assignment
-                    && action.access.operation == ":write"
-                    && action.access.payload == Some(Kind::String)
-                {
-                    self.required
-                        .insert((&action.provider, &action.access.path));
-                }
-            }
-            self.event = Some(Trigger::Observation(event, trigger));
-            self.bind_handler_slots(&mut scope, &slots);
+            self.begin_effects(
+                context.required,
+                Some(Trigger::Observation(event.into(), trigger)),
+            )?;
             for statement in body {
-                if string_boundary(statement) {
-                    self.block(module, &mut scope, std::slice::from_ref(statement), 0)?;
-                    continue;
-                }
                 // The same checked operations and stores supply ordinary,
                 // tick and packet expressions. Only publication is gated.
                 let locals: Locals<'_> = scope
@@ -336,18 +255,25 @@ impl<'a> Inliner<'a, '_> {
                         _ => None,
                     })
                     .collect();
-                let lower = |graph: &mut Self, expr: &Expr, kind: &Kind, site: Destination| {
-                    Scalars {
-                        depth: 0,
-                        aggregates: Some(&scope),
-                        builder: &mut graph.builder,
-                        syntax: statement.checked.source.as_ref().unwrap_or(graph.source),
-                        remaining: &mut graph.remaining,
-                        program: graph.modules,
-                    }
-                    .value(module, &locals, expr, kind, site, &slots)
+                let mut graph = Scalars {
+                    depth: 0,
+                    aggregates: Some(&scope),
+                    builder: &mut self.builder,
+                    syntax: statement.checked.source.as_ref().unwrap_or(self.source),
+                    emission: &mut self.emission,
+                    program: self.modules,
                 };
+                if graph.provider_update(module, &locals, statement, &slots)? {
+                    continue;
+                }
                 match &statement.form {
+                    Form::Evaluate(value) => {
+                        let receiver = statement
+                            .checked
+                            .get()
+                            .ok_or_else(|| graph.error("missing event value"))?;
+                        graph.checked_value(module, &locals, value, receiver, &slots)?;
+                    }
                     Form::Define {
                         name,
                         value,
@@ -357,8 +283,8 @@ impl<'a> Inliner<'a, '_> {
                         let receiver = statement
                             .checked
                             .get()
-                            .ok_or_else(|| self.unsupported("missing event receiver"))?;
-                        let edge = lower(&mut self, value, &receiver.kind, receiver.site)?;
+                            .ok_or_else(|| graph.error("missing event receiver"))?;
+                        let edge = graph.checked_value(module, &locals, value, receiver, &slots)?;
                         scope.insert(name, Operand::Numeric(edge, &receiver.kind));
                     }
                     Form::Update {
@@ -376,7 +302,14 @@ impl<'a> Inliner<'a, '_> {
                             return Err(self.unsupported("multiple writers to one slot"));
                         }
                         let target_kind = kinds[name.as_str()];
-                        let next = lower(&mut self, value, target_kind, Destination::Assignment)?;
+                        let next = graph.value(
+                            module,
+                            &locals,
+                            value,
+                            target_kind,
+                            Destination::Assignment,
+                            &slots,
+                        )?;
                         let writer = self.builder.states[state as usize].producer_node as usize;
                         if self.builder.schema_draft_of(next)?.as_ref()
                             != self.builder.nodes[writer].schema.as_ref()
@@ -400,57 +333,20 @@ impl<'a> Inliner<'a, '_> {
                         // Forward the prior state edge for a direct history shift.
                         scope.insert(name, Operand::Numeric(next, target_kind));
                     }
-                    Form::Update {
-                        target: Expr::Name(target),
-                        operator,
-                        value,
-                        ..
-                    } if operator == "<-" => {
-                        let (ctx, path) = target
-                            .split_once('/')
-                            .ok_or_else(|| self.unsupported("a send without a context path"))?;
-                        let provider = module
-                            .context_provider(ctx)
-                            .ok_or_else(|| self.unsupported("a send without a checked provider"))?;
-                        let kind = context.access(&self, provider, ":write", path)?;
-                        let expected = self.event_schema(kind)?;
-                        let payload = lower(&mut self, value, kind, Destination::Argument)?;
-                        if self.builder.schema_draft_of(payload)?.as_ref() != &expected {
-                            return Err(
-                                self.unsupported("a send with an incompatible payload schema")
-                            );
-                        }
-                        let payload = self.builder.event_value(
-                            event,
-                            trigger,
-                            payload,
-                            false,
-                            self.source,
-                        )?;
-                        self.builder.emit_resource_effect(
-                            target,
-                            payload,
-                            self.source,
-                            "resource/send",
-                            ExecutionResourceRequest {
-                                base_uri: provider.into(),
-                                path: path.into(),
-                                context_name: ctx.trim_start_matches('@').into(),
-                                operation: "write".into(),
-                                intent: ResourceIntent::Send,
-                                delivery: ResourceDelivery::Snapshot,
-                            },
-                            None,
-                        )?;
-                        self.writes = self.writes.sequence(Bound::Finite(1));
-                    }
                     _ => return Err(self.unsupported("an unsupported event statement")),
                 }
             }
-            self.event = None;
-            self.retain_writer_view(module)?;
-            for &(provider, path) in &self.emitted {
-                context.access(&self, provider, ":write", path)?;
+            self.finish_effects(
+                module,
+                module.handler_writes(event).unwrap_or(Bound::Unknown),
+            )?;
+            for requirement in &self.emission.requirements {
+                context.access(
+                    &self,
+                    &requirement.provider,
+                    ":write",
+                    &requirement.access.path,
+                )?;
             }
             // Check the complete view of this handler before merging paths.
             // Matching the write bound alone cannot justify deleting a grant.
@@ -463,10 +359,6 @@ impl<'a> Inliner<'a, '_> {
                 }
             }
             covered.extend(context.emitted);
-            if before.sequence(module.handler_writes(event).unwrap_or(Bound::Unknown)) < self.writes
-            {
-                return Err(self.unsupported("an event exceeding its checked send contract"));
-            }
         }
         if module.requirements().iter().any(|r| !covered.contains(&r)) {
             return Err(self.unsupported("unaccounted provider access"));

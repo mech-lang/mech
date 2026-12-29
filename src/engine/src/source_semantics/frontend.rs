@@ -6,6 +6,11 @@ pub(crate) use document_lowering::{
 #[cfg(all(feature = "compiler", not(feature = "no_std")))]
 #[path = "typed_calls.rs"]
 mod typed_calls;
+#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+#[path = "ordered_effects.rs"]
+mod ordered_effects;
+#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+use ordered_effects::Region;
 
 #[path = "numeric_boundaries.rs"]
 mod numeric_boundaries;

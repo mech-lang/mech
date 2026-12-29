@@ -138,7 +138,7 @@ impl<'a> Inliner<'a, '_> {
             aggregates: Some(scope),
             program: self.modules,
             syntax: self.source,
-            remaining: &mut self.remaining,
+            emission: &mut self.emission,
         };
         graph.checked_value(module, locals, expr, checked, slots)
     }
@@ -419,7 +419,8 @@ impl Scalars<'_> {
                 self.store_optional_payload(edge, a, b, Destination::Assignment)
             }
             (Kind::Tuple(a), Kind::Tuple(b)) if a.len() == b.len() => {
-                *self.remaining = self
+                self.emission.remaining = self
+                    .emission
                     .remaining
                     .checked_sub(a.len())
                     .ok_or_else(|| self.error("excessive tuple specialization"))?;
@@ -548,7 +549,8 @@ impl Scalars<'_> {
                         .ok()
                         .and_then(|n| n.checked_mul(source.len()))
                         .ok_or_else(|| self.error("table projection overflow"))?;
-                    *self.remaining = self
+                    self.emission.remaining = self
+                        .emission
                         .remaining
                         .checked_sub(count)
                         .ok_or_else(|| self.error("excessive table specialization"))?;
@@ -796,7 +798,7 @@ impl Scalars<'_> {
                 aggregates: Some(&scope),
                 program: self.program,
                 syntax,
-                remaining: self.remaining,
+                emission: self.emission,
             };
             let test = guard
                 .map(|g| body.boolean(module, &locals, g, body.depth, slots))
@@ -840,7 +842,7 @@ impl<'a> Inliner<'a, '_> {
             aggregates: Some(scope),
             program: self.modules,
             syntax: self.source,
-            remaining: &mut self.remaining,
+            emission: &mut self.emission,
         };
         let value = graph.updated_value(
             module,
@@ -941,7 +943,7 @@ impl<'g> Scalars<'g> {
                     depth: self.depth,
                     syntax,
                     program: self.program,
-                    remaining: self.remaining,
+                    emission: self.emission,
                     aggregates: None,
                 };
                 let old = old.ok_or_else(|| step.error("missing scatter accumulator"))?;
@@ -1345,7 +1347,7 @@ impl<'g> Scalars<'g> {
                     aggregates: None,
                     program: self.program,
                     syntax,
-                    remaining: self.remaining,
+                    emission: self.emission,
                 };
                 let payload = PendingValue::Node(binding);
                 let converted = match (from, to) {
@@ -1390,7 +1392,7 @@ impl<'g> Scalars<'g> {
         ];
         Ok(self
             .builder
-            .push_selected(false, inputs, captures, arms, output, syntax))
+            .push_selected(None, inputs, captures, arms, output, syntax))
     }
 
     pub(super) fn cell_schema(&self, k: &Kind) -> Result<SchemaDraft> {
