@@ -504,6 +504,10 @@ fn loads(
 }
 
 fn check(rt: &MechRuntime, position: u64, distance: u32) {
+    check_with_initial_progress(rt, position, distance, 1.0)
+}
+
+fn check_with_initial_progress(rt: &MechRuntime, position: u64, distance: u32, initial: f64) {
     assert!(rt.root_symbol_value("state").is_err());
     assert_eq!(
         rt.root_symbol_value("progress")
@@ -512,7 +516,7 @@ fn check(rt: &MechRuntime, position: u64, distance: u32) {
             .canonical_data_draft()
             .unwrap(),
         ValueDataDraft::F64(mech_core::snapshot::F64Bits::from_f64(
-            1.0 + (position - 7) as f64 * 0.5
+            initial + (position - 7) as f64 * 0.5
         ))
     );
     assert_eq!(
@@ -534,13 +538,8 @@ fn check(rt: &MechRuntime, position: u64, distance: u32) {
     );
 }
 
-// §11.9.1. Keep the local forwarder as a control in the other tests.
-// Here the caller sees only the exported log and forward functions.
-#[test]
-fn separately_compiled_relay_preserves_authorization_and_participant_order() {
-    use mech_engine::draft16::{Interface, Module};
-
-    let source = PROGRAM
+fn relay_client_turn() -> String {
+    PROGRAM
         .replace(
             "+> relay/{<logger>, <writer>, log, emit}",
             "+> relay/{log}\n+> client/{forward}",
@@ -548,7 +547,16 @@ fn separately_compiled_relay_preserves_authorization_and_participant_order() {
         .replace(
             "forward(f<writer>, @dest<logger>, s<string>) => <string> :=\n  emit(f, @dest, s).\n",
             "",
-        );
+        )
+}
+
+// §11.9.1. Keep the local forwarder as a control in the other tests.
+// Here the caller sees only the exported log and forward functions.
+#[test]
+fn separately_compiled_relay_preserves_authorization_and_participant_order() {
+    use mech_engine::draft16::{Interface, Module};
+
+    let source = relay_client_turn();
     // Drop the producer before checking its client. The public compiler
     // independently resolves this same closure for graph execution below.
     let export = |name: &str, source: &str, imports: &[Interface]| {
@@ -1094,3 +1102,110 @@ fn interrupted_initial_cancellation_releases_the_slot_after_recovery() {
 #[cfg(all(feature = "resident-recovery", unix))]
 #[path = "process_recovery.rs"]
 mod restart;
+
+/// Compile the same dependency chain with two kinds of client input.
+/// The public runtime always uses encoded interfaces for dependencies.
+/// Here a source interface is the independent reference for the comparison.
+#[test]
+fn source_and_serialized_exports_produce_the_same_checked_turn() {
+    use mech_engine::{
+        CanonicalSourceFrontend,
+        draft16::{Interface, Module, Optimizations, Program},
+        encode_program_artifact_bytecode_v1,
+    };
+
+    let mut providers = mech_runtime::RuntimeResourceRegistry::new();
+    let host = install(Delivery::Once);
+    providers.register_provider(Box::new(host.clone())).unwrap();
+    providers
+        .register_provider(Box::new(Provider {
+            reservation: true,
+            ..host
+        }))
+        .unwrap();
+    let contracts = mech_runtime::ResidentExternalContractResolver::new(&providers);
+    let source = relay_client_turn();
+    // This conversion differs by one ulp when the open foot literal first
+    // goes through a binary64 store. Its checked decision travels with the call.
+    let source = source.replace("~progress<m_f64> := 1", "~progress<m_f64> := 1.3<ft>");
+    let compile = |wire: bool, options| {
+        let surface = |module: &Module| {
+            let api = module.interface();
+            if wire {
+                Interface::decode(&api.encode().unwrap()).unwrap()
+            } else {
+                api.clone()
+            }
+        };
+        let relay = Module::compile("relay", RELAY, &[]).unwrap();
+        let api = surface(&relay);
+        let client = Module::compile("client", FORWARDER, std::slice::from_ref(&api)).unwrap();
+        let imports = [api, surface(&client)];
+        let main = Module::compile("main", &source, &imports).unwrap();
+        let mut errors = Vec::new();
+        for bad in [
+            source.replace(
+                "state = push(state, 1u64)",
+                "lost := push(state, 1u64)\n  state = push(state, 1u64)",
+            ),
+            source.replace("forward(log, @out, \"first\")", "forward(log, @out, 1u64)"),
+            source.replace("progress += 0.5<m>", "progress += 0.5<s>"),
+        ] {
+            let err = Module::compile("main", &bad, &imports)
+                .err()
+                .expect("invalid client");
+            errors.push(err);
+        }
+        let mut program = Program::default();
+        for module in [relay, client, main] {
+            program.link(module).unwrap();
+        }
+        let syntax = mech_syntax::draft16::parse_document(&source).unwrap();
+        let artifact = CanonicalSourceFrontend::default()
+            .compile_checked_graph(
+                &syntax,
+                &program,
+                "main",
+                mech_stdlib::source_catalog(),
+                options,
+            )
+            .unwrap()
+            .compile_artifact_with_external_contracts(&contracts)
+            .unwrap();
+        (
+            encode_program_artifact_bytecode_v1(&artifact).unwrap(),
+            errors,
+        )
+    };
+    for opt in [Optimizations::NONE, Optimizations::ALL] {
+        let (direct, direct_errors) = compile(false, opt);
+        let (wire, wire_errors) = compile(true, opt);
+        assert_eq!(direct_errors, wire_errors);
+        assert!(
+            direct == wire,
+            "export encoding changed the checked artifact"
+        );
+        let run = |bytes: &[u8]| {
+            let host = install(Delivery::Once);
+            let mut rt = authorized(&host, false);
+            rt.set_graph_optimizations(opt);
+            rt.load_bytecode_program(bytes, Retained).unwrap();
+            check_with_initial_progress(&rt, 7, 10, 0.39624);
+            for _ in 0..2 {
+                rt.select_callback("adjust", "main", "increment").unwrap();
+                let error = rt.step_active_program().unwrap_err();
+                assert!(error.kind_message().contains("Arithmetic"), "{error:?}");
+                check_with_initial_progress(&rt, 7, 10, 0.39624);
+                assert_eq!(rt.resident_staged_effect_count(), Some(2));
+                assert!(host.trace.lock().unwrap().applied.is_empty());
+            }
+            rt.select_callback("adjust", "main", "unchanged").unwrap();
+            rt.step_active_program().unwrap();
+            check_with_initial_progress(&rt, 8, 5, 0.39624);
+            let trace = host.trace.lock().unwrap();
+            assert_eq!(trace.applied, ["first", "last"]);
+            trace.events.clone()
+        };
+        assert_eq!(run(&direct), run(&wire));
+    }
+}
