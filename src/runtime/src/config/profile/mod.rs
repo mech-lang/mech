@@ -23,9 +23,9 @@ use self::ir::{ConfigExpr, ConfigFunction, ConfigItem, ConfigLet, ConfigProgram}
 #[cfg(feature = "source")]
 use self::lower::ConfigLowerer;
 pub use self::lower::{
-    ActorBootstrapConfig, BuildHostConfig, ConfigCapabilityGrant, ConfigCapabilityKind,
-    DiagnosticsConfigPatch, MechConfigDocument, RunHostConfig, RuntimeConfigPatch,
-    RuntimeLimitsPatch, ServeHostConfig, ServePresentation,
+    ActorBootstrapConfig, BuildHostConfig, CompilerConfigPatch, ConfigCapabilityGrant,
+    ConfigCapabilityKind, DiagnosticsConfigPatch, MechConfigDocument, RunHostConfig,
+    RuntimeConfigPatch, RuntimeLimitsPatch, ServeHostConfig, ServePresentation,
 };
 
 #[cfg(feature = "source")]

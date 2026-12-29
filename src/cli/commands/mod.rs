@@ -20,5 +20,5 @@ fn float_intermediates_arg() -> clap::Arg {
         .long("float-intermediates")
         .value_name("MODE")
         .value_parser(PossibleValuesParser::new(["checked", "ieee"]).map(|mode| mode == "ieee"))
-        .help("Choose binary64 intermediate checks for source (default checked). IEEE permits nonfinite intermediate values and requires finite published results. Bytecode fixes this choice at build time.")
+        .help("Override compiler.float-intermediates in mech.mcfg for source (default checked). IEEE permits nonfinite intermediate values and requires finite published results. Bytecode fixes this choice at build time.")
 }

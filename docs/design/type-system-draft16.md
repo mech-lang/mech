@@ -804,10 +804,22 @@ check that failed updates leave the previous publication readable.
 
 ### Explicit IEEE intermediates
 
-The default for source is `--float-intermediates checked`. For a program
-that needs a transient infinity, use `--float-intermediates ieee` with
-`mech check`, `mech run` or `mech build`. For example, bind the input to
-`-1010.583223419007` in this program.
+Source arithmetic defaults to `checked`. To allow transient infinities
+throughout a project, put this in `mech.mcfg`.
+
+```mech
+config := {compiler: {float-intermediates: "ieee"}}
+```
+
+The only choices are `"checked"` and `"ieee"`. An explicit
+`--float-intermediates checked` or `--float-intermediates ieee` wins over
+the project setting for `mech check`, `mech run` and `mech build`.
+`--no-config` skips project settings. Managed Cranelift builds require
+`--no-config` when the project has a config file. Use the flag in that
+case. A compiled `.mecb` keeps its arithmetic mode when the config changes
+and rejects an explicit override.
+
+For example, bind the input to `-1010.583223419007` in this program.
 
 ```mech
 +> math

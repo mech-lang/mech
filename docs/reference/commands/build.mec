@@ -6,6 +6,12 @@ request official bytecode v1, a native build plan, or a generated Cargo project.
 Every build accepts exactly one resident source root or one official `.mecb`
 file.
 
+When building source, `--float-intermediates checked` or
+`--float-intermediates ieee` overrides `compiler.float-intermediates`
+in the project config. Without either setting, arithmetic is checked.
+Managed Cranelift builds that require `--no-config` take this choice
+from the flag. A bytecode input already contains its arithmetic choices.
+
 1. Default native build
 -------------------------------------------------------------------------------
 

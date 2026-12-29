@@ -312,8 +312,13 @@ pub(super) fn build(
             || doc.build.as_ref().is_some_and(|b| b.actor.is_some())
         {
             return build_error(
-                "the closed compact backend accepts only build.matrix-shapes configuration",
+                "the closed compact backend accepts only build.matrix-shapes and compiler.float-intermediates",
             );
+        }
+        if bytecode_count == 0 {
+            options.ieee_intermediates = options
+                .ieee_intermediates
+                .or(doc.compiler.ieee_intermediates);
         }
         dimensions = doc.build.unwrap_or_default().matrix_shapes;
     }

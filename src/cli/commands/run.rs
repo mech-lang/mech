@@ -217,7 +217,7 @@ pub(crate) fn check(plan: RunExecutionPlan, execute: bool) -> MResult<CliOutcome
         ));
     }
     let mut compiler = runtime_builder(&plan, Vec::new())?.build_compiler()?;
-    if let Some(enabled) = plan.ieee_intermediates {
+    if let Some(enabled) = plan.source_ieee_intermediates() {
         compiler = compiler.with_ieee_intermediates(enabled);
     }
     if !plan.optimized {
@@ -536,7 +536,7 @@ fn execute_plan(
                     RunInputMode::InlineSource(source) => runtime
                         .load_source_program_with_ieee_intermediates(
                             source.trim(),
-                            plan.ieee_intermediates.unwrap_or(false),
+                            plan.source_ieee_intermediates().unwrap_or(false),
                             plan.resident_durability,
                         )
                         .map(|outcome| outcome.initial_value),
@@ -546,8 +546,17 @@ fn execute_plan(
                         } else {
                             let targets = targets.as_ref().expect("target presence was checked");
                             let canonical_target = canonical_run_target(&targets[0])?;
+                            // A project default only applies to source. Pass explicit flags
+                            // through so the loader still diagnoses bytecode overrides.
+                            let policy = if SourceKind::from_path(&canonical_target)
+                                == SourceKind::MechBytecode
+                            {
+                                plan.ieee_intermediates
+                            } else {
+                                plan.source_ieee_intermediates()
+                            };
                             let request = SourceRequest::from_filesystem_path(canonical_target)?;
-                            match plan.ieee_intermediates {
+                            match policy {
                                 Some(enabled) => runtime.load_root_program_with_ieee_intermediates(
                                     request,
                                     cli_module_options(),

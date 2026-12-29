@@ -96,10 +96,10 @@ fn execute() -> Result<(), String> {
             .apply_patch(&document.runtime)
             .map_err(|e| format!("{e:?}"))?;
         let grants = document.run.unwrap_or_default().grants;
-        Ok::<_, String>((settings, grants))
+        Ok::<_, String>((settings, grants, document.compiler))
     };
     let mut resolver = InMemorySourceResolver::new();
-    let (settings, grants, catalog) = std::thread::scope(|scope| {
+    let (settings, grants, compiler_defaults, catalog) = std::thread::scope(|scope| {
         let preparing_config = std::thread::Builder::new().spawn_scoped(scope, prepare_config);
         let preparing_catalog =
             std::thread::Builder::new().spawn_scoped(scope, mech_stdlib::execution_source_catalog);
@@ -115,7 +115,7 @@ fn execute() -> Result<(), String> {
         .retain_source_document(Revision(0), ParseConfig::default())
         .and_then(ResolvedSource::admit_canonical_document)
         .and_then(|source| resolver.insert_source("program.mec", source));
-        let (settings, grants) = match preparing_config {
+        let (settings, grants, compiler_defaults) = match preparing_config {
             Ok(preparing) => preparing
                 .join()
                 .unwrap_or_else(|payload| std::panic::resume_unwind(payload)),
@@ -128,7 +128,7 @@ fn execute() -> Result<(), String> {
                 .unwrap_or_else(|payload| std::panic::resume_unwind(payload)),
             Err(_) => mech_stdlib::execution_source_catalog(),
         };
-        Ok::<_, String>((settings, grants, catalog))
+        Ok::<_, String>((settings, grants, compiler_defaults, catalog))
     })?;
     phase("Admit source and prepare runtime configuration");
     let limits = CanonicalNativeResourceLimits {
@@ -162,6 +162,9 @@ fn execute() -> Result<(), String> {
                 .build_compiler()
         })
         .map_err(|e| format!("{e:?}"))?;
+    if let Some(enabled) = compiler_defaults.ieee_intermediates {
+        compiler = compiler.with_ieee_intermediates(enabled);
+    }
     phase("Create compiler");
     // Use the same application-root selection as native builds. Only
     // explicitly exported values and declared effects leave the program.

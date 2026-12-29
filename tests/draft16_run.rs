@@ -559,6 +559,119 @@ fn run_prints_the_program_result_before_named_tick_bindings() {
 
 #[cfg(feature = "build")]
 #[test]
+fn configured_float_intermediates_apply_only_when_compiling_source() {
+    let directory = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
+    let config = directory.path().join("mech.mcfg");
+    let source = directory.path().join("activation.mec");
+    let bytecode = source.with_extension("mecb");
+    let set = |mode: &str| {
+        std::fs::write(
+            &config,
+            format!("config := {{compiler: {{float-intermediates: \"{mode}\"}}}}\n"),
+        )
+        .unwrap();
+    };
+    let program = "1.0 / (1.0 / 0.0)";
+    std::fs::write(&source, program).unwrap();
+    let invoke = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_mech"))
+            .args(args)
+            .current_dir(directory.path())
+            .output()
+            .unwrap()
+    };
+    set("ieee");
+    success(invoke(&["check", "--quiet", "activation.mec"]));
+    success(invoke(&["check", "--quiet", "--run", "activation.mec"]));
+    let result = success(invoke(&["run", "activation.mec"]));
+    assert_eq!(result, success(invoke(&["run", program])));
+    assert_eq!(
+        result,
+        success(invoke(&[
+            "--config",
+            "mech.mcfg",
+            "run",
+            "--no-opt",
+            "activation.mec"
+        ]))
+    );
+    rejected(
+        invoke(&[
+            "build",
+            "--float-intermediates",
+            "checked",
+            "--emit",
+            "bytecode",
+            "-o",
+            "activation.mecb",
+            "activation.mec",
+        ]),
+        "division by zero",
+    );
+    assert!(!bytecode.exists());
+    rejected(
+        invoke(&[
+            "run",
+            "--quiet",
+            "--float-intermediates",
+            "checked",
+            "activation.mec",
+        ]),
+        "division by zero",
+    );
+    rejected(
+        invoke(&["--no-config", "check", "--quiet", "activation.mec"]),
+        "division by zero",
+    );
+    success(invoke(&[
+        "build",
+        "--emit",
+        "bytecode",
+        "-o",
+        "activation.mecb",
+        "activation.mec",
+    ]));
+    assert!(bytecode.is_file());
+    set("checked");
+    rejected(
+        invoke(&["run", "--quiet", "activation.mec"]),
+        "division by zero",
+    );
+    assert_eq!(
+        result,
+        success(invoke(&[
+            "run",
+            "--float-intermediates",
+            "ieee",
+            "activation.mec"
+        ]))
+    );
+    assert_eq!(result, success(invoke(&["run", "activation.mecb"])));
+    rejected(
+        invoke(&[
+            "run",
+            "--quiet",
+            "--float-intermediates",
+            "ieee",
+            "activation.mecb",
+        ]),
+        "fixed in bytecode",
+    );
+    set("fast");
+    rejected(
+        invoke(&[
+            "--config",
+            "mech.mcfg",
+            "check",
+            "--quiet",
+            "activation.mec",
+        ]),
+        "compiler.float-intermediates",
+    );
+}
+
+#[cfg(feature = "build")]
+#[test]
 fn ieee_intermediates_are_a_source_choice_preserved_by_build() {
     let directory = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
     let source = directory.path().join("activation.mec");

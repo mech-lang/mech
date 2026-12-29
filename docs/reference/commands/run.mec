@@ -13,6 +13,10 @@ mech run main.mec
 Production execution accepts exactly one resident program root. Use imports
 from that root instead of passing multiple source roots.
 
+Source uses `compiler.float-intermediates` from `mech.mcfg` when present.
+Use `--float-intermediates checked` (the default) or `--float-intermediates ieee`
+to override the project for one run. Bytecode rejects either override.
+
 2. Project directory
 -------------------------------------------------------------------------------
 

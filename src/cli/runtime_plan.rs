@@ -21,10 +21,18 @@ pub(crate) struct RunExecutionPlan {
     pub configured_run_grants: Vec<RunResourceGrantConfig>,
     pub optimized: bool,
     pub ieee_intermediates: Option<bool>,
+    pub compiler_defaults: mech_runtime::CompilerConfigPatch,
     pub backend_override: Option<String>,
     pub payload_arguments: Vec<OsString>,
     pub filesystem_access: crate::cli::capabilities::FilesystemRuntimeAccess,
     pub config_event: crate::cli::config::ConfigLoadEvent,
+}
+
+impl RunExecutionPlan {
+    pub(crate) fn source_ieee_intermediates(&self) -> Option<bool> {
+        self.ieee_intermediates
+            .or(self.compiler_defaults.ieee_intermediates)
+    }
 }
 
 pub(crate) fn build_run_execution_plan(options: PreparedRunOptions) -> MResult<RunExecutionPlan> {
@@ -92,6 +100,10 @@ pub(crate) fn build_run_execution_plan(options: PreparedRunOptions) -> MResult<R
         configured_run_grants,
         optimized: options.optimized,
         ieee_intermediates: options.ieee_intermediates,
+        compiler_defaults: loaded_config
+            .as_ref()
+            .map(|config| config.document.compiler)
+            .unwrap_or_default(),
         backend_override: options.backend_override,
         payload_arguments: options.payload_arguments,
         filesystem_access,

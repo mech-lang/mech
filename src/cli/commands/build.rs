@@ -386,7 +386,10 @@ fn prepare_build_input(
             None,
             &source_roots,
         )?;
-        if let Some(enabled) = options.ieee_intermediates {
+        let configured = loaded_config
+            .as_ref()
+            .and_then(|config| config.document.compiler.ieee_intermediates);
+        if let Some(enabled) = options.ieee_intermediates.or(configured) {
             compiler = compiler.with_ieee_intermediates(enabled);
         }
         let requests = roots
