@@ -533,6 +533,36 @@ pub fn check_optional_rectangle(ex: &GraphNumericBackend, opt: Optimizations) {
             })
         );
     };
+    for payload in ["(x, true)", "_"] {
+        let source = format!(
+            r#"~x<[m]:1,*> := [1 2]
+~> tick {{ x = [3<m> 4<m> 5<m>] }}
+p<tuple(matrix(m,1,*),bool)?> := {payload}
+z<tuple(matrix(cm,1,*),bool)?> := p
+z"#
+        );
+        on_routes(ex, opt, &source, |rt| {
+            let expected = |cells: &[f64]| {
+                Data::Option(OptionDraft {
+                    present: payload != "_",
+                    value: (payload != "_").then(|| {
+                        Box::new(Data::Tuple(Box::new([
+                            Data::Matrix(cells.iter().copied().map(bits).collect()),
+                            Data::Bool(true),
+                        ])))
+                    }),
+                })
+            };
+            assert_eq!(output(rt), expected(&[100., 200.]));
+            let pinned = rt.program_output_value().unwrap().unwrap();
+            rt.step_active_program().unwrap();
+            assert_eq!(output(rt), expected(&[300., 400., 500.]));
+            assert_eq!(
+                pinned.value().canonical_data_draft().unwrap(),
+                expected(&[100., 200.])
+            );
+        });
+    }
     // No size assertion or payload conversion runs on the absent arm.
     on_routes(
         ex,

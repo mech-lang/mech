@@ -9570,6 +9570,21 @@ fn constant_comparison_operand_at_depth_impl<'a>(
                         None,
                     )
                     .map_err(|_| ResidentActivationError::UnresolvedShape { slot })?
+                } else if source_kind == ResidentValueKind::Snapshot
+                    && !target_schema.dimension_parameters().is_empty()
+                    && matches!(
+                        payload.as_ref(),
+                        SchemaBody::Tuple(_) | SchemaBody::Record(_)
+                    )
+                {
+                    super::composite::payload_shape(
+                        target_schema,
+                        payload,
+                        &supplied_target_shape,
+                        source_schema,
+                        source.value.shape(),
+                    )
+                    .map_err(|_| ResidentActivationError::UnresolvedShape { slot })?
                 } else {
                     supplied_target_shape.clone()
                 };

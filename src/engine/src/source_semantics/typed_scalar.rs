@@ -1075,9 +1075,16 @@ impl<'g> Scalars<'g> {
 
     // Formal axes are dimension witnesses. Equality obligations remain on
     // the caller and on the back edge, including after artifact decoding.
-    fn frame_schema(&self, kind: &Kind) -> Result<SchemaDraft> {
+    pub(super) fn frame_schema(&self, kind: &Kind) -> Result<SchemaDraft> {
         match kind {
-            Kind::Matrix(element, axes) => {
+            Kind::Tuple(fields) => function_argument_shape::tuple(
+                fields
+                    .iter()
+                    .map(|field| self.frame_schema(field))
+                    .collect::<Result<Vec<_>>>()?,
+                SourceSemanticAnchor::for_node(self.syntax),
+            ),
+            Kind::Matrix(element, axes) if !axes.is_empty() => {
                 let extents = axes
                     .iter()
                     .map(|axis| match axis {

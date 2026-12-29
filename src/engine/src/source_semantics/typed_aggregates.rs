@@ -940,7 +940,12 @@ impl<'g> Scalars<'g> {
         edge: PendingValue,
         payload: &Kind,
     ) -> Result<PendingValue> {
-        let mut schema = self.cell_schema(payload)?;
+        // A tuple retains each member's axes in the private frame, even
+        // when no present value supplies a schema on this arm.
+        let mut schema = match payload {
+            Kind::Tuple(_) => self.frame_schema(payload)?,
+            _ => self.cell_schema(payload)?,
+        };
         // A matrix store has already converted its lanes and checked the
         // requested axes on this arm. Retain its physical shape through
         // wrapping. An absent value has no input or size to inspect.

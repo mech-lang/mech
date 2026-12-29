@@ -731,6 +731,26 @@ fn enum_payload_has_equivalent_draft_storage(
     }
 }
 
+/// Resolve a payload from its current producer. Shape parameter numbers
+/// are local to each schema and the wrapper's initial bounds may be zero.
+pub(super) fn payload_shape(
+    schema: &mech_core::Schema,
+    expected: &SchemaBody,
+    initial: &ShapeInstance,
+    source: &mech_core::Schema,
+    current: &ShapeInstance,
+) -> Result<ShapeInstance, ResidentKernelError> {
+    let actual = source
+        .closed_body(current)
+        .map_err(|_| ResidentKernelError::InvalidShape)?;
+    let shape = mech_core::shape_for_schema_components(schema, &[(expected, actual)], None)
+        .map_err(|_| ResidentKernelError::InvalidShape)?;
+    if !mech_core::shape_change_allowed(schema, initial, &shape) {
+        return Err(ResidentKernelError::InvalidShape);
+    }
+    Ok(shape)
+}
+
 fn enum_pack(
     kernel: &BoundResidentKernel,
     inputs: &dyn ResidentKernelInputs,
@@ -909,15 +929,13 @@ fn enum_pack(
             ResidentValueRef::Snapshot([Some(value)]) => value.shape(),
             _ => &plan.payload.source.shape_instance,
         };
-        let current = payload_schema
-            .closed_body(current_shape)
-            .map_err(|_| ResidentKernelError::InvalidShape)?;
-        let shape = mech_core::shape_for_schema_components(schema, &[(expected, current)], None)
-            .map_err(|_| ResidentKernelError::InvalidShape)?;
-        if !mech_core::shape_change_allowed(schema, &plan.output.shape_instance, &shape) {
-            return Err(ResidentKernelError::InvalidShape);
-        }
-        shape
+        payload_shape(
+            schema,
+            expected,
+            &plan.output.shape_instance,
+            payload_schema,
+            current_shape,
+        )?
     };
     let canonicalization_budget =
         mech_core::snapshot::SnapshotCanonicalizationBudget::new(finalization_work);

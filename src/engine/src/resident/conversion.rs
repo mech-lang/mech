@@ -1367,14 +1367,40 @@ fn execute_kind_conversion(
             let schemas = kernel
                 .shared_snapshot_schemas()
                 .ok_or(ResidentKernelError::InvalidOutput)?;
+            let payload_shape;
+            let shape = if let Some((shape, _)) = &live_shape {
+                shape
+            } else if plan.wrap_present
+                && !metadata.shape.parameter_values().is_empty()
+                && let SchemaBody::Option(payload) = &plan.target
+                && matches!(
+                    payload.as_ref(),
+                    SchemaBody::Tuple(_) | SchemaBody::Record(_)
+                )
+            {
+                let ResidentValueRef::Snapshot([Some(value)]) = input else {
+                    return Err(ResidentKernelError::InvalidInput);
+                };
+                let source = value
+                    .validate_against(schemas)
+                    .map_err(|_| ResidentKernelError::InvalidInput)?;
+                let target_schema = schemas
+                    .get(metadata.schema)
+                    .ok_or(ResidentKernelError::InvalidOutput)?;
+                payload_shape = super::composite::payload_shape(
+                    target_schema,
+                    payload,
+                    &metadata.shape,
+                    source,
+                    value.shape(),
+                )?;
+                &payload_shape
+            } else {
+                &metadata.shape
+            };
             let next = ValueDraft {
                 schema: metadata.schema,
-                shape_values: live_shape
-                    .as_ref()
-                    .map_or(&metadata.shape, |(shape, _)| shape)
-                    .parameter_values()
-                    .to_vec()
-                    .into_boxed_slice(),
+                shape_values: shape.parameter_values().to_vec().into_boxed_slice(),
                 data: converted,
             }
             .finalize(&SnapshotValidationContext::with_shared_schemas(schemas))
