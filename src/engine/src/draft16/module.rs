@@ -17,6 +17,7 @@ impl Module {
         Ok(Self {
             name: name.into(),
             ordered: None,
+            fences: Vec::new(),
             ieee_intermediates: false,
             host_inputs: BTreeMap::new(),
             external_definitions: BTreeSet::new(),

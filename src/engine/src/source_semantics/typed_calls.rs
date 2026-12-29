@@ -374,6 +374,7 @@ struct DocumentEdges<'a> {
     observed: BTreeMap<String, (PendingValue, &'a Kind, ExecutionResourceRequest)>,
     bindings: Vec<(&'a str, PendingValue, Option<[u8; 32]>)>,
     retained: Option<SemanticIdentity>,
+    fences: Vec<(&'a SyntaxNode, PendingValue, &'a Kind)>,
 }
 
 enum Publication<'p> {
@@ -913,8 +914,10 @@ impl<'a, 'd> Inliner<'a, 'd> {
             self.builder.local_fsms.clear();
             self.builder.install_machines(module);
             let last = self.emit_body(module, published, &mut env, &mut edges)?;
-            let (value, key, syntax) = match last {
-                Some((edge, kind, site)) => (edge, Self::output_identity(kind, &site)?, site),
+            let (value, key, syntax, visible) = match last {
+                Some((edge, kind, site, visible)) => {
+                    (edge, Self::output_identity(kind, &site)?, site, visible)
+                }
                 None if matches!(publication, Publication::Ordered) => {
                     return Err(internal(
                         self.builder.anchor,
@@ -926,6 +929,7 @@ impl<'a, 'd> Inliner<'a, 'd> {
                         .pack_activation_values(Vec::new(), self.source)?,
                     None,
                     self.source.clone(),
+                    true,
                 ),
             };
             match publication {
@@ -933,7 +937,7 @@ impl<'a, 'd> Inliner<'a, 'd> {
                     let name = document_lowering::ordered_result_name(identity, &syntax, |name| {
                         env.values.contains_key(name)
                     })?;
-                    results.push((name, value, key, syntax));
+                    results.push((name, value, key, syntax, visible));
                 }
                 Publication::Document(_, exports) => {
                     if let Some(identity) = edges.retained.take() {
@@ -942,7 +946,7 @@ impl<'a, 'd> Inliner<'a, 'd> {
                     let retained = self.builder.retained_result_boundary.is_some();
                     let result = self
                         .builder
-                        .publish_program_result(value, &syntax, true, true, retained)?;
+                        .publish_program_result(value, &syntax, visible, true, retained)?;
                     if let Some(key) = key {
                         output_keys.insert(result.output, key);
                     }
@@ -983,15 +987,31 @@ impl<'a, 'd> Inliner<'a, 'd> {
             // Constraint queries remain constraints only. Result slots and
             // their semantic identities are both indexed in caller order.
             self.builder.outputs.clear();
-            for (name, edge, key, site) in results {
+            for (name, edge, key, site, visible) in results {
                 let result = self
                     .builder
-                    .publish_ordered_result(&name, edge, &site, true);
+                    .publish_ordered_result(&name, edge, &site, visible);
                 if let Some(key) = key {
                     output_keys.insert(result.output, key);
                 }
                 document_outputs.push(result);
             }
+        }
+        for (owner, edge, kind) in edges.fences {
+            let key = Self::output_identity(kind, owner)?;
+            let value = self
+                .builder
+                .read_document_binding(PendingBinding::Value(edge), owner)?;
+            let slot = self.builder.publish_document_slot(
+                SourceDocumentOutputKind::Fence,
+                value,
+                owner,
+                matches!(publication, Publication::Ordered),
+            );
+            if let Some(key) = key {
+                output_keys.insert(slot.output, key);
+            }
+            document_outputs.push(slot);
         }
         self.builder
             .project_observation_guards(edges.observed.values().map(|(edge, ..)| *edge));
@@ -1023,8 +1043,9 @@ impl<'a, 'd> Inliner<'a, 'd> {
         published: &BTreeSet<String>,
         env: &mut Bindings<'a>,
         edges: &mut DocumentEdges<'a>,
-    ) -> Result<Option<(PendingValue, &'a Kind, SyntaxNode)>, SourceSemanticError> {
+    ) -> Result<Option<(PendingValue, &'a Kind, SyntaxNode, bool)>, SourceSemanticError> {
         let source = self.source;
+        let mut fences = module.fences.iter().peekable();
         let mut writes = BTreeMap::new();
         let mut last = None;
         let mut retained_kind = None;
@@ -1201,7 +1222,25 @@ impl<'a, 'd> Inliner<'a, 'd> {
                 if self.builder.retain_document_result(edge, syntax) {
                     retained_kind = Some((kind, syntax));
                 }
-                last = Some((edge, kind, syntax.clone()));
+                // Keep only the last value of each visible fence. Check its
+                // identity at publication, after all local uses and transfers.
+                while fences
+                    .next_if(|(owner, _)| owner.range().end <= syntax.range().start)
+                    .is_some()
+                {}
+                let fence = fences
+                    .peek()
+                    .filter(|(owner, _)| owner.range().contains_range(syntax.range()));
+                if let Some((owner, true)) = fence {
+                    if let Some(previous) = edges.fences.last_mut()
+                        && std::ptr::eq(previous.0, owner)
+                    {
+                        *previous = (owner, edge, kind);
+                    } else {
+                        edges.fences.push((owner, edge, kind));
+                    }
+                }
+                last = Some((edge, kind, syntax.clone(), fence.is_none()));
             }
         }
         if handlers.next().is_some() || module.requirements().iter().any(|r| !covered.contains(r)) {

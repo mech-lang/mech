@@ -89,13 +89,15 @@ impl RetainedMember {
 /// fences. A named or disabled fence owns a different scope.
 fn root_nodes(
     units: Vec<DocumentUnit>,
+    mut fence: impl FnMut(SyntaxNode, bool),
     mut include: impl FnMut(&DocumentUnit) -> bool,
 ) -> impl Iterator<Item = RetainedMember> {
     let mut pending: Vec<_> = units.into_iter().rev().collect();
     std::iter::from_fn(move || {
         loop {
             let node = match pending.pop()? {
-                DocumentUnit::Fence(_, _, children) => {
+                DocumentUnit::Fence(block, presentation, children) => {
+                    fence(block.syntax().clone(), presentation.show_output);
                     pending.extend(children.into_iter().rev());
                     continue;
                 }
@@ -225,12 +227,10 @@ impl CanonicalSourceFrontend {
             *output = std::mem::take(&mut exports);
         }
         let mut declarations = if let Some(root) = &mut module.ordered {
-            if units.iter().any(|unit| {
-                matches!(
-                    unit,
-                    DocumentUnit::Inline(_) | DocumentUnit::Comment(_) | DocumentUnit::Fence(..)
-                )
-            }) {
+            if units
+                .iter()
+                .any(|unit| matches!(unit, DocumentUnit::Inline(_) | DocumentUnit::Comment(_)))
+            {
                 return Err("ordered checked roots require explicit presentation slots".into());
             }
             std::mem::take(&mut root.values)
@@ -242,7 +242,8 @@ impl CanonicalSourceFrontend {
         // and imports before checking any body.
         let mut enums = Vec::new();
         let mut machines = Vec::new();
-        let members = root_nodes(units, |unit| match unit {
+        let record = |site, visible| module.fences.push((site, visible));
+        let members = root_nodes(units, record, |unit| match unit {
             DocumentUnit::ResolverDeclaration(node)
                 if resolved.is_some() && node.kind() == SyntaxKind::ImportDeclaration =>
             {
@@ -317,11 +318,13 @@ pub(super) fn root_statement_nodes(
 ) -> Result<Vec<SyntaxNode>, SourceSemanticError> {
     let mut units = Vec::new();
     collect_document_units(document.syntax(), &mut units, &mut Vec::new())?;
-    Ok(
-        root_nodes(units, |unit| matches!(unit, DocumentUnit::Statement(_)))
-            .map(RetainedMember::into_node)
-            .collect(),
+    Ok(root_nodes(
+        units,
+        |_, _| {},
+        |unit| matches!(unit, DocumentUnit::Statement(_)),
     )
+    .map(RetainedMember::into_node)
+    .collect())
 }
 
 pub(super) fn root_state_mutation_names(
@@ -1027,20 +1030,7 @@ fn compile_collected_document(
     }
     presentation.sort_by_key(|(_, _, owner)| owner.range().start);
     for (kind, value, owner) in presentation {
-        let role = match kind {
-            SourceDocumentOutputKind::Inline => "inline",
-            SourceDocumentOutputKind::Fence => "fence",
-            SourceDocumentOutputKind::Program => {
-                unreachable!("program output is published separately")
-            }
-        };
-        let name = format!("document:{role}:{}", owner.range().start.0);
-        output_bindings.push(SourceDocumentOutput {
-            output: builder.outputs.len() as u32,
-            kind,
-            visible: true,
-        });
-        builder.publish(&name, None, value, &owner);
+        output_bindings.push(builder.publish_document_slot(kind, value, &owner, false));
     }
     if interactive {
         let bindings = builder
@@ -2833,6 +2823,36 @@ pub(super) fn ordered_result_name(
 }
 
 impl SemanticBuilder {
+    pub(super) fn publish_document_slot(
+        &mut self,
+        kind: SourceDocumentOutputKind,
+        value: PendingValue,
+        owner: &SyntaxNode,
+        ordered: bool,
+    ) -> SourceDocumentOutput {
+        let role = match kind {
+            SourceDocumentOutputKind::Inline => "inline",
+            SourceDocumentOutputKind::Fence => "fence",
+            SourceDocumentOutputKind::Program => {
+                unreachable!("program output is published separately")
+            }
+        };
+        let start = owner.range().start.0;
+        let name = if ordered {
+            let document = SourceSemanticAnchor::for_node(owner).document.0;
+            format!("document:{document}:{role}:{start}")
+        } else {
+            format!("document:{role}:{start}")
+        };
+        let output = self.outputs.len() as u32;
+        self.publish(&name, None, value, owner);
+        SourceDocumentOutput {
+            output,
+            kind,
+            visible: true,
+        }
+    }
+
     pub(super) fn publish_ordered_result(
         &mut self,
         name: &str,
@@ -3114,23 +3134,7 @@ pub(super) fn compile_ordered_documents(
     presentation.sort_by_key(|(identity, _)| *identity);
     for (_, root_presentation) in presentation {
         for (kind, value, owner) in root_presentation {
-            let role = match kind {
-                SourceDocumentOutputKind::Inline => "inline",
-                SourceDocumentOutputKind::Fence => "fence",
-                SourceDocumentOutputKind::Program => unreachable!(),
-            };
-            let anchor = SourceSemanticAnchor::for_node(&owner);
-            let name = format!(
-                "document:{}:{role}:{}",
-                anchor.document.0,
-                owner.range().start.0
-            );
-            output_bindings.push(SourceDocumentOutput {
-                output: builder.outputs.len() as u32,
-                kind,
-                visible: true,
-            });
-            builder.publish(&name, None, value, &owner);
+            output_bindings.push(builder.publish_document_slot(kind, value, &owner, true));
         }
     }
     builder.order_document_state_writers();

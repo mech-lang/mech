@@ -241,6 +241,8 @@ pub(crate) struct OrderedRoot {
 #[derive(Clone, Debug)]
 pub struct Module {
     pub(crate) ordered: Option<OrderedRoot>,
+    // Participating root fences in source order, including hidden results.
+    pub(crate) fences: Vec<(mech_syntax::document::SyntaxNode, bool)>,
     pub(crate) ieee_intermediates: bool,
     // Only the entry has host bindings. Neither a supplied sample nor a
     // declaration default is evidence about a subsequent turn.

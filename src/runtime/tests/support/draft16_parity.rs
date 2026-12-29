@@ -1437,3 +1437,134 @@ fn table_sources(executor: &GraphNumericBackend, options: Optimizations) {
         }
     });
 }
+
+#[test]
+fn retained_fences_preserve_ordered_results_and_presentation_slots() {
+    use mech_core::ValueDataDraft::U32;
+    use mech_runtime::{InMemorySourceResolver, ModuleBuildOptions, SourceRequest};
+
+    let first = "```mech\nstart := 6u32\nfirst := start / 2u32\n```\n\n\
+                 ```mech:worker\nfirst := 99u32\n```\n\n\
+                 ```mech:disabled\nfirst := 22u32\n```\n\n\
+                 ```mech:hidden\nnext := first + 1u32\n```\n";
+    let second = "```mech{output: false}\nother := next + 2u32\n```\n\n\
+                  ```mech\nanswer := other + 1u32\n```\n";
+    for prefix in ["", "tag<m> := 1\n\n"] {
+        let resolver = InMemorySourceResolver::new()
+            .with_string("one.mec", format!("{prefix}{first}"))
+            .with_string("two.mec", second);
+        let mut compiler = builder()
+            .source_resolver(resolver)
+            .build_compiler()
+            .unwrap();
+        let product = compiler
+            .compile_canonical_roots(
+                &[SourceRequest::new("one.mec"), SourceRequest::new("two.mec")],
+                ModuleBuildOptions::new("test", "v0.4", "native", &[], &[]),
+            )
+            .unwrap();
+        let decoded = mech_engine::decode_program_artifact_bytecode_v1(product.bytecode()).unwrap();
+        for artifact in [product.artifact(), &decoded] {
+            let outputs = artifact.outputs();
+            assert_eq!(outputs.len(), 4);
+            assert_eq!(outputs[0].name, "next");
+            assert_eq!(outputs[1].name, "answer");
+            assert!(
+                outputs[2]
+                    .name
+                    .ends_with(&format!(":fence:{}", prefix.len()))
+            );
+            assert!(
+                outputs[3]
+                    .name
+                    .ends_with(&format!(":fence:{}", second.rfind("```mech").unwrap()))
+            );
+            let mut rt = builder().build().unwrap();
+            rt.load_compiled_program(artifact.clone(), Retained)
+                .unwrap();
+            for (output, expected) in outputs.iter().zip([4, 7, 3, 7]) {
+                let snapshot = rt.output_value(output.output).unwrap().unwrap();
+                assert_eq!(
+                    snapshot.value().canonical_data_draft().unwrap(),
+                    U32(expected)
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn retained_fence_projection_preserves_unit_identity() {
+    let source = "```mech\ndistance<m> := 3\n```\n\nanswer := 7u32";
+    let product = builder()
+        .build_compiler()
+        .unwrap()
+        .compile_source(source)
+        .unwrap();
+    let decoded = mech_engine::decode_program_artifact_bytecode_v1(product.bytecode()).unwrap();
+    for artifact in [product.artifact(), &decoded] {
+        let outputs = artifact.outputs();
+        assert_eq!(outputs.len(), 2);
+        assert_eq!(outputs[0].name, "result");
+        assert_eq!(outputs[1].name, "document:fence:0");
+        assert!(artifact.slot_unit_key(outputs[0].source).is_none());
+        assert!(artifact.slot_unit_key(outputs[1].source).is_some());
+    }
+}
+
+#[test]
+fn retained_fences_check_ownership_only_on_the_selected_value() {
+    let source = "<ticket!> ::= <u64>\nfinish(t<ticket!>) => <u32> := 7.\n\n\
+                  ```mech\nowner := ticket(1u64)\n```\n\nanswer := finish(owner)";
+    for opt in [Optimizations::NONE, Optimizations::ALL] {
+        rejects(opt, source, "export of an affine owner");
+        for safe in [
+            source.replace("```mech", "```mech:hidden"),
+            source.replace("1u64)", "1u64)\nintermediate := 2u32"),
+        ] {
+            builder()
+                .build_compiler()
+                .unwrap()
+                .with_graph_optimizations(opt)
+                .compile_source_artifact(&safe)
+                .unwrap();
+        }
+    }
+}
+
+#[test]
+fn retained_fences_never_duplicate_a_visible_document_result() {
+    use mech_engine::{CanonicalSourceFrontend, SourceDocumentOutputKind};
+    let catalog = mech_stdlib::source_catalog();
+    for (info, shown) in [
+        ("mech", true),
+        ("mech:hidden", false),
+        ("mech{output: false}", false),
+    ] {
+        let document = mech_runtime::SourceDocument::parse_resolved(
+            "memory:root.mec",
+            mech_syntax::document::Revision(0),
+            format!("```{info}\ndistance<m> := 3\n```\n"),
+            Default::default(),
+        )
+        .unwrap();
+        let (graph, _) = CanonicalSourceFrontend
+            .compile_checked_document_with_inputs(
+                &document.document(),
+                catalog.clone(),
+                &Default::default(),
+                &Default::default(),
+                &Default::default(),
+                Optimizations::ALL,
+            )
+            .unwrap();
+        let bindings = graph.document_outputs();
+        assert_eq!(bindings.len(), if shown { 2 } else { 1 });
+        assert_eq!(bindings[0].kind, SourceDocumentOutputKind::Program);
+        assert!(!bindings[0].visible);
+        if shown {
+            assert_eq!(bindings[1].kind, SourceDocumentOutputKind::Fence);
+            assert!(bindings[1].visible);
+        }
+    }
+}
