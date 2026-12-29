@@ -636,16 +636,68 @@ impl Verify<'_> {
             Expr::Comprehension {
                 checked,
                 value,
-                source,
+                generators,
                 guard,
-                ..
             } => {
-                self.expr(source)?;
+                let plan = self.record(checked, "iteration")?;
+                let invalid = || {
+                    Failure(
+                        checked.source.clone(),
+                        "inconsistent comprehension generators".into(),
+                    )
+                };
+                if generators.is_empty() || generators.len() != plan.sources.len() {
+                    return Err(invalid());
+                }
+                let mut seen = BTreeMap::new();
+                for ((name, source), binding) in generators.iter().zip(&plan.sources) {
+                    let kind = &binding.source;
+                    self.expr(source)?;
+                    // Repeated reads of one lexical source cannot acquire
+                    // different element kinds or axes between generators.
+                    if let Expr::Name(name) = source
+                        && seen.insert(name, kind).is_some_and(|k| k != kind)
+                    {
+                        return Err(invalid());
+                    }
+                    let base = match kind {
+                        Kind::Nominal { origin, repr, .. }
+                            if self
+                                .linked
+                                .module(self.module)
+                                .is_some_and(|m| m.owns_origin(origin)) =>
+                        {
+                            repr.as_ref()
+                        }
+                        other => other,
+                    };
+                    if *name != binding.name
+                        || aggregate::element_kind(base, None).as_deref() != Ok(&binding.item)
+                    {
+                        return Err(invalid());
+                    }
+                }
                 if let Some(g) = guard {
                     self.expr(g)?;
                 }
                 self.expr(value)?;
-                self.record(checked, "iteration")?;
+                let Kind::Matrix(_, axes) = &plan.result else {
+                    return Err(invalid());
+                };
+                let [Size::Fixed(1), width] = axes.as_slice() else {
+                    return Err(invalid());
+                };
+                if generators.len() > 1 {
+                    let fixed = guard
+                        .is_none()
+                        .then(|| CheckedIteration::fixed_product(&plan.sources))
+                        .flatten();
+                    match (width, fixed) {
+                        (Size::Fixed(n), Some(expected)) if *n == expected => (),
+                        (Size::Name(_), None) => (),
+                        _ => return Err(invalid()),
+                    }
+                }
             }
             Expr::Matrix(rows) | Expr::Table { rows, .. } => {
                 for x in rows.iter().flatten() {
@@ -1541,6 +1593,111 @@ out := measure(@feed)"#,
             .expect("dropped comparison scale");
         assert_eq!(range, source.range());
         assert!(msg.contains("inconsistent key projections"), "{msg}");
+    }
+
+    #[test]
+    fn comprehension_generators_check_inner_bindings_without_expanding_the_product() {
+        let module = Module::compile(
+            "generators",
+            "seed := [1u64 2u64]\nanswer := [x * 10u64 + y | x <- seed, y <- 1..=x, y == x]",
+            &[],
+        )
+        .unwrap();
+        assert!(module.checked().get("answer").unwrap().items().is_none());
+        let mut program = Program::default();
+        program.link(module).unwrap();
+        for optimized in [false, true] {
+            program.set_optimized(optimized);
+            let mut state = State::default();
+            program
+                .run("generators", &mut Host::default(), &mut state)
+                .unwrap();
+            let values = state.get("answer").unwrap().items().unwrap();
+            assert_eq!(values.len(), 2);
+            assert_eq!(values[0].number().unwrap().as_u64(), Some(11));
+            assert_eq!(values[1].number().unwrap().as_u64(), Some(22));
+            assert!(state.get("x").is_none() && state.get("y").is_none());
+        }
+        let source =
+            "<ticket!> ::= <u64>\na := ticket(1)\nxs := [a]\nys := [x | x <- xs, j <- [1 2]]";
+        let error = Module::compile("owners", source, &[])
+            .err()
+            .expect("an inner source cannot duplicate its enclosing owner");
+        assert!(error.contains("repeated transfer of x"), "{error}");
+    }
+
+    #[test]
+    fn comprehension_generators_forbid_writers_in_every_source() {
+        let logger = "<logger> := <@{:write(line<string>)}>\n+> @out := cli/stdout\nlog(@o<logger>, x<string>) => (y<string>) :=\n  @o/line <- x\n  y := x.";
+        for qualifiers in [
+            "x <- [log(@out, \"one\")], y <- [1 2]",
+            "x <- [1 2], y <- [log(@out, \"two\")]",
+        ] {
+            let source = format!("{logger}\nanswers := [x | {qualifiers}]");
+            let error = Module::compile("writers", &source, &[])
+                .err()
+                .expect("a generator must not write");
+            assert!(
+                error.contains("external writes forbidden in a comprehension"),
+                "{error}"
+            );
+        }
+    }
+
+    #[test]
+    fn changed_comprehension_generators_stop_at_the_original_occurrence() {
+        for damage in ["count", "scalar", "element", "binding", "item", "width"] {
+            let mut module = Module::compile(
+                "generators",
+                "left := [1u32 2u32]\nright := [3u32 4u32]\nanswer := [x + y | x <- left, y <- right]",
+                &[],
+            )
+            .unwrap();
+            let Form::Define {
+                value: Expr::Comprehension { checked, .. },
+                ..
+            } = &mut module.globals.last_mut().unwrap().form
+            else {
+                panic!("expected comprehension")
+            };
+            let source = checked.source.clone().unwrap();
+            let mut plan = checked.get().unwrap().clone();
+            match damage {
+                "count" => {
+                    plan.sources.pop();
+                }
+                "scalar" => plan.sources[0].source = Kind::Bool,
+                "binding" => plan.sources[0].name = "y".into(),
+                "item" => plan.sources[1].item = Kind::Bool,
+                "element" => {
+                    let Kind::Matrix(element, _) = &mut plan.sources[1].source else {
+                        panic!("expected matrix")
+                    };
+                    **element = Kind::Bool;
+                }
+                "width" => {
+                    let Kind::Matrix(_, axes) = &mut plan.result else {
+                        panic!("expected matrix")
+                    };
+                    assert_eq!(axes[1], Size::Fixed(4));
+                    axes[1] = Size::Fixed(2);
+                }
+                _ => unreachable!(),
+            }
+            *checked = Site::at(&source);
+            checked.set(plan).unwrap();
+            let mut program = Program::default();
+            program.link(module).unwrap();
+            let (range, message) = program
+                .verify_checked(|node, msg| (node.unwrap().range(), msg))
+                .err()
+                .expect("inconsistent generator evidence reached emission");
+            assert_eq!(range, source.range());
+            assert!(
+                message.contains("inconsistent comprehension generators"),
+                "{damage}: {message}"
+            );
+        }
     }
 
     fn invalid_field(

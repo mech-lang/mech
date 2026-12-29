@@ -312,28 +312,34 @@ impl Module {
                 unsigned_counts: d::MapSyntax::cast(n.clone())
                     .is_some_and(|map| crate::source_semantics::count_map_literal(&map.entries())),
             },
-            (K::MatrixComprehension, [result, qualifier, rest @ ..]) => {
-                let generator = only(qualifier)?;
-                if generator.kind() != K::Generator {
-                    return Err(unsupported(&generator));
+            (K::MatrixComprehension, [result, qualifiers @ ..]) => {
+                let mut generators = Vec::new();
+                let mut guard = None;
+                for (index, qualifier) in qualifiers.iter().enumerate() {
+                    let generator = only(qualifier)?;
+                    if generator.kind() != K::Generator {
+                        if generators.is_empty() || index + 1 != qualifiers.len() {
+                            return Err(unsupported(&generator));
+                        }
+                        guard = Some(Box::new(expr(qualifier)?));
+                        break;
+                    }
+                    let inputs = generator.children().collect::<Vec<_>>();
+                    let [pattern, src] = inputs.as_slice() else {
+                        return Err(unsupported(&generator));
+                    };
+                    let Expr::Name(name) = expr(pattern)? else {
+                        return Err(unsupported(pattern));
+                    };
+                    generators.push((name, expr(src)?));
                 }
-                let inputs = generator.children().collect::<Vec<_>>();
-                let [pattern, src] = inputs.as_slice() else {
-                    return Err(unsupported(&generator));
-                };
-                let Expr::Name(name) = expr(pattern)? else {
-                    return Err(unsupported(pattern));
-                };
-                let guard = match rest {
-                    [] => None,
-                    [g] => Some(Box::new(expr(g)?)),
-                    _ => return Err(unsupported(n)),
-                };
+                if generators.is_empty() {
+                    return Err(unsupported(n));
+                }
                 Expr::Comprehension {
                     checked: Site::at(n),
                     value: Box::new(expr(result)?),
-                    name,
-                    source: Box::new(expr(src)?),
+                    generators,
                     guard,
                 }
             }

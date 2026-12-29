@@ -758,6 +758,38 @@ impl SemanticBuilder {
         self.mask_population(*mask)
     }
 
+    fn constant_yields(&self, events: &[(usize, Qualifier)]) -> Option<u64> {
+        // Bind/wildcard generators over statically sized matrices cannot
+        // discard candidates. Preserve their exact Cartesian cardinality so
+        // a comprehension can satisfy a closed function or FSM payload kind.
+        // Filters and refutable patterns retain runtime-sized results.
+        events.iter().try_fold(1_u64, |count, (_, qualifier)| {
+            let Qualifier::Generator { source, pattern } = qualifier else {
+                return None;
+            };
+            if !matches!(
+                pattern,
+                CollectionPattern::Bind { .. } | CollectionPattern::Wildcard
+            ) {
+                return None;
+            }
+            let schema = self.schema_draft_of(*source).ok()?;
+            let SchemaBody::Matrix { element, dimensions } = &schema.body else {
+                return None;
+            };
+            if let CollectionPattern::Bind { schema: binding, .. } = pattern
+                && matches!(element.as_ref(), SchemaBody::Option(inner) if self.schema_draft_of(*binding).ok().is_some_and(|bound| bound.body == **inner)) {
+                return None;
+            }
+            dimensions
+                .iter()
+                .try_fold(count, |count, dimension| match dimension {
+                    DimensionExpr::Constant(extent) => count.checked_mul(*extent),
+                    _ => None,
+                })
+        })
+    }
+
     fn collection_body(
         &mut self,
         syntax: &SyntaxNode,
@@ -852,35 +884,7 @@ impl SemanticBuilder {
                 }
             }
         }
-        // Bind/wildcard generators over statically sized matrices cannot
-        // discard candidates. Preserve their exact Cartesian cardinality so
-        // a comprehension can satisfy a closed function or FSM payload kind.
-        // Filters and refutable patterns retain runtime-sized results.
-        let constant_yields = events.iter().try_fold(1_u64, |count, (_, qualifier)| {
-            let Qualifier::Generator { source, pattern } = qualifier else {
-                return None;
-            };
-            if !matches!(
-                pattern,
-                CollectionPattern::Bind { .. } | CollectionPattern::Wildcard
-            ) {
-                return None;
-            }
-            let schema = self.schema_draft_of(*source).ok()?;
-            let SchemaBody::Matrix { element, dimensions } = &schema.body else {
-                return None;
-            };
-            if let CollectionPattern::Bind { schema: binding, .. } = pattern
-                && matches!(element.as_ref(), SchemaBody::Option(inner) if self.schema_draft_of(*binding).ok().is_some_and(|bound| bound.body == **inner)) {
-                return None;
-            }
-            dimensions
-                .iter()
-                .try_fold(count, |count, dimension| match dimension {
-                    DimensionExpr::Constant(extent) => count.checked_mul(*extent),
-                    _ => None,
-                })
-        });
+        let constant_yields = self.constant_yields(&events);
         let yield_context = expected
             .and_then(|context| match context {
                 ExpectedSchema::MatrixElement(schema) => Some(Ok(schema.clone())),
@@ -1259,77 +1263,68 @@ impl SemanticBuilder {
         result
     }
 
-    /// Compile an already resolved generator into the same lexical step
-    /// stream used by document comprehensions. Captures, limits, shape
-    /// publication and packed-loop eligibility stay with that stream.
+    // A checked row has already resolved the generator bindings. Emit
+    // each source in the lexical region of the preceding qualifiers.
     #[cfg(all(feature = "compiler", not(feature = "no_std")))]
-    pub(super) fn resolved_row(
+    pub(super) fn row_generator(
         &mut self,
         source: PendingValue,
         syntax: &SyntaxNode,
-        build: impl FnOnce(
-            &mut Self,
-            PendingValue,
-        )
-            -> Result<(Option<(usize, PendingValue)>, PendingValue), SourceSemanticError>,
+        start: usize,
+        events: &mut Vec<(usize, Qualifier)>,
     ) -> Result<PendingValue, SourceSemanticError> {
         let schema = self.schema_draft_of(source)?;
-        let SchemaBody::Matrix {
-            element,
-            dimensions,
-        } = &schema.body
-        else {
+        let SchemaBody::Matrix { element, .. } = &schema.body else {
             return Err(unsupported(syntax, "a row generator requires a matrix"));
         };
         let element = canonical_component_schema_draft(&schema, element, syntax)?;
-        let size = dimensions.iter().try_fold(1u64, |n, d| match d {
-            DimensionExpr::Constant(v) => n.checked_mul(*v),
-            _ => None,
-        });
+        let (item, pattern) = self.collection_bind_pattern(element, true, start, syntax)?;
+        events.push((self.nodes.len(), Qualifier::Generator { source, pattern }));
+        Ok(item)
+    }
+
+    fn collection_bind_pattern(
+        &mut self,
+        schema: impl Into<PendingSchema>,
+        inferable: bool,
+        start: usize,
+        syntax: &SyntaxNode,
+    ) -> Result<(PendingValue, SourcePattern), SourceSemanticError> {
+        let node = self.collection_binding(schema, inferable, "collection-binding", syntax)?;
+        let value = PendingValue::Node(node);
+        Ok((
+            value,
+            CollectionPattern::Bind {
+                local: node - start as u32,
+                schema: value,
+            },
+        ))
+    }
+
+    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    pub(super) fn resolved_row(
+        &mut self,
+        syntax: &SyntaxNode,
+        build: impl FnOnce(
+            &mut Self,
+            usize,
+            &mut Vec<(usize, Qualifier)>,
+        ) -> Result<PendingValue, SourceSemanticError>,
+    ) -> Result<PendingValue, SourceSemanticError> {
         let id = self.collection_block_id(syntax)?;
         let start = self.nodes.len();
-        let item = PendingValue::Node(self.collection_binding(
-            element,
-            true,
-            "collection-binding",
-            syntax,
-        )?);
+        let mut events = Vec::new();
         self.control_depth += 1;
         self.comprehension_depth += 1;
-        let mut events = vec![(
-            self.nodes.len(),
-            Qualifier::Generator {
-                source,
-                pattern: CollectionPattern::Bind {
-                    local: 0,
-                    schema: item,
-                },
-            },
-        )];
-        let result = build(self, item);
+        let result = build(self, start, &mut events);
         self.comprehension_depth -= 1;
         self.control_depth -= 1;
-        let (guard, value) = result?;
-        let item = self.schema_draft_of(value)?.into_owned();
-        if let Some((at, test)) = guard {
-            events.push((at, Qualifier::Filter(test)));
-        }
-        let extent = if guard.is_none() {
-            size
-        } else {
-            self.indexed_mask_population(&events)
-        };
-        let output = if let Some(n) = extent {
-            SchemaDraft {
-                body: SchemaBody::Matrix {
-                    element: Box::new(item.body),
-                    dimensions: Box::new([DimensionExpr::Constant(1), DimensionExpr::Constant(n)]),
-                },
-                dimension_parameters: item.dimension_parameters,
-            }
-        } else {
-            dynamic_row_schema(&item, syntax)?
-        };
+        let value = result?;
+        let item = self.schema_draft_of(value)?;
+        let extent = self
+            .constant_yields(&events)
+            .or_else(|| self.indexed_mask_population(&events));
+        let output = matrix_schema(&item, &[Some(1), extent], syntax)?;
         self.finish_collection(
             syntax,
             SourceSemanticNode::collection(syntax, "matrix/comprehension"),
@@ -2033,19 +2028,15 @@ impl SemanticBuilder {
                             "pattern annotation differs from the collection element",
                         ));
                     }
-                    let node = self.collection_binding(
+                    let (value, pattern) = self.collection_bind_pattern(
                         schema,
                         variable.annotation().is_none(),
-                        "collection-binding",
+                        start,
                         syntax,
                     )?;
-                    let value = PendingValue::Node(node);
                     names.insert(name.clone(), value);
                     self.bindings.insert(name, PendingBinding::Value(value));
-                    CollectionPattern::Bind {
-                        local: node - start as u32,
-                        schema: value,
-                    }
+                    pattern
                 }
             } else {
                 let value = if matches!(expected.body, SchemaBody::Enum { .. }) {
@@ -3276,18 +3267,19 @@ fn typed_row_filter_rechecks_capacity_and_width_across_decoded_turns() {
             .insert("sample".into(), schema.clone());
         let raw = builder.input_for_node(syntax).unwrap();
         let filtered = builder
-            .resolved_row(raw, syntax, |b, item| {
+            .resolved_row(syntax, |b, start, events| {
+                let item = b.row_generator(raw, syntax, start, events)?;
                 let limit = b.constant(BuiltinSchema::U16, ValueDataDraft::U16(30_000));
                 let valid =
                     b.emit_operator(CanonicalOperator::LessThanEqual, item, limit, syntax)?;
-                let guard = Some((b.nodes.len(), valid));
+                events.push((b.nodes.len(), Qualifier::Filter(valid)));
                 let value = if fold {
                     item
                 } else {
                     let factor = b.constant(BuiltinSchema::U16, ValueDataDraft::U16(1));
                     b.emit_operator(CanonicalOperator::Multiply, item, factor, syntax)?
                 };
-                Ok((guard, value))
+                Ok(value)
             })
             .unwrap();
         let initializer = builder.constant_draft(schema.clone(), data(&[]));

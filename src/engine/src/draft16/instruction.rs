@@ -615,9 +615,37 @@ pub(crate) type SelectionSite = Site<CheckedSelection>;
 pub(crate) type UnarySite = Site<CheckedUnary>;
 
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct CheckedIteration {
+pub(crate) struct CheckedGenerator {
     pub source: Kind,
+    pub name: String,
+    pub item: Kind,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct CheckedIteration {
+    /// In lexical order, before binding that generator's pattern.
+    pub sources: Vec<CheckedGenerator>,
     pub result: Kind,
+}
+
+impl CheckedIteration {
+    /// Only irrefutable generators without a filter have a static product.
+    /// A live axis keeps the result witness, even for a dependent source.
+    pub(super) fn fixed_product(sources: &[CheckedGenerator]) -> Option<u64> {
+        sources.iter().try_fold(1u64, |count, source| {
+            let Kind::Matrix(_, axes) = &source.source else {
+                return None;
+            };
+            // The rank-free declaration <[T]> has no static extents.
+            if axes.is_empty() {
+                return None;
+            }
+            axes.iter().try_fold(count, |n, axis| match axis {
+                Size::Fixed(extent) => n.checked_mul(*extent),
+                _ => None,
+            })
+        })
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -713,8 +741,7 @@ pub(crate) enum Expr {
     Comprehension {
         checked: Site<CheckedIteration>,
         value: Box<Expr>,
-        name: String,
-        source: Box<Expr>,
+        generators: Vec<(String, Expr)>,
         guard: Option<Box<Expr>>,
     },
 }

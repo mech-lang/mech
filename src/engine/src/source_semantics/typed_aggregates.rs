@@ -420,9 +420,8 @@ impl Scalars<'_> {
             (
                 Expr::Comprehension {
                     checked,
-                    source,
+                    generators,
                     value,
-                    name,
                     guard,
                 },
                 _,
@@ -430,23 +429,78 @@ impl Scalars<'_> {
                 let plan = checked
                     .get()
                     .ok_or_else(|| self.error("missing checked iteration"))?;
-                let raw = self.value(module, source, &plan.source, Destination::Operand)?;
-                let result = self.iteration(
-                    module,
-                    plan,
-                    raw,
-                    name,
-                    guard.as_deref(),
-                    value,
-                    self.builder.collection_identities,
-                )?;
+                let Some((_, first)) = generators.first() else {
+                    return Err(self.error("missing checked row generator"));
+                };
+                if generators.len() != plan.sources.len() {
+                    return Err(self.error("inconsistent checked row sources"));
+                }
+                let Kind::Matrix(output, _) = &plan.result else {
+                    return Err(self.error("expected matrix yield"));
+                };
+                let raw =
+                    self.value(module, first, &plan.sources[0].source, Destination::Operand)?;
+                let syntax = self.syntax;
+                let erase = self.builder.collection_identities;
+                let result = self
+                    .builder
+                    .resolved_row(syntax, |builder, start, events| {
+                        let mut scope = self.scope.clone();
+                        for (i, ((_, source), binding)) in
+                            generators.iter().zip(&plan.sources).enumerate()
+                        {
+                            let kind = &binding.source;
+                            let edge = if i == 0 {
+                                raw
+                            } else {
+                                Scalars {
+                                    builder,
+                                    depth: self.depth,
+                                    scope: &scope,
+                                    program: self.program,
+                                    syntax,
+                                    emission: self.emission,
+                                }
+                                .value(
+                                    module,
+                                    source,
+                                    kind,
+                                    Destination::Operand,
+                                )?
+                            };
+                            let item = builder.row_generator(edge, syntax, start, events)?;
+                            scope.insert(&binding.name, Operand::Value(item, &binding.item, None));
+                        }
+                        let mut body = Scalars {
+                            builder,
+                            depth: self.depth,
+                            scope: &scope,
+                            program: self.program,
+                            syntax,
+                            emission: self.emission,
+                        };
+                        if let Some(guard) = guard {
+                            let test =
+                                body.value(module, guard, &Kind::Bool, Destination::Operand)?;
+                            events.push((
+                                body.builder.nodes.len(),
+                                comprehension::Qualifier::Filter(test),
+                            ));
+                        }
+                        let edge = body.value(module, value, output, Destination::Operand)?;
+                        Ok(if erase {
+                            body.builder.elide_integer_identity(edge)
+                        } else {
+                            edge
+                        })
+                    })?;
+
                 // A filter's physical yield count, not the generator's
                 // capacity, must satisfy the receiving declaration.
-                let Kind::Matrix(k, _) = &plan.result else {
-                    unreachable!()
-                };
-                let produced =
-                    Kind::Matrix(k.clone(), self.builder.matrix_axes(result, self.syntax)?);
+                let produced = Kind::Matrix(
+                    output.clone(),
+                    self.builder.matrix_axes(result, self.syntax)?,
+                );
                 self.store_member(module, result, &produced, kind, site)
             }
             (Expr::Matrix(rows), Kind::Matrix(element, _) | Kind::Set(element)) => {
@@ -507,49 +561,6 @@ impl Scalars<'_> {
             }
             _ => Err(self.error("an unsupported aggregate expression")),
         }
-    }
-
-    /// Materialize each argument once at its checked parameter. A row
-    /// comprehension driven by its own indices and guarded by a peer
-    /// mask is exactly ordinary rectangular selection. The mask producer
-    /// owns the live population, even for an empty result.
-    pub(super) fn iteration(
-        &mut self,
-        module: &Module,
-        plan: &crate::draft16::CheckedIteration,
-        source: PendingValue,
-        name: &str,
-        guard: Option<&Expr>,
-        value: &Expr,
-        erase_identity: bool,
-    ) -> Result<PendingValue> {
-        let (Kind::Matrix(input, _), Kind::Matrix(output, _)) = (&plan.source, &plan.result) else {
-            return Err(self.error("expected matrix generator and yield"));
-        };
-        let syntax = self.syntax;
-        self.builder.resolved_row(source, syntax, |builder, item| {
-            let mut scope = self.scope.clone();
-            scope.insert(name, Operand::Value(item, input, None));
-            let mut body = Scalars {
-                builder,
-                depth: self.depth,
-                scope: &scope,
-                program: self.program,
-                syntax,
-                emission: self.emission,
-            };
-            let test = guard
-                .map(|g| body.value(module, g, &Kind::Bool, Destination::Operand))
-                .transpose()?
-                .map(|edge| (body.builder.nodes.len(), edge));
-            let result = body.value(module, value, output, Destination::Operand)?;
-            let result = if erase_identity {
-                body.builder.elide_integer_identity(result)
-            } else {
-                result
-            };
-            Ok((test, result))
-        })
     }
 }
 

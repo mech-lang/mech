@@ -419,6 +419,108 @@ fn value_imports_check_selected_names_before_planning_any_observation() {
 }
 
 #[test]
+fn two_generators_preserve_dependency_order_with_a_private_quantity() {
+    use crate::SourceRequest;
+    for options in [Optimizations::NONE, Optimizations::ALL] {
+        for prefix in ["", "tag<m> := 1\n"] {
+            for (inner, expected) in [
+                ("seed", &[11., 12., 21., 22.][..]),
+                ("[x x]", &[11., 11., 22., 22.]),
+                ("seed, x < y", &[12.]),
+                ("[x x], x < y", &[]),
+            ] {
+                let producer = format!(
+                    "{prefix}seed := [1f64 2f64]\nvalue := [x * 10f64 + y | x <- seed, y <- {inner}]\n<+ value\nvalue"
+                );
+                let resolver = InMemorySourceResolver::new()
+                    .with_string("dep.mec", producer.clone())
+                    .with_string("main.mec", "+> ./dep.mec\nanswer := dep/value\nanswer");
+                let catalog = mech_stdlib::source_catalog();
+                let mut compiler = RuntimeBuilder::new()
+                    .function_catalog(Arc::clone(&catalog))
+                    .source_resolver(resolver)
+                    .build_compiler()
+                    .unwrap()
+                    .with_graph_optimizations(options);
+                let product = compiler
+                    .compile_canonical_root(SourceRequest::new("main.mec"))
+                    .unwrap_or_else(|e| panic!("{producer}: {e:?}"));
+                let decoded =
+                    super::decode_program_artifact_bytecode_v1(product.bytecode()).unwrap();
+                for artifact in [product.artifact(), &decoded] {
+                    let mut instance = mech_engine::resident::activate(
+                        mech_core::ReactiveInstanceId::new(0x841, 0),
+                        artifact,
+                        &catalog,
+                        &mech_engine::resident::ActivationFacts::default(),
+                    )
+                    .unwrap();
+                    instance.turn(&[]).unwrap();
+                    let result = instance.copied_output(0).unwrap();
+                    assert_eq!(
+                        super::canonical_matrix_shape(&result),
+                        (1, expected.len()),
+                        "{producer}"
+                    );
+                    assert_eq!(super::canonical_f64_matrix(&result), expected, "{producer}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn two_generators_charge_the_same_planning_steps_with_a_private_quantity() {
+    use crate::RuntimeHostInputValue::F32Matrix;
+    use std::collections::BTreeMap;
+    for prefix in ["", "tag<m> := 1\n"] {
+        let document = super::canonical_planning_test_document(&format!(
+            "{prefix}port := [x + y | x <- seed, y <- seed]\nport\n"
+        ));
+        let mut config = crate::RuntimeConfig::default();
+        config.limits.max_steps_per_turn = Some(16);
+        let mut compiler = RuntimeBuilder::new()
+            .config(config)
+            .function_catalog(mech_stdlib::source_native_plan_catalog())
+            .build_compiler()
+            .unwrap();
+        for columns in [1, 4, 1] {
+            let inputs = BTreeMap::from([(
+                "seed".to_owned(),
+                F32Matrix {
+                    rows: 1,
+                    columns,
+                    values: vec![1.0; columns],
+                },
+            )]);
+            let result = compiler.evaluate_static_document_symbols_with_inputs(
+                &document,
+                &inputs,
+                &["port"],
+            );
+            if columns == 4 {
+                let error = result.unwrap_err();
+                assert!(
+                    error
+                        .display_message()
+                        .contains("canonical planning exceeds the configured 16 step limit"),
+                    "{error:?}"
+                );
+            } else {
+                assert_eq!(
+                    result.unwrap()["port"],
+                    F32Matrix {
+                        rows: 1,
+                        columns: 1,
+                        values: vec![2.0],
+                    }
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn private_quantity_in_a_value_dependency_preserves_the_importing_document() {
     use crate::{ModuleBuildOptions, SourceRequest, SourceResolver};
     for (prefix, consumer, import) in [
