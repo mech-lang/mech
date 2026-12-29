@@ -5658,6 +5658,140 @@ failed its formatting check. The [Windows checkout](https://github.com/mech-lang
 hit long fixture paths. The [hosted native checkout](https://github.com/mech-lang/mech/actions/runs/52615294580/job/162816135124)
 exceeded two minutes. These results are separate from the local tests.
 
+### Source import planning and ordered roots
+
+These cases extend [#1034](https://github.com/mech-lang/mech/issues/1034)
+in C-0603. They cover import order, named result receivers, lexical
+scope across ordered files and observations before activation.
+
+* At `12d66afa0c`, `canonical_document_requests` collects grants.
+  `CanonicalDocumentRequests::plan` supplies samples in request order.
+  The former combined `canonical_document_resources_with_read_planner`
+  let detached planning sample a host before rejecting a conflicting
+  name or a nonfinite input. `plan_document_inputs` now checks supplied
+  values first. Ordinary and checked rejections both make zero requests.
+* At `acf357e94f`, `Module::lower_function` retains named results
+  in declaration order and `Kinds::resolve_signature_outputs` resolves
+  all receivers with the parameter binders. The single-result
+  `resolve_signature` delegates. Adding a meter declaration previously
+  made the checker reject `FunctionOutArg` and `FunctionOutArgs`.
+  Assigning the second output first now still yields `(8,true)`.
+  Missing and duplicate outputs fail at compilation. The syntax
+  `Function` keeps its first output and result fields. Rust callers
+  constructing this public struct directly must also supply
+  `additional_outputs`, empty for a single result.
+* At `c87b11eefe`, `ProgramCompilerView::resolve_documents` replaces
+  `collect_module_dependencies`, recursive `canonical_graph_imports`
+  and the ordered loader's separate walk. It retains URI and content
+  checks, source dependencies, module versions and dependency order.
+  Mixed plans consume the same edges. Inline, rooted and ordered
+  compilation use `compile_canonical_graph_document` and share
+  `finish_source_artifact`. The optional program from `lower_linked_types`,
+  the `allow_callable_linking` flag and the retry on
+  `SourceFunctionLinkRequired` are gone. Importing data before a
+  function previously planned a sample twice. Both orders now make
+  one plan, zero live reads and retain two dependencies for one root.
+  The linked checker checks grants before the first inferred sample.
+  A denied path in the root or a sibling stops the earlier producer
+  before it contacts the host. The graph step limit applies after
+  binding live reads.
+* At `9b039c3b96`, the final named read uses the completed frame.
+  The single-output path no longer depends on observing a new binding.
+  Returning the input itself yields 21 with and without a meter tag.
+  The verifier previously accepted a swap of two identical kinds.
+  A substituted single name and a reordered pair now fail at the
+  final read before graph construction.
+* At `eb6ebad4d9`, `Inliner::emit_documents` and `emit_body` replace
+  the single-document emission loop for checked graphs. Ordered roots
+  formerly rejected a quantity or a hidden function requiring a checked
+  body. `check_ordered_module_with_read_schemas` passes earlier values
+  in source order. Hidden functions retain their defining scope and
+  decoded interfaces. `SemanticBuilder::publish_ordered_result` and
+  `ordered_result_name` also serve ordinary files. A 3 m binding gives
+  300 cm, while the imported function's own 5 m gives 500 cm. The
+  second file tracks the first file's counter over two turns, yielding
+  100 then 200 cm both directly and after decoding. A forward reference,
+  an ambiguous enum or a dependency whose live work would be discarded
+  fails during compilation.
+* At `fed78bd4b6`, the artifact contract checker follows the resolver,
+  grant checks, graph limits and finalization at their current owners.
+  Nine stale checks and two failing tests led to 33 passing tests,
+  including mutations that leave only comments or strings.
+  At `d05813f66e`, the type-system checker follows
+  `numeric_pair` through `CheckedOperation::resolve` and
+  `emit_numeric_pair` to arithmetic, comparison and refinement.
+  The prior direct-call expectation caused three local failures and
+  failed [hosted mutation jobs](https://github.com/mech-lang/mech/actions/runs/52618759634).
+  All 41 local tests now pass, including a second operand selection
+  injected in the emitter.
+* At `dd4e25a0f3`, `check_source_modules` reserves import names before
+  allocating private root keys. Two distinct paths ending in `demo.mec`
+  used to fail with `duplicate module demo`. Equal stems, invalid stems
+  and a collision with an imported function's module now preserve the
+  expected values through decoding. In interactive plans with a write,
+  `validate_canonical_planning_candidate` used to pass zero to
+  `preflight_canonical_artifact` after binding the reads. Passing the
+  validated prefix from the graph instead brings two samples down to one
+  for inline and rooted plans. Neither performs a live read.
+
+`git diff --numstat BASE HEAD` covers Rust and the architecture
+scripts. Test counts include the inline verifier test and the mutation
+tests. The last row measures the whole range.
+
+| Base | Head | Production and checks | Tests |
+| --- | --- | ---: | ---: |
+| `cde55b3a45` | `12d66afa0c` | +79/−39 | +40/−0 |
+| `12d66afa0c` | `acf357e94f` | +141/−44 | +50/−0 |
+| `acf357e94f` | `c87b11eefe` | +539/−580 | +67/−0 |
+| `c87b11eefe` | `9b039c3b96` | +39/−24 | +43/−0 |
+| `9b039c3b96` | `eb6ebad4d9` | +428/−132 | +248/−0 |
+| `eb6ebad4d9` | `fed78bd4b6` | +200/−39 | +127/−35 |
+| `fed78bd4b6` | `d05813f66e` | +10/−3 | +19/−0 |
+| `d05813f66e` | `dd4e25a0f3` | +29/−13 | +65/−7 |
+| `cde55b3a45` | `dd4e25a0f3` | +1,416/−825 | +652/−35 |
+
+Local checks through `dd4e25a0f3` passed 493 core, 560 syntax, 1,340
+engine, 1,568 runtime and 216 CLI tests. The manual source-admission
+profiler was ignored. The runtime and CLI suites were repeated after
+the last two fixes. Five engine and two runtime feature checks passed.
+The reference audit checks test citations separately from execution.
+
+```sh
+export MECH_REQUIRE_GPU=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_PROFILE_DEV_DEBUG=0
+cargo test --locked --offline -p mech-core -p mech-syntax --lib --features mech-core/full,mech-core/quantity-arithmetic,mech-syntax/full --no-fail-fast
+cargo test --locked --offline -p mech-engine --features full_compiler,serde,resident-artifact,mech-core/full --lib --test canonical_source_review --test canonical_source_semantics --test canonical_source_structures --test resident_ekf_artifact_closure --test canonical_source_completion --test canonical_call_literal_context --no-fail-fast
+cargo test --locked --offline -p mech-runtime --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks,compute --test canonical_mixed_resource_planning --lib --test draft16_graph --test canonical_constant_binding --test source_acceptance --test canonical_config_profile --test canonical_call_visibility --test canonical_declaration_handoff --test canonical_source_index --no-fail-fast
+cargo test --offline --locked -p mech --no-default-features --features run,build,cranelift_build,draft16-native,draft16-gpu,pretty_print --lib --test draft16_run --test mech_cli_host --no-fail-fast -- --test-threads=2
+for features in source resident-artifact resident-artifact,quantity-arithmetic compiler full_compiler
+do
+  cargo check --locked --offline -p mech-engine --no-default-features --features "$features" || exit 1
+done
+for features in full_source full_compiler
+do
+  cargo check --locked --offline -p mech-runtime --no-default-features --features "$features" || exit 1
+done
+python3 -B scripts/check-program-artifact-contract.py
+python3 -B scripts/check-type-system.py
+python3 -B -m unittest scripts.tests.test_check_program_artifact_contract scripts.tests.test_check_type_system
+python3 scripts/draft16_progress.py --check --audit-references
+```
+
+The seven pinned files at `7e6bf7f6fa` contained 4,754 lines. The
+retirement audit returned 1 at each checkpoint. The three remaining
+files total 4,437 lines at `dd4e25a0f3`, up 105 since `cde55b3a45`.
+Of 11 references, one is a test. `needs_type_environment` still
+selects a checker based on document or import content. The detached
+path uses that selection too. `require_artifact_syntax` still gates
+mixed dependency snapshots. `compile_checked_graph` and
+`compile_checked_roots` use the checked inliner. Ordinary files
+retain a separate declaration and graph path. The scalar and aggregate
+emitters still make some independent decisions.
+
+Ordered checked files still have limits on handlers, provider contexts,
+callbacks and presentation units. A requested root cannot depend on
+a later root. Functions cannot capture a previous root's globals.
+These restrictions and the remaining compiler split keep C-0603 partial.
+
 ### CI before the provider changes
 
 The [pull request run](https://github.com/mech-lang/mech/actions/runs/52577337185)
