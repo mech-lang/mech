@@ -64,6 +64,16 @@ impl ArgumentOrder {
         })
     }
 
+    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    pub(crate) fn evaluate_first(&mut self, arity: usize, first: usize) {
+        if first != 0 {
+            if self.0.is_empty() {
+                self.0 = (0..arity).collect();
+            }
+            self.0[..=first].rotate_right(1);
+        }
+    }
+
     pub(crate) fn parameter(&self, source: usize) -> usize {
         self.0.get(source).copied().unwrap_or(source)
     }

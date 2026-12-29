@@ -131,3 +131,47 @@ fn counted_calls_preserve_a_zero_bound_through_a_live_count() {
         "+> steps/{apply}\n<step> := <(u64, m_u32) => m_u32>\ncallback<no-writes(step)> := apply";
     Module::compile("client", client, &[iface]).unwrap();
 }
+
+#[test]
+fn counted_stages_keep_explicit_parameters_in_source_order() {
+    review_composition::cpu(arguments);
+}
+
+pub(crate) fn arguments(ex: &GraphNumericBackend, opt: Optimizations) {
+    for prefix in ["", "tag<m> := 1\n"] {
+        let prelude = format!("{prefix}delta(a<f64>, b<f64>) => <f64> := a - b.\n");
+        for (stage, expected) in [
+            ("|3> delta(_, 2.0)", -5.),
+            ("|3> delta(2.0, _)", 1.),
+            ("|3> delta(b: 2.0, a: _)", -5.),
+            ("|[3]> delta(_, 2.0)", -5.),
+            ("|> delta(_, 2.0)", -1.),
+            ("|> delta(b: 2.0, a: _)", -1.),
+            ("|> delta(8.0, _)", 7.),
+        ] {
+            let source = format!("{prelude}out := 1.0 {stage}\nout");
+            on_routes(ex, opt, &source, |rt| {
+                assert_eq!(
+                    output(rt),
+                    Data::F64(F64Bits::from_f64(expected)),
+                    "{source}"
+                );
+            });
+        }
+        for args in ["_, _", "1.0, 2.0"] {
+            let source = format!("{prelude}out := 1.0 |3> delta({args})");
+            rejects(opt, &source, "exactly one _");
+        }
+    }
+}
+
+#[test]
+fn counted_stages_do_not_reuse_an_outer_owner() {
+    let prelude = "<ticket!> ::= <u64>\ntake(t<ticket!>, x<u64>) => <u64> := x.\na := ticket(1u64)";
+    review_composition::cpu(|ex, opt| {
+        let code = format!("{prelude}\nb := 2u64 |1> take(a, _)\nb");
+        on_routes(ex, opt, &code, |rt| assert_eq!(output(rt), Data::U64(2)));
+        rejects(opt, &code.replace("|1>", "|2>"), "repeated transfer of a");
+        rejects(opt, &format!("{code}\nc := take(a, b)"), "stale owner a");
+    });
+}

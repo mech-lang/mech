@@ -81,6 +81,7 @@ fn builder(sink: Sink, sources: bool) -> RuntimeBuilder {
             InMemorySourceResolver::new()
                 .with_string("./relay.mec", RELAY)
                 .with_string("./client.mec", FORWARDER)
+                .with_string("./batch.mec", write_evidence::BATCH)
                 .with_string("./guards.mec", GUARDS),
         )
     } else {

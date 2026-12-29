@@ -795,39 +795,57 @@ impl SemanticBuilder {
             || annotation_shape_identity::equivalent(actual, parameter))
     }
 
-    pub(in super::super) fn unary_document_parameter_schema(
+    pub(in super::super) fn application_parameter_schema(
         &mut self,
         name: &str,
+        names: &[String],
+        carrier: usize,
         syntax: &SyntaxNode,
     ) -> Result<SchemaDraft, SourceSemanticError> {
+        let arity = |n| {
+            callable_error(
+                syntax,
+                "source-semantics/incompatible-call-arity",
+                format!(
+                    "application supplies {} arguments but {name} has {n} parameters",
+                    names.len()
+                ),
+            )
+        };
         if let Some(function) = self.bound_source_callable(name) {
-            if let [parameter] = function.kind.parameters.as_ref() {
-                return Ok(parameter.clone());
+            let params = &function.kind.parameters;
+            if params.len() != names.len() {
+                return Err(arity(params.len()));
             }
-            return Err(callable_error(
-                syntax, "source-semantics/incompatible-call-arity",
-                format!("application requires a unary function; {name} has {} parameters", function.kind.parameters.len()),
-            ));
+            return Ok(params[carrier].clone());
         }
         if let Some(function) = self.linked_source_functions.get(name).cloned() {
             return function.in_defining_scope(self, |builder, name| {
-                builder.unary_document_parameter_schema(name, syntax)
+                builder.application_parameter_schema(name, names, carrier, syntax)
             });
         }
         let plan = self.document_function_plan(name)?;
-        if plan.parameter_order.len() == 1
-            && let [(_, schema)] = plan.parameters.as_slice()
-        {
-            return Ok(schema.clone());
+        if plan.parameter_order.len() != names.len() {
+            return Err(arity(plan.parameter_order.len()));
         }
-        Err(callable_error(
-            syntax,
-            "source-semantics/incompatible-call-arity",
-            format!(
-                "application requires a unary function; {name} has {} parameters",
-                plan.parameter_order.len()
-            ),
-        ))
+        let order = crate::source_semantics::ArgumentOrder::resolve(
+            name,
+            plan.parameter_order.iter().map(|p| Some(p.as_str())),
+            names,
+        )
+        .map_err(|(code, message)| callable_error(syntax, code, message))?;
+        let input = &plan.parameter_order[order.parameter(carrier)];
+        plan.parameters
+            .iter()
+            .find(|(name, _)| name == input)
+            .map(|(_, schema)| schema.clone())
+            .ok_or_else(|| {
+                callable_error(
+                    syntax,
+                    "source-semantics/invalid-application-carrier",
+                    "a carried value requires a data parameter".into(),
+                )
+            })
     }
 
     pub(in super::super) fn inline_document_function(

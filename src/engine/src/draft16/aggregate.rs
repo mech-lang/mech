@@ -1021,7 +1021,13 @@ impl Frame<'_> {
         let (origin, local) = choices.into_iter().next().unwrap();
         let args = [Expr::Name(name.into())];
         if let Some(resolved) = selected.remove(&origin) {
-            self.call_with_receiver(&local, &args, &[], Some(site), Some((receiver, resolved)))
+            self.call_with_receiver(
+                &local,
+                &args,
+                &Default::default(),
+                Some(site),
+                Some((receiver, resolved)),
+            )
         } else {
             self.checked_call(&local, &args, Some(site))
         }

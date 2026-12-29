@@ -145,7 +145,7 @@ impl Module {
                         value = Expr::Call(
                             name.to_owned(),
                             vec![value, expr(&pair[1])?],
-                            Box::default(),
+                            Default::default(),
                             Site::at(&pair[0]),
                         );
                         continue;
@@ -199,7 +199,10 @@ impl Module {
                         .iter()
                         .map(|v| expr(v.syntax()))
                         .collect::<Result<_>>()?,
-                    labels,
+                    instruction::CallLayout {
+                        names: labels,
+                        first: 0,
+                    },
                     Site::at(n),
                 )
             }
@@ -226,15 +229,39 @@ impl Module {
                             .ok_or_else(|| unsupported(stage.syntax()))?
                             .syntax(),
                     )?;
+                    let arguments = crate::source_semantics::application_arguments(&stage)
+                        .map_err(|e| e.to_string())?;
+                    let count = crate::source_semantics::application_count(&stage)
+                        .map_err(|e| e.message)?;
+                    let mut args = arguments
+                        .values
+                        .iter()
+                        .map(|arg| match arg {
+                            Some(arg) => expr(arg.syntax()),
+                            None => Ok(Expr::Name(CheckedRepeat::CARRIER.into())),
+                        })
+                        .collect::<Result<Vec<_>>>()?;
+                    let labels = if arguments.names.iter().all(String::is_empty) {
+                        Box::default()
+                    } else {
+                        arguments.names
+                    };
                     let site = Site::at(stage.syntax());
-                    value = match crate::source_semantics::application_count(&stage)
-                        .map_err(|e| e.message)?
-                    {
-                        None => Expr::Call(callback, vec![value], Box::default(), site),
+                    let mut layout = instruction::CallLayout {
+                        names: labels,
+                        first: 0,
+                    };
+                    value = match count {
+                        None => {
+                            layout.first = arguments.carrier;
+                            args[layout.first] = value;
+                            args[..=layout.first].rotate_right(1);
+                            Expr::Call(callback, args, layout, site)
+                        }
                         Some(count) => Expr::Pipe {
                             initial: Box::new(value),
                             count: count.try_map(|x| expr(x.syntax()).map(Box::new))?,
-                            callback,
+                            step: Box::new(Expr::Call(callback, args, layout, site)),
                             checked: Site::at(stage.syntax()),
                         },
                     };

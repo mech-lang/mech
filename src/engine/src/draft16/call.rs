@@ -441,17 +441,18 @@ impl Frame<'_> {
         args: &[Expr],
         site: Option<&instruction::Site<CheckedCall>>,
     ) -> Result<Value> {
-        self.call_with_receiver(name, args, &[], site, None)
+        self.call_with_receiver(name, args, &Default::default(), site, None)
     }
 
     pub(super) fn call_with_receiver(
         &mut self,
         name: &str,
         args: &[Expr],
-        labels: &[String],
+        layout: &instruction::CallLayout,
         site: Option<&instruction::Site<CheckedCall>>,
         receiver: Option<(Value, super::catalog::Selection)>,
     ) -> Result<Value> {
+        let labels = &layout.names;
         let mut order = crate::source_semantics::ArgumentOrder::default();
         // Machines have their own declaration namespace. A same-named
         // function, parameter or catalog entry cannot shadow an FSM call.
@@ -530,7 +531,16 @@ impl Frame<'_> {
             {
                 return self.record_intrinsic(Dispatch::Length, raw, site);
             }
+            // Catalog overloads see arguments in parameter order. Keep the
+            // evaluated values in source order for conversions and failures.
+            order.evaluate_first(args.len(), layout.first);
+            if layout.first != 0 {
+                raw[..=layout.first].rotate_left(1);
+            }
             let (signature, checked) = self.module.select_call(op, &raw, selected)?;
+            if layout.first != 0 {
+                raw[..=layout.first].rotate_right(1);
+            }
             catalog = Some(checked);
             Value::unknown(&Kind::Function(signature))
         } else {
@@ -553,6 +563,7 @@ impl Frame<'_> {
             } else if signature.inputs.len() != args.len() {
                 return Err(format!("incorrect arity for {name}"));
             }
+            order.evaluate_first(args.len(), layout.first);
             for (i, arg) in args.iter().enumerate() {
                 let param = &signature.inputs[order.parameter(i)];
                 raw.push(self.expr(arg, Some(&param.kind), Destination::Argument)?);

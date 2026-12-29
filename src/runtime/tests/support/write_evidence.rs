@@ -316,3 +316,265 @@ d[2]"#
         });
     }
 }
+
+// One stage carries the previous result. A change to the linked callback
+// must apply to all iterations without changing the public write contract.
+#[test]
+fn fixed_repetition_checks_the_contract_before_and_after_replacement() {
+    for opt in [Optimizations::NONE, Optimizations::ALL] {
+        let ex = GraphNumericBackend::new(None, opt.lanes, opt.lanes);
+        repeated(&ex, opt);
+    }
+}
+
+pub(super) const BATCH: &str = r#"+> relay/{<limited>, <logger>}
+run(f<limited>, @dest<logger>, s<string>) => <string> := s |3> f(@dest, _).
+<+ run"#;
+
+pub(crate) fn repeated(ex: &GraphNumericBackend, opt: Optimizations) {
+    let relay = Module::compile("relay", RELAY, &[]).unwrap();
+    let interface = Interface::decode(&relay.interface().encode().unwrap()).unwrap();
+    let producer = Module::compile("batch", BATCH, &[interface]).unwrap();
+    let public = Interface::decode(&producer.interface().encode().unwrap()).unwrap();
+    let summary = &public.function("run").unwrap().summary;
+    assert_eq!(summary.writes, Bound::Finite(3));
+    assert_eq!(summary.requires.len(), 1);
+    assert_eq!(summary.requires[0].input, 1);
+    assert_eq!(summary.requires[0].access.path, "line");
+    for (imports, call) in [
+        ("", r#""x" |3> slot(@out, _)"#),
+        ("+> batch/{run}\n", r#"run(slot, @out, "x")"#),
+    ] {
+        let program = format!("{imports}{}", CLIENT.replace("slot(@out, \"x\")", call));
+        writer_routes(ex, opt, &program, true, |rt, sink, _| {
+            rt.step_active_program().unwrap();
+            assert!(sink.0.lock().unwrap().is_empty());
+            rt.select_callback("slot", "relay", "log").unwrap();
+            assert!(rt.select_callback("slot", "main", "twice").is_err());
+            rt.step_active_program().unwrap();
+            assert_eq!(sink.0.lock().unwrap().concat(), "x\nx\nx\n");
+            let receipts = rt.drain_resident_evidence().unwrap().receipts;
+            assert_eq!(receipts.last().unwrap().1.body.effect_count, 3);
+            rt.select_callback("slot", "main", "echo").unwrap();
+            rt.step_active_program().unwrap();
+            assert_eq!(sink.0.lock().unwrap().concat(), "x\nx\nx\n");
+        });
+    }
+}
+
+#[test]
+fn fixed_repetition_distinguishes_zero_unknown_and_overflow() {
+    let relay = Module::compile("relay", RELAY, &[]).unwrap();
+    let iface = Interface::decode(&relay.interface().encode().unwrap()).unwrap();
+    let source = r#"+> relay/{<writer>, <logger>, log}
+twice(@o<logger>, s<string>) => <string> := log(@o, log(@o, s)).
+six(@o<logger>, s<string>) => <string> := s |3> twice(@o, _).
+unbounded(f<writer>, @o<logger>, s<string>) => <string> := s |3> f(@o, _).
+none(f<writer>, @o<logger>, s<string>) => <string> := s |0> f(@o, _).
+overflow(@o<logger>, s<string>) => <string> := s |18446744073709551615> twice(@o, _).
+<+ six
+<+ unbounded
+<+ none
+<+ overflow"#;
+    let producer = Module::compile("batch", source, &[iface]).unwrap();
+    let public = Interface::decode(&producer.interface().encode().unwrap()).unwrap();
+    for (name, expected) in [
+        ("six", Bound::Finite(6)),
+        ("unbounded", Bound::Unknown),
+        ("none", Bound::ZERO),
+        ("overflow", Bound::Unknown),
+    ] {
+        let summary = &public.function(name).unwrap().summary;
+        assert_eq!(summary.writes, expected, "{name}");
+        assert_eq!(
+            summary.requires.is_empty(),
+            expected == Bound::ZERO,
+            "{name}"
+        );
+    }
+    for opt in [Optimizations::NONE, Optimizations::ALL] {
+        assert_compile_diagnostic(
+            &format!("{source}\nbad<writes-at-most(writer, 5)> := six"),
+            opt,
+            &[
+                "write limit 5 exceeded",
+                "bound 6",
+                "repeat twice at line 3",
+            ],
+        );
+        assert_compile_diagnostic(
+            &format!("{source}\nbad<writes-at-most(writer, 6)> := overflow"),
+            opt,
+            &["write limit 6 exceeded", "bound unknown"],
+        );
+    }
+}
+
+#[test]
+fn fixed_repetition_reports_its_bound_at_the_loop() {
+    let source = r#"+> relay/{<logger>, <writer>, log}
+batch(@o<logger>, s<string>) => <string> := s |3> log(@o, _).
+bad<writes-at-most(writer, 2)> := batch"#;
+    for opt in [Optimizations::NONE, Optimizations::ALL] {
+        assert_compile_diagnostic(
+            source,
+            opt,
+            &["write limit 2 exceeded", "bound 3", "repeat log at line 2"],
+        );
+    }
+}
+
+#[test]
+fn fixed_repetition_rolls_back_earlier_iterations_before_retry() {
+    for opt in [Optimizations::NONE, Optimizations::ALL] {
+        let ex = GraphNumericBackend::new(None, opt.lanes, opt.lanes);
+        repeated_failure(&ex, opt);
+    }
+}
+
+pub(crate) fn repeated_failure(ex: &GraphNumericBackend, opt: Optimizations) {
+    let program = r#"+> @out := cli/stdout
+<logger> := <@{:write(line<string>)}>
+<step> := <(logger, m_u32) => m_u32>
+half(@o<logger>, d<m_u32>) => (out<m_u32>) :=
+  @o/line <- "half"
+  out := d / 2.
+next(@o<logger>, d<m_u32>) => (out<m_u32>) :=
+  @o/line <- "next"
+  out := d + 1<m_u32>.
+<+ half
+<+ next
+~slot<writes-at-most(step, 1)> := half
+~d<m_u32> := 10
+~> tick {
+  d = d |3> slot(@out, _)
+  @out/line <- "done"
+}
+d"#;
+    writer_routes(ex, opt, program, true, |rt, sink, _| {
+        let initial = rt.root_symbol_value("d").unwrap();
+        for _ in 0..2 {
+            let e = rt.step_active_program().unwrap_err();
+            assert!(format!("{e:?}").contains("Arithmetic"), "{e:?}");
+            assert_eq!(rt.resident_staged_effect_count(), Some(2));
+            assert!(sink.0.lock().unwrap().is_empty());
+            assert_eq!(rt.root_symbol_value("d").unwrap(), initial);
+        }
+        rt.select_callback("slot", "main", "next").unwrap();
+        rt.step_active_program().unwrap();
+        assert_eq!(sink.0.lock().unwrap().concat(), "next\nnext\nnext\ndone\n");
+        assert_eq!(
+            rt.program_output_value()
+                .unwrap()
+                .unwrap()
+                .value()
+                .canonical_data_draft()
+                .unwrap(),
+            mech_core::ValueDataDraft::U32(13)
+        );
+    });
+}
+
+#[test]
+fn fixed_repetition_accounts_for_each_step_and_argument() {
+    for opt in [Optimizations::NONE, Optimizations::ALL] {
+        let ex = GraphNumericBackend::new(None, opt.lanes, opt.lanes);
+        ordered_stage(&ex, opt);
+    }
+}
+
+pub(crate) fn ordered_stage(ex: &GraphNumericBackend, opt: Optimizations) {
+    let program = r#"+> @out := cli/stdout
+<logger> := <@{:write(line<string>)}>
+seed(@o<logger>) => (v<m>) :=
+  @o/line <- "start"
+  v := 1.
+stride(@o<logger>) => (v<m>) :=
+  @o/line <- "stride"
+  v := 2.
+step(@o<logger>, offset<m>, d<m>) => (v<m>) :=
+  @o/line <- "step"
+  v := d + offset.
+~d<m> := 0
+~> tick {
+  d = seed(@out) |3> step(@out, stride(@out), _)
+}
+d"#;
+    for (op, trips) in [("|3>", 3), ("|>", 1), ("|0>", 0)] {
+        let source = program.replace("|3>", op);
+        writer_routes(ex, opt, &source, true, |rt, sink, _| {
+            ex.reset_stats();
+            rt.step_active_program().unwrap();
+            let stats = ex.stats();
+            assert_eq!(
+                sink.0.lock().unwrap().concat(),
+                format!("start\n{}", "stride\nstep\n".repeat(trips)),
+                "{op}"
+            );
+            let v = rt.program_output_value().unwrap().unwrap();
+            assert_eq!(
+                v.value().canonical_data_draft().unwrap(),
+                mech_core::ValueDataDraft::F64(mech_core::snapshot::F64Bits::from_f64(
+                    1. + 2. * trips as f64
+                ))
+            );
+            assert_eq!(
+                rt.drain_resident_evidence()
+                    .unwrap()
+                    .receipts
+                    .last()
+                    .unwrap()
+                    .1
+                    .body
+                    .effect_count as usize,
+                1 + 2 * trips
+            );
+            assert_eq!(stats.calls[0], trips);
+            assert_eq!(stats.dispatched_lanes + stats.host_lanes, trips);
+            assert_eq!(
+                stats.dispatched_kernels,
+                if ex.name() == "interpreter" { 0 } else { trips },
+                "{stats:?}"
+            );
+            if trips == 3 {
+                eprintln!(
+                    "ordered_calls backend={} optimizations={opt:?} adds={} kernels={} host_lanes={} readbacks={}",
+                    ex.name(),
+                    stats.calls[0],
+                    stats.dispatched_kernels,
+                    stats.host_lanes,
+                    stats.device_readbacks
+                );
+            }
+            assert_eq!(
+                stats.device_readbacks,
+                if ex.name() == "gpu" { trips } else { 0 }
+            );
+        });
+    }
+}
+
+#[test]
+fn fixed_repetition_excludes_dormant_calls_and_refuses_effectful_elementwise_calls() {
+    for opt in [Optimizations::NONE, Optimizations::ALL] {
+        let ex = GraphNumericBackend::new(None, opt.lanes, opt.lanes);
+        let program = "+> relay/{log}\n+> @out := cli/stdout\ns := \"x\" |0> log(@out, _)\ns";
+        writer_routes(&ex, opt, program, false, |rt, sink, _| {
+            assert!(sink.0.lock().unwrap().is_empty());
+            assert_eq!(
+                rt.program_output_value()
+                    .unwrap()
+                    .unwrap()
+                    .value()
+                    .canonical_data_draft()
+                    .unwrap(),
+                mech_core::ValueDataDraft::String("x".into())
+            );
+        });
+        assert_compile_diagnostic(
+            &program.replace("|0>", "|[1]>"),
+            opt,
+            &["elementwise iteration requires a pure callback"],
+        );
+    }
+}

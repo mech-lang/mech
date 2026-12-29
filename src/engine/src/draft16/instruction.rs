@@ -442,10 +442,19 @@ pub(crate) struct CheckedIteration {
 pub(crate) struct CheckedRepeat {
     pub seed: Kind,
     pub counts: Option<Kind>,
-    pub step: Box<CheckedCall>,
+    /// The literal count used in the write proof. Live elementwise
+    /// counts always have a write-free step.
+    pub trips: Option<u64>,
+    /// Includes the evaluation of the other actuals on each invocation.
+    pub per_step: Bound,
+    pub ordered: bool,
 }
 
 impl CheckedRepeat {
+    // This binding is local to the application block. It cannot be
+    // spelled by source or captured as a free name.
+    pub const CARRIER: &'static str = "<iteration carrier>";
+
     pub fn carrier_for(seed: &Kind, elementwise: bool) -> &Kind {
         match seed {
             Kind::Matrix(element, _) if elementwise => element,
@@ -464,12 +473,22 @@ pub(crate) struct CheckedTag {
     pub payload: Option<Kind>,
 }
 
+/// Arguments are evaluated in source order. The seed of an uncounted
+/// application precedes the entire list, even if its formal is last.
+/// Resolve named and positional arguments in list order, then compose
+/// that permutation with the seed position in the checked call.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct CallLayout {
+    pub names: Box<[String]>,
+    pub first: usize,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Expr {
     Pipe {
         initial: Box<Expr>,
         count: ApplicationCount<Box<Expr>>,
-        callback: String,
+        step: Box<Expr>,
         checked: Site<CheckedRepeat>,
     },
     Name(String),
@@ -489,7 +508,7 @@ pub(crate) enum Expr {
     Kind(Box<Kind>),
     Negate(Box<Expr>, UnarySite),
     Binary(Box<Expr>, String, Box<Expr>, Site<CheckedBinary>),
-    Call(String, Vec<Expr>, Box<[String]>, Site<CheckedCall>),
+    Call(String, Vec<Expr>, CallLayout, Site<CheckedCall>),
     Lambda(Vec<(String, Option<Param>)>, Box<Expr>, Site<CheckedLambda>),
     Project(String, String, Site<CheckedCall>),
     Index(Box<Expr>, Box<Expr>, SelectionSite),

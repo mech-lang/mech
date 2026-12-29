@@ -102,6 +102,16 @@ fn each_numeric_executor(probe: impl Fn(&str, &GraphNumericBackend, Optimization
 }
 
 #[test]
+fn counted_provider_stages_all_executors() {
+    each_numeric_executor(|_, executor, opt| {
+        writer_parity::write_evidence::repeated(executor, opt);
+        writer_parity::write_evidence::repeated_failure(executor, opt);
+        writer_parity::write_evidence::ordered_stage(executor, opt);
+        parity::counted_calls::arguments(executor, opt);
+    });
+}
+
+#[test]
 fn callback_contracts_survive_all_loaders() {
     each_numeric_executor(|_, executor, options| {
         parity::retained_text(executor, options);

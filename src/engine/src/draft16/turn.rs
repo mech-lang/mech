@@ -165,7 +165,7 @@ impl Frame<'_> {
         &mut self,
         initial: &Expr,
         count: &ApplicationCount<Box<Expr>>,
-        callback: &str,
+        step: &Expr,
         site: &instruction::Site<CheckedRepeat>,
     ) -> Result<Value> {
         let value = self.receive(initial, None, Destination::Operand)?;
@@ -186,26 +186,44 @@ impl Frame<'_> {
             }
         };
         let carrier = CheckedRepeat::carrier_for(&value.kind, counts.is_some());
+        let Expr::Call(callback, ..) = step else {
+            return Err("expected a call in an application stage".into());
+        };
         self.transfer(initial, &value, callback)?;
-        let key = format!("#carrier-{}", self.depth);
-        let arg = Expr::Name(key.clone());
-        let mut checked = Frame::new(self.module, self.depth + 1);
+        let key = CheckedRepeat::CARRIER;
+        // The stage is an expression in the caller. Only entering the
+        // callee changes lexical depth. In particular @o, proofs and size
+        // witnesses must resolve as at an explicit direct call.
+        let mut checked = Frame::new(self.module, self.depth);
+        checked.facts = self.facts.clone();
+        checked.size_axes = self.size_axes.clone();
         checked.locals = self.locals.clone();
         checked.captures = self.captures.clone();
         checked.active = self.active.clone();
         checked.recording = self.recording;
         checked.line = self.line;
         checked.reads = self.reads.as_ref().map(|_| Default::default());
-        checked.bind(&key, Value::unknown(carrier), false, false)?;
-        let step = site
-            .source
-            .as_ref()
-            .map(instruction::Site::at)
-            .unwrap_or_default();
-        let result = checked.checked_call(callback, std::slice::from_ref(&arg), Some(&step))?;
+        checked.locals.bindings.remove(key);
+        checked.bind(key, Value::unknown(carrier), false, false)?;
+        let result = checked.expr(step, None, Destination::Operand)?;
+        // A retained carrier returns a successor on each iteration. A
+        // different outer place consumed by an argument has no back edge.
+        for (name, binding) in &checked.locals.bindings {
+            if name != key
+                && let Some(taken) = &binding.moved
+                && let Some(prior) = self.locals.bindings.get_mut(name)
+                && prior.moved.is_none()
+            {
+                match trips {
+                    Some(0) => {}
+                    Some(1) => prior.moved = Some(taken.clone()),
+                    _ => return Err(format!("repeated transfer of {name} in {callback}")),
+                }
+            }
+        }
         if let (Some(reads), Some(used)) = (&self.reads, checked.reads) {
             let mut used = used.into_inner();
-            used.locals.remove(&key);
+            used.locals.remove(key);
             let mut reads = reads.borrow_mut();
             reads.locals.append(&mut used.locals);
             reads.captures.append(&mut used.captures);
@@ -223,7 +241,9 @@ impl Frame<'_> {
             let repeat = CheckedRepeat {
                 seed: value.kind.clone(),
                 counts,
-                step: step.get().ok_or("missing checked iteration call")?.clone(),
+                trips,
+                per_step: checked.flow.writes(),
+                ordered: !checked.flow.actions.is_empty() || checked.flow.writes() != Bound::ZERO,
             };
             if let Err(attempt) = site.set(Box::new(repeat))
                 && site.get() != Some(&attempt)
@@ -247,9 +267,13 @@ impl Frame<'_> {
         if self.program.is_some() {
             let mut current = value;
             for _ in 0..trips.ok_or("unresolved trip count")? {
-                self.bind(&key, current, false, false)?;
-                current = self.checked_call(callback, std::slice::from_ref(&arg), None)?;
-                self.locals.bindings.remove(&key);
+                let previous = self.locals.bindings.remove(key);
+                self.bind(key, current, false, false)?;
+                current = self.expr(step, None, Destination::Operand)?;
+                self.locals.bindings.remove(key);
+                if let Some(binding) = previous {
+                    self.locals.bindings.insert(key.into(), binding);
+                }
             }
             return Ok(current);
         }

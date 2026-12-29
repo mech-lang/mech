@@ -323,7 +323,7 @@ impl Verify<'_> {
                     self.expr(x)?;
                 }
             }
-            Expr::Call(name, args, labels, site) => {
+            Expr::Call(name, args, layout, site) => {
                 for x in args {
                     self.expr(x)?;
                 }
@@ -364,10 +364,19 @@ impl Verify<'_> {
                         ));
                     }
                 }
-                if (!labels.is_empty() && labels.len() != args.len())
+                let labels = &layout.names;
+                if layout.first >= args.len().max(1)
+                    || (!labels.is_empty() && labels.len() != args.len())
                     || labels.iter().enumerate().any(|(i, label)| {
+                        let source = if i == layout.first {
+                            0
+                        } else {
+                            i + usize::from(i < layout.first)
+                        };
                         !label.is_empty()
-                            && call.signature.inputs[call.order.parameter(i)].name.as_ref()
+                            && call.signature.inputs[call.order.parameter(source)]
+                                .name
+                                .as_ref()
                                 != Some(label)
                     })
                 {
@@ -434,23 +443,45 @@ impl Verify<'_> {
             Expr::Pipe {
                 initial,
                 count,
+                step,
                 checked,
-                ..
             } => {
                 self.expr(initial)?;
                 let repeat = self.record(checked, "counted call")?;
-                self.call(&repeat.step, 1)
-                    .map_err(|e| Failure(checked.source.clone(), e))?;
-                let elementwise = matches!(count, ApplicationCount::Elements(_));
-                if let ApplicationCount::Elements(expression) = count {
-                    self.expr(expression)?;
-                }
-                if repeat.counts.is_some() != elementwise
-                    || &repeat.step.inputs[0] != repeat.carrier()
-                    || !repeat.carrier().accepts(&repeat.step.signature.result)
-                    || (elementwise
-                        && (repeat.step.summary.writes != Bound::ZERO
-                            || !repeat.step.summary.requires.is_empty()))
+                // A zero-trip body still needs a valid contract. Its
+                // assertions do not become obligations on the caller.
+                let outer = self.checks_before_return;
+                self.checks_before_return |= matches!(count, ApplicationCount::Literal(0));
+                self.expr(step)?;
+                self.checks_before_return = outer;
+                let Expr::Call(_, args, _, site) = step.as_ref() else {
+                    return Err(Failure(
+                        checked.source.clone(),
+                        "missing iteration call".into(),
+                    ));
+                };
+                let call = site.get().expect("verified call");
+                let mut carriers = args.iter().enumerate().filter_map(|(i, arg)| {
+                    matches!(arg, Expr::Name(name) if name == CheckedRepeat::CARRIER)
+                        .then(|| call.order.parameter(i))
+                });
+                let input = carriers.next().and_then(|i| call.inputs.get(i));
+                let trips = match count {
+                    ApplicationCount::Literal(n) => Some(*n),
+                    ApplicationCount::Elements(expression) => {
+                        self.expr(expression)?;
+                        None
+                    }
+                };
+                if repeat.trips != trips
+                    || repeat.counts.is_some() != trips.is_none()
+                    || carriers.next().is_some()
+                    || input != Some(repeat.carrier())
+                    || !repeat.carrier().accepts(&call.signature.result)
+                    || repeat.per_step < call.summary.writes
+                    || (!repeat.ordered
+                        && (repeat.per_step != Bound::ZERO || !call.summary.requires.is_empty()))
+                    || (trips.is_none() && repeat.ordered)
                 {
                     return Err(Failure(
                         checked.source.clone(),
@@ -879,6 +910,57 @@ out := take(n,a,b)"#,
     }
 
     #[test]
+    fn iteration_requires_the_proven_count_and_effectful_step() {
+        let source = r#"+> @out := cli/stdout
+log(@o<@{:write(line<string>)}>, s<string>) => (r<string>) :=
+  @o/line <- s
+  r := s.
+result := "x" |3> log(@out, _)"#;
+        for damage in ["count", "purity", "bound", "carrier"] {
+            let mut module = Module::compile("steps", source, &[]).unwrap();
+            let Form::Define {
+                value:
+                    Expr::Pipe {
+                        count,
+                        step,
+                        checked,
+                        ..
+                    },
+                ..
+            } = &mut module.globals.last_mut().unwrap().form
+            else {
+                panic!()
+            };
+            let anchor = checked.source.clone().unwrap();
+            let mut repeat = checked.get().unwrap().clone();
+            match damage {
+                "count" => *count = ApplicationCount::Literal(4),
+                "purity" => repeat.ordered = false,
+                "bound" => repeat.per_step = Bound::ZERO,
+                _ => {
+                    let Expr::Call(_, args, _, _) = step.as_mut() else {
+                        panic!()
+                    };
+                    args[1] = Expr::Empty;
+                }
+            }
+            *checked = Site::at(&anchor);
+            checked.set(repeat).unwrap();
+            let mut program = Program::default();
+            program.link(module).unwrap();
+            let (range, message) = program
+                .verify_checked(|node, msg| (node.unwrap().range(), msg))
+                .err()
+                .expect("invalid step contract must stop graph emission");
+            assert_eq!(range, anchor.range(), "{damage}");
+            assert!(
+                message.contains("inconsistent iteration boundary"),
+                "{damage}: {message}"
+            );
+        }
+    }
+
+    #[test]
     fn iteration_rejects_lost_count_or_call_evidence_before_emission() {
         for (drop_count, reason) in [
             (true, "inconsistent iteration boundary"),
@@ -891,7 +973,7 @@ out := take(n,a,b)"#,
             )
             .unwrap();
             let Form::Define {
-                value: Expr::Pipe { checked, .. },
+                value: Expr::Pipe { checked, step, .. },
                 ..
             } = &mut module.globals.last_mut().unwrap().form
             else {
@@ -902,7 +984,13 @@ out := take(n,a,b)"#,
             if drop_count {
                 repeat.counts = None;
             } else {
-                repeat.step.conversions.clear();
+                let Expr::Call(_, _, _, site) = step.as_mut() else {
+                    panic!()
+                };
+                let mut call = site.get().unwrap().clone();
+                call.conversions.clear();
+                *site = Site::at(&source);
+                site.set(call).unwrap();
             }
             *checked = Site::at(&source);
             checked.set(repeat).unwrap();

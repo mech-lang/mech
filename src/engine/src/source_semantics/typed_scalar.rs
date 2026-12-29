@@ -520,7 +520,7 @@ impl<'g> Scalars<'g> {
             Expr::Pipe {
                 initial,
                 count,
-                callback,
+                step,
                 checked,
             } => {
                 let repeat = checked
@@ -535,8 +535,6 @@ impl<'g> Scalars<'g> {
                     self.value(module, x, kind, Destination::Operand)
                 })?;
                 let carrier = repeat.carrier();
-                // The seed already has an admitted storage layout. Only
-                // a whole matrix may need generalized axes on its back edge.
                 let parameter = if matches!(count, ApplicationCount::Literal(_))
                     && matches!(
                         self.builder.schema_draft_of(seed)?.body,
@@ -547,60 +545,37 @@ impl<'g> Scalars<'g> {
                     None
                 };
                 let syntax = checked.source.as_ref().unwrap_or(self.syntax);
-                // A replaceable callee is an explicit argument of this
-                // iteration. Freeze its current version outside the block,
-                // just like a seed. No carrier can capture mutable state.
-                let target = Self::call_target(callback, &repeat.step, self.scope);
-                let target = match target {
-                    Some(Operand::Selector(mut slot)) => {
-                        slot.selected = self
-                            .builder
-                            .read_document_binding(PendingBinding::Value(slot.selected), syntax)?;
-                        Some(Operand::Selector(slot))
-                    }
-                    other => other,
+                let Expr::Call(name, ..) = step.as_ref() else {
+                    return Err(self.error("missing iteration step"));
                 };
+                // The selector is an input to the entire stage. Read it
+                // once, before the control block, even for a pure step.
+                let mut scope = self.scope.clone();
+                if let Some(Operand::Selector(slot)) = scope.get_mut(name.as_str()) {
+                    slot.selected = self
+                        .builder
+                        .read_document_binding(PendingBinding::Value(slot.selected), syntax)?;
+                }
                 let result = self.builder.counted_application(
                     seed,
                     count,
                     parameter,
+                    repeat.ordered.then_some(self.emission.remaining),
                     syntax,
                     |builder, edge| {
+                        scope.insert(
+                            crate::draft16::CheckedRepeat::CARRIER,
+                            Operand::Value(edge, carrier, None),
+                        );
                         let mut body = Scalars {
                             builder,
                             program: self.program,
                             depth: self.depth,
                             syntax,
-                            scope: self.scope,
+                            scope: &scope,
                             emission: self.emission,
                         };
-                        let step = &repeat.step;
-                        let parameter = &step.signature.inputs[0].kind;
-                        let argument = if let Some(raw) = Scalar::declared(edge, carrier) {
-                            body.convert_kind(module, raw, parameter, step.conversions[0])?
-                                .edge()
-                        } else {
-                            body.store_member(
-                                module,
-                                edge,
-                                carrier,
-                                parameter,
-                                step.conversions[0],
-                            )?
-                        };
-                        let result = body.invoke(
-                            callback,
-                            step,
-                            vec![Operand::Value(argument, parameter, None)],
-                            target,
-                        )?;
-                        body.store_member(
-                            module,
-                            result,
-                            &step.signature.result,
-                            carrier,
-                            Destination::Return,
-                        )
+                        body.value(module, step, carrier, Destination::Return)
                     },
                 )?;
                 return Ok((result, &repeat.seed));

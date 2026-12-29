@@ -1145,9 +1145,9 @@ impl<'a> Frame<'a> {
             Expr::Pipe {
                 initial,
                 count,
-                callback,
+                step,
                 checked,
-            } => self.iterate(initial, count, callback, checked),
+            } => self.iterate(initial, count, step, checked),
             Expr::Project(name, key, site) => self.project(name, key, site),
             // Only the literal receives payload guidance. A name or call
             // producing an option keeps its tag until the receiving edge.

@@ -8,6 +8,50 @@ use mech_syntax::document::{
     ExpressionBodySyntax,
 };
 
+/// Positional and named arguments have the same interpretation as at a
+/// direct call. A single bare empty literal occupies the carrier position.
+/// Keep its source ordinal separate from the formal parameter permutation.
+pub(crate) struct StageArguments {
+    pub(crate) names: Box<[String]>,
+    pub(crate) values: Vec<Option<ExpressionSyntax>>,
+    pub(crate) carrier: usize,
+}
+
+pub(crate) fn application_arguments(
+    stage: &ApplicationStageSyntax,
+) -> Result<StageArguments, SourceSemanticError> {
+    let Some(list) = stage.arguments() else {
+        return Ok(StageArguments {
+            names: Box::new([String::new()]),
+            values: vec![None],
+            carrier: 0,
+        });
+    };
+    let (names, args) = ordered_arguments(list.arguments(), false)?;
+    let error = || SourceSemanticError {
+        code: "source-semantics/invalid-application-carrier",
+        message: "an application argument list requires exactly one _ for the carried value".into(),
+        anchor: SourceSemanticAnchor::for_node(list.syntax()),
+    };
+    let mut values = Vec::with_capacity(args.len());
+    let mut carrier = None;
+    for (position, arg) in args.into_iter().enumerate() {
+        let hole = standalone_literal(&arg).is_some_and(|lit| {
+            lit.annotation().is_none()
+                && matches!(lit.value(), Some(LiteralValueSyntax::Empty(e)) if e.underscores().len() == 1)
+        });
+        if hole && carrier.replace(position).is_some() {
+            return Err(error());
+        }
+        values.push((!hole).then_some(arg));
+    }
+    Ok(StageArguments {
+        names: names.into_boxed_slice(),
+        values,
+        carrier: carrier.ok_or_else(error)?,
+    })
+}
+
 enum ApplicationCallable {
     Document(String),
     Catalog {
@@ -156,18 +200,50 @@ impl SemanticBuilder {
 
     fn apply_callable(
         &mut self,
-        callable: ApplicationCallable,
+        callable: &ApplicationCallable,
         input: PendingValue,
+        arguments: &StageArguments,
         syntax: &SyntaxNode,
     ) -> Result<PendingValue, SourceSemanticError> {
+        let mut inputs = Vec::with_capacity(arguments.values.len());
+        let contexts = match callable {
+            ApplicationCallable::Document(_) => Vec::new(),
+            ApplicationCallable::Catalog { declaration, .. } => declared_call_argument_contexts(
+                declaration,
+                &arguments.names,
+                SourceSemanticAnchor::for_node(syntax),
+            ),
+        };
+        for (i, argument) in arguments.values.iter().enumerate() {
+            inputs.push(match argument {
+                Some(expr) => {
+                    self.expression_with_expected(
+                        expr,
+                        contexts
+                            .get(i)
+                            .and_then(Option::as_ref)
+                            .map(ExpectedSchema::CallArgument),
+                    )?
+                    .0
+                }
+                None => input,
+            });
+        }
         match callable {
             ApplicationCallable::Document(name) => {
-                self.inline_document_function(&name, vec![input], &[String::new()], syntax)
+                self.inline_document_function(name, inputs, &arguments.names, syntax)
             }
             ApplicationCallable::Catalog { name, declaration } => {
+                if arguments.names.iter().any(|label| !label.is_empty()) {
+                    return Err(SourceSemanticError {
+                        code: "source-semantics/invalid-call-argument",
+                        message: format!("{name} has no named parameters"),
+                        anchor: SourceSemanticAnchor::for_node(syntax),
+                    });
+                }
                 let (inputs, output) =
-                    self.resolve_declared_call(&name, vec![input], syntax, declaration)?;
-                Ok(self.emit_with_schema_draft(&name, inputs, output, syntax, "application", None))
+                    self.resolve_declared_call(name, inputs, syntax, declaration.clone())?;
+                Ok(self.emit_with_schema_draft(name, inputs, output, syntax, "application", None))
             }
         }
     }
@@ -183,7 +259,7 @@ impl SemanticBuilder {
             let name = node_text(function.syntax())?;
             let callable = self.application_callable(&name, function.syntax())?;
             let count = application_count(stage)?;
-            resolved.push((callable, count, stage));
+            resolved.push((callable, count, stage, application_arguments(stage)?));
         }
         let seed = self.required(
             application.seed(),
@@ -194,14 +270,14 @@ impl SemanticBuilder {
         // follows normal call contextual typing; explicit literal suffixes and
         // annotations keep their existing authority.
         let seed_context = match resolved.first() {
-            Some((ApplicationCallable::Catalog { declaration, .. }, _, stage)) => {
+            Some((ApplicationCallable::Catalog { declaration, .. }, _, stage, arguments)) => {
                 declared_call_argument_contexts(
                     declaration,
-                    &[String::new()],
+                    &arguments.names,
                     SourceSemanticAnchor::for_node(stage.syntax()),
                 )
                 .into_iter()
-                .next()
+                .nth(arguments.carrier)
                 .flatten()
             }
             _ => None,
@@ -210,17 +286,22 @@ impl SemanticBuilder {
             &seed,
             seed_context.as_ref().map(ExpectedSchema::CallArgument),
         )?;
-        for (callable, count, stage) in resolved {
+        for (callable, count, stage, arguments) in resolved {
             let syntax = stage.syntax();
             value = match count {
-                None => self.apply_callable(callable, value, syntax)?,
+                None => self.apply_callable(&callable, value, &arguments, syntax)?,
                 Some(count) => {
                     let count = count.try_map(|x| self.expression_body_with_expected(&x, None))?;
                     let parameter = match &callable {
                         ApplicationCallable::Document(name)
                             if matches!(count, ApplicationCount::Literal(_)) =>
                         {
-                            Some(self.unary_document_parameter_schema(name, syntax)?)
+                            Some(self.application_parameter_schema(
+                                name,
+                                &arguments.names,
+                                arguments.carrier,
+                                syntax,
+                            )?)
                         }
                         _ => None,
                     };
@@ -228,8 +309,11 @@ impl SemanticBuilder {
                         value,
                         count,
                         parameter,
+                        None,
                         syntax,
-                        |builder, carrier| builder.apply_callable(callable, carrier, syntax),
+                        |builder, carrier| {
+                            builder.apply_callable(&callable, carrier, &arguments, syntax)
+                        },
                     )?
                 }
             };
@@ -246,9 +330,37 @@ impl SemanticBuilder {
         seed: PendingValue,
         count: ApplicationCount<PendingValue>,
         parameter: Option<SchemaDraft>,
+        ordered_budget: Option<usize>,
         syntax: &SyntaxNode,
-        apply: impl FnOnce(&mut Self, PendingValue) -> Result<PendingValue, SourceSemanticError>,
+        mut apply: impl FnMut(&mut Self, PendingValue) -> Result<PendingValue, SourceSemanticError>,
     ) -> Result<PendingValue, SourceSemanticError> {
+        // Each logical action needs a stable site for admission, receipt
+        // identity and retries. The existing control block cannot contain
+        // provider operations. Materialize the finite series in order in
+        // the surrounding graph, under the caller's specialization budget.
+        if let Some(remaining) = ordered_budget {
+            let ApplicationCount::Literal(trips) = count else {
+                return Err(SourceSemanticError {
+                    code: "source-semantics/effectful-elementwise-iteration",
+                    message: "elementwise iteration requires a pure callback".into(),
+                    anchor: SourceSemanticAnchor::for_node(syntax),
+                });
+            };
+            if trips > remaining as u64 {
+                return Err(SourceSemanticError {
+                    code: "source-semantics/iteration-budget",
+                    message: format!(
+                        "ordered application requires {trips} sites with {remaining} remaining"
+                    ),
+                    anchor: SourceSemanticAnchor::for_node(syntax),
+                });
+            }
+            let mut edge = seed;
+            for _ in 0..trips {
+                edge = apply(self, edge)?;
+            }
+            return Ok(edge);
+        }
         if let ApplicationCount::Elements(value) = &count {
             let schema = self.schema_draft_of(*value)?;
             if !matches!(&schema.body, SchemaBody::Matrix { element, dimensions }
