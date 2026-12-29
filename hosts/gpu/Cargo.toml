@@ -11,6 +11,7 @@ edition = "2024"
 rust-version = "1.92"
 
 [features]
+resident-recovery = ["mech-runtime/resident-recovery"]
 thin-general = []
 gps-imu-profile = ["gps-imu", "mech-runtime/runtime_bench_probes"]
 gps-imu = [

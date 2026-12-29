@@ -241,21 +241,42 @@ count
     check_scene(source, true);
 }
 
-fn check_scene(program: &str, mixed: bool) {
-    let builder = |clock: &Clock| {
-        let builder = RuntimeBuilder::new()
-            .function_catalog(mech_stdlib::source_catalog())
-            .resource_provider(Box::new(clock.clone()))
-            .resource_provider(Box::new(View(clock.trace.clone())));
-        if clock.driven {
-            builder.input_driver(clock.clone())
-        } else {
-            builder
+fn scene_builder(clock: &Clock) -> RuntimeBuilder {
+    let builder = RuntimeBuilder::new()
+        .function_catalog(mech_stdlib::source_catalog())
+        .resource_provider(Box::new(clock.clone()))
+        .resource_provider(Box::new(View(clock.trace.clone())));
+    if clock.driven {
+        builder.input_driver(clock.clone())
+    } else {
+        builder
+    }
+}
+
+fn grant_scene(rt: &mut MechRuntime, writable: bool) {
+    let subject = rt.runtime_context().unwrap().subject().to_owned();
+    for (id, path, mode) in [
+        (11, "time://clock/clock/second", "read"),
+        (12, "time://clock/clock/millisecond", "read"),
+        (13, "scene://view/frame/replace", "write"),
+    ] {
+        if mode == "write" && !writable {
+            continue;
         }
-    };
+        rt.grant_capability(Arc::new(BasicCapability::from_keys(
+            CapabilityId(id),
+            subject.clone(),
+            path,
+            [mode],
+        )))
+        .unwrap();
+    }
+}
+
+fn check_scene(program: &str, mixed: bool) {
     for options in [Optimizations::NONE, Optimizations::ALL] {
         let planning = Log::default();
-        let mut compiler = builder(&Clock {
+        let mut compiler = scene_builder(&Clock {
             trace: planning.clone(),
             driven: false,
         })
@@ -285,25 +306,9 @@ fn check_scene(program: &str, mixed: bool) {
                     trace: trace.clone(),
                     driven,
                 };
-                let mut rt = builder(&clock).build().unwrap();
+                let mut rt = scene_builder(&clock).build().unwrap();
                 rt.set_graph_optimizations(options);
-                let subject = rt.runtime_context().unwrap().subject().to_owned();
-                for (id, path, mode) in [
-                    (11, "time://clock/clock/second", "read"),
-                    (12, "time://clock/clock/millisecond", "read"),
-                    (13, "scene://view/frame/replace", "write"),
-                ] {
-                    if mode == "write" && !writable {
-                        continue;
-                    }
-                    rt.grant_capability(Arc::new(BasicCapability::from_keys(
-                        CapabilityId(id),
-                        subject.clone(),
-                        path,
-                        [mode],
-                    )))
-                    .unwrap();
-                }
+                grant_scene(&mut rt, writable);
                 let result = match route {
                     "source" => rt.load_source_program(program, Retained),
                     "artifact" => rt.load_compiled_program(product.artifact().clone(), Retained),
@@ -343,4 +348,63 @@ fn check_scene(program: &str, mixed: bool) {
             }
         }
     }
+}
+
+#[cfg(all(feature = "resident-recovery", unix))]
+#[test]
+fn recovery_restores_the_clock_without_sampling_or_sending_again() {
+    use mech_runtime::ResidentDurabilityPolicy::SynchronousDurable;
+    let path = std::env::temp_dir().join(format!(
+        "mech-clock-recovery-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    let trace = Log::default();
+    let clock = Clock {
+        trace: trace.clone(),
+        driven: true,
+    };
+    let grants = || {
+        let mut rt = scene_builder(&clock).build().unwrap();
+        grant_scene(&mut rt, true);
+        rt
+    };
+    let mut initial = grants();
+    initial
+        .create_resident_journal(&path, 4 * 1024 * 1024)
+        .unwrap();
+    initial
+        .load_source_program(PROGRAM, SynchronousDurable)
+        .unwrap();
+    clock.advance(&mut initial).unwrap();
+    drop(initial);
+    let mut resumed = grants();
+    resumed
+        .resume_resident_journal(&path, 4 * 1024 * 1024)
+        .unwrap();
+    resumed
+        .load_source_program(PROGRAM, SynchronousDurable)
+        .unwrap();
+    {
+        let seen = trace.lock().unwrap();
+        assert_eq!(seen.frames, [67.5]);
+        assert_eq!(seen.reads.len(), 2);
+    }
+    let mut old = resumed.drain_resident_evidence().unwrap();
+    assert_eq!(old.input_batches.len(), 1);
+    let (number, first) = old.input_batches.pop().unwrap();
+    assert_eq!(first.facts.len(), 2);
+    clock.advance(&mut resumed).unwrap();
+    let mut after = resumed.drain_resident_evidence().unwrap();
+    let (next, last) = after.input_batches.pop().unwrap();
+    assert_eq!(next.get(), number.get() + 1);
+    assert_eq!(last.range.first().get(), first.range.last().get() + 1);
+    let seen = trace.lock().unwrap();
+    assert_eq!(seen.frames, [67.5, 73.5]);
+    assert_eq!(seen.reads.len(), 4);
+    drop(resumed);
+    std::fs::remove_dir_all(path).unwrap();
 }

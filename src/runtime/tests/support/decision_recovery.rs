@@ -87,6 +87,7 @@ struct Trace {
     interrupt_commit: bool,
     interrupt_abort: bool,
     interrupt_resolution: bool,
+    session_only: bool,
     reservations:
         std::collections::BTreeMap<RuntimeEffectId, (String, Option<RuntimeParticipantDecision>)>,
     resolved: Vec<(RuntimeEffectId, RuntimeParticipantDecision)>,
@@ -99,6 +100,7 @@ struct Provider {
     recoverable: bool,
     enabled: Arc<AtomicBool>,
     trace: Arc<Mutex<Trace>>,
+    cut: Option<fn(&str, RuntimeEffectId, &str)>,
 }
 
 impl RuntimeResourceProvider for Provider {
@@ -167,6 +169,9 @@ impl RuntimeResourceProvider for Provider {
         trace.events.push(format!("stage {text}"));
         if self.reservation {
             let id = req.effect_id;
+            if let Some(cut) = self.cut {
+                cut("unstaged", id, &req.idempotency_key);
+            }
             assert!(
                 trace
                     .reservations
@@ -223,6 +228,9 @@ impl Trace {
 }
 
 impl RuntimeParticipantRecovery for Provider {
+    fn supports_durable_decisions(&self) -> bool {
+        self.recoverable && !self.trace.lock().unwrap().session_only
+    }
     fn resolve(
         &self,
         id: RuntimeEffectId,
@@ -230,6 +238,10 @@ impl RuntimeParticipantRecovery for Provider {
         decision: RuntimeParticipantDecision,
     ) -> MResult<()> {
         let mut trace = self.trace.lock().unwrap();
+        if !trace.reservations.contains_key(&id) && decision == RuntimeParticipantDecision::Abort {
+            trace.events.push("absent".into());
+            return Ok(());
+        }
         assert_eq!(trace.reservations[&id].0, key);
         trace.resolved.push((id, decision));
         if std::mem::take(&mut trace.interrupt_resolution) {
@@ -249,6 +261,9 @@ impl RuntimeTransactionalEffect for Reservation {
     fn prepare(&mut self) -> MResult<()> {
         let mut trace = self.0.trace.lock().unwrap();
         trace.events.push("prepare".into());
+        if let Some(cut) = self.0.cut {
+            cut("prepare", self.1, &trace.reservations[&self.1].0);
+        }
         if trace.revoke_prepare {
             self.0.enabled.store(false, Ordering::SeqCst);
         }
@@ -258,6 +273,9 @@ impl RuntimeTransactionalEffect for Reservation {
         let mut trace = self.0.trace.lock().unwrap();
         // The cancellation took effect but its acknowledgment was lost.
         trace.decide(self.1, RuntimeParticipantDecision::Abort);
+        if let Some(cut) = self.0.cut {
+            cut("abort", self.1, &trace.reservations[&self.1].0);
+        }
         if std::mem::take(&mut trace.interrupt_abort) {
             return Err(fault("abort interrupted"));
         }
@@ -265,6 +283,9 @@ impl RuntimeTransactionalEffect for Reservation {
     }
     fn commit(&mut self) -> MResult<()> {
         let mut trace = self.0.trace.lock().unwrap();
+        if let Some(cut) = self.0.cut {
+            cut("commit", self.1, &trace.reservations[&self.1].0);
+        }
         if std::mem::take(&mut trace.interrupt_commit) {
             trace.events.push("commit interrupted".into());
             return Err(fault("commit interrupted"));
@@ -295,10 +316,16 @@ impl RuntimeAfterCommitEffect for Send {
                 return Ok(());
             }
         }
+        if let Some(cut) = self.0.cut {
+            cut("inflight", self.2, &self.3);
+        }
         if std::mem::take(&mut trace.refuse_first) {
             return Err(fault("failed before delivery"));
         }
         trace.applied.push(self.1.clone());
+        if let Some(cut) = self.0.cut {
+            cut(&self.1, self.2, &self.3);
+        }
         if std::mem::take(&mut trace.lose_ack) {
             return Err(fault("acknowledgment lost"));
         }
@@ -334,6 +361,7 @@ fn install(delivery: Delivery) -> Provider {
         recoverable: true,
         enabled: Arc::new(AtomicBool::new(true)),
         trace: Default::default(),
+        cut: None,
     }
 }
 
@@ -365,6 +393,24 @@ fn run_with_delivery(
     )
 }
 
+fn authorized(host: &Provider, source: bool) -> MechRuntime {
+    let mut rt = builder(host, source).build().unwrap();
+    let subject = rt.runtime_context().unwrap().subject().to_owned();
+    for (id, base) in [(791, "stdout"), (792, "stderr")] {
+        rt.grant_capability(Arc::new(MutableResidentCapability {
+            capability: BasicCapability::from_keys(
+                CapabilityId(id),
+                subject.clone(),
+                format!("cli://cli/{base}/line"),
+                ["write"],
+            ),
+            enabled: host.enabled.clone(),
+        }))
+        .unwrap();
+    }
+    rt
+}
+
 fn loads(
     program: &str,
     recoverable: bool,
@@ -384,21 +430,8 @@ fn loads(
                 recoverable,
                 ..install(delivery)
             };
-            let mut rt = builder(&host, route == "source").build().unwrap();
+            let mut rt = authorized(&host, route == "source");
             rt.set_graph_optimizations(options);
-            let subject = rt.runtime_context().unwrap().subject().to_owned();
-            for (id, base) in [(791, "stdout"), (792, "stderr")] {
-                rt.grant_capability(Arc::new(MutableResidentCapability {
-                    capability: BasicCapability::from_keys(
-                        CapabilityId(id),
-                        subject.clone(),
-                        format!("cli://cli/{base}/line"),
-                        ["write"],
-                    ),
-                    enabled: host.enabled.clone(),
-                }))
-                .unwrap();
-            }
             before(&host);
             let result = executor.with(|| match route {
                 "source" => rt.load_source_program(program, Retained),
@@ -945,3 +978,7 @@ fn interrupted_initial_cancellation_releases_the_slot_after_recovery() {
         },
     )
 }
+
+#[cfg(all(feature = "resident-recovery", unix))]
+#[path = "process_recovery.rs"]
+mod restart;
