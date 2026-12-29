@@ -241,20 +241,35 @@ impl<'a> Frame<'a> {
     fn receiver_witness(
         &self,
         size: &Size,
+        actual: Option<&Size>,
         plan: &mut instruction::ReceiverSizes,
     ) -> Result<Extent> {
-        Extent::resolve(size, &mut |key| {
+        let size = size.fold_known(|name| {
+            let binding = self.locals.bindings.get(name)?;
+            if binding.constant
+                && matches!(&binding.value.kind, Kind::Numeric(k)
+                if k.repr == Repr::U64 && k.unit.is_scalar())
+            {
+                binding.value.number().and_then(Number::as_u64)
+            } else {
+                None
+            }
+        })?;
+        if let Some(Size::Fixed(width)) = actual {
+            size.require_possible_width(*width, |name| {
+                match &self.locals.bindings.get(name)?.value.kind {
+                    Kind::Numeric(k) if k.repr == Repr::U64 && k.unit.is_scalar() => k.bounds(),
+                    _ => None,
+                }
+            })?;
+        }
+        Extent::resolve(&size, &mut |key| {
             let i = plan.sources.len();
             if let Some(binding) = self.locals.bindings.get(key) {
                 if !matches!(&binding.value.kind, Kind::Numeric(k)
                     if k.repr == Repr::U64 && k.unit.is_scalar())
                 {
                     return Err(format!("expected a u64 size witness '{key}'"));
-                }
-                if binding.constant
-                    && let Some(n) = binding.value.number().and_then(Number::as_u64)
-                {
-                    return Ok(Extent::Constant(n));
                 }
                 plan.sources.push((key.clone(), binding.value.kind.clone()));
                 Ok(Extent::Scalar(i))
@@ -300,18 +315,22 @@ impl<'a> Frame<'a> {
                     {
                         return;
                     }
-                    checked = self.receiver_witness(size, plan).and_then(|expected| {
-                        if let (Extent::Constant(n), Size::Fixed(m)) = (&expected, actual) {
-                            if n != m {
-                                return Err(format!("shape mismatch: expected {n}, found {m}"));
-                            }
-                        } else {
-                            let location =
-                                MatrixAxis::new(&[path.as_slice(), members].concat(), axis);
-                            plan.checks.require(Extent::ResultAxis(location), expected);
-                        }
-                        Ok(())
-                    });
+                    checked =
+                        self.receiver_witness(size, Some(actual), plan)
+                            .and_then(|expected| {
+                                if let (Extent::Constant(n), Size::Fixed(m)) = (&expected, actual) {
+                                    if n != m {
+                                        return Err(format!(
+                                            "shape mismatch: expected {n}, found {m}"
+                                        ));
+                                    }
+                                } else {
+                                    let location =
+                                        MatrixAxis::new(&[path.as_slice(), members].concat(), axis);
+                                    plan.checks.require(Extent::ResultAxis(location), expected);
+                                }
+                                Ok(())
+                            });
                 });
                 return checked;
             }
@@ -334,7 +353,7 @@ impl<'a> Frame<'a> {
             if !annotated || matches!(size, Size::Fixed(_) | Size::Bind(_)) {
                 continue;
             }
-            let expected = self.receiver_witness(size, plan)?;
+            let expected = self.receiver_witness(size, actual.get(axis), plan)?;
             if let Extent::Constant(n) = expected {
                 *size = Size::Fixed(n);
             } else {

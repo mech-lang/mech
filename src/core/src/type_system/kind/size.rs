@@ -1,7 +1,7 @@
 //! Size terms and the restricted witness procedure in §3.4.1.
 
 use super::parse;
-use crate::type_system::quantity::BigInt;
+use crate::type_system::quantity::{BigInt, Bounds, Repr};
 use std::collections::BTreeMap;
 
 #[cfg_attr(
@@ -119,16 +119,31 @@ impl Size {
         values: &BTreeMap<String, Size>,
         bound: bool,
     ) -> Result<Self, String> {
+        self.map_witnesses(&|name| values.get(name).cloned(), bound)
+    }
+
+    /// Only immutable size bindings can close an annotated receiver.
+    /// Fold each closed subexpression with the same checked arithmetic as
+    /// function specialization, retaining live names for their runtime use.
+    pub fn fold_known(&self, lookup: impl Fn(&str) -> Option<u64>) -> Result<Self, String> {
+        self.map_witnesses(&|name| lookup(name).map(Self::Fixed), false)
+    }
+
+    fn map_witnesses(
+        &self,
+        lookup: &impl Fn(&str) -> Option<Self>,
+        bound: bool,
+    ) -> Result<Self, String> {
         let fold = |op, x: &Self, y: &Self| {
             Self::binary(
                 op,
-                x.substitute(values, bound)?,
-                y.substitute(values, bound)?,
+                x.map_witnesses(lookup, bound)?,
+                y.map_witnesses(lookup, bound)?,
                 bound,
             )
         };
         match self {
-            Self::Bind(name) | Self::Name(name) => Ok(values.get(name).unwrap_or(self).clone()),
+            Self::Bind(name) | Self::Name(name) => Ok(lookup(name).unwrap_or_else(|| self.clone())),
             Self::Add(x, y) => fold('+', x, y),
             Self::Mul(x, y) => fold('*', x, y),
             Self::Min(x, y) => fold('<', x, y),
@@ -147,6 +162,49 @@ impl Size {
             }
             _ => {}
         }
+    }
+
+    /// Reject an impossible equality before emitting a live test. This
+    /// propagates bounds forward only. An overlap supplies neither a size
+    /// witness nor permission to omit the original equality or its checks.
+    pub fn require_possible_width(
+        &self,
+        width: u64,
+        lookup: impl Fn(&str) -> Option<Bounds>,
+    ) -> Result<(), String> {
+        fn range(term: &Size, lookup: &impl Fn(&str) -> Option<Bounds>) -> Result<Bounds, String> {
+            let full = || Bounds::new(0, u64::MAX);
+            match term {
+                Size::Name(n) | Size::Bind(n) => Ok(lookup(n).unwrap_or_else(full)),
+                Size::Fixed(n) => Ok(Bounds::new(*n, *n)),
+                Size::Any => Ok(full()),
+                Size::Integer(_) => Err("invalid extent".into()),
+                Size::Add(x, y) | Size::Mul(x, y) | Size::Min(x, y) | Size::Max(x, y) => {
+                    let (a, b) = (range(x, lookup)?, range(y, lookup)?);
+                    match term {
+                        Size::Min(..) => Ok(Bounds::new(a.lo.min(b.lo), a.hi.min(b.hi))),
+                        Size::Max(..) => Ok(Bounds::new(a.lo.max(b.lo), a.hi.max(b.hi))),
+                        _ => a.binary(
+                            if matches!(term, Size::Add(..)) {
+                                "+"
+                            } else {
+                                "*"
+                            },
+                            &b,
+                            Repr::U64,
+                        ),
+                    }
+                }
+            }
+        }
+        let bounds = range(self, &lookup)?;
+        if !bounds.contains(&width.into()) {
+            return Err(format!(
+                "shape mismatch: width {width} outside {}..={}",
+                bounds.lo, bounds.hi
+            ));
+        }
+        Ok(())
     }
 
     /// Collect a*n + b with exactly one unknown and non-negative constants.

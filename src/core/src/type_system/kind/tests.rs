@@ -466,6 +466,27 @@ fn only_public_physical_sizes_witness_live_nominal_equality() {
 }
 
 #[test]
+fn size_bounds_reject_impossible_values_without_solving_a_live_expression() {
+    let domain = |_: &str| Some(crate::type_system::quantity::Bounds::new(2, 4));
+    for (term, lo, hi) in [
+        ("n", 2, 4),
+        ("2 * n + 1", 5, 9),
+        ("min(n + 1,4)", 3, 4),
+        ("max(3,n)", 3, 4),
+        ("n * 0 + 2", 2, 2),
+    ] {
+        let expr = Size::parse(term).unwrap();
+        for n in 0..=10 {
+            assert_eq!(
+                expr.require_possible_width(n, domain).is_ok(),
+                (lo..=hi).contains(&n),
+                "{term} at {n}"
+            );
+        }
+    }
+}
+
+#[test]
 fn reject_wrong_roles_and_duplicate_binders() {
     let k = Kinds::new("main");
     for invalid in [

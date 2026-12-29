@@ -148,6 +148,10 @@ fn live_float_edges_all_executors() {
 fn unit_and_shape_boundaries_all_executors() {
     use parity::review_composition::*;
     each_numeric_executor(|name, executor, opt| {
+        size_identity::check_fixed_strips(executor, opt);
+        size_identity::check_opaque_order(executor, opt);
+        size_identity::check_opaque_receiver(executor, opt);
+        size_identity::check_size_intervals(executor, opt);
         size_identity::check_live_strips(executor, opt);
         size_identity::check_substitutions(executor, opt);
         size_identity::check_independent(executor, opt);

@@ -14,55 +14,59 @@ a := pack([1 2 3 4 5])"#;
 
 #[test]
 fn opaque_fixed_inputs() {
-    cpu(|ex, opt| {
-        let source = format!("{CLIENT}\nb := pack([6 7 8 9 10])\nequal(a, b)");
-        on_modules(
-            ex,
-            opt,
-            &source,
-            Default::default(),
-            &[("ribbons", STRIPS)],
-            |rt| {
-                assert_eq!(output(rt), bits(5.));
-            },
-        );
-        reject_module(
-            opt,
-            &source.replace("9 10]", "9 10 11]"),
-            &[("ribbons", STRIPS)],
-            "shape mismatch",
-        );
-    })
+    cpu(check_fixed_strips);
+}
+
+pub fn check_fixed_strips(ex: &GraphNumericBackend, opt: Optimizations) {
+    let source = format!("{CLIENT}\nb := pack([6 7 8 9 10])\nequal(a, b)");
+    on_modules(
+        ex,
+        opt,
+        &source,
+        Default::default(),
+        &[("ribbons", STRIPS)],
+        |rt| {
+            assert_eq!(output(rt), bits(5.));
+        },
+    );
+    reject_module(
+        opt,
+        &source.replace("9 10]", "9 10 11]"),
+        &[("ribbons", STRIPS)],
+        "shape mismatch",
+    );
 }
 
 #[test]
 fn opaque_live_widths() {
-    cpu(|ex, opt| {
-        // If the callee ran before the equality check, the new first
-        // member would cause division by zero, a different failure.
-        let producer = STRIPS.replace(":= 5.", ":= 5 / (b[1] - 5).");
-        let source = format!(
-            "{CLIENT}\n~x<[f64]:1,*> := [6 7 8 9 10]\n~> tick {{ x = [5 7 8 9 10 11] }}\nb := pack(x)\nequal(a,b)"
-        );
-        on_modules(
-            ex,
-            opt,
-            &source,
-            Default::default(),
-            &[("ribbons", &producer)],
-            |rt| {
+    cpu(check_opaque_order);
+}
+
+pub fn check_opaque_order(ex: &GraphNumericBackend, opt: Optimizations) {
+    // If the callee ran before the equality check, the new first
+    // member would cause division by zero, a different failure.
+    let producer = STRIPS.replace(":= 5.", ":= 5 / (b[1] - 5).");
+    let source = format!(
+        "{CLIENT}\n~x<[f64]:1,*> := [6 7 8 9 10]\n~> tick {{ x = [5 7 8 9 10 11] }}\nb := pack(x)\nequal(a,b)"
+    );
+    on_modules(
+        ex,
+        opt,
+        &source,
+        Default::default(),
+        &[("ribbons", &producer)],
+        |rt| {
+            assert_eq!(output(rt), bits(5.));
+            for _ in 0..2 {
+                let e = rt
+                    .step_active_program()
+                    .expect_err("six must fail before entry");
+                assert!(format!("{e:?}").contains("LexicalIntegrity"), "{e:?}");
                 assert_eq!(output(rt), bits(5.));
-                for _ in 0..2 {
-                    let e = rt
-                        .step_active_program()
-                        .expect_err("six must fail before entry");
-                    assert!(format!("{e:?}").contains("LexicalIntegrity"), "{e:?}");
-                    assert_eq!(output(rt), bits(5.));
-                    assert_eq!(rt.resident_staged_effect_count(), Some(0));
-                }
-            },
-        );
-    })
+                assert_eq!(rt.resident_staged_effect_count(), Some(0));
+            }
+        },
+    );
 }
 
 #[test]
@@ -143,34 +147,36 @@ fn nominal_identity_precedes_size_inference() {
 
 #[test]
 fn explicit_receiver_tracks_the_scalar_witness() {
-    cpu(|ex, opt| {
-        let invalid = format!("{CLIENT}\nn<u64> := 6\nb<strip(f64,n)> := a\nequal(a,b)");
-        reject_module(opt, &invalid, &[("ribbons", STRIPS)], "shape mismatch");
-        let source = format!(
-            "{CLIENT}\n~n<u64> := 5u64\n~> tick {{ n = 6u64 }}\nb<strip(f64,n)> := a\nequal(a,b)"
-        );
-        on_modules(
-            ex,
-            opt,
-            &source,
-            Default::default(),
-            &[("ribbons", STRIPS)],
-            |rt| {
+    cpu(check_opaque_receiver);
+}
+
+pub fn check_opaque_receiver(ex: &GraphNumericBackend, opt: Optimizations) {
+    let invalid = format!("{CLIENT}\nn<u64> := 6\nb<strip(f64,n)> := a\nequal(a,b)");
+    reject_module(opt, &invalid, &[("ribbons", STRIPS)], "shape mismatch");
+    let source = format!(
+        "{CLIENT}\n~n<u64> := 5u64\n~> tick {{ n = 6u64 }}\nb<strip(f64,n)> := a\nequal(a,b)"
+    );
+    on_modules(
+        ex,
+        opt,
+        &source,
+        Default::default(),
+        &[("ribbons", STRIPS)],
+        |rt| {
+            assert_eq!(output(rt), bits(5.));
+            for _ in 0..2 {
+                let error = rt
+                    .step_active_program()
+                    .expect_err("the explicit receiving size changed");
+                assert!(
+                    format!("{error:?}").contains("LexicalIntegrity"),
+                    "{error:?}"
+                );
                 assert_eq!(output(rt), bits(5.));
-                for _ in 0..2 {
-                    let error = rt
-                        .step_active_program()
-                        .expect_err("the explicit receiving size changed");
-                    assert!(
-                        format!("{error:?}").contains("LexicalIntegrity"),
-                        "{error:?}"
-                    );
-                    assert_eq!(output(rt), bits(5.));
-                    assert_eq!(rt.resident_staged_effect_count(), Some(0));
-                }
-            },
-        );
-    });
+                assert_eq!(rt.resident_staged_effect_count(), Some(0));
+            }
+        },
+    );
 }
 
 #[test]
@@ -386,4 +392,77 @@ fn only_distinct_axes_need_a_width_check() {
             assert_width_checks(opt, &format!("{head}\n{body}"), count);
         }
     })
+}
+
+#[test]
+fn size_witness_intervals_must_overlap() {
+    cpu(check_size_intervals);
+}
+
+pub fn check_size_intervals(ex: &GraphNumericBackend, opt: Optimizations) {
+    for (term, interval, expected) in [
+        ("n + 1", "3..=5", "outside 4..=6"),
+        ("2 * n", "2..=5", "outside 4..=10"),
+        ("min(n, 2)", "1..=4", "outside 1..=2"),
+        ("max(4, n)", "1..=5", "outside 4..=5"),
+    ] {
+        let initial = interval.split('.').next().unwrap();
+        let source = format!(
+            "take(n<u64>, xs<[f64]:1,{term}>) => <f64> := xs[1].\n~n<u64:{interval}> := {initial}\n~> tick {{ n = {initial}u64 }}\nout := take(n, [1 2 3])\nout"
+        );
+        rejects(opt, &source, expected);
+    }
+    for (params, args) in [
+        ("n<u64>, xs<[f64]:1,n>", "n, [1 2 3]"),
+        ("xs<[f64]:1,n>, n<u64>", "[1 2 3], n"),
+    ] {
+        let source = format!(
+            r#"take({params}) => <f64> := xs[1].
+~n<u64:1..=3> := 3
+~> tick {{ n = 2u64 }}
+out := take({args})
+out"#
+        );
+        on_routes(ex, opt, &source, |rt| {
+            assert_eq!(output(rt), bits(1.));
+            for _ in 0..2 {
+                let e = rt.step_active_program().expect_err("the witness changed");
+                assert!(format!("{e:?}").contains("LexicalIntegrity"), "{e:?}");
+                assert_eq!(output(rt), bits(1.));
+            }
+        });
+        for interval in ["1..=2", "4..=8"] {
+            let initial = interval.split('.').next().unwrap();
+            let impossible = source
+                .replace("1..=3> := 3", &format!("{interval}> := {initial}"))
+                .replace("n = 2u64", &format!("n = {initial}u64"));
+            rejects(opt, &impossible, "shape mismatch");
+        }
+    }
+}
+
+#[test]
+fn size_identifiers_and_arithmetic_have_separate_scopes() {
+    cpu(|ex, opt| {
+        let good = r#"n<u64> := 1
+n+1<u64> := 3
+a<[m]:1,n+1> := [4 5 6]
+b<[m]:1,n + 1> := [7 8]
+out := a[3] + b[2]
+out"#;
+        on_routes(ex, opt, good, |rt| assert_eq!(output(rt), bits(14.)));
+        rejects(opt, &good.replace("1,n+1>", "1,n + 1>"), "shape mismatch");
+        for (params, why) in [
+            ("x<[m]:1,*n>, y<[m]:1,*n>", "duplicate size binder 'n'"),
+            ("x<[m]:1,n>", "missing or wrong-role size 'n'"),
+            ("n<string>, x<[m]:1,n>", "missing or wrong-role size 'n'"),
+            ("n<u64>, x<[m]:1,*n>", "duplicate size binder 'n'"),
+        ] {
+            rejects(
+                opt,
+                &format!("probe({params}) => <m> := x[1].\nresult<m> := 0"),
+                why,
+            );
+        }
+    });
 }

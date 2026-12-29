@@ -603,6 +603,48 @@ impl Signature {
         }
     }
 
+    fn check_size_bounds(
+        &self,
+        equations: &[(Size, Size)],
+        actual: &[Kind],
+        solved: &Substitution,
+    ) -> Result<(), String> {
+        for (term, witness) in equations {
+            let Size::Fixed(width) = witness else {
+                continue;
+            };
+            if matches!(term, Size::Fixed(_) | Size::Any) {
+                continue;
+            }
+            term.require_possible_width(*width, |name| {
+                // Only the formal is in this scope. Never bind a symbol
+                // inside the caller's witness by its spelling here.
+                if let Some((i, param)) = self
+                    .inputs
+                    .iter()
+                    .enumerate()
+                    .find(|(_, p)| p.name.as_deref() == Some(name))
+                    && let Kind::Numeric(n) = &param.kind
+                    && n.repr == Repr::U64
+                    && n.unit.is_scalar()
+                {
+                    let declared = n.bounds()?;
+                    return Some(match actual.get(i) {
+                        Some(Kind::Numeric(k)) if k.unit.is_scalar() && k.repr.is_integer() => {
+                            declared.intersect(&k.bounds()?)
+                        }
+                        _ => declared,
+                    });
+                }
+                match solved.sizes.get(name)? {
+                    Size::Fixed(n) => Some(Bounds::new(*n, *n)),
+                    _ => None,
+                }
+            })?;
+        }
+        Ok(())
+    }
+
     pub fn specialize(
         &self,
         actual: &[Kind],
@@ -631,6 +673,7 @@ impl Signature {
             evidence.observe_axes(&param.kind, input);
         }
         size::solve(&equations, &mut evidence.sizes)?;
+        self.check_size_bounds(&equations, actual, &evidence)?;
         let specialized = evidence.signature(self)?;
         if specialized.inputs.iter().any(|p| p.kind.has_parameters())
             || specialized.result.has_parameters()
@@ -658,6 +701,7 @@ impl Signature {
         evidence.collect(&self.result, actual, &mut equations)?;
         evidence.observe_axes(&self.result, actual);
         size::solve(&equations, &mut evidence.sizes)?;
+        self.check_size_bounds(&equations, &[], &evidence)?;
         let mut missing = None;
         self.result.visit_sizes(&mut |n, binder| {
             if binder && !evidence.sizes.contains_key(n) {
