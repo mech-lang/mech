@@ -1010,3 +1010,15 @@ fn record_field_stores_preserve_the_selected_version_and_sibling() {
         );
     });
 }
+
+#[test]
+fn record_field_reads_preserve_concrete_axes_under_open_declarations() {
+    cpu(|ex, opt| {
+        for kind in ["[u32]:1,*", "[u32]"] {
+            let source = format!("tag<m> := 1\nr<{{xs<{kind}>}}> := {{xs: [2u32 3u32]}}\nr.xs[2]");
+            on_routes(ex, opt, &source, |rt| {
+                assert_eq!(output(rt), Data::U32(3));
+            });
+        }
+    });
+}

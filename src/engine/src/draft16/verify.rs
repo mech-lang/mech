@@ -291,7 +291,11 @@ impl Verify<'_> {
                     value,
                     checked,
                 } => {
-                    self.expr(target)?;
+                    if let Expr::Field(base, key, site) = target {
+                        self.field(base, key, site, true)?;
+                    } else {
+                        self.expr(target)?;
+                    }
                     self.expr(value)?;
                     if let Expr::Name(name) = target
                         && name.starts_with('@')
@@ -456,6 +460,68 @@ impl Verify<'_> {
         Ok(())
     }
 
+    fn field(
+        &mut self,
+        input: &Expr,
+        key: &str,
+        site: &instruction::SelectionSite,
+        write: bool,
+    ) -> Check {
+        use mech_syntax::document::{AstNode, DotSubscriptSyntax};
+        self.expr(input)?;
+        let plan = self.record(site, "field selection")?;
+        let field = site
+            .source
+            .clone()
+            .and_then(DotSubscriptSyntax::cast)
+            .and_then(|sub| sub.identifier());
+        let base = match &plan.base {
+            Kind::Nominal { repr, .. } => repr.as_ref(),
+            base => base,
+        };
+        let member = |fields: &[(String, Kind)], result: &Kind| {
+            fields
+                .iter()
+                .find(|(name, _)| name == key)
+                .is_some_and(|(_, kind)| {
+                    if kind == result {
+                        return true;
+                    }
+                    // A stored cell can retain concrete extents under an open
+                    // declaration. Writes always use the declared destination.
+                    // Only extents can differ, never units or refinements.
+                    if write || !matches!(base, Kind::Record(_)) || !kind.accepts(result) {
+                        return false;
+                    }
+                    match (kind, result) {
+                        (Kind::Matrix(a, _), Kind::Matrix(b, _)) => a == b,
+                        (Kind::Table(a, _), Kind::Table(b, _)) => a == b,
+                        _ => false,
+                    }
+                })
+        };
+        let valid = match (base, &plan.result) {
+            (Kind::Record(fields), kind) => member(fields, kind),
+            (Kind::Table(fields, rows), Kind::Matrix(element, axes)) => {
+                matches!(axes.as_slice(), [Size::Fixed(1), n] if n == rows)
+                    && member(fields, element)
+            }
+            _ => false,
+        };
+        if !field.is_some_and(|id| id.syntax().text().is_ok_and(|name| name == key))
+            || !valid
+            || plan.key.is_some()
+            || plan.indices.is_some()
+            || plan.tuple_ordinal.is_some()
+        {
+            return Err(Failure(
+                site.source.clone(),
+                "inconsistent field selection".into(),
+            ));
+        }
+        Ok(())
+    }
+
     fn expr(&mut self, e: &Expr) -> Check {
         match e {
             Expr::Tag { value, checked, .. } => {
@@ -608,45 +674,7 @@ impl Verify<'_> {
                     self.expr(v)?;
                 }
             }
-            Expr::Field(x, key, site) => {
-                use mech_syntax::document::{AstNode, DotSubscriptSyntax};
-                self.expr(x)?;
-                let plan = self.record(site, "field selection")?;
-                let field = site
-                    .source
-                    .clone()
-                    .and_then(DotSubscriptSyntax::cast)
-                    .and_then(|sub| sub.identifier());
-                let base = match &plan.base {
-                    Kind::Nominal { repr, .. } => repr.as_ref(),
-                    base => base,
-                };
-                let matches_field = |fields: &[(String, Kind)], result: &Kind| {
-                    fields
-                        .iter()
-                        .find(|(name, _)| name == key)
-                        .is_some_and(|(_, kind)| kind == result)
-                };
-                let valid = match (base, &plan.result) {
-                    (Kind::Record(fields), kind) => matches_field(fields, kind),
-                    (Kind::Table(fields, rows), Kind::Matrix(element, axes)) => {
-                        matches!(axes.as_slice(), [Size::Fixed(1), n] if n == rows)
-                            && matches_field(fields, element)
-                    }
-                    _ => false,
-                };
-                if !field.is_some_and(|id| id.syntax().text().is_ok_and(|name| name == *key))
-                    || !valid
-                    || plan.key.is_some()
-                    || plan.indices.is_some()
-                    || plan.tuple_ordinal.is_some()
-                {
-                    return Err(Failure(
-                        site.source.clone(),
-                        "inconsistent field selection".into(),
-                    ));
-                }
-            }
+            Expr::Field(x, key, site) => self.field(x, key, site, false)?,
             Expr::Pipe {
                 initial,
                 count,
@@ -1512,38 +1540,65 @@ out := measure(@feed)"#,
         assert!(msg.contains("inconsistent key projections"), "{msg}");
     }
 
+    fn invalid_field(
+        source: &str,
+        change: impl FnOnce(&mut String, &mut instruction::CheckedSelection),
+    ) {
+        let mut module = Module::compile("fields", source, &[]).unwrap();
+        let (name, site) = match &mut module.globals.last_mut().unwrap().form {
+            Form::Update {
+                target: Expr::Field(_, name, site),
+                ..
+            }
+            | Form::Evaluate(Expr::Field(_, name, site)) => (name, site),
+            _ => panic!("expected field selection"),
+        };
+        let node = site.source.clone().unwrap();
+        let mut plan = site.get().unwrap().clone();
+        change(name, &mut plan);
+        *site = Site::at(&node);
+        site.set(plan).unwrap();
+        let mut program = Program::default();
+        program.link(module).unwrap();
+        let (range, message) = program
+            .verify_checked(|n, msg| (n.unwrap().range(), msg))
+            .err()
+            .expect("inconsistent field selection reached emission");
+        assert_eq!(range, node.range());
+        assert!(
+            message.contains("inconsistent field selection"),
+            "{message}"
+        );
+    }
+
     #[test]
     fn record_field_selection_keeps_its_name_and_result() {
         let source = "record := {value: 1u32, other: 7u32}\nrecord.value";
-        for swap in [true, false] {
-            let mut module = Module::compile("fields", source, &[]).unwrap();
-            let Form::Evaluate(Expr::Field(_, key, site)) =
-                &mut module.globals.last_mut().unwrap().form
-            else {
-                panic!("expected field selection")
-            };
-            let node = site.source.clone().unwrap();
-            if swap {
-                // Both fields have the same physical schema.
-                *key = "other".into();
-            } else {
-                let mut plan = site.get().unwrap().clone();
-                plan.result = Kind::Bool;
-                *site = Site::at(&node);
-                site.set(plan).unwrap();
-            }
-            let mut program = Program::default();
-            program.link(module).unwrap();
-            let (range, message) = program
-                .verify_checked(|n, msg| (n.unwrap().range(), msg))
-                .err()
-                .expect("inconsistent field selection reached emission");
-            assert_eq!(range, node.range());
-            assert!(
-                message.contains("inconsistent field selection"),
-                "{message}"
-            );
+        // Both fields have the same physical schema.
+        invalid_field(source, |name, _| *name = "other".into());
+        invalid_field(source, |_, plan| plan.result = Kind::Bool);
+    }
+
+    #[test]
+    fn open_fields_cannot_change_fixed_axes_or_narrow_writes() {
+        let read = "r<{xs<[u32]:1,*>}> := {xs: [2u32 3u32]}\nr.xs";
+        let write = "~r<{xs<[u32]:1,*>}> := {xs: [2u32 3u32]}\nr.xs = [4u32 5u32]";
+        for (source, axis) in [(read, 0), (write, 1)] {
+            invalid_field(source, |_, plan| {
+                let Kind::Matrix(_, axes) = &mut plan.result else {
+                    panic!("expected matrix field")
+                };
+                // The read must preserve height one. The store must retain
+                // the open width even when this producer has two elements.
+                axes[axis] = Size::Fixed(2);
+            });
         }
+        invalid_field(read, |_, plan| {
+            let Kind::Matrix(element, _) = &mut plan.result else {
+                panic!("expected matrix field")
+            };
+            **element = Kind::Numeric(NumericKind::scalar(Repr::U8));
+        });
     }
 
     #[test]
