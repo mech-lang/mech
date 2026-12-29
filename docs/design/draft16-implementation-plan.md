@@ -178,8 +178,9 @@ Four follow-ups are outside that count.
 give the same decisions, owner, rollback and ordered delivery for C-0653.
 [Matching columns](measurements/draft16-platform.md#matching-columns-and-live-bounds)
 complete C-0610. All four standalone kernels match on Apple arm64.
-The live index probes are partial evidence for C-0603. A common
-document planner still dispatches to separate checking paths.
+The live index probes and [provider checks](measurements/draft16-platform.md#terminal-streams-and-provider-views)
+give partial evidence for C-0603. A common document planner still
+dispatches to separate checking paths.
 
 **Earlier checkpoint.** [Input admission](measurements/draft16-platform.md#admission-of-finite-input-values)
 and [stability across a failed resume](measurements/draft16-platform.md#stability-across-a-failed-resume)

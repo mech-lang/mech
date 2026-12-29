@@ -5101,6 +5101,89 @@ python3 -B scripts/check-type-system.py
 python3 -B scripts/check-rust-module-layout.py
 ```
 
+### Terminal streams and provider views
+
+The following program reproduced a checker discrepancy at `8171b18e8d`.
+
+```mech
+@stream := cli://stderr{:write(line), :write(text)}
+@sink := @stream{:write(line)}
+@sink/line <- "sent"
+result<m_u32> := 1
+```
+
+With an unannotated result the program wrote one line. Adding the
+meter annotation caused a compilation error before the send, reporting
+that the provider had no schema for `line`. The same annotated program
+worked for stdout.
+
+At `d1e0ed48cc` the emitter's `terminal` lookup and the independent
+output lists in `bind_view` and `check_protocol` are gone.
+`effects::cli_output` supplies the identities of the two built-in
+streams. Imports and URI declarations use the same default payload
+rule. `ProviderAccess::request` constructs the requirement for an
+observation, a consuming input, a send or an assignment from its
+checked operation. It preserves the source key for linking. Only
+the built-in sends map to the canonical terminal addresses. The
+ordinary host's operation lookup remains separate.
+
+The engine checks line and text on both streams with an import, a
+short URI and the canonical URI. Each decoded requirement preserves
+the stream, path, operation, send intent and delivery policy.
+Assignment to a stream and implicit string inference for an unrelated
+provider are rejected. The CLI checks 16 combinations of source
+spelling, declaration and optimization policy. Checking emits nothing.
+Running writes the selected line once, with no output on the other
+stream. The production diff adds 79 lines and removes 75. Tests add
+97 and remove one, including formatting of an earlier assertion.
+
+At `9c500ad0fe` the recording clock in
+`alias_views_are_checked_before_sharing_an_observation` checks both
+orders and a sibling access with and without an unrelated meter
+store. All 12 denied cases fail before the first plan or read.
+The four legal runs each read `second` once and publish 22 from two
+uses of 11. The two clock controls passed. This change adds 47 test
+lines and removes 16.
+
+These controls extend [#1009](https://github.com/mech-lang/mech/issues/1009)
+and [#1038](https://github.com/mech-lang/mech/issues/1038).
+The [#1034](https://github.com/mech-lang/mech/issues/1034) audit
+still identifies 13 references and 4,097 lines across the three
+typed files. The document-wide selection and separate operation
+resolution on host-defined providers keep C-0603 partial.
+
+Using the same environment as above, the compiler-only profile
+passed 552 tests, the five engine suites passed 1,281 and the CLI
+passed 214. The unfiltered runtime rerun passed 1,393 tests with
+one manual profiler ignored. Run the profiles separately.
+
+```sh
+cargo test --offline --locked -p mech-engine --no-default-features --features full_compiler --lib --test memory_runtime --test canonical_source_semantics --no-fail-fast
+cargo test --offline --locked -p mech-engine --features full_compiler,serde,resident-artifact,mech-core/full --lib --test canonical_source_semantics --test canonical_source_structures --test resident_ekf_artifact_closure --test canonical_source_completion --no-fail-fast -- --test-threads=2
+cargo test --offline --locked --target-dir target/graph-tests -p mech --no-default-features --features run,build,cranelift_build,draft16-native,draft16-gpu,pretty_print --lib --test draft16_run --test mech_cli_host --no-fail-fast -- --test-threads=2
+cargo test --target-dir target/browser-check82 --offline --locked -p mech-runtime --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks --lib --test canonical_constant_binding --test source_acceptance --test draft16_graph --no-fail-fast -- --test-threads=2
+cargo test --target-dir target/browser-check82 --locked --offline -p mech-runtime --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks --test draft16_graph -- --test-threads=2 alias_views_are_checked_before_sharing_an_observation clock_samples_two_paths
+```
+
+### CI before the provider changes
+
+The [pull request run](https://github.com/mech-lang/mech/actions/runs/52577337185)
+checked out `64d4d5d080`, the merge of `decb2d3ffe` into `2c084ec712`.
+The available logs show six failing jobs in addition to the static
+summary. The Windows checkout reported overlong fixture paths and
+the hosted checkout exceeded its two-minute limit
+([#1054](https://github.com/mech-lang/mech/issues/1054)). The
+Cranelift-only policy reported LLVM matches
+([#1052](https://github.com/mech-lang/mech/issues/1052)) and
+the architecture job stopped at formatting
+([#1057](https://github.com/mech-lang/mech/issues/1057)).
+The public CLI job selected 101 tests for a three-test list. The
+same-binary run had 63 passes, ten failures and two ignored tests
+([#1055](https://github.com/mech-lang/mech/issues/1055)).
+At this observation 34 jobs had passed, mutation shard 2 was cancelled,
+one job was skipped and the native plan was still running.
+These observations describe the earlier merge candidate.
+
 ## Provider assignments and shared observations
 
 At [60661a65ef](https://github.com/mech-lang/mech/commit/60661a65ef4439c79391afe0d8dbd0be656590b9)
