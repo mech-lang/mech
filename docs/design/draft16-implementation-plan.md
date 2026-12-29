@@ -3,7 +3,7 @@
 ## Work list for PR #1030
 
 <!-- draft16-progress -->
-**92.6% verified** · 262 of 283 groups complete · 11 partial · 10 unverified
+**95.1% verified** · 269 of 283 groups complete · 12 partial · 2 unverified
 
 Each required group in the [case ledger](measurements/draft16-platform.csv)
 counts once. A group earns credit when its parent and **every** recorded
@@ -62,15 +62,15 @@ contribute more. Unverified means the ledger lacks evidence for that group.
 | --- | ---: | ---: | ---: | ---: |
 | §§1–2 Syntax, names and modules | 100.0% | 12/12 | 0 | 0 |
 | §3 Parameters and shapes | 100.0% | 7/7 | 0 | 0 |
-| §§4–5 Numbers, units and refinements | 70.0% | 21/30 | 5 | 4 |
+| §§4–5 Numbers, units and refinements | 80.0% | 24/30 | 6 | 0 |
 | §§6–9 Calls, authority, ownership and turns | 84.6% | 22/26 | 4 | 0 |
 | §10 Worked examples | 100.0% | 4/4 | 0 | 0 |
 | §11.1 Revised compiler baseline | 100.0% | 30/30 | 0 | 0 |
 | §§11.2–11.3 Interfaces, syntax and inference | 100.0% | 33/33 | 0 | 0 |
-| §11.4 Numeric and dimensional results | 95.8% | 46/48 | 1 | 1 |
-| §§11.5–11.8 Calls, bounds, names and scope | 97.8% | 45/46 | 0 | 1 |
+| §11.4 Numeric and dimensional results | 97.9% | 47/48 | 1 | 0 |
+| §§11.5–11.8 Calls, bounds, names and scope | 100.0% | 46/46 | 0 | 0 |
 | §11.9 Combined cases, recovery and write limits | 100.0% | 41/41 | 0 | 0 |
-| §§12–13 and Appendix A Implementation and migration | 16.7% | 1/6 | 1 | 4 |
+| §§12–13 and Appendix A Implementation and migration | 50.0% | 3/6 | 1 | 2 |
 <!-- /draft16-sections -->
 
 </details>
@@ -85,13 +85,11 @@ evidence. Issue closure and CI checks are tracked separately.
 <!-- draft16-issues -->
 | Issue | Verified | Complete | Partial | Unverified |
 | --- | ---: | ---: | ---: | ---: |
-| [#1043](https://github.com/mech-lang/mech/issues/1043) · 8 left | 92.9% | 104/112 | 6 | 2 |
-| [#1034](https://github.com/mech-lang/mech/issues/1034) · 3 left | 25.0% | 1/4 | 1 | 2 |
-| [#1044](https://github.com/mech-lang/mech/issues/1044) · 3 left | 0.0% | 0/3 | 1 | 2 |
-| [#1037](https://github.com/mech-lang/mech/issues/1037) · 2 left | 0.0% | 0/2 | 0 | 2 |
+| [#1043](https://github.com/mech-lang/mech/issues/1043) · 6 left | 94.6% | 106/112 | 6 | 0 |
+| [#1034](https://github.com/mech-lang/mech/issues/1034) · 2 left | 50.0% | 2/4 | 1 | 1 |
 | [#1039](https://github.com/mech-lang/mech/issues/1039) · 2 left | 85.7% | 12/14 | 2 | 0 |
-| [#865](https://github.com/mech-lang/mech/issues/865) · 1 left | 83.3% | 5/6 | 0 | 1 |
-| [#1033](https://github.com/mech-lang/mech/issues/1033) · 1 left | 95.0% | 19/20 | 0 | 1 |
+| [#1044](https://github.com/mech-lang/mech/issues/1044) · 2 left | 33.3% | 1/3 | 1 | 1 |
+| [#865](https://github.com/mech-lang/mech/issues/865) · 1 left | 83.3% | 5/6 | 1 | 0 |
 | [#1040](https://github.com/mech-lang/mech/issues/1040) · 1 left | 88.9% | 8/9 | 1 | 0 |
 <!-- /draft16-issues -->
 
@@ -110,26 +108,19 @@ observations and missing checks.
 | Group | Evidence | Required behavior | Issue |
 | --- | --- | --- | --- |
 | S-0263 · §4.2 | partial | Round only at the receiving boundary | [#1043](https://github.com/mech-lang/mech/issues/1043) |
-| S-0324 · §4.3 | unverified | Respect both interval endpoints and integer domains | [#865](https://github.com/mech-lang/mech/issues/865) |
+| S-0324 · §4.3 | partial | Respect both interval endpoints and integer domains | [#865](https://github.com/mech-lang/mech/issues/865) |
 | S-0377 · §4.7 | partial | Enforce finite results, gradual underflow, ties to even and signed zero | [#1043](https://github.com/mech-lang/mech/issues/1043) |
-| S-0387 · §5 | unverified | Preserve physical dimensions and exact scales | [#1043](https://github.com/mech-lang/mech/issues/1043) |
 | S-0509 · §5.6 | partial | Select units at the operation boundary | [#1043](https://github.com/mech-lang/mech/issues/1043) |
 | S-0552 · §5.7 | partial | Respect store, operand and call boundaries | [#1043](https://github.com/mech-lang/mech/issues/1043) |
 | S-0571 · §5.7.2 | partial | Reject unsafe live unit conversions without evidence | [#1043](https://github.com/mech-lang/mech/issues/1043) |
-| S-0594 · §5.8 | unverified | Use positive rational scales only for implicit linear conversion | [#1037](https://github.com/mech-lang/mech/issues/1037) |
-| S-0598 · §5.9 | unverified | Supply explicit operations for nonmultiplicative transformations | [#1037](https://github.com/mech-lang/mech/issues/1037) |
 | S-0830 · §9 | partial | Commit compatible state and ordered actions together | [#1040](https://github.com/mech-lang/mech/issues/1040) |
 | S-0836 · §9.1 | partial | Invalidate observation evidence when its version changes | [#1034](https://github.com/mech-lang/mech/issues/1034) |
 | S-0854 · §9.3 | partial | Require exactly one retained successor on success | [#1039](https://github.com/mech-lang/mech/issues/1039) |
 | S-0867 · §9.4 | partial | Keep rollback storage separate from logical ownership | [#1039](https://github.com/mech-lang/mech/issues/1039) |
-| C-0267 · §11.4 | unverified | Check constants and live inputs before subsequent arithmetic. Hexadecimal values denote binary64 bits. Repeat decimal tests in n-body, EKF and particles. | [#1043](https://github.com/mech-lang/mech/issues/1043) |
 | C-0390 · §11.4.3 | partial | Check reverse order, pairwise inequality and three distinct mixed-unit keys where supported. Explicit `m_f64` stores of both inch values equal `middle`. Twelve inches equal one foot. Both fall below stored `0.3048` meters but round to it on conversion. | [#1043](https://github.com/mech-lang/mech/issues/1043) |
-| C-0466 · §11.8 | unverified | Reject implicit point arithmetic outside §5.9, implicit angle and logarithmic conversions and implicit approximate roots. Test explicit library contracts separately. | [#1044](https://github.com/mech-lang/mech/issues/1044) |
-| C-0597 · §12.1 | unverified | Preserve source and interface identity through decoding | [#1033](https://github.com/mech-lang/mech/issues/1033) |
 | C-0603 · §12.2 | unverified | Enforce conversions, witnesses, ownership and provider access before use | [#1034](https://github.com/mech-lang/mech/issues/1034) |
 | C-0610 · §12.3 | partial | Verify all execution observations including matching-unit code generation | [#1044](https://github.com/mech-lang/mech/issues/1044) |
 | C-0653 · §13.1 | unverified | Require identical observations from source and wire | [#1044](https://github.com/mech-lang/mech/issues/1044) |
-| C-0678 · §13.3 | unverified | Align affected design documents on adoption | [#1034](https://github.com/mech-lang/mech/issues/1034) |
 <!-- /draft16-remaining -->
 
 </details>
@@ -163,11 +154,10 @@ column uses the original counts before rounding. The comparison with
 `--since` names every group that advanced or regressed.
 
 To check citations, run `python3 scripts/draft16_progress.py --audit-references`
-in a checkout with the cited Git history. At this checkpoint, 247 groups
-draw on 467 rows from 59 revisions. The audit found 237 distinct Rust
-function names at their cited revisions and two CLI control descriptions
-in the migration report. It checks that names can be found. It cannot
-verify the assertions, identify duplicate function names or rerun tests.
+in a checkout with the cited Git history. The audit checks whether the named
+Rust functions exist at their cited revisions and whether the documented
+CLI controls appear in the report. It cannot verify assertions, identify
+duplicate function names or rerun tests.
 
 The starting ledger had 118 complete groups (41.7%). The counter checks
 recorded evidence and the work list. Rerun the tests to verify the code.
@@ -179,7 +169,15 @@ had 19 of 38 required issues closed (50.0%). The open work comprises 11
 language and qualification issues, five CI issues and three stack issues.
 Four follow-ups are outside that count.
 
-**Current checkpoint.** [Taking an item from a queue](measurements/draft16-platform.md#consuming-provider-inputs-in-a-resident-turn)
+**Current checkpoint.** [Checked intervals and measurement contracts](measurements/draft16-platform.md#checked-intervals-and-measurement-contracts)
+include a live bound that changes while the value stays at three. Lowering
+the limit to two aborts twice and preserves three. Restoring the limit lets
+the next turn commit. This is useful progress within S-0324. The group
+still earns zero because forwarding a dependent interval through a generic
+call remains open. Each complete group moves the overall score by about
+0.35 percentage points.
+
+**Earlier checkpoint.** [Taking an item from a queue](measurements/draft16-platform.md#consuming-provider-inputs-in-a-resident-turn)
 costs one write. An invalid result leaves the item available. Switching the
 callback and retrying took that same item once. A process restart inside
 preparation, cancellation or commitment recovered the original decision.

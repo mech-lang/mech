@@ -10,6 +10,21 @@ source or bytecode. Unsupported programs fail during compilation.
 
 See the [verification percentage and work list](draft16-implementation-plan.md#work-list-for-pr-1030).
 
+**Check the receiver and its inputs.** A named integer witness can bound
+an immutable result, including a live bound that can change each turn.
+If the result no longer fits, the turn aborts before publication. A guard
+such as `i <= 3` can justify passing a positive index to a three-column
+function in the selected arm. Forwarding a dependent interval through a
+generic call and live bounds on mutable slots remain open. Rust callers
+that exhaustively match `ResidentActivationError` should handle
+`LexicalIntegrity` for an assertion that fails in a selected block.
+
+**Use explicit measurement operations.** The [Platform examples](measurements/draft16-platform.md#explicit-measurement-library)
+provide named temperature points, differences, angles, phase, roots,
+levels, transforms and rates. Import the relevant module and supply its
+origin, reference or conversion inputs. The level conversions require a
+catalog with `math/log10`. The tests use the full compiler catalog.
+
 **Rebuild exported functions and their clients.** The [source interface](measurements/draft16-platform.md#what-a-client-can-check-without-the-body)
 uses revision 17. Revision 16 exports of types and constructors alone
 still decode. When importing a function, use a checked producer's

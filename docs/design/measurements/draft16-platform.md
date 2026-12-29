@@ -9,6 +9,7 @@ requirements. This comparison starts at `ce6b77b561` on
 fetched. The specification date is 21 December 2026. MechScript is deferred.
 
 See the [verification percentage](../draft16-implementation-plan.md#work-list-for-pr-1030),
+[checked intervals and measurement contracts](#checked-intervals-and-measurement-contracts),
 [ordered calls and optional inputs](#ordered-calls-and-optional-inputs),
 [integer ranges and live failures](#integer-ranges-and-live-failures),
 [owners, callback versions and suspension](#owners-callback-versions-and-suspension),
@@ -2657,6 +2658,200 @@ python3 -B scripts/draft16_progress.py --case C-0416 --case C-0559
 python3 -B scripts/draft16_progress.py --check --audit-references --since 56d3c673a7
 ```
 
+## Checked intervals and measurement contracts
+
+The tests below use fresh runtimes for source, an in-memory artifact and
+decoded bytecode with optimization disabled and enabled. A client can
+check an interface without the body. A successful runtime observation
+uses the public loader and the existing resident graph.
+
+### What changes for a caller
+
+```mech
+get(xs<[f64]:1,*n>, i<u64:1..=n>) => <f64> := xs[i].
+probe(i<u64:1..=10>) => <f64>
+  ├ * if i <= 3 => get([10 20 30], i)
+  └ * => 0.
+~i<u64:1..=10> := 2
+~> tick { i += 1u64 }
+out := probe(i)
+out
+```
+
+At `42729ce99b` the checker reported `argument 2 of get: unproved scaling
+or refinement` at the guarded call. At `d8c4826bbd` the program publishes
+20, 30, 0 and 0. The same four results follow with `3 >= i`, `i < 4` or
+`4 > i`. A weaker guard, an index in the fallback arm or a row of width two
+still fails checking. The true arm has evidence about this index and this
+upper bound only.
+
+At `d0e2c1cf90` both a closed width and a live width failed at compilation
+with `expected <u64:1..=w>, found <*>`. The CPU harness failed both probes.
+The GPS/IMU suite sharing them passed its other 209 tests. The following
+outcomes were observed after `f7ffbc6f71`.
+
+| Case | Phase and result |
+| --- | --- |
+| `w<u64> := 3` followed by `x<u64:1..=w> := 2` | Publishes 2 with the same semantic key as an explicit 3 bound. A known 4 or a missing witness fails compilation. Adding a meter binding has no effect. |
+| `j<u64:1..=w> := i` followed by `get([10 20 30], j)` for fixed w = 3 | Publishes 10, 20 and 30. Both attempts at 4 fail the store and retain 30. |
+| Candidate stays 3 while w changes | Open, closed, lower, upper and signed cases reach 3. Two invalid turns fail a lexical check, stage zero sends and preserve both 3s. Selecting the identity step commits the next turn. |
+| Remove the source from a checked interval | Verification identifies the receiving source range before graph construction. |
+
+S-0324 stays partial. Forwarding an input whose interval depends on another
+symbolic parameter and a mutable slot with live limits need further work.
+An initial check alone cannot constrain future stores or revalidate a
+retained value. Current mutable interval slots require fixed limits.
+
+### Explicit measurement library
+
+The [examples](../../../examples/draft16/) are importable Platform source.
+The logarithm examples require a catalog containing `math/log10`. These
+tests use the full distribution. The unit system has no implicit origin
+shift, logarithmic conversion or exchange rate.
+
+| Module | Observed contract |
+| --- | --- |
+| [Temperature](../../../examples/draft16/temperature.mec) | 32 °F becomes 0 °C. The difference between the converted 212 °F and 32 °F points and a 180 °F difference both give exactly 100 K. One Fahrenheit step is 5/9 K. Adding points fails at compile time. |
+| [Angles](../../../examples/draft16/angles.mec) and [phase](../../../examples/draft16/phases.mec) | Integer wrap stays exact. 90 degrees gives π/2 radians. The negative real axis uses π. The principal square root of 3 + 4i is 2 + i within the tested tolerance. A zero root is valid and phase at zero fails. |
+| [Levels](../../../examples/draft16/levels.mec) | 1 mW gives 0 dBm and 10 V RMS gives 20 dBV. Combining 1 and 9 mW on the linear scale gives 10 dBm. The references and conversion assumptions are explicit. |
+| [Transforms](../../../examples/draft16/transforms.mec) | The inputs supply the frame origin and the quote. The world coordinate moves from 5 to 7 m and the exact amount changes from 9/4 to 3/2. |
+
+A locally known invalid input fails at compile time. With the producer
+body hidden during client checking, the selected assertion can fail at
+activation. Before `dd7b5fcf19` a failure of `phase(0i)` appeared as
+`ActivationKernel { node: NodeId(0) }`. Now the diagnostic preserves the
+failing lexical assertion. The tests cover five invalid preconditions.
+On two later failures the previous phase or amplitude and the input 1
+remain visible. No action is staged. A valid retry changes π/2 to −π/2
+or 0 to 20 dBV.
+
+### Changed responsibilities and remaining decisions
+
+| Revision | Production lines added / removed | Test lines added / removed | Change |
+| --- | ---: | ---: | --- |
+| `d8c4826bbd` | 128 / 54 | 189 / 0 | Removed the separate scale proof in the engine. The checked comparison supplies evidence scoped to an arm. The core conversion planner checks representation, scale and bounds. |
+| `dd7b5fcf19` | 12 / 0 | 0 / 0 | Pass the existing control block and local assertion identity to the activation error. Covered by the following commit. |
+| `d0e2c1cf90` | 150 / 0 | 364 / 0 | Five source modules use existing nominal operations, function calls and assertions. No new execution mechanism. |
+| `f7ffbc6f71` | 176 / 24 | 112 / 2 | The same witness resolver serves axes and endpoints. The constant collector and scalar builder now test the whole receiver plan. The existing ordered block emits the checked comparisons before publication. |
+| `c6d8a4263b` | 0 / 0 | 7 / 0 | Test a point difference and a linear difference independently. |
+| `e0da6f3cc3` | 0 / 0 | 67 / 0 | Check a fixed version 16 type-only fixture without using the current encoder to generate it. |
+
+`698efb6655` changed three references (+80/−19). The seven commits from
+`42729ce99b` to `e0da6f3cc3` together changed 29 files (+1,285/−99).
+The three remaining `typed_*.rs` files total 3,903 lines (+2,502/−3,353
+since `7e6bf7f6fa`). General document inference, specialization traversal
+and handler emission still need consolidation. The executable graph,
+bytecode and public interface formats are unchanged.
+
+### Reading and checking a separately compiled client
+
+The fixture in `older_type_exports_preserve_silence_and_unknown_use_independently`
+uses the type-only layout from `1f698ecff8`. A current client sees exactly
+the same kinds from the fixture and from current source. Its own re-encoded
+summary preserves an unknown count and the string send requirement for an
+open writer. The silent callback retains zero and no send requirement.
+An older callable export missing the required protocol evidence must still
+be rebuilt. The independently linked relay exercises delivery separately.
+
+The documentation check in C-0678 covers [receiving conversions](../type-system-v1.md#draft-16-receiving-boundaries),
+[roadmap](../ROADMAP.mec), [effects and escape](../computation-effects-regions.mec),
+[interval migration](../grammar-audit/fixed-integer-intervals.md),
+[capabilities](../../reference/contexts/capabilities.mec),
+[Platform syntax](../specification.mec) and [kinds](../../reference/kind.mec).
+That single group measures alignment of the references. The run and
+refusal obligations remain in their respective sections.
+
+### Decimal inputs in real calculations
+
+In `dc0d1a8071` the tests observe two products alongside the existing state
+updates in the array N-body and EKF programs. On the first step a call
+changes the timestep from 0.01 to 0.1. The particle test drives the existing
+[kernel](../../../hosts/gpu/fixtures/particle-kernel.mec) with unit drag and
+zero attraction, so the two displacements isolate the timestep. Its next
+drift doubles both results exactly.
+
+| Expression | Required binary64 word | What the last bit tests |
+| --- | --- | --- |
+| `0.01` | `0x3f847ae147ae147b` | The hundredth rounds before the multiplication. |
+| `0.01 * 35.0` | `0x3fd6666666666667` | Multiplying the exact decimal first would give the lower neighbor. |
+| `0.1` | `0x3fb999999999999a` | The tenth crosses the call boundary with the same bits. |
+| `0.1 * 3.0` | `0x3fd3333333333334` | Rounding once after the exact product would also give the lower neighbor. |
+
+The CLI printed `[0.01 0.35000000000000003 0.03]` at activation for all
+three controls before and after adding the assertions. The CPU probes passed on their
+first execution. C-0267 records new verification of existing behavior.
+These tests added 107 lines in three files. The eight changes through
+`dc0d1a8071` total +1,392/−99 in 31 files.
+
+### Verification for the interval and measurement changes
+
+The three hardware-required conformance tests used the interpreter,
+resident CPU, Cranelift JIT and Apple M3 Metal. The graphs checked the
+intervals on the host. On the decoded amplitude retry the interpreter
+performed four arithmetic lanes on the host. The other three executors
+ran three multiplications and a division each. Metal read back four results.
+
+The decimal probes include two extra products in the EKF and N-body
+graphs. The counts below cover one live step on each route, with no
+activation work. Resident CPU and JIT dispatch counts match the Metal counts.
+Metal performed one readback per dispatch. The interpreter handled the
+same lanes on the host and reported zero kernel dispatches.
+
+| Decimal test | Arithmetic lanes | Dispatches off | Dispatches on |
+| --- | ---: | ---: | ---: |
+| N-body | 1,142 | 1,142 | 32 |
+| EKF | 287 | 287 | 287 |
+| Particles | 10 | 10 | 5 |
+
+The values agreed across all three loaders and both optimization modes.
+These checks establish arithmetic conformance for the selected steps.
+They do not qualify synchronous 4,096-frame Metal execution, standalone
+physics AOT or device residency.
+
+| Local suite | Outcome |
+| --- | --- |
+| Syntax | 621 passed |
+| Core | 488 passed. The separate `no_std` check passed. |
+| Compiler-only engine | 546 passed |
+| Full engine | 1,234 passed before the type-only fixture. All seven selected interface tests then passed with the fixture. |
+| Runtime | 1,324 passed. One manual profiler was ignored. Both decimal probes also passed with explicit dispatch assertions in the GPU test binary. |
+| GPS/IMU | 211 passed after the two interval failures |
+| CLI and host | 209 passed |
+| Artifact arithmetic and iteration | 21 passed. One standalone linked iteration test was ignored. |
+| Progress tools | 11 passed. The separate citation audit found 290 Rust function names and two CLI controls in 528 credited rows across 71 revisions. |
+
+The [preceding CI run](https://github.com/mech-lang/mech/actions/runs/52526805350)
+passed 24 jobs and failed six. All ten failures in its [same-binary job](https://github.com/mech-lang/mech/actions/runs/52526805350/job/162509984442)
+matched the [base job](https://github.com/mech-lang/mech/actions/runs/51489184203/job/159120607946)
+on both test name and first diagnostic after normalizing compiler locations,
+temporary paths and commit IDs. The Windows and hosted checkout failures,
+native codegen policy, public CLI selection and formatting checks have
+separate causes to investigate. These observations concern the previous
+head only.
+
+Run the suites separately with the pinned toolchain. Rebuild the locked
+cache first if needed.
+
+```sh
+export CARGO_TARGET_DIR="$PWD/target/graph-tests" CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=4
+export CARGO_PROFILE_TEST_DEBUG=0 CARGO_PROFILE_DEV_DEBUG=0
+cargo test --offline --locked --target-dir target/graph-tests -p mech-syntax --features compiler,serde --lib --test canonical_recursive_core_schema --test canonical_draft16 --test grammar_correction_ledger --test canonical_application_streaming --test canonical_parser_isolation --test canonical_function_arrows --test canonical_multiline_comprehensions --test canonical_document_classification --no-fail-fast
+cargo test --offline --locked --target-dir target/graph-tests -p mech-core --features full --lib
+cargo test --offline --locked -p mech-engine --features full_compiler,serde,resident-artifact,mech-core/full --lib --test canonical_source_semantics --test canonical_source_structures --test resident_ekf_artifact_closure --no-fail-fast
+cargo test --offline --locked -p mech-engine --no-default-features --features full_compiler --lib --test memory_runtime --test canonical_source_semantics --no-fail-fast
+cargo test --offline --locked -p mech-engine --features full_compiler,serde,resident-artifact,mech-core/full --test canonical_source_semantics -- --nocapture kind_interfaces
+cargo test --offline --locked -p mech-runtime --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks --lib --test canonical_constant_binding --test source_acceptance --test draft16_graph --no-fail-fast -- --test-threads=2
+MECH_REQUIRE_GPU=1 cargo test --offline --locked -p mech-gpu --no-default-features --features gps-imu --bin draft16-gps-imu --target-dir target/graph-tests -- --test-threads=1 --nocapture
+MECH_REQUIRE_GPU=1 cargo test --offline --locked --target-dir target/graph-tests -p mech --no-default-features --features run,build,cranelift_build,draft16-native,draft16-gpu,pretty_print --lib --test draft16_run --test mech_cli_host --no-fail-fast -- --test-threads=2
+CARGO_BUILD_JOBS=2 MECH_REQUIRE_GPU=1 cargo test --offline --locked -p mech-gpu -p mech-stdlib --no-default-features --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native,mech-gpu/draft16-native,mech-gpu/draft16-gpu --test canonical_artifact_iteration --test canonical_artifact_f64 --test native_artifact_f64_lowering --target-dir target/graph-tests --no-fail-fast -- --nocapture --test-threads=1
+CARGO_BUILD_JOBS=2 MECH_REQUIRE_GPU=1 cargo test --offline --locked -p mech-gpu -p mech-stdlib --no-default-features --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native,mech-gpu/draft16-native,mech-gpu/draft16-gpu --test draft16_conformance --target-dir target/graph-tests --no-fail-fast -- --nocapture --test-threads=1 successful_integer_domains_all_executors explicit_measurements_all_executors
+CARGO_BUILD_JOBS=2 MECH_REQUIRE_GPU=1 cargo test --offline --locked -p mech-gpu -p mech-stdlib --no-default-features --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native,mech-gpu/draft16-native,mech-gpu/draft16-gpu --test draft16_conformance --target-dir target/graph-tests --no-fail-fast -- --nocapture --test-threads=1 decimal_steps_all_executors
+CARGO_BUILD_JOBS=2 MECH_REQUIRE_GPU=1 cargo test --offline --locked -p mech-gpu -p mech-stdlib --no-default-features --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native,mech-gpu/draft16-native,mech-gpu/draft16-gpu --test draft16_conformance --target-dir target/graph-tests --no-fail-fast -- --nocapture --test-threads=1 typed_physics::decimals
+cargo check --locked --offline --target-dir target/graph-tests -p mech-core --no-default-features --features no_std
+python3 -B scripts/draft16_progress.py --check --audit-references --since 42729ce99b
+python3 -B -m unittest discover -s scripts/tests -p 'test_draft16_progress.py'
+```
+
 ## Ordered calls and optional inputs
 
 At `58d33534b0`, a unary stage could repeat a pure callback. The native
@@ -2722,7 +2917,7 @@ use explicit live limits to distinguish the maximum from a site count.
 Across the eight code and test commits from `58d33534b0` to
 `13b2c8a672`, 39 files gained 1,368 lines and lost 201. The
 `typed_*.rs` contribution was +18/−43, all in `typed_scalar.rs`.
-The seven remaining files total 3,903 lines (+2,501/−3,352 relative
+The three remaining files total 3,903 lines (+2,501/−3,352 relative
 to `7e6bf7f6fa`). The retained syntax has new member nodes. Existing
 bytecode and interface formats are unchanged. Independent decisions
 still remain in ordinary operator selection, checked graph traversal
