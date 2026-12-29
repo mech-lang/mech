@@ -135,6 +135,7 @@ impl GatherTrace {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct Expression {
+    checked: bool,
     op: Op,
     inputs: Vec<Word>,
 }
@@ -202,6 +203,19 @@ impl Visit {
         {
             return control.primitive(op, inputs);
         }
+        // A checked arithmetic edge preserves the original bits. Only attach
+        // it to a producer in this arm, never a shared prefix or a capture.
+        if let (Op::F64RequireFinite, &[FoldExpression(index)]) = (op, inputs) {
+            if self.branch.is_some_and(|branch| index < branch.prefix) {
+                return None;
+            }
+            let expression = self.ops.get_mut(index)?;
+            if boolean(expression.op) {
+                return None;
+            }
+            expression.checked = true;
+            return Some(FoldExpression(index));
+        }
         if let Some((last, active_when_true)) = upper_bound(op, inputs, Cursor) {
             return Some(FoldThrough {
                 limit: Limit::Constant(last.checked_add(1)?),
@@ -233,6 +247,7 @@ impl Visit {
                 }
                 let expression = self.ops.len();
                 self.ops.push(Expression {
+                    checked: false,
                     op,
                     inputs: inputs.to_vec(),
                 });
@@ -935,6 +950,18 @@ struct Inputs {
     key_limit: Option<Value>,
 }
 
+// Replay from the unchanged carrier so the checked source reports the
+// precise first failure, including any earlier failed read.
+fn require_finite(b: &mut FunctionBuilder<'_>, bits: Value, retry: Block) {
+    let mask = 0x7ff0_0000_0000_0000_i64;
+    let exponent = b.ins().band_imm(bits, mask);
+    let valid = b.ins().icmp_imm(IntCC::NotEqual, exponent, mask);
+    let next = b.create_block();
+    b.ins().brif(valid, next, &[], retry, &[]);
+    b.switch_to_block(next);
+    b.seal_block(next);
+}
+
 struct Operands<'a> {
     // Branch-only prefix expressions have no values in the arm.
     first_expression: usize,
@@ -974,7 +1001,11 @@ impl Operands<'_> {
                 .iter()
                 .map(|&word| self.get(b, word, values))
                 .collect::<Vec<_>>();
-            values.push(primitive(b, operation.op, &input, ordinary));
+            let result = primitive(b, operation.op, &input, ordinary);
+            if operation.checked {
+                require_finite(b, result, ordinary);
+            }
+            values.push(result);
         }
     }
 

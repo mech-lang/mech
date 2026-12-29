@@ -150,6 +150,7 @@ struct Visit<'a> {
     guarded: bool,
     offsets: Option<Value>,
     reads: usize,
+    checked: bool,
 }
 
 impl Visit<'_> {
@@ -278,13 +279,19 @@ impl Visit<'_> {
                     operands,
                     output,
                 }) => {
-                    let &[a, b] = operands.as_ref() else {
-                        return None;
+                    let result = match operands.as_ref() {
+                        &[value] if *op == Op::F64RequireFinite => {
+                            let word = self.word(value)?;
+                            if !matches!(word, Word::Product(..) | Word::Updated(..) | Word::Sum) {
+                                return None;
+                            }
+                            self.checked = true;
+                            word
+                        }
+                        &[a, b] => self.primitive(*op, self.word(a)?, self.word(b)?)?,
+                        _ => return None,
                     };
-                    (
-                        *output,
-                        vec![self.primitive(*op, self.word(a)?, self.word(b)?)?],
-                    )
+                    (*output, vec![result])
                 }
                 _ => return None,
             },
@@ -338,6 +345,7 @@ pub(super) struct Fold {
     values: Value,
     terms: u64,
     length: u64,
+    checked: bool,
 }
 
 fn vector(plan: &Plan, source: Value, kind: Kind) -> Option<u64> {
@@ -418,6 +426,7 @@ impl Fold {
             guarded: false,
             offsets: None,
             reads: 0,
+            checked: false,
         };
         let mut sites = BTreeSet::new();
         let mut inner = None;
@@ -534,6 +543,7 @@ impl Fold {
                         values,
                         terms,
                         length: vector(plan, values, Kind::F64)?,
+                        checked: visit.checked,
                     };
                     let facts = plan.facts();
                     for (input, _) in fold.inputs() {

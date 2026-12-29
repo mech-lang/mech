@@ -76,6 +76,28 @@ impl<'a> Plan<'a> {
                 }
             }
         }
+        // A product and its ordered add/subtract cannot turn an infinity
+        // or NaN back into a finite sum. A checked intermediate with no
+        // such path to a published lane must retain its scalar guard.
+        if arm.ops.iter().any(|op| op.checked) {
+            if prefix != 0 {
+                return None;
+            }
+            let mut visible = is_update.clone();
+            for i in (0..arm.ops.len()).rev() {
+                let op = &arm.ops[i];
+                if op.checked && !visible[i] {
+                    return None;
+                }
+                if visible[i] && op.op != Op::F64Div {
+                    for &input in &op.inputs {
+                        if let Word::FoldExpression(j) = input {
+                            visible[j] = true;
+                        }
+                    }
+                }
+            }
+        }
         Some(Self {
             arm,
             prefix,
@@ -218,7 +240,14 @@ impl<'a> Plan<'a> {
         b.ins().jump(done, &unpacked);
         b.switch_to_block(done);
         b.seal_block(done);
-        b.block_params(done).to_vec()
+        let sums = b.block_params(done).to_vec();
+        if self.arm.ops.iter().any(|op| op.checked) {
+            for &sum in &sums {
+                let bits = b.ins().bitcast(types::I64, flags, sum);
+                super::require_finite(b, bits, ordinary);
+            }
+        }
+        sums
     }
 
     // Each lane is a separate row. Complete groups check every key before
@@ -334,6 +363,15 @@ impl<'a> Plan<'a> {
         b.seal_block(body);
         b.switch_to_block(done);
         b.seal_block(done);
+        if self.arm.ops.iter().any(|op| op.checked) {
+            for &pair in &sums {
+                for lane in 0..2 {
+                    let sum = b.ins().extractlane(pair, lane);
+                    let bits = b.ins().bitcast(types::I64, MemFlags::new(), sum);
+                    super::require_finite(b, bits, retry);
+                }
+            }
+        }
         sums
     }
 
@@ -553,10 +591,12 @@ mod tests {
         let mut arm = Arm {
             ops: vec![
                 Expression {
+                    checked: false,
                     op: Op::F64Mul,
                     inputs: vec![Bits(0), Bits(0)],
                 },
                 Expression {
+                    checked: false,
                     op: Op::F64Add,
                     inputs: vec![Carrier(1), Expr(3)],
                 },
@@ -576,8 +616,34 @@ mod tests {
     }
 
     #[test]
+    fn paired_folds_require_checked_intermediates_to_reach_a_sum() {
+        let checked = |op, a, b| Expression {
+            checked: true,
+            op,
+            inputs: vec![a, b],
+        };
+        let mut arm = Arm {
+            ops: vec![
+                checked(Op::F64Mul, Bits(f64::MAX.to_bits()), Bits(2.0f64.to_bits())),
+                checked(Op::F64Mul, Bits(1.0f64.to_bits()), Expr(0)),
+                checked(Op::F64Add, Carrier(1), Expr(1)),
+            ],
+            outputs: vec![Expr(2)],
+        };
+        assert!(Plan::derive(&arm, &[1], 0).is_some());
+        // An infinite denominator can produce a finite zero.
+        arm.ops[1].op = Op::F64Div;
+        assert!(Plan::derive(&arm, &[1], 0).is_none());
+        // An unused checked operation can also fail.
+        arm.ops[1].op = Op::F64Mul;
+        arm.ops[1].inputs[1] = Bits(0);
+        assert!(Plan::derive(&arm, &[1], 0).is_none());
+    }
+
+    #[test]
     fn only_independent_terms_feed_ordered_carriers() {
         let binary = |op, a, b| Expression {
+            checked: false,
             op,
             inputs: vec![a, b],
         };

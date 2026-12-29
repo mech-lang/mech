@@ -6,7 +6,7 @@ use super::{Fold, Segments};
 use crate::native_artifact::{
     NativeCompileError,
     compiler::{backend, f64_arithmetic},
-    program::codegen::ordered_rows::OrderedRows,
+    program::codegen::{ordered_rows::OrderedRows, require_finite_bank},
 };
 use cranelift_codegen::ir::{
     AbiParam, Block, InstBuilder, MemFlags, Value, condcodes::IntCC, types,
@@ -777,6 +777,13 @@ impl Fold {
             b.ins()
                 .brif(more, row, &[next.into(), end.into()], done, &[]);
             b.switch_to_block(done);
+        }
+        if self.checked {
+            // Every product feeds the ordered sum. Once nonfinite, neither
+            // the product nor an intermediate sum can become finite again.
+            // Validate the entire private bank before the caller publishes
+            // it. A refusal replays the original, checked source.
+            require_finite_bank(b, out, self.count, decline);
         }
         b.ins().return_(&[zero]);
         b.switch_to_block(decline);

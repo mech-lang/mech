@@ -104,6 +104,8 @@ mod numeric_phase_magnitude;
 #[cfg(feature = "canonical-native-program")]
 mod projection_schedule;
 #[cfg(feature = "canonical-native-program")]
+pub(super) use projection_schedule::require_finite_bank;
+#[cfg(feature = "canonical-native-program")]
 mod numeric_paired_maps;
 #[cfg(feature = "canonical-native-program")]
 pub(in crate::native_artifact) mod numeric_phase_reductions;

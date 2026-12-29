@@ -193,6 +193,27 @@ fn segmented_fold_preserves_seed_empty_rows_and_checked_indirect_reads() {
         };
         assert_eq!(status, 0);
         assert_eq!(result, [0.0, 1.25, 0.25, 1.25, -0.75]);
+
+        // Finite operands can overflow either the product or the sum.
+        // Empty segments do neither, even with the same operands.
+        let huge = [f64::MAX; 9];
+        let mut overflow = |factor: f64, bounds: &[u64; 6]| {
+            let values = [factor; 4];
+            // The input spans and private output have the proved lengths.
+            unsafe {
+                call(
+                    result.as_mut_ptr(),
+                    huge.as_ptr(),
+                    keys.as_ptr(),
+                    values.as_ptr(),
+                    bounds.as_ptr(),
+                )
+            }
+        };
+        assert_ne!(overflow(2.0, &[0, 1, 1, 1, 1, 1]), 0);
+        assert_ne!(overflow(1.0, &[0, 2, 2, 2, 2, 2]), 0);
+        assert_eq!(overflow(2.0, &[0; 6]), 0);
+        assert_eq!(result, [0.25; 5]);
     }
 }
 
@@ -507,7 +528,10 @@ fn fixed_fold_preserves_scalar_order_on_either_side_of_the_unroll_limit() {
                     f64::from_bits(0x7ff0_0000_0000_1234),
                 ] {
                     let (status, values) = check(&padded, &indices, first);
-                    assert_eq!(status, 0);
+                    // A checked source must refuse a nonfinite result before
+                    // publication, even when its zero-weight lanes were folded.
+                    assert!(fold.checked);
+                    assert_eq!(status == 0, first.is_finite());
                     for value in values {
                         if first.is_finite() {
                             assert_eq!(value.to_bits(), 0.0_f64.to_bits());
