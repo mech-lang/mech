@@ -140,6 +140,64 @@ fn sensor_runtime(uses: Option<u64>) -> (MechRuntime, Sensor) {
     runtime.grant_capability(Arc::new(capability)).unwrap();
     (runtime, sensor)
 }
+
+#[test]
+fn checked_host_observation_preserves_the_provider_scalar() {
+    let source = "@typed := test://typed/value{:read(data)}\ndistance<m> := 1\nsample := @typed/data\nsample";
+    for planned in [
+        ValueCell::from_exact(0.25f32).unwrap().snapshot().unwrap(),
+        ValueCell::from_exact(u64::MAX).unwrap().snapshot().unwrap(),
+        ValueCell::from_exact(true).unwrap().snapshot().unwrap(),
+    ] {
+        let product = RuntimeBuilder::new()
+            .function_catalog(mech_stdlib::source_catalog())
+            .resource_provider(Box::new(super::TypedObservationProvider {
+                planned: planned.clone(),
+            }))
+            .build_compiler()
+            .unwrap()
+            .compile_source(source)
+            .unwrap();
+        let artifact = super::decode_program_artifact_bytecode_v1(product.bytecode()).unwrap();
+        let report = crate::preflight_artifact_resource_schemas(&artifact, |site| {
+            assert_eq!(site.request.context_name, "value");
+            crate::validate_artifact_resource_read_schema(&artifact, &site, &planned)?;
+            Ok(crate::ResourceSchemaPreflight::Validated)
+        })
+        .unwrap();
+        assert_eq!(report.resources.len(), 1);
+    }
+}
+
+#[test]
+fn checked_host_observation_reuses_only_the_inferred_plan_at_write_preflight() {
+    let sensor = Sensor::default();
+    let trace = Arc::new(std::sync::Mutex::new(super::ProductSceneTrace::default()));
+    let mut compiler = RuntimeBuilder::new()
+        .function_catalog(mech_stdlib::source_catalog())
+        .resource_provider(Box::new(sensor.clone()))
+        .resource_provider(Box::new(super::ProductSceneProvider {
+            trace: trace.clone(),
+            contract: super::ProductSceneContract::AtMostOnce,
+            prepare_delay: std::time::Duration::ZERO,
+        }))
+        .build_compiler()
+        .unwrap();
+    let source = r#"
+@src := test://a/frame{:read(m<f64>), :read(n)}
+@scene := scene://orbit/frame{:write(points<[f64]:1,2>)}
+answer := @src/m + @src/n
+@scene/points <- [answer answer]
+answer
+"#;
+    let product = compiler.compile_source(source).unwrap();
+    assert_eq!(product.artifact().requirements().len(), 3);
+    // n supplied the inferred schema. m still needs provider validation.
+    assert_eq!(sensor.planned.load(SeqCst), 2);
+    assert_eq!(sensor.reads.load(SeqCst), 0);
+    assert_eq!(trace.lock().unwrap().preparations, 0);
+}
+
 const TURN: &str = r#"
 @src := test://a/frame{:read(n<f64>)}
 ~total<f64> := 5
@@ -147,6 +205,62 @@ const TURN: &str = r#"
   total = (total + @src/n) / @src/n
 }
 "#;
+
+#[test]
+fn host_observation_schema_survives_an_unrelated_quantity() {
+    use mech_core::{ApplicationRequirement, ResourceDelivery, ResourceIntent};
+
+    for options in [Optimizations::NONE, Optimizations::ALL] {
+        for extra in ["", "distance<m> := 1\n"] {
+            let planning = Sensor::default();
+            let mut compiler = RuntimeBuilder::new()
+                .function_catalog(mech_stdlib::source_catalog())
+                .resource_provider(Box::new(planning.clone()))
+                .build_compiler()
+                .unwrap()
+                .with_graph_optimizations(options);
+            let source = format!(
+                "@src := test://a/frame{{:read(n)}}\n{extra}answer := @src/n + 1.0\nanswer"
+            );
+            let product = compiler
+                .compile_source(&source)
+                .unwrap_or_else(|e| panic!("{source}: {e:?}"));
+            assert_eq!(planning.planned.load(SeqCst), 1);
+            assert_eq!(planning.reads.load(SeqCst), 0);
+            let decoded = super::decode_program_artifact_bytecode_v1(product.bytecode()).unwrap();
+            assert_eq!(decoded.requirements(), product.artifact().requirements());
+            let requirements = decoded.requirements();
+            assert_eq!(requirements.len(), 1);
+            assert!(requirements.iter().any(|(_, req)| matches!(req,
+                ApplicationRequirement::Resource(r) if r.base_uri == "test://a/frame"
+                    && r.path == "n" && r.operation == "read"
+                    && r.intent == ResourceIntent::Read && r.delivery == ResourceDelivery::Live
+            )));
+
+            // The representative was 1.0. Only the admitted live value can give 42.
+            let (mut rt, sensor) = sensor_runtime(None);
+            rt.set_graph_optimizations(options);
+            rt.load_bytecode_program(product.bytecode(), Volatile)
+                .unwrap();
+            deliver(&mut rt, &sensor, 41.0).unwrap();
+            assert_eq!(value(&rt, "result"), 42.0);
+            assert_eq!(sensor.reads.load(SeqCst), 1);
+
+            // Reject the second access before even planning the first one.
+            planning.planned.store(0, SeqCst);
+            let denied = source.replace(" + 1.0", " + @src/other");
+            let error = compiler.compile_source(&denied).err().expect("denied path");
+            let message = error.display_message();
+            assert!(
+                message.contains("@src") && message.contains("other"),
+                "{message}"
+            );
+            assert_eq!(planning.planned.load(SeqCst), 0);
+            assert_eq!(planning.reads.load(SeqCst), 0);
+        }
+    }
+}
+
 #[test]
 fn finite_use_changes_block_observation_before_provider_access() {
     use std::sync::atomic::AtomicBool;

@@ -131,6 +131,61 @@ impl ProgramCompilerView<'_> {
         Ok(imports)
     }
 
+    /// Only an omitted host payload needs inference. Resolve all lexical
+    /// grants first, using the same occurrence walk as ordinary source. Never
+    /// sample a declaration alone, a write, or a consuming input.
+    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    fn checked_read_schema(
+        &self,
+        doc: &SourceDocument,
+        reads: &mut Option<BTreeMap<String, ExecutionResourceRequest>>,
+        context: &mut CanonicalGraphCompilation<'_>,
+        provider: &str,
+        path: &str,
+    ) -> MResult<Option<(String, mech_core::BuiltinScalarKind)>> {
+        let reads = match reads {
+            Some(reads) => reads,
+            None => {
+                let (_, requests, _, _) = self.canonical_document_resources_with_read_planner(
+                    &mut self.frontend(doc),
+                    &doc.index_with_diagnostics()?.root,
+                    &doc.document(),
+                    |_| Ok(None),
+                )?;
+                reads.insert(requests)
+            }
+        };
+        let Some(request) = reads
+            .values()
+            .find(|r| r.base_uri == provider && r.path == path)
+        else {
+            return Ok(None);
+        };
+        let value = match context.checked_reads.entry(request.clone()) {
+            std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
+            std::collections::btree_map::Entry::Vacant(entry) => {
+                let value = self
+                    .resources
+                    .plan_read(RuntimeResourceReadRequest {
+                        base_uri: request.base_uri.clone(),
+                        path: request.path.clone(),
+                        context_name: request.context_name.clone(),
+                    })
+                    .map_err(classify_source_planning)?;
+                entry.insert(value)
+            }
+        };
+        let schema = canonical_planned_read_schema(value)?;
+        let scalar = mech_core::BuiltinScalarKind::from_schema_body(&schema.body)
+            .filter(|_| schema.dimension_parameters.is_empty())
+            .ok_or_else(|| {
+                canonical_compilation_error(format!(
+                    "observation {provider}/{path} requires an explicit payload kind"
+                ))
+            })?;
+        Ok(Some((request.context_name.clone(), scalar)))
+    }
+
     /// A plain consumer may depend on a producer with a nominal kind.
     /// Resolve the reachable declarations before choosing graph emitters.
     #[cfg(all(feature = "compiler", not(feature = "no_std")))]
@@ -186,16 +241,28 @@ impl ProgramCompilerView<'_> {
                 }
                 dependencies.push(producer.clone());
             }
+            let mut reads = None;
+            let mut planning_error = None;
             let module = self
                 .frontend(doc)
                 .with_imported_enum_qualifiers(context.enum_qualifiers()?)
-                .check_module(
+                .check_module_with_read_schemas(
                     &doc.document(),
                     name,
                     &dependencies,
                     Some(Arc::clone(&self.function_catalog)),
+                    |provider, path| {
+                        self.checked_read_schema(doc, &mut reads, context, provider, path)
+                            .map_err(|error| {
+                                let message = error.display_message();
+                                planning_error = Some(error);
+                                message
+                            })
+                    },
                 )
-                .map_err(canonical_compilation_error)?;
+                .map_err(|message| {
+                    planning_error.unwrap_or_else(|| canonical_compilation_error(message))
+                })?;
             self.register_nominal_paths(doc, context, module.nominal_paths())?;
             if let Some(uri) = uri {
                 let bytes = module
@@ -236,11 +303,7 @@ impl ProgramCompilerView<'_> {
         source: &str,
         interactive: bool,
     ) -> MResult<ExecutableProgram> {
-        super::super::super::limits::enforce_source_byte_limit(
-            self.max_source_bytes,
-            source.len() as u64,
-        )?;
-        self.compile_executable(&retained_compiler_document(source)?, interactive, None)
+        self.compile_executable(&self.admit_inline_source(source)?, interactive, None)
     }
 
     pub(in crate::runtime::program) fn compile_root_executable(
@@ -277,7 +340,7 @@ impl ProgramCompilerView<'_> {
                 )?
                 .0
             }
-            None => self.canonical_document_artifact_with_projection(document, interactive)?,
+            None => self.compile_document_parts(document, interactive)?.0,
         };
         Ok(ExecutableProgram {
             artifact: Arc::new(artifact),

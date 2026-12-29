@@ -954,8 +954,12 @@ impl<'a> Inliner<'a, '_> {
                 *edge
             } else {
                 let edge = self.builder.observation_edge(name, schema, syntax)?;
+                let context = module
+                    .read_names
+                    .get(&(provider.to_owned(), path.to_owned()))
+                    .map_or(ctx, String::as_str);
                 let request = access
-                    .request(ctx)
+                    .request(context)
                     .map_err(|message| internal(SourceSemanticAnchor::for_node(syntax), message))?;
                 observed.insert(name.clone(), (edge, kind, request));
                 edge

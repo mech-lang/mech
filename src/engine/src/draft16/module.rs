@@ -1,6 +1,9 @@
 use super::*;
 use crate::source_semantics::{Declarations, Role, recursive};
 
+type ReadResolver<'a> =
+    dyn FnMut(&str, &str) -> Result<Option<(String, mech_core::BuiltinScalarKind)>> + 'a;
+
 fn bracketed(text: &str) -> Option<&str> {
     text.strip_prefix('<')?.strip_suffix('>')
 }
@@ -43,6 +46,7 @@ impl Module {
             #[cfg(test)]
             instance: Arc::new(()),
             contexts: BTreeMap::new(),
+            read_names: BTreeMap::new(),
             requirements: vec![],
             global_count: 0,
             global_observations: vec![],
@@ -61,6 +65,7 @@ impl Module {
         imports: &[Interface],
         mut declarations: Declarations,
         mut enums: crate::source_semantics::PendingEnums<'_>,
+        resolve: &mut ReadResolver<'_>,
         resolve_machines: impl FnOnce(&mut Self) -> Result<()>,
     ) -> Result<Self> {
         use syntax::Form;
@@ -184,7 +189,7 @@ impl Module {
         resolve_machines(&mut m)?;
         // Payloads may name units or aliases declared in this module.
         for (key, provider, view, line) in contexts {
-            m.context(&key, &provider, &view)
+            m.context(&key, &provider, &view, resolve)
                 .map_err(|e| format!("{name}:{line}: {e}"))?;
         }
         for (f, line, node) in functions {
@@ -255,19 +260,26 @@ impl Module {
     }
 
     #[cfg(feature = "compiler")]
-    fn context(&mut self, name: &str, provider: &str, view: &str) -> Result<()> {
+    fn context(
+        &mut self,
+        name: &str,
+        provider: &str,
+        view: &str,
+        resolve: &mut ReadResolver<'_>,
+    ) -> Result<()> {
         identifier(name.trim_start_matches('@'))?;
         let Kind::Context(access) = self.kinds.resolve(&format!("<@{view}>"))? else {
             return Err("expected a context view".into());
         };
-        self.bind_view(name, provider, access)
+        self.bind_view(name, provider, access, resolve)
     }
 
-    pub(super) fn bind_view(
+    fn bind_view(
         &mut self,
         name: &str,
         provider: &str,
         mut access: Vec<Access>,
+        resolve: &mut ReadResolver<'_>,
     ) -> Result<()> {
         let origin = self
             .contexts
@@ -327,10 +339,19 @@ impl Module {
                             Some(Kind::Numeric(NumericKind::scalar(Repr::F64)))
                         }
                         _ => {
-                            return Err(format!(
-                                "provider {provider} has no schema for {}",
-                                a.path
-                            ));
+                            let inferred = match a.operation.as_str() {
+                                ":read" => resolve(provider, &a.path)?,
+                                _ => None,
+                            };
+                            let Some((context, scalar)) = inferred else {
+                                return Err(format!(
+                                    "provider {provider} has no schema for {}",
+                                    a.path
+                                ));
+                            };
+                            self.read_names
+                                .insert((provider.into(), a.path.clone()), context);
+                            Some(catalog::platform_kind(&scalar.kind_expr())?)
                         }
                     };
                 }
@@ -394,7 +415,7 @@ impl Module {
                 "cli/args" | "cli/env" => vec![port(":read", "*", Some(Kind::String))],
                 _ => return Err(format!("unresolved provider {selector}")),
             };
-            return self.bind_view(name, &selector, view);
+            return self.bind_view(name, &selector, view, &mut |_, _| Ok(None));
         }
         if let Some(items) = self.catalog.select(&root, body)? {
             for (local, export) in &items {

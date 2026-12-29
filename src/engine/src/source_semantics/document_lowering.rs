@@ -150,6 +150,23 @@ impl CanonicalSourceFrontend {
         imports: &[crate::draft16::Interface],
         catalog: Option<Arc<mech_core::FunctionCatalog>>,
     ) -> Result<crate::draft16::Module, String> {
+        self.check_module_with_read_schemas(document, name, imports, catalog, |_, _| Ok(None))
+    }
+
+    /// Resolve omitted observation payloads only. The host supplies the
+    /// canonical resource context name and the schema of a concrete path.
+    pub fn check_module_with_read_schemas(
+        &self,
+        document: &DocumentSyntax,
+        name: &str,
+        imports: &[crate::draft16::Interface],
+        catalog: Option<Arc<mech_core::FunctionCatalog>>,
+        mut resolve: impl FnMut(
+            &str,
+            &str,
+        )
+            -> Result<Option<(String, mech_core::BuiltinScalarKind)>, String>,
+    ) -> Result<crate::draft16::Module, String> {
         reject_recovered_syntax(document).map_err(|e| e.to_string())?;
         let (mut units, mut exports) = (Vec::new(), Vec::new());
         collect_document_units(document.syntax(), &mut units, &mut exports)
@@ -189,6 +206,7 @@ impl CanonicalSourceFrontend {
             imports,
             declarations,
             pending,
+            &mut resolve,
             |module| {
                 let mut resolved = BTreeMap::new();
                 module

@@ -253,6 +253,9 @@ pub struct Module {
     dependencies: BTreeMap<String, Interface>,
     specializations: Vec<(String, Signature)>,
     contexts: BTreeMap<String, Value>,
+    // Lexical aliases still authorize each occurrence. The provider name
+    // used for schema planning must also identify the live binding.
+    pub(crate) read_names: BTreeMap<(String, String), String>,
     requirements: Vec<ProviderAccess>,
     global_count: usize,
     pub(crate) global_observations: Vec<String>,

@@ -9178,6 +9178,25 @@ fn canonical_uncalled_functions_do_not_bind_resource_inputs() {
 }
 
 #[test]
+fn interactive_plan_preserves_resolved_module_names_without_granting_file_imports() {
+    let mut compiler = RuntimeBuilder::new()
+        .function_catalog(mech_stdlib::source_native_plan_catalog())
+        .build_compiler()
+        .unwrap();
+    let declared = BTreeSet::from(["known".to_owned()]);
+    let document = canonical_planning_test_document("+> known\n42.0");
+    compiler
+        .plan_interactive_document(&document, &declared)
+        .unwrap();
+    let detached = canonical_planning_test_document("+> ./known.mec\n42.0");
+    assert!(
+        compiler
+            .plan_interactive_document(&detached, &declared)
+            .is_err()
+    );
+}
+
+#[test]
 fn inline_and_rooted_interactive_artifacts_retain_the_same_prefix_result() {
     check_interactive_prefix("first := 41.0\nfirst\n");
     #[cfg(all(feature = "compiler", not(feature = "no_std")))]
@@ -9191,6 +9210,9 @@ fn check_interactive_prefix(prefix: &str) {
     resolver
         .insert_canonical_string("main.mec", &source)
         .unwrap();
+    let root = crate::SourceResolver::resolve(&resolver, &SourceRequest::new("main.mec"))
+        .unwrap()
+        .unwrap();
     let mut compiler = RuntimeBuilder::new()
         .function_catalog(mech_stdlib::source_native_plan_catalog())
         .source_resolver(resolver)
@@ -9198,18 +9220,10 @@ fn check_interactive_prefix(prefix: &str) {
         .unwrap()
         .with_retained_result_boundary(mech_syntax::document::TextSize(prefix.len() as u32));
 
-    for product in [
-        compiler.compile_interactive_document(&document).unwrap(),
-        compiler
-            .compile_canonical_interactive_root(SourceRequest::new("main.mec"))
-            .unwrap(),
-    ] {
+    let check = |code: &[u8]| {
         let mut accepted = runtime();
         accepted
-            .load_bytecode_program(
-                product.bytecode(),
-                crate::ResidentDurabilityPolicy::Volatile,
-            )
+            .load_bytecode_program(code, crate::ResidentDurabilityPolicy::Volatile)
             .unwrap();
         for (name, expected) in [("document:captured-result", 41.0), ("result", 42.0)] {
             let id = accepted
@@ -9222,6 +9236,29 @@ fn check_interactive_prefix(prefix: &str) {
                 expected
             );
         }
+    };
+    check(
+        compiler
+            .compile_interactive_document(&document)
+            .unwrap()
+            .bytecode(),
+    );
+    check(
+        compiler
+            .compile_canonical_interactive_root(SourceRequest::new("main.mec"))
+            .unwrap()
+            .bytecode(),
+    );
+    for plan in [
+        compiler
+            .plan_interactive_document(&document, &BTreeSet::new())
+            .unwrap(),
+        compiler
+            .plan_canonical_interactive_resolved_root(root)
+            .unwrap(),
+    ] {
+        let artifact = plan.compile_artifact().unwrap();
+        check(&encode_program_artifact_bytecode_v1(&artifact).unwrap());
     }
     let ordinary = compiler.compile_document(&document).unwrap();
     assert!(

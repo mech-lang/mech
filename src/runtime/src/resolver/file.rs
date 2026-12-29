@@ -2085,6 +2085,16 @@ mod capability_tests {
         assert_eq!(error.kind_name(), "CapabilityDenied");
         assert!(error.kind_message().contains(FS_IMPORT), "{error:?}");
 
+        let mut denied = compiler(restricted.clone());
+        for result in [
+            denied.compile_source(client),
+            denied.compile_document(&inline),
+            denied.compile_interactive_document(&inline),
+        ] {
+            let error = result.err().expect("product must enforce import admission");
+            assert_eq!(error.kind_name(), "CapabilityDenied");
+            assert!(error.kind_message().contains(FS_IMPORT), "{error:?}");
+        }
         let error = compiler(restricted)
             .compile_executable(&inline, false)
             .err()
