@@ -12,6 +12,40 @@ pub(crate) struct Statement {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+pub(crate) struct CheckedRead {
+    pub action: ProviderAction,
+    pub kind: Kind,
+    // An external reply carries its representation and shape, but the
+    // provider cannot establish Mech integer refinements by declaration.
+    pub validate_from: Option<Kind>,
+}
+
+impl CheckedRead {
+    pub fn new(action: ProviderAction, kind: &Kind) -> Self {
+        fn storage(kind: &Kind) -> Option<Kind> {
+            match kind {
+                Kind::Numeric(number) if number.interval.is_some() => {
+                    let mut raw = number.clone();
+                    raw.interval = None;
+                    Some(Kind::Numeric(raw))
+                }
+                Kind::Option(cell) => Some(Kind::Option(Box::new(storage(cell)?))),
+                Kind::Set(cell) => Some(Kind::Set(Box::new(storage(cell)?))),
+                Kind::Matrix(cell, axes) => {
+                    Some(Kind::Matrix(Box::new(storage(cell)?), axes.clone()))
+                }
+                _ => None,
+            }
+        }
+        Self {
+            action,
+            kind: kind.clone(),
+            validate_from: storage(kind),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct CheckedWrite {
     // The formal is resolved against the caller's view during inlining.
     // The path and protocol are already fixed at this occurrence.
@@ -430,6 +464,7 @@ pub(crate) enum Expr {
         checked: Site<CheckedRepeat>,
     },
     Name(String),
+    Port(String, Site<CheckedRead>),
     // Keep the magnitude open until the operation or receiving boundary
     // fixes its representation. A suffix is a checked conversion site.
     Number(Box<Number>, Option<Box<Kind>>),
@@ -503,6 +538,7 @@ impl Expr {
     pub(super) fn diagnostic(&self, message: String) -> String {
         let source = match self {
             Self::Call(_, _, _, site) | Self::Project(_, _, site) => &site.source,
+            Self::Port(_, site) => &site.source,
             Self::Binary(_, _, _, site) => &site.source,
             Self::Negate(_, site) => &site.source,
             Self::Lambda(_, _, site) => &site.source,
@@ -546,7 +582,11 @@ impl Module {
                         operator,
                         value,
                     } => Form::Update {
-                        target: self.resolve_operand(&target)?,
+                        target: match self.resolve_operand(&target)? {
+                            // Writes carry the selected protocol on their statement.
+                            Expr::Port(path, _) => Expr::Name(path),
+                            other => other,
+                        },
                         checked: Site::at(&stmt.node),
                         operator,
                         value: self.resolve_operand(&value)?,

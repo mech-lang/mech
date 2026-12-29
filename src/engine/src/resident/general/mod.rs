@@ -199,6 +199,8 @@ pub struct ActivatedExternalNode {
     pub interaction: ExternalInteraction,
     pub payload: ResidentReadLocation,
     pub guard: Option<ResidentReadLocation>,
+    /// For a participating input, payload points to the scratch result.
+    pub consumes: bool,
     pub captured_payload: ResidentRegion,
     pub effect_ordinal: u32,
     pub payload_schema: SchemaId,
@@ -3630,9 +3632,10 @@ fn classify_nodes(
                 }
             }
             NodeClass::External => {
+                let replies = usize::from(node.operation.is_consuming_input());
                 if contract.inputs.len() != 1 + usize::from(node.operation.is_guarded_write())
-                    || !contract.outputs.is_empty()
-                    || !node.output_bindings.is_empty()
+                    || contract.outputs.len() != replies
+                    || node.output_bindings.len() != replies
                     || node.requirement.is_none()
                 {
                     return Err(ResidentActivationError::InvalidExternalNode { node: node.node });
@@ -13804,19 +13807,30 @@ fn build_plan(
             unreachable!()
         };
         if class == NodeClass::External {
-            let (source, guard) = match input_sources.as_slice() {
-                [source] if !node.operation.is_guarded_write() => (source, None),
+            let consumes = node.operation.is_consuming_input();
+            let (source, predicate) = match input_sources.as_slice() {
+                [predicate] if consumes => (
+                    ArtifactSource::Slot(node_output_slot(artifact, node.node)?),
+                    Some(*predicate),
+                ),
+                [source] if !node.operation.is_guarded_write() => (*source, None),
                 [source, predicate] if node.operation.is_guarded_write() => {
-                    let guard = resolve_read(&layout, *predicate)?;
+                    (*source, Some(*predicate))
+                }
+                _ => return Err(ResidentActivationError::InvalidExternalNode { node: node.node }),
+            };
+            let source = &source;
+            let guard = predicate
+                .map(|predicate| {
+                    let guard = resolve_read(&layout, predicate)?;
                     if guard.region().kind != ResidentValueKind::Bool || guard.region().len != 1 {
                         return Err(ResidentActivationError::InvalidExternalNode {
                             node: node.node,
                         });
                     }
-                    (source, Some(guard))
-                }
-                _ => return Err(ResidentActivationError::InvalidExternalNode { node: node.node }),
-            };
+                    Ok(guard)
+                })
+                .transpose()?;
             let requirement = node
                 .requirement
                 .ok_or(ResidentActivationError::InvalidExternalNode { node: node.node })?;
@@ -13850,6 +13864,7 @@ fn build_plan(
                 interaction: contract.interaction.clone(),
                 payload,
                 guard,
+                consumes,
                 captured_payload,
                 effect_ordinal,
                 payload_schema: payload_layout.schema_id,
@@ -14361,7 +14376,26 @@ fn build_plan(
             // deferred send. The producer remains an ordered activation, not
             // a sampled pure operation. Every possible reader must run on
             // exactly the same turns, including transitive projections.
-            if let Some(trigger) = triggers.get(&node.node)
+            // A consuming site is also an ordered producer. Its only input
+            // is the guard issued by the owning activation. The site itself
+            // must not become a second activation root.
+            let mut owner = node.node;
+            if node
+                .as_operation()
+                .is_some_and(|op| op.operation.is_consuming_input())
+            {
+                let [gate] = node_inputs(artifact, node.node)?[..] else {
+                    return Err(ResidentActivationError::InvalidDependency { node: node.node });
+                };
+                if let ArtifactSource::Slot(slot) = forwarded_output_source(artifact, gate)?
+                    && let ProducerReference::NodeOutput {
+                        node: activation, ..
+                    } = artifact.slots()[slot.get() as usize].producer
+                {
+                    owner = activation;
+                }
+            }
+            if let Some(trigger) = triggers.get(&owner)
                 && uses.iter().all(|(consumer, ordinal)| {
                     if activation_sample_edge(*consumer, *ordinal) {
                         triggers.get(consumer) == Some(trigger)

@@ -13,6 +13,19 @@ mod lexical_assertion_execution;
 
 pub(super) use comprehension_execution::StructuralProjectionTable;
 
+/// The activation roots to schedule when installing host value inputs.
+#[derive(Clone, Copy)]
+pub enum ResidentTurnRoots<'a> {
+    All,
+    Initial,
+    Continuation,
+    Triggers(&'a [mech_core::CellSlotId]),
+}
+
+/// Synchronous reply for a single selected transactional site. Only the
+/// coordinator owns provider handles, authorizations and the commit decision.
+type Replies<'a> = dyn FnMut(u32) -> Option<mech_core::Value> + 'a;
+
 fn peak_structural_clone_depth(arms: &[super::ActivatedMatchArm]) -> u64 {
     arms.iter()
         .filter_map(|arm| match &arm.pattern {
@@ -1410,7 +1423,7 @@ impl ReactiveInstance {
             self.next_epoch = Some(working_epoch);
             return Err(error);
         }
-        self.prepare_installed_turn(before_epoch, working_epoch)
+        self.prepare_installed_turn(before_epoch, working_epoch, &mut |_| None)
     }
 
     /// Prepares the initial publication turn while leaving every activation
@@ -1434,7 +1447,7 @@ impl ReactiveInstance {
         }
         self.clear_activation_roots();
         self.seed_initial_state_readers();
-        self.prepare_installed_turn(before_epoch, working_epoch)
+        self.prepare_installed_turn(before_epoch, working_epoch, &mut |_| None)
     }
 
     /// Resumes the continuation selected from an already accepted pure turn.
@@ -1456,80 +1469,51 @@ impl ReactiveInstance {
             return Err(error);
         }
         self.clear_activation_roots();
-        self.prepare_installed_turn(before_epoch, working_epoch)
+        self.prepare_installed_turn(before_epoch, working_epoch, &mut |_| None)
     }
 
     pub fn prepare_turn_values(
         &mut self,
         inputs: &[CapturedValueInput<'_>],
     ) -> Result<PreparedResidentTurn<'_>, ResidentExecutionError> {
-        if self.candidate_active {
-            return Err(ResidentExecutionError::ActiveCandidate);
-        }
-        let working_epoch = self
-            .next_epoch
-            .ok_or(ResidentExecutionError::EpochExhausted)?;
-        self.next_epoch = working_epoch.checked_next().ok();
-        let before_epoch = self.published_epoch();
-        if let Err(error) = self.begin_value_workspace(inputs) {
-            self.next_epoch = Some(working_epoch);
-            return Err(error);
-        }
-        self.prepare_installed_turn(before_epoch, working_epoch)
+        self.prepare_turn_with_replies(inputs, ResidentTurnRoots::All, &mut |_| None)
     }
 
-    /// Value-backed form of [`Self::prepare_initial_turn`].
     pub fn prepare_initial_turn_values(
         &mut self,
         inputs: &[CapturedValueInput<'_>],
     ) -> Result<PreparedResidentTurn<'_>, ResidentExecutionError> {
-        if self.candidate_active {
-            return Err(ResidentExecutionError::ActiveCandidate);
-        }
-        let working_epoch = self
-            .next_epoch
-            .ok_or(ResidentExecutionError::EpochExhausted)?;
-        self.next_epoch = working_epoch.checked_next().ok();
-        let before_epoch = self.published_epoch();
-        if let Err(error) = self.begin_value_workspace(inputs) {
-            self.next_epoch = Some(working_epoch);
-            return Err(error);
-        }
-        self.clear_activation_roots();
-        self.seed_initial_state_readers();
-        self.prepare_installed_turn(before_epoch, working_epoch)
+        self.prepare_turn_with_replies(inputs, ResidentTurnRoots::Initial, &mut |_| None)
     }
 
-    /// Resumes the continuation selected from an already accepted host turn.
-    /// No activation scope receives a new trigger during this internal drain.
     pub fn prepare_continuation_turn_values(
         &mut self,
         inputs: &[CapturedValueInput<'_>],
     ) -> Result<PreparedResidentTurn<'_>, ResidentExecutionError> {
-        if self.candidate_active {
-            return Err(ResidentExecutionError::ActiveCandidate);
-        }
-        let working_epoch = self
-            .next_epoch
-            .ok_or(ResidentExecutionError::EpochExhausted)?;
-        self.next_epoch = working_epoch.checked_next().ok();
-        let before_epoch = self.published_epoch();
-        if let Err(error) = self.begin_value_workspace(inputs) {
-            self.next_epoch = Some(working_epoch);
-            return Err(error);
-        }
-        self.clear_activation_roots();
-        self.prepare_installed_turn(before_epoch, working_epoch)
+        self.prepare_turn_with_replies(inputs, ResidentTurnRoots::Continuation, &mut |_| None)
     }
 
-    /// Prepares a host-driven turn while scheduling only activation scopes
-    /// whose retained artifact input appeared as a trigger in this batch.
-    /// Ordinary resident roots retain their established turn behavior.
     pub fn prepare_turn_values_with_activation_triggers(
         &mut self,
         inputs: &[CapturedValueInput<'_>],
         trigger_inputs: &[mech_core::CellSlotId],
     ) -> Result<PreparedResidentTurn<'_>, ResidentExecutionError> {
+        self.prepare_turn_with_replies(
+            inputs,
+            ResidentTurnRoots::Triggers(trigger_inputs),
+            &mut |_| None,
+        )
+    }
+
+    /// Install inputs once. An isolated mutation runs only when its effect
+    /// site is reached, never while computing the initial observations.
+    #[doc(hidden)]
+    pub fn prepare_turn_with_replies(
+        &mut self,
+        inputs: &[CapturedValueInput<'_>],
+        roots: ResidentTurnRoots<'_>,
+        replies: &mut Replies<'_>,
+    ) -> Result<PreparedResidentTurn<'_>, ResidentExecutionError> {
         if self.candidate_active {
             return Err(ResidentExecutionError::ActiveCandidate);
         }
@@ -1542,14 +1526,23 @@ impl ReactiveInstance {
             self.next_epoch = Some(working_epoch);
             return Err(error);
         }
-        self.select_activation_roots(trigger_inputs);
-        self.prepare_installed_turn(before_epoch, working_epoch)
+        match roots {
+            ResidentTurnRoots::All => (),
+            ResidentTurnRoots::Initial => {
+                self.clear_activation_roots();
+                self.seed_initial_state_readers();
+            }
+            ResidentTurnRoots::Continuation => self.clear_activation_roots(),
+            ResidentTurnRoots::Triggers(triggers) => self.select_activation_roots(triggers),
+        }
+        self.prepare_installed_turn(before_epoch, working_epoch, replies)
     }
 
     fn prepare_installed_turn(
         &mut self,
         before_epoch: InstanceEpoch,
         working_epoch: InstanceEpoch,
+        replies: &mut Replies<'_>,
     ) -> Result<PreparedResidentTurn<'_>, ResidentExecutionError> {
         let mut probe = ResidentStructuralProbe {
             publication_store_count: 1,
@@ -1560,7 +1553,7 @@ impl ReactiveInstance {
         let limits =
             budget::ResidentExecutionLimits::from_plan(self.plan.memory_plan.budget_limits);
         if let Err(error) =
-            limits.with(|| self.execute_candidate(before_epoch, working_epoch, &mut probe))
+            limits.with(|| self.execute_candidate(before_epoch, working_epoch, &mut probe, replies))
         {
             self.abort_candidate(working_epoch);
             return Err(error);
@@ -2217,7 +2210,7 @@ impl ReactiveInstance {
     ) -> Result<(), ResidentExecutionError> {
         if self.plan.topology.word_len() != 1 {
             let mut probe = ResidentStructuralProbe::default();
-            return self.execute_candidate(before_epoch, working_epoch, &mut probe);
+            return self.execute_candidate(before_epoch, working_epoch, &mut probe, &mut |_| None);
         }
         let mut dirty = self.workspace.dirty_bits[0];
         let mut executed = 0_u64;
@@ -2258,6 +2251,7 @@ impl ReactiveInstance {
         before_epoch: InstanceEpoch,
         working_epoch: InstanceEpoch,
         probe: &mut ResidentStructuralProbe,
+        replies: &mut Replies<'_>,
     ) -> Result<(), ResidentExecutionError> {
         if self.plan.has_only_kernel_steps() {
             return self.execute_pure_candidate(before_epoch, working_epoch, probe);
@@ -2270,7 +2264,14 @@ impl ReactiveInstance {
                 if dirty & entry.node_bit == 0 {
                     continue;
                 }
-                let changed = self.execute_step(entry.node, before_epoch, working_epoch, probe)?;
+                let changed = self.execute_step_with_replies(
+                    entry.node,
+                    before_epoch,
+                    working_epoch,
+                    probe,
+                    (0, 0),
+                    replies,
+                )?;
                 executed |= entry.node_bit;
                 self.workspace.executed_bits[0] = executed;
                 if changed {
@@ -2292,7 +2293,14 @@ impl ReactiveInstance {
                 if !bit_is_set(&self.workspace.dirty_bits, index) {
                     continue;
                 }
-                let changed = self.execute_step(node_index, before_epoch, working_epoch, probe)?;
+                let changed = self.execute_step_with_replies(
+                    node_index,
+                    before_epoch,
+                    working_epoch,
+                    probe,
+                    (0, 0),
+                    replies,
+                )?;
                 set_bit(&mut self.workspace.executed_bits, index);
                 if changed {
                     or_bits(
@@ -2846,6 +2854,27 @@ impl ReactiveInstance {
         live_bytes: u64,
         live_nodes: u64,
     ) -> Result<bool, ResidentExecutionError> {
+        self.execute_step_with_replies(
+            node_index,
+            before_epoch,
+            working_epoch,
+            probe,
+            (live_bytes, live_nodes),
+            &mut |_| None,
+        )
+    }
+
+    // Every step passes through the continuation gate and work meter,
+    // including steps that synchronously reserve a provider response.
+    fn execute_step_with_replies(
+        &mut self,
+        node_index: ActivatedNodeIndex,
+        before_epoch: InstanceEpoch,
+        working_epoch: InstanceEpoch,
+        probe: &mut ResidentStructuralProbe,
+        (live_bytes, live_nodes): (u64, u64),
+        replies: &mut Replies<'_>,
+    ) -> Result<bool, ResidentExecutionError> {
         #[cfg(feature = "runtime_bench_probes")]
         let _phase = crate::resident::turn_profile::enter(
             match &self.plan.steps[node_index.get() as usize] {
@@ -2970,8 +2999,7 @@ impl ReactiveInstance {
             self.plan.steps[node_index.get() as usize],
             ActivatedTurnStep::External(_)
         ) {
-            self.stage_external(node_index, working_epoch)?;
-            return Ok(false);
+            return self.stage_external(node_index, working_epoch, replies);
         }
         self.execute_kernel_with_live_demand(
             node_index,
@@ -5020,7 +5048,8 @@ impl ReactiveInstance {
         &mut self,
         node_index: ActivatedNodeIndex,
         working_epoch: InstanceEpoch,
-    ) -> Result<(), ResidentExecutionError> {
+        replies: &mut Replies<'_>,
+    ) -> Result<bool, ResidentExecutionError> {
         let ActivatedTurnStep::External(node) = &self.plan.steps[node_index.get() as usize] else {
             unreachable!("kernel steps are executed by the kernel dispatcher")
         };
@@ -5028,7 +5057,7 @@ impl ReactiveInstance {
 
         if let Some(guard) = node.guard {
             match self.read_location(guard, working_epoch) {
-                Some(ResidentValueRef::Bool([0])) => return Ok(()),
+                Some(ResidentValueRef::Bool([0])) => return Ok(false),
                 Some(ResidentValueRef::Bool([1])) => (),
                 _ => {
                     return Err(ResidentExecutionError::InvalidWrite {
@@ -5050,10 +5079,37 @@ impl ReactiveInstance {
                 ))
         });
         if suspended {
-            return Ok(());
+            return Ok(false);
         }
         if self.workspace.effect_intents.len() >= self.plan.intent_bound() {
             return Err(ResidentExecutionError::EffectIntentCapacity);
+        }
+        let consumes = node.consumes;
+        if consumes {
+            let invalid = || ResidentExecutionError::InvalidWrite {
+                node: artifact_node,
+            };
+            let ResidentReadLocation::Scratch(region) = source else {
+                return Err(invalid());
+            };
+            let value = replies(node.effect_ordinal).ok_or_else(invalid)?;
+            if !value.data().has_finite_components() {
+                return Err(invalid());
+            }
+            let value = value
+                .rebind_with_context(
+                    node.payload_schema,
+                    &node.payload_shape,
+                    &self.plan.snapshot_validation_context(),
+                )
+                .map_err(|_| invalid())?;
+            crate::resident_value_adapter::write_value(&mut self.workspace.scratch, region, &value)
+                .map_err(|error| match error {
+                    ResidentActivationError::MemoryRuntime { error } => {
+                        ResidentExecutionError::MemoryRuntime { error }
+                    }
+                    _ => invalid(),
+                })?;
         }
         self.capture_effect_payload(source, captured, working_epoch)
             .map_err(|error| {
@@ -5063,7 +5119,7 @@ impl ReactiveInstance {
             })?;
         self.workspace.staged_this_attempt += 1;
         self.workspace.effect_intents.push(node_index);
-        Ok(())
+        Ok(consumes)
     }
 
     fn capture_effect_payload(

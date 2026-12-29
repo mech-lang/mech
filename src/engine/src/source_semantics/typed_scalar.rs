@@ -234,13 +234,14 @@ impl Scalars<'_> {
         slots: &super::Slots<'_>,
     ) -> Result<PendingValue> {
         let (edge, actual) = match expr {
+            Expr::Port(path, site) => self.port_value(module, path, site.get().map(Box::as_ref))?,
             Expr::Name(key) => {
                 let Some(Operand::Value(edge, actual)) =
                     self.aggregates.and_then(|s| s.get(key.as_str()))
                 else {
                     return Err(self.error(format!("missing checked value {key}")));
                 };
-                (self.read_edge(module, key, *edge)?, *actual)
+                (*edge, *actual)
             }
             _ if expr.is_invocation() => self.invocation(module, locals, expr, slots)?,
             Expr::Index(..) | Expr::Field(..) => self.select_cell(module, locals, expr, slots)?,
@@ -394,25 +395,15 @@ impl Scalars<'_> {
                 let (cell, kind) = self.select_cell(module, locals, expr, slots)?;
                 Scalar::declared(cell, kind).ok_or_else(|| self.error("a nonnumeric cell"))
             }
-            Expr::Name(name) => {
-                if let Some(value) = locals.get(name.as_str()) {
-                    let mut value = value.clone();
-                    if let Some(edge) = value.edge {
-                        value.edge = Some(self.read_edge(module, name, edge)?);
-                    }
-                    return Ok(value);
-                }
-                if let Some((ctx, path)) = name.split_once('/')
-                    && let Some(provider) = module.context_provider(ctx)
-                    && let Some(canonical) = module.context_for_provider(provider)
-                    && let Some(sample) = locals.get(format!("{canonical}/{path}").as_str())
-                {
-                    let mut current = sample.clone();
-                    current.edge = Some(self.read_edge(module, name, sample.edge())?);
-                    return Ok(current);
-                }
-                Err(self.error(format!("unknown scalar {name}")))
+            Expr::Port(path, site) => {
+                let (edge, kind) = self.port_value(module, path, site.get().map(Box::as_ref))?;
+                Scalar::declared(edge, kind)
+                    .ok_or_else(|| self.error("a nonnumeric provider input"))
             }
+            Expr::Name(name) => locals
+                .get(name.as_str())
+                .cloned()
+                .ok_or_else(|| self.error(format!("unknown scalar {name}"))),
             Expr::Negate(inner, site) => {
                 let (edge, result) = self.lower_negation(module, locals, inner, site, slots)?;
                 Ok(Scalar::stored(edge, self.numeric(result)?))

@@ -86,22 +86,23 @@ pub fn preflight_artifact_resource_schemas(
             ));
         };
         let (schema_id, payload_source, observation_output) = match request.intent {
-            ResourceIntent::Read => {
+            ResourceIntent::Read | ResourceIntent::Consume => {
                 let [output] = contract.outputs.as_ref() else {
                     return Err(invalid(node.node, "resource read requires one output"));
                 };
-                if !contract.inputs.is_empty() {
-                    return Err(invalid(
-                        node.node,
-                        "resource read cannot have payload inputs",
-                    ));
+                if contract.inputs.len() != usize::from(request.intent == ResourceIntent::Consume) {
+                    return Err(invalid(node.node, "invalid resource input guard arity"));
                 }
                 let [BindingDeclaration::Output { target, .. }] = &artifact.bindings()
                     [node.output_bindings.start as usize..node.output_bindings.end as usize]
                 else {
                     return Err(invalid(node.node, "resource read output binding is absent"));
                 };
-                (output.schema, None, Some(*target))
+                (
+                    output.schema,
+                    None,
+                    (request.intent == ResourceIntent::Read).then_some(*target),
+                )
             }
             ResourceIntent::Assign | ResourceIntent::Send => {
                 let arity = 1 + usize::from(operation.operation.is_guarded_write());
@@ -220,7 +221,7 @@ pub fn artifact_has_closed_resource_payloads(artifact: &ProgramArtifact) -> bool
                 None => contract.interaction == ExternalInteraction::Pure,
                 Some(requirement) => matches!(artifact.requirements().get(requirement),
                     Some(ApplicationRequirement::Resource(request))
-                        if request.intent != ResourceIntent::Read
+                        if matches!(request.intent, ResourceIntent::Assign | ResourceIntent::Send)
                             && matches!(contract.interaction,
                                 ExternalInteraction::Effect(_)
                                     | ExternalInteraction::TransactionalExternal(_))),

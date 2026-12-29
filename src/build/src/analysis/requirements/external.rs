@@ -174,6 +174,10 @@ impl<'catalog> NativeBytecodeContractResolver<'catalog> {
     ) -> MResult<()> {
         let owner = resolve_resource_owner(site.request, &self.materialized)?;
         let provider = match site.request.intent {
+            ResourceIntent::Consume => {
+                return Err(NativeContractSite::ArtifactNode(site.node)
+                    .invalid("a consuming input needs a resident participant".into()));
+            }
             ResourceIntent::Read => owner.provider.semantic_read_contract(),
             ResourceIntent::Assign => owner
                 .provider
@@ -194,9 +198,9 @@ impl<'catalog> NativeBytecodeContractResolver<'catalog> {
         let intent = match request.intent {
             ResourceIntent::Assign => RuntimeResourceWriteIntent::Assign,
             ResourceIntent::Send => RuntimeResourceWriteIntent::Send,
-            ResourceIntent::Read => {
+            ResourceIntent::Read | ResourceIntent::Consume => {
                 return Err(NativeContractSite::ArtifactNode(site.node)
-                    .invalid("write schema carries a read intent".into()));
+                    .invalid("write schema carries an input intent".into()));
             }
         };
         let operation = RuntimeCapabilityOperation::from_name(request.operation.clone())?;
@@ -329,8 +333,8 @@ impl<'catalog> NativeBytecodeContractResolver<'catalog> {
         let intent = match request.intent {
             ResourceIntent::Assign => RuntimeResourceWriteIntent::Assign,
             ResourceIntent::Send => RuntimeResourceWriteIntent::Send,
-            ResourceIntent::Read => {
-                return Err(site.invalid("resource write carries a read intent".to_owned()));
+            ResourceIntent::Read | ResourceIntent::Consume => {
+                return Err(site.invalid("resource write carries an input intent".to_owned()));
             }
         };
         let operation =

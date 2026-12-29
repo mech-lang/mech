@@ -37,6 +37,8 @@ pub struct RuntimeResourceReadRequest {
 pub enum RuntimeResourceWriteIntent {
     Assign,
     Send,
+    /// Isolated mutation with a reply, never an outbox delivery.
+    Consume,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -131,6 +133,21 @@ pub trait RuntimeParticipantRecovery {
         idempotency_key: &str,
         decision: RuntimeParticipantDecision,
     ) -> MResult<()>;
+}
+
+/// Identity is assigned before contacting the participant. An abort of
+/// an identity that never completed preparation must be an idempotent no-op.
+#[derive(Debug, Clone)]
+pub struct RuntimeConsumeRequest {
+    pub source: RuntimeResourceReadRequest,
+    pub id: crate::RuntimeEffectId,
+    pub idempotency_key: String,
+}
+
+pub trait RuntimeConsumingParticipant: RuntimeParticipantRecovery {
+    /// Reserve the next item in program order, returning its isolated reply.
+    /// Only a matching commit may remove the reserved item.
+    fn prepare_consume(&self, request: RuntimeConsumeRequest) -> MResult<Value>;
 }
 
 /// Provider evidence about one previously attempted delivery. An error or
@@ -280,6 +297,11 @@ pub trait RuntimeResourceProvider: std::fmt::Debug {
         ))
     }
 
+    /// A typed consuming operation cannot be serviced by a snapshot read.
+    fn resident_consumer(&self) -> Option<&dyn RuntimeConsumingParticipant> {
+        None
+    }
+
     /// Required at live binding for isolated prepare/commit operations.
     /// Returning this handle is an effect-free protocol declaration.
     fn resident_participant(
@@ -365,7 +387,13 @@ impl RuntimeResidentProviderBinding {
         invoke_extension_value(
             format_args!("resource provider `{}`", self.scheme),
             "semantic_write_contract",
-            || self.provider.semantic_write_contract(intent),
+            || match intent {
+                RuntimeResourceWriteIntent::Consume => self
+                    .provider
+                    .resident_consumer()
+                    .map(|_| crate::resource_consume_contract()),
+                _ => self.provider.semantic_write_contract(intent),
+            },
         )
     }
 
@@ -380,6 +408,28 @@ impl RuntimeResidentProviderBinding {
         )
     }
 
+    pub(crate) fn prepare_consume(&self, request: RuntimeConsumeRequest) -> MResult<Value> {
+        invoke_extension(
+            format_args!("resource provider {}", self.scheme),
+            "prepare_consume",
+            || {
+                self.provider
+                    .resident_consumer()
+                    .ok_or_else(|| {
+                        MechError::new(
+                            RuntimeResourceWriteUnsupported {
+                                scheme: self.scheme.to_string(),
+                                base_uri: request.source.base_uri.clone(),
+                                path: request.source.path.clone(),
+                            },
+                            None,
+                        )
+                    })?
+                    .prepare_consume(request)
+            },
+        )
+    }
+
     pub(crate) fn participant(
         &self,
         intent: RuntimeResourceWriteIntent,
@@ -387,7 +437,13 @@ impl RuntimeResidentProviderBinding {
         invoke_extension_value(
             format_args!("resource provider `{}`", self.scheme),
             "resident_participant",
-            || self.provider.resident_participant(intent),
+            || match intent {
+                RuntimeResourceWriteIntent::Consume => self
+                    .provider
+                    .resident_consumer()
+                    .map(|p| p as &dyn RuntimeParticipantRecovery),
+                _ => self.provider.resident_participant(intent),
+            },
         )
     }
 
@@ -775,6 +831,11 @@ impl RuntimeResourceRegistry {
                     intent: RuntimeResourceWriteIntent::Send,
                     value: crate::RuntimeHostInputValue::String(String::new()).into_value()?,
                 })?;
+            }
+            ResourceIntent::Consume => {
+                return Err(invalid(
+                    "native ports require a resident participant for consumption",
+                ));
             }
             ResourceIntent::Assign => {
                 return Err(invalid("native ports do not support assignment"));

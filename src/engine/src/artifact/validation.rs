@@ -825,6 +825,47 @@ fn validate_node_requirement(
         )?),
         None => None,
     };
+    if node.operation.is_consuming_input()
+        || matches!(requirement, Some(ApplicationRequirement::Resource(req)) if req.intent == ResourceIntent::Consume)
+    {
+        let mismatch =
+            || ArtifactBuildError::ApplicationRequirementInteractionMismatch { node: node_id };
+        let ResolvedOperationContract::Declared(declared) = contract else {
+            return Err(mismatch());
+        };
+        let [gate] = declared.inputs.as_ref() else {
+            return Err(mismatch());
+        };
+        let [reply] = declared.outputs.as_ref() else {
+            return Err(mismatch());
+        };
+        if !node.operation.is_consuming_input()
+            || !matches!(requirement, Some(ApplicationRequirement::Resource(req))
+                if req.intent == ResourceIntent::Consume
+                    && req.operation == "consume" && req.delivery == ResourceDelivery::Snapshot)
+            || !matches!(
+                draft.schemas.get(gate.schema).map(|s| s.body()),
+                Some(mech_core::SchemaBody::Bool)
+            )
+        {
+            return Err(mismatch());
+        }
+        let expected = mech_core::OperationContractDeclaration::consuming_resource();
+        let input = expected.inputs.resolve(1).map_err(|_| mismatch())?;
+        let out = &expected.outputs[0];
+        if declared.interaction != expected.interaction
+            || gate.access != input[0].access
+            || gate.delivery != input[0].delivery
+            || reply.access != out.access
+            || reply.delivery != out.delivery
+            || reply.construction != out.construction
+            || reply.alias != out.alias
+            || reply.change_detection != out.change_detection
+        {
+            return Err(mismatch());
+        }
+        return Ok(());
+    }
     let ResolvedOperationContract::Declared(contract) = contract else {
         // Host calls remain valid generic artifact data until their explicit
         // resident contract is declared. Resident external admission rejects them.

@@ -407,51 +407,57 @@ impl Scalars<'_> {
             (_, Kind::Option(_)) => {
                 self.optional_store(module, locals, expr, kind, Destination::Initializer, slots)
             }
-            (Expr::Name(name), _) => match scope.get(name.as_str()) {
-                Some(Operand::Value(edge, actual)) if *actual == kind => {
-                    self.read_edge(module, name, *edge)
-                }
-                Some(Operand::Value(edge, Kind::Table(source, Size::Fixed(rows))))
-                    if matches!(kind, Kind::Table(..)) =>
-                {
-                    let count = usize::try_from(*rows)
-                        .ok()
-                        .and_then(|n| n.checked_mul(source.len()))
-                        .ok_or_else(|| self.error("table projection overflow"))?;
-                    self.emission.remaining = self
-                        .emission
-                        .remaining
-                        .checked_sub(count)
-                        .ok_or_else(|| self.error("excessive table specialization"))?;
-                    // Project each column once. Row indices refer to the same
-                    // checked, immutable source edge throughout this store.
-                    let current = self.read_edge(module, name, *edge)?;
-                    let columns = source
-                        .iter()
-                        .map(|(key, _)| self.builder.select_field(current, key, self.syntax))
-                        .collect::<Result<Vec<_>>>()?;
-                    let mut values = Vec::new();
-                    for i in 1..=*rows {
-                        let index = self
-                            .builder
-                            .constant(BuiltinSchema::U64, ValueDataDraft::U64(i));
-                        let cells = columns
-                            .iter()
-                            .map(|column| {
-                                self.builder
-                                    .select_values(*column, vec![Some(index)], self.syntax)
-                            })
-                            .collect::<Result<Vec<_>>>()?;
-                        values.push(cells);
+            (Expr::Port(..) | Expr::Name(_), _) => {
+                let (current, actual) = match expr {
+                    Expr::Port(path, site) => {
+                        self.port_value(module, path, site.get().map(Box::as_ref))?
                     }
-                    self.store_table(module, source, values, kind)
+                    Expr::Name(name) => match scope.get(name.as_str()) {
+                        Some(Operand::Value(edge, actual)) => (*edge, *actual),
+                        _ => return Err(self.error("missing aggregate value")),
+                    },
+                    _ => unreachable!(),
+                };
+                match actual {
+                    source if source == kind => Ok(current),
+                    Kind::Table(source, Size::Fixed(rows)) if matches!(kind, Kind::Table(..)) => {
+                        let count = usize::try_from(*rows)
+                            .ok()
+                            .and_then(|n| n.checked_mul(source.len()))
+                            .ok_or_else(|| self.error("table projection overflow"))?;
+                        self.emission.remaining = self
+                            .emission
+                            .remaining
+                            .checked_sub(count)
+                            .ok_or_else(|| self.error("excessive table specialization"))?;
+                        // Project each column once. Row indices refer to the same
+                        // checked, immutable source edge throughout this store.
+                        let columns = source
+                            .iter()
+                            .map(|(key, _)| self.builder.select_field(current, key, self.syntax))
+                            .collect::<Result<Vec<_>>>()?;
+                        let mut values = Vec::new();
+                        for i in 1..=*rows {
+                            let index = self
+                                .builder
+                                .constant(BuiltinSchema::U64, ValueDataDraft::U64(i));
+                            let cells = columns
+                                .iter()
+                                .map(|column| {
+                                    self.builder.select_values(
+                                        *column,
+                                        vec![Some(index)],
+                                        self.syntax,
+                                    )
+                                })
+                                .collect::<Result<Vec<_>>>()?;
+                            values.push(cells);
+                        }
+                        self.store_table(module, source, values, kind)
+                    }
+                    _ => self.store_member(current, actual, kind),
                 }
-                Some(Operand::Value(edge, actual)) => {
-                    let current = self.read_edge(module, name, *edge)?;
-                    self.store_member(current, actual, kind)
-                }
-                _ => Err(self.error("a change of aggregate storage kind")),
-            },
+            }
             (Expr::Axis(base, axis, index, site), Kind::Matrix(..)) => {
                 let plan = site
                     .get()
@@ -1052,6 +1058,13 @@ impl<'g> Scalars<'g> {
                     && let Kind::Option(source) = &plan.result =>
             {
                 let (edge, _) = self.select_cell(module, locals, expr, slots)?;
+                return self.store_optional_payload(edge, source, payload, site);
+            }
+            Expr::Port(path, checked)
+                if let Some(plan) = checked.get()
+                    && let Kind::Option(source) = &plan.kind =>
+            {
+                let (edge, _) = self.port_value(module, path, Some(plan))?;
                 return self.store_optional_payload(edge, source, payload, site);
             }
             Expr::Name(name)

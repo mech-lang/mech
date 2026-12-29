@@ -465,8 +465,8 @@ impl<'a> Frame<'a> {
                         _ => return Err("unsupported provider update".into()),
                     };
                     let assignment = action == ProviderAction::Assign;
-                    let intent = action.intent().ok_or("expected a provider write")?;
-                    let (_resource, access) = self.access(path, action)?;
+                    let intent = action.intent();
+                    let (_resource, access, _) = self.access(path, Some(action))?;
                     let payload =
                         self.receive(value, access.payload.as_ref(), Destination::Argument)?;
                     if payload.kind.affine() {
@@ -637,8 +637,11 @@ impl<'a> Frame<'a> {
         Ok(())
     }
 
-    fn access(&mut self, path: &str, action: ProviderAction) -> Result<(String, Access)> {
-        let op = action.operation();
+    fn access(
+        &mut self,
+        path: &str,
+        update: Option<ProviderAction>,
+    ) -> Result<(String, Access, ProviderAction)> {
         let (name, key) = path.split_once('/').ok_or("missing provider path")?;
         let Value {
             kind: Kind::Context(view),
@@ -647,6 +650,29 @@ impl<'a> Frame<'a> {
         else {
             return Err(format!("expected context {name}"));
         };
+        // Reading a path selects the protocol of the caller's lexical view.
+        // Never upgrade an observational grant to a destructive read. When
+        // both protocols are present, require the programmer to narrow it.
+        let action = if let Some(action) = update {
+            action
+        } else {
+            let permits = |op| {
+                view.iter().any(|clause| {
+                    clause.operation == op
+                        && mech_core::type_system::turn::path_covers(&clause.path, key)
+                })
+            };
+            match (permits(":read"), permits(":consume")) {
+                (true, true) => {
+                    return Err(format!(
+                        "ambiguous access at {path}, narrow the context view"
+                    ));
+                }
+                (false, true) => ProviderAction::Take,
+                _ => ProviderAction::Sample,
+            }
+        };
+        let op = action.operation();
         for clause in view {
             let mut actual = Access {
                 operation: op.into(),
@@ -671,7 +697,7 @@ impl<'a> Frame<'a> {
                 }
                 self.flow.access(&resource, actual.clone(), action);
                 self.flow.may_fail = true;
-                return Ok((resource, actual));
+                return Ok((resource, actual, action));
             }
         }
         Err(format!("{name} does not permit {op} at {key}"))
@@ -838,11 +864,26 @@ impl<'a> Frame<'a> {
             return Ok(Value::numeric(n));
         }
         let value = match expr {
-            Expr::Name(name) if name.starts_with('@') && name.contains('/') => {
-                let (_resource, access) = self.access(name, ProviderAction::Sample)?;
+            Expr::Port(name, site) => {
+                let (_resource, access, action) = self.access(name, None)?;
                 let kind = access.payload.as_ref().unwrap();
+                if action == ProviderAction::Take {
+                    self.flow.add_write(
+                        Bound::Finite(1),
+                        "consume",
+                        name,
+                        self.line,
+                        site.source.as_ref(),
+                    );
+                }
+                if self.recording && self.checking() {
+                    let _ = site.set(Box::new(CheckedRead::new(action, kind)));
+                }
                 #[cfg(test)]
                 if let Some(tx) = self.tx.as_mut() {
+                    if action != ProviderAction::Sample {
+                        return Err("a consuming provider needs a resident participant".into());
+                    }
                     let value =
                         tx.sample(&_resource, &access.path, &schema(kind), self.environment)?;
                     if !kind.accepts(&value.kind) || !value.materialized() {

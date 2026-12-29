@@ -1071,6 +1071,7 @@ pub(in crate::native_artifact) fn typed_ir_sha256(
             mech_core::ResourceIntent::Read => 0,
             mech_core::ResourceIntent::Send => 1,
             mech_core::ResourceIntent::Assign => 2,
+            mech_core::ResourceIntent::Consume => 3,
         }]);
         hash.update([match request.delivery {
             mech_core::ResourceDelivery::Snapshot => 0,

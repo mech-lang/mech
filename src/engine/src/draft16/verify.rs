@@ -441,6 +441,15 @@ impl Verify<'_> {
                 let f = self.record(site, "lambda")?;
                 self.function(&f.body, &f.summary)?;
             }
+            Expr::Port(_, checked) => {
+                let read = self.record(checked, "provider input")?;
+                if !matches!(read.action, ProviderAction::Sample | ProviderAction::Take) {
+                    return Err(Failure(
+                        checked.source.clone(),
+                        "invalid provider input protocol".into(),
+                    ));
+                }
+            }
             Expr::Name(_)
             | Expr::Bool(_)
             | Expr::Number(..)

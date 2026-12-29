@@ -1354,27 +1354,13 @@ fn requirement_from_wire(
             intent: Some(intent),
             delivery: Some(delivery),
         } => {
-            let intent = match intent {
-                1 => ResourceIntent::Read,
-                2 => ResourceIntent::Assign,
-                3 => ResourceIntent::Send,
-                tag => {
-                    return Err(ArtifactBytecodeError::InvalidWireTag {
-                        section: "application requirements",
-                        tag,
-                    });
-                }
+            let invalid_tag = |tag| ArtifactBytecodeError::InvalidWireTag {
+                section: "application requirements",
+                tag,
             };
-            let delivery = match delivery {
-                0 => ResourceDelivery::Snapshot,
-                1 => ResourceDelivery::Live,
-                tag => {
-                    return Err(ArtifactBytecodeError::InvalidWireTag {
-                        section: "application requirements",
-                        tag,
-                    });
-                }
-            };
+            let intent = ResourceIntent::from_u8(intent).ok_or_else(|| invalid_tag(intent))?;
+            let delivery =
+                ResourceDelivery::from_u8(delivery).ok_or_else(|| invalid_tag(delivery))?;
             Ok(ApplicationRequirement::Resource(ExecutionResourceRequest {
                 base_uri,
                 path,

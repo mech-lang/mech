@@ -9965,12 +9965,28 @@ impl SemanticBuilder {
         role: &'static str,
         detail: Option<String>,
     ) -> PendingValue {
+        self.emit_bound_result(
+            operation, inputs, schema, contract, None, syntax, role, detail,
+        )
+    }
+
+    fn emit_bound_result(
+        &mut self,
+        operation: &str,
+        inputs: Vec<PendingValue>,
+        schema: PendingSchema,
+        contract: Option<OperationContractDeclaration>,
+        requirement: Option<mech_core::ApplicationRequirement>,
+        syntax: &SyntaxNode,
+        role: &'static str,
+        detail: Option<String>,
+    ) -> PendingValue {
         let index = self.nodes.len() as u32;
         self.nodes.push(PendingNode {
             body: PendingNodeBody::Operation {
                 contract,
                 operation: operation_reference(operation),
-                requirement: None,
+                requirement,
                 facts: Default::default(),
             },
             inferable_projection: false,
@@ -10054,10 +10070,10 @@ impl SemanticBuilder {
             (ResourceIntent::Assign, true) => "resource/assign-if",
             (ResourceIntent::Send, false) => "resource/send",
             (ResourceIntent::Send, true) => "resource/send-if",
-            (ResourceIntent::Read, _) => {
+            (ResourceIntent::Read | ResourceIntent::Consume, _) => {
                 return Err(internal(
                     SourceSemanticAnchor::for_node(syntax),
-                    "read requirement used as a resource write".into(),
+                    "input requirement used as a resource write".into(),
                 ));
             }
         };

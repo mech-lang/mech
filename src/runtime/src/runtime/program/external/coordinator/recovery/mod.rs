@@ -84,20 +84,7 @@ struct Payload {
     failure: Option<RuntimeEffectFailurePhase>,
 }
 
-fn store_value(value: &Value) -> MResult<ValueDraft> {
-    let schemas = value.schemas().ok_or_else(|| error("unbound value"))?;
-    let schema = value.validate_against(&schemas).map_err(error)?;
-    Ok(ValueDraft {
-        schema: value.schema(),
-        shape_values: value.shape().parameter_values().into(),
-        data: mech_core::snapshot::canonical_snapshot_data_draft_in(
-            schema.body(),
-            value.data(),
-            &schemas,
-        )
-        .map_err(error)?,
-    })
-}
+use super::consumption::store_value;
 fn save_inputs(values: &[Option<Value>]) -> MResult<Vec<Option<ValueDraft>>> {
     values
         .iter()
@@ -209,6 +196,7 @@ impl ResidentExternalCoordinator {
                     return Err(error("invalid receipt identity"));
                 }
                 r.validate()?;
+                self.replay_replies(&r.body)?;
             }
             self.receipt_ledger
                 .restore_entries(image.next_receipt, image.receipts)?;
@@ -427,17 +415,23 @@ impl ResidentExternalCoordinator {
         result
     }
     pub(super) fn before_prepare(&self, effects: &[MaterializedEffect]) -> MResult<()> {
-        let Some(j) = &self.recovery else {
-            return Ok(());
-        };
-        let mut frame = self.image(j, &j.published)?;
-        frame.decisions.extend(
+        self.save_abort_decisions(
             effects
                 .iter()
                 .rev()
                 .filter(|e| e.bound.requires_participant())
                 .map(|e| (e.id, e.idempotency_key.clone())),
-        );
+        )
+    }
+    pub(super) fn save_abort_decisions(
+        &self,
+        decisions: impl Iterator<Item = (RuntimeEffectId, String)>,
+    ) -> MResult<()> {
+        let Some(j) = &self.recovery else {
+            return Ok(());
+        };
+        let mut frame = self.image(j, &j.published)?;
+        frame.decisions.extend(decisions);
         if frame.decisions.is_empty() {
             return Ok(());
         }

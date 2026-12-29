@@ -110,13 +110,13 @@ impl ProviderAction {
 
     /// A consuming input needs a participant. It cannot be represented
     /// by a read, an assignment or a deferred send.
-    pub fn intent(self) -> Option<mech_core::ResourceIntent> {
+    pub fn intent(self) -> mech_core::ResourceIntent {
         use mech_core::ResourceIntent;
         match self {
-            Self::Sample => Some(ResourceIntent::Read),
-            Self::Send => Some(ResourceIntent::Send),
-            Self::Assign => Some(ResourceIntent::Assign),
-            Self::Take => None,
+            Self::Sample => ResourceIntent::Read,
+            Self::Send => ResourceIntent::Send,
+            Self::Assign => ResourceIntent::Assign,
+            Self::Take => ResourceIntent::Consume,
         }
     }
 

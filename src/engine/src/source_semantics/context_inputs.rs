@@ -107,6 +107,7 @@ fn operation(
     let operation = if let Some(signature) = signatures.get(scope) {
         let op = match intent {
             ResourceIntent::Read => ":read",
+            ResourceIntent::Consume => ":consume",
             ResourceIntent::Assign | ResourceIntent::Send => ":write",
         };
         let view = signature

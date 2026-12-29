@@ -2384,6 +2384,11 @@ fn external_declaration_matches_requirement(
             ApplicationRequirement::Resource(request),
             mech_core::ExternalInteraction::TransactionalExternal(_),
         ) => {
+            if request.intent == mech_core::ResourceIntent::Consume {
+                return request.operation == "consume"
+                    && request.delivery == mech_core::ResourceDelivery::Snapshot
+                    && *declaration == OperationContractDeclaration::consuming_resource();
+            }
             matches!(
                 request.intent,
                 mech_core::ResourceIntent::Assign | mech_core::ResourceIntent::Send

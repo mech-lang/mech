@@ -868,6 +868,9 @@ impl MechRuntime {
                 ResourceIntent::Assign => binding
                     .semantic_write_contract(RuntimeResourceWriteIntent::Assign)
                     .map_err(classify_provider_preflight)?,
+                ResourceIntent::Consume => binding
+                    .semantic_write_contract(RuntimeResourceWriteIntent::Consume)
+                    .map_err(classify_provider_preflight)?,
                 ResourceIntent::Send => binding
                     .semantic_write_contract(RuntimeResourceWriteIntent::Send)
                     .map_err(classify_provider_preflight)?,

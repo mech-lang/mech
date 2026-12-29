@@ -548,10 +548,7 @@ impl<'a> Inliner<'a, '_> {
         for action in requirements {
             match action.protocol {
                 ProviderAction::Sample => continue,
-                ProviderAction::Take => {
-                    return Err(self.unsupported("a consuming input without isolated preparation"));
-                }
-                ProviderAction::Assign | ProviderAction::Send => {
+                ProviderAction::Take | ProviderAction::Assign | ProviderAction::Send => {
                     self.emission.requirements.push(action.clone());
                 }
             }
@@ -573,12 +570,17 @@ impl<'a> Inliner<'a, '_> {
             let alias = module
                 .context_for_provider(provider)
                 .ok_or_else(|| self.unsupported("a writer without a resolved provider"))?;
-            let kind = action.access.payload.as_ref().unwrap();
-            let schema = SemanticBuilder::checked_payload_schema(kind, self.source)?;
-            let payload = self.builder.inactive_edge(&schema, self.source)?;
             let disabled = self
                 .builder
                 .constant(BuiltinSchema::Bool, ValueDataDraft::Bool(false));
+            if action.protocol == ProviderAction::Take {
+                self.builder
+                    .checked_take(action, alias, disabled, self.source)?;
+                continue;
+            }
+            let kind = action.access.payload.as_ref().unwrap();
+            let schema = SemanticBuilder::checked_payload_schema(kind, self.source)?;
+            let payload = self.builder.inactive_edge(&schema, self.source)?;
             self.builder
                 .checked_write(action, alias, payload, Some(disabled), self.source)?;
         }
@@ -878,11 +880,6 @@ impl<'a> Inliner<'a, '_> {
                 });
             }
             let schema = SemanticBuilder::checked_payload_schema(kind, syntax)?;
-            if matches!(kind,Kind::Numeric(k) if k.interval.is_some())
-                || matches!(kind,Kind::Matrix(cell,_) if matches!(&**cell,Kind::Numeric(k) if k.interval.is_some()))
-            {
-                return Err(self.unsupported("a refined observation without an input check"));
-            }
             let edge = if let Some((edge, previous, request)) = observed.get(name) {
                 if *previous != kind || request.base_uri != provider {
                     return Err(self.unsupported("inconsistent observation contracts"));
@@ -1020,6 +1017,43 @@ impl SemanticBuilder {
         self.require_finite(PendingValue::Input(index), syntax)
     }
 
+    fn checked_take(
+        &mut self,
+        action: &crate::draft16::ProviderAccess,
+        alias: &str,
+        guard: PendingValue,
+        syntax: &SyntaxNode,
+    ) -> Result<PendingValue, SourceSemanticError> {
+        let kind = action.access.payload.as_ref().ok_or_else(|| {
+            internal(
+                SourceSemanticAnchor::for_node(syntax),
+                "missing consuming reply schema".into(),
+            )
+        })?;
+        let schema = Self::checked_payload_schema(kind, syntax)?;
+        let path = action.access.path.as_str();
+        let name = alias.trim_start_matches('@');
+        let request = ExecutionResourceRequest {
+            base_uri: action.provider.clone(),
+            path: path.into(),
+            context_name: name.into(),
+            operation: "consume".into(),
+            intent: action.protocol.intent(),
+            delivery: ResourceDelivery::Snapshot,
+        };
+        guard.resolved()?;
+        Ok(self.emit_bound_result(
+            "resource/consume",
+            vec![guard],
+            schema.into(),
+            Some(OperationContractDeclaration::consuming_resource()),
+            Some(mech_core::ApplicationRequirement::Resource(request)),
+            syntax,
+            "resource",
+            Some(format!("@{name}/{path}")),
+        ))
+    }
+
     fn checked_write(
         &mut self,
         action: &crate::draft16::ProviderAccess,
@@ -1041,7 +1075,7 @@ impl SemanticBuilder {
                 context_name: name.into(),
                 operation: "write".into(),
                 intent: match action.protocol.intent() {
-                    Some(write @ (ResourceIntent::Send | ResourceIntent::Assign)) => write,
+                    write @ (ResourceIntent::Send | ResourceIntent::Assign) => write,
                     _ => {
                         return Err(internal(
                             SourceSemanticAnchor::for_node(syntax),
@@ -1079,24 +1113,60 @@ impl<'g> Scalars<'g> {
         Err(self.error(format!("missing checked context parameter {name}")))
     }
 
-    /// Check each view before using the physical resource identity. A
-    /// caller and its formal context can spell that identity differently.
-    fn read_edge(
+    /// A typed path is resolved in the callee. Its context and any sampled
+    /// input edge come from the caller. Only observations can reuse a sample.
+    fn port_value<'a>(
         &mut self,
         module: &Module,
-        name: &str,
-        sample: PendingValue,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        if !name.starts_with('@') {
-            return Ok(sample);
-        }
-        let (key, path) = name
+        path: &str,
+        plan: Option<&'a crate::draft16::CheckedRead>,
+    ) -> Result<(PendingValue, &'a Kind), SourceSemanticError> {
+        let plan = plan.ok_or_else(|| self.error("missing checked provider input"))?;
+        let (key, field) = path
             .split_once('/')
-            .ok_or_else(|| self.error("missing observation path"))?;
-        let Operand::Context { provider, .. } = self.context(module, key)? else {
+            .ok_or_else(|| self.error("missing provider path"))?;
+        let Operand::Context { provider, name } = self.context(module, key)? else {
             unreachable!()
         };
-        self.observed_value(provider, path, sample)
+        let edge = match plan.action {
+            ProviderAction::Sample => {
+                let sample = match self.aggregates.and_then(|scope| scope.get(path)) {
+                    Some(Operand::Value(edge, kind)) if **kind == plan.kind => *edge,
+                    None if self.depth == 0 => {
+                        *self.emission.samples.get(path).ok_or_else(|| {
+                            self.error(format!("missing checked observation {path}"))
+                        })?
+                    }
+                    _ => return Err(self.error(format!("inconsistent observation {path}"))),
+                };
+                self.observed_value(provider, field, sample)?
+            }
+            ProviderAction::Take => self.take_value(provider, name, field, &plan.kind)?,
+            _ => return Err(self.error("expected a checked provider input")),
+        };
+        let edge = if let Some(source) = &plan.validate_from {
+            self.store_member(edge, source, &plan.kind)?
+        } else {
+            edge
+        };
+        Ok((edge, &plan.kind))
+    }
+
+    fn take_value(
+        &mut self,
+        provider: &str,
+        name: &str,
+        path: &str,
+        kind: &Kind,
+    ) -> Result<PendingValue, SourceSemanticError> {
+        let site = self.effect_site(provider, path, ResourceIntent::Consume, kind)?;
+        let guard = self.emission.guard.unwrap_or_else(|| {
+            self.builder
+                .constant(BuiltinSchema::Bool, ValueDataDraft::Bool(true))
+        });
+        let guard = self.triggered(guard)?;
+        self.builder
+            .checked_take(&self.emission.requirements[site], name, guard, self.syntax)
     }
 
     fn observed_value(
@@ -1157,13 +1227,40 @@ impl<'g> Scalars<'g> {
         kind: &Kind,
         payload: PendingValue,
     ) -> Result<(), SourceSemanticError> {
+        let site = self.effect_site(provider, path, intent, kind)?;
+        let payload = self.triggered(payload)?;
+        self.builder.checked_write(
+            &self.emission.requirements[site],
+            name,
+            payload,
+            self.emission.guard,
+            self.syntax,
+        )
+    }
+
+    fn triggered(&mut self, value: PendingValue) -> Result<PendingValue, SourceSemanticError> {
+        if let Some(trigger) = &self.emission.trigger {
+            self.builder
+                .event_value(&trigger.name, trigger.edge, value, self.syntax)
+        } else {
+            Ok(value)
+        }
+    }
+
+    fn effect_site(
+        &mut self,
+        provider: &str,
+        path: &str,
+        intent: ResourceIntent,
+        kind: &Kind,
+    ) -> Result<usize, SourceSemanticError> {
         let site = self
             .emission
             .requirements
             .iter()
             .position(|r| {
                 r.provider == provider
-                    && r.protocol.intent() == Some(intent)
+                    && r.protocol.intent() == intent
                     && r.access.path == path
                     && r.access.payload.as_ref() == Some(kind)
             })
@@ -1172,22 +1269,8 @@ impl<'g> Scalars<'g> {
                     "no checked {intent:?} for {provider}/{path} with {kind:?}"
                 ))
             })?;
-        let guard = self.emission.guard;
-        let payload = if let Some(trigger) = &self.emission.trigger {
-            self.builder
-                .event_value(&trigger.name, trigger.edge, payload, self.syntax)?
-        } else {
-            payload
-        };
-        self.builder.checked_write(
-            &self.emission.requirements[site],
-            name,
-            payload,
-            guard,
-            self.syntax,
-        )?;
         self.emission.used.insert(site);
         self.emission.writes = self.emission.writes.sequence(Bound::Finite(1));
-        Ok(())
+        Ok(site)
     }
 }

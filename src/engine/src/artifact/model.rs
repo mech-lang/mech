@@ -233,6 +233,10 @@ impl OperationReference {
         self.resource_write().is_some_and(|(_, guarded)| guarded)
     }
 
+    pub fn is_consuming_input(&self) -> bool {
+        self.module_is(&["resource"]) && self.operation_name == "consume"
+    }
+
     pub fn is_guarded_send(&self) -> bool {
         self.resource_write() == Some((mech_core::ResourceIntent::Send, true))
     }

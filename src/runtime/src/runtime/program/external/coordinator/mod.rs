@@ -45,6 +45,7 @@ use crate::runtime::effect_journal::{
     RuntimeEffectJournal, deliver_prepared_after_commit, validate_prepared_after_commit,
 };
 
+mod consumption;
 #[cfg(feature = "resident-recovery")]
 mod recovery;
 #[cfg(feature = "resident-recovery")]
@@ -249,6 +250,9 @@ pub struct ResidentExternalCoordinator {
     latest_live_input_byte_limit: usize,
     durability: ResidentDurabilityPolicy,
     health: ResidentExternalHealth,
+    // Selected isolated inputs are prepared before graph evaluation completes.
+    // Transfer to the common effect journal once materialization succeeds.
+    consuming: std::collections::VecDeque<consumption::Reservation>,
     unresolved: std::collections::VecDeque<(RuntimeEffectId, String)>,
     published_state_hash: u64,
     next_turn: u64,
@@ -458,6 +462,7 @@ impl ResidentExternalCoordinator {
             latest_live_input_byte_limit: limits.input_bytes,
             durability,
             health: ResidentExternalHealth::Healthy,
+            consuming: Default::default(),
             unresolved: Default::default(),
             published_state_hash,
             next_turn: 1,
@@ -1353,13 +1358,32 @@ impl ResidentExternalCoordinator {
         drop(capture_phase);
         let mut instance = self.instance.take().expect("resident instance is present");
         let result = (|| {
-            let prepared =
-                prepare_resident_turn(&mut instance, mode, &inputs, &activation_triggers);
+            let mut input_error = None;
+            let prepared = prepare_resident_turn(
+                &mut instance,
+                mode,
+                &inputs,
+                &activation_triggers,
+                &mut |ordinal| match self.consume(turn, ordinal) {
+                    Ok(reply) => Some(reply),
+                    Err(error) => {
+                        input_error = Some(error);
+                        None
+                    }
+                },
+            );
             let prepared_turn = match prepared {
                 Ok(prepared) => prepared,
                 Err(error) => {
                     drop(outbox_permit);
-                    let phase = if matches!(error, ResidentExecutionError::Integrity { .. }) {
+                    let phase = if input_error.is_some() {
+                        // The graph has not finished or materialized an effect batch.
+                        TurnFailurePhase::Execution
+                    } else if matches!(
+                        error,
+                        ResidentExecutionError::Integrity { .. }
+                            | ResidentExecutionError::LexicalIntegrity { .. }
+                    ) {
                         TurnFailurePhase::Integrity
                     } else {
                         TurnFailurePhase::Execution
@@ -1372,7 +1396,7 @@ impl ResidentExternalCoordinator {
                         before_epoch,
                         mode,
                         phase,
-                        resident_execution_error(error),
+                        input_error.unwrap_or_else(|| resident_execution_error(error)),
                     );
                 }
             };
@@ -1389,6 +1413,10 @@ impl ResidentExternalCoordinator {
             )
         })();
         self.instance = Some(instance);
+        // Also unwind an internal error before a receipt could be created.
+        if let Some(error) = self.cancel_consumption(turn) {
+            return Err(error);
+        }
         result
     }
 
@@ -1454,7 +1482,11 @@ impl ResidentExternalCoordinator {
                 })
             })
             .transpose()?;
-        let receipt_permit = self.receipt_ledger.reserve(self.receipt_estimate())?;
+        let mut estimate = self.receipt_estimate();
+        estimate.bytes = estimate
+            .bytes
+            .max(crate::turn_record::AccountedRecord::retained_bytes(&record));
+        let receipt_permit = self.receipt_ledger.reserve(estimate)?;
         let turn = TurnId::new(self.next_turn).ok_or_else(sequence_exhausted)?;
         let next_turn = self
             .next_turn
@@ -1544,6 +1576,7 @@ impl ResidentExternalCoordinator {
         turn: TurnId,
         transaction: TransactionId,
     ) -> MResult<ResidentExternalTurnOutcome> {
+        let mut replies = self.replay_replies(&expected.body)?;
         let inputs = self.captured_turn_inputs(batch);
         let activation_triggers = captured_activation_triggers(batch);
         let mut instance = self.instance.take().expect("resident instance is present");
@@ -1553,6 +1586,12 @@ impl ResidentExternalCoordinator {
                 expected.body.mode,
                 &inputs,
                 &activation_triggers,
+                &mut |ordinal| {
+                    replies
+                        .pop_front()
+                        .filter(|(o, _)| *o == ordinal)
+                        .map(|(_, v)| v)
+                },
             )
             .map_err(resident_execution_error)?;
             let materialized = match materialize_effects(
@@ -1633,6 +1672,7 @@ impl ResidentExternalCoordinator {
             return Ok(());
         }
 
+        let mut replies = self.replay_replies(&record.body)?;
         let inputs = self.captured_turn_inputs(batch);
         let activation_triggers = captured_activation_triggers(batch);
         let mut instance = self.instance.take().expect("resident instance is present");
@@ -1642,6 +1682,12 @@ impl ResidentExternalCoordinator {
                 record.body.mode,
                 &inputs,
                 &activation_triggers,
+                &mut |ordinal| {
+                    replies
+                        .pop_front()
+                        .filter(|(o, _)| *o == ordinal)
+                        .map(|(_, v)| v)
+                },
             ) {
                 Ok(prepared_turn) => prepared_turn,
                 Err(_) => {
@@ -2456,6 +2502,9 @@ impl ResidentExternalCoordinator {
             let result = (|| -> MResult<PreparedRuntimeEffect> {
                 self.authorize(effect.bound.requirement)?;
                 let intent = request_write_intent(&effect.bound)?;
+                if intent == RuntimeResourceWriteIntent::Consume {
+                    return self.transfer_consumption(effect);
+                }
                 let value = effect.value.clone();
                 let provider_binding = effect.bound.provider_binding.as_ref().ok_or_else(|| {
                     invalid_value("live effect has no provider binding".to_owned())
@@ -2945,6 +2994,7 @@ impl ResidentExternalCoordinator {
             effect_batch_hash: evidence.effect_batch_hash,
             effect_ids_hash: evidence.effect_ids_hash,
             idempotency_keys_hash: evidence.idempotency_keys_hash,
+            consumption: evidence.consumption,
         }
     }
 
@@ -2974,6 +3024,7 @@ impl ResidentExternalCoordinator {
         phase: TurnFailurePhase,
         error: MechError,
     ) -> MResult<ResidentExternalTurnOutcome> {
+        let cleanup = self.cancel_consumption(turn);
         let message = bounded_failure_message(&error);
         let failure = TurnFailureRecord {
             phase,
@@ -3007,11 +3058,15 @@ impl ResidentExternalCoordinator {
             effect_batch_hash: evidence.effect_batch_hash,
             effect_ids_hash: evidence.effect_ids_hash,
             idempotency_keys_hash: evidence.idempotency_keys_hash,
+            consumption: evidence.consumption,
         })?;
         let receipt_sequence = self.append_live_receipt(prepared);
         self.last_rejected_turn = Some(turn);
         #[cfg(feature = "resident-recovery")]
         self.save_rejection()?;
+        if let Some(error) = cleanup {
+            return Err(error);
+        }
         Ok(ResidentExternalTurnOutcome::Rejected {
             turn,
             receipt_sequence,
@@ -3098,7 +3153,7 @@ impl ResidentExternalCoordinator {
 
     fn prepare_live_receipt(
         &self,
-        permit: LedgerPermit,
+        mut permit: LedgerPermit,
         header: TurnRecordHeader,
         body: impl FnOnce() -> ResidentTurnReceiptV1,
     ) -> MResult<PreparedLiveReceipt> {
@@ -3108,8 +3163,17 @@ impl ResidentExternalCoordinator {
                 .prepare_discard(permit, bytes)
                 .map(PreparedLiveReceipt::Volatile)
         } else {
+            let record = OwnedTurnRecord {
+                header,
+                body: body(),
+            };
+            if !record.body.consumption.is_empty() {
+                permit.cover_captured_bytes(
+                    crate::turn_record::AccountedRecord::retained_bytes(&record),
+                )?;
+            }
             self.receipt_ledger
-                .prepare_append(permit, OwnedTurnRecord { header, body: body() })
+                .prepare_append(permit, record)
                 .map(PreparedLiveReceipt::Retained)
         }
     }
@@ -3429,23 +3493,22 @@ fn prepare_resident_turn<'a>(
     mode: ResidentExternalTurnMode,
     inputs: &[CapturedValueInput<'_>],
     activation_triggers: &[CellSlotId],
+    replies: &mut dyn FnMut(u32) -> Option<Value>,
 ) -> Result<PreparedResidentTurn<'a>, ResidentExecutionError> {
     #[cfg(feature = "runtime_bench_probes")]
     let _phase = enter(Phase::Scheduling);
-    match mode {
-        ResidentExternalTurnMode::InitialPublication => {
-            instance.prepare_initial_turn_values(inputs)
-        }
-        ResidentExternalTurnMode::ContinuationDrain => {
-            instance.prepare_continuation_turn_values(inputs)
-        }
+    use mech_engine::resident::ResidentTurnRoots;
+    let roots = match mode {
+        ResidentExternalTurnMode::InitialPublication => ResidentTurnRoots::Initial,
+        ResidentExternalTurnMode::ContinuationDrain => ResidentTurnRoots::Continuation,
         ResidentExternalTurnMode::Ordinary
         | ResidentExternalTurnMode::DriverlessBootstrap
         | ResidentExternalTurnMode::ExplicitStep
         | ResidentExternalTurnMode::ExplicitSnapshotStep => {
-            instance.prepare_turn_values_with_activation_triggers(inputs, activation_triggers)
+            ResidentTurnRoots::Triggers(activation_triggers)
         }
-    }
+    };
+    instance.prepare_turn_with_replies(inputs, roots, replies)
 }
 
 #[derive(Clone, Debug)]
@@ -3459,8 +3522,9 @@ struct MaterializedEffect {
     retained_bytes: usize,
 }
 
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug, Default)]
 struct TurnEvidence {
+    consumption: Box<[super::ConsumptionReply]>,
     input_range: Option<InputSequenceRange>,
     input_batch_hash: Option<[u8; 32]>,
     effect_count: u32,
@@ -3480,15 +3544,21 @@ impl TurnEvidence {
         }
     }
 
-    fn recorded_input_hash(self) -> [u8; 32] {
+    fn recorded_input_hash(&self) -> [u8; 32] {
         if self.input_range.is_some() {
-            self.input_batch_hash.expect("retained receipt has its input hash")
+            self.input_batch_hash
+                .expect("retained receipt has its input hash")
         } else {
             [0; 32]
         }
     }
 
     fn with_effects(mut self, effects: &[MaterializedEffect]) -> MResult<Self> {
+        self.consumption = effects
+            .iter()
+            .filter(|e| e.bound.request.intent == mech_core::ResourceIntent::Consume)
+            .map(super::ConsumptionReply::capture)
+            .collect::<MResult<_>>()?;
         self.effect_count = u32::try_from(effects.len()).map_err(|_| count_overflow())?;
         self.outbox_effect_count = u32::try_from(
             effects
@@ -3518,7 +3588,8 @@ impl TurnEvidence {
     }
 
     fn matches_effect_receipt(self, receipt: &ResidentTurnReceiptV1) -> bool {
-        self.effect_count == receipt.effect_count
+        self.consumption == receipt.consumption
+            && self.effect_count == receipt.effect_count
             && self.outbox_effect_count == receipt.outbox_effect_count
             && self.transactional_effect_count == receipt.transactional_effect_count
             && self.effect_batch_hash == receipt.effect_batch_hash
@@ -3663,7 +3734,13 @@ fn materialize_effect(
         turn,
         binding.ordinal,
         requirement,
-        payload_hash,
+        // The key for an inputless mutation must be fixed *before* requesting
+        // the reply. The receipt still covers the actual payload hash.
+        if binding.request.intent == mech_core::ResourceIntent::Consume {
+            consumption::REQUEST_HASH
+        } else {
+            payload_hash
+        },
     )?;
     Ok(MaterializedEffect {
         turn,

@@ -115,8 +115,8 @@ impl RuntimeResourceProvider for PlanningWriteProvider {
         assert_eq!(request.base_uri, PLANNING_WRITE_BASE_URI);
         assert_eq!(request.context_name, "sink");
         match request.intent {
-            RuntimeResourceWriteIntent::Assign => {
-                panic!("resident send-contract fixture must not preflight assignment")
+            RuntimeResourceWriteIntent::Assign | RuntimeResourceWriteIntent::Consume => {
+                panic!("resident send-contract fixture must preflight only sends")
             }
             RuntimeResourceWriteIntent::Send => {
                 assert_eq!(request.path, "sent");

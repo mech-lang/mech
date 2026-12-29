@@ -109,7 +109,7 @@ pub use general::{
 pub use general::{
     ActivatedInput, ActivatedInputSource, ActivatedPlan, ActivatedTurnStep,
     PreparedResidentActivation, ResidentActivationPreflight, ResidentStructuralProbe,
-    preflight_activation, prepare_resident_activation,
+    ResidentTurnRoots, preflight_activation, prepare_resident_activation,
 };
 
 #[cfg(all(

@@ -10,6 +10,9 @@ use parity::review_composition::cpu as each_recovery_executor;
 #[path = "support/decision_recovery.rs"]
 mod decision_recovery;
 
+#[path = "support/queue.rs"]
+mod queue;
+
 #[path = "support/clock_scene.rs"]
 mod clock_scene;
 

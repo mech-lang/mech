@@ -54,7 +54,33 @@ pub struct ResidentTurnReceiptV1 {
     pub effect_batch_hash: [u8; 32],
     pub effect_ids_hash: [u8; 32],
     pub idempotency_keys_hash: [u8; 32],
+    /// Replies of the selected isolated input sites, in execution order.
+    #[cfg_attr(
+        feature = "resident-recovery",
+        serde(default, skip_serializing_if = "is_empty")
+    )]
+    pub(super) consumption: Box<[ConsumptionReply]>,
 }
+
+#[cfg(feature = "resident-recovery")]
+fn is_empty(items: &[ConsumptionReply]) -> bool {
+    items.is_empty()
+}
+
+#[cfg_attr(
+    feature = "resident-recovery",
+    derive(serde::Serialize, serde::Deserialize)
+)]
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct ConsumptionReply {
+    pub ordinal: u32,
+    pub value: mech_core::ValueDraft,
+    pub retained_bytes: usize,
+}
+
+// Snapshot drafts store floating components as bit patterns, including
+// signed zeros. Equality of the retained payload is structural and exact.
+impl Eq for ConsumptionReply {}
 
 impl ResidentTurnReceiptV1 {
     pub const VERSION: u16 = 1;
@@ -65,7 +91,11 @@ impl Sealed for ResidentTurnReceiptV1 {}
 
 impl AccountedRecord for ResidentTurnReceiptV1 {
     fn retained_bytes(&self) -> usize {
-        Self::RETAINED_BYTES
+        self.consumption
+            .iter()
+            .fold(Self::RETAINED_BYTES, |bytes, r| {
+                bytes.saturating_add(r.retained_bytes)
+            })
     }
 }
 

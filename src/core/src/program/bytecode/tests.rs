@@ -2540,6 +2540,12 @@ fn writer_rejects_resource_intent_operation_and_delivery_mismatches() {
         ),
         (
             ResourceIntent::Send,
+            "consume",
+            ResourceDelivery::Snapshot,
+            "send intent cannot use the reserved `consume` operation",
+        ),
+        (
+            ResourceIntent::Send,
             "write",
             ResourceDelivery::Live,
             "send intent cannot request live delivery",
@@ -2554,6 +2560,7 @@ fn writer_rejects_resource_intent_operation_and_delivery_mismatches() {
         request.operation = operation.to_owned();
         request.delivery = delivery;
         input.instructions[1] = match intent {
+            ResourceIntent::Consume => unreachable!("a consumption requires a graph result"),
             ResourceIntent::Read => BytecodeInstruction::ResourceRead {
                 requirement: 0,
                 dst: 0,
@@ -2838,6 +2845,7 @@ fn requirements_use_the_explicit_canonical_order() {
                 arguments: Vec::new(),
             },
             ApplicationRequirement::Resource(request) => match request.intent {
+                ResourceIntent::Consume => unreachable!("a consumption requires a graph result"),
                 ResourceIntent::Read => BytecodeInstruction::ResourceRead {
                     requirement,
                     dst: 1,

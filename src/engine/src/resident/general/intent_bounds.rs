@@ -41,7 +41,7 @@ fn guard(
         }
     };
     let constant = |c| artifact.constants().get(c).map(|v| v.data());
-    let predicate = match input(site.artifact_node, 1)? {
+    let predicate = match input(site.artifact_node, u32::from(!site.consumes))? {
         ArtifactSource::Constant(c) => {
             return matches!(constant(c)?, ValueData::Bool(false)).then_some(Guard::Disabled);
         }

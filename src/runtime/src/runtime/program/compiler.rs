@@ -1079,7 +1079,7 @@ impl<'a> ProgramCompilerView<'a> {
             };
             matches!(program.program().requirements.get(*id),
                 Some(ApplicationRequirement::Resource(request))
-                if matches!(request.intent, ResourceIntent::Assign | ResourceIntent::Send))
+                if matches!(request.intent, ResourceIntent::Assign | ResourceIntent::Send | ResourceIntent::Consume))
         })
     }
 
@@ -1116,6 +1116,7 @@ impl<'a> ProgramCompilerView<'a> {
             let intent = match site.request.intent {
                 ResourceIntent::Assign => RuntimeResourceWriteIntent::Assign,
                 ResourceIntent::Send => RuntimeResourceWriteIntent::Send,
+                ResourceIntent::Consume => RuntimeResourceWriteIntent::Consume,
                 ResourceIntent::Read => unreachable!(),
             };
             validate_artifact_resource_schema_contract(
@@ -2227,6 +2228,12 @@ impl<'a> ProgramCompilerView<'a> {
                 ResourceIntent::Assign => {
                     writes.insert(format!("={name}"), request);
                 }
+                ResourceIntent::Consume => {
+                    return Err(route_failure(
+                        ResidentRouteFailureClass::InvalidArtifact,
+                        "consumption requires a checked participant site",
+                    ));
+                }
                 ResourceIntent::Send => {
                     writes.insert(name, request);
                 }
@@ -2622,7 +2629,7 @@ fn preflight_canonical_effect_payloads(
         let intent = match request.intent {
             ResourceIntent::Assign => RuntimeResourceWriteIntent::Assign,
             ResourceIntent::Send => RuntimeResourceWriteIntent::Send,
-            ResourceIntent::Read => continue,
+            ResourceIntent::Read | ResourceIntent::Consume => continue,
         };
         resources.plan_write(RuntimeResourceWriteCommand {
             base_uri: request.base_uri.clone(),
@@ -3003,10 +3010,10 @@ fn context_operation<'a>(
 ) -> MResult<&'a str> {
     use mech_core::type_system::context_path::validate_path;
     validate_path(path, false).map_err(canonical_compilation_error)?;
-    let expected = if intent == ResourceIntent::Read {
-        "read"
-    } else {
-        "write"
+    let expected = match intent {
+        ResourceIntent::Read => "read",
+        ResourceIntent::Consume => "consume",
+        ResourceIntent::Assign | ResourceIntent::Send => "write",
     };
     // A bare provider URI has no source restriction. Its schema, protocol
     // and host grant are still checked independently at admission.
@@ -3018,8 +3025,10 @@ fn context_operation<'a>(
         for capability in &binding.capabilities {
             let operation = capability.operation.as_str();
             let allowed = match intent {
-                ResourceIntent::Send => operation != "read",
-                ResourceIntent::Read | ResourceIntent::Assign => operation == expected,
+                ResourceIntent::Send => !matches!(operation, "read" | "consume"),
+                ResourceIntent::Read | ResourceIntent::Assign | ResourceIntent::Consume => {
+                    operation == expected
+                }
             };
             if !allowed {
                 continue;
@@ -3158,7 +3167,7 @@ impl mech_engine::ExternalRequirementContractResolver for CompilerExternalContra
             return Ok(match request.intent {
                 ResourceIntent::Read => Some(crate::resource_observation_contract()),
                 ResourceIntent::Send => Some(crate::compute_effect_contract()),
-                ResourceIntent::Assign => None,
+                ResourceIntent::Assign | ResourceIntent::Consume => None,
             });
         }
         mech_engine::ExternalRequirementContractResolver::resolve_external_contract(

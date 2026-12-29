@@ -41,7 +41,7 @@ impl mech_engine::ExternalRequirementContractResolver for ResidentExternalContra
             .resident_provider_binding(&request.base_uri)?;
         match request.intent {
             ResourceIntent::Read => binding.semantic_read_contract(),
-            ResourceIntent::Assign | ResourceIntent::Send => binding
+            ResourceIntent::Assign | ResourceIntent::Send | ResourceIntent::Consume => binding
                 .semantic_write_contract(write_intent(request).expect("write intent was matched")),
         }
     }
@@ -187,10 +187,12 @@ pub fn bind_replay_requirements(
             continue;
         };
         let request = resource_requirement(artifact, external.requirement, external.artifact_node)?;
-        if write_intent(request).is_none() {
+        if write_intent(request).is_none()
+            || external.consumes != (request.intent == ResourceIntent::Consume)
+        {
             return invalid_binding(
                 external.artifact_node,
-                "effect requirement is not assign/send",
+                "provider operation does not match the activated effect",
             );
         }
         validate_effect_admission(external.artifact_node, &external.interaction)?;
@@ -305,6 +307,7 @@ pub(in crate::runtime::program) fn write_intent(
         ResourceIntent::Assign => Some(RuntimeResourceWriteIntent::Assign),
         ResourceIntent::Send => Some(RuntimeResourceWriteIntent::Send),
         ResourceIntent::Read => None,
+        ResourceIntent::Consume => Some(RuntimeResourceWriteIntent::Consume),
     }
 }
 

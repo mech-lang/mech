@@ -40,7 +40,14 @@ impl Module {
                     checked: Site::at(n),
                 }
             }
-            (K::Identifier | K::PrefixedContextPath | K::ContextValue, _) => Expr::Name(text(n)?),
+            (K::Identifier | K::PrefixedContextPath | K::ContextValue, _) => {
+                let name = text(n)?;
+                if name.starts_with('@') && name.contains('/') {
+                    Expr::Port(name, Site::at(n))
+                } else {
+                    Expr::Name(name)
+                }
+            }
             (K::Variable, [id]) => return expr(id),
             (K::NegateFactor, [value]) => Expr::Negate(Box::new(expr(value)?), Site::at(n)),
             (K::Factor | K::Slice | K::SliceRef, [base, selectors @ ..]) => {
