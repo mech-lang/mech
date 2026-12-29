@@ -18,12 +18,12 @@ const RATE: &str = "rate(d<quantity(*L<unit(length)>, r64)>, t<s_r64>) => <(L / 
 
 #[path = "callable_forms.rs"]
 pub(crate) mod callable_forms;
-#[path = "counted_calls.rs"]
-pub(crate) mod counted_calls;
 #[path = "composable_options.rs"]
 pub(crate) mod composable_options;
 #[path = "composable_rows.rs"]
 mod composable_rows;
+#[path = "counted_calls.rs"]
+pub(crate) mod counted_calls;
 #[path = "platform_composition.rs"]
 pub mod platform_composition;
 #[path = "review_composition.rs"]
