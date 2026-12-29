@@ -137,8 +137,8 @@ impl Frame<'_> {
         Ok(selected)
     }
 
-    /// Both t[i].field and t.field[i] resolve the same cell. Evaluate the
-    /// selector once, then check the RHS and convert before replacing the row.
+    /// A record field and a cell in a table row have the same destination
+    /// contract. Evaluate the optional row selector once, before the RHS.
     pub fn update_cell(
         &mut self,
         target: &Expr,
@@ -146,30 +146,43 @@ impl Frame<'_> {
         rhs: &Expr,
         checked: &std::sync::OnceLock<Box<CheckedBinary>>,
     ) -> Result<bool> {
-        let Some((base, key, index, first, last)) = target.table_cell() else {
-            return Ok(false);
+        let (base, key, row, last) = match target.table_cell() {
+            Some((base, key, index, first, last)) => (base, key, Some((index, first)), last),
+            None => match target {
+                Expr::Field(base, key, site) => (base.as_ref(), key.as_str(), None, site),
+                _ => return Ok(false),
+            },
         };
         let Expr::Name(name) = base else {
-            return Err("expected a mutable table".into());
+            return Err("expected a mutable record or table".into());
         };
-        let mut table = self.read(name)?;
+        let mut owner = self.read(name)?;
         if !self.locals.bindings.get(name).is_some_and(|b| b.mutable) {
             return Err(format!("{name} is immutable"));
         }
-        let Kind::Table(fields, rows) = self.repr(&table.kind)? else {
-            return Err("expected a mutable table".into());
-        };
-        let (j, kind) = column(fields, key)?;
-        let i = self.index(index, &table)?;
-        // Store both steps even when the graph can select the physical
-        // column directly. A row and a logical column have different kinds.
-        let intermediate = if matches!(target, Expr::Field(..)) {
-            Kind::Record(fields.clone())
+        let (position, kind, index) = if let Some((index, first)) = row {
+            let Kind::Table(fields, rows) = self.repr(&owner.kind)? else {
+                return Err("expected a mutable table".into());
+            };
+            let (j, kind) = column(fields, key)?;
+            let i = self.index(index, &owner)?;
+            // Keep both selectors, including the logical column's row axes.
+            let intermediate = if matches!(target, Expr::Field(..)) {
+                Kind::Record(fields.clone())
+            } else {
+                Kind::Matrix(Box::new(kind.clone()), vec![Size::Fixed(1), rows.clone()])
+            };
+            self.record_selection(first, &owner.kind, None, &intermediate);
+            self.record_selection(last, &intermediate, None, kind);
+            (j, kind, i)
         } else {
-            Kind::Matrix(Box::new(kind.clone()), vec![Size::Fixed(1), rows.clone()])
+            let Kind::Record(fields) = &owner.kind else {
+                return Err("expected a mutable record".into());
+            };
+            let (j, kind) = column(fields, key)?;
+            self.record_selection(last, &owner.kind, None, kind);
+            (j, kind, None)
         };
-        self.record_selection(first, &table.kind, None, &intermediate);
-        self.record_selection(last, &intermediate, None, kind);
         self.ensure_live_place(base)?;
         let replacement = match op {
             "=" => {
@@ -178,29 +191,41 @@ impl Frame<'_> {
                 next
             }
             "+=" | "-=" | "*=" | "/=" | "%=" => {
-                let old = cell(&self.element(&table, i)?, j, kind)?;
+                let old = if row.is_some() {
+                    cell(&self.element(&owner, index)?, position, kind)?
+                } else {
+                    cell(&owner, position, kind)?
+                };
                 let op = op.trim_end_matches('=');
                 let operand = self.right_operand(rhs, op)?;
                 let result = self.check_binary(checked, &old, op, &operand, Some(kind))?;
                 self.convert(result, kind, Destination::Compound)?
             }
-            _ => return Err(format!("invalid table update {op}")),
+            _ => return Err(format!("invalid field update {op}")),
         };
-        if let (Some(i), Data::Items(rows)) = (i, &mut table.data) {
-            let row = rows.get_mut(i).ok_or("table row out of bounds")?;
-            let Data::Items(cells) = &mut row.data else {
-                return Err("expected a table row".into());
-            };
-            *cells.get_mut(j).ok_or("table column out of bounds")? = replacement;
+        self.ensure_live_place(base)?;
+        let record = if row.is_none() {
+            &mut owner.data
+        } else if let (Some(i), Data::Items(rows)) = (index, &mut owner.data) {
+            &mut rows.get_mut(i).ok_or("table row out of bounds")?.data
         } else {
-            table.data = Data::Unknown;
+            owner.data = Data::Unknown;
+            &mut owner.data
+        };
+        if let Data::Items(cells) = record {
+            *cells.get_mut(position).ok_or("field out of bounds")? = replacement;
+        } else if !matches!(record, Data::Unknown) {
+            return Err("expected a record".into());
         }
-        let binding = self.locals.bindings.get_mut(name).ok_or("missing table")?;
-        if binding.moved.is_some() {
-            return Err(format!("stale owner {name}"));
-        }
-        binding.value = table.clone();
-        self.locals.last = Some(table);
+        let binding = self
+            .locals
+            .bindings
+            .get_mut(name)
+            .ok_or("missing field owner")?;
+        binding.value = owner.clone();
+        self.facts.update(name);
+        self.locals.result_name = Some(name.to_owned());
+        self.locals.last = Some(owner);
         Ok(true)
     }
 }

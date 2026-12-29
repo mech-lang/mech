@@ -608,9 +608,44 @@ impl Verify<'_> {
                     self.expr(v)?;
                 }
             }
-            Expr::Field(x, _, site) => {
+            Expr::Field(x, key, site) => {
+                use mech_syntax::document::{AstNode, DotSubscriptSyntax};
                 self.expr(x)?;
-                self.record(site, "field selection")?;
+                let plan = self.record(site, "field selection")?;
+                let field = site
+                    .source
+                    .clone()
+                    .and_then(DotSubscriptSyntax::cast)
+                    .and_then(|sub| sub.identifier());
+                let base = match &plan.base {
+                    Kind::Nominal { repr, .. } => repr.as_ref(),
+                    base => base,
+                };
+                let matches_field = |fields: &[(String, Kind)], result: &Kind| {
+                    fields
+                        .iter()
+                        .find(|(name, _)| name == key)
+                        .is_some_and(|(_, kind)| kind == result)
+                };
+                let valid = match (base, &plan.result) {
+                    (Kind::Record(fields), kind) => matches_field(fields, kind),
+                    (Kind::Table(fields, rows), Kind::Matrix(element, axes)) => {
+                        matches!(axes.as_slice(), [Size::Fixed(1), n] if n == rows)
+                            && matches_field(fields, element)
+                    }
+                    _ => false,
+                };
+                if !field.is_some_and(|id| id.syntax().text().is_ok_and(|name| name == *key))
+                    || !valid
+                    || plan.key.is_some()
+                    || plan.indices.is_some()
+                    || plan.tuple_ordinal.is_some()
+                {
+                    return Err(Failure(
+                        site.source.clone(),
+                        "inconsistent field selection".into(),
+                    ));
+                }
             }
             Expr::Pipe {
                 initial,
@@ -1404,6 +1439,40 @@ out := measure(@feed)"#,
             .expect("dropped comparison scale");
         assert_eq!(range, source.range());
         assert!(msg.contains("inconsistent key projections"), "{msg}");
+    }
+
+    #[test]
+    fn record_field_selection_keeps_its_name_and_result() {
+        let source = "record := {value: 1u32, other: 7u32}\nrecord.value";
+        for swap in [true, false] {
+            let mut module = Module::compile("fields", source, &[]).unwrap();
+            let Form::Evaluate(Expr::Field(_, key, site)) =
+                &mut module.globals.last_mut().unwrap().form
+            else {
+                panic!("expected field selection")
+            };
+            let node = site.source.clone().unwrap();
+            if swap {
+                // Both fields have the same physical schema.
+                *key = "other".into();
+            } else {
+                let mut plan = site.get().unwrap().clone();
+                plan.result = Kind::Bool;
+                *site = Site::at(&node);
+                site.set(plan).unwrap();
+            }
+            let mut program = Program::default();
+            program.link(module).unwrap();
+            let (range, message) = program
+                .verify_checked(|n, msg| (n.unwrap().range(), msg))
+                .err()
+                .expect("inconsistent field selection reached emission");
+            assert_eq!(range, node.range());
+            assert!(
+                message.contains("inconsistent field selection"),
+                "{message}"
+            );
+        }
     }
 
     #[test]

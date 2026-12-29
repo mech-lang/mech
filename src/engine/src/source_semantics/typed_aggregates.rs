@@ -732,6 +732,20 @@ impl<'g> Scalars<'g> {
         let mut layers = Vec::new();
         let (old, destination) = if matches!(kind, Kind::Numeric(_) | Kind::Bool) {
             (Some(current), kind)
+        } else if let Expr::Field(base, key, site) = target
+            && matches!(base.as_ref(), Expr::Name(_))
+        {
+            let plan = site
+                .get()
+                .filter(|p| &p.base == kind && matches!(kind, Kind::Record(_)))
+                .ok_or_else(|| self.error("missing checked record field"))?;
+            let (selected, place) = self.builder.addressed_field(
+                current,
+                key,
+                site.source.as_ref().unwrap_or(self.syntax),
+            )?;
+            layers.push(place);
+            ((op != "=").then_some(selected), &plan.result)
         } else {
             self.resolve_cell(module, target, Some((&mut layers, op != "=")))?
         };

@@ -972,3 +972,41 @@ pub fn enumerations(ex: &GraphNumericBackend, opt: Optimizations) {
         }
     }
 }
+
+#[test]
+fn record_field_stores_preserve_the_selected_version_and_sibling() {
+    cpu(|ex, opt| {
+        for prefix in ["", "tag<m> := 1\n"] {
+            let source = format!(
+                "{prefix}~record := {{value: 1u32, other: 7u32}}\n~> tick {{ record.value += 2u32 }}\nrecord.value + record.other"
+            );
+            on_routes(ex, opt, &source, |rt| {
+                assert_eq!(output(rt), Data::U32(8));
+                for expected in [10, 12] {
+                    rt.step_active_program().unwrap();
+                    assert_eq!(output(rt), Data::U32(expected));
+                }
+            });
+            let source = format!(
+                "{prefix}~record := {{value: 1u32, other: 7u32}}\nrecord.value = record.other\nrecord.value"
+            );
+            on_routes(ex, opt, &source, |rt| {
+                assert_eq!(output(rt), Data::U32(7));
+            });
+        }
+        let source = "~record := {value: 1<m_f64>, other: 5<s_f64>}\nrecord.value += 25<cm_f64>\nrecord.value";
+        on_routes(ex, opt, source, |rt| {
+            assert_eq!(output(rt), Data::F64(F64Bits::from_f64(1.25)));
+        });
+        rejects(
+            opt,
+            "tag<m> := 1\nrecord := {value: 1u32}\nrecord.value = 2u32",
+            "record is immutable",
+        );
+        rejects(
+            opt,
+            "tag<m> := 1\n~record := {value: 1u32}\nrecord.missing = 2u32",
+            "missing field missing",
+        );
+    });
+}
