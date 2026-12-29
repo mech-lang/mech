@@ -23,6 +23,10 @@ pub(crate) fn schema(repr: Repr) -> SchemaBody {
 /// A mixed-scale key has no single lossless scalar store. Use the normal
 /// tuple codec and key ordering for both reduced components. Each has a
 /// sign, binary exponent, three numerator limbs and an odd denominator.
+#[cfg(any(
+    all(feature = "compiler", not(feature = "no_std")),
+    all(feature = "resident-artifact", feature = "quantity-arithmetic")
+))]
 pub(crate) fn quantity_key_schema() -> SchemaBody {
     use SchemaBody::{Bool, SignedInteger as I, UnsignedInteger as U};
     use mech_core::IntegerWidth::{W32, W64, W128};
