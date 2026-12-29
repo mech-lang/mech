@@ -147,6 +147,12 @@ impl ApplicationStageSyntax {
         child(self.syntax())
     }
 
+    /// A bare stage has one implicit input. An explicit stage keeps the
+    /// ordinary argument list, including labels and source ranges.
+    pub fn arguments(&self) -> Option<super::ArgumentListSyntax> {
+        child(self.syntax())
+    }
+
     pub fn operator(&self) -> Option<ApplicationOperatorSyntax> {
         child(self.syntax())
     }

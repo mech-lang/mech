@@ -1,7 +1,7 @@
 grammar-name	family	component-id	component-size	recursive-component	same-component-children	closure-children	supporting-external-children
 application-expression	functions	SCC-0001	83	true	application-stage|formula|fsm-pipe|matrix-comprehension|range-expression|set-comprehension	none	none
 application-operator	functions	SCC-0001	83	true	matrix	none	bar|digit-token|right-angle
-application-stage	functions	SCC-0001	83	true	application-operator	none	identifier|whitespace0
+application-stage	functions	SCC-0001	83	true	application-operator|argument-list	none	identifier|whitespace0
 argument-list	functions	SCC-0001	83	true	call-arg|call-arg-with-binding	none	left-parenthesis|list-separator|right-parenthesis
 binding	structures	SCC-0001	83	true	expression|kind-annotation	none	colon|comma|identifier|whitespace0
 brace-subscript	expressions	SCC-0001	83	true	formula-subscript|range-subscript	none	left-brace|list-separator|right-brace|select-all

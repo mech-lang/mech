@@ -64,7 +64,7 @@ fn has_count_choice_and_stage(specification: &str) -> bool {
     canonical_rule_body(specification, "application-operator").as_deref()
         == Some("bar,(*digit-token|matrix),right-angle")
         && canonical_rule_body(specification, "application-stage").as_deref()
-            == Some("whitespace0,application-operator,whitespace0,identifier")
+            == Some("whitespace0,application-operator,whitespace0,identifier,?argument-list")
 }
 
 #[test]
@@ -75,7 +75,7 @@ fn count_correction_rejects_lost_grouped_choice_and_stage_link() {
         )
     };
     let operator = "bar, (*digit-token | matrix), right-angle";
-    let stage = "whitespace0, application-operator, whitespace0, identifier";
+    let stage = "whitespace0, application-operator, whitespace0, identifier, ?argument-list";
     assert!(has_count_choice_and_stage(&specification(operator, stage)));
     assert!(has_count_choice_and_stage(&specification(
         "bar,\n (*digit-token\n | matrix),\n right-angle",
@@ -91,6 +91,8 @@ fn count_correction_rejects_lost_grouped_choice_and_stage_link() {
     }
     for broken in [
         "whitespace0, identifier",
+        "whitespace0, application-operator, whitespace0, identifier",
+        "whitespace0, application-operator, whitespace0, identifier, argument-list",
         "whitespace0, matrix, whitespace0, identifier",
     ] {
         assert!(!has_count_choice_and_stage(&specification(
@@ -149,7 +151,13 @@ fn grammar_correction_ledger_is_well_formed_and_applied_to_the_canonical_grammar
         }
         if matches!(
             fields[0],
-            "IMPORT-001" | "MATCH-001" | "COUNT-001" | "ADDRESS-002" | "TITLE-001" | "LIST-001"
+            "IMPORT-001"
+                | "MATCH-001"
+                | "COUNT-001"
+                | "COUNT-002"
+                | "ADDRESS-002"
+                | "TITLE-001"
+                | "LIST-001"
         ) {
             assert_eq!(fields[2], "applied");
             applied.insert(fields[0]);
@@ -159,6 +167,7 @@ fn grammar_correction_ledger_is_well_formed_and_applied_to_the_canonical_grammar
         "IMPORT-001",
         "MATCH-001",
         "COUNT-001",
+        "COUNT-002",
         "ADDRESS-002",
         "TITLE-001",
         "LIST-001",

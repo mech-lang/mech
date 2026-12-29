@@ -19,8 +19,8 @@ any-token	any	grammar-terminal-token|source-import-tail
 apostrophe	none	punctuation|transpose
 application-expression	application-stage|formula|fsm-pipe|matrix-comprehension|range-expression|set-comprehension	expression
 application-operator	bar|digit-token|matrix|right-angle	application-stage
-application-stage	application-operator|identifier|whitespace0	application-expression
-argument-list	call-arg|call-arg-with-binding|left-parenthesis|list-separator|right-parenthesis	fsm|function-call
+application-stage	application-operator|argument-list|identifier|whitespace0	application-expression
+argument-list	call-arg|call-arg-with-binding|left-parenthesis|list-separator|right-parenthesis	application-stage|fsm|function-call
 assign-operator	whitespace0	invariant-define|variable-assign|variable-define
 asterisk	none	context-capability-path-token|context-capability-scope|grammar-repeat0|identifier-path-segment-emoji|identifier-symbol|kind-any|module-suffix-import|paragraph-text|source-mec-path-wildcard-suffix|symbol|thematic-break|wildcard
 async-transition-operator	whitespace0	activation-scope|fsm-async-transition

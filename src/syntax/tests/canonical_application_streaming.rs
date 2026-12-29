@@ -5,6 +5,9 @@ mod support;
 const FIXTURES: &[&str] = &[
     "seed |> apply |> transpose\n",
     "seed |0> apply\n",
+    "seed |3> step(@out, _) |> finish\n",
+    "seed |[2]> add(a: _, b: f(1))\n",
+    "seed |3> step(@out,\n",
     "seed |19> apply\n",
     "seed |[n * 2]> apply |> next\n",
     "[10 20 30] |[1 3 2]> apply\n",

@@ -2424,8 +2424,30 @@ still require a valid callback and captures. Any lane failure aborts the whole
 publication. Current scheduling is serial in canonical element order; syntax
 does not promise parallel scheduling. Effectful callbacks are not admitted.
 
+An application stage may supply an ordinary argument list. Exactly one
+bare `_` identifies the carried argument. A stage without a list has a
+single implicit input. Parameter labels work as in a direct call.
+
+```mech
++> @out := cli/stdout
+<logger> := <@{:write(line<string>)}>
+log(@o<logger>, s<string>) => (r<string>) :=
+  @o/line <- s
+  r := s.
+out := "ready" |3> log(@out, _)
+```
+
+The initial value is evaluated once. Each of the three calls receives
+the previous result and the explicit context. Other arguments are
+evaluated once per invocation in written order. The context never
+becomes part of the stored carrier. A zero count checks the step but
+does not invoke it. Ordered whole-value calls charge every action in
+the executed prefix, including those before a failure. A failed turn
+discards all staged sends. Bracketed counts still require a pure step.
+
 The existing `|N>` shorthand retains whole-value iteration, including callbacks
-that take a matrix as one carrier. `|>` remains ordinary unary application.
+that take a matrix as one carrier. `|>` applies the step once and permits
+a different result kind. Evaluate the seed before the listed arguments.
 Bracketed counts are canonical resident control; canonical native lowering of
 iteration remains separate work.
 
@@ -2793,7 +2815,7 @@ application-expression := (fsm-pipe
                         | matrix-comprehension
                         | range-expression
                         | formula), *application-stage ;
-application-stage := whitespace0, application-operator, whitespace0, identifier ;
+application-stage := whitespace0, application-operator, whitespace0, identifier, ?argument-list ;
 application-operator := bar, (*digit-token | matrix), right-angle ;
 formula := l1 ;
 l1 := l2, *(logic-operator, l2) ;
