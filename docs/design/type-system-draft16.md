@@ -17,9 +17,35 @@ still decode. When importing a function, use a checked producer's
 a private plan. Rust integrations that inspected `ProviderAccess.assignment`
 should match `ProviderAccess.protocol` on `ProviderAction` instead.
 A sample, send, assignment and consuming operation have different contracts.
-A consuming operation needs isolated preparation. Its interface can be
-checked, but the resident graph still refuses to run it.
-The executable graph and bytecode formats are unchanged by this migration.
+The [resident graph can now take an item from a provider](measurements/draft16-platform.md#consuming-provider-inputs-in-a-resident-turn).
+A selected take returns a checked value and uses one write. Two takes of
+the same path use two writes. An observation still costs zero writes.
+
+**Hosts that supply consuming inputs.** Handle `Consume` when matching
+`ResourceIntent` and `RuntimeResourceWriteIntent`. Bytecode v1 uses intent
+tag 4 for the new operation. Earlier readers refuse this tag. Existing
+tags retain their numbers. A consuming graph requires an updated resident
+runtime. Standalone native resource binding does not support this operation.
+
+```mech
+@queue := feed://system/queue{:consume(next<mm_u64>)}
+~half<mm_f64> := 0
+~> tick {
+  input<mm_f64> := @queue/next
+  half = input / 2.0
+}
+half
+```
+
+Grant `consume` on the exact path. Implement
+`RuntimeResourceProvider::resident_consumer` and have
+`RuntimeConsumingParticipant::prepare_consume` reserve an item under
+the supplied ID and idempotency key. Return its snapshot while the item
+is reserved. Support idempotent commit and cancellation through
+`RuntimeParticipantRecovery`, including cancellation when the provider
+never received the request. The [test provider](../../src/runtime/tests/support/queue.rs)
+shows the live contract. Replaying captured receipts uses the stored
+replies and does not reissue a take. Older receipts omit that list.
 
 The [declaration migration](measurements/draft16-platform.md#declarations-and-decoded-interfaces)
 removes `CanonicalTypedModule` and `lower_typed_module`. Embedders with a
@@ -681,6 +707,13 @@ change. The runtime checks current grants again before dispatch. Journal
 recovery does not restore authority. Suspended continuations cannot yet
 be checkpointed.
 
+[Two independent clients](measurements/draft16-platform.md#independent-clients-and-one-ticket)
+can each have a well-typed request and a separate journal. The provider
+must enforce exclusive redemption. If a client stops after a reservation,
+the issuer must keep the claim until recovery resolves it. A cancellation
+can release the item. A prior commit must stay effective even when its
+acknowledgment was lost.
+
 ## Coverage and boundaries
 
 [Matrix negation and storage](measurements/draft16-platform.md#matrix-storage-and-numeric-receivers)
@@ -899,15 +932,15 @@ A [deferred assignment](measurements/draft16-platform.md#provider-assignments-an
 updates the current sample for later reads through any authorized view.
 A send retains the sample and captures its own payload. Each consumes
 one write. Aliases retain separate permission checks. Host kernels with
-provider reads or variable send counts, owner transfers through selected
-callbacks and operations that remove a queued item still need work.
+provider reads or variable send counts and owner transfers through selected
+callbacks still need work.
 The selector is a
 between-turn host edit. Replaying a sequence of edits requires the host to
 reapply them. Pending deliveries block edits. Imported generics with
 borrowed affine parameters require additional evidence. Guard inference recognizes a direct
 remainder-equals-zero proof. More general proofs may need a checked
-binding. Durable recovery and automatic scheduling and history planning
-remain integration work.
+binding. Checkpointing suspended continuations, automatic scheduling
+and history planning remain integration work.
 
 ## Verification
 

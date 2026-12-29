@@ -2820,6 +2820,36 @@ A clean-source linked executable test requiring a separate invocation
 was ignored by its default harness. These results do not establish
 standalone AOT support for consuming resources.
 
+The 14-test backend selection passed on the interpreter, resident CPU,
+native JIT and Apple M3 Metal. Each executor ran the reserved quantity
+probe six times, covering source, compiled artifact and decoded bytes with
+optimizations off and on. The 172-test GPS/IMU run passed, including
+packet replay across all four executors in both settings. The CLI passed
+158 library, 20 Draft 16 process and 31 host tests (209 total). These
+are conformance checks. No new performance measurements are claimed.
+
+For this series the
+[code and tests run](https://github.com/mech-lang/mech/actions/runs/52506920210)
+and [preceding run](https://github.com/mech-lang/mech/actions/runs/52498594355)
+show three matching failures and one formatting check with fewer differences. The
+[native policy log](https://github.com/mech-lang/mech/actions/runs/52506920210/job/162442711506)
+had the same 1,436 path and line reports as
+[the previous head](https://github.com/mech-lang/mech/actions/runs/52498594355/job/162414419249)
+after stripping the location numbers. The
+[Windows checkout](https://github.com/mech-lang/mech/actions/runs/52506920210/job/162442840497)
+had the same 29 path-length diagnostics as
+[the previous checkout](https://github.com/mech-lang/mech/actions/runs/52498594355/job/162414596746).
+The [native application checkout](https://github.com/mech-lang/mech/actions/runs/52506920210/job/162442840797)
+again reached the [two-minute timeout](https://github.com/mech-lang/mech/actions/runs/52498594355/job/162414596953).
+The [format job](https://github.com/mech-lang/mech/actions/runs/52506920210/job/162442840468)
+reported 3,312 differences in 361 files. Its
+[predecessor](https://github.com/mech-lang/mech/actions/runs/52498594355/job/162414596777)
+reported 3,314 in the same files. The coordinator accounts for both
+removed differences. The changed lines in the 52 Rust files in this
+series had no overlap with the remaining local rustfmt differences.
+This comparison is between `dc19e70e17` and `a0973f35ee`. It does
+not establish a cause relative to the PR base. The CI issues remain open.
+
 ## What a client can check without the body
 
 S-0678 contributes one of 283 groups. The user-visible behavior is easiest
