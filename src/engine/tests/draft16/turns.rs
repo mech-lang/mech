@@ -9,32 +9,7 @@ use crate::draft16::{
 
 const RELAY: &str = include_str!("../../../../examples/draft16/relay.mec");
 
-const CLIENT: &str = r#"
-+> relay/{<logger>, <writer>, <limited>, <quiet>, log, emit}
-+> @out := cli/stdout
-
-echo(@dest<logger>, s<string>) => <string> := s.
-
-twice(@dest<logger>, s<string>) => (out<string>) :=
-  @dest/line <- "audit"
-  @dest/line <- s
-  out := s.
-
-forward(f<writer>, @dest<logger>, s<string>) => <string> :=
-  emit(f, @dest, s).
-
-record-line(f<limited>, @dest<logger>, s<string>) => <string> :=
-  f(@dest, s).
-
-observe(f<quiet>, @dest<logger>, s<string>) => <string> :=
-  f(@dest, s).
-
-<+ forward
-<+ record-line
-<+ observe
-<+ echo
-<+ twice
-"#;
+const CLIENT: &str = include_str!("../../../../tests/fixtures/draft16/client.mec");
 
 fn relay() -> Module {
     Module::compile("relay", RELAY, &[]).unwrap()

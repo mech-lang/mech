@@ -61,15 +61,22 @@ impl mech_terminal::CliBackend for Sink {
     }
 }
 
+const RELAY: &str = include_str!("../../../../examples/draft16/relay.mec");
+const FORWARDER: &str = include_str!("../../../../tests/fixtures/draft16/client.mec");
+
+#[path = "linked_exports.rs"]
+pub(crate) mod linked_exports;
+
 fn builder(sink: Sink, sources: bool) -> RuntimeBuilder {
     let b = RuntimeBuilder::new()
         .function_catalog(mech_stdlib::source_catalog())
         .resource_provider(Box::new(mech_terminal::CliResourceProvider::new(sink)));
     if sources {
-        b.source_resolver(InMemorySourceResolver::new().with_string(
-            "./relay.mec",
-            include_str!("../../../../examples/draft16/relay.mec"),
-        ))
+        b.source_resolver(
+            InMemorySourceResolver::new()
+                .with_string("./relay.mec", RELAY)
+                .with_string("./client.mec", FORWARDER),
+        )
     } else {
         b
     }
