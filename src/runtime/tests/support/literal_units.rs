@@ -173,6 +173,11 @@ fn named_returns_keep_header_order_and_each_declared_receiver() {
                     Data::Tuple(vec![bits(8.), Data::Bool(true)].into())
                 );
             });
+            let source =
+                format!("{prefix}identity(x<f32>) = x<f32> :=\n  y := 0f32.\n\nidentity(21f32)");
+            on_routes(ex, opt, &source, |rt| {
+                assert_eq!(output(rt), Data::F32(F32Bits::from_f32(21.)));
+            });
             for (body, reason) in [
                 (
                     "(a<f32>, a<f32>) :=\n  a := x.",

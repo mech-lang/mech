@@ -1394,12 +1394,14 @@ impl<'g> Scalars<'g> {
                 continue;
             }
             let (binding, result) = callee.lexical_statement(module, stmt, &scope)?;
-            if output == binding
-                && (binding.is_some() || ordinal + 1 == statements.len())
+            if (ordinal + 1 == statements.len() || binding.is_some() && output == binding)
                 && let Operand::Value(edge, ..) = &result
             {
-                // A named result can be consumed by a subsequent statement.
-                callee.check_arguments(returns, args, Some(*edge))?;
+                // Check a named value before later statements use it. The
+                // final expression can read the same edge without rechecking.
+                if last != Some(*edge) {
+                    callee.check_arguments(returns, args, Some(*edge))?;
+                }
                 last = Some(*edge);
             }
             let members = callee.tuple_bindings(module, stmt, &result)?;

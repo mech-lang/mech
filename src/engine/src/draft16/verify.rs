@@ -712,7 +712,26 @@ impl Verify<'_> {
             .map_err(|msg| Failure(None, msg))?;
         let outer = std::mem::replace(&mut self.checks_before_return, summary.checks_before_return);
         match &f.body {
-            Body::Block(stmts) => self.block(stmts, Some(&f.outputs))?,
+            Body::Block(stmts) => {
+                self.block(stmts, Some(&f.outputs))?;
+                // Final reads come from the header, even when two
+                // results or locals have the same physical kind.
+                let last = stmts.last();
+                let form = last.map(|s| &s.form);
+                let source = || last.and_then(|s| s.checked.source.clone());
+                match (f.outputs.as_slice(), form) {
+                    ([], _) => {}
+                    ([key], Some(Form::Evaluate(Expr::Name(name)))) if name == key => {}
+                    ([_], _) => return Err(Failure(source(), "inconsistent named result".into())),
+                    (keys, Some(Form::Evaluate(Expr::Tuple(values))))
+                        if matches!(f.signature.result.as_ref(), Kind::Tuple(fields) if fields.len() == keys.len())
+                            && values.len() == keys.len()
+                            && values.iter().zip(keys).all(
+                                |(value, key)| matches!(value, Expr::Name(name) if name == key),
+                            ) => {}
+                    _ => return Err(Failure(source(), "inconsistent named result tuple".into())),
+                }
+            }
             Body::Match(arms) => {
                 for arm in arms {
                     if let Some(g) = &arm.guard {
@@ -1626,6 +1645,44 @@ out := pick(width,j)"#,
                 assert_eq!(range, node.range());
                 assert!(message.contains("negation"), "{message}");
             }
+        }
+    }
+
+    #[test]
+    fn named_results_preserve_header_order_even_with_identical_representations() {
+        for (source, expected) in [
+            (
+                "pair(x<m>) = (a<m>, b<m>) :=\n  b := 2; a := x.\n\npair(3<m>)",
+                "inconsistent named result tuple",
+            ),
+            (
+                "pair(x<m>) = a<m> :=\n  b := 2<m>; a := x.\n\npair(3<m>)",
+                "inconsistent named result",
+            ),
+        ] {
+            let module = Module::compile("pairs", source, &[]).unwrap();
+            let site = {
+                let mut versions = module.instances.write().unwrap();
+                let body = &mut versions.get_mut("pair").unwrap().bodies[0];
+                let Body::Block(stmts) = &mut Arc::make_mut(body).body.body else {
+                    panic!("expected result block")
+                };
+                let last = stmts.last_mut().unwrap();
+                match &mut last.form {
+                    Form::Evaluate(Expr::Tuple(fields)) => fields.swap(0, 1),
+                    Form::Evaluate(Expr::Name(name)) => *name = "b".into(),
+                    _ => panic!("expected header return"),
+                }
+                last.checked.source.as_ref().unwrap().range()
+            };
+            let mut program = Program::default();
+            program.link(module).unwrap();
+            let (range, message) = program
+                .verify_checked(|node, msg| (node.unwrap().range(), msg))
+                .err()
+                .expect("wrong return values must fail before graph emission");
+            assert_eq!(range, site);
+            assert_eq!(message, expected);
         }
     }
 

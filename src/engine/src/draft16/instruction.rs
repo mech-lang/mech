@@ -841,14 +841,16 @@ impl Module {
         let body = match f.body {
             syntax::Body::Block(stmts) => {
                 let mut block = self.lower_block(stmts)?;
-                // Named results are values of the completed block. Check and
-                // emit a single ordinary tuple expression, in header order.
-                if outputs.len() > 1 {
+                // Read the completed block's result in header order. A
+                // single named result may already be an input binding.
+                if !outputs.is_empty() {
+                    let result = match outputs.as_slice() {
+                        [name] => Expr::Name(name.clone()),
+                        names => Expr::Tuple(names.iter().cloned().map(Expr::Name).collect()),
+                    };
                     block.push(Statement {
                         line,
-                        form: Form::Evaluate(Expr::Tuple(
-                            outputs.iter().cloned().map(Expr::Name).collect(),
-                        )),
+                        form: Form::Evaluate(result),
                         checked: Site::at(declaration),
                     });
                 }
