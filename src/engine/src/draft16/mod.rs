@@ -118,6 +118,9 @@ pub struct Interface {
 }
 
 impl Interface {
+    // This is the body-free source contract, independent of graph bytecode.
+    const VERSION: u8 = 17;
+
     pub fn function(&self, name: &str) -> Result<&Callable> {
         match self.values.get(name) {
             Some(Export::Function(f)) => Ok(f),
@@ -125,8 +128,14 @@ impl Interface {
         }
     }
     fn validate(&self) -> Result<()> {
-        if self.version != 16 {
-            return Err("unsupported Platform interface version".into());
+        if self.version != Self::VERSION
+            && !(self.version == 16
+                && self
+                    .values
+                    .values()
+                    .all(|v| matches!(v, Export::Constructor(_))))
+        {
+            return Err("unsupported Platform interface version, recompile the producer".into());
         }
         identifier(&self.module)?;
         for (name, declaration) in &self.kinds {
@@ -156,7 +165,8 @@ impl Interface {
     }
     #[cfg(feature = "artifact-codec")]
     pub fn decode(bytes: &[u8]) -> Result<Self> {
-        let interface: Self = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
+        let interface: Self = serde_json::from_slice(bytes)
+            .map_err(|e| format!("{e}. Recompile the Platform interface producer"))?;
         interface.validate()?;
         Ok(interface)
     }
@@ -621,16 +631,7 @@ impl Program {
                 .map_err(|e| format!("specialization of {id}: {e}"))?
                 .ok_or("missing implementation")?;
             let contract = Summary::open(&signature)?;
-            if actual.writes > contract.writes
-                || actual.requires.iter().any(|r| {
-                    !contract.requires.iter().any(|allowed| {
-                        allowed.input == r.input
-                            && allowed.recovery == r.recovery
-                            && allowed.assignment == r.assignment
-                            && allowed.access.covers(&r.access)
-                    })
-                })
-            {
+            if !contract.permits(&actual) {
                 return Err(format!(
                     "specialization of {id} exceeds its exported contract"
                 ));

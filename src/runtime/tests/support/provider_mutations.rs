@@ -295,6 +295,158 @@ fn repeated_assignments_count_occurrences_separately_from_permissions() {
     }
 }
 
+/// A second write path must not make a missing first path admissible.
+/// Keep the original client and the changed interfaces independent.
+#[test]
+fn a_decoded_summary_must_preserve_each_provider_obligation() {
+    use mech_engine::draft16::{Interface, Module, Program};
+    let source = format!(
+        r#"{MUTATIONS}measure(@p<panel>) => <m> := (@p/level).
+<+ measure"#
+    );
+    let declaring = || Module::compile("controls", &source, &[]).unwrap();
+    let module = declaring();
+    let bytes = module.interface().encode().unwrap();
+    let api = Interface::decode(&bytes).unwrap();
+    let forward = "+> controls/{both, measure}\n<panel> := <@{:read(level<m>), :write(level<m>), :write(event<m>)}>\nforward(x<m>, @p<panel>) => <m> := both(@p, x) + measure(@p).\n<+ forward";
+    let client = |api| Module::compile("client", forward, &[api]);
+    let checked = client(api.clone()).unwrap();
+    let call = checked.interface().function("forward").unwrap();
+    assert!(call.summary.may_fail);
+    assert_eq!(call.summary.requires.len(), 3);
+    assert!(call.summary.requires.iter().all(|r| r.input == 1));
+    let mut program = Program::default();
+    program.link(module).unwrap();
+    program.link(checked).unwrap();
+
+    let mut accepted = Vec::new();
+    for change in [
+        "only read",
+        "read alongside writes",
+        "one of two writes",
+        "assignment",
+        "failure",
+    ] {
+        let mut wire = serde_json::to_value(&api).unwrap();
+        let name = if change == "only read" {
+            "measure"
+        } else {
+            "both"
+        };
+        let summary = &mut wire["values"][name]["Function"]["summary"];
+        let requires = summary["requires"].as_array_mut().unwrap();
+        match change {
+            "failure" => summary["may_fail"] = false.into(),
+            "assignment" => {
+                let assignment = requires
+                    .iter_mut()
+                    .find(|r| r["assignment"] == true)
+                    .unwrap();
+                assignment["assignment"] = false.into();
+            }
+            "one of two writes" => requires.retain(|r| r["access"]["path"] != "event"),
+            _ => requires.retain(|r| r["access"]["operation"] != ":read"),
+        }
+        let data = serde_json::to_vec(&wire).unwrap();
+        match Interface::decode(&data) {
+            Ok(incomplete) => {
+                let mut loader = Program::default();
+                loader.link(declaring()).unwrap();
+                let stage = match client(incomplete) {
+                    Ok(m) => {
+                        if loader.link(m).is_ok() {
+                            "linked"
+                        } else {
+                            "checked"
+                        }
+                    }
+                    Err(_) => "decoded",
+                };
+                accepted.push((change, stage));
+            }
+            Err(message) => assert!(message.contains("obligation"), "{change}: {message}"),
+        }
+    }
+    assert!(
+        accepted.is_empty(),
+        "incomplete interfaces admitted: {accepted:?}"
+    );
+}
+
+#[test]
+fn decoded_call_ports_bind_the_grant_and_recovery_to_each_input() {
+    use mech_engine::draft16::{Interface, Module};
+    let module = Module::compile("controls", MUTATIONS, &[]).unwrap();
+    let bytes = module.interface().encode().unwrap();
+    let wire = serde_json::from_slice::<serde_json::Value>(&bytes).unwrap();
+    let both = &wire["values"]["both"]["Function"]["summary"];
+    let plan = &both["obligations"];
+    assert_eq!(plan["schedule"], "InTurn");
+    assert_eq!(plan["result"], "Copy");
+    assert_eq!(plan["inputs"], serde_json::json!(["Read", "Read"]));
+    let ports = plan["ports"].as_array().unwrap();
+    assert_eq!(ports.len(), 3);
+    for (port, requirement) in ports.iter().zip(both["requires"].as_array().unwrap()) {
+        let (action, clause) = match (
+            requirement["access"]["operation"].as_str().unwrap(),
+            requirement["access"]["path"].as_str().unwrap(),
+        ) {
+            (":read", "level") => ("Sample", 0),
+            (":write", "event") => ("Send", 2),
+            (":write", "level") => ("Assign", 1),
+            _ => panic!("unrecognized obligation"),
+        };
+        assert_eq!(port["action"], action);
+        assert_eq!(port["input"], 0);
+        assert_eq!(port["clause"], clause);
+    }
+    for change in [
+        "required field",
+        "inputs",
+        "schedule",
+        "grant",
+        "protocol",
+        "result",
+        "version",
+    ] {
+        let mut candidate = wire.clone();
+        let summary = &mut candidate["values"]["both"]["Function"]["summary"];
+        let plan = &mut summary["obligations"];
+        match change {
+            "required field" => {
+                summary.as_object_mut().unwrap().remove("obligations");
+            }
+            "inputs" => plan["inputs"][1] = "Consume".into(),
+            "schedule" => plan["schedule"] = "Pure".into(),
+            "grant" => plan["ports"][0]["clause"] = 1.into(),
+            "protocol" => plan["ports"][0]["action"] = "Take".into(),
+            "result" => plan["result"] = "Owner".into(),
+            "version" => candidate["version"] = 16.into(),
+            _ => unreachable!(),
+        }
+        let bad = serde_json::to_vec(&candidate).unwrap();
+        let error = Interface::decode(&bad).expect_err(change);
+        assert!(
+            error.contains(if change == "version" {
+                "recompile"
+            } else {
+                "obligations"
+            }),
+            "{change}: {error}"
+        );
+    }
+}
+
+#[test]
+fn version_sixteen_type_only_exports_need_no_call_evidence() {
+    use mech_engine::draft16::{Interface, Module};
+    let module = Module::compile("tags", "<tag> ::= <u8>\n<+ tag", &[]).unwrap();
+    let mut wire = serde_json::to_value(module.interface()).unwrap();
+    wire["version"] = 16.into();
+    let decoded = Interface::decode(&serde_json::to_vec(&wire).unwrap()).unwrap();
+    Module::compile("consumer", "+> tags/{tag}\nitem := tag(1u8)", &[decoded]).unwrap();
+}
+
 const CHOICE: &str = r#"choose(@p<panel>, x<u8>) => <m>
   ├ (*, 0u8) => both(@p, 7<m>)
   └ (*, *) => (@p/level).

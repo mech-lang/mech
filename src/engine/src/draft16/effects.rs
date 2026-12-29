@@ -67,12 +67,153 @@ pub enum Recovery {
     Prepared,
 }
 
-fn recovery(access: &Access) -> Result<Recovery> {
-    match access.operation.as_str() {
-        ":write" => Ok(Recovery::Deferred),
-        ":read" => Ok(Recovery::Observe),
-        ":consume" => Ok(Recovery::Prepared),
-        op => Err(format!("missing recovery contract for {op}")),
+/// The input and clause address the grant in the declared signature. The
+/// corresponding requirement carries the effective (possibly narrower)
+/// path and the exact port kind. Both vectors use requirement order, not
+/// execution order. A grant can cover many dynamic invocations.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+struct ProviderPort {
+    input: usize,
+    clause: usize,
+    action: ProviderAction,
+}
+
+/// The payload of a sample or take is a reply. A send or assignment has
+/// a request and no reply. Assignment also changes the next observation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+enum ProviderAction {
+    Sample,
+    Send,
+    Assign,
+    Take,
+}
+
+impl ProviderAction {
+    fn resolve(access: &Access, assignment: bool) -> Result<Self> {
+        match (access.operation.as_str(), assignment) {
+            (":read", false) => Ok(Self::Sample),
+            (":write", false) => Ok(Self::Send),
+            (":write", true) => Ok(Self::Assign),
+            (":consume", false) => Ok(Self::Take),
+            (op, true) => Err(format!("invalid assignment protocol for {op}")),
+            (op, false) => Err(format!("missing recovery contract for {op}")),
+        }
+    }
+
+    fn recovery(self) -> Recovery {
+        match self {
+            Self::Sample => Recovery::Observe,
+            Self::Send | Self::Assign => Recovery::Deferred,
+            Self::Take => Recovery::Prepared,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+enum ResultOwnership {
+    Copy,
+    Owner,
+    Specialize,
+}
+
+impl ResultOwnership {
+    fn of(result: &Kind) -> Self {
+        if result.affine() {
+            Self::Owner
+        } else if result.has_parameters() {
+            Self::Specialize
+        } else {
+            Self::Copy
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+enum Schedule {
+    Pure,
+    Ordered,
+    InTurn,
+    Isolated,
+}
+
+/// A call depends conservatively on all argument versions, including
+/// callback selection and otherwise unused size witnesses. Read keeps an
+/// owner live until entry. Consume ends that version and obliges the
+/// caller to replace a retained place on every committing path. Only an
+/// owned result can supply a successor. Which place receives it belongs
+/// to the caller, never to the export.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+struct CallObligations {
+    inputs: Box<[mech_core::AccessMode]>,
+    result: ResultOwnership,
+    ports: Box<[ProviderPort]>,
+    schedule: Schedule,
+}
+
+impl CallObligations {
+    fn resolve(
+        sig: &Signature,
+        writes: Bound,
+        requires: &[Requirement],
+        may_fail: bool,
+    ) -> Result<Self> {
+        use mech_core::AccessMode;
+        let mut schedule = if writes != Bound::ZERO || !requires.is_empty() {
+            Schedule::InTurn
+        } else if may_fail || sig.inputs.iter().any(|p| p.consume) || sig.result.affine() {
+            Schedule::Ordered
+        } else {
+            Schedule::Pure
+        };
+        let mut ports = Vec::with_capacity(requires.len());
+        for req in requires {
+            let Some(Param {
+                kind: Kind::Context(view),
+                ..
+            }) = sig.inputs.get(req.input)
+            else {
+                return Err("effect requires a missing context input".into());
+            };
+            let action = ProviderAction::resolve(&req.access, req.assignment)?;
+            let invalid = || format!("invalid access evidence for {}", req.access.path);
+            let clause = view
+                .iter()
+                .position(|c| c.covers(&req.access))
+                .ok_or_else(invalid)?;
+            if req.access.payload.is_none()
+                || action.recovery() != req.recovery
+                || writes == Bound::ZERO && req.recovery != Recovery::Observe
+            {
+                return Err(invalid());
+            }
+            if !may_fail {
+                return Err("missing provider failure obligation".into());
+            }
+            if action == ProviderAction::Take {
+                schedule = Schedule::Isolated;
+            }
+            ports.push(ProviderPort {
+                input: req.input,
+                clause,
+                action,
+            });
+        }
+        Ok(Self {
+            inputs: sig
+                .inputs
+                .iter()
+                .map(|p| {
+                    if p.consume {
+                        AccessMode::Consume
+                    } else {
+                        AccessMode::Read
+                    }
+                })
+                .collect(),
+            result: ResultOwnership::of(&sig.result),
+            ports: ports.into_boxed_slice(),
+            schedule,
+        })
     }
 }
 
@@ -81,6 +222,7 @@ pub struct Summary {
     pub writes: Bound,
     pub requires: Vec<Requirement>,
     pub may_fail: bool,
+    obligations: CallObligations,
 }
 
 /// A terminal stream supports ordered sends. An assignment would also
@@ -124,28 +266,43 @@ impl Summary {
             .filter(|req| req.recovery == Recovery::Observe)
     }
 
-    pub(super) fn empty() -> Self {
-        Self {
-            writes: Bound::ZERO,
-            requires: vec![],
-            may_fail: false,
-        }
+    fn checked(
+        sig: &Signature,
+        writes: Bound,
+        requires: Vec<Requirement>,
+        may_fail: bool,
+    ) -> Result<Self> {
+        let obligations = CallObligations::resolve(sig, writes, &requires, may_fail)?;
+        Ok(Self {
+            writes,
+            requires,
+            may_fail,
+            obligations,
+        })
+    }
+
+    pub(super) fn local(sig: &Signature, may_fail: bool) -> Result<Self> {
+        Self::checked(sig, Bound::ZERO, Vec::new(), may_fail)
+    }
+
+    pub(super) fn consumes(&self, input: usize) -> bool {
+        self.obligations.inputs[input] == mech_core::AccessMode::Consume
     }
 
     /// In an open call every operation in every view may occur. A zero
     /// contract eliminates mutation requirements, never the read grants.
     pub(super) fn open(sig: &Signature) -> Result<Self> {
-        let mut summary = Self::empty();
-        summary.may_fail = true;
+        let mut writes = Bound::ZERO;
+        let mut requires = Vec::new();
         for (input, param) in sig.inputs.iter().enumerate() {
             if let Kind::Context(view) = &param.kind {
                 for access in view {
-                    let recovery = recovery(access)?;
+                    let recovery = ProviderAction::resolve(access, false)?.recovery();
                     if recovery != Recovery::Observe {
                         if sig.writes == Some(0) {
                             continue;
                         }
-                        summary.writes = sig.writes.map_or(Bound::Unknown, Bound::Finite);
+                        writes = sig.writes.map_or(Bound::Unknown, Bound::Finite);
                     }
                     if access.payload.is_none() {
                         return Err(format!(
@@ -153,7 +310,7 @@ impl Summary {
                             access.path
                         ));
                     }
-                    summary.requires.push(Requirement {
+                    requires.push(Requirement {
                         input,
                         access: access.clone(),
                         recovery,
@@ -164,10 +321,10 @@ impl Summary {
             if let Kind::Function(callback) = &param.kind
                 && Self::open(callback)?.writes != Bound::ZERO
             {
-                summary.writes = sig.writes.map_or(Bound::Unknown, Bound::Finite);
+                writes = sig.writes.map_or(Bound::Unknown, Bound::Finite);
             }
         }
-        Ok(summary)
+        Self::checked(sig, writes, requires, true)
     }
 
     pub(super) fn validate(&self, sig: &Signature) -> Result<()> {
@@ -188,22 +345,44 @@ impl Summary {
                 return Err("missing typed path for a possible provider mutation".into());
             }
         }
-        for req in &self.requires {
-            let Some(Param {
-                kind: Kind::Context(view),
-                ..
-            }) = sig.inputs.get(req.input)
-            else {
-                return Err("effect requires a missing context input".into());
-            };
-            if req.assignment && req.recovery != Recovery::Deferred
-                || req.access.payload.is_none()
-                || !view.iter().any(|c| c.covers(&req.access))
-                || recovery(&req.access)? != req.recovery
-                || self.writes == Bound::ZERO && req.recovery != Recovery::Observe
-            {
-                return Err(format!("invalid access evidence for {}", req.access.path));
-            }
+        self.verify_obligations(sig)
+    }
+
+    /// The implementation may need fewer permissions than the public
+    /// contract. Compare the whole operation, including its protocol.
+    pub(super) fn permits(&self, actual: &Self) -> bool {
+        self.obligations.inputs == actual.obligations.inputs
+            && (self.obligations.result == ResultOwnership::Specialize
+                || self.obligations.result == actual.obligations.result)
+            && (self.may_fail || !actual.may_fail)
+            && self.writes >= actual.writes
+            && actual.requires.iter().all(|r| {
+                self.requires.iter().any(|allowed| {
+                    allowed.input == r.input
+                        && allowed.recovery == r.recovery
+                        && allowed.assignment == r.assignment
+                        && allowed.access.covers(&r.access)
+                })
+            })
+    }
+
+    pub(super) fn verify_obligations(&self, sig: &Signature) -> Result<()> {
+        let expected = CallObligations::resolve(sig, self.writes, &self.requires, self.may_fail)?;
+        if expected.inputs != self.obligations.inputs {
+            return Err("call obligations disagree with transfer modes".into());
+        }
+        if expected
+            .ports
+            .iter()
+            .zip(&self.obligations.ports)
+            .any(|(active, saved)| {
+                active.action == ProviderAction::Assign && saved.action == ProviderAction::Send
+            })
+        {
+            return Err("assignment conflicts with send-only provider obligations".into());
+        }
+        if expected != self.obligations {
+            return Err("inconsistent provider, result or scheduling obligations".into());
         }
         Ok(())
     }
@@ -406,7 +585,7 @@ impl Flow {
             let req = Requirement {
                 input,
                 access: access.clone(),
-                recovery: recovery(access)?,
+                recovery: ProviderAction::resolve(access, *assignment)?.recovery(),
                 assignment: *assignment,
             };
             if !requires.contains(&req) {
@@ -420,10 +599,6 @@ impl Flow {
                 &b.access.path,
             ))
         });
-        Ok(Summary {
-            writes: self.writes(),
-            requires,
-            may_fail: self.may_fail,
-        })
+        Summary::checked(sig, self.writes(), requires, self.may_fail)
     }
 }

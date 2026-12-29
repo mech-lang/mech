@@ -150,6 +150,19 @@ const MIRROR: &str = r#"+> sensor/{<packet>, pack, pass, measure, same}
 <+ measure
 <+ same"#;
 
+#[test]
+fn a_decoded_transfer_cannot_be_downgraded_to_an_observation() {
+    let module = Module::compile("sensor", SENSOR, &[]).unwrap();
+    let api = exported(&module);
+    let first = &api.function("pass").unwrap().signature.inputs[0];
+    assert!(first.consume && first.kind.affine());
+    let mut wire = serde_json::to_value(&api).unwrap();
+    wire["values"]["pass"]["Function"]["signature"]["inputs"][0]["consume"] = false.into();
+    let error = Interface::decode(&serde_json::to_vec(&wire).unwrap())
+        .expect_err("decoded an owner transfer as an observation");
+    assert!(error.contains("obligation"), "{error}");
+}
+
 fn combined_builder(sink: Sink, sources: bool) -> RuntimeBuilder {
     let host = builder(sink, false);
     if sources {

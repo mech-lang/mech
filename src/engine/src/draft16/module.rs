@@ -18,7 +18,7 @@ impl Module {
             declarations: vec![],
             imported_enum_qualifiers: Default::default(),
             exports: Interface {
-                version: 16,
+                version: Interface::VERSION,
                 module: name.into(),
                 kinds: BTreeMap::new(),
                 values: BTreeMap::new(),
@@ -219,7 +219,7 @@ impl Module {
         let symbol = Callable {
             origin: format!("{}/{}", self.name, f.name),
             signature: f.signature.clone(),
-            summary: Summary::empty(),
+            summary: Summary::local(&f.signature, false)?,
         };
         self.locations.insert(f.name.clone(), line);
         self.symbols

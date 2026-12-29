@@ -109,11 +109,11 @@ impl CheckedCall {
         if self.summary.observations().count() != self.observations.len() {
             return Err("incomplete call observations".into());
         }
-        for requirement in &self.summary.requires {
-            if !matches!(params.get(requirement.input).map(|p|&p.kind),Some(Kind::Context(view)) if view.iter().any(|v|v.covers(&requirement.access)))
-            {
-                return Err("effect refers to an unavailable input view".into());
-            }
+        self.summary.verify_obligations(&self.signature)?;
+        if let Dispatch::Slot(_) = &self.target
+            && Summary::open(&self.signature)? != self.summary
+        {
+            return Err("incomplete open call obligations".into());
         }
         Ok(())
     }
@@ -121,6 +121,7 @@ impl CheckedCall {
 
 struct Verify<'a> {
     module: &'a str,
+    linked: &'a Verified<'a>,
     #[cfg(test)]
     dump: Option<&'a mut String>,
 }
@@ -283,6 +284,14 @@ impl Verify<'_> {
         Ok(())
     }
 
+    fn call(&self, call: &CheckedCall, count: usize) -> Result<()> {
+        call.verify(count)?;
+        if let Dispatch::Linked(origin) = &call.target {
+            self.linked.resolve(origin, Some(call), None)?;
+        }
+        Ok(())
+    }
+
     fn expr(&mut self, e: &Expr) -> Check {
         match e {
             Expr::Tag { value, checked, .. } => {
@@ -305,7 +314,7 @@ impl Verify<'_> {
                     self.expr(x)?;
                 }
                 let call = self.record(site, "call")?;
-                call.verify(args.len())
+                self.call(call, args.len())
                     .map_err(|msg| Failure(site.source.clone(), msg))?;
                 for (req, path) in call.summary.observations().zip(&call.observations) {
                     if !args.iter().enumerate().any(|(i, arg)| {
@@ -333,8 +342,8 @@ impl Verify<'_> {
                 }
             }
             Expr::Project(_, _, site) => {
-                self.record(site, "projection")?
-                    .verify(1)
+                let call = self.record(site, "projection")?;
+                self.call(call, 1)
                     .map_err(|msg| Failure(site.source.clone(), msg))?;
             }
             Expr::Index(x, i, site) | Expr::Axis(x, _, i, site) => {
@@ -394,9 +403,7 @@ impl Verify<'_> {
             } => {
                 self.expr(initial)?;
                 let repeat = self.record(checked, "counted call")?;
-                repeat
-                    .step
-                    .verify(1)
+                self.call(&repeat.step, 1)
                     .map_err(|e| Failure(checked.source.clone(), e))?;
                 let elementwise = matches!(count, ApplicationCount::Elements(_));
                 if let ApplicationCount::Elements(expression) = count {
@@ -445,19 +452,18 @@ impl Verify<'_> {
         Ok(())
     }
 
-    fn module<'m>(&mut self, m: &'m Module) -> Check<Lease<'m>> {
+    fn module(&mut self, m: &Module, instances: &Instances) -> Check {
         self.block(&m.globals)?;
         for stmts in m.handlers.values() {
             self.block(stmts)?;
         }
-        let instances = m
-            .instances
-            .read()
-            .map_err(|_| Failure(None, "unavailable checked instances".into()))?;
         for f in instances.values().flat_map(|set| &set.bodies) {
+            f.summary
+                .verify_obligations(&f.body.signature)
+                .map_err(|msg| Failure(None, msg))?;
             self.function(&f.body)?;
         }
-        Ok(instances)
+        Ok(())
     }
 }
 
@@ -512,6 +518,13 @@ impl Verified<'_> {
                 return Err("incompatible checked callback target".into());
             }
         }
+        if let Some(call) = site
+            && !call.summary.permits(&instance.summary)
+        {
+            return Err(format!(
+                "call obligations do not cover the checked implementation of {origin}"
+            ));
+        }
         Ok((module, &instance.body, &instance.summary))
     }
 }
@@ -521,18 +534,28 @@ impl Program {
         &self,
         error: impl Fn(Option<&SyntaxNode>, String) -> E,
     ) -> std::result::Result<Verified<'_>, E> {
-        let mut ready = BTreeMap::new();
-        for (module, m) in &self.modules {
-            let instances = Verify {
-                module,
+        // Acquire once, then check calls against the same bodies that
+        // emission will read. Never reacquire an instance lock in a cycle.
+        let mut all = BTreeMap::new();
+        for (name, module) in &self.modules {
+            let instances = module
+                .instances
+                .read()
+                .map_err(|_| error(None, "unavailable checked instances".into()))?;
+            all.insert(name.as_str(), (module, instances));
+        }
+        let linked = Verified(all);
+        for (name, (module, instances)) in &linked.0 {
+            Verify {
+                module: name,
+                linked: &linked,
                 #[cfg(test)]
                 dump: None,
             }
-            .module(m)
+            .module(module, instances)
             .map_err(|Failure(site, msg)| error(site.as_ref(), msg))?;
-            ready.insert(module.as_str(), (m, instances));
         }
-        Ok(Verified(ready))
+        Ok(linked)
     }
 }
 
@@ -810,6 +833,43 @@ out := take(n,a,b)"#,
                 .expect("the incomplete iteration must fail before emission");
             assert_eq!(range, source.range());
             assert!(message.contains(reason), "{message}");
+        }
+    }
+
+    #[test]
+    fn replacing_a_whole_call_contract_cannot_erase_an_observation() {
+        for slot in [false, true] {
+            let prefix = r#"@feed := sensor://measurement/sample{:read(value<m_f64>)}
+<reader> := <@{:read(value<m_f64>)}>
+measure(@input<reader>) => <m> := (@input/value)."#;
+            let call = if slot {
+                "~pick<(@input<reader>) => m> := measure\nout := pick(@feed)"
+            } else {
+                "out := measure(@feed)"
+            };
+            let mut module = Module::compile("client", &format!("{prefix}\n{call}"), &[]).unwrap();
+            let Form::Define {
+                value: Expr::Call(_, _, _, site),
+                ..
+            } = &mut module.globals.last_mut().unwrap().form
+            else {
+                panic!()
+            };
+            let source = site.source.clone().unwrap();
+            let mut call = site.get().unwrap().clone();
+            assert_eq!(call.observations.as_ref(), &["@feed/value"]);
+            call.summary = Summary::local(&call.signature, false).unwrap();
+            call.observations = Box::default();
+            *site = Site::at(&source);
+            site.set(call).unwrap();
+            let mut program = Program::default();
+            program.link(module).unwrap();
+            let (range, message) = program
+                .verify_checked(|node, message| (node.unwrap().range(), message))
+                .err()
+                .expect("a self-consistent but unrelated summary replaced the checked call");
+            assert_eq!(range, source.range());
+            assert!(message.contains("call obligations"), "{message}");
         }
     }
 
@@ -1115,11 +1175,16 @@ out := measure(@feed)"#,
         .unwrap();
         let dump = |m: &Module| {
             let mut text = String::new();
+            let linked = Verified(BTreeMap::from([(
+                "units",
+                (m, m.instances.read().unwrap()),
+            )]));
             Verify {
                 module: "units",
+                linked: &linked,
                 dump: Some(&mut text),
             }
-            .module(m)
+            .module(m, &linked.0["units"].1)
             .map(|_| text)
         };
         let text = dump(&m).ok().unwrap();

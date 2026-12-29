@@ -381,7 +381,7 @@ impl Frame<'_> {
             let plan = CheckedCall {
                 order: Default::default(),
                 target: Dispatch::Constructor,
-                summary: Summary::empty(),
+                summary: Summary::local(&fixed, false)?,
                 observations: Box::default(),
                 functions: vec![None],
                 inputs: vec![input],
@@ -638,15 +638,18 @@ impl Frame<'_> {
             None
         };
         let summary = if catalog.is_some() {
-            Summary {
-                may_fail: true,
-                ..Summary::empty()
-            }
+            Summary::local(&specialized, true)?
         } else if let Some(f) = closed {
             if self.module.functions.contains_key(name) {
                 self.flow.calls.insert(name.into());
             }
-            specialization.unwrap_or_else(|| f.summary.clone())
+            match specialization {
+                Some(actual) => actual,
+                // An imported generic advertises the open contract. Rebind
+                // its ports and ownership to this particular substitution.
+                None if target.kind.has_parameters() => Summary::open(&specialized)?,
+                None => f.summary.clone(),
+            }
         } else {
             Summary::open(&specialized)?
         };
@@ -655,13 +658,13 @@ impl Frame<'_> {
         // A nested call may have consumed that owner in the meantime.
         let mut owners = BTreeMap::new();
         for (i, (arg, v)) in args.iter().zip(&values).enumerate() {
-            let p = &specialized.inputs[order.parameter(i)];
+            let consumes = summary.consumes(order.parameter(i));
             if v.kind.affine()
                 && let Some(root) = Self::place_root(arg)
             {
                 self.ensure_live_place(arg)?;
-                if let Some(consumed) = owners.insert(root, p.consume)
-                    && (consumed || p.consume)
+                if let Some(consumed) = owners.insert(root, consumes)
+                    && (consumed || consumes)
                 {
                     return Err(format!("conflicting uses of owner {root} in {name}"));
                 }
@@ -695,9 +698,8 @@ impl Frame<'_> {
         // All argument observations and failing checks precede any transfer.
         for (i, arg) in args.iter().enumerate() {
             let index = order.parameter(i);
-            let p = &specialized.inputs[index];
             let v = &values[index];
-            if p.consume {
+            if summary.consumes(index) {
                 self.transfer(arg, v, name)?;
             }
         }
@@ -884,25 +886,26 @@ impl Frame<'_> {
             && self.checking()
             && let Some(record) = site
         {
+            let signature = Signature {
+                inputs: inputs
+                    .iter()
+                    .cloned()
+                    .map(|kind| Param {
+                        name: None,
+                        kind,
+                        consume: false,
+                    })
+                    .collect(),
+                result: Box::new(result.kind.clone()),
+                writes: Some(0),
+            };
             let call = CheckedCall {
                 order: Default::default(),
                 target,
                 functions: vec![None; values.len()],
-                summary: Summary::empty(),
+                summary: Summary::local(&signature, false)?,
                 observations: Box::default(),
-                signature: Signature {
-                    inputs: inputs
-                        .iter()
-                        .cloned()
-                        .map(|kind| Param {
-                            name: None,
-                            kind,
-                            consume: false,
-                        })
-                        .collect(),
-                    result: Box::new(result.kind.clone()),
-                    writes: Some(0),
-                },
+                signature,
                 sizes: Default::default(),
                 inputs,
                 conversions: vec![Destination::Operand; values.len()],
