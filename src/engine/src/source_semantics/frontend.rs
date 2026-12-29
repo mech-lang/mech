@@ -12996,22 +12996,13 @@ impl SemanticBuilder {
                                 // making ordinary matches explicit, this lets a recursive
                                 // invocation bind the new scrutinee without aliasing the
                                 // caller's frame.
-                                let node = self.nodes.len() as u32;
+                                let node = self.collection_binding(
+                                    binding_schema.clone(),
+                                    variable.annotation().is_none(),
+                                    "match-binding",
+                                    variable.syntax(),
+                                )?;
                                 let value = PendingValue::Node(node);
-                                self.nodes.push(PendingNode {
-                                    body: PendingNodeBody::CollectionBinding,
-                                    inferable_projection: variable.annotation().is_none(),
-                                    inputs: Vec::new(),
-                                    schema: binding_schema.clone(),
-                                    exposes_output: true,
-                                    state: None,
-                                    semantic: SourceSemanticNode {
-                                        operation: String::new(),
-                                        role: "match-binding",
-                                        detail: None,
-                                        anchor: SourceSemanticAnchor::for_node(variable.syntax()),
-                                    },
-                                });
                                 self.bindings.insert(
                                     node_text(identifier.syntax())?,
                                     PendingBinding::Value(value),

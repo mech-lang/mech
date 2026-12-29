@@ -93,7 +93,7 @@ impl SemanticBuilder {
             subject,
             [pattern, crate::MatchPattern::Wildcard],
             syntax,
-            |_, i| Ok([matched, otherwise][i]),
+            |_, i, _, _| Ok([matched, otherwise][i]),
         )
     }
 
@@ -102,7 +102,12 @@ impl SemanticBuilder {
         selector: PendingValue,
         cases: impl IntoIterator<Item = crate::MatchPattern<usize, SchemaDraft>>,
         syntax: &SyntaxNode,
-        mut build: impl FnMut(&mut Self, usize) -> Result<PendingValue>,
+        mut build: impl FnMut(
+            &mut Self,
+            usize,
+            Option<PendingValue>,
+            Option<&SchemaDraft>,
+        ) -> Result<PendingValue>,
     ) -> Result<PendingValue> {
         let mut inputs = vec![selector];
         let mut captures = Vec::new();
@@ -110,15 +115,33 @@ impl SemanticBuilder {
         let mut output = None;
         self.begin_control_tree();
         for (i, pattern) in cases.into_iter().enumerate() {
-            let (body, schema) = self.control_block_with(
+            // A binding belongs only to its own arm. Build it outside the
+            // block so the block resolves a parameter, not a capture.
+            let start = self.nodes.len();
+            let mut bindings = BTreeMap::new();
+            let payload = if let crate::MatchPattern::Structural(crate::CollectionPattern::Bind {
+                local,
+                schema,
+            }) = &pattern
+            {
+                let node =
+                    self.collection_binding(schema.clone(), false, "match-binding", syntax)?;
+                bindings.insert(node, *local);
+                Some(PendingValue::Node(node))
+            } else {
+                None
+            };
+            let block = self.control_block_with(
                 syntax,
                 &pattern,
-                &BTreeMap::new(),
+                &bindings,
                 selector,
                 &mut inputs,
                 &mut captures,
-                |b| build(b, i),
-            )?;
+                |b| build(b, i, payload, output.as_ref()),
+            );
+            self.nodes.truncate(start);
+            let (body, schema) = block?;
             if output.as_ref().is_some_and(|previous| previous != &schema) {
                 return Err(internal(
                     SourceSemanticAnchor::for_node(syntax),
@@ -213,7 +236,7 @@ impl SemanticBuilder {
         selector: PendingValue,
         count: usize,
         syntax: &SyntaxNode,
-        body: impl FnMut(&mut Self, usize) -> Result<PendingValue>,
+        mut body: impl FnMut(&mut Self, usize) -> Result<PendingValue>,
     ) -> Result<PendingValue> {
         let mut cases = Vec::with_capacity(count);
         for i in 0..count {
@@ -223,7 +246,7 @@ impl SemanticBuilder {
                 self.index_pattern(i)
             });
         }
-        self.case_values(selector, cases, syntax, body)
+        self.case_values(selector, cases, syntax, |b, i, _, _| body(b, i))
     }
 
     /// The disabled branch only supplies storage to an unselected capture or

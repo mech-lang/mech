@@ -1155,14 +1155,21 @@ impl SemanticBuilder {
         self.finish_collection(syntax, operation, id, start, events, kind, output, result, row_source)
     }
 
-    fn collection_binding(
+    /// A lexical edge is removed after its block has captured the binding
+    /// as a parameter. Keep the semantic role of the originating pattern.
+    pub(super) fn collection_binding(
         &mut self,
-        schema: SchemaDraft,
+        schema: impl Into<PendingSchema>,
         inferable: bool,
+        role: &'static str,
         syntax: &SyntaxNode,
-    ) -> PendingValue {
-        let node = self.nodes.len() as u32;
-        let value = PendingValue::Node(node);
+    ) -> Result<u32, SourceSemanticError> {
+        let node = u32::try_from(self.nodes.len()).map_err(|_| {
+            internal(
+                SourceSemanticAnchor::for_node(syntax),
+                "too many pattern bindings".into(),
+            )
+        })?;
         self.nodes.push(PendingNode {
             body: PendingNodeBody::CollectionBinding,
             inferable_projection: inferable,
@@ -1172,12 +1179,12 @@ impl SemanticBuilder {
             state: None,
             semantic: SourceSemanticNode {
                 operation: String::new(),
-                role: "collection-binding",
+                role,
                 detail: None,
                 anchor: SourceSemanticAnchor::for_node(syntax),
             },
         });
-        value
+        Ok(node)
     }
 
     #[cfg(all(feature = "compiler", not(feature = "no_std")))]
@@ -1262,9 +1269,14 @@ impl SemanticBuilder {
         });
         let id = self.collection_block_id(syntax)?;
         let start = self.nodes.len();
+        let item = PendingValue::Node(self.collection_binding(
+            element,
+            true,
+            "collection-binding",
+            syntax,
+        )?);
         self.control_depth += 1;
         self.comprehension_depth += 1;
-        let item = self.collection_binding(element, true, syntax);
         let mut events = vec![(
             self.nodes.len(),
             Qualifier::Generator {
@@ -2009,11 +2021,13 @@ impl SemanticBuilder {
                             "pattern annotation differs from the collection element",
                         ));
                     }
-                    let value =
-                        self.collection_binding(schema, variable.annotation().is_none(), syntax);
-                    let PendingValue::Node(node) = value else {
-                        unreachable!()
-                    };
+                    let node = self.collection_binding(
+                        schema,
+                        variable.annotation().is_none(),
+                        "collection-binding",
+                        syntax,
+                    )?;
+                    let value = PendingValue::Node(node);
                     names.insert(name.clone(), value);
                     self.bindings.insert(name, PendingBinding::Value(value));
                     CollectionPattern::Bind {

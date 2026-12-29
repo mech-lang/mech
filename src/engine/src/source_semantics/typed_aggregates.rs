@@ -1009,46 +1009,33 @@ impl<'g> Scalars<'g> {
         }
 
         let syntax = self.syntax;
-        let mut inputs = vec![edge];
-        let mut captures = Vec::new();
-        // A fresh return size may still be symbolic in the signature. The
-        // present-arm binding gets its physical layout from this producer.
-        let mut schema = self.builder.schema_draft_of(edge)?.into_owned();
-        let SchemaBody::Option(inner) = schema.body else {
+        // A fresh return size can still be symbolic in the signature.
+        // Bind its actual producer layout and use the converted arm's
+        // result schema for absence, without executing a surrogate store.
+        let producer = self.builder.schema_draft_of(edge)?;
+        let SchemaBody::Option(inner) = &producer.body else {
             return Err(self.error("missing optional producer schema"));
         };
-        schema.body = *inner;
         let pattern = crate::MatchPattern::Structural(crate::CollectionPattern::Bind {
             local: 0,
-            schema: schema.clone(),
+            schema: schema_component(&producer, inner),
         });
-        // Like an ordinary option match, the lexical binding exists during
-        // block construction only. The artifact has a pattern parameter.
-        let binding = u32::try_from(self.builder.nodes.len())
-            .map_err(|_| self.error("too many option conversion bindings"))?;
-        self.builder.nodes.push(PendingNode {
-            body: PendingNodeBody::CollectionBinding,
-            inferable_projection: false,
-            inputs: Vec::new(),
-            schema: schema.into(),
-            exposes_output: true,
-            state: None,
-            semantic: SourceSemanticNode {
-                operation: String::new(),
-                role: "match-binding",
-                detail: None,
-                anchor: SourceSemanticAnchor::for_node(syntax),
-            },
-        });
-        self.builder.begin_control_tree();
-        let present = self.builder.control_block_with(
-            syntax,
-            &pattern,
-            &BTreeMap::from([(binding, 0)]),
+        self.builder.case_values(
             edge,
-            &mut inputs,
-            &mut captures,
-            |builder| {
+            [pattern, crate::MatchPattern::Wildcard],
+            syntax,
+            |builder, _, payload, output| {
+                let Some(payload) = payload else {
+                    let anchor = SourceSemanticAnchor::for_node(syntax);
+                    return builder.conform_schema_draft(
+                        PendingValue::UnresolvedEmpty(anchor),
+                        output
+                            .ok_or_else(|| internal(anchor, "missing present option arm".into()))?,
+                        syntax,
+                        "source-semantics/optional-payload",
+                        "expected an absent option",
+                    );
+                };
                 let mut graph = Scalars {
                     depth: 0,
                     builder,
@@ -1057,45 +1044,10 @@ impl<'g> Scalars<'g> {
                     syntax,
                     emission: self.emission,
                 };
-                let payload = PendingValue::Node(binding);
                 let converted = graph.store_member(module, payload, from, to, site)?;
                 graph.conform_optional(converted, to)
             },
-        );
-        self.builder.nodes.truncate(binding as usize);
-        let (body, output) = present?;
-        let (empty, _) = self.builder.control_block_with(
-            syntax,
-            &crate::MatchPattern::Wildcard,
-            &BTreeMap::new(),
-            edge,
-            &mut inputs,
-            &mut captures,
-            |builder| {
-                builder.conform_schema_draft(
-                    PendingValue::UnresolvedEmpty(SourceSemanticAnchor::for_node(syntax)),
-                    &output,
-                    syntax,
-                    "source-semantics/optional-payload",
-                    "expected an absent option",
-                )
-            },
-        )?;
-        let arms = vec![
-            PendingMatchArm {
-                pattern,
-                guard: None,
-                body,
-            },
-            PendingMatchArm {
-                pattern: crate::MatchPattern::Wildcard,
-                guard: None,
-                body: empty,
-            },
-        ];
-        Ok(self
-            .builder
-            .push_selected(None, inputs, captures, arms, output, syntax))
+        )
     }
 
     pub(super) fn cell_schema(&self, k: &Kind) -> Result<SchemaDraft> {
