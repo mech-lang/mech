@@ -46,6 +46,83 @@ fn mixed_coordinator_projection_inherits_compute_kind_declarations() {
     assert_eq!(mixed.compute.interface.outputs.len(), 1);
 }
 
+#[cfg(feature = "compiler")]
+fn compile_mixed_dependency(
+    producer: &str,
+    transitive: bool,
+) -> mech_core::MResult<mech_runtime::MixedProgramCompilation> {
+    use mech_runtime::{InMemorySourceResolver, ModuleBuildOptions, SourceRequest};
+
+    let root = r#"+> ./dep.mec
+@compute := compute://worker/kernel{:write(input/x), :write(turn)}
+@compute/input/x <- dep/value * 2f32
+@compute/turn <- 1
+
+calculation @compute
+-------------------
+x<f32> := dep/value
+result := x + dep/value
+result
+"#;
+    let mut resolver = InMemorySourceResolver::new();
+    resolver.insert_canonical_string("main.mec", root)?;
+    if transitive {
+        resolver.insert_canonical_string("leaf.mec", producer)?;
+        resolver.insert_canonical_string(
+            "dep.mec",
+            "+> ./leaf.mec\nvalue := leaf/value + 1f32\n<+ value\n",
+        )?;
+    } else {
+        resolver.insert_canonical_string("dep.mec", producer)?;
+    }
+    RuntimeBuilder::new()
+        .function_catalog(mech_stdlib::source_native_plan_catalog())
+        .source_resolver(resolver)
+        .build_compiler()?
+        .compile_canonical_mixed_root(
+            SourceRequest::new("main.mec"),
+            ModuleBuildOptions::new("test", "v0.4", "native", &["compute"], &[]),
+        )
+}
+
+#[cfg(feature = "compiler")]
+#[test]
+fn mixed_dependency_keeps_scalar_exports_across_private_quantities() {
+    use mech_compute::ComputeValue::ScalarF32;
+
+    for (transitive, path, expected) in [
+        (false, "memory:dep.mec", 2.0),
+        (true, "memory:leaf.mec", 3.0),
+    ] {
+        for prefix in ["", "tag<m> := 1\n"] {
+            let producer = format!("{prefix}value := 2f32\n<+ value\n");
+            let mixed = compile_mixed_dependency(&producer, transitive).unwrap();
+            assert_eq!(
+                mixed.source_dependencies[path],
+                mech_core::hash_str(&producer)
+            );
+            let port = mixed.compute.interface.input_named("x").unwrap();
+            assert_eq!(
+                mixed.compute.initializers.get(port.id),
+                Some(&ScalarF32(expected))
+            );
+            assert_eq!(mixed.activation_inputs["x"], ScalarF32(2.0 * expected));
+        }
+    }
+}
+
+#[cfg(feature = "compiler")]
+#[test]
+fn mixed_dependency_rejects_erasing_an_exported_quantity() {
+    // The representation agrees with the compute port, but its dimension does not.
+    let error = compile_mixed_dependency("value<m_f32> := 2\n<+ value\n", false).unwrap_err();
+    let message = error.display_message();
+    assert!(
+        message.contains("value") && (message.contains("quantity") || message.contains("unit")),
+        "{error:?}"
+    );
+}
+
 fn document(path: &str, compute: &str) -> String {
     format!(
         "@compute := compute://worker/kernel{{:write(turn), :read({path})}}\n@compute/turn <- 1\nanswer := @compute/{path}\nanswer\n\ncalculation @compute\n-------------------\n~counter := {compute}\ncounter += {compute}\ncounter\n"

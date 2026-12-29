@@ -177,6 +177,61 @@ fn interactive_write_preflight_reuses_the_observation_plan() {
 }
 
 #[test]
+fn private_quantity_in_a_value_dependency_preserves_the_importing_document() {
+    use crate::{ModuleBuildOptions, SourceRequest, SourceResolver};
+    for (prefix, consumer, import) in [
+        ("", "", "+> ./data.mec"),
+        ("tag<m> := 1\n", "", "+> ./data.mec"),
+        ("", "tag<m> := 1\n", "+> ./data.mec"),
+        ("tag<m> := 1\n", "width<m> := 1\n", "+> data"),
+    ] {
+        let source = format!("{import}\n{consumer}n<u32> := 5\nanswer := n / data/divisor\nanswer");
+        let producer = format!("{prefix}divisor := 2u32\n<+ divisor\n");
+        let resolver = InMemorySourceResolver::new()
+            .with_string("data.mec", producer.clone())
+            .with_string("./data.mec", producer.clone())
+            .with_string("data", producer)
+            .with_string("main.mec", source);
+        let root = resolver
+            .resolve(&SourceRequest::new("main.mec"))
+            .unwrap()
+            .unwrap();
+        let catalog = mech_stdlib::source_catalog();
+        let mut compiler = RuntimeBuilder::new()
+            .function_catalog(Arc::clone(&catalog))
+            .source_resolver(resolver)
+            .build_compiler()
+            .unwrap();
+        let options = ModuleBuildOptions::new("test", "v0.4", "native", &[], &[]);
+        let product = compiler
+            .compile_canonical_roots_retained(&[SourceRequest::new("main.mec")], options)
+            .unwrap();
+        assert_eq!(product.sources().dependencies().len(), 1);
+        let decoded =
+            super::decode_program_artifact_bytecode_v1(product.product().bytecode()).unwrap();
+        let interactive = compiler
+            .plan_canonical_interactive_resolved_root(root)
+            .unwrap();
+        let interactive = interactive.compile_artifact().unwrap();
+        for artifact in [product.product().artifact(), &decoded, &interactive] {
+            assert!(artifact.inputs().is_empty());
+            let mut instance = mech_engine::resident::activate(
+                mech_core::ReactiveInstanceId::new(0x840, 0),
+                artifact,
+                &catalog,
+                &mech_engine::resident::ActivationFacts::default(),
+            )
+            .unwrap();
+            instance.turn(&[]).unwrap();
+            assert!(matches!(
+                instance.copied_output(0).unwrap().data(),
+                ValueData::U32(2)
+            ));
+        }
+    }
+}
+
+#[test]
 fn callable_imports_do_not_repeat_an_earlier_observation_plan() {
     use crate::{ModuleBuildOptions, SourceRequest};
     let sensor = Sensor::default();

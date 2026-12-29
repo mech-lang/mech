@@ -377,7 +377,10 @@ struct DocumentEdges<'a> {
 }
 
 enum Publication<'p> {
-    Document(&'p BTreeSet<String>),
+    Document(
+        &'p BTreeSet<String>,
+        &'p [mech_syntax::document::ExportDeclarationSyntax],
+    ),
     Ordered,
 }
 
@@ -440,7 +443,36 @@ impl CanonicalSourceFrontend {
         reads: &BTreeMap<String, ExecutionResourceRequest>,
         resolve: impl FnMut(&str, &str) -> Result<Option<(String, BuiltinScalarKind)>, String>,
     ) -> Result<(CanonicalSourceProgram, Option<CanonicalSourceProgram>), String> {
-        let mut module = Module::empty("main", CatalogScope::new(Some(catalog.clone()))?)?;
+        self.compile_document_projection(
+            "main",
+            document,
+            catalog,
+            schemas,
+            external,
+            published,
+            options,
+            Some(reads),
+            None,
+            resolve,
+        )
+    }
+
+    /// A snapshot has a closed value namespace supplied by the resolver.
+    /// Check the original declarations and retain every exported edge.
+    pub fn compile_document_projection(
+        &self,
+        entry: &str,
+        document: &DocumentSyntax,
+        catalog: Arc<mech_core::FunctionCatalog>,
+        schemas: &BTreeMap<String, SchemaDraft>,
+        external: &BTreeSet<String>,
+        published: &BTreeSet<String>,
+        options: Optimizations,
+        reads: Option<&BTreeMap<String, ExecutionResourceRequest>>,
+        value_modules: Option<&BTreeSet<String>>,
+        resolve: impl FnMut(&str, &str) -> Result<Option<(String, BuiltinScalarKind)>, String>,
+    ) -> Result<(CanonicalSourceProgram, Option<CanonicalSourceProgram>), String> {
+        let mut module = Module::empty(entry, CatalogScope::new(Some(catalog.clone()))?)?;
         for (name, schema) in schemas {
             let ty = ResolvedType::from_schema_body(&schema.body, &schema.dimension_parameters)
                 .map_err(|e| e.to_string())?;
@@ -458,12 +490,21 @@ impl CanonicalSourceFrontend {
             module.host_inputs.insert(name.clone(), kind);
         }
         module.external_definitions.clone_from(external);
-        module.planning_reads = Some(reads.clone());
-        let module = self.collect_checked_module(document, &[], module, resolve)?;
-        if module
-            .requirements()
-            .iter()
-            .any(|r| r.protocol != ProviderAction::Sample)
+        module.planning_reads = reads.cloned();
+        let mut exports = Vec::new();
+        let module = self.collect_checked_module(
+            document,
+            &[],
+            module,
+            value_modules,
+            (reads.is_some() && value_modules.is_some()).then_some(&mut exports),
+            resolve,
+        )?;
+        if reads.is_some()
+            && module
+                .requirements()
+                .iter()
+                .any(|r| r.protocol != ProviderAction::Sample)
         {
             return Err("explicit host projections cannot detach an effect".into());
         }
@@ -472,11 +513,11 @@ impl CanonicalSourceFrontend {
         let mut projection = (!external.is_empty()).then(output_projection::InputDefaults::default);
         let graph = self
             .emit_checked_graph(
-                &[(0, "main", document.clone())],
+                &[(0, entry, document.clone())],
                 &program,
                 catalog,
                 options,
-                Publication::Document(published),
+                Publication::Document(published, &exports),
                 projection.as_mut(),
             )
             .map_err(|e| e.to_string())?;
@@ -510,7 +551,7 @@ impl CanonicalSourceFrontend {
             program,
             catalog,
             options,
-            Publication::Document(&BTreeSet::new()),
+            Publication::Document(&BTreeSet::new(), &[]),
             None,
         )
     }
@@ -552,7 +593,7 @@ impl CanonicalSourceFrontend {
                         && module.follows(document.syntax(), previous)
                         && module.ieee_intermediates == self.ieee_intermediates
                         && self.retained_result_boundary.is_none() => {}
-                Publication::Document(_) if module.ordered.is_none() => {}
+                Publication::Document(..) if module.ordered.is_none() => {}
                 _ => return Err(internal(site, format!("inconsistent ordered root {name}"))),
             }
             entries.push((module, document));
@@ -859,9 +900,10 @@ impl<'a, 'd> Inliner<'a, 'd> {
         let mut results = Vec::new();
         let mut output_keys = BTreeMap::new();
         let mut document_outputs = Vec::new();
+        let mut document_exports = Vec::new();
         let empty = BTreeSet::new();
         let published = match publication {
-            Publication::Document(names) => names,
+            Publication::Document(names, _) => names,
             Publication::Ordered => &empty,
         };
         self.builder.input_defaults = projection.as_ref().map(|_| Default::default());
@@ -893,7 +935,7 @@ impl<'a, 'd> Inliner<'a, 'd> {
                     })?;
                     results.push((name, value, key, syntax));
                 }
-                Publication::Document(_) => {
+                Publication::Document(_, exports) => {
                     if let Some(identity) = edges.retained.take() {
                         output_keys.insert(0, identity);
                     }
@@ -905,6 +947,25 @@ impl<'a, 'd> Inliner<'a, 'd> {
                         output_keys.insert(result.output, key);
                     }
                     document_outputs.push(result);
+                    document_exports = document_lowering::publish_document_exports(
+                        &mut self.builder,
+                        exports,
+                        |_, name, site| match env.values.get(name) {
+                            Some(Operand::Value(edge, kind, _))
+                                if !kind.affine() && aggregates::storage_key(kind).is_none() =>
+                            {
+                                Ok(Some(*edge))
+                            }
+                            Some(_) => Err(SourceSemanticError {
+                                code: "source-semantics/unrepresentable-value-export",
+                                message: format!(
+                                    "value export {name} cannot preserve its unit, type or ownership in a snapshot"
+                                ),
+                                anchor: SourceSemanticAnchor::for_node(site),
+                            }),
+                            None => Ok(None),
+                        },
+                    )?;
                     for (name, edge, key) in edges.bindings.drain(..) {
                         if let Some(key) = key {
                             output_keys.insert(
@@ -948,10 +1009,11 @@ impl<'a, 'd> Inliner<'a, 'd> {
         graph.state_keys = edges.state_keys;
         graph.callback_selectors = edges.selectors;
         graph.output_keys = output_keys;
-        if matches!(publication, Publication::Document(_)) {
+        if matches!(publication, Publication::Document(..)) {
             graph.document_owner = Some(entries[0].1.scope_id());
         }
         graph.document_outputs = document_outputs.into_boxed_slice();
+        graph.document_exports = document_exports.into_boxed_slice();
         Ok(graph)
     }
 

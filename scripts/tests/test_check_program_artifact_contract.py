@@ -104,7 +104,7 @@ class ProgramArtifactContractTests(unittest.TestCase):
 
     def test_document_compilation_retains_the_selected_function_catalog(self) -> None:
         for owner, file in [
-            ("fn lower_document_bindings(", "compiler.rs"),
+            ("fn compile_projection(", "compiler.rs"),
             ("fn compile_linked_resolved_roots(", "compiler.rs"),
             ("fn check_source_modules(", "compiler_execution.rs"),
         ]:
@@ -144,6 +144,20 @@ class ProgramArtifactContractTests(unittest.TestCase):
             with self.subTest(owner=owner):
                 self.assert_owner_rejects(owner, "bind_canonical_live_reads", "unchecked_reads")
         self.assert_owner_rejects("fn admit_document_inputs(", "canonical_document_requests", "unchecked")
+
+    def test_projection_admission_covers_sources_dependencies_and_host_inputs(self) -> None:
+        for owner, call in [
+            ("fn plan_document_inputs(", "input.validate_finite"),
+            ("fn plan_document_inputs(", "self.compile_projection"),
+            ("fn lower_document_bindings(", "self.compile_projection"),
+            ("fn lower_document_bindings(", "bind_resolved_imports"),
+            ("fn compile_projection(", "compile_document_projection"),
+            ("fn compile_projection(", "checked_observation_schema"),
+            ("fn compile_projection(", "compile_document_with_input_defaults"),
+            ("fn compile_projection(", "compile_interactive_document_with_planning_contract_schema_drafts"),
+        ]:
+            with self.subTest(owner=owner, call=call):
+                self.assert_owner_rejects(owner, call, "unchecked")
 
     def test_resolver_retains_each_owner_hash_and_dependency_order(self) -> None:
         for token in (

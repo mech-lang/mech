@@ -381,15 +381,28 @@ def validate_canonical_compilation_product(program: str, runtime_compiler: str) 
             "self.validate_canonical_planning_candidate(&result.0,result.1,&context.checked_reads)?;}",
             "Ok(result)",
         ),
-        "fn lower_document_bindings(": (
-            "requests.plan(|request|self.resources.plan_read(request).map(Some))?",
+        "fn plan_document_inputs(": (
+            "self.canonical_document_requests(",
+            "input.validate_finite()?;",
+            "self.compile_projection(",
+        ),
+        "fn compile_projection(": (
+            ".compile_document_projection(entry.unwrap_or(),&document.document(),Arc::clone(&self.function_catalog),",
+            "self.checked_observation_schema(reads,planned,provider,path)",
+            "requests.plan(|read|self.resources.plan_read(read).map(Some))?",
+            "frontend.compile_document_with_input_defaults(",
             "CanonicalSourceFrontend::compile_interactive_document_with_planning_contract_schema_drafts",
             "CanonicalSourceFrontend::compile_document_with_planning_contract_schema_drafts",
-            "letprogram=compile(&frontend,&document.document(),Arc::clone(&self.function_catalog),",
+            "compile(frontend,&document.document(),Arc::clone(&self.function_catalog),",
+        ),
+        "fn lower_document_bindings(": (
+            "canonical_import_values(&index.root,&SourceScope::Program,&imports)",
+            "DocumentProjection::Exports(&modules)",
+            "self.compile_projection(document,&mutfrontend,&mutrequests,schemas,projection,samples)?;",
             ".bind_resolved_imports(&imports)",
             "ifpurpose==CanonicalGraphPurpose::Dependency{",
             "self.validate_canonical_planning_candidate(&program,0,&context.checked_reads)?;",
-            live,
+            "bind_canonical_live_reads(program,requests.reads)",
         ),
         "fn compile_linked_resolved_roots(": (
             "for&ordinalin&graph.order{",

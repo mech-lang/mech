@@ -20,10 +20,11 @@ fn collect(
     units: &[DocumentUnit],
     declarations: &mut BTreeMap<String, RawTypeDeclaration>,
     names: &mut Declarations,
+    aliases: bool,
 ) -> Result<(), SourceSemanticError> {
     for unit in units {
         let (name, declaration, syntax) = match unit {
-            DocumentUnit::Kind(kind) => {
+            DocumentUnit::Kind(kind) if aliases => {
                 let name = kind.name().ok_or_else(|| {
                     internal(
                         SourceSemanticAnchor::for_node(kind.syntax()),
@@ -84,7 +85,7 @@ fn collect(
                 )
             }
             DocumentUnit::Fence(_, _, nested) => {
-                collect(nested, declarations, names)?;
+                collect(nested, declarations, names, aliases)?;
                 continue;
             }
             _ => continue,
@@ -106,7 +107,14 @@ pub(super) fn enum_declarations(
     units: &[DocumentUnit],
 ) -> Result<Vec<(String, SyntaxNode)>, SourceSemanticError> {
     let mut declarations = BTreeMap::new();
-    collect(units, &mut declarations, &mut Declarations::default())?;
+    // Identifying enum owners must not parse unrelated kind aliases or
+    // try to resolve a parameterized declaration without its binders.
+    collect(
+        units,
+        &mut declarations,
+        &mut Declarations::default(),
+        false,
+    )?;
     Ok(declarations
         .into_iter()
         .filter_map(|(name, declaration)| match declaration {
@@ -209,7 +217,7 @@ impl DocumentTypes {
         names: &mut Declarations,
     ) -> Result<(), SourceSemanticError> {
         let mut raw = BTreeMap::new();
-        collect(units, &mut raw, names)?;
+        collect(units, &mut raw, names, true)?;
         let mut pending = raw.keys().cloned().collect::<BTreeSet<_>>();
         let mut resolved = std::mem::take(&mut self.kinds);
         for (name, declaration) in &raw {
@@ -324,7 +332,7 @@ impl<'a> PendingEnums<'a> {
         names: &mut Declarations,
     ) -> Result<Self, SourceSemanticError> {
         let mut raw = BTreeMap::new();
-        collect(units, &mut raw, names)?;
+        collect(units, &mut raw, names, false)?;
         Ok(Self { raw, origin })
     }
 

@@ -68,18 +68,6 @@ fn canonical_frontend(document: &SourceDocument) -> CanonicalSourceFrontend {
     document.canonical_frontend()
 }
 
-/// This target has no sections for checked callback contracts. Reject
-/// before planning any resources, even for an otherwise unused declaration.
-#[cfg(all(feature = "compiler", not(feature = "no_std")))]
-fn require_artifact_syntax(document: &SourceDocument) -> MResult<()> {
-    if canonical_frontend(document).needs_type_environment(&document.document()) {
-        return Err(canonical_compilation_error(
-            "this compilation target cannot represent the checked type or callback contract",
-        ));
-    }
-    Ok(())
-}
-
 pub(super) fn canonical_dependency_identity_hash(
     source: &str,
     origin: Option<&mech_core::CanonicalNominalPath>,
@@ -768,6 +756,7 @@ impl<'a> CanonicalGraphCompilation<'a> {
     }
 }
 
+#[derive(Default)]
 struct CanonicalDocumentRequests {
     reads: BTreeMap<String, ExecutionResourceRequest>,
     writes: BTreeMap<String, ExecutionResourceRequest>,
@@ -798,6 +787,21 @@ impl CanonicalDocumentRequests {
         }
         Ok((schemas, samples))
     }
+}
+
+/// The caller decides which values cross the graph boundary. Static
+/// selections may discard unrelated work. A dependency keeps its complete
+/// graph, including constraints, and exports only resolver-selected values.
+#[derive(Clone, Copy)]
+enum DocumentProjection<'a> {
+    Inputs(&'a BTreeSet<String>),
+    Static(&'a BTreeSet<String>),
+    Exports(&'a BTreeSet<String>),
+    Root {
+        modules: &'a BTreeSet<String>,
+        interactive: bool,
+        unit: &'a DocumentUnit,
+    },
 }
 
 struct CanonicalDocumentPlanning {
@@ -958,22 +962,13 @@ impl<'a> ProgramCompilerView<'a> {
         )?;
         let index = document.index_with_diagnostics()?;
         let mut frontend = self.frontend(document);
-        #[cfg(all(feature = "compiler", not(feature = "no_std")))]
-        let checked = frontend.needs_type_environment(&document.document());
-        #[cfg(not(all(feature = "compiler", not(feature = "no_std"))))]
-        let checked = false;
         // A detached value must never shadow a provider. Check the
         // complete input set before requesting even an ordinary sample.
-        let requests =
+        let mut requests =
             self.canonical_document_requests(&mut frontend, &index.root, &document.document())?;
         let reads = &requests.reads;
         let mut schemas = BTreeMap::new();
         let mut values = BTreeMap::new();
-        if checked && !requests.writes.is_empty() {
-            return Err(canonical_compilation_error(
-                "detached projections cannot stage provider writes",
-            ));
-        }
         if let Some(name) = external.iter().find(|name| reads.contains_key(*name)) {
             return Err(canonical_compilation_error(format!(
                 "requested live input {name} conflicts with a configured resource read"
@@ -995,30 +990,111 @@ impl<'a> ProgramCompilerView<'a> {
             );
             values.insert(name.clone(), value);
         }
-        // Select dependencies before requesting representatives for
-        // explicitly typed reads. A discarded observation needs no sample.
-        let select = |program: CanonicalSourceProgram| match published {
-            Some(names) => program
+        let projection = match published {
+            Some(names) => DocumentProjection::Static(names),
+            None => DocumentProjection::Inputs(external),
+        };
+        let (live, defaults, samples) = self.compile_projection(
+            document,
+            &mut frontend,
+            &mut requests,
+            schemas,
+            projection,
+            &mut BTreeMap::new(),
+        )?;
+        values.extend(samples);
+        Ok((
+            CanonicalDocumentPlanning {
+                reads: requests.reads,
+                values,
+            },
+            live,
+            defaults,
+        ))
+    }
+
+    fn compile_projection(
+        &self,
+        document: &SourceDocument,
+        frontend: &mut CanonicalSourceFrontend,
+        requests: &mut CanonicalDocumentRequests,
+        mut schemas: BTreeMap<String, mech_core::SchemaDraft>,
+        projection: DocumentProjection<'_>,
+        planned: &mut BTreeMap<ExecutionResourceRequest, Value>,
+    ) -> MResult<(
+        CanonicalSourceProgram,
+        Option<CanonicalSourceProgram>,
+        BTreeMap<String, Value>,
+    )> {
+        // With no other source to plan, ask for lexical read contracts only
+        // when a schema is needed. Explicit contexts and take/send grants
+        // are checked in their defining module, with its aliases in scope.
+        let mut pending = match projection {
+            DocumentProjection::Root { unit, .. } if unit.imports.is_empty() => {
+                Some(&unit.index.root)
+            }
+            _ => None,
+        };
+        let mut admit = |frontend: &mut CanonicalSourceFrontend,
+                         requests: &mut CanonicalDocumentRequests|
+         -> MResult<()> {
+            if let Some(index) = pending.take() {
+                *requests =
+                    self.canonical_document_requests(frontend, index, &document.document())?;
+            }
+            Ok(())
+        };
+        let empty = BTreeSet::new();
+        let (external, published, modules) = match projection {
+            DocumentProjection::Inputs(names) => (names, &empty, None),
+            DocumentProjection::Static(names) => (&empty, names, None),
+            DocumentProjection::Exports(modules) | DocumentProjection::Root { modules, .. } => {
+                (&empty, &empty, Some(modules))
+            }
+        };
+        // Keep the selected graph's exact read dependencies. A detached
+        // value is a representative, never a replacement for a live read.
+        let select = |program: CanonicalSourceProgram| match projection {
+            DocumentProjection::Static(names) => program
                 .retain_static_outputs(names)
                 .map_err(|error| canonical_compilation_error(error.to_string())),
-            None => Ok(program),
+            _ => Ok(program),
         };
         #[cfg(all(feature = "compiler", not(feature = "no_std")))]
-        if checked {
-            let mut planned = BTreeMap::new();
+        if frontend.needs_type_environment(&document.document()) {
+            let entry = match projection {
+                DocumentProjection::Root { unit, .. } => Some(unit.entry_name()),
+                _ => None,
+            };
+            if entry.is_none() && !requests.writes.is_empty() {
+                return Err(canonical_compilation_error(
+                    "detached projections cannot stage provider writes",
+                ));
+            }
+            let mut inferred = CanonicalDocumentRequests::default();
             let mut planning_error = None;
             let (live, defaults) = frontend
-                .compile_checked_document_with_observations(
+                .compile_document_projection(
+                    entry.unwrap_or("main"),
                     &document.document(),
                     Arc::clone(&self.function_catalog),
                     &schemas,
                     external,
-                    published.unwrap_or(&BTreeSet::new()),
+                    published,
                     self.graph_options,
-                    reads,
+                    entry.is_none().then_some(&requests.reads),
+                    modules,
                     |provider, path| {
-                        self.checked_observation_schema(reads, &mut planned, provider, path)
-                            .map_err(|error| {
+                        let mut lookup = || {
+                            let reads = if matches!(projection, DocumentProjection::Root { unit, .. } if unit.imports.is_empty()) {
+                                admit(&mut self.frontend(document), &mut inferred)?;
+                                &inferred.reads
+                            } else {
+                                &requests.reads
+                            };
+                            self.checked_observation_schema(reads, planned, provider, path)
+                        };
+                        lookup().map_err(|error| {
                                 let message = error.display_message();
                                 planning_error = Some(error);
                                 message
@@ -1028,13 +1104,14 @@ impl<'a> ProgramCompilerView<'a> {
                 .map_err(|message| {
                     planning_error.unwrap_or_else(|| canonical_compilation_error(message))
                 })?;
+            if entry.is_some() {
+                return Ok((live, defaults, BTreeMap::new()));
+            }
             let live = select(live)?;
-            // Validate declared input kinds as well as inferred ones. A
-            // representative initializes a detached projection only. The
-            // executable still receives an observation at every live use.
+            let mut samples = BTreeMap::new();
             for input in &live.program().inputs {
-                if let Some(request) = reads.get(&input.name) {
-                    let value = self.checked_observation_value(&mut planned, request)?;
+                if let Some(request) = requests.reads.get(&input.name) {
+                    let value = self.checked_observation_value(planned, request)?;
                     value
                         .rebind(input.schema, value.shape(), live.schemas())
                         .map_err(|error| {
@@ -1043,50 +1120,43 @@ impl<'a> ProgramCompilerView<'a> {
                                 input.name
                             ))
                         })?;
-                    values.insert(input.name.clone(), value.clone());
+                    samples.insert(input.name.clone(), value.clone());
                 }
             }
-            return Ok((
-                CanonicalDocumentPlanning {
-                    reads: requests.reads,
-                    values,
-                },
-                live,
-                defaults,
-            ));
+            return Ok((live, defaults, samples));
         }
+        admit(frontend, requests)?;
         let (read_schemas, samples) =
             requests.plan(|read| self.resources.plan_read(read).map(Some))?;
         schemas.extend(read_schemas);
-        values.extend(samples);
-        let writes = requests.writes;
-        let context = CanonicalDocumentPlanning {
-            reads: requests.reads,
-            values,
-        };
-        let (live, defaults) = if let Some(names) = published {
-            frontend
-                .compile_document_with_planning_contract_schema_drafts(
-                    &document.document(),
-                    Arc::clone(&self.function_catalog),
-                    schemas,
-                    writes,
-                    external,
-                    names,
-                    &BTreeSet::new(),
-                )
-                .map(|program| (program, None))
-        } else {
+        let (live, defaults) = if matches!(projection, DocumentProjection::Inputs(_)) {
             frontend.compile_document_with_input_defaults(
                 &document.document(),
                 Arc::clone(&self.function_catalog),
                 schemas,
-                writes,
+                requests.writes.clone(),
                 external,
             )
+        } else {
+            let compile = if matches!(projection, DocumentProjection::Root { interactive: true, .. }) {
+                CanonicalSourceFrontend::compile_interactive_document_with_planning_contract_schema_drafts
+            } else {
+                CanonicalSourceFrontend::compile_document_with_planning_contract_schema_drafts
+            };
+            compile(
+                frontend,
+                &document.document(),
+                Arc::clone(&self.function_catalog),
+                schemas,
+                requests.writes.clone(),
+                external,
+                published,
+                modules.unwrap_or(&empty),
+            )
+                .map(|program| (program, None))
         }
         .map_err(|error| canonical_compilation_error(error.to_string()))?;
-        Ok((context, select(live)?, defaults))
+        Ok((select(live)?, defaults, samples))
     }
 
     fn bind_planning_projection(
@@ -1718,10 +1788,15 @@ impl<'a> ProgramCompilerView<'a> {
         if interactive && let Some(boundary) = self.retained_result_boundary {
             frontend = frontend.with_retained_result_boundary(boundary);
         }
+        // Only interface imports participate in the consumer's type
+        // environment. A value-only dependency checks its own declarations
+        // and hands over the exact representable exports.
+        let linked = graph.requested > 1 || graph.requires_source_linking()?;
         #[cfg(all(feature = "compiler", not(feature = "no_std")))]
-        let checked = graph.units.iter().any(|unit| {
-            canonical_frontend(&unit.document).needs_type_environment(&unit.document.document())
-        });
+        let checked = linked
+            && graph.units.iter().any(|unit| {
+                canonical_frontend(&unit.document).needs_type_environment(&unit.document.document())
+            });
         #[cfg(not(all(feature = "compiler", not(feature = "no_std"))))]
         let checked = false;
         let result = if checked {
@@ -1732,10 +1807,8 @@ impl<'a> ProgramCompilerView<'a> {
             #[cfg(not(all(feature = "compiler", not(feature = "no_std"))))]
             unreachable!()
         } else {
-            let linked = graph.requested > 1
-                || (!interactive && first.source.is_some() && graph.requires_source_linking()?);
             let mut admitted = self.admit_document_inputs(&graph, context, Some(frontend))?;
-            if linked {
+            if graph.requested > 1 || (linked && !interactive && first.source.is_some()) {
                 self.compile_linked_resolved_roots(&graph, context, admitted)?
             } else {
                 let imports = self.snapshot_imports(&graph, context, &mut admitted)?;
@@ -1766,21 +1839,19 @@ impl<'a> ProgramCompilerView<'a> {
         &self,
         unit: &DocumentUnit,
         frontend: CanonicalSourceFrontend,
-        requests: CanonicalDocumentRequests,
+        mut requests: CanonicalDocumentRequests,
         imports: Vec<crate::resolver::CanonicalResolvedImport>,
-        context: &CanonicalGraphCompilation<'_>,
+        context: &mut CanonicalGraphCompilation<'_>,
         purpose: CanonicalGraphPurpose<'_>,
         interactive: bool,
     ) -> MResult<(CanonicalSourceProgram, usize)> {
         use crate::resolver::{CanonicalDocumentCompilation, SourceScope, canonical_import_values};
         let document = &unit.document;
         let index = &unit.index;
-        let frontend = frontend.with_imported_enum_qualifiers(context.enum_qualifiers()?);
+        let mut frontend = frontend.with_imported_enum_qualifiers(context.enum_qualifiers()?);
         let imported = canonical_import_values(&index.root, &SourceScope::Program, &imports)
             .map_err(|error| canonical_compilation_error(error.to_string()))?;
-        let (mut schemas, planned_reads) =
-            requests.plan(|request| self.resources.plan_read(request).map(Some))?;
-        let CanonicalDocumentRequests { reads, writes, .. } = requests;
+        let mut schemas = BTreeMap::new();
         for (name, value) in imported {
             schemas.insert(
                 name,
@@ -1789,11 +1860,6 @@ impl<'a> ProgramCompilerView<'a> {
                 ),
             );
         }
-        let compile = if interactive {
-            CanonicalSourceFrontend::compile_interactive_document_with_planning_contract_schema_drafts
-        } else {
-            CanonicalSourceFrontend::compile_document_with_planning_contract_schema_drafts
-        };
         let mut modules: BTreeSet<_> = imports
             .iter()
             .filter_map(|import| {
@@ -1807,17 +1873,27 @@ impl<'a> ProgramCompilerView<'a> {
         if let CanonicalGraphPurpose::RetainedPlan(known) = purpose {
             modules.extend(known.iter().cloned());
         }
-        let program = compile(
-            &frontend,
-            &document.document(),
-            Arc::clone(&self.function_catalog),
+        let mut detached_reads = BTreeMap::new();
+        let (projection, samples) = if purpose == CanonicalGraphPurpose::Dependency {
+            (DocumentProjection::Exports(&modules), &mut detached_reads)
+        } else {
+            (
+                DocumentProjection::Root {
+                    modules: &modules,
+                    interactive,
+                    unit,
+                },
+                &mut context.checked_reads,
+            )
+        };
+        let (program, _, planned_reads) = self.compile_projection(
+            document,
+            &mut frontend,
+            &mut requests,
             schemas,
-            writes,
-            &BTreeSet::new(),
-            &BTreeSet::new(),
-            &modules,
-        )
-        .map_err(|error| canonical_compilation_error(error.to_string()))?;
+            projection,
+            samples,
+        )?;
         let compilation = CanonicalDocumentCompilation {
             index: index.root.clone(),
             scope: SourceScope::Program,
@@ -1853,7 +1929,7 @@ impl<'a> ProgramCompilerView<'a> {
                 .map_err(|error| canonical_compilation_error(error.to_string()))?;
             Ok((program, 0))
         } else {
-            bind_canonical_live_reads(program, reads)
+            bind_canonical_live_reads(program, requests.reads)
         }
     }
 
@@ -1977,8 +2053,13 @@ impl<'a> ProgramCompilerView<'a> {
             } else {
                 self.frontend(doc)
             };
-            let requests =
-                self.canonical_document_requests(&mut frontend, &unit.index.root, &doc.document())?;
+            // A single root has no earlier producer to authorize. Defer
+            // schema requests to the first use during projection.
+            let requests = if graph.units.len() == 1 {
+                CanonicalDocumentRequests::default()
+            } else {
+                self.canonical_document_requests(&mut frontend, &unit.index.root, &doc.document())?
+            };
             result.insert(id, (frontend, requests));
         }
         Ok(result)
@@ -1990,10 +2071,6 @@ impl<'a> ProgramCompilerView<'a> {
         context: &mut CanonicalGraphCompilation<'_>,
     ) -> MResult<Vec<crate::resolver::CanonicalResolvedImport>> {
         let graph = self.resolve_documents(vec![DocumentUnit::rooted(source.clone())?], context)?;
-        #[cfg(all(feature = "compiler", not(feature = "no_std")))]
-        for unit in &graph.units[1..] {
-            require_artifact_syntax(&unit.document)?;
-        }
         let mut admitted = self.admit_document_inputs(&graph, context, None)?;
         self.snapshot_imports(&graph, context, &mut admitted)
     }
@@ -2001,7 +2078,7 @@ impl<'a> ProgramCompilerView<'a> {
     fn snapshot_imports(
         &self,
         graph: &ResolvedDocuments,
-        context: &CanonicalGraphCompilation<'_>,
+        context: &mut CanonicalGraphCompilation<'_>,
         admitted: &mut BTreeMap<usize, (CanonicalSourceFrontend, CanonicalDocumentRequests)>,
     ) -> MResult<Vec<crate::resolver::CanonicalResolvedImport>> {
         let mut exports = BTreeMap::<usize, BTreeMap<String, crate::RuntimeValueSnapshot>>::new();

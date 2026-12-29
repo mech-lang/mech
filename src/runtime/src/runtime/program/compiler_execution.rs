@@ -6,6 +6,17 @@ use mech_engine::draft16::{Interface, Program};
 #[cfg(all(feature = "compiler", not(feature = "no_std")))]
 use mech_syntax::draft16::identifier;
 
+#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+impl DocumentUnit {
+    pub(super) fn entry_name(&self) -> &str {
+        self.source
+            .as_ref()
+            .and_then(|r| std::path::Path::new(&r.name).file_stem()?.to_str())
+            .filter(|n| identifier(n).is_ok())
+            .unwrap_or("main")
+    }
+}
+
 pub struct ExecutableProgram {
     pub(in crate::runtime::program) artifact: Arc<ProgramArtifact>,
     pub(in crate::runtime::program) interactive: bool,
@@ -245,13 +256,7 @@ impl ProgramCompilerView<'_> {
         let mut next = 0;
         for id in 0..documents.requested {
             names.entry(id).or_insert_with(|| {
-                let mut key = documents.units[id]
-                    .source
-                    .as_ref()
-                    .and_then(|r| std::path::Path::new(&r.name).file_stem()?.to_str())
-                    .filter(|n| identifier(n).is_ok())
-                    .unwrap_or("main")
-                    .to_owned();
+                let mut key = documents.units[id].entry_name().to_owned();
                 while !used.insert(key.clone()) {
                     key = format!("root-{next}");
                     next += 1;

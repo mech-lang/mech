@@ -186,7 +186,7 @@ impl CanonicalSourceFrontend {
             -> Result<Option<(String, mech_core::BuiltinScalarKind)>, String>,
     ) -> Result<crate::draft16::Module, String> {
         let module = crate::draft16::Module::empty(name, CatalogScope::new(catalog)?)?;
-        self.collect_checked_module(document, imports, module, &mut resolve)
+        self.collect_checked_module(document, imports, module, None, None, &mut resolve)
     }
 
     /// Check another retained root using the previous requested root's
@@ -202,7 +202,7 @@ impl CanonicalSourceFrontend {
     ) -> Result<crate::draft16::Module, String> {
         let mut module = crate::draft16::Module::empty(name, CatalogScope::new(catalog)?)?;
         module.ordered_root(document.syntax(), previous)?;
-        self.collect_checked_module(document, imports, module, resolve)
+        self.collect_checked_module(document, imports, module, None, None, resolve)
     }
 
     pub(super) fn collect_checked_module(
@@ -210,12 +210,20 @@ impl CanonicalSourceFrontend {
         document: &DocumentSyntax,
         imports: &[crate::draft16::Interface],
         mut module: crate::draft16::Module,
+        resolved: Option<&BTreeSet<String>>,
+        snapshot: Option<&mut Vec<ExportDeclarationSyntax>>,
         mut resolve: impl FnMut(&str, &str) -> Result<Option<(String, BuiltinScalarKind)>, String>,
     ) -> Result<crate::draft16::Module, String> {
         reject_recovered_syntax(document).map_err(|e| e.to_string())?;
         let (mut units, mut exports) = (Vec::new(), Vec::new());
         collect_document_units(document.syntax(), &mut units, &mut exports)
             .map_err(|e| e.to_string())?;
+        // Value imports have already been selected and authorized by the
+        // source resolver. The module checker still owns catalog calls and
+        // contexts. Carry value exports to the graph's publication boundary.
+        if let Some(output) = snapshot {
+            *output = std::mem::take(&mut exports);
+        }
         let mut declarations = if let Some(root) = &mut module.ordered {
             if units.iter().any(|unit| {
                 matches!(
@@ -235,6 +243,21 @@ impl CanonicalSourceFrontend {
         let mut enums = Vec::new();
         let mut machines = Vec::new();
         let members = root_nodes(units, |unit| match unit {
+            DocumentUnit::ResolverDeclaration(node)
+                if resolved.is_some() && node.kind() == SyntaxKind::ImportDeclaration =>
+            {
+                false
+            }
+            DocumentUnit::Import(import) => !resolved.is_some_and(|modules| {
+                import
+                    .body()
+                    .and_then(|body| {
+                        document_imports::catalog_module(&body, import.syntax())
+                            .ok()
+                            .flatten()
+                    })
+                    .is_some_and(|module| modules.contains(&module))
+            }),
             DocumentUnit::FsmSpecification(n) => {
                 machines.push(DocumentUnit::FsmSpecification(n.clone()));
                 false
@@ -793,6 +816,46 @@ fn reject_isolated_nominal_declarations(units: &[DocumentUnit]) -> Result<(), So
     Ok(())
 }
 
+/// Publish lexical exports from the actual producer edges. Both the
+/// name and the output ordinal survive the resolver's value handoff.
+pub(super) fn publish_document_exports(
+    builder: &mut SemanticBuilder,
+    exports: &[ExportDeclarationSyntax],
+    mut resolve: impl FnMut(
+        &mut SemanticBuilder,
+        &str,
+        &SyntaxNode,
+    ) -> Result<Option<PendingValue>, SourceSemanticError>,
+) -> Result<Vec<SourceDocumentExport>, SourceSemanticError> {
+    let mut document_exports = Vec::new();
+    let mut exported_names = BTreeSet::new();
+    for export in exports {
+        let name_node = builder.required(export.name(), export.syntax(), "an exported name")?;
+        let name = node_text(name_node.syntax())?;
+        if !exported_names.insert(name.clone()) {
+            return Err(SourceSemanticError {
+                code: "source-semantics/duplicate-export",
+                message: format!("document exports {name} more than once"),
+                anchor: SourceSemanticAnchor::for_node(export.syntax()),
+            });
+        }
+        let value =
+            resolve(builder, &name, export.syntax())?.ok_or_else(|| SourceSemanticError {
+                code: "source-semantics/unknown-export",
+                message: format!("document exports undefined binding {name}"),
+                anchor: SourceSemanticAnchor::for_node(export.syntax()),
+            })?;
+        let output = u32::try_from(builder.outputs.len()).map_err(|_| SourceSemanticError {
+            code: "source-semantics/output-identity-exhausted",
+            message: "canonical output count exceeds SourceProgram identity space".to_owned(),
+            anchor: SourceSemanticAnchor::for_node(export.syntax()),
+        })?;
+        builder.publish(&name, None, value, name_node.syntax());
+        document_exports.push(SourceDocumentExport { output, name });
+    }
+    Ok(document_exports)
+}
+
 fn compile_collected_document(
     checked_contexts: Option<Arc<ContextRecords>>,
     owner: DocumentScopeId,
@@ -906,36 +969,15 @@ fn compile_collected_document(
         retained_result_boundary.is_some(),
     )?;
     let mut output_bindings = vec![result];
-    let mut document_exports = Vec::new();
-    let mut exported_names = BTreeSet::new();
-    for export in exports {
-        let name_node = builder.required(export.name(), export.syntax(), "an exported name")?;
-        let name = node_text(name_node.syntax())?;
-        if !exported_names.insert(name.clone()) {
-            return Err(SourceSemanticError {
-                code: "source-semantics/duplicate-export",
-                message: format!("document exports {name} more than once"),
-                anchor: SourceSemanticAnchor::for_node(export.syntax()),
-            });
-        }
-        let binding = builder
-            .bindings
-            .get(&name)
-            .copied()
-            .ok_or_else(|| SourceSemanticError {
-                code: "source-semantics/unknown-export",
-                message: format!("document exports undefined binding {name}"),
-                anchor: SourceSemanticAnchor::for_node(export.syntax()),
-            })?;
-        let value = builder.read_document_binding(binding, export.syntax())?;
-        let output = u32::try_from(builder.outputs.len()).map_err(|_| SourceSemanticError {
-            code: "source-semantics/output-identity-exhausted",
-            message: "canonical output count exceeds SourceProgram identity space".to_owned(),
-            anchor: SourceSemanticAnchor::for_node(export.syntax()),
+    let document_exports =
+        publish_document_exports(&mut builder, &exports, |builder, name, syntax| {
+            builder
+                .bindings
+                .get(name)
+                .copied()
+                .map(|binding| builder.read_document_binding(binding, syntax))
+                .transpose()
         })?;
-        builder.publish(&name, None, value, name_node.syntax());
-        document_exports.push(SourceDocumentExport { output, name });
-    }
     for output_name in published_bindings {
         let decoded = crate::decode_interactive_symbol_output_name(output_name);
         if decoded.is_none()
@@ -2679,8 +2721,20 @@ pub(super) fn has_linked_exports(
     if exports.is_empty() {
         return Ok(false);
     }
-    let names = exports.iter().filter_map(ExportDeclarationSyntax::name)
-        .map(|name| node_text(name.syntax())).collect::<Result<BTreeSet<_>, _>>()?;
+    if include_kinds
+        && exports
+            .iter()
+            .any(|export| export.kind_selector().is_some())
+    {
+        return Ok(true);
+    }
+    // Prove a value-only handoff from the actual declarations. A generic
+    // constructor or a re-export need not have a simple local kind name.
+    let mut names = exports
+        .iter()
+        .filter_map(ExportDeclarationSyntax::name)
+        .map(|name| node_text(name.syntax()))
+        .collect::<Result<BTreeSet<_>, _>>()?;
     let mut pending = units.iter().collect::<Vec<_>>();
     while let Some(unit) = pending.pop() {
         match unit {
@@ -2689,16 +2743,17 @@ pub(super) fn has_linked_exports(
             {
                 return Ok(true);
             }
-            DocumentUnit::Kind(kind) if include_kinds => {
-                if let Some(name) = kind.name() && names.contains(&node_text(name.syntax())?) {
-                    return Ok(true);
-                }
+            DocumentUnit::Statement(node) if include_kinds => {
+                Declarations::visit_values(node, |stem| {
+                    names.remove(&node_text(stem)?);
+                    Ok(())
+                })?;
             }
             DocumentUnit::Fence(_, _, children) => pending.extend(children),
             _ => {}
         }
     }
-    Ok(false)
+    Ok(include_kinds && !names.is_empty())
 }
 
 enum OrderedRootExport {

@@ -58,7 +58,15 @@ impl Declarations {
     /// Bind the retained identifiers in source order. Diagnostics highlight
     /// each stem and leave its annotation and initializer outside the range.
     pub(crate) fn bind_values(&mut self, node: &SyntaxNode) -> Result<(), SourceSemanticError> {
-        let mut bind = |stem: &SyntaxNode| self.bind(&node_text(stem)?, Role::Value, None, stem);
+        Self::visit_values(node, |stem| {
+            self.bind(&node_text(stem)?, Role::Value, None, stem)
+        })
+    }
+
+    pub(super) fn visit_values(
+        node: &SyntaxNode,
+        mut bind: impl FnMut(&SyntaxNode) -> Result<(), SourceSemanticError>,
+    ) -> Result<(), SourceSemanticError> {
         if let Some(stem) = VariableDefineSyntax::cast(node.clone())
             .and_then(|d| d.variable())
             .and_then(|v| v.stem())
