@@ -384,6 +384,71 @@ impl CanonicalSourceFrontend {
         self.compile_checked_graph(document, program, entry, catalog, Default::default())
     }
 
+    /// Explicit host values enter checking through their closed schemas.
+    /// Only projection binding sees samples. Never run host effects to find
+    /// a declaration default or a requested static symbol.
+    pub fn compile_checked_document_with_inputs(
+        &self,
+        document: &DocumentSyntax,
+        catalog: Arc<mech_core::FunctionCatalog>,
+        schemas: &BTreeMap<String, SchemaDraft>,
+        external: &BTreeSet<String>,
+        published: &BTreeSet<String>,
+        options: Optimizations,
+    ) -> Result<(CanonicalSourceProgram, Option<CanonicalSourceProgram>), String> {
+        let mut module = Module::empty("main", CatalogScope::new(Some(catalog.clone()))?)?;
+        for (name, schema) in schemas {
+            let ty = ResolvedType::from_schema_body(&schema.body, &schema.dimension_parameters)
+                .map_err(|e| e.to_string())?;
+            let kind = crate::draft16::platform_kind(ty.kind())?;
+            if aggregates::storage_key(&kind).is_some()
+                || !schema.dimension_parameters.is_empty()
+                || SemanticBuilder::checked_payload_schema(&kind, document.syntax())
+                    .map_err(|e| e.to_string())?
+                    != *schema
+            {
+                return Err(format!(
+                    "host input {name} needs an exact closed representation"
+                ));
+            }
+            module.host_inputs.insert(name.clone(), kind);
+        }
+        module.external_definitions.clone_from(external);
+        let module = self.collect_checked_module(document, &[], module, |_, _| Ok(None))?;
+        if !module.requirements().is_empty() || !module.handlers.is_empty() {
+            return Err("explicit host projections cannot detach a provider or handler".into());
+        }
+        let mut program = Program::default();
+        program.link(module)?;
+        let mut projection = (!external.is_empty()).then(output_projection::InputDefaults::default);
+        let graph = self
+            .emit_checked_graph(
+                document,
+                &program,
+                "main",
+                catalog,
+                options,
+                published,
+                projection.as_mut(),
+            )
+            .map_err(|e| e.to_string())?;
+        // Host samples store the representation alone. A synthetic output
+        // can carry a unit even when the caller selected no named quantity.
+        for name in published {
+            if let Some(output) = graph.named_output(name)
+                && graph.output_keys.contains_key(&(output as u32))
+            {
+                return Err(format!("host port {name} would lose its checked kind"));
+            }
+        }
+        if let Some(projection) = projection {
+            let (live, init) = projection.split(graph).map_err(|e| e.to_string())?;
+            Ok((live, Some(init)))
+        } else {
+            Ok((graph, None))
+        }
+    }
+
     pub fn compile_checked_graph(
         &self,
         document: &DocumentSyntax,
@@ -391,6 +456,27 @@ impl CanonicalSourceFrontend {
         entry: &str,
         catalog: Arc<mech_core::FunctionCatalog>,
         options: crate::draft16::Optimizations,
+    ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
+        self.emit_checked_graph(
+            document,
+            program,
+            entry,
+            catalog,
+            options,
+            &BTreeSet::new(),
+            None,
+        )
+    }
+
+    fn emit_checked_graph(
+        &self,
+        document: &DocumentSyntax,
+        program: &Program,
+        entry: &str,
+        catalog: Arc<mech_core::FunctionCatalog>,
+        options: Optimizations,
+        published: &BTreeSet<String>,
+        projection: Option<&mut output_projection::InputDefaults>,
     ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
         reject_recovered_syntax(document)?;
         let source = document.syntax();
@@ -425,7 +511,7 @@ impl CanonicalSourceFrontend {
         inliner.builder.collection_identities = options.tagging;
         inliner.builder.ieee_intermediates = self.ieee_intermediates;
         inliner.builder.retained_result_boundary = self.retained_result_boundary;
-        inliner.emit_document(document, module)
+        inliner.emit_document(document, module, published, projection)
     }
 }
 
@@ -687,19 +773,35 @@ impl<'a> Inliner<'a, '_> {
         mut self,
         document: &DocumentSyntax,
         module: &'a Module,
+        published: &BTreeSet<String>,
+        projection: Option<&mut output_projection::InputDefaults>,
     ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
         let source = self.source;
         let mut env = Bindings::default();
         let mut writes = BTreeMap::new();
         let mut selectors = BTreeMap::new();
-        let mut state_units = BTreeMap::new();
-        let mut private_states = BTreeMap::new();
+        let mut state_keys = BTreeMap::new();
         let mut observed = BTreeMap::new();
         let mut output_keys = BTreeMap::new();
         let mut bindings = Vec::new();
         let mut last = None;
         let mut last_syntax = source;
         let mut retained_kind = None;
+        self.builder
+            .external_definitions
+            .clone_from(&module.external_definitions);
+        self.builder.input_defaults = projection.as_ref().map(|_| Default::default());
+        for (name, kind) in &module.host_inputs {
+            let schema = SemanticBuilder::checked_payload_schema(kind, source)?;
+            self.builder
+                .input_schema_overrides
+                .insert(name.clone(), schema);
+            let edge = self.builder.input_for_name(name.clone(), source)?;
+            env.bind_edge(name, edge, kind);
+            if published.contains(name) {
+                bindings.push((name.as_str(), edge, None));
+            }
+        }
         let mut handlers = module.scheduled_handlers().peekable();
         let mut covered = module.global_requirements().to_vec();
         self.begin_effects(module.global_requirements(), None)?;
@@ -768,6 +870,12 @@ impl<'a> Inliner<'a, '_> {
                 env.values.insert(name, Operand::Selector(slot));
                 continue;
             }
+            let start = (
+                self.builder.nodes.len(),
+                self.builder.states.len(),
+                self.builder.constraints.len(),
+                self.builder.outputs.len(),
+            );
             let initializer = self.literal_initializer(module, stmt);
             let Some(mut operand) = env.statement(
                 module,
@@ -787,7 +895,19 @@ impl<'a> Inliner<'a, '_> {
             {
                 let kind = self.binding_kind(module, stmt)?;
                 let key = aggregates::storage_key(kind);
-                if *mutable {
+                let external = module.external_definitions.contains(name);
+                if (external || published.contains(name)) && (kind.affine() || key.is_some()) {
+                    return Err(
+                        self.unsupported(&format!("host port {name} would lose its checked kind"))
+                    );
+                }
+                if external {
+                    edge = self.builder.external_definition(
+                        name, edge, syntax, syntax, start.0, start.1, start.2, start.3,
+                    )?;
+                    env.bind_edge(name, edge, kind);
+                    operand = Operand::Value(edge, kind, None);
+                } else if *mutable {
                     edge = self.retained_value(name, edge, kind)?;
                     let PendingValue::State(id) = edge else {
                         unreachable!()
@@ -808,16 +928,17 @@ impl<'a> Inliner<'a, '_> {
                     self.emission.samples.insert(name.to_owned(), edge);
                     operand = Operand::Value(edge, kind, None);
                     if let Some(key) = key {
-                        if kind.has_nominal_payload() {
-                            private_states.insert(id, key);
+                        let identity = if kind.has_nominal_payload() {
+                            SemanticIdentity::Opaque(key)
                         } else {
-                            state_units.insert(name.clone(), key);
-                        }
+                            SemanticIdentity::Public(key)
+                        };
+                        state_keys.insert(id, identity);
                     }
                 }
                 if !kind.has_nominal_payload()
                     && !kind.affine()
-                    && (*mutable || !module.handlers.is_empty())
+                    && (*mutable || !module.handlers.is_empty() || published.contains(name))
                 {
                     bindings.push((name.as_str(), edge, key));
                 }
@@ -871,17 +992,17 @@ impl<'a> Inliner<'a, '_> {
             }
             self.builder.publish_interactive_binding(name, edge, source);
         }
+        self.builder.publish_input_defaults()?;
         self.builder.order_document_state_writers();
-        let mut graph = self.builder.finish()?;
+        let mut graph = self.builder.finish_with_projection(projection)?;
         for (name, (_, kind, request)) in observed {
             if let Some(key) = aggregates::storage_key(kind) {
                 graph.observation_units.insert(name.clone(), key);
             }
             graph = graph.bind_resource_input(&name, request)?;
         }
-        graph.state_units = state_units;
+        graph.state_keys = state_keys;
         graph.callback_selectors = selectors;
-        graph.private_states = private_states;
         graph.output_keys = output_keys;
         graph.document_owner = Some(document.scope_id());
         graph.document_outputs = Box::new([result]);

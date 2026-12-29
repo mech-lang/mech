@@ -188,6 +188,193 @@ offset(x<m>) => <m> := x + 2<m>.
 }
 
 #[test]
+fn explicit_inputs_keep_live_ports_and_defaults_across_checked_quantities() {
+    use crate::RuntimeHostInputValue::F32;
+    use std::collections::{BTreeMap, BTreeSet};
+    let mut compiler = RuntimeBuilder::new()
+        .function_catalog(mech_stdlib::source_native_plan_catalog())
+        .build_compiler()
+        .unwrap();
+    let external = BTreeSet::from(["port".to_owned()]);
+    for prefix in ["", "distance<m> := 1\n"] {
+        let closed =
+            super::canonical_planning_test_document(&format!("{prefix}answer := 42f32\nanswer"));
+        let expected = BTreeMap::from([("answer".to_owned(), F32(42.))]);
+        assert_eq!(
+            compiler
+                .evaluate_static_document_symbols(&closed, &["answer"])
+                .unwrap(),
+            expected
+        );
+        assert_eq!(
+            compiler
+                .evaluate_static_document_symbols_with_inputs(
+                    &closed,
+                    &BTreeMap::from([("unused".to_owned(), F32(1.))]),
+                    &["answer"],
+                )
+                .unwrap(),
+            expected
+        );
+        for (name, body, default, value) in [
+            ("port", "next := port + 2f32\nnext", 40., 52.),
+            (
+                "sample",
+                "port := sample + 2f32\nnext := port + 2f32\nnext",
+                42.,
+                52.,
+            ),
+            (
+                "sample",
+                "port := 0f32\nnext := 25f32 / port\nnext",
+                0.,
+                0.5,
+            ),
+        ] {
+            let supplied = BTreeMap::from([(name.to_owned(), F32(40.))]);
+            let doc = super::canonical_planning_test_document(&format!("{prefix}{body}"));
+            let (product, defaults) = compiler
+                .compile_document_artifact_with_input_initializers(&doc, &supplied, &external)
+                .unwrap();
+            assert_eq!(
+                defaults,
+                BTreeMap::from([("port".to_owned(), F32(default))])
+            );
+            super::assert_live_port(product.artifact(), value);
+            let bytes = mech_engine::encode_program_artifact_sections(product.artifact()).unwrap();
+            let decoded = mech_engine::decode_program_artifact_sections(&bytes).unwrap();
+            super::assert_live_port(&decoded, value);
+        }
+        let supplied = BTreeMap::from([("port".to_owned(), F32(40.))]);
+        let doc = super::canonical_planning_test_document(&format!(
+            "{prefix}offset := port + 2f32\nnext := offset + 1f32\nnext"
+        ));
+        let (_, defaults) = compiler
+            .compile_document_artifact_with_input_initializers(
+                &doc,
+                &supplied,
+                &BTreeSet::from(["port".to_owned(), "offset".to_owned()]),
+            )
+            .unwrap();
+        assert_eq!(defaults["port"], F32(40.));
+        assert_eq!(defaults["offset"], F32(42.));
+        let values = compiler
+            .evaluate_static_document_symbols_with_inputs(&doc, &supplied, &["offset"])
+            .unwrap();
+        assert_eq!(values["offset"], F32(42.));
+    }
+}
+
+#[test]
+fn checked_explicit_inputs_project_only_reachable_state_identities() {
+    use crate::RuntimeHostInputValue::F32;
+    use std::collections::{BTreeMap, BTreeSet};
+
+    let mut compiler = RuntimeBuilder::new()
+        .function_catalog(mech_stdlib::source_native_plan_catalog())
+        .build_compiler()
+        .unwrap();
+    let doc = super::canonical_planning_test_document(
+        "~distance<m> := 1\nanswer := sample + 2f32\nanswer",
+    );
+    let supplied = BTreeMap::from([("sample".to_owned(), F32(40.))]);
+    let values = compiler
+        .evaluate_static_document_symbols_with_inputs(&doc, &supplied, &["answer"])
+        .unwrap();
+    assert_eq!(values["answer"], F32(42.));
+
+    // Retain the second state as an internal dependency, without its
+    // interactive output. Its unit survives the change of state ordinal.
+    let doc = super::canonical_planning_test_document(
+        "~duration<s> := 1\n~distance<m> := 2\ndistance + distance",
+    )
+    .document();
+    let frontend = mech_engine::CanonicalSourceFrontend::default();
+    let mut program = mech_engine::draft16::Program::default();
+    program
+        .link(frontend.check_module(&doc, "main", &[], None).unwrap())
+        .unwrap();
+    let graph = frontend
+        .compile_checked_calls(
+            &doc,
+            &program,
+            "main",
+            mech_stdlib::source_native_plan_catalog(),
+        )
+        .unwrap();
+    let keys = |artifact: &mech_engine::ProgramArtifact| {
+        artifact
+            .slots()
+            .iter()
+            .filter_map(|slot| artifact.state_unit_key(slot.slot))
+            .collect::<Vec<_>>()
+    };
+    let all = keys(&graph.compile_artifact().unwrap());
+    assert_eq!(all.len(), 2);
+    assert_ne!(all[0], all[1]);
+    let retained = graph
+        .retain_static_outputs(&BTreeSet::from(["result".to_owned()]))
+        .unwrap();
+    assert_eq!(retained.program().states.len(), 1);
+    assert_eq!(keys(&retained.compile_artifact().unwrap()), vec![all[1]]);
+}
+
+#[test]
+fn checked_explicit_inputs_reject_unsupported_ports_before_provider_access() {
+    use crate::RuntimeHostInputValue::F32;
+    use std::collections::{BTreeMap, BTreeSet};
+    let sensor = Sensor::default();
+    let mut compiler = RuntimeBuilder::new()
+        .function_catalog(mech_stdlib::source_native_plan_catalog())
+        .resource_provider(Box::new(sensor.clone()))
+        .build_compiler()
+        .unwrap();
+    let supplied = BTreeMap::from([("port".to_owned(), F32(1.))]);
+    let none = BTreeMap::new();
+    let external = BTreeSet::from(["port".to_owned()]);
+    for (body, inputs) in [
+        ("answer := 2f32", &supplied),
+        ("~port := 0f32\nport", &none),
+        ("port<m> := 1\nport", &none),
+        (
+            "@src := test://a/frame{:read(n)}\nanswer := @src/n + port",
+            &supplied,
+        ),
+    ] {
+        let doc = super::canonical_planning_test_document(&format!("distance<m> := 1\n{body}"));
+        assert!(
+            compiler
+                .compile_document_artifact_with_inputs(&doc, inputs, &external)
+                .is_err(),
+            "{body}"
+        );
+        assert_eq!(sensor.planned.load(SeqCst), 0);
+        assert_eq!(sensor.reads.load(SeqCst), 0);
+    }
+    let doc =
+        super::canonical_planning_test_document("distance<m> := 1\nnext := port + 2f32\ndistance");
+    for name in ["distance", "result"] {
+        assert!(
+            compiler
+                .evaluate_static_document_symbols_with_inputs(&doc, &supplied, &[name])
+                .is_err(),
+            "{name}"
+        );
+    }
+    let values = compiler
+        .evaluate_static_document_symbols_with_inputs(&doc, &supplied, &["next"])
+        .unwrap();
+    assert_eq!(values["next"], F32(3.));
+    let doc = super::canonical_planning_test_document(
+        "distance<m> := 1\nresult := port + 2f32\ndistance",
+    );
+    let values = compiler
+        .evaluate_static_document_symbols_with_inputs(&doc, &supplied, &["result"])
+        .unwrap();
+    assert_eq!(values["result"], F32(3.));
+}
+
+#[test]
 fn checked_host_observation_preserves_the_provider_scalar() {
     let source = "@typed := test://typed/value{:read(data)}\ndistance<m> := 1\nsample := @typed/data\nsample";
     for planned in [

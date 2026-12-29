@@ -590,20 +590,11 @@ impl ProgramCompiler {
         names: &[&str],
     ) -> MResult<BTreeMap<String, RuntimeHostInputValue>> {
         let view = self.view();
-        let context = view.canonical_planning_context(document, inputs)?;
         let names = names.iter().map(|name| (*name).to_owned()).collect();
-        let program = context
-            .frontend
-            .compile_document_with_planning_contract_schema_drafts(
-                &document.document(),
-                Arc::clone(&self.function_catalog),
-                context.schemas.clone(),
-                context.writes.clone(),
-                &BTreeSet::new(),
-                &names,
-                &BTreeSet::new(),
-            )
-            .and_then(|program| program.retain_static_outputs(&names))
+        let (context, program, _) =
+            view.plan_document_inputs(document, inputs, &BTreeSet::new(), Some(&names))?;
+        let program = program
+            .retain_static_outputs(&names)
             .map_err(|error| canonical_compilation_error(error.to_string()))?;
         let program = view.bind_planning_projection(program, &context, &BTreeSet::new(), true)?;
         let artifact = program.compile_artifact_with_external_contracts(
@@ -794,10 +785,7 @@ impl<'a> CanonicalGraphCompilation<'a> {
 }
 
 struct CanonicalDocumentPlanning {
-    frontend: CanonicalSourceFrontend,
-    schemas: BTreeMap<String, mech_core::SchemaDraft>,
     reads: BTreeMap<String, ExecutionResourceRequest>,
-    writes: BTreeMap<String, ExecutionResourceRequest>,
     values: BTreeMap<String, Value>,
 }
 
@@ -938,17 +926,45 @@ impl<'a> ProgramCompilerView<'a> {
             .map(|(artifact, _)| ProgramArtifactCompilationProduct::from_artifact(artifact))
     }
 
-    fn canonical_planning_context(
+    fn plan_document_inputs(
         &self,
         document: &SourceDocument,
         inputs: &BTreeMap<String, RuntimeHostInputValue>,
-    ) -> MResult<CanonicalDocumentPlanning> {
+        external: &BTreeSet<String>,
+        published: Option<&BTreeSet<String>>,
+    ) -> MResult<(
+        CanonicalDocumentPlanning,
+        CanonicalSourceProgram,
+        Option<CanonicalSourceProgram>,
+    )> {
+        super::super::limits::enforce_source_byte_limit(
+            self.max_source_bytes,
+            u64::from(document.source().byte_len().0),
+        )?;
         let index = document.index_with_diagnostics()?;
-        #[cfg(all(feature = "compiler", not(feature = "no_std")))]
-        require_artifact_syntax(document)?;
         let mut frontend = self.frontend(document);
-        let (mut schemas, reads, writes, mut values) =
-            self.canonical_document_resources(&mut frontend, &index.root, &document.document())?;
+        #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+        let checked = frontend.needs_type_environment(&document.document());
+        #[cfg(not(all(feature = "compiler", not(feature = "no_std"))))]
+        let checked = false;
+        // A provider read is already an external node in the checked graph.
+        // It cannot be substituted in a detached initializer projection.
+        let (mut schemas, reads, writes, mut values) = if checked {
+            if !index.root.program_contexts().is_empty()
+                || index
+                    .root
+                    .program_imports()
+                    .iter()
+                    .any(|i| matches!(i.alias, Some(SourceImportAlias::Context(_))))
+            {
+                return Err(canonical_compilation_error(
+                    "checked host-input projections cannot detach resource contexts",
+                ));
+            }
+            Default::default()
+        } else {
+            self.canonical_document_resources(&mut frontend, &index.root, &document.document())?
+        };
         for (name, input) in inputs {
             if reads.contains_key(name) {
                 return Err(canonical_compilation_error(format!(
@@ -965,13 +981,44 @@ impl<'a> ProgramCompilerView<'a> {
             );
             values.insert(name.clone(), value);
         }
-        Ok(CanonicalDocumentPlanning {
-            frontend,
-            schemas,
-            reads,
-            writes,
-            values,
-        })
+        let context = CanonicalDocumentPlanning { reads, values };
+        #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+        if checked {
+            let (live, defaults) = frontend
+                .compile_checked_document_with_inputs(
+                    &document.document(),
+                    Arc::clone(&self.function_catalog),
+                    &schemas,
+                    external,
+                    published.unwrap_or(&BTreeSet::new()),
+                    self.graph_options,
+                )
+                .map_err(canonical_compilation_error)?;
+            return Ok((context, live, defaults));
+        }
+        let (live, defaults) = if let Some(names) = published {
+            frontend
+                .compile_document_with_planning_contract_schema_drafts(
+                    &document.document(),
+                    Arc::clone(&self.function_catalog),
+                    schemas,
+                    writes,
+                    external,
+                    names,
+                    &BTreeSet::new(),
+                )
+                .map(|program| (program, None))
+        } else {
+            frontend.compile_document_with_input_defaults(
+                &document.document(),
+                Arc::clone(&self.function_catalog),
+                schemas,
+                writes,
+                external,
+            )
+        }
+        .map_err(|error| canonical_compilation_error(error.to_string()))?;
+        Ok((context, live, defaults))
     }
 
     fn bind_planning_projection(
@@ -1043,21 +1090,8 @@ impl<'a> ProgramCompilerView<'a> {
         ProgramArtifactCompilationProduct,
         BTreeMap<String, RuntimeHostInputValue>,
     )> {
-        super::super::limits::enforce_source_byte_limit(
-            self.max_source_bytes,
-            u64::from(document.source().byte_len().0),
-        )?;
-        let context = self.canonical_planning_context(document, inputs)?;
-        let (live, defaults) = context
-            .frontend
-            .compile_document_with_input_defaults(
-                &document.document(),
-                Arc::clone(&self.function_catalog),
-                context.schemas.clone(),
-                context.writes.clone(),
-                external_input_names,
-            )
-            .map_err(|error| canonical_compilation_error(error.to_string()))?;
+        let (context, live, defaults) =
+            self.plan_document_inputs(document, inputs, external_input_names, None)?;
         let program = self.bind_planning_projection(live, &context, external_input_names, false)?;
         let initializers = if let Some(defaults) = defaults {
             let initializer_program =

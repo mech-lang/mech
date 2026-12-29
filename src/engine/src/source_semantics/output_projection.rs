@@ -78,6 +78,20 @@ impl InputDefaults {
 }
 
 impl CanonicalSourceProgram {
+    // Prefer an explicit binding called result to the implicit output.
+    // Planning and compute projections must use this same precedence.
+    pub(super) fn named_output(&self, name: &str) -> Option<usize> {
+        let outputs = &self.program.outputs;
+        outputs
+            .iter()
+            .position(|output| output.interactive_symbol.as_deref() == Some(name))
+            .or_else(|| outputs.iter().position(|output| output.name == name))
+            .or_else(|| {
+                let encoded = crate::encode_interactive_symbol_output_name(name);
+                outputs.iter().position(|output| output.name == encoded)
+            })
+    }
+
     /// Project the published compute interface to the exact flattened output
     /// paths admitted by the host capability contract.
     ///
@@ -96,24 +110,8 @@ impl CanonicalSourceProgram {
             let (root, suffix) = path
                 .split_once('.')
                 .map_or((path.as_str(), None), |(root, suffix)| (root, Some(suffix)));
-            let encoded = crate::encode_interactive_symbol_output_name(root);
             let output_index = self
-                .program
-                .outputs
-                .iter()
-                .position(|output| output.interactive_symbol.as_deref() == Some(root))
-                .or_else(|| {
-                    self.program
-                        .outputs
-                        .iter()
-                        .position(|output| output.name == root)
-                })
-                .or_else(|| {
-                    self.program
-                        .outputs
-                        .iter()
-                        .position(|output| output.name == encoded)
-                })
+                .named_output(root)
                 .ok_or_else(|| self.unknown_projected_output(path))?;
             let output = &self.program.outputs[output_index];
             let (source, schema) = if let Some(suffix) = suffix {
@@ -253,25 +251,8 @@ impl CanonicalSourceProgram {
     ) -> Result<Self, SourceSemanticError> {
         let mut selected = BTreeSet::new();
         for name in names {
-            let encoded = crate::encode_interactive_symbol_output_name(name);
-            let output = self
-                .program
-                .outputs
-                .iter()
-                .position(|output| output.interactive_symbol.as_deref() == Some(name.as_str()))
-                .or_else(|| {
-                    self.program
-                        .outputs
-                        .iter()
-                        .position(|output| output.name == *name)
-                })
-                .or_else(|| {
-                    self.program
-                        .outputs
-                        .iter()
-                        .position(|output| output.name == encoded)
-                })
-                .ok_or_else(|| SourceSemanticError {
+            let output =
+                self.named_output(name).ok_or_else(|| SourceSemanticError {
                     code: "source-semantics/unknown-published-binding",
                     message: format!("document does not publish requested output {name}"),
                     anchor: self.source_map.outputs.first().copied().unwrap_or(
@@ -369,8 +350,8 @@ impl CanonicalSourceProgram {
             .into_iter()
             .filter_map(|(old, key)| Some((*output_ids.get(&old)?, key)))
             .collect();
-        self.private_states = self
-            .private_states
+        self.state_keys = self
+            .state_keys
             .into_iter()
             .filter_map(|(old, key)| Some((*state_ids.get(&old)?, key)))
             .collect();

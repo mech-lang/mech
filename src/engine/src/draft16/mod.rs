@@ -23,7 +23,7 @@ pub use replacement::SendIntent;
 mod aggregate;
 mod call;
 mod catalog;
-pub(crate) use catalog::declared_type;
+pub(crate) use catalog::{declared_type, platform_kind};
 mod eval;
 #[cfg(test)]
 pub use eval::schema as provider_schema;
@@ -232,6 +232,10 @@ type Instances = BTreeMap<String, Specializations>;
 #[derive(Clone, Debug)]
 pub struct Module {
     pub(crate) ieee_intermediates: bool,
+    // Only the entry has host bindings. Neither a supplied sample nor a
+    // declaration default is evidence about a subsequent turn.
+    pub(crate) host_inputs: BTreeMap<String, Kind>,
+    pub(crate) external_definitions: BTreeSet<String>,
     name: String,
     pub(crate) kinds: Kinds,
     pub(crate) types: crate::source_semantics::DocumentTypes,

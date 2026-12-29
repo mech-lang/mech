@@ -186,8 +186,7 @@ pub struct CanonicalSourceProgram {
     document_exports: Box<[SourceDocumentExport]>,
     compute_region: Option<(String, ComputePlacement)>,
     source_nominal_declarations: Box<[crate::SourceNominalDeclaration]>,
-    state_units: BTreeMap<String, [u8; 32]>,
-    private_states: BTreeMap<u32, [u8; 32]>,
+    state_keys: BTreeMap<u32, SemanticIdentity>,
     output_keys: BTreeMap<u32, SemanticIdentity>,
     callback_selectors: BTreeMap<u32, crate::artifact::CallbackSelector>,
     observation_units: BTreeMap<String, [u8; 32]>,
@@ -634,25 +633,22 @@ impl CanonicalSourceProgram {
             })
             .collect::<Result<Vec<_>, ArtifactBuildError>>()?;
         let mut units = BTreeMap::new();
-        for (name, key) in &self.state_units {
-            let Some(crate::ArtifactSource::Slot(slot)) = artifact
-                .interactive_symbol_bindings()
-                .find(|symbol| symbol.lexical_name == *name)
-                .map(|symbol| symbol.artifact_source)
-            else {
-                return Err(ArtifactBuildError::InvalidInteractiveBinding { name: name.clone() });
-            };
-            units.insert(slot, SemanticIdentity::Public(*key));
-        }
-        for (i, slot) in artifact
+        // State ordinals survive independently of publication. A static
+        // projection may retain a cell without its interactive output.
+        let states = artifact
             .slots()
             .iter()
-            .filter(|s| s.role == crate::SlotRole::State)
-            .enumerate()
-        {
-            if let Some(&key) = self.private_states.get(&(i as u32)) {
-                units.insert(slot.slot, SemanticIdentity::Opaque(key));
-            }
+            .filter(|slot| slot.role == crate::SlotRole::State)
+            .map(|slot| slot.slot)
+            .collect::<Vec<_>>();
+        for (&state, &identity) in &self.state_keys {
+            let slot = states.get(state as usize).ok_or(
+                ArtifactBuildError::SourceGraphReferenceOutOfRange {
+                    reference: "state",
+                    index: state,
+                },
+            )?;
+            units.insert(*slot, identity);
         }
         let mut opaque_outputs = BTreeMap::new();
         for (i, output) in artifact.outputs().iter().enumerate() {
@@ -686,15 +682,12 @@ impl CanonicalSourceProgram {
         }
         let mut selectors = BTreeMap::new();
         for (&state, contract) in &self.callback_selectors {
-            let slot = artifact
-                .slots()
-                .iter()
-                .filter(|s| s.role == crate::SlotRole::State)
-                .nth(state as usize)
-                .ok_or_else(|| ArtifactBuildError::InvalidInteractiveBinding {
+            let slot = states.get(state as usize).ok_or_else(|| {
+                ArtifactBuildError::InvalidInteractiveBinding {
                     name: contract.name.clone(),
-                })?;
-            selectors.insert(slot.slot, contract.clone());
+                }
+            })?;
+            selectors.insert(*slot, contract.clone());
         }
         artifact
             .with_source_nominal_declarations(declarations.into_boxed_slice())?
@@ -6620,6 +6613,84 @@ impl SemanticBuilder {
         Ok(PendingValue::State(state))
     }
 
+    fn publish_input_defaults(&mut self) -> Result<(), SourceSemanticError> {
+        if let Some(defaults) = &mut self.input_defaults {
+            let mut missing = self.external_definitions.iter().collect::<BTreeSet<_>>();
+            for output in &defaults.outputs {
+                missing.remove(&output.name);
+            }
+            for name in missing {
+                // A referenced host input has no definition to lower. Keep its
+                // input edge in both projections. Initialization binds the supplied
+                // sample, while live turns still read the current value.
+                let Some(&ordinal) = self
+                    .input_by_name
+                    .get(name)
+                    .filter(|_| self.input_schema_overrides.contains_key(name))
+                else {
+                    return Err(SourceSemanticError {
+                        code: "source-semantics/unknown-published-binding",
+                        message: format!("no default for requested compute input {name}"),
+                        anchor: self.anchor,
+                    });
+                };
+                defaults.inputs.push(ordinal as usize);
+                defaults.outputs.push(PendingOutput {
+                    name: name.clone(),
+                    interactive_symbol: None,
+                    source: PendingValue::Input(ordinal),
+                    anchor: self.inputs[ordinal as usize].anchor,
+                });
+            }
+            self.outputs.append(&mut defaults.outputs);
+        }
+        Ok(())
+    }
+
+    fn external_definition(
+        &mut self,
+        name: &str,
+        value: PendingValue,
+        syntax: &SyntaxNode,
+        variable: &SyntaxNode,
+        initializer_nodes: usize,
+        initializer_states: usize,
+        initializer_constraints: usize,
+        initializer_outputs: usize,
+    ) -> Result<PendingValue, SourceSemanticError> {
+        let schema = self.schema_draft_of(value)?;
+        if let Some(defaults) = &mut self.input_defaults {
+            defaults.nodes.extend(initializer_nodes..self.nodes.len());
+            defaults
+                .constraints
+                .extend(initializer_constraints..self.constraints.len());
+            defaults.inputs.push(self.inputs.len());
+            defaults.outputs.push(PendingOutput {
+                name: name.to_owned(),
+                interactive_symbol: None,
+                source: value,
+                anchor: SourceSemanticAnchor::for_node(syntax),
+            });
+        } else {
+            self.nodes.truncate(initializer_nodes);
+            self.states.truncate(initializer_states);
+            self.constraints.truncate(initializer_constraints);
+        }
+        self.outputs.truncate(initializer_outputs);
+        let index = u32::try_from(self.inputs.len()).map_err(|_| SourceSemanticError {
+            code: "source-semantics/input-identity-exhausted",
+            message: "canonical input count exceeds SourceProgram identity space".to_owned(),
+            anchor: SourceSemanticAnchor::for_node(syntax),
+        })?;
+        self.input_by_name.insert(name.to_owned(), index);
+        self.inputs.push(PendingInput {
+            name: name.to_owned(),
+            schema,
+            anchor: SourceSemanticAnchor::for_node(variable),
+        });
+        Ok(PendingValue::Input(index))
+    }
+
     fn definition(
         &mut self,
         definition: &VariableDefineSyntax,
@@ -6727,37 +6798,16 @@ impl SemanticBuilder {
             }
             self.declare_state(&name, value, definition.syntax())?
         } else if self.external_definitions.contains(&name) && !local_mutable {
-            let schema = self.schema_draft_of(value)?;
-            if let Some(defaults) = &mut self.input_defaults {
-                defaults.nodes.extend(initializer_nodes..self.nodes.len());
-                defaults
-                    .constraints
-                    .extend(initializer_constraints..self.constraints.len());
-                defaults.inputs.push(self.inputs.len());
-                defaults.outputs.push(PendingOutput {
-                    name: name.clone(),
-                    interactive_symbol: None,
-                    source: value,
-                    anchor: SourceSemanticAnchor::for_node(definition.syntax()),
-                });
-            } else {
-                self.nodes.truncate(initializer_nodes);
-                self.states.truncate(initializer_states);
-                self.constraints.truncate(initializer_constraints);
-            }
-            self.outputs.truncate(initializer_outputs);
-            let index = u32::try_from(self.inputs.len()).map_err(|_| SourceSemanticError {
-                code: "source-semantics/input-identity-exhausted",
-                message: "canonical input count exceeds SourceProgram identity space".to_owned(),
-                anchor: SourceSemanticAnchor::for_node(definition.syntax()),
-            })?;
-            self.input_by_name.insert(name.clone(), index);
-            self.inputs.push(PendingInput {
-                name: name.clone(),
-                schema,
-                anchor: SourceSemanticAnchor::for_node(variable.syntax()),
-            });
-            PendingValue::Input(index)
+            self.external_definition(
+                &name,
+                value,
+                definition.syntax(),
+                variable.syntax(),
+                initializer_nodes,
+                initializer_states,
+                initializer_constraints,
+                initializer_outputs,
+            )?
         } else {
             value
         };
@@ -10793,8 +10843,7 @@ impl SemanticBuilder {
             document_exports: Box::new([]),
             compute_region: None,
             source_nominal_declarations: schemas.declarations,
-            state_units: BTreeMap::new(),
-            private_states: BTreeMap::new(),
+            state_keys: BTreeMap::new(),
             output_keys,
             callback_selectors: BTreeMap::new(),
             observation_units: BTreeMap::new(),

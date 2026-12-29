@@ -167,11 +167,21 @@ impl CanonicalSourceFrontend {
         )
             -> Result<Option<(String, mech_core::BuiltinScalarKind)>, String>,
     ) -> Result<crate::draft16::Module, String> {
+        let module = crate::draft16::Module::empty(name, CatalogScope::new(catalog)?)?;
+        self.collect_checked_module(document, imports, module, &mut resolve)
+    }
+
+    pub(super) fn collect_checked_module(
+        &self,
+        document: &DocumentSyntax,
+        imports: &[crate::draft16::Interface],
+        mut module: crate::draft16::Module,
+        mut resolve: impl FnMut(&str, &str) -> Result<Option<(String, BuiltinScalarKind)>, String>,
+    ) -> Result<crate::draft16::Module, String> {
         reject_recovered_syntax(document).map_err(|e| e.to_string())?;
         let (mut units, mut exports) = (Vec::new(), Vec::new());
         collect_document_units(document.syntax(), &mut units, &mut exports)
             .map_err(|e| e.to_string())?;
-        let mut module = crate::draft16::Module::empty(name, CatalogScope::new(catalog)?)?;
         let mut declarations = Declarations::default();
         // Enum definitions already have a canonical resolver and a durable
         // identity. Install that declaration in the same namespace as aliases
@@ -956,36 +966,7 @@ fn compile_collected_document(
             builder.publish_interactive_binding(&name, value, &last.syntax);
         }
     }
-    if let Some(defaults) = &mut builder.input_defaults {
-        let mut missing = external_definitions.iter().collect::<BTreeSet<_>>();
-        for output in &defaults.outputs {
-            missing.remove(&output.name);
-        }
-        for name in missing {
-            // A referenced host input has no definition to lower. Keep its
-            // input edge in both projections. Initialization binds the supplied
-            // sample, while live turns still read the current value.
-            let Some(&ordinal) = builder
-                .input_by_name
-                .get(name)
-                .filter(|_| builder.input_schema_overrides.contains_key(name))
-            else {
-                return Err(SourceSemanticError {
-                    code: "source-semantics/unknown-published-binding",
-                    message: format!("no default for requested compute input {name}"),
-                    anchor,
-                });
-            };
-            defaults.inputs.push(ordinal as usize);
-            defaults.outputs.push(PendingOutput {
-                name: name.clone(),
-                interactive_symbol: None,
-                source: PendingValue::Input(ordinal),
-                anchor: builder.inputs[ordinal as usize].anchor,
-            });
-        }
-        builder.outputs.append(&mut defaults.outputs);
-    }
+    builder.publish_input_defaults()?;
     builder.order_document_state_writers();
     let mut program = builder.finish_with_projection(projection)?;
     program.document_owner = Some(owner);

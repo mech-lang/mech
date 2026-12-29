@@ -17,6 +17,8 @@ impl Module {
         Ok(Self {
             name: name.into(),
             ieee_intermediates: false,
+            host_inputs: BTreeMap::new(),
+            external_definitions: BTreeSet::new(),
             kinds: Kinds::new(name),
             types: Default::default(),
             machines: Default::default(),
@@ -646,6 +648,12 @@ impl Module {
         }
         self.machine_values = values;
         let mut frame = Frame::new(self, 0);
+        if !self.host_inputs.is_empty() {
+            for (name, kind) in &self.host_inputs {
+                frame.bind(name, Value::unknown(kind), false, false)?;
+            }
+            frame.reads = Some(Default::default());
+        }
         // Resolve mutable reads against the declared kind. The dependency
         // pass determines which equations consume the new version.
         // Neither is fixed at the value used to initialize the state.
@@ -667,6 +675,14 @@ impl Module {
                 } = &stmt.form
             {
                 frame.locals.bindings.get_mut(name).unwrap().new_version();
+            }
+        }
+        if let Some(used) = frame.reads.take() {
+            let used = used.into_inner();
+            for input in self.host_inputs.keys() {
+                if self.external_definitions.contains(input) && !used.locals.contains(input) {
+                    return Err(format!("requested live input {input} is not used"));
+                }
             }
         }
         let writes = frame.flow.writes();

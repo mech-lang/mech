@@ -507,6 +507,17 @@ impl<'a> Frame<'a> {
                 }
                 self.transfer(value, &v, name)?;
                 self.note_successor(value, &v.kind, name);
+                // Check the initializer normally, then expose only its kind.
+                // Never capture the default in a function or a later proof.
+                let external = self.depth == 0 && self.module.external_definitions.contains(name);
+                let v = if external {
+                    if *mutable || v.kind.affine() || v.kind.has_nominal_payload() {
+                        return Err(format!("invalid host input definition {name}"));
+                    }
+                    Value::unknown(&v.kind)
+                } else {
+                    v
+                };
                 let constant = witnesses.checks.interval.is_none()
                     && !*mutable
                     && !v.kind.affine()
@@ -550,7 +561,7 @@ impl<'a> Frame<'a> {
                             .retained_intervals
                             .insert(name.clone(), Arc::new(plan));
                     }
-                } else if !*mutable && dest.is_none() {
+                } else if !external && !*mutable && dest.is_none() {
                     self.facts.derived(name, value, &v.kind)?;
                 }
                 let binding = self.locals.bindings.get_mut(name).unwrap();
