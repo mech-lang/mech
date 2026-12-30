@@ -4978,6 +4978,67 @@ fn checked_matrix_places_accumulate_in_the_immediate_view_after_decode() {
 }
 
 #[test]
+fn checked_comprehensions_join_matrix_blocks_in_snapshot_order_after_decode() {
+    use mech_engine::draft16::Optimizations;
+    let mut catalog = FunctionCatalogBuilder::new();
+    mech_engine::install_intrinsic_resident(&mut catalog).unwrap();
+    let catalog = catalog.build().unwrap();
+    for (blocks, shape) in [
+        ("[a[i,:] | i <- 1u64..=2u64]", (1, 6)),
+        ("[a[:,i] | i <- 1u64..=3u64]", (2, 3)),
+        ("[a[i,:]' | i <- 1u64..=2u64]'", (2, 3)),
+    ] {
+        let source = format!("~a := [1 2 3; 4 5 6]\na[2,3] += 1\nrow := {blocks}\nrow\n");
+        let tree = document(&source);
+        // Use the standalone language declarations, including transpose.
+        // The intrinsic resident catalog supplies the execution kernels.
+        for options in [Optimizations::NONE, Optimizations::ALL] {
+            let (graph, _) = CanonicalSourceFrontend::default()
+                .compile_document_projection_with_grants(
+                    "app",
+                    &tree,
+                    None,
+                    &Default::default(),
+                    &Default::default(),
+                    &Default::default(),
+                    options,
+                    None,
+                    None,
+                    None,
+                    |_, _| Ok(None),
+                )
+                .unwrap_or_else(|e| panic!("{source}: {e}"));
+            let output = graph
+                .document_outputs()
+                .iter()
+                .find(|binding| binding.kind == mech_engine::SourceDocumentOutputKind::Program)
+                .unwrap()
+                .output as usize;
+            let original = graph.compile_artifact().unwrap();
+            let bytes = mech_engine::encode_program_artifact_bytecode_v1(&original).unwrap();
+            let decoded = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+            for artifact in [&original, &decoded] {
+                let mut instance = activate(
+                    ReactiveInstanceId::new(0x599, 0),
+                    artifact,
+                    &catalog,
+                    &ActivationFacts::default(),
+                )
+                .unwrap_or_else(|e| panic!("{source}: {e:?}"));
+                for last in [7., 8.] {
+                    instance
+                        .turn(&[])
+                        .unwrap_or_else(|e| panic!("{source}: {e:?}"));
+                    let row = instance.copied_output(output).unwrap();
+                    assert_eq!(matrix_shape(&row), shape, "{source}");
+                    assert_eq!(matrix_values(&row), [1., 2., 3., 4., 5., last], "{source}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn checked_field_updates_rebuild_parents_and_keep_rhs_order_after_decode() {
     for (source, expected) in [
         (

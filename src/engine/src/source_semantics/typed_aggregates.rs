@@ -500,7 +500,7 @@ impl Scalars<'_> {
                     .ok_or_else(|| self.error("missing checked iteration"))?;
                 use crate::draft16::Clause;
                 let steps = plan.steps(clauses).map_err(|e| self.error(e))?;
-                let (output, set) = match &plan.result {
+                let (element, set) = match &plan.result {
                     Kind::Matrix(element, _) => (element, false),
                     Kind::Set(element) => (element, true),
                     _ => return Err(self.error("expected collection yield")),
@@ -530,10 +530,25 @@ impl Scalars<'_> {
                     },
                     _ => None,
                 };
+                let output = plan
+                    .blocks
+                    .as_ref()
+                    .map_or(element.as_ref(), |blocks| &blocks.item);
+                let shape = comprehension::CollectionShape {
+                    blocks: plan.blocks.is_some(),
+                    rows: match kind {
+                        Kind::Matrix(_, axes) => match axes.first() {
+                            Some(Size::Fixed(rows)) => Some(*rows),
+                            _ => None,
+                        },
+                        _ => None,
+                    },
+                    columns: return_columns,
+                };
                 let result = self.builder.resolved_collection(
                     syntax,
                     set,
-                    return_columns,
+                    shape,
                     |builder, start, events| {
                         let mut scope = self.scope.clone();
                         let mut sources = plan.sources.iter();
@@ -642,7 +657,7 @@ impl Scalars<'_> {
                 // A filter's physical yield count, not the generator's
                 // capacity, must satisfy the receiving declaration.
                 let produced = Kind::Matrix(
-                    output.clone(),
+                    element.clone(),
                     self.builder.matrix_axes(result, self.syntax)?,
                 );
                 self.store_member(module, result, &produced, kind, site)

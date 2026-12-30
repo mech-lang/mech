@@ -917,7 +917,40 @@ pub(crate) struct CheckedIteration {
     pub order: crate::source_semantics::QualifierOrder,
     /// Each source is checked before its own pattern is bound.
     pub sources: Vec<CheckedGenerator>,
+    /// Matrix yields concatenate horizontally unless the receiver explicitly
+    /// stores whole matrices as elements. Keep the producer before that join.
+    pub blocks: Option<Box<CheckedBlocks>>,
     pub result: Kind,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct CheckedBlocks {
+    pub item: Kind,
+    pub count: Size,
+}
+
+impl CheckedBlocks {
+    pub(super) fn result(&self) -> Result<Kind> {
+        let Kind::Matrix(element, axes) = &self.item else {
+            return Err("expected a matrix block".into());
+        };
+        let (height, width) = match axes.as_slice() {
+            [] => (Size::Any, Size::Any),
+            [rows, columns] => (rows.clone(), columns.clone()),
+            _ => return Err("matrix blocks require rank two".into()),
+        };
+        // The width of one yielded block may vary with its generator.
+        // Only a fixed width and count prove the sum before execution.
+        let columns = match (&self.count, width) {
+            (Size::Fixed(n), Size::Fixed(m)) => {
+                Size::Fixed(n.checked_mul(m).ok_or("matrix block width overflow")?)
+            }
+            (Size::Fixed(0), _) | (_, Size::Fixed(0)) => Size::Fixed(0),
+            (Size::Fixed(_) | Size::Name(_), _) => Size::Any,
+            _ => return Err("invalid block count".into()),
+        };
+        Ok(Kind::Matrix(element.clone(), vec![height, columns]))
+    }
 }
 
 impl CheckedIteration {

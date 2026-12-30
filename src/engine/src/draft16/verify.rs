@@ -1283,15 +1283,23 @@ impl Verify<'_> {
                 self.expr(value)?;
                 if *set {
                     return match &plan.result {
-                        Kind::Set(key) if !key.affine() => Ok(()),
+                        Kind::Set(key) if plan.blocks.is_none() && !key.affine() => Ok(()),
                         _ => Err(invalid()),
                     };
                 }
                 let Kind::Matrix(_, axes) = &plan.result else {
                     return Err(invalid());
                 };
-                let [Size::Fixed(1), width] = axes.as_slice() else {
-                    return Err(invalid());
+                let width = if let Some(blocks) = &plan.blocks {
+                    if blocks.result().as_ref().ok() != Some(&plan.result) {
+                        return Err(invalid());
+                    }
+                    &blocks.count
+                } else {
+                    let [Size::Fixed(1), width] = axes.as_slice() else {
+                        return Err(invalid());
+                    };
+                    width
                 };
                 if plan.sources.len() > 1
                     || clauses.iter().any(|step| matches!(step, Clause::Define(_)))
@@ -3157,6 +3165,45 @@ out := measure(@feed)"#,
             .err()
             .expect("an inner source cannot duplicate its enclosing owner");
         assert!(error.contains("repeated transfer of x"), "{error}");
+    }
+
+    #[test]
+    fn matrix_block_plans_require_the_yield_shape_and_count() {
+        for change in ["missing", "count", "height", "element"] {
+            let mut module =
+                Module::compile("blocks", "joined := [[i; i] | i <- [1u64 2u64]]", &[]).unwrap();
+            let Form::Define {
+                value: Expr::Comprehension { checked, .. },
+                ..
+            } = &mut module.globals[0].form
+            else {
+                panic!()
+            };
+            let syntax = checked.source.clone().unwrap();
+            let mut plan = checked.get().unwrap().clone();
+            let blocks = plan.blocks.as_mut().unwrap();
+            let Kind::Matrix(element, axes) = &mut blocks.item else {
+                panic!()
+            };
+            assert_eq!(axes, &[Size::Fixed(2), Size::Fixed(1)]);
+            assert_eq!(blocks.count, Size::Fixed(2));
+            match change {
+                "missing" => plan.blocks = None,
+                "count" => blocks.count = Size::Fixed(1),
+                "height" => axes[0] = Size::Fixed(1),
+                _ => **element = Kind::Bool,
+            }
+            *checked = Site::at(&syntax);
+            checked.set(plan).unwrap();
+            let mut program = Program::default();
+            program.link(module).unwrap();
+            let error = program
+                .verify_checked(|site, msg| (site.unwrap().range(), msg))
+                .err()
+                .expect("damaged block evidence must not reach emission");
+            assert_eq!(error.0, syntax.range());
+            assert!(error.1.contains("comprehension"), "{change}: {error:?}");
+        }
     }
 
     #[test]

@@ -13,6 +13,15 @@ pub(super) enum PendingCollectionValue {
     Local(u32),
 }
 
+/// The receiver either stores complete items or joins matrix-valued
+/// yields side by side. A fixed outer extent constrains the completed value.
+#[derive(Clone, Copy, Default)]
+pub(super) struct CollectionShape {
+    pub(super) blocks: bool,
+    pub(super) rows: Option<u64>,
+    pub(super) columns: Option<u64>,
+}
+
 pub(super) struct PendingComprehension {
     pub(super) id: crate::ControlBlockId,
     pub(super) kind: crate::ComprehensionKind,
@@ -1077,29 +1086,63 @@ impl SemanticBuilder {
                         .zip(element.finalize_ref().ok())
                         .is_some_and(|(expected, actual)| expected.key() == actual.key())
                 });
-        let row_source = if operation != "set/comprehension" && !explicit_elements {
-            self.horizontal_block_row_source(result, start)
-        } else {
-            None
+        let axes = expected.and_then(|context| {
+            let schema = match context {
+                ExpectedSchema::Value(schema) | ExpectedSchema::CallArgument(schema) => schema,
+                ExpectedSchema::MatrixElement(_) => return None,
+            };
+            let body = match &schema.body {
+                SchemaBody::Option(payload) => payload.as_ref(),
+                body => body,
+            };
+            match body {
+                SchemaBody::Matrix { dimensions, .. } => Some(dimensions.as_ref()),
+                _ => None,
+            }
+        });
+        let fixed = |axis: usize| match axes.and_then(|d| d.get(axis)) {
+            Some(DimensionExpr::Constant(n)) => Some(*n),
+            _ => None,
         };
+        let shape = CollectionShape {
+            blocks: operation != "set/comprehension"
+                && !explicit_elements
+                && matches!(element.body, SchemaBody::Matrix { .. }),
+            rows: fixed(0),
+            columns: axes.filter(|d| d.len() == 2).and_then(|_| fixed(1)),
+        };
+        self.assemble_collection(
+            syntax,
+            operation,
+            id,
+            start,
+            events,
+            result,
+            shape,
+            constant_yields,
+        )
+    }
+
+    fn assemble_collection(
+        &mut self,
+        syntax: &SyntaxNode,
+        operation: &'static str,
+        id: crate::ControlBlockId,
+        start: usize,
+        events: Vec<(usize, Qualifier)>,
+        result: PendingValue,
+        shape: CollectionShape,
+        constant_yields: Option<u64>,
+    ) -> Result<PendingValue, SourceSemanticError> {
+        let element = self.schema_draft_of(result)?;
+        let row_source = shape
+            .blocks
+            .then(|| self.horizontal_block_row_source(result, start))
+            .flatten();
         let kind = if operation == "set/comprehension" {
             crate::ComprehensionKind::Set
-        } else if !explicit_elements && matches!(element.body, SchemaBody::Matrix { .. }) {
-            let fixed_context = match expected {
-                Some(ExpectedSchema::Value(schema) | ExpectedSchema::CallArgument(schema)) => {
-                    match match &schema.body {
-                        SchemaBody::Option(payload) => payload.as_ref(),
-                        body => body,
-                    } {
-                        SchemaBody::Matrix { dimensions, .. } => match dimensions.first() {
-                            Some(DimensionExpr::Constant(rows)) => Some(*rows),
-                            _ => None,
-                        },
-                        _ => None,
-                    }
-                }
-                _ => None,
-            };
+        } else if shape.blocks {
+            let fixed_context = shape.rows;
             let fixed_yield = match &element.body {
                 SchemaBody::Matrix { dimensions, .. } => match dimensions.first() {
                     Some(DimensionExpr::Constant(rows)) => Some(*rows),
@@ -1195,24 +1238,7 @@ impl SemanticBuilder {
             // outer cardinality. Carry a declared constant directly in its
             // schema; completed_matrix_shape checks the executed geometry
             // after the ordered yields, before any result is published.
-            let declared_columns = expected.and_then(|context| match context {
-                ExpectedSchema::Value(schema) | ExpectedSchema::CallArgument(schema) => {
-                    let body = match &schema.body {
-                        SchemaBody::Option(payload) => payload.as_ref(),
-                        body => body,
-                    };
-                    match body {
-                        SchemaBody::Matrix { dimensions, .. } if dimensions.len() == 2 => {
-                            match dimensions[1] {
-                                DimensionExpr::Constant(columns) => Some(columns),
-                                _ => None,
-                            }
-                        }
-                        _ => None,
-                    }
-                }
-                ExpectedSchema::MatrixElement(_) => None,
-            });
+            let declared_columns = shape.columns;
             if !matches!(
                 kind,
                 crate::ComprehensionKind::MatrixHorizontalBlocks { .. }
@@ -1415,7 +1441,7 @@ impl SemanticBuilder {
         &mut self,
         syntax: &SyntaxNode,
         set: bool,
-        return_columns: Option<u64>,
+        mut shape: CollectionShape,
         build: impl FnOnce(
             &mut Self,
             usize,
@@ -1431,37 +1457,26 @@ impl SemanticBuilder {
         self.comprehension_depth -= 1;
         self.control_depth -= 1;
         let value = result?;
-        let item = self.schema_draft_of(value)?;
-        let (kind, operation, output) = if set {
-            (
-                crate::ComprehensionKind::Set,
-                "set/comprehension",
-                set_yield_schema(&item, syntax)?,
-            )
-        } else {
+        let count = self
+            .constant_yields(&events)
+            .or_else(|| self.indexed_mask_population(&events));
+        if !shape.blocks {
             // Preserve a known physical count for static mismatch diagnostics.
-            // Otherwise a fixed return is enforced by completed_matrix_shape at
-            // the actual yield, just like an annotated document comprehension.
-            let extent = self
-                .constant_yields(&events)
-                .or_else(|| self.indexed_mask_population(&events))
-                .or(return_columns);
-            (
-                crate::ComprehensionKind::Matrix,
-                "matrix/comprehension",
-                matrix_schema(&item, &[Some(1), extent], syntax)?,
-            )
-        };
-        self.finish_collection(
+            shape.columns = count.or(shape.columns);
+        }
+        self.assemble_collection(
             syntax,
-            SourceSemanticNode::collection(syntax, operation),
+            if set {
+                "set/comprehension"
+            } else {
+                "matrix/comprehension"
+            },
             id,
             start,
             events,
-            kind,
-            output.into(),
             value,
-            None,
+            shape,
+            count,
         )
     }
 
@@ -3512,7 +3527,7 @@ fn typed_row_filter_rechecks_capacity_and_width_across_decoded_turns() {
             .insert("sample".into(), schema.clone());
         let raw = builder.input_for_node(syntax).unwrap();
         let filtered = builder
-            .resolved_collection(syntax, false, None, |b, start, events| {
+            .resolved_collection(syntax, false, Default::default(), |b, start, events| {
                 let item = b.resolved_generator(
                     raw,
                     &pattern,

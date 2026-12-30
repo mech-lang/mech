@@ -1991,6 +1991,7 @@ impl Frame<'_> {
                     matches!(steps.first(), Some(Clause::Generator(..))).then_some(&collection);
                 let materialized =
                     !symbolic && self.comprehension_items(&steps, seed, value, &mut items)?;
+                let mut blocks = None;
                 let kind = if *set {
                     if v.kind.affine() {
                         return Err("set keys must be copyable".into());
@@ -2014,13 +2015,29 @@ impl Frame<'_> {
                             site.source.as_ref().map_or(0, |s| s.range().end.0)
                         ))
                     });
-                    Kind::Matrix(Box::new(v.kind), vec![Size::Fixed(1), width])
+                    let receiver = match hint {
+                        Some(Kind::Option(inner)) => Some(inner.as_ref()),
+                        other => other,
+                    };
+                    let nested = matches!(receiver, Some(Kind::Matrix(element, _)) if matches!(element.as_ref(), Kind::Matrix(..)));
+                    if matches!(v.kind, Kind::Matrix(..)) && !nested {
+                        let plan = instruction::CheckedBlocks {
+                            item: v.kind,
+                            count: width,
+                        };
+                        let result = plan.result()?;
+                        blocks = Some(Box::new(plan));
+                        result
+                    } else {
+                        Kind::Matrix(Box::new(v.kind), vec![Size::Fixed(1), width])
+                    }
                 };
                 if self.recording && self.checking() {
                     site.get_or_init(|| {
                         Box::new(instruction::CheckedIteration {
                             order,
                             sources,
+                            blocks: blocks.clone(),
                             result: kind.clone(),
                         })
                     });
@@ -2032,6 +2049,44 @@ impl Frame<'_> {
                     return Ok(Value {
                         data: set_data(items, element)?,
                         kind,
+                    });
+                }
+                if blocks.is_some() {
+                    // A horizontal join appends whole columns in storage order.
+                    let mut cells = Vec::new();
+                    let mut rows = None;
+                    let mut columns = 0u64;
+                    for item in items {
+                        let (Kind::Matrix(_, axes), Data::Items(block)) = (item.kind, item.data)
+                        else {
+                            return Ok(Value::unknown(&kind));
+                        };
+                        let [Size::Fixed(height), Size::Fixed(width)] = axes.as_slice() else {
+                            return Ok(Value::unknown(&kind));
+                        };
+                        if rows.replace(*height).is_some_and(|old| old != *height) {
+                            return Err("inconsistent matrix block heights".into());
+                        }
+                        columns = columns
+                            .checked_add(*width)
+                            .ok_or("matrix block width overflow")?;
+                        cells
+                            .try_reserve(block.len())
+                            .map_err(|_| "matrix block capacity overflow")?;
+                        cells.extend(block);
+                    }
+                    let Kind::Matrix(element, axes) = kind else {
+                        unreachable!()
+                    };
+                    return Ok(Value {
+                        kind: Kind::Matrix(
+                            element,
+                            vec![
+                                rows.map(Size::Fixed).unwrap_or_else(|| axes[0].clone()),
+                                Size::Fixed(columns),
+                            ],
+                        ),
+                        data: Data::Items(cells),
                     });
                 }
                 kind

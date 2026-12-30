@@ -1142,6 +1142,22 @@ pub(super) fn bind_inner(
                         total.checked_add(input.shape.len()? as u64)
                     })
                     .ok_or_else(unsupported)?;
+                // A generator may bind the scalar index in a snapshot.
+                // Reading one row or column of a dense matrix still has a
+                // bounded footprint. Charge for the full input and output.
+                let dense_slice = !string_set
+                    && matches!(
+                        closed_matrix_access_operation(reference),
+                        Some(
+                            ClosedMatrixAccessOperation::Rows
+                                | ClosedMatrixAccessOperation::Columns
+                        )
+                    )
+                    && matches!(input_layouts.as_slice(), [matrix, selector]
+                    if matrix.kind != ResidentValueKind::Snapshot
+                        && crate::is_control_scalar_schema(
+                            artifact.schemas().get(selector.schema_id).unwrap(),
+                        ));
                 let work =
                     if work_accounting == mech_core::ResidentKernelWorkAccounting::RuntimeMetered {
                         // The actual selected implementation admits its variable
@@ -1199,27 +1215,28 @@ pub(super) fn bind_inner(
                         // storage. The managed access kernel and its bound call
                         // plan own selection materialization and admission.
                         0
-                    } else if matches!(
-                        name.as_str(),
-                        "core/require-finite"
-                            | "core/assign"
-                            | "matrix/horzcat"
-                            | "matrix/vertcat"
-                            | "matrix/transpose"
-                            | "access/scalar"
-                            | "range/exclusive"
-                            | "range/inclusive"
-                            | "range/exclusive-increment"
-                            | "range/inclusive-increment"
-                    ) && output.region.kind != ResidentValueKind::Snapshot
-                        && input_layouts.iter().all(|port| {
-                            matches!(
-                                port.kind,
-                                ResidentValueKind::Bool
-                                    | ResidentValueKind::Index
-                                    | ResidentValueKind::F64
-                            )
-                        })
+                    } else if output.region.kind != ResidentValueKind::Snapshot
+                        && (dense_slice
+                            || matches!(
+                                name.as_str(),
+                                "core/require-finite"
+                                    | "core/assign"
+                                    | "matrix/horzcat"
+                                    | "matrix/vertcat"
+                                    | "matrix/transpose"
+                                    | "access/scalar"
+                                    | "range/exclusive"
+                                    | "range/inclusive"
+                                    | "range/exclusive-increment"
+                                    | "range/inclusive-increment"
+                            ) && input_layouts.iter().all(|port| {
+                                matches!(
+                                    port.kind,
+                                    ResidentValueKind::Bool
+                                        | ResidentValueKind::Index
+                                        | ResidentValueKind::F64
+                                )
+                            }))
                     {
                         // A dense range can have many more output cells than
                         // input cells, while still carrying a fixed geometry.
