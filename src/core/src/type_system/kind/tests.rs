@@ -103,6 +103,35 @@ fn specific_context_clauses_keep_their_payload_in_either_order() {
 }
 
 #[test]
+fn typed_extents_and_distinct_key_counts_are_independent() {
+    let mut k = Kinds::new("app");
+    k.declare("<count>", "<u8>", false).unwrap();
+    let open = k.resolve("<{[u8]}>").unwrap();
+    let exact = k.resolve("<{[u8]:2,3}:2<count>>").unwrap();
+    assert!(matches!(k.resolve("<{[u8]:u64}>").unwrap(), Kind::Map(..)));
+    assert!(open.accepts(&exact));
+    assert!(!exact.accepts(&open));
+    assert!(!exact.accepts(&k.resolve("<{[u8]:2,3}:3>").unwrap()));
+    assert_eq!(k.resolve(&k.format(&exact).unwrap()).unwrap(), exact);
+    assert_eq!(
+        k.resolve("<[u8]:1<count>,255<count>>"),
+        k.resolve("<[u8]:1,255>")
+    );
+    assert_eq!(k.resolve("<|a<u8>|:0<count>>"), k.resolve("<|a<u8>|:0>"));
+    for text in [
+        "<{u8}:256<count>>",
+        "<[u8]:128<i8>>",
+        "<|a<u8>|:1<f64>>",
+        "<{u8}:1<m>>",
+        "<{u8}:1<unknown>>",
+        "<{u8}:-1>",
+        "<{u8}:3.2>",
+    ] {
+        assert!(k.resolve(text).is_err(), "{text}");
+    }
+}
+
+#[test]
 fn an_open_matrix_axis_keeps_the_other_extents_and_element_kind() {
     let mut producer = Kinds::new("kinds");
     producer.declare("<word>", "<u64>", false).unwrap();

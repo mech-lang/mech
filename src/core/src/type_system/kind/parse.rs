@@ -182,18 +182,6 @@ fn power(a: Kind, exponent: &str) -> Result<Kind, String> {
     }
 }
 
-fn matrix(element: Kind, axes: &[&str]) -> Result<Kind, String> {
-    let axes = axes
-        .iter()
-        .map(|&axis| match axis {
-            // An open axis in a source declaration supplies no named witness.
-            "_" => Ok(Size::Any),
-            _ => Size::parse(axis),
-        })
-        .collect::<Result<_, _>>()?;
-    Ok(Kind::Matrix(Box::new(element.concrete()?), axes))
-}
-
 impl Kinds {
     pub(super) fn parse(&self, text: &str, depth: usize) -> Result<Kind, String> {
         if depth >= MAX_DEPTH {
@@ -203,6 +191,27 @@ impl Kinds {
         let depth = depth + 1;
         let parse = |s: &str| self.parse(s, depth);
         let value = |s: &str| parse(s)?.concrete();
+        let extent = |s: &str| -> Result<Size, String> {
+            if s == "_" {
+                return Ok(Size::Any);
+            }
+            if s.starts_with(|c: char| c.is_ascii_digit()) && s.contains('<') {
+                let (literal, annotation) = annotated(s)?;
+                let n = integer(literal, false)?;
+                let Kind::Numeric(number) = value(annotation)? else {
+                    return Err("an extent requires an integer kind".into());
+                };
+                if !number.unit.is_scalar() || !number.bounds().is_some_and(|b| b.contains(&n)) {
+                    return Err(format!("extent {literal} is outside <{annotation}>"));
+                }
+                return Size::parse(literal);
+            }
+            Size::parse(s)
+        };
+        let matrix = |element: Kind, axes: &[&str]| -> Result<Kind, String> {
+            let axes = axes.iter().copied().map(extent).collect::<Result<_, _>>()?;
+            Ok(Kind::Matrix(Box::new(element.concrete()?), axes))
+        };
         // Resolve only an arrow at this boundary. Never normalize the
         // whole string, which also carries nominal names and typed paths.
         if let Some((left, result)) = positions(text)?.into_iter().find_map(|(i, c)| {
@@ -234,7 +243,7 @@ impl Kinds {
             let (columns, suffix) = cut(table, '|')?.ok_or("missing closing '|' in table kind")?;
             let rows = match suffix {
                 "" | ":_" => Size::Any,
-                _ => Size::parse(suffix.strip_prefix(':').ok_or("expected table row count")?)?,
+                _ => extent(suffix.strip_prefix(':').ok_or("expected table row count")?)?,
             };
             let fields = self.fields(columns, depth)?;
             if fields.is_empty() {
@@ -248,6 +257,15 @@ impl Kinds {
                     return Err("expected a matrix extent after ':'".into());
                 }
                 return matrix(parse(element)?, &split(suffix, ',')?);
+            }
+            if !suffix.contains("..")
+                && let Kind::Set(key) = value(base)?
+            {
+                return match extent(suffix)? {
+                    Size::Any => Ok(Kind::Set(key)),
+                    Size::Fixed(n) => Ok(Kind::ExactSet(key, n)),
+                    _ => Err("expected a constant set cardinality".into()),
+                };
             }
             let Some((lo, hi)) = suffix.split_once("..") else {
                 return Err(format!("invalid interval '{suffix}'"));
@@ -287,6 +305,13 @@ impl Kinds {
         }
         if let Some(inner) = wrapped(text, '{', '}')? {
             if let Some((key, element)) = cut(inner, ':')? {
+                // A numeric suffix belongs to the matrix key's axes.
+                // A kind after the colon still introduces a map value.
+                if wrapped(key, '[', ']')?.is_some()
+                    && element.starts_with(|c: char| c.is_ascii_digit() || c == '_')
+                {
+                    return Ok(Kind::Set(Box::new(value(inner)?)));
+                }
                 return Ok(Kind::Map(Box::new(value(key)?), Box::new(value(element)?)));
             }
             if positions(inner)?.iter().any(|(i, c)| *c == '<' && *i != 0) {

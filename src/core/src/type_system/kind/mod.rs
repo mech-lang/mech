@@ -70,6 +70,9 @@ pub enum Kind {
     /// Unlike Any, this is a concrete storage kind and cannot be inferred
     /// as a concrete operand or unwrapped without a checked projection.
     Dynamic,
+    /// A declared number of distinct keys, independent of the source
+    /// matrix shape. Keep the unsized Set encoding unchanged.
+    ExactSet(Box<Kind>, u64),
 }
 
 #[cfg_attr(
@@ -177,9 +180,10 @@ impl Kind {
             Self::Record(fields) | Self::Table(fields, _) => {
                 fields.iter().any(|(_, field)| field.affine())
             }
-            Self::Matrix(element, _) | Self::Set(element) | Self::Option(element) => {
-                element.affine()
-            }
+            Self::Matrix(element, _)
+            | Self::Set(element)
+            | Self::ExactSet(element, _)
+            | Self::Option(element) => element.affine(),
             Self::Map(key, value) => key.affine() || value.affine(),
             _ => false,
         }
@@ -202,9 +206,10 @@ impl Kind {
                 Kind::Record(fields) | Kind::Table(fields, _) => {
                     fields.iter_mut().for_each(|(_, field)| visit(field));
                 }
-                Kind::Matrix(element, _) | Kind::Set(element) | Kind::Option(element) => {
-                    visit(element)
-                }
+                Kind::Matrix(element, _)
+                | Kind::Set(element)
+                | Kind::ExactSet(element, _)
+                | Kind::Option(element) => visit(element),
                 Kind::Map(key, value) => {
                     visit(key);
                     visit(value);
@@ -230,6 +235,7 @@ impl Kind {
             | Self::Option(_)
             | Self::Matrix(..)
             | Self::Set(_)
+            | Self::ExactSet(..)
             | Self::Map(..)
             | Self::Table(..)
             | Self::Record(_)
@@ -263,6 +269,7 @@ impl Kind {
             }
             Self::Matrix(element, _)
             | Self::Set(element)
+            | Self::ExactSet(element, _)
             | Self::Option(element)
             | Self::Refinement(element, ..) => recurse(element),
             Self::Meta(element) if include_type_references => recurse(element),

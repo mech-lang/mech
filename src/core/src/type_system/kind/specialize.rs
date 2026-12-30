@@ -64,6 +64,7 @@ impl Substitution {
             Kind::Matrix(k, shape) => Kind::Matrix(boxed(k)?, axes(shape)?),
             Kind::Map(k, v) => Kind::Map(boxed(k)?, boxed(v)?),
             Kind::Set(k) => Kind::Set(boxed(k)?),
+            Kind::ExactSet(k, n) => Kind::ExactSet(boxed(k)?, *n),
             Kind::Option(k) => Kind::Option(boxed(k)?),
             Kind::Meta(k) => Kind::Meta(boxed(k)?),
             Kind::Tuple(fields) => Kind::Tuple(many(fields)?),
@@ -225,7 +226,8 @@ impl Substitution {
             }
             (Kind::Option(p), Kind::Option(a))
             | (Kind::Meta(p), Kind::Meta(a))
-            | (Kind::Set(p), Kind::Set(a)) => self.collect(p, a, equations)?,
+            | (Kind::Set(p), Kind::Set(a) | Kind::ExactSet(a, _))
+            | (Kind::ExactSet(p, _), Kind::ExactSet(a, _)) => self.collect(p, a, equations)?,
             (Kind::Map(k, v), Kind::Map(a, b)) => {
                 self.collect(k, a, equations)?;
                 self.collect(v, b, equations)?;
@@ -511,7 +513,9 @@ impl Kind {
                                 .zip(actual)
                                 .all(|(x, y)| matches!(x, Size::Any) || x == y))
             }
-            (Self::Option(a), Self::Option(b)) | (Self::Set(a), Self::Set(b)) => a.accepts(b),
+            (Self::Option(a), Self::Option(b))
+            | (Self::Set(a), Self::Set(b) | Self::ExactSet(b, _)) => a.accepts(b),
+            (Self::ExactSet(a, n), Self::ExactSet(b, m)) => n == m && a.accepts(b),
             (Self::Map(k, v), Self::Map(a, b)) => k.accepts(a) && v.accepts(b),
             (Self::Tuple(a), Self::Tuple(b)) => {
                 a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.accepts(y))

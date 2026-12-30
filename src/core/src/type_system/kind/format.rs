@@ -99,6 +99,7 @@ impl Kinds {
                 }
             }
             Kind::Set(element) => format!("set({})", item(element)?),
+            Kind::ExactSet(element, count) => format!("set({}):{count}", item(element)?),
             Kind::Map(k, v) => format!("map({}, {})", item(k)?, item(v)?),
             Kind::Option(k) if matches!(**k, Kind::Function(_)) => format!("option({})", item(k)?),
             Kind::Option(k) => format!("{}?", self.render(k, argument)?),
