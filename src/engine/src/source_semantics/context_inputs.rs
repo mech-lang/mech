@@ -114,20 +114,13 @@ fn operation(
             .views
             .get(&name)
             .ok_or_else(|| context_value_error(path.syntax()))?;
-        let access = view
-            .iter()
-            .filter(|a| {
-                a.operation == op
-                    && mech_core::type_system::context_path::path_covers(&a.path, &address)
-            })
-            .max_by_key(|a| a.path.len())
-            .ok_or_else(|| {
-                callable_error(
-                    path.syntax(),
-                    "source-semantics/context-view",
-                    format!("parameter @{name} does not permit {op}({address})"),
-                )
-            })?;
+        let access = Access::for_path(view, op, &address).ok_or_else(|| {
+            callable_error(
+                path.syntax(),
+                "source-semantics/context-view",
+                format!("parameter @{name} does not permit {op}({address})"),
+            )
+        })?;
         #[cfg(feature = "compiler")]
         if let Some(payload) = &access.payload {
             // A physical schema alone cannot witness a unit or interval.

@@ -917,7 +917,11 @@ impl<'a, 'd> Inliner<'a, 'd> {
                     .checked_take(action, alias, disabled, self.source)?;
                 continue;
             }
-            let kind = action.access.payload.as_ref().unwrap();
+            let kind = action
+                .access
+                .payload
+                .as_ref()
+                .ok_or_else(|| self.unsupported("a write without a checked payload"))?;
             let schema = SemanticBuilder::checked_payload_schema(kind, self.source)?;
             let payload = self.builder.inactive_edge(&schema, self.source)?;
             self.builder
@@ -1969,12 +1973,7 @@ impl<'g> Scalars<'g> {
             .emission
             .requirements
             .iter()
-            .position(|r| {
-                r.provider == provider
-                    && r.protocol.intent() == intent
-                    && r.access.path == path
-                    && r.access.payload.as_ref() == Some(kind)
-            })
+            .position(|r| r.matches_port(provider, path, intent, kind))
             .ok_or_else(|| {
                 self.error(format!(
                     "no checked {intent:?} for {provider}/{path} with {kind:?}"

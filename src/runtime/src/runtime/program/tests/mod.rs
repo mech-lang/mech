@@ -3650,11 +3650,17 @@ fn transitive_explicit_provider_is_planned_and_read_once_per_turn() {
 
 #[test]
 fn rejected_later_ordered_root_leaves_no_host_effect_and_compiler_is_reusable() {
+    for prefix in ["", "tag<m> := 1\n"] {
+        check_ordered_root_effects(prefix);
+    }
+}
+
+fn check_ordered_root_effects(prefix: &str) {
     let mut resolver = InMemorySourceResolver::new();
     resolver
         .insert_string(
             "first.mec",
-            "@clock := test://clock/tick{:read(delta-seconds)}\n@scene := scene://orbit/frame{:write(points)}\nvalue := @clock/delta-seconds\n@scene/points <- [value; value]\n<+ value\nvalue\n",
+            format!("{prefix}@clock := test://clock/tick{{:read(delta-seconds)}}\n@scene := scene://orbit/frame{{:write(points)}}\nvalue := @clock/delta-seconds\n@scene/points <- [value; value]\n<+ value\nvalue\n"),
         )
         .unwrap();
     resolver
@@ -3692,17 +3698,16 @@ fn rejected_later_ordered_root_leaves_no_host_effect_and_compiler_is_reusable() 
     };
     let options = || ModuleBuildOptions::new("test", "v0.4", "native", &[], &[]);
     let mut compiler = build(resolver.clone(), Arc::clone(&reads), Arc::clone(&trace));
-    assert!(
-        compiler
-            .compile_canonical_roots(
-                &[
-                    SourceRequest::new("first.mec"),
-                    SourceRequest::new("bad.mec"),
-                ],
-                options(),
-            )
-            .is_err()
-    );
+    let rejected = compiler
+        .compile_canonical_roots(
+            &[
+                SourceRequest::new("first.mec"),
+                SourceRequest::new("bad.mec"),
+            ],
+            options(),
+        )
+        .expect_err("missing import in later root");
+    assert!(rejected.kind_message().contains("missing"), "{rejected:?}");
     assert_eq!(reads.load(Ordering::SeqCst), 0);
     let rejected = trace.lock().unwrap();
     assert_eq!(rejected.preparations, 0);

@@ -454,6 +454,20 @@ pub struct ProviderAccess {
 }
 
 impl ProviderAccess {
+    pub(crate) fn matches_port(
+        &self,
+        provider: &str,
+        path: &str,
+        intent: mech_core::ResourceIntent,
+        kind: &Kind,
+    ) -> bool {
+        self.provider == provider
+            && self.protocol.intent() == intent
+            && self.access.operation == self.protocol.operation()
+            && self.access.path == path
+            && self.access.payload.as_ref() == Some(kind)
+    }
+
     /// Form the requirement from the verified protocol, including an
     /// unselected target whose grant must still be present at admission.
     pub(crate) fn request(&self, alias: &str) -> Result<mech_core::ExecutionResourceRequest> {

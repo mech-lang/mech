@@ -665,7 +665,7 @@ impl<'a> Frame<'a> {
                     };
                     let assignment = action == ProviderAction::Assign;
                     let intent = action.intent();
-                    let (_resource, access, _) = self.access(path, Some(action))?;
+                    let (resource, mut access, _) = self.access(path, Some(action))?;
                     let payload =
                         self.receive(value, access.payload.as_ref(), Destination::Argument)?;
                     if payload.kind.affine() {
@@ -673,6 +673,8 @@ impl<'a> Frame<'a> {
                             "external ownership transfer requires isolated preparation".into()
                         );
                     }
+                    access.payload.get_or_insert_with(|| payload.kind.clone());
+                    self.flow.access(&resource, access.clone(), action);
                     let (context, _) = path.split_once('/').ok_or("missing provider path")?;
                     let write = instruction::CheckedWrite {
                         context: context.into(),
@@ -699,7 +701,7 @@ impl<'a> Frame<'a> {
                     #[cfg(test)]
                     if let Some(tx) = self.tx.as_mut() {
                         let tag = schema(&payload.kind);
-                        tx.write(&_resource, &access.path, &tag, payload, assignment)?;
+                        tx.write(&resource, &access.path, &tag, payload, assignment)?;
                     }
                     return Ok(());
                 }
@@ -857,54 +859,39 @@ impl<'a> Frame<'a> {
         // Reading a path selects the protocol of the caller's lexical view.
         // Never upgrade an observational grant to a destructive read. When
         // both protocols are present, require the programmer to narrow it.
+        let clause = |op| Access::for_path(&view, op, key);
         let action = if let Some(action) = update {
             action
         } else {
-            let permits = |op| {
-                view.iter().any(|clause| {
-                    clause.operation == op
-                        && mech_core::type_system::turn::path_covers(&clause.path, key)
-                })
-            };
-            match (permits(":read"), permits(":consume")) {
-                (true, true) => {
+            match (clause(":read"), clause(":consume")) {
+                (Some(_), Some(_)) => {
                     return Err(format!(
                         "ambiguous access at {path}, narrow the context view"
                     ));
                 }
-                (false, true) => ProviderAction::Take,
+                (None, Some(_)) => ProviderAction::Take,
                 _ => ProviderAction::Sample,
             }
         };
         let op = action.operation();
-        for clause in view {
-            let mut actual = Access {
-                operation: op.into(),
-                path: key.into(),
-                payload: clause.payload.clone(),
-            };
-            if clause.covers(&actual) {
-                if matches!(
-                    resource.as_str(),
-                    "cli/args" | "cli://args" | "cli://cli/args"
-                ) && action == ProviderAction::Sample
-                    && key == "count"
-                {
-                    actual.payload = Some(Kind::Numeric(NumericKind::scalar(Repr::U64)));
-                }
-                if actual.payload.is_none() {
-                    return Err(format!("no schema for {path}"));
-                }
-                effects::check_protocol(&resource, action)?;
-                if action == ProviderAction::Sample {
-                    self.flow.observe(path);
-                }
-                self.flow.access(&resource, actual.clone(), action);
-                self.flow.may_fail = true;
-                return Ok((resource, actual, action));
-            }
+        let mut actual = clause(op)
+            .ok_or_else(|| format!("{name} does not permit {op} at {key}"))?
+            .clone();
+        actual.path = key.into();
+        if matches!(
+            resource.as_str(),
+            "cli/args" | "cli://args" | "cli://cli/args"
+        ) && action == ProviderAction::Sample
+            && key == "count"
+        {
+            actual.payload = Some(Kind::Numeric(NumericKind::scalar(Repr::U64)));
         }
-        Err(format!("{name} does not permit {op} at {key}"))
+        if actual.payload.is_none() && (update.is_none() || self.depth != 0) {
+            return Err(format!("no schema for {path}"));
+        }
+        effects::check_protocol(&resource, action)?;
+        self.flow.may_fail = true;
+        Ok((resource, actual, action))
     }
 
     pub fn receive(
@@ -1093,7 +1080,11 @@ impl<'a> Frame<'a> {
         }
         let value = match expr {
             Expr::Port(name, site) => {
-                let (_resource, access, action) = self.access(name, None)?;
+                let (resource, access, action) = self.access(name, None)?;
+                if action == ProviderAction::Sample {
+                    self.flow.observe(name);
+                }
+                self.flow.access(&resource, access.clone(), action);
                 let kind = access.payload.as_ref().unwrap();
                 if action == ProviderAction::Take {
                     self.flow.add_write(
@@ -1113,7 +1104,7 @@ impl<'a> Frame<'a> {
                         return Err("a consuming provider needs a resident participant".into());
                     }
                     let value =
-                        tx.sample(&_resource, &access.path, &schema(kind), self.environment)?;
+                        tx.sample(&resource, &access.path, &schema(kind), self.environment)?;
                     if !kind.accepts(&value.kind) || !value.materialized() {
                         return Err(format!("invalid provider value at {name}"));
                     }

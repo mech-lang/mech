@@ -216,7 +216,12 @@ impl Verify<'_> {
         Ok(record)
     }
 
-    fn block(&mut self, stmts: &[Statement], outputs: Option<&[String]>) -> Check {
+    fn block(
+        &mut self,
+        stmts: &[Statement],
+        outputs: Option<&[String]>,
+        region: Option<(&Module, &[ProviderAccess])>,
+    ) -> Check {
         for s in stmts {
             match &s.form {
                 Form::Define { value, .. } | Form::Evaluate(value) => {
@@ -309,6 +314,20 @@ impl Verify<'_> {
                                         | ("=", mech_core::ResourceIntent::Assign)
                                 )
                                 && payload.site == Destination::Argument
+                                && region.is_none_or(|(module, grants)| {
+                                    module.context_provider(&write.context).is_some_and(
+                                        |provider| {
+                                            grants.iter().any(|grant| {
+                                                grant.matches_port(
+                                                    provider,
+                                                    &write.path,
+                                                    write.intent,
+                                                    &payload.kind,
+                                                )
+                                            })
+                                        },
+                                    )
+                                })
                         }) {
                             return Err(Failure(
                                 s.checked.source.clone(),
@@ -837,7 +856,7 @@ impl Verify<'_> {
         let outer = std::mem::replace(&mut self.checks_before_return, summary.checks_before_return);
         match &f.body {
             Body::Block(stmts) => {
-                self.block(stmts, Some(&f.outputs))?;
+                self.block(stmts, Some(&f.outputs), None)?;
                 // Final reads come from the header, even when two
                 // results or locals have the same physical kind.
                 let last = stmts.last();
@@ -890,10 +909,11 @@ impl Verify<'_> {
                 ));
             }
         }
+        let globals = Some((m, m.global_requirements()));
         for operand in m.machine_values.values() {
-            self.block(std::slice::from_ref(&operand.statement), None)?;
+            self.block(std::slice::from_ref(&operand.statement), None, globals)?;
         }
-        self.block(&m.globals, None)?;
+        self.block(&m.globals, None, globals)?;
         // These are the same plans reused at activation and after state
         // migration. Do not emit a state whose predicate has been dropped
         // or rebound to a different witness since declaration checking.
@@ -945,8 +965,11 @@ impl Verify<'_> {
         if retained != m.retained_intervals().len() {
             return Err(Failure(None, "unexpected retained interval".into()));
         }
-        for stmts in m.handlers.values() {
-            self.block(stmts, None)?;
+        for (event, stmts) in &m.handlers {
+            let grants = m
+                .handler_requirements(event)
+                .ok_or_else(|| Failure(None, format!("missing handler contract for {event}")))?;
+            self.block(stmts, None, Some((m, grants)))?;
         }
         for f in instances.values().flat_map(|set| &set.bodies) {
             self.function(&f.body, &f.summary)?;
@@ -1615,6 +1638,74 @@ out := measure(@feed)"#,
                 .expect("changed reads must fail before emission");
             assert_eq!(range, source.range());
             assert!(message.contains(reason), "{message}");
+        }
+    }
+
+    #[test]
+    fn inferred_writes_require_concrete_evidence_in_their_own_region() {
+        let compile = || {
+            Module::compile(
+            "app",
+            "@p := sensor://panel/main{:write(level)}\n@p/level <- 1u64\n~> tick { @p/level <- 2u64 }\ntrue",
+            &[],
+        ).unwrap()
+        };
+        let mut valid = Program::default();
+        valid.link(compile()).unwrap();
+        assert!(valid.verify_checked(|_, why| why).is_ok());
+        for handler in [false, true] {
+            for remove in [false, true] {
+                let mut module = compile();
+                let (stmt, grants) = if handler {
+                    let (name, body) = module.handlers.iter().next().unwrap();
+                    (
+                        &body[0],
+                        &mut module.handler_contracts.get_mut(name).unwrap().required,
+                    )
+                } else {
+                    (&module.globals[0], &mut module.requirements)
+                };
+                let at = stmt.checked.source.as_ref().unwrap().range();
+                assert!(grants[0].access.payload.is_some());
+                grants[0].access.payload = (!remove).then_some(Kind::Bool);
+                let mut damaged = Program::default();
+                damaged.link(module).unwrap();
+                let (range, message) = damaged
+                    .verify_checked(|e, why| (e.unwrap().range(), why))
+                    .err()
+                    .expect("damaged write contract");
+                assert_eq!(range, at);
+                assert!(message.contains("provider write evidence"), "{message}");
+            }
+        }
+    }
+
+    #[test]
+    fn inferred_writes_respect_explicit_payloads_and_narrowed_views() {
+        let compile = |view: &str, body: &str| {
+            Module::compile(
+                "app",
+                &format!("@p := sensor://panel/main{{{view}}}\n{body}"),
+                &[],
+            )
+        };
+        for view in [":write(*), :write(level<m>)", ":write(level<m>), :write(*)"] {
+            for alias in ["@a := @p", "@a := @p{:write(level)}"] {
+                assert!(compile(view, &format!("{alias}\n@a/level <- 3<m>")).is_ok());
+                assert!(compile(view, &format!("{alias}\n@a/level <- 3<s>")).is_err());
+            }
+        }
+        for (view, body) in [
+            (":write(level)", "@p/other <- 7u64"),
+            (":write(level)", "@p/level"),
+            (":read(level)", "@p/level"),
+            (":consume(level)", "@p/level"),
+            (
+                ":write(level)",
+                "<ticket!> ::= <u64>\n@p/level <- ticket(1u64)",
+            ),
+        ] {
+            assert!(compile(view, body).is_err(), "{body}");
         }
     }
 

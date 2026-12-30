@@ -52,6 +52,28 @@ fn kirbies_normalize_before_kind_comparison() {
 }
 
 #[test]
+fn specific_context_clauses_keep_their_payload_in_either_order() {
+    for view in [
+        "<@{:write(*), :write(points<u64>), :read(points<bool>)}>",
+        "<@{:read(points<bool>), :write(points<u64>), :write(*)}>",
+    ] {
+        let kinds = Kinds::new("views");
+        let Kind::Context(clauses) = kinds.resolve(view).unwrap() else {
+            panic!("expected a context");
+        };
+        let select = |op, path| Access::for_path(&clauses, op, path);
+        assert_eq!(
+            select(":write", "points").unwrap().payload,
+            Some(kinds.resolve("<u64>").unwrap())
+        );
+        assert_eq!(select(":read", "points").unwrap().payload, Some(Kind::Bool));
+        assert_eq!(select(":write", "other").unwrap().payload, None);
+        assert!(select(":consume", "points").is_none());
+        assert!(select(":write", "../points").is_none());
+    }
+}
+
+#[test]
 fn an_open_matrix_axis_keeps_the_other_extents_and_element_kind() {
     let mut producer = Kinds::new("kinds");
     producer.declare("<word>", "<u64>", false).unwrap();

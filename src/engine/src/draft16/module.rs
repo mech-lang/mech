@@ -452,17 +452,8 @@ impl Module {
                 access = parent.clone();
             }
             for a in &mut access {
-                let allowed = parent
-                    .iter()
-                    .find(|c| {
-                        if a.payload.is_none() {
-                            let mut x = a.clone();
-                            x.payload = c.payload.clone();
-                            c.covers(&x)
-                        } else {
-                            c.covers(a)
-                        }
-                    })
+                let allowed = Access::for_path(parent, &a.operation, &a.path)
+                    .filter(|c| a.payload.is_none() || c.covers(a))
                     .ok_or_else(|| format!("{provider} does not authorize {}", a.path))?;
                 a.payload = allowed.payload.clone();
             }
@@ -475,6 +466,9 @@ impl Module {
                         (_, ":write") if effects::cli_output(provider).is_some() => {
                             Some(Kind::String)
                         }
+                        // A concrete write supplies its own payload. Keep the
+                        // view untyped until the occurrence has been checked.
+                        (_, ":write") => None,
                         ("time://clock/clock", ":read") => {
                             Some(Kind::Numeric(NumericKind::scalar(Repr::F64)))
                         }

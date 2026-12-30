@@ -98,6 +98,16 @@ pub struct Access {
 }
 
 impl Access {
+    /// Select the most specific clause before applying the payload contract.
+    pub fn for_path<'a>(view: &'a [Self], operation: &str, path: &str) -> Option<&'a Self> {
+        view.iter()
+            .filter(|a| {
+                a.operation == operation
+                    && crate::type_system::context_path::path_covers(&a.path, path)
+            })
+            .max_by_key(|a| a.path.len())
+    }
+
     pub fn covers(&self, required: &Self) -> bool {
         self.operation == required.operation
             && self.payload == required.payload

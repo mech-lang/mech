@@ -669,6 +669,7 @@ fn named_observations_are_snapshots_across_aliases_and_assignments() {
 pub(crate) fn aliases(ex: &GraphNumericBackend, opt: Optimizations) {
     for (view, extra) in [
         (":read(level), :write(level)", ""),
+        (":read(level), :write(level)", "d<m> := 1\n"),
         (":read(level<f64>), :write(level<f64>)", ""),
         (":read(level<f64>), :write(level<f64>)", "d<m> := 1\n"),
     ] {
