@@ -8179,8 +8179,8 @@ features and toolchains as the [preceding checks](#reproduction). The set cases 
 
 ### Compiler merge tracker
 
-**154 of 188 original failures recovered (81.9%).** At `0d19de4eca` the
-isolated trial passed 1,562 tests and failed 34. No previously passing
+**168 of 188 original failures recovered (89.4%).** At `2f569a94f6` the
+isolated trial passed 1,582 tests and failed 20. No previously passing
 test failed and no tests went missing or were ignored. Production
 still uses `compile_document_with_options` for four document entry
 points. The trial changes those calls in a separate checkout to use
@@ -8227,38 +8227,40 @@ remains open.
 | Unfiltered widths before the orbit rerun | 1,562 | 34 | 154 | 0 | 0 |
 | `73f3eb4129` combination result axes | 1,561 | 35 | 153 | 0 | 0 |
 | `0d19de4eca` snapshot combinations | 1,562 | 34 | 154 | 0 | 0 |
+| `f89d3f2934` matrix joins and nested axes | 1,567 | 30 | 158 | 0 | 0 |
+| `e06857bbfd` set and text conversion | 1,576 | 23 | 165 | 0 | 0 |
+| `d8b74aca00` map entries and tuple rows | 1,579 | 22 | 167 | 1 | 0 |
+| `2f569a94f6` column uses, intervals and declarations | 1,582 | 20 | 168 | 0 | 0 |
 
 `scripts/draft16_merge_progress.py` at `ee83a4e495` pins the sorted
 suite, name and outcome of all 1,560 original tests. Credit requires
-the same test in the same suite to pass. The additional 36 tests
+the same test in the same suite to pass. The additional 42 tests
 pass and contribute only to the total passed. The script rejects
 incomplete, filtered and duplicate results. Use `--json` for names.
 
 | Where the trial still fails | Count |
 | --- | ---: |
-| Document state | 5 |
-| Source semantics | 16 |
-| Engine library | 8 |
+| Document state | 1 |
+| Source semantics | 14 |
+| Engine library | 0 |
 | Source completion | 5 |
 
-The call literal context and source review suites now pass in full.
-All five library and 19 integration failures in the EKF group remain
-recovered. The 34 open cases include set, table and tuple
-conversions (7), definitions and imports (7), pattern functions on
-collections (7), recursion (5), matrix shapes and storage (3), range
-and literal conversion (3), a nested container and a captured
-constant. These groups describe tests. Several may share a cause.
+All 1,125 library tests passed on both routes. The 20 remaining
+failures cover definitions, imports and document outputs (7), pattern
+functions applied to collections (7), recursion and captures (5),
+and one captured constant in a comprehension. These counts group
+tests by the behavior they check. Several may share a cause.
 
 #### Reading the three counts
 
 At 188 of 188, the trial would pass every original failure with the
 four entry points redirected. It must also preserve all other tests.
-The [four callers](https://github.com/mech-lang/mech/blob/0d19de4ecaf3205868c19574272f14ac44e1ce8b/src/engine/src/source_semantics/document_lowering.rs#L703-L773)
+The [four callers](https://github.com/mech-lang/mech/blob/2f569a94f60af35e5a922a92744117bc2080c470/src/engine/src/source_semantics/document_lowering.rs#L703-L773)
 already supply empty resource writes, external definitions,
 published bindings and resolved modules. The trial passes no
-explicit read or write grants. [Retained results and planning](https://github.com/mech-lang/mech/blob/0d19de4ecaf3205868c19574272f14ac44e1ce8b/src/engine/src/source_semantics/frontend.rs#L1610-L1663),
-[runtime grants](https://github.com/mech-lang/mech/blob/0d19de4ecaf3205868c19574272f14ac44e1ce8b/src/runtime/src/runtime/program/compiler.rs#L1092-L1114)
-and [linked roots](https://github.com/mech-lang/mech/blob/0d19de4ecaf3205868c19574272f14ac44e1ce8b/src/runtime/src/runtime/program/compiler.rs#L1694-L1710)
+explicit read or write grants. [Retained results and planning](https://github.com/mech-lang/mech/blob/2f569a94f60af35e5a922a92744117bc2080c470/src/engine/src/source_semantics/frontend.rs#L1610-L1663),
+[runtime grants](https://github.com/mech-lang/mech/blob/2f569a94f60af35e5a922a92744117bc2080c470/src/runtime/src/runtime/program/compiler.rs#L1092-L1114)
+and [linked roots](https://github.com/mech-lang/mech/blob/2f569a94f60af35e5a922a92744117bc2080c470/src/runtime/src/runtime/program/compiler.rs#L1694-L1710)
 have separate callers. The redirect leaves those paths in place.
 Before removing separate production routing, check real callers,
 imports, diagnostics, publication order and artifact behavior after
@@ -8272,6 +8274,152 @@ before use. The [release checklist](https://github.com/mech-lang/mech/issues/103
 separately has 19 of 38 required issues closed. Completing these
 counts leaves review, the ordered landing of the stack and verification
 on `integration/v0.4` as distinct steps.
+
+#### Matrix joins, collection stores and table columns
+
+Between `867e5e569b` and `2f569a94f6`, the trial recovered 14 more
+original failures. All 12 cases selected before the first change
+failed. The complete runs also recovered the nested container and
+declaration checks. For each of the 14, the test body is identical
+at `75945b6f4c`, `867e5e569b` and `2f569a94f6`. The 20 remaining
+diagnostic excerpts match the preceding checkpoint.
+
+Across the entire trial, 164 of the 168 recovered test bodies match
+the baseline byte for byte. The four that changed retained all their
+original lines. They added checks for assignment diagnostics, repeated
+names, invalid state machine calls and nested suspension. This
+comparison covers the test functions themselves. Shared helpers may
+have changed.
+
+| Revision | Change for [#1034](https://github.com/mech-lang/mech/issues/1034) | Production lines added / removed | Test lines added / removed |
+| --- | --- | ---: | ---: |
+| `8030276820` | Resolve bracket operations and check computed result widths | 56 / 7 | 24 / 0 |
+| `f89d3f2934` | Preserve accepted inner axes in matrix stores | 3 / 1 | 0 / 0 |
+| `ddbafd632b` | Distinguish set size from key shape and check typed extents | 58 / 21 | 29 / 0 |
+| `e06857bbfd` | Check set initialization and optional number parsing | 251 / 111 | 45 / 0 |
+| `f5ab7dbdf9` | Share qualifier lowering and check map entries | 175 / 57 | 31 / 0 |
+| `bfecd7b1e6` | Check tuple rows before building the table | 79 / 18 | 18 / 0 |
+| `d8b74aca00` | Exercise repeated publication failures from source and bytecode | 0 / 0 | 43 / 0 |
+| `8125f6aa16` | Preserve each caller's table field orientation | 68 / 17 | 13 / 6 |
+| `85145c9ff5` | Check the literal suffix against the declared interval | 77 / 33 | 27 / 0 |
+| `2f569a94f6` | Reject reserved declarations and distinguish cycles from missing names | 71 / 7 | 0 / 0 |
+| Cumulative diff | `git diff --numstat 867e5e569b 2f569a94f6` | 827 / 261 | 224 / 0 |
+
+The individual rows compare each change to its parent. The cumulative
+row counts inline verifier tests with the other tests. The retirement
+audit still exits 1 with three of the seven original files present.
+The seven totaled 4,754 lines at `7e6bf7f6fa`. The remaining files are
+`typed_aggregates.rs` (1,604), `typed_calls.rs` (2,017) and
+`typed_scalar.rs` (2,116). Their combined size increased by 29 lines
+to 5,737. No audited symbol matched. The four production entry points
+still need migration.
+
+**Bracket syntax and nested matrices.** The computed tuple-row join
+failed at `matrix/horzcat` on a host with only resident primitives.
+`source_semantics::operator_catalog` now distinguishes bracket joins
+from calls to exported names. Selection, verification and emission
+use the same rule. If the host exports the operation, its contract
+governs even when the requested overload is missing. Otherwise the
+syntax can use an installed resident join without making a function
+visible. `Frame::aggregate` checks the calculated width against the
+result after the join has computed the sum.
+`Scalars::store_matrix` preserves the inner axes when a receiver
+already accepts them. The first full run recovered the join and
+three nested execution cases.
+
+**Set and optional conversions.** `Kind::ExactSet` records a declared
+number of distinct keys independently of the dimensions of each
+matrix key. It follows the existing variants so the serialized tag
+for `Set` stays unchanged. `CheckedCast::initializer` and
+`Frame::initializer_value` carry a checked conversion to the existing
+store. A matrix with three cells can produce a set of two keys.
+The check uses the converted keys. Direct optional text conversion
+and row conversion now share `CheckedCast::text_number`. The pattern
+checker also accounts for the absent case. The second run recovered
+seven more tests, including signed and floating-point conversions.
+
+**Maps and tables.** Matrix, set and map comprehensions share
+`Module::iteration` for generator bindings, local definitions and
+filters. `CheckedIteration::pair_store` verifies the map entry the
+builder receives. `CastPlan::TupleRows` checks the tuple arity,
+field conversions and known row count before the call to
+`table_from_tuple_rows`.
+The public runtime test starts with two distinct keys or two rows.
+On the next tick, a duplicate or a filter leaves one. Two successive
+attempts must fail and leave the last published output intact.
+It runs with plain source, an unrelated unit declaration and a
+transitive import.
+
+**Table column orientation.** At `d8b74aca00`, map and table
+construction passed but the existing multiline table test failed.
+The two existing tests require different shapes. This change
+preserves that behavior. Section 5.5 describes a column as a vector
+and leaves this distinction between callers unspecified.
+For two rows, the published expression `t.y` returns a 2 by 1 column.
+Binding `v := t.y` uses the member as a 1 by 2 logical row.
+`FieldUse` distinguishes output, member and write sites. The verifier
+checks the selected axes, and emission transposes only where needed.
+The new verifier test covers both uses and rejects inconsistent
+axes. The final run restored the multiline case.
+
+**Literal and declaration checks.** Both literal paths use
+`interval_literal_data` to check the explicit integer suffix, base
+kind and bounds. Extents resolve integer aliases before use.
+`Declarations::bind` owns the reserved-name check. When direct
+aliases stop resolving, their retained names distinguish a cycle
+from an absent declaration. The original declaration test now
+passes with its expected diagnostics.
+
+**Local checks at `2f569a94f6`.** Production passed 1,602 engine
+tests, 1,799 runtime tests and 36 caller tests. Only the manual runtime
+profiler was ignored. The trial ran the same 1,602 engine tests,
+matched by suite and name. Every earlier production test kept its
+outcome. The eight new C-0603 rows reference 23 distinct tests. All
+21 engine tests on these rows passed on both routes. The core and
+public runtime tests passed. The reference audit checked 577 rows
+from 88 revisions. It excludes partial groups such as C-0603.
+
+The core library passed 499 tests, syntax passed 615 and the
+compiler-only engine run passed 635. These suites overlap. Six
+engine profiles, core `no_std`, the engine test build, both
+architecture checks and 85 Python tests passed. The matrix harness ran
+on the interpreter, resident CPU, native JIT and Metal with
+optimizations off and on, using source, compiled artifacts and
+decoded bytecode. It checked both rejected publications on every
+configuration.
+Counters reset between loads. The final matrix case recorded
+zero dispatched kernels. Separate Metal controls recorded five
+kernels for a filtered dot product with optimizations off and
+two with them on. The final live sum used one kernel in both
+configurations.
+
+The separate native suite passed 63 tests, failed 11 and ignored two.
+All 76 outcomes matched the previous run. Ten failure messages
+matched exactly. The optional string pair case now gets through
+the split examples. Its next program passes `parse-u64`'s optional
+result to `descend`, whose second parameter requires `u64`. The
+failure moved from the match at line 6 to that call at line 14.
+Seven compiler errors, two backend errors and two assertions
+remain under [#1055](https://github.com/mech-lang/mech/issues/1055).
+
+The new code applied cleanly to both saved integration candidates.
+Both local #1031 array configurations passed 21 tests with the
+existing driver correction. The full PolyBench corpus was excluded.
+The live #1000 and #1001 heads still conflict in five files. The
+direct #1030 and #1031 comparison still conflicts in
+`polybench_qualification.rs`. Hosted CI remains deferred.
+
+Run the focused checks below in production. For the trial meter,
+use the baseline and the full run of all 11 engine test binaries
+from the isolated checkout.
+
+```sh
+cargo test --locked --offline -p mech-core --features full --lib typed_extents_and_distinct_key_counts_are_independent
+cargo test --locked --offline -p mech-engine --features full_compiler,serde,resident-artifact,mech-core/full --lib -- resident_assembly_does_not_export_a_function a_declared_set_store_cannot_reuse_the_matrix_cell_count optional_parse_checks_payload_and_absence_independently map_yields_retain_the_checked_pair_conversion tuple_rows_verify_count_width_and_column_orientation an_integer_suffix_must_agree_with_the_declared_interval
+cargo test --locked --offline -p mech-runtime --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks,compute --test draft16_graph -- published_collections_check_the_actual_number_of_keys_and_rows
+python3 -B scripts/draft16_merge_progress.py cut-sets.log consolidated.log
+```
+
 
 #### Matrix selection, live edits and combination results
 
