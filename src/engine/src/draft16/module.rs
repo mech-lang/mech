@@ -320,7 +320,7 @@ impl Module {
                 }
             }
             if retry.len() + enums.len() == before {
-                return Err(CheckError::declarations(diagnostics));
+                return Err(CheckError::combined(diagnostics));
             }
             kinds = retry;
         }

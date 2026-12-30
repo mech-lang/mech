@@ -1027,7 +1027,7 @@ impl Frame<'_> {
                     interval,
                     positions.as_deref().unwrap_or_default(),
                 ) {
-                    failures.push(format!("argument {} of {name}: unproved interval for this size witness. Use a checked binding before the call", index + 1));
+                    failures.push(CheckError::new("source-semantics/incompatible-function-argument", format!("argument {} of {name}: unproved interval for this size witness. Use a checked binding before the call", index + 1)));
                     continue;
                 }
                 &interval.storage
@@ -1046,9 +1046,11 @@ impl Frame<'_> {
             let value = match self.convert_from(v, destination, site, Some(expr)) {
                 Ok(value) => value,
                 Err(why) => {
-                    let reason = format!("argument {} of {name}: {why}", index + 1);
+                    let reason = expr
+                        .diagnostic(why)
+                        .context(format_args!("argument {} of {name}", index + 1));
                     if !self.checking() {
-                        return Err(reason.into());
+                        return Err(reason);
                     }
                     failures.push(reason);
                     continue;
@@ -1082,7 +1084,7 @@ impl Frame<'_> {
             values.push(value);
         }
         if !failures.is_empty() {
-            return Err(failures.join("\n").into());
+            return Err(CheckError::combined(failures));
         }
         // Size binders are independent of kind and unit parameters. A
         // concrete width changes the body even for a fixed element type.

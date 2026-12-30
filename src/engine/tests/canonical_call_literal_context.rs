@@ -258,6 +258,55 @@ fn aliases_and_bound_names_share_the_same_parameter_context() {
     assert!(compile("x := fixture/shared(1.25, 9<f64>)\n").is_err());
 }
 
+#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+#[test]
+fn checked_catalog_calls_only_contextualize_open_unambiguous_formals() {
+    let checked = |body: &str| {
+        let source = format!("+> fixture\n{body}\n");
+        let document = mech_syntax::draft16::parse_document(&source).unwrap();
+        CanonicalSourceFrontend
+            .compile_document_projection_with_grants(
+                "main",
+                &document,
+                Some(catalog()),
+                &Default::default(),
+                &Default::default(),
+                &Default::default(),
+                Default::default(),
+                None,
+                None,
+                None,
+                |_, _| Ok(None),
+            )
+            .map(|(live, defaults)| {
+                assert!(defaults.is_none());
+                live
+            })
+    };
+    let unsigned = checked("x := fixture/unsigned(18446744073709551615)").unwrap();
+    assert!(matches!(argument(&unsigned, 0), ValueData::U64(u64::MAX)));
+    let signed = checked("x := fixture/signed(-9223372036854775808)").unwrap();
+    assert!(matches!(argument(&signed, 0), ValueData::I64(i64::MIN)));
+    let single = checked("x := fixture/arity(9)").unwrap();
+    assert!(matches!(argument(&single, 0), ValueData::U64(9)));
+    for name in ["ambiguous", "generic"] {
+        let graph = checked(&format!("x := fixture/{name}(9)")).unwrap();
+        assert!(matches!(argument(&graph, 0), ValueData::F64(value) if value.to_f64() == 9.0));
+    }
+    for call in [
+        "x := fixture/shared(precision: 9, value: 1.25<f32>)",
+        "+> chosen := fixture/shared\nx := chosen(precision: 9, 1.25<f32>)",
+    ] {
+        let actual = checked(call).unwrap_or_else(|error| panic!("{call}: {error}"));
+        assert!(matches!(argument(&actual, 0), ValueData::F32(_)));
+        assert!(matches!(argument(&actual, 1), ValueData::U64(9)));
+    }
+    for arg in ["-1", "18446744073709551616", "9.5", "9<f64>", "9<i64>"] {
+        let call = format!("x := fixture/unsigned({arg})");
+        assert!(checked(&call).is_err(), "{call}");
+    }
+}
+
 #[test]
 fn named_argument_reordering_preserves_source_operation_order() {
     let compiled =

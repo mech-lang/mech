@@ -22,13 +22,11 @@ impl CheckError {
         }
     }
 
-    // Pending declarations are retried together. Keep the first failure's
-    // identity and include the other unresolved dependencies in its detail.
-    pub(super) fn declarations(errors: Vec<Self>) -> Self {
+    // Keep the first independent failure's identity and include the other
+    // diagnostics in its detail without revisiting any source expression.
+    pub(super) fn combined(errors: Vec<Self>) -> Self {
         let mut errors = errors.into_iter();
-        let mut first = errors
-            .next()
-            .expect("each unresolved declaration has a diagnostic");
+        let mut first = errors.next().expect("expected at least one diagnostic");
         for error in errors {
             first.message.push('\n');
             first.message.push_str(&error.to_string());

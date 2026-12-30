@@ -2584,6 +2584,36 @@ impl CatalogCall {
     }
 }
 
+/// A literal can borrow a formal's representation only when every viable
+/// overload agrees before solving. The caller supplies the bound ordinal.
+pub(crate) fn declared_call_parameter(
+    declaration: &mech_core::FunctionTypeDeclaration,
+    arity: usize,
+    ordinal: usize,
+) -> Option<&KindExpr> {
+    if declaration.template.is_some() {
+        return None;
+    }
+    let mut common = None;
+    for overload in declaration
+        .overloads
+        .iter()
+        .filter(|overload| crate::function::value_overload_accepts_arity(overload, arity))
+    {
+        let kind = match overload.scheme.inputs() {
+            InputKindScheme::Fixed(inputs) => inputs.get(ordinal)?,
+            InputKindScheme::Variadic {
+                prefix, repeated, ..
+            } => prefix.get(ordinal).unwrap_or(repeated),
+        };
+        if !concrete_call_context_kind(kind) || common.is_some_and(|common| common != kind) {
+            return None;
+        }
+        common = Some(kind);
+    }
+    common
+}
+
 fn declared_call_argument_contexts(
     declaration: &mech_core::FunctionTypeDeclaration,
     arity: usize,
@@ -2619,24 +2649,7 @@ fn declared_call_argument_contexts(
                 }
                 return None;
             }
-            let mut common = None;
-            for overload in declaration
-                .overloads
-                .iter()
-                .filter(|overload| crate::function::value_overload_accepts_arity(overload, arity))
-            {
-                let kind = match overload.scheme.inputs() {
-                    InputKindScheme::Fixed(inputs) => inputs.get(ordinal)?,
-                    InputKindScheme::Variadic {
-                        prefix, repeated, ..
-                    } => prefix.get(ordinal).unwrap_or(repeated),
-                };
-                if !concrete_call_context_kind(kind) || common.is_some_and(|common| common != kind)
-                {
-                    return None;
-                }
-                common = Some(kind);
-            }
+            let common = declared_call_parameter(declaration, arity, ordinal);
             let resolved = ResolvedType::new(common?.clone(), Box::new([])).ok()?;
             schema_draft_from_resolved(&resolved, anchor, &[] as &[SchemaDraft]).ok()
         })

@@ -417,7 +417,7 @@ impl Module {
         args: &[Value],
         projection: Option<Selection>,
         syntax: Option<&mech_syntax::document::SyntaxNode>,
-    ) -> Result<(Signature, Arc<CheckedCatalog>)> {
+    ) -> CheckResult<(Signature, Arc<CheckedCatalog>)> {
         self.select_catalog_call(
             binding,
             args,
@@ -437,7 +437,7 @@ impl Module {
         syntax: Option<&mech_syntax::document::SyntaxNode>,
         layout: &instruction::CallLayout,
         closed: impl Fn(usize) -> bool,
-    ) -> Result<(
+    ) -> CheckResult<(
         Signature,
         Arc<CheckedCatalog>,
         crate::source_semantics::ArgumentOrder,
@@ -450,7 +450,7 @@ impl Module {
         // in evaluation order until their conversions have succeeded.
         let (mut order, parameters) =
             crate::source_semantics::ArgumentOrder::catalog(name, &declaration, &layout.names)
-                .map_err(|(code, message)| format!("{code}: {message}"))?;
+                .map_err(|(code, message)| CheckError::new(code, message))?;
         order.evaluate_first(args.len(), layout.first);
         let arguments = order.bind(args.iter().enumerate().collect::<Vec<_>>());
         let args = arguments.as_slice();
@@ -495,9 +495,24 @@ impl Module {
                 .iter()
                 .enumerate()
                 .map(|(i, (source, arg))| {
+                    // An explicit suffix or a bound value already owns its
+                    // representation. Context only fills an open magnitude.
+                    let formal = if arg.kind == Kind::Any {
+                        crate::source_semantics::declared_call_parameter(
+                            &declaration,
+                            args.len(),
+                            i,
+                        )
+                        .and_then(|kind| match kind {
+                            KindExpr::Option(payload) => platform_kind(payload).ok(),
+                            other => platform_kind(other).ok(),
+                        })
+                    } else {
+                        None
+                    };
                     contextual_argument(
                         arg,
-                        peer,
+                        formal.as_ref().and_then(eval::numeric).or(peer),
                         matches!(arg.kind, Kind::Set(_)) && closed(*source),
                     )
                     .map_err(|e| format!("argument {} of {name}: {e}", i + 1))
@@ -518,18 +533,16 @@ impl Module {
                 inputs[fixed] = inputs[open].clone();
             }
             crate::function::resolve_value_call(name, &declaration, &inputs, None)
-                .map_err(|e| format!("{}: {}", e.code(), e.message(name)))?
+                .map_err(|e| CheckError::new(e.code(), e.message(name)))?
         };
         let [result] = overload.outputs.as_ref() else {
-            return Err(format!("expected one result from {name}"));
+            return Err(format!("expected one result from {name}").into());
         };
         let matrix = matches!(result.kind(), KindExpr::Matrix { .. });
         let contract = crate::source_semantics::exported_contract(host, name, args.len(), matrix)
             .ok_or_else(|| format!("missing operation contract for {name}"))?;
         if contract.interaction != ExternalInteraction::Pure {
-            return Err(format!(
-                "catalog call {name} needs explicit provider authority"
-            ));
+            return Err(format!("catalog call {name} needs explicit provider authority").into());
         }
         let mut result = platform_kind(result.kind())?;
         if let (Some(axes), Kind::Matrix(_, result_axes)) = (combination_axes, &mut result) {
