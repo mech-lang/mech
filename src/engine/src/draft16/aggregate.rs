@@ -2051,7 +2051,16 @@ impl Frame<'_> {
         syntax: &mech_syntax::document::SyntaxNode,
     ) -> Result<Value> {
         let first = args.first().ok_or("missing receiver")?;
-        let receiver = self.expr(first, first.ordinal_range().as_ref(), Destination::Argument)?;
+        let receiver = self
+            .expr(first, first.ordinal_range().as_ref(), Destination::Argument)
+            .map_err(|error| match first {
+                // A qualified spelling may be an obsolete operation name
+                // split at the underscore. Preserve the failed lookup, too.
+                Expr::Name(path) if path.contains('/') => format!(
+                    "source-semantics/unavailable-underscore-address: {path}_{member} needs a receiver: {error}"
+                ),
+                _ => error,
+            })?;
         let call_arity = syntax
             .first_child(mech_syntax::document::SyntaxKind::ArgumentList)
             .map(|_| args.len());
