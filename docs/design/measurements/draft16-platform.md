@@ -8179,8 +8179,8 @@ features and toolchains as the [preceding checks](#reproduction). The set cases 
 
 ### Compiler merge tracker
 
-**91 of 188 original failures recovered (48.4%).** At `9049640f1a` the
-isolated trial passed 1,477 tests and failed 97. No previously passing
+**92 of 188 original failures recovered (48.9%).** At `2708bb65bf` the
+isolated trial passed 1,480 tests and failed 96. No previously passing
 test failed and no tests went missing or were ignored. Production
 still uses `compile_document_with_options` for four document entry
 points. The trial changes those calls in a separate checkout to use
@@ -8207,16 +8207,17 @@ remains open.
 | `8ecc519893` catalog argument context | 1,475 | 99 | 89 | 0 | 0 |
 | `7c48253990` machine calls and suspension | 1,477 | 97 | 91 | 0 | 0 |
 | `9049640f1a` optional dimensions and caller checks | 1,477 | 97 | 91 | 0 | 0 |
+| `2708bb65bf` matrix block assembly | 1,480 | 96 | 92 | 0 | 0 |
 
 `scripts/draft16_merge_progress.py` at `ee83a4e495` pins the sorted
 suite, name and outcome of all 1,560 original tests. Credit requires
-the same test in the same suite to pass. The additional 14 tests
+the same test in the same suite to pass. The additional 16 tests
 pass and contribute only to the total passed. The script rejects
 incomplete, filtered and duplicate results. Use `--json` for names.
 
 | Where the trial still fails | Count |
 | --- | ---: |
-| Document state | 25 |
+| Document state | 24 |
 | Source semantics | 58 |
 | Engine library | 9 |
 | Source completion | 5 |
@@ -8244,10 +8245,80 @@ separately has 19 of 38 required issues closed. Completing these
 counts leaves review, the ordered landing of the stack and verification
 on `integration/v0.4` as distinct steps.
 
+#### Matrix block assembly
+
+At `2708bb65bf`, one more original case passes. A comprehension
+that yields two rows of three numbers used to construct a row of
+two matrices. The checked plan now keeps the shape and count of
+the yielded blocks. `SemanticBuilder::assemble_collection` replaces
+the separate checked matrix assembly. Both paths now use it to join
+blocks horizontally. Explicitly nested matrices stay nested. A set
+keeps its keys. A dense row or column read with a scalar index
+bound by a generator uses the existing work bound for dense
+operations. A dynamic yield count does not prove
+a fixed output width.
+
+The ledger adds three controls to C-0603. The verifier rejects
+removed block evidence and changed counts, heights or element
+kinds. A row join yields a 1 by 6 matrix. A column join and two
+transposes each yield a 2 by 3 matrix. Both turns preserve the
+full contents, including the transition from 7 to 8 at the last
+position. These checks run on original and decoded artifacts with
+optimizations off and on. The recovered test checks a 2 by 2 matrix
+product as the number of yielded blocks drops from two to one to
+zero. An early test accidentally omitted transpose from its catalog.
+The final test uses the standalone declarations without changing
+catalog visibility.
+
+The change adds 236 production lines, deletes 93 and adds 100 test
+lines, including 39 inline. Retirement still exits 1 with no named
+symbol hits. The three remaining files total 5,658 lines, including
+1,608 in `typed_aggregates.rs`.
+
+```text
+git diff --numstat 1f4fe0c15a 2708bb65bf
+56  1  src/engine/src/draft16/aggregate.rs
+33  0  src/engine/src/draft16/instruction.rs
+50  3  src/engine/src/draft16/verify.rs
+38  21 src/engine/src/resident/general/comprehension.rs
+80  65 src/engine/src/source_semantics/comprehension.rs
+18  3  src/engine/src/source_semantics/typed_aggregates.rs
+61  0  src/engine/tests/canonical_document_state.rs
+```
+
+Local production passed 1,576 engine tests, 1,791 runtime tests
+with one manual profiler ignored, 36 caller tests and 22 focused
+core tests. Six engine profiles, core `no_std`, both architecture
+checks and 85 Python tests passed. The native suite again passed
+61, failed 13 and ignored two. All 31 controls added since
+`e069378295` were checked by name.
+
+One remaining disagreement also affects native compilation. Both
+`fixed_integer_interval_membership_checks_constant_and_kind_identity`
+and `fixed_integer_interval_membership_checks_live_endpoints` pass
+in production. In the trial, `9999 ∈ ⟨u64:0..=9999⟩` and the live
+version with a declared alias reach `set/element-of`. Its second
+argument is an integer interval. The same error stops the native
+`thin::standalone_emits_refined_integer_membership` control.
+
+In the local #1031 rehearsal, each of two feature configurations
+passed 18 of 21 example tests before these changes. Matrix assembly
+recovered both the fixed-width row case and the packed single
+precision case. The last failure came from literal backslash escapes
+in a multiline program in the local rehearsal. With line breaks
+restored there, all 21 tests pass in both configurations. The
+unchanged assertions require the default arithmetic failure and
+success under explicit IEEE intermediate arithmetic. The fixture
+correction is confined to the rehearsal. The direct comparison with
+#1031 at `84baae8fb8` still conflicts in
+`hosts/gpu/examples/polybench_qualification.rs`. The full PolyBench
+corpus and hosted CI were outside these local checks.
+
 #### Diagnostics, arguments and optional results
 
-Since `e069378295`, 17 more original cases pass. The ledger adds 28
-controls across seven rows to C-0603. The group remains partial.
+From `e069378295` to `9049640f1a`, 17 more original cases pass. The
+ledger adds 28 controls across seven rows to C-0603. The group
+remains partial.
 
 * **Collection and linking** (`f61c539fa6`, five recoveries).
   `SourceSemanticError` carries the code, message and source anchor
