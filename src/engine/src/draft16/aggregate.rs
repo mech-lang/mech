@@ -1754,13 +1754,13 @@ impl Frame<'_> {
             }
             Expr::Record(entries) => {
                 let mut fields = vec![];
-                for (name, e) in entries {
-                    let k = match hint {
+                for (name, annotation, e) in entries {
+                    let k = annotation.as_ref().or_else(|| match hint {
                         Some(Kind::Record(fields)) => {
                             fields.iter().find(|f| f.0 == *name).map(|f| &f.1)
                         }
                         _ => None,
-                    };
+                    });
                     let v = member(e, k)?;
                     fields.push((name.clone(), v.kind.clone()));
                     items.push(v);
@@ -1898,7 +1898,7 @@ impl Frame<'_> {
                 columns,
                 rows,
                 checked,
-            } => return self.table(columns, rows, checked),
+            } => return self.table(columns, rows, checked, hint),
             Expr::Matrix(rows, checked) => {
                 let columns = rows.first().map_or(0, Vec::len);
                 let element = match hint {
@@ -2632,8 +2632,19 @@ impl Frame<'_> {
         // Evaluate each occurrence once in source order. Index endpoints
         // have an exact storage kind and never undergo numeric promotion.
         let mut operands = Vec::with_capacity(bounds.len());
-        for bound in bounds {
+        let mut pending = Vec::new();
+        for (index, bound) in bounds.iter().enumerate() {
+            if let Some(name) = self.free_operand(bound) {
+                pending.push((index, name));
+                continue;
+            }
             let value = self.expr(bound, None, Destination::Operand)?;
+            if value.kind == Kind::Dynamic {
+                return Err(CheckError::new(
+                    "source-semantics/unsupported-dynamic-conversion",
+                    "a dynamic value cannot supply a range endpoint",
+                ));
+            }
             if !matches!(value.kind, Kind::Numeric(_) | Kind::Any | Kind::Index) {
                 return Err("expected a range endpoint".into());
             }
@@ -2654,7 +2665,7 @@ impl Frame<'_> {
             }
         };
         if operands.iter().any(|v| v.kind == Kind::Index) {
-            if operands.iter().any(|v| v.kind != Kind::Index) {
+            if !pending.is_empty() || operands.iter().any(|v| v.kind != Kind::Index) {
                 return Err("an index range requires index endpoints and increment".into());
             }
             let index = Box::new(Kind::Index);
@@ -2679,7 +2690,7 @@ impl Frame<'_> {
             record(&value.kind, false, vec![Kind::Index; operands.len()]);
             return Ok(value);
         }
-        let numbers = operands
+        let mut numbers = operands
             .into_iter()
             .map(|v| match v.data {
                 Data::Number(n) => Ok(n),
@@ -2690,6 +2701,22 @@ impl Frame<'_> {
             Some(Kind::Matrix(element, _)) => eval::numeric(element),
             _ => None,
         };
+        if !pending.is_empty() {
+            // Reserve slots in source order. A free name is a pure read, so
+            // only these reads can wait for the concrete peers' common kind.
+            let (repr, _) = Self::range_representations(&numbers, expected, false)?;
+            let peer = Value::unknown(&Kind::Numeric(NumericKind::scalar(repr)));
+            for (index, name) in pending {
+                if self.locals.get(name).is_none() {
+                    self.bind_peer_input(name, &peer)?;
+                }
+                let value = self.expr(&bounds[index], None, Destination::Operand)?;
+                let Data::Number(n) = value.data else {
+                    return Err("expected a numeric range endpoint".into());
+                };
+                numbers.insert(index, n);
+            }
+        }
         // A negative endpoint denotes an ordinal relative to the current
         // matrix, even when the other endpoint is an unsigned value.
         let relative = matrix.is_some()
@@ -2704,41 +2731,7 @@ impl Frame<'_> {
                             )
                         }))
             });
-        let signed = NumericKind::scalar(Repr::I64);
-        let hint = if relative {
-            Some(&signed)
-        } else {
-            numbers.iter().find_map(Number::kind).or(expected)
-        };
-        let inputs = numbers
-            .iter()
-            .map(|n| {
-                // A decimal spelling is a floating endpoint. Bare digits
-                // can inherit an integer peer without a promotion.
-                if n.is_open()
-                    && !n.is_open_integer_literal()
-                    && hint.is_some_and(|k| k.repr.is_integer())
-                {
-                    n.resolved_kind(None)
-                } else {
-                    n.resolved_kind(hint)
-                }
-            })
-            .collect::<super::Result<Vec<_>>>()?;
-        let mut repr = inputs[0].repr;
-        for k in &inputs {
-            if !k.unit.is_scalar() || !(k.repr.is_integer() || k.repr.is_float()) {
-                return Err("invalid range endpoint kind".into());
-            }
-            if !relative {
-                repr = repr.promote(k.repr).map_err(|error| {
-                    CheckError::new(
-                        "source-semantics/numeric-promotion-failed",
-                        error.to_string(),
-                    )
-                })?;
-            }
-        }
+        let (repr, inputs) = Self::range_representations(&numbers, expected, relative)?;
         if let Some(base) = matrix
             && relative
         {
@@ -2833,6 +2826,55 @@ impl Frame<'_> {
             inputs.into_iter().map(Kind::Numeric).collect(),
         );
         Ok(value)
+    }
+
+    fn range_representations(
+        numbers: &[Number],
+        expected: Option<&NumericKind>,
+        relative: bool,
+    ) -> Result<(Repr, Vec<NumericKind>)> {
+        if numbers.is_empty() {
+            return Err(CheckError::new(
+                "source-semantics/unresolved-range-kind",
+                "range endpoints require a concrete peer kind",
+            ));
+        }
+        let signed = NumericKind::scalar(Repr::I64);
+        let hint = if relative {
+            Some(&signed)
+        } else {
+            numbers.iter().find_map(Number::kind).or(expected)
+        };
+        let inputs = numbers
+            .iter()
+            .map(|n| {
+                // A decimal spelling is a floating endpoint. Bare digits
+                // can inherit an integer peer without a promotion.
+                if n.is_open()
+                    && !n.is_open_integer_literal()
+                    && hint.is_some_and(|k| k.repr.is_integer())
+                {
+                    n.resolved_kind(None)
+                } else {
+                    n.resolved_kind(hint)
+                }
+            })
+            .collect::<super::Result<Vec<_>>>()?;
+        let mut repr = inputs[0].repr;
+        for k in &inputs {
+            if !k.unit.is_scalar() || !(k.repr.is_integer() || k.repr.is_float()) {
+                return Err("invalid range endpoint kind".into());
+            }
+            if !relative {
+                repr = repr.promote(k.repr).map_err(|error| {
+                    CheckError::new(
+                        "source-semantics/numeric-promotion-failed",
+                        error.to_string(),
+                    )
+                })?;
+            }
+        }
+        Ok((repr, inputs))
     }
 
     fn range_values<T: mech_core::CanonicalRangeScalar, S>(

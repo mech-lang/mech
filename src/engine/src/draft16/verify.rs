@@ -1491,8 +1491,21 @@ impl Verify<'_> {
                         return Err(invalid());
                     }
                     let assembly = self.record(checked, "table assembly")?;
-                    if let CheckedTable::Rows { dynamic } = assembly {
-                        let count = columns.iter().filter(|(_, k)| *k == Kind::Dynamic).count();
+                    let fields = &assembly.fields;
+                    if fields.len() != columns.len()
+                        || fields
+                            .iter()
+                            .zip(columns)
+                            .any(|((name, kind), (declared, expected))| {
+                                name != declared
+                                    || matches!(kind, Kind::Any | Kind::Context(_))
+                                    || expected.as_ref().is_some_and(|expected| expected != kind)
+                            })
+                    {
+                        return Err(invalid());
+                    }
+                    if let TablePlan::Rows { dynamic } = &assembly.plan {
+                        let count = fields.iter().filter(|(_, k)| *k == Kind::Dynamic).count();
                         if rows.len().checked_mul(count) != Some(dynamic.len())
                             || !dynamic
                                 .iter()
@@ -1501,14 +1514,13 @@ impl Verify<'_> {
                             return Err(invalid());
                         }
                     }
-                    if let CheckedTable::Columns { inputs, extent } = assembly {
+                    if let TablePlan::Columns { inputs, extent } = &assembly.plan {
                         let syntax = checked.source.as_ref().ok_or_else(invalid)?;
                         if rows.len() != 1
-                            || crate::source_semantics::checked_table_extent(
-                                columns, inputs, syntax,
-                            )
-                            .as_ref()
-                            .ok()
+                            || columns.iter().any(|(_, kind)| kind.is_none())
+                            || crate::source_semantics::checked_table_extent(fields, inputs, syntax)
+                                .as_ref()
+                                .ok()
                                 != Some(extent)
                         {
                             return Err(invalid());
@@ -1562,7 +1574,7 @@ impl Verify<'_> {
                 }
             }
             Expr::Record(fields) => {
-                for (_, x) in fields {
+                for (_, _, x) in fields {
                     self.expr(x)?;
                 }
             }
@@ -3957,6 +3969,44 @@ out := measure(@feed)"#,
     }
 
     #[test]
+    fn table_field_evidence_must_match_the_source_before_publication() {
+        for (source, corrupt) in [
+            ("t := | n<u8> | 1u8 |", 0),
+            ("t := | n<u8> | 1u8 |", 1),
+            ("t := ╭─────╮\n│ n   │\n├─────┤\n│ 1u8 │\n╰─────╯", 2),
+            ("t := ╭─────╮\n│ n   │\n├─────┤\n│ 1u8 │\n╰─────╯", 3),
+        ] {
+            let mut module = Module::compile("table", source, &[]).unwrap();
+            let Form::Define {
+                value: Expr::Table { checked, .. },
+                ..
+            } = &mut module.globals.last_mut().unwrap().form
+            else {
+                panic!("expected a table")
+            };
+            let location = checked.source.clone().unwrap();
+            let mut plan = checked.get().unwrap().clone();
+            match corrupt {
+                0 => plan.fields[0].1 = Kind::Bool,
+                1 => plan.fields[0].0 = "other".into(),
+                2 => plan.fields.clear(),
+                _ => plan.fields[0].1 = Kind::Any,
+            }
+            *checked = Site::at(&location);
+            checked.set(plan).unwrap();
+
+            let mut program = Program::default();
+            program.link(module).unwrap();
+            let (range, message) = program
+                .verify_checked(|node, msg| (node.unwrap().range(), msg))
+                .err()
+                .expect("a missing or inconsistent table field was accepted");
+            assert_eq!(range, location.range());
+            assert!(message.contains("inconsistent table assembly"));
+        }
+    }
+
+    #[test]
     fn dynamic_table_requires_a_checked_input_for_every_cell() {
         let source = "t := | fill<*> | \"none\" | 7u64 |";
         let mut module = Module::compile("paint", source, &[]).unwrap();
@@ -3969,7 +4019,7 @@ out := measure(@feed)"#,
         };
         let location = checked.source.clone().unwrap();
         let mut plan = checked.get().unwrap().clone();
-        let CheckedTable::Rows { dynamic } = plan.as_mut() else {
+        let TablePlan::Rows { dynamic } = &mut plan.plan else {
             panic!("expected dynamic cells")
         };
         assert_eq!(dynamic.len(), 2);
@@ -4001,7 +4051,7 @@ out := measure(@feed)"#,
         };
         let location = checked.source.clone().unwrap();
         let mut plan = checked.get().unwrap().clone();
-        let CheckedTable::Columns { extent, .. } = plan.as_mut() else {
+        let TablePlan::Columns { extent, .. } = &mut plan.plan else {
             panic!("expected column vectors")
         };
         assert_eq!(*extent, Size::Fixed(2));

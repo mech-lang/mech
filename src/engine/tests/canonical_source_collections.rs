@@ -443,6 +443,25 @@ mod resident_table_cases {
         mech_engine::decode_program_artifact_sections(&parsed.artifact).unwrap()
     }
 
+    fn document_table(source: &str) -> mech_engine::ProgramArtifact {
+        use mech_syntax::document::{
+            AstNode, DocumentId, DocumentSyntax, ParseConfig, Revision, TextSnapshot,
+            parse_canonical_document,
+        };
+        let parsed = parse_canonical_document(
+            TextSnapshot::new(DocumentId(0x544), Revision(1), source).unwrap(),
+            ParseConfig::default(),
+        );
+        assert!(parsed.is_strictly_clean(), "{source}");
+        let doc = DocumentSyntax::cast(parsed.syntax()).unwrap();
+        let compiled = super::CanonicalSourceFrontend
+            .compile(&doc)
+            .unwrap_or_else(|e| panic!("{source}: {e}"));
+        let produced = compiled.compile_artifact().unwrap();
+        let bytes = mech_engine::encode_program_artifact_bytecode_v1(&produced).unwrap();
+        mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap()
+    }
+
     fn catalog() -> mech_core::FunctionCatalog {
         let mut builder = FunctionCatalogBuilder::new();
         mech_engine::install_intrinsic_resident(&mut builder).unwrap();
@@ -489,6 +508,28 @@ mod resident_table_cases {
 
     #[test]
     fn all_join_modes_preserve_columns_absence_duplicates_and_row_order() {
+        check_join_modes(|name, left, right| artifact(&format!("table/{name}({left}, {right})")));
+        check_duplicate_rows(artifact)
+    }
+
+    #[test]
+    fn document_join_operators_preserve_columns_absence_duplicates_and_row_order() {
+        check_join_modes(|name, left, right| {
+            let op = match name {
+                "join" => "⋈",
+                "left-outer-join" => "⟕",
+                "right-outer-join" => "⟖",
+                "full-outer-join" => "⟗",
+                "left-semi-join" => "⋉",
+                "left-anti-join" => "▷",
+                _ => panic!("unknown join {name}"),
+            };
+            document_table(&format!("{left} {op} {right}"))
+        });
+        check_duplicate_rows(document_table)
+    }
+
+    fn check_join_modes(compile_join: fn(&str, &str, &str) -> mech_engine::ProgramArtifact) {
         let left = "(|a<u8> l<u8>|1u8 7u8|2u8 8u8|)";
         let right = "(|a<u8> r<u8>|1u8 9u8|3u8 10u8|)";
         let catalog = catalog();
@@ -540,8 +581,7 @@ mod resident_table_cases {
                 vec![("a", vec![D::U8(2)]), ("l", vec![D::U8(8)])],
             ),
         ] {
-            let source = format!("table/{name}({left}, {right})");
-            let artifact = artifact(&source);
+            let artifact = compile_join(name, left, right);
             let expected = table_value(&artifact, artifact.outputs()[0].schema, expected);
             let mut instance = activate(
                 ReactiveInstanceId::new(0x554, 0),
@@ -565,6 +605,10 @@ mod resident_table_cases {
                 assert_eq!(actual.shape(), expected.shape());
             }
         }
+    }
+
+    fn check_duplicate_rows(artifact: fn(&str) -> mech_engine::ProgramArtifact) {
+        let catalog = catalog();
         let artifact =
             artifact("(|a<u8> l<u8>|1u8 7u8|1u8 8u8|) ⋈ (|a<u8> r<u8>|1u8 9u8|1u8 10u8|)");
         let expected = table_value(
@@ -829,6 +873,15 @@ mod resident_table_cases {
     }
     #[test]
     fn table_join_transports_nested_matrix_shape_witnesses() {
+        check_matrix_witnesses(artifact)
+    }
+
+    #[test]
+    fn drawn_document_table_join_carries_matrix_dimensions_after_decoding() {
+        check_matrix_witnesses(document_table)
+    }
+
+    fn check_matrix_witnesses(artifact: fn(&str) -> mech_engine::ProgramArtifact) {
         use mech_core::snapshot::SequenceView;
         use mech_core::{DimensionExpr, SchemaBody, ValueData};
         let artifact = artifact(

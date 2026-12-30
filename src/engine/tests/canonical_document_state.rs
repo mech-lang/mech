@@ -514,6 +514,50 @@ fn closed_comprehension_kind_conversion_keeps_its_live_shape() {
 }
 
 #[test]
+fn document_joins_keep_live_rows_and_annotated_record_fields_across_turns() {
+    turns(
+        "~n := 1.0\nn += 1.0\nrow := {x<f64>: n}\n\
+        left := (|a<u8> x<f64>|1u8 row.x|)\nright := (|a<u8> y<f64>|1u8 4.0|)\n\
+        joined := left ⋈ right\njoined.x[1] + joined.y[1]\n",
+        &[6.0, 7.0, 8.0],
+    );
+}
+
+#[test]
+fn document_range_peers_reserve_only_concrete_ordered_inputs() {
+    for (source, names) in [
+        ("start..step..=4", &["start", "step"][..]),
+        ("start..start..=4", &["start"][..]),
+        ("1..step..end", &["step", "end"][..]),
+        (
+            "╭──────────╮\n│ values   │\n├──────────┤\n│ (a..3)   │\n╰──────────╯",
+            &["a"][..],
+        ),
+    ] {
+        let result = compiled(source);
+        let inputs = &result.program().inputs;
+        assert!(
+            inputs
+                .iter()
+                .map(|input| input.name.as_str())
+                .eq(names.iter().copied()),
+            "{source}"
+        );
+        assert!(inputs.iter().all(|input| matches!(
+            result.schemas().get(input.schema).unwrap().body(),
+            SchemaBody::FloatingPoint(mech_core::FloatWidth::W64)
+        )));
+        result.compile_artifact().unwrap();
+    }
+    for source in ["start..end", "start..step..end", "1..end<*>"] {
+        assert!(
+            CanonicalSourceFrontend.compile(&document(source)).is_err(),
+            "{source}"
+        );
+    }
+}
+
+#[test]
 fn annotated_tuple_rows_check_count_and_yield_fixed_table_columns() {
     variable_matrix_turns(
         "samples := signal<[f64]:1,2>\n\

@@ -1347,7 +1347,7 @@ impl<'a> Frame<'a> {
         self.module.owns_origin(origin)
     }
 
-    fn free_operand<'e>(&mut self, expr: &'e Expr) -> Option<&'e str> {
+    pub(super) fn free_operand<'e>(&mut self, expr: &'e Expr) -> Option<&'e str> {
         let (declared, inputs) = self.free_inputs.as_mut()?;
         let Expr::Name(name) = expr else { return None };
         if name.contains('@')
@@ -1369,7 +1369,7 @@ impl<'a> Frame<'a> {
         Some(name)
     }
 
-    fn bind_peer_input(&mut self, name: &str, peer: &Value) -> Result<()> {
+    pub(super) fn bind_peer_input(&mut self, name: &str, peer: &Value) -> Result<()> {
         // The host supplies a live representation, never authority, units,
         // a refinement or a singleton bound from this turn's literal.
         let kind = if let Some(n) = peer.number() {

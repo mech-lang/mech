@@ -1212,9 +1212,15 @@ pub(crate) struct CallLayout {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) enum CheckedTable {
-    // Concrete producers of dynamic cells in row order. Static cells
-    // already have their destination in the column declaration.
+pub(crate) struct CheckedTable {
+    /// Includes the inferred destination of every unannotated field.
+    pub fields: Vec<(String, Kind)>,
+    pub plan: TablePlan,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum TablePlan {
+    /// Concrete producers of dynamic cells in row order.
     Rows { dynamic: Vec<Kind> },
     Columns { inputs: Vec<Kind>, extent: Size },
 }
@@ -1501,11 +1507,11 @@ pub(crate) enum Expr {
     Tuple(Vec<Expr>),
     Matrix(Vec<Vec<Expr>>, Site<CheckedAssembly>),
     Table {
-        columns: Vec<(String, Kind)>,
+        columns: Vec<(String, Option<Kind>)>,
         rows: Vec<Vec<Expr>>,
         checked: Site<CheckedTable>,
     },
-    Record(Vec<(String, Expr)>),
+    Record(Vec<(String, Option<Kind>, Expr)>),
     Set(Vec<Expr>, Site<CheckedKeys>),
     Map {
         checked: Site<CheckedKeys>,

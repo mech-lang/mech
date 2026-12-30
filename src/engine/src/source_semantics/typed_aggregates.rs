@@ -365,7 +365,7 @@ impl Scalars<'_> {
                             .select_table_cells(&columns, index, self.syntax)?,
                     );
                 }
-                self.store_table(module, source, values, to, site)
+                self.store_table(module, source, values, to, site, None)
             }
             _ if let Some(raw) = Scalar::declared(edge, from) => {
                 Ok(self.convert_kind(module, raw, to, site)?.edge())
@@ -500,12 +500,14 @@ impl Scalars<'_> {
             }
             (Expr::Record(entries), Kind::Record(fields)) => {
                 let mut members = Vec::with_capacity(fields.len());
-                for (key, expr) in entries {
+                for (key, annotation, expr) in entries {
                     let (_, field) = fields
                         .iter()
                         .find(|(name, _)| name == key)
                         .ok_or_else(|| self.error("unknown record field"))?;
-                    let value = self.value(module, expr, field, Destination::Initializer)?;
+                    let input = annotation.as_ref().unwrap_or(field);
+                    let value = self.value(module, expr, input, Destination::Initializer)?;
+                    let value = self.store_member(module, value, input, field, site)?;
                     members.push((key.clone(), value));
                 }
                 self.builder.pack_record(members, self.syntax)
@@ -750,20 +752,20 @@ impl Scalars<'_> {
             }
             (
                 Expr::Table {
-                    columns: source,
+                    columns: declaration,
                     rows,
                     checked,
                 },
                 Kind::Table(columns, _),
             ) => {
-                use crate::draft16::CheckedTable;
-                let mut dynamic = match checked
+                use crate::draft16::TablePlan;
+                let table = checked
                     .get()
-                    .ok_or_else(|| self.error("missing table assembly"))?
-                    .as_ref()
-                {
-                    CheckedTable::Rows { dynamic } => dynamic.iter(),
-                    CheckedTable::Columns { inputs, extent } => {
+                    .ok_or_else(|| self.error("missing table assembly"))?;
+                let source = &table.fields;
+                let mut dynamic = match &table.plan {
+                    TablePlan::Rows { dynamic } => dynamic.iter(),
+                    TablePlan::Columns { inputs, extent } => {
                         let syntax = checked.source.as_ref().unwrap_or(self.syntax);
                         let headers = source
                             .iter()
@@ -810,7 +812,14 @@ impl Scalars<'_> {
                     }
                     values.push(cells);
                 }
-                self.store_table(module, source, values, kind, Destination::Initializer)
+                self.store_table(
+                    module,
+                    source,
+                    values,
+                    kind,
+                    Destination::Initializer,
+                    Some(declaration),
+                )
             }
             _ => Err(self.error("an unsupported aggregate expression")),
         }
@@ -1117,6 +1126,7 @@ impl<'g> Scalars<'g> {
         values: Vec<Vec<PendingValue>>,
         destination: &Kind,
         site: Destination,
+        declaration: Option<&[(String, Option<Kind>)]>,
     ) -> Result<PendingValue> {
         let Kind::Table(columns, count) = destination else {
             return Err(self.error("missing checked table type"));
@@ -1126,9 +1136,22 @@ impl<'g> Scalars<'g> {
         {
             return Err(self.error("inconsistent checked table shape"));
         }
+        // An inferred field has the actual producer's dimension bindings.
+        // Rebuilding them from the erased axis would lose live witnesses.
         let headers = columns
             .iter()
-            .map(|(name, k)| Ok((name.clone(), Some(self.cell_schema(k)?))))
+            .enumerate()
+            .map(|(i, (name, k))| {
+                let infer = declaration.is_some_and(|d| d[i].1.is_none() && source[i].1 == *k);
+                Ok((
+                    name.clone(),
+                    if infer {
+                        None
+                    } else {
+                        Some(self.cell_schema(k)?)
+                    },
+                ))
+            })
             .collect::<Result<Vec<_>>>()?;
         let mut converted = Vec::with_capacity(values.len());
         for row in values {
@@ -1610,16 +1633,28 @@ impl SemanticBuilder {
                     syntax,
                 );
             }
-            Kind::Record(fields) => {
-                return Self::record_schema(
-                    fields.iter().map(|(name, kind)| {
-                        Ok((
-                            name.clone(),
-                            Self::checked_payload_schema(kind, syntax)?.into(),
-                        ))
-                    }),
-                    syntax,
-                );
+            Kind::Record(fields) | Kind::Table(fields, _) => {
+                let members = fields.iter().map(|(name, kind)| {
+                    Ok((
+                        name.clone(),
+                        Self::checked_payload_schema(kind, syntax)?.into(),
+                    ))
+                });
+                let rows = match k {
+                    Kind::Table(_, Size::Fixed(n)) => {
+                        CardinalitySpec::Exact(DimensionExpr::Constant(*n))
+                    }
+                    Kind::Table(_, Size::Any) => CardinalitySpec::Dynamic { upper_bound: None },
+                    Kind::Table(_, size) => {
+                        return Err(SourceSemanticError {
+                            code: "source-semantics/missing-size-witness",
+                            message: format!("unresolved table row count {size:?}"),
+                            anchor: SourceSemanticAnchor::for_node(syntax),
+                        });
+                    }
+                    _ => return Self::record_schema(members, syntax),
+                };
+                return Self::named_schema(members, Some(rows), syntax);
             }
             Kind::Tuple(fields) => {
                 return function_argument_shape::tuple(

@@ -286,7 +286,8 @@ impl Module {
                 | K::MultiplicativeExpression
                 | K::ComparisonExpression
                 | K::LogicExpression
-                | K::SetExpression,
+                | K::SetExpression
+                | K::TableExpression,
                 [first, rest @ ..],
             ) => {
                 if rest.len() % 2 != 0 || rest.len() > 256 {
@@ -434,18 +435,27 @@ impl Module {
             (K::Tuple | K::TuplePattern, _) => Expr::Tuple(list(n)?),
             (K::EmptySet, _) => Expr::Set(Vec::new(), Site::at(n)),
             (K::Set, _) => Expr::Set(list(n)?, Site::at(n)),
-            (K::Record, entries) => Expr::Record(
-                entries
-                    .iter()
-                    .map(|e| {
-                        let pair = e.children().collect::<Vec<_>>();
-                        let [id, value] = pair.as_slice() else {
-                            return Err(unsupported(e).into());
-                        };
-                        Ok((text(id)?, expr(value)?))
-                    })
-                    .collect::<CheckResult<_>>()?,
-            ),
+            (K::Record, entries) => {
+                let mut fields = Vec::with_capacity(entries.len());
+                let mut names = BTreeSet::new();
+                for entry in entries {
+                    let field = d::RecordBindingSyntax::cast(entry.clone())
+                        .ok_or_else(|| unsupported(entry))?;
+                    let key = field.name().ok_or_else(|| unsupported(entry))?;
+                    let name = text(key.syntax())?;
+                    if !names.insert(name.clone()) {
+                        return Err(CheckError::from(format!("duplicate field '{name}'"))
+                            .occurrence(key.syntax()));
+                    }
+                    let kind = field
+                        .annotation()
+                        .map(|annotation| self.kinds.resolve(&kirby(annotation.syntax())?))
+                        .transpose()?;
+                    let value = field.value().ok_or_else(|| unsupported(entry))?;
+                    fields.push((name, kind, expr(value.syntax())?));
+                }
+                Expr::Record(fields)
+            }
             (K::Map, [entry, qualifiers @ ..])
                 if entry.kind() == K::MapEntry
                     && qualifiers
@@ -489,22 +499,33 @@ impl Module {
                 };
                 self.iteration(n, target, expr(result)?, qualifiers)?
             }
-            (K::InlineTable | K::RegularTable, [header, rows @ ..]) => {
-                let mut columns = vec![];
-                for field in header.children() {
-                    let (name, k) = parameter(&field)?;
+            (K::InlineTable | K::RegularTable | K::FancyTable, _) => {
+                let value = d::TableValueSyntax::cast(n.clone()).ok_or_else(|| unsupported(n))?;
+                let (header, rows) = crate::source_semantics::table_parts(&value)?;
+                let mut columns = Vec::with_capacity(header.len());
+                for (name, annotation) in header {
                     if columns.iter().any(|(key, _)| key == &name) {
                         return Err(format!("duplicate column '{name}'").into());
                     }
-                    // A table's <*> field stores dynamic cells. It does
-                    // not bind one generic type across heterogeneous rows.
-                    let kind = match self.kinds.resolve(&k)? {
-                        Kind::Any => Kind::Dynamic,
-                        other => other,
+                    // An absent annotation asks the checker to infer one
+                    // column type. Explicit <*> allows a different kind per row.
+                    let kind = match annotation {
+                        Some(a) => Some(match self.kinds.resolve(&kirby(a.syntax())?)? {
+                            Kind::Any => Kind::Dynamic,
+                            kind => kind,
+                        }),
+                        None => None,
                     };
                     columns.push((name, kind));
                 }
-                let rows = rows.iter().map(list).collect::<CheckResult<Vec<_>>>()?;
+                let rows = rows
+                    .iter()
+                    .map(|row| {
+                        row.iter()
+                            .map(|e| expr(e.syntax()))
+                            .collect::<CheckResult<Vec<_>>>()
+                    })
+                    .collect::<CheckResult<Vec<_>>>()?;
                 for (i, row) in rows.iter().enumerate() {
                     if row.len() != columns.len() {
                         return Err(format!(

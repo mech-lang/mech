@@ -2827,6 +2827,41 @@ fn table_column_extent(
     Ok(None)
 }
 
+/// All three table presentations use the same ordered names, annotation
+/// sites, and row expressions. Only a drawn header may omit a kind.
+pub(crate) fn table_parts(
+    value: &TableValueSyntax,
+) -> Result<
+    (
+        Vec<(String, Option<KindAnnotationSyntax>)>,
+        Vec<Vec<ExpressionSyntax>>,
+    ),
+    SourceSemanticError,
+> {
+    macro_rules! parts {
+        ($table:expr, $infer:expr) => {{
+            let mut fields = Vec::new();
+            for field in $table.header().into_iter().flat_map(|h| h.fields()) {
+                let name = field
+                    .name()
+                    .ok_or_else(|| missing_kind_child(field.syntax(), "table field name"))?;
+                let annotation = field.annotation();
+                if !$infer && annotation.is_none() {
+                    return Err(missing_kind_child(field.syntax(), "table field kind"));
+                }
+                fields.push((node_text(name.syntax())?, annotation));
+            }
+            let rows = $table.rows().into_iter().map(|row| row.cells()).collect();
+            (fields, rows)
+        }};
+    }
+    Ok(match value {
+        TableValueSyntax::Fancy(t) => parts!(t, true),
+        TableValueSyntax::Inline(t) => parts!(t, false),
+        TableValueSyntax::Regular(t) => parts!(t, false),
+    })
+}
+
 pub(crate) fn dynamic_table_input(kind: &crate::draft16::Kind) -> bool {
     !kind.affine()
         && !kind.has_parameters()
@@ -8077,74 +8112,19 @@ impl SemanticBuilder {
         expected: Option<&SchemaDraft>,
     ) -> Result<PendingValue, SourceSemanticError> {
         let value = self.required(table.value(), table.syntax(), "a table presentation")?;
-        let (mut headers, rows, syntax): (
-            Vec<(String, Option<SchemaDraft>)>,
-            Vec<Vec<ExpressionSyntax>>,
-            SyntaxNode,
-        ) = match value {
-            TableValueSyntax::Fancy(value) => (
-                value
-                    .header()
-                    .into_iter()
-                    .flat_map(|header| header.fields())
-                    .map(|field| {
-                        let name =
-                            self.required(field.name(), field.syntax(), "a table field name")?;
-                        let schema = field
-                            .annotation()
-                            .map(|annotation| self.annotation_schema_draft(&annotation))
-                            .transpose()?;
-                        Ok((node_text(name.syntax())?, schema))
-                    })
-                    .collect::<Result<Vec<_>, SourceSemanticError>>()?,
-                value.rows().into_iter().map(|row| row.cells()).collect(),
-                value.syntax().clone(),
-            ),
-            TableValueSyntax::Inline(value) => (
-                value
-                    .header()
-                    .into_iter()
-                    .flat_map(|header| header.fields())
-                    .map(|field| {
-                        let name =
-                            self.required(field.name(), field.syntax(), "a table field name")?;
-                        let annotation = self.required(
-                            field.annotation(),
-                            field.syntax(),
-                            "a table field kind",
-                        )?;
-                        Ok((
-                            node_text(name.syntax())?,
-                            Some(self.annotation_schema_draft(&annotation)?),
-                        ))
-                    })
-                    .collect::<Result<Vec<_>, SourceSemanticError>>()?,
-                value.rows().into_iter().map(|row| row.cells()).collect(),
-                value.syntax().clone(),
-            ),
-            TableValueSyntax::Regular(value) => (
-                value
-                    .header()
-                    .into_iter()
-                    .flat_map(|header| header.fields())
-                    .map(|field| {
-                        let name =
-                            self.required(field.name(), field.syntax(), "a table field name")?;
-                        let annotation = self.required(
-                            field.annotation(),
-                            field.syntax(),
-                            "a table field kind",
-                        )?;
-                        Ok((
-                            node_text(name.syntax())?,
-                            Some(self.annotation_schema_draft(&annotation)?),
-                        ))
-                    })
-                    .collect::<Result<Vec<_>, SourceSemanticError>>()?,
-                value.rows().into_iter().map(|row| row.cells()).collect(),
-                value.syntax().clone(),
-            ),
-        };
+        let syntax = value.syntax().clone();
+        let (headers, rows) = table_parts(&value)?;
+        let mut headers = headers
+            .into_iter()
+            .map(|(name, annotation)| {
+                Ok((
+                    name,
+                    annotation
+                        .map(|a| self.annotation_schema_draft(&a))
+                        .transpose()?,
+                ))
+            })
+            .collect::<Result<Vec<_>, SourceSemanticError>>()?;
         if let Some(schema) = expected {
             if let SchemaBody::Table { columns, .. } = &schema.body {
                 for (name, header) in &mut headers {
@@ -8453,6 +8433,14 @@ impl SemanticBuilder {
         fields: impl IntoIterator<Item = Result<(String, PendingSchema), SourceSemanticError>>,
         syntax: &SyntaxNode,
     ) -> Result<SchemaDraft, SourceSemanticError> {
+        Self::named_schema(fields, None, syntax).map(annotation_shape_identity::fresh_record)
+    }
+
+    fn named_schema(
+        fields: impl IntoIterator<Item = Result<(String, PendingSchema), SourceSemanticError>>,
+        rows: Option<CardinalitySpec>,
+        syntax: &SyntaxNode,
+    ) -> Result<SchemaDraft, SourceSemanticError> {
         let mut parameters = Vec::new();
         let mut members = Vec::new();
         for field in fields {
@@ -8466,10 +8454,17 @@ impl SemanticBuilder {
                 )?,
             });
         }
-        Ok(annotation_shape_identity::fresh_record(SchemaDraft {
+        let members = members.into_boxed_slice();
+        Ok(SchemaDraft {
             dimension_parameters: parameters.into_boxed_slice(),
-            body: SchemaBody::Record(members.into_boxed_slice()),
-        }))
+            body: match rows {
+                Some(rows) => SchemaBody::Table {
+                    columns: members,
+                    rows,
+                },
+                None => SchemaBody::Record(members),
+            },
+        })
     }
 
     fn pack_record(
@@ -11067,6 +11062,7 @@ pub(crate) fn checked_operator_name(operator: CanonicalOperator) -> &'static str
 pub(crate) fn catalog_operator(operator: CanonicalOperator) -> Option<&'static str> {
     let name = checked_operator_name(operator);
     (name.starts_with("set/")
+        || name.starts_with("table/")
         || name.starts_with("matrix/")
         || matches!(
             operator,

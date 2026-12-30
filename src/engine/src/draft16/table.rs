@@ -25,16 +25,25 @@ fn cell(row: &Value, position: usize, kind: &Kind) -> Result<Value> {
 impl Frame<'_> {
     pub(super) fn table(
         &mut self,
-        header: &[(String, Kind)],
+        header: &[(String, Option<Kind>)],
         rows: &[Vec<Expr>],
         checked: &instruction::Site<CheckedTable>,
+        hint: Option<&Kind>,
     ) -> Result<Value> {
         let mut fields = Vec::with_capacity(header.len());
-        for (name, kind) in header {
-            if matches!(kind, Kind::Context(_)) {
+        let declared = header.iter().all(|(_, kind)| kind.is_some());
+        for (index, (name, annotation)) in header.iter().enumerate() {
+            let kind = annotation.as_ref().or_else(|| match hint {
+                Some(Kind::Table(columns, _)) => columns
+                    .get(index)
+                    .filter(|(key, _)| key == name)
+                    .map(|(_, k)| k),
+                _ => None,
+            });
+            if matches!(kind, Some(Kind::Context(_))) {
                 return Err(format!("column {name} cannot store a context").into());
             }
-            fields.push((name.clone(), kind.clone()));
+            fields.push((name.clone(), kind.cloned().unwrap_or(Kind::Any)));
         }
         let mut items = Vec::with_capacity(rows.len());
         let mut dynamic = Vec::new();
@@ -44,11 +53,26 @@ impl Frame<'_> {
             }
             let mut cells = Vec::with_capacity(fields.len());
             let mut vectors = false;
-            for ((name, kind), expr) in fields.iter().zip(row) {
+            for ((name, kind), expr) in fields.iter_mut().zip(row) {
                 let value = (|| -> Result<Value> {
                     // A matrix-valued cell still uses its declared store.
                     // Discover a vector from the same evaluation as a scalar.
                     let site = Destination::Column;
+                    if kind == &Kind::Any {
+                        let cell = self.receive(expr, None, site)?;
+                        if cell.kind.affine()
+                            || cell.kind.has_parameters()
+                            || matches!(cell.kind, Kind::Context(_) | Kind::Function(_) | Kind::Any)
+                        {
+                            return Err("cannot infer a storable table field".into());
+                        }
+                        *kind = cell.kind.clone();
+                        if kind == &Kind::Dynamic {
+                            dynamic.push(cell.kind.clone());
+                        }
+                        self.transfer(expr, &cell, "aggregate")?;
+                        return Ok(cell);
+                    }
                     if kind == &Kind::Dynamic {
                         let payload = self.receive(expr, None, site)?;
                         if !crate::source_semantics::dynamic_table_input(&payload.kind) {
@@ -61,7 +85,8 @@ impl Frame<'_> {
                         return Ok(Value::unknown(kind));
                     }
                     let raw = self.expr(expr, Some(kind), site)?;
-                    if rows.len() == 1
+                    if declared
+                        && rows.len() == 1
                         && matches!(raw.kind, Kind::Matrix(..))
                         && !matches!(kind, Kind::Matrix(..) | Kind::Option(_))
                     {
@@ -81,9 +106,12 @@ impl Frame<'_> {
                 let extent =
                     crate::source_semantics::checked_table_extent(&fields, &inputs, syntax)?;
                 if self.recording && self.checking() {
-                    let _ = checked.set(Box::new(CheckedTable::Columns {
-                        inputs,
-                        extent: extent.clone(),
+                    let _ = checked.set(Box::new(CheckedTable {
+                        fields: fields.clone(),
+                        plan: TablePlan::Columns {
+                            inputs,
+                            extent: extent.clone(),
+                        },
                     }));
                 }
                 return Ok(Value::unknown(&Kind::Table(fields, extent)));
@@ -93,8 +121,17 @@ impl Frame<'_> {
                 data: Data::Items(cells),
             });
         }
+        if fields.iter().any(|(_, k)| *k == Kind::Any) {
+            return Err(CheckError::new(
+                "source-semantics/unresolved-table-column-kind",
+                "a table field requires a kind or an input".to_owned(),
+            ));
+        }
         if self.recording && self.checking() {
-            let _ = checked.set(Box::new(CheckedTable::Rows { dynamic }));
+            let _ = checked.set(Box::new(CheckedTable {
+                fields: fields.clone(),
+                plan: TablePlan::Rows { dynamic },
+            }));
         }
         Ok(Value {
             kind: Kind::Table(fields, Size::Fixed(rows.len() as u64)),
