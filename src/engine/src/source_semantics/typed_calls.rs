@@ -217,12 +217,8 @@ impl<'a> Bindings<'a> {
                 mutable,
                 ..
             } => {
-                if *mutable && graph.emission.trigger.is_some() {
-                    return Err(SourceSemanticError {
-                        code: "source-semantics/activation-mutable-definition",
-                        message: "an activation body cannot declare mutable state".into(),
-                        anchor: SourceSemanticAnchor::for_node(syntax),
-                    });
+                if graph.emission.trigger.is_some() {
+                    SemanticBuilder::check_activation_binding(*mutable, syntax)?;
                 }
                 (Some(name.as_str()), value)
             }

@@ -84,29 +84,18 @@ impl DocumentActivation {
         {
             for item in body.items().into_iter().filter_map(|item| item.value()) {
                 let item = Self::activation_item_value(item)?;
-                match item.kind() {
+                if matches!(
+                    item.kind(),
                     SyntaxKind::ActivationScope
-                    | SyntaxKind::ContextDeclaration
-                    | SyntaxKind::FunctionDefine => {
-                        return Err(SourceSemanticError {
-                            code: "source-semantics/activation-definition-unsupported",
-                            message:
-                                "activation scopes cannot declare handlers, contexts or functions"
-                                    .to_owned(),
-                            anchor: SourceSemanticAnchor::for_node(&item),
-                        });
-                    }
-                    SyntaxKind::VariableDefine
-                        if VariableDefineSyntax::cast(item.clone())
-                            .is_some_and(|definition| definition.mutability_marker().is_some()) =>
-                    {
-                        return Err(SourceSemanticError {
-                            code: "source-semantics/activation-mutable-definition",
-                            message: "an activation body cannot declare mutable state".to_owned(),
-                            anchor: SourceSemanticAnchor::for_node(&item),
-                        });
-                    }
-                    _ => {}
+                        | SyntaxKind::ContextDeclaration
+                        | SyntaxKind::FunctionDefine
+                ) {
+                    return Err(SourceSemanticError {
+                        code: "source-semantics/activation-definition-unsupported",
+                        message: "activation scopes cannot declare handlers, contexts or functions"
+                            .to_owned(),
+                        anchor: SourceSemanticAnchor::for_node(&item),
+                    });
                 }
             }
         }
@@ -2279,6 +2268,22 @@ impl SemanticBuilder {
         ))
     }
 
+    /// A checked module can use transient mutable locals. A graph activation
+    /// can only publish changes to state declared outside its region.
+    pub(super) fn check_activation_binding(
+        mutable: bool,
+        syntax: &SyntaxNode,
+    ) -> Result<(), SourceSemanticError> {
+        if mutable {
+            return Err(SourceSemanticError {
+                code: "source-semantics/activation-mutable-definition",
+                message: "an activation body cannot declare mutable state".into(),
+                anchor: SourceSemanticAnchor::for_node(syntax),
+            });
+        }
+        Ok(())
+    }
+
     fn collect_activation_states(
         &self,
         states: &mut Vec<u32>,
@@ -2306,9 +2311,16 @@ impl SemanticBuilder {
             SyntaxKind::OpAssign => {
                 OpAssignSyntax::cast(syntax.clone()).and_then(|assignment| assignment.target())
             }
-            SyntaxKind::VariableDefine | SyntaxKind::Expression | SyntaxKind::TupleDestructure => {
+            SyntaxKind::VariableDefine => {
+                let definition = self.required(
+                    VariableDefineSyntax::cast(syntax.clone()),
+                    syntax,
+                    "an activation binding",
+                )?;
+                Self::check_activation_binding(definition.mutability_marker().is_some(), syntax)?;
                 return Ok(None);
             }
+            SyntaxKind::Expression | SyntaxKind::TupleDestructure => return Ok(None),
             _ => {
                 return Err(SourceSemanticError {
                     code: "source-semantics/activation-definition-unsupported",
