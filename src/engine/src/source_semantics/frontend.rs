@@ -5934,36 +5934,7 @@ impl SemanticBuilder {
         // Both operator and call syntax enter this inference boundary. These
         // peer operations infer an undeclared input from the other operand;
         // the maintained schemes still validate exact kinds and conversions.
-        let peer_inputs = mech_core::maintained_math_operation(name)
-            .is_some_and(|operation| operation.input_count() == 2)
-            || matches!(
-                name,
-                "string/concat"
-                    | "compare/neq"
-                    | "compare/eq"
-                    | "compare/sneq"
-                    | "compare/seq"
-                    | "compare/gt"
-                    | "compare/lt"
-                    | "compare/gte"
-                    | "compare/lte"
-                    | "compare/min"
-                    | "compare/max"
-                    | "logic/or"
-                    | "logic/and"
-                    | "logic/xor"
-                    | "set/union"
-                    | "set/intersection"
-                    | "set/difference"
-                    | "set/subset"
-                    | "set/superset"
-                    | "set/proper-subset"
-                    | "set/proper-superset"
-                    | "set/symmetric-difference"
-                    | "set/equals"
-                    | "set/not-equals"
-                    | "set/disjoint"
-            );
+        let peer_inputs = infers_peer_input(name);
         // A row literal and a runtime-width row can be keys of the same set.
         // Reify the fixed width in the peer's schema before overload lookup.
         if peer_inputs && name.starts_with("set/") && inputs.len() == 2 {
@@ -10884,6 +10855,48 @@ fn operation_reference(name: &str) -> OperationReference {
 pub(crate) fn set_operator(operator: CanonicalOperator) -> Option<&'static str> {
     let name = operator_name(operator).0;
     name.starts_with("set/").then_some(name)
+}
+
+/// An undeclared input can inherit its schema only for an operation
+/// whose declaration relates the two operand types.
+fn infers_peer_input(name: &str) -> bool {
+    mech_core::maintained_math_operation(name).is_some_and(|operation| operation.input_count() == 2)
+        || matches!(
+            name,
+            "string/concat"
+                | "compare/neq"
+                | "compare/eq"
+                | "compare/sneq"
+                | "compare/seq"
+                | "compare/gt"
+                | "compare/lt"
+                | "compare/gte"
+                | "compare/lte"
+                | "compare/min"
+                | "compare/max"
+                | "logic/or"
+                | "logic/and"
+                | "logic/xor"
+                | "set/union"
+                | "set/intersection"
+                | "set/difference"
+                | "set/subset"
+                | "set/superset"
+                | "set/proper-subset"
+                | "set/proper-superset"
+                | "set/symmetric-difference"
+                | "set/equals"
+                | "set/not-equals"
+                | "set/disjoint"
+        )
+}
+
+#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+pub(crate) fn infers_peer_operand(op: &str) -> bool {
+    use super::CheckedOperation;
+    CheckedOperation::arithmetic(op)
+        .or_else(|| CheckedOperation::comparison(op))
+        .is_some_and(|operator| infers_peer_input(operator_name(operator).0))
 }
 
 fn operator_name(operator: CanonicalOperator) -> (&'static str, Option<BuiltinSchema>) {

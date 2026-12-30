@@ -498,7 +498,7 @@ impl CanonicalSourceFrontend {
                     "host input {name} needs an exact closed representation"
                 ));
             }
-            module.host_inputs.insert(name.clone(), kind);
+            module.host_inputs.push((name.clone(), kind));
         }
         module.external_definitions.clone_from(external);
         module.planning_reads = reads.cloned();

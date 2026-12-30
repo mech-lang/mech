@@ -909,6 +909,21 @@ impl Verify<'_> {
                 ));
             }
         }
+        if m.ordered.is_some() {
+            let mut inputs = BTreeSet::new();
+            for (name, kind) in &m.host_inputs {
+                if !inputs.insert(name)
+                    || !m.checked.bindings.get(name).is_some_and(|binding| {
+                        !binding.mutable && !binding.constant && &binding.value.kind == kind
+                    })
+                {
+                    return Err(Failure(
+                        Some(m.source.clone()),
+                        format!("invalid ordered input {name}"),
+                    ));
+                }
+            }
+        }
         let globals = Some((m, m.global_requirements()));
         for operand in m.machine_values.values() {
             self.block(std::slice::from_ref(&operand.statement), None, globals)?;
@@ -1117,6 +1132,58 @@ impl Program {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn inferred_inputs_require_a_lexical_peer_and_a_read_only_slot() {
+        let check = |source: &str| {
+            let document = syntax::parse_document(source).unwrap();
+            crate::CanonicalSourceFrontend.check_ordered_module_with_read_schemas(
+                &document,
+                "main",
+                &[],
+                None,
+                None,
+                |_, _| Ok(None),
+            )
+        };
+        let source = "x := 3u64 + sample\ny := sample + 1u64\ny";
+        assert!(Module::compile("hidden", source, &[]).is_err());
+        let module = check(source).unwrap();
+        assert_eq!(
+            module.host_inputs,
+            vec![(
+                "sample".to_owned(),
+                Kind::Numeric(NumericKind::scalar(Repr::U64))
+            )]
+        );
+        for source in [
+            "x := later + 1\nlater := 2\nx",
+            "x := one + two\nx",
+            "x := sample + 1<m>\nx",
+            "x := sample + 1\nsample = 2\nx",
+            "f(x<f64>) => <f64> := secret + x.\nf(1.0)",
+        ] {
+            assert!(check(source).is_err(), "{source}");
+        }
+        for duplicate in [true, false] {
+            let mut module = check(source).unwrap();
+            if duplicate {
+                module.host_inputs.push(module.host_inputs[0].clone());
+            } else {
+                module.host_inputs[0].1 = Kind::Bool;
+            }
+            let mut program = Program::default();
+            program.link(module).unwrap();
+            let message = program
+                .verify_checked(|_, why| why)
+                .err()
+                .expect("bad host input");
+            assert!(
+                message.contains("invalid ordered input sample"),
+                "{message}"
+            );
+        }
+    }
+
     #[cfg(feature = "artifact-codec")]
     #[test]
     fn decoded_value_exports_pin_the_producer_and_exclude_write_authority() {

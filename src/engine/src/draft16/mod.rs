@@ -314,7 +314,9 @@ pub struct Module {
     pub(crate) ieee_intermediates: bool,
     // Only the entry has host bindings. Neither a supplied sample nor a
     // declaration default is evidence about a subsequent turn.
-    pub(crate) host_inputs: BTreeMap<String, Kind>,
+    // Retain first-use order for inferred ports. Explicit ports arrive
+    // in the schema order chosen by the host.
+    pub(crate) host_inputs: Vec<(String, Kind)>,
     // Lexical name to (defining module, public export).
     pub(crate) value_imports: BTreeMap<String, (String, String)>,
     pub(crate) external_definitions: BTreeSet<String>,
@@ -777,7 +779,8 @@ impl Program {
                 continue;
             }
             let closed = |key: &str| module.constant_sources.contains_key(key);
-            if !module.follows(None)
+            if (module.ordered.is_some() && !module.follows(None))
+                || !module.host_inputs.is_empty()
                 || !module.handlers.is_empty()
                 || !module.contexts.is_empty()
                 || !module.requirements().is_empty()
@@ -825,6 +828,11 @@ struct Frame<'a> {
     selecting: bool,
     recording: bool,
     reads: Option<std::cell::RefCell<Reads>>,
+    // Only the requested document's global check may introduce input slots.
+    free_inputs: Option<(
+        &'a crate::source_semantics::Declarations,
+        &'a mut Vec<(String, Kind)>,
+    )>,
     size_axes: BTreeMap<String, (String, MatrixAxis)>,
     #[cfg(test)]
     optimized: bool,

@@ -22,7 +22,7 @@ impl Module {
             fences: Vec::new(),
             inlines: BTreeMap::new(),
             ieee_intermediates: false,
-            host_inputs: BTreeMap::new(),
+            host_inputs: Vec::new(),
             value_imports: BTreeMap::new(),
             external_definitions: BTreeSet::new(),
             planning_reads: None,
@@ -335,7 +335,7 @@ impl Module {
             let body = m.lower_block(body)?;
             m.handlers.insert(event, body);
         }
-        m.check().map_err(|e| format!("{name}: {e}"))?;
+        m.check(&declarations).map_err(|e| format!("{name}: {e}"))?;
         if let Some(root) = &mut m.ordered {
             // A local callable is a checked dispatch target, never a
             // physical result. Reject explicit callable expressions even
@@ -725,7 +725,7 @@ impl Module {
         points
     }
 
-    pub(super) fn check(&mut self) -> Result<()> {
+    fn check(&mut self, declarations: &Declarations) -> Result<()> {
         let aliases = self.composed_handlers();
         // Only immutable, closed initializers can enter the lexical environment
         // of a named function. Never capture a context or a sampled value.
@@ -854,7 +854,11 @@ impl Module {
         // Unlike closed captures, live values only enter the global frame.
         // Imports, constructors and host input slots remain module-local.
         let inherited = std::mem::take(&mut self.checked);
+        let mut inferred = Vec::new();
         let mut frame = Frame::with_live_globals(self, inherited)?;
+        if self.ordered.is_some() {
+            frame.free_inputs = Some((declarations, &mut inferred));
+        }
         for (name, (owner, key)) in &self.value_imports {
             let Some(Export::Value(kind)) = self
                 .dependencies
@@ -959,7 +963,7 @@ impl Module {
         }
         if let Some(used) = frame.reads.take() {
             let used = used.into_inner();
-            for input in self.host_inputs.keys() {
+            for (input, _) in &self.host_inputs {
                 if self.external_definitions.contains(input) && !used.locals.contains(input) {
                     return Err(format!("requested live input {input} is not used"));
                 }
@@ -970,6 +974,7 @@ impl Module {
         let observations = std::mem::take(&mut frame.flow.observations);
         requests.append(&mut frame.specializations);
         self.checked = frame.finish()?;
+        self.host_inputs.extend(inferred);
         self.writes = writes;
         for item in &self.selections {
             if let Some(name) = bracketed(item) {

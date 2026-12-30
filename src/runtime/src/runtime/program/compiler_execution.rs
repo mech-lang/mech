@@ -425,7 +425,7 @@ impl ProgramCompilerView<'_> {
                     })
                 })
                 .collect::<MResult<Vec<_>>>()?;
-            let scope = if ordered {
+            let scope = if ordered && id < documents.requested {
                 ModuleScope::Ordered(previous)
             } else {
                 ModuleScope::Independent

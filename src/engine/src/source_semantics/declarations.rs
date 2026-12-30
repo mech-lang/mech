@@ -46,6 +46,11 @@ pub(crate) struct Declarations {
 }
 
 impl Declarations {
+    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    pub(crate) fn declares_value(&self, name: &str) -> bool {
+        self.values.contains_key(name)
+    }
+
     /// Only lexical values carry to the next requested root. Callables,
     /// constructor visibility and kind names belong to their own document.
     #[cfg(all(feature = "compiler", not(feature = "no_std")))]

@@ -197,6 +197,7 @@ class ProgramArtifactContractTests(unittest.TestCase):
             ("fn check_source_modules(", "targets[slot]"),
             ("fn check_source_modules(", "std::mem::take(&mut files[id])"),
             ("fn check_source_modules(", "FileImport {"),
+            ("fn check_source_modules(", "ordered && id < documents.requested"),
             ("fn check_source_modules(", "ModuleScope::Ordered(previous)"),
             ("fn check_source_modules(", "ModuleScope::Independent"),
             ("fn check_source_modules(", "check_resolved_module"),

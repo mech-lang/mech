@@ -3417,10 +3417,18 @@ fn transitive_explicit_root_reuses_one_live_graph_in_caller_order() {
 
 #[test]
 fn hidden_dependency_locals_do_not_replace_ordered_root_bindings() {
+    for prefix in ["", "tag<m> := 1\n"] {
+        check_hidden_dependency_locals(prefix);
+    }
+}
+
+fn check_hidden_dependency_locals(prefix: &str) {
     let catalog = mech_stdlib::source_catalog();
     let compile = |second: &str| {
         let mut resolver = InMemorySourceResolver::new();
-        resolver.insert_string("first.mec", "seed := 41\n").unwrap();
+        resolver
+            .insert_string("first.mec", format!("{prefix}seed := 41\n"))
+            .unwrap();
         resolver
             .insert_string(
                 "dep.mec",
@@ -3455,12 +3463,51 @@ fn hidden_dependency_locals_do_not_replace_ordered_root_bindings() {
         assert_eq!(canonical_f64(&instance.copied_output(0).unwrap()), 41.0);
         assert_eq!(canonical_f64(&instance.copied_output(1).unwrap()), 42.0);
     }
-    let unexported = compile("+> ./dep.mec\nanswer := secret + 1\nanswer\n").unwrap();
+    for expression in ["secret + 1", "1 + secret", "outside + 1", "1 + outside"] {
+        let body = format!("+> ./dep.mec\nanswer := {expression}\nanswer\n");
+        let product = compile(&body).unwrap_or_else(|e| panic!("{prefix}{body}: {e:?}"));
+        let decoded = decode_program_artifact_bytecode_v1(product.bytecode()).unwrap();
+        for artifact in [product.artifact(), &decoded] {
+            assert_eq!(
+                artifact.inputs().len(),
+                1,
+                "an unexported dependency local remains a free source input"
+            );
+            let mut instance = mech_engine::resident::activate(
+                mech_core::ReactiveInstanceId::new(0x834, 0),
+                artifact,
+                &catalog,
+                &mech_engine::resident::ActivationFacts::default(),
+            )
+            .unwrap();
+            let slot = instance.plan.inputs[0].slot;
+            for sample in [20., 3.] {
+                instance
+                    .turn(&[mech_engine::resident::CapturedSignalInput {
+                        slot,
+                        value: mech_core::ResidentValueRef::F64(&[sample]),
+                    }])
+                    .unwrap();
+                assert_eq!(canonical_f64(&instance.copied_output(0).unwrap()), 41.0);
+                assert_eq!(
+                    canonical_f64(&instance.copied_output(1).unwrap()),
+                    sample + 1.
+                );
+            }
+        }
+    }
+    let pair = compile("+> ./dep.mec\nleft := zeta + 1\nright := alpha + 2\nanswer := left + right + zeta\nanswer\n").unwrap();
     assert_eq!(
-        unexported.artifact().inputs().len(),
-        1,
-        "an unexported dependency local remains a free source input"
+        pair.artifact()
+            .inputs()
+            .iter()
+            .map(|slot| slot.name.as_str())
+            .collect::<Vec<_>>(),
+        ["zeta", "alpha"].map(mech_engine::encode_source_input_name),
+        "{prefix}"
     );
+    assert!(compile("+> ./dep.mec\nanswer := dep/secret + 1\nanswer\n").is_err());
+    assert!(compile("+> ./dep.mec\nbad(x<f64>) => <f64> := secret + x.\nbad(1.0)\n").is_err());
 }
 
 #[test]

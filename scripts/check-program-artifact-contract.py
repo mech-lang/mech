@@ -314,7 +314,7 @@ def validate_import_resolution(documents: str, execution: str) -> list[str]:
             "std::mem::take(&mutfiles[id])",
             "interfaces.get(uri.as_str())",
             "FileImport{interface,bindings}",
-            "ifordered{ModuleScope::Ordered(previous)}else{ModuleScope::Independent}",
+            "ifordered&&id<documents.requested{ModuleScope::Ordered(previous)}else{ModuleScope::Independent}",
             ".check_resolved_module(&doc.document(),name,ModuleImports{named:&dependencies,files},catalog,scope,&mutresolve)",
             "Interface::decode(&bytes)",
             "program.link(module)",

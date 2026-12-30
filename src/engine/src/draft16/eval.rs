@@ -81,6 +81,7 @@ impl<'a> Frame<'a> {
             selecting: false,
             recording: depth == 0,
             reads: None,
+            free_inputs: None,
             size_axes: BTreeMap::new(),
             #[cfg(test)]
             optimized: false,
@@ -1039,6 +1040,38 @@ impl<'a> Frame<'a> {
         self.module.owns_origin(origin)
     }
 
+    fn free_operand<'e>(&self, expr: &'e Expr) -> Option<&'e str> {
+        let (declared, _) = self.free_inputs.as_ref()?;
+        let Expr::Name(name) = expr else { return None };
+        (!name.contains(['/', '@'])
+            && !declared.declares_value(name)
+            && !self.locals.bindings.contains_key(name)
+            && !self.captures.contains_key(name)
+            && !self.module.symbols.contains_key(name))
+        .then_some(name)
+    }
+
+    fn bind_peer_input(&mut self, name: &str, peer: &Value) -> Result<()> {
+        // The host supplies a live representation, never authority, units,
+        // a refinement or a singleton bound from this turn's literal.
+        let kind = if let Some(n) = peer.number() {
+            let k = n.resolved_kind(None)?;
+            (k.unit.is_scalar() && k.repr.builtin().is_some())
+                .then(|| Kind::Numeric(NumericKind::scalar(k.repr)))
+        } else {
+            match &peer.kind {
+                Kind::Bool | Kind::String => Some(peer.kind.clone()),
+                _ => None,
+            }
+        }
+        .ok_or_else(|| format!("cannot infer a host input kind for {name}"))?;
+        self.bind(name, Value::unknown(&kind), false, false)?;
+        if let Some((_, inferred)) = self.free_inputs.as_mut() {
+            inferred.push((name.to_owned(), kind));
+        }
+        Ok(())
+    }
+
     /// Only an immutable expression can determine a unit exponent.
     /// A retained cell's initializer is evidence for that version alone.
     pub(super) fn right_operand(&mut self, expr: &Expr, op: &str) -> Result<Value> {
@@ -1252,8 +1285,23 @@ impl<'a> Frame<'a> {
                 Ok(result)
             }
             Expr::Binary(x, op, y, resolved) => {
-                let left = self.arithmetic_operand(x, op)?;
-                let right = self.right_operand(y, op)?;
+                let peers =
+                    self.free_inputs.is_some() && crate::source_semantics::infers_peer_operand(op);
+                let (left, right) = if peers && self.free_operand(x).is_some() {
+                    // An unbound input has no effect. Evaluate its peer once,
+                    // then read the newly bound input in its original position.
+                    let right = self.right_operand(y, op)?;
+                    if let Some(name) = self.free_operand(x) {
+                        self.bind_peer_input(name, &right)?;
+                    }
+                    (self.arithmetic_operand(x, op)?, right)
+                } else {
+                    let left = self.arithmetic_operand(x, op)?;
+                    if peers && let Some(name) = self.free_operand(y) {
+                        self.bind_peer_input(name, &left)?;
+                    }
+                    (left, self.right_operand(y, op)?)
+                };
                 // A call may fix the representation of two open operands.
                 // It cannot select a scale for their mixed-unit sum.
                 // The operation produces a payload. Only its direct receiver
