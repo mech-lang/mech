@@ -134,7 +134,6 @@ pub(super) fn has_context_inputs(units: &[DocumentUnit]) -> bool {
 struct CompiledDocumentValue {
     value: PendingValue,
     syntax: SyntaxNode,
-    program_visible: bool,
 }
 
 struct DeferredInline<T = PendingValue> {
@@ -263,7 +262,7 @@ impl Selection {
         local.interactive_bindings = false;
         local.retained_result_boundary = None;
         let empty = BTreeSet::new();
-        let (graph, _) = local.compile_selection(
+        local.compile_selection(
             self,
             Projection {
                 entry: "main",
@@ -274,10 +273,11 @@ impl Selection {
                 options: Default::default(),
                 resources: ProjectionResources::Resolved(&BTreeMap::new()),
                 value_modules: None,
+                declarations: None,
+                defaults: None,
             },
             |_, _| Ok(None),
-        )?;
-        Ok(graph)
+        )
     }
 }
 
@@ -290,6 +290,8 @@ struct Projection<'a> {
     options: Optimizations,
     resources: ProjectionResources<'a>,
     value_modules: Option<&'a BTreeSet<String>>,
+    declarations: Option<Vec<PendingNominalDeclaration>>,
+    defaults: Option<&'a mut output_projection::InputDefaults>,
 }
 
 enum ModuleExports<'a> {
@@ -402,7 +404,8 @@ impl CanonicalSourceFrontend {
         value_modules: Option<&BTreeSet<String>>,
         resolve: impl FnMut(&str, &str) -> Result<Option<(String, SchemaDraft)>, String>,
     ) -> Result<(CanonicalSourceProgram, Option<CanonicalSourceProgram>), SourceSemanticError> {
-        self.compile_selection(
+        let mut defaults = (!external.is_empty()).then(output_projection::InputDefaults::default);
+        let graph = self.compile_selection(
             Selection::document(document)?,
             Projection {
                 entry,
@@ -413,9 +416,17 @@ impl CanonicalSourceFrontend {
                 options,
                 resources,
                 value_modules,
+                declarations: None,
+                defaults: defaults.as_mut(),
             },
             resolve,
-        )
+        )?;
+        if let Some(defaults) = defaults {
+            let (live, init) = defaults.split(graph)?;
+            Ok((live, Some(init)))
+        } else {
+            Ok((graph, None))
+        }
     }
 
     fn compile_selection(
@@ -423,7 +434,7 @@ impl CanonicalSourceFrontend {
         selection: Selection,
         projection: Projection<'_>,
         resolve: impl FnMut(&str, &str) -> Result<Option<(String, SchemaDraft)>, String>,
-    ) -> Result<(CanonicalSourceProgram, Option<CanonicalSourceProgram>), SourceSemanticError> {
+    ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
         let Projection {
             entry,
             catalog,
@@ -433,6 +444,8 @@ impl CanonicalSourceFrontend {
             options,
             resources,
             value_modules,
+            declarations,
+            defaults,
         } = projection;
         let root = selection.root.clone();
         let anchor = SourceSemanticAnchor::for_node(&root.source);
@@ -454,7 +467,7 @@ impl CanonicalSourceFrontend {
         }
         module.planning_reads = reads.cloned();
         let mut exports = Vec::new();
-        let module = self.collect_checked_module(
+        let mut module = self.collect_checked_module(
             selection,
             Default::default(),
             module,
@@ -467,17 +480,21 @@ impl CanonicalSourceFrontend {
             },
             resolve,
         )?;
+        // Mixed coordinators carry the declaration evidence of their whole
+        // source, including types whose implementations stay on compute.
+        if let Some(declarations) = declarations {
+            module.declarations = declarations;
+        }
         self.check_projection_grants(&module, resources)?;
         let mut program = Program::default();
         program.link(module)?;
-        let mut projection = (!external.is_empty()).then(output_projection::InputDefaults::default);
         let graph = self.emit_checked_graph(
             &[(0, entry, root)],
             &program,
             catalog,
             options,
             typed_calls::Publication::Document(published, &exports),
-            projection.as_mut(),
+            defaults,
         )?;
         // Host samples store the representation alone. A synthetic output
         // can carry a unit even when the caller selected no named quantity.
@@ -490,12 +507,7 @@ impl CanonicalSourceFrontend {
                 )));
             }
         }
-        if let Some(projection) = projection {
-            let (live, init) = projection.split(graph)?;
-            Ok((live, Some(init)))
-        } else {
-            Ok((graph, None))
-        }
+        Ok(graph)
     }
 
     fn check_projection_grants(
@@ -832,6 +844,10 @@ impl CanonicalSourceFrontend {
                 declarations,
                 pending,
                 &mut resolve,
+                self.checked_contexts
+                    .as_ref()
+                    .filter(|c| c.belongs_to(&root.source))
+                    .map(|c| &c.actuals),
                 |module| {
                     let mut resolved = BTreeMap::new();
                     let fallback;
@@ -923,6 +939,22 @@ fn declare_checked_inputs(
         {
             axes.clear();
         }
+        // An observation can carry live axes. Retain its checked schema,
+        // including parameter identities, lifetimes and bounds, until emission.
+        if module.infer_peer_inputs
+            && (module.ordered.is_none() || module.resolved_writes.is_some())
+            && supplied.contains_key(name)
+            && name.starts_with('@')
+            && name.contains('/')
+        {
+            schema
+                .finalize_ref()
+                .map_err(|e| format!("invalid observation schema: {e:?}"))?;
+            module
+                .detached_observations
+                .insert(name.clone(), (kind, schema.clone()));
+            continue;
+        }
         // A retained ordered port can carry live axes. Its original schema
         // remains on the graph edge. A snapshot must be closed.
         if (supplied.contains_key(name)
@@ -943,16 +975,7 @@ fn declare_checked_inputs(
         if !supplied.contains_key(name) {
             module.declared_inputs.insert(name.clone(), kind.clone());
         }
-        if module.infer_peer_inputs
-            && (module.ordered.is_none() || module.resolved_writes.is_some())
-            && supplied.contains_key(name)
-            && name.starts_with('@')
-            && name.contains('/')
-        {
-            module.detached_observations.insert(name.clone(), kind);
-        } else {
-            module.host_inputs.push((name.clone(), kind));
-        }
+        module.host_inputs.push((name.clone(), kind));
     }
     Ok(())
 }
@@ -1112,14 +1135,9 @@ pub(super) fn root_state_mutation_names(
 /// The units and source anchors belong to the same snapshot as the compute program.
 /// Completing this plan does not parse, repartition, or execute the source again.
 pub struct CanonicalCoordinatorPlan {
-    checked_contexts: Option<Arc<ContextRecords>>,
-    retained_result_boundary: Option<mech_syntax::document::TextSize>,
-    owner: DocumentScopeId,
-    anchor: SourceSemanticAnchor,
     frontend: CanonicalSourceFrontend,
-    units: Vec<DocumentUnit>,
+    selection: Selection,
     nominal_declarations: Vec<PendingNominalDeclaration>,
-    exports: Vec<ExportDeclarationSyntax>,
     catalog: Arc<mech_core::FunctionCatalog>,
     input_schemas: BTreeMap<String, SchemaDraft>,
     resource_writes: BTreeMap<String, mech_core::ExecutionResourceRequest>,
@@ -1141,23 +1159,22 @@ impl CanonicalCoordinatorPlan {
         additional_input_schemas: BTreeMap<String, SchemaDraft>,
     ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
         self.input_schemas.extend(additional_input_schemas);
-        compile_collected_document(
-            self.checked_contexts,
-            self.owner,
-            self.anchor,
-            &self.frontend,
-            self.units,
-            self.exports,
-            Some(self.catalog),
-            self.input_schemas,
-            true,
-            self.resource_writes,
-            &BTreeSet::new(),
-            &BTreeSet::new(),
-            &self.resolved_source_modules,
-            self.retained_result_boundary,
-            Some(self.nominal_declarations),
-            None,
+        let empty = BTreeSet::new();
+        self.frontend.compile_selection(
+            self.selection,
+            Projection {
+                entry: "main",
+                catalog: Some(self.catalog),
+                schemas: &self.input_schemas,
+                external: &empty,
+                published: &empty,
+                options: Default::default(),
+                resources: ProjectionResources::Resolved(&self.resource_writes),
+                value_modules: Some(&self.resolved_source_modules),
+                declarations: Some(self.nominal_declarations),
+                defaults: None,
+            },
+            |_, _| Ok(None),
         )
     }
 }
@@ -1171,9 +1188,8 @@ pub(super) fn prepare_mixed_document_with_catalog_and_resources(
     external_inputs: &BTreeSet<String>,
     retained_outputs: &BTreeSet<String>,
     resolved_source_modules: &BTreeSet<String>,
-    retained_result_boundary: Option<mech_syntax::document::TextSize>,
-    checked_contexts: Option<&Arc<ContextRecords>>,
 ) -> Result<CanonicalMixedSourcePreparation, SourceSemanticError> {
+    let checked_contexts = frontend.checked_contexts.as_ref();
     let anchor = SourceSemanticAnchor::for_node(document.syntax());
     let sections = document
         .body()
@@ -1233,49 +1249,61 @@ pub(super) fn prepare_mixed_document_with_catalog_and_resources(
     let mut compute_exports = Vec::new();
     collect_document_units(region.syntax(), &mut region_units, &mut compute_exports)?;
     collect_shared_units(&region_units, &mut coordinator_units);
+    let root = RetainedRoot::document(document)?;
+    let mut host = frontend.clone();
+    host.interactive_bindings = true;
+    host.checked_contexts =
+        ContextRecords::for_document(document, checked_contexts, &coordinator_units)?;
     let coordinator = CanonicalCoordinatorPlan {
-        checked_contexts: ContextRecords::for_document(
-            document,
-            checked_contexts,
-            &coordinator_units,
-        )?,
-        retained_result_boundary,
-        owner: document.scope_id(),
-        anchor,
-        frontend: frontend.clone(),
-        units: coordinator_units,
+        frontend: host,
+        selection: Selection {
+            root: root.clone(),
+            units: coordinator_units,
+            exports: coordinator_exports,
+        },
         // Retain full-source declaration schemas without moving compute FSM implementations.
         nominal_declarations: nominal_declaration_evidence(
             document,
             frontend.nominal_origin.as_ref(),
         )?,
-        exports: coordinator_exports,
         catalog: Arc::clone(&catalog),
         input_schemas: input_schemas.clone(),
         resource_writes,
         resolved_source_modules: resolved_source_modules.clone(),
     };
 
+    // Only the coordinator receives the host's provider samples. The
+    // compute interface consumes data inputs and resolved file imports.
+    let mut input_schemas = input_schemas;
+    input_schemas.retain(|name, _| !name.starts_with('@'));
     compute_units.extend(region_units);
     let mut defaults = output_projection::InputDefaults::default();
-    let compute = compile_collected_document(
-        ContextRecords::for_document(document, checked_contexts, &compute_units)?,
-        document.scope_id(),
-        anchor,
-        frontend,
-        compute_units,
-        compute_exports,
-        Some(catalog),
-        input_schemas,
-        false,
-        BTreeMap::new(),
-        external_inputs,
-        retained_outputs,
-        resolved_source_modules,
-        None,
-        None,
-        Some(&mut defaults),
+    let mut device = frontend.clone();
+    device.interactive_bindings = false;
+    device.retained_result_boundary = None;
+    device.checked_contexts =
+        ContextRecords::for_document(document, checked_contexts, &compute_units)?;
+    let compute = device.compile_selection(
+        Selection {
+            root,
+            units: compute_units,
+            exports: compute_exports,
+        },
+        Projection {
+            entry: "main",
+            catalog: Some(catalog),
+            schemas: &input_schemas,
+            external: external_inputs,
+            published: retained_outputs,
+            options: Default::default(),
+            resources: ProjectionResources::Resolved(&BTreeMap::new()),
+            value_modules: Some(resolved_source_modules),
+            declarations: None,
+            defaults: Some(&mut defaults),
+        },
+        |_, _| Ok(None),
     )?;
+    compute.require_outputs(retained_outputs, anchor)?;
     let (compute, compute_initializers) = defaults.split(compute)?;
     let compute = compute.with_compute_region(region_name.clone(), placement)?;
 
@@ -1457,171 +1485,6 @@ pub(super) fn finish_declarations(
         return Ok(program);
     }
     Err(SourceSemanticError::empty_document(anchor))
-}
-
-fn compile_collected_document(
-    checked_contexts: Option<Arc<ContextRecords>>,
-    owner: DocumentScopeId,
-    anchor: SourceSemanticAnchor,
-    frontend: &CanonicalSourceFrontend,
-    units: Vec<DocumentUnit>,
-    exports: Vec<ExportDeclarationSyntax>,
-    catalog: Option<Arc<mech_core::FunctionCatalog>>,
-    input_schemas: BTreeMap<String, SchemaDraft>,
-    interactive: bool,
-    resource_writes: BTreeMap<String, mech_core::ExecutionResourceRequest>,
-    external_definitions: &BTreeSet<String>,
-    published_bindings: &BTreeSet<String>,
-    resolved_source_modules: &BTreeSet<String>,
-    retained_result_boundary: Option<mech_syntax::document::TextSize>,
-    nominal_declarations: Option<Vec<PendingNominalDeclaration>>,
-    projection: Option<&mut output_projection::InputDefaults>,
-) -> Result<CanonicalSourceProgram, SourceSemanticError> {
-    let mut builder = match catalog {
-        Some(catalog) if !input_schemas.is_empty() => {
-            SemanticBuilder::with_function_catalog_and_input_schemas(
-                anchor,
-                catalog,
-                input_schemas,
-            )?
-        }
-        Some(catalog) => SemanticBuilder::with_function_catalog(anchor, catalog)?,
-        None => SemanticBuilder::new(anchor),
-    };
-    let nominal_origin = frontend.nominal_origin.as_ref();
-    builder.retained_result_boundary = retained_result_boundary;
-    builder.checked_contexts = checked_contexts;
-    builder.resource_writes = resource_writes;
-    builder.imported_enum_qualifiers = frontend.imported_enum_qualifiers.clone();
-    builder.ieee_intermediates = frontend.ieee_intermediates;
-    builder.external_definitions = external_definitions.clone();
-    builder.input_defaults = projection.as_ref().map(|_| Default::default());
-    builder.resolved_source_modules = resolved_source_modules.clone();
-    builder.register_document_types(&units, nominal_origin)?;
-    builder.register_document_fsms(
-        &units,
-        nominal_origin.map_or(&[], CanonicalNominalPath::segments),
-    )?;
-    if let Some(declarations) = nominal_declarations {
-        builder.declaration_schemas = declarations;
-    }
-    builder.register_document_names(&units, resolved_source_modules)?;
-    let mut bindings = BTreeSet::new();
-    declare_document_inputs(&mut builder, &units, &mut bindings)?;
-    declare_document_inline_inputs(&mut builder, &units, &bindings)?;
-    let mut presentation = Vec::new();
-    let declaration_preparation = interactive && has_declarations(&units);
-    let last = compile_document_units(
-        &mut builder,
-        units,
-        &bindings,
-        &mut presentation,
-        interactive,
-    )?;
-    let Some(last) = last else {
-        if declaration_preparation
-            && exports.is_empty()
-            && published_bindings.is_empty()
-            && retained_result_boundary.is_none()
-            && builder.retained_result.is_none()
-            && presentation.is_empty()
-        {
-            return finish_declarations(builder, owner);
-        }
-        return Err(SourceSemanticError::empty_document(anchor));
-    };
-    let result = builder.publish_program_result(
-        last.value,
-        &last.syntax,
-        last.program_visible,
-        interactive,
-        retained_result_boundary.is_some(),
-    )?;
-    let mut output_bindings = vec![result];
-    let document_exports =
-        publish_document_exports(&mut builder, &exports, |builder, name, syntax| {
-            builder
-                .bindings
-                .get(name)
-                .copied()
-                .map(|binding| builder.read_document_binding(binding, syntax))
-                .transpose()
-        })?;
-    for output_name in published_bindings {
-        let decoded = crate::decode_interactive_symbol_output_name(output_name);
-        if decoded.is_none()
-            && builder
-                .outputs
-                .iter()
-                .any(|output| output.name == *output_name)
-        {
-            continue;
-        }
-        let name = decoded.as_ref().unwrap_or(output_name);
-        let value = if let Some(binding) = builder.bindings.get(name).copied() {
-            builder.read_document_binding(binding, &last.syntax)?
-        } else if let Some(input) = builder.input_by_name.get(name) {
-            PendingValue::Input(*input)
-        } else if let Some(schema) = builder.input_schema_overrides.get(name).cloned() {
-            let ordinal = u32::try_from(builder.inputs.len())
-                .map_err(|_| internal(anchor, "input identity exhausted".to_owned()))?;
-            builder.inputs.push(PendingInput {
-                name: name.clone(),
-                schema: schema.into(),
-                anchor,
-            });
-            builder.input_by_name.insert(name.clone(), ordinal);
-            PendingValue::Input(ordinal)
-        } else if decoded.is_some()
-            && name == "result"
-            && builder.outputs.iter().any(|output| output.name == *name)
-        {
-            // Encoded publication requests prefer a lexical binding so a
-            // binding named `result` cannot be confused with the document's
-            // aggregate result. When no such binding exists, however, the
-            // ordinary result is the compute region's canonical publication.
-            continue;
-        } else {
-            return Err(SourceSemanticError {
-                code: "source-semantics/unknown-published-binding",
-                message: format!("document does not define requested output {name}"),
-                anchor,
-            });
-        };
-        if decoded.is_some() {
-            builder.publish_interactive_binding(name, value, &last.syntax);
-        } else {
-            builder.publish(output_name, None, value, &last.syntax);
-        }
-    }
-    for (kind, value, owner) in source_order(presentation) {
-        output_bindings.push(builder.publish_document_slot(kind, value, &owner, false));
-    }
-    if interactive {
-        let bindings = builder
-            .bindings
-            .iter()
-            .map(|(name, binding)| (name.clone(), *binding))
-            .collect::<Vec<_>>();
-        for (name, binding) in bindings {
-            // Interactive identity names the retained cell, not its transient
-            // next-value calculation. Replacement migrates that same cell.
-            let value = match binding {
-                PendingBinding::MutableState(state) => PendingValue::State(state),
-                PendingBinding::Value(_) | PendingBinding::MutableLocal(_) => {
-                    builder.read_document_binding(binding, &last.syntax)?
-                }
-            };
-            builder.publish_interactive_binding(&name, value, &last.syntax);
-        }
-    }
-    builder.publish_input_defaults()?;
-    builder.order_document_state_writers();
-    let mut program = builder.finish_with_projection(projection)?;
-    program.document_owner = Some(owner);
-    program.document_outputs = output_bindings.into_boxed_slice();
-    program.document_exports = document_exports.into_boxed_slice();
-    Ok(program)
 }
 
 pub(super) fn document_compute_regions(
@@ -2031,23 +1894,6 @@ fn declare_document_inline_inputs(
     Ok(())
 }
 
-fn compile_document_units(
-    builder: &mut SemanticBuilder,
-    units: Vec<DocumentUnit>,
-    local_bindings: &BTreeSet<String>,
-    presentation: &mut Vec<(SourceDocumentOutputKind, PendingValue, SyntaxNode)>,
-    interactive: bool,
-) -> Result<Option<CompiledDocumentValue>, SourceSemanticError> {
-    compile_document_units_with_definition_context(
-        builder,
-        units,
-        local_bindings,
-        presentation,
-        interactive,
-        &BTreeMap::new(),
-    )
-}
-
 fn compile_document_units_with_definition_context(
     builder: &mut SemanticBuilder,
     units: Vec<DocumentUnit>,
@@ -2105,7 +1951,6 @@ fn compile_document_units_inner(
                     last = Some(CompiledDocumentValue {
                         value,
                         syntax: activation.syntax().clone(),
-                        program_visible: false,
                     });
                 }
                 refresh_deferred_inline(builder, deferred_inline, presentation, &mut last)?;
@@ -2134,7 +1979,6 @@ fn compile_document_units_inner(
                     CompiledDocumentValue {
                         value: result.0,
                         syntax: result.1,
-                        program_visible: true,
                     },
                 );
                 refresh_deferred_inline(builder, deferred_inline, presentation, &mut last)?;
@@ -2145,7 +1989,6 @@ fn compile_document_units_inner(
                     last = Some(CompiledDocumentValue {
                         value,
                         syntax: send.syntax().clone(),
-                        program_visible: false,
                     });
                 }
                 refresh_deferred_inline(builder, deferred_inline, presentation, &mut last)?;
@@ -2226,7 +2069,6 @@ fn compile_document_units_inner(
                         CompiledDocumentValue {
                             value,
                             syntax: compiled.syntax,
-                            program_visible: false,
                         },
                     );
                 }
@@ -2407,7 +2249,6 @@ fn compile_inline(
     Ok(CompiledDocumentValue {
         value,
         syntax: inline.syntax().clone(),
-        program_visible: false,
     })
 }
 
@@ -3330,15 +3171,6 @@ pub(super) fn ordered_result_name(
     } else {
         ordered_result_label(identity)
     })
-}
-
-/// A forward reference can become ready after a later presentation
-/// expression. Publish each root's slots by source location.
-fn source_order(
-    mut slots: Vec<(SourceDocumentOutputKind, PendingValue, SyntaxNode)>,
-) -> Vec<(SourceDocumentOutputKind, PendingValue, SyntaxNode)> {
-    slots.sort_by_key(|(_, _, owner)| owner.range().start);
-    slots
 }
 
 impl SemanticBuilder {

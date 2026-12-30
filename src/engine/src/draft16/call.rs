@@ -4,6 +4,17 @@ use super::eval::schema;
 use super::module::Closed;
 use super::*;
 
+/// Context operands retain @ in the binding environment. Named calls
+/// spell only the identifier, as in relay(sensor: @clock).
+pub(super) fn parameter_label(p: &Param) -> Option<&str> {
+    let name = p.name.as_deref()?;
+    Some(if matches!(p.kind, Kind::Context(_)) {
+        name.strip_prefix('@').unwrap_or(name)
+    } else {
+        name
+    })
+}
+
 impl Dispatch {
     pub(super) fn collection_result(&self, inputs: &[Kind]) -> Result<Kind> {
         match (self, inputs) {
@@ -1161,7 +1172,7 @@ impl Frame<'_> {
             };
             if machine.is_some() || !labels.is_empty() {
                 use crate::source_semantics::ArgumentOrder;
-                let params = signature.inputs.iter().map(|p| p.name.as_deref());
+                let params = signature.inputs.iter().map(parameter_label);
                 order = if machine.is_some() {
                     ArgumentOrder::machine(name, params, labels)
                 } else {

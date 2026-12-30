@@ -348,7 +348,7 @@ pub struct Module {
     pub(crate) host_schemas: BTreeMap<String, mech_core::SchemaDraft>,
     // Host-supplied observations remain inputs until the owning product
     // supplies a concrete resource request.
-    pub(crate) detached_observations: BTreeMap<String, Kind>,
+    pub(crate) detached_observations: BTreeMap<String, (Kind, mech_core::SchemaDraft)>,
     // Standalone document graphs may expose untyped inputs and keep
     // unresolved aliases as metadata. A runtime must resolve both.
     pub(crate) open_document: bool,

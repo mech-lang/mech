@@ -3158,6 +3158,62 @@ fn isolated_scopes_preserve_the_owners_and_checked_units_of_their_results() {
     }
 }
 
+fn mixed_sections(
+    source: &str,
+    names: &[&str],
+) -> Result<mech_engine::CanonicalMixedSourcePrograms, mech_engine::SourceSemanticError> {
+    let mut catalog = FunctionCatalogBuilder::new();
+    mech_engine::install_intrinsic_resident(&mut catalog).unwrap();
+    CanonicalSourceFrontend.compile_mixed_document_with_planning_contract(
+        &document(source),
+        std::sync::Arc::new(catalog.build().unwrap()),
+        Default::default(),
+        Default::default(),
+        &Default::default(),
+        &names.iter().map(|name| name.to_string()).collect(),
+        &Default::default(),
+    )
+}
+
+#[test]
+fn mixed_sections_preserve_independent_checked_quantity_results_after_decode() {
+    let body = "a<m_f64> := 1\nb<m_f64> := 2\ndistance := a + b\ndistance\n";
+    let source = format!("{body}\ncalculation @compute\n-------------------\n{body}");
+    let single = compiled(body).compile_artifact().unwrap();
+    let expected = single.slot_unit_key(single.outputs()[0].source).unwrap();
+    let graphs = mixed_sections(&source, &[]).unwrap();
+    assert!(graphs.compute_initializers.program().outputs.is_empty());
+    for graph in [graphs.compute, graphs.coordinator] {
+        assert_eq!(graph.document_owner(), Some(document(&source).scope_id()));
+        let artifact = graph.compile_artifact().unwrap();
+        let bytes = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
+        let decoded = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+        for product in [&artifact, &decoded] {
+            assert_eq!(
+                product.slot_unit_key(product.outputs()[0].source),
+                Some(expected)
+            );
+        }
+    }
+}
+
+#[test]
+fn mixed_sections_distinguish_a_lexical_result_from_the_program_result() {
+    let source = "left := 1\nleft\n\ncalculation @compute\n-------------------\nresult := 7\nother := 3\nother\n";
+    let graphs = mixed_sections(source, &["result"]).unwrap();
+    let outputs = &graphs.compute.program().outputs;
+    assert_eq!(outputs.len(), 2);
+    assert_eq!(outputs[0].name, "result");
+    assert_eq!(outputs[1].interactive_symbol.as_deref(), Some("result"));
+    assert_ne!(outputs[0].source, outputs[1].source);
+    let implicit = mixed_sections(&source.replace("result := 7\n", ""), &["result"]).unwrap();
+    assert_eq!(implicit.compute.program().outputs.len(), 1);
+    let missing = mixed_sections(source, &["left"])
+        .err()
+        .expect("coordinator values stay local");
+    assert_eq!(missing.code, "source-semantics/unknown-published-binding");
+}
+
 #[test]
 fn ordered_retained_roots_link_live_exports_and_preserve_caller_output_order() {
     use mech_engine::{CanonicalOrderedDocument, CanonicalOrderedImport};

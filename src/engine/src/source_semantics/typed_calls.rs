@@ -1592,9 +1592,9 @@ impl<'a, 'd> Inliner<'a, 'd> {
                 // A detached port has the same admission contract as other
                 // host inputs. Live provider reads still need an explicit guard.
                 let edge = match module.detached_observations.get(name) {
-                    Some(expected) if expected == kind => {
-                        self.builder.host_input_edge(&input, schema, syntax)?
-                    }
+                    Some((expected, supplied)) if expected == kind => self
+                        .builder
+                        .host_input_edge(&input, supplied.clone(), syntax)?,
                     Some(_) => return Err(self.unsupported("inconsistent host observation schema")),
                     None => self.builder.observation_edge(&input, schema, syntax)?,
                 };

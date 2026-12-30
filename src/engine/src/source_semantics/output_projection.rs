@@ -78,6 +78,23 @@ impl InputDefaults {
 }
 
 impl CanonicalSourceProgram {
+    pub(super) fn require_outputs(
+        &self,
+        published: &BTreeSet<String>,
+        anchor: SourceSemanticAnchor,
+    ) -> Result<(), SourceSemanticError> {
+        for name in published {
+            if self.named_output(name).is_none() {
+                return Err(SourceSemanticError {
+                    code: "source-semantics/unknown-published-binding",
+                    message: format!("document does not define requested output {name}"),
+                    anchor,
+                });
+            }
+        }
+        Ok(())
+    }
+
     // Prefer an explicit binding called result to the implicit output.
     // Planning and compute projections must use this same precedence.
     pub(super) fn named_output(&self, name: &str) -> Option<usize> {

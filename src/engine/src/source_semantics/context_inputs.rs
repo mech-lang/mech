@@ -343,6 +343,11 @@ impl CanonicalSourceFrontend {
                     Use::Forward(name, formal) => {
                         let key = (name.clone(), formal.clone());
                         if visited.insert((context, name, formal)) {
+                            records
+                                .actuals
+                                .entry(key.clone())
+                                .or_default()
+                                .insert(context.clone());
                             result.push(CanonicalContextRequirement::View {
                                 context: context.clone(),
                                 required: signatures[name].views[formal].clone(),

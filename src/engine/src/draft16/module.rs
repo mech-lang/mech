@@ -232,6 +232,7 @@ impl Module {
         mut declarations: Declarations,
         mut enums: crate::source_semantics::PendingEnums<'_>,
         resolve: &mut ReadResolver<'_>,
+        actuals: Option<&BTreeMap<(String, String), BTreeSet<String>>>,
         resolve_machines: impl FnOnce(&mut Self) -> CheckResult<()>,
     ) -> CheckResult<Self> {
         use crate::source_semantics::RetainedMember;
@@ -404,7 +405,7 @@ impl Module {
         m.bind_write_ports()?;
         // A supplied schema can fill an omitted payload for an exact
         // declared read. It cannot introduce a new context or grant.
-        for (name, kind) in &m.detached_observations {
+        for (name, (kind, _)) in &m.detached_observations {
             let missing = || format!("no declared observation for input {name}");
             let (ctx, path) = name.split_once('/').ok_or_else(missing)?;
             let Kind::Context(view) = &mut m.contexts.get_mut(ctx).ok_or_else(missing)?.kind else {
@@ -456,9 +457,13 @@ impl Module {
                 .check_recursive_edges(key, |name| calls.get(name).map(|sites| &sites.targets))?;
         }
         for (f, line, node) in functions {
-            let f = m
+            let mut f = m
                 .lower_function(f, line, &node)
                 .map_err(|error| CheckError::from(error).at(&node))?;
+            if let Some(actuals) = actuals {
+                m.bind_context_reads(&mut f, actuals)
+                    .map_err(|error| error.at(&node))?;
+            }
             m.register_function(f, line)
                 .map_err(|error| CheckError::from(error).at(&node))?;
         }
@@ -498,6 +503,74 @@ impl Module {
             root.values = declarations.into_ordered_values();
         }
         Ok(m)
+    }
+
+    // A formal restricts authority. An actual can supply a payload, never
+    // a new path or operation. Check every caller before checking the body.
+    fn bind_context_reads(
+        &self,
+        f: &mut Function,
+        actuals: &BTreeMap<(String, String), BTreeSet<String>>,
+    ) -> CheckResult<()> {
+        for param in &mut f.signature.inputs {
+            let Some(alias) = param.name.as_deref() else {
+                continue;
+            };
+            let Kind::Context(view) = &mut param.kind else {
+                continue;
+            };
+            let callers = actuals.get(&(f.name.clone(), alias.trim_start_matches('@').into()));
+            for access in view.iter_mut().filter(|a| a.operation == ":read") {
+                for actual in callers.into_iter().flatten() {
+                    let port = format!("@{actual}/{}", access.path);
+                    if let Some((kind, _)) = self.detached_observations.get(&port) {
+                        if access
+                            .payload
+                            .as_ref()
+                            .is_some_and(|declared| declared != kind)
+                        {
+                            return Err(CheckError::new(
+                                "source-semantics/context-payload",
+                                format!("{port} does not match the declared payload in {}", f.name),
+                            ));
+                        }
+                        access.payload = Some(kind.clone());
+                    }
+                }
+                // Uncalled helpers have no provider sample. A direct read
+                // with a declared receiver can still be checked locally.
+                if callers.is_none()
+                    && access.payload.is_none()
+                    && let Body::Block(statements) = &f.body
+                {
+                    let port = format!("{alias}/{}", access.path);
+                    access.payload = statements.iter().find_map(|stmt| {
+                        let super::Form::Define {
+                            name,
+                            value: Expr::Port(read, _),
+                            annotation,
+                            ..
+                        } = &stmt.form
+                        else {
+                            return None;
+                        };
+                        if read != &port {
+                            return None;
+                        }
+                        annotation.as_deref().cloned().or_else(|| {
+                            let index = f.outputs.iter().position(|key| key == name)?;
+                            match f.signature.result.as_ref() {
+                                Kind::Tuple(fields) if f.outputs.len() > 1 => {
+                                    fields.get(index).cloned()
+                                }
+                                kind => Some(kind.clone()),
+                            }
+                        })
+                    });
+                }
+            }
+        }
+        Ok(())
     }
 
     pub(super) fn register_function(&mut self, f: Function, line: usize) -> Result<()> {

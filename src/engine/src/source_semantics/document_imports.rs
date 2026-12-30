@@ -1,6 +1,6 @@
 //! Resolve typed module declarations against the configured function catalog.
 use super::*;
-use mech_syntax::document::{CanonicalModuleImportBodySyntax, ModuleImportSyntax};
+use mech_syntax::document::CanonicalModuleImportBodySyntax;
 
 /// Value modules own their qualified spellings before catalog lookup.
 /// A similarly named module is independent unless a slash separates it
@@ -35,122 +35,6 @@ impl Declarations {
         let name = document_functions::source_function_name(function)?;
         self.bind(&name, Role::Function, None, function)?;
         Ok(name)
-    }
-}
-
-impl SemanticBuilder {
-    pub(super) fn register_document_names(
-        &mut self,
-        units: &[DocumentUnit],
-        resolved_source_modules: &BTreeSet<String>,
-    ) -> Result<(), SourceSemanticError> {
-        self.document_function_plans.clear();
-        let mut names = Declarations::default();
-        self.declare_units(units, resolved_source_modules, &mut names)
-    }
-
-    fn declare_units(
-        &mut self,
-        units: &[DocumentUnit],
-        resolved: &BTreeSet<String>,
-        names: &mut Declarations,
-    ) -> Result<(), SourceSemanticError> {
-        for unit in units {
-            match unit {
-                DocumentUnit::Function(function) => {
-                    let name = names.bind_function(function)?;
-                    self.local_functions.insert(
-                        name,
-                        document_functions::LocalFunction {
-                            syntax: function.clone(),
-                            calls: document_functions::function_calls(function, |key| {
-                                self.local_fsms.get(key)
-                            })?,
-                        },
-                    );
-                }
-                DocumentUnit::Statement(node) => names.bind_values(node)?,
-                DocumentUnit::Import(import) => {
-                    self.register_module_import(import, names, resolved)?
-                }
-                DocumentUnit::Fence(_, _, nested) => self.declare_units(nested, resolved, names)?,
-                _ => {}
-            }
-        }
-        Ok(())
-    }
-
-    fn register_module_import(
-        &mut self,
-        import: &ModuleImportSyntax,
-        names: &mut Declarations,
-        resolved_source_modules: &BTreeSet<String>,
-    ) -> Result<(), SourceSemanticError> {
-        let syntax = import.syntax();
-        let body = self.required(import.body(), syntax, "a module import body")?;
-        let Some(module) = catalog_module(&body, syntax)? else {
-            return Ok(());
-        };
-        #[cfg(feature = "dynamic-modules")]
-        {
-            // Resolve ABI imports at the shared canonical import boundary,
-            // before namespace/glob exports are enumerated. Source modules and
-            // context imports retain their resolver-owned authority.
-            if !resolved_source_modules.contains(&module)
-                && let Some(catalog) = self.function_catalog.as_ref()
-                && !catalog.has_module(&module)
-            {
-                    let mut builder = mech_core::FunctionCatalogBuilder::from_catalog(catalog);
-                    crate::install_dynamic_source_module(&mut builder, &module).map_err(
-                        |error| SourceSemanticError {
-                            code: "source-semantics/unknown-function-import",
-                            message: error.display_message(),
-                            anchor: SourceSemanticAnchor::for_node(syntax),
-                        },
-                    )?;
-                    self.function_catalog = Some(Arc::new(builder.build().map_err(|error| {
-                        internal(
-                            SourceSemanticAnchor::for_node(syntax),
-                            error.display_message(),
-                        )
-                    })?));
-            }
-        }
-        if resolved_source_modules.contains(&module) {
-            return Ok(());
-        }
-        let Some(catalog) = self.function_catalog.as_ref() else {
-            return Ok(());
-        };
-        // Source-module value exports are bound by the resolver. Only catalog
-        // modules contribute function names at this boundary.
-        if !catalog.has_module(&module) {
-            return Err(SourceSemanticError {
-                code: "source-semantics/unknown-function-import",
-                message: format!(
-                    "module {module} is not available in the configured catalog or resolved source modules"
-                ),
-                anchor: SourceSemanticAnchor::for_node(syntax),
-            });
-        }
-        let items = catalog_items(&module, &body, syntax, catalog.module_exports(&module))?;
-        self.types
-            .register_catalog_types(&module, items.iter().map(|(_, item)| item.item.as_deref()));
-        for (name, export) in &items {
-            names.bind(name, Role::Catalog, Some(&export.canonical_name), syntax)?;
-        }
-        for (name, export) in items {
-            self.function_environment
-                .as_mut()
-                .expect("a configured catalog has a function environment")
-                .bind_catalog_export(export, &name)
-                .map_err(|error| SourceSemanticError {
-                    code: "source-semantics/invalid-function-import",
-                    message: error.display_message(),
-                    anchor: SourceSemanticAnchor::for_node(syntax),
-                })?;
-        }
-        Ok(())
     }
 }
 

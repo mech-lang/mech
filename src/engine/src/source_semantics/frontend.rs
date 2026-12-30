@@ -1011,6 +1011,9 @@ struct ContextRecords {
     // Resolved identities only. A read never acquires a write permission
     // by sharing a URI and path with a writable view.
     observations: BTreeMap<String, (String, String)>,
+    // Actual provider aliases reached by each function's formal, including
+    // forwarding through named arguments and counted applications.
+    actuals: BTreeMap<(String, String), BTreeSet<String>>,
     calls: std::collections::HashMap<SourceSemanticAnchor, CheckedContextCall>,
     payloads: std::collections::HashMap<SourceSemanticAnchor, SchemaDraft>,
 }
@@ -1020,6 +1023,7 @@ impl ContextRecords {
         Self {
             root: document.syntax().clone(),
             observations: Default::default(),
+            actuals: Default::default(),
             calls: Default::default(),
             payloads: Default::default(),
         }
@@ -1156,15 +1160,7 @@ impl<'a> DocumentCompiler<'a> {
             inputs.modules,
             |_, _| Ok(None),
         )?;
-        for name in published {
-            if live.named_output(name).is_none() {
-                return Err(SourceSemanticError {
-                    code: "source-semantics/unknown-published-binding",
-                    message: format!("document does not define requested output {name}"),
-                    anchor: SourceSemanticAnchor::for_node(document.syntax()),
-                });
-            }
-        }
+        live.require_outputs(published, SourceSemanticAnchor::for_node(document.syntax()))?;
         // A local function can leave a declared read unused. Bind only
         // inputs referenced by this graph, after any defaults were split.
         for (name, request) in inputs.reads {
@@ -1896,14 +1892,6 @@ impl CanonicalSourceFrontend {
         resolved_source_modules: &BTreeSet<String>,
     ) -> Result<CanonicalMixedSourcePreparation, SourceSemanticError> {
         reject_recovered_syntax(document)?;
-        // A document's ordinary program result is always named `result`.
-        // Compute capabilities, however, name lexical bindings, which may also
-        // be called `result`. Publish the encoded binding identities so output
-        // projection cannot accidentally select the aggregate program result.
-        let retained_output_bindings = retained_outputs
-            .iter()
-            .map(|name| crate::encode_interactive_symbol_output_name(name))
-            .collect();
         document_lowering::prepare_mixed_document_with_catalog_and_resources(
             document,
             self,
@@ -1911,10 +1899,8 @@ impl CanonicalSourceFrontend {
             input_schemas,
             resource_writes,
             external_inputs,
-            &retained_output_bindings,
+            retained_outputs,
             resolved_source_modules,
-            self.retained_result_boundary,
-            self.checked_contexts.as_ref(),
         )
     }
 
@@ -5020,21 +5006,6 @@ impl SemanticBuilder {
                 .map_err(|error| internal(anchor, error.display_message()))?,
         );
         builder.function_catalog = Some(function_catalog);
-        Ok(builder)
-    }
-
-    fn with_function_catalog_and_input_schemas(
-        anchor: SourceSemanticAnchor,
-        function_catalog: Arc<mech_core::FunctionCatalog>,
-        input_schemas: BTreeMap<String, SchemaDraft>,
-    ) -> Result<Self, SourceSemanticError> {
-        let mut builder = Self::with_function_catalog(anchor, function_catalog)?;
-        for schema in input_schemas.values() {
-            schema.finalize_ref().map_err(|error| {
-                internal(anchor, format!("invalid declared input schema: {error:?}"))
-            })?;
-        }
-        builder.input_schema_overrides = input_schemas;
         Ok(builder)
     }
 

@@ -1124,10 +1124,9 @@ impl Verify<'_> {
                             i + usize::from(i < layout.first)
                         };
                         !label.is_empty()
-                            && call.signature.inputs[call.order.parameter(source)]
-                                .name
-                                .as_ref()
-                                != Some(label)
+                            && super::call::parameter_label(
+                                &call.signature.inputs[call.order.parameter(source)],
+                            ) != Some(label.as_str())
                     })
                 {
                     return Err(Failure(
