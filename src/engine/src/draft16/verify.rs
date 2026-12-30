@@ -119,6 +119,54 @@ impl CheckedCall {
         {
             return Err("incomplete ordered argument list".into());
         }
+        if let Dispatch::Fold(step) = &self.target {
+            let [Kind::Matrix(cell, _), seed, Kind::Function(sig)] = self.inputs.as_slice() else {
+                return Err("incomplete fold signature".into());
+            };
+            let expected = Self::fold_step(sig).map_err(|error| error.to_string())?;
+            if step.as_ref() != &expected
+                || &expected.inputs[0] != seed
+                || &expected.inputs[1] != cell.as_ref()
+                || seed != self.signature.result.as_ref()
+                || self.signature.writes != Some(0)
+                || params
+                    .iter()
+                    .map(|param| param.name.as_deref())
+                    .ne(crate::source_semantics::FOLD_PARAMETERS.map(Some))
+                || params
+                    .iter()
+                    .zip(&self.inputs)
+                    .any(|(p, k)| p.consume || &p.kind != k)
+                || self.summary != Summary::open(&self.signature)?
+                || self.conversions != [Destination::Argument; 3]
+            {
+                return Err("inconsistent fold step".into());
+            }
+        }
+        if matches!(self.target, Dispatch::Enumerate | Dispatch::Replace)
+            && (self
+                .target
+                .collection_result(&self.inputs)
+                .map_err(|error| error.to_string())?
+                != *self.signature.result
+                || params
+                    .iter()
+                    .zip(&self.inputs)
+                    .any(|(p, k)| p.consume || &p.kind != k)
+                || self.signature.writes != Some(0)
+                || params.iter().any(|p| {
+                    p.name.as_deref()
+                        != matches!(self.target, Dispatch::Enumerate).then_some("values")
+                })
+                || self.summary != Summary::local(&self.signature, false)?
+                || self.order != Default::default()
+                || self
+                    .conversions
+                    .iter()
+                    .any(|site| *site != Destination::Operand))
+        {
+            return Err("invalid collection intrinsic".into());
+        }
         let lift = if matches!(self.target, Dispatch::Linked(_)) {
             Self::lifted_result(&self.signature, &self.inputs).map_err(|error| error.to_string())?
         } else {
@@ -2969,6 +3017,35 @@ mod tests {
                 .expect("machine evidence must agree with the declaration");
             assert_eq!(failure, (node.range(), reason.to_owned()));
         }
+    }
+
+    #[test]
+    fn collection_calls_keep_argument_labels_and_verify_the_fold_step() {
+        let module = Module::compile(
+            "calls",
+            r#"add-item(state<u64>, item<u64>) => <u64> := state + item.
+numbered := sequence/enumerate(values: [1u64 2u64])
+total := sequence/fold(step: add-item, values: [1u64 2u64], seed: 0)"#,
+            &[],
+        )
+        .unwrap();
+        let Form::Define {
+            value: Expr::Call(_, _, _, site),
+            ..
+        } = &module.globals.last().unwrap().form
+        else {
+            panic!("expected a fold call");
+        };
+        let mut call = site.get().unwrap().clone();
+        call.verify(3).unwrap();
+        let Dispatch::Fold(step) = &mut call.target else {
+            panic!("missing fold step");
+        };
+        step.inputs[1] = Kind::Bool;
+        assert_eq!(call.verify(3).unwrap_err(), "inconsistent fold step");
+        let mut program = Program::default();
+        program.link(module).unwrap();
+        program.verify_checked(|_, message| message).unwrap();
     }
 
     fn incomplete_call(drop: impl FnOnce(&mut CheckedCall), expected: &str) {

@@ -156,8 +156,10 @@ impl SemanticBuilder {
         inputs: &mut ordered_effects::MatchInputs,
     ) -> Result<crate::MatchPattern<usize, SchemaDraft>, SourceSemanticError> {
         let actual = self.schema_draft_of(subject)?;
+        // A call can preserve the exact size of an argument accepted by
+        // an open set parameter. The pattern still tests the live count.
         if !matches!((actual.finalize_ref(), pattern.schema.finalize_ref()),
-            (Ok(actual), Ok(expected)) if actual == expected)
+            (Ok(source), Ok(expected)) if source == expected || can_widen_set_result(&actual, &pattern.schema))
         {
             return Err(internal(
                 pattern.anchor,

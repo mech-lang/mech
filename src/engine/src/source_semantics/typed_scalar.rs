@@ -1226,6 +1226,62 @@ impl<'g> Scalars<'g> {
                     syntax,
                 );
             }
+            Dispatch::Fold(step) => {
+                let [
+                    Operand::Value(sequence, ..),
+                    Operand::Value(seed, ..),
+                    function,
+                ] = values.as_slice()
+                else {
+                    return Err(self.error("missing fold input"));
+                };
+                let schema = self.builder.schema_draft_of(*seed)?;
+                return self.builder.ordered_fold(
+                    *sequence,
+                    *seed,
+                    &schema,
+                    syntax,
+                    |builder, state, index| {
+                        let cell = builder.select_values(*sequence, vec![Some(index)], syntax)?;
+                        let mut frame = Scalars {
+                            builder,
+                            depth: self.depth,
+                            syntax,
+                            scope: self.scope,
+                            program: self.program,
+                            emission: self.emission,
+                        };
+                        frame.invoke(
+                            "sequence/fold",
+                            step,
+                            vec![
+                                Operand::Value(state, &step.inputs[0], None),
+                                Operand::Value(cell, &step.inputs[1], None),
+                            ],
+                            Some(function.clone()),
+                            syntax,
+                        )
+                    },
+                );
+            }
+            Dispatch::Enumerate => {
+                let [source] = inputs()?[..] else {
+                    return Err(self.error("missing enumerate operand"));
+                };
+                return self.builder.enumerate_value(source, syntax);
+            }
+            Dispatch::Replace => {
+                let [map, key, value] = inputs()?[..] else {
+                    return Err(self.error("missing replacement operand"));
+                };
+                let (_, _, place) = self.builder.document_assignment_selection(
+                    map,
+                    vec![Some(key)],
+                    syntax,
+                    false,
+                )?;
+                return self.builder.emit_addressed_update(place, value, syntax);
+            }
             Dispatch::Length => {
                 let inputs = inputs()?;
                 let [input] = inputs.as_slice() else {
@@ -2091,6 +2147,7 @@ impl Scalars<'_> {
             self.emission.writes = longest;
         }
         let declared = match result {
+            Kind::Set(_) => Some(self.frame_schema(result)?),
             Kind::Matrix(_, axes) if axes.iter().any(|axis| !matches!(axis, Size::Fixed(_))) => {
                 Some(self.frame_schema(result)?)
             }

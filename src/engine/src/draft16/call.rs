@@ -4,7 +4,75 @@ use super::eval::schema;
 use super::module::Closed;
 use super::*;
 
+impl Dispatch {
+    pub(super) fn collection_result(&self, inputs: &[Kind]) -> Result<Kind> {
+        match (self, inputs) {
+            (Self::Enumerate, [source]) => {
+                let element = match source {
+                    Kind::Matrix(cell, _) => cell.as_ref().clone(),
+                    Kind::String => Kind::String,
+                    _ => {
+                        return Err(CheckError::new(
+                            "source-semantics/incompatible-enumerate-kind",
+                            "enumerate requires a sequence or String".to_owned(),
+                        ));
+                    }
+                };
+                let position = Kind::Numeric(NumericKind::scalar(Repr::U64));
+                let count = aggregate::selector_extent(source).map_or(Size::Any, Size::Fixed);
+                Ok(Kind::Matrix(
+                    Box::new(Kind::Tuple(vec![position, element])),
+                    vec![Size::Fixed(1), count],
+                ))
+            }
+            (Self::Replace, [map @ Kind::Map(key, value), k, v])
+                if key.as_ref() == k && value.as_ref() == v && !map.affine() =>
+            {
+                Ok(map.clone())
+            }
+            _ => Err("invalid checked collection arguments".into()),
+        }
+    }
+}
+
 impl CheckedCall {
+    /// The loop calls a two-argument function with the previous result and
+    /// one cell. A forwarded function keeps its checked slot signature.
+    pub(super) fn fold_step(signature: &Signature) -> Result<Self> {
+        let invalid = || {
+            CheckError::new(
+                "source-semantics/incompatible-fold-step",
+                "fold requires a step from (accumulator, item) to accumulator",
+            )
+        };
+        let [state, item] = signature.inputs.as_slice() else {
+            return Err(invalid());
+        };
+        if state.kind != *signature.result
+            || signature.inputs.iter().any(|p| {
+                p.consume || p.kind.affine() || p.kind.has_parameters() || stores_context(&p.kind)
+            })
+        {
+            return Err(invalid());
+        }
+        let summary = Summary::open(signature)?;
+        if summary.writes != Bound::ZERO || !summary.requires.is_empty() {
+            return Err(invalid());
+        }
+        Ok(Self {
+            order: Default::default(),
+            target: Dispatch::Slot(Box::new(signature.clone())),
+            collection_lift: None,
+            functions: vec![None; 2],
+            summary,
+            observations: Box::default(),
+            signature: signature.clone(),
+            sizes: Default::default(),
+            inputs: vec![state.kind.clone(), item.kind.clone()],
+            conversions: vec![Destination::Argument; 2],
+        })
+    }
+
     pub(crate) fn lift_element(kind: &Kind) -> Option<&Kind> {
         match kind {
             Kind::Matrix(cell, _) | Kind::Set(cell) | Kind::ExactSet(cell, _) => Some(cell),
@@ -867,6 +935,49 @@ impl Frame<'_> {
                     .standalone(name, &self.module.builtins)
                     .map(catalog::CatalogBinding::Standalone)
             });
+        if catalog_candidate && export.is_none() {
+            match name {
+                "enumerate" | "sequence/enumerate" => {
+                    if args.len() != 1 || labels.iter().any(|s| !s.is_empty() && s != "values") {
+                        return Err(CheckError::new(
+                            "source-semantics/invalid-call-argument",
+                            "enumerate takes one argument called values".to_owned(),
+                        ));
+                    }
+                    let input = match receiver {
+                        Some((value, _)) => value,
+                        None => self.receive(&args[0], None, Destination::Operand)?,
+                    };
+                    return self.record_intrinsic(Dispatch::Enumerate, vec![input], site);
+                }
+                "fold" | "sequence/fold" => {
+                    return self.sequence_fold(args, layout, site, receiver.map(|(v, _)| v));
+                }
+                "map/replace" => {
+                    let [map, key, value] = args else {
+                        return Err("map replacement takes three arguments".into());
+                    };
+                    if !labels.is_empty() {
+                        return Err("map replacement takes positional arguments".into());
+                    }
+                    let source = match receiver {
+                        Some((value, _)) => value,
+                        None => self.receive(map, None, Destination::Operand)?,
+                    };
+                    let Kind::Map(k, v) = &source.kind else {
+                        return Err("map replacement requires a map".into());
+                    };
+                    let key = self.receive(key, Some(k), Destination::Argument)?;
+                    let value = self.receive(value, Some(v), Destination::Argument)?;
+                    return self.record_intrinsic(
+                        Dispatch::Replace,
+                        vec![source, key, value],
+                        site,
+                    );
+                }
+                _ => {}
+            }
+        }
         if machine.is_none()
             && !labels.is_empty()
             && (self.module.symbols.contains_key(name) || export.is_none())
@@ -926,8 +1037,50 @@ impl Frame<'_> {
             selection
         });
         let target = if operation.is_some() || symbol.is_some() {
-            for arg in &args[raw.len()..] {
-                raw.push(self.expr(arg, arg.ordinal_range().as_ref(), Destination::Argument)?);
+            // Resolve the sort direction before checking a bare tag, and
+            // the criterion element before checking an empty key row. The
+            // formal position can differ from the written position.
+            let sort_hint = if let Some(op) = &operation
+                && args.len() == 2
+                && let Some(declaration) = crate::source_semantics::exported_type(
+                    self.module.catalog.distribution.as_deref(),
+                    op.name(),
+                )
+                && matches!(
+                    declaration.template,
+                    Some(
+                        mech_core::SourceSchemeTemplate::TableSortIndices
+                            | mech_core::SourceSchemeTemplate::SequenceSortIndices
+                    )
+                ) {
+                let (order, _) = crate::source_semantics::ArgumentOrder::catalog(
+                    op.name(),
+                    &declaration,
+                    labels,
+                )
+                .map_err(|(code, message)| CheckError::new(code, message))?;
+                let anchor = crate::SourceSemanticAnchor::for_node(
+                    site.and_then(|s| s.source.as_ref())
+                        .unwrap_or(&self.module.source),
+                );
+                let contexts = crate::source_semantics::declared_call_argument_contexts(
+                    &declaration,
+                    args.len(),
+                    anchor,
+                );
+                Some((order, contexts))
+            } else {
+                None
+            };
+            for (i, arg) in args.iter().enumerate().skip(raw.len()) {
+                let hint = if let Some((order, contexts)) = &sort_hint
+                    && let Some(schema) = &contexts[order.parameter(i)]
+                {
+                    Some(catalog::input_kind(schema, true)?)
+                } else {
+                    arg.ordinal_range()
+                };
+                raw.push(self.expr(arg, hint.as_ref(), Destination::Argument)?);
             }
             // Symbolic operators cannot be shadowed by call aliases. Choose
             // the catalog operation after checking both operands in order.
@@ -1472,6 +1625,116 @@ impl Frame<'_> {
         self.convert(result, &expected, Destination::Return)
     }
 
+    fn sequence_fold(
+        &mut self,
+        args: &[Expr],
+        layout: &instruction::CallLayout,
+        site: Option<&instruction::Site<CheckedCall>>,
+        receiver: Option<Value>,
+    ) -> Result<Value> {
+        use crate::source_semantics::{ArgumentOrder, FOLD_PARAMETERS};
+        if args.len() != 3 {
+            return Err("fold requires values, seed and step".into());
+        }
+        let mut order = if layout.names.is_empty() {
+            ArgumentOrder::default()
+        } else {
+            ArgumentOrder::resolve(
+                "sequence/fold",
+                FOLD_PARAMETERS.into_iter().map(Some),
+                &layout.names,
+            )
+            .map_err(|(code, msg)| CheckError::new(code, msg))?
+        };
+        order.evaluate_first(args.len(), layout.first);
+        let [_, _, step] = order
+            .bind(args.iter().collect())
+            .try_into()
+            .map_err(|_: Vec<&Expr>| "expected three fold arguments")?;
+        let Expr::Name(name) = step else {
+            return Err("fold needs a named step".into());
+        };
+        let function = self.read(name)?;
+        let Kind::Function(sig) = &function.kind else {
+            return Err("fold step must be callable".into());
+        };
+        let callback = CheckedCall::fold_step(sig)?;
+        let acc = &callback.inputs[0];
+        let item = &callback.inputs[1];
+        let expected = Kind::Matrix(Box::new(item.clone()), Vec::new());
+        let mut receiver = receiver;
+        let values = order.evaluate(args, |i, expr| -> Result<Value> {
+            match i {
+                0 => match receiver.take() {
+                    Some(v) => Ok(v),
+                    None => self.receive(expr, Some(&expected), Destination::Argument),
+                },
+                1 => self.receive(expr, Some(acc), Destination::Argument),
+                _ => Ok(function.clone()),
+            }
+        })?;
+        if !matches!(&values[0].kind, Kind::Matrix(cell, _) if cell.as_ref() == item) {
+            return Err(CheckError::new(
+                "source-semantics/incompatible-fold-items",
+                "sequence elements do not satisfy the fold step's item kind",
+            ));
+        }
+        if &values[1].kind != acc {
+            return Err(CheckError::new(
+                "source-semantics/incompatible-fold-seed",
+                "fold seed must satisfy the accumulator kind",
+            ));
+        }
+        self.flow.may_fail |= callback.summary.may_fail;
+        self.flow.checks_before_return |= callback.summary.checks_before_return;
+        let result = Value::unknown(acc);
+        if self.recording
+            && self.checking()
+            && let Some(record) = site
+        {
+            let kinds = values.iter().map(|v| v.kind.clone()).collect::<Vec<_>>();
+            let signature = Signature {
+                inputs: FOLD_PARAMETERS
+                    .into_iter()
+                    .zip(&kinds)
+                    .map(|(name, kind)| Param {
+                        name: Some(name.into()),
+                        kind: kind.clone(),
+                        consume: false,
+                    })
+                    .collect(),
+                result: Box::new(acc.clone()),
+                writes: Some(0),
+            };
+            let selected = match &function.data {
+                Data::Function(key)
+                    if !self.locals.bindings.get(name).is_some_and(|b| b.mutable) =>
+                {
+                    Some(key.clone())
+                }
+                _ => None,
+            };
+            let call = CheckedCall {
+                order,
+                target: Dispatch::Fold(Box::new(callback)),
+                collection_lift: None,
+                functions: vec![None, None, selected],
+                summary: Summary::open(&signature)?,
+                observations: Box::default(),
+                signature,
+                sizes: Default::default(),
+                inputs: kinds,
+                conversions: vec![Destination::Argument; 3],
+            };
+            if let Err(attempt) = record.set(Box::new(call))
+                && record.get() != Some(&attempt)
+            {
+                return Err("conflicting fold specializations".into());
+            }
+        }
+        Ok(result)
+    }
+
     pub(super) fn intrinsic(
         &mut self,
         target: Dispatch,
@@ -1496,6 +1759,9 @@ impl Frame<'_> {
         let inputs = values.iter().map(|v| v.kind.clone()).collect::<Vec<_>>();
         let result = match target {
             Dispatch::Length => Self::known_length(&values[0])?,
+            Dispatch::Enumerate | Dispatch::Replace => {
+                Value::unknown(&target.collection_result(&inputs)?)
+            }
             Dispatch::IntervalMembership(_) => Value::unknown(&Kind::Bool),
             Dispatch::Component(op) => {
                 let [value] = values.as_slice() else {
@@ -1517,7 +1783,7 @@ impl Frame<'_> {
                     .iter()
                     .cloned()
                     .map(|kind| Param {
-                        name: None,
+                        name: matches!(target, Dispatch::Enumerate).then(|| "values".into()),
                         kind,
                         consume: false,
                     })

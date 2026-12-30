@@ -3,7 +3,7 @@ use super::document_lowering::document_functions::callable_kind_accepts;
 use super::*;
 
 const FOLD: &str = "sequence/fold";
-const PARAMETERS: [&str; 3] = ["values", "seed", "step"];
+pub(crate) const PARAMETERS: [&str; 3] = ["values", "seed", "step"];
 
 impl SemanticBuilder {
     pub(super) fn is_sequence_fold(&self, name: &str) -> bool {

@@ -76,6 +76,14 @@ impl SemanticBuilder {
                 "enumerate takes an argument called values",
             ));
         }
+        self.enumerate_value(value, syntax)
+    }
+
+    pub(in super::super) fn enumerate_value(
+        &mut self,
+        value: PendingValue,
+        syntax: &SyntaxNode,
+    ) -> Result<PendingValue, SourceSemanticError> {
         let (value, element, length) = self.enumerable_sequence(value, syntax)?;
         self.enumerated_row(value, element, length, syntax)
     }

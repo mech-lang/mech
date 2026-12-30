@@ -329,6 +329,9 @@ pub(crate) enum Dispatch {
     Machine,
     Catalog(Arc<CheckedCatalog>),
     Length,
+    Enumerate,
+    Replace,
+    Fold(Box<CheckedCall>),
     IntervalMembership(Box<crate::source_semantics::IntervalMembership>),
     Component(crate::numeric_storage::Component),
     Linked(String),
@@ -1728,6 +1731,7 @@ impl Module {
                 // option. Resolve it in the subject's pattern scope.
                 Some(P::Expression(e))
                     if !crate::source_semantics::is_tag_pattern(&e)
+                        && crate::source_semantics::singleton_set_item(&e).is_none()
                         && !crate::source_semantics::is_absence_pattern(&e)
                         && !crate::source_semantics::standalone_pattern_variable(&e)
                             .is_some_and(|v| v.annotation().is_some()) =>

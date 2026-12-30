@@ -89,9 +89,11 @@ mod output_projection;
 
 #[path = "underscore_addressing.rs"]
 mod underscore_addressing;
+pub(crate) use underscore_addressing::SelectedReceiverMember;
 
 #[path = "sequence_fold.rs"]
 mod sequence_fold;
+pub(crate) use sequence_fold::PARAMETERS as FOLD_PARAMETERS;
 
 #[cfg(all(feature = "resident-artifact", feature = "pure_text"))]
 #[path = "joined_text_consumers.rs"]
@@ -2003,7 +2005,7 @@ pub(crate) fn standalone_pattern_variable(expression: &ExpressionSyntax) -> Opti
     find(expression.syntax(), expression.syntax().range())
 }
 
-fn singleton_set_item(expression: &ExpressionSyntax) -> Option<ExpressionSyntax> {
+pub(crate) fn singleton_set_item(expression: &ExpressionSyntax) -> Option<ExpressionSyntax> {
     fn find(node: &SyntaxNode, range: TextRange) -> Option<ExpressionSyntax> {
         if node.range() != range {
             return None;
@@ -2679,7 +2681,7 @@ pub(crate) fn declared_call_parameter(
     common
 }
 
-fn declared_call_argument_contexts(
+pub(crate) fn declared_call_argument_contexts(
     declaration: &mech_core::FunctionTypeDeclaration,
     arity: usize,
     anchor: SourceSemanticAnchor,
@@ -13739,7 +13741,7 @@ impl SemanticBuilder {
                             .and_then(builtin_kind)
                             .is_some_and(is_numeric)
                     });
-                let (mut body, mut schema) = match &arm.body {
+                let (mut body, schema) = match &arm.body {
                     SourceMatchBody::Expression(result) => self.control_block(
                         result,
                         &pattern,
@@ -13804,14 +13806,6 @@ impl SemanticBuilder {
                         result?
                     }
                 };
-                if let Some(expected) = expected_result
-                    && can_widen_set_result(&schema, expected)
-                {
-                    if !body.specialize_tail_recur_result(expected, &arm.syntax) {
-                        self.reify_selected_result(&mut body, expected, &arm.syntax)?;
-                    }
-                    schema = expected.clone();
-                }
                 // When a typed arm follows open literals, resolve those
                 // literals from their original spelling, never rounded bits.
                 if open_result.is_none()
@@ -13951,11 +13945,19 @@ impl SemanticBuilder {
         output: &mut Option<(SchemaDraft, mech_core::Schema)>,
         prior: &mut [PendingMatchArm],
         body: &mut PendingControlBlock,
-        schema: SchemaDraft,
+        mut schema: SchemaDraft,
         declared: Option<&SchemaDraft>,
         activation: bool,
         syntax: &SyntaxNode,
     ) -> Result<(), SourceSemanticError> {
+        if let Some(expected) = declared
+            && can_widen_set_result(&schema, expected)
+        {
+            if !body.specialize_tail_recur_result(expected, syntax) {
+                self.reify_selected_result(body, expected, syntax)?;
+            }
+            schema = expected.clone();
+        }
         let finalize = |schema: &SchemaDraft| {
             schema.finalize_ref().map_err(|error| {
                 internal(

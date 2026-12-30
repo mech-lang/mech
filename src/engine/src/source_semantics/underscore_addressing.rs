@@ -14,7 +14,7 @@ pub(crate) struct SelectedReceiverMember {
 }
 
 impl SelectedReceiverMember {
-    pub(super) fn unary_result(&self) -> Option<&KindExpr> {
+    pub(crate) fn unary_result(&self) -> Option<&KindExpr> {
         Some(self.unary.as_ref()?.0.outputs.first()?.kind())
     }
 }

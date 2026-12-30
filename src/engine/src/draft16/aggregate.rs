@@ -2099,17 +2099,41 @@ impl Frame<'_> {
                             |name| !pattern.names.iter().any(|n| n == name),
                             |_| pattern.root.as_ref().is_some_and(unsigned),
                             |name, factor| {
-                                if factor.member_suffixes().next().is_some() {
-                                    return false;
-                                }
-                                frame
+                                use mech_syntax::document::MemberSuffixSyntax;
+                                let Some(peer) = frame
                                     .locals
                                     .bindings
                                     .get(name)
                                     .map(|b| &b.value)
                                     .or_else(|| frame.captures.get(name).and_then(Option::as_ref))
                                     .or_else(|| frame.module.constants.get(name))
-                                    .is_some_and(|peer| unsigned(peer.kind()))
+                                else {
+                                    return false;
+                                };
+                                let mut suffixes = factor.member_suffixes();
+                                let Some(suffix) = suffixes.next() else {
+                                    return unsigned(peer.kind());
+                                };
+                                let MemberSuffixSyntax::Member(member) = suffix else {
+                                    return false;
+                                };
+                                if member.arguments().is_some() || suffixes.next().is_some() {
+                                    return false;
+                                }
+                                let Some(name) = member
+                                    .name()
+                                    .and_then(|id| syntax::retained::text(id.syntax()).ok())
+                                else {
+                                    return false;
+                                };
+                                frame
+                                    .catalog_member(peer, &name, member.syntax(), None)
+                                    .ok()
+                                    .flatten()
+                                    .is_some_and(|(_, selected)| {
+                                        selected.unary_result()
+                                            == Some(&mech_core::BuiltinScalarKind::U64.kind_expr())
+                                    })
                             },
                         );
                         source.ordinal_range().filter(|_| context == Some(true))
@@ -2844,6 +2868,56 @@ impl Frame<'_> {
         }))
     }
 
+    /// Resolve a catalog projection without evaluating its receiver. An
+    /// unsigned comparison hint must respect the same exclusions as the call.
+    fn catalog_member(
+        &self,
+        receiver: &Value,
+        member: &str,
+        syntax: &mech_syntax::document::SyntaxNode,
+        call_arity: Option<usize>,
+    ) -> Result<Option<(String, crate::source_semantics::SelectedReceiverMember)>> {
+        let scope = &self.module.catalog;
+        let Some(catalog) = &scope.distribution else {
+            return Ok(None);
+        };
+        let Ok(actual) = super::catalog::argument(receiver) else {
+            return Ok(None);
+        };
+        let shadowed = self
+            .module
+            .symbols
+            .keys()
+            .chain(self.locals.bindings.keys())
+            .chain(self.captures.keys())
+            .map(String::as_str)
+            .collect::<Vec<_>>();
+        let excluded = scope
+            .resolved_source_modules
+            .iter()
+            .map(String::as_str)
+            .collect::<Vec<_>>();
+        match scope.names.select_source_member(
+            catalog,
+            Some(&actual),
+            member,
+            syntax,
+            call_arity,
+            crate::ReceiverMemberQuery {
+                excluded_names: &shadowed,
+                excluded_module_roots: &excluded,
+                ..Default::default()
+            },
+            false,
+        ) {
+            Ok(found) => Ok(Some(found)),
+            Err(error) if error.code == "source-semantics/unavailable-underscore-address" => {
+                Ok(None)
+            }
+            Err(error) => Err(error.into()),
+        }
+    }
+
     pub(super) fn project(
         &mut self,
         member: &str,
@@ -2884,44 +2958,13 @@ impl Frame<'_> {
         // installed for explicit calls. Retain the selected conversions.
         let scope = &self.module.catalog;
         let mut selected = BTreeMap::new();
-        if let Some(catalog) = &scope.distribution
-            && let Ok(actual) = super::catalog::argument(&receiver)
+        if let Some((local, candidate)) =
+            self.catalog_member(&receiver, member, syntax, call_arity)?
         {
-            let shadowed = self
-                .module
-                .symbols
-                .keys()
-                .chain(self.locals.bindings.keys())
-                .chain(self.captures.keys())
-                .map(String::as_str)
-                .collect::<Vec<_>>();
-            let excluded = scope
-                .resolved_source_modules
-                .iter()
-                .map(String::as_str)
-                .collect::<Vec<_>>();
-            match scope.names.select_source_member(
-                catalog,
-                Some(&actual),
-                member,
-                syntax,
-                call_arity,
-                crate::ReceiverMemberQuery {
-                    excluded_names: &shadowed,
-                    excluded_module_roots: &excluded,
-                    ..Default::default()
-                },
-                false,
-            ) {
-                Ok((local, candidate)) => {
-                    if let Some((resolution, rule, _)) = candidate.unary {
-                        selected.insert(candidate.canonical_name.clone(), (resolution, rule));
-                    }
-                    choices.insert(candidate.canonical_name, local);
-                }
-                Err(error) if error.code == "source-semantics/unavailable-underscore-address" => {}
-                Err(error) => return Err(error.into()),
+            if let Some((resolution, rule, _)) = candidate.unary {
+                selected.insert(candidate.canonical_name.clone(), (resolution, rule));
             }
+            choices.insert(candidate.canonical_name, local);
         }
         if scope.distribution.is_none() && args.len() == 1 {
             // An embedding without a distribution still checks the built-in
@@ -2941,6 +2984,25 @@ impl Frame<'_> {
                     );
                     choices.insert(export.canonical_name.clone(), local.clone());
                 }
+            }
+        }
+        // Language operations are available when no source function
+        // or catalog member owns the addressed name.
+        if choices.is_empty() && call_arity.is_some() {
+            let builtin = match (member, &receiver.kind) {
+                ("replace", Kind::Map(..)) => Some("map/replace"),
+                ("enumerate", Kind::Matrix(..) | Kind::String) => Some("sequence/enumerate"),
+                ("fold", Kind::Matrix(..)) => Some("sequence/fold"),
+                _ => None,
+            };
+            if let Some(name) = builtin {
+                return self.call_with_receiver(
+                    name,
+                    args,
+                    layout,
+                    Some(site),
+                    Some((receiver, None)),
+                );
             }
         }
         if member == "length"
