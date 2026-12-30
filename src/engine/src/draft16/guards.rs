@@ -51,7 +51,7 @@ impl Length {
         let call = site.get()?;
         match &call.target {
             Dispatch::Length => (),
-            Dispatch::Catalog(op) if op.export.canonical_name == "sequence/length" => (),
+            Dispatch::Catalog(op) if op.binding.name() == "sequence/length" => (),
             _ => return None,
         }
         let [Kind::Matrix(_, axes)] = call.inputs.as_slice() else {

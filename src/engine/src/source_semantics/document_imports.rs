@@ -314,33 +314,6 @@ mod catalog {
             })
         }
 
-        /// Operator syntax names a primitive, independent of lexical call aliases.
-        /// An infix bitwise operation does not import the bits module.
-        pub(crate) fn operator(&self, name: &str) -> Option<FunctionExport> {
-            let operation = OperationId::from_name(name);
-            if let Some(catalog) = self.distribution.as_deref() {
-                return catalog
-                    .exports_for_operation(operation)
-                    .iter()
-                    .find(|e| e.canonical_name == name && e.exposure != FunctionExposure::Internal)
-                    .cloned();
-            }
-            // Standalone checking still uses the maintained declaration and
-            // contract. Retain the same export for later linking.
-            let item = name.strip_prefix("bits/");
-            Some(FunctionExport {
-                operation,
-                canonical_name: name.into(),
-                module: item.map(|_| "bits".into()),
-                item: item.map(str::to_owned),
-                exposure: if item.is_some() {
-                    FunctionExposure::ModuleOnly
-                } else {
-                    FunctionExposure::Prelude
-                },
-            })
-        }
-
         pub(crate) fn prelude(&self, name: &str) -> Option<&FunctionExport> {
             let FunctionBinding::CatalogOperation(id) = self.names.resolve_name(name)? else {
                 return None;

@@ -202,7 +202,7 @@ pub(crate) struct CheckedBinary {
 /// A linker may supply a different catalog, but may not change these ports.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct CheckedCatalog {
-    pub export: mech_core::FunctionExport,
+    pub binding: super::catalog::CatalogBinding,
     pub rule: mech_core::ResolvedOutputSchemaRule,
     pub declaration: mech_core::FunctionTypeDeclaration,
     pub contract: mech_core::OperationContractDeclaration,

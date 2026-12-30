@@ -144,7 +144,8 @@ impl CheckedCall {
             };
             if selected.candidate_ids.is_empty()
                 || selected.conversions.len() != count
-                || call.export.exposure == mech_core::FunctionExposure::Internal
+                || matches!(&call.binding, catalog::CatalogBinding::Export(e)
+                    if !call.binding.accepts(e))
                 || call.contract.interaction != mech_core::ExternalInteraction::Pure
                 || self.signature.writes != Some(0)
                 || self.summary.writes != Bound::ZERO
@@ -510,8 +511,30 @@ impl Verify<'_> {
         Ok(())
     }
 
-    fn call(&self, call: &CheckedCall, count: usize) -> Result<()> {
+    fn call(
+        &self,
+        call: &CheckedCall,
+        count: usize,
+        logical: Option<mech_syntax::document::CanonicalOperator>,
+    ) -> Result<()> {
         call.verify(count)?;
+        let binding = match &call.target {
+            Dispatch::Catalog(c) => Some(&c.binding),
+            _ => None,
+        };
+        let deferred = matches!(binding, Some(catalog::CatalogBinding::Operator(_)));
+        if let Some(operator) = logical {
+            let standalone = self
+                .linked
+                .module(self.module)
+                .is_some_and(|m| m.catalog.distribution.is_none());
+            let expected = catalog::logical_name(operator, call.inputs.iter());
+            if deferred != standalone || !binding.is_some_and(|b| b.name() == expected) {
+                return Err("misbound logical operation".into());
+            }
+        } else if deferred {
+            return Err("missing catalog export for named call".into());
+        }
         if call.summary.checks_before_return && !self.checks_before_return {
             return Err("missing forwarded assertion order".into());
         }
@@ -629,18 +652,6 @@ impl Verify<'_> {
                     self.expr(x)?;
                 }
                 let call = self.record(site, "call")?;
-                if let Some(operator) = site.logical() {
-                    let expected = catalog::logical_name(operator, call.inputs.iter());
-                    if !matches!(&call.target, Dispatch::Catalog(c)
-                        if c.export.canonical_name == expected
-                            && c.export.operation == mech_core::OperationId::from_name(expected))
-                    {
-                        return Err(Failure(
-                            site.source.clone(),
-                            "misbound logical operation".into(),
-                        ));
-                    }
-                }
                 let machine = site.is_machine();
                 if machine != matches!(call.target, Dispatch::Machine) {
                     return Err(Failure(
@@ -663,7 +674,7 @@ impl Verify<'_> {
                         ));
                     }
                 }
-                self.call(call, args.len())
+                self.call(call, args.len(), site.logical())
                     .map_err(|msg| Failure(site.source.clone(), msg))?;
                 for (req, path) in call.summary.observations().zip(&call.observations) {
                     if !args.iter().enumerate().any(|(i, arg)| {
@@ -701,7 +712,7 @@ impl Verify<'_> {
             }
             Expr::Project(_, _, site) => {
                 let call = self.record(site, "projection")?;
-                self.call(call, 1)
+                self.call(call, 1, None)
                     .map_err(|msg| Failure(site.source.clone(), msg))?;
             }
             Expr::Index(x, i, site) | Expr::Axis(x, _, i, site) => {
@@ -1547,10 +1558,11 @@ mod tests {
             let Dispatch::Catalog(selected) = &mut call.target else {
                 panic!("{source}")
             };
-            assert_eq!(selected.export.canonical_name, expected);
-            let export = &mut Arc::make_mut(selected).export;
-            export.canonical_name = "logic/replaced".into();
-            export.operation = mech_core::OperationId::from_name(&export.canonical_name);
+            assert_eq!(
+                selected.binding,
+                catalog::CatalogBinding::Operator(expected)
+            );
+            Arc::make_mut(selected).binding = catalog::CatalogBinding::Operator("logic/replaced");
             *site = Site::at(&node);
             site.set(call).unwrap();
             let mut program = Program::default();
@@ -1563,6 +1575,68 @@ mod tests {
         }
         for source in ["true ∨ 1u64", "1u32 ∧ 2u32", "¬1u64", "1 ∧ 2", "1.5 ⊕ 2u64"] {
             assert!(Module::compile("app", &format!("x := {source}"), &[]).is_err());
+        }
+    }
+
+    #[cfg(feature = "integer_bits")]
+    #[test]
+    fn only_standalone_operators_can_defer_a_catalog_export() {
+        use catalog::CatalogBinding::{Export, Operator};
+        use mech_core::{FunctionCatalog, FunctionCatalogBuilder, FunctionExposure};
+
+        let symbolic = "x := 1u64 ⊕ 2u64";
+        let empty = Arc::new(FunctionCatalog::empty());
+        assert!(Module::compile_with_catalog("app", symbolic, &[], empty.clone()).is_err());
+        let primitive = Operator("bits/xor");
+        assert!(primitive.resolve(&empty).is_none());
+
+        let mut builder = FunctionCatalogBuilder::new();
+        crate::intrinsics::bits::install_source(&mut builder).unwrap();
+        let host = Arc::new(builder.build().unwrap());
+        let export = host.module_export("bits", "xor").unwrap();
+        assert_eq!(primitive.resolve(&host), Some(export));
+        let mut alternate = export.clone();
+        alternate.item = Some("alternate".into());
+        assert!(primitive.accepts(&alternate));
+        assert!(!Export(export.clone()).accepts(&alternate));
+        alternate.module = None;
+        alternate.item = None;
+        alternate.exposure = FunctionExposure::Internal;
+        assert!(!primitive.accepts(&alternate));
+        assert!(!Export(alternate.clone()).accepts(&alternate));
+
+        for (source, message) in [
+            (symbolic, "misbound logical operation"),
+            (
+                "+> bits\nx := bits/xor(1u64, 2u64)",
+                "missing catalog export for named call",
+            ),
+        ] {
+            let mut module =
+                Module::compile_with_catalog("app", source, &[], host.clone()).unwrap();
+            let Form::Define {
+                value: Expr::Call(_, _, _, site),
+                ..
+            } = &mut module.globals.last_mut().unwrap().form
+            else {
+                panic!("{source}")
+            };
+            let node = site.source.clone().unwrap();
+            let mut call = site.get().unwrap().clone();
+            let Dispatch::Catalog(selected) = &mut call.target else {
+                panic!("{source}")
+            };
+            assert_eq!(selected.binding, Export(export.clone()));
+            Arc::make_mut(selected).binding = primitive.clone();
+            *site = Site::at(&node);
+            site.set(call).unwrap();
+            let mut program = Program::default();
+            program.link(module).unwrap();
+            let failure = program
+                .verify_checked(|n, message| (n.unwrap().range(), message))
+                .err()
+                .expect("a configured occurrence must retain its export");
+            assert_eq!(failure, (node.range(), message.to_owned()));
         }
     }
 

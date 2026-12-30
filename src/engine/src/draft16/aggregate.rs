@@ -1185,9 +1185,11 @@ impl Frame<'_> {
             // signatures. Resolve by the exported item, never the call alias.
             for (local, export) in &self.module.builtins {
                 if export.item.as_deref() == Some(member)
-                    && let Ok((_, call)) =
-                        self.module
-                            .select_call(export, std::slice::from_ref(&receiver), None)
+                    && let Ok((_, call)) = self.module.select_call(
+                        catalog::CatalogBinding::Export(export.clone()),
+                        std::slice::from_ref(&receiver),
+                        None,
+                    )
                 {
                     selected.insert(
                         export.canonical_name.clone(),

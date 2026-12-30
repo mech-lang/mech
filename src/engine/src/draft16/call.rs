@@ -671,7 +671,6 @@ impl Frame<'_> {
             };
             // Symbolic operators cannot be shadowed by call aliases. Choose
             // the catalog operation after checking both operands in order.
-            let export;
             let op = if let Some(operator) = logic {
                 let word = Kind::Numeric(NumericKind::scalar(Repr::U64));
                 if raw.len() == 2 && raw.iter().any(|v| v.kind == word) {
@@ -682,16 +681,14 @@ impl Frame<'_> {
                     }
                 }
                 let target = super::catalog::logical_name(operator, raw.iter().map(Value::kind));
-                export = self
-                    .module
-                    .catalog
-                    .operator(target)
-                    .ok_or_else(|| format!("missing catalog operator {target}"))?;
-                &export
+                catalog::CatalogBinding::operator(
+                    target,
+                    self.module.catalog.distribution.as_deref(),
+                )?
             } else {
-                operation.expect("catalog operation")
+                catalog::CatalogBinding::Export(operation.expect("catalog operation").clone())
             };
-            if op.canonical_name == "sequence/length"
+            if op.name() == "sequence/length"
                 && let [value] = raw.as_slice()
                 && (matches!(value.kind, Kind::Set(_))
                     || (matches!(value.kind, Kind::Matrix(..))
@@ -978,7 +975,7 @@ impl Frame<'_> {
             let mut result = Value::unknown(&result_kind);
             // These facts do not select a signature. In particular a keys
             // projection has the catalog's ordered row kind up to the store.
-            match (call.export.canonical_name.as_str(), values.as_slice()) {
+            match (call.binding.name(), values.as_slice()) {
                 (op @ ("map/keys" | "map/values"), [v]) if v.materialized() => {
                     if let Some(items) = v.items() {
                         let (keys, values) = items.split_at(items.len() / 2);

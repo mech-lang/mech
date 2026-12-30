@@ -5,11 +5,58 @@ use super::instruction::CheckedCatalog;
 use super::*;
 use mech_core::{
     BuiltinScalarKind, DimensionExpr, DimensionLifetime, DimensionParameterDeclaration,
-    DimensionParameterId, DimensionParameterOrigin, ExternalInteraction, KindExpr,
-    ResolvedOutputSchemaRule, ResolvedOverload, ResolvedType,
+    DimensionParameterId, DimensionParameterOrigin, ExternalInteraction, FunctionCatalog,
+    FunctionExport, FunctionExposure, KindExpr, OperationId, ResolvedOutputSchemaRule,
+    ResolvedOverload, ResolvedType,
 };
 
 pub(super) type Selection = (ResolvedOverload, ResolvedOutputSchemaRule);
+
+/// A standalone operator checks its maintained scheme and contract before
+/// a distribution exists. A named call or a configured operator additionally
+/// retains its exact export, including its original exposure and alias.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum CatalogBinding {
+    Export(FunctionExport),
+    Operator(&'static str),
+}
+
+impl CatalogBinding {
+    pub(super) fn operator(name: &'static str, catalog: Option<&FunctionCatalog>) -> Result<Self> {
+        let primitive = Self::Operator(name);
+        let Some(catalog) = catalog else {
+            return Ok(primitive);
+        };
+        primitive
+            .resolve(catalog)
+            .cloned()
+            .map(Self::Export)
+            .ok_or_else(|| format!("missing catalog operator {name}"))
+    }
+
+    pub(crate) fn name(&self) -> &str {
+        match self {
+            Self::Export(export) => &export.canonical_name,
+            Self::Operator(name) => name,
+        }
+    }
+
+    pub(super) fn accepts(&self, export: &FunctionExport) -> bool {
+        export.exposure != FunctionExposure::Internal
+            && export.operation == OperationId::from_name(self.name())
+            && match self {
+                Self::Export(selected) => selected == export,
+                Self::Operator(name) => export.canonical_name == *name,
+            }
+    }
+
+    pub(crate) fn resolve<'a>(&self, catalog: &'a FunctionCatalog) -> Option<&'a FunctionExport> {
+        catalog
+            .exports_for_operation(OperationId::from_name(self.name()))
+            .iter()
+            .find(|export| self.accepts(export))
+    }
+}
 
 pub(super) fn logical_name<'a>(
     op: mech_syntax::document::CanonicalOperator,
@@ -168,11 +215,11 @@ pub(crate) fn platform_kind(expr: &KindExpr) -> Result<Kind> {
 impl Module {
     pub(super) fn select_call(
         &self,
-        export: &mech_core::FunctionExport,
+        binding: CatalogBinding,
         args: &[Value],
         projection: Option<Selection>,
     ) -> Result<(Signature, Arc<CheckedCatalog>)> {
-        let name = export.canonical_name.as_str();
+        let name = binding.name();
         let host = self.catalog.distribution.as_deref();
         let declaration = match host {
             Some(catalog) => catalog.source_type_declaration(name).cloned(),
@@ -252,7 +299,7 @@ impl Module {
         Ok((
             signature,
             Arc::new(CheckedCatalog {
-                export: export.clone(),
+                binding,
                 rule,
                 declaration,
                 contract,
