@@ -527,7 +527,6 @@ fn temporal_fresh_rejects_held_wrong_and_unguarded_paths() {
         );
         for invalid in [
             FRESH.replace("gps * 1<m>", "fix"),
-            FRESH.replace("gps * 1<m>", "gps * 1<m> + fix"),
             FRESH.replace("gps * 1<m>", "imu * 1<m>"),
             FRESH.replace("gps * 1<m>", "1<m>"),
             FRESH.replace(
@@ -848,5 +847,97 @@ forward(x<m ~ :fresh(gps)>) => <m ~ :fresh(gps)> := x.
         );
         let accepted = mixed.replace("correct(read(gps * 1<m>), 1<m>)", "read(gps * 1<m>)");
         compiler.compile_source_artifact(&accepted).unwrap();
+    }
+}
+
+#[test]
+fn temporal_fresh_allows_a_contribution_from_an_earlier_turn() {
+    let displacement = FRESH
+        .replace("~fix<m>", "~previous-position<m> := 0\n~fix<m>")
+        .replace(
+            "fix = correct(gps * 1<m>, 1<m>)",
+            "current-position := gps * 1<m>\n  displacement := current-position - previous-position\n  fix = correct(displacement, 1<m>)\n  previous-position = current-position",
+        );
+    crate::each_recovery_executor(|ex, opt| {
+        on_host(
+            ex,
+            opt,
+            &displacement,
+            Default::default(),
+            &[],
+            Some(FEED),
+            |rt| {
+                // The bias is one metre. An equal, newly versioned reading
+                // contributes a zero displacement and still enters the consumer.
+                for (version, position, corrected) in [(1, 10., 11.), (2, 14., 5.), (3, 14., 1.)] {
+                    GPS.submit_versioned(rt, [("row", position)], Some(("row", version)))
+                        .unwrap();
+                    assert_eq!(rt.drain_host_inputs(1).unwrap().len(), 1);
+                    assert_eq!(
+                        output(rt),
+                        Data::Tuple(
+                            vec![
+                                Data::F64(mech_core::snapshot::F64Bits::from_f64(corrected)),
+                                Data::U64(version),
+                                Data::F64(mech_core::snapshot::F64Bits::from_f64(0.)),
+                            ]
+                            .into()
+                        )
+                    );
+                }
+            },
+        );
+    });
+}
+
+#[test]
+fn temporal_compound_contract_needs_both_the_change_bound_and_the_reading() {
+    let qualified = FRESH.replace(":fresh(gps)", "{:on(gps), :fresh(gps)}");
+    crate::each_recovery_executor(|ex, opt| {
+        on_host(
+            ex,
+            opt,
+            &qualified,
+            Default::default(),
+            &[],
+            Some(FEED),
+            |rt| {
+                GPS.submit_versioned(rt, [("row", 3.)], Some(("row", 1)))
+                    .unwrap();
+                rt.drain_host_inputs(1).unwrap();
+                let f = |v| Data::F64(mech_core::snapshot::F64Bits::from_f64(v));
+                assert_eq!(
+                    output(rt),
+                    Data::Tuple(vec![f(4.), Data::U64(1), f(0.)].into())
+                );
+                GPS.submit(rt, [("row", 3.)]).unwrap();
+                assert!(
+                    rt.drain_host_inputs(1)
+                        .unwrap_err()
+                        .kind_message()
+                        .contains(":fresh(gps)")
+                );
+            },
+        );
+    });
+    for opt in [Optimizations::NONE, Optimizations::ALL] {
+        for bad in [
+            qualified.replace("gps * 1<m>", "1<m>"),
+            qualified.replace(":on(gps)", ":on(imu)"),
+            qualified.replace(":on(gps)", ":fresh(imu)"),
+        ] {
+            let error = FEED
+                .install(builder())
+                .build_compiler()
+                .unwrap()
+                .with_graph_optimizations(opt)
+                .compile_source_artifact(&bad)
+                .err()
+                .expect("one unsatisfied conjunct");
+            assert!(
+                error.kind_message().contains("temporal-contract"),
+                "{bad}: {error:?}"
+            );
+        }
     }
 }

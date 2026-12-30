@@ -503,6 +503,14 @@ fn temporal_kirbies_retain_every_occurrence_across_stream_splits() {
             vec!["~ :on(tick)", "~ :on(gps, imu)"],
         ),
         ("<f> := ⟨u64 => u64 ~ :fixed⟩\n", vec!["~ :fixed"]),
+        (
+            "x⟨u64 ~ {:on(gps, imu), :fresh(gps)}⟩ := 1\n",
+            vec!["~ {:on(gps, imu), :fresh(gps)}"],
+        ),
+        (
+            "<f> := <(a<u64 ~ {:fresh(gps),:fresh(imu)}>) => u64 ~ {:on(tick)}>\n",
+            vec!["~ {:fresh(gps),:fresh(imu)}", "~ {:on(tick)}"],
+        ),
     ] {
         let doc = retained(source);
         let extended =
@@ -532,6 +540,12 @@ fn malformed_temporal_clauses_are_syntax_errors() {
         "~ :occasionally",
         "~ :on(gps,)",
         "~ :fresh()",
+        "~ {}",
+        "~ {:constant,}",
+        "~ {:on(gps) :fresh(gps)}",
+        "~ {:on(gps), :fresh(gps,imu)}",
+        "~ {, :constant}",
+        "~ {:fresh(gps), {:on(gps)}}",
     ] {
         let text = format!("rate<u64{invalid}> := 60\n");
         let snapshot = TextSnapshot::new(DocumentId(917), Revision(1), text.as_str()).unwrap();

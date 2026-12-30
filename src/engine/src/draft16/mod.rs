@@ -131,12 +131,14 @@ pub enum ValuePort {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PublishedValue {
     kind: Kind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    producer: Option<mech_core::type_system::kind::Event>,
     signal: Signal,
     number: Option<Number>,
 }
 
 impl ValuePort {
-    fn publish(binding: &Binding) -> Self {
+    fn publish(binding: &Binding, producer: Option<&mech_core::type_system::kind::Event>) -> Self {
         let number = binding
             .value
             .number()
@@ -148,6 +150,7 @@ impl ValuePort {
             .cloned();
         Self::Checked(Box::new(PublishedValue {
             kind: binding.value.kind.clone(),
+            producer: producer.cloned(),
             signal: (*binding.signal).clone(),
             number,
         }))
@@ -158,6 +161,23 @@ impl ValuePort {
             Self::Legacy(kind) => kind,
             Self::Checked(port) => &port.kind,
         }
+    }
+
+    fn producer(&self) -> Option<&mech_core::type_system::kind::Event> {
+        match self {
+            Self::Checked(port) => port.producer.as_ref(),
+            Self::Legacy(_) => None,
+        }
+    }
+
+    fn value(&self) -> Value {
+        let mut value = Value::unknown(self.kind());
+        if let Self::Checked(port) = self
+            && let Some(number) = &port.number
+        {
+            value.data = Data::Number(number.clone());
+        }
+        value
     }
 
     fn signal(&self) -> Signal {
@@ -173,6 +193,13 @@ impl ValuePort {
             return Err("invalid value export".into());
         }
         if let Self::Checked(port) = self {
+            if let Some(event) = &port.producer {
+                let mech_core::type_system::kind::Event::Named { module, name } = event else {
+                    return Err("a value cannot declare the reserved trigger".into());
+                };
+                identifier(module)?;
+                identifier(name)?;
+            }
             if !port.signal.valid_for(0) {
                 return Err("unbound formal in exported value".into());
             }
@@ -231,7 +258,9 @@ impl Interface {
     // Keep the v17 form for callers that exchange only functions and
     // constructors. A live value port requires a reader that understands it.
     const VALUE_VERSION: u8 = 18;
-    const TEMPORAL_VERSION: u8 = 19;
+    // A v19 client may assume fresh values contain no older contribution.
+    // Rebuild it before linking a producer checked under the revised rule.
+    const TEMPORAL_VERSION: u8 = 20;
 
     fn required_version(&self) -> u8 {
         if self

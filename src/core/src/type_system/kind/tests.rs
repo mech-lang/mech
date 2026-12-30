@@ -867,7 +867,8 @@ fn independent_change_and_sample_evidence_survives_substitution_and_joins() {
     for old in [&held, &Facts::from_contract(&Contract::Fixed)] {
         let mut sum = transformed.clone();
         sum.combine(old);
-        assert!(!sum.satisfies(&fresh));
+        assert!(sum.satisfies(&fresh));
+        assert!(sum.may_have_history(&gps));
         let mut choice = transformed.clone();
         choice.join(old);
         assert!(!choice.satisfies(&fresh));
@@ -883,4 +884,70 @@ fn independent_change_and_sample_evidence_survives_substitution_and_joins() {
     let both = Contract::On([gps, Event::Tick].into());
     assert!(tick.implies(&both));
     assert!(!both.implies(&tick));
+}
+
+#[test]
+fn temporal_clause_sets_normalize_after_resolving_aliases() {
+    let mut kinds = Kinds::new("flight");
+    for (alias, name) in [("gps", "gps"), ("fix", "gps"), ("imu", "imu")] {
+        kinds
+            .bind_event(
+                alias,
+                Event::Named {
+                    module: "flight".into(),
+                    name: name.into(),
+                },
+            )
+            .unwrap();
+    }
+    let mut client = Kinds::new("flight");
+    client
+        .bind_event("relay/fix", kinds.event("gps").unwrap())
+        .unwrap();
+    client
+        .bind_event(
+            "gps",
+            Event::Named {
+                module: "other".into(),
+                name: "gps".into(),
+            },
+        )
+        .unwrap();
+    let aliased = "<u64 ~ {:on(relay/fix), :fresh(relay/fix)}>";
+    assert_eq!(client.format_annotation(aliased).unwrap(), aliased);
+    let at = |text: &str| kinds.position(&format!("<u64 ~ {text}>")).unwrap().1;
+    for clause in [":on(gps, imu)", ":constant", ":fixed", ":fresh(gps)"] {
+        assert_eq!(at(clause), at(&format!("{{{clause}}}")));
+    }
+    let all = at("{:fresh(imu), :on(imu,gps), :fresh(fix)}");
+    assert_eq!(all, at("{:on(gps,imu),:fresh(gps),:fresh(imu)}"));
+    assert!(all.implies(&at("{:fresh(imu),:fresh(gps)}")));
+    assert!(!at(":fresh(imu)").implies(&all));
+    assert!(!all.implies(&at(":on(gps)")));
+    let printed = kinds
+        .format_annotation("⟨u64 ~ {:fresh(gps), :on(gps)}⟩")
+        .unwrap();
+    assert_eq!(printed, "<u64 ~ {:on(gps), :fresh(gps)}>");
+    let both = signature(
+        &kinds,
+        "<(x<u64 ~ {:fresh(imu), :fresh(gps)}>) => u64 ~ :fresh(gps)>",
+    );
+    let single = signature(
+        &kinds,
+        "<(x<u64 ~ :fresh(gps)>) => u64 ~ {:fresh(gps),:fresh(imu)}>",
+    );
+    assert!(both.accepts(&single));
+    assert!(!single.accepts(&both));
+    for bad in [
+        "{:fresh(gps), :fresh(fix)}",
+        "{:constant, :fixed}",
+        "{:fixed,:on(imu)}",
+        "{:fixed,:fresh(imu)}",
+        "{:constant, :fresh(imu)}",
+        "{:on(gps),:on(fix)}",
+        "{:on(gps),:on(imu)}",
+        "{:fresh(imu),:fresh(missing)}",
+    ] {
+        assert!(kinds.position(&format!("<u64 ~ {bad}>")).is_err(), "{bad}");
+    }
 }

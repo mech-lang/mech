@@ -430,12 +430,9 @@ impl Verify<'_> {
                         self.expr(value)?;
                     }
                     let receiver = self.record(&s.checked, "receiver")?;
-                    if let Form::Define {
-                        timing: mech_core::type_system::turn::temporal::Contract::Fresh(event),
-                        ..
-                    } = &s.form
-                    {
-                        self.fresh_inputs.insert(event.clone());
+                    if let Form::Define { timing, .. } = &s.form {
+                        self.fresh_inputs
+                            .extend(timing.fresh_inputs().iter().cloned());
                     }
                     if let Form::Define { timing, .. } = &s.form
                         && match &receiver.temporal {
@@ -1140,11 +1137,8 @@ impl Verify<'_> {
                 let mut proofs = call.temporal.iter();
                 for i in 0..args.len() {
                     let requirement = &call.signature.inputs[call.order.parameter(i)].temporal;
-                    if let mech_core::type_system::turn::temporal::Contract::Fresh(event) =
-                        requirement
-                    {
-                        self.fresh_inputs.insert(event.clone());
-                    }
+                    self.fresh_inputs
+                        .extend(requirement.fresh_inputs().iter().cloned());
                     if !requirement.unrestricted()
                         && !proofs.next().is_some_and(|proof| {
                             proof.matches(site.source.as_ref(), Some(i), requirement)
@@ -1844,11 +1838,27 @@ impl Verify<'_> {
             let binding = m.checked.bindings.get(local);
             if port != producer
                 || !matches!((port, binding),
-                (Some(Export::Value(port)), Some(b)) if !b.mutable && &b.value.kind == port.kind() && *b.signal==port.signal())
+                (Some(Export::Value(port)), Some(b)) if !b.mutable
+                    && &b.value.kind == port.kind()
+                    && b.value.number() == port.value().number()
+                    && *b.signal == port.signal()
+                    && port.producer().is_none_or(|event| Some(event) == m.kinds.bound_event(local)))
             {
                 return Err(Failure(
                     Some(m.source.clone()),
                     format!("invalid imported value {owner}/{key} as {local}"),
+                ));
+            }
+        }
+        for (name, export) in &m.exports.values {
+            if let Export::Value(port) = export
+                && !m.checked.bindings.get(name).is_some_and(|binding| {
+                    *port == ValuePort::publish(binding, m.kinds.bound_event(name))
+                })
+            {
+                return Err(Failure(
+                    Some(m.source.clone()),
+                    format!("invalid exported value {name}"),
                 ));
             }
         }
@@ -1943,7 +1953,9 @@ impl Verify<'_> {
             ));
         }
         for (handler, contract) in m.handlers.iter().zip(&m.handler_contracts) {
-            if handler.producer != contract.producer {
+            if handler.producer != contract.producer
+                || m.kinds.event(&handler.event).as_ref() != Ok(&handler.producer)
+            {
                 return Err(Failure(
                     Some(handler.syntax.clone()),
                     "inconsistent handler producer".into(),
@@ -2366,7 +2378,7 @@ mod tests {
         .unwrap();
         let encoded = producer.interface().encode().unwrap();
         let decoded = Interface::decode(&encoded).unwrap();
-        assert_eq!(decoded.version, 19);
+        assert_eq!(decoded.version, 20);
         assert_eq!(decoded, *producer.interface());
         let Export::Value(ValuePort::Checked(rate)) = &decoded.values["rate"] else {
             panic!()
@@ -2398,6 +2410,8 @@ mod tests {
             linked.verify_checked(|_, message| message).unwrap();
         }
         let mut changed = decoded.clone();
+        changed.version = 19;
+        assert!(changed.encode().is_err());
         changed.version = 18;
         assert!(changed.encode().is_err());
         let mut changed = decoded.clone();
@@ -2421,6 +2435,77 @@ mod tests {
         let mut linked = Program::default();
         linked.link(producer).unwrap();
         assert!(linked.link(client).is_err());
+    }
+
+    #[cfg(feature = "artifact-codec")]
+    #[test]
+    fn temporal_reexport_binds_to_the_original_producer_after_decoding() {
+        use mech_core::type_system::kind::{Contract, Event};
+        let sensor = |module| {
+            Module::compile(
+                module,
+                concat!(
+                    "gps<u64> := 1\n~count<u64> := 0\n~> gps { count += 1u64 }\n",
+                    "forward(x<u64 ~ {:on(gps), :fresh(gps)}>) => <u64 ~ :fresh(gps)> := x.\n",
+                    "identity(x<u64>) => <u64> := x.\n",
+                    "<+ gps\n<+ count\n<+ forward\n<+ identity\n",
+                ),
+                &[],
+            )
+            .unwrap()
+        };
+        let origin = sensor("north");
+        let other = sensor("south");
+        let decode = |m: &Module| Interface::decode(&m.interface().encode().unwrap()).unwrap();
+        let event = Event::Named {
+            module: "north".into(),
+            name: "gps".into(),
+        };
+        for api in [origin.interface().clone(), decode(&origin)] {
+            let relay = Module::compile(
+                "relay",
+                concat!(
+                    "+> fix := north/gps\n+> n := north/count\n",
+                    "+> forward := north/forward\n+> id := north/identity\n",
+                    "<+ fix\n<+ n\n<+ forward\n<+ id\n",
+                ),
+                &[api],
+            )
+            .unwrap();
+            let dependencies = [decode(&relay), decode(&other)];
+            let client = |bound: &str| {
+                Module::compile(
+                    "consumer",
+                    &format!(
+                        "+> relay\n+> south\nresult<u64 ~ :on({bound})> := relay/id(relay/n)\nresult"
+                    ),
+                    &dependencies,
+                )
+            };
+            let good = client("relay/fix").unwrap();
+            assert_eq!(
+                good.checked().stability("result"),
+                Some(Contract::On([event.clone()].into()))
+            );
+            assert!(
+                client("south/gps")
+                    .unwrap_err()
+                    .to_string()
+                    .contains("temporal-contract")
+            );
+            let requirement = &dependencies[0]
+                .function("forward")
+                .unwrap()
+                .signature
+                .inputs[0]
+                .temporal;
+            assert_eq!(requirement.fresh_inputs(), std::slice::from_ref(&event));
+            let mut linked = Program::default();
+            for module in [origin.clone(), other.clone(), relay, good] {
+                linked.link(module).unwrap();
+            }
+            linked.verify_checked(|_, message| message).unwrap();
+        }
     }
 
     #[cfg(feature = "artifact-codec")]

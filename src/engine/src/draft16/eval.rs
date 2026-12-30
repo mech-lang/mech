@@ -737,9 +737,9 @@ impl<'a> Frame<'a> {
                             }
                         })?;
                 }
-                if let mech_core::type_system::turn::temporal::Contract::Fresh(event) = timing {
-                    self.flow.fresh_inputs.insert(event.clone());
-                }
+                self.flow
+                    .fresh_inputs
+                    .extend(timing.fresh_inputs().iter().cloned());
                 let constant = witnesses.checks.interval.is_none()
                     && !*mutable
                     && !v.kind.affine()

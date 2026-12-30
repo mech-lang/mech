@@ -4,6 +4,23 @@
 use super::*;
 
 impl Kinds {
+    fn temporal_suffix(&self, contract: &Contract) -> Result<String, String> {
+        if contract.unrestricted() {
+            return Ok(String::new());
+        }
+        let spelling = contract.format_with(|event| {
+            if self.event(event.name()).as_ref() == Ok(event) {
+                return Ok(event.name().into());
+            }
+            self.events
+                .iter()
+                .find(|(_, candidate)| *candidate == event)
+                .map(|(alias, _)| alias.clone())
+                .ok_or_else(|| format!("no visible name for producer {}", event.name()))
+        })?;
+        Ok(format!(" ~ {spelling}"))
+    }
+
     /// Emit an ASCII kirby in this scope. Never expose a private nominal
     /// representation or silently replace an unknown scale by its reference.
     pub fn format(&self, kind: &Kind) -> Result<String, String> {
@@ -19,7 +36,11 @@ impl Kinds {
         let canonical = parse::ascii(source);
         let (payload, contract) = self.temporal_position(parse::kirby(&canonical)?)?;
         let kind = self.parse(payload, 0)?;
-        let text = format!("<{}{}>", self.render(&kind, false)?, contract.suffix());
+        let text = format!(
+            "<{}{}>",
+            self.render(&kind, false)?,
+            self.temporal_suffix(&contract)?
+        );
         let (printed, guarantee) = self.temporal_position(parse::kirby(&text)?)?;
         if guarantee != contract || self.parse(printed, 0)? != kind {
             return Err("no unambiguous spelling for this annotation".into());
@@ -133,7 +154,7 @@ impl Kinds {
                     if param.consume {
                         text.push('!');
                     }
-                    text.push_str(&param.temporal.suffix());
+                    text.push_str(&scope.temporal_suffix(&param.temporal)?);
                     if let Some(name) = &param.name {
                         text = format!("{name}<{text}>");
                     } else if matches!(param.kind, Kind::Function(_)) {
@@ -154,7 +175,9 @@ impl Kinds {
                 let suffix = sig
                     .guarantees
                     .first()
-                    .map_or_else(String::new, Contract::suffix);
+                    .map(|g| scope.temporal_suffix(g))
+                    .transpose()?
+                    .unwrap_or_default();
                 let arrow = format!("{left} => {result}{suffix}");
                 match sig.writes {
                     Some(0) => format!("no-writes({arrow})"),

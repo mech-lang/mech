@@ -26,6 +26,13 @@ impl Signal {
         }
     }
 
+    pub(super) fn sample(event: Event) -> Self {
+        Self {
+            base: Facts::sample(event),
+            ..Self::default()
+        }
+    }
+
     fn constant() -> Self {
         Self::contract(&Contract::Constant)
     }
@@ -157,9 +164,11 @@ impl Signal {
         let reason = self
             .writers
             .iter()
-            .find(
-                |(event, _)| !matches!(requirement, Contract::On(events) if events.contains(event)),
-            )
+            .find(|(event, _)| {
+                !requirement
+                    .change_bound()
+                    .is_some_and(|events| events.contains(event))
+            })
             .map(|(event, line)| format!(", {} writer at line {line}", event.name()))
             .unwrap_or_default();
         Err(CheckError::new(

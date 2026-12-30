@@ -116,9 +116,7 @@ impl Module {
             {
                 // This evidence exists only in this invocation. Any dependent
                 // use adds a mandatory live obligation at the producer link.
-                *binding.signal = Signal::contract(
-                    &mech_core::type_system::turn::temporal::Contract::Fresh(producer.clone()),
-                );
+                *binding.signal = Signal::sample(producer.clone());
             }
             frame.reads = Some(Default::default());
             frame

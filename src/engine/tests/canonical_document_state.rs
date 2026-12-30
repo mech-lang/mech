@@ -5781,6 +5781,28 @@ fn temporal_incremental_argument_rechecks_both_versions() {
 }
 
 #[test]
+fn temporal_unannotated_arithmetic_keeps_one_numeric_representation() {
+    use mech_core::type_system::turn::temporal::{Contract, Event};
+    use mech_engine::draft16::{Kind, Module};
+    let source = include_str!("fixtures/temporal/14-inferred-minutes.mec");
+    let module = Module::compile("clock", source, &[]).unwrap();
+    let values = module.checked();
+    for name in ["rate", "counter", "seconds", "minutes"] {
+        let expected = if name == "rate" {
+            Contract::Constant
+        } else {
+            Contract::On([Event::Tick].into())
+        };
+        assert_eq!(values.stability(name), Some(expected), "{name}");
+        let Kind::Numeric(kind) = values.get(name).unwrap().kind() else {
+            panic!("{name}")
+        };
+        assert_eq!(kind.repr, mech_core::type_system::quantity::Repr::U64);
+    }
+    compiled(source).compile_artifact().unwrap();
+}
+
+#[test]
 fn temporal_inference_survives_identity_and_checks_each_writer() {
     use mech_engine::draft16::Module;
     use mech_core::type_system::turn::temporal::{Contract, Event};
@@ -5876,9 +5898,14 @@ fn temporal_forwarding_requires_data_from_every_return_path() {
             .to_string()
             .contains("unknown temporal producer")
     );
+    for prior in ["m", "m ~ :fixed", "m ~ :on(tick)"] {
+        let mix =
+            format!("mix(x<m ~ :fresh(gps)>, old<{prior}>) => <m ~ :fresh(gps)> := x - old.{gps}");
+        Module::compile("navigation", &mix, &[]).unwrap();
+    }
     for invalid in [
         ignore,
-        "mix(x<m ~ :fresh(gps)>, old<m ~ :fixed>) => <m ~ :fresh(gps)> := x + old.\n",
+        "ignore(x<m ~ :fresh(gps)>, old<m>) => <m ~ :fresh(gps)> := old.\n",
         "wrong(x<m ~ :fresh(imu)>) => <m ~ :fresh(gps)> := x.\n~> imu {}\n",
         "cycle(x<m>) => <m ~ :fresh(gps)> := cycle(x).\n",
     ] {

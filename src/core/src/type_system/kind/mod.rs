@@ -550,6 +550,12 @@ impl Kinds {
         Ok(())
     }
 
+    /// Only a declared trigger can be carried across a module boundary.
+    /// In particular, exporting a value named tick cannot export the fallback.
+    pub fn bound_event(&self, name: &str) -> Option<&Event> {
+        self.events.get(name)
+    }
+
     pub fn event(&self, name: &str) -> Result<Event, String> {
         self.events
             .get(name)

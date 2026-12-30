@@ -544,18 +544,8 @@ impl Kinds {
         if !inherited.unrestricted() {
             return Err("alias already has a temporal clause".into());
         }
-        let clause = Clause::parse(&text[at..])?;
-        let contract = match clause {
-            Clause::Constant => Contract::Constant,
-            Clause::Fixed => Contract::Fixed,
-            Clause::Fresh(event) => Contract::Fresh(self.event(event)?),
-            Clause::On(_) => Contract::on(
-                clause
-                    .events()
-                    .map(|name| self.event(name))
-                    .collect::<Result<_, _>>()?,
-            )?,
-        };
+        let clauses = Clause::parse(&text[at..])?;
+        let contract = Contract::resolve(&clauses, |name| self.event(name))?;
         Ok((payload, contract))
     }
 

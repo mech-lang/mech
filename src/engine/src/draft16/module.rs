@@ -341,7 +341,9 @@ impl Module {
         // A local activation named tick shadows the reserved fallback.
         for (event, ..) in &handlers {
             use mech_core::type_system::turn::temporal::Event;
-            if event != "tick" || declarations.declares_value(event) {
+            if m.kinds.bound_event(event).is_none()
+                && (event != "tick" || declarations.declares_value(event))
+            {
                 m.kinds.bind_event(
                     event,
                     Event::Named {
@@ -1130,7 +1132,10 @@ impl Module {
                 let (role, origin) = match value {
                     Export::Function(call) => (Role::Function, call.origin.as_str()),
                     Export::Constructor(decl) => (Role::Constructor, decl.origin()),
-                    Export::Value(_) => {
+                    Export::Value(port) => {
+                        if let Some(producer) = port.producer() {
+                            self.kinds.bind_event(&local, producer.clone())?;
+                        }
                         let origin = format!("{}/{key}", external.module);
                         declarations.bind(&local, Role::Value, Some(&origin), node)?;
                         self.value_imports
@@ -1476,7 +1481,7 @@ impl Module {
             else {
                 return Err(format!("missing value {owner}/{key}").into());
             };
-            frame.bind(name, Value::unknown(port.kind()), false, false)?;
+            frame.bind(name, port.value(), false, false)?;
             frame.locals.bindings.get_mut(name).unwrap().signal = Box::new(port.signal());
         }
         if !self.host_inputs.is_empty() {
@@ -1657,9 +1662,10 @@ impl Module {
                 if binding.moved.is_some() || binding.value.kind.affine() {
                     return Err(format!("cannot export owned value {item} as a shared edge").into());
                 }
+                let port = ValuePort::publish(binding, self.kinds.bound_event(item));
                 self.exports
                     .values
-                    .insert(item.clone(), Export::Value(ValuePort::publish(binding)));
+                    .insert(item.clone(), Export::Value(port));
             } else if !self.symbols.contains_key(item)
                 && let Ok(alias) = self.kinds.export(item)
             {
