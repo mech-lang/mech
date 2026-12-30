@@ -12,15 +12,16 @@ use mech_core::{
 
 pub(super) type Selection = (ResolvedOverload, ResolvedOutputSchemaRule);
 
-/// A standalone operator checks its maintained scheme and contract before
-/// a distribution exists. A named call or a configured operator additionally
-/// retains its exact export, including its original exposure and alias.
+/// A configured call retains its exact export. A standalone document can
+/// check a canonical name against a maintained declaration, but this grants
+/// no import rights when a distribution is supplied later.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum CatalogBinding {
     Export(FunctionExport),
     /// Some installed set primitives are reachable only through syntax.
     InternalOperator(FunctionExport),
     Operator(&'static str),
+    Standalone(&'static FunctionExport),
 }
 
 impl CatalogBinding {
@@ -43,6 +44,7 @@ impl CatalogBinding {
         match self {
             Self::Export(export) | Self::InternalOperator(export) => &export.canonical_name,
             Self::Operator(name) => name,
+            Self::Standalone(export) => &export.canonical_name,
         }
     }
 
@@ -72,6 +74,7 @@ impl CatalogBinding {
                 Self::Export(selected) => !internal && selected == export,
                 Self::InternalOperator(selected) => internal && selected == export,
                 Self::Operator(name) => export.canonical_name == *name,
+                Self::Standalone(_) => false,
             }
     }
 
@@ -80,7 +83,7 @@ impl CatalogBinding {
             Some(host) => self.resolve(host).is_some(),
             None => match self {
                 // The verifier checks the exact operator against the source token.
-                Self::Operator(_) => true,
+                Self::Operator(_) | Self::Standalone(_) => true,
                 Self::Export(export) => {
                     crate::source_semantics::CatalogScope::language_export(export)
                 }

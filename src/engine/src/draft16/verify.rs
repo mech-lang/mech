@@ -951,6 +951,20 @@ impl Verify<'_> {
                         ));
                     }
                 }
+                if let Dispatch::Catalog(selected) = &call.target
+                    && let catalog::CatalogBinding::Standalone(export) = &selected.binding
+                    && (name != &export.canonical_name
+                        || site.catalog_operator().is_some()
+                        || !self
+                            .linked
+                            .module(self.module)
+                            .is_some_and(|m| m.catalog.allows_standalone(export, &m.builtins)))
+                {
+                    return Err(Failure(
+                        site.source.clone(),
+                        "misbound standalone call".into(),
+                    ));
+                }
                 self.call(call, args.len(), site.catalog_operator())
                     .map_err(|msg| Failure(site.source.clone(), msg))?;
                 for (req, path) in call.summary.observations().zip(&call.observations) {
@@ -2181,6 +2195,45 @@ mod tests {
         ] {
             assert!(Module::compile("app", &format!("x := {source}"), &[]).is_err());
         }
+    }
+
+    #[test]
+    fn standalone_calls_keep_their_spelling_and_cannot_grant_an_export() {
+        use mech_core::FunctionCatalog;
+        let source = "x := math/sqrt(4.0)";
+        let mut module = Module::compile("app", source, &[]).unwrap();
+        let empty = Arc::new(FunctionCatalog::empty());
+        assert!(Module::compile_with_catalog("app", source, &[], empty.clone()).is_err());
+        for invalid in [
+            "x := math/not-declared(4.0)",
+            "+> root := math/sqrt\nx := math/sqrt(4.0)",
+            "+> math/abs\nx := math/sqrt(4.0)",
+        ] {
+            assert!(Module::compile("app", invalid, &[]).is_err(), "{invalid}");
+        }
+        let Form::Define {
+            value: Expr::Call(name, _, _, site),
+            ..
+        } = &mut module.globals.last_mut().unwrap().form
+        else {
+            panic!("expected call")
+        };
+        let Dispatch::Catalog(call) = &site.get().unwrap().target else {
+            panic!("expected catalog call")
+        };
+        assert!(call.binding.available(None));
+        assert!(!call.binding.available(Some(&empty)));
+        let node = site.source.clone().unwrap();
+        *name = "math/abs".into();
+        let mut program = Program::default();
+        program.link(module).unwrap();
+        assert_eq!(
+            program
+                .verify_checked(|n, msg| (n.unwrap().range(), msg))
+                .err()
+                .unwrap(),
+            (node.range(), "misbound standalone call".into())
+        );
     }
 
     #[cfg(feature = "integer_bits")]

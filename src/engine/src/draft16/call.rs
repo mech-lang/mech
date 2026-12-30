@@ -800,7 +800,15 @@ impl Frame<'_> {
             .module
             .builtins
             .get(name)
-            .or_else(|| self.module.catalog.prelude(name));
+            .or_else(|| self.module.catalog.prelude(name))
+            .cloned()
+            .map(catalog::CatalogBinding::Export)
+            .or_else(|| {
+                self.module
+                    .catalog
+                    .standalone(name, &self.module.builtins)
+                    .map(catalog::CatalogBinding::Standalone)
+            });
         if machine.is_none()
             && !labels.is_empty()
             && (self.module.symbols.contains_key(name) || export.is_none())
@@ -825,16 +833,14 @@ impl Frame<'_> {
             && !self.locals.bindings.contains_key(name)
             && !self.captures.contains_key(name)
         {
-            match export.map(|e| e.canonical_name.as_str()) {
-                Some(_) => export,
-                None => {
-                    if let Some((_, component)) = crate::numeric_storage::Component::resolve(name) {
-                        return self.intrinsic(Dispatch::Component(component), args, site);
-                    }
-                    return Err(format!(
-                        "source-semantics/unknown-function: unknown function or inaccessible constructor {name}"
-                    ));
-                }
+            if let Some(export) = export {
+                Some(export)
+            } else if let Some((_, component)) = crate::numeric_storage::Component::resolve(name) {
+                return self.intrinsic(Dispatch::Component(component), args, site);
+            } else {
+                return Err(format!(
+                    "source-semantics/unknown-function: unknown function or inaccessible constructor {name}"
+                ));
             }
         } else {
             None
@@ -874,7 +880,7 @@ impl Frame<'_> {
                     self.module.catalog.distribution.as_deref(),
                 )?
             } else {
-                catalog::CatalogBinding::Export(operation.expect("catalog operation").clone())
+                operation.expect("catalog operation")
             };
             if op.name() == "sequence/length"
                 && labels.is_empty()

@@ -262,12 +262,16 @@ mod catalog {
     // distribution (including an empty one) supplies the entire visible surface.
     static LANGUAGE_EXPORTS: LazyLock<Vec<FunctionExport>> = LazyLock::new(|| {
         use FunctionExposure::{ModuleOnly, Prelude};
+        use mech_syntax::document::CanonicalOperator::{DotProduct, MatrixMultiply, MatrixSolve};
         mech_core::DIMENSIONLESS_MATH_FUNCTIONS
             .iter()
             .map(|&op| (op, ModuleOnly))
             .chain([
                 ("combinatorics/n-choose-k", ModuleOnly),
                 ("map/keys", ModuleOnly),
+                ("stats/sum", ModuleOnly),
+                ("stats/sum/column", ModuleOnly),
+                ("stats/sum/row", ModuleOnly),
                 ("sequence/length", Prelude),
                 ("set/proper-subset", Prelude),
                 ("set/not-equals", Prelude),
@@ -282,6 +286,25 @@ mod catalog {
                     exposure,
                 }
             })
+            // Matrix operations are prelude names without a module alias.
+            .chain(
+                [
+                    checked_operator_name(MatrixMultiply),
+                    checked_operator_name(MatrixSolve),
+                    checked_operator_name(DotProduct),
+                    TRANSPOSE_OPERATOR,
+                    HORIZONTAL_CONCAT,
+                    VERTICAL_CONCAT,
+                ]
+                .into_iter()
+                .map(|name| FunctionExport {
+                    operation: OperationId::from_name(name),
+                    canonical_name: name.into(),
+                    module: None,
+                    item: None,
+                    exposure: Prelude,
+                }),
+            )
             .collect()
     });
 
@@ -321,6 +344,32 @@ mod catalog {
                 distribution: catalog,
                 names,
             })
+        }
+
+        /// A standalone document can spell a maintained module function
+        /// directly. Explicit imports keep their complete name selection.
+        /// Operator contracts alone do not create callable names.
+        pub(crate) fn standalone(
+            &self,
+            name: &str,
+            imports: &BTreeMap<String, FunctionExport>,
+        ) -> Option<&'static FunctionExport> {
+            if self.distribution.is_some() || !name.contains('/') {
+                return None;
+            }
+            LANGUAGE_EXPORTS
+                .iter()
+                .find(|e| e.canonical_name == name && self.allows_standalone(e, imports))
+        }
+
+        pub(crate) fn allows_standalone(
+            &self,
+            export: &FunctionExport,
+            imports: &BTreeMap<String, FunctionExport>,
+        ) -> bool {
+            self.distribution.is_none()
+                && export.exposure == FunctionExposure::ModuleOnly
+                && !imports.values().any(|e| e.module == export.module)
         }
 
         pub(crate) fn prelude(&self, name: &str) -> Option<&FunctionExport> {
