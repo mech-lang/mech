@@ -1,6 +1,7 @@
 //! A checked operation keeps its finite-domain obligation even when a call,
 //! a compound store or a selected read-modify-write bypasses operator syntax.
 use super::*;
+use crate::draft16::Kind;
 use mech_core::type_system::quantity::{Number, NumericKind, Repr};
 #[path = "integer_boundaries.rs"]
 mod integer;
@@ -54,9 +55,86 @@ impl crate::source_semantics::CheckedOperation {
     }
 }
 
+/// The same semantic identity guards host inputs, captures, result
+/// publication and state migration. Each child contributes at most once.
+pub(super) fn storage_key(kind: &Kind) -> Option<[u8; 32]> {
+    use sha2::{Digest, Sha256};
+    if kind.has_nominal_payload() {
+        // Include enclosing structure, type arguments and declaration origin.
+        // A list of tickets and a ticket must never share a public key.
+        let mut hash = Sha256::new();
+        hash.update(b"mech-nominal-state-v1");
+        hash.update(serde_json::to_vec(kind).expect("serializable checked nominal identity"));
+        return Some(hash.finalize().into());
+    }
+    match kind {
+        Kind::Meta(_) => {
+            // All reified kinds use the same physical schema. A retained
+            // slot must still reject migration between different witnesses.
+            let mut hash = Sha256::new();
+            hash.update(b"mech-kind-state-v1");
+            hash.update(serde_json::to_vec(kind).expect("serializable checked kind"));
+            Some(hash.finalize().into())
+        }
+        Kind::QuantityKey(k) => {
+            let mut hash = Sha256::new();
+            hash.update(b"mech-quantity-key-v1");
+            hash.update(unit_key(k));
+            hash.update(k.repr.name().as_bytes());
+            Some(hash.finalize().into())
+        }
+        Kind::Numeric(k) if k.repr == Repr::Cr64 => Some(complex_key(k)),
+        Kind::Numeric(k) if !k.unit.is_scalar() || k.interval.is_some() => Some(unit_key(k)),
+        Kind::Matrix(element, _)
+        | Kind::Option(element)
+        | Kind::Set(element)
+        | Kind::ExactSet(element, _) => storage_key(element),
+        Kind::Map(k, v) => {
+            let (key, value) = (storage_key(k), storage_key(v));
+            if key.is_none() && value.is_none() {
+                return None;
+            }
+            let mut hash = Sha256::new();
+            hash.update(b"mech-map-state-v1");
+            hash.update(key.unwrap_or_default());
+            hash.update(value.unwrap_or_default());
+            Some(hash.finalize().into())
+        }
+        Kind::Tuple(fields) => {
+            let mut hash = Sha256::new();
+            hash.update(b"mech-tuple-state-v1");
+            let mut semantic = false;
+            for field in fields {
+                let key = storage_key(field);
+                semantic |= key.is_some();
+                hash.update(key.unwrap_or_default());
+            }
+            semantic.then(|| hash.finalize().into())
+        }
+        Kind::Table(columns, _) | Kind::Record(columns) => {
+            let mut semantic = false;
+            let mut hash = Sha256::new();
+            hash.update(if matches!(kind, Kind::Record(_)) {
+                &b"mech-record-state-v1"[..]
+            } else {
+                &b"mech-table-state-v1"[..]
+            });
+            for (name, column) in columns {
+                hash.update((name.len() as u64).to_le_bytes());
+                hash.update(name.as_bytes());
+                let key = storage_key(column);
+                semantic |= key.is_some();
+                hash.update(key.unwrap_or_default());
+            }
+            semantic.then(|| hash.finalize().into())
+        }
+        _ => None,
+    }
+}
+
 // Hash declaration identities in canonical order with length-delimited names
 // and the reduced exact scale. Equivalent aliases have identical keys.
-pub(super) fn unit_key(kind: &mech_core::type_system::quantity::NumericKind) -> [u8; 32] {
+fn unit_key(kind: &mech_core::type_system::quantity::NumericKind) -> [u8; 32] {
     use sha2::{Digest, Sha256};
     let unit = &kind.unit;
     let mut hash = Sha256::new();
@@ -85,7 +163,7 @@ pub(super) fn unit_key(kind: &mech_core::type_system::quantity::NumericKind) -> 
 
 // A rational pair and a complex rational have the same physical schema.
 // Bind the public identity to the checked representation before erasure.
-pub(super) fn complex_key(kind: &NumericKind) -> [u8; 32] {
+fn complex_key(kind: &NumericKind) -> [u8; 32] {
     use sha2::{Digest, Sha256};
     let mut hash = Sha256::new();
     hash.update(b"mech-complex-rational-v1");

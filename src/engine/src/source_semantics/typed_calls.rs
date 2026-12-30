@@ -5,7 +5,7 @@ use super::*;
 use crate::artifact::CallbackSelector;
 use crate::draft16::{
     Body, Bound, CheckedOperation, Destination, Dispatch, Expr, Form, Kind, Module, NumericKind,
-    Program, ProviderAction, Repr, Size, Statement,
+    Program, ProviderAction, Size, Statement,
 };
 use crate::draft16::{HostCallback, Optimizations, Signature};
 use mech_core::{ExecutionResourceRequest, ResourceIntent};
@@ -115,7 +115,7 @@ mod scalar;
 use scalar::{Scalar, Scalars};
 
 #[path = "typed_aggregates.rs"]
-pub(super) mod aggregates;
+mod aggregates;
 
 #[derive(Clone)]
 struct Slot<'a> {
@@ -743,7 +743,7 @@ impl<'a, 'd> Inliner<'a, 'd> {
                 anchor: SourceSemanticAnchor::for_node(syntax),
             });
         }
-        Ok(aggregates::storage_key(kind).map(|key| {
+        Ok(numeric_boundaries::storage_key(kind).map(|key| {
             if kind.has_nominal_payload() {
                 SemanticIdentity::Opaque(key)
             } else {
@@ -1043,7 +1043,8 @@ impl<'a, 'd> Inliner<'a, 'd> {
                                 Ok(Some(*edge))
                             }
                             Some(Operand::Value(edge, kind, _))
-                                if !kind.affine() && aggregates::storage_key(kind).is_none() =>
+                                if !kind.affine()
+                                    && numeric_boundaries::storage_key(kind).is_none() =>
                             {
                                 Ok(Some(*edge))
                             }
@@ -1120,7 +1121,7 @@ impl<'a, 'd> Inliner<'a, 'd> {
         self.builder.order_document_state_writers();
         let mut graph = self.builder.finish_with_projection(projection)?;
         for (name, (_, kind, request, bind)) in edges.observed {
-            if let Some(key) = aggregates::storage_key(kind) {
+            if let Some(key) = numeric_boundaries::storage_key(kind) {
                 graph.observation_units.insert(name.clone(), key);
             }
             if bind {
@@ -1339,7 +1340,7 @@ impl<'a, 'd> Inliner<'a, 'd> {
                 } else {
                     declared
                 };
-                let key = aggregates::storage_key(kind);
+                let key = numeric_boundaries::storage_key(kind);
                 let external = module.external_definitions.contains(name);
                 if (external || published.contains(name)) && (kind.affine() || key.is_some()) {
                     return Err(
@@ -1355,11 +1356,12 @@ impl<'a, 'd> Inliner<'a, 'd> {
                     env.bind_edge(name, edge, kind);
                     operand = Operand::Value(edge, kind, None);
                 } else if mutable {
-                    edge = self.retained_value(
+                    edge = self.builder.declare_checked_state(
                         name,
                         edge,
                         kind,
                         stmt.checked.source.as_ref().unwrap_or(syntax),
+                        self.source,
                     )?;
                     let PendingValue::State(id) = edge else {
                         unreachable!()
@@ -1460,7 +1462,7 @@ impl<'a, 'd> Inliner<'a, 'd> {
             {
                 edges
                     .bindings
-                    .push(("ans", *edge, aggregates::storage_key(kind)));
+                    .push(("ans", *edge, numeric_boundaries::storage_key(kind)));
             }
             edges.bindings.sort_by_key(|(name, ..)| *name);
         }

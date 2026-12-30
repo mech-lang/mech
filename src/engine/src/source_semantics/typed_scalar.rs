@@ -2177,36 +2177,3 @@ impl Scalars<'_> {
         )
     }
 }
-
-impl SemanticBuilder {
-    pub(in crate::source_semantics) fn checked_frame_schema(
-        kind: &Kind,
-        syntax: &SyntaxNode,
-    ) -> Result<SchemaDraft> {
-        match kind {
-            Kind::Tuple(fields) => function_argument_shape::tuple(
-                fields
-                    .iter()
-                    .map(|field| Self::checked_frame_schema(field, syntax))
-                    .collect::<Result<Vec<_>>>()?,
-                SourceSemanticAnchor::for_node(syntax),
-            ),
-            Kind::Matrix(element, axes) if !axes.is_empty() => {
-                let extents = axes
-                    .iter()
-                    .map(|axis| match axis {
-                        Size::Fixed(n) => Some(*n),
-                        _ => None,
-                    })
-                    .collect::<Vec<_>>();
-                comprehension::matrix_schema(
-                    &Self::checked_payload_schema(element, syntax)?,
-                    &extents,
-                    syntax,
-                )
-            }
-            Kind::Nominal { repr, .. } => Self::checked_frame_schema(repr, syntax),
-            _ => Self::checked_payload_schema(kind, syntax),
-        }
-    }
-}

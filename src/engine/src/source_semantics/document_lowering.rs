@@ -939,7 +939,7 @@ fn declare_checked_inputs(
             && !schema.dimension_parameters.is_empty()
             && !(port && module.ordered.is_some()))
             || (!port
-                && (typed_calls::aggregates::storage_key(&kind).is_some()
+                && (numeric_boundaries::storage_key(&kind).is_some()
                     || SemanticBuilder::checked_payload_schema(&kind, &module.source)? != *schema))
         {
             return Err(format!("host input {name} needs an exact schema").into());

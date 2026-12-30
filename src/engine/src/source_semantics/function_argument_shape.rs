@@ -1,5 +1,7 @@
-//! Function carriers give free axes local, first-use identities on every visit.
+//! Checked payloads and function frames embed child axes in field order.
+//! A call frame gives unresolved axes local identities on each visit.
 use super::*;
+use crate::draft16::Kind;
 
 pub(super) fn embed(
     draft: &SchemaDraft,
@@ -57,7 +59,214 @@ fn shape_error(syntax: &SyntaxNode, message: impl Into<String>) -> SourceSemanti
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SchemaSite {
+    Payload,
+    Frame,
+}
+
+fn checked_matrix_schema(
+    cell: &SchemaDraft,
+    axes: &[Size],
+    rank: usize,
+    site: SchemaSite,
+    syntax: &SyntaxNode,
+) -> ShapeResult<SchemaDraft> {
+    let extents = if axes.is_empty() {
+        vec![None; rank]
+    } else {
+        axes.iter()
+            .map(|axis| match axis {
+                Size::Fixed(n) => Ok(Some(*n)),
+                Size::Any => Ok(None),
+                _ if site == SchemaSite::Frame => Ok(None),
+                _ => Err(SourceSemanticError {
+                    code: "source-semantics/missing-size-witness",
+                    message: format!("unresolved matrix dimension {axis:?}"),
+                    anchor: SourceSemanticAnchor::for_node(syntax),
+                }),
+            })
+            .collect::<ShapeResult<Vec<_>>>()?
+    };
+    comprehension::matrix_schema(cell, &extents, syntax)
+}
+
 impl SemanticBuilder {
+    pub(super) fn checked_payload_schema(
+        k: &Kind,
+        syntax: &SyntaxNode,
+    ) -> ShapeResult<SchemaDraft> {
+        Self::checked_schema(k, syntax, SchemaSite::Payload)
+    }
+
+    pub(super) fn checked_frame_schema(
+        kind: &Kind,
+        syntax: &SyntaxNode,
+    ) -> ShapeResult<SchemaDraft> {
+        Self::checked_schema(kind, syntax, SchemaSite::Frame)
+    }
+
+    /// Only tuple members and transparent representations are separate
+    /// frame slots. A nested payload must already carry its shape evidence.
+    fn checked_schema(k: &Kind, syntax: &SyntaxNode, site: SchemaSite) -> ShapeResult<SchemaDraft> {
+        if site == SchemaSite::Frame
+            && let Kind::Nominal { repr, .. } = k
+        {
+            return Self::checked_frame_schema(repr, syntax);
+        }
+        if let Some(schema) = k.tag_schema() {
+            return Ok(schema);
+        }
+        let schema = match k {
+            Kind::Option(payload) => {
+                let mut schema = Self::checked_payload_schema(payload, syntax)?;
+                schema.body = SchemaBody::Option(Box::new(schema.body));
+                return Ok(schema);
+            }
+            Kind::Matrix(element, axes) => {
+                return checked_matrix_schema(
+                    &Self::checked_payload_schema(element, syntax)?,
+                    axes,
+                    2,
+                    site,
+                    syntax,
+                );
+            }
+            Kind::Record(fields) | Kind::Table(fields, _) => {
+                let members = fields.iter().map(|(name, kind)| {
+                    Ok((
+                        name.clone(),
+                        Self::checked_payload_schema(kind, syntax)?.into(),
+                    ))
+                });
+                let rows = match k {
+                    Kind::Table(_, Size::Fixed(n)) => {
+                        CardinalitySpec::Exact(DimensionExpr::Constant(*n))
+                    }
+                    Kind::Table(_, Size::Any) => CardinalitySpec::Dynamic { upper_bound: None },
+                    Kind::Table(_, size) => {
+                        return Err(SourceSemanticError {
+                            code: "source-semantics/missing-size-witness",
+                            message: format!("unresolved table row count {size:?}"),
+                            anchor: SourceSemanticAnchor::for_node(syntax),
+                        });
+                    }
+                    _ => return Self::record_schema(members, syntax),
+                };
+                return Self::named_schema(members, Some(rows), syntax);
+            }
+            Kind::Tuple(fields) => {
+                return tuple(
+                    fields
+                        .iter()
+                        .map(|field| Self::checked_schema(field, syntax, site))
+                        .collect::<ShapeResult<Vec<_>>>()?,
+                    SourceSemanticAnchor::for_node(syntax),
+                );
+            }
+            Kind::Map(key, value) => {
+                let mut parameters = Vec::new();
+                let mut field = |kind| {
+                    embed(
+                        &Self::checked_payload_schema(kind, syntax)?,
+                        &mut parameters,
+                        SourceSemanticAnchor::for_node(syntax),
+                    )
+                    .map(Box::new)
+                };
+                return Ok(SchemaDraft {
+                    body: SchemaBody::Map {
+                        key: field(key)?,
+                        value: field(value)?,
+                        cardinality: CardinalitySpec::Dynamic { upper_bound: None },
+                    },
+                    dimension_parameters: parameters.into_boxed_slice(),
+                });
+            }
+            Kind::Set(element) | Kind::ExactSet(element, _) => {
+                let mut schema = Self::checked_payload_schema(element, syntax)?;
+                schema.body = SchemaBody::Set {
+                    element: Box::new(schema.body),
+                    cardinality: match k {
+                        Kind::ExactSet(_, n) => CardinalitySpec::Exact(DimensionExpr::Constant(*n)),
+                        _ => CardinalitySpec::Dynamic { upper_bound: None },
+                    },
+                };
+                return Ok(schema);
+            }
+            Kind::String => BuiltinSchema::String,
+            Kind::Bool => BuiltinSchema::Bool,
+            Kind::Index => BuiltinSchema::Index,
+            Kind::Dynamic => BuiltinSchema::Dynamic,
+            Kind::Id => {
+                return Ok(SchemaDraft {
+                    body: SchemaBody::Id,
+                    dimension_parameters: Box::new([]),
+                });
+            }
+            Kind::Numeric(number) => return Ok(Self::numeric_schema(number.repr)),
+            Kind::QuantityKey(_) => {
+                return Ok(SchemaDraft {
+                    body: crate::numeric_storage::quantity_key_schema(),
+                    dimension_parameters: Box::new([]),
+                });
+            }
+            Kind::Meta(_) => {
+                return Ok(SchemaDraft {
+                    body: SchemaBody::ReifiedType,
+                    dimension_parameters: Box::new([]),
+                });
+            }
+            _ => {
+                return Err(SourceSemanticError {
+                    code: "source-semantics/unsupported-checked-call",
+                    message: format!("unsupported payload kind {k:?}"),
+                    anchor: SourceSemanticAnchor::for_node(syntax),
+                });
+            }
+        };
+        Ok(builtin_schema_draft(schema))
+    }
+
+    /// Keep the initializer's actual extents in its value and the declared
+    /// axes in the retained slot. The seed never binds a turn-scoped axis.
+    pub(super) fn declare_checked_state(
+        &mut self,
+        name: &str,
+        mut value: PendingValue,
+        kind: &Kind,
+        declaration: &SyntaxNode,
+        syntax: &SyntaxNode,
+    ) -> ShapeResult<PendingValue> {
+        if let Kind::Matrix(_, axes) = kind
+            && (axes.is_empty() || axes.contains(&Size::Any))
+        {
+            let source = self.schema_draft_of(value)?;
+            let SchemaBody::Matrix {
+                element,
+                dimensions,
+            } = &source.body
+            else {
+                return Err(shape_error(declaration, "missing matrix initializer"));
+            };
+            let cell = comprehension::canonical_component_schema_draft(&source, element, syntax)?;
+            let target =
+                checked_matrix_schema(&cell, axes, dimensions.len(), SchemaSite::Payload, syntax)?;
+            if source.as_ref() != &target {
+                value = self.emit_with_schema_draft(
+                    "core/assign",
+                    vec![value],
+                    target,
+                    syntax,
+                    "state-seed",
+                    Some(name.into()),
+                );
+            }
+        }
+        let value = self.retained_storage(value, kind, None, declaration)?;
+        self.declare_state(name, value, syntax)
+    }
+
     pub(super) fn matrix_axes(
         &self,
         edge: PendingValue,
@@ -207,6 +416,32 @@ mod tests {
             range: TextRange::empty(mech_syntax::document::TextSize::ZERO),
         }
     }
+    #[test]
+    fn frame_axes_are_local_and_cannot_authorize_unresolved_storage() {
+        let doc = mech_syntax::draft16::parse_document("sample").unwrap();
+        let syntax = doc.syntax();
+        let row = Kind::Matrix(
+            Box::new(Kind::Bool),
+            vec![Size::Fixed(1), Size::Name("n".into())],
+        );
+        let pair = Kind::Tuple(vec![row.clone(), row.clone()]);
+        let frame = SemanticBuilder::checked_frame_schema(&pair, syntax).unwrap();
+        assert_eq!(frame.dimension_parameters.len(), 2);
+        let SchemaBody::Tuple(fields) = &frame.body else {
+            panic!("expected a tuple")
+        };
+        assert_ne!(fields[0], fields[1]);
+        for kind in [
+            pair,
+            Kind::Table(vec![("samples".into(), row)], Size::Fixed(1)),
+            Kind::Table(vec![("flag".into(), Kind::Bool)], Size::Name("n".into())),
+        ] {
+            let error = SemanticBuilder::checked_payload_schema(&kind, syntax).unwrap_err();
+            assert_eq!(error.code, "source-semantics/missing-size-witness");
+            assert_eq!(error.anchor, SourceSemanticAnchor::for_node(syntax));
+        }
+    }
+
     fn buffer(origin: DimensionParameterOrigin, repeated: bool) -> SchemaDraft {
         SchemaDraft {
             dimension_parameters: (0..2)

@@ -2869,7 +2869,7 @@ pub(crate) fn dynamic_table_input(kind: &crate::draft16::Kind) -> bool {
             kind,
             crate::draft16::Kind::Context(_) | crate::draft16::Kind::Function(_)
         )
-        && typed_calls::aggregates::storage_key(kind).is_none()
+        && numeric_boundaries::storage_key(kind).is_none()
 }
 
 pub(crate) fn checked_table_extent(
@@ -8242,39 +8242,27 @@ impl SemanticBuilder {
         let inputs = (0..headers.len())
             .flat_map(|column| compiled_rows.iter().map(move |row| row[column].0))
             .collect::<Vec<_>>();
-        let mut schema_parameters = Vec::new();
-        let columns = headers
-            .iter()
-            .map(|(name, schema)| {
-                let schema = embed_schema_draft(
-                    schema.as_ref().expect("resolved table column"),
-                    &mut schema_parameters,
-                    SourceSemanticAnchor::for_node(&syntax),
-                )?;
-                Ok(SchemaField {
-                    name: name.clone(),
-                    schema,
-                })
-            })
-            .collect::<Result<Vec<_>, SourceSemanticError>>()?;
-        let schema_body = SchemaBody::Table {
-            columns: columns.into_boxed_slice(),
-            rows: CardinalitySpec::Exact(DimensionExpr::Constant(widths.len() as u64)),
-        };
         let names = headers
             .iter()
             .map(|(name, _)| name.as_str())
             .collect::<Vec<_>>();
+        let detail = format!("headers={names:?};row-widths={widths:?}");
+        let schema = Self::named_schema(
+            headers
+                .into_iter()
+                .map(|(name, schema)| Ok((name, schema.expect("resolved table column").into()))),
+            Some(CardinalitySpec::Exact(DimensionExpr::Constant(
+                widths.len() as u64,
+            ))),
+            &syntax,
+        )?;
         Ok(self.emit_with_schema_draft(
             "core/composite-pack",
             inputs,
-            SchemaDraft {
-                dimension_parameters: schema_parameters.into_boxed_slice(),
-                body: schema_body,
-            },
+            schema,
             &syntax,
             "table",
-            Some(format!("headers={names:?};row-widths={widths:?}")),
+            Some(detail),
         ))
     }
 

@@ -118,7 +118,7 @@ fn operation(
         })?;
         if let Some(payload) = &access.payload {
             // A physical schema alone cannot witness a unit or interval.
-            if typed_calls::aggregates::storage_key(payload).is_some() {
+            if numeric_boundaries::storage_key(payload).is_some() {
                 return Err(callable_error(
                     path.syntax(),
                     "source-semantics/context-payload",

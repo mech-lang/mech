@@ -126,6 +126,63 @@ impl Domains {
 }
 
 impl SemanticBuilder {
+    /// Initializers and later writes must agree on the state schema. Keep a
+    /// scalar integer's declared bounds at the slot, using its physical
+    /// representation only at arithmetic operands.
+    pub(in super::super) fn retained_storage(
+        &mut self,
+        edge: PendingValue,
+        kind: &crate::draft16::Kind,
+        state: Option<u32>,
+        syntax: &SyntaxNode,
+    ) -> Result<PendingValue, SourceSemanticError> {
+        let crate::draft16::Kind::Numeric(k) = kind else {
+            return Ok(edge);
+        };
+        let Some(bounds) = &k.interval else {
+            return Ok(edge);
+        };
+        let base = crate::numeric_storage::schema(k.repr);
+        if !k.unit.is_scalar() {
+            return self.checked_numeric_edge(edge, k, syntax);
+        }
+        // Arithmetic closes the upper endpoint. Keep the declaration's
+        // original spelling in the public schema and reuse that same schema
+        // on every write, even when the new edge has a narrower domain.
+        let declared = match state {
+            Some(id) => match self.schema_draft(PendingValue::State(id))?.body {
+                SchemaBody::IntegerInterval(interval) => Some(interval),
+                _ => None,
+            },
+            None => VariableDefineSyntax::cast(syntax.clone())
+                .and_then(|d| d.variable()?.annotation())
+                .and_then(|a| self.types.literal_interval(&a, false)),
+        };
+        let Some(interval) = declared.or_else(|| bounds.as_interval(&base)) else {
+            return self.checked_numeric_edge(edge, k, syntax);
+        };
+        if interval.base_body() != base
+            || &mech_core::type_system::quantity::Bounds::from_interval(interval) != bounds
+        {
+            return Err(internal(
+                SourceSemanticAnchor::for_node(syntax),
+                "state interval differs from the checked receiver".to_owned(),
+            ));
+        }
+        let body = SchemaBody::IntegerInterval(interval);
+        if self.schema_draft(edge)?.body == body {
+            return Ok(edge);
+        }
+        self.integer_view(
+            edge,
+            &SchemaDraft {
+                body,
+                dimension_parameters: Box::new([]),
+            },
+            syntax,
+        )
+    }
+
     pub(in super::super) fn same_integer_storage(a: &SchemaBody, b: &SchemaBody) -> bool {
         (matches!(a, SchemaBody::IntegerInterval(_)) || matches!(b, SchemaBody::IntegerInterval(_)))
             && base(a).is_some_and(|x| Some(x) == base(b))
