@@ -750,6 +750,42 @@ impl CanonicalSourceFrontend {
 }
 
 impl SemanticBuilder {
+    // A host sample is still live through immutable aliases and operators.
+    // Only closed, stateless producers may enter a function's lexical scope.
+    fn closed_document_value(&self, value: PendingValue) -> bool {
+        let mut pending = vec![value];
+        let mut seen = BTreeSet::new();
+        while let Some(edge) = pending.pop() {
+            match edge {
+                PendingValue::Constant(_) => {}
+                PendingValue::Node(id) => {
+                    if !seen.insert(id) {
+                        continue;
+                    }
+                    let node = &self.nodes[id as usize];
+                    let PendingNodeBody::Operation {
+                        requirement: None,
+                        contract,
+                        ..
+                    } = &node.body
+                    else {
+                        return false;
+                    };
+                    if node.state.is_some()
+                        || contract
+                            .as_ref()
+                            .is_some_and(|c| c.interaction != mech_core::ExternalInteraction::Pure)
+                    {
+                        return false;
+                    }
+                    pending.extend(node.inputs.iter().copied());
+                }
+                _ => return false,
+            }
+        }
+        true
+    }
+
     pub(in super::super) fn require_function_local_binding(
         &self,
         name: &str,
@@ -764,6 +800,15 @@ impl SemanticBuilder {
                     code: "source-semantics/mutable-function-capture",
                     message: format!(
                         "function {function} cannot capture mutable document state {name}"
+                    ),
+                    anchor: SourceSemanticAnchor::for_node(syntax),
+                });
+            }
+            if let Some(PendingBinding::Value(_)) = self.document_bindings.get(name) {
+                return Err(SourceSemanticError {
+                    code: "source-semantics/live-function-capture",
+                    message: format!(
+                        "function {function} cannot capture {name}. Pass live values and contexts explicitly"
                     ),
                     anchor: SourceSemanticAnchor::for_node(syntax),
                 });
@@ -986,8 +1031,10 @@ impl SemanticBuilder {
             .document_bindings
             .iter()
             .filter_map(|(name, binding)| match binding {
-                PendingBinding::Value(value) => Some((name.clone(), PendingBinding::Value(*value))),
-                PendingBinding::MutableState(_) | PendingBinding::MutableLocal(_) => None,
+                PendingBinding::Value(value) if self.closed_document_value(*value) => {
+                    Some((name.clone(), PendingBinding::Value(*value)))
+                }
+                _ => None,
             })
             .collect::<BTreeMap<_, _>>();
         for parameter in callbacks.keys() {
