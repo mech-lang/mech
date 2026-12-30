@@ -2209,6 +2209,67 @@ fn review_complex_separators_distinguish_hex_digits_from_decimal_exponents() {
     }
 }
 
+#[cfg(all(
+    feature = "compiler",
+    feature = "resident-artifact",
+    not(feature = "no_std")
+))]
+#[test]
+fn checked_empty_sets_preserve_an_open_node_width_and_execute_after_round_trip() {
+    use mech_core::{
+        CardinalitySpec, DimensionExpr, FunctionCatalogBuilder, ReactiveInstanceId, ValueData,
+    };
+    use mech_engine::draft16::{Optimizations, Program};
+    use mech_engine::resident::{ActivationFacts, activate};
+    let mut catalog = FunctionCatalogBuilder::new();
+    mech_engine::install_intrinsic_resident(&mut catalog).unwrap();
+    let catalog = std::sync::Arc::new(catalog.build().unwrap());
+    let frontend = CanonicalSourceFrontend::default();
+    for source in [
+        "<node> := <[u64]:1,_>\n<nodes> := <{node}>\nclosed<nodes> := {}\nclosed",
+        "x<{u64}> := {}\nx",
+    ] {
+        let tree = mech_syntax::draft16::parse_document(source).unwrap();
+        let module = frontend
+            .check_module(&tree, "app", &[], Some(catalog.clone()))
+            .unwrap();
+        let mut program = Program::default();
+        program.link(module).unwrap();
+        for options in [Optimizations::NONE, Optimizations::ALL] {
+            let compiled = frontend
+                .compile_checked_graph(&tree, &program, "app", catalog.clone(), options)
+                .unwrap();
+            assert!(matches!(
+                output(&compiled),
+                SchemaBody::Set {
+                    cardinality: CardinalitySpec::Exact(DimensionExpr::Constant(0)),
+                    ..
+                }
+            ));
+            let artifact = compiled.compile_artifact().unwrap();
+            let decoded = mech_engine::decode_program_artifact_bytecode_v1(
+                &mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap(),
+            )
+            .unwrap();
+            for artifact in [&artifact, &decoded] {
+                let mut instance = activate(
+                    ReactiveInstanceId::new(822, 66),
+                    artifact,
+                    &catalog,
+                    &ActivationFacts::default(),
+                )
+                .unwrap();
+                for _ in 0..2 {
+                    instance.turn(&[]).unwrap();
+                    assert!(
+                        matches!(instance.copied_output(0).unwrap().data(), ValueData::Set(items) if items.elements().is_empty())
+                    );
+                }
+            }
+        }
+    }
+}
+
 #[cfg(feature = "resident-artifact")]
 #[test]
 fn review_annotated_empty_sets_execute_and_share_keyability_admission() {

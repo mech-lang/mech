@@ -553,6 +553,25 @@ impl Verify<'_> {
 
     fn keys(&mut self, site: &Site<CheckedKeys>, count: usize) -> Check {
         let keys = self.record(site, "key projections")?;
+        let empty = site
+            .source
+            .as_ref()
+            .filter(|s| s.kind() == mech_syntax::document::SyntaxKind::EmptySet);
+        if let Some(syntax) = empty {
+            let expected = crate::source_semantics::checked_empty_set_schema(&keys.domain, syntax)
+                .map_err(|e| Failure(Some(syntax.clone()), e.to_string()))?;
+            if count != 0 || keys.empty_set.as_deref() != Some(&expected) {
+                return Err(Failure(
+                    site.source.clone(),
+                    "inconsistent empty set schema".into(),
+                ));
+            }
+        } else if keys.empty_set.is_some() || count == 0 {
+            return Err(Failure(
+                site.source.clone(),
+                "unexpected empty set schema".into(),
+            ));
+        }
         if keys.inputs.len() != count || !keys.inputs.iter().all(|p| p.covers(&keys.domain)) {
             return Err(Failure(
                 site.source.clone(),
@@ -2104,6 +2123,55 @@ out := measure(@feed)"#,
             message.contains("inconsistent provider write evidence"),
             "{message}"
         );
+    }
+
+    #[test]
+    fn empty_sets_require_the_contextual_key_and_zero_cardinality() {
+        for source in [
+            "x := {}",
+            "x<{c64}> := {}",
+            "<ticket!> ::= <u64>\nx<{ticket}> := {}",
+        ] {
+            assert!(Module::compile("keys", source, &[]).is_err(), "{source}");
+        }
+        let source = "<node> := <[u64]:1,_>\n<nodes> := <{node}>\nclosed<nodes> := {}";
+        for change in 0..3 {
+            let mut module = Module::compile("keys", source, &[]).unwrap();
+            let Form::Define {
+                value: Expr::Set(_, checked),
+                ..
+            } = &mut module.globals.last_mut().unwrap().form
+            else {
+                panic!()
+            };
+            let syntax = checked.source.clone().unwrap();
+            let mut plan = checked.get().unwrap().clone();
+            assert!(matches!(&plan.domain, Kind::Matrix(_, axes)
+                if axes.as_slice() == [Size::Fixed(1), Size::Any]));
+            match change {
+                0 => plan.empty_set = None,
+                1 => plan.domain = Kind::Bool,
+                _ => {
+                    let mech_core::SchemaBody::Set { cardinality, .. } =
+                        &mut plan.empty_set.as_mut().unwrap().body
+                    else {
+                        panic!()
+                    };
+                    *cardinality =
+                        mech_core::CardinalitySpec::Exact(mech_core::DimensionExpr::Constant(1));
+                }
+            }
+            *checked = Site::at(&syntax);
+            checked.set(plan).unwrap();
+            let mut program = Program::default();
+            program.link(module).unwrap();
+            let (range, msg) = program
+                .verify_checked(|node, msg| (node.unwrap().range(), msg))
+                .err()
+                .expect("damaged empty set");
+            assert_eq!(range, syntax.range());
+            assert!(msg.contains("empty set"), "{msg}");
+        }
     }
 
     #[test]

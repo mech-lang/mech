@@ -691,11 +691,13 @@ impl Frame<'_> {
             CheckedKeys {
                 domain: Kind::QuantityKey(NumericKind::new(peer.repr, peer.unit.reference())?),
                 inputs,
+                empty_set: None,
             }
         } else {
             CheckedKeys {
                 domain: common(keys)?,
                 inputs: vec![CheckedKey::Stored; keys.len()],
+                empty_set: None,
             }
         };
         let domain = plan.domain.clone();
@@ -764,6 +766,36 @@ impl Frame<'_> {
                 return Ok(result);
             }
             Expr::Set(entries, checked) => {
+                let hint = match hint {
+                    Some(Kind::Option(inner)) => Some(inner.as_ref()),
+                    other => other,
+                };
+                if entries.is_empty() {
+                    let syntax = checked.source.as_ref().ok_or("missing empty set site")?;
+                    let Some(Kind::Set(element)) = hint else {
+                        return Err(
+                            crate::source_semantics::unresolved_empty_set(syntax).to_string()
+                        );
+                    };
+                    let schema = crate::source_semantics::checked_empty_set_schema(element, syntax)
+                        .map_err(|error| error.to_string())?;
+                    if self.recording && self.checking() {
+                        let plan = Box::new(CheckedKeys {
+                            domain: *element.clone(),
+                            inputs: Vec::new(),
+                            empty_set: Some(Box::new(schema)),
+                        });
+                        if let Err(other) = checked.set(plan)
+                            && checked.get() != Some(&other)
+                        {
+                            return Err("conflicting empty set element kinds".into());
+                        }
+                    }
+                    return Ok(Value {
+                        data: Data::Items(Vec::new()),
+                        kind: Kind::Set(element.clone()),
+                    });
+                }
                 let destination = match hint {
                     Some(Kind::Set(element))
                         if !matches!(element.as_ref(), Kind::QuantityKey(_)) =>

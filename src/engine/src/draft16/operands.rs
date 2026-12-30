@@ -338,6 +338,7 @@ impl Module {
             }
             (K::Matrix, rows) => Expr::Matrix(rows.iter().map(list).collect::<Result<_>>()?),
             (K::Tuple, _) => Expr::Tuple(list(n)?),
+            (K::EmptySet, _) => Expr::Set(Vec::new(), Site::at(n)),
             (K::Set, _) => Expr::Set(list(n)?, Site::at(n)),
             (K::Record, entries) => Expr::Record(
                 entries

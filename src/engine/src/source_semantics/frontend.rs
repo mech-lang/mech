@@ -2600,6 +2600,42 @@ fn require_keyable_map_key(
     Ok(())
 }
 
+pub(crate) fn unresolved_empty_set(syntax: &SyntaxNode) -> SourceSemanticError {
+    SourceSemanticError {
+        code: "source-semantics/unresolved-set-element-kind",
+        message: "empty set literals require an explicit element kind".to_owned(),
+        anchor: SourceSemanticAnchor::for_node(syntax),
+    }
+}
+
+fn empty_set_schema(
+    element: SchemaDraft,
+    syntax: &SyntaxNode,
+) -> Result<SchemaDraft, SourceSemanticError> {
+    require_keyable_set_element(&element.body, &element.dimension_parameters, syntax)?;
+    Ok(SchemaDraft {
+        dimension_parameters: element.dimension_parameters,
+        body: SchemaBody::Set {
+            element: Box::new(element.body),
+            cardinality: CardinalitySpec::Exact(DimensionExpr::Constant(0)),
+        },
+    })
+}
+
+#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+pub(crate) fn checked_empty_set_schema(
+    element: &crate::draft16::Kind,
+    syntax: &SyntaxNode,
+) -> Result<SchemaDraft, SourceSemanticError> {
+    if element.affine() || element.has_parameters() {
+        return Err(unresolved_empty_set(syntax));
+    }
+    empty_set_schema(
+        SemanticBuilder::checked_payload_schema(element, syntax)?,
+        syntax,
+    )
+}
+
 fn require_keyable_set_element(
     body: &SchemaBody,
     parameters: &[DimensionParameterDeclaration],
@@ -7330,28 +7366,17 @@ impl SemanticBuilder {
                 ))
             }
             StructureValueSyntax::EmptySet(value) => {
-                let Some(SchemaDraft {
-                    dimension_parameters,
-                    body: SchemaBody::Set { element, .. },
-                }) = expected
-                else {
-                    return Err(SourceSemanticError {
-                        code: "source-semantics/unresolved-set-element-kind",
-                        message: "empty set literals require an explicit element kind".to_owned(),
-                        anchor: SourceSemanticAnchor::for_node(value.syntax()),
-                    });
-                };
-                require_keyable_set_element(element, dimension_parameters, value.syntax())?;
-                Ok(self.constant_draft(
-                    SchemaDraft {
-                        dimension_parameters: dimension_parameters.clone(),
-                        body: SchemaBody::Set {
-                            element: element.clone(),
-                            cardinality: CardinalitySpec::Exact(DimensionExpr::Constant(0)),
-                        },
+                let Some(
+                    schema @ SchemaDraft {
+                        body: SchemaBody::Set { element, .. },
+                        ..
                     },
-                    ValueDataDraft::Set(Box::new([])),
-                ))
+                ) = expected
+                else {
+                    return Err(unresolved_empty_set(value.syntax()));
+                };
+                let schema = empty_set_schema(schema_component(schema, element), value.syntax())?;
+                Ok(self.empty_set(schema))
             }
         }
     }
@@ -8193,6 +8218,10 @@ impl SemanticBuilder {
             &SnapshotValidationContext::new(&schemas),
         )
         .ok()
+    }
+
+    fn empty_set(&mut self, schema: SchemaDraft) -> PendingValue {
+        self.constant_draft(schema, ValueDataDraft::Set(Box::new([])))
     }
 
     fn set(
@@ -13630,9 +13659,7 @@ impl SemanticBuilder {
             }
             // The open empty set contributes no elements and lets the existing
             // set merge publish the chosen arm at the declared cardinality.
-            let PendingValue::Constant(empty) =
-                self.constant_draft(selected.clone(), ValueDataDraft::Set(Box::new([])))
-            else {
+            let PendingValue::Constant(empty) = self.empty_set(selected.clone()) else {
                 unreachable!("an empty set is a constant");
             };
             inputs.push(PendingControlValue::Constant(empty));

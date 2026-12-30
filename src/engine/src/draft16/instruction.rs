@@ -594,6 +594,8 @@ impl CheckedKey {
 pub(crate) struct CheckedKeys {
     pub domain: Kind,
     pub inputs: Vec<CheckedKey>,
+    // No input projection can supply an empty set's element schema.
+    pub empty_set: Option<Box<mech_core::SchemaDraft>>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -870,6 +872,7 @@ impl Expr {
             Self::Port(_, site) => &site.source,
             Self::Binary(_, _, _, site) => &site.source,
             Self::Match(_, _, site) => &site.source,
+            Self::Set(entries, site) if entries.is_empty() => &site.source,
             Self::Negate(_, site) => &site.source,
             Self::Lambda(_, _, site) => &site.source,
             Self::Axis(_, _, _, site) | Self::Index(_, _, site) | Self::Field(_, _, site) => {

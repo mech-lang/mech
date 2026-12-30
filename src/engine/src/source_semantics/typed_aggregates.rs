@@ -363,6 +363,9 @@ impl Scalars<'_> {
                     .get()
                     .filter(|p| &p.domain == element.as_ref())
                     .ok_or_else(|| self.error("missing checked set keys"))?;
+                if let Some(schema) = &plan.empty_set {
+                    return Ok(self.builder.empty_set(*schema.clone()));
+                }
                 let values = entries
                     .iter()
                     .zip(&plan.inputs)
