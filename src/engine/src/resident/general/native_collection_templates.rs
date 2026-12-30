@@ -411,32 +411,6 @@ fn source_schema_id(artifact: &ProgramArtifact, source: ArtifactSource) -> Resul
 fn is_matrix(body: &SchemaBody) -> bool {
     matches!(body, SchemaBody::Matrix { dimensions, .. } if dimensions.len() == 2)
 }
-// Selecting columns from a single word row is a flat gather. Only the
-// selector determines the output width, including its turn parameters.
-fn word_row_columns(inputs: &[Schema], output: &Schema) -> bool {
-    use mech_core::{DimensionExpr::Constant, IntegerWidth::W64};
-    fn row(schema: &Schema) -> Option<(&SchemaBody, &mech_core::DimensionExpr)> {
-        let SchemaBody::Matrix {
-            element,
-            dimensions,
-        } = schema.body()
-        else {
-            return None;
-        };
-        let [Constant(1), width] = dimensions.as_ref() else {
-            return None;
-        };
-        matches!(
-            element.as_ref(),
-            SchemaBody::UnsignedInteger(W64) | SchemaBody::Index
-        )
-        .then_some((element.as_ref(), width))
-    }
-    matches!((row(&inputs[0]), row(&inputs[1]), row(output)),
-        (Some((value, _)), Some((_, count)), Some((result, width)))
-            if value == result && count == width && inputs[1].dimension_parameters() == output.dimension_parameters())
-}
-
 fn is_f64_matrix(body: &SchemaBody) -> bool {
     matches!(body, SchemaBody::Matrix { element, dimensions }
         if dimensions.len() == 2
@@ -650,6 +624,36 @@ fn set_algebra_schemas(
     })
 }
 
+// Selecting columns from a single word row is a flat gather. Only the
+// selector determines the output width, including its turn parameters.
+fn word_row_columns(inputs: &[Schema], output: &Schema) -> bool {
+    use mech_core::{DimensionExpr::Constant, IntegerWidth::W64};
+    fn row(schema: &Schema) -> Option<(&SchemaBody, &mech_core::DimensionExpr)> {
+        let SchemaBody::Matrix {
+            element,
+            dimensions,
+        } = schema.body()
+        else {
+            return None;
+        };
+        let [Constant(1), width] = dimensions.as_ref() else {
+            return None;
+        };
+        matches!(
+            element.as_ref(),
+            SchemaBody::UnsignedInteger(W64) | SchemaBody::Index
+        )
+        .then_some((element.as_ref(), width))
+    }
+    let [source, selector] = inputs else {
+        return false;
+    };
+    matches!((row(source), row(selector), row(output)),
+        (Some((value, _)), Some((_, count)), Some((result, width)))
+            if value == result && count == width
+                && selector.dimension_parameters() == output.dimension_parameters())
+}
+
 fn matrix_equality_schemas(inputs: &[Schema], output: &Schema) -> bool {
     fn element(body: &SchemaBody) -> Option<&SchemaBody> {
         match body {
@@ -803,6 +807,11 @@ fn validate_schemas(
         return false;
     };
     match primitive {
+        // A word gather has its own shape contract. Other column selections
+        // continue through the floating matrix checks below.
+        NativeCollectionPrimitive::MatrixColumns if word_row_columns(inputs, declared_output) => {
+            true
+        }
         NativeCollectionPrimitive::MatrixTranspose => matches!((first, output),
             (SchemaBody::Matrix { element: left, dimensions: a }, SchemaBody::Matrix { element: right, dimensions: b })
                 if a.len() == 2 && b.len() == 2 && left == right
@@ -841,9 +850,6 @@ fn validate_schemas(
             is_f64_matrix(first)
                 && is_f64_matrix(inputs[1].body())
                 && output == &SchemaBody::FloatingPoint(mech_core::FloatWidth::W64)
-        }
-        NativeCollectionPrimitive::MatrixColumns if word_row_columns(inputs, declared_output) => {
-            true
         }
         NativeCollectionPrimitive::MatrixColumns => {
             let selector = inputs[1].body();
@@ -1924,6 +1930,16 @@ mod tests {
         assert!(!valid(row(), matrix(SchemaBody::Bool, 1, 3), result()));
         assert!(!valid(row(), matrix(SchemaBody::Index, 3, 1), result()));
         assert!(!valid(row(), indices(), matrix(word.clone(), 3, 1)));
+        let floats = |cols| {
+            matrix(
+                SchemaBody::FloatingPoint(mech_core::FloatWidth::W64),
+                2,
+                cols,
+            )
+        };
+        assert!(valid(floats(5), indices(), floats(3)));
+        assert!(!valid(floats(5), indices(), result()));
+        assert!(!valid(row(), indices(), floats(3)));
     }
 
     #[test]
