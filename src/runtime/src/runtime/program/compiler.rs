@@ -1090,7 +1090,7 @@ impl<'a> ProgramCompilerView<'a> {
         let mut inferred = None;
         let mut planning_error = None;
         let (live, defaults) = frontend
-            .compile_document_projection_with_grants(
+            .compile_document_projection(
                 entry.unwrap_or("main"),
                 &document.document(),
                 Some(Arc::clone(&self.function_catalog)),
@@ -1098,8 +1098,13 @@ impl<'a> ProgramCompilerView<'a> {
                 external,
                 published,
                 self.graph_options,
-                entry.is_none().then_some(&requests.reads),
-                writes,
+                match entry {
+                    Some(_) => mech_engine::ProjectionResources::Runtime,
+                    None => mech_engine::ProjectionResources::Granted {
+                        reads: Some(&requests.reads),
+                        writes,
+                    },
+                },
                 modules,
                 |provider, path| {
                     let mut lookup = || {

@@ -391,7 +391,7 @@ struct DocumentEdges<'a> {
     )>,
 }
 
-enum Publication<'p> {
+pub(super) enum Publication<'p> {
     Document(
         &'p BTreeSet<String>,
         &'p [mech_syntax::document::ExportDeclarationSyntax],
@@ -415,95 +415,6 @@ impl CanonicalSourceFrontend {
     pub fn with_interactive_bindings(mut self) -> Self {
         self.interactive_bindings = true;
         self
-    }
-
-    /// External values enter checking through their schemas. Keep admitted
-    /// observations as input edges until splitting defaults or static outputs.
-    /// A live input projection can retain a deferred write in the artifact.
-    /// A detached snapshot has no write grants, even for an inactive arm.
-    /// With no distribution, resolve only standalone language operations.
-    pub fn compile_document_projection_with_grants(
-        &self,
-        entry: &str,
-        document: &DocumentSyntax,
-        catalog: Option<Arc<mech_core::FunctionCatalog>>,
-        schemas: &BTreeMap<String, SchemaDraft>,
-        external: &BTreeSet<String>,
-        published: &BTreeSet<String>,
-        options: Optimizations,
-        reads: Option<&BTreeMap<String, ExecutionResourceRequest>>,
-        writes: Option<&BTreeMap<String, ExecutionResourceRequest>>,
-        value_modules: Option<&BTreeSet<String>>,
-        resolve: impl FnMut(&str, &str) -> Result<Option<(String, SchemaDraft)>, String>,
-    ) -> Result<(CanonicalSourceProgram, Option<CanonicalSourceProgram>), SourceSemanticError> {
-        let setup = |message| internal(SourceSemanticAnchor::for_node(document.syntax()), message);
-        let mut module = Module::empty(
-            entry,
-            document.syntax(),
-            CatalogScope::new(catalog.clone()).map_err(setup)?,
-        )
-        .map_err(setup)?;
-        module.external_definitions.clone_from(external);
-        module.planning_reads = reads.cloned();
-        let mut exports = Vec::new();
-        let module = self.collect_checked_module(
-            document,
-            Default::default(),
-            module,
-            Some(schemas),
-            value_modules,
-            (reads.is_some() && value_modules.is_some()).then_some(&mut exports),
-            resolve,
-        )?;
-        if reads.is_some() {
-            for action in module.requirements() {
-                if action.protocol == ProviderAction::Sample {
-                    continue;
-                }
-                let context = module
-                    .context_for_provider(&action.provider)
-                    .ok_or_else(|| setup("missing provider context".into()))?;
-                let request = action
-                    .request(context, &self.provider_bases)
-                    .map_err(setup)?;
-                if action.protocol == ProviderAction::Take
-                    || !writes.is_some_and(|grants| grants.values().any(|grant| *grant == request))
-                {
-                    return Err(setup(
-                        "explicit host projections cannot detach an effect".into(),
-                    ));
-                }
-            }
-        }
-        let mut program = Program::default();
-        program.link(module)?;
-        let mut projection = (!external.is_empty()).then(output_projection::InputDefaults::default);
-        let graph = self.emit_checked_graph(
-            &[(0, entry, document.clone())],
-            1,
-            &program,
-            catalog,
-            options,
-            Publication::Document(published, &exports),
-            projection.as_mut(),
-        )?;
-        // Host samples store the representation alone. A synthetic output
-        // can carry a unit even when the caller selected no named quantity.
-        for name in published {
-            if let Some(output) = graph.named_output(name)
-                && graph.output_keys.contains_key(&(output as u32))
-            {
-                return Err(setup(format!(
-                    "host port {name} would lose its checked kind"
-                )));
-            }
-        }
-        if let Some(projection) = projection {
-            let (live, init) = projection.split(graph)?;
-            Ok((live, Some(init)))
-        } else {
-            Ok((graph, None))
-        }
     }
 
     /// The retained source graph is in dependency order. Request indices
@@ -536,7 +447,7 @@ impl CanonicalSourceFrontend {
         )
     }
 
-    fn emit_checked_graph(
+    pub(super) fn emit_checked_graph(
         &self,
         roots: &[(usize, &str, DocumentSyntax)],
         requested: usize,

@@ -9502,3 +9502,83 @@ fn checked_exports_preserve_diagnostic_order_and_resolver_scope() {
         assert!(api.check_module(&document("@alias := @env\n"), "lib", &[], None).is_err());
     }
 }
+
+#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+#[test]
+fn projected_writes_require_the_matching_grant_or_runtime_admission() {
+    use mech_core::{
+        ApplicationRequirement, ExecutionResourceRequest, ResourceDelivery, ResourceIntent,
+    };
+    use mech_engine::{ProjectionResources, draft16::Optimizations};
+    use std::collections::BTreeMap;
+    let grant = ExecutionResourceRequest {
+        base_uri: "cli://cli/stdout".to_owned(),
+        path: "line".to_owned(),
+        context_name: "stdout".to_owned(),
+        operation: "write".to_owned(),
+        intent: ResourceIntent::Send,
+        delivery: ResourceDelivery::Snapshot,
+    };
+    let api = CanonicalSourceFrontend::default();
+    for opt in [Optimizations::NONE, Optimizations::ALL] {
+        for source in [
+            "+> @out := cli/stdout\n@out/line <- \"value\"\n",
+            "+> @out := cli/stdout\n~> tick { @out/line <- \"later\" }\n42\n",
+        ] {
+            let doc = document(source);
+            let compile = |resources| {
+                api.compile_document_projection(
+                    "root",
+                    &doc,
+                    None,
+                    &Default::default(),
+                    &Default::default(),
+                    &Default::default(),
+                    opt,
+                    resources,
+                    None,
+                    |_, _| Ok(None),
+                )
+            };
+            let error = project_document(&api, source, opt).err().unwrap();
+            assert_eq!(error.code, "source-semantics/unbound-resource-send");
+            if !source.contains("tick") {
+                let ordinary = api.compile_document(&doc).err().unwrap();
+                assert_eq!(ordinary.anchor, error.anchor);
+            }
+            let mut wrong = grant.clone();
+            wrong.path = "text".to_owned();
+            let rejected = BTreeMap::from([("@out/line".to_owned(), wrong)]);
+            let error = compile(ProjectionResources::Granted {
+                reads: None,
+                writes: Some(&rejected),
+            })
+            .err()
+            .unwrap();
+            assert_eq!(error.code, "source-semantics/unbound-resource-send");
+            let allowed = BTreeMap::from([("@out/line".to_owned(), grant.clone())]);
+            for resources in [
+                ProjectionResources::Granted {
+                    reads: None,
+                    writes: Some(&allowed),
+                },
+                ProjectionResources::Runtime,
+            ] {
+                let (graph, defaults) = compile(resources).unwrap();
+                assert!(defaults.is_none());
+                let required = ApplicationRequirement::Resource(grant.clone());
+                assert!(
+                    graph
+                        .program()
+                        .requirements
+                        .iter()
+                        .any(|(_, r)| r == &required)
+                );
+                let artifact = graph.compile_artifact().unwrap();
+                let bytes = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
+                let decoded = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+                assert!(decoded.requirements().iter().any(|(_, r)| r == &required));
+            }
+        }
+    }
+}

@@ -220,7 +220,170 @@ pub(super) fn scalar_read_schemas(
 }
 
 #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+use crate::draft16::{Module, Optimizations, Program, ProviderAction};
+#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+use mech_core::ExecutionResourceRequest;
+
+/// How the host admits a projected document's provider requests.
+/// Neither variant grants access to an executing instance.
+#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+pub enum ProjectionResources<'a> {
+    /// Keep each request in the live graph for the runtime to admit.
+    Runtime,
+    /// Check against the supplied contracts before producing the graph.
+    /// A missing write map grants no writes, even for an inactive arm.
+    Granted {
+        reads: Option<&'a BTreeMap<String, ExecutionResourceRequest>>,
+        writes: Option<&'a BTreeMap<String, ExecutionResourceRequest>>,
+    },
+}
+
+#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 impl CanonicalSourceFrontend {
+    /// Compile against the host's explicit grants. Standalone projections
+    /// without a read map keep live observations as resource requirements.
+    pub fn compile_document_projection_with_grants(
+        &self,
+        entry: &str,
+        document: &DocumentSyntax,
+        catalog: Option<Arc<mech_core::FunctionCatalog>>,
+        schemas: &BTreeMap<String, SchemaDraft>,
+        external: &BTreeSet<String>,
+        published: &BTreeSet<String>,
+        options: Optimizations,
+        reads: Option<&BTreeMap<String, ExecutionResourceRequest>>,
+        writes: Option<&BTreeMap<String, ExecutionResourceRequest>>,
+        value_modules: Option<&BTreeSet<String>>,
+        resolve: impl FnMut(&str, &str) -> Result<Option<(String, SchemaDraft)>, String>,
+    ) -> Result<(CanonicalSourceProgram, Option<CanonicalSourceProgram>), SourceSemanticError> {
+        self.compile_document_projection(
+            entry,
+            document,
+            catalog,
+            schemas,
+            external,
+            published,
+            options,
+            ProjectionResources::Granted { reads, writes },
+            value_modules,
+            resolve,
+        )
+    }
+
+    /// External values enter checking through their schemas. Keep admitted
+    /// observations as input edges until splitting defaults or static outputs.
+    pub fn compile_document_projection(
+        &self,
+        entry: &str,
+        document: &DocumentSyntax,
+        catalog: Option<Arc<mech_core::FunctionCatalog>>,
+        schemas: &BTreeMap<String, SchemaDraft>,
+        external: &BTreeSet<String>,
+        published: &BTreeSet<String>,
+        options: Optimizations,
+        resources: ProjectionResources<'_>,
+        value_modules: Option<&BTreeSet<String>>,
+        resolve: impl FnMut(&str, &str) -> Result<Option<(String, SchemaDraft)>, String>,
+    ) -> Result<(CanonicalSourceProgram, Option<CanonicalSourceProgram>), SourceSemanticError> {
+        let reads = match resources {
+            ProjectionResources::Runtime => None,
+            ProjectionResources::Granted { reads, .. } => reads,
+        };
+        let setup = |message| internal(SourceSemanticAnchor::for_node(document.syntax()), message);
+        let mut module = Module::empty(
+            entry,
+            document.syntax(),
+            CatalogScope::new(catalog.clone()).map_err(setup)?,
+        )
+        .map_err(setup)?;
+        module.external_definitions.clone_from(external);
+        module.planning_reads = reads.cloned();
+        let mut exports = Vec::new();
+        let module = self.collect_checked_module(
+            document,
+            Default::default(),
+            module,
+            Some(schemas),
+            value_modules,
+            (reads.is_some() && value_modules.is_some()).then_some(&mut exports),
+            resolve,
+        )?;
+        if let ProjectionResources::Granted { writes, .. } = resources {
+            for action in module.requirements() {
+                if action.protocol == ProviderAction::Sample {
+                    continue;
+                }
+                let context = module
+                    .context_for_provider(&action.provider)
+                    .ok_or_else(|| setup("missing provider context".into()))?;
+                let request = action
+                    .request(context, &self.provider_bases)
+                    .map_err(setup)?;
+                if action.protocol == ProviderAction::Take {
+                    return Err(setup(
+                        "explicit host projections cannot detach an effect".into(),
+                    ));
+                }
+                if !writes.is_some_and(|grants| grants.values().any(|grant| *grant == request)) {
+                    // Keep the target's spelling and source range for direct
+                    // writes. A callback can require a write before it is called.
+                    for stmt in &module.globals {
+                        if let Some(checked) = stmt.checked.get()
+                            && let Some(write) = &checked.write
+                            && let Some(provider) = module.context_provider(&write.context)
+                            && action.matches_port(
+                                provider,
+                                &write.path,
+                                &write.operation,
+                                write.intent,
+                                &checked.kind,
+                            )
+                        {
+                            let target = format!("{}/{}", write.context, write.path);
+                            return Err(SourceSemanticError::unbound_resource_send(
+                                &target,
+                                stmt.checked.source.as_ref().unwrap_or(document.syntax()),
+                            ));
+                        }
+                    }
+                    return Err(SourceSemanticError::unbound_resource_send(
+                        &format!("{context}/{}", request.path),
+                        document.syntax(),
+                    ));
+                }
+            }
+        }
+        let mut program = Program::default();
+        program.link(module)?;
+        let mut projection = (!external.is_empty()).then(output_projection::InputDefaults::default);
+        let graph = self.emit_checked_graph(
+            &[(0, entry, document.clone())],
+            1,
+            &program,
+            catalog,
+            options,
+            typed_calls::Publication::Document(published, &exports),
+            projection.as_mut(),
+        )?;
+        // Host samples store the representation alone. A synthetic output
+        // can carry a unit even when the caller selected no named quantity.
+        for name in published {
+            if let Some(output) = graph.named_output(name)
+                && graph.output_keys.contains_key(&(output as u32))
+            {
+                return Err(setup(format!(
+                    "host port {name} would lose its checked kind"
+                )));
+            }
+        }
+        if let Some(projection) = projection {
+            let (live, init) = projection.split(graph)?;
+            Ok((live, Some(init)))
+        } else {
+            Ok((graph, None))
+        }
+    }
+
     /// Check retained syntax against body-free dependencies. The canonical
     /// collector owns document structure, participation and source ranges.
     pub fn check_module(

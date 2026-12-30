@@ -90,6 +90,8 @@ pub(crate) use declarations::{Declarations, Role};
 
 #[path = "document_lowering.rs"]
 mod document_lowering;
+#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+pub use document_lowering::ProjectionResources;
 use document_lowering::document_functions::{CallArgument, ResolvedDocumentCall};
 #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 pub(crate) use document_lowering::{PendingEnums, RetainedMember, document_fsms::DeclaredFsm};
@@ -955,6 +957,16 @@ pub struct SourceSemanticError {
 }
 
 impl SourceSemanticError {
+    pub(crate) fn unbound_resource_send(target: &str, syntax: &SyntaxNode) -> Self {
+        Self {
+            code: "source-semantics/unbound-resource-send",
+            message: format!(
+                "canonical resource send {target} has no resolved context binding"
+            ),
+            anchor: SourceSemanticAnchor::for_node(syntax),
+        }
+    }
+
     pub(crate) fn empty_document(anchor: SourceSemanticAnchor) -> Self {
         Self {
             code: "source-semantics/empty-document",
@@ -10539,13 +10551,7 @@ impl SemanticBuilder {
             .get(target_name)
             .filter(|request| request.intent == intent)
             .cloned()
-            .ok_or_else(|| SourceSemanticError {
-                code: "source-semantics/unbound-resource-send",
-                message: format!(
-                    "canonical resource send {target_name} has no resolved context binding"
-                ),
-                anchor: SourceSemanticAnchor::for_node(syntax),
-            })?;
+            .ok_or_else(|| SourceSemanticError::unbound_resource_send(target_name, syntax))?;
         let (value, _) = self.expression(expression)?;
         self.check_context_payload(path, value)?;
         self.emit_resource_effect(target_name, value, syntax, request, None)
