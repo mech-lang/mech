@@ -437,6 +437,84 @@ fn linked_emission_rejects_substituting_an_unchecked_document() {
 
 #[cfg(all(feature = "compiler", not(feature = "no_std")))]
 #[test]
+fn set_symbols_use_operator_exports_without_exposing_internal_names() {
+    use mech_engine::draft16::Program;
+    use mech_syntax::draft16::parse_document;
+
+    let mut builder = FunctionCatalogBuilder::new();
+    let operators = [
+        ("1u64", "∈", "set/element-of"),
+        ("2u64", "∉", "set/not-element-of"),
+        ("{1u64,2u64}", "⊃", "set/proper-superset"),
+        ("{1u64,2u64}", "Δ", "set/symmetric-difference"),
+    ];
+    for (_, _, name) in operators {
+        let operation = builder
+            .insert_maintained_specializer_with_contracts(
+                name,
+                vec![mech_core::maintained_operation_contract(name, 2, false).unwrap()],
+                Arc::new(MetadataOnly),
+            )
+            .unwrap();
+        builder
+            .insert_export(FunctionExport {
+                operation,
+                canonical_name: name.into(),
+                module: None,
+                item: None,
+                exposure: FunctionExposure::Internal,
+            })
+            .unwrap();
+    }
+    let host = Arc::new(builder.build().unwrap());
+    let empty = Arc::new(FunctionCatalog::empty());
+    let frontend = CanonicalSourceFrontend::default();
+    for (left, symbol, name) in operators {
+        let doc = parse_document(&format!("answer := {left} {symbol} {{1u64}}\nanswer")).unwrap();
+        let named = parse_document(&format!("answer := {name}({left}, {{1u64}})")).unwrap();
+        assert!(
+            frontend
+                .check_module(&named, "app", &[], Some(host.clone()))
+                .is_err()
+        );
+        assert!(
+            frontend
+                .check_module(&doc, "app", &[], Some(empty.clone()))
+                .is_err()
+        );
+        let ordinary = frontend
+            .compile_document_with_catalog(&doc, host.clone())
+            .unwrap();
+        for catalog in [None, Some(host.clone())] {
+            let module = frontend.check_module(&doc, "app", &[], catalog).unwrap();
+            let mut program = Program::default();
+            program.link(module).unwrap();
+            let compile = |catalog| {
+                frontend.compile_checked_roots(
+                    &[(0, "app", doc.clone())],
+                    &program,
+                    catalog,
+                    Default::default(),
+                )
+            };
+            let checked = compile(host.clone()).unwrap();
+            for graph in [&ordinary, &checked] {
+                assert!(
+                    graph
+                        .source_map()
+                        .nodes
+                        .iter()
+                        .any(|node| node.operation == name)
+                );
+                graph.compile_artifact().unwrap();
+            }
+            assert!(compile(empty.clone()).is_err());
+        }
+    }
+}
+
+#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+#[test]
 fn checked_catalog_replacement_must_keep_the_selected_export_declaration_and_contract() {
     use mech_core::{ObservationContract, ObservationReplayPolicy};
     use mech_engine::draft16::Program;

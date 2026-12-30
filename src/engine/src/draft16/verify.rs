@@ -144,7 +144,8 @@ impl CheckedCall {
             };
             if selected.candidate_ids.is_empty()
                 || selected.conversions.len() != count
-                || matches!(&call.binding, catalog::CatalogBinding::Export(e)
+                || matches!(&call.binding,
+                    catalog::CatalogBinding::Export(e) | catalog::CatalogBinding::InternalOperator(e)
                     if !call.binding.accepts(e))
                 || call.contract.interaction != mech_core::ExternalInteraction::Pure
                 || self.signature.writes != Some(0)
@@ -522,7 +523,7 @@ impl Verify<'_> {
         &self,
         call: &CheckedCall,
         count: usize,
-        logical: Option<mech_syntax::document::CanonicalOperator>,
+        symbol: Option<mech_syntax::document::CanonicalOperator>,
     ) -> Result<()> {
         call.verify(count)?;
         let binding = match &call.target {
@@ -530,16 +531,17 @@ impl Verify<'_> {
             _ => None,
         };
         let deferred = matches!(binding, Some(catalog::CatalogBinding::Operator(_)));
-        if let Some(operator) = logical {
+        if let Some(operator) = symbol {
             let standalone = self
                 .linked
                 .module(self.module)
                 .is_some_and(|m| m.catalog.distribution.is_none());
-            let expected = catalog::logical_name(operator, call.inputs.iter());
+            let expected = catalog::operator_name(operator, call.inputs.iter());
             if deferred != standalone || !binding.is_some_and(|b| b.name() == expected) {
-                return Err("misbound logical operation".into());
+                return Err("misbound catalog operator".into());
             }
-        } else if deferred {
+        } else if deferred || matches!(binding, Some(catalog::CatalogBinding::InternalOperator(_)))
+        {
             return Err("missing catalog export for named call".into());
         }
         if call.summary.checks_before_return && !self.checks_before_return {
@@ -700,7 +702,7 @@ impl Verify<'_> {
                         ));
                     }
                 }
-                self.call(call, args.len(), site.logical())
+                self.call(call, args.len(), site.catalog_operator())
                     .map_err(|msg| Failure(site.source.clone(), msg))?;
                 for (req, path) in call.summary.observations().zip(&call.observations) {
                     if !args.iter().enumerate().any(|(i, arg)| {
@@ -1629,6 +1631,8 @@ mod tests {
             ("1u64 ∨ 2", "bits/or"),
             ("1 ∧ 2u64", "bits/and"),
             ("1u64 ^^ 2u64", "bits/xor"),
+            ("1u64 ∈ {1u64}", "set/element-of"),
+            ("2u64 ∉ {1u64}", "set/not-element-of"),
         ] {
             let mut module = Module::compile("app", &format!("x := {source}"), &[]).unwrap();
             let Form::Define {
@@ -1656,7 +1660,7 @@ mod tests {
                 .verify_checked(|n, message| (n.unwrap().range(), message))
                 .err()
                 .expect("a different primitive cannot reuse the same ports");
-            assert_eq!(failure, (node.range(), "misbound logical operation".into()));
+            assert_eq!(failure, (node.range(), "misbound catalog operator".into()));
         }
         for source in ["true ∨ 1u64", "1u32 ∧ 2u32", "¬1u64", "1 ∧ 2", "1.5 ⊕ 2u64"] {
             assert!(Module::compile("app", &format!("x := {source}"), &[]).is_err());
@@ -1691,7 +1695,7 @@ mod tests {
         assert!(!Export(alternate.clone()).accepts(&alternate));
 
         for (source, message) in [
-            (symbolic, "misbound logical operation"),
+            (symbolic, "misbound catalog operator"),
             (
                 "+> bits\nx := bits/xor(1u64, 2u64)",
                 "missing catalog export for named call",

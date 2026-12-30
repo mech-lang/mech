@@ -673,15 +673,15 @@ impl Frame<'_> {
                 "source-semantics/invalid-call-argument: {name} has no named parameters"
             ));
         }
-        let logic = site.and_then(instruction::Site::logical);
+        let symbol = site.and_then(instruction::Site::catalog_operator);
         if machine.is_none()
-            && logic.is_none()
+            && symbol.is_none()
             && let Some(Export::Constructor(decl)) = self.module.symbols.get(name)
         {
             return self.construct(decl, args, site);
         }
         let operation = if machine.is_none()
-            && logic.is_none()
+            && symbol.is_none()
             && !self.module.symbols.contains_key(name)
             && !self.locals.bindings.contains_key(name)
             && !self.captures.contains_key(name)
@@ -709,7 +709,7 @@ impl Frame<'_> {
         // need the argument kinds. In either case visit each argument once.
         let mut raw = Vec::with_capacity(args.len());
         let mut catalog = None;
-        let target = if operation.is_some() || logic.is_some() {
+        let target = if operation.is_some() || symbol.is_some() {
             let selected = if let Some((value, resolved)) = receiver {
                 raw.push(value);
                 Some(resolved)
@@ -721,16 +721,19 @@ impl Frame<'_> {
             };
             // Symbolic operators cannot be shadowed by call aliases. Choose
             // the catalog operation after checking both operands in order.
-            let op = if let Some(operator) = logic {
+            let op = if let Some(operator) = symbol {
                 let word = Kind::Numeric(NumericKind::scalar(Repr::U64));
-                if raw.len() == 2 && raw.iter().any(|v| v.kind == word) {
+                if crate::source_semantics::logic_operator(operator, true).is_some()
+                    && raw.len() == 2
+                    && raw.iter().any(|v| v.kind == word)
+                {
                     for v in &mut raw {
                         if v.kind == Kind::Any {
                             *v = self.convert(v.clone(), &word, Destination::Operand)?;
                         }
                     }
                 }
-                let target = super::catalog::logical_name(operator, raw.iter().map(Value::kind));
+                let target = super::catalog::operator_name(operator, raw.iter().map(Value::kind));
                 catalog::CatalogBinding::operator(
                     target,
                     self.module.catalog.distribution.as_deref(),

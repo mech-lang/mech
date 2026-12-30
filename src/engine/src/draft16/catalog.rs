@@ -18,6 +18,8 @@ pub(super) type Selection = (ResolvedOverload, ResolvedOutputSchemaRule);
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum CatalogBinding {
     Export(FunctionExport),
+    /// Some installed set primitives are reachable only through syntax.
+    InternalOperator(FunctionExport),
     Operator(&'static str),
 }
 
@@ -30,22 +32,37 @@ impl CatalogBinding {
         primitive
             .resolve(catalog)
             .cloned()
-            .map(Self::Export)
+            .map(|export| match export.exposure {
+                FunctionExposure::Internal => Self::InternalOperator(export),
+                _ => Self::Export(export),
+            })
             .ok_or_else(|| format!("missing catalog operator {name}"))
     }
 
     pub(crate) fn name(&self) -> &str {
         match self {
-            Self::Export(export) => &export.canonical_name,
+            Self::Export(export) | Self::InternalOperator(export) => &export.canonical_name,
             Self::Operator(name) => name,
         }
     }
 
     pub(super) fn accepts(&self, export: &FunctionExport) -> bool {
-        export.exposure != FunctionExposure::Internal
-            && export.operation == OperationId::from_name(self.name())
+        use mech_syntax::document::CanonicalOperator::{
+            ElementOf, NotElementOf, ProperSuperset, SymmetricDifference,
+        };
+        let internal = export.exposure == FunctionExposure::Internal;
+        // These set primitives have syntax but no callable prelude name.
+        if internal
+            && ![ElementOf, NotElementOf, ProperSuperset, SymmetricDifference]
+                .into_iter()
+                .any(|op| crate::source_semantics::catalog_operator(op) == Some(self.name()))
+        {
+            return false;
+        }
+        export.operation == OperationId::from_name(self.name())
             && match self {
-                Self::Export(selected) => selected == export,
+                Self::Export(selected) => !internal && selected == export,
+                Self::InternalOperator(selected) => internal && selected == export,
                 Self::Operator(name) => export.canonical_name == *name,
             }
     }
@@ -58,12 +75,14 @@ impl CatalogBinding {
     }
 }
 
-pub(super) fn logical_name<'a>(
+pub(super) fn operator_name<'a>(
     op: mech_syntax::document::CanonicalOperator,
     mut inputs: impl Iterator<Item = &'a Kind>,
 ) -> &'static str {
     let words = inputs.all(|k| k == &Kind::Numeric(NumericKind::scalar(Repr::U64)));
-    crate::source_semantics::logic_operator(op, words).expect("logical operator")
+    crate::source_semantics::logic_operator(op, words)
+        .or_else(|| crate::source_semantics::catalog_operator(op))
+        .expect("catalog operator")
 }
 
 pub(super) fn argument(value: &Value) -> Result<ResolvedType> {
