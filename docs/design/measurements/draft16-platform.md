@@ -8179,7 +8179,7 @@ features and toolchains as the [preceding checks](#reproduction). The set cases 
 
 ### Compiler merge tracker
 
-**39 of 188 original failures recovered (20.7%).** The four ordinary
+**74 of 188 original failures recovered (39.4%).** The four ordinary
 document entry points still use `compile_document_with_options`. In
 an isolated checkout the trial redirects those callers through
 `collect_checked_module`, `Program::link` and `emit_checked_graph`.
@@ -8196,10 +8196,14 @@ remains open.
 | `f223fe57cf` standalone operations | 1,412 | 154 | 34 | 0 | 0 |
 | `be90566d9b` after the stack conflict fix | 1,412 | 154 | 34 | 0 | 0 |
 | `5b7727db18` resolved callers and exact indices | 1,418 | 149 | 39 | 0 | 0 |
+| `075515dfe9` nested matrix updates | 1,438 | 131 | 57 | 0 | 0 |
+| `cebaaf0a38` fields and parent addresses | 1,442 | 128 | 60 | 0 | 0 |
+| Standalone name and import checks during development | 1,453 | 118 | 70 | 0 | 0 |
+| `4815b7231d` live catalog dimensions | 1,458 | 114 | 74 | 0 | 0 |
 
 `scripts/draft16_merge_progress.py` at `ee83a4e495` pins the sorted
 suite, name and outcome of all 1,560 original tests. Credit requires
-the same test in the same suite to pass. Seven new passing tests
+the same test in the same suite to pass. Twelve new passing tests
 contribute to the total passed, with no effect on the recovery count.
 The script rejects incomplete, filtered and duplicate results. Use
 `--json` for individual names. The separate language ledger still has
@@ -8208,7 +8212,7 @@ witnesses, ownership and provider authorization before use.
 
 | Where the trial still fails | Count |
 | --- | ---: |
-| Document state | 62 |
+| Document state | 27 |
 | Source semantics | 66 |
 | Engine library | 9 |
 | Call literal context | 5 |
@@ -8216,12 +8220,147 @@ witnesses, ownership and provider authorization before use.
 | Source review | 2 |
 
 The remaining failures include unsupported payload patterns,
-nested mutable selectors, wildcard schemas, unresolved imports
+coordinate-pair updates, wildcard schemas, unresolved imports
 and different diagnostic locations. The trial reports some collection
 errors at the document root. Those failures still count until the
 source diagnostic and range agree. The five library and 19 integration
 failures in the EKF group all pass, including the complete trace,
 nonfinite rejection, retry and bytecode round trip.
+
+#### Reading the three counts
+
+At 188 of 188, every original failure would pass with the four document
+entry points redirected. The trial must also have zero new failures,
+missing tests and ignores. Removing the production split requires
+checking the real callers, diagnostics, imports, publication order and
+artifact behavior after the cutover. In particular, adding an unrelated
+import must leave the result and failure order unchanged.
+
+The [language ledger](draft16-platform.csv) counts groups with evidence
+across revisions. All 283 need evidence, including C-0603. The
+[release checklist](https://github.com/mech-lang/mech/issues/1032)
+tracks 38 required issues separately. Landing still requires a verified
+integration tree and normal review.
+
+#### Nested updates, fields and live dimensions
+
+At `4815b7231d` the trial recovered 35 additional original tests since
+`b256c806a5`. All 35 are in `canonical_document_state`. The four new
+regression tests have no effect on the 188-test denominator. The ledger
+adds 13 named controls to C-0603 and leaves the group partial.
+
+* **Nested matrix updates** (`075515dfe9`, 18 recoveries).
+  `Form::Update` used to reject a second subscript during checking.
+  `Frame::indexed_place` now composes addresses in the preceding view.
+  `verify_place` checks the mutable root, each view, the operation and
+  the receiving site before emission. Six altered plans fail this check.
+  Both `document_selected_update` and `matrix_update` use
+  `MatrixAssignment` to emit the existing ordered resident operation.
+  The separate `document_nested_matrix_update` and its call are gone.
+  A projected read is only needed for coordinates or relative bounds.
+  A repeated row produces 14 then 18, including after decoding with
+  optimization off and on. The full trial also covers logical masks,
+  sparse updates, promotion, broadcast, rational powers, signed zero,
+  overflow rollback and a successful retry.
+* **Fields and parent addresses** (`cebaaf0a38`, three recoveries).
+  The old table update intercepted a field beside an index while
+  checking records. A matrix of records also lacked a payload schema
+  at emission. `Frame::update_cell` and its separate update path are
+  gone. `table_place` locates a table cell and the common assignment
+  path checks and stores the replacement. `resolve_cell` retains
+  parent addresses and rebuilds them in reverse order.
+  `record_schema`, `select_fields` and `replace_fields` share field
+  order and layout between callers. A swap yields 21 then 12 across
+  turns in the original and decoded artifacts.
+* **Standalone calls** (`f9d6eb7061`, ten recoveries). Qualified public
+  math and matrix calls previously failed during name resolution.
+  `CatalogScope` supplies standalone declarations alongside the matrix
+  prelude and reduction exports. `call_with_receiver` uses the retained
+  binding at selection. An early version exposed syntax-only strict
+  equality and a name hidden by an alias, breaking three tests.
+  Public declarations and module import selections now limit lookup.
+  The verifier checks the original spelling. A standalone reference
+  cannot authorize a configured distribution. The final run passed all
+  three negative controls, plus the new spelling and visibility test.
+* **Live dimensions** (`4815b7231d`, four recoveries).
+  `platform_kind` previously rejected computed widths and
+  `select_catalog_call` demanded a constant input length and count for
+  every matrix combination. Normalized expressions remain on the
+  resolved ports. A fixed count and input refine both axes. Otherwise
+  the resident operation obtains the dimensions from the actual inputs.
+  Choosing two of four yields a 2 by 6 matrix. Impossible constant
+  selections still fail during checking. The first new test paired a
+  stored floating count with unsigned lanes. The corrected test uses
+  an unsigned count and retains the existing mixed-kind rejection.
+
+| Revision | Production added / deleted | Tests added / deleted |
+| --- | ---: | ---: |
+| `075515dfe9` | 718 / 386 | 121 / 0 |
+| `cebaaf0a38` | 428 / 271 | 67 / 40 |
+| `f9d6eb7061` | 88 / 16 | 39 / 0 |
+| `4815b7231d` | 31 / 22 | 28 / 0 |
+| Sum of commits | 1,265 / 695 | 255 / 40 |
+
+The totals count inline tests as tests and include changes to the
+same lines in successive commits. The net production increase is 570
+lines. The end-to-end diff below counts each changed line once.
+
+```text
+git diff --numstat b256c806a5 4815b7231d
+305  41  src/engine/src/draft16/aggregate.rs
+18  12  src/engine/src/draft16/call.rs
+38  26  src/engine/src/draft16/catalog.rs
+42  100  src/engine/src/draft16/eval.rs
+55  8  src/engine/src/draft16/instruction.rs
+15  3  src/engine/src/draft16/operands.rs
+86  110  src/engine/src/draft16/table.rs
+316  54  src/engine/src/draft16/verify.rs
+166  95  src/engine/src/source_semantics/document_assignment.rs
+49  0  src/engine/src/source_semantics/document_imports.rs
+55  39  src/engine/src/source_semantics/frontend.rs
+214  166  src/engine/src/source_semantics/typed_aggregates.rs
+80  0  src/engine/tests/canonical_document_state.rs
+```
+
+The retirement audit still exits 1. The seven original files at
+`7e6bf7f6fa` totaled 4,754 lines.
+The remaining `typed_aggregates.rs` (1,593), `typed_calls.rs` (2,015)
+and `typed_scalar.rs` (2,019) total 5,627 lines, up 48 from
+`b256c806a5`. The audited symbol list has zero hits. Independent
+document routing, declaration and call decisions, payload patterns,
+control and handler lowering remain open in
+[#1034](https://github.com/mech-lang/mech/issues/1034).
+
+At `4815b7231d` the production engine passed all 1,572 tests. The
+runtime passed 1,790 with one manual profiler ignored. All 36 standard
+library and GPU caller tests passed. Six engine profiles and core
+`no_std` built. Both architecture scripts passed along with 82
+architecture tests and three tracker tests. The reference audit
+verified 577 rows across 88 revisions. The 13 new controls in the
+partial group were checked separately against their source revisions
+and the production engine log.
+
+The sparse checkout omits the native input fixture. The native
+rerun used an isolated copy with `hosts/gpu/tests/fixtures/native`
+from the tested commit. All 76 outcomes matched the previous run,
+with 60 passing, 14 failing and two ignored. The failures remain
+open in [#1055](https://github.com/mech-lang/mech/issues/1055).
+
+Run the [production commands](#reproduction) and the two consumer
+commands under [resolved source API and exact indices](#resolved-source-api-and-exact-indices).
+The full trial uses the engine command with the four roots redirected
+in a disposable copy. Run
+`python3 scripts/draft16_merge_progress.py "$EXPERIMENT/cut-sets.log" "$EXPERIMENT/consolidated.log"`
+on the complete logs.
+
+The private index and an independent tree merge produced identical
+trees for the 13 changed source and test paths against the saved
+#1030 and #1031 rehearsals (`0a13f80fca28` and `92d3a8340b08`).
+The direct merge with #1031 at `84baae8fb8` still conflicts in
+`hosts/gpu/examples/polybench_qualification.rs`. The old #1000/#1001
+pair retains five conflicts. The #1020 MachSuite merge tree was clean.
+These are local rehearsals. Hosted checks, review and landing on
+`integration/v0.4` remain open.
 
 #### Decisions now shared
 
