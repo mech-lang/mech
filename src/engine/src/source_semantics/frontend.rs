@@ -970,6 +970,15 @@ impl ContextRecords {
     }
 }
 
+/// A configured export owns its operation set. Only an actual observation
+/// contributes a path for schema planning.
+#[derive(Clone, Debug)]
+pub(crate) struct ImportedContext {
+    pub base_uri: String,
+    pub operations: Vec<String>,
+    pub reads: BTreeSet<String>,
+}
+
 /// Engine entry point for canonical typed source.
 #[derive(Clone, Debug)]
 pub struct CanonicalSourceFrontend {
@@ -980,7 +989,7 @@ pub struct CanonicalSourceFrontend {
     checked_contexts: Option<Arc<ContextRecords>>,
     nominal_origin: Option<CanonicalNominalPath>,
     imported_enum_qualifiers: BTreeMap<NominalKey, String>,
-    imported_contexts: BTreeMap<String, (String, Vec<String>)>,
+    imported_contexts: BTreeMap<String, ImportedContext>,
 }
 
 #[expect(
@@ -1070,7 +1079,41 @@ impl CanonicalSourceFrontend {
         uri: String,
         operations: Vec<String>,
     ) {
-        self.imported_contexts.insert(selector, (uri, operations));
+        self.imported_contexts.insert(
+            selector,
+            ImportedContext {
+                base_uri: uri,
+                operations,
+                reads: BTreeSet::new(),
+            },
+        );
+    }
+
+    /// A readable export needs the admitted lexical paths before checking.
+    pub fn has_imported_reads(&self) -> bool {
+        self.imported_contexts
+            .values()
+            .any(|export| export.operations.iter().any(|op| op == "read"))
+    }
+
+    /// Record the paths only. The checked resolver still supplies schemas
+    /// and admission separately verifies every grant.
+    pub fn resolve_imported_read_paths(
+        &mut self,
+        reads: &BTreeMap<String, mech_core::ExecutionResourceRequest>,
+    ) {
+        for export in self.imported_contexts.values_mut() {
+            export.reads.clear();
+            if export.operations.iter().any(|op| op == "read") {
+                for read in reads.values() {
+                    if read.intent == mech_core::ResourceIntent::Read
+                        && read.base_uri == export.base_uri
+                    {
+                        export.reads.insert(read.path.clone());
+                    }
+                }
+            }
+        }
     }
 
     /// Preserve the value at an authored source boundary without inserting syntax.

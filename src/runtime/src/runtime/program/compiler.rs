@@ -1068,6 +1068,10 @@ impl<'a> ProgramCompilerView<'a> {
                 }
             }
         }
+        if frontend.has_imported_reads() {
+            // These paths already came from the admitted requests for this root.
+            pending = None;
+        }
         let mut inferred = None;
         let mut planning_error = None;
         let (live, defaults) = frontend
@@ -1914,12 +1918,14 @@ impl<'a> ProgramCompilerView<'a> {
             };
             // A single root has no earlier producer to authorize. Defer
             // schema requests to the first use during projection.
-            let requests = if graph.units.len() == 1 {
+            if graph.units.len() == 1 {
                 self.materialize_inline_context_imports(
                     &unit.index.root.program_imports(),
                     &mut frontend,
                     None,
                 )?;
+            }
+            let requests = if graph.units.len() == 1 && !frontend.has_imported_reads() {
                 CanonicalDocumentRequests::default()
             } else {
                 self.canonical_document_requests(&mut frontend, &unit.index.root, &doc.document())?
@@ -2132,6 +2138,7 @@ impl<'a> ProgramCompilerView<'a> {
                 .resolve_observation_origins(document, &reads)
                 .map_err(|error| canonical_compilation_error(error.to_string()))?;
         }
+        frontend.resolve_imported_read_paths(&reads);
         Ok(CanonicalDocumentRequests {
             reads,
             writes,

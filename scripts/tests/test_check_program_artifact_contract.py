@@ -143,6 +143,8 @@ class ProgramArtifactContractTests(unittest.TestCase):
         self.assert_owner_rejects("fn lower_document_bindings(", "bind_canonical_live_reads", "unchecked_reads")
         self.assert_owner_rejects("fn admit_document_inputs(", "canonical_document_requests", "unchecked")
         self.assert_owner_rejects("fn admit_document_inputs(", "materialize_inline_context_imports", "unchecked")
+        self.assert_owner_rejects("fn admit_document_inputs(", "has_imported_reads", "unchecked")
+        self.assert_owner_rejects("fn canonical_document_requests(", "resolve_imported_read_paths", "unchecked")
         for token in ("resolve_optional", "context_export", "register_context_import"):
             with self.subTest(token=token):
                 self.assert_owner_rejects("fn materialize_inline_context_imports(", token, "unchecked")
@@ -266,6 +268,8 @@ class ProgramArtifactContractTests(unittest.TestCase):
             ("fn checked_observation_schema(", "canonical_planned_read_schema"),
             ("fn checked_observation_schema(", "request.context_name.clone(), schema"),
             ("fn check_source_modules(", "materialize_inline_context_imports"),
+            ("fn check_source_modules(", "has_imported_reads"),
+            ("fn check_source_modules(", "resolve_imported_read_paths"),
             ("fn check_source_modules(", "Self::nested_selector"),
             ("fn check_source_modules(", "Self::require_named_export"),
             ("fn check_source_modules(", "selectors.push"),

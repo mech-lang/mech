@@ -1,5 +1,5 @@
 use super::*;
-use crate::source_semantics::{Declarations, Role, recursive};
+use crate::source_semantics::{Declarations, ImportedContext, Role, recursive};
 
 type ReadResolver<'a> =
     dyn FnMut(&str, &str) -> Result<Option<(String, mech_core::SchemaDraft)>> + 'a;
@@ -162,7 +162,7 @@ impl Module {
         self,
         members: impl Iterator<Item = crate::source_semantics::RetainedMember>,
         linked: LinkedModuleImports<'_>,
-        providers: &BTreeMap<String, (String, Vec<String>)>,
+        providers: &BTreeMap<String, ImportedContext>,
         mut declarations: Declarations,
         mut enums: crate::source_semantics::PendingEnums<'_>,
         resolve: &mut ReadResolver<'_>,
@@ -221,6 +221,7 @@ impl Module {
                         &mut nested,
                         &mut declarations,
                         providers,
+                        resolve,
                     )
                     .map_err(|e| format!("{name}:{line}: {e}"))?,
                 Form::Export(s) => m.selections.push(s),
@@ -567,7 +568,8 @@ impl Module {
         imports: &BTreeMap<&str, &Interface>,
         nested: &mut std::vec::IntoIter<FileImport<'_>>,
         declarations: &mut Declarations,
-        providers: &BTreeMap<String, (String, Vec<String>)>,
+        providers: &BTreeMap<String, ImportedContext>,
+        resolve: &mut ReadResolver<'_>,
     ) -> Result<()> {
         use mech_syntax::document::{AstNode, CanonicalModuleImportBodySyntax as Import};
         use syntax::retained::{kirby, text};
@@ -589,7 +591,7 @@ impl Module {
                 payload,
             };
             let export = providers.get(&selector);
-            let provider = export.map_or(selector.as_str(), |(uri, _)| uri.as_str());
+            let provider = export.map_or(selector.as_str(), |e| e.base_uri.as_str());
             let mut view = match effects::cli_endpoint(provider) {
                 Some("stdout" | "stderr") => vec![
                     port(":write", "line", None),
@@ -603,11 +605,30 @@ impl Module {
                     // including the row count, in its read schema.
                     port(":read", "bytes", Some(effects::cli_payload("bytes"))),
                 ],
+                None if let Some(export) = export => {
+                    let mut ports = Vec::new();
+                    for op in &export.operations {
+                        match op.as_str() {
+                            // Unused paths can appear in a narrowed view.
+                            // Only an observed path gets a usable schema.
+                            "read" => {
+                                ports.push(port(":read", "*", None));
+                                ports.extend(
+                                    export.reads.iter().map(|path| port(":read", path, None)),
+                                );
+                            }
+                            "write" => ports.push(port(":write", "*", None)),
+                            _ => (),
+                        }
+                    }
+                    ports
+                }
                 _ => return Err(format!("unresolved provider {selector}")),
             };
-            if let Some((_, operations)) = export {
+            if let Some(export) = export {
                 view.retain(|a| {
-                    operations
+                    export
+                        .operations
                         .iter()
                         .any(|op| a.operation.trim_start_matches(':') == op)
                 });
@@ -617,7 +638,13 @@ impl Module {
                     ));
                 }
             }
-            return self.bind_view(name, provider, view, &mut |_, _| Ok(None));
+            return self.bind_view(name, provider, view, &mut |base, path| {
+                if path == "*" {
+                    Ok(None)
+                } else {
+                    resolve(base, path)
+                }
+            });
         }
         if let Some(items) = self.catalog.select(&root, body)? {
             for (local, export) in &items {

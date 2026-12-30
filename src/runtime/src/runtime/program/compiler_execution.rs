@@ -443,7 +443,7 @@ impl ProgramCompilerView<'_> {
         let multiple = documents.requested > 1;
         let mut roots = Vec::with_capacity(documents.units.len());
         let mut prior = None;
-        let mut reads = None;
+        let reads = std::cell::OnceCell::new();
         let mut program = Program::default();
         let mut interfaces: BTreeMap<&str, Interface> = BTreeMap::new();
         for &id in &documents.order {
@@ -466,53 +466,61 @@ impl ProgramCompilerView<'_> {
                 &mut compiler,
                 None,
             )?;
+            // Validate the entire closure before planning the first sample.
+            // Unused imports can require a view but never a live host read.
+            let admit = || {
+                reads
+                    .get_or_init(|| -> MResult<_> {
+                        if multiple || id >= documents.requested {
+                            let mut exports = BTreeMap::new();
+                            for &index in &documents.order {
+                                let source = &documents.units[index];
+                                self.preflight_linked_imports(
+                                    &source.index.root,
+                                    &imports[index],
+                                    &exports,
+                                )?;
+                                if let Some(uri) = source.uri() {
+                                    exports.insert(
+                                        uri,
+                                        source
+                                            .index
+                                            .root
+                                            .program_exports()
+                                            .into_iter()
+                                            .map(|e| e.name)
+                                            .collect(),
+                                    );
+                                }
+                            }
+                        }
+                        if multiple {
+                            documents.preflight_ordered_dependencies(&names)?;
+                        }
+                        let admitted = documents
+                            .units
+                            .iter()
+                            .map(|source| {
+                                self.canonical_document_requests(
+                                    &mut self.frontend(&source.document),
+                                    &source.index.root,
+                                    &source.document.document(),
+                                )
+                                .map(|requests| requests.reads)
+                            })
+                            .collect::<MResult<Vec<_>>>()?;
+                        Ok(admitted)
+                    })
+                    .as_ref()
+                    .map_err(Clone::clone)
+            };
+            if compiler.has_imported_reads() {
+                compiler.resolve_imported_read_paths(&admit()?[id]);
+            }
             let mut planning_error = None;
             let mut resolve = |provider: &str, path: &str| {
                 let mut lookup = || -> MResult<_> {
-                    let requests = match &mut reads {
-                        Some(previous) => previous,
-                        None => {
-                            if multiple || id >= documents.requested {
-                                let mut exports = BTreeMap::new();
-                                for &index in &documents.order {
-                                    let source = &documents.units[index];
-                                    self.preflight_linked_imports(
-                                        &source.index.root,
-                                        &imports[index],
-                                        &exports,
-                                    )?;
-                                    if let Some(uri) = source.uri() {
-                                        exports.insert(
-                                            uri,
-                                            source
-                                                .index
-                                                .root
-                                                .program_exports()
-                                                .into_iter()
-                                                .map(|e| e.name)
-                                                .collect(),
-                                        );
-                                    }
-                                }
-                            }
-                            if multiple {
-                                documents.preflight_ordered_dependencies(&names)?;
-                            }
-                            let admitted = documents
-                                .units
-                                .iter()
-                                .map(|source| {
-                                    self.canonical_document_requests(
-                                        &mut self.frontend(&source.document),
-                                        &source.index.root,
-                                        &source.document.document(),
-                                    )
-                                    .map(|requests| requests.reads)
-                                })
-                                .collect::<MResult<Vec<_>>>()?;
-                            reads.insert(admitted)
-                        }
-                    };
+                    let requests = admit()?;
                     self.checked_observation_schema(
                         &requests[id],
                         &mut context.checked_reads,

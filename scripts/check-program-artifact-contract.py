@@ -397,7 +397,10 @@ def validate_import_resolution(documents: str, execution: str) -> list[str]:
             "documents.units.iter().map(",
             "self.canonical_document_requests(",
             "collect::<MResult<Vec<_>>>()?;",
-            "reads.insert(admitted)",
+            "Ok(admitted)",
+            "ifcompiler.has_imported_reads(){",
+            "compiler.resolve_imported_read_paths(&admit()?[id]);",
+            "letrequests=admit()?;",
             "self.checked_observation_schema(&requests[id],&mutcontext.checked_reads,provider,path)",
             "Some(Arc::clone(&self.function_catalog))",
             "roots.push((id,name,doc.document()))",
@@ -436,6 +439,7 @@ def validate_canonical_compilation_product(program: str, runtime_compiler: str) 
         "fn admit_document_inputs(": (
             "for(id,unit)ingraph.units.iter().enumerate(){",
             "self.materialize_inline_context_imports(&unit.index.root.program_imports(),&mutfrontend,None)?;",
+            "ifgraph.units.len()==1&&!frontend.has_imported_reads(){",
             "self.canonical_document_requests(&mutfrontend,&unit.index.root,&doc.document())?",
             "result.insert(id,(frontend,requests));",
         ),
@@ -449,6 +453,7 @@ def validate_canonical_compilation_product(program: str, runtime_compiler: str) 
             "resolve_canonical_context_bindings(&contexts)?;",
             "frontend.context_requirements(document)",
             "context_operation(binding,&key.path,intent)?;",
+            "frontend.resolve_imported_read_paths(&reads);",
         ),
     }, forbidden=(".plan(", ".plan_read(", ".read(", "activate_external(")))
 

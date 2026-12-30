@@ -197,6 +197,142 @@ fn sensor_runtime(uses: Option<u64>) -> (MechRuntime, Sensor) {
     (runtime, sensor)
 }
 
+fn station_builder(sensor: &Sensor) -> RuntimeBuilder {
+    use mech_core::{ModuleManifestConfig, ModuleManifestExportConfig, ModuleManifestExportKind};
+    let exported = |name: &str, uri: &str, operation: &str| ModuleManifestExportConfig {
+        name: name.into(),
+        kind: ModuleManifestExportKind::Context,
+        base_uri: uri.into(),
+        operations: vec![operation.into()],
+    };
+    RuntimeBuilder::new()
+        .function_catalog(mech_stdlib::source_catalog())
+        .module_manifest(ModuleManifestConfig {
+            name: "station".into(),
+            exports: vec![
+                exported("clock", "test://a/frame", "read"),
+                exported("output", "scene://orbit/frame", "write"),
+            ],
+        })
+        .unwrap()
+        .resource_provider(Box::new(sensor.clone()))
+        .resource_provider(Box::new(super::ProductSceneProvider {
+            trace: Default::default(),
+            contract: super::ProductSceneContract::AtMostOnce,
+            prepare_delay: std::time::Duration::ZERO,
+        }))
+}
+
+#[test]
+fn imported_contexts_plan_only_used_paths_and_preserve_exported_operations() {
+    use mech_core::{ApplicationRequirement, ResourceIntent};
+    let sensor = Sensor::default();
+    let mut compiler = station_builder(&sensor).build_compiler().unwrap();
+    let header = "+> @src := station/clock\n+> @out := station/output\n";
+    let source = |body: &str| format!("{header}{body}\n");
+    compiler
+        .compile_source(&source("answer := 1.0\nanswer"))
+        .unwrap();
+    for denied in [
+        "@src/n <- 1.0",
+        "invalid := @out/points",
+        "value := @src/n\n@src/n <- value",
+    ] {
+        assert!(
+            compiler.compile_source(&source(denied)).is_err(),
+            "{denied}"
+        );
+    }
+    assert_eq!(sensor.planned.load(SeqCst), 0);
+    let product = compiler
+        .compile_source(&source(
+            "@view := @src{:read(n), :read(spare)}\nvalue := @view/n\nanswer := value + value\n@out/points <- [value answer]\nanswer",
+        ))
+        .unwrap();
+    assert_eq!(sensor.planned.load(SeqCst), 1);
+    assert_eq!(sensor.reads.load(SeqCst), 0);
+    let decoded = super::decode_program_artifact_bytecode_v1(product.bytecode()).unwrap();
+    assert_eq!(decoded.requirements(), product.artifact().requirements());
+    for (uri, path, operation, intent) in [
+        ("test://a/frame", "n", "read", ResourceIntent::Read),
+        (
+            "scene://orbit/frame",
+            "points",
+            "write",
+            ResourceIntent::Send,
+        ),
+    ] {
+        assert!(decoded.requirements().iter().any(|(_, req)| matches!(req,
+            ApplicationRequirement::Resource(r) if r.base_uri == uri && r.context_name == "frame"
+                && r.path == path && r.operation == operation && r.intent == intent
+        )));
+    }
+}
+
+#[test]
+fn linked_manifest_imports_check_all_grants_before_planning_the_used_path() {
+    use crate::SourceRequest;
+    use mech_core::{ApplicationRequirement, ResourceDelivery, ResourceIntent};
+
+    let sensor = Sensor::default();
+    let compile = |extra: &str| {
+        // Only the value-producing dependency owns a live sample.
+        // Its unused path must not be planned or retained.
+        let resolver = InMemorySourceResolver::new()
+            .with_string(
+                "data.mec",
+                "+> @src := station/clock\n@view := @src{:read(n), :read(spare)}\nreading := @view/n\n<+ reading",
+            )
+            .with_string("mathops.mec", "twice(x<f64>) => <f64> := x + x.\n<+ twice")
+            .with_string("main.mec", format!(
+                "+> ./data.mec\n+> ./mathops.mec\n{extra}answer := mathops/twice(data/reading)\nanswer"
+            ));
+        station_builder(&sensor)
+            .source_resolver(resolver)
+            .build_compiler()
+            .unwrap()
+            .compile_canonical_root(SourceRequest::new("main.mec"))
+    };
+    for (extra, denied) in [
+        (
+            "+> @src := station/clock\n@src/n <- 1.0\n",
+            "does not permit :write at n",
+        ),
+        (
+            "+> @out := station/output\nbad := @out/points\n",
+            "does not permit :read at points",
+        ),
+    ] {
+        let error = compile(extra).unwrap_err();
+        assert!(error.display_message().contains(denied), "{error:?}");
+        assert_eq!(sensor.planned.load(SeqCst), 0);
+        assert_eq!(sensor.reads.load(SeqCst), 0);
+    }
+    let product = compile("").unwrap();
+    assert_eq!(sensor.planned.load(SeqCst), 1);
+    assert_eq!(sensor.reads.load(SeqCst), 0);
+    let decoded = super::decode_program_artifact_bytecode_v1(product.bytecode()).unwrap();
+    assert_eq!(decoded.requirements(), product.artifact().requirements());
+    assert_eq!(decoded.requirements().len(), 1);
+    assert!(decoded.requirements().iter().any(|(_, req)| matches!(req,
+        ApplicationRequirement::Resource(r) if r.base_uri == "test://a/frame"
+            && r.context_name == "frame" && r.path == "n" && r.operation == "read"
+            && r.intent == ResourceIntent::Read && r.delivery == ResourceDelivery::Live
+    )));
+    let (mut runtime, live) = sensor_runtime(None);
+    runtime
+        .load_bytecode_program(product.bytecode(), Volatile)
+        .unwrap();
+    for sample in [21.0, 4.0] {
+        deliver(&mut runtime, &live, sample).unwrap();
+        let result = runtime
+            .output_value(mech_core::OutputId::new(0))
+            .unwrap()
+            .unwrap();
+        assert_eq!(super::canonical_f64(result.value()), 2.0 * sample);
+    }
+}
+
 #[test]
 fn interactive_write_preflight_reuses_the_observation_plan() {
     use crate::{SourceRequest, SourceResolver};
