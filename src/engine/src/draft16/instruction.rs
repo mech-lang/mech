@@ -167,8 +167,8 @@ pub(crate) enum Body {
 pub(crate) struct Arm {
     pub bare_integer: bool,
     pub patterns: Vec<Option<Expr>>,
-    /// Explicit bindings of the corresponding formal, in argument order.
-    /// None means this arm also needs the enclosing argument scope.
+    /// Bindings in subject order. A recursive function can also need the
+    /// enclosing scope when the match does not bind all used formals.
     pub parameters: Site<Vec<(usize, String)>>,
     pub guard: Option<Expr>,
     pub value: Expr,
@@ -190,6 +190,16 @@ impl Arm {
             },
             _ => None,
         }
+    }
+
+    pub(super) fn tuple_names(&self) -> impl Iterator<Item = (usize, &str)> {
+        self.patterns
+            .iter()
+            .enumerate()
+            .filter_map(|(i, field)| match field {
+                Some(Expr::Name(name)) if self.patterns.len() > 1 => Some((i, name.as_str())),
+                _ => None,
+            })
     }
 
     pub(crate) fn variant(&self) -> Option<&CheckedTag> {
@@ -1190,7 +1200,7 @@ impl Module {
                             "line {line}: activation arms require a common state update"
                         ));
                     }
-                    arms.push(self.lower_arm(&arm)?);
+                    arms.push(self.lower_match_arm(&arm)?);
                 }
                 let (target, operator) = destination.ok_or("missing activation arm")?;
                 Form::Update {
@@ -1238,7 +1248,22 @@ impl Module {
         })
     }
 
-    pub(super) fn lower_arm(&self, arm: &syntax::Arm) -> Result<Arm> {
+    pub(super) fn lower_match_arm(&self, arm: &syntax::Arm) -> Result<Arm> {
+        let lowered = self.lower_arm(arm)?;
+        if lowered.tuple_names().next().is_some() {
+            lowered.parameters.get_or_init(|| {
+                Box::new(
+                    lowered
+                        .tuple_names()
+                        .map(|(i, name)| (i, name.to_owned()))
+                        .collect(),
+                )
+            });
+        }
+        Ok(lowered)
+    }
+
+    fn lower_arm(&self, arm: &syntax::Arm) -> Result<Arm> {
         let operand = |e: &Option<_>| e.as_ref().map(|n| self.resolve_operand(n)).transpose();
         Ok(Arm {
             bare_integer: crate::source_semantics::bare_decimal(&arm.value).is_some(),

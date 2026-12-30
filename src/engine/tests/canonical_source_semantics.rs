@@ -4601,10 +4601,97 @@ selected
     );
 }
 
+#[cfg(all(
+    feature = "semantic-compiler",
+    feature = "resident-artifact",
+    not(feature = "no_std")
+))]
+fn check_tuple_result(source: &str, expected: ValueDataDraft) {
+    use mech_engine::draft16::Optimizations;
+    use std::sync::Arc;
+
+    let mut catalog = FunctionCatalogBuilder::new();
+    mech_engine::install_intrinsic_resident(&mut catalog).unwrap();
+    let catalog = Arc::new(catalog.build().unwrap());
+    let doc = document(source);
+    for options in [Optimizations::NONE, Optimizations::ALL] {
+        let (graph, _) = CanonicalSourceFrontend::default()
+            .compile_document_projection_with_grants(
+                "app",
+                &doc,
+                catalog.clone(),
+                &Default::default(),
+                &Default::default(),
+                &Default::default(),
+                options,
+                None,
+                None,
+                None,
+                |_, _| Ok(None),
+            )
+            .unwrap_or_else(|e| panic!("{source}: {e}"));
+        let original = graph.compile_artifact().unwrap();
+        let bytes = mech_engine::encode_program_artifact_bytecode_v1(&original).unwrap();
+        let decoded = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+        for artifact in [&original, &decoded] {
+            let mut instance = activate(
+                ReactiveInstanceId::new(0x548, 1),
+                artifact,
+                &catalog,
+                &ActivationFacts::default(),
+            )
+            .unwrap();
+            instance.turn(&[]).unwrap();
+            assert_eq!(
+                instance
+                    .copied_output(0)
+                    .unwrap()
+                    .canonical_data_draft()
+                    .unwrap(),
+                expected
+            );
+        }
+    }
+}
+
+#[cfg(all(
+    feature = "semantic-compiler",
+    feature = "resident-artifact",
+    not(feature = "no_std")
+))]
+#[test]
+fn checked_machine_returns_tuple_fields_in_source_order() {
+    let source = "#Bounds(start<u64>, stop<u64>) => <(u64,u64)>\n  | :Done(left<u64>, right<u64>).\n#Bounds(start, stop) -> :Done(start, stop)\n  :Done(left, right) => (left, right).\n#Bounds(20u64, 22u64)\n";
+    check_tuple_result(
+        source,
+        ValueDataDraft::Tuple([ValueDataDraft::U64(20), ValueDataDraft::U64(22)].into()),
+    );
+}
+
+#[cfg(all(
+    feature = "semantic-compiler",
+    feature = "resident-artifact",
+    not(feature = "no_std")
+))]
+#[test]
+fn checked_tuple_arm_binds_guard_and_result_without_leaking_fields() {
+    for (a, b, want) in [(20, 22, 42), (22, 20, 22)] {
+        let source = format!(
+            "bounds := ({a}u64, {b}u64)\nresult := bounds?\n  | (left, right), left < right => left + right\n  | (left, right) => left.\nresult\n"
+        );
+        check_tuple_result(&source, ValueDataDraft::U64(want));
+    }
+}
+
 #[cfg(feature = "resident-artifact")]
 #[test]
 fn declared_fsm_lowers_structured_state_and_output_values_recursively() {
     let source = "#Pair(left<u64>, right<u64>) => <(u64,u64)>\n  | :Start(left<u64>, right<u64>)\n  | :Later(pair<(u64,u64)>).\n#Pair(left, right) -> :Start(left, right)\n  :Start(left, right) -> :Later((left, right))\n  :Later((left, right)) => (left, right).\n#Pair(20u64, 22u64)\n";
+    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+    check_tuple_result(
+        source,
+        ValueDataDraft::Tuple([ValueDataDraft::U64(20), ValueDataDraft::U64(22)].into()),
+    );
     execute_document(
         source,
         [(

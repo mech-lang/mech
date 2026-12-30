@@ -238,6 +238,17 @@ impl instruction::CheckedMatch {
             {
                 return Err("inconsistent match exit".into());
             }
+            let fields = arm
+                .parameters
+                .get()
+                .into_iter()
+                .flat_map(|p| p.iter())
+                .map(|(i, name)| (*i, name.as_str()));
+            if fields.ne(arm.tuple_names())
+                || (self.effectful && arm.tuple_names().next().is_some())
+            {
+                return Err("inconsistent tuple match bindings".into());
+            }
             if matches!(arm.patterns.as_slice(), [None]) {
                 if !guarded {
                     coverage.cover_all();
@@ -251,9 +262,7 @@ impl instruction::CheckedMatch {
             for (p, k) in arm.patterns.iter().zip(inputs) {
                 fields.push(match (p, k) {
                     (None, _) => Pattern::Wildcard,
-                    (Some(Expr::Name(_)), k) if arm.binding().is_some() && Arm::can_bind(k) => {
-                        Pattern::Wildcard
-                    }
+                    (Some(Expr::Name(_)), k) if Arm::can_bind(k) => Pattern::Wildcard,
                     (Some(Expr::Tag { .. }), Kind::Enum { .. }) => {
                         let plan = arm.variant().ok_or("missing enum pattern")?;
                         let payload = plan
@@ -4135,6 +4144,47 @@ out := pick(width,j)"#,
         let mut program = Program::default();
         program.link(module).unwrap();
         program.verify_checked(|_, message| message).unwrap();
+    }
+
+    #[test]
+    fn tuple_match_parameters_must_follow_the_source_fields() {
+        let source = "pair := (20u64, 22u64)\nresult := pair?\n  | (left, right) => left + right.";
+        for missing in [false, true] {
+            let mut module = Module::compile("pairs", source, &[]).unwrap();
+            let Form::Define {
+                value: Expr::Match(_, arms, site),
+                ..
+            } = &mut module.globals.last_mut().unwrap().form
+            else {
+                panic!("expected a tuple match")
+            };
+            let span = site.source.as_ref().unwrap().range();
+            let parameters = &mut arms[0].parameters;
+            let mut fields = parameters.get().unwrap().clone();
+            let syntax = parameters.source.clone().unwrap();
+            *parameters = Site::at(&syntax);
+            if !missing {
+                fields.swap(0, 1);
+                parameters.set(fields).unwrap();
+            }
+            let mut program = Program::default();
+            program.link(module).unwrap();
+            let (range, message) = program
+                .verify_checked(|node, msg| (node.unwrap().range(), msg))
+                .err()
+                .expect("damaged tuple match reached emission");
+            assert_eq!(span, range);
+            assert!(message.contains("tuple match bindings"), "{message}");
+        }
+        for invalid in [
+            source.replace("(left, right) => left + right", "(left, left) => left"),
+            format!("{source}\nleaked := right"),
+        ] {
+            assert!(
+                Module::compile("invalid", &invalid, &[]).is_err(),
+                "{invalid}"
+            );
+        }
     }
 
     #[test]

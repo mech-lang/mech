@@ -405,6 +405,16 @@ impl Frame<'_> {
                     self.bind(name, actual(self, i)?, false, false)?;
                     continue;
                 }
+                if let Expr::Name(name) = expr
+                    && arm.parameters.get().is_some_and(|fields| {
+                        fields.iter().any(|(slot, n)| *slot == i && name == n)
+                    })
+                {
+                    if !Arm::can_bind(kinds[i]) {
+                        return Err("a pattern needs a copyable subject".into());
+                    }
+                    continue;
+                }
                 if !matches!(expr, Expr::Number(..) | Expr::Text(_) | Expr::Bool(_)) {
                     return Err("expected a literal pattern or *".into());
                 }
@@ -423,13 +433,22 @@ impl Frame<'_> {
             if !matched {
                 continue;
             }
+            // A failing literal must not expose bindings to a later arm.
+            for (i, name) in arm.tuple_names() {
+                self.bind(name, actual(self, i)?, false, false)?;
+            }
+            let names = || {
+                binding
+                    .into_iter()
+                    .chain(arm.tuple_names().map(|(_, name)| name))
+            };
             if let Some(guard) = &arm.guard {
                 let test = self.receive(guard, Some(&Kind::Bool), Destination::Operand)?;
                 if self.selecting {
                     match test.boolean() {
                         Some(true) => {}
                         other => {
-                            if let Some(name) = binding {
+                            for name in names() {
                                 self.locals.bindings.remove(name);
                                 self.facts.update(name);
                             }
@@ -451,7 +470,7 @@ impl Frame<'_> {
                 self.enter_guard(guard)?;
             }
             results.push(result(self, arm)?);
-            if let Some(name) = binding {
+            for name in names() {
                 self.locals.bindings.remove(name);
                 saved.bindings.remove(name);
                 self.facts.update(name);

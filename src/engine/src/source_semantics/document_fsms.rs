@@ -148,22 +148,30 @@ impl DeclaredFsm {
             let mut scope = parameters.clone();
             let mut payloads = BTreeSet::new();
             for (item, port) in items.iter().zip(&state.fields) {
-                let mut bindings = Vec::new();
-                collect_pattern_bindings(item, &mut bindings).map_err(|e| e.to_string())?;
-                if !bindings.is_empty()
-                    && !matches!(item.value(), Some(PatternValueSyntax::Expression(_)))
-                {
-                    return Err("destructured machine payload needs component kinds".into());
-                }
-                for binding in bindings {
+                let kind = port.kind()?;
+                let bindings = if matches!(item.value(), Some(PatternValueSyntax::Tuple(_))) {
+                    MachineArm::tuple_bindings(item.syntax(), kind)?
+                } else {
+                    let mut bindings = Vec::new();
+                    collect_pattern_bindings(item, &mut bindings).map_err(|e| e.to_string())?;
+                    if !bindings.is_empty()
+                        && !matches!(item.value(), Some(PatternValueSyntax::Expression(_)))
+                    {
+                        return Err("destructured machine payload needs component kinds".into());
+                    }
+                    bindings
+                        .into_iter()
+                        .map(|binding| (binding.name, kind.clone()))
+                        .collect()
+                };
+                for (name, field) in bindings {
                     // A repeated name tests equality with the first field.
                     // Equal layouts alone cannot justify changing its issuer.
-                    if payloads.insert(binding.name.clone()) {
-                        scope.insert(binding.name, port.kind()?.clone());
-                    } else if scope.get(&binding.name) != Some(port.kind()?) {
+                    if payloads.insert(name.clone()) {
+                        scope.insert(name, field);
+                    } else if scope.get(&name) != Some(&field) {
                         return Err(format!(
-                            "incompatible kinds for repeated machine binding {}",
-                            binding.name
+                            "incompatible kinds for repeated machine binding {name}"
                         ));
                     }
                 }

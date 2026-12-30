@@ -21,6 +21,20 @@ pub(crate) struct MachineArm<'m, 'a> {
 }
 
 impl<'m, 'a> MachineArm<'m, 'a> {
+    /// Project lexical fields from the declared payload type, without a
+    /// current state value. The same pattern layout drives generators.
+    pub fn tuple_bindings(node: &SyntaxNode, kind: &Kind) -> Result<Vec<(String, Kind)>> {
+        let pattern = operands::binding_pattern(node)?;
+        let fields = pattern
+            .project(&Value::unknown(kind))?
+            .ok_or("inconsistent machine tuple fields")?;
+        Ok(pattern
+            .names
+            .into_iter()
+            .zip(fields.into_iter().map(|field| field.kind))
+            .collect())
+    }
+
     pub fn new(
         module: &'m Module,
         bindings: BTreeMap<String, Kind>,

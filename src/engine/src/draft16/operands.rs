@@ -5,7 +5,7 @@ use super::*;
 use mech_syntax::document::{self as d, AstNode, SyntaxKind as K, SyntaxNode as Node};
 use syntax::retained::{binding, kirby, number_parts, only, parameter, text, unsupported};
 
-fn generator_pattern(node: &Node) -> Result<instruction::GeneratorPattern> {
+pub(super) fn binding_pattern(node: &Node) -> Result<instruction::GeneratorPattern> {
     let syntax = d::PatternSyntax::cast(node.clone()).ok_or_else(|| unsupported(node))?;
     fn resolve(
         pattern: &d::PatternSyntax,
@@ -79,14 +79,14 @@ impl Module {
                 Expr::Match(
                     Box::new(expr(subject)?),
                     arms.iter()
-                        .map(|arm| self.lower_arm(&syntax::retained::arm(arm)?))
+                        .map(|arm| self.lower_match_arm(&syntax::retained::arm(arm)?))
                         .collect::<Result<_>>()?,
                     Site::at(n),
                 )
             }
             (K::Literal, _) => return self.resolve_literal(n),
             (K::AtomStructPattern | K::TupleStructPattern, [name, value]) => {
-                let binding = generator_pattern(value)?;
+                let binding = binding_pattern(value)?;
                 let [local] = binding.names.as_slice() else {
                     return Err(unsupported(n));
                 };
@@ -416,7 +416,10 @@ impl Module {
             (K::Matrix, rows) => {
                 Expr::Matrix(rows.iter().map(list).collect::<Result<_>>()?, Site::at(n))
             }
-            (K::Tuple, _) => Expr::Tuple(list(n)?),
+            // State transitions retain the value in pattern syntax. A
+            // grouped value is transparent, while a tuple keeps its order.
+            (K::TuplePattern, [item]) => return expr(item),
+            (K::Tuple | K::TuplePattern, _) => Expr::Tuple(list(n)?),
             (K::EmptySet, _) => Expr::Set(Vec::new(), Site::at(n)),
             (K::Set, _) => Expr::Set(list(n)?, Site::at(n)),
             (K::Record, entries) => Expr::Record(
@@ -457,7 +460,7 @@ impl Module {
                                 let [pattern, src] = children.as_slice() else {
                                     return Err(unsupported(&node));
                                 };
-                                Clause::Generator(generator_pattern(pattern)?, expr(src)?)
+                                Clause::Generator(binding_pattern(pattern)?, expr(src)?)
                             }
                             K::VariableDefine => {
                                 let stmt =

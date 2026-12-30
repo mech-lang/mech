@@ -1775,12 +1775,24 @@ impl Scalars<'_> {
                 .peekable();
             for &(i, kind) in positions {
                 if let Some((local, (_, name))) = bindings.next_if(|(_, (index, _))| *index == i) {
-                    let Some(Operand::Value(edge, ..)) = self.scope.get(name.as_str()) else {
-                        return Err(self.error("missing checked arm input"));
+                    let schema = if matches!(arm.patterns[i], Some(Expr::Name(_))) {
+                        let schema = self.builder.schema_draft_of(subject)?;
+                        let SchemaBody::Tuple(fields) = &schema.body else {
+                            return Err(self.error("missing tuple match subject"));
+                        };
+                        let field = fields
+                            .get(i)
+                            .ok_or_else(|| self.error("missing tuple field"))?;
+                        schema_component(&schema, field)
+                    } else {
+                        let Some(Operand::Value(edge, ..)) = self.scope.get(name.as_str()) else {
+                            return Err(self.error("missing checked arm input"));
+                        };
+                        self.builder.schema_draft_of(*edge)?.into_owned()
                     };
                     items.push(CollectionPattern::Bind {
                         local: local as u32,
-                        schema: self.builder.schema_draft_of(*edge)?.into_owned(),
+                        schema,
                     });
                     continue;
                 }
@@ -1858,8 +1870,8 @@ impl Scalars<'_> {
                     ));
                 }
                 bound = scope.clone();
-                for ((_, name), edge) in parameters.iter().zip(payload) {
-                    let Some(Operand::Value(_, kind, _)) = scope.get(name.as_str()) else {
+                for ((i, name), edge) in parameters.iter().zip(payload) {
+                    let Some((_, kind)) = positions.iter().find(|(slot, _)| slot == i) else {
                         return Err(internal(
                             SourceSemanticAnchor::for_node(syntax),
                             "missing arm input".into(),
