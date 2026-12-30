@@ -582,17 +582,17 @@ impl<'g> Scalars<'g> {
     }
 
     fn numeric_literal(&mut self, module: &Module, expr: &Expr) -> Result<Scalar> {
-        if let Some(number) = expr.numeric_literal().map_err(|e| self.error(e))? {
-            let literal = match expr {
-                Expr::Negate(inner, _) => inner.as_ref(),
-                e => e,
-            };
-            let edge = if let Expr::Number(_, _, Some(interval)) = literal {
+        if let Some(literal) = expr
+            .numeric_literal()
+            .map_err(|e| e.into_source(self.syntax))?
+        {
+            let number = literal.number;
+            let edge = if let Some(interval) = literal.interval {
                 let value = crate::numeric_storage::data(&number)
                     .ok_or_else(|| self.error("missing integer literal"))?;
                 Some(
                     self.builder
-                        .constant_exact(SchemaBody::IntegerInterval(**interval), value),
+                        .constant_exact(SchemaBody::IntegerInterval(interval), value),
                 )
             } else {
                 None

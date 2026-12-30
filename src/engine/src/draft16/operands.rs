@@ -583,10 +583,19 @@ impl Module {
         if let Some((digits, suffix)) = number_parts(&lit)? {
             let mut value = self.resolve_number(digits, suffix)?;
             if let Expr::Number(_, Some(kind), schema) = &mut value
-                && matches!(&**kind, Kind::Numeric(k) if k.unit.is_scalar() && k.interval.is_some())
                 && let Some(annotation) = lit.annotation()
             {
-                *schema = self.types.literal_interval(&annotation).map(Box::new);
+                let (payload, optional) = match kind.as_ref() {
+                    Kind::Option(inner) => (inner.as_ref(), true),
+                    k => (k, false),
+                };
+                if matches!(payload, Kind::Numeric(k) if k.unit.is_scalar() && k.interval.is_some())
+                {
+                    *schema = self
+                        .types
+                        .literal_interval(&annotation, optional)
+                        .map(Box::new);
+                }
             }
             return Ok(value);
         }
@@ -613,7 +622,7 @@ impl Module {
             }
             Some(Value::KindAnnotation(k)) => {
                 let kind = self.kinds.resolve(&kirby(k.syntax())?)?;
-                let interval = self.types.literal_interval(&k);
+                let interval = self.types.literal_interval(&k, false);
                 if let Some(i) = interval
                     && catalog::platform_kind(&mech_core::KindExpr::IntegerInterval(i))? != kind
                 {

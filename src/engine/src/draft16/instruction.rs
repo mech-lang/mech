@@ -1545,6 +1545,14 @@ impl Module {
     }
 }
 
+/// The numeric payload is checked before applying the optional wrapper.
+/// An immediate has no other use site that could supply this information.
+pub(crate) struct NumericLiteral<'a> {
+    pub number: Number,
+    pub interval: Option<mech_core::IntegerInterval>,
+    pub optional: Option<&'a Kind>,
+}
+
 impl Expr {
     pub(super) fn open_index_cell(&self) -> bool {
         matches!(self, Self::Number(n, None, _) if n.is_open() && n.unit().is_none())
@@ -1641,7 +1649,7 @@ impl Expr {
     /// A signed minimum must be negated before checking the positive
     /// magnitude against its representation. Nominals need lexical rights
     /// and are resolved separately in their defining environment.
-    pub(crate) fn numeric_literal(&self) -> Result<Option<Number>> {
+    pub(crate) fn numeric_literal(&self) -> CheckResult<Option<NumericLiteral<'_>>> {
         let (literal, negative) = match self {
             Expr::Negate(inner, _) => (inner.as_ref(), true),
             expr => (expr, false),
@@ -1649,23 +1657,39 @@ impl Expr {
         let Expr::Number(raw, suffix, schema) = literal else {
             return Ok(None);
         };
+        let (payload, optional) = match suffix.as_deref() {
+            Some(k @ Kind::Option(inner)) => (Some(inner.as_ref()), Some(k)),
+            other => (other, None),
+        };
         if let Some(interval) = schema
             && Some(&catalog::platform_kind(
                 &mech_core::KindExpr::IntegerInterval(**interval),
-            )?) != suffix.as_deref()
+            )?) != payload
         {
             return Err("interval literal disagrees with its checked storage".into());
         }
-        let value = match suffix.as_deref() {
+        let number = match payload {
+            None if negative => raw.negate()?,
             None => (**raw).clone(),
             Some(Kind::Numeric(k)) => {
+                let convert = |n: &Number| {
+                    n.convert(k, Destination::Initializer)
+                        .map_err(|reason| Value::numeric_failure(n, Some(k), reason))
+                };
                 if negative && k.repr.domain().is_some_and(|d| d.lo < 0.into()) {
-                    return raw.negate()?.convert(k, Destination::Initializer).map(Some);
+                    convert(&raw.negate()?)?
+                } else if negative {
+                    convert(raw)?.negate()?
+                } else {
+                    convert(raw)?
                 }
-                raw.convert(k, Destination::Initializer)?
             }
             Some(_) => return Ok(None),
         };
-        Ok(Some(if negative { value.negate()? } else { value }))
+        Ok(Some(NumericLiteral {
+            number,
+            interval: schema.as_deref().copied(),
+            optional,
+        }))
     }
 }

@@ -4463,13 +4463,17 @@ impl DocumentTypes {
     pub(crate) fn literal_interval(
         &self,
         annotation: &KindAnnotationSyntax,
+        optional: bool,
     ) -> Option<IntegerInterval> {
-        let (KindExpr::IntegerInterval(interval), _) =
-            annotation_kind_expr(annotation, &self.kinds).ok()?
-        else {
-            return None;
-        };
-        Some(interval)
+        let (kind, _) = annotation_kind_expr(annotation, &self.kinds).ok()?;
+        match (kind, optional) {
+            (KindExpr::IntegerInterval(i), false) => Some(i),
+            (KindExpr::Option(inner), true) => match *inner {
+                KindExpr::IntegerInterval(i) => Some(i),
+                _ => None,
+            },
+            _ => None,
+        }
     }
 
     #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]

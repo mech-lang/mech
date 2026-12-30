@@ -7415,14 +7415,22 @@ answer
 }
 
 #[cfg(all(feature = "resident-artifact", feature = "semantic-compiler", not(feature = "no_std")))]
-fn check_interval_expression(expression: &str, expected: ValueDataDraft) {
+fn check_interval_expression(input: &str, expected: ValueDataDraft) {
     use mech_engine::draft16::Optimizations;
     let mut catalog = FunctionCatalogBuilder::new();
     mech_engine::install_intrinsic_resident(&mut catalog).unwrap();
     let catalog = catalog.build().unwrap();
-    execute_document(expression, [(Vec::new(), expected.clone())]);
+    execute_document(input, [(Vec::new(), expected.clone())]);
+    let reference = CanonicalSourceFrontend
+        .compile_expression(&expression(input.trim()))
+        .unwrap();
+    let schema = reference
+        .schemas()
+        .get(reference.program().outputs[0].schema)
+        .unwrap()
+        .body();
     for prefix in ["", "d<m> := 1\n"] {
-        let source = format!("{prefix}{expression}");
+        let source = format!("{prefix}{input}");
         let doc = document(&source);
         for options in [Optimizations::NONE, Optimizations::ALL] {
             let (graph, _) = CanonicalSourceFrontend
@@ -7450,6 +7458,15 @@ fn check_interval_expression(expression: &str, expected: ValueDataDraft) {
             let bytes = mech_engine::encode_program_artifact_bytecode_v1(&original).unwrap();
             let decoded = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
             for artifact in [&original, &decoded] {
+                assert_eq!(
+                    artifact
+                        .schemas()
+                        .get(artifact.outputs()[output].schema)
+                        .unwrap()
+                        .body(),
+                    schema,
+                    "{source}",
+                );
                 let mut instance = activate(
                     ReactiveInstanceId::new(0x588, 1),
                     artifact,
@@ -7466,6 +7483,29 @@ fn check_interval_expression(expression: &str, expected: ValueDataDraft) {
                 assert_eq!(actual, expected, "{source}");
             }
         }
+    }
+}
+
+#[cfg(all(
+    feature = "resident-artifact",
+    feature = "semantic-compiler",
+    not(feature = "no_std")
+))]
+#[test]
+fn interval_optional_literals_retain_their_payload_and_signed_minimum() {
+    use mech_core::snapshot::OptionDraft;
+    for (literal, value) in [
+        ("2<u8:1..10?>", ValueDataDraft::U8(2)),
+        ("255<u8:0..=255?>", ValueDataDraft::U8(255)),
+        ("-128<i8:-128..0?>", ValueDataDraft::I8(-128)),
+    ] {
+        check_interval_expression(
+            &format!("{literal}\n"),
+            ValueDataDraft::Option(OptionDraft {
+                present: true,
+                value: Some(Box::new(value)),
+            }),
+        );
     }
 }
 

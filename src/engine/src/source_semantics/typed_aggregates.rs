@@ -1123,6 +1123,19 @@ impl<'g> Scalars<'g> {
             Kind::Tuple(_) => self.frame_schema(payload)?,
             _ => self.cell_schema(payload)?,
         };
+        // The storage schema of a plain numeric lane omits refinements.
+        // Preserve the producer's exact endpoint when the checked payload
+        // has the same domain. Presence alone cannot erase that contract.
+        if let Kind::Numeric(kind) = payload
+            && kind.unit.is_scalar()
+            && let Some(bounds) = &kind.interval
+            && !matches!(edge, PendingValue::UnresolvedEmpty(_))
+            && let SchemaBody::IntegerInterval(interval) = self.builder.schema_draft_of(edge)?.body
+            && schema.body == interval.base_body()
+            && *bounds == mech_core::type_system::quantity::Bounds::from_interval(interval)
+        {
+            schema.body = SchemaBody::IntegerInterval(interval);
+        }
         // A matrix store has already converted its lanes and checked the
         // requested axes on this arm. Retain its physical shape through
         // wrapping. An absent value has no input or size to inspect.

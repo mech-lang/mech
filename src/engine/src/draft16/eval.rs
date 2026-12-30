@@ -1320,8 +1320,12 @@ impl<'a> Frame<'a> {
         expected: Option<&Kind>,
         site: Destination,
     ) -> Result<Value> {
-        if let Some(n) = expr.numeric_literal()? {
-            return Ok(Value::numeric(n));
+        if let Some(literal) = expr.numeric_literal()? {
+            let value = Value::numeric(literal.number);
+            return match literal.optional {
+                Some(target) => self.convert(value, target, Destination::Initializer),
+                None => Ok(value),
+            };
         }
         let value = match expr {
             Expr::Port(name, site) => {
