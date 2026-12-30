@@ -33,8 +33,12 @@ impl crate::source_semantics::CheckedOperation {
                     | CanonicalOperator::Divide
             ) && [a, b]
                 .into_iter()
-                .filter_map(Number::kind)
-                .all(|k| k.repr.is_integer())
+                // An open fraction cannot inhabit an integer peer. That
+                // fails at operand selection, before any interval check.
+                .all(|n| match n.kind() {
+                    Some(k) => k.repr.is_integer(),
+                    None => n.as_integer().is_some(),
+                })
                 && (a.kind().is_some() || b.kind().is_some()) =>
             {
                 "source-semantics/integer-interval-violation"

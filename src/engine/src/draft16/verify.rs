@@ -4039,6 +4039,11 @@ out := pick(width,j)"#,
                 "fractional result",
             ),
             (
+                "~a := -1<i32>\na += 0.5",
+                "non-numeric-arithmetic-kind",
+                "fractional result cannot be stored as i32",
+            ),
+            (
                 "x<u8:1..=2> := 3",
                 "integer-interval-violation",
                 "outside interval",
