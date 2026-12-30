@@ -804,6 +804,7 @@ impl Frame<'_> {
                 kind
             }
             Expr::Comprehension {
+                set,
                 checked: site,
                 value,
                 generators,
@@ -888,33 +889,43 @@ impl Frame<'_> {
                 }
                 self.specializations.extend(body.specializations);
                 self.flow.join(body.flow);
-                // A guarded result has an observable width on each return,
-                // independent of any fixed upper bound of its source.
-                let mut width = Size::Name(format!(
-                    "#result-{}-{}-{}",
-                    self.line,
-                    site.source.as_ref().map_or(0, |s| s.range().start.0),
-                    site.source.as_ref().map_or(0, |s| s.range().end.0)
-                ));
-                // Prove the Cartesian width from source kinds. Never expand
-                // a product before the runtime's collection budget is active.
-                let symbolic = !rest.is_empty() && self.checking();
-                if symbolic {
-                    if guard.is_none()
-                        && let Some(count) = CheckedIteration::fixed_product(&sources)
-                    {
-                        width = Size::Fixed(count);
+                // The resident loop owns set ordering and deduplication.
+                // Keep Cartesian products symbolic until its budget is active.
+                let symbolic = self.checking()
+                    && (*set || !rest.is_empty() || matches!(collection.kind, Kind::Set(_)));
+                let materialized = !symbolic
+                    && self.comprehension_items(
+                        generators,
+                        &collection,
+                        guard.as_deref(),
+                        value,
+                        &mut items,
+                    )?;
+                let kind = if *set {
+                    if v.kind.affine() {
+                        return Err("set keys must be copyable".into());
                     }
-                } else if self.comprehension_items(
-                    generators,
-                    &collection,
-                    guard.as_deref(),
-                    value,
-                    &mut items,
-                )? {
-                    width = Size::Fixed(items.len() as u64);
-                }
-                let kind = Kind::Matrix(Box::new(v.kind), vec![Size::Fixed(1), width.clone()]);
+                    Kind::Set(Box::new(v.kind))
+                } else {
+                    let count = if materialized {
+                        Some(items.len() as u64)
+                    } else if symbolic && guard.is_none() {
+                        CheckedIteration::fixed_product(&sources)
+                    } else {
+                        None
+                    };
+                    // A filtered row has an observable width on each return,
+                    // independent of any fixed upper bound of its source.
+                    let width = count.map(Size::Fixed).unwrap_or_else(|| {
+                        Size::Name(format!(
+                            "#result-{}-{}-{}",
+                            self.line,
+                            site.source.as_ref().map_or(0, |s| s.range().start.0),
+                            site.source.as_ref().map_or(0, |s| s.range().end.0)
+                        ))
+                    });
+                    Kind::Matrix(Box::new(v.kind), vec![Size::Fixed(1), width])
+                };
                 if self.recording && self.checking() {
                     site.get_or_init(|| {
                         Box::new(instruction::CheckedIteration {
@@ -923,8 +934,14 @@ impl Frame<'_> {
                         })
                     });
                 }
-                if symbolic || !matches!(width, Size::Fixed(_)) {
+                if !materialized {
                     return Ok(Value::unknown(&kind));
+                }
+                if let Kind::Set(element) = &kind {
+                    return Ok(Value {
+                        data: set_data(items, element)?,
+                        kind,
+                    });
                 }
                 kind
             }

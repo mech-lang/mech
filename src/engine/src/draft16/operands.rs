@@ -312,7 +312,7 @@ impl Module {
                 unsigned_counts: d::MapSyntax::cast(n.clone())
                     .is_some_and(|map| crate::source_semantics::count_map_literal(&map.entries())),
             },
-            (K::MatrixComprehension, [result, qualifiers @ ..]) => {
+            (K::MatrixComprehension | K::SetComprehension, [result, qualifiers @ ..]) => {
                 let mut generators = Vec::new();
                 let mut guard = None;
                 for (index, qualifier) in qualifiers.iter().enumerate() {
@@ -337,6 +337,7 @@ impl Module {
                     return Err(unsupported(n));
                 }
                 Expr::Comprehension {
+                    set: n.kind() == K::SetComprehension,
                     checked: Site::at(n),
                     value: Box::new(expr(result)?),
                     generators,

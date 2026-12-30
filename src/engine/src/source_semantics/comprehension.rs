@@ -258,6 +258,38 @@ pub(super) fn canonical_component_schema_draft(
     })
 }
 
+fn set_yield_schema(
+    element: &SchemaDraft,
+    syntax: &SyntaxNode,
+) -> Result<SchemaDraft, SourceSemanticError> {
+    // A selected scalar can still carry the axes of its source matrix.
+    // Only parameters used by the actual set element matter here.
+    let element = canonical_component_schema_draft(element, &element.body, syntax)?;
+    if !element.dimension_parameters.is_empty()
+        && !(crate::artifact::is_u64_row_key(&element.body)
+            && element
+                .dimension_parameters
+                .iter()
+                .all(|p| p.lifetime == DimensionLifetime::Turn))
+    {
+        return Err(unsupported(
+            syntax,
+            "collection elements require a closed shape",
+        ));
+    }
+    if is_dynamic_schema_draft(&element) {
+        return Ok(element);
+    }
+    require_keyable_set_element(&element.body, &element.dimension_parameters, syntax)?;
+    Ok(SchemaDraft {
+        dimension_parameters: element.dimension_parameters,
+        body: SchemaBody::Set {
+            element: Box::new(element.body),
+            cardinality: CardinalitySpec::Dynamic { upper_bound: None },
+        },
+    })
+}
+
 pub(super) fn dynamic_row_schema(
     element: &SchemaDraft,
     syntax: &SyntaxNode,
@@ -839,19 +871,7 @@ impl SemanticBuilder {
                         self.expression(&source)?.0
                     };
                     let source = self.numeric_text_generator(source, &pattern, &names)?;
-                    let schema = self.schema_draft_of(source)?;
-                    let element = match &schema.body {
-                        SchemaBody::Matrix { element, .. } | SchemaBody::Set { element, .. } => {
-                            canonical_component_schema_draft(&schema, element, generator.syntax())?
-                        }
-                        SchemaBody::String | SchemaBody::Dynamic => schema.into(),
-                        _ => {
-                            return Err(unsupported(
-                                generator.syntax(),
-                                "a generator requires a String, matrix, or set",
-                            ));
-                        }
-                    };
+                    let element = self.generator_element(source, generator.syntax())?;
                     let pattern = self.collection_pattern(&pattern, &element, start, &mut names)?;
                     // Pattern expressions are ordinary pure lexical operations. Place
                     // their executable steps before this generator so each value is
@@ -1028,35 +1048,12 @@ impl SemanticBuilder {
         } else {
             crate::ComprehensionKind::Matrix
         };
-        let element = if kind == crate::ComprehensionKind::Set {
-            // A selected scalar can still carry the axes of its source matrix.
-            // Only parameters used by the actual set element matter here.
-            let element = canonical_component_schema_draft(&element, &element.body, syntax)?;
-            if !element.dimension_parameters.is_empty()
-                && !(crate::artifact::is_u64_row_key(&element.body)
-                    && element.dimension_parameters.iter().all(|p| p.lifetime == DimensionLifetime::Turn))
-            {
-                return Err(unsupported(
-                    syntax,
-                    "collection elements require a closed shape",
-                ));
-            }
-            element
+        let output = if kind == crate::ComprehensionKind::Set {
+            set_yield_schema(&element, syntax)?
+        } else if is_dynamic_schema_draft(&element) {
+            element.into_owned()
         } else {
-            element.into()
-        };
-        let output = if is_dynamic_schema_draft(&element) {
-            element
-        } else if kind == crate::ComprehensionKind::Set {
-            require_keyable_set_element(&element.body, &element.dimension_parameters, syntax)?;
-            SchemaDraft {
-                dimension_parameters: element.dimension_parameters,
-                body: SchemaBody::Set {
-                    element: Box::new(element.body),
-                    cardinality: CardinalitySpec::Dynamic { upper_bound: None },
-                },
-            }
-        } else {
+            let element = element.into_owned();
             let inferred_columns = constant_yields.and_then(|count| {
                 if matches!(
                     kind,
@@ -1263,21 +1260,34 @@ impl SemanticBuilder {
         result
     }
 
-    // A checked row has already resolved the generator bindings. Emit
-    // each source in the lexical region of the preceding qualifiers.
+    fn generator_element(
+        &self,
+        source: PendingValue,
+        syntax: &SyntaxNode,
+    ) -> Result<SchemaDraft, SourceSemanticError> {
+        let schema = self.schema_draft_of(source)?;
+        match &schema.body {
+            SchemaBody::Matrix { element, .. } | SchemaBody::Set { element, .. } => {
+                canonical_component_schema_draft(&schema, element, syntax)
+            }
+            SchemaBody::String | SchemaBody::Dynamic => Ok(schema.into()),
+            _ => Err(unsupported(
+                syntax,
+                "a generator requires a String, matrix, or set",
+            )),
+        }
+    }
+
+    // Emit each source in the lexical region of the preceding qualifiers.
     #[cfg(all(feature = "compiler", not(feature = "no_std")))]
-    pub(super) fn row_generator(
+    pub(super) fn resolved_generator(
         &mut self,
         source: PendingValue,
         syntax: &SyntaxNode,
         start: usize,
         events: &mut Vec<(usize, Qualifier)>,
     ) -> Result<PendingValue, SourceSemanticError> {
-        let schema = self.schema_draft_of(source)?;
-        let SchemaBody::Matrix { element, .. } = &schema.body else {
-            return Err(unsupported(syntax, "a row generator requires a matrix"));
-        };
-        let element = canonical_component_schema_draft(&schema, element, syntax)?;
+        let element = self.generator_element(source, syntax)?;
         let (item, pattern) = self.collection_bind_pattern(element, true, start, syntax)?;
         events.push((self.nodes.len(), Qualifier::Generator { source, pattern }));
         Ok(item)
@@ -1302,9 +1312,10 @@ impl SemanticBuilder {
     }
 
     #[cfg(all(feature = "compiler", not(feature = "no_std")))]
-    pub(super) fn resolved_row(
+    pub(super) fn resolved_collection(
         &mut self,
         syntax: &SyntaxNode,
+        set: bool,
         return_columns: Option<u64>,
         build: impl FnOnce(
             &mut Self,
@@ -1322,21 +1333,33 @@ impl SemanticBuilder {
         self.control_depth -= 1;
         let value = result?;
         let item = self.schema_draft_of(value)?;
-        // Preserve a known physical count for static mismatch diagnostics.
-        // Otherwise a fixed return is enforced by completed_matrix_shape at
-        // the actual yield, just like an annotated document comprehension.
-        let extent = self
-            .constant_yields(&events)
-            .or_else(|| self.indexed_mask_population(&events))
-            .or(return_columns);
-        let output = matrix_schema(&item, &[Some(1), extent], syntax)?;
+        let (kind, operation, output) = if set {
+            (
+                crate::ComprehensionKind::Set,
+                "set/comprehension",
+                set_yield_schema(&item, syntax)?,
+            )
+        } else {
+            // Preserve a known physical count for static mismatch diagnostics.
+            // Otherwise a fixed return is enforced by completed_matrix_shape at
+            // the actual yield, just like an annotated document comprehension.
+            let extent = self
+                .constant_yields(&events)
+                .or_else(|| self.indexed_mask_population(&events))
+                .or(return_columns);
+            (
+                crate::ComprehensionKind::Matrix,
+                "matrix/comprehension",
+                matrix_schema(&item, &[Some(1), extent], syntax)?,
+            )
+        };
         self.finish_collection(
             syntax,
-            SourceSemanticNode::collection(syntax, "matrix/comprehension"),
+            SourceSemanticNode::collection(syntax, operation),
             id,
             start,
             events,
-            crate::ComprehensionKind::Matrix,
+            kind,
             output.into(),
             value,
             None,
@@ -3252,6 +3275,79 @@ mod tests {
     not(feature = "no_std")
 ))]
 #[test]
+fn checked_and_ordinary_collections_preserve_set_order_and_distinct_yields() {
+    use crate::draft16::{Optimizations, Program};
+    use crate::resident::{ActivationFacts, activate};
+    use mech_core::{FunctionCatalogBuilder, ReactiveInstanceId, ValueDataDraft::U64};
+    use std::sync::Arc;
+
+    let frontend = CanonicalSourceFrontend::default();
+    let mut catalog = FunctionCatalogBuilder::new();
+    crate::install_intrinsic_resident(&mut catalog).unwrap();
+    let catalog = Arc::new(catalog.build().unwrap());
+    for (input, expression, expected) in [
+        (
+            "{2u64, 1u64}",
+            "[item | item <- open]",
+            ValueDataDraft::Matrix(Box::new([U64(1), U64(2)])),
+        ),
+        (
+            "{1u64, 2u64}",
+            "{item | item <- open, item == 1u64}",
+            ValueDataDraft::Set(Box::new([U64(1)])),
+        ),
+        (
+            "[2u64 1u64 2u64]",
+            "{item | item <- open}",
+            ValueDataDraft::Set(Box::new([U64(1), U64(2)])),
+        ),
+        (
+            "[2u64 1u64]",
+            "{item | item <- open, item == 3u64}",
+            ValueDataDraft::Set(Box::new([])),
+        ),
+    ] {
+        let source = format!("open := {input}\nanswer := {expression}\nanswer");
+        let tree = mech_syntax::draft16::parse_document(&source).unwrap();
+        let module = frontend.check_module(&tree, "app", &[], None).unwrap();
+        let mut program = Program::default();
+        program.link(module).unwrap();
+        let checked = |options| {
+            frontend
+                .compile_checked_graph(&tree, &program, "app", catalog.clone(), options)
+                .unwrap()
+        };
+        for graph in [
+            frontend.compile_document(&tree).unwrap(),
+            checked(Optimizations::NONE),
+            checked(Optimizations::ALL),
+        ] {
+            let artifact = graph.compile_artifact().unwrap();
+            let bytes = crate::encode_program_artifact_bytecode_v1(&artifact).unwrap();
+            let decoded = crate::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+            for product in [&artifact, &decoded] {
+                let mut instance = activate(
+                    ReactiveInstanceId::new(832, 902),
+                    product,
+                    &catalog,
+                    &ActivationFacts::default(),
+                )
+                .unwrap();
+                instance.turn(&[]).unwrap();
+                let value = instance.copied_output(0).unwrap();
+                assert_eq!(value.canonical_data_draft().unwrap(), expected, "{source}");
+            }
+        }
+    }
+}
+
+#[cfg(all(
+    test,
+    feature = "resident-artifact",
+    feature = "compiler",
+    not(feature = "no_std")
+))]
+#[test]
 fn typed_row_filter_rechecks_capacity_and_width_across_decoded_turns() {
     use crate::resident::{ActivationFacts, CapturedSignalInput, activate, with_filter_options};
     use mech_core::{FunctionCatalogBuilder, ReactiveInstanceId, ResidentValueRef};
@@ -3272,8 +3368,8 @@ fn typed_row_filter_rechecks_capacity_and_width_across_decoded_turns() {
             .insert("sample".into(), schema.clone());
         let raw = builder.input_for_node(syntax).unwrap();
         let filtered = builder
-            .resolved_row(syntax, None, |b, start, events| {
-                let item = b.row_generator(raw, syntax, start, events)?;
+            .resolved_collection(syntax, false, None, |b, start, events| {
+                let item = b.resolved_generator(raw, syntax, start, events)?;
                 let limit = b.constant(BuiltinSchema::U16, ValueDataDraft::U16(30_000));
                 let valid =
                     b.emit_operator(CanonicalOperator::LessThanEqual, item, limit, syntax)?;

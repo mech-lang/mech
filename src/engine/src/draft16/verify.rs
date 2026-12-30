@@ -653,6 +653,7 @@ impl Verify<'_> {
                 self.binary(site, operator, "binary operation")?;
             }
             Expr::Comprehension {
+                set,
                 checked,
                 value,
                 generators,
@@ -700,6 +701,12 @@ impl Verify<'_> {
                     self.expr(g)?;
                 }
                 self.expr(value)?;
+                if *set {
+                    return match &plan.result {
+                        Kind::Set(key) if !key.affine() => Ok(()),
+                        _ => Err(invalid()),
+                    };
+                }
                 let Kind::Matrix(_, axes) = &plan.result else {
                     return Err(invalid());
                 };
@@ -1881,6 +1888,40 @@ out := measure(@feed)"#,
                 "{error}"
             );
         }
+    }
+
+    #[test]
+    fn checked_set_yields_cannot_be_relabelled_as_rows() {
+        let mut module = Module::compile(
+            "sets",
+            "open := {1u64, 2u64}\nanswer := {item | item <- open, item == 1u64}",
+            &[],
+        )
+        .unwrap();
+        let Form::Define {
+            value: Expr::Comprehension { checked, .. },
+            ..
+        } = &mut module.globals.last_mut().unwrap().form
+        else {
+            panic!("expected comprehension")
+        };
+        let source = checked.source.clone().unwrap();
+        let mut plan = checked.get().unwrap().clone();
+        let Kind::Set(element) = &plan.result else {
+            panic!("expected set")
+        };
+        assert_eq!(plan.sources[0].source, plan.result);
+        plan.result = Kind::Matrix(element.clone(), vec![Size::Fixed(1), Size::Fixed(1)]);
+        *checked = Site::at(&source);
+        checked.set(plan).unwrap();
+        let mut program = Program::default();
+        program.link(module).unwrap();
+        let (range, message) = program
+            .verify_checked(|node, msg| (node.unwrap().range(), msg))
+            .err()
+            .expect("a set cannot use row extent evidence");
+        assert_eq!(range, source.range());
+        assert!(message.contains("inconsistent comprehension generators"));
     }
 
     #[test]

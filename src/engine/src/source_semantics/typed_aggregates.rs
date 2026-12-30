@@ -423,6 +423,7 @@ impl Scalars<'_> {
                     generators,
                     value,
                     guard,
+                    ..
                 },
                 _,
             ) => {
@@ -430,13 +431,15 @@ impl Scalars<'_> {
                     .get()
                     .ok_or_else(|| self.error("missing checked iteration"))?;
                 let Some((_, first)) = generators.first() else {
-                    return Err(self.error("missing checked row generator"));
+                    return Err(self.error("missing checked generator"));
                 };
                 if generators.len() != plan.sources.len() {
-                    return Err(self.error("inconsistent checked row sources"));
+                    return Err(self.error("inconsistent checked generator sources"));
                 }
-                let Kind::Matrix(output, _) = &plan.result else {
-                    return Err(self.error("expected matrix yield"));
+                let (output, set) = match &plan.result {
+                    Kind::Matrix(element, _) => (element, false),
+                    Kind::Set(element) => (element, true),
+                    _ => return Err(self.error("expected collection yield")),
                 };
                 let raw =
                     self.value(module, first, &plan.sources[0].source, Destination::Operand)?;
@@ -451,9 +454,11 @@ impl Scalars<'_> {
                     },
                     _ => None,
                 };
-                let result = self
-                    .builder
-                    .resolved_row(syntax, return_columns, |builder, start, events| {
+                let result = self.builder.resolved_collection(
+                    syntax,
+                    set,
+                    return_columns,
+                    |builder, start, events| {
                         let mut scope = self.scope.clone();
                         for (i, ((_, source), binding)) in
                             generators.iter().zip(&plan.sources).enumerate()
@@ -477,7 +482,7 @@ impl Scalars<'_> {
                                     Destination::Operand,
                                 )?
                             };
-                            let item = builder.row_generator(edge, syntax, start, events)?;
+                            let item = builder.resolved_generator(edge, syntax, start, events)?;
                             scope.insert(&binding.name, Operand::Value(item, &binding.item, None));
                         }
                         let mut body = Scalars {
@@ -502,8 +507,12 @@ impl Scalars<'_> {
                         } else {
                             edge
                         })
-                    })?;
+                    },
+                )?;
 
+                if set {
+                    return self.store_member(module, result, &plan.result, kind, site);
+                }
                 // A filter's physical yield count, not the generator's
                 // capacity, must satisfy the receiving declaration.
                 let produced = Kind::Matrix(

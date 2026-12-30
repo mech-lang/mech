@@ -739,6 +739,7 @@ pub(crate) enum Expr {
         unsigned_counts: bool,
     },
     Comprehension {
+        set: bool,
         checked: Site<CheckedIteration>,
         value: Box<Expr>,
         generators: Vec<(String, Expr)>,
