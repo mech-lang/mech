@@ -1781,6 +1781,7 @@ impl<'a> ProgramCompilerView<'a> {
         // environment. A value-only dependency checks its own declarations
         // and hands over the exact representable exports.
         let linked = graph.requested > 1 || graph.requires_source_linking()?;
+        let ordered = graph.requested > 1 || (linked && !interactive && first.source.is_some());
         #[cfg(all(feature = "compiler", not(feature = "no_std")))]
         let checked = linked
             && graph.units.iter().any(|unit| {
@@ -1791,13 +1792,16 @@ impl<'a> ProgramCompilerView<'a> {
         let result = if checked {
             #[cfg(all(feature = "compiler", not(feature = "no_std")))]
             {
-                (self.check_source_modules(&graph, &frontend, context)?, 0)
+                (
+                    self.check_source_modules(&graph, &frontend, context, ordered)?,
+                    0,
+                )
             }
             #[cfg(not(all(feature = "compiler", not(feature = "no_std"))))]
             unreachable!()
         } else {
             let mut admitted = self.admit_document_inputs(&graph, context, Some(frontend))?;
-            if graph.requested > 1 || (linked && !interactive && first.source.is_some()) {
+            if ordered {
                 self.compile_linked_resolved_roots(&graph, context, admitted)?
             } else {
                 let imports = self.snapshot_imports(&graph, context, &mut admitted)?;

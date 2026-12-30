@@ -607,6 +607,7 @@ fn relative_value_imports_share_a_live_producer_and_keep_caller_order() {
                     super::decode_program_artifact_bytecode_v1(product.bytecode()).unwrap();
                 for artifact in [product.artifact(), &decoded] {
                     assert_eq!(artifact.requirements().len(), 1);
+                    assert_eq!(artifact.outputs()[0].name, "answer");
                     if ordered {
                         assert_eq!(
                             artifact
@@ -690,14 +691,44 @@ fn relative_alias_imports_keep_open_axes_and_private_names() {
                 ));
             }
         }
-        for source in [
-            "x<word> := 1u64\nx",
-            "<row> := <bool>\ntrue",
-            "x<row> := [1u64; 2u64]\nx",
+        for (source, code) in [
+            ("x<word> := 1u64\nx", "unsupported-kind-annotation"),
+            ("<row> := <bool>\ntrue", "duplicate-kind-declaration"),
         ] {
-            assert!(compile("/*", source).is_err(), "{prefix}{source}");
+            let error = compile("/*", source).expect_err("private or conflicting kind");
+            assert!(
+                error.kind_message().contains(code),
+                "{prefix}{source}: {error:?}"
+            );
         }
+        assert!(compile("/*", "x<row> := [1u64; 2u64]\nx").is_err());
     }
+}
+
+#[test]
+fn relative_callable_imports_publish_root_and_interactive_results_under_their_own_names() {
+    use crate::{SourceRequest, SourceResolver};
+    let resolver = InMemorySourceResolver::new()
+        .with_string("mathops.mec", "twice(x<u64>) => <u64> := x + x.\n<+ twice")
+        .with_string(
+            "main.mec",
+            "+> ./mathops.mec/twice\ntag<m> := 1\nanswer := twice(7u64)\nanswer",
+        );
+    let request = SourceRequest::new("main.mec");
+    let root = resolver.resolve(&request).unwrap().unwrap();
+    let mut compiler = RuntimeBuilder::new()
+        .function_catalog(mech_stdlib::source_catalog())
+        .source_resolver(resolver)
+        .build_compiler()
+        .unwrap();
+    let product = compiler.compile_canonical_root(request).unwrap();
+    assert_eq!(product.artifact().outputs()[0].name, "answer");
+    let interactive = compiler
+        .plan_canonical_interactive_resolved_root(root)
+        .unwrap()
+        .compile_artifact()
+        .unwrap();
+    assert_eq!(interactive.outputs()[0].name, "result");
 }
 
 #[test]

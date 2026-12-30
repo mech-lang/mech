@@ -135,7 +135,8 @@ class ProgramArtifactContractTests(unittest.TestCase):
 
     def test_admission_precedes_planning_on_the_shared_graph(self) -> None:
         for call in (
-            "resolve_documents", "check_source_modules", "admit_document_inputs",
+            "resolve_documents", "!interactive", "first.source.is_some()", "check_source_modules",
+            "admit_document_inputs", "if ordered {",
             "compile_linked_resolved_roots", "snapshot_imports", "lower_document_bindings",
         ):
             with self.subTest(call=call):
@@ -182,7 +183,7 @@ class ProgramArtifactContractTests(unittest.TestCase):
             ("fn admitted_import(", "admit_resolved_source"),
             ("fn resolve_import(", "source_request_for_import(declaration, uri)"),
             ("fn resolve_import(", "self.admitted_import(request.clone(), ieee, cache)"),
-            ("fn check_source_modules(", "ordered || id >= documents.requested"),
+            ("fn check_source_modules(", "multiple || id >= documents.requested"),
             ("fn check_source_modules(", "index >= documents.requested"),
             ("fn check_source_modules(", "require_declaration_dependency"),
             ("fn require_declaration_dependency(", "SyntaxKind::ActivationScope"),

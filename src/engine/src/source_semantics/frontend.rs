@@ -895,6 +895,19 @@ pub struct SourceSemanticError {
     pub anchor: SourceSemanticAnchor,
 }
 
+impl SourceSemanticError {
+    pub(crate) fn unsupported_kind(
+        anchor: SourceSemanticAnchor,
+        message: impl Into<String>,
+    ) -> Self {
+        Self {
+            code: "source-semantics/unsupported-kind-annotation",
+            message: message.into(),
+            anchor,
+        }
+    }
+}
+
 impl core::fmt::Display for SourceSemanticError {
     fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         write!(formatter, "{}: {}", self.code, self.message)
@@ -4444,10 +4457,11 @@ impl SemanticBuilder {
         annotation: &KindAnnotationSyntax,
     ) -> Result<BuiltinSchema, SourceSemanticError> {
         let draft = self.annotation_schema_draft(annotation)?;
-        builtin_schema_for_annotation_body(&draft.body).ok_or_else(|| SourceSemanticError {
-            code: "source-semantics/unsupported-kind-annotation",
-            message: "this value position requires a builtin scalar kind annotation".to_owned(),
-            anchor: SourceSemanticAnchor::for_node(annotation.syntax()),
+        builtin_schema_for_annotation_body(&draft.body).ok_or_else(|| {
+            SourceSemanticError::unsupported_kind(
+                SourceSemanticAnchor::for_node(annotation.syntax()),
+                "this value position requires a builtin scalar kind annotation",
+            )
         })
     }
 
@@ -11210,10 +11224,11 @@ fn annotation_schema_with_declarations(
     pending: &BTreeSet<String>,
 ) -> Result<BuiltinSchema, SourceSemanticError> {
     let draft = annotation_schema_draft_with_declarations(annotation, declarations, pending)?;
-    builtin_schema_for_annotation_body(&draft.body).ok_or_else(|| SourceSemanticError {
-        code: "source-semantics/unsupported-kind-annotation",
-        message: "this value position requires a builtin scalar kind annotation".to_owned(),
-        anchor: SourceSemanticAnchor::for_node(annotation.syntax()),
+    builtin_schema_for_annotation_body(&draft.body).ok_or_else(|| {
+        SourceSemanticError::unsupported_kind(
+            SourceSemanticAnchor::for_node(annotation.syntax()),
+            "this value position requires a builtin scalar kind annotation",
+        )
     })
 }
 
@@ -11450,11 +11465,10 @@ fn kind_schema_body(
                                     anchor,
                                 });
                             } else {
-                                return Err(SourceSemanticError {
-                                    code: "source-semantics/unsupported-kind-annotation",
-                                    message: format!("unknown scalar or declared kind {name:?}"),
+                                return Err(SourceSemanticError::unsupported_kind(
                                     anchor,
-                                });
+                                    format!("unknown scalar or declared kind {name:?}"),
+                                ));
                             }
                         }
                     },

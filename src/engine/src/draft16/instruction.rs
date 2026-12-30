@@ -815,7 +815,15 @@ impl Module {
                 name,
                 annotation: annotation
                     .map(|k| self.kinds.resolve(&k).map(Box::new))
-                    .transpose()?,
+                    .transpose()
+                    .map_err(|message| {
+                        use crate::source_semantics::{SourceSemanticAnchor, SourceSemanticError};
+                        SourceSemanticError::unsupported_kind(
+                            SourceSemanticAnchor::for_node(&stmt.node),
+                            message,
+                        )
+                        .to_string()
+                    })?,
                 mutable,
                 value: self.resolve_operand(&value)?,
             },

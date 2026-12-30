@@ -241,6 +241,7 @@ impl ProgramCompilerView<'_> {
         documents: &ResolvedDocuments,
         frontend: &CanonicalSourceFrontend,
         context: &mut CanonicalGraphCompilation<'_>,
+        ordered: bool,
     ) -> MResult<CanonicalSourceProgram> {
         let mut names = BTreeMap::new();
         let mut imports = Vec::with_capacity(documents.units.len());
@@ -313,7 +314,9 @@ impl ProgramCompilerView<'_> {
                 key
             });
         }
-        let ordered = documents.requested > 1;
+        // A single rooted program can publish ordered results without
+        // imposing the declaration-only rule for extra dependencies.
+        let multiple = documents.requested > 1;
         let mut roots = Vec::with_capacity(documents.units.len());
         let mut prior = None;
         let mut reads = None;
@@ -340,14 +343,14 @@ impl ProgramCompilerView<'_> {
                     let requests = match &mut reads {
                         Some(previous) => previous,
                         None => {
-                            if ordered || id >= documents.requested {
+                            if multiple || id >= documents.requested {
                                 let mut exports = BTreeMap::new();
                                 for &index in &documents.order {
                                     let source = &documents.units[index];
                                     // A hidden dependency cannot run a turn.
                                     // Admit the entire closure before even an
                                     // earlier root can ask for a schema.
-                                    if ordered && index >= documents.requested {
+                                    if multiple && index >= documents.requested {
                                         source.require_declaration_dependency(&names[&index])?;
                                     }
                                     self.preflight_linked_imports(
@@ -443,7 +446,7 @@ impl ProgramCompilerView<'_> {
                     planning_error.unwrap_or_else(|| canonical_compilation_error(message))
                 })?;
             self.register_nominal_paths(doc, context, module.nominal_paths())?;
-            if ordered || id >= documents.requested {
+            if multiple || id >= documents.requested {
                 let bytes = module
                     .interface()
                     .encode()
