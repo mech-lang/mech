@@ -105,17 +105,18 @@ impl DeclaredFsm {
         &self,
         arm: &mut crate::draft16::MachineArm<'_, '_>,
         value: Option<FsmValueSyntax>,
-    ) -> Result<(), String> {
+    ) -> crate::draft16::CheckResult<()> {
         let pattern = value
             .and_then(|v| v.pattern())
             .ok_or("missing machine state")?;
-        let (name, state, items) = self.state(&pattern, false).map_err(|e| e.to_string())?;
+        let (name, state, items) = self.state(&pattern, false)?;
         if state.fields.len() != items.len() {
             return Err(format!(
                 "FSM state {name} requires {} payloads, received {}",
                 state.fields.len(),
                 items.len()
-            ));
+            )
+            .into());
         }
         for (item, port) in items.iter().zip(&state.fields) {
             arm.receive(
@@ -132,7 +133,7 @@ impl DeclaredFsm {
         module: &crate::draft16::Module,
         values: &mut crate::draft16::MachineValues,
         requests: &mut Vec<(String, crate::draft16::Signature)>,
-    ) -> Result<(), String> {
+    ) -> crate::draft16::CheckResult<()> {
         use crate::draft16::{Destination, Kind, MachineArm};
         let parameters = self
             .implementation_parameters
@@ -143,8 +144,8 @@ impl DeclaredFsm {
         let mut start = MachineArm::new(module, parameters.clone(), values)?;
         self.check_next_state(&mut start, self.implementation.start())?;
         start.finish(requests)?;
-        for arm in self.control_arms().map_err(|e| e.to_string())? {
-            let (_, state, items) = self.state(&arm.pattern, true).map_err(|e| e.to_string())?;
+        for arm in self.control_arms()? {
+            let (_, state, items) = self.state(&arm.pattern, true)?;
             let mut scope = parameters.clone();
             let mut payloads = BTreeSet::new();
             for (item, port) in items.iter().zip(&state.fields) {
@@ -153,7 +154,7 @@ impl DeclaredFsm {
                     MachineArm::tuple_bindings(item.syntax(), kind)?
                 } else {
                     let mut bindings = Vec::new();
-                    collect_pattern_bindings(item, &mut bindings).map_err(|e| e.to_string())?;
+                    collect_pattern_bindings(item, &mut bindings)?;
                     if !bindings.is_empty()
                         && !matches!(item.value(), Some(PatternValueSyntax::Expression(_)))
                     {
@@ -172,7 +173,8 @@ impl DeclaredFsm {
                     } else if scope.get(&name) != Some(&field) {
                         return Err(format!(
                             "incompatible kinds for repeated machine binding {name}"
-                        ));
+                        )
+                        .into());
                     }
                 }
             }

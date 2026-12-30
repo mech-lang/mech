@@ -1964,11 +1964,7 @@ fn inline_dependencies(
 ) -> Result<(BTreeSet<String>, BTreeSet<String>), SourceSemanticError> {
     let references = local_references(inline.syntax(), local_bindings)?;
     if references.contains("ans") && !available("ans") {
-        return Err(SourceSemanticError {
-            code: "source-semantics/missing-preceding-answer",
-            message: "ans requires a preceding interactive value".to_owned(),
-            anchor: SourceSemanticAnchor::for_node(inline.syntax()),
-        });
+        return Err(SourceSemanticError::missing_answer(inline.syntax()));
     }
     Ok(references.into_iter().partition(|name| available(name)))
 }
@@ -2865,16 +2861,48 @@ impl SemanticBuilder {
         let name = node_text(stem.syntax())?;
         match self.bindings.get(&name) {
             Some(PendingBinding::MutableState(state)) => Ok(*state),
-            Some(_) => Err(SourceSemanticError {
-                code: "source-semantics/immutable-assignment-target",
-                message: format!("assignment target {name} is immutable"),
-                anchor: SourceSemanticAnchor::for_node(stem.syntax()),
-            }),
-            None => Err(SourceSemanticError {
-                code: "source-semantics/unknown-assignment-target",
-                message: format!("assignment target {name} has no preceding mutable definition"),
-                anchor: SourceSemanticAnchor::for_node(stem.syntax()),
-            }),
+            binding => Err(SourceSemanticError::assignment_target(
+                stem.syntax(),
+                &name,
+                binding.is_some(),
+            )),
+        }
+    }
+}
+
+impl SourceSemanticError {
+    pub(crate) fn missing_answer(inline: &SyntaxNode) -> Self {
+        Self {
+            code: "source-semantics/missing-preceding-answer",
+            message: "ans requires a preceding interactive value".to_owned(),
+            anchor: SourceSemanticAnchor::for_node(inline),
+        }
+    }
+
+    pub(crate) fn assignment_target(stem: &SyntaxNode, name: &str, defined: bool) -> Self {
+        let (code, message) = if defined {
+            (
+                "source-semantics/immutable-assignment-target",
+                format!("assignment target {name} is immutable"),
+            )
+        } else {
+            (
+                "source-semantics/unknown-assignment-target",
+                format!("assignment target {name} has no preceding mutable definition"),
+            )
+        };
+        Self {
+            code,
+            message,
+            anchor: SourceSemanticAnchor::for_node(stem),
+        }
+    }
+
+    pub(crate) fn assignment_selection(item: &SyntaxNode) -> Self {
+        Self {
+            code: "source-semantics/unsupported-assignment-target",
+            message: "assignment selection requires a mutable collection".to_owned(),
+            anchor: SourceSemanticAnchor::for_node(item),
         }
     }
 }

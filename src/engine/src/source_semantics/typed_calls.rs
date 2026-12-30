@@ -1269,7 +1269,7 @@ impl<'a, 'd> Inliner<'a, 'd> {
             };
             let syntax = stmt.checked.source.as_ref().unwrap_or(source);
             let inline = module.inlines.get(&syntax.range().start);
-            for &name in points.get(&i).into_iter().flatten() {
+            for (&name, _) in points.get(&i).into_iter().flatten() {
                 let (edge, kind) = if name == "ans" {
                     last.as_ref()
                         .map(|(edge, kind, ..)| (*edge, *kind))

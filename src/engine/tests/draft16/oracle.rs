@@ -58,7 +58,9 @@ impl Program {
             {
                 self.record(|s| s.folded_initializers += 1);
                 frame.line = stmt.line;
-                frame.bind(name, value.clone(), false, false)?;
+                frame
+                    .bind(name, value.clone(), false, false)
+                    .map_err(|error| error.to_string())?;
                 frame.locals.bindings.get_mut(name).unwrap().constant = true;
                 frame.locals.last = Some(value.clone());
                 frame.locals.result_name = Some(name.clone());
@@ -68,7 +70,7 @@ impl Program {
                     .map_err(|e| format!("line {}: {e}", stmt.line))?;
             }
         }
-        let mut next = frame.finish()?;
+        let mut next = frame.finish().map_err(|error| error.to_string())?;
         next.instance = Some(module.instance.clone());
         tx.commit(state, next)
     }
@@ -121,8 +123,10 @@ impl Program {
         frame.tx = Some(&mut tx);
         frame.environment = environment;
         frame.locals = state.snapshot(self);
-        frame.block(statements, None)?;
-        let mut next = frame.finish()?;
+        frame
+            .block(statements, None)
+            .map_err(|error| error.to_string())?;
+        let mut next = frame.finish().map_err(|error| error.to_string())?;
         next.bindings
             .retain(|name, _| state.bindings.contains_key(name));
         // Local handler temporaries cannot replace the published root

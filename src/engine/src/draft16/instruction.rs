@@ -1148,7 +1148,7 @@ pub(crate) enum Expr {
         Option<Box<Kind>>,
         Option<Box<mech_core::IntegerInterval>>,
     ),
-    Empty,
+    Empty(Site<Kind>),
     Tag {
         name: String,
         annotation: Option<Box<Kind>>,
@@ -1218,17 +1218,32 @@ pub(super) fn location(node: &mech_syntax::document::SyntaxNode) -> (usize, usiz
     (line + 1, column.0 as usize + 1)
 }
 
+impl Statement {
+    pub(super) fn diagnostic(&self, error: CheckError) -> CheckError {
+        let Some(node) = &self.checked.source else {
+            return error;
+        };
+        // A literal or bare name has no separate operation site. The
+        // statement retains its receiving expression even in that case.
+        let value = node.first_child(mech_syntax::document::SyntaxKind::Expression);
+        error.at(value.as_ref().unwrap_or(node))
+    }
+}
+
 impl Expr {
     /// Refer to the retained occurrence. A repeated call on the same line
     /// can have a different receiver, argument or ownership obligation.
-    pub(super) fn diagnostic(&self, message: String) -> String {
+    pub(super) fn diagnostic(&self, message: CheckError) -> CheckError {
         let source = match self {
             Self::Call(_, _, _, site) => &site.source,
             Self::Port(_, site) => &site.source,
             Self::Binary(_, _, _, site) => &site.source,
             Self::Range(_, _, site) => &site.source,
             Self::Match(_, _, site) => &site.source,
-            Self::Set(entries, site) if entries.is_empty() => &site.source,
+            Self::Set(_, site) => &site.source,
+            Self::Matrix(_, site) => &site.source,
+            Self::Table { checked, .. } => &checked.source,
+            Self::Cast(_, _, site) => &site.source,
             Self::Negate(_, site) => &site.source,
             Self::Lambda(_, _, site) => &site.source,
             Self::Axis(_, _, site) => &site.source,
@@ -1239,19 +1254,18 @@ impl Expr {
             _ => return message,
         };
         let Some(node) = source else { return message };
-        let (line, byte) = location(node);
-        format!("{message} (line {line}, byte {byte})")
+        message.occurrence(node)
     }
 }
 
 impl Module {
-    pub(super) fn lower_block(&self, body: Vec<syntax::Statement>) -> Result<Vec<Statement>> {
+    pub(super) fn lower_block(&self, body: Vec<syntax::Statement>) -> CheckResult<Vec<Statement>> {
         body.into_iter()
             .map(|stmt| self.lower_statement(stmt))
             .collect()
     }
 
-    pub(super) fn lower_statement(&self, stmt: syntax::Statement) -> Result<Statement> {
+    pub(super) fn lower_statement(&self, stmt: syntax::Statement) -> CheckResult<Statement> {
         use syntax::Form as S;
         let line = stmt.line;
         let form = match stmt.form {
@@ -1271,7 +1285,6 @@ impl Module {
                             SourceSemanticAnchor::for_node(&stmt.node),
                             message,
                         )
-                        .to_string()
                     })?,
                 mutable,
                 value: self.resolve_operand(&value)?,
@@ -1294,13 +1307,15 @@ impl Module {
                     if !matches!(&place, Expr::Name(name) if !name.starts_with('@')) {
                         return Err(format!(
                             "line {line}: expected a state binding in an activation arm"
-                        ));
+                        )
+                        .into());
                     }
                     let update = (place, operator);
                     if destination.get_or_insert_with(|| update.clone()) != &update {
                         return Err(format!(
                             "line {line}: activation arms require a common state update"
-                        ));
+                        )
+                        .into());
                     }
                     arms.push(self.lower_match_arm(&arm)?);
                 }
@@ -1341,7 +1356,7 @@ impl Module {
             ),
             S::Assert(label, expr) => Form::Assert(label, self.resolve_operand(&expr)?),
             S::Evaluate(value) => Form::Evaluate(self.resolve_operand(&value)?),
-            _ => return Err(format!("line {line}: expected a value statement")),
+            _ => return Err(format!("line {line}: expected a value statement").into()),
         };
         Ok(Statement {
             line,
@@ -1350,7 +1365,7 @@ impl Module {
         })
     }
 
-    pub(super) fn lower_match_arm(&self, arm: &syntax::Arm) -> Result<Arm> {
+    pub(super) fn lower_match_arm(&self, arm: &syntax::Arm) -> CheckResult<Arm> {
         let lowered = self.lower_arm(arm)?;
         if lowered.tuple_names().next().is_some() {
             lowered.parameters.get_or_init(|| {
@@ -1365,12 +1380,16 @@ impl Module {
         Ok(lowered)
     }
 
-    fn lower_arm(&self, arm: &syntax::Arm) -> Result<Arm> {
+    fn lower_arm(&self, arm: &syntax::Arm) -> CheckResult<Arm> {
         let operand = |e: &Option<_>| e.as_ref().map(|n| self.resolve_operand(n)).transpose();
         Ok(Arm {
             bare_integer: crate::source_semantics::bare_decimal(&arm.value).is_some(),
             parameters: Site::at(&arm.value),
-            patterns: arm.patterns.iter().map(operand).collect::<Result<_>>()?,
+            patterns: arm
+                .patterns
+                .iter()
+                .map(operand)
+                .collect::<CheckResult<_>>()?,
             guard: operand(&arm.guard)?,
             value: self.resolve_operand(&arm.value)?,
         })
@@ -1381,7 +1400,7 @@ impl Module {
         f: syntax::Function,
         line: usize,
         declaration: &mech_syntax::document::SyntaxNode,
-    ) -> Result<Function> {
+    ) -> CheckResult<Function> {
         let signature = self.signature(&f, line)?;
         let outputs = f
             .output
@@ -1430,9 +1449,7 @@ impl Module {
                                 }
                             } else if parameters.is_some() {
                                 for node in arm.guard.iter().chain([&arm.value]) {
-                                    if crate::source_semantics::references_variable(node, name)
-                                        .map_err(|e| e.to_string())?
-                                    {
+                                    if crate::source_semantics::references_variable(node, name)? {
                                         parameters = None;
                                         break;
                                     }
@@ -1444,7 +1461,7 @@ impl Module {
                         }
                         Ok(lowered)
                     })
-                    .collect::<Result<_>>()?,
+                    .collect::<CheckResult<_>>()?,
             ),
         };
         Ok(Function {

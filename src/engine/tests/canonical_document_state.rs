@@ -2009,6 +2009,15 @@ fn assignment_errors_are_anchored_to_the_target_or_value() {
             .compile_document(&document(source))
             .err()
             .expect("invalid assignment must fail");
+        #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+        {
+            let checked = CanonicalSourceFrontend
+                .check_module(&document(source), "main", &[], None)
+                .err()
+                .expect("checked assignment must fail");
+            assert_eq!(checked.code, code, "{source:?}: {checked}");
+            assert_eq!(checked.anchor, error.anchor, "{source:?}: {checked}");
+        }
         assert_eq!(error.code, code, "{source:?}");
         assert_eq!(error.anchor.document, DocumentId(0x570));
         assert_eq!(error.anchor.revision, Revision(7));

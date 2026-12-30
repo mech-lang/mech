@@ -9,7 +9,7 @@ fn column<'a>(columns: &'a [(String, Kind)], name: &str) -> Result<(usize, &'a K
         .enumerate()
         .find(|(_, (label, _))| label == name)
         .map(|(position, (_, kind))| (position, kind))
-        .ok_or_else(|| format!("missing field {name}"))
+        .ok_or_else(|| format!("missing field {name}").into())
 }
 
 fn cell(row: &Value, position: usize, kind: &Kind) -> Result<Value> {
@@ -32,14 +32,14 @@ impl Frame<'_> {
         let mut fields = Vec::with_capacity(header.len());
         for (name, kind) in header {
             if matches!(kind, Kind::Context(_)) {
-                return Err(format!("column {name} cannot store a context"));
+                return Err(format!("column {name} cannot store a context").into());
             }
             fields.push((name.clone(), kind.clone()));
         }
         let mut items = Vec::with_capacity(rows.len());
         for (i, row) in rows.iter().enumerate() {
             if row.len() != fields.len() {
-                return Err(format!("invalid width in table row {}", i + 1));
+                return Err(format!("invalid width in table row {}", i + 1).into());
             }
             let mut cells = Vec::with_capacity(fields.len());
             let mut vectors = false;
@@ -101,9 +101,9 @@ impl Frame<'_> {
             return Err("expected a table".into());
         };
         if matches!((actual,rows),(Size::Fixed(n), Size::Fixed(m)) if n!=m) {
-            return Err(format!(
-                "table row count mismatch, expected {rows:?}, found {actual:?}"
-            ));
+            return Err(
+                format!("table row count mismatch, expected {rows:?}, found {actual:?}").into(),
+            );
         }
         if !source
             .iter()
@@ -168,7 +168,7 @@ impl Frame<'_> {
         for name in names {
             let (i, kind) = column(fields, name)?;
             if kind.affine() && offsets.contains(&i) {
-                return Err(format!("stale owner, repeated field {name}"));
+                return Err(format!("stale owner, repeated field {name}").into());
             }
             let member = if let Some(rows) = rows {
                 // Direct column access is a logical row. A tuple retains

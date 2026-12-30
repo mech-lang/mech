@@ -1,3 +1,4 @@
+use super::CheckResult as Result;
 use super::module::Closed;
 use super::*;
 
@@ -130,19 +131,18 @@ impl<'a> Frame<'a> {
     pub fn finish(self) -> Result<State> {
         for (name, b) in &self.locals.bindings {
             if b.mutable && b.value.kind.affine() && b.moved.is_some() {
-                return Err(format!(
-                    "retained owner {name} needs a successor before commit"
-                ));
+                return Err(
+                    format!("retained owner {name} needs a successor before commit").into(),
+                );
             }
         }
         Ok(self.locals)
     }
     pub fn bind(&mut self, name: &str, value: Value, mutable: bool, borrowed: bool) -> Result<()> {
         if let Some(b) = self.locals.bindings.get(name) {
-            return Err(format!(
-                "duplicate binding {name} first defined on line {}",
-                b.line
-            ));
+            return Err(
+                format!("duplicate binding {name} first defined on line {}", b.line).into(),
+            );
         }
         self.facts.update(name);
         self.locals.bindings.insert(
@@ -213,7 +213,7 @@ impl<'a> Frame<'a> {
                 reads.locals.insert(name.to_owned());
             }
             if let Some(reason) = &b.moved {
-                return Err(self.stale_owner(name, reason));
+                return Err(self.stale_owner(name, reason).into());
             }
             &b.value
         } else if let Some(capture) = self.captures.get(name) {
@@ -259,11 +259,10 @@ impl<'a> Frame<'a> {
         {
             return Err(format!(
                 "undeclared local {name}. Pass live values and contexts explicitly"
-            ));
+            )
+            .into());
         }
-        Err(format!(
-            "unknown name {name}. Pass live values and contexts explicitly"
-        ))
+        Err(format!("unknown name {name}. Pass live values and contexts explicitly").into())
     }
     // An indexed target or outstanding observation needs the original
     // owner until its use, even if evaluation retained a copy of its data.
@@ -272,7 +271,7 @@ impl<'a> Frame<'a> {
             && let Some(b) = self.locals.bindings.get(name)
             && let Some(reason) = &b.moved
         {
-            return Err(self.stale_owner(name, reason));
+            return Err(self.stale_owner(name, reason).into());
         }
         Ok(())
     }
@@ -294,7 +293,7 @@ impl<'a> Frame<'a> {
             .get(name)
             .and_then(|b| b.moved.as_deref())
         {
-            return Err(self.stale_owner(name, cause));
+            return Err(self.stale_owner(name, cause).into());
         }
         let b = self
             .locals
@@ -310,7 +309,7 @@ impl<'a> Frame<'a> {
             {
                 message.push_str(&format!(" as {name}<{local}!>"));
             }
-            return Err(message);
+            return Err(message.into());
         }
         b.moved = Some(Box::new(OwnerMove {
             line: self.line,
@@ -327,7 +326,7 @@ impl<'a> Frame<'a> {
     ) -> Result<()> {
         for stmt in statements {
             self.statement(stmt, output)
-                .map_err(|e| format!("line {}: {e}", stmt.line))?;
+                .map_err(|e| e.context(format_args!("line {}", stmt.line)))?;
         }
         Ok(())
     }
@@ -410,7 +409,7 @@ impl<'a> Frame<'a> {
         size: &Size,
         actual: Option<&Size>,
         plan: &mut instruction::ReceiverSizes,
-    ) -> Result<Extent> {
+    ) -> super::Result<Extent> {
         let size = size.fold_known(|key| self.immutable_size(key))?;
         if let Some(Size::Fixed(width)) = actual {
             size.require_possible_width(*width, |name| {
@@ -479,7 +478,8 @@ impl<'a> Frame<'a> {
                                     if n != m {
                                         return Err(format!(
                                             "shape mismatch: expected {n}, found {m}"
-                                        ));
+                                        )
+                                        .into());
                                     }
                                 } else {
                                     let location =
@@ -489,7 +489,7 @@ impl<'a> Frame<'a> {
                                 Ok(())
                             });
                 });
-                return checked;
+                return checked.map_err(Into::into);
             }
             (Kind::Matrix(_, axes), Kind::Matrix(_, actual)) => (axes, actual),
             _ => return Ok(()),
@@ -524,8 +524,10 @@ impl<'a> Frame<'a> {
     /// A document constraint guards publication of a complete candidate.
     /// Its truth is checked by the resident even when statically known.
     pub(super) fn check_document_statement(&mut self, stmt: &Statement) -> Result<()> {
-        self.statement_in(stmt, None, true)
-            .map_err(|e| format!("line {}: {e}", stmt.line))
+        self.statement_in(stmt, None, true).map_err(|e| {
+            stmt.diagnostic(e)
+                .context(format_args!("line {}", stmt.line))
+        })
     }
 
     pub fn statement(
@@ -534,6 +536,7 @@ impl<'a> Frame<'a> {
         output: Option<(&[String], &Kind)>,
     ) -> Result<()> {
         self.statement_in(stmt, output, false)
+            .map_err(|e| stmt.diagnostic(e))
     }
 
     fn statement_in(
@@ -643,12 +646,12 @@ impl<'a> Frame<'a> {
                         conversion = Some(Box::new(cast));
                         Ok(result)
                     })
-                    .map_err(|e| format!("binding {name}: {e}"))?;
+                    .map_err(|e| e.context(format_args!("binding {name}")))?;
                 if stores_context(&v.kind) {
                     return Err("cannot store a context".into());
                 }
                 if v.kind.has_parameters() {
-                    return Err(format!("missing specialization for {name}"));
+                    return Err(format!("missing specialization for {name}").into());
                 }
                 self.transfer(value, &v, name)?;
                 self.note_successor(value, &v.kind, name);
@@ -657,7 +660,7 @@ impl<'a> Frame<'a> {
                 let external = self.depth == 0 && self.module.external_definitions.contains(name);
                 let v = if external {
                     if *mutable || v.kind.affine() || v.kind.has_nominal_payload() {
-                        return Err(format!("invalid host input definition {name}"));
+                        return Err(format!("invalid host input definition {name}").into());
                     }
                     Value::unknown(&v.kind)
                 } else {
@@ -756,7 +759,7 @@ impl<'a> Frame<'a> {
                         self.depth == 0 && self.module.external_definitions.contains(name);
                     if external {
                         if member.kind.affine() || member.kind.has_nominal_payload() {
-                            return Err(format!("invalid host input definition {name}"));
+                            return Err(format!("invalid host input definition {name}").into());
                         }
                         member = Value::unknown(&member.kind);
                     }
@@ -842,6 +845,22 @@ impl<'a> Frame<'a> {
                     return Ok(());
                 }
                 let (name, path) = target.place_path().ok_or("invalid assignment target")?;
+                // Resolve the owner before evaluating any selector or value.
+                let binding = self.locals.bindings.get(name);
+                if !binding.is_some_and(|b| b.mutable) {
+                    use mech_syntax::document::{AstNode, SliceRefSyntax};
+                    let node = stmt.checked.source.as_ref().unwrap_or(&self.module.source);
+                    let stem = node
+                        .children()
+                        .find_map(SliceRefSyntax::cast)
+                        .and_then(|target| target.stem());
+                    return Err(crate::SourceSemanticError::assignment_target(
+                        stem.as_ref().map_or(node, AstNode::syntax),
+                        name,
+                        binding.is_some(),
+                    )
+                    .into());
+                }
                 if operator == "="
                     && path
                         .windows(2)
@@ -852,14 +871,7 @@ impl<'a> Frame<'a> {
                 let index = (!path.is_empty())
                     .then(|| self.indexed_place(name, &path))
                     .transpose()?;
-                let b = self
-                    .locals
-                    .bindings
-                    .get(name)
-                    .ok_or_else(|| format!("unknown binding {name}"))?;
-                if !b.mutable {
-                    return Err(format!("{name} is immutable"));
-                }
+                let b = &self.locals.bindings[name];
                 // A replacement needs the declared kind, not a copy of
                 // the previous row. Preserve the target for indexed edits.
                 let indexed = index.as_ref().map(|_| b.value.clone());
@@ -893,7 +905,7 @@ impl<'a> Frame<'a> {
                     v
                 } else {
                     if b.moved.is_some() {
-                        return Err(format!("stale owner {name}"));
+                        return Err(format!("stale owner {name}").into());
                     }
                     let old = match &index {
                         Some(place) if place.scatter() => None,
@@ -903,20 +915,27 @@ impl<'a> Frame<'a> {
                     .cloned();
                     let op = operator.trim_end_matches('=');
                     let rhs = self.right_operand(value, op)?;
-                    let target = match &index {
+                    let arithmetic = match &index {
                         Some(place) if place.scatter() => place.arithmetic_target(&rhs.kind),
                         _ => destination.clone(),
                     };
                     // Each occurrence reads its predecessor's converted result.
-                    let old = old.unwrap_or_else(|| Value::unknown(&target));
+                    let old = old.unwrap_or_else(|| Value::unknown(&arithmetic));
                     if index.is_some() {
                         self.record_value(stmt, &destination, Destination::Compound, None);
                     }
-                    let result = self.check_binary(checked, &old, op, &rhs, Some(&target))?;
+                    let result = self.check_binary(
+                        checked,
+                        &old,
+                        op,
+                        &rhs,
+                        Some(&arithmetic),
+                        [target, value],
+                    )?;
                     if index.as_ref().is_some_and(aggregate::IndexedPlace::scatter) {
                         scatter_rhs = Some(rhs);
                     }
-                    self.convert(result, &target, Destination::Compound)?
+                    self.convert(result, &arithmetic, Destination::Compound)?
                 };
                 // A whole-slot assignment can install a successor. An edit
                 // cannot revive the old container after its owner moved.
@@ -963,7 +982,7 @@ impl<'a> Frame<'a> {
             Form::Assert(label, condition) => {
                 let checked = self.receive(condition, Some(&Kind::Bool), Destination::Operand)?;
                 if !published && matches!(checked.data, Data::Bool(false)) {
-                    return Err(format!("invariant {label} failed"));
+                    return Err(format!("invariant {label} failed").into());
                 }
                 self.flow.may_fail |= !matches!(checked.data, Data::Bool(true));
                 self.flow.checks_before_return = true;
@@ -992,7 +1011,7 @@ impl<'a> Frame<'a> {
             data: Data::Context(resource),
         } = self.read(name)?
         else {
-            return Err(format!("expected context {name}"));
+            return Err(format!("expected context {name}").into());
         };
         // Reading a path selects the protocol of the caller's lexical view.
         // Never upgrade an observational grant to a destructive read. When
@@ -1003,9 +1022,9 @@ impl<'a> Frame<'a> {
         } else {
             match (clause(":read"), clause(":consume")) {
                 (Some(_), Some(_)) => {
-                    return Err(format!(
-                        "ambiguous access at {path}, narrow the context view"
-                    ));
+                    return Err(
+                        format!("ambiguous access at {path}, narrow the context view").into(),
+                    );
                 }
                 (None, Some(_)) => ProviderAction::Take,
                 _ => ProviderAction::Sample,
@@ -1039,7 +1058,7 @@ impl<'a> Frame<'a> {
                 payload: effects::cli_output_payload(&resource, key),
             }
         } else {
-            return Err(format!("{name} does not permit {op} at {key}"));
+            return Err(format!("{name} does not permit {op} at {key}").into());
         };
         actual.path = key.into();
         if effects::cli_endpoint(&resource) == Some("args")
@@ -1050,9 +1069,9 @@ impl<'a> Frame<'a> {
         }
         if actual.payload.is_none() && (update.is_none() || self.depth != 0) {
             if action == ProviderAction::Sample {
-                return Err(format!("no schema for observation {path}"));
+                return Err(format!("no schema for observation {path}").into());
             }
-            return Err(format!("no schema for {path}"));
+            return Err(format!("no schema for {path}").into());
         }
         effects::check_protocol(&resource, action)?;
         self.flow.may_fail = true;
@@ -1176,9 +1195,12 @@ impl<'a> Frame<'a> {
                 if let Some(limit) = slot.writes
                     && candidate.writes.is_none_or(|count| count > limit)
                 {
-                    return Err(self.write_limit_error(limit, &candidate, &v, source));
+                    return Err(self.write_limit_error(limit, &candidate, &v, source).into());
                 }
-                return Err("incompatible callback parameters, transfer modes or result [source-semantics/incompatible-function-kind]".into());
+                return Err(CheckError::new(
+                    "source-semantics/incompatible-function-kind",
+                    "incompatible callback parameters, transfer modes or result",
+                ));
             }
             // A replaceable binding retains only its advertised signature.
             v.kind = target.clone();
@@ -1193,19 +1215,18 @@ impl<'a> Frame<'a> {
         if !target.accepts(&v.kind) {
             if !target.can_check_nominal_sizes(&v.kind) {
                 let message = self.module.kind_mismatch(target, &v.kind);
-                return Err(match site {
-                    Destination::Initializer => {
-                        format!("{message} [source-semantics/incompatible-definition-kind]")
+                let code = match site {
+                    Destination::Assignment | Destination::Compound => {
+                        "source-semantics/incompatible-assignment-kind"
                     }
-                    Destination::Argument if matches!(source, Some(Expr::Name(name)) if name == CheckedRepeat::CARRIER) =>
-                    {
-                        format!("{message} [source-semantics/invalid-application-carrier]")
+                    Destination::Initializer => "source-semantics/incompatible-definition-kind",
+                    Destination::Argument if matches!(source, Some(Expr::Name(name)) if name == CheckedRepeat::CARRIER) => {
+                        "source-semantics/invalid-application-carrier"
                     }
-                    Destination::Argument => {
-                        format!("{message} [source-semantics/incompatible-function-argument]")
-                    }
-                    _ => message,
-                });
+                    Destination::Argument => "source-semantics/incompatible-function-argument",
+                    _ => return Err(message.into()),
+                };
+                return Err(CheckError::new(code, message));
             }
             // Keep the producer axes until the receiving boundary has
             // checked them. Retagging now would manufacture size evidence.
@@ -1288,6 +1309,16 @@ impl<'a> Frame<'a> {
         expected: Option<&Kind>,
         site: Destination,
     ) -> Result<Value> {
+        self.expression_value(expr, expected, site)
+            .map_err(|e| expr.diagnostic(e))
+    }
+
+    fn expression_value(
+        &mut self,
+        expr: &Expr,
+        expected: Option<&Kind>,
+        site: Destination,
+    ) -> Result<Value> {
         if let Some(n) = expr.numeric_literal()? {
             return Ok(Value::numeric(n));
         }
@@ -1319,7 +1350,7 @@ impl<'a> Frame<'a> {
                     let value =
                         tx.sample(&resource, &access.path, &schema(kind), self.environment)?;
                     if !kind.accepts(&value.kind) || !value.materialized() {
-                        return Err(format!("invalid provider value at {name}"));
+                        return Err(format!("invalid provider value at {name}").into());
                     }
                     return Ok(value);
                 }
@@ -1337,7 +1368,8 @@ impl<'a> Frame<'a> {
                 {
                     return Err(format!(
                         "a local conversion requires a lexical binding for {name}"
-                    ));
+                    )
+                    .into());
                 }
                 let value = self.read(name)?;
                 let plan = instruction::CheckedCast::new(value.kind(), target)?;
@@ -1361,13 +1393,22 @@ impl<'a> Frame<'a> {
                 }
                 Ok(value)
             }
-            Expr::Empty => match expected {
-                Some(kind @ Kind::Option(_)) => Ok(Value {
+            Expr::Empty(site) => {
+                let Some(kind @ Kind::Option(_)) = expected else {
+                    let node = site.source.as_ref().ok_or("missing empty literal")?;
+                    return Err(crate::source_semantics::unresolved_empty(
+                        crate::SourceSemanticAnchor::for_node(node),
+                    )
+                    .into());
+                };
+                if self.recording && self.checking() {
+                    site.get_or_init(|| Box::new(kind.clone()));
+                }
+                Ok(Value {
                     kind: kind.clone(),
                     data: Data::Items(Vec::new()),
-                }),
-                _ => Err("an empty literal needs an optional destination".into()),
-            },
+                })
+            }
             Expr::Tag {
                 name,
                 annotation,
@@ -1383,17 +1424,13 @@ impl<'a> Frame<'a> {
                     Some(k) => k.tag_schema(),
                     None => None,
                 };
-                let tag = self
-                    .module
-                    .types
-                    .resolve_tag(
-                        &self.module.imported_enum_qualifiers,
-                        name,
-                        context.as_ref(),
-                        syntax,
-                        value.is_some(),
-                    )
-                    .map_err(|e| e.to_string())?;
+                let tag = self.module.types.resolve_tag(
+                    &self.module.imported_enum_qualifiers,
+                    name,
+                    context.as_ref(),
+                    syntax,
+                    value.is_some(),
+                )?;
                 let payload = match (value, tag.payload()) {
                     (None, None) => None,
                     (Some(x), Some(body)) => {
@@ -1410,7 +1447,7 @@ impl<'a> Frame<'a> {
                         };
                         Some(self.member(x, target, Destination::Initializer)?.kind)
                     }
-                    _ => return Err(format!("unknown enum constructor {name}")),
+                    _ => return Err(format!("unknown enum constructor {name}").into()),
                 };
                 let result = match (tag.kind(), &payload) {
                     (atom @ Kind::Atom(_), Some(value)) => Kind::Tuple(vec![atom, value.clone()]),
@@ -1419,7 +1456,7 @@ impl<'a> Frame<'a> {
                 if let Some(explicit) = annotation
                     && **explicit != result
                 {
-                    return Err(self.module.kind_mismatch(explicit, &result));
+                    return Err(self.module.kind_mismatch(explicit, &result).into());
                 }
                 if self.recording && self.checking() {
                     checked.get_or_init(|| Box::new(instruction::CheckedTag { tag, payload }));
@@ -1523,15 +1560,7 @@ impl<'a> Frame<'a> {
                 } else {
                     base.as_ref()
                 };
-                self.check_binary(resolved, &left, op, &right, dest)
-                    .map_err(|error| {
-                        CheckedOperation::diagnostic(error, |index| {
-                            match [x.as_ref(), y.as_ref()][index] {
-                                Expr::Name(name) => Some(name.clone()),
-                                _ => None,
-                            }
-                        })
-                    })
+                self.check_binary(resolved, &left, op, &right, dest, [x, y])
             }
             Expr::Call(name, args, labels, plan) => {
                 if let Some(node) = &plan.source
@@ -1561,8 +1590,7 @@ impl<'a> Frame<'a> {
                 self.aggregate(expr, Some(payload), site)
             }
             _ => self.aggregate(expr, expected, site),
-        }
-        .map_err(|e| expr.diagnostic(e))?;
+        }?;
         // Initialization can disprove a store immediately. At an argument
         // boundary only a closed magnitude can prove an implicit conversion
         // or supply a static size. Use the expression's declared domain for
@@ -1587,11 +1615,18 @@ impl<'a> Frame<'a> {
         op: &str,
         right: &Value,
         dest: Option<&Kind>,
-    ) -> BinaryResult<Value> {
+        sources: [&Expr; 2],
+    ) -> Result<Value> {
         let mut operation = None;
         let record = self.recording && self.checking() && site.get().is_none();
-        let result =
-            self.binary_with_plan(left, op, right, dest, record.then_some(&mut operation))?;
+        let result = self.binary_with_plan(
+            left,
+            op,
+            right,
+            dest,
+            record.then_some(&mut operation),
+            Some(sources),
+        )?;
         if record {
             site.get_or_init(|| {
                 // A literal's placeholder cannot survive the occurrence.
@@ -1618,7 +1653,7 @@ impl<'a> Frame<'a> {
     }
 
     pub fn binary(&mut self, x: &Value, op: &str, y: &Value, dest: Option<&Kind>) -> Result<Value> {
-        Ok(self.binary_with_plan(x, op, y, dest, None)?)
+        self.binary_with_plan(x, op, y, dest, None, None)
     }
     pub(super) fn binary_with_plan(
         &mut self,
@@ -1627,7 +1662,8 @@ impl<'a> Frame<'a> {
         y: &Value,
         dest: Option<&Kind>,
         record: Option<&mut Option<CheckedOperation>>,
-    ) -> BinaryResult<Value> {
+        sources: Option<[&Expr; 2]>,
+    ) -> Result<Value> {
         if matches!(x.kind, Kind::Nominal { .. }) || matches!(y.kind, Kind::Nominal { .. }) {
             return Err("nominal arithmetic requires explicit unwrapping".into());
         }
@@ -1696,13 +1732,13 @@ impl<'a> Frame<'a> {
                 )
                 .ok_or_else(|| format!("unsupported numeric operation {op}"))?
                 .map_err(|error| {
-                    use mech_core::type_system::quantity::BinaryError;
-                    // A failed promotion still needs its source occurrence.
-                    let BinaryError::Invalid(message) = error else {
-                        return error;
-                    };
+                    let message =
+                        CheckedOperation::diagnostic(error, |index| match sources?[index] {
+                            Expr::Name(name) => Some(name.clone()),
+                            _ => None,
+                        });
                     let (code, message) = CheckedOperation::failure(operator, a, b, message);
-                    BinaryError::Invalid(format!("{message} [{code}]"))
+                    CheckError::new(code, message)
                 })?;
                 let result = match &plan {
                     CheckedOperation::Comparison(_, p) => p
@@ -1752,12 +1788,12 @@ impl<'a> Frame<'a> {
             });
         }
         if matches!(x.kind, Kind::Matrix(..)) || matches!(y.kind, Kind::Matrix(..)) {
-            return self.matrix_binary(x, op, y, dest, record);
+            return self.matrix_binary(x, op, y, dest, record, sources);
         }
-        Err(format!(
-            "no {op} operation for these operands [source-semantics/non-numeric-arithmetic-kind]"
-        )
-        .into())
+        Err(CheckError::new(
+            "source-semantics/non-numeric-arithmetic-kind",
+            format!("no {op} operation for these operands"),
+        ))
     }
 }
 
@@ -1772,7 +1808,7 @@ impl Module {
         target: &'k Kind,
         site: Destination,
         literal: bool,
-    ) -> Result<Option<&'k Kind>> {
+    ) -> super::Result<Option<&'k Kind>> {
         if let Kind::Nominal { origin, repr, .. } = target
             && !matches!(source, Kind::Nominal { .. })
         {
@@ -1781,10 +1817,10 @@ impl Module {
                 .values()
                 .any(|s| matches!(s,Export::Constructor(d) if d.origin()==origin))
             {
-                return Err(format!("private constructor {origin}"));
+                return Err(format!("private constructor {origin}").into());
             }
             if !literal {
-                return Err(format!("use the explicit constructor {origin}"));
+                return Err(format!("use the explicit constructor {origin}").into());
             }
             return Ok(Some(repr));
         }
@@ -1796,7 +1832,7 @@ impl Module {
                 || repr.as_ref() != target
                 || !matches!(target, Kind::Numeric(_) | Kind::Bool | Kind::String))
         {
-            return Err(format!("cannot unwrap {origin} into this destination"));
+            return Err(format!("cannot unwrap {origin} into this destination").into());
         }
         Ok(None)
     }

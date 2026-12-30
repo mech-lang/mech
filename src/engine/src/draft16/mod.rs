@@ -61,7 +61,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 type Result<T> = std::result::Result<T, String>;
-type BinaryResult<T> = std::result::Result<T, mech_core::type_system::quantity::BinaryError>;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Callable {
@@ -594,7 +593,7 @@ impl Value {
     }
     /// Keep the core reason alongside the source diagnostic. In particular,
     /// an open literal has not yet acquired a stored representation.
-    fn numeric_failure(n: &Number, target: Option<&NumericKind>, reason: String) -> String {
+    fn numeric_failure(n: &Number, target: Option<&NumericKind>, reason: String) -> CheckError {
         let code = match target {
             _ if reason == "floating overflow" => "source-semantics/non-finite-result",
             Some(k) if k.interval.is_some() => "source-semantics/integer-interval-violation",
@@ -602,12 +601,12 @@ impl Value {
             Some(k) if k.repr.is_integer() && n.as_rational().is_some_and(|v| !v.is_integer()) => {
                 "source-semantics/fractional-integer-store"
             }
-            _ => return reason,
+            _ => return reason.into(),
         };
-        format!("{reason} [{code}]")
+        CheckError::new(code, reason)
     }
 
-    fn fixed(mut self) -> Result<Self> {
+    fn fixed(mut self) -> CheckResult<Self> {
         if self.kind == Kind::Any
             && let Data::Number(n) = self.data
         {
@@ -739,7 +738,7 @@ impl Module {
         let document = syntax::parse_document(source).map_err(|e| format!("{name}: {e}"))?;
         crate::CanonicalSourceFrontend
             .check_module(&document, name, imports, catalog)
-            .map_err(|error| error.to_string())
+            .map_err(|error| format!("{} [{}]", error.message, error.code))
     }
 }
 
@@ -803,8 +802,7 @@ impl Program {
             let actual = frame
                 .check_specialization(&id, &signature)
                 .map_err(|e| {
-                    CheckError::from(e)
-                        .context(format_args!("specialization of {id}"))
+                    e.context(format_args!("specialization of {id}"))
                         .at(&module.source)
                 })?
                 .ok_or("missing implementation")?;

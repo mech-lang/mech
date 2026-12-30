@@ -379,16 +379,16 @@ impl Module {
             .iter()
             .map(|node| {
                 syntax::retained::statement(node)
+                    .map_err(CheckError::from)
                     .and_then(|stmt| m.lower_statement(stmt))
-                    .map_err(|e| CheckError::from(e).at(node))
+                    .map_err(|e| e.at(node))
             })
             .collect::<CheckResult<_>>()?;
         for (event, body) in handlers {
             let body = m.lower_block(body)?;
             m.handlers.insert(event, body);
         }
-        m.check(&declarations)
-            .map_err(|e| CheckError::from(e).context(&name))?;
+        m.check(&declarations).map_err(|e| e.context(&name))?;
         if let Some(root) = &mut m.ordered {
             // A local callable is a checked dispatch target, never a
             // physical result. Reject explicit callable expressions even
@@ -885,17 +885,21 @@ impl Module {
         Ok(())
     }
 
-    pub(crate) fn inline_capture_points(&self) -> BTreeMap<usize, BTreeSet<&str>> {
-        let mut points = BTreeMap::<usize, BTreeSet<&str>>::new();
+    pub(crate) fn inline_capture_points(&self) -> BTreeMap<usize, BTreeMap<&str, &InlineSite>> {
+        let mut points = BTreeMap::<usize, BTreeMap<&str, &InlineSite>>::new();
         for site in self.inlines.values() {
             for (name, &position) in &site.captures {
-                points.entry(position).or_default().insert(name.as_str());
+                points
+                    .entry(position)
+                    .or_default()
+                    .entry(name.as_str())
+                    .or_insert(site);
             }
         }
         points
     }
 
-    fn check(&mut self, declarations: &Declarations) -> Result<()> {
+    fn check(&mut self, declarations: &Declarations) -> CheckResult<()> {
         let aliases = self.composed_handlers();
         // Only immutable, closed initializers can enter the lexical environment
         // of a named function. Never capture a context or a sampled value.
@@ -990,7 +994,7 @@ impl Module {
                 frame.active.insert(f.origin.clone(), sig.clone());
                 let instance = frame
                     .check_instance(body, sig)
-                    .map_err(|e| format!("{} in {name}: {e}", self.locations[name]))?;
+                    .map_err(|e| e.context(format_args!("{} in {name}", self.locations[name])))?;
                 requests.extend(instance.requests.iter().cloned());
                 graph.insert(name.clone(), instance.calls.clone());
                 let mut summary = instance.summary.clone();
@@ -1035,7 +1039,7 @@ impl Module {
                 .get(owner)
                 .and_then(|interface| interface.values.get(key))
             else {
-                return Err(format!("missing value {owner}/{key}"));
+                return Err(format!("missing value {owner}/{key}").into());
             };
             frame.bind(name, Value::unknown(kind), false, false)?;
         }
@@ -1060,12 +1064,12 @@ impl Module {
             if boundaries.contains(&i) {
                 frame.enter_turn()?;
             }
-            for &name in points.get(&i).into_iter().flatten() {
+            for (&name, site) in points.get(&i).into_iter().flatten() {
                 let value = if name == "ans" {
                     frame
                         .locals
                         .last()
-                        .ok_or("ans requires a preceding interactive value")?
+                        .ok_or_else(|| crate::SourceSemanticError::missing_answer(&site.owner))?
                 } else {
                     frame
                         .locals
@@ -1078,12 +1082,13 @@ impl Module {
                 {
                     return Err(format!(
                         "presentation cannot capture ownership or authority through {name}"
-                    ));
+                    )
+                    .into());
                 }
                 if frame.locals.retained_intervals.contains_key(name) {
-                    return Err(format!(
-                        "presentation needs the interval witness for {name}"
-                    ));
+                    return Err(
+                        format!("presentation needs the interval witness for {name}").into(),
+                    );
                 }
                 snapshots.insert((i, name), Value::unknown(&value.kind));
             }
@@ -1145,7 +1150,7 @@ impl Module {
             let used = used.into_inner();
             for (input, _) in &self.host_inputs {
                 if self.external_definitions.contains(input) && !used.locals.contains(input) {
-                    return Err(format!("requested live input {input} is not used"));
+                    return Err(format!("requested live input {input} is not used").into());
                 }
             }
             direct = used.locals;
@@ -1183,7 +1188,7 @@ impl Module {
                     .insert(name.into(), self.kinds.export(name)?);
             } else if let Some(binding) = self.checked.bindings.get(item) {
                 if binding.moved.is_some() || binding.value.kind.affine() {
-                    return Err(format!("cannot export owned value {item} as a shared edge"));
+                    return Err(format!("cannot export owned value {item} as a shared edge").into());
                 }
                 self.exports.version = Interface::VALUE_VERSION;
                 self.exports
@@ -1212,7 +1217,7 @@ impl Module {
         self.resolve_schedule(aliases);
         self.requirements = requirements;
         self.specializations = requests;
-        self.exports.validate()
+        self.exports.validate().map_err(Into::into)
     }
 }
 
@@ -1223,7 +1228,7 @@ impl Closed for Expr {
     fn constant(&self, frame: &Frame) -> bool {
         let closed = |e: &Expr| e.constant(frame);
         match self {
-            Expr::Empty
+            Expr::Empty(_)
             | Expr::Text(_)
             | Expr::Key(_)
             | Expr::IndexLiteral(_)

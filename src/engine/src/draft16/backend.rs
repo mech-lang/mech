@@ -221,7 +221,8 @@ impl Frame<'_> {
         y: &Value,
         dest: Option<&Kind>,
         record: Option<&mut Option<super::CheckedOperation>>,
-    ) -> super::BinaryResult<Value> {
+        sources: Option<[&super::Expr; 2]>,
+    ) -> super::CheckResult<Value> {
         let operand = |v: &Value| match &v.kind {
             Kind::Matrix(k, _) => Ok(Value::unknown(k)),
             kind if super::eval::direct_comparison(kind, op).is_some() => Ok(v.clone()),
@@ -244,7 +245,9 @@ impl Frame<'_> {
             Some(Kind::Matrix(element, _)) => Some(element.as_ref()),
             _ => None,
         };
-        let element = self.binary_with_plan(&a, op, &b, target, record)?.kind;
+        let element = self
+            .binary_with_plan(&a, op, &b, target, record, sources)?
+            .kind;
         let kind = Kind::Matrix(Box::new(element), axes);
         // Dense string comparisons need resident scan admission before
         // their result may justify a mask population.

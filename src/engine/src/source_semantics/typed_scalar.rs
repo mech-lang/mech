@@ -480,8 +480,13 @@ impl<'g> Scalars<'g> {
                 self.builder.checked_kind_value(value, self.syntax)
             }
             (_, Kind::Option(payload)) => {
-                let edge = if matches!(expr, Expr::Empty) {
-                    PendingValue::UnresolvedEmpty(SourceSemanticAnchor::for_node(self.syntax))
+                let edge = if let Expr::Empty(checked) = expr {
+                    if checked.get().map(Box::as_ref) != Some(kind) {
+                        return Err(self.error("empty literal destination changed"));
+                    }
+                    PendingValue::UnresolvedEmpty(SourceSemanticAnchor::for_node(
+                        checked.source.as_ref().unwrap_or(self.syntax),
+                    ))
                 } else {
                     self.value(module, expr, payload, site)?
                 };

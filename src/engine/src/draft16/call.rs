@@ -1,3 +1,4 @@
+use super::CheckResult as Result;
 #[cfg(test)]
 use super::eval::schema;
 use super::module::Closed;
@@ -30,7 +31,10 @@ impl CheckedCall {
                 && scalar(cell)
             {
                 if result.is_some() {
-                    return Err("source-semantics/incompatible-function-argument: cannot implicitly combine multiple matrix arguments".into());
+                    return Err(CheckError::new(
+                        "source-semantics/incompatible-function-argument",
+                        "cannot implicitly combine multiple matrix arguments",
+                    ));
                 }
                 result = Some((
                     i,
@@ -46,7 +50,10 @@ impl CheckedCall {
             || !summary.requires.is_empty()
             || summary.checks_before_return
         {
-            return Err("source-semantics/incompatible-function-argument: matrix lifting requires a pure scalar body".into());
+            return Err(CheckError::new(
+                "source-semantics/incompatible-function-argument",
+                "matrix lifting requires a pure scalar body",
+            ));
         }
         Ok(())
     }
@@ -200,9 +207,9 @@ impl Frame<'_> {
                 self.block(statements, Some((&f.outputs, &sig.result)))?;
                 for name in &f.outputs {
                     if !self.locals.bindings.contains_key(name) {
-                        return Err(format!(
-                            "source-semantics/undefined-function-output: function {} does not define output {name}",
-                            f.name
+                        return Err(CheckError::new(
+                            "source-semantics/undefined-function-output",
+                            format!("function {} does not define output {name}", f.name),
                         ));
                     }
                 }
@@ -339,11 +346,14 @@ impl Frame<'_> {
         let symbolic = || {
             unknown
                 .map(|k| vec![Value::unknown(k)])
-                .ok_or_else(|| "unresolved match selector".to_string())
+                .ok_or_else(|| "unresolved match selector".into())
         };
         for arm in arms {
             if arm.patterns.len() != kinds.len() && !matches!(arm.patterns.as_slice(), [None]) {
-                return Err("match all inputs together in a tuple [source-semantics/incompatible-match-pattern]".into());
+                return Err(CheckError::new(
+                    "source-semantics/incompatible-match-pattern",
+                    "match all inputs together in a tuple",
+                ));
             }
             let binding = arm.binding();
             let mut matched = true;
@@ -369,17 +379,13 @@ impl Frame<'_> {
                         return symbolic();
                     }
                     let syntax = checked.source.as_ref().ok_or("missing variant pattern")?;
-                    let tag = self
-                        .module
-                        .types
-                        .resolve_tag(
-                            &self.module.imported_enum_qualifiers,
-                            name,
-                            subject.tag_schema().as_ref(),
-                            syntax,
-                            binding.is_some(),
-                        )
-                        .map_err(|e| e.to_string())?;
+                    let tag = self.module.types.resolve_tag(
+                        &self.module.imported_enum_qualifiers,
+                        name,
+                        subject.tag_schema().as_ref(),
+                        syntax,
+                        binding.is_some(),
+                    )?;
                     if tag.kind() != *subject {
                         return Err("variant does not belong to the matched enum".into());
                     }
@@ -505,7 +511,8 @@ impl Frame<'_> {
             return Err(format!(
                 "{:?} (no matching arm for {name})",
                 mech_core::ResidentKernelError::InvalidInput,
-            ));
+            )
+            .into());
         }
         for (key, reason) in moves {
             if let Some(binding) = self.locals.bindings.get_mut(&key) {
@@ -668,9 +675,7 @@ impl Frame<'_> {
         };
         if let Some(active) = self.active.get(id) {
             if active != &body {
-                return Err(format!(
-                    "changed specialization on recursive entry to {name}"
-                ));
+                return Err(format!("changed specialization on recursive entry to {name}").into());
             }
             return Ok(None);
         }
@@ -748,7 +753,7 @@ impl Frame<'_> {
             };
             let a = &req.access;
             if !view.iter().any(|clause| clause.covers(a)) {
-                return Err(format!("context does not permit {}", a.path));
+                return Err(format!("context does not permit {}", a.path).into());
             }
             effects::check_protocol(id, action)?;
             self.flow.access(id, a.clone(), action);
@@ -816,8 +821,9 @@ impl Frame<'_> {
             && !self.captures.contains_key(name)
             && !matches!(self.module.symbols.get(name), Some(Export::Function(_)))
         {
-            return Err(format!(
-                "source-semantics/invalid-call-argument: {name} has no named parameters"
+            return Err(CheckError::new(
+                "source-semantics/invalid-call-argument",
+                format!("{name} has no named parameters"),
             ));
         }
         let symbol = site.and_then(instruction::Site::catalog_operator);
@@ -838,8 +844,9 @@ impl Frame<'_> {
             } else if let Some((_, component)) = crate::numeric_storage::Component::resolve(name) {
                 return self.intrinsic(Dispatch::Component(component), args, site);
             } else {
-                return Err(format!(
-                    "source-semantics/unknown-function: unknown function or inaccessible constructor {name}"
+                return Err(CheckError::new(
+                    "source-semantics/unknown-function",
+                    format!("unknown function or inaccessible constructor {name}"),
                 ));
             }
         } else {
@@ -911,7 +918,7 @@ impl Frame<'_> {
                 None => self.read(name)?,
             };
             let Kind::Function(signature) = &target.kind else {
-                return Err(format!("{name} is not callable"));
+                return Err(format!("{name} is not callable").into());
             };
             if machine.is_some() || !labels.is_empty() {
                 use crate::source_semantics::ArgumentOrder;
@@ -921,9 +928,9 @@ impl Frame<'_> {
                 } else {
                     ArgumentOrder::resolve(name, params, labels)
                 }
-                .map_err(|(code, message)| format!("{code}: {message}"))?;
+                .map_err(|(code, message)| CheckError::new(code, message))?;
             } else if signature.inputs.len() != args.len() {
-                return Err(format!("incorrect arity for {name}"));
+                return Err(format!("incorrect arity for {name}").into());
             }
             order.evaluate_first(args.len(), layout.first);
             for (i, arg) in args.iter().enumerate().skip(raw.len()) {
@@ -960,7 +967,7 @@ impl Frame<'_> {
             signature.clone()
         } else {
             signature.specialize(&kinds, &sizes).map_err(|message| {
-                format!("{message} [source-semantics/incompatible-function-argument]")
+                CheckError::new("source-semantics/incompatible-function-argument", message)
             })?
         };
         if stores_context(&specialized.result)
@@ -1041,7 +1048,7 @@ impl Frame<'_> {
                 Err(why) => {
                     let reason = format!("argument {} of {name}: {why}", index + 1);
                     if !self.checking() {
-                        return Err(reason);
+                        return Err(reason.into());
                     }
                     failures.push(reason);
                     continue;
@@ -1075,7 +1082,7 @@ impl Frame<'_> {
             values.push(value);
         }
         if !failures.is_empty() {
-            return Err(failures.join("\n"));
+            return Err(failures.join("\n").into());
         }
         // Size binders are independent of kind and unit parameters. A
         // concrete width changes the body even for a fixed element type.
@@ -1119,7 +1126,7 @@ impl Frame<'_> {
                 if let Some(consumed) = owners.insert(root, consumes)
                     && (consumed || consumes)
                 {
-                    return Err(format!("conflicting uses of owner {root} in {name}"));
+                    return Err(format!("conflicting uses of owner {root} in {name}").into());
                 }
             }
         }
@@ -1296,7 +1303,7 @@ impl Frame<'_> {
                     .ok_or("unlinked inline function")?;
                 (home, &inline.body)
             }
-            _ => return Err(format!("unresolved target {name}")),
+            _ => return Err(format!("unresolved target {name}").into()),
         };
         // Names on the public slot need not be those of the implementation.
         let implementation = if let Data::Lambda(inline) = &target.data {
@@ -1371,10 +1378,10 @@ impl Frame<'_> {
             Dispatch::Length => Self::known_length(&values[0])?,
             Dispatch::Component(op) => {
                 let [value] = values.as_slice() else {
-                    return Err(format!("{} requires one numeric value", op.operation()));
+                    return Err(format!("{} requires one numeric value", op.operation()).into());
                 };
                 if !matches!(value.kind, Kind::Numeric(_)) {
-                    return Err(format!("{} requires a numeric value", op.operation()));
+                    return Err(format!("{} requires a numeric value", op.operation()).into());
                 }
                 Value::numeric(op.apply(value.number().ok_or("expected a numeric value")?)?)
             }

@@ -1,6 +1,7 @@
 //! Check retained state-machine operands at the same boundaries as calls and
 //! returns. A resumed arm knows its declared fields, never its predecessor's
 //! current values, captured selectors or guard evidence.
+use super::CheckResult as Result;
 use super::*;
 use crate::source_semantics::SourceSemanticAnchor;
 use mech_syntax::document::SyntaxNode;
@@ -87,7 +88,10 @@ impl<'m, 'a> MachineArm<'m, 'a> {
             }
             Ok(())
         };
-        check().map_err(|e| format!("line {line}, byte {column}: {e}"))?;
+        check().map_err(|e| {
+            e.at(node)
+                .context(format_args!("line {line}, byte {column}"))
+        })?;
         let statement = Statement {
             line,
             form: Form::Evaluate(expr),

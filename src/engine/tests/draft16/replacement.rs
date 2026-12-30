@@ -117,7 +117,7 @@ impl Frame<'_> {
         foreign: &Foreign,
         values: &[Value],
         slot: &Signature,
-    ) -> Result<Value> {
+    ) -> CheckResult<Value> {
         let (returned, actions) = (foreign.body)(values)?;
         let contract = &foreign.contract;
         let count = Bound::Finite(
@@ -148,7 +148,7 @@ impl Frame<'_> {
                 .iter()
                 .any(|r| r.input == action.input && r.access.covers(&access))
             {
-                return Err(format!("unclassified host operation at {}", action.path));
+                return Err(format!("unclassified host operation at {}", action.path).into());
             }
             let tag = schema(&action.payload.kind);
             self.tx

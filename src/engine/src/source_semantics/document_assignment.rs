@@ -320,11 +320,7 @@ impl SemanticBuilder {
                 | SchemaBody::Tuple(_)
                 | SchemaBody::Map { .. }
         ) {
-            return Err(SourceSemanticError {
-                code: "source-semantics/unsupported-assignment-target",
-                message: "assignment selection requires a mutable collection".to_owned(),
-                anchor: SourceSemanticAnchor::for_node(item.syntax()),
-            });
+            return Err(SourceSemanticError::assignment_selection(item.syntax()));
         }
         if items.len() > 1
             && arithmetic.is_some()

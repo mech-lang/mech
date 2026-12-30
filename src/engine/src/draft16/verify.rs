@@ -120,7 +120,7 @@ impl CheckedCall {
             return Err("incomplete ordered argument list".into());
         }
         let lift = if matches!(self.target, Dispatch::Linked(_)) {
-            Self::lifted_result(&self.signature, &self.inputs)?
+            Self::lifted_result(&self.signature, &self.inputs).map_err(|error| error.to_string())?
         } else {
             None
         };
@@ -128,7 +128,7 @@ impl CheckedCall {
             return Err("inconsistent scalar function matrix lift".into());
         }
         if let Some((i, _)) = lift {
-            Self::check_lift_effects(&self.summary)?;
+            Self::check_lift_effects(&self.summary).map_err(|error| error.to_string())?;
             if self.conversions[i] != Destination::Argument {
                 return Err("invalid lifted argument conversion".into());
             }
@@ -1480,13 +1480,20 @@ impl Verify<'_> {
                     ));
                 }
             }
+            Expr::Empty(site) => {
+                if !matches!(self.record(site, "empty literal")?, Kind::Option(_)) {
+                    return Err(Failure(
+                        site.source.clone(),
+                        "empty literal needs an option".into(),
+                    ));
+                }
+            }
             Expr::Name(_)
             | Expr::Bool(_)
             | Expr::Number(..)
             | Expr::Text(_)
             | Expr::Key(_)
             | Expr::IndexLiteral(_)
-            | Expr::Empty
             | Expr::Kind(_) => {}
         }
         Ok(())
@@ -2672,6 +2679,34 @@ out := take(n,a,b)"#,
     }
 
     #[test]
+    fn empty_literal_requires_its_checked_optional_destination() {
+        for changed in [false, true] {
+            let mut module = Module::compile("empty", "slot<u8?> := _", &[]).unwrap();
+            let Form::Define {
+                value: Expr::Empty(site),
+                ..
+            } = &mut module.globals[0].form
+            else {
+                panic!("expected an empty literal")
+            };
+            let node = site.source.clone().unwrap();
+            assert!(matches!(site.get().map(Box::as_ref), Some(Kind::Option(_))));
+            *site = Site::at(&node);
+            if changed {
+                site.set(Box::new(Kind::Bool)).unwrap();
+            }
+            let mut program = Program::default();
+            program.link(module).unwrap();
+            let (range, message) = program
+                .verify_checked(|site, why| (site.unwrap().range(), why))
+                .err()
+                .expect("unverified literal must not reach emission");
+            assert_eq!(range, node.range());
+            assert!(message.contains("empty literal"), "{message}");
+        }
+    }
+
+    #[test]
     fn iteration_requires_the_proven_count_and_effectful_step() {
         let source = r#"+> @out := cli/stdout
 log(@o<@{:write(line<string>)}>, s<string>) => (r<string>) :=
@@ -2703,7 +2738,13 @@ result := "x" |3> log(@out, _)"#;
                     let Expr::Call(_, args, _, _) = step.as_mut() else {
                         panic!()
                     };
-                    args[1] = Expr::Empty;
+                    // The substitute has a valid destination of its own.
+                    // Only its use in place of the carrier is invalid.
+                    let empty = Site::at(&anchor);
+                    empty
+                        .set(Box::new(Kind::Option(Box::new(Kind::String))))
+                        .unwrap();
+                    args[1] = Expr::Empty(empty);
                 }
             }
             *checked = Site::at(&anchor);

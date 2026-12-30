@@ -3513,7 +3513,7 @@ impl PendingValue {
     }
 }
 
-fn unresolved_empty(anchor: SourceSemanticAnchor) -> SourceSemanticError {
+pub(crate) fn unresolved_empty(anchor: SourceSemanticAnchor) -> SourceSemanticError {
     SourceSemanticError {
         code: "source-semantics/unresolved-empty-expression",
         message: "empty expressions require a resolved optional kind".to_owned(),

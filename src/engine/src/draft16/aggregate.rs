@@ -1,6 +1,7 @@
 #[path = "table.rs"]
 mod table;
 
+use super::CheckResult as Result;
 use super::module::Closed;
 use super::*;
 
@@ -125,12 +126,12 @@ impl<'e> Parts<'e> {
         let mut branch = self.fields.entry(root).or_default();
         for field in path.into_iter().rev() {
             if branch.taken {
-                return Err(conflict());
+                return Err(conflict().into());
             }
             branch = branch.fields.entry(field).or_default();
         }
         if branch.taken || !branch.fields.is_empty() {
-            return Err(conflict());
+            return Err(conflict().into());
         }
         branch.taken = true;
         Ok(true)
@@ -219,7 +220,7 @@ fn set_data(mut items: Vec<Value>, element: &Kind) -> Result<Data> {
 pub(super) fn element_kind(
     kind: &Kind,
     index: Option<usize>,
-) -> Result<std::borrow::Cow<'_, Kind>> {
+) -> super::Result<std::borrow::Cow<'_, Kind>> {
     use std::borrow::Cow;
     Ok(match kind {
         Kind::Table(columns, _) => Cow::Owned(Kind::Record(columns.clone())),
@@ -443,7 +444,7 @@ impl Frame<'_> {
     pub fn repr<'k>(&self, kind: &'k Kind) -> Result<&'k Kind> {
         match kind {
             Kind::Nominal { origin, repr, .. } if self.owns(origin) => Ok(repr),
-            Kind::Nominal { origin, .. } => Err(format!("cannot inspect opaque {origin}")),
+            Kind::Nominal { origin, .. } => Err(format!("cannot inspect opaque {origin}").into()),
             other => Ok(other),
         }
     }
@@ -738,7 +739,7 @@ impl Frame<'_> {
                     values
                         .get(i)
                         .cloned()
-                        .ok_or_else(|| "index out of bounds".to_owned())
+                        .ok_or_else(|| "index out of bounds".into())
                 })
                 .collect::<Result<_>>()
                 .map(Data::Items),
@@ -769,6 +770,25 @@ impl Frame<'_> {
         let mut logical: Option<(Kind, Option<Vec<usize>>)> = None;
         for (step, target) in path.iter().enumerate() {
             let last = step + 1 == path.len();
+            if !matches!(
+                self.repr(&view.kind)?,
+                Kind::Matrix(..)
+                    | Kind::Record(_)
+                    | Kind::Table(..)
+                    | Kind::Tuple(_)
+                    | Kind::Map(..)
+                    | Kind::Set(_)
+            ) {
+                let node = match target {
+                    Expr::Index(_, _, site) | Expr::Field(_, _, site) => &site.source,
+                    Expr::Axis(_, _, site) => &site.source,
+                    _ => return Err("expected a selection".into()),
+                };
+                return Err(crate::SourceSemanticError::assignment_selection(
+                    node.as_ref().ok_or("missing assignment selection")?,
+                )
+                .into());
+            }
             if let Expr::Field(_, names, site) = target {
                 if !matches!(view.kind, Kind::Record(_)) {
                     return Err("expected a mutable record".into());
@@ -1133,7 +1153,14 @@ impl Frame<'_> {
                     Kind::Numeric(_) | Kind::Any,
                     Some(n),
                 ) => {
-                    let plan = Number::unknown(peer.clone()).resolve_comparison("==", n)?;
+                    let plan = Number::unknown(peer.clone())
+                        .resolve_comparison("==", n)
+                        .map_err(|error| {
+                            CheckError::new(
+                                "source-semantics/incompatible-comparison-kinds",
+                                error.to_string(),
+                            )
+                        })?;
                     let actual = plan.right.kind().ok_or("unresolved map key")?;
                     let projection = if matches!(key.as_ref(), Kind::QuantityKey(_))
                         || actual.unit != peer.unit
@@ -1325,9 +1352,9 @@ impl Frame<'_> {
                             .zip(expected)
                             .any(|(i, j)| matches!((i,j),(Size::Fixed(n),Size::Fixed(m)) if n!=m)))
                 {
-                    return Err(format!(
-                        "shape mismatch, expected {expected:?}, found {axes:?}"
-                    ));
+                    return Err(
+                        format!("shape mismatch, expected {expected:?}, found {axes:?}").into(),
+                    );
                 }
                 // An unranked input is a live shape, not a scalar. A fixed
                 // destination must be checked again against the actual axes
@@ -1426,7 +1453,8 @@ impl Frame<'_> {
                 return Err(format!(
                     "incompatible aggregate, {}",
                     self.module.kind_mismatch(target, &v.kind)
-                ));
+                )
+                .into());
             }
         }
         v.kind = result;
@@ -1535,7 +1563,12 @@ impl Frame<'_> {
                 let Kind::Numeric(k) = &x.kind else {
                     return Err("incompatible collection element kinds".into());
                 };
-                peer.repr = peer.comparison_repr(k)?;
+                peer.repr = peer.comparison_repr(k).map_err(|error| {
+                    CheckError::new(
+                        "source-semantics/incompatible-comparison-kinds",
+                        error.to_string(),
+                    )
+                })?;
                 inputs.push(CheckedKey::Exact(Box::new(k.clone())));
             }
             CheckedKeys {
@@ -1586,7 +1619,7 @@ impl Frame<'_> {
             catalog::CatalogBinding::operator(name, self.module.catalog.distribution.as_deref())?;
         let (signature, selected) = self.module.select_call(binding, values, None, syntax)?;
         if values.iter().any(|v| v.kind.affine()) {
-            return Err(format!("{name} requires copyable operands"));
+            return Err(format!("{name} requires copyable operands").into());
         }
         for (value, param) in values.iter().zip(&signature.inputs) {
             self.convert(
@@ -1709,12 +1742,10 @@ impl Frame<'_> {
                 if entries.is_empty() {
                     let syntax = checked.source.as_ref().ok_or("missing empty set site")?;
                     let Some(Kind::Set(element)) = hint else {
-                        return Err(
-                            crate::source_semantics::unresolved_empty_set(syntax).to_string()
-                        );
+                        return Err(crate::source_semantics::unresolved_empty_set(syntax).into());
                     };
-                    let schema = crate::source_semantics::checked_empty_set_schema(element, syntax)
-                        .map_err(|error| error.to_string())?;
+                    let schema =
+                        crate::source_semantics::checked_empty_set_schema(element, syntax)?;
                     if self.recording && self.checking() {
                         let plan = Box::new(CheckedKeys {
                             domain: *element.clone(),
@@ -1803,8 +1834,7 @@ impl Frame<'_> {
                         self.locals.bindings.contains_key(name)
                             || self.captures.contains_key(name)
                             || self.module.symbols.contains_key(name)
-                    })
-                    .map_err(|error| format!("{}: {}", error.code, error.message))?
+                    })?
                 };
                 let steps = order
                     .indices
@@ -1923,10 +1953,10 @@ impl Frame<'_> {
                             && !bound[level..].contains(&name.as_str())
                             && !moved.contains(name)
                         {
-                            return Err(format!("repeated transfer of {name}"));
+                            return Err(format!("repeated transfer of {name}").into());
                         }
                     }
-                    Ok::<_, String>(result)
+                    Ok::<_, CheckError>(result)
                 })();
                 for name in bound {
                     body.locals.bindings.remove(name);
@@ -2259,14 +2289,19 @@ impl Frame<'_> {
         let inputs = numbers
             .iter()
             .map(|n| n.resolved_kind(hint))
-            .collect::<Result<Vec<_>>>()?;
+            .collect::<super::Result<Vec<_>>>()?;
         let mut repr = inputs[0].repr;
         for k in &inputs {
             if !k.unit.is_scalar() || !(k.repr.is_integer() || k.repr.is_float()) {
                 return Err("invalid range endpoint kind".into());
             }
             if !relative {
-                repr = repr.promote(k.repr)?;
+                repr = repr.promote(k.repr).map_err(|error| {
+                    CheckError::new(
+                        "source-semantics/incompatible-range-kind",
+                        error.to_string(),
+                    )
+                })?;
             }
         }
         if let Some(base) = matrix
@@ -2311,7 +2346,7 @@ impl Frame<'_> {
                 let items = positions
                     .one_based_positions()
                     .map(|i| Number::from_integer(i, Repr::U64).map(Value::numeric))
-                    .collect::<Result<Vec<_>>>()?;
+                    .collect::<super::Result<Vec<_>>>()?;
                 return Ok(Value {
                     kind: result,
                     data: Data::Items(items),
@@ -2323,7 +2358,7 @@ impl Frame<'_> {
         let values = numbers
             .iter()
             .map(|n| n.convert(&k, Destination::Initializer))
-            .collect::<Result<Vec<_>>>()?;
+            .collect::<super::Result<Vec<_>>>()?;
         let elem = Box::new(Kind::Numeric(k));
         let value = if !values.iter().all(Number::is_known) {
             Value::unknown(&Kind::Matrix(elem, vec![Size::Fixed(1), Size::Any]))
@@ -2371,7 +2406,7 @@ impl Frame<'_> {
         bounds: &[S],
         inclusive: bool,
         scalar: impl Fn(&S) -> Option<T>,
-        cell: impl Fn(T) -> Result<Value>,
+        cell: impl Fn(T) -> super::Result<Value>,
     ) -> Result<Value> {
         let read = |n: &S| scalar(n).ok_or("invalid range endpoint");
         let (start, step, end) = match bounds {
@@ -2442,8 +2477,9 @@ impl Frame<'_> {
             .map_err(|error| match first {
                 // A qualified spelling may be an obsolete operation name
                 // split at the underscore. Preserve the failed lookup, too.
-                Expr::Name(path) if path.contains('/') => format!(
-                    "source-semantics/unavailable-underscore-address: {path}_{member} needs a receiver: {error}"
+                Expr::Name(path) if path.contains('/') => CheckError::new(
+                    "source-semantics/unavailable-underscore-address",
+                    format!("{path}_{member} needs a receiver: {error}"),
                 ),
                 _ => error,
             })?;
@@ -2497,7 +2533,7 @@ impl Frame<'_> {
                     choices.insert(candidate.canonical_name, local);
                 }
                 Err(error) if error.code == "source-semantics/unavailable-underscore-address" => {}
-                Err(error) => return Err(error.to_string()),
+                Err(error) => return Err(error.into()),
             }
         }
         if scope.distribution.is_none() && args.len() == 1 {
@@ -2531,12 +2567,13 @@ impl Frame<'_> {
             return Err(if choices.is_empty() {
                 format!(
                     "source-semantics/unavailable-underscore-address: missing member {member} for receiver"
-                )
+                ).into()
             } else {
                 format!(
                     "source-semantics/ambiguous-underscore-address: ambiguous {member}: {}",
                     choices.keys().cloned().collect::<Vec<_>>().join(", ")
                 )
+                .into()
             });
         }
         let (origin, local) = choices.into_iter().next().unwrap();

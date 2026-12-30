@@ -36,6 +36,16 @@ impl CheckError {
         first
     }
 
+    pub(super) fn occurrence(mut self, node: &SyntaxNode) -> Self {
+        if self.anchor.is_none() {
+            let (line, byte) = super::instruction::location(node);
+            self.message
+                .push_str(&format!(" (line {line}, byte {byte})"));
+            self.anchor = Some(SourceSemanticAnchor::for_node(node));
+        }
+        self
+    }
+
     pub(crate) fn at(mut self, node: &SyntaxNode) -> Self {
         self.anchor
             .get_or_insert_with(|| SourceSemanticAnchor::for_node(node));

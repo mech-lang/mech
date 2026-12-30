@@ -62,7 +62,11 @@ pub(super) fn binding_pattern(
 }
 
 impl Module {
-    pub(super) fn resolve_operand(&self, n: &Node) -> Result<Expr> {
+    pub(super) fn resolve_operand(&self, n: &Node) -> CheckResult<Expr> {
+        self.resolve_expression(n).map_err(|error| error.at(n))
+    }
+
+    fn resolve_expression(&self, n: &Node) -> CheckResult<Expr> {
         let expr = |n: &Node| self.resolve_operand(n);
         let children = n.children().collect::<Vec<_>>();
         let parts = children.as_slice();
@@ -72,10 +76,9 @@ impl Module {
                     receiver: Option<Expr>,
                     arguments: Vec<d::AnyCallArgumentSyntax>,
                     site: &Node|
-         -> Result<Expr> {
+         -> CheckResult<Expr> {
             let (names, values) =
-                crate::source_semantics::ordered_arguments(arguments, receiver.is_some())
-                    .map_err(|e| e.to_string())?;
+                crate::source_semantics::ordered_arguments(arguments, receiver.is_some())?;
             let names = if site.kind() != K::FsmPipe && names.iter().all(String::is_empty) {
                 Box::default()
             } else {
@@ -87,7 +90,7 @@ impl Module {
                     .into_iter()
                     .map(Ok)
                     .chain(values.iter().map(|v| expr(v.syntax())))
-                    .collect::<Result<_>>()?,
+                    .collect::<CheckResult<_>>()?,
                 instruction::CallLayout { names, first: 0 },
                 Site::at(site),
             ))
@@ -95,7 +98,7 @@ impl Module {
         let list = |node: &Node| {
             node.children()
                 .map(|e| expr(&e))
-                .collect::<Result<Vec<_>>>()
+                .collect::<CheckResult<Vec<_>>>()
         };
         Ok(match (n.kind(), parts) {
             (
@@ -118,7 +121,7 @@ impl Module {
                     Box::new(expr(subject)?),
                     arms.iter()
                         .map(|arm| self.lower_match_arm(&syntax::retained::arm(arm)?))
-                        .collect::<Result<_>>()?,
+                        .collect::<CheckResult<_>>()?,
                     Site::at(n),
                 )
             }
@@ -126,10 +129,10 @@ impl Module {
             (K::AtomStructPattern | K::TupleStructPattern, [name, value]) => {
                 let binding = binding_pattern(value, None)?;
                 let [local] = binding.names.as_slice() else {
-                    return Err(unsupported(n));
+                    return Err(unsupported(n).into());
                 };
                 if !matches!(binding.layout, crate::CollectionPattern::Bind { .. }) {
-                    return Err(unsupported(n));
+                    return Err(unsupported(n).into());
                 }
                 Expr::Tag {
                     name: text(name)?,
@@ -166,7 +169,7 @@ impl Module {
             (K::Variable, [id, _]) if id.kind() == K::Identifier => {
                 let (name, target) = parameter(n)?;
                 if name.starts_with('@') {
-                    return Err(unsupported(n));
+                    return Err(unsupported(n).into());
                 }
                 Expr::Cast(name, Box::new(self.kinds.resolve(&target)?), Site::at(n))
             }
@@ -224,7 +227,7 @@ impl Module {
                                                 expr(item).map(Some)
                                             }
                                             K::SelectAllSubscript => Ok(None),
-                                            _ => Err(unsupported(&sub)),
+                                            _ => Err(unsupported(&sub).into()),
                                         };
                                         value = Expr::Axis(
                                             Box::new(value),
@@ -267,11 +270,11 @@ impl Module {
                                         Box::new(expr(&item)?),
                                         Site::at(&sub),
                                     ),
-                                    _ => return Err(unsupported(&sub)),
+                                    _ => return Err(unsupported(&sub).into()),
                                 };
                             }
                         }
-                        _ => return Err(unsupported(s)),
+                        _ => return Err(unsupported(s).into()),
                     }
                 }
                 value
@@ -283,7 +286,7 @@ impl Module {
                 let bounds = range.bounds();
                 let operators = range.operators();
                 if !matches!(bounds.len(), 2 | 3) || bounds.len() != operators.len() + 1 {
-                    return Err(unsupported(n));
+                    return Err(unsupported(n).into());
                 }
                 let op = operators.last().ok_or_else(|| unsupported(n))?;
                 let terminal = d::OperatorSyntax::cast(op.syntax().clone())
@@ -293,7 +296,7 @@ impl Module {
                     bounds
                         .iter()
                         .map(|b| expr(b.syntax()))
-                        .collect::<Result<_>>()?,
+                        .collect::<CheckResult<_>>()?,
                     terminal,
                     Site::at(n),
                 )
@@ -308,10 +311,10 @@ impl Module {
                 [first, rest @ ..],
             ) => {
                 if rest.len() % 2 != 0 || rest.len() > 256 {
-                    return Err(unsupported(n));
+                    return Err(unsupported(n).into());
                 }
                 let mut value = expr(first)?;
-                for pair in rest.chunks_exact(2) {
+                for (index, pair) in rest.chunks_exact(2).enumerate() {
                     if let Some(operator) =
                         d::OperatorSyntax::cast(pair[0].clone()).and_then(|node| node.semantic())
                         && let Some(name) = crate::source_semantics::catalog_operator(operator)
@@ -329,7 +332,13 @@ impl Module {
                         Box::new(value),
                         op,
                         Box::new(expr(&pair[1])?),
-                        Site::at(&pair[0]),
+                        // A flat operator chain has one retained node for
+                        // its result. Earlier folds have distinct operators.
+                        Site::at(if (index + 1) * 2 == rest.len() {
+                            n
+                        } else {
+                            &pair[0]
+                        }),
                     );
                 }
                 value
@@ -370,7 +379,7 @@ impl Module {
                         let param = k.map(|k| self.kinds.parameter(&name, &k)).transpose()?;
                         Ok((name, param))
                     })
-                    .collect::<Result<_>>()?,
+                    .collect::<CheckResult<_>>()?,
                 Box::new(expr(body)?),
                 Site::at(n),
             ),
@@ -385,10 +394,8 @@ impl Module {
                             .ok_or_else(|| unsupported(stage.syntax()))?
                             .syntax(),
                     )?;
-                    let arguments = crate::source_semantics::application_arguments(&stage)
-                        .map_err(|e| e.to_string())?;
-                    let count = crate::source_semantics::application_count(&stage)
-                        .map_err(|e| e.message)?;
+                    let arguments = crate::source_semantics::application_arguments(&stage)?;
+                    let count = crate::source_semantics::application_count(&stage)?;
                     let mut args = arguments
                         .values
                         .iter()
@@ -396,7 +403,7 @@ impl Module {
                             Some(arg) => expr(arg.syntax()),
                             None => Ok(Expr::Name(CheckedRepeat::CARRIER.into())),
                         })
-                        .collect::<Result<Vec<_>>>()?;
+                        .collect::<CheckResult<Vec<_>>>()?;
                     let labels = if arguments.names.iter().all(String::is_empty) {
                         Box::default()
                     } else {
@@ -435,12 +442,13 @@ impl Module {
                         }
                         expr(element.pattern().ok_or_else(|| unsupported(n))?.syntax())
                     })
-                    .collect::<Result<_>>()?;
+                    .collect::<CheckResult<_>>()?;
                 Expr::Matrix(vec![row], Site::at(n))
             }
-            (K::Matrix, rows) => {
-                Expr::Matrix(rows.iter().map(list).collect::<Result<_>>()?, Site::at(n))
-            }
+            (K::Matrix, rows) => Expr::Matrix(
+                rows.iter().map(list).collect::<CheckResult<_>>()?,
+                Site::at(n),
+            ),
             // State transitions retain the value in pattern syntax. A
             // grouped value is transparent, while a tuple keeps its order.
             (K::TuplePattern, [item]) => return expr(item),
@@ -453,11 +461,11 @@ impl Module {
                     .map(|e| {
                         let pair = e.children().collect::<Vec<_>>();
                         let [id, value] = pair.as_slice() else {
-                            return Err(unsupported(e));
+                            return Err(unsupported(e).into());
                         };
                         Ok((text(id)?, expr(value)?))
                     })
-                    .collect::<Result<_>>()?,
+                    .collect::<CheckResult<_>>()?,
             ),
             (K::Map, entries) => Expr::Map {
                 checked: Site::at(n),
@@ -466,11 +474,11 @@ impl Module {
                     .map(|e| {
                         let pair = e.children().collect::<Vec<_>>();
                         let [key, value] = pair.as_slice() else {
-                            return Err(unsupported(e));
+                            return Err(unsupported(e).into());
                         };
                         Ok((expr(key)?, expr(value)?))
                     })
-                    .collect::<Result<_>>()?,
+                    .collect::<CheckResult<_>>()?,
                 unsigned_counts: d::MapSyntax::cast(n.clone())
                     .is_some_and(|map| crate::source_semantics::count_map_literal(&map.entries())),
             },
@@ -483,7 +491,7 @@ impl Module {
                             K::Generator => {
                                 let children = node.children().collect::<Vec<_>>();
                                 let [pattern, src] = children.as_slice() else {
-                                    return Err(unsupported(&node));
+                                    return Err(unsupported(&node).into());
                                 };
                                 Clause::Generator(
                                     binding_pattern(pattern, Some(&self.kinds))?,
@@ -504,9 +512,9 @@ impl Module {
                             _ => Clause::Filter(expr(&node)?),
                         })
                     })
-                    .collect::<Result<Vec<_>>>()?;
+                    .collect::<CheckResult<Vec<_>>>()?;
                 if !clauses.iter().any(|q| matches!(q, Clause::Generator(..))) {
-                    return Err(unsupported(n));
+                    return Err(unsupported(n).into());
                 }
                 Expr::Comprehension {
                     set: n.kind() == K::SetComprehension,
@@ -524,7 +532,7 @@ impl Module {
                     }
                     columns.push((name, self.kinds.resolve(&k)?));
                 }
-                let rows = rows.iter().map(list).collect::<Result<Vec<_>>>()?;
+                let rows = rows.iter().map(list).collect::<CheckResult<Vec<_>>>()?;
                 for (i, row) in rows.iter().enumerate() {
                     if row.len() != columns.len() {
                         return Err(format!(
@@ -542,17 +550,20 @@ impl Module {
                     checked: Site::at(n),
                 }
             }
-            _ => return Err(unsupported(n)),
+            _ => return Err(unsupported(n).into()),
         })
     }
 
-    fn resolve_number(&self, digits: String, suffix: Option<String>) -> Result<Expr> {
+    fn resolve_number(&self, digits: String, suffix: Option<String>) -> CheckResult<Expr> {
         let suffix = suffix.map(|k| self.kinds.suffix(&k)).transpose()?;
         if suffix == Some(Kind::Index) {
             return crate::source_semantics::index_literal(&digits)
                 .map(Expr::IndexLiteral)
                 .ok_or_else(|| {
-                    format!("source-semantics/invalid-number-literal: invalid index {digits}")
+                    CheckError::new(
+                        "source-semantics/invalid-number-literal",
+                        format!("invalid index {digits}"),
+                    )
                 });
         }
         let (unit, destination) = match suffix {
@@ -566,7 +577,7 @@ impl Module {
         ))
     }
 
-    fn resolve_literal(&self, n: &Node) -> Result<Expr> {
+    fn resolve_literal(&self, n: &Node) -> CheckResult<Expr> {
         use d::LiteralValueSyntax as Value;
         let lit = d::LiteralSyntax::cast(n.clone()).ok_or_else(|| unsupported(n))?;
         if let Some((digits, suffix)) = number_parts(&lit)? {
@@ -592,10 +603,10 @@ impl Module {
             });
         }
         if lit.annotation().is_some() {
-            return Err(unsupported(n));
+            return Err(unsupported(n).into());
         }
         match lit.value() {
-            Some(Value::Empty(_)) => Ok(Expr::Empty),
+            Some(Value::Empty(_)) => Ok(Expr::Empty(Site::at(n))),
             Some(Value::Key(key)) => {
                 let name = key.identifier().ok_or_else(|| unsupported(n))?;
                 Ok(Expr::Key(text(name.syntax())?))
@@ -608,7 +619,7 @@ impl Module {
             }
             None if lit.true_token().is_some() => Ok(Expr::Bool(true)),
             None if lit.false_token().is_some() => Ok(Expr::Bool(false)),
-            _ => Err(unsupported(n)),
+            _ => Err(unsupported(n).into()),
         }
     }
 }

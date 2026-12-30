@@ -1,5 +1,6 @@
 //! A handler is checked against the declared retained slots, independently
 //! of their initial values. Its temporary bindings never escape the turn.
+use super::CheckResult as Result;
 use super::*;
 
 impl Module {
@@ -89,7 +90,7 @@ impl Module {
             frame.reads = Some(Default::default());
             frame
                 .block(body, None)
-                .map_err(|e| format!("handler {event}: {e}"))?;
+                .map_err(|e| e.context(format_args!("handler {event}")))?;
             requests.append(&mut frame.specializations);
             for action in &frame.flow.actions {
                 if !requirements.contains(action) {
@@ -131,7 +132,7 @@ impl Module {
             let after = frame.finish()?;
             for (name, prior) in &self.checked.bindings {
                 if prior.value.kind.affine() && prior.moved.is_none() && after.get(name).is_none() {
-                    return Err(format!("handler {event} leaves {name} without a successor"));
+                    return Err(format!("handler {event} leaves {name} without a successor").into());
                 }
             }
         }
@@ -235,7 +236,7 @@ impl<'a> Frame<'a> {
                 match trips {
                     Some(0) => {}
                     Some(1) => prior.moved = Some(taken.clone()),
-                    _ => return Err(format!("repeated transfer of {name} in {callback}")),
+                    _ => return Err(format!("repeated transfer of {name} in {callback}").into()),
                 }
             }
         }
