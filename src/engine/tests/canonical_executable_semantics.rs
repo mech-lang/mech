@@ -246,6 +246,10 @@ fn semantic_snapshot_hash(compiled: &CanonicalSourceProgram, artifact: &ProgramA
                 // bytecode below, including captures, guards, operations and yields.
                 hash.field("Match");
             }
+            mech_engine::SourceNodeBody::Trigger(_) => {
+                // The artifact seals the complete operator and producer sequence.
+                hash.field("Trigger");
+            }
             mech_engine::SourceNodeBody::Activation(_) => {
                 // The complete typed activation body is sealed by the artifact
                 // bytecode below, including patterns, captures and register writes.
