@@ -1250,11 +1250,9 @@ impl ResidentExternalCoordinator {
                         let retained_bytes = match live_input_retained_bytes_after_replacements(
                             self.latest_live_input_retained_bytes,
                             &self.latest_live_input_bytes,
-                            prefix
-                                .facts
-                                .iter()
-                                .enumerate()
-                                .map(|(ordinal, fact)| (ordinal, fact.retained_bytes)),
+                            prefix.facts.iter().enumerate().map(|(i, fact)| {
+                                (self.fact_ordinal(i, fact.slot), fact.retained_bytes)
+                            }),
                             self.latest_live_input_byte_limit,
                         ) {
                             Ok(retained_bytes) => retained_bytes,
@@ -1469,7 +1467,7 @@ impl ResidentExternalCoordinator {
             );
         }
         let batch = batch
-            .map(|batch| self.validate_replay_batch(batch))
+            .map(|batch| self.validate_replay_batch(batch, record.body.mode))
             .transpose()?;
         self.validate_replay_record(batch.as_ref(), &record)?;
         self.validate_rejected_materialized_effect_evidence(batch.as_ref(), &record)?;
@@ -1831,13 +1829,14 @@ impl ResidentExternalCoordinator {
                     .facts
                     .iter()
                     .enumerate()
-                    .map(|(ordinal, fact)| (ordinal, fact.retained_bytes())),
+                    .map(|(i, fact)| (self.fact_ordinal(i, fact.slot), fact.retained_bytes())),
                 self.latest_live_input_byte_limit,
             )?;
         }
         self.validate_replay_activation_scope(batch, record)?;
         let facts = batch.iter().flat_map(|batch| &batch.facts);
-        if facts.enumerate().any(|(ordinal, fact)| {
+        if facts.enumerate().any(|(index, fact)| {
+            let ordinal = self.fact_ordinal(index, fact.slot);
             let observation = &self.bound.observations()[ordinal];
             let belongs_to_trigger_source = self.bound.observations().iter().any(|candidate| {
                 self.instance()
@@ -1863,7 +1862,14 @@ impl ResidentExternalCoordinator {
         let complete_inputs = if self.bound.observations().is_empty() {
             batch.is_none()
         } else {
-            batch.is_some_and(|batch| batch.facts.len() == self.bound.observations().len())
+            // Interior gaps were checked as the batch was bound. Only a
+            // suffix of dormant drivers may follow the final captured slot.
+            batch.is_some_and(|batch| {
+                batch.facts.last().is_some_and(|last| {
+                    let end = self.fact_ordinal(batch.facts.len() - 1, last.slot) + 1;
+                    (end..self.bound.observations().len()).all(|i| self.can_omit_input(mode, i))
+                })
+            })
         };
         match record.header.status {
             TurnRecordStatus::Accepted => {
@@ -1911,7 +1917,10 @@ impl ResidentExternalCoordinator {
                     TurnFailurePhase::InputInstallation => {
                         empty_effect_evidence
                             && batch.is_none_or(|batch| {
-                                batch.facts.len() < self.bound.observations().len()
+                                batch.facts.last().is_none_or(|last| {
+                                    self.fact_ordinal(batch.facts.len() - 1, last.slot) + 1
+                                        < self.bound.observations().len()
+                                })
                             })
                     }
                     TurnFailurePhase::Recording => empty_effect_evidence && batch.is_none(),
@@ -1956,57 +1965,47 @@ impl ResidentExternalCoordinator {
         let invalid_fact = facts
             .iter()
             .any(|fact| fact.trigger && !eligible.contains(&fact.slot));
+        let aligned = || self.align_observations(facts, |fact| fact.slot);
         let split_source_group = mode == ResidentExternalTurnMode::Ordinary
-            && facts.iter().zip(self.bound.observations()).enumerate().any(
-                |(ordinal, (fact, observation))| {
-                    eligible.contains(&fact.slot)
-                        && facts[..ordinal]
-                            .iter()
-                            .zip(&self.bound.observations()[..ordinal])
-                            .any(|(previous_fact, previous_observation)| {
-                                eligible.contains(&previous_fact.slot)
-                                    && observations_share_host_source(
-                                        previous_observation,
-                                        observation,
-                                    )
-                                    && previous_fact.trigger != fact.trigger
-                            })
-                },
-            );
+            && aligned().enumerate().any(|(ordinal, (fact, observation))| {
+                eligible.contains(&fact.slot)
+                    && aligned()
+                        .take(ordinal)
+                        .any(|(previous_fact, previous_observation)| {
+                            eligible.contains(&previous_fact.slot)
+                                && observations_share_host_source(previous_observation, observation)
+                                && previous_fact.trigger != fact.trigger
+                        })
+            });
         let conflicting_host_payload =
             matches!(
                 mode,
                 ResidentExternalTurnMode::Ordinary | ResidentExternalTurnMode::ExplicitSnapshotStep
-            ) && facts.iter().zip(self.bound.observations()).enumerate().any(
-                |(ordinal, (fact, observation))| {
-                    let source_was_triggered = facts.iter().zip(self.bound.observations()).any(
-                        |(candidate_fact, candidate)| {
-                            candidate_fact.trigger
-                                && observations_share_host_source(candidate, observation)
+            ) && aligned().enumerate().any(|(ordinal, (fact, observation))| {
+                let source_was_triggered = aligned().any(|(candidate_fact, candidate)| {
+                    candidate_fact.trigger && observations_share_host_source(candidate, observation)
+                });
+                // Explicit snapshot steps always capture a dense prefix.
+                let source_was_sampled = mode == ResidentExternalTurnMode::ExplicitSnapshotStep
+                    && aligned().enumerate().any(
+                        |(candidate_ordinal, (candidate_fact, candidate))| {
+                            observations_share_host_payload(candidate, observation)
+                                && self.latest_live_inputs[candidate_ordinal]
+                                    .as_ref()
+                                    .is_some_and(|previous| {
+                                        previous.value_hash(self.artifact.schemas()).ok()
+                                            != Some(candidate_fact.payload_hash)
+                                    })
                         },
                     );
-                    let source_was_sampled = mode == ResidentExternalTurnMode::ExplicitSnapshotStep
-                        && facts.iter().zip(self.bound.observations()).enumerate().any(
-                            |(candidate_ordinal, (candidate_fact, candidate))| {
-                                observations_share_host_payload(candidate, observation)
-                                    && self.latest_live_inputs[candidate_ordinal]
-                                        .as_ref()
-                                        .is_some_and(|previous| {
-                                            previous.value_hash(self.artifact.schemas()).ok()
-                                                != Some(candidate_fact.payload_hash)
-                                        })
-                            },
-                        );
-                    (source_was_triggered || source_was_sampled)
-                        && facts[..ordinal]
-                            .iter()
-                            .zip(&self.bound.observations()[..ordinal])
-                            .any(|(previous_fact, previous_observation)| {
-                                observations_share_host_payload(previous_observation, observation)
-                                    && previous_fact.payload_hash != fact.payload_hash
-                            })
-                },
-            );
+                (source_was_triggered || source_was_sampled)
+                    && aligned()
+                        .take(ordinal)
+                        .any(|(previous_fact, previous_observation)| {
+                            observations_share_host_payload(previous_observation, observation)
+                                && previous_fact.payload_hash != fact.payload_hash
+                        })
+            });
         let invalid_driverless = mode == ResidentExternalTurnMode::DriverlessBootstrap
             && (facts
                 .iter()
@@ -2286,6 +2285,60 @@ impl ResidentExternalCoordinator {
         })
     }
 
+    // A missing observation is never a sample. A driven port used only
+    // by its own dormant activation has no value to capture until the
+    // first packet. Aliased sources keep their joint snapshot boundary.
+    fn independent_driver(&self, ordinal: usize) -> bool {
+        let observations = self.bound.observations();
+        let observation = &observations[ordinal];
+        let slot = observation.input.artifact_slot;
+        self.instance().plan.is_isolated_trigger_input(slot)
+            && !self
+                .replay_bootstrap
+                .driverless_trigger_inputs()
+                .contains(&slot)
+            && observations.iter().enumerate().all(|(i, other)| {
+                i == ordinal || !observations_share_host_source(other, observation)
+            })
+    }
+
+    fn can_omit_input(&self, mode: ResidentExternalTurnMode, ordinal: usize) -> bool {
+        mode == ResidentExternalTurnMode::Ordinary
+            && self.latest_live_inputs[ordinal].is_none()
+            && self.pending_live_inputs[ordinal].is_none()
+            && self.independent_driver(ordinal)
+    }
+
+    // Advance once over the plan for each pass through an already bound
+    // batch or validated prefix, including when the first slot is absent.
+    fn align_observations<'a, T>(
+        &'a self,
+        facts: &'a [T],
+        slot: impl Fn(&T) -> CellSlotId + 'a,
+    ) -> impl Iterator<Item = (&'a T, &'a super::BoundResidentObservation)> + 'a {
+        let mut plan = self.bound.observations().iter();
+        facts.iter().map(move |fact| {
+            let slot = slot(fact);
+            let observation = plan
+                .find(|o| o.input.artifact_slot == slot)
+                .expect("facts are bound in observation order");
+            (fact, observation)
+        })
+    }
+
+    // Only use after binding or replay identity validation. A dense batch
+    // has the same order as the plan. Sparse facts retain their true slot.
+    fn fact_ordinal(&self, index: usize, slot: CellSlotId) -> usize {
+        let observations = self.bound.observations();
+        if observations[index].input.artifact_slot == slot {
+            return index;
+        }
+        observations
+            .iter()
+            .position(|o| o.input.artifact_slot == slot)
+            .expect("input fact was checked against the observation plan")
+    }
+
     fn capture_with_providers(
         &self,
         host_updates: Option<&[Option<Value>]>,
@@ -2293,16 +2346,20 @@ impl ResidentExternalCoordinator {
     ) -> Result<LiveInputBatch, CaptureFailure> {
         let mut facts: Vec<LiveInputFact> = Vec::with_capacity(self.bound.observations().len());
         let retain_history = self.durability != ResidentDurabilityPolicy::Volatile;
+        let packet = host_updates.is_some_and(|updates| updates.iter().any(Option::is_some));
         for (ordinal, observation) in self.bound.observations().iter().enumerate() {
+            let packet_value = host_updates
+                .and_then(|values| values.get(ordinal))
+                .and_then(Option::as_ref);
+            if packet && packet_value.is_none() && self.can_omit_input(mode, ordinal) {
+                continue;
+            }
             let fact = (|| -> MResult<LiveInputFact> {
                 let sequence_value = self
                     .next_input
-                    .checked_add(ordinal as u64)
+                    .checked_add(facts.len() as u64)
                     .ok_or_else(sequence_exhausted)?;
                 let sequence = InputSequence::new(sequence_value).ok_or_else(sequence_exhausted)?;
-                let packet_value = host_updates
-                    .and_then(|values| values.get(ordinal))
-                    .and_then(Option::as_ref);
                 let value = if let Some(value) = packet_value {
                     value.clone()
                 } else if let Some(value) = matches!(
@@ -2340,12 +2397,10 @@ impl ResidentExternalCoordinator {
                     )
                 }) {
                     value.clone()
-                } else if let Some(value) = self.bound.observations()[..ordinal]
-                    .iter()
-                    .enumerate()
-                    .find(|(_, candidate)| observations_share_sample(candidate, observation))
-                    .and_then(|(candidate_ordinal, _)| {
-                        facts.get(candidate_ordinal).map(|fact| &fact.value)
+                } else if let Some(value) = self
+                    .align_observations(&facts, |fact| fact.slot)
+                    .find_map(|(fact, candidate)| {
+                        observations_share_sample(candidate, observation).then_some(&fact.value)
                     })
                 {
                     value.clone()
@@ -2411,7 +2466,11 @@ impl ResidentExternalCoordinator {
         LiveInputBatch::new(facts).map_err(CaptureFailure::without_prefix)
     }
 
-    fn validate_replay_batch(&self, batch: CapturedInputBatch) -> MResult<CapturedInputBatch> {
+    fn validate_replay_batch(
+        &self,
+        batch: CapturedInputBatch,
+        mode: ResidentExternalTurnMode,
+    ) -> MResult<CapturedInputBatch> {
         let facts = batch
             .facts
             .iter()
@@ -2443,12 +2502,21 @@ impl ResidentExternalCoordinator {
                 "replay input identities do not match the next admitted batch",
             );
         }
-        for (ordinal, (fact, observation)) in canonical
-            .facts
-            .iter()
-            .zip(self.bound.observations())
-            .enumerate()
-        {
+        let mut next = 0;
+        let observations = self.bound.observations();
+        for (i, fact) in canonical.facts.iter().enumerate() {
+            while next < observations.len()
+                && observations[next].input.artifact_slot != fact.slot
+                && self.can_omit_input(mode, next)
+            {
+                next += 1;
+            }
+            let Some(observation) = observations.get(next) else {
+                return invalid_coordinator(
+                    "replay batch differs from the activated observation plan",
+                );
+            };
+            next += 1;
             if fact.requirement != observation.requirement
                 || fact.node != observation.node
                 || fact.slot != observation.input.artifact_slot
@@ -2468,9 +2536,8 @@ impl ResidentExternalCoordinator {
                     "replay fact differs from its validated observation geometry",
                 );
             }
-            for (previous_fact, previous_observation) in canonical.facts[..ordinal]
-                .iter()
-                .zip(&self.bound.observations()[..ordinal])
+            for (previous_fact, previous_observation) in
+                self.align_observations(&canonical.facts[..i], |fact| fact.slot)
             {
                 if previous_fact.payload_hash != fact.payload_hash
                     && observations_share_sample(previous_observation, observation)
@@ -3355,19 +3422,29 @@ impl ResidentExternalCoordinator {
     fn install_live_inputs(&mut self, batch: &LiveInputBatch) -> MResult<()> {
         self.advance_input_identity(batch.range)?;
         self.remember_input_values(
-            batch.facts.iter().map(|fact| (&fact.value, fact.retained_bytes)),
+            batch
+                .facts
+                .iter()
+                .map(|fact| (fact.slot, &fact.value, fact.retained_bytes)),
         );
         Ok(())
     }
 
     fn remember_live_inputs(&mut self, batch: &CapturedInputBatch) {
         self.remember_input_values(
-            batch.facts.iter().map(|fact| (&fact.value, fact.retained_bytes())),
+            batch
+                .facts
+                .iter()
+                .map(|fact| (fact.slot, &fact.value, fact.retained_bytes())),
         );
     }
 
-    fn remember_input_values<'a>(&mut self, facts: impl Iterator<Item = (&'a Value, usize)>) {
-        for (ordinal, (value, retained_bytes)) in facts.enumerate() {
+    fn remember_input_values<'a>(
+        &mut self,
+        facts: impl Iterator<Item = (CellSlotId, &'a Value, usize)>,
+    ) {
+        for (i, (slot, value, retained_bytes)) in facts.enumerate() {
+            let ordinal = self.fact_ordinal(i, slot);
             self.latest_live_input_retained_bytes = self
                 .latest_live_input_retained_bytes
                 .checked_sub(self.latest_live_input_bytes[ordinal])

@@ -68,7 +68,12 @@ struct Image<S = ResidentCheckpoint> {
     latest: Vec<Option<ValueDraft>>,
     held: Vec<Option<ValueDraft>>,
     pending: Vec<Option<ValueDraft>>,
-    inputs: Vec<(LedgerSequence, Vec<(InputSequence, bool, ValueDraft)>)>,
+    // Existing dense journals keep their exact array of triples. A null
+    // entry anchors a missing driven input to its observation ordinal.
+    inputs: Vec<(
+        LedgerSequence,
+        Vec<Option<(InputSequence, bool, ValueDraft)>>,
+    )>,
     receipts: Vec<(LedgerSequence, ResidentTurnRecord)>,
     next_batch: LedgerSequence,
     next_receipt: LedgerSequence,
@@ -166,7 +171,18 @@ impl ResidentExternalCoordinator {
             let mut batches = Vec::new();
             for (seq, rows) in image.inputs {
                 let mut facts = Vec::new();
-                for (i, (sequence, trigger, raw)) in rows.into_iter().enumerate() {
+                if rows.len() > self.bound.observations().len()
+                    || rows.last().is_some_and(Option::is_none)
+                {
+                    return Err(error("invalid observation positions"));
+                }
+                for (i, row) in rows.into_iter().enumerate() {
+                    let Some((sequence, trigger, raw)) = row else {
+                        if !self.independent_driver(i) {
+                            return Err(error("missing required observation"));
+                        }
+                        continue;
+                    };
                     let value = self.restore_observation(i, raw)?;
                     let obs = &self.bound.observations()[i];
                     facts.push(CapturedInputFact::new_with_trigger(
@@ -366,11 +382,11 @@ impl ResidentExternalCoordinator {
     ) -> MResult<Image<&'a ResidentCheckpoint>> {
         let mut inputs = vec![];
         for (seq, batch) in self.input_facts() {
-            let rows = batch
-                .facts
-                .iter()
-                .map(|f| Ok((f.sequence, f.trigger, store_value(&f.value)?)))
-                .collect::<MResult<Vec<_>>>()?;
+            let mut rows = Vec::with_capacity(batch.facts.len());
+            for (i, f) in batch.facts.iter().enumerate() {
+                rows.resize_with(self.fact_ordinal(i, f.slot), || None);
+                rows.push(Some((f.sequence, f.trigger, store_value(&f.value)?)));
+            }
             inputs.push((seq, rows));
         }
         Ok(Image {

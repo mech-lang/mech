@@ -620,6 +620,9 @@ pub struct ActivatedPlan {
     /// Artifact input slots that schedule a turn. Inputs used only as
     /// activation captures are retained as sampled values instead.
     pub turn_trigger_inputs: Box<[CellSlotId]>,
+    /// A driven observation can remain absent only when every use belongs
+    /// to an activation triggered exclusively by that very observation.
+    isolated_trigger_inputs: Box<[CellSlotId]>,
     /// Per-activation input roots. Runtime turns use this to schedule exactly
     /// the scopes whose trigger observations arrived in the admitted batch.
     activation_turn_inputs: Box<
@@ -694,6 +697,10 @@ impl ActivatedPlan {
     /// computations evaluated once while the resident instance is activated.
     pub fn has_activation_scopes(&self) -> bool {
         !self.activation_turn_inputs.is_empty()
+    }
+
+    pub fn is_isolated_trigger_input(&self, slot: CellSlotId) -> bool {
+        self.isolated_trigger_inputs.contains(&slot)
     }
 
     pub fn has_input_free_activation_roots(&self) -> bool {
@@ -14505,6 +14512,65 @@ fn build_plan(
         .map(|input| input.artifact_slot)
         .collect::<Vec<_>>()
         .into_boxed_slice();
+    // An observation may be absent before its first packet only if all
+    // of its uses run exclusively on that observation's own trigger. Keep
+    // published values, constraints and shared inputs in the full batch.
+    let mut isolated_trigger_inputs = Vec::new();
+    'observation: for input in &inputs {
+        let slot = input.artifact_slot;
+        if !matches!(input.source, ActivatedInputSource::Observation { .. })
+            || published.contains(&slot)
+            || !turn_trigger_inputs.contains(&slot)
+        {
+            continue;
+        }
+        let Some(uses) = consumers.get(&slot).filter(|uses| !uses.is_empty()) else {
+            continue;
+        };
+        let only_owner = |node: &NodeId| {
+            triggers
+                .get(node)
+                .is_some_and(|roots| roots.len() == 1 && roots.contains(&slot))
+        };
+        // Floating observations reach their trigger via the generated
+        // finite-value check. Schedule that check with the activation only
+        // after confirming every use, leaving all other pure steps alone.
+        let mut checks = Vec::new();
+        for (id, _) in uses {
+            if only_owner(id)
+                || sampled_nodes
+                    .get(id)
+                    .is_some_and(|owners| !owners.is_empty() && owners.iter().all(only_owner))
+            {
+                continue;
+            }
+            let node = &artifact.nodes()[id.get() as usize];
+            if !node_is_pure(node)
+                || !matches!(
+                    node.as_operation()
+                        .and_then(|op| closed_unary_numeric_operation(op.operation)),
+                    Some(ClosedUnaryNumericOperation::RequireFinite)
+                )
+                || node_inputs(artifact, *id)?[..] != [ArtifactSource::Slot(slot)]
+            {
+                continue 'observation;
+            }
+            let output = node_output_slot(artifact, *id)?;
+            let Some(owners) = consumers.get(&output).filter(|owners| {
+                !owners.is_empty() && owners.iter().all(|(owner, _)| only_owner(owner))
+            }) else {
+                continue 'observation;
+            };
+            if published.contains(&output)
+                || artifact.slots()[output.get() as usize].role != SlotRole::Derived
+            {
+                continue 'observation;
+            }
+            checks.push((*id, owners.iter().map(|(owner, _)| *owner).collect()));
+        }
+        sampled_nodes.extend(checks);
+        isolated_trigger_inputs.push(slot);
+    }
     let mut activation_turn_inputs = Vec::new();
     let has_suspending_matches = steps
         .iter()
@@ -14923,6 +14989,7 @@ fn build_plan(
         topology,
         inputs,
         turn_trigger_inputs,
+        isolated_trigger_inputs: isolated_trigger_inputs.into_boxed_slice(),
         activation_turn_inputs: activation_turn_inputs.into_boxed_slice(),
         outputs,
         output_materializations,

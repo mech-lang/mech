@@ -1525,7 +1525,7 @@ impl ReactiveInstance {
             .ok_or(ResidentExecutionError::EpochExhausted)?;
         self.next_epoch = working_epoch.checked_next().ok();
         let before_epoch = self.published_epoch();
-        if let Err(error) = self.begin_value_workspace(inputs) {
+        if let Err(error) = self.begin_value_workspace(inputs, roots) {
             self.next_epoch = Some(working_epoch);
             return Err(error);
         }
@@ -1806,8 +1806,9 @@ impl ReactiveInstance {
     fn begin_value_workspace(
         &mut self,
         inputs: &[CapturedValueInput<'_>],
+        roots: ResidentTurnRoots<'_>,
     ) -> Result<(), ResidentExecutionError> {
-        self.install_value_inputs(inputs)?;
+        self.install_value_inputs(inputs, roots)?;
         self.refresh_f64_state_arenas(self.published_epoch());
         self.begin_scheduler_workspace();
         Ok(())
@@ -1885,9 +1886,21 @@ impl ReactiveInstance {
     fn install_value_inputs(
         &mut self,
         inputs: &[CapturedValueInput<'_>],
+        roots: ResidentTurnRoots<'_>,
     ) -> Result<(), ResidentExecutionError> {
         #[cfg(feature = "runtime_bench_probes")]
         let _phase = crate::resident::turn_profile::enter(Phase::Validation);
+        if inputs.len() < self.plan.inputs.len()
+            && let ResidentTurnRoots::Triggers(active) = roots
+            && !active.is_empty()
+            && self.plan.inputs.iter().all(|declared| {
+                inputs.iter().any(|input| input.slot == declared.slot)
+                    || (!active.contains(&declared.artifact_slot)
+                        && self.plan.is_isolated_trigger_input(declared.artifact_slot))
+            })
+        {
+            return self.install_available_value_inputs(inputs);
+        }
         if inputs.len() != self.plan.inputs.len() {
             return Err(ResidentExecutionError::InputCount {
                 expected: self.plan.inputs.len(),
