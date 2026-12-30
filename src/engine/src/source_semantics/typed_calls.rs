@@ -476,7 +476,7 @@ impl CanonicalSourceFrontend {
                 let context = module
                     .context_for_provider(&action.provider)
                     .ok_or("missing provider context")?;
-                let request = action.request(context)?;
+                let request = action.request(context, &self.provider_bases)?;
                 if action.protocol == ProviderAction::Take
                     || !writes.is_some_and(|grants| grants.values().any(|grant| *grant == request))
                 {
@@ -688,6 +688,10 @@ impl CanonicalSourceFrontend {
             .builder
             .declaration_schemas
             .extend(program.declarations().cloned());
+        inliner
+            .builder
+            .provider_bases
+            .clone_from(&self.provider_bases);
         inliner.builder.collection_identities = options.tagging;
         inliner.builder.ieee_intermediates = self.ieee_intermediates;
         inliner.builder.retained_result_boundary = self.retained_result_boundary;
@@ -1613,7 +1617,7 @@ impl<'a, 'd> Inliner<'a, 'd> {
                     .or_else(|| resolved.map(|(context, _, _)| context.as_str()))
                     .unwrap_or(ctx);
                 let request = access
-                    .request(context)
+                    .request(context, &self.builder.provider_bases)
                     .map_err(|message| internal(SourceSemanticAnchor::for_node(syntax), message))?;
                 if grant.is_some_and(|g| g != &request) {
                     return Err(
@@ -1794,7 +1798,7 @@ impl SemanticBuilder {
         })?;
         let schema = Self::checked_payload_schema(kind, syntax)?;
         let request = action
-            .request(alias)
+            .request(alias, &self.provider_bases)
             .map_err(|message| internal(SourceSemanticAnchor::for_node(syntax), message))?;
         if request.intent != ResourceIntent::Consume {
             return Err(internal(
@@ -1825,7 +1829,7 @@ impl SemanticBuilder {
         syntax: &SyntaxNode,
     ) -> Result<(), SourceSemanticError> {
         let request = action
-            .request(alias)
+            .request(alias, &self.provider_bases)
             .map_err(|message| internal(SourceSemanticAnchor::for_node(syntax), message))?;
         if !matches!(
             request.intent,
@@ -1913,7 +1917,7 @@ impl<'g> Scalars<'g> {
         path: &str,
         kind: &Kind,
     ) -> Result<PendingValue, SourceSemanticError> {
-        let site = self.effect_site(provider, path, ResourceIntent::Consume, kind)?;
+        let site = self.effect_site(provider, path, ":consume", ResourceIntent::Consume, kind)?;
         let guard = self.emission.guard.unwrap_or_else(|| {
             self.builder
                 .constant(BuiltinSchema::Bool, ValueDataDraft::Bool(true))
@@ -1963,6 +1967,7 @@ impl<'g> Scalars<'g> {
             provider,
             name,
             &write.path,
+            &write.operation,
             write.intent,
             &checked.kind,
             payload,
@@ -1975,11 +1980,12 @@ impl<'g> Scalars<'g> {
         provider: &str,
         name: &str,
         path: &str,
+        operation: &str,
         intent: ResourceIntent,
         kind: &Kind,
         payload: PendingValue,
     ) -> Result<(), SourceSemanticError> {
-        let site = self.effect_site(provider, path, intent, kind)?;
+        let site = self.effect_site(provider, path, operation, intent, kind)?;
         let payload = self.triggered(payload)?;
         self.builder.checked_write(
             &self.emission.requirements[site],
@@ -2003,6 +2009,7 @@ impl<'g> Scalars<'g> {
         &mut self,
         provider: &str,
         path: &str,
+        operation: &str,
         intent: ResourceIntent,
         kind: &Kind,
     ) -> Result<usize, SourceSemanticError> {
@@ -2010,7 +2017,7 @@ impl<'g> Scalars<'g> {
             .emission
             .requirements
             .iter()
-            .position(|r| r.matches_port(provider, path, intent, kind))
+            .position(|r| r.matches_port(provider, path, operation, intent, kind))
             .ok_or_else(|| {
                 self.error(format!(
                     "no checked {intent:?} for {provider}/{path} with {kind:?}"

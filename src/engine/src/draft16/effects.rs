@@ -493,12 +493,14 @@ impl ProviderAccess {
         &self,
         provider: &str,
         path: &str,
+        operation: &str,
         intent: mech_core::ResourceIntent,
         kind: &Kind,
     ) -> bool {
         self.provider == provider
             && self.protocol.intent() == intent
-            && self.access.operation == self.protocol.operation()
+            && self.access.operation == operation
+            && self.permits_operation()
             && self.access.path == path
             && self.access.payload.as_ref().is_some_and(|declared| {
                 // A checked receiver retains the producer's concrete extents
@@ -509,11 +511,27 @@ impl ProviderAccess {
             })
     }
 
+    fn permits_operation(&self) -> bool {
+        self.access
+            .operation
+            .strip_prefix(':')
+            .is_some_and(|operation| {
+                mech_core::type_system::context_path::permits_operation(
+                    self.protocol.intent(),
+                    operation,
+                )
+            })
+    }
+
     /// Form the requirement from the verified protocol, including an
     /// unselected target whose grant must still be present at admission.
-    pub(crate) fn request(&self, alias: &str) -> Result<mech_core::ExecutionResourceRequest> {
+    pub(crate) fn request(
+        &self,
+        alias: &str,
+        registered: &BTreeSet<String>,
+    ) -> Result<mech_core::ExecutionResourceRequest> {
         use mech_core::ResourceDelivery;
-        if self.access.operation != self.protocol.operation() {
+        if !self.permits_operation() {
             return Err("provider operation differs from its checked protocol".into());
         }
         check_protocol(&self.provider, self.protocol)?;
@@ -531,7 +549,11 @@ impl ProviderAccess {
             _ => source,
         };
         Ok(mech_core::ExecutionResourceRequest {
-            base_uri: base.into(),
+            base_uri: if registered.contains(&self.provider) {
+                self.provider.clone()
+            } else {
+                base.into()
+            },
             path: self.access.path.clone(),
             context_name: name.into(),
             operation: self.access.operation.trim_start_matches(':').into(),

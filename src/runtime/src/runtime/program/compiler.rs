@@ -845,6 +845,7 @@ impl<'a> ProgramCompilerView<'a> {
         document
             .canonical_frontend()
             .with_ieee_intermediates(self.ieee_for(document))
+            .with_provider_bases(self.resources.registered_bases())
     }
 
     fn admit_resolved_source(&self, resolved: ResolvedSource) -> MResult<ResolvedSource> {
@@ -2882,16 +2883,6 @@ fn resolve_canonical_context_bindings(
     Ok(resolved)
 }
 
-fn resource_send_path_specificity(scope: &str, path: &str) -> Option<u8> {
-    mech_core::type_system::context_path::path_covers(scope, path).then_some(if scope == path {
-        2
-    } else if scope == "*" {
-        0
-    } else {
-        1
-    })
-}
-
 /// A custom send operation can be more specific than a wildcard. A
 /// different alias of the provider can never supply that operation.
 fn context_operation<'a>(
@@ -2911,39 +2902,23 @@ fn context_operation<'a>(
     if binding.capabilities.is_empty() {
         return Ok(expected);
     }
-    let mut selected = None;
-    for specificity in [2, 1, 0] {
-        for capability in &binding.capabilities {
-            let operation = capability.operation.as_str();
-            let allowed = match intent {
-                ResourceIntent::Send => !matches!(operation, "read" | "consume"),
-                ResourceIntent::Read | ResourceIntent::Assign | ResourceIntent::Consume => {
-                    operation == expected
-                }
-            };
-            if !allowed {
-                continue;
-            }
-            let scope = capability.scope.path();
-            if resource_send_path_specificity(scope, path) != Some(specificity) {
-                continue;
-            }
-            if let Some(first) = selected
-                && first != operation
-            {
-                return Err(route_failure(
-                    ResidentRouteFailureClass::InvalidArtifact,
-                    format!(
-                        "resource send `@{}/{path}` resolves to both `{first}` and `{operation}`",
-                        binding.name
-                    ),
-                ));
-            }
-            selected = Some(operation);
-        }
-        if let Some(operation) = selected {
-            return Ok(operation);
-        }
+    let clauses = binding
+        .capabilities
+        .iter()
+        .map(|c| (c.operation.as_str(), c.scope.path()));
+    if let Some(operation) = mech_core::type_system::context_path::select_operation(
+        intent, path, clauses,
+    )
+    .map_err(|(first, operation)| {
+        route_failure(
+            ResidentRouteFailureClass::InvalidArtifact,
+            format!(
+                "resource send `@{}/{path}` resolves to both `{first}` and `{operation}`",
+                binding.name
+            ),
+        )
+    })? {
+        return Ok(operation);
     }
     Err(canonical_compilation_error(format!(
         "@{} does not permit :{expected} at {path}",
@@ -2998,7 +2973,7 @@ mod nominal_provenance_tests {
 
 #[cfg(test)]
 mod resource_send_scope_tests {
-    use super::resource_send_path_specificity;
+    use mech_core::type_system::context_path::resource_send_path_specificity;
 
     #[test]
     fn prefix_wildcard_resource_paths_match_descendants_with_lower_specificity() {

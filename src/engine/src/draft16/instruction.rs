@@ -79,6 +79,7 @@ pub(crate) struct CheckedWrite {
     // The path and protocol are already fixed at this occurrence.
     pub context: String,
     pub path: String,
+    pub operation: String,
     pub intent: mech_core::ResourceIntent,
 }
 

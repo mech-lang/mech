@@ -487,6 +487,15 @@ impl Module {
                         // Other providers can infer a concrete write from
                         // the checked occurrence instead of the view.
                         (_, ":write") => effects::cli_output_payload(provider, &a.path),
+                        (_, op)
+                            if effects::cli_endpoint(provider).is_none()
+                                && mech_core::type_system::context_path::permits_operation(
+                                    mech_core::ResourceIntent::Send,
+                                    op.trim_start_matches(':'),
+                                ) =>
+                        {
+                            None
+                        }
                         ("time://clock/clock", ":read") => {
                             Some(Kind::Numeric(NumericKind::scalar(Repr::F64)))
                         }

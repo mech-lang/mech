@@ -474,6 +474,7 @@ impl Verify<'_> {
                                                 grant.matches_port(
                                                     provider,
                                                     &write.path,
+                                                    &write.operation,
                                                     write.intent,
                                                     &payload.kind,
                                                 )
@@ -2639,6 +2640,42 @@ out := measure(@feed)"#,
                 assert!(message.contains("provider write evidence"), "{message}");
             }
         }
+    }
+
+    #[test]
+    fn custom_send_uses_one_lexical_operation_at_every_stage() {
+        for view in [":write(*), :move(level)", ":move(level), :write(*)"] {
+            let mut module =
+                check_write_view(view, "@alias := @p\n@alias/level <- true\n@p/other <- true")
+                    .unwrap();
+            let grants = &mut module.requirements;
+            assert_eq!(grants.len(), 2);
+            let grant = grants
+                .iter_mut()
+                .find(|g| g.access.path == "level")
+                .unwrap();
+            let request = grant.request("alias", &BTreeSet::new()).unwrap();
+            assert_eq!(request.operation, "move");
+            assert_eq!(request.intent, mech_core::ResourceIntent::Send);
+            assert_eq!(request.context_name, "main");
+            // The same path, intent and payload cannot stand in for a
+            // different declared operation, even with a wider grant.
+            grant.access.operation = ":write".into();
+            let at = module.globals[0].checked.source.as_ref().unwrap().range();
+            let mut program = Program::default();
+            program.link(module).unwrap();
+            let (range, message) = program
+                .verify_checked(|s, m| (s.unwrap().range(), m))
+                .err()
+                .expect("operation substitution must fail before emission");
+            assert_eq!(range, at);
+            assert!(message.contains("provider write evidence"), "{message}");
+        }
+        assert!(check_write_view(":move(level)", "@p/level = true").is_err());
+        assert!(check_write_view(":move(level)", "@p/other <- true").is_err());
+        let error =
+            check_write_view(":move(level), :write(level)", "@p/level <- true").unwrap_err();
+        assert!(error.contains("resolves to both"), "{error}");
     }
 
     #[test]

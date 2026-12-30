@@ -38,6 +38,57 @@ pub fn path_covers(scope: &str, path: &str) -> bool {
     is_valid_scope(scope) && is_valid_scope(path) && covers(scope, path)
 }
 
+pub fn resource_send_path_specificity(scope: &str, path: &str) -> Option<u8> {
+    path_covers(scope, path).then_some(if scope == path {
+        2
+    } else if scope == "*" {
+        0
+    } else {
+        1
+    })
+}
+
+/// Concrete send syntax permits a provider-defined verb. Assignment and
+/// input protocols require their own operation even at a wildcard path.
+pub fn permits_operation(intent: crate::ResourceIntent, operation: &str) -> bool {
+    use crate::ResourceIntent;
+    match intent {
+        ResourceIntent::Read => operation == "read",
+        ResourceIntent::Consume => operation == "consume",
+        ResourceIntent::Assign => operation == "write",
+        ResourceIntent::Send => !matches!(operation, "" | "read" | "consume"),
+    }
+}
+
+/// Resolve only within the selected lexical view. Equally specific,
+/// different verbs are ambiguous even if they share the same payload.
+pub fn select_operation<'a>(
+    intent: crate::ResourceIntent,
+    path: &str,
+    clauses: impl Iterator<Item = (&'a str, &'a str)> + Clone,
+) -> Result<Option<&'a str>, (&'a str, &'a str)> {
+    for rank in [2, 1, 0] {
+        let mut selected = None;
+        for (operation, scope) in clauses.clone() {
+            if !permits_operation(intent, operation.trim_start_matches(':'))
+                || resource_send_path_specificity(scope, path) != Some(rank)
+            {
+                continue;
+            }
+            if let Some(first) = selected
+                && first != operation
+            {
+                return Err((first, operation));
+            }
+            selected = Some(operation);
+        }
+        if selected.is_some() {
+            return Ok(selected);
+        }
+    }
+    Ok(None)
+}
+
 fn covers(scope: &str, path: &str) -> bool {
     scope == "*"
         || scope == path

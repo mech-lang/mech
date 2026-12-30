@@ -523,6 +523,13 @@ impl RuntimeResourceRegistry {
         Self::default()
     }
 
+    #[cfg(feature = "resident-routing-source")]
+    pub(crate) fn registered_bases(&self) -> impl Iterator<Item = &str> {
+        self.providers
+            .iter()
+            .flat_map(|entry| entry.bases.iter().map(String::as_str))
+    }
+
     pub fn register_provider(&mut self, provider: Box<dyn RuntimeResourceProvider>) -> MResult<()> {
         let (scheme, bases, equivalent_groups) =
             catch_extension("resource provider", "registration metadata", || {

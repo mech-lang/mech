@@ -982,6 +982,8 @@ pub(crate) struct ImportedContext {
 /// Engine entry point for canonical typed source.
 #[derive(Clone, Debug)]
 pub struct CanonicalSourceFrontend {
+    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+    provider_bases: BTreeSet<String>,
     ieee_intermediates: bool,
     #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     interactive_bindings: bool,
@@ -997,6 +999,8 @@ pub struct CanonicalSourceFrontend {
     reason = "preserve unit-style frontend construction while adding explicit nominal provenance"
 )]
 pub const CanonicalSourceFrontend: CanonicalSourceFrontend = CanonicalSourceFrontend {
+    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+    provider_bases: BTreeSet::new(),
     ieee_intermediates: false,
     #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     interactive_bindings: false,
@@ -1069,6 +1073,14 @@ impl CanonicalSourceFrontend {
             imported_enum_qualifiers: qualifiers,
             ..self.clone()
         }
+    }
+
+    /// Preserve the spelling of an explicitly registered resource URI.
+    /// This only identifies a host. It confers no operation or path grants.
+    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+    pub fn with_provider_bases<'a>(mut self, bases: impl IntoIterator<Item = &'a str>) -> Self {
+        self.provider_bases = bases.into_iter().map(str::to_owned).collect();
+        self
     }
 
     /// A host export describes a provider and its available operations.
@@ -4457,6 +4469,8 @@ impl DocumentTypes {
 }
 
 struct SemanticBuilder {
+    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+    provider_bases: BTreeSet<String>,
     ieee_intermediates: bool,
     #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     collection_identities: bool,
@@ -4576,6 +4590,8 @@ impl SemanticBuilder {
             types: DocumentTypes::default(),
             declaration_schemas: Vec::new(),
             imported_enum_qualifiers: BTreeMap::new(),
+            #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+            provider_bases: BTreeSet::new(),
             ieee_intermediates: false,
             nodes: Vec::new(),
             states: Vec::new(),

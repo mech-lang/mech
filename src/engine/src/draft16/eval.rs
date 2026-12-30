@@ -788,6 +788,7 @@ impl<'a> Frame<'a> {
                     let write = instruction::CheckedWrite {
                         context: context.into(),
                         path: access.path.clone(),
+                        operation: access.operation.clone(),
                         intent,
                     };
                     self.record_value(
@@ -1042,7 +1043,16 @@ impl<'a> Frame<'a> {
                 _ => ProviderAction::Sample,
             }
         };
-        let op = action.operation();
+        // Only a concrete send can name a provider-specific operation.
+        // A callable's open view still needs its declared recovery protocol.
+        let op = if self.depth == 0 && action == ProviderAction::Send {
+            let clauses = view.iter().map(|a| (a.operation.as_str(), a.path.as_str()));
+            mech_core::type_system::context_path::select_operation(action.intent(), key, clauses)
+                .map_err(|(a, b)| format!("resource send {path} resolves to both {a} and {b}"))?
+                .unwrap_or(action.operation())
+        } else {
+            action.operation()
+        };
         let mut actual = if let Some(access) = clause(op) {
             access.clone()
         } else if self.depth == 0

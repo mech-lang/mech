@@ -620,6 +620,7 @@ impl<'g> Scalars<'g> {
                 provider,
                 name,
                 &req.access.path,
+                &req.access.operation,
                 ResourceIntent::Send,
                 kind,
                 edge,
