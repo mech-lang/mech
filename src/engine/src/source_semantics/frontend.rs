@@ -5967,24 +5967,20 @@ impl SemanticBuilder {
         let peer_inputs = infers_peer_input(name);
         // A row literal and a runtime-width row can be keys of the same set.
         // Reify the fixed width in the peer's schema before overload lookup.
-        if peer_inputs && name.starts_with("set/") && inputs.len() == 2 {
-            for (fixed, open) in [(0, 1), (1, 0)] {
-                let source = self.schema_draft_of(inputs[fixed])?;
-                let target = self.schema_draft_of(inputs[open])?;
-                if source.dimension_parameters.is_empty()
-                    && !target.dimension_parameters.is_empty()
-                    && let (Ok(a), Ok(b)) = (source.finalize_ref(), target.finalize_ref())
-                    && crate::artifact::widens_row_set(&a, &b)
-                {
-                    let expected = target.into_owned();
-                    inputs[fixed] = self.conform_schema_draft(
-                        inputs[fixed], &expected, syntax,
-                        "source-semantics/incompatible-call-kind",
-                        "set keys do not share a row kind",
-                    )?;
-                    break;
-                }
-            }
+        if peer_inputs
+            && name.starts_with("set/")
+            && inputs.len() == 2
+            && let Some((fixed, open)) =
+                row_set_peer([self.schema_draft(inputs[0])?, self.schema_draft(inputs[1])?])
+        {
+            let expected = self.schema_draft(inputs[open])?.clone();
+            inputs[fixed] = self.conform_schema_draft(
+                inputs[fixed],
+                &expected,
+                syntax,
+                "source-semantics/incompatible-call-kind",
+                "set keys do not share a row kind",
+            )?;
         }
         if peer_inputs && inputs.len() == 2 {
             match (
@@ -10894,6 +10890,38 @@ pub(crate) fn catalog_operator(operator: CanonicalOperator) -> Option<&'static s
     name.starts_with("set/")
         .then_some(name)
         .or_else(|| logic_operator(operator, false))
+}
+
+/// The eligible peer operations have one shared key type. Only an open
+/// row width may absorb a fixed width, in either argument order.
+fn row_set_peer(schemas: [&SchemaDraft; 2]) -> Option<(usize, usize)> {
+    let (fixed, open) = match schemas.map(|s| s.dimension_parameters.is_empty()) {
+        [true, false] => (0, 1),
+        [false, true] => (1, 0),
+        _ => return None,
+    };
+    let source = schemas[fixed].finalize_ref().ok()?;
+    let target = schemas[open].finalize_ref().ok()?;
+    crate::artifact::widens_row_set(&source, &target).then_some((fixed, open))
+}
+
+#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+pub(crate) fn checked_row_set_peer(
+    name: &str,
+    left: &crate::draft16::Kind,
+    right: &crate::draft16::Kind,
+    syntax: &SyntaxNode,
+) -> Option<(usize, usize)> {
+    use crate::draft16::Kind;
+    if !name.starts_with("set/")
+        || !infers_peer_input(name)
+        || !matches!((left, right), (Kind::Set(_), Kind::Set(_)))
+    {
+        return None;
+    }
+    let a = SemanticBuilder::checked_payload_schema(left, syntax).ok()?;
+    let b = SemanticBuilder::checked_payload_schema(right, syntax).ok()?;
+    row_set_peer([&a, &b])
 }
 
 /// An undeclared input can inherit its schema only for an operation

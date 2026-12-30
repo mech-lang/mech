@@ -756,7 +756,12 @@ impl Frame<'_> {
             if layout.first != 0 {
                 raw[..=layout.first].rotate_left(1);
             }
-            let (signature, checked) = self.module.select_call(op, &raw, selected)?;
+            let (signature, checked) = self.module.select_call(
+                op,
+                &raw,
+                selected,
+                site.and_then(|site| site.source.as_ref()),
+            )?;
             if layout.first != 0 {
                 raw[..=layout.first].rotate_right(1);
             }

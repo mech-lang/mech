@@ -243,6 +243,7 @@ impl Module {
         binding: CatalogBinding,
         args: &[Value],
         projection: Option<Selection>,
+        syntax: Option<&mech_syntax::document::SyntaxNode>,
     ) -> Result<(Signature, Arc<CheckedCatalog>)> {
         let name = binding.name();
         let host = self.catalog.distribution.as_deref();
@@ -254,13 +255,27 @@ impl Module {
         let (mut overload, rule) = if let Some(resolved) = projection {
             resolved
         } else {
-            let inputs = args
+            let mut inputs = args
                 .iter()
                 .enumerate()
                 .map(|(i, arg)| {
                     argument(arg).map_err(|e| format!("argument {} of {name}: {e}", i + 1))
                 })
                 .collect::<Result<Vec<_>>>()?;
+            // Project both original values first, so a unit or a nominal
+            // key cannot be erased by substituting its peer. Only the
+            // overload sees the widened type. The call still records the
+            // original input kinds and emits their checked stores.
+            if let ([left, right], Some(syntax)) = (args, syntax)
+                && let Some((fixed, open)) = crate::source_semantics::checked_row_set_peer(
+                    name,
+                    &left.kind,
+                    &right.kind,
+                    syntax,
+                )
+            {
+                inputs[fixed] = inputs[open].clone();
+            }
             crate::function::resolve_value_call(name, &declaration, &inputs, None)
                 .map_err(|e| format!("{}: {}", e.code(), e.message(name)))?
         };

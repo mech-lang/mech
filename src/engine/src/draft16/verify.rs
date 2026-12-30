@@ -1741,6 +1741,51 @@ mod tests {
     }
 
     #[test]
+    fn row_set_peers_keep_the_producer_width_and_open_only_the_call_port() {
+        let prefix = "<node> := <[u64]:1,_>\n\
+            key(n<u64>) => <node> := [8u64 n].\n\
+            seen<{node}> := {key(1)}\n\
+            fixed := {key(4)}\n";
+        for (value, fixed) in [("seen ∪ {key(4)}", 1), ("fixed ∪ seen", 0)] {
+            let source = format!("{prefix}also := {value}");
+            let module = Module::compile("rows", &source, &[]).unwrap();
+            let Form::Define {
+                value: Expr::Call(_, _, _, site),
+                ..
+            } = &module.globals.last().unwrap().form
+            else {
+                panic!("{source}")
+            };
+            let call = site.get().unwrap();
+            let width = |kind: &Kind| {
+                let Kind::Set(key) = kind else {
+                    panic!("not a set")
+                };
+                let Kind::Matrix(_, axes) = key.as_ref() else {
+                    panic!("not a row")
+                };
+                assert_eq!(axes[0], Size::Fixed(1));
+                axes[1].clone()
+            };
+            assert_eq!(width(&call.inputs[fixed]), Size::Fixed(2));
+            assert_eq!(width(&call.inputs[1 - fixed]), Size::Any);
+            for param in &call.signature.inputs {
+                assert_eq!(width(&param.kind), Size::Any);
+            }
+            assert_eq!(width(&call.signature.result), Size::Any);
+            call.verify(2).unwrap();
+        }
+        for value in [
+            "fixed ∪ {[8u64 4u64 7u64]}",
+            "seen ∪ {(3u64,key(4))}",
+            "seen ∪ {[8i64 4i64]}",
+        ] {
+            let source = format!("{prefix}also := {value}");
+            assert!(Module::compile("rows", &source, &[]).is_err(), "{source}");
+        }
+    }
+
+    #[test]
     fn catalog_length_keeps_the_open_matrix_conversion_for_unranked_inputs() {
         for length in ["ids_length", "sequence/length(ids)"] {
             let source =

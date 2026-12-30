@@ -1353,6 +1353,7 @@ impl Frame<'_> {
                         catalog::CatalogBinding::Export(export.clone()),
                         std::slice::from_ref(&receiver),
                         None,
+                        None,
                     )
                 {
                     selected.insert(

@@ -296,6 +296,20 @@ impl Scalars<'_> {
             {
                 self.store_member(module, edge, source, target, site)
             }
+            (Kind::Set(_), Kind::Set(_)) if to.accepts(from) => {
+                let target = self.cell_schema(to)?;
+                let actual = self.builder.schema_draft(edge)?;
+                if row_set_peer([actual, &target]) != Some((0, 1)) {
+                    return Err(self.error("a change of aggregate storage kind"));
+                }
+                self.builder.conform_schema_draft(
+                    edge,
+                    &target,
+                    self.syntax,
+                    "source-semantics/incompatible-set-element-kind",
+                    "set keys do not share a row kind",
+                )
+            }
             (Kind::Matrix(a, _), Kind::Set(b)) if a == b && !a.affine() => {
                 let target = self.cell_schema(to)?;
                 self.builder.conform_schema_draft(
@@ -361,20 +375,40 @@ impl Scalars<'_> {
             (Expr::Set(entries, checked), Kind::Set(element)) => {
                 let plan = checked
                     .get()
-                    .filter(|p| &p.domain == element.as_ref())
                     .ok_or_else(|| self.error("missing checked set keys"))?;
                 if let Some(schema) = &plan.empty_set {
+                    if &plan.domain != element.as_ref() {
+                        return Err(self.error("incompatible empty set keys"));
+                    }
                     return Ok(self.builder.empty_set(*schema.clone()));
                 }
+                // Materialize the producer's keys before widening the
+                // completed set. Never relabel the individual matrix edges.
                 let values = entries
                     .iter()
                     .zip(&plan.inputs)
                     .map(|(e, projection)| {
-                        self.key_value(module, e, element, projection, Destination::Initializer)
-                            .map(Some)
+                        self.key_value(
+                            module,
+                            e,
+                            &plan.domain,
+                            projection,
+                            Destination::Initializer,
+                        )
+                        .map(Some)
                     })
                     .collect::<Result<Vec<_>>>()?;
-                self.builder.pack_set(values, self.syntax)
+                let edge = self.builder.pack_set(values, self.syntax)?;
+                if &plan.domain == element.as_ref() {
+                    return Ok(edge);
+                }
+                self.store_member(
+                    module,
+                    edge,
+                    &Kind::Set(Box::new(plan.domain.clone())),
+                    kind,
+                    site,
+                )
             }
             (
                 Expr::Map {
