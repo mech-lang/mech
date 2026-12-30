@@ -268,6 +268,42 @@ enum PatternLiftOutput {
     Matrix { source_schema: SchemaDraft },
 }
 
+impl PatternLiftOutput {
+    /// The producer owns both matrix axes. A set can shrink after
+    /// conversion or evaluation, so its input count is only an upper bound.
+    fn collection(
+        source: &SchemaDraft,
+        sets: bool,
+        accepts: impl FnOnce(&SchemaBody) -> bool,
+    ) -> Option<(SchemaBody, Self)> {
+        let element = match &source.body {
+            SchemaBody::Matrix { element, .. } => element,
+            SchemaBody::Set { element, .. } if sets => element,
+            _ => return None,
+        };
+        if !accepts(element) {
+            return None;
+        }
+        let output = match &source.body {
+            SchemaBody::Set { cardinality, .. } => {
+                let upper_bound = match cardinality {
+                    CardinalitySpec::Exact(value) => Some(value.clone()),
+                    CardinalitySpec::Dynamic { upper_bound } => upper_bound.clone(),
+                }
+                .filter(|value| {
+                    source.dimension_parameters.is_empty()
+                        || matches!(value, DimensionExpr::Constant(_))
+                });
+                Self::Set { upper_bound }
+            }
+            _ => Self::Matrix {
+                source_schema: source.clone(),
+            },
+        };
+        Some((element.as_ref().clone(), output))
+    }
+}
+
 struct PatternLift {
     id: crate::ControlBlockId,
     binding: u32,
@@ -1054,38 +1090,19 @@ impl SemanticBuilder {
             let accepts_element = |element: &SchemaBody| {
                 schema.dimension_parameters.is_empty() && lift_element_conforms(element, schema)
             };
-            let (element, output) = match &actual.body {
-                SchemaBody::Matrix { element, .. } if accepts_element(element) => (
-                    element.as_ref().clone(),
-                    PatternLiftOutput::Matrix { source_schema: actual.into_owned() },
-                ),
-                SchemaBody::Set {
-                    element,
-                    cardinality,
-                } if parameters.len() == 1
-                    && body.kind() == SyntaxKind::FunctionDefineMatchArms
-                    && accepts_element(element) =>
-                {
-                    let upper_bound = match cardinality {
-                        CardinalitySpec::Exact(value) => Some(value.clone()),
-                        CardinalitySpec::Dynamic { upper_bound } => upper_bound.clone(),
-                    }
-                    .filter(|value| {
-                        actual.dimension_parameters.is_empty()
-                            || matches!(value, DimensionExpr::Constant(_))
-                    });
-                    (element.as_ref().clone(), PatternLiftOutput::Set { upper_bound })
-                }
-                _ => {
-                    *input = self.conform_schema_draft(
-                        *input,
-                        schema,
-                        call,
-                        "source-semantics/incompatible-function-argument",
-                        "function argument does not satisfy its declared kind",
-                    )?;
-                    continue;
-                }
+            let Some((element, output)) = PatternLiftOutput::collection(
+                actual.as_ref(),
+                parameters.len() == 1,
+                accepts_element,
+            ) else {
+                *input = self.conform_schema_draft(
+                    *input,
+                    schema,
+                    call,
+                    "source-semantics/incompatible-function-argument",
+                    "function argument does not satisfy its declared kind",
+                )?;
+                continue;
             };
             if lifted_argument.is_some() {
                 return Err(error(
@@ -1225,29 +1242,26 @@ impl SemanticBuilder {
         )
     }
 
-    /// Map one closed element per input element. The generator carries
-    /// both live axes, including on turns with no elements.
-    pub(in crate::source_semantics) fn lift_matrix(
+    /// Emit the selected generator with a local binding for each element.
+    pub(in crate::source_semantics) fn lift_collection(
         &mut self,
         source: PendingValue,
         name: &str,
         syntax: &SyntaxNode,
         lower: impl FnOnce(&mut Self, PendingValue) -> Result<PendingValue, SourceSemanticError>,
     ) -> Result<PendingValue, SourceSemanticError> {
-        let source_schema = self.schema_draft_of(source)?.into_owned();
-        let SchemaBody::Matrix { element, .. } = &source_schema.body else {
-            return Err(internal(
-                SourceSemanticAnchor::for_node(syntax),
-                "expected a matrix generator".to_owned(),
-            ));
-        };
-        let element = canonical_component_schema_draft(&source_schema, element, syntax)?;
-        let (lift, item) = self.begin_pattern_lift(
-            source,
-            &element,
-            PatternLiftOutput::Matrix { source_schema },
-            syntax,
-        )?;
+        let source_schema = self.schema_draft_of(source)?;
+        let (element, output) =
+            PatternLiftOutput::collection(source_schema.as_ref(), true, |_| true).ok_or_else(
+                || {
+                    internal(
+                        SourceSemanticAnchor::for_node(syntax),
+                        "expected a matrix or set generator".to_owned(),
+                    )
+                },
+            )?;
+        let element = canonical_component_schema_draft(&source_schema, &element, syntax)?;
+        let (lift, item) = self.begin_pattern_lift(source, &element, output, syntax)?;
         self.comprehension_depth += 1;
         let result = lower(self, item);
         self.comprehension_depth -= 1;

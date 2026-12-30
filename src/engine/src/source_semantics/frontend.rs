@@ -13485,7 +13485,7 @@ impl SemanticBuilder {
             && arms.iter().any(|arm| arm.pattern.as_ref().is_some_and(|p| {
                 matches!(p.value(), Some(PatternValueSyntax::Expression(ref e)) if is_absence_pattern(e))
             })) {
-            return self.lift_matrix(scrutinee, "match", syntax, |builder, item| {
+            return self.lift_collection(scrutinee, "match", syntax, |builder, item| {
                 builder.lower_match_expression(item, &arms, syntax, false, None, false)
             });
         }

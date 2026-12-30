@@ -124,8 +124,8 @@ impl CheckedCall {
         } else {
             None
         };
-        if self.matrix_lift != lift {
-            return Err("inconsistent scalar function matrix lift".into());
+        if self.collection_lift != lift {
+            return Err("inconsistent function collection lift".into());
         }
         if let Some((i, _)) = lift {
             Self::check_lift_effects(&self.summary).map_err(|error| error.to_string())?;
@@ -2626,23 +2626,56 @@ mod tests {
             panic!("expected call")
         };
         let mut call = site.get().unwrap().clone();
-        assert_eq!(call.matrix_lift.as_ref().unwrap().0, 1);
-        let (i, result) = call.matrix_lift.as_mut().unwrap();
+        assert_eq!(call.collection_lift.as_ref().unwrap().0, 1);
+        let (i, result) = call.collection_lift.as_mut().unwrap();
         let Kind::Matrix(_, axes) = result.as_mut() else {
             panic!("missing output")
         };
         assert_eq!(&axes[..], &[Size::Fixed(2), Size::Fixed(3)]);
         *i = 0;
         assert!(call.verify(2).is_err());
-        let (i, result) = call.matrix_lift.as_mut().unwrap();
+        let (i, result) = call.collection_lift.as_mut().unwrap();
         *i = 1;
         let Kind::Matrix(_, axes) = result.as_mut() else {
             unreachable!()
         };
         axes.swap(0, 1);
         assert!(call.verify(2).is_err());
-        call.matrix_lift = None;
+        call.collection_lift = None;
         assert!(call.verify(2).is_err());
+    }
+
+    #[test]
+    fn set_lift_cannot_inherit_an_exact_count_or_change_the_element_store() {
+        let module = Module::compile(
+            "app",
+            "positive(n<f64>) => <bool> := n > 0.\nxs<{f64}:2> := [1 2]\nys := positive(xs)",
+            &[],
+        )
+        .unwrap();
+        let Form::Define {
+            value: Expr::Call(_, _, _, site),
+            ..
+        } = &module.globals.last().unwrap().form
+        else {
+            panic!("expected call")
+        };
+        let call = site.get().unwrap();
+        assert!(matches!(&call.inputs[..], [Kind::ExactSet(_, 2)]));
+        assert_eq!(
+            call.collection_lift,
+            Some((0, Box::new(Kind::Set(Box::new(Kind::Bool)))))
+        );
+        call.verify(1).unwrap();
+        let mut forged = call.clone();
+        forged.collection_lift = Some((0, Box::new(Kind::ExactSet(Box::new(Kind::Bool), 2))));
+        assert!(forged.verify(1).is_err());
+        let mut forged = call.clone();
+        forged.conversions[0] = Destination::Operand;
+        assert!(forged.verify(1).is_err());
+        let mut forged = call.clone();
+        forged.collection_lift = None;
+        assert!(forged.verify(1).is_err());
     }
 
     #[test]

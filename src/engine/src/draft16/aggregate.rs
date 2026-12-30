@@ -199,7 +199,7 @@ fn distinct(items: &mut Vec<Value>, element: &Kind) -> Result<()> {
     Ok(())
 }
 
-fn set_data(mut items: Vec<Value>, element: &Kind) -> Result<Data> {
+pub(super) fn set_data(mut items: Vec<Value>, element: &Kind) -> Result<Data> {
     if matches!(element, Kind::Tuple(_)) {
         // Composite keys need the resident packer's canonical ordering and
         // equality. Source order and source length are not cardinality facts.
@@ -1844,7 +1844,7 @@ impl Frame<'_> {
         Ok(CheckedCall {
             order: Default::default(),
             target: Dispatch::Catalog(selected),
-            matrix_lift: None,
+            collection_lift: None,
             functions: vec![None; values.len()],
             summary: Summary::local(&signature, true)?,
             observations: Box::new([]),

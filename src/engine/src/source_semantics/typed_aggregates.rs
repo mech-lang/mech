@@ -1511,7 +1511,7 @@ impl SemanticBuilder {
         if self.collection_identities && row(data)? && row(indices)? {
             return self.select_values(data, vec![None, Some(indices)], syntax);
         }
-        self.lift_matrix(indices, "gather", syntax, |builder, ordinal| {
+        self.lift_collection(indices, "gather", syntax, |builder, ordinal| {
             builder.select_values(data, vec![Some(ordinal)], syntax)
         })
     }

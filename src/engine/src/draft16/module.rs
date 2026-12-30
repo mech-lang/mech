@@ -513,7 +513,24 @@ impl Module {
             .kinds
             .resolve_signature_outputs(&f.inputs, &results)
             .map_err(|e| format!("{name}:{line}: {e}"))?;
-        for ((key, _), p) in f.inputs.iter().zip(&signature.inputs) {
+        // Each wildcard field in a tuple parameter is independent. Give it
+        // a private type variable so checking and emission share the actual
+        // field schema (and each distinct call gets its own checked body).
+        fn tuple_parameters(kind: &mut Kind, next: &mut usize) {
+            if let Kind::Tuple(fields) = kind {
+                for field in fields {
+                    if matches!(field, Kind::Any) {
+                        *field = Kind::Parameter(format!("#field{next}"));
+                        *next += 1;
+                    } else {
+                        tuple_parameters(field, next);
+                    }
+                }
+            }
+        }
+        let mut next = 0;
+        for ((key, _), p) in f.inputs.iter().zip(&mut signature.inputs) {
+            tuple_parameters(&mut p.kind, &mut next);
             if key.starts_with('@') != matches!(p.kind, Kind::Context(_)) {
                 return Err(format!(
                     "{name}:{line}: context inputs must use @ and a context view"

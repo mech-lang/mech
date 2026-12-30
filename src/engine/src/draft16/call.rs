@@ -5,42 +5,53 @@ use super::module::Closed;
 use super::*;
 
 impl CheckedCall {
-    /// Only a closed scalar function can consume an implicit matrix
-    /// generator. The ordinary argument store checks the element itself.
+    pub(crate) fn lift_element(kind: &Kind) -> Option<&Kind> {
+        match kind {
+            Kind::Matrix(cell, _) | Kind::Set(cell) | Kind::ExactSet(cell, _) => Some(cell),
+            _ => None,
+        }
+    }
+
+    /// Whole collection parameters take priority. Only one actual may
+    /// supply a generator and only a unary call can iterate a set.
     pub(super) fn lifted_result(
         signature: &Signature,
         inputs: &[Kind],
     ) -> Result<Option<(usize, Box<Kind>)>> {
-        let scalar = |kind: &Kind| {
-            matches!(
-                kind,
-                Kind::Bool | Kind::String | Kind::Index | Kind::Numeric(_)
-            )
-        };
-        if !scalar(&signature.result)
+        fn element(kind: &Kind) -> bool {
+            match kind {
+                Kind::Bool | Kind::String | Kind::Index | Kind::Numeric(_) => true,
+                Kind::Tuple(fields) => fields.iter().all(element),
+                _ => false,
+            }
+        }
+        if !element(&signature.result)
             || signature
                 .inputs
                 .iter()
-                .any(|p| p.consume || !scalar(&p.kind))
+                .any(|p| p.consume || !element(&p.kind))
         {
             return Ok(None);
         }
         let mut result = None;
         for (i, kind) in inputs.iter().enumerate() {
-            if let Kind::Matrix(cell, axes) = kind
-                && scalar(cell)
-            {
-                if result.is_some() {
-                    return Err(CheckError::new(
-                        "source-semantics/incompatible-function-argument",
-                        "cannot implicitly combine multiple matrix arguments",
-                    ));
+            if !Self::lift_element(kind).is_some_and(element) {
+                continue;
+            }
+            let output = match kind {
+                Kind::Matrix(_, axes) => Kind::Matrix(signature.result.clone(), axes.clone()),
+                Kind::Set(_) | Kind::ExactSet(..) if inputs.len() == 1 => {
+                    Kind::Set(signature.result.clone())
                 }
-                result = Some((
-                    i,
-                    Box::new(Kind::Matrix(signature.result.clone(), axes.clone())),
+                _ => continue,
+            };
+            if result.is_some() {
+                return Err(CheckError::new(
+                    "source-semantics/incompatible-function-argument",
+                    "cannot implicitly combine multiple matrix arguments",
                 ));
             }
+            result = Some((i, Box::new(output)));
         }
         Ok(result)
     }
@@ -52,7 +63,7 @@ impl CheckedCall {
         {
             return Err(CheckError::new(
                 "source-semantics/incompatible-function-argument",
-                "matrix lifting requires a pure scalar body",
+                "collection lifting requires a pure function",
             ));
         }
         Ok(())
@@ -747,7 +758,7 @@ impl Frame<'_> {
             let plan = CheckedCall {
                 order: Default::default(),
                 target: Dispatch::Constructor,
-                matrix_lift: None,
+                collection_lift: None,
                 summary: Summary::local(&fixed, false)?,
                 observations: Box::default(),
                 functions: vec![None],
@@ -1012,6 +1023,15 @@ impl Frame<'_> {
             kinds.push(k);
         }
         let kinds = order.bind(kinds);
+        let closed =
+            if machine.is_some() || catalog.is_some() || self.locals.bindings.contains_key(name) {
+                None
+            } else {
+                match self.module.symbols.get(name) {
+                    Some(Export::Function(f)) => Some(f),
+                    _ => None,
+                }
+            };
         // Catalog selection already resolved each conversion and output.
         // Re-inferring axes from the Platform spelling of [T] would compare
         // its absent axis list with the catalog's two independent open axes.
@@ -1019,7 +1039,21 @@ impl Frame<'_> {
         let specialized = if catalog.is_some() {
             signature.clone()
         } else {
-            signature.specialize(&kinds, &sizes).map_err(|message| {
+            // A tuple parameter cannot consume a whole matrix or set.
+            // Infer its field variables from one cell, retaining the actual
+            // collection kinds for the lift decision and verification.
+            let mut evidence = std::borrow::Cow::Borrowed(kinds.as_slice());
+            if closed.is_some() {
+                for (i, (p, actual)) in signature.inputs.iter().zip(&kinds).enumerate() {
+                    if matches!(p.kind, Kind::Tuple(_))
+                        && p.kind.has_parameters()
+                        && let Some(cell @ Kind::Tuple(_)) = CheckedCall::lift_element(actual)
+                    {
+                        evidence.to_mut()[i] = cell.clone();
+                    }
+                }
+            }
+            signature.specialize(&evidence, &sizes).map_err(|message| {
                 let code = if machine.is_some() {
                     "source-semantics/incompatible-fsm-argument"
                 } else {
@@ -1041,16 +1075,7 @@ impl Frame<'_> {
                 "a context requires an explicit context parameter and cannot escape a call".into(),
             );
         }
-        let closed =
-            if machine.is_some() || catalog.is_some() || self.locals.bindings.contains_key(name) {
-                None
-            } else {
-                match self.module.symbols.get(name) {
-                    Some(Export::Function(f)) => Some(f),
-                    _ => None,
-                }
-            };
-        let matrix_lift = if closed.is_some() {
+        let collection_lift = if closed.is_some() {
             CheckedCall::lifted_result(&specialized, &kinds)?
         } else {
             None
@@ -1069,10 +1094,8 @@ impl Frame<'_> {
         let mut failures = Vec::new();
         for (index, (v, expr)) in raw.into_iter().zip(args).enumerate() {
             let position = order.parameter(index);
-            let v = if matrix_lift.as_ref().is_some_and(|(i, _)| *i == position) {
-                let Kind::Matrix(cell, _) = &v.kind else {
-                    return Err("missing lifted matrix argument".into());
-                };
+            let v = if collection_lift.as_ref().is_some_and(|(i, _)| *i == position) {
+                let cell = CheckedCall::lift_element(&v.kind).ok_or("missing lifted collection")?;
                 let item = Value::unknown(cell);
                 #[cfg(test)]
                 if !self.checking() {
@@ -1184,7 +1207,7 @@ impl Frame<'_> {
         } else {
             Summary::open(&specialized)?
         };
-        if matrix_lift.is_some() {
+        if collection_lift.is_some() {
             CheckedCall::check_lift_effects(&summary)?;
         }
         // All argument expressions have run. An earlier affine argument
@@ -1250,7 +1273,7 @@ impl Frame<'_> {
                 _ => None,
             };
             let checked = CheckedCall {
-                matrix_lift: matrix_lift.clone(),
+                collection_lift: collection_lift.clone(),
                 target: match &catalog {
                     Some(operation) => Dispatch::Catalog(Arc::clone(operation)),
                     None if machine.is_some() => Dispatch::Machine,
@@ -1304,12 +1327,12 @@ impl Frame<'_> {
             }
             return Ok(result);
         }
-        if let Some((_i, result)) = matrix_lift {
+        if let Some((_i, result)) = collection_lift {
             #[cfg(test)]
             if let Some(source) = lifted_source {
                 let mut lanes = Vec::new();
                 let mut captures = values;
-                for item in source.items().ok_or("missing lifted matrix elements")? {
+                for item in source.items().ok_or("missing lifted collection elements")? {
                     captures[_i] = self.convert(
                         item.clone(),
                         &specialized.inputs[_i].kind,
@@ -1323,10 +1346,11 @@ impl Frame<'_> {
                         &captures,
                     )?);
                 }
-                return Ok(Value {
-                    kind: *result,
-                    data: Data::Items(lanes),
-                });
+                let data = match result.as_ref() {
+                    Kind::Set(key) => aggregate::set_data(lanes, key)?,
+                    _ => Data::Items(lanes),
+                };
+                return Ok(Value { kind: *result, data });
             }
             return Ok(Value::unknown(&result));
         }
@@ -1482,7 +1506,7 @@ impl Frame<'_> {
             let call = CheckedCall {
                 order: Default::default(),
                 target,
-                matrix_lift: None,
+                collection_lift: None,
                 functions: vec![None; values.len()],
                 summary: Summary::local(&signature, false)?,
                 observations: Box::default(),

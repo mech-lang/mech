@@ -870,7 +870,7 @@ impl<'g> Scalars<'g> {
             call,
             site.source.as_ref().unwrap_or(self.syntax),
         )?;
-        let kind = call.matrix_lift.as_ref().map_or_else(
+        let kind = call.collection_lift.as_ref().map_or_else(
             || call.sizes.returns.storage(&call.signature.result),
             |(_, output)| output.as_ref(),
         );
@@ -922,7 +922,7 @@ impl<'g> Scalars<'g> {
             let from = &plan.inputs[i];
             let site = plan.conversions[i];
             if plan
-                .matrix_lift
+                .collection_lift
                 .as_ref()
                 .is_some_and(|(input, _)| *input == i)
             {
@@ -940,19 +940,19 @@ impl<'g> Scalars<'g> {
             };
             Ok(Operand::Value(edge, param, None))
         })?;
-        if let Some((index, _)) = &plan.matrix_lift {
+        if let Some((index, _)) = &plan.collection_lift {
             let i = *index;
-            let (Operand::Value(source, ..), Kind::Matrix(cell, _)) = (&values[i], &plan.inputs[i])
-            else {
-                return Err(self.error("missing lifted matrix edge"));
+            let Operand::Value(source, ..) = values[i] else {
+                return Err(self.error("missing lifted collection edge"));
             };
-            let (source, cell) = (*source, cell.as_ref());
+            let cell = crate::draft16::CheckedCall::lift_element(&plan.inputs[i])
+                .ok_or_else(|| self.error("missing lifted collection element"))?;
             let mut values = values;
             // Only the selected lane conversion and the scalar body belong
             // inside the generator. Other actuals are already captured.
             return self
                 .builder
-                .lift_matrix(source, name, syntax, |builder, item| {
+                .lift_collection(source, name, syntax, |builder, item| {
                     let mut body = Scalars {
                         builder,
                         program: self.program,

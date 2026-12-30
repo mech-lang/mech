@@ -9624,3 +9624,61 @@ fn projected_writes_require_the_matching_grant_or_runtime_admission() {
         }
     }
 }
+
+#[cfg(all(feature = "semantic-compiler", feature = "resident-artifact", not(feature = "no_std")))]
+#[test]
+fn set_lift_applies_a_unary_expression_once_per_key_and_keeps_whole_set_calls() {
+    let source = "positive(n<f64>) => <bool> := n > 0.\n\
+                  same(xs<{bool}>) => <{bool}> := xs.\n\
+                  xs := {1, 2}\n\
+                  same(positive(xs))\n";
+    execute_document(
+        source,
+        [(
+            Vec::new(),
+            ValueDataDraft::Set(vec![ValueDataDraft::Bool(true)].into()),
+        )],
+    );
+    let api = CanonicalSourceFrontend::default();
+    use mech_engine::draft16::Optimizations;
+    for opt in [Optimizations::NONE, Optimizations::ALL] {
+        let graph = project_document(&api, source, opt).unwrap();
+        let schema = graph
+            .schemas()
+            .get(graph.program().outputs[0].schema)
+            .unwrap();
+        assert!(matches!(
+            schema.body(),
+            SchemaBody::Set {
+                cardinality: mech_core::CardinalitySpec::Dynamic { .. },
+                ..
+            }
+        ));
+        let artifact = graph.compile_artifact().unwrap();
+        let bytes = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
+        mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+        let invalid = "sum(x<f64>, y<f64>) => <f64> := x + y.\nsum({1, 2}, 3)\n";
+        assert!(project_document(&api, invalid, opt).is_err());
+    }
+}
+
+#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+#[test]
+fn tuple_lift_wildcards_have_independent_field_schemas_per_call() {
+    use mech_engine::draft16::Optimizations;
+    let api = CanonicalSourceFrontend::default();
+    let prefix = "classify(x<(*,*)>) => <f64>\n  | (a, b) => 1.\n";
+    for opt in [Optimizations::NONE, Optimizations::ALL] {
+        let source = format!(
+            "{prefix}a := classify(left<[(f64,bool)]>)\nb := classify(right<[(bool,u64)]>)\n(a,b)\n"
+        );
+        project_document(&api, &source, opt)
+            .unwrap()
+            .compile_artifact()
+            .unwrap();
+        for bad in ["signal<[(f64,bool,u64)]>", "signal<[bool]>"] {
+            let source = format!("{prefix}classify({bad})\n");
+            assert!(project_document(&api, &source, opt).is_err(), "{source}");
+        }
+    }
+}

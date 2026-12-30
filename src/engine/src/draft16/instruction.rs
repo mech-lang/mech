@@ -326,9 +326,9 @@ pub(crate) enum Dispatch {
 pub(crate) struct CheckedCall {
     pub order: crate::source_semantics::ArgumentOrder,
     pub target: Dispatch,
-    /// Parameter position and shape-preserving output. The signature and
-    /// obligations still describe one invocation of the scalar body.
-    pub matrix_lift: Option<(usize, Box<Kind>)>,
+    /// Parameter position and output collection. The signature and
+    /// obligations still describe one invocation on a single element.
+    pub collection_lift: Option<(usize, Box<Kind>)>,
     pub functions: Vec<Option<Arc<SelectedFunction>>>,
     pub summary: Summary,
     /// Lexical caller paths for the observations in summary order. These
@@ -1684,7 +1684,7 @@ impl Module {
         Ok(lowered)
     }
 
-    fn lower_arm(&self, arm: &syntax::Arm, activation: bool) -> CheckResult<Arm> {
+    fn lower_arm(&self, arm: &syntax::Arm, tuple_subject: bool) -> CheckResult<Arm> {
         let operand = |e: &Option<_>| e.as_ref().map(|n| self.resolve_operand(n)).transpose();
         use mech_syntax::document::{AstNode, PatternSyntax, PatternValueSyntax as P};
         let field = |p: &PatternSyntax| -> CheckResult<_> {
@@ -1698,7 +1698,7 @@ impl Module {
         // until the subject's schema is known in this specialization.
         let pattern = if let Some(pattern) = &arm.pattern {
             match pattern.value() {
-                Some(P::Tuple(tuple)) if !activation => ArmPattern::Fields(
+                Some(P::Tuple(tuple)) if !tuple_subject => ArmPattern::Fields(
                     tuple
                         .items()
                         .iter()
@@ -1764,7 +1764,11 @@ impl Module {
             syntax::Body::Match(arms) => Body::Match(
                 arms.into_iter()
                     .map(|arm| {
-                        let mut lowered = self.lower_arm(&arm, false)?;
+                        // With one tuple parameter the pattern describes fields of
+                        // that value. With several parameters it lists the arguments.
+                        let tuple_subject = signature.inputs.len() == 1
+                            && matches!(signature.inputs[0].kind, Kind::Tuple(_));
+                        let mut lowered = self.lower_arm(&arm, tuple_subject)?;
                         let mut parameters = self.is_recursive(&f.name).then(Vec::new);
                         for (i, param) in signature.inputs.iter().enumerate() {
                             let Some(name) = param.name.as_deref() else {
