@@ -35,7 +35,6 @@ impl SemanticBuilder {
             Ok(selection) => selection,
             Err(error) if error.code == "source-semantics/unavailable-underscore-address" => {
                 // A source function can take the receiver as its first argument.
-                // Namespaces expose it by leaf name after the receiver kind matches.
                 let schema = schema.into_owned();
                 let arity = arity.unwrap_or(1);
                 if self.has_document_callable(&name)
@@ -50,64 +49,20 @@ impl SemanticBuilder {
                         None,
                     );
                 }
-                let candidates = self
-                    .linked_source_functions
-                    .keys()
-                    .filter(|key| key.rsplit_once('/').is_some_and(|(_, leaf)| leaf == name))
-                    .cloned()
-                    .collect::<Vec<_>>();
-                let mut matches = Vec::<String>::new();
-                for candidate in candidates {
-                    let function = &self.linked_source_functions[&candidate];
-                    let already_visible = matches.iter().any(|name| {
-                        let prior = &self.linked_source_functions[name];
-                        function.has_same_definition(prior)
-                    });
-                    if already_visible {
-                        continue;
-                    }
-                    if self.document_receiver_matches(&candidate, &schema, arity, syntax)? {
-                        matches.push(candidate);
-                    }
-                }
-                match matches.as_slice() {
-                    [selected] => {
-                        return self.invoke_source_call(
-                            selected,
-                            None,
-                            Some(receiver),
-                            arguments.as_ref(),
-                            syntax,
-                            None,
-                        );
-                    }
-                    [] if name == "replace" && matches!(schema.body, SchemaBody::Map { .. }) => {
-                        return self.invoke_source_call(
-                            "map/replace", None, Some(receiver), arguments.as_ref(), syntax, None,
-                        );
-                    }
-                    [] if name == "enumerate" && arguments.is_some() => {
-                        return self.invoke_source_call(
-                            "sequence/enumerate", None, Some(receiver), arguments.as_ref(), syntax, None,
-                        );
-                    }
-                    [] if name == "fold" && arguments.is_some() => {
-                        return self.invoke_source_call(
-                            "sequence/fold", None, Some(receiver), arguments.as_ref(), syntax, None,
-                        );
-                    }
-                    [] => return Err(error),
-                    _ => {
-                        return Err(SourceSemanticError {
-                            code: "source-semantics/ambiguous-underscore-address",
-                            message: format!(
-                                "member {name} has multiple matching source functions: {}; use a qualified call",
-                                matches.join(", ")
-                            ),
-                            anchor: SourceSemanticAnchor::for_node(syntax),
-                        });
-                    }
-                }
+                let operation = match name.as_str() {
+                    "replace" if matches!(schema.body, SchemaBody::Map { .. }) => "map/replace",
+                    "enumerate" if arguments.is_some() => "sequence/enumerate",
+                    "fold" if arguments.is_some() => "sequence/fold",
+                    _ => return Err(error),
+                };
+                return self.invoke_source_call(
+                    operation,
+                    None,
+                    Some(receiver),
+                    arguments.as_ref(),
+                    syntax,
+                    None,
+                );
             }
             Err(error) => return Err(error),
         };

@@ -59,15 +59,6 @@ impl SemanticBuilder {
             match unit {
                 DocumentUnit::Function(function) => {
                     let name = names.bind_function(function)?;
-                    if self.linked_source_functions.contains_key(&name) {
-                        return Err(SourceSemanticError {
-                            code: "source-semantics/conflicting-function-import",
-                            message: format!(
-                                "function import {name} conflicts with a local function"
-                            ),
-                            anchor: SourceSemanticAnchor::for_node(function),
-                        });
-                    }
                     self.local_functions.insert(
                         name,
                         document_functions::LocalFunction {
@@ -147,13 +138,6 @@ impl SemanticBuilder {
             .register_catalog_types(&module, items.iter().map(|(_, item)| item.item.as_deref()));
         for (name, export) in &items {
             names.bind(name, Role::Catalog, Some(&export.canonical_name), syntax)?;
-            if self.linked_source_functions.contains_key(name) {
-                return Err(SourceSemanticError {
-                    code: "source-semantics/conflicting-function-import",
-                    message: format!("function import {name} conflicts with another declaration"),
-                    anchor: SourceSemanticAnchor::for_node(syntax),
-                });
-            }
         }
         for (name, export) in items {
             self.function_environment

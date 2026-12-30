@@ -169,6 +169,7 @@ impl Module {
                     .iter()
                     .filter(|(name, binding)| {
                         !prior.value_imports.contains_key(*name)
+                            && !prior.host_schemas.contains_key(*name)
                             && !matches!(binding.value.kind, Kind::Function(_))
                     })
                     .map(|(name, binding)| (name.clone(), binding.clone())),
@@ -779,7 +780,7 @@ impl Module {
         Ok(())
     }
 
-    fn import_resolved(
+    pub(crate) fn import_resolved(
         &mut self,
         file: FileImport<'_>,
         node: &mech_syntax::document::SyntaxNode,

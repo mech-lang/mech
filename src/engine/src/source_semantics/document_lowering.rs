@@ -17,10 +17,6 @@ mod document_assignment;
 pub(super) mod document_fsms;
 #[path = "document_functions.rs"]
 pub(super) mod document_functions;
-#[path = "linked_source_functions.rs"]
-pub(super) mod linked_source_functions;
-use linked_source_functions::{LinkedSourceFunction, LinkedSourceScope};
-
 #[path = "document_imports.rs"]
 pub(super) mod document_imports;
 #[path = "document_types.rs"]
@@ -218,6 +214,53 @@ pub(super) fn scalar_read_schemas(
 }
 
 use crate::draft16::{Module, Optimizations, Program, ProviderAction};
+
+type NominalOwners = BTreeMap<Vec<String>, (Option<String>, DocumentId)>;
+
+enum ModuleExports<'a> {
+    Live,
+    Snapshot(&'a mut Vec<ExportDeclarationSyntax>),
+    Ordered(&'a mut NominalOwners, &'a Option<String>),
+}
+
+fn check_nominal_owners(
+    owners: &mut NominalOwners,
+    package: &Option<String>,
+    units: &[DocumentUnit],
+    origin: &CanonicalNominalPath,
+    anchor: SourceSemanticAnchor,
+) -> Result<(), SourceSemanticError> {
+    let enums = document_types::enum_declarations(units)?;
+    for (relative, _) in nominal_keys_for_units(units, &enums, origin)? {
+        let path = origin
+            .segments()
+            .iter()
+            .chain(relative.iter())
+            .cloned()
+            .collect::<Vec<_>>();
+        let owner = (package.clone(), anchor.document);
+        if let Some(previous) = owners.get(&path) {
+            if *previous != owner {
+                let site = enums
+                    .iter()
+                    .find(|(name, _)| relative.len() == 1 && relative[0] == *name)
+                    .map_or(anchor, |(_, syntax)| SourceSemanticAnchor::for_node(syntax));
+                return Err(SourceSemanticError {
+                    code: "source-semantics/ambiguous-nominal-declaration-v1",
+                    message: format!(
+                        "AmbiguousNominalDeclarationV1: {} has distinct defining sources",
+                        path.join("/")
+                    ),
+                    anchor: site,
+                });
+            }
+        } else {
+            owners.insert(path, owner);
+        }
+    }
+    Ok(())
+}
+
 use mech_core::ExecutionResourceRequest;
 
 /// How the host admits a projected document's provider requests.
@@ -284,10 +327,9 @@ impl CanonicalSourceFrontend {
         value_modules: Option<&BTreeSet<String>>,
         resolve: impl FnMut(&str, &str) -> Result<Option<(String, SchemaDraft)>, String>,
     ) -> Result<(CanonicalSourceProgram, Option<CanonicalSourceProgram>), SourceSemanticError> {
-        let (reads, writes) = match resources {
-            ProjectionResources::Runtime => (None, None),
-            ProjectionResources::Resolved(writes) => (None, Some(writes)),
-            ProjectionResources::Granted { reads, writes } => (reads, writes),
+        let reads = match resources {
+            ProjectionResources::Granted { reads, .. } => reads,
+            _ => None,
         };
         let setup = |message| internal(SourceSemanticAnchor::for_node(document.syntax()), message);
         let mut scope = CatalogScope::new(catalog.clone()).map_err(setup)?;
@@ -309,60 +351,19 @@ impl CanonicalSourceFrontend {
             module,
             Some(schemas),
             value_modules,
-            (reads.is_some() && value_modules.is_some()).then_some(&mut exports),
+            if reads.is_some() && value_modules.is_some() {
+                ModuleExports::Snapshot(&mut exports)
+            } else {
+                ModuleExports::Live
+            },
             resolve,
         )?;
-        if !matches!(resources, ProjectionResources::Runtime) {
-            for action in module.requirements() {
-                if action.protocol == ProviderAction::Sample {
-                    continue;
-                }
-                let context = module
-                    .context_for_provider(&action.provider)
-                    .ok_or_else(|| setup("missing provider context".into()))?;
-                let request = action
-                    .request(context, &self.provider_bases)
-                    .map_err(setup)?;
-                if action.protocol == ProviderAction::Take {
-                    return Err(setup(
-                        "explicit host projections cannot detach an effect".into(),
-                    ));
-                }
-                if !writes.is_some_and(|grants| grants.values().any(|grant| *grant == request)) {
-                    // Keep the target's spelling and source range for direct
-                    // writes. A callback can require a write before it is called.
-                    for stmt in &module.globals {
-                        if let Some(checked) = stmt.checked.get()
-                            && let Some(write) = &checked.write
-                            && let Some(provider) = module.context_provider(&write.context)
-                            && action.matches_port(
-                                provider,
-                                &write.path,
-                                &write.operation,
-                                write.intent,
-                                &checked.kind,
-                            )
-                        {
-                            let target = format!("{}/{}", write.context, write.path);
-                            return Err(SourceSemanticError::unbound_resource_send(
-                                &target,
-                                stmt.checked.source.as_ref().unwrap_or(document.syntax()),
-                            ));
-                        }
-                    }
-                    return Err(SourceSemanticError::unbound_resource_send(
-                        &format!("{context}/{}", request.path),
-                        document.syntax(),
-                    ));
-                }
-            }
-        }
+        self.check_projection_grants(&module, document, resources)?;
         let mut program = Program::default();
         program.link(module)?;
         let mut projection = (!external.is_empty()).then(output_projection::InputDefaults::default);
         let graph = self.emit_checked_graph(
             &[(0, entry, document.clone())],
-            1,
             &program,
             catalog,
             options,
@@ -386,6 +387,64 @@ impl CanonicalSourceFrontend {
         } else {
             Ok((graph, None))
         }
+    }
+
+    fn check_projection_grants(
+        &self,
+        module: &Module,
+        document: &DocumentSyntax,
+        resources: ProjectionResources<'_>,
+    ) -> Result<(), SourceSemanticError> {
+        let setup = |message| internal(SourceSemanticAnchor::for_node(document.syntax()), message);
+        let writes = match resources {
+            ProjectionResources::Runtime => return Ok(()),
+            ProjectionResources::Resolved(writes) => Some(writes),
+            ProjectionResources::Granted { writes, .. } => writes,
+        };
+        for action in module.requirements() {
+            if action.protocol == ProviderAction::Sample {
+                continue;
+            }
+            let context = module
+                .context_for_provider(&action.provider)
+                .ok_or_else(|| setup("missing provider context".into()))?;
+            let request = action
+                .request(context, &self.provider_bases)
+                .map_err(setup)?;
+            if action.protocol == ProviderAction::Take {
+                return Err(setup(
+                    "explicit host projections cannot detach an effect".into(),
+                ));
+            }
+            if !writes.is_some_and(|grants| grants.values().any(|grant| *grant == request)) {
+                // Keep the target's spelling and source range for direct
+                // writes. A callback can require a write before it is called.
+                for stmt in &module.globals {
+                    if let Some(checked) = stmt.checked.get()
+                        && let Some(write) = &checked.write
+                        && let Some(provider) = module.context_provider(&write.context)
+                        && action.matches_port(
+                            provider,
+                            &write.path,
+                            &write.operation,
+                            write.intent,
+                            &checked.kind,
+                        )
+                    {
+                        let target = format!("{}/{}", write.context, write.path);
+                        return Err(SourceSemanticError::unbound_resource_send(
+                            &target,
+                            stmt.checked.source.as_ref().unwrap_or(document.syntax()),
+                        ));
+                    }
+                }
+                return Err(SourceSemanticError::unbound_resource_send(
+                    &format!("{context}/{}", request.path),
+                    document.syntax(),
+                ));
+            }
+        }
+        Ok(())
     }
 
     /// Check retained syntax against body-free dependencies. The canonical
@@ -501,17 +560,25 @@ impl CanonicalSourceFrontend {
         if let crate::draft16::ModuleScope::Ordered(previous) = scope {
             module.ordered_root(previous).map_err(setup)?;
         }
-        self.collect_checked_module(document, imports, module, None, None, None, resolve)
+        self.collect_checked_module(
+            document,
+            imports,
+            module,
+            None,
+            None,
+            ModuleExports::Live,
+            resolve,
+        )
     }
 
-    pub(super) fn collect_checked_module(
+    fn collect_checked_module(
         &self,
         document: &DocumentSyntax,
-        imports: crate::draft16::LinkedModuleImports<'_>,
+        mut imports: crate::draft16::LinkedModuleImports<'_>,
         mut module: crate::draft16::Module,
         schemas: Option<&BTreeMap<String, SchemaDraft>>,
         resolved: Option<&BTreeSet<String>>,
-        snapshot: Option<&mut Vec<ExportDeclarationSyntax>>,
+        mut output: ModuleExports<'_>,
         mut resolve: impl FnMut(&str, &str) -> Result<Option<(String, SchemaDraft)>, String>,
     ) -> Result<crate::draft16::Module, SourceSemanticError> {
         reject_recovered_syntax(document)?;
@@ -524,14 +591,26 @@ impl CanonicalSourceFrontend {
         // Explicit host ports cannot detach handlers. A dependency instead
         // retains the complete checked graph for its initial turn, where
         // input-free handlers stay dormant.
-        let snapshot_only = snapshot.is_some();
+        let snapshot_only = matches!(output, ModuleExports::Snapshot(_));
+        let ordered = matches!(output, ModuleExports::Ordered(..));
+        if let ModuleExports::Ordered(owners, package) = &mut output
+            && let Some(origin) = &self.nominal_origin
+        {
+            check_nominal_owners(
+                owners,
+                package,
+                &units,
+                origin,
+                SourceSemanticAnchor::for_node(document.syntax()),
+            )?;
+        }
         let explicit_host = module.planning_reads.is_some() && !snapshot_only;
         // A live document root has the same input scope as a requested
         // ordered root. An independent module has no host, and both
         // detached projections and dependencies have closed input sets.
         module.infer_peer_inputs =
             module.ordered.is_some() || (schemas.is_some() && !snapshot_only && !explicit_host);
-        if let Some(output) = snapshot {
+        if let ModuleExports::Snapshot(output) = output {
             *output = std::mem::take(&mut exports);
         }
         let mut declarations = if let Some(root) = &mut module.ordered {
@@ -539,6 +618,16 @@ impl CanonicalSourceFrontend {
         } else {
             Declarations::default()
         };
+        // An embedding supplies already selected exports, with or without
+        // file import syntax. Check them against the defining interfaces
+        // through the same binder used by resolver-backed file imports.
+        if ordered {
+            for file in imports.imports.files.drain(..) {
+                module
+                    .import_resolved(file, document.syntax(), &mut declarations)
+                    .map_err(|e| e.into_source(document.syntax()))?;
+            }
+        }
         // Enum definitions already have a canonical resolver and a durable
         // identity. Install that declaration in the same namespace as aliases
         // and imports before checking any body.
@@ -635,11 +724,18 @@ impl CanonicalSourceFrontend {
                 &mut resolve,
                 |module| {
                     let mut resolved = BTreeMap::new();
+                    let fallback;
+                    let namespace: &[String] = if let Some(origin) = &self.nominal_origin {
+                        origin.segments()
+                    } else if ordered {
+                        fallback = [module.interface().module.clone()];
+                        &fallback
+                    } else {
+                        &[]
+                    };
                     module.types.resolve_document_fsms(
                         &machines,
-                        self.nominal_origin
-                            .as_ref()
-                            .map_or(&[], CanonicalNominalPath::segments),
+                        namespace,
                         &mut module.declarations,
                         &mut resolved,
                         Some(&module.kinds),
@@ -717,9 +813,11 @@ fn declare_checked_inputs(
         {
             axes.clear();
         }
-        // Preserve open axes on declared ports. A supplied value must
-        // still have an exact closed schema, with no erased semantic key.
-        if (supplied.contains_key(name) && !schema.dimension_parameters.is_empty())
+        // A retained ordered port can carry live axes. Its original schema
+        // remains on the graph edge. A snapshot must be closed.
+        if (supplied.contains_key(name)
+            && !schema.dimension_parameters.is_empty()
+            && !(port && module.ordered.is_some()))
             || (!port
                 && (typed_calls::aggregates::storage_key(&kind).is_some()
                     || SemanticBuilder::checked_payload_schema(&kind, &module.source)? != *schema))
@@ -727,13 +825,16 @@ fn declare_checked_inputs(
             return Err(format!("host input {name} needs an exact schema").into());
         }
         if port {
+            schema
+                .finalize_ref()
+                .map_err(|e| format!("invalid declared input schema: {e:?}"))?;
             module.host_schemas.insert(name.clone(), schema.clone());
         }
         if !supplied.contains_key(name) {
             module.declared_inputs.insert(name.clone(), kind.clone());
         }
         if module.infer_peer_inputs
-            && module.ordered.is_none()
+            && (module.ordered.is_none() || module.resolved_writes.is_some())
             && supplied.contains_key(name)
             && name.starts_with('@')
             && name.contains('/')
@@ -3098,48 +3199,6 @@ pub(super) fn has_linked_exports(
     Ok(include_kinds && !names.is_empty())
 }
 
-enum OrderedRootExport {
-    Value(PendingBinding),
-    Kind(SchemaDraft),
-    Function(LinkedSourceFunction),
-}
-
-#[derive(Clone, Default)]
-struct OrderedDocumentScope {
-    input_by_name: BTreeMap<String, u32>,
-    input_declarations: BTreeMap<String, SchemaDraft>,
-    types: DocumentTypes,
-    bindings: BTreeMap<String, PendingBinding>,
-    scope_definitions: BTreeSet<String>,
-    external_definitions: BTreeSet<String>,
-    local_fsms: BTreeMap<String, document_fsms::DeclaredFsm>,
-}
-
-impl OrderedDocumentScope {
-    fn capture(builder: &SemanticBuilder) -> Self {
-        Self {
-            input_by_name: builder.input_by_name.clone(),
-            input_declarations: builder.input_declarations.clone(),
-            types: builder.types.clone(),
-            bindings: builder.bindings.clone(),
-            scope_definitions: builder.scope_definitions.clone(),
-            external_definitions: builder.external_definitions.clone(),
-            local_fsms: builder.local_fsms.clone(),
-        }
-    }
-
-    fn activate(&self, builder: &mut SemanticBuilder) {
-        builder.input_by_name = self.input_by_name.clone();
-        builder.input_declarations = self.input_declarations.clone();
-        builder.types = self.types.clone();
-        builder.document_function_plans.clear();
-        builder.bindings = self.bindings.clone();
-        builder.scope_definitions = self.scope_definitions.clone();
-        builder.external_definitions = self.external_definitions.clone();
-        builder.local_fsms = self.local_fsms.clone();
-    }
-}
-
 pub(super) fn first_retained_root(
     document: Option<&DocumentSyntax>,
 ) -> Result<&SyntaxNode, SourceSemanticError> {
@@ -3161,6 +3220,10 @@ pub(super) fn ordered_input_name(identity: usize, name: &str) -> String {
     format!("root:{identity}/{name}")
 }
 
+pub(super) fn ordered_result_label(identity: usize) -> String {
+    format!("root:{identity}:result")
+}
+
 pub(super) fn ordered_result_name(
     identity: usize,
     syntax: &SyntaxNode,
@@ -3176,7 +3239,7 @@ pub(super) fn ordered_result_name(
     Ok(if bound(text.trim()) {
         text.trim().to_owned()
     } else {
-        format!("root:{identity}:result")
+        ordered_result_label(identity)
     })
 }
 
@@ -3237,270 +3300,137 @@ impl SemanticBuilder {
     }
 }
 
+/// The embedding supplies dependency order and chooses the public result
+/// ordinals. It never supplies a body, a dispatch decision or a writer.
 pub(super) fn compile_ordered_documents(
     documents: &[CanonicalOrderedDocument<SchemaDraft>],
     catalog: Arc<mech_core::FunctionCatalog>,
     frontend: &CanonicalSourceFrontend,
 ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
-    let first = first_retained_root(documents.first().map(|root| &root.document))?;
-    let anchor = SourceSemanticAnchor::for_node(first);
-    let mut builder = SemanticBuilder::with_function_catalog(anchor, catalog)?;
-    builder.imported_enum_qualifiers = frontend.imported_enum_qualifiers.clone();
-    builder.ieee_intermediates = frontend.ieee_intermediates;
-    let mut exports_by_root = BTreeMap::<usize, BTreeMap<String, OrderedRootExport>>::new();
-    let mut constants = BTreeMap::new();
-    let mut results = BTreeMap::new();
-    let mut seen_identities = BTreeSet::new();
-    let mut presentation = Vec::new();
-    let mut ordered_root_scope = OrderedDocumentScope::default();
-    let mut nominal_owners =
-        BTreeMap::<Vec<String>, (Option<String>, mech_syntax::document::DocumentId)>::new();
-    for (index, root) in documents.iter().enumerate() {
-        let anchor = SourceSemanticAnchor::for_node(root.document.syntax());
-        if !seen_identities.insert(root.identity) {
+    use crate::draft16::{FileImport, LinkedModuleImports};
+    let mut names = BTreeMap::new();
+    let mut published = BTreeSet::new();
+    for root in documents {
+        let name = format!("ordered-root-{}", root.identity);
+        if names.insert(root.identity, name).is_some() {
             return Err(internal(
-                anchor,
-                "ordered root identity is repeated".to_owned(),
+                SourceSemanticAnchor::for_node(root.document.syntax()),
+                "ordered root identity is repeated".into(),
             ));
         }
-        // The IR arena is shared so dependency exports can remain live, but
-        // every retained document owns an independent lexical/module scope.
-        // Keeping the previous root's names here makes an ordinary definition
-        // such as `value := ...` collide with the same local spelling in a
-        // transitive dependency.
-        builder.anchor = anchor;
         if root.publish_result {
-            ordered_root_scope.activate(&mut builder);
-        } else {
-            OrderedDocumentScope::default().activate(&mut builder);
+            published.insert(root.identity);
         }
-        builder.active_functions.clear();
-        builder.callable_bindings.clear();
-        builder.document_bindings.clone_from(&builder.bindings);
-        builder.active_recursive_outputs.clear();
-        builder.retained_result_boundary = None;
-        builder.retained_result = None;
-        // Each retained root owns its callable imports and local definitions.
-        // Shared graph values do not grant another root's function visibility.
-        if index != 0 {
-            builder.function_environment = Some(
-                crate::FunctionEnvironment::from_catalog_defaults(
-                    builder
-                        .function_catalog
-                        .as_ref()
-                        .expect("ordered roots have a catalog"),
-                )
-                .map_err(|error| internal(anchor, error.display_message()))?,
-            );
-        }
-        builder.local_functions.clear();
-        builder.linked_source_functions.clear();
-        builder.local_fsms.clear();
-        builder.types = DocumentTypes::default();
-        builder.resource_writes = root.resource_writes.clone();
-        builder.resolved_source_modules = root.resolved_modules.clone();
-        for schema in root.input_schemas.values() {
-            schema.finalize_ref().map_err(|error| {
-                internal(anchor, format!("invalid declared input schema: {error:?}"))
-            })?;
-        }
-        builder.input_schema_overrides = root.input_schemas.clone();
-        for (name, imported) in &root.imports {
-            let binding = match imported {
-                CanonicalOrderedImport::RootExport { root, name: export } => {
-                    match exports_by_root.get(root).and_then(|exports| exports.get(export)) {
-                        Some(OrderedRootExport::Value(binding)) => *binding,
-                        Some(OrderedRootExport::Kind(schema)) => {
-                            if builtin_kind_named(name).is_some()
-                                || matches!(name.as_str(), "ix" | "index" | "id")
-                            {
-                                return Err(SourceSemanticError {
-                                    code: "source-semantics/builtin-kind-declaration",
-                                    message: format!("imported kind {name} collides with a builtin kind"),
-                                    anchor,
-                                });
-                            }
-                            // Carry the defining schema, including its dimension binders.
-                            // Each annotation instantiates fresh dimensions in the caller.
-                            builder.types.kinds.insert(name.clone(), schema.clone());
-                            continue;
-                        }
-                        Some(OrderedRootExport::Function(function)) => {
-                            builder.linked_source_functions.insert(name.clone(), function.clone());
-                            continue;
-                        }
-                        None => return Err(internal(anchor,
-                            format!("linked root {root} has no preceding export {export}"))),
+    }
+    let mut program = Program::default();
+    let mut previous = None;
+    let mut constants = BTreeMap::new();
+    let mut nominal_owners = BTreeMap::new();
+    let mut roots = Vec::with_capacity(documents.len());
+    for root in documents {
+        let anchor = SourceSemanticAnchor::for_node(root.document.syntax());
+        let setup = |message| internal(anchor, message);
+        let name = names[&root.identity].as_str();
+        let mut scope = CatalogScope::new(Some(catalog.clone())).map_err(setup)?;
+        scope
+            .resolved_source_modules
+            .clone_from(&root.resolved_modules);
+        let mut module = Module::empty(name, root.document.syntax(), scope).map_err(setup)?;
+        let prior = previous.and_then(|key| program.module(key));
+        module
+            .ordered_root(if root.publish_result { prior } else { None })
+            .map_err(setup)?;
+        module.open_document = true;
+        module.resolved_writes = Some(root.resource_writes.clone());
+        let mut inputs = root.input_schemas.clone();
+        let mut imports = LinkedModuleImports::default();
+        for (local, item) in &root.imports {
+            match item {
+                CanonicalOrderedImport::RootExport {
+                    root: id,
+                    name: key,
+                } => {
+                    let missing =
+                        || setup(format!("linked root {id} has no preceding export {key}"));
+                    let owner = names
+                        .get(id)
+                        .and_then(|key| program.module(key))
+                        .ok_or_else(missing)?;
+                    let interface = owner.interface();
+                    if !interface.values.contains_key(key) && !interface.kinds.contains_key(key) {
+                        return Err(missing());
                     }
+                    // A preceding public definition is already in scope by
+                    // its own name. Repeating the very same export must not
+                    // replace that state with a second independent binding.
+                    if root.publish_result
+                        && published.contains(id)
+                        && local == key
+                        && matches!(
+                            interface.values.get(key),
+                            Some(crate::draft16::Export::Value(_))
+                        )
+                        && owner
+                            .ordered
+                            .as_ref()
+                            .is_some_and(|root| root.values.declares_value(key))
+                        && module.checked().get(key).is_some()
+                    {
+                        continue;
+                    }
+                    imports.imports.files.push(FileImport {
+                        interface,
+                        bindings: BTreeMap::from([(local.clone(), key.clone())]),
+                    });
                 }
                 CanonicalOrderedImport::Value(value) => {
                     let schemas = value
                         .schemas()
-                        .ok_or_else(|| internal(anchor, "import has no schema owner".to_owned()))?;
-                    let schema = schemas.get(value.schema()).ok_or_else(|| {
-                        internal(anchor, "import schema is unavailable".to_owned())
-                    })?;
-                    let input_name = format!("root:{}/import:{name}", root.identity);
-                    let ordinal = builder.inputs.len() as u32;
-                    builder.inputs.push(PendingInput {
-                        name: input_name.clone(),
-                        schema: SchemaDraft {
-                            body: schema
-                                .closed_body(value.shape())
-                                .map_err(|error| internal(anchor, format!("{error:?}")))?,
-                            dimension_parameters: Box::new([]),
-                        }
-                        .into(),
-                        anchor,
-                    });
-                    constants.insert(input_name, value.clone());
-                    PendingBinding::Value(PendingValue::Input(ordinal))
-                }
-            };
-            builder.bindings.insert(name.clone(), binding);
-        }
-        let mut units = Vec::new();
-        let mut exports = Vec::new();
-        collect_document_units(root.document.syntax(), &mut units, &mut exports)?;
-        builder.checked_contexts = ContextRecords::for_document(&root.document, None, &units)?;
-        if let Some(origin) = root.nominal_origin.as_ref() {
-            let enum_declarations = document_types::enum_declarations(&units)?;
-            for (relative_path, _) in nominal_keys_for_units(&units, &enum_declarations, origin)? {
-                let path = origin
-                    .segments()
-                    .iter()
-                    .cloned()
-                    .chain(relative_path.iter().cloned())
-                    .collect::<Vec<_>>();
-                let defining_document = anchor.document;
-                if let Some(previous) = nominal_owners.get(&path) {
-                    if previous.0 != root.nominal_package_id || previous.1 != defining_document {
-                        let declaration_anchor = enum_declarations
-                            .iter()
-                            .find(|(name, _)| relative_path.len() == 1 && relative_path[0] == *name)
-                            .map_or(anchor, |(_, syntax)| SourceSemanticAnchor::for_node(syntax));
-                        return Err(SourceSemanticError {
-                            code: "source-semantics/ambiguous-nominal-declaration-v1",
-                            message: format!(
-                                "AmbiguousNominalDeclarationV1: {} has distinct defining sources",
-                                path.join("/")
-                            ),
-                            anchor: declaration_anchor,
-                        });
+                        .ok_or_else(|| setup("import has no schema owner".into()))?;
+                    let schema = schemas
+                        .get(value.schema())
+                        .ok_or_else(|| setup("import schema is unavailable".into()))?;
+                    let body = schema
+                        .closed_body(value.shape())
+                        .map_err(|error| setup(format!("{error:?}")))?;
+                    if inputs.insert(local.clone(), body.into()).is_some() {
+                        return Err(setup(format!("duplicate ordered input {local}")));
                     }
-                } else {
-                    nominal_owners.insert(
-                        path.clone(),
-                        (root.nominal_package_id.clone(), defining_document),
-                    );
+                    constants.insert(ordered_input_name(root.identity, local), value.clone());
                 }
             }
-            for (name, syntax) in enum_declarations {
-                let key = document_types::enum_nominal_key(origin, &name).map_err(|error| {
-                    internal(
-                        SourceSemanticAnchor::for_node(&syntax),
-                        format!("invalid enum declaration path: {error:?}"),
-                    )
-                })?;
-                builder.imported_enum_qualifiers.insert(key, name);
-            }
         }
-        builder.register_document_types(&units, root.nominal_origin.as_ref())?;
-        let fallback_fsm_namespace;
-        let fsm_namespace = if let Some(origin) = root.nominal_origin.as_ref() {
-            origin.segments()
-        } else {
-            fallback_fsm_namespace = vec![format!("ordered-root-{}", root.identity)];
-            &fallback_fsm_namespace
-        };
-        builder.register_document_fsms(&units, fsm_namespace)?;
-        builder.register_document_names(&units, &root.resolved_modules)?;
-        let mut bindings = builder.bindings.keys().cloned().collect();
-        declare_document_inputs(&mut builder, &units, &mut bindings)?;
-        declare_document_inline_inputs(&mut builder, &units, &bindings)?;
-        let mut root_presentation = Vec::new();
-        let last = compile_document_units(
-            &mut builder,
-            units,
-            &bindings,
-            &mut root_presentation,
-            false,
+        let mut local = frontend.clone();
+        local.nominal_origin.clone_from(&root.nominal_origin);
+        let module = local.collect_checked_module(
+            &root.document,
+            imports,
+            module,
+            Some(&inputs),
+            Some(&root.resolved_modules),
+            ModuleExports::Ordered(&mut nominal_owners, &root.nominal_package_id),
+            |_, _| Ok(None),
         )?;
-        let mut root_exports = BTreeMap::new();
-        let mut function_scope = None;
-        for export in exports {
-            let name = builder.required(export.name(), export.syntax(), "an exported name")?;
-            let name = node_text(name.syntax())?;
-            let binding = if let Some(binding) = builder.bindings.get(&name).copied() {
-                OrderedRootExport::Value(binding)
-            } else if builder.local_functions.contains_key(&name) {
-                let scope = function_scope.get_or_insert_with(|| {
-                    Arc::new(LinkedSourceScope::capture(&builder, root.identity))
-                });
-                OrderedRootExport::Function(LinkedSourceFunction {
-                    name: name.clone(),
-                    scope: Arc::clone(scope),
-                })
-            } else if let Some(function) = builder.linked_source_functions.get(&name) {
-                OrderedRootExport::Function(function.clone())
-            } else if let Some(schema) = builder.types.kinds.get(&name) {
-                OrderedRootExport::Kind(schema.clone())
-            } else {
-                return Err(internal(anchor, format!("ordered root exports undefined binding {name}")));
-            };
-            if root_exports.insert(name.clone(), binding).is_some() {
-                return Err(internal(anchor, format!("ordered root exports {name} more than once")));
-            }
-        }
+        local.check_projection_grants(
+            &module,
+            &root.document,
+            ProjectionResources::Resolved(&root.resource_writes),
+        )?;
+        program.link(module)?;
+        roots.push((root.identity, name, root.document.clone()));
         if root.publish_result {
-            let last = last.ok_or_else(|| {
-                internal(
-                    anchor,
-                    "ordered root has no executable source unit".to_owned(),
-                )
-            })?;
-            let name = ordered_result_name(root.identity, &last.syntax, |text| {
-                builder.bindings.contains_key(text)
-            })?;
-            results.insert(root.identity, (name, last));
-            presentation.push((root.identity, root_presentation));
-        } else if last.is_none() && root_exports.is_empty() {
-            return Err(internal(anchor, "ordered root has no executable source unit".to_owned()));
-        }
-        exports_by_root.insert(root.identity, root_exports);
-        // Resource spellings are local to a document. Their graph input names
-        // carry the root identity before the next root declares its contexts.
-        for name in root.input_schemas.keys() {
-            if let Some(input) = builder.input_by_name.remove(name) {
-                builder.inputs[input as usize].name = ordered_input_name(root.identity, name);
-            }
-        }
-        if root.publish_result {
-            ordered_root_scope = OrderedDocumentScope::capture(&builder);
+            previous = Some(name);
         }
     }
-    // Constraints remain constraints; requested roots and visible document
-    // slots alone become ordinary outputs.
-    builder.outputs.clear();
-    let mut output_bindings = Vec::new();
-    for (_, (name, last)) in results {
-        output_bindings.push(builder.publish_ordered_result(
-            &name,
-            last.value,
-            &last.syntax,
-            last.program_visible,
-        ));
-    }
-    presentation.sort_by_key(|(identity, _)| *identity);
-    for (_, root_presentation) in presentation {
-        for (kind, value, owner) in source_order(root_presentation) {
-            output_bindings.push(builder.publish_document_slot(kind, value, &owner, true));
-        }
-    }
-    builder.order_document_state_writers();
-    let mut program = builder.finish()?;
-    program.document_outputs = output_bindings.into_boxed_slice();
-    let constants = program
+    let graph = frontend.emit_checked_graph(
+        &roots,
+        &program,
+        Some(catalog),
+        Default::default(),
+        typed_calls::Publication::Ordered(typed_calls::Requested::Explicit(&published)),
+        None,
+    )?;
+    let constants = graph
         .program
         .inputs
         .iter()
@@ -3511,5 +3441,5 @@ pub(super) fn compile_ordered_documents(
                 .map(|value| (ordinal as u32, value.clone()))
         })
         .collect::<Vec<_>>();
-    program.bind_input_constants(&constants)
+    graph.bind_input_constants(&constants)
 }

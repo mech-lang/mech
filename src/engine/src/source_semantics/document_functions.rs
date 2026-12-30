@@ -28,14 +28,14 @@ pub(in crate::source_semantics) struct RecursiveBindings {
 }
 
 enum CallbackDefinition {
-    Document(LinkedSourceFunction),
+    Document(Arc<DocumentFunctionPlan>),
     Checked(Box<crate::draft16::SelectedFunction>),
 }
 
 impl PartialEq for CallbackDefinition {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
-            (Self::Document(a), Self::Document(b)) => a.has_same_definition(b),
+            (Self::Document(a), Self::Document(b)) => Arc::ptr_eq(a, b),
             (Self::Checked(a), Self::Checked(b)) => a == b,
             _ => false,
         }
@@ -56,7 +56,7 @@ impl RecursiveBindings {
             if let Some(callback) = callbacks.get(formal) {
                 bindings.callbacks.push((
                     position,
-                    CallbackDefinition::Document(callback.function.clone()),
+                    CallbackDefinition::Document(callback.plan.clone()),
                 ));
             }
         }
@@ -450,7 +450,6 @@ fn calls_back_to<'a>(
 fn contains_invariant(
     node: &SyntaxNode,
     functions: &BTreeMap<String, LocalFunction>,
-    imports: &BTreeMap<String, LinkedSourceFunction>,
     visited: &mut BTreeSet<(DocumentId, Revision, u32)>,
     depth: usize,
 ) -> Result<bool, SourceSemanticError> {
@@ -459,12 +458,7 @@ fn contains_invariant(
     }
     let callees = call_names(node)?;
     for name in callees {
-        let (function, functions, imports) = if let Some(imported) = imports.get(&name) {
-            (&imported.name, &imported.scope.local_functions, &imported.scope.linked_source_functions)
-        } else {
-            (&name, functions, imports)
-        };
-        if let Some(body) = functions.get(function).map(|f| &f.syntax)
+        if let Some(body) = functions.get(&name).map(|f| &f.syntax)
             && visited.insert((body.source().document(), body.source().revision(), body.range().start.0))
         {
             if depth >= crate::MAX_CONTROL_DEPTH as usize {
@@ -474,13 +468,13 @@ fn contains_invariant(
                     anchor: SourceSemanticAnchor::for_node(node),
                 });
             }
-            if contains_invariant(body, functions, imports, visited, depth + 1)? {
+            if contains_invariant(body, functions, visited, depth + 1)? {
                 return Ok(true);
             }
         }
     }
     for child in node.children() {
-        if contains_invariant(&child, functions, imports, visited, depth)? {
+        if contains_invariant(&child, functions, visited, depth)? {
             return Ok(true);
         }
     }
@@ -1042,11 +1036,6 @@ impl SemanticBuilder {
             let [receiver, ..] = function.kind.parameters.as_ref() else { return Ok(false); };
             return Ok(function.kind.parameters.len() == arity && callable_kind_accepts(actual, receiver));
         }
-        if let Some(function) = self.linked_source_functions.get(name).cloned() {
-            return function.in_defining_scope(self, |builder, name| {
-                builder.document_receiver_matches(name, actual, arity, syntax)
-            });
-        }
         let plan = self.document_function_plan(name)?;
         let Some((_, parameter)) = plan.parameters.first() else { return Ok(false); };
         if plan.parameter_order.len() != arity
@@ -1143,7 +1132,7 @@ impl SemanticBuilder {
                 .collect::<Result<Vec<_>, _>>()?;
             return self.emit_recursive_call(name, bindings, arguments, call);
         }
-        if self.enclosing_function_depth + self.active_functions.len() >= crate::MAX_CONTROL_DEPTH as usize {
+        if self.active_functions.len() >= crate::MAX_CONTROL_DEPTH as usize {
             return Err(error(
                 "source-semantics/function-expansion-depth",
                 format!("function {name} exceeds the lexical expansion depth"),
@@ -1264,7 +1253,6 @@ impl SemanticBuilder {
                             contains_invariant(
                                 body,
                                 &self.local_functions,
-                                &self.linked_source_functions,
                                 &mut BTreeSet::new(),
                                 0,
                             )

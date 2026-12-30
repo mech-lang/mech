@@ -2797,6 +2797,324 @@ fn selected_compound_assignment_preserves_arithmetic_before_destination_conversi
     }
 }
 
+fn retained_root(identity: usize, source: &str) -> mech_engine::CanonicalOrderedDocument {
+    let parsed = parse_canonical_document(
+        TextSnapshot::new(DocumentId(0x700 + identity as u64), Revision(1), source).unwrap(),
+        ParseConfig::default(),
+    );
+    assert!(
+        parsed.diagnostics.is_empty(),
+        "{source}: {:?}",
+        parsed.diagnostics
+    );
+    mech_engine::CanonicalOrderedDocument {
+        document: DocumentSyntax::cast(parsed.syntax()).unwrap(),
+        identity,
+        publish_result: true,
+        nominal_origin: None,
+        nominal_package_id: None,
+        input_schemas: Default::default(),
+        resource_writes: Default::default(),
+        imports: Default::default(),
+        resolved_modules: Default::default(),
+    }
+}
+
+fn retained_program(
+    roots: &[mech_engine::CanonicalOrderedDocument],
+) -> Result<CanonicalSourceProgram, mech_engine::SourceSemanticError> {
+    let mut catalog = FunctionCatalogBuilder::new();
+    mech_engine::install_intrinsic_resident(&mut catalog).unwrap();
+    CanonicalSourceFrontend.compile_ordered_documents_with_catalog(
+        roots,
+        std::sync::Arc::new(catalog.build().unwrap()),
+    )
+}
+
+#[test]
+fn ordered_documents_use_the_same_integer_and_callback_decisions_as_standalone() {
+    for source in [
+        "n<u32> := 5\nanswer := n / 2\nanswer<f64>\n",
+        "half(n<u32>) => <u32> := n / 2.\napply(f<(u32) => u32>, v<u32>) => <u32> := f(v).\nanswer := apply(half, 5)\nanswer<f64>\n",
+    ] {
+        let root = retained_root(7, source);
+        for program in [compiled(source), retained_program(&[root]).unwrap()] {
+            compiled_turns(
+                program,
+                source,
+                &[2.0, 2.0],
+                mech_engine::SourceDocumentOutputKind::Program,
+            );
+        }
+    }
+}
+
+#[test]
+fn ordered_hidden_exports_reuse_checked_bodies_and_live_edges_in_their_defining_scope() {
+    use mech_engine::CanonicalOrderedImport::RootExport;
+    let mut owner = retained_root(
+        42,
+        "~count := 0\ncount += 1\nfactor := 10\nscale(x<f64>) => <f64> := x * factor.\n<+ count\n<+ scale\n",
+    );
+    owner.publish_result = false;
+    let mut bridge = retained_root(9, "<+ current\n<+ times\n");
+    bridge.publish_result = false;
+    for (local, name) in [("current", "count"), ("times", "scale")] {
+        bridge.imports.insert(
+            local.into(),
+            RootExport {
+                root: 42,
+                name: name.into(),
+            },
+        );
+    }
+    let mut main = retained_root(
+        17,
+        "factor := 3\nanswer := times(current) + factor\nanswer\n",
+    );
+    for name in ["current", "times"] {
+        main.imports.insert(
+            name.into(),
+            RootExport {
+                root: 9,
+                name: name.into(),
+            },
+        );
+    }
+    let program = retained_program(&[owner, bridge, main]).unwrap();
+    assert_eq!(program.program().states.len(), 1);
+    assert_eq!(program.program().outputs.len(), 1);
+    compiled_turns(
+        program,
+        "ordered re-export",
+        &[13.0, 23.0, 33.0],
+        mech_engine::SourceDocumentOutputKind::Program,
+    );
+}
+
+#[test]
+fn ordered_documents_reject_a_missing_or_forged_export_at_the_importing_root() {
+    use mech_engine::CanonicalOrderedImport::RootExport;
+    for root in [1, 22] {
+        let mut consumer = retained_root(2, "unavailable\n");
+        consumer.imports.insert(
+            "unavailable".into(),
+            RootExport {
+                root,
+                name: "private".into(),
+            },
+        );
+        let error = retained_program(&[retained_root(1, "private := 4\nprivate\n"), consumer])
+            .err()
+            .unwrap();
+        assert_eq!(error.anchor.document, DocumentId(0x702));
+        assert!(
+            error.message.contains("no preceding export private"),
+            "{error:?}"
+        );
+    }
+}
+
+#[test]
+fn ordered_results_preserve_the_same_quantity_identity_as_a_single_root_after_decode() {
+    let source = "a<m_f64> := 1\nb<m_f64> := 2\ndistance := a + b\ndistance\n";
+    let direct = compiled(source).compile_artifact().unwrap();
+    let expected = direct.slot_unit_key(direct.outputs()[0].source).unwrap();
+    let graph = retained_program(&[retained_root(11, source)]).unwrap();
+    let artifact = graph.compile_artifact().unwrap();
+    let encoded = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
+    let decoded = mech_engine::decode_program_artifact_bytecode_v1(&encoded).unwrap();
+    for product in [&artifact, &decoded] {
+        assert_eq!(product.outputs()[0].name, "distance");
+        assert_eq!(
+            product.slot_unit_key(product.outputs()[0].source),
+            Some(expected)
+        );
+    }
+}
+
+#[test]
+fn ordered_imported_values_are_bound_to_their_own_root_even_with_the_same_local_name() {
+    let make = |id, source: &str, constant: &str| {
+        let template = compiled(constant);
+        let mech_engine::SourceValue::Constant(key) = template.program().outputs[0].source else {
+            panic!("expected constant")
+        };
+        let mut root = retained_root(id, source);
+        let value = template.constants().get(key).unwrap().clone();
+        root.imports.insert(
+            "amount".into(),
+            mech_engine::CanonicalOrderedImport::Value(value),
+        );
+        root
+    };
+    let left = make(31, "x := amount + 2\nx\n", "10\n");
+    let right = make(12, "y := amount + x\ny\n", "30\n");
+    let result = retained_program(&[left, right]).unwrap();
+    assert_eq!(result.program().outputs[0].name, "y");
+    compiled_turns(
+        result,
+        "ordered constants",
+        &[42.0, 42.0],
+        mech_engine::SourceDocumentOutputKind::Program,
+    );
+}
+
+#[test]
+fn ordered_input_drafts_preserve_the_host_dimension_bounds_across_roots() {
+    use mech_core::{
+        DimensionExpr, DimensionLifetime, DimensionParameterDeclaration, DimensionParameterId,
+        DimensionParameterOrigin, FloatWidth, SchemaDraft,
+    };
+    use mech_engine::CanonicalOrderedDocument;
+    let axis = DimensionParameterId::new(0);
+    let make = |id, maximum| {
+        let root = retained_root(id, "samples\n");
+        let schema = SchemaDraft {
+            dimension_parameters: vec![DimensionParameterDeclaration {
+                id: axis,
+                origin: DimensionParameterOrigin::Explicit,
+                lifetime: DimensionLifetime::Turn,
+                lower_bound: DimensionExpr::Constant(0),
+                upper_bound: Some(DimensionExpr::Constant(maximum)),
+            }]
+            .into_boxed_slice(),
+            body: SchemaBody::Matrix {
+                element: Box::new(SchemaBody::FloatingPoint(FloatWidth::W64)),
+                dimensions: Box::new([DimensionExpr::Constant(1), DimensionExpr::Parameter(axis)]),
+            },
+        };
+        CanonicalOrderedDocument {
+            input_schemas: [("samples".into(), schema)].into(),
+            identity: id,
+            document: root.document,
+            nominal_origin: None,
+            nominal_package_id: None,
+            publish_result: true,
+            imports: Default::default(),
+            resource_writes: Default::default(),
+            resolved_modules: Default::default(),
+        }
+    };
+    let mut catalog = FunctionCatalogBuilder::new();
+    mech_engine::install_intrinsic_resident(&mut catalog).unwrap();
+    let graph = CanonicalSourceFrontend
+        .compile_ordered_documents_with_catalog_schema_drafts(
+            &[make(31, 2), make(12, 6)],
+            std::sync::Arc::new(catalog.build().unwrap()),
+        )
+        .unwrap();
+    assert_eq!(graph.program().inputs.len(), 2);
+    for (index, (id, bound)) in [(31, 2), (12, 6)].into_iter().enumerate() {
+        let input = &graph.program().inputs[index];
+        assert_eq!(input.name, format!("root:{id}/samples"));
+        let schema = graph.schemas().get(input.schema).unwrap();
+        assert_eq!(
+            schema.dimension_parameters()[0].upper_bound(),
+            Some(&DimensionExpr::Constant(bound))
+        );
+        assert_eq!(
+            graph.program().outputs[1 - index].name,
+            format!("root:{id}:result")
+        );
+        assert_eq!(graph.program().outputs[1 - index].schema, input.schema);
+    }
+    let artifact = graph.compile_artifact().unwrap();
+    let bytes = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
+    mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+}
+
+#[test]
+fn ordered_providers_keep_each_roots_own_observation_and_write_grant() {
+    use mech_core::{
+        ApplicationRequirement, ExecutionResourceRequest, IntegerWidth, ResourceDelivery,
+        ResourceIntent,
+    };
+    let make = |id| {
+        let mut root = retained_root(
+            id,
+            "@read := test-resource://unit/frame{:read(sample<u64>)}\n@read/sample\n@out/line <- \"value\"\n",
+        );
+        root.input_schemas.insert(
+            "@read/sample".into(),
+            SchemaBody::UnsignedInteger(IntegerWidth::W64),
+        );
+        root.resource_writes.insert(
+            "@out/line".into(),
+            ExecutionResourceRequest {
+                base_uri: format!("test://destination{id}"),
+                path: "line".into(),
+                context_name: format!("destination{id}"),
+                operation: "send".into(),
+                intent: ResourceIntent::Send,
+                delivery: ResourceDelivery::Snapshot,
+            },
+        );
+        root
+    };
+    let first = make(4);
+    let mut second = make(1);
+    let graph = retained_program(&[first.clone(), second.clone()]).unwrap();
+    assert_eq!(
+        graph
+            .program()
+            .inputs
+            .iter()
+            .map(|input| input.name.as_str())
+            .collect::<Vec<_>>(),
+        ["root:4/@read/sample", "root:1/@read/sample"]
+    );
+    for root in [&first, &second] {
+        let target = ApplicationRequirement::Resource(root.resource_writes["@out/line"].clone());
+        assert!(
+            graph
+                .program()
+                .requirements
+                .iter()
+                .any(|(_, r)| r == &target)
+        );
+    }
+    second.resource_writes.clear();
+    let error = retained_program(&[first, second])
+        .err()
+        .expect("a previous grant must not carry to this root");
+    assert_eq!(error.anchor.document, DocumentId(0x701));
+}
+
+#[test]
+fn ordered_snapshot_cannot_impersonate_a_later_definition_with_the_same_name() {
+    use mech_engine::{CanonicalOrderedImport, SourceValue};
+    let template = compiled("10\n");
+    let SourceValue::Constant(key) = template.program().outputs[0].source else {
+        panic!("expected constant")
+    };
+    let mut original = retained_root(31, "<+ amount\namount\n");
+    original.imports.insert(
+        "amount".into(),
+        CanonicalOrderedImport::Value(template.constants().get(key).unwrap().clone()),
+    );
+    let mut consumer = retained_root(30, "amount + 1\n");
+    consumer.imports.insert(
+        "amount".into(),
+        CanonicalOrderedImport::RootExport {
+            root: 31,
+            name: "amount".into(),
+        },
+    );
+    let valid = retained_program(&[original.clone(), consumer.clone()]).unwrap();
+    compiled_turns(
+        valid,
+        "ordered snapshot",
+        &[11.0, 11.0],
+        mech_engine::SourceDocumentOutputKind::Program,
+    );
+    let shadow = retained_root(32, "amount := 20\namount\n");
+    let error = retained_program(&[original, shadow, consumer])
+        .err()
+        .expect("the import conflicts with a distinct declaration");
+    assert!(error.message.contains("amount"), "{error:?}");
+}
+
 #[test]
 fn ordered_retained_roots_link_live_exports_and_preserve_caller_output_order() {
     use mech_engine::{CanonicalOrderedDocument, CanonicalOrderedImport};

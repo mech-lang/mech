@@ -10,8 +10,8 @@ pub(in super::super::super) struct FunctionKind {
 #[derive(Clone)]
 pub(in super::super::super) struct SourceCallable {
     pub(in super::super::super) kind: FunctionKind,
-    pub(super) function: LinkedSourceFunction,
-    plan: Arc<DocumentFunctionPlan>,
+    name: String,
+    pub(super) plan: Arc<DocumentFunctionPlan>,
 }
 
 /// A document call retains its lexical declaration across argument evaluation
@@ -19,7 +19,6 @@ pub(in super::super::super) struct SourceCallable {
 /// signature, which may be narrower than the implementation's input kinds.
 pub(in super::super::super) struct ResolvedDocumentCall {
     name: String,
-    function: Option<LinkedSourceFunction>,
     plan: Arc<DocumentFunctionPlan>,
     contract: Option<FunctionKind>,
     bindings: CheckedContextCall,
@@ -33,8 +32,7 @@ pub(in super::super::super) enum CallArgument<'a> {
 impl ResolvedDocumentCall {
     pub(in super::super::super) fn callback(callback: SourceCallable) -> Self {
         Self {
-            name: callback.function.name.clone(),
-            function: Some(callback.function),
+            name: callback.name,
             plan: callback.plan,
             contract: Some(callback.kind),
             bindings: CheckedContextCall::default(),
@@ -156,6 +154,10 @@ impl SemanticBuilder {
         }))
     }
 
+    pub(in super::super::super) fn has_document_callable(&self, name: &str) -> bool {
+        self.bound_source_callable(name).is_some() || self.local_functions.contains_key(name)
+    }
+
     pub(in super::super::super) fn bound_source_callable(
         &self,
         name: &str,
@@ -229,61 +231,45 @@ impl SemanticBuilder {
         if self.bindings.contains_key(&name) {
             return Ok(None);
         }
-        let function = if let Some(function) = self.linked_source_functions.get(&name) {
-            function.clone()
-        } else if self.local_functions.contains_key(&name) {
-            LinkedSourceFunction {
-                name,
-                scope: Arc::new(LinkedSourceScope::capture_callable(self)),
-            }
-        } else {
+        if !self.local_functions.contains_key(&name) {
             return Ok(None);
+        }
+        let plan = self.document_function_plan(&name)?;
+        if !plan.context_parameters.is_empty() {
+            return Err(callable_error(
+                expression.syntax(),
+                "source-semantics/incompatible-function-kind",
+                format!("{name} requires explicit context arguments"),
+            ));
+        }
+        if !plan.function_parameters.is_empty() {
+            return Err(callable_error(
+                expression.syntax(),
+                "source-semantics/nested-function-kind",
+                format!("function {name} takes another function argument"),
+            ));
+        }
+        let result = plan
+            .body
+            .as_ref()
+            .ok_or_else(|| {
+                callable_error(
+                    expression.syntax(),
+                    "source-semantics/unsupported-function-body",
+                    format!("function {name} has no callable body"),
+                )
+            })?
+            .result
+            .clone();
+        let kind = FunctionKind {
+            parameters: plan
+                .parameters
+                .iter()
+                .map(|(_, kind)| kind.clone())
+                .collect(),
+            result,
         };
-        let (kind, plan) = function.in_defining_scope(self, |builder, name| {
-            let plan = builder.document_function_plan(name)?;
-            if !plan.context_parameters.is_empty() {
-                return Err(callable_error(
-                    expression.syntax(),
-                    "source-semantics/incompatible-function-kind",
-                    format!("{name} requires explicit context arguments"),
-                ));
-            }
-            if !plan.function_parameters.is_empty() {
-                return Err(callable_error(
-                    expression.syntax(),
-                    "source-semantics/nested-function-kind",
-                    format!("function {name} takes another function argument"),
-                ));
-            }
-            let result = plan
-                .body
-                .as_ref()
-                .ok_or_else(|| {
-                    callable_error(
-                        expression.syntax(),
-                        "source-semantics/unsupported-function-body",
-                        format!("function {name} has no callable body"),
-                    )
-                })?
-                .result
-                .clone();
-            Ok((
-                FunctionKind {
-                    parameters: plan
-                        .parameters
-                        .iter()
-                        .map(|(_, kind)| kind.clone())
-                        .collect(),
-                    result,
-                },
-                plan,
-            ))
-        })?;
-        Ok(Some(SourceCallable {
-            kind,
-            function,
-            plan,
-        }))
+        Ok(Some(SourceCallable { kind, name, plan }))
     }
 
     pub(in super::super::super) fn resolve_document_call(
@@ -307,11 +293,7 @@ impl SemanticBuilder {
             }
             return Ok(ResolvedDocumentCall::callback(callback.clone()));
         }
-        let function = self.linked_source_functions.get(name).cloned();
-        let plan = if let Some(function) = &function {
-            function
-                .in_defining_scope(self, |builder, name| builder.document_function_plan(name))?
-        } else if self.local_functions.contains_key(name) {
+        let plan = if self.local_functions.contains_key(name) {
             self.document_function_plan(name)?
         } else {
             return Err(callable_error(
@@ -347,7 +329,6 @@ impl SemanticBuilder {
         };
         Ok(ResolvedDocumentCall {
             name: name.to_owned(),
-            function,
             plan,
             contract: None,
             bindings,
@@ -421,13 +402,7 @@ impl SemanticBuilder {
             }
         })?;
         let inputs = inputs.into_iter().flatten().collect();
-        let emit = |builder: &mut Self, name: &str| {
-            builder.emit_document_body(name, plan, inputs, callbacks, contexts, syntax)
-        };
-        let value = match &call.function {
-            Some(function) => function.in_defining_scope(self, emit)?,
-            None => emit(self, name)?,
-        };
+        let value = self.emit_document_body(name, plan, inputs, callbacks, contexts, syntax)?;
         if let Some(contract) = &call.contract {
             self.conform_schema_draft(
                 value,

@@ -1763,7 +1763,8 @@ impl Verify<'_> {
             for (name, kind) in &m.host_inputs {
                 if !inputs.insert(name)
                     || m.host_schemas.get(name).is_some_and(|schema| {
-                        !schema.dimension_parameters.is_empty()
+                        (m.ordered.is_none() && !schema.dimension_parameters.is_empty())
+                            || schema.finalize_ref().is_err()
                             || super::catalog::input_kind(schema, true).as_ref().ok() != Some(kind)
                     })
                     || !m.checked.bindings.get(name).is_some_and(|binding| {

@@ -4914,9 +4914,6 @@ struct SemanticBuilder {
     // Resource parameters bind lexical names, never value slots or snapshots.
     context_bindings: BTreeMap<String, String>,
     checked_contexts: Option<Arc<ContextRecords>>,
-    linked_source_functions: BTreeMap<String, document_lowering::linked_source_functions::LinkedSourceFunction>,
-    linked_function_root: Option<usize>,
-    enclosing_function_depth: usize,
     document_function_plans:
         BTreeMap<String, Arc<document_lowering::document_functions::DocumentFunctionPlan>>,
     local_fsms: BTreeMap<String, document_lowering::document_fsms::DeclaredFsm>,
@@ -4993,12 +4990,9 @@ impl SemanticBuilder {
             external_definitions: BTreeSet::new(),
             input_defaults: None,
             local_functions: BTreeMap::new(),
-            linked_source_functions: BTreeMap::new(),
             callable_bindings: BTreeMap::new(),
             context_bindings: BTreeMap::new(),
             checked_contexts: None,
-            linked_function_root: None,
-            enclosing_function_depth: 0,
             document_function_plans: BTreeMap::new(),
             local_fsms: BTreeMap::new(),
             resolved_source_modules: BTreeSet::new(),
@@ -7023,14 +7017,7 @@ impl SemanticBuilder {
                 anchor: SourceSemanticAnchor::for_node(variable.syntax()),
             });
         }
-        let linked_input = self.linked_function_root
-            .filter(|_| name.starts_with('@'))
-            .map(|root| format!("root:{root}/{name}"));
-        let input = self.input_by_name.get(&name).copied().or_else(|| {
-            let linked = linked_input.as_ref()?;
-            self.inputs.iter().position(|input| &input.name == linked).map(|index| index as u32)
-        });
-        if let Some(index) = input {
+        if let Some(index) = self.input_by_name.get(&name).copied() {
             let existing = &self.inputs[index as usize].schema;
             if !is_dynamic_schema_draft(&schema)
                 && !is_dynamic_schema_draft(existing)
@@ -7051,7 +7038,7 @@ impl SemanticBuilder {
         })?;
         self.input_by_name.insert(name.clone(), index);
         self.inputs.push(PendingInput {
-            name: linked_input.unwrap_or(name),
+            name,
             schema: declared.into(),
             anchor: SourceSemanticAnchor::for_node(&syntax),
         });
