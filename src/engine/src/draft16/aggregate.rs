@@ -871,6 +871,7 @@ impl Frame<'_> {
                     .map_err(|error| format!("{}: {}", error.code, error.message))?
                 };
                 let steps = order
+                    .indices
                     .iter()
                     .map(|&index| clauses.get(index).ok_or("missing qualifier"))
                     .collect::<std::result::Result<Vec<_>, _>>()?;
@@ -891,6 +892,7 @@ impl Frame<'_> {
                 body.recording = self.recording;
                 body.reads = self.reads.take();
                 body.locals = std::mem::take(&mut self.locals);
+                let outer_last = body.locals.last.take();
                 body.captures = std::mem::take(&mut self.captures);
                 body.active = self.active.clone();
                 body.size_axes = self.size_axes.clone();
@@ -968,6 +970,7 @@ impl Frame<'_> {
                 }
                 self.reads = body.reads;
                 self.locals = body.locals;
+                self.locals.last = outer_last;
                 self.captures = body.captures;
                 let v = checked?;
                 if body.flow.writes() != Bound::ZERO {
@@ -1112,9 +1115,15 @@ impl Frame<'_> {
                 let Form::Define { name, .. } = &stmt.form else {
                     return Err("missing collection binding".into());
                 };
+                let line = self.line;
+                let last = self.locals.last.take();
+                let facts = self.facts.clone();
                 self.statement(stmt, None)?;
                 let result = self.comprehension_items(rest, first, value, items);
                 self.locals.bindings.remove(name);
+                self.facts = facts;
+                self.line = line;
+                self.locals.last = last;
                 return result;
             }
         };

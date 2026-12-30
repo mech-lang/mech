@@ -691,7 +691,7 @@ pub(crate) struct CheckedGenerator {
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct CheckedIteration {
-    pub order: Vec<usize>,
+    pub order: crate::source_semantics::QualifierOrder,
     /// Each source is checked before its own pattern is bound.
     pub sources: Vec<CheckedGenerator>,
     pub result: Kind,
@@ -699,24 +699,13 @@ pub(crate) struct CheckedIteration {
 
 impl CheckedIteration {
     pub fn steps<'a>(&self, clauses: &'a [Clause]) -> Result<Vec<&'a Clause>> {
-        if self.order.len() != clauses.len() {
-            return Err("missing comprehension qualifier".into());
-        }
-        let mut seen = vec![false; clauses.len()];
-        let mut last_guard = None;
         self.order
+            .indices
             .iter()
             .map(|&index| {
-                let step = clauses
+                clauses
                     .get(index)
-                    .ok_or("missing comprehension qualifier")?;
-                if std::mem::replace(&mut seen[index], true)
-                    || matches!(step, Clause::Filter(_))
-                        && last_guard.replace(index).is_some_and(|last| index < last)
-                {
-                    return Err("inconsistent comprehension qualifier order".into());
-                }
-                Ok(step)
+                    .ok_or_else(|| "missing comprehension qualifier".into())
             })
             .collect()
     }

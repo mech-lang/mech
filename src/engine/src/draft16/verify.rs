@@ -787,6 +787,12 @@ impl Verify<'_> {
                         "inconsistent comprehension generators".into(),
                     )
                 };
+                if !plan
+                    .order
+                    .valid(clauses.len(), |i| matches!(clauses[i], Clause::Filter(_)))
+                {
+                    return Err(invalid());
+                }
                 let steps = plan.steps(clauses).map_err(|_| invalid())?;
                 let mut sources = plan.sources.iter();
                 let mut seen = BTreeMap::new();
@@ -2280,7 +2286,7 @@ out := measure(@feed)"#,
         );
         assert!(state.get("cell").is_none() && state.get("i").is_none());
 
-        for change in 0..4 {
+        for change in 0..5 {
             let mut module = Module::compile("guards", source, &[]).unwrap();
             let Form::Define {
                 value:
@@ -2295,10 +2301,11 @@ out := measure(@feed)"#,
             let syntax = checked.source.clone().unwrap();
             let mut plan = checked.get().unwrap().clone();
             match change {
-                0 => plan.order.swap(1, 3),
-                1 => plan.order[2] = 0,
+                0 => plan.order.indices.swap(1, 3),
+                3 => plan.order.indices.swap(1, 2),
+                1 => plan.order.indices[2] = 0,
                 2 => {
-                    plan.order.pop();
+                    plan.order.indices.pop();
                 }
                 _ => {
                     let Clause::Define(stmt) = &mut clauses[2] else {
