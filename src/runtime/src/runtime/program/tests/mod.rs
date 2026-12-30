@@ -9238,15 +9238,38 @@ fn canonical_resource_planning_closes_provider_matrix_shapes() {
         };
         let planned = supplied.clone().into_value().unwrap();
         assert!(!planned.shape().parameter_values().is_empty());
+        let key = planned.schema_key();
+        let source = "@provider := test://typed/value{:read(matrix)}\nanswer := @provider/matrix\n";
         let mut compiler = RuntimeBuilder::new()
             .function_catalog(mech_stdlib::source_native_plan_catalog())
+            .source_resolver(
+                InMemorySourceResolver::new()
+                    .with_string("sample.mec", format!("{source}answer\n"))
+                    .with_string("constant.mec", "other := 2u64\nother\n"),
+            )
             .resource_provider(Box::new(TypedObservationProvider { planned }))
             .build_compiler()
             .unwrap();
-        let document = canonical_planning_test_document(
-            "@provider := test://typed/value{:read(matrix)}\nanswer := @provider/matrix\n",
-        );
+        let document = canonical_planning_test_document(source);
         compiler.compile_document(&document).unwrap();
+        let linked = compiler
+            .compile_canonical_roots(
+                &[
+                    SourceRequest::new("sample.mec"),
+                    SourceRequest::new("constant.mec"),
+                ],
+                ModuleBuildOptions::new("test", "v0.4", "native", &[], &[]),
+            )
+            .unwrap();
+        let decoded = decode_program_artifact_bytecode_v1(linked.bytecode()).unwrap();
+        for artifact in [linked.artifact(), &decoded] {
+            let [sample, other] = artifact.outputs() else {
+                panic!("expected two ordered roots")
+            };
+            assert_eq!(sample.name, "answer");
+            assert_eq!(other.name, "other");
+            assert_eq!(artifact.schemas().get(sample.schema).unwrap().key(), key);
+        }
         assert_eq!(
             compiler
                 .evaluate_static_document_symbols(&document, &["answer"])

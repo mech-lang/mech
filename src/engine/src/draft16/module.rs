@@ -2,7 +2,7 @@ use super::*;
 use crate::source_semantics::{Declarations, Role, recursive};
 
 type ReadResolver<'a> =
-    dyn FnMut(&str, &str) -> Result<Option<(String, mech_core::BuiltinScalarKind)>> + 'a;
+    dyn FnMut(&str, &str) -> Result<Option<(String, mech_core::SchemaDraft)>> + 'a;
 
 fn bracketed(text: &str) -> Option<&str> {
     text.strip_prefix('<')?.strip_suffix('>')
@@ -55,7 +55,7 @@ impl Module {
             #[cfg(test)]
             instance: Arc::new(()),
             contexts: BTreeMap::new(),
-            read_names: BTreeMap::new(),
+            read_schemas: BTreeMap::new(),
             requirements: vec![],
             global_count: 0,
             global_observations: vec![],
@@ -465,7 +465,7 @@ impl Module {
                             // The host occurrence walk can prove that a
                             // declared path has no reader. Frame::access
                             // still requires a concrete kind at every use.
-                            let Some((context, scalar)) = resolve(provider, &a.path)? else {
+                            let Some((context, schema)) = resolve(provider, &a.path)? else {
                                 if self.planning_reads.is_some() {
                                     continue;
                                 }
@@ -474,9 +474,19 @@ impl Module {
                                     a.path
                                 ));
                             };
-                            self.read_names
-                                .insert((provider.into(), a.path.clone()), context);
-                            Some(catalog::platform_kind(&scalar.kind_expr())?)
+                            let ty = mech_core::ResolvedType::from_schema_body(
+                                &schema.body,
+                                &schema.dimension_parameters,
+                            )
+                            .map_err(|e| e.to_string())?;
+                            let kind = catalog::platform_kind(ty.kind())?;
+                            // Kind carries open axes for checking. Keep the original
+                            // schema for emission, including lifetimes and bounds.
+                            self.read_schemas.insert(
+                                (provider.into(), a.path.clone()),
+                                (context, kind.clone(), schema),
+                            );
+                            Some(kind)
                         }
                         _ => {
                             return Err(format!(

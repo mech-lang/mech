@@ -354,7 +354,7 @@ pub struct Module {
     contexts: BTreeMap<String, Value>,
     // Lexical aliases still authorize each occurrence. The provider name
     // used for schema planning must also identify the live binding.
-    pub(crate) read_names: BTreeMap<(String, String), String>,
+    pub(crate) read_schemas: BTreeMap<(String, String), (String, Kind, mech_core::SchemaDraft)>,
     requirements: Vec<ProviderAccess>,
     global_count: usize,
     pub(crate) global_observations: Vec<String>,

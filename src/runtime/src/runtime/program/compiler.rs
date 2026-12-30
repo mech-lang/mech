@@ -1075,7 +1075,7 @@ impl<'a> ProgramCompilerView<'a> {
             let mut inferred = CanonicalDocumentRequests::default();
             let mut planning_error = None;
             let (live, defaults) = frontend
-                .compile_document_projection(
+                .compile_document_projection_with_schemas(
                     entry.unwrap_or("main"),
                     &document.document(),
                     Arc::clone(&self.function_catalog),

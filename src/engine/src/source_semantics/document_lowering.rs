@@ -124,6 +124,23 @@ fn root_nodes(
 }
 
 #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+pub(super) fn scalar_read_schemas(
+    mut resolve: impl FnMut(&str, &str) -> Result<Option<(String, BuiltinScalarKind)>, String>,
+) -> impl FnMut(&str, &str) -> Result<Option<(String, SchemaDraft)>, String> {
+    move |provider, path| {
+        Ok(resolve(provider, path)?.map(|(name, scalar)| {
+            (
+                name,
+                SchemaDraft {
+                    body: scalar.schema_body(),
+                    dimension_parameters: Box::new([]),
+                },
+            )
+        }))
+    }
+}
+
+#[cfg(all(feature = "compiler", not(feature = "no_std")))]
 impl CanonicalSourceFrontend {
     /// Determine which declarations need a linked type environment. A plain
     /// scalar kirby can name a unit (also inside a matrix or literal suffix).
@@ -252,7 +269,7 @@ impl CanonicalSourceFrontend {
             },
             catalog,
             scope,
-            resolve,
+            scalar_read_schemas(resolve),
         )
     }
 
@@ -265,7 +282,7 @@ impl CanonicalSourceFrontend {
         imports: crate::draft16::LinkedModuleImports<'_>,
         catalog: Option<Arc<mech_core::FunctionCatalog>>,
         scope: crate::draft16::ModuleScope<'_>,
-        resolve: impl FnMut(&str, &str) -> Result<Option<(String, BuiltinScalarKind)>, String>,
+        resolve: impl FnMut(&str, &str) -> Result<Option<(String, SchemaDraft)>, String>,
     ) -> Result<crate::draft16::Module, String> {
         let mut module =
             crate::draft16::Module::empty(name, document.syntax(), CatalogScope::new(catalog)?)?;
@@ -282,7 +299,7 @@ impl CanonicalSourceFrontend {
         mut module: crate::draft16::Module,
         resolved: Option<&BTreeSet<String>>,
         snapshot: Option<&mut Vec<ExportDeclarationSyntax>>,
-        mut resolve: impl FnMut(&str, &str) -> Result<Option<(String, BuiltinScalarKind)>, String>,
+        mut resolve: impl FnMut(&str, &str) -> Result<Option<(String, SchemaDraft)>, String>,
     ) -> Result<crate::draft16::Module, String> {
         reject_recovered_syntax(document).map_err(|e| e.to_string())?;
         let (mut units, mut exports) = (Vec::new(), Vec::new());

@@ -308,6 +308,11 @@ def validate_import_resolution(documents: str, execution: str) -> list[str]:
             "imports.get(name).and_then(|uri|exports.get(uri.as_str()))",
             "Self::require_named_export(name,item,published)?",
         ),
+        "fn checked_observation_schema(": (
+            "self.checked_observation_value(planned,request)?",
+            "letschema=canonical_planned_read_schema(value)?",
+            "Ok(Some((request.context_name.clone(),schema)))",
+        ),
         "fn check_source_modules(": (
             "forunitin&documents.units{",
             "for(declaration,target)in&unit.imports{",
@@ -443,7 +448,7 @@ def validate_canonical_compilation_product(program: str, runtime_compiler: str) 
             "self.compile_projection(",
         ),
         "fn compile_projection(": (
-            ".compile_document_projection(entry.unwrap_or(),&document.document(),Arc::clone(&self.function_catalog),",
+            ".compile_document_projection_with_schemas(entry.unwrap_or(),&document.document(),Arc::clone(&self.function_catalog),",
             "self.checked_observation_schema(reads,_planned,provider,path)",
             "requests.plan(|read|self.resources.plan_read(read).map(Some))?",
             "frontend.compile_document_with_input_defaults(",

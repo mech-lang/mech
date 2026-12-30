@@ -217,7 +217,7 @@ impl ProgramCompilerView<'_> {
         planned: &mut BTreeMap<ExecutionResourceRequest, Value>,
         provider: &str,
         path: &str,
-    ) -> MResult<Option<(String, mech_core::BuiltinScalarKind)>> {
+    ) -> MResult<Option<(String, mech_core::SchemaDraft)>> {
         let Some(request) = reads
             .values()
             .find(|r| r.base_uri == provider && r.path == path)
@@ -226,14 +226,25 @@ impl ProgramCompilerView<'_> {
         };
         let value = self.checked_observation_value(planned, request)?;
         let schema = canonical_planned_read_schema(value)?;
-        let scalar = mech_core::BuiltinScalarKind::from_schema_body(&schema.body)
-            .filter(|_| schema.dimension_parameters.is_empty())
-            .ok_or_else(|| {
-                canonical_compilation_error(format!(
-                    "observation {provider}/{path} requires an explicit payload kind"
-                ))
-            })?;
-        Ok(Some((request.context_name.clone(), scalar)))
+        let supported = match &schema.body {
+            mech_core::SchemaBody::Matrix {
+                element,
+                dimensions,
+            } => {
+                dimensions.len() == 2
+                    && mech_core::BuiltinScalarKind::from_schema_body(element).is_some()
+            }
+            body => {
+                schema.dimension_parameters.is_empty()
+                    && mech_core::BuiltinScalarKind::from_schema_body(body).is_some()
+            }
+        };
+        if !supported {
+            return Err(canonical_compilation_error(format!(
+                "observation {provider}/{path} requires an explicit payload kind"
+            )));
+        }
+        Ok(Some((request.context_name.clone(), schema)))
     }
 
     #[cfg(all(feature = "compiler", not(feature = "no_std")))]

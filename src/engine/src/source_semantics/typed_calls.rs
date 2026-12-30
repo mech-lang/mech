@@ -479,6 +479,34 @@ impl CanonicalSourceFrontend {
         value_modules: Option<&BTreeSet<String>>,
         resolve: impl FnMut(&str, &str) -> Result<Option<(String, BuiltinScalarKind)>, String>,
     ) -> Result<(CanonicalSourceProgram, Option<CanonicalSourceProgram>), String> {
+        self.compile_document_projection_with_schemas(
+            entry,
+            document,
+            catalog,
+            schemas,
+            external,
+            published,
+            options,
+            reads,
+            value_modules,
+            document_lowering::scalar_read_schemas(resolve),
+        )
+    }
+
+    /// Keep the provider's exact schema through both static and live projections.
+    pub fn compile_document_projection_with_schemas(
+        &self,
+        entry: &str,
+        document: &DocumentSyntax,
+        catalog: Arc<mech_core::FunctionCatalog>,
+        schemas: &BTreeMap<String, SchemaDraft>,
+        external: &BTreeSet<String>,
+        published: &BTreeSet<String>,
+        options: Optimizations,
+        reads: Option<&BTreeMap<String, ExecutionResourceRequest>>,
+        value_modules: Option<&BTreeSet<String>>,
+        resolve: impl FnMut(&str, &str) -> Result<Option<(String, SchemaDraft)>, String>,
+    ) -> Result<(CanonicalSourceProgram, Option<CanonicalSourceProgram>), String> {
         let mut module = Module::empty(
             entry,
             document.syntax(),
@@ -1545,7 +1573,14 @@ impl<'a, 'd> Inliner<'a, 'd> {
                     anchor: SourceSemanticAnchor::for_node(syntax),
                 });
             }
-            let schema = SemanticBuilder::checked_payload_schema(kind, syntax)?;
+            let resolved = module
+                .read_schemas
+                .get(&(provider.to_owned(), path.to_owned()));
+            let schema = match resolved {
+                Some((_, inferred, schema)) if inferred == kind => schema.clone(),
+                Some(_) => return Err(self.unsupported("inconsistent observation contracts")),
+                None => SemanticBuilder::checked_payload_schema(kind, syntax)?,
+            };
             let input = edges.root.map_or_else(
                 || name.clone(),
                 |id| document_lowering::ordered_input_name(id, name),
@@ -1568,12 +1603,7 @@ impl<'a, 'd> Inliner<'a, 'd> {
                     .transpose()?;
                 let context = grant
                     .map(|r| r.context_name.as_str())
-                    .or_else(|| {
-                        module
-                            .read_names
-                            .get(&(provider.to_owned(), path.to_owned()))
-                            .map(String::as_str)
-                    })
+                    .or_else(|| resolved.map(|(context, _, _)| context.as_str()))
                     .unwrap_or(ctx);
                 let request = access
                     .request(context)
