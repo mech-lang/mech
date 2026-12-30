@@ -2827,6 +2827,16 @@ fn table_column_extent(
     Ok(None)
 }
 
+pub(crate) fn dynamic_table_input(kind: &crate::draft16::Kind) -> bool {
+    !kind.affine()
+        && !kind.has_parameters()
+        && !matches!(
+            kind,
+            crate::draft16::Kind::Context(_) | crate::draft16::Kind::Function(_)
+        )
+        && typed_calls::aggregates::storage_key(kind).is_none()
+}
+
 pub(crate) fn checked_table_extent(
     columns: &[(String, crate::draft16::Kind)],
     inputs: &[crate::draft16::Kind],

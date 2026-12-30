@@ -756,38 +756,42 @@ impl Scalars<'_> {
                 },
                 Kind::Table(columns, _),
             ) => {
-                if let crate::draft16::CheckedTable::Columns { inputs, extent } = checked
+                use crate::draft16::CheckedTable;
+                let mut dynamic = match checked
                     .get()
                     .ok_or_else(|| self.error("missing table assembly"))?
                     .as_ref()
                 {
-                    let syntax = checked.source.as_ref().unwrap_or(self.syntax);
-                    let headers = source
-                        .iter()
-                        .map(|(name, k)| Ok((name.clone(), Some(self.cell_schema(k)?))))
-                        .collect::<Result<Vec<_>>>()?;
-                    let vectors = rows[0]
-                        .iter()
-                        .zip(inputs)
-                        .map(|(expr, input)| {
-                            Ok((
-                                self.value(module, expr, input, Destination::Column)?,
-                                syntax.clone(),
-                            ))
-                        })
-                        .collect::<Result<Vec<_>>>()?;
-                    let table =
-                        self.builder
-                            .assemble_table(headers, vec![vectors], syntax.clone())?;
-                    let produced = Kind::Table(source.clone(), extent.clone());
-                    return self.store_member(
-                        module,
-                        table,
-                        &produced,
-                        kind,
-                        Destination::Initializer,
-                    );
-                }
+                    CheckedTable::Rows { dynamic } => dynamic.iter(),
+                    CheckedTable::Columns { inputs, extent } => {
+                        let syntax = checked.source.as_ref().unwrap_or(self.syntax);
+                        let headers = source
+                            .iter()
+                            .map(|(name, k)| Ok((name.clone(), Some(self.cell_schema(k)?))))
+                            .collect::<Result<Vec<_>>>()?;
+                        let vectors = rows[0]
+                            .iter()
+                            .zip(inputs)
+                            .map(|(expr, input)| {
+                                Ok((
+                                    self.value(module, expr, input, Destination::Column)?,
+                                    syntax.clone(),
+                                ))
+                            })
+                            .collect::<Result<Vec<_>>>()?;
+                        let table =
+                            self.builder
+                                .assemble_table(headers, vec![vectors], syntax.clone())?;
+                        let produced = Kind::Table(source.clone(), extent.clone());
+                        return self.store_member(
+                            module,
+                            table,
+                            &produced,
+                            kind,
+                            Destination::Initializer,
+                        );
+                    }
+                };
                 let mut values = Vec::new();
                 for row in rows {
                     if row.len() != columns.len() {
@@ -795,7 +799,14 @@ impl Scalars<'_> {
                     }
                     let mut cells = Vec::new();
                     for (cell, (_, kind)) in row.iter().zip(source) {
-                        cells.push(self.value(module, cell, kind, Destination::Column)?);
+                        let input = if kind == &Kind::Dynamic {
+                            dynamic
+                                .next()
+                                .ok_or_else(|| self.error("missing dynamic table input"))?
+                        } else {
+                            kind
+                        };
+                        cells.push(self.value(module, cell, input, Destination::Column)?);
                     }
                     values.push(cells);
                 }

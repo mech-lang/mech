@@ -1213,7 +1213,9 @@ pub(crate) struct CallLayout {
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum CheckedTable {
-    Rows,
+    // Concrete producers of dynamic cells in row order. Static cells
+    // already have their destination in the column declaration.
+    Rows { dynamic: Vec<Kind> },
     Columns { inputs: Vec<Kind>, extent: Size },
 }
 

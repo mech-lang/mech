@@ -1702,6 +1702,16 @@ fn interactive_fixture_executes_and_retains_state_across_turns() {
 }
 
 #[test]
+fn mixed_dynamic_table_cells_survive_live_row_assembly_and_decode() {
+    turns(
+        "~n := 1.0\nn += 1.0\npaint := | fill<*> x<f64> | \"none\" n | 7u64 4.0 |\npaint.x[1] + paint.x[2]\n",
+        &[6.0, 7.0],
+    );
+    let erased = "distance<m_f64> := 1\npaint := | fill<*> | distance |\npaint\n";
+    assert!(CanonicalSourceFrontend.compile(&document(erased)).is_err());
+}
+
+#[test]
 fn flat_matrix_reads_use_the_same_positional_contract_as_axis_reads() {
     let source = "a := [10; 20; 30]\n~i := 1.75\ni += 1.0\nx := a[i]\ny := a[i,1]\nx + y\n";
     turns(source, &[40.0, 60.0]);

@@ -1497,9 +1497,18 @@ impl Verify<'_> {
                     if rows.iter().any(|row| row.len() != columns.len()) {
                         return Err(invalid());
                     }
-                    if let CheckedTable::Columns { inputs, extent } =
-                        self.record(checked, "table assembly")?
-                    {
+                    let assembly = self.record(checked, "table assembly")?;
+                    if let CheckedTable::Rows { dynamic } = assembly {
+                        let count = columns.iter().filter(|(_, k)| *k == Kind::Dynamic).count();
+                        if rows.len().checked_mul(count) != Some(dynamic.len())
+                            || !dynamic
+                                .iter()
+                                .all(crate::source_semantics::dynamic_table_input)
+                        {
+                            return Err(invalid());
+                        }
+                    }
+                    if let CheckedTable::Columns { inputs, extent } = assembly {
                         let syntax = checked.source.as_ref().ok_or_else(invalid)?;
                         if rows.len() != 1
                             || crate::source_semantics::checked_table_extent(
@@ -3952,6 +3961,38 @@ out := measure(@feed)"#,
         ] {
             assert!(Module::compile("app", &invalid, &[]).is_err(), "{invalid}");
         }
+    }
+
+    #[test]
+    fn dynamic_table_requires_a_checked_input_for_every_cell() {
+        let source = "t := | fill<*> | \"none\" | 7u64 |";
+        let mut module = Module::compile("paint", source, &[]).unwrap();
+        let Form::Define {
+            value: Expr::Table { checked, .. },
+            ..
+        } = &mut module.globals.last_mut().unwrap().form
+        else {
+            panic!("expected a table")
+        };
+        let location = checked.source.clone().unwrap();
+        let mut plan = checked.get().unwrap().clone();
+        let CheckedTable::Rows { dynamic } = plan.as_mut() else {
+            panic!("expected dynamic cells")
+        };
+        assert_eq!(dynamic.len(), 2);
+        assert_ne!(dynamic[0], dynamic[1]);
+        dynamic.pop();
+        *checked = Site::at(&location);
+        checked.set(plan).unwrap();
+
+        let mut program = Program::default();
+        program.link(module).unwrap();
+        let (range, message) = program
+            .verify_checked(|node, msg| (node.unwrap().range(), msg))
+            .err()
+            .expect("a missing cell kind must be rejected");
+        assert_eq!(range, location.range());
+        assert!(message.contains("inconsistent table assembly"));
     }
 
     #[test]

@@ -37,6 +37,7 @@ impl Frame<'_> {
             fields.push((name.clone(), kind.clone()));
         }
         let mut items = Vec::with_capacity(rows.len());
+        let mut dynamic = Vec::new();
         for (i, row) in rows.iter().enumerate() {
             if row.len() != fields.len() {
                 return Err(format!("invalid width in table row {}", i + 1).into());
@@ -48,6 +49,17 @@ impl Frame<'_> {
                     // A matrix-valued cell still uses its declared store.
                     // Discover a vector from the same evaluation as a scalar.
                     let site = Destination::Column;
+                    if kind == &Kind::Dynamic {
+                        let payload = self.receive(expr, None, site)?;
+                        if !crate::source_semantics::dynamic_table_input(&payload.kind) {
+                            return Err(
+                                "dynamic table cell would lose its checked kind or ownership"
+                                    .into(),
+                            );
+                        }
+                        dynamic.push(payload.kind);
+                        return Ok(Value::unknown(kind));
+                    }
                     let raw = self.expr(expr, Some(kind), site)?;
                     if rows.len() == 1
                         && matches!(raw.kind, Kind::Matrix(..))
@@ -82,7 +94,7 @@ impl Frame<'_> {
             });
         }
         if self.recording && self.checking() {
-            let _ = checked.set(Box::new(CheckedTable::Rows));
+            let _ = checked.set(Box::new(CheckedTable::Rows { dynamic }));
         }
         Ok(Value {
             kind: Kind::Table(fields, Size::Fixed(rows.len() as u64)),

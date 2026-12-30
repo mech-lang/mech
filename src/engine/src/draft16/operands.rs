@@ -484,7 +484,13 @@ impl Module {
                     if columns.iter().any(|(key, _)| key == &name) {
                         return Err(format!("duplicate column '{name}'").into());
                     }
-                    columns.push((name, self.kinds.resolve(&k)?));
+                    // A table's <*> field stores dynamic cells. It does
+                    // not bind one generic type across heterogeneous rows.
+                    let kind = match self.kinds.resolve(&k)? {
+                        Kind::Any => Kind::Dynamic,
+                        other => other,
+                    };
+                    columns.push((name, kind));
                 }
                 let rows = rows.iter().map(list).collect::<CheckResult<Vec<_>>>()?;
                 for (i, row) in rows.iter().enumerate() {
