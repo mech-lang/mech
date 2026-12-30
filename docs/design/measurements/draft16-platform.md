@@ -8179,8 +8179,8 @@ features and toolchains as the [preceding checks](#reproduction). The set cases 
 
 ### Compiler merge tracker
 
-**97 of 188 original failures recovered (51.6%).** At `6bbcc65094` the
-isolated trial passed 1,491 tests and failed 91. No previously passing
+**124 of 188 original failures recovered (66.0%).** At `af8d0edd83` the
+isolated trial passed 1,523 tests and failed 64. No previously passing
 test failed and no tests went missing or were ignored. Production
 still uses `compile_document_with_options` for four document entry
 points. The trial changes those calls in a separate checkout to use
@@ -8212,30 +8212,38 @@ remains open.
 | `a30a8eeed9` matrix ordering | 1,486 | 93 | 95 | 0 | 0 |
 | `a289af67e2` optional interval literals | 1,488 | 92 | 96 | 0 | 0 |
 | `6bbcc65094` scalar literal annotations | 1,491 | 91 | 97 | 0 | 0 |
+| `f719c84a95` structural payloads | 1,513 | 72 | 116 | 0 | 0 |
+| `3046eab035` activation alternatives and samples | 1,520 | 66 | 122 | 0 | 0 |
+| `2cc7826622` shared triggers before correcting local scope | 1,521 | 66 | 124 | 2 | 0 |
+| `fef64a4d3a` graph binding checks | 1,523 | 64 | 124 | 0 | 0 |
+| `af8d0edd83` imported enum diagnostics | 1,523 | 64 | 124 | 0 | 0 |
 
 `scripts/draft16_merge_progress.py` at `ee83a4e495` pins the sorted
 suite, name and outcome of all 1,560 original tests. Credit requires
-the same test in the same suite to pass. The additional 22 tests
+the same test in the same suite to pass. The additional 27 tests
 pass and contribute only to the total passed. The script rejects
 incomplete, filtered and duplicate results. Use `--json` for names.
 
 | Where the trial still fails | Count |
 | --- | ---: |
 | Document state | 24 |
-| Source semantics | 53 |
+| Source semantics | 26 |
 | Engine library | 9 |
 | Source completion | 5 |
 
 The call literal context and source review suites now pass in full.
 All five library and 19 integration failures in the EKF group remain
-recovered. Open cases include enum payload patterns and exhaustiveness,
-wildcard schemas, coordinate-pair updates, recursive calls, imports,
+recovered. Open cases include wildcard and optional payloads,
+collection calls, coordinate-pair updates, recursive calls, imports,
 diagnostic locations and the point at which failing updates abort.
 
 #### Reading the three counts
 
 At 188 of 188, the trial would pass every original failure with the
 four entry points redirected. It must also preserve all other tests.
+The trial omits the caller's resource writes, external definitions,
+published bindings and resolved source modules. The projection
+receives no explicit read or write grants.
 Before removing separate production routing, check real callers,
 imports, diagnostics, publication order and artifact behavior after
 the cutover. An unrelated import must leave results and failure
@@ -8248,6 +8256,87 @@ before use. The [release checklist](https://github.com/mech-lang/mech/issues/103
 separately has 19 of 38 required issues closed. Completing these
 counts leaves review, the ordered landing of the stack and verification
 on `integration/v0.4` as distinct steps.
+
+#### Structural patterns, activation samples and shared triggers
+
+Between `b0b16e1f7e` and `af8d0edd83`, 27 more of the original
+failures passed. Five new engine tests and two runtime tests extend
+the controls. The four new C-0603 rows name 22 tests. Seventeen ran
+in both engine configurations and five ran in the public runtime.
+The new runtime tests exercised source, artifact and decoded bytecode with
+optimizations off and on.
+
+| Revision | Change | Production lines added / removed | Test lines added / removed |
+| --- | --- | ---: | ---: |
+| `f719c84a95` | Structural pattern bindings and coverage | 482 / 340 | 180 / 3 |
+| `3046eab035` | Sampled comparisons and activation arms | 349 / 130 | 14 / 0 |
+| `2cc7826622` | Per-declaration handler contracts | 262 / 227 | 92 / 11 |
+| `fef64a4d3a` | Graph storage constraints at the binding | 37 / 29 | 0 / 0 |
+| `af8d0edd83` | Constructor and pattern declarations | 15 / 34 | 0 / 0 |
+
+Counts compare each revision with its parent and assign inline
+verifier tests to the test column. Run
+`git diff --numstat b0b16e1f7e af8d0edd83` for cumulative changes. The three
+remaining `typed_*.rs` files total 5,695 lines, up 12. The retirement
+audit still exits 1.
+
+**Patterns.** The checked route used to reject a structural pattern
+as an operand or treat the entire payload as a binding. A retained
+arm now keeps its pattern syntax. The checker uses the lexical
+pattern builder in the declaration environment and stores the
+subject, source, ordered bindings and comparisons at that arm.
+`CollectionPattern::try_map` visits the layout for storage and
+emission. Coverage keeps correlations between fields and residual
+extents after rest patterns. Two distinct Boolean cases cover a
+Boolean payload. Duplicating one case or guarding the only other
+case leaves a gap. Removing a checked pattern or substituting its
+neighbor fails verification at the affected arm, even with a final
+wildcard. These changes recovered 19 cases.
+
+**Activation arms.** The authored alternatives now reach the
+activation together. A comparison reads its sampled inputs on the
+event. Local bindings use consecutive slots even when two sampled
+comparisons surround a repeated binding. The bytecode checks reject
+an ordinary pattern that claims an activation sample and a partial
+payload match that claims exhaustive coverage. This recovered six
+more cases.
+
+**Shared triggers.** Document collection validates trigger names
+and nested declarations. Handlers keep their own lexical bodies,
+provider requirements and state owners in source order. The event
+write bound sums the individual bounds. Exchanging grants between
+two handlers fails at the first write that loses its authorization.
+Two handlers can reuse a local name and update distinct registers
+in either order. The outputs are 0, 23, 46 and 69. Assigning the same
+register from two handlers remains an error.
+
+The shared trigger and preflight tests recovered two cases.
+At `2cc7826622`, rejecting mutable locals during collection also
+broke two existing module tests, for owner rollback and integer
+inference. At `fef64a4d3a`, the graph builders share the check
+when they receive the binding. An independent module can use
+transient mutable locals. A graph activation cannot introduce a
+new mutable register. Both module tests and the graph refusals
+pass together.
+
+**Imported variants.** The full runtime comparison also caught a
+diagnostic change outside the trial. The lexical builder correctly
+refused `:event/idle(x)`, but reported a generic comprehension error.
+At `af8d0edd83` it uses `resolve_tag` for the qualifier, ordinal and
+payload requirement. The second variant lookup is gone. The empty
+variant now reports `unexpected-enum-payload`, the misspelled
+qualifier fails and `:event/data(x)` with a guard returns 3 before
+and after decoding. The trial has the same 64 remaining failures.
+
+**Local checks.** Production passed 1,587 engine tests, 1,794
+runtime tests and 36 caller tests. One manual runtime profiler was
+ignored. The native test for collecting rows of enums with payloads
+now passes. Of 76 native tests, 63 passed, 11 failed and two were
+ignored. All 11 failures match the previous diagnostic and location.
+Seven are compiler errors, two are backend errors and two are
+assertion failures. [#1055](https://github.com/mech-lang/mech/issues/1055)
+remains open.
+
 
 #### Interval operations and literal annotations
 
