@@ -242,6 +242,8 @@ pub enum ProjectionResources<'a> {
 impl CanonicalSourceFrontend {
     /// Compile against the host's explicit grants. Standalone projections
     /// without a read map keep live observations as resource requirements.
+    /// They may retain unresolved resolver metadata and expose untyped
+    /// passthrough inputs. A runtime root requires resolved bindings.
     pub fn compile_document_projection_with_grants(
         &self,
         entry: &str,
@@ -297,6 +299,8 @@ impl CanonicalSourceFrontend {
         )
         .map_err(setup)?;
         module.external_definitions.clone_from(external);
+        module.open_document =
+            matches!(resources, ProjectionResources::Granted { reads: None, .. });
         module.planning_reads = reads.cloned();
         let mut exports = Vec::new();
         let module = self.collect_checked_module(

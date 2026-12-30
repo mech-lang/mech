@@ -9422,6 +9422,38 @@ fn project_document(
 
 #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 #[test]
+fn live_roots_require_resolved_aliases_and_input_kinds() {
+    use mech_engine::{ProjectionResources, draft16::Optimizations};
+    let api = CanonicalSourceFrontend::default();
+    for opt in [Optimizations::NONE, Optimizations::ALL] {
+        let live = |source: &str| {
+            api.compile_document_projection(
+                "root",
+                &document(source),
+                None,
+                &Default::default(),
+                &Default::default(),
+                &Default::default(),
+                opt,
+                ProjectionResources::Runtime,
+                None,
+                |_, _| Ok(None),
+            )
+        };
+        for body in ["value := unknown\nvalue\n", "@alias := @missing\n42\n"] {
+            assert!(project_document(&api, body, opt).is_ok(), "{body}");
+            assert!(live(body).is_err(), "{body}");
+        }
+        for body in ["x<f64>\n", "x + 1\n"] {
+            let (graph, _) = live(body).unwrap();
+            assert_eq!(graph.program().inputs.len(), 1);
+            assert_eq!(graph.program().inputs[0].name, "x");
+        }
+    }
+}
+
+#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+#[test]
 fn open_document_inputs_remain_distinct_from_module_bindings() {
     use mech_engine::draft16::Optimizations;
     let api = CanonicalSourceFrontend::default();
@@ -9433,7 +9465,11 @@ fn open_document_inputs_remain_distinct_from_module_bindings() {
             assert_eq!(program.inputs.len(), 1);
             assert_eq!(program.inputs[0].name, "x");
             assert!(matches!(
-                graph.schemas().get(program.inputs[0].schema).unwrap().body(),
+                graph
+                    .schemas()
+                    .get(program.inputs[0].schema)
+                    .unwrap()
+                    .body(),
                 SchemaBody::Dynamic
             ));
             assert_eq!(program.outputs[0].source, SourceValue::Input(0));
@@ -9448,7 +9484,10 @@ fn open_document_inputs_remain_distinct_from_module_bindings() {
         }
     }
     for source in ["x\n", "+> ./dep.mec\nanswer := 4\n"] {
-        assert!(api.check_module(&document(source), "lib", &[], None).is_err());
+        assert!(
+            api.check_module(&document(source), "lib", &[], None)
+                .is_err()
+        );
     }
 }
 
@@ -9499,7 +9538,10 @@ fn checked_exports_preserve_diagnostic_order_and_resolver_scope() {
         assert!(graph.program().requirements.is_empty());
         assert_eq!(graph.document_exports()[0].name, "n");
         assert!(project_document(&api, &format!("{meta}n := @alias/home\n"), opt).is_err());
-        assert!(api.check_module(&document("@alias := @env\n"), "lib", &[], None).is_err());
+        assert!(
+            api.check_module(&document("@alias := @env\n"), "lib", &[], None)
+                .is_err()
+        );
     }
 }
 

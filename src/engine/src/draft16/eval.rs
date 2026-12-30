@@ -538,6 +538,7 @@ impl<'a> Frame<'a> {
             annotation: None,
             ..
         } = &stmt.form
+            && self.module.open_document
             && matches!(expr, Expr::Name(name) if name != "ans")
             && let Some(name) = self.free_operand(expr)
         {

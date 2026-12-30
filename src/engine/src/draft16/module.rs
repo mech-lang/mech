@@ -95,6 +95,7 @@ impl Module {
             ieee_intermediates: false,
             host_inputs: Vec::new(),
             detached_observations: BTreeMap::new(),
+            open_document: false,
             infer_peer_inputs: false,
             declared_inputs: BTreeMap::new(),
             host_input_sites: BTreeSet::new(),
@@ -540,8 +541,7 @@ impl Module {
         // An open document can retain a resolver-owned alias without
         // importing the provider. It creates no port or authority. A use
         // still needs a bound view, as does an explicit restriction.
-        if self.infer_peer_inputs
-            && self.ordered.is_none()
+        if self.open_document
             && provider.starts_with('@')
             && access.is_empty()
             && !self.contexts.contains_key(provider)

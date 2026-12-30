@@ -343,6 +343,9 @@ pub struct Module {
     // Host-supplied observations remain inputs until the owning product
     // supplies a concrete resource request.
     pub(crate) detached_observations: BTreeMap<String, Kind>,
+    // Standalone document graphs may expose untyped inputs and keep
+    // unresolved aliases as metadata. A runtime must resolve both.
+    pub(crate) open_document: bool,
     // A requested live root can take a peer-typed input from its host.
     pub(crate) infer_peer_inputs: bool,
     // Only source-declared live signals are in scope in a machine body.
