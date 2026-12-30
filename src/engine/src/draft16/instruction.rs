@@ -951,6 +951,12 @@ pub(crate) struct CallLayout {
     pub first: usize,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum CheckedTable {
+    Rows,
+    Columns { inputs: Vec<Kind>, extent: Size },
+}
+
 /// Scalar literals retain the document assembler's constant path. For
 /// block literals, every row and the optional stack are catalog calls.
 #[derive(Clone, Debug, PartialEq)]
@@ -1146,6 +1152,7 @@ pub(crate) enum Expr {
     Table {
         columns: Vec<(String, Kind)>,
         rows: Vec<Vec<Expr>>,
+        checked: Site<CheckedTable>,
     },
     Record(Vec<(String, Expr)>),
     Set(Vec<Expr>, Site<CheckedKeys>),

@@ -714,9 +714,42 @@ impl Scalars<'_> {
                 Expr::Table {
                     columns: source,
                     rows,
+                    checked,
                 },
                 Kind::Table(columns, _),
             ) => {
+                if let crate::draft16::CheckedTable::Columns { inputs, extent } = checked
+                    .get()
+                    .ok_or_else(|| self.error("missing table assembly"))?
+                    .as_ref()
+                {
+                    let syntax = checked.source.as_ref().unwrap_or(self.syntax);
+                    let headers = source
+                        .iter()
+                        .map(|(name, k)| Ok((name.clone(), Some(self.cell_schema(k)?))))
+                        .collect::<Result<Vec<_>>>()?;
+                    let vectors = rows[0]
+                        .iter()
+                        .zip(inputs)
+                        .map(|(expr, input)| {
+                            Ok((
+                                self.value(module, expr, input, Destination::Column)?,
+                                syntax.clone(),
+                            ))
+                        })
+                        .collect::<Result<Vec<_>>>()?;
+                    let table =
+                        self.builder
+                            .assemble_table(headers, vec![vectors], syntax.clone())?;
+                    let produced = Kind::Table(source.clone(), extent.clone());
+                    return self.store_member(
+                        module,
+                        table,
+                        &produced,
+                        kind,
+                        Destination::Initializer,
+                    );
+                }
                 let mut values = Vec::new();
                 for row in rows {
                     if row.len() != columns.len() {

@@ -1337,7 +1337,11 @@ impl Frame<'_> {
     pub fn aggregate(&mut self, e: &Expr, hint: Option<&Kind>, site: Destination) -> Result<Value> {
         let mut items = vec![];
         let kind = match e {
-            Expr::Table { columns, rows } => return self.table(columns, rows),
+            Expr::Table {
+                columns,
+                rows,
+                checked,
+            } => return self.table(columns, rows, checked),
             Expr::Matrix(rows, checked) => {
                 let columns = rows.first().map_or(0, Vec::len);
                 let element = match hint {

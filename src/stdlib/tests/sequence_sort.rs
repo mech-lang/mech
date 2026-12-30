@@ -569,6 +569,34 @@ fn checked_receiver_sort_keeps_arity_and_named_argument_errors() {
 }
 
 #[test]
+fn checked_table_sort_uses_the_same_named_keys_through_a_receiver() {
+    let source = "+> table\nlabels := [4u64 7u64 1u64]\ncounts := [2u64 2u64 1u64]\nr := | label<u64> count<u64> | labels counts |\n";
+    for call in [
+        "r_sort-indices([(.count, :asc), (.label, :desc)])",
+        "table/sort-indices(r, [(.count, :asc), (.label, :desc)])",
+    ] {
+        check_projection(format!("{source}{call}\n"), |out| {
+            assert_indices(out, &[3, 2, 1])
+        });
+    }
+}
+
+#[test]
+fn checked_table_columns_require_matching_vector_lengths_and_element_types() {
+    for (counts, reason) in [
+        ("[2u64 1u64]", "table-column-length"),
+        ("[true false true]", "incompatible element"),
+        ("[2u64 2u64; 1u64 1u64]", "expected table column vectors"),
+    ] {
+        let source = format!(
+            "labels := [4u64 7u64 1u64]\ncounts := {counts}\nr := | label<u64> count<u64> | labels counts |\nr\n"
+        );
+        let err = run_projection(&source, |_| panic!("accepted {counts}")).unwrap_err();
+        assert!(err.contains(reason), "{source}: {err}");
+    }
+}
+
+#[test]
 fn checked_table_sort_keeps_field_ids_distinct_from_direction_tags() {
     let source = "+> table\nr := | label<u64> count<u64> | 4 2 | 7 2 | 1 1 |\n";
     check_projection(

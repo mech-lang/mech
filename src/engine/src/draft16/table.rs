@@ -23,7 +23,12 @@ fn cell(row: &Value, position: usize, kind: &Kind) -> Result<Value> {
 }
 
 impl Frame<'_> {
-    pub(super) fn table(&mut self, header: &[(String, Kind)], rows: &[Vec<Expr>]) -> Result<Value> {
+    pub(super) fn table(
+        &mut self,
+        header: &[(String, Kind)],
+        rows: &[Vec<Expr>],
+        checked: &instruction::Site<CheckedTable>,
+    ) -> Result<Value> {
         let mut fields = Vec::with_capacity(header.len());
         for (name, kind) in header {
             if matches!(kind, Kind::Context(_)) {
@@ -37,16 +42,47 @@ impl Frame<'_> {
                 return Err(format!("invalid width in table row {}", i + 1));
             }
             let mut cells = Vec::with_capacity(fields.len());
+            let mut vectors = false;
             for ((name, kind), expr) in fields.iter().zip(row) {
-                let value = self
-                    .member(expr, Some(kind), Destination::Column)
-                    .map_err(|e| format!("table row {}, column {name}: {e}", i + 1))?;
+                let value = (|| -> Result<Value> {
+                    // A matrix-valued cell still uses its declared store.
+                    // Discover a vector from the same evaluation as a scalar.
+                    let site = Destination::Column;
+                    let raw = self.expr(expr, Some(kind), site)?;
+                    if rows.len() == 1
+                        && matches!(raw.kind, Kind::Matrix(..))
+                        && !matches!(kind, Kind::Matrix(..) | Kind::Option(_))
+                    {
+                        vectors = true;
+                        return Ok(raw);
+                    }
+                    let value = self.finish_receiver(expr, raw, Some(kind), site)?;
+                    self.transfer(expr, &value, "aggregate")?;
+                    Ok(value)
+                })()
+                .map_err(|e| format!("table row {}, column {name}: {e}", i + 1))?;
                 cells.push(value);
+            }
+            if vectors {
+                let inputs = cells.into_iter().map(|v| v.kind).collect::<Vec<_>>();
+                let syntax = checked.source.as_ref().ok_or("missing table location")?;
+                let extent =
+                    crate::source_semantics::checked_table_extent(&fields, &inputs, syntax)?;
+                if self.recording && self.checking() {
+                    let _ = checked.set(Box::new(CheckedTable::Columns {
+                        inputs,
+                        extent: extent.clone(),
+                    }));
+                }
+                return Ok(Value::unknown(&Kind::Table(fields, extent)));
             }
             items.push(Value {
                 kind: Kind::Record(fields.clone()),
                 data: Data::Items(cells),
             });
+        }
+        if self.recording && self.checking() {
+            let _ = checked.set(Box::new(CheckedTable::Rows));
         }
         Ok(Value {
             kind: Kind::Table(fields, Size::Fixed(rows.len() as u64)),

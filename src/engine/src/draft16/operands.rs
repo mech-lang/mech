@@ -524,7 +524,11 @@ impl Module {
                         .into());
                     }
                 }
-                Expr::Table { columns, rows }
+                Expr::Table {
+                    columns,
+                    rows,
+                    checked: Site::at(n),
+                }
             }
             _ => return Err(unsupported(n)),
         })

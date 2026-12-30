@@ -1158,6 +1158,31 @@ impl Verify<'_> {
                 for x in rows.iter().flatten() {
                     self.expr(x)?;
                 }
+                if let Expr::Table {
+                    columns, checked, ..
+                } = e
+                {
+                    let invalid =
+                        || Failure(checked.source.clone(), "inconsistent table assembly".into());
+                    if rows.iter().any(|row| row.len() != columns.len()) {
+                        return Err(invalid());
+                    }
+                    if let CheckedTable::Columns { inputs, extent } =
+                        self.record(checked, "table assembly")?
+                    {
+                        let syntax = checked.source.as_ref().ok_or_else(invalid)?;
+                        if rows.len() != 1
+                            || crate::source_semantics::checked_table_extent(
+                                columns, inputs, syntax,
+                            )
+                            .as_ref()
+                            .ok()
+                                != Some(extent)
+                        {
+                            return Err(invalid());
+                        }
+                    }
+                }
                 if let Expr::Matrix(_, site) = e
                     && let CheckedAssembly::Blocks { rows: joins, stack } =
                         self.record(site, "matrix assembly")?
@@ -3093,6 +3118,37 @@ out := measure(@feed)"#,
             .expect("a scalar cannot supply the rest binding");
         assert_eq!(range, site.range());
         assert!(message.contains("inconsistent comprehension generators"));
+    }
+
+    #[test]
+    fn table_column_extent_is_verified_against_the_vector_inputs() {
+        let source = "a := [1u64 2u64]\nb := [true; false]\nt := | name<u64> active<bool> | a b |";
+        let mut module = Module::compile("columns", source, &[]).unwrap();
+        let Form::Define {
+            value: Expr::Table { checked, .. },
+            ..
+        } = &mut module.globals.last_mut().unwrap().form
+        else {
+            panic!("expected a table")
+        };
+        let location = checked.source.clone().unwrap();
+        let mut plan = checked.get().unwrap().clone();
+        let CheckedTable::Columns { extent, .. } = plan.as_mut() else {
+            panic!("expected column vectors")
+        };
+        assert_eq!(*extent, Size::Fixed(2));
+        *extent = Size::Fixed(1);
+        *checked = Site::at(&location);
+        checked.set(plan).unwrap();
+
+        let mut program = Program::default();
+        program.link(module).unwrap();
+        let (range, message) = program
+            .verify_checked(|node, msg| (node.unwrap().range(), msg))
+            .err()
+            .expect("a table cannot claim fewer rows than its vectors");
+        assert_eq!(range, location.range());
+        assert!(message.contains("inconsistent table assembly"));
     }
 
     #[test]

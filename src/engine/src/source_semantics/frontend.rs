@@ -2683,6 +2683,98 @@ fn require_keyable_set_element(
     Ok(())
 }
 
+/// A single row of vectors can supply whole scalar columns. The first
+/// vector witnesses the result length. Other live lengths are checked by
+/// the composite pack before publication.
+fn table_column_extent(
+    headers: &[(String, Option<SchemaDraft>)],
+    drafts: &[SchemaDraft],
+    syntax: &SyntaxNode,
+) -> Result<Option<DimensionExpr>, SourceSemanticError> {
+    if drafts.is_empty() || headers.len() != drafts.len() {
+        return Ok(None);
+    }
+    let axes = headers
+        .iter()
+        .zip(drafts)
+        .map(|((_, header), input)| {
+            let SchemaBody::Matrix {
+                element,
+                dimensions,
+            } = &input.body
+            else {
+                return None;
+            };
+            let header = header.as_ref()?;
+            if !header.dimension_parameters.is_empty()
+                || element.as_ref() != &header.body
+                || !mech_core::is_table_vector_element(element)
+            {
+                return None;
+            }
+            mech_core::table_vector_axis(dimensions)
+        })
+        .collect::<Option<Vec<_>>>();
+    if let Some(axes) = axes {
+        let mut fixed = axes.iter().filter_map(|axis| match axis {
+            DimensionExpr::Constant(size) => Some(*size),
+            _ => None,
+        });
+        if let Some(first) = fixed.next()
+            && fixed.any(|size| size != first)
+        {
+            return Err(SourceSemanticError {
+                code: "source-semantics/table-column-length",
+                message: "table column vectors have different lengths".into(),
+                anchor: SourceSemanticAnchor::for_node(syntax),
+            });
+        }
+        return Ok(Some(axes[0].clone()));
+    }
+    Ok(None)
+}
+
+#[cfg(feature = "semantic-compiler")]
+pub(crate) fn checked_table_extent(
+    columns: &[(String, crate::draft16::Kind)],
+    inputs: &[crate::draft16::Kind],
+    syntax: &SyntaxNode,
+) -> Result<crate::draft16::Size, String> {
+    use crate::draft16::{Kind, Size};
+    let mut headers = Vec::new();
+    let mut drafts = Vec::new();
+    if columns.len() != inputs.len() {
+        return Err("inconsistent table column count".into());
+    }
+    for ((name, cell), input) in columns.iter().zip(inputs) {
+        let Kind::Matrix(element, axes) = input else {
+            return Err("expected a vector for every table column".into());
+        };
+        if element.as_ref() != cell || cell.affine() {
+            return Err(format!("incompatible element for table column {name}"));
+        }
+        let header =
+            SemanticBuilder::checked_payload_schema(cell, syntax).map_err(|e| e.to_string())?;
+        headers.push((name.clone(), Some(header)));
+        let axes = axes
+            .iter()
+            .map(|axis| match axis {
+                Size::Fixed(n) => Size::Fixed(*n),
+                _ => Size::Any,
+            })
+            .collect();
+        let shape = Kind::Matrix(element.clone(), axes);
+        drafts.push(
+            SemanticBuilder::checked_payload_schema(&shape, syntax).map_err(|e| e.to_string())?,
+        );
+    }
+    match table_column_extent(&headers, &drafts, syntax).map_err(|e| e.to_string())? {
+        Some(DimensionExpr::Constant(n)) => Ok(Size::Fixed(n)),
+        Some(_) => Ok(Size::Any),
+        None => Err("expected table column vectors matching scalar headers".into()),
+    }
+}
+
 fn schema_component(schema: &SchemaDraft, body: &SchemaBody) -> SchemaDraft {
     SchemaDraft {
         body: body.clone(),
@@ -7986,52 +8078,7 @@ impl SemanticBuilder {
                 .iter()
                 .map(|(v, _)| self.schema_draft_of(*v).map(|s| s.into_owned()))
                 .collect::<Result<Vec<_>, _>>()?;
-            let axes = headers
-                .iter()
-                .zip(&drafts)
-                .map(|((_, header), input)| {
-                    let SchemaBody::Matrix {
-                        element,
-                        dimensions,
-                    } = &input.body
-                    else {
-                        return None;
-                    };
-                    let header = header.as_ref()?;
-                    if !header.dimension_parameters.is_empty()
-                        || element.as_ref() != &header.body
-                        || !mech_core::is_table_vector_element(element)
-                    {
-                        return None;
-                    }
-                    mech_core::table_vector_axis(dimensions)
-                })
-                .collect::<Option<Vec<_>>>();
-            if let Some(axes) = axes {
-                if axes
-                    .iter()
-                    .filter_map(|d| {
-                        if let DimensionExpr::Constant(n) = d {
-                            Some(n)
-                        } else {
-                            None
-                        }
-                    })
-                    .try_fold(None, |prev, n| {
-                        if prev.is_none_or(|prev| prev == n) {
-                            Some(Some(n))
-                        } else {
-                            None
-                        }
-                    })
-                    .is_none()
-                {
-                    return Err(SourceSemanticError {
-                        code: "source-semantics/table-column-length",
-                        message: "table column vectors have different lengths".into(),
-                        anchor: SourceSemanticAnchor::for_node(&syntax),
-                    });
-                }
+            if let Some(extent) = table_column_extent(&headers, &drafts, &syntax)? {
                 let body = SchemaBody::Table {
                     columns: headers
                         .iter()
@@ -8040,7 +8087,7 @@ impl SemanticBuilder {
                             schema: kind.as_ref().expect("validated table header").body.clone(),
                         })
                         .collect(),
-                    rows: CardinalitySpec::Exact(axes[0].clone()),
+                    rows: CardinalitySpec::Exact(extent),
                 };
                 return Ok(self.emit_with_schema_draft(
                     "core/composite-pack",
