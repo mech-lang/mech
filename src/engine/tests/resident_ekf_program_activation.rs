@@ -46,9 +46,21 @@ fn public_ekf_artifact_activates_into_generic_storage_without_a_turn() -> MResul
         instance.plan.program_revision,
         compilation.source_artifact.revision()
     );
-    // Canonical source includes four identity-copy nodes in addition to
-    // the frozen arithmetic, predicates and state writers.
-    assert_eq!(instance.plan.steps.len(), 24);
+    // 15 kernels, 15 finite guards, 3 predicates, 2 state writers and 4 copies.
+    assert_eq!(instance.plan.steps.len(), 39);
+    let guards = &compilation.source_closure.finite_checks;
+    assert_eq!(guards.len(), 15);
+    for guard in guards {
+        assert_eq!(
+            instance
+                .plan
+                .steps
+                .iter()
+                .filter(|step| step.artifact_node() == *guard)
+                .count(),
+            1
+        );
+    }
     assert!(instance.plan.activation_nodes.is_empty());
     assert_eq!(instance.plan.inputs.len(), 1);
     assert_eq!(instance.plan.outputs.len(), 1);
@@ -144,6 +156,14 @@ fn source_and_bytecode_ekf_activation_have_one_generic_layout() -> MResult<()> {
 
     assert_eq!(source.plan.slots, repeated.plan.slots);
     assert_eq!(source.plan.slots, decoded.plan.slots);
+    assert!(
+        source
+            .plan
+            .steps
+            .iter()
+            .map(|s| s.artifact_node())
+            .eq(decoded.plan.steps.iter().map(|s| s.artifact_node()))
+    );
     assert_eq!(source.plan.activation_nodes, decoded.plan.activation_nodes);
     assert_eq!(
         source.plan.topology.turn_root_mask,
