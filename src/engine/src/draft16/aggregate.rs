@@ -1866,6 +1866,7 @@ impl Frame<'_> {
                     .map(|(name, _)| name.clone())
                     .collect();
                 let mut body = Frame::new(self.module, self.depth);
+                body.enclosing_machine = self.enclosing_machine;
                 body.recording = self.recording;
                 body.reads = self.reads.take();
                 body.locals = std::mem::take(&mut self.locals);

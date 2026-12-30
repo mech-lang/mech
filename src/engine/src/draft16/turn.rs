@@ -214,6 +214,7 @@ impl<'a> Frame<'a> {
         // callee changes lexical depth. In particular @o, proofs and size
         // witnesses must resolve as at an explicit direct call.
         let mut checked = Frame::new(self.module, self.depth);
+        checked.enclosing_machine = self.enclosing_machine;
         checked.facts = self.facts.clone();
         checked.size_axes = self.size_axes.clone();
         checked.locals = self.locals.clone();

@@ -141,7 +141,7 @@ impl DeclaredFsm {
             .zip(&self.parameters)
             .map(|(name, param)| Ok((name.clone(), param.port.kind()?.clone())))
             .collect::<Result<BTreeMap<_, _>, String>>()?;
-        let mut start = MachineArm::new(module, parameters.clone(), values)?;
+        let mut start = MachineArm::new(module, &self.name, parameters.clone(), values)?;
         self.check_next_state(&mut start, self.implementation.start())?;
         start.finish(requests)?;
         for arm in self.control_arms()? {
@@ -180,7 +180,7 @@ impl DeclaredFsm {
             }
             // Pattern bindings shadow input labels. Each guard starts with
             // declared payloads, including on a second visit to this state.
-            let mut checked = MachineArm::new(module, scope, values)?;
+            let mut checked = MachineArm::new(module, &self.name, scope, values)?;
             if let Some(guard) = arm.guard {
                 checked.receive(guard.syntax(), &Kind::Bool, Destination::Operand)?;
             }
@@ -225,27 +225,61 @@ impl DeclaredFsm {
     }
 }
 
+impl SourceSemanticError {
+    pub(crate) fn unknown_machine(name: &str, instance: &SyntaxNode) -> Self {
+        Self {
+            code: "source-semantics/unknown-fsm",
+            message: format!("FSM {name} has no retained declaration"),
+            anchor: SourceSemanticAnchor::for_node(instance),
+        }
+    }
+}
+
 impl DeclaredFsm {
-    pub(crate) fn require_synchronous(&self) -> Result<(), String> {
+    pub(crate) fn require_function_call(
+        &self,
+        syntax: &SyntaxNode,
+    ) -> Result<(), SourceSemanticError> {
         if self.suspends {
-            return Err(format!(
-                "machine {} cannot suspend inside a function",
-                self.name
-            ));
+            return Err(SourceSemanticError {
+                code: "source-semantics/function-suspension",
+                message: format!("machine {} cannot suspend inside a function", self.name),
+                anchor: SourceSemanticAnchor::for_node(syntax),
+            });
         }
         Ok(())
     }
 
-    pub(super) fn require_function_call(
+    pub(crate) fn admit_call<'a>(
         &self,
         syntax: &SyntaxNode,
+        active: impl IntoIterator<Item = &'a str>,
+        inside_function: bool,
+        inside_control: bool,
     ) -> Result<(), SourceSemanticError> {
-        self.require_synchronous()
-            .map_err(|message| SourceSemanticError {
-                code: "source-semantics/function-suspension",
-                message,
+        if active.into_iter().any(|name| name == self.name) {
+            return Err(SourceSemanticError {
+                code: "source-semantics/recursive-fsm-invocation",
+                message: format!(
+                    "FSM {} recursively invokes an active FSM declaration",
+                    self.name
+                ),
                 anchor: SourceSemanticAnchor::for_node(syntax),
-            })
+            });
+        }
+        if inside_function {
+            self.require_function_call(syntax)?;
+        }
+        if inside_control && self.suspends {
+            return Err(SourceSemanticError {
+                code: "source-semantics/unsupported-nested-fsm-suspension",
+                message:
+                    "an FSM with a suspended transition cannot run inside another FSM control block"
+                        .to_owned(),
+                anchor: SourceSemanticAnchor::for_node(syntax),
+            });
+        }
+        Ok(())
     }
 
     fn control_arms(&self) -> Result<Vec<FsmControlArm>, SourceSemanticError> {
@@ -903,11 +937,10 @@ impl SemanticBuilder {
         let name = node_text(name.syntax())?;
         let Some(machine) = self.local_fsms.get(&name).cloned() else {
             if pipe.stages().is_empty() {
-                return Err(SourceSemanticError {
-                    code: "source-semantics/unknown-fsm",
-                    message: format!("FSM {name} has no retained declaration"),
-                    anchor: SourceSemanticAnchor::for_node(instance.syntax()),
-                });
+                return Err(SourceSemanticError::unknown_machine(
+                    &name,
+                    instance.syntax(),
+                ));
             }
             return Ok(None);
         };
@@ -953,33 +986,12 @@ impl SemanticBuilder {
         machine: &DeclaredFsm,
         syntax: &SyntaxNode,
     ) -> Result<(), SourceSemanticError> {
-        if self
-            .active_fsms
-            .iter()
-            .any(|active| active == &machine.name)
-        {
-            return Err(SourceSemanticError {
-                code: "source-semantics/recursive-fsm-invocation",
-                message: format!(
-                    "FSM {} recursively invokes an active FSM declaration",
-                    machine.name
-                ),
-                anchor: SourceSemanticAnchor::for_node(syntax),
-            });
-        }
-        if !self.active_functions.is_empty() || self.enclosing_function_depth != 0 {
-            machine.require_function_call(syntax)?;
-        }
-        if self.control_depth > 0 && machine.suspends {
-            return Err(SourceSemanticError {
-                code: "source-semantics/unsupported-nested-fsm-suspension",
-                message:
-                    "an FSM with a suspended transition cannot run inside another FSM control block"
-                        .to_owned(),
-                anchor: SourceSemanticAnchor::for_node(syntax),
-            });
-        }
-        Ok(())
+        machine.admit_call(
+            syntax,
+            self.active_fsms.iter().map(String::as_str),
+            !self.active_functions.is_empty() || self.enclosing_function_depth != 0,
+            self.control_depth > 0,
+        )
     }
 
     /// The declaration and each argument have already been checked. Only

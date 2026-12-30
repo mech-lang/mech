@@ -878,6 +878,8 @@ struct Frame<'a> {
     #[cfg(test)]
     tx: Option<&'a mut dyn oracle::Transaction>,
     depth: usize,
+    // Machine arms have a local frame but can only call synchronous machines.
+    enclosing_machine: Option<&'a str>,
     selecting: bool,
     recording: bool,
     reads: Option<std::cell::RefCell<Reads>>,

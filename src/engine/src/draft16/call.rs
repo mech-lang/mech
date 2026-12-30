@@ -788,15 +788,22 @@ impl Frame<'_> {
         let mut order = crate::source_semantics::ArgumentOrder::default();
         // Machines have their own declaration namespace. A same-named
         // function, parameter or catalog entry cannot shadow an FSM call.
-        let machine = if site.is_some_and(instruction::Site::is_machine) {
-            let (machine, signature) = self
-                .module
-                .machines
-                .get(name)
-                .ok_or_else(|| format!("unknown machine {name}"))?;
-            if self.depth > 0 {
-                machine.require_synchronous()?;
-            }
+        let machine = if let Some(pipe) = site.filter(|site| site.is_machine()) {
+            let syntax = pipe.source.as_ref().ok_or("missing FSM occurrence")?;
+            let (machine, signature) = self.module.machines.get(name).ok_or_else(|| {
+                use mech_syntax::document::{AstNode, FsmPipeSyntax};
+                let instance = FsmPipeSyntax::cast(syntax.clone()).and_then(|pipe| pipe.instance());
+                crate::SourceSemanticError::unknown_machine(
+                    name,
+                    instance.as_ref().map_or(syntax, AstNode::syntax),
+                )
+            })?;
+            machine.admit_call(
+                syntax,
+                self.enclosing_machine,
+                self.depth > 0 && self.enclosing_machine.is_none(),
+                self.enclosing_machine.is_some(),
+            )?;
             Some(signature)
         } else {
             None
@@ -967,7 +974,12 @@ impl Frame<'_> {
             signature.clone()
         } else {
             signature.specialize(&kinds, &sizes).map_err(|message| {
-                CheckError::new("source-semantics/incompatible-function-argument", message)
+                let code = if machine.is_some() {
+                    "source-semantics/incompatible-fsm-argument"
+                } else {
+                    "source-semantics/incompatible-function-argument"
+                };
+                CheckError::new(code, message)
             })?
         };
         if stores_context(&specialized.result)
@@ -1004,6 +1016,10 @@ impl Frame<'_> {
             .then(|| order.bind(args.iter().collect::<Vec<_>>()));
         let mut conversions = Vec::with_capacity(args.len());
         let mut values = Vec::with_capacity(args.len());
+        let argument_error = |index, error: CheckError| match site {
+            Some(call) => call.argument_error(index, error),
+            None => error,
+        };
         let mut failures = Vec::new();
         for (index, (v, expr)) in raw.into_iter().zip(args).enumerate() {
             let position = order.parameter(index);
@@ -1027,7 +1043,7 @@ impl Frame<'_> {
                     interval,
                     positions.as_deref().unwrap_or_default(),
                 ) {
-                    failures.push(CheckError::new("source-semantics/incompatible-function-argument", format!("argument {} of {name}: unproved interval for this size witness. Use a checked binding before the call", index + 1)));
+                    failures.push(argument_error(index, CheckError::new("source-semantics/incompatible-function-argument", format!("argument {} of {name}: unproved interval for this size witness. Use a checked binding before the call", index + 1))));
                     continue;
                 }
                 &interval.storage
@@ -1046,8 +1062,12 @@ impl Frame<'_> {
             let value = match self.convert_from(v, destination, site, Some(expr)) {
                 Ok(value) => value,
                 Err(why) => {
-                    let reason = expr
-                        .diagnostic(why)
+                    let why = if machine.is_some() {
+                        why.receiver("source-semantics/incompatible-fsm-argument")
+                    } else {
+                        why
+                    };
+                    let reason = argument_error(index, expr.diagnostic(why))
                         .context(format_args!("argument {} of {name}", index + 1));
                     if !self.checking() {
                         return Err(reason);

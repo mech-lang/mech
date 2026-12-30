@@ -4453,6 +4453,26 @@ fn activation_preflight_rejects_invalid_scope_contracts() {
     );
 }
 
+#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+fn checked_machine_failure(source: &str) -> mech_engine::SourceSemanticError {
+    CanonicalSourceFrontend
+        .compile_document_projection_with_grants(
+            "main",
+            &document(source),
+            None,
+            &Default::default(),
+            &Default::default(),
+            &Default::default(),
+            Default::default(),
+            None,
+            None,
+            None,
+            |_, _| Ok(None),
+        )
+        .err()
+        .unwrap_or_else(|| panic!("checked invalid machine compiled: {source}"))
+}
+
 #[test]
 fn declared_fsm_diagnostics_reject_invalid_declarations_calls_and_transitions() {
     let assert_code = |source: &str, expected: &str| {
@@ -4461,6 +4481,12 @@ fn declared_fsm_diagnostics_reject_invalid_declarations_calls_and_transitions() 
             .err()
             .unwrap_or_else(|| panic!("{expected}: source unexpectedly compiled"));
         assert_eq!(error.code, expected, "{source}\n{error:?}");
+        #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+        {
+            let checked = checked_machine_failure(source);
+            assert_eq!(checked.code, expected, "{source}\n{checked:?}");
+            assert_eq!(checked.anchor, error.anchor, "{source}\n{checked:?}");
+        }
     };
     let specification = "#Machine(left<u64>, right<u64>) => <u64>\n  | :Start(left<u64>, right<u64>)\n  | :Done(value<u64>).\n";
     let implementation = "#Machine(left, right) -> :Start(left, right)\n  :Start(left, right) -> :Done(left + right)\n  :Done(value) => value.\n";
@@ -4480,6 +4506,10 @@ fn declared_fsm_diagnostics_reject_invalid_declarations_calls_and_transitions() 
     );
     assert_code(
         &format!("{specification}{implementation}#Machine(true, 2u64)\n"),
+        "source-semantics/incompatible-fsm-argument",
+    );
+    assert_code(
+        &format!("{specification}{implementation}#Machine(right: true, left: 1u64)\n"),
         "source-semantics/incompatible-fsm-argument",
     );
     assert_code(
@@ -6406,6 +6436,12 @@ fn nested_fsm_suspension_is_rejected_during_source_admission() {
         error.code,
         "source-semantics/unsupported-nested-fsm-suspension"
     );
+    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+    {
+        let checked = checked_machine_failure(source);
+        assert_eq!(checked.code, error.code);
+        assert_eq!(checked.anchor, error.anchor);
+    }
 }
 
 #[cfg(feature = "resident-artifact")]

@@ -55,6 +55,11 @@ impl CheckError {
         error.into().context(format_args!("{name}:{line}")).at(node)
     }
 
+    pub(super) fn receiver(mut self, code: &'static str) -> Self {
+        self.code = code;
+        self
+    }
+
     pub(crate) fn context(mut self, context: impl Display) -> Self {
         self.message = format!("{context}: {}", self.message);
         self

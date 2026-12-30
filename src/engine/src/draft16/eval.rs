@@ -112,6 +112,7 @@ impl<'a> Frame<'a> {
             #[cfg(test)]
             tx: None,
             depth,
+            enclosing_machine: None,
             selecting: false,
             recording: depth == 0,
             reads: None,

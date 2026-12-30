@@ -38,10 +38,12 @@ impl<'m, 'a> MachineArm<'m, 'a> {
 
     pub fn new(
         module: &'m Module,
+        name: &'m str,
         bindings: BTreeMap<String, Kind>,
         values: &'a mut MachineValues,
     ) -> Result<Self> {
         let mut frame = Frame::new(module, 1);
+        frame.enclosing_machine = Some(name);
         frame.recording = true;
         for (name, kind) in &module.declared_inputs {
             // Local machine parameters, payloads and statements take priority.
@@ -81,7 +83,18 @@ impl<'m, 'a> MachineArm<'m, 'a> {
         self.frame.line = line;
         let expr = self.frame.module.resolve_operand(node)?;
         let mut check = || -> Result<()> {
-            let value = self.frame.receive(&expr, Some(kind), site)?;
+            let raw = self.frame.expr(&expr, Some(kind), site)?;
+            let value = self
+                .frame
+                .finish_receiver(&expr, raw, Some(kind), site)
+                .map_err(|error| {
+                    let code = match site {
+                        Destination::Argument => "source-semantics/incompatible-fsm-state-payload",
+                        Destination::Return => "source-semantics/incompatible-fsm-output",
+                        _ => return error,
+                    };
+                    error.receiver(code)
+                })?;
             self.frame.transfer(&expr, &value, "machine transition")?;
             if site == Destination::Operand {
                 self.frame.enter_guard(&expr)?;

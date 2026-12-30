@@ -316,6 +316,41 @@ pub(crate) struct CheckedCall {
 }
 
 impl Site<CheckedCall> {
+    /// A failed conversion belongs to the written argument, before reordering.
+    /// Look it up only on failure. Receiver zero is supplied by its producer.
+    pub(super) fn argument_error(&self, index: usize, error: CheckError) -> CheckError {
+        use mech_syntax::document::{
+            AstNode, FsmPipeSyntax, FunctionCallSyntax, ReceiverMemberSyntax, SyntaxKind,
+        };
+        let expression = || {
+            let node = self.source.as_ref()?;
+            let argument = match node.kind() {
+                SyntaxKind::FunctionCall => FunctionCallSyntax::cast(node.clone())?
+                    .arguments()?
+                    .arguments()
+                    .into_iter()
+                    .nth(index)?,
+                SyntaxKind::FsmPipe => FsmPipeSyntax::cast(node.clone())?
+                    .instance()?
+                    .arguments()?
+                    .arguments()
+                    .into_iter()
+                    .nth(index)?,
+                SyntaxKind::ReceiverMember => ReceiverMemberSyntax::cast(node.clone())?
+                    .arguments()?
+                    .arguments()
+                    .into_iter()
+                    .nth(index.checked_sub(1)?)?,
+                _ => return None,
+            };
+            argument.syntax().first_child(SyntaxKind::Expression)
+        };
+        match expression() {
+            Some(node) => error.occurrence(&node),
+            None => error,
+        }
+    }
+
     pub(super) fn catalog_operator(&self) -> Option<catalog::CatalogOperator> {
         use mech_syntax::document::{AstNode, FactorSyntax, OperatorSyntax};
         let node = self.source.clone()?;
