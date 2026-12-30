@@ -857,7 +857,7 @@ impl<'g> Scalars<'g> {
                 if let Some(plan) = site.get()
                     && let Some(indices) = plan.indices.as_ref() =>
             {
-                let edge = self.value(module, key, indices, Destination::Operand)?;
+                let edge = self.matrix_selector(module, current, 0, key, indices)?;
                 let receiver = if op == "=" {
                     assignment.ok_or_else(|| self.error("missing indexed assignment receiver"))?
                 } else {
@@ -877,7 +877,7 @@ impl<'g> Scalars<'g> {
                     }
                     (None, &plan.result)
                 } else {
-                    let selectors = self.axis_selectors(module, indices, &plan.inputs)?;
+                    let selectors = self.axis_selectors(module, current, indices, &plan.inputs)?;
                     (Some(selectors), &plan.result)
                 }
             }
@@ -1013,7 +1013,7 @@ impl<'g> Scalars<'g> {
             let plan = site
                 .get()
                 .ok_or_else(|| self.error("missing checked matrix axes"))?;
-            let selectors = self.axis_selectors(module, indices, &plan.inputs)?;
+            let selectors = self.axis_selectors(module, current, indices, &plan.inputs)?;
             let (selected, _, place) = self.builder.document_assignment_selection(
                 current,
                 selectors,
@@ -1248,19 +1248,58 @@ impl<'g> Scalars<'g> {
         self.value(module, index, kind, Destination::Operand)
     }
 
+    /// A relative range needs the actual matrix edge. The caller has
+    /// already evaluated it, including when the place is being updated.
+    fn matrix_selector(
+        &mut self,
+        module: &Module,
+        source: PendingValue,
+        axis: usize,
+        index: &Expr,
+        kind: &Kind,
+    ) -> Result<PendingValue> {
+        if let Expr::Range(bounds, _, site) = index
+            && let Some(plan) = site.get()
+            && plan.relative
+        {
+            let values = bounds
+                .iter()
+                .zip(&plan.inputs)
+                .map(|(bound, input)| {
+                    self.value(
+                        module,
+                        bound,
+                        &Kind::Numeric(input.clone()),
+                        Destination::Operand,
+                    )
+                })
+                .collect::<Result<Vec<_>>>()?;
+            return self.builder.matrix_selector_range(
+                source,
+                axis,
+                values,
+                plan.terminal,
+                site.source.as_ref().unwrap_or(self.syntax),
+            );
+        }
+        self.value(module, index, kind, Destination::Operand)
+    }
+
     fn axis_selectors(
         &mut self,
         module: &Module,
+        source: PendingValue,
         indices: &[Option<Expr>],
         inputs: &[Option<Kind>],
     ) -> Result<Vec<Option<PendingValue>>> {
         indices
             .iter()
             .zip(inputs)
-            .map(|(index, kind)| match (index, kind) {
+            .enumerate()
+            .map(|(axis, (index, kind))| match (index, kind) {
                 (None, None) => Ok(None),
                 (Some(index), Some(kind)) => self
-                    .value(module, index, kind, Destination::Operand)
+                    .matrix_selector(module, source, axis + 1, index, kind)
                     .map(Some),
                 _ => Err(self.error("inconsistent matrix selector")),
             })
@@ -1280,7 +1319,7 @@ impl<'g> Scalars<'g> {
                 .get()
                 .ok_or_else(|| self.error("missing checked matrix axes"))?;
             let source = self.value(module, base, &plan.base, Destination::Operand)?;
-            let selectors = self.axis_selectors(module, indices, &plan.inputs)?;
+            let selectors = self.axis_selectors(module, source, indices, &plan.inputs)?;
             let value = self.builder.select_values(
                 source,
                 selectors,
@@ -1321,7 +1360,7 @@ impl<'g> Scalars<'g> {
                 return Err(self.error("a scatter requires a matrix place"));
             }
             let data = self.value(module, base, &plan.base, Destination::Operand)?;
-            let selector = self.value(module, index, indices, Destination::Operand)?;
+            let selector = self.matrix_selector(module, data, 0, index, indices)?;
             let result = if plan.base == Kind::String || plan.column_gather() {
                 self.builder
                     .select_values(data, vec![Some(selector)], self.syntax)?

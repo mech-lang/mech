@@ -415,7 +415,7 @@ impl Frame<'_> {
             };
             let size = axes.get(axis).ok_or("expected a rectangular matrix")?;
             let extent = Kind::Matrix(element.clone(), vec![size.clone()]);
-            let input = self.position_input(index)?;
+            let input = self.position_input(index, &extent)?;
             if let Kind::Matrix(cell, _) = &input.kind {
                 if !instruction::CheckedSelection::ordinal_kind(cell) {
                     return Err("axis selection requires integer selector matrices".into());
@@ -750,7 +750,18 @@ impl Frame<'_> {
         Ok(())
     }
 
-    fn position_input(&mut self, index: &Expr) -> Result<Value> {
+    fn position_input(&mut self, index: &Expr, base: &Kind) -> Result<Value> {
+        if let Expr::Range(bounds, terminal, site) = index
+            && matches!(base, Kind::Matrix(..))
+        {
+            return self.range(
+                bounds,
+                *terminal,
+                site,
+                index.ordinal_range().as_ref(),
+                Some(base),
+            );
+        }
         // An ordinal context can choose the representation of open
         // operands before integer arithmetic. Preserve typed operands,
         // signed relative positions and the ordinary division policy.
@@ -855,7 +866,7 @@ impl Frame<'_> {
             self.flow.may_fail = true;
             return Ok(Selection::Key(Box::new(key), projection));
         }
-        let i = self.position_input(index)?;
+        let i = self.position_input(index, kind)?;
         if kind == &Kind::String {
             if write {
                 return Err("a string subscript is not a writable place".into());
@@ -1893,6 +1904,7 @@ impl Frame<'_> {
         terminal: mech_syntax::document::CanonicalOperator,
         site: &instruction::Site<instruction::CheckedRange>,
         dest: Option<&Kind>,
+        matrix: Option<&Kind>,
     ) -> Result<Value> {
         use mech_syntax::document::CanonicalOperator::{RangeExclusive, RangeInclusive};
         if !matches!(terminal, RangeInclusive | RangeExclusive) || !matches!(bounds.len(), 2 | 3) {
@@ -1916,7 +1928,26 @@ impl Frame<'_> {
             Some(Kind::Matrix(element, _)) => eval::numeric(element),
             _ => None,
         };
-        let hint = numbers.iter().find_map(Number::kind).or(expected);
+        // A negative endpoint denotes an ordinal relative to the current
+        // matrix, even when the other endpoint is an unsigned value.
+        let relative = matrix.is_some()
+            && [0, numbers.len() - 1].into_iter().any(|i| {
+                let n = &numbers[i];
+                n.as_i64().is_some_and(|v| v < 0)
+                    || (!n.is_known()
+                        && n.kind().is_some_and(|k| {
+                            matches!(
+                                k.repr,
+                                Repr::I8 | Repr::I16 | Repr::I32 | Repr::I64 | Repr::I128
+                            )
+                        }))
+            });
+        let signed = NumericKind::scalar(Repr::I64);
+        let hint = if relative {
+            Some(&signed)
+        } else {
+            numbers.iter().find_map(Number::kind).or(expected)
+        };
         let inputs = numbers
             .iter()
             .map(|n| n.resolved_kind(hint))
@@ -1926,7 +1957,65 @@ impl Frame<'_> {
             if !k.unit.is_scalar() || !(k.repr.is_integer() || k.repr.is_float()) {
                 return Err("invalid range endpoint kind".into());
             }
-            repr = repr.promote(k.repr)?;
+            if !relative {
+                repr = repr.promote(k.repr)?;
+            }
+        }
+        if let Some(base) = matrix
+            && relative
+        {
+            let upper = selector_extent(base).and_then(|n| usize::try_from(n).ok());
+            let ordinals = numbers
+                .iter()
+                .map(Number::as_i64)
+                .collect::<Option<Vec<_>>>();
+            let inclusive = terminal == RangeInclusive;
+            let size = ordinals
+                .as_deref()
+                .and_then(|xs| crate::source_semantics::selector_width(upper, xs, inclusive))
+                .map(Size::Fixed)
+                .unwrap_or(Size::Any);
+            let result = Kind::Matrix(
+                Box::new(Kind::Numeric(NumericKind::scalar(Repr::U64))),
+                vec![Size::Fixed(1), size],
+            );
+            if self.recording && self.checking() {
+                site.get_or_init(|| {
+                    Box::new(instruction::CheckedRange {
+                        terminal,
+                        relative,
+                        inputs,
+                        result: result.clone(),
+                    })
+                });
+            }
+            self.flow.may_fail = true;
+            #[cfg(test)]
+            if !self.checking()
+                && let (Some(upper), Some(xs)) = (upper, ordinals)
+            {
+                let step = (xs.len() == 3).then(|| xs[1]);
+                let positions = mech_core::selector::canonical_selector_range(
+                    upper,
+                    xs[0],
+                    step,
+                    xs[xs.len() - 1],
+                    inclusive,
+                )
+                .map_err(|e| format!("invalid relative selector: {e:?}"))?;
+                if let Some(env) = self.environment {
+                    env.charge(positions.len())?;
+                }
+                let items = positions
+                    .one_based_positions()
+                    .map(|i| Number::from_integer(i, Repr::U64).map(Value::numeric))
+                    .collect::<Result<Vec<_>>>()?;
+                return Ok(Value {
+                    kind: result,
+                    data: Data::Items(items),
+                });
+            }
+            return Ok(Value::unknown(&result));
         }
         let k = NumericKind::scalar(repr);
         let values = numbers
@@ -1971,6 +2060,7 @@ impl Frame<'_> {
             site.get_or_init(|| {
                 Box::new(instruction::CheckedRange {
                     terminal,
+                    relative,
                     inputs,
                     result: value.kind.clone(),
                 })

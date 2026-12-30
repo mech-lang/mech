@@ -421,7 +421,7 @@ impl Verify<'_> {
                     if let Expr::Field(base, key, site) = target {
                         self.field(base, key, site, true)?;
                     } else {
-                        self.operand(target, true)?;
+                        self.operand(target, true, None)?;
                     }
                     self.expr(value)?;
                     if let Expr::Index(_, _, site) = target
@@ -781,10 +781,10 @@ impl Verify<'_> {
     }
 
     fn expr(&mut self, e: &Expr) -> Check {
-        self.operand(e, false)
+        self.operand(e, false, None)
     }
 
-    fn operand(&mut self, e: &Expr, write: bool) -> Check {
+    fn operand(&mut self, e: &Expr, write: bool, selector: Option<&Kind>) -> Check {
         match e {
             Expr::Cast(_, target, checked) => {
                 let cast = self.record(checked, "local conversion")?;
@@ -894,7 +894,7 @@ impl Verify<'_> {
                         ));
                     }
                     if let Some(index) = index {
-                        self.expr(index)?;
+                        self.operand(index, false, input.as_ref())?;
                     }
                 }
                 let matrix = match &plan.base {
@@ -919,8 +919,12 @@ impl Verify<'_> {
             }
             Expr::Index(x, i, site) => {
                 self.expr(x)?;
-                self.expr(i)?;
                 let plan = self.record(site, "selection")?;
+                let selector = match &plan.base {
+                    Kind::Matrix(..) => plan.indices.as_ref(),
+                    _ => None,
+                };
+                self.operand(i, false, selector)?;
                 if plan.base == Kind::String {
                     if write
                         || plan.result != Kind::String
@@ -1023,10 +1027,17 @@ impl Verify<'_> {
                     || checked.inputs.len() != bounds.len()
                     || !k.unit.is_scalar()
                     || !(k.repr.is_integer() || k.repr.is_float())
-                    || checked
-                        .inputs
-                        .iter()
-                        .any(|source| !source.unit.is_scalar() || !source.repr.lossless_to(k.repr))
+                    || (checked.relative
+                        && (selector != Some(&checked.result)
+                            || *k != NumericKind::scalar(Repr::U64)))
+                    || checked.inputs.iter().any(|source| {
+                        !source.unit.is_scalar()
+                            || if checked.relative {
+                                !(source.repr.is_integer() || source.repr.is_float())
+                            } else {
+                                !source.repr.lossless_to(k.repr)
+                            }
+                    })
                 {
                     return Err(invalid());
                 }
@@ -4532,7 +4543,9 @@ out := pick(width,j)"#,
     fn range_decisions_are_verified_before_emission() {
         use mech_syntax::document::CanonicalOperator::RangeExclusive;
         for source in ["ids<[u64]:1,3> := 1..=3", "ids<[u64]:1,3> := 1..2..=5"] {
-            for fault in ["missing", "terminal", "result", "input", "arity"] {
+            for fault in [
+                "missing", "terminal", "result", "input", "arity", "relative",
+            ] {
                 let mut module = Module::compile("ops", source, &[]).unwrap();
                 let Form::Define {
                     value: Expr::Range(_, _, site),
@@ -4546,6 +4559,10 @@ out := pick(width,j)"#,
                 *site = Site::at(&node);
                 let reason = match fault {
                     "missing" => "missing checked range decision",
+                    "relative" => {
+                        plan.relative = true;
+                        "wrong range ports"
+                    }
                     "terminal" => {
                         plan.terminal = RangeExclusive;
                         "wrong range primitive"

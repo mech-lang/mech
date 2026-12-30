@@ -89,7 +89,7 @@ impl SemanticBuilder {
         Ok(relative)
     }
 
-    fn matrix_selector_range(
+    pub(super) fn matrix_selector_range(
         &mut self,
         base: PendingValue,
         axis: usize,
@@ -185,9 +185,6 @@ impl SemanticBuilder {
         let Some(ordinals) = ordinals else {
             return Ok(None);
         };
-        let first = ordinals[0];
-        let last = *ordinals.last().expect("validated selector range");
-        let step = (ordinals.len() == 3).then(|| ordinals[1]);
         let schema = self.schema_draft_of(base)?;
         let SchemaBody::Matrix { dimensions, .. } = &schema.body else {
             return Ok(None);
@@ -203,12 +200,20 @@ impl SemanticBuilder {
         } else {
             dimensions.get(axis - 1).and_then(extent)
         };
-        // Two offsets measured from the same end have an extent independent
-        // of the base. The runtime still checks both against its actual size.
-        let upper =
-            upper.or_else(|| (first.signum() == last.signum()).then_some(u32::MAX as usize));
-        Ok(upper
-            .and_then(|upper| canonical_selector_range(upper, first, step, last, inclusive).ok())
-            .and_then(|range| u64::try_from(range.len()).ok()))
+        Ok(selector_width(upper, &ordinals, inclusive))
     }
+}
+
+/// Two offsets measured from the same end have an extent independent
+/// of the base. Runtime still checks both against the actual extent.
+pub(crate) fn selector_width(
+    upper: Option<usize>,
+    ordinals: &[i64],
+    inclusive: bool,
+) -> Option<u64> {
+    let (&first, &last) = (ordinals.first()?, ordinals.last()?);
+    let step = (ordinals.len() == 3).then(|| ordinals[1]);
+    let upper = upper.or_else(|| (first.signum() == last.signum()).then_some(u32::MAX as usize))?;
+    let range = canonical_selector_range(upper, first, step, last, inclusive).ok()?;
+    u64::try_from(range.len()).ok()
 }

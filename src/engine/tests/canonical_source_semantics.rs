@@ -4660,6 +4660,28 @@ fn check_projected_result(source: &str, expected: ValueDataDraft) {
     not(feature = "no_std")
 ))]
 #[test]
+fn checked_relative_ranges_use_the_selected_extent_for_reads_and_writes() {
+    for (selection, values) in [
+        ("xs[-1..=-2]", vec![4, 3]),
+        ("xs[2..=-1]", vec![2, 3, 4]),
+        ("xs[:,-1..=-2]", vec![4, 3]),
+        ("xs[-2..-1]", vec![3]),
+        ("xs[-1..=-2] = [9u64; 8u64]\nxs", vec![1, 2, 8, 9]),
+    ] {
+        let source = format!("~xs := [1u64 2u64 3u64 4u64]\n{selection}\n");
+        check_projected_result(
+            &source,
+            ValueDataDraft::Matrix(values.into_iter().map(ValueDataDraft::U64).collect()),
+        );
+    }
+}
+
+#[cfg(all(
+    feature = "semantic-compiler",
+    feature = "resident-artifact",
+    not(feature = "no_std")
+))]
+#[test]
 fn checked_integer_formatting_preserves_the_representation_of_refined_values() {
     for (source, expected) in [
         ("n := 12u64\nanswer := n - 2u64\nanswer<string>\n", "10"),

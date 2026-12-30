@@ -22,6 +22,8 @@ mod dimension_remap;
 use dimension_remap::Remapping as DimensionRemapping;
 #[path = "selector_ranges.rs"]
 mod selector_ranges;
+#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+pub(crate) use selector_ranges::selector_width;
 #[path = "selected_matrix_result.rs"]
 mod selected_matrix_result;
 use selected_matrix_result::selected_matrix_result_schema;

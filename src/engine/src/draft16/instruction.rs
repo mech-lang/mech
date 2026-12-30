@@ -266,6 +266,8 @@ pub(crate) struct CheckedBinary {
 /// The resolved input representations and cardinality belong to one use.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct CheckedRange {
+    /// A matrix subscript resolves signed endpoints against its own axis.
+    pub relative: bool,
     pub terminal: mech_syntax::document::CanonicalOperator,
     pub inputs: Vec<NumericKind>,
     pub result: Kind,

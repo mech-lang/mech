@@ -1529,7 +1529,7 @@ impl<'a> Frame<'a> {
                 Ok(result)
             }
             Expr::Range(bounds, terminal, checked) => {
-                self.range(bounds, *terminal, checked, expected)
+                self.range(bounds, *terminal, checked, expected, None)
             }
             Expr::Binary(x, op, y, resolved) => {
                 let peers =
