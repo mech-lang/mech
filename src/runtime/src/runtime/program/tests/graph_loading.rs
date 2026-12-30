@@ -1624,22 +1624,24 @@ fn checked_explicit_inputs_refuse_effects_before_inferred_observations() {
         .resource_provider(Box::new(sensor.clone()))
         .build_compiler()
         .unwrap();
-    for body in [
-        "~total<f64> := 5\n~> tick {\n  total = total + @src/n\n}",
-        "@sink := test://a/frame{:write(m<f64>)}\n@sink/m <- @src/n",
-        "+> missing/{value}\nanswer := @src/n",
-    ] {
-        let doc = super::canonical_planning_test_document(&format!(
-            "@src := test://a/frame{{:read(n)}}\ndistance<m> := 1\n{body}"
-        ));
-        assert!(
-            compiler
-                .compile_document_artifact_with_inputs(&doc, &BTreeMap::new(), &BTreeSet::new())
-                .is_err(),
-            "{body}"
-        );
-        assert_eq!(sensor.planned.load(SeqCst), 0, "{body}");
-        assert_eq!(sensor.reads.load(SeqCst), 0, "{body}");
+    for prefix in ["", "distance<m> := 1\n"] {
+        for body in [
+            "~total<f64> := 5\n~> tick {\n  total = total + @src/n\n}",
+            "@sink := test://a/frame{:write(m<f64>)}\n@sink/m <- @src/n",
+            "+> missing/{value}\nanswer := @src/n",
+        ] {
+            let doc = super::canonical_planning_test_document(&format!(
+                "@src := test://a/frame{{:read(n)}}\n{prefix}{body}"
+            ));
+            assert!(
+                compiler
+                    .compile_document_artifact_with_inputs(&doc, &BTreeMap::new(), &BTreeSet::new())
+                    .is_err(),
+                "{body}"
+            );
+            assert_eq!(sensor.planned.load(SeqCst), 0, "{body}");
+            assert_eq!(sensor.reads.load(SeqCst), 0, "{body}");
+        }
     }
 }
 

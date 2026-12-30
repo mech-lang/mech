@@ -1062,20 +1062,43 @@ impl<'a> ProgramCompilerView<'a> {
             _ => Ok(program),
         };
         #[cfg(all(feature = "compiler", not(feature = "no_std")))]
-        if frontend.needs_type_environment(&document.document()) {
+        if !matches!(projection, DocumentProjection::Root { .. })
+            || frontend.needs_type_environment(&document.document())
+        {
             let entry = match projection {
                 DocumentProjection::Root { unit, .. } => Some(unit.entry_name()),
                 _ => None,
             };
+            let writes =
+                matches!(projection, DocumentProjection::Inputs(_)).then_some(&requests.writes);
             if entry.is_none() && !requests.writes.is_empty() {
-                return Err(canonical_compilation_error(
-                    "detached projections cannot stage provider writes",
-                ));
+                let Some(writes) = writes else {
+                    return Err(canonical_compilation_error(
+                        "detached projections cannot stage provider writes",
+                    ));
+                };
+                // Before asking a sensor for a representative, reject a sink
+                // that cannot supply a contract. The artifact still checks the
+                // concrete payload and protocol at schema preflight.
+                if !requests.reads.is_empty() {
+                    let resolver = ResidentExternalContractResolver::new(self.resources);
+                    for request in writes.values() {
+                        let requirement = ApplicationRequirement::Resource(request.clone());
+                        if mech_engine::ExternalRequirementContractResolver::resolve_external_contract(
+                            &resolver, &requirement,
+                        )?.is_none() {
+                            return Err(canonical_compilation_error(format!(
+                                "provider {} has no contract for {}",
+                                request.base_uri, request.path
+                            )));
+                        }
+                    }
+                }
             }
             let mut inferred = CanonicalDocumentRequests::default();
             let mut planning_error = None;
             let (live, defaults) = frontend
-                .compile_document_projection_with_schemas(
+                .compile_document_projection_with_grants(
                     entry.unwrap_or("main"),
                     &document.document(),
                     Arc::clone(&self.function_catalog),
@@ -1084,6 +1107,7 @@ impl<'a> ProgramCompilerView<'a> {
                     published,
                     self.graph_options,
                     entry.is_none().then_some(&requests.reads),
+                    writes,
                     modules,
                     |provider, path| {
                         let mut lookup = || {
@@ -1130,34 +1154,42 @@ impl<'a> ProgramCompilerView<'a> {
         let (read_schemas, samples) =
             requests.plan(|read| self.resources.plan_read(read).map(Some))?;
         schemas.extend(read_schemas);
-        let (live, defaults) = if matches!(projection, DocumentProjection::Inputs(_)) {
-            frontend.compile_document_with_input_defaults(
-                &document.document(),
-                Arc::clone(&self.function_catalog),
-                schemas,
-                requests.writes.clone(),
-                external,
-            )
-        } else {
-            let compile = if matches!(projection, DocumentProjection::Root { interactive: true, .. }) {
-                CanonicalSourceFrontend::compile_interactive_document_with_planning_contract_schema_drafts
-            } else {
-                CanonicalSourceFrontend::compile_document_with_planning_contract_schema_drafts
-            };
-            compile(
-                frontend,
-                &document.document(),
-                Arc::clone(&self.function_catalog),
-                schemas,
-                requests.writes.clone(),
-                external,
-                published,
-                modules.unwrap_or(&empty),
-            )
-                .map(|program| (program, None))
+        #[cfg(not(all(feature = "compiler", not(feature = "no_std"))))]
+        if let DocumentProjection::Inputs(_) = projection {
+            let (live, defaults) = frontend
+                .compile_document_with_input_defaults(
+                    &document.document(),
+                    Arc::clone(&self.function_catalog),
+                    schemas,
+                    requests.writes.clone(),
+                    external,
+                )
+                .map_err(|error| canonical_compilation_error(error.to_string()))?;
+            return Ok((live, defaults, samples));
         }
+        let compile = if matches!(
+            projection,
+            DocumentProjection::Root {
+                interactive: true,
+                ..
+            }
+        ) {
+            CanonicalSourceFrontend::compile_interactive_document_with_planning_contract_schema_drafts
+        } else {
+            CanonicalSourceFrontend::compile_document_with_planning_contract_schema_drafts
+        };
+        let live = compile(
+            frontend,
+            &document.document(),
+            Arc::clone(&self.function_catalog),
+            schemas,
+            requests.writes.clone(),
+            external,
+            published,
+            modules.unwrap_or(&empty),
+        )
         .map_err(|error| canonical_compilation_error(error.to_string()))?;
-        Ok((select(live)?, defaults, samples))
+        Ok((select(live)?, None, samples))
     }
 
     fn bind_planning_projection(
@@ -1307,12 +1339,17 @@ impl<'a> ProgramCompilerView<'a> {
                 .resources
                 .resident_provider_binding(&site.request.base_uri)?;
             if site.request.intent == ResourceIntent::Read {
-                validate_artifact_resource_schema_contract(
-                    &site,
-                    binding.semantic_read_contract()?,
-                )?;
+                let cached = checked_reads.get(site.request);
+                // A planning-only provider can supply an inferred schema
+                // without overriding the default observation contract. Only
+                // the exact planned request may use that default. Resident
+                // admission still requires an explicit provider contract.
+                let contract = binding
+                    .semantic_read_contract()?
+                    .or_else(|| cached.map(|_| crate::resource_observation_contract()));
+                validate_artifact_resource_schema_contract(&site, contract)?;
                 let planned;
-                let representative = if let Some(value) = checked_reads.get(site.request) {
+                let representative = if let Some(value) = cached {
                     value
                 } else {
                     planned = self.resources.plan_read(RuntimeResourceReadRequest {

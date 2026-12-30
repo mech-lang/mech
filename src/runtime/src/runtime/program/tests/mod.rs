@@ -9383,32 +9383,58 @@ fn canonical_static_projection_preserves_index_storage() {
 }
 
 #[test]
+fn canonical_static_projection_validates_every_annotated_input_occurrence() {
+    let mut compiler = RuntimeBuilder::new()
+        .function_catalog(mech_stdlib::source_native_plan_catalog())
+        .build_compiler()
+        .unwrap();
+    let supplied = BTreeMap::from([("port".to_owned(), RuntimeHostInputValue::F64(40.0))]);
+    let document = canonical_planning_test_document(
+        "tag<m> := 1\nunused := missing<f64> + 1.0\nanswer := port<f64> + 2.0\n",
+    );
+    assert_eq!(
+        compiler
+            .evaluate_static_document_symbols_with_inputs(&document, &supplied, &["answer"])
+            .unwrap(),
+        BTreeMap::from([("answer".to_owned(), RuntimeHostInputValue::F64(42.0))])
+    );
+    let conflict =
+        canonical_planning_test_document("tag<m> := 1\nfirst := port<f64>\nanswer := port<bool>\n");
+    let error = compiler
+        .evaluate_static_document_symbols_with_inputs(&conflict, &supplied, &["answer"])
+        .unwrap_err();
+    assert!(format!("{error:?}").contains("source-semantics/conflicting-input-kind"));
+}
+
+#[test]
 fn canonical_static_projection_drops_unrelated_unbound_inputs() {
     let mut compiler = RuntimeBuilder::new()
         .function_catalog(mech_stdlib::source_native_plan_catalog())
         .build_compiler()
         .unwrap();
-    for expression in ["42.0", "used<f64>", "used<f64> + 2.0"] {
-        let document = canonical_planning_test_document(&format!(
-            "other := unused<f64> + 1.0\nanswer := {expression}\n"
-        ));
-        let inputs = if expression == "42.0" {
-            BTreeMap::new()
-        } else {
-            BTreeMap::from([("used".to_owned(), RuntimeHostInputValue::F64(40.0))])
-        };
-        let result = compiler
-            .evaluate_static_document_symbols_with_inputs(&document, &inputs, &["answer"])
-            .unwrap();
-        let expected = if expression == "used<f64>" {
-            40.0
-        } else {
-            42.0
-        };
-        assert_eq!(
-            result,
-            BTreeMap::from([("answer".to_owned(), RuntimeHostInputValue::F64(expected))])
-        );
+    for prefix in ["", "tag<m> := 1\n"] {
+        for expression in ["42.0", "used<f64>", "used<f64> + 2.0"] {
+            let document = canonical_planning_test_document(&format!(
+                "{prefix}other := unused<f64> + 1.0\nanswer := {expression}\n"
+            ));
+            let inputs = if expression == "42.0" {
+                BTreeMap::new()
+            } else {
+                BTreeMap::from([("used".to_owned(), RuntimeHostInputValue::F64(40.0))])
+            };
+            let result = compiler
+                .evaluate_static_document_symbols_with_inputs(&document, &inputs, &["answer"])
+                .unwrap();
+            let expected = if expression == "used<f64>" {
+                40.0
+            } else {
+                42.0
+            };
+            assert_eq!(
+                result,
+                BTreeMap::from([("answer".to_owned(), RuntimeHostInputValue::F64(expected))])
+            );
+        }
     }
     let document =
         canonical_planning_test_document("answer := 42.0\nsafe! := checked<f64> > 0.0\n");
