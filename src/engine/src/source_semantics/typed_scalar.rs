@@ -1458,16 +1458,27 @@ impl<'g> Scalars<'g> {
             message,
             anchor: SourceSemanticAnchor::for_node(syntax),
         };
-        // A closed pattern subject already carries all explicit data
-        // arguments. Sampled reads and varying carriers need additional
-        // fields, as do arms which read a formal they did not bind.
+        // A closed match re-enters at its subject, so only the current
+        // arm's bindings are available. Sampled reads and varying shapes
+        // already use a separate argument frame refreshed on every visit.
         if let Body::Match(arms) = &body.body
-            && arms.iter().all(|arm| arm.parameters.get().is_some())
             && inputs.reads.is_empty()
             && !fields
                 .iter()
                 .any(|(_, schema)| function_argument_shape::keeps_recursive_declaration(schema))
         {
+            for arm in arms {
+                if let Some(parameter) = &arm.capture {
+                    return Err(SourceSemanticError::recursive_capture(
+                        &body.name,
+                        parameter,
+                        arm.parameters.source.as_ref().unwrap_or(syntax),
+                    ));
+                }
+                if arm.parameters.get().is_none() {
+                    return Err(self.error("missing recursive pattern bindings"));
+                }
+            }
             let packed = arguments.len() != 1;
             let subject = self.builder.pack_tuple(arguments, syntax)?;
             return self.builder.with_pattern_frame(

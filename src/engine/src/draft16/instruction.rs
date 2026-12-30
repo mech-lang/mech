@@ -181,9 +181,10 @@ pub(crate) enum ArmPattern {
 pub(crate) struct Arm {
     pub bare_integer: bool,
     pub pattern: ArmPattern,
-    /// Bindings in subject order. A recursive function can also need the
-    /// enclosing scope when the match does not bind all used formals.
+    /// Bindings in subject order. Only a separately packed argument
+    /// frame can supply a parameter absent from the arm's pattern.
     pub parameters: Site<Vec<(usize, String)>>,
+    pub capture: Option<String>,
     pub guard: Option<Expr>,
     pub value: Expr,
 }
@@ -1725,6 +1726,7 @@ impl Module {
         Ok(Arm {
             bare_integer: crate::source_semantics::bare_decimal(&arm.value).is_some(),
             parameters: Site::at(&arm.value),
+            capture: None,
             pattern,
             guard: operand(&arm.guard)?,
             value: self.resolve_operand(&arm.value)?,
@@ -1769,7 +1771,23 @@ impl Module {
                         let tuple_subject = signature.inputs.len() == 1
                             && matches!(signature.inputs[0].kind, Kind::Tuple(_));
                         let mut lowered = self.lower_arm(&arm, tuple_subject)?;
-                        let mut parameters = self.is_recursive(&f.name).then(Vec::new);
+                        let recursive = self.is_recursive(&f.name);
+                        if recursive {
+                            lowered.capture = crate::source_semantics::recursive_arm_capture(
+                                arm.pattern.as_ref(),
+                                arm.guard.as_ref(),
+                                &arm.value,
+                                signature
+                                    .inputs
+                                    .iter()
+                                    .filter(|p| {
+                                        !matches!(p.kind, Kind::Context(_) | Kind::Function(_))
+                                    })
+                                    .filter_map(|p| p.name.as_deref()),
+                            )?;
+                        }
+                        let mut parameters =
+                            (recursive && lowered.capture.is_none()).then(Vec::new);
                         for (i, param) in signature.inputs.iter().enumerate() {
                             let Some(name) = param.name.as_deref() else {
                                 continue;
@@ -1787,13 +1805,6 @@ impl Module {
                                 fields[i] = None;
                                 if let Some(bound) = &mut parameters {
                                     bound.push((i, name.to_owned()));
-                                }
-                            } else if parameters.is_some() {
-                                for node in arm.guard.iter().chain([&arm.value]) {
-                                    if crate::source_semantics::references_variable(node, name)? {
-                                        parameters = None;
-                                        break;
-                                    }
                                 }
                             }
                         }

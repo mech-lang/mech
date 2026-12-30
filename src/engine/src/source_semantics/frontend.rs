@@ -1,6 +1,6 @@
 #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 pub(crate) use document_lowering::{
-    document_functions::{function_call_sites, recursive, references_variable},
+    document_functions::{function_call_sites, recursive, recursive_arm_capture},
     document_imports::CatalogScope,
 };
 #[path = "ordered_effects.rs"]

@@ -1812,7 +1812,7 @@ impl Verify<'_> {
                     return Err(Failure(None, "missing recursive arm".into()));
                 }
                 for (arm, source) in arms.iter().zip(declared) {
-                    if arm.parameters != source.parameters {
+                    if arm.parameters != source.parameters || arm.capture != source.capture {
                         return Err(Failure(
                             source.parameters.source.clone(),
                             "inconsistent recursive arm bindings".into(),

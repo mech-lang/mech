@@ -495,10 +495,48 @@ fn contains_invariant(
     Ok(false)
 }
 
-pub(crate) fn references_variable(
-    node: &SyntaxNode,
-    name: &str,
-) -> Result<bool, SourceSemanticError> {
+/// A recursive pattern call rebinds its argument from this visit's
+/// payload. Only a free use can read the earlier invocation's subject.
+pub(crate) fn recursive_arm_capture<'a>(
+    pattern: Option<&PatternSyntax>,
+    guard: Option<&SyntaxNode>,
+    value: &SyntaxNode,
+    parameters: impl IntoIterator<Item = &'a str>,
+) -> Result<Option<String>, SourceSemanticError> {
+    let mut bindings = Vec::new();
+    if let Some(pattern) = pattern {
+        collect_pattern_bindings(pattern, &mut bindings)?;
+    }
+    for name in parameters {
+        if bindings.iter().any(|binding| binding.name == name) {
+            continue;
+        }
+        for node in guard.into_iter().chain([value]) {
+            if references_variable(node, name)? {
+                return Ok(Some(name.to_owned()));
+            }
+        }
+    }
+    Ok(None)
+}
+
+impl SourceSemanticError {
+    pub(in crate::source_semantics) fn recursive_capture(
+        name: &str,
+        parameter: &str,
+        node: &SyntaxNode,
+    ) -> Self {
+        Self {
+            code: "source-semantics/recursive-function-capture",
+            message: format!(
+                "recursive function {name} must bind parameter {parameter} in every arm that reads it"
+            ),
+            anchor: SourceSemanticAnchor::for_node(node),
+        }
+    }
+}
+
+fn references_variable(node: &SyntaxNode, name: &str) -> Result<bool, SourceSemanticError> {
     references_free_variable(node, name, false)
 }
 
@@ -1621,22 +1659,17 @@ impl SemanticBuilder {
             .collect::<Result<Vec<_>, SourceSemanticError>>()?;
         if recursive.is_some() {
             for arm in &arms {
-                let mut bindings = Vec::new();
-                if let Some(pattern) = &arm.pattern {
-                    collect_pattern_bindings(pattern, &mut bindings)?;
-                }
-                for parameter in &self.scope_definitions {
-                    if !bindings.iter().any(|binding| &binding.name == parameter)
-                        && references_variable(arm.body.syntax(), parameter)?
-                    {
-                        return Err(SourceSemanticError {
-                            code: "source-semantics/recursive-function-capture",
-                            message: format!(
-                                "recursive function {name} must bind parameter {parameter} in every arm that reads it"
-                            ),
-                            anchor: SourceSemanticAnchor::for_node(&arm.syntax),
-                        });
-                    }
+                if let Some(parameter) = recursive_arm_capture(
+                    arm.pattern.as_ref(),
+                    None,
+                    arm.body.syntax(),
+                    self.scope_definitions.iter().map(String::as_str),
+                )? {
+                    return Err(SourceSemanticError::recursive_capture(
+                        name,
+                        &parameter,
+                        &arm.syntax,
+                    ));
                 }
             }
         }
