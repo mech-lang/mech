@@ -8179,8 +8179,8 @@ features and toolchains as the [preceding checks](#reproduction). The set cases 
 
 ### Compiler merge tracker
 
-**141 of 188 original failures recovered (75%).** At `dccbcc5bb5` the
-isolated trial passed 1,546 tests and failed 47. No previously passing
+**154 of 188 original failures recovered (81.9%).** At `0d19de4eca` the
+isolated trial passed 1,562 tests and failed 34. No previously passing
 test failed and no tests went missing or were ignored. Production
 still uses `compile_document_with_options` for four document entry
 points. The trial changes those calls in a separate checkout to use
@@ -8221,36 +8221,45 @@ remains open.
 | `e48d970ad7` checked generator layouts | 1,540 | 50 | 138 | 0 | 0 |
 | `ca0bb816dd` lexical scope and owner transfers | 1,545 | 47 | 141 | 0 | 0 |
 | `dccbcc5bb5` specialized row widths | 1,546 | 47 | 141 | 0 | 0 |
+| Coordinate and range checks during development | 1,552 | 43 | 145 | 0 | 0 |
+| Filter context and matrix edits during development | 1,555 | 40 | 151 | 3 | 0 |
+| Preserved axes during development | 1,560 | 35 | 153 | 0 | 0 |
+| Unfiltered widths before the orbit rerun | 1,562 | 34 | 154 | 0 | 0 |
+| `73f3eb4129` combination result axes | 1,561 | 35 | 153 | 0 | 0 |
+| `0d19de4eca` snapshot combinations | 1,562 | 34 | 154 | 0 | 0 |
 
 `scripts/draft16_merge_progress.py` at `ee83a4e495` pins the sorted
 suite, name and outcome of all 1,560 original tests. Credit requires
-the same test in the same suite to pass. The additional 33 tests
+the same test in the same suite to pass. The additional 36 tests
 pass and contribute only to the total passed. The script rejects
 incomplete, filtered and duplicate results. Use `--json` for names.
 
 | Where the trial still fails | Count |
 | --- | ---: |
-| Document state | 16 |
-| Source semantics | 17 |
-| Engine library | 9 |
+| Document state | 5 |
+| Source semantics | 16 |
+| Engine library | 8 |
 | Source completion | 5 |
 
 The call literal context and source review suites now pass in full.
 All five library and 19 integration failures in the EKF group remain
-recovered. The 47 open cases include selector geometry and failure
-timing (9), set, table and tuple conversions (7), definitions and
-imports (7), pattern functions on collections (7), matrix storage
-and shapes (6), recursion (5), range and literal conversion (4), one nested
-container and one captured constant. These groupings describe tests.
-Several groups may share a cause.
+recovered. The 34 open cases include set, table and tuple
+conversions (7), definitions and imports (7), pattern functions on
+collections (7), recursion (5), matrix shapes and storage (3), range
+and literal conversion (3), a nested container and a captured
+constant. These groups describe tests. Several may share a cause.
 
 #### Reading the three counts
 
 At 188 of 188, the trial would pass every original failure with the
 four entry points redirected. It must also preserve all other tests.
-The trial omits the caller's resource writes, external definitions,
-published bindings and resolved source modules. The projection
-receives no explicit read or write grants.
+The [four callers](https://github.com/mech-lang/mech/blob/0d19de4ecaf3205868c19574272f14ac44e1ce8b/src/engine/src/source_semantics/document_lowering.rs#L703-L773)
+already supply empty resource writes, external definitions,
+published bindings and resolved modules. The trial passes no
+explicit read or write grants. [Retained results and planning](https://github.com/mech-lang/mech/blob/0d19de4ecaf3205868c19574272f14ac44e1ce8b/src/engine/src/source_semantics/frontend.rs#L1610-L1663),
+[runtime grants](https://github.com/mech-lang/mech/blob/0d19de4ecaf3205868c19574272f14ac44e1ce8b/src/runtime/src/runtime/program/compiler.rs#L1092-L1114)
+and [linked roots](https://github.com/mech-lang/mech/blob/0d19de4ecaf3205868c19574272f14ac44e1ce8b/src/runtime/src/runtime/program/compiler.rs#L1694-L1710)
+have separate callers. The redirect leaves those paths in place.
 Before removing separate production routing, check real callers,
 imports, diagnostics, publication order and artifact behavior after
 the cutover. An unrelated import must leave results and failure
@@ -8263,6 +8272,130 @@ before use. The [release checklist](https://github.com/mech-lang/mech/issues/103
 separately has 19 of 38 required issues closed. Completing these
 counts leaves review, the ordered landing of the stack and verification
 on `integration/v0.4` as distinct steps.
+
+#### Matrix selection, live edits and combination results
+
+Between `969cdf7dbd` and `0d19de4eca` the checked route recovered 13
+more original failures. All 14 selected tests failed in the first
+focused run. The captured-constant case still fails. The test expects
+an `f64` constant for a schema corruption check after folding.
+
+| Revision | Change for [#1034](https://github.com/mech-lang/mech/issues/1034) | Production lines added / removed | Test lines added / removed |
+| --- | --- | ---: | ---: |
+| `947229adc6` | Shared coordinate bounds and view-relative positions | 96 / 27 | 68 / 0 |
+| `d6404e2a29` | Integer evidence at ordinal uses | 120 / 50 | 105 / 0 |
+| `814758069f` | Evidence for the current matrix version | 107 / 24 | 0 / 0 |
+| `4ed9a4ac29` | Preserve axes and check each promoted store | 36 / 28 | 57 / 5 |
+| `73f3eb4129` | Shared filter context and operator diagnostics, verified widths | 229 / 125 | 0 / 0 |
+| `0d19de4eca` | Propagate snapshot layout to combinations | 4 / 2 | 19 / 0 |
+| Cumulative diff | `git diff --numstat 969cdf7dbd 0d19de4eca` | 563 / 227 | 244 / 0 |
+
+Each revision is compared with its parent. The cumulative row counts
+inline tests in the selector, verifier and comprehension modules as
+tests. The retirement audit still exits 1. The seven original files
+at `7e6bf7f6fa` totaled 4,754 lines. Three remain with 5,708 lines,
+up eight from `969cdf7dbd`. The audit found no named symbol hits.
+No document entry point or legacy file was retired in this range.
+
+**Coordinate edits.** The old gather check rejected a matrix of
+coordinate pairs. `CheckedSelection::gather_cell` now checks the rank
+and element kind. `Scalars::matrix_selector` and
+`SemanticBuilder::lower_coordinate_selector` both use
+`SemanticBuilder::coordinate_indices` on the selected view.
+`Frame::coordinate_offset` and the resident `coordinate_indices`
+use the same portable column-major calculation in
+`mech_core::selector::coordinate_ordinal`. The resident copy of that
+arithmetic is gone. `signed_positional_ordinal` and checked floating
+coordinates share `signed_float_ordinal`. The new public test repeats
+a coordinate, rejects two invalid turns without publishing the earlier
+edit or staging effects, and then retries. The row goes from [3, 5]
+to [33, 6], stays there on both failures and ends at [63, 7].
+
+**Range uses.** An ordinary generator over `1..3` formerly produced
+unsigned values in the trial. It now yields floating-point values.
+`Frame::integer_grid` identifies open integer lanes that survive a
+filter unchanged. `Frame::position_input` can give a selection an
+unsigned view without converting the stored generator. The document
+builder's separate `unsigned_range_filter` method is gone. The
+document and checked comprehension callers use the same filter rule
+with their respective name lookups. An intermediate run lost the
+unsigned filter case and the next run recovered it. The runtime
+test gathers columns with three, two, one and zero rows.
+
+**Edits and failure timing.** A retained sample could make a later
+read look constant. That caused an early zero-divisor error and
+allowed the checker to rely on stale values. `Binding::begin_edit`
+preserves axes and the initial seed. The edited binding loses its
+known contents. A candidate sample can still diagnose a proven
+integer overflow. Promoted floating-point results encounter the
+integer store check on each selected occurrence. Invalid positions
+in a live edit abort the candidate. The verifier caught three cases
+where discarding contents had also discarded address evidence.
+`4ed9a4ac29` keeps the axes when composing the addresses.
+
+**Widths and layout.** Matrix blocks now enter the join before the
+result is converted to the receiver. `CheckedIteration` checks the
+unfiltered width against the generator. A known mismatch fails
+during checking. The checked call and ordinary operator paths use
+`operator_diagnostic`. The runtime preflight found four orbit failures
+and a changed overflow diagnostic. Restoring the fixed result of
+`n-choose-k` for a represented input and a closed count keeps the
+orbit gather at one row of 45 entries. The focused rerun passed all
+ten tests, including candidate rejection.
+
+That width fix exposed a separate storage error at `73f3eb4129`.
+For four values taken two at a time, the checker correctly predicted
+a 2 by 6 result. The resident binder chose a dense output for an
+input supplied as a snapshot. The existing snapshot propagation in
+`resident/general` now covers matrix combinations. The regression
+checks all twelve values after activation and on the next turn, with
+and without an unrelated unit declaration. The trial regained the
+combination test. The original 13 newly passing test bodies match
+both `75945b6f4c` and `969cdf7dbd`. Of 34 remaining diagnostic
+excerpts, 33 are unchanged. The tuple-row join now reaches a missing
+`matrix/horzcat` operator at the same source location.
+
+**Local checks at `0d19de4eca`.** The production runs passed 1,596
+engine tests, 1,798 runtime tests and 36 caller tests. The trial
+ran the same 1,596 engine tests, matched by suite and name. The manual
+runtime profiler was ignored. Five partial C-0603 rows name 21
+tests. All 17 engine tests on these rows passed on both routes.
+The three public runtime tests and the core ordinal test passed.
+The reference audit checked 577 credited rows from 88 revisions.
+
+The full core library passed 498 tests, syntax passed 615 and the
+compiler-only engine run passed 630. These counts overlap.
+Six engine profiles, core `no_std`, the engine test build, two
+architecture checks and 85 Python tests passed. The matrix checks
+ran on the interpreter, resident CPU, native JIT and Metal with
+optimizations off and on. Each used source and decoded bytecode.
+These comparisons cover values and failures. The counters reset on
+each load and show zero dispatched kernels for the last matrix harness
+case. In the separate Metal controls, the filtered dot product used five
+kernels with optimizations off and two with them on. The final live
+sum used one kernel in both configurations.
+
+The native run passed 63 tests, failed 11 and ignored two. All 11
+failure messages and locations matched the preceding checkpoint.
+Seven compiler errors, two backend errors and two assertion failures
+remain under [#1055](https://github.com/mech-lang/mech/issues/1055).
+Both local #1031 array rehearsals passed 21 tests with the earlier
+driver correction. The full PolyBench corpus was excluded. The code
+applied cleanly to both saved integration candidates. The original
+#1000 and #1001 heads still conflict in five files. The direct #1030
+and #1031 comparison conflicts in `polybench_qualification.rs`.
+Hosted CI remains deferred.
+
+Use the first three commands for production controls. The trial
+meter requires the baseline and complete logs of all 11 binaries
+from the disposable checkout.
+
+```sh
+cargo test --locked --offline -p mech-core --features full --lib coordinate_ordinal_checks_the_flattened_portable_limit
+cargo test --locked --offline -p mech-engine --features full_compiler,serde,resident-artifact,mech-core/full --lib -- coordinates_use_their_own_axis filters_preserve_integral_lanes checked_matrix_edits_retain_the_seed
+cargo test --locked --offline -p mech-runtime --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks,compute --test draft16_graph -- coordinate_updates_recheck_the_view filtered_integer_gathers_keep_live_column_lengths fixed_combination_axes_preserve_snapshot_inputs
+python3 -B scripts/draft16_merge_progress.py cut-sets.log consolidated.log
+```
 
 #### Dynamic payloads and collection bindings
 
