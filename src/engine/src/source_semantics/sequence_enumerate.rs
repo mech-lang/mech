@@ -166,11 +166,10 @@ impl SemanticBuilder {
         let function = node_text(function.syntax())?;
         if !self.is_sequence_enumerate(&function)
             || self.has_document_callable(&function)
-            || self.resolved_source_modules.iter().any(|module| {
-                function
-                    .strip_prefix(module)
-                    .is_some_and(|suffix| suffix.starts_with('/'))
-            })
+            || document_lowering::document_imports::source_module_owns(
+                &self.resolved_source_modules,
+                &function,
+            )
         {
             return Ok(false);
         }

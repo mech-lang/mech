@@ -1,7 +1,7 @@
 #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 pub(crate) use document_lowering::{
     document_functions::{function_call_sites, recursive, recursive_arm_capture},
-    document_imports::CatalogScope,
+    document_imports::{CatalogScope, admit_catalog_call},
 };
 #[path = "ordered_effects.rs"]
 mod ordered_effects;
@@ -6193,18 +6193,12 @@ impl SemanticBuilder {
                 // Resolve the callable before lowering arguments. A rejected name
                 // must not allocate nested calls or constants in this builder.
                 let document_callable = self.has_document_callable(&function_name);
-                if !document_callable && self.resolved_source_modules.iter().any(|module| {
-                    function_name
-                        .strip_prefix(module)
-                        .is_some_and(|suffix| suffix.starts_with('/'))
-                }) {
-                    return Err(SourceSemanticError {
-                        code: "source-semantics/source-module-value-not-callable",
-                        message: format!(
-                            "{function_name} belongs to a resolved source module, not a catalog function"
-                        ),
-                        anchor: SourceSemanticAnchor::for_node(function.syntax()),
-                    });
+                if !document_callable {
+                    document_lowering::document_imports::admit_catalog_call(
+                        &self.resolved_source_modules,
+                        &function_name,
+                        function.syntax(),
+                    )?;
                 }
                 let arguments = self.required(
                     value.arguments(),

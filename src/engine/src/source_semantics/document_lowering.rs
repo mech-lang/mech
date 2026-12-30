@@ -292,12 +292,11 @@ impl CanonicalSourceFrontend {
             ProjectionResources::Granted { reads, .. } => reads,
         };
         let setup = |message| internal(SourceSemanticAnchor::for_node(document.syntax()), message);
-        let mut module = Module::empty(
-            entry,
-            document.syntax(),
-            CatalogScope::new(catalog.clone()).map_err(setup)?,
-        )
-        .map_err(setup)?;
+        let mut scope = CatalogScope::new(catalog.clone()).map_err(setup)?;
+        if let Some(roots) = value_modules {
+            scope.resolved_source_modules.clone_from(roots);
+        }
+        let mut module = Module::empty(entry, document.syntax(), scope).map_err(setup)?;
         module.external_definitions.clone_from(external);
         module.open_document =
             matches!(resources, ProjectionResources::Granted { reads: None, .. });

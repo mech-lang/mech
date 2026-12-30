@@ -2895,6 +2895,11 @@ impl Frame<'_> {
                 .chain(self.captures.keys())
                 .map(String::as_str)
                 .collect::<Vec<_>>();
+            let excluded = scope
+                .resolved_source_modules
+                .iter()
+                .map(String::as_str)
+                .collect::<Vec<_>>();
             match scope.names.select_source_member(
                 catalog,
                 Some(&actual),
@@ -2903,6 +2908,7 @@ impl Frame<'_> {
                 call_arity,
                 crate::ReceiverMemberQuery {
                     excluded_names: &shadowed,
+                    excluded_module_roots: &excluded,
                     ..Default::default()
                 },
                 false,

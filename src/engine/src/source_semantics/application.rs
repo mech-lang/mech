@@ -183,18 +183,11 @@ impl SemanticBuilder {
             call.carrier_schema(arguments.carrier, stage)?;
             return Ok(ApplicationCallable::Document(Box::new(call)));
         }
-        if self.resolved_source_modules.iter().any(|module| {
-            name.strip_prefix(module)
-                .is_some_and(|suffix| suffix.starts_with('/'))
-        }) {
-            return Err(SourceSemanticError {
-                code: "source-semantics/source-module-value-not-callable",
-                message: format!(
-                    "{name} belongs to a resolved source module, not a catalog function"
-                ),
-                anchor: SourceSemanticAnchor::for_node(syntax),
-            });
-        }
+        document_lowering::document_imports::admit_catalog_call(
+            &self.resolved_source_modules,
+            name,
+            syntax,
+        )?;
         let (name, declaration) = self.named_call_declaration(name, syntax)?;
         Ok(ApplicationCallable::Catalog(CatalogCall::resolve(
             name,

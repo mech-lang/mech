@@ -2,6 +2,31 @@
 use super::*;
 use mech_syntax::document::{CanonicalModuleImportBodySyntax, ModuleImportSyntax};
 
+/// Value modules own their qualified spellings before catalog lookup.
+/// A similarly named module is independent unless a slash separates it
+/// from the item. A local or linked callable is resolved before this step.
+pub(crate) fn source_module_owns(roots: &BTreeSet<String>, name: &str) -> bool {
+    name.match_indices('/')
+        .any(|(index, _)| roots.contains(&name[..index]))
+}
+
+pub(crate) fn admit_catalog_call(
+    roots: &BTreeSet<String>,
+    name: &str,
+    site: &SyntaxNode,
+) -> Result<(), SourceSemanticError> {
+    if !source_module_owns(roots, name) {
+        return Ok(());
+    }
+    let function = mech_syntax::document::FunctionCallSyntax::cast(site.clone())
+        .and_then(|call| call.function());
+    Err(SourceSemanticError {
+        code: "source-semantics/source-module-value-not-callable",
+        message: format!("{name} belongs to a resolved source module, not a catalog function"),
+        anchor: SourceSemanticAnchor::for_node(function.as_ref().map_or(site, AstNode::syntax)),
+    })
+}
+
 impl Declarations {
     pub(crate) fn bind_function(
         &mut self,
@@ -321,6 +346,7 @@ mod catalog {
     pub(crate) struct CatalogScope {
         pub distribution: Option<Arc<FunctionCatalog>>,
         pub names: FunctionEnvironment,
+        pub resolved_source_modules: BTreeSet<String>,
     }
 
     impl std::fmt::Debug for CatalogScope {
@@ -343,6 +369,7 @@ mod catalog {
             Ok(Self {
                 distribution: catalog,
                 names,
+                resolved_source_modules: BTreeSet::new(),
             })
         }
 

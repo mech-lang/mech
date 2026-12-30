@@ -840,6 +840,20 @@ impl Frame<'_> {
         } else {
             None
         };
+        let symbol = site.and_then(instruction::Site::catalog_operator);
+        let catalog_candidate = machine.is_none()
+            && symbol.is_none()
+            && !self.module.symbols.contains_key(name)
+            && !self.locals.bindings.contains_key(name)
+            && !self.captures.contains_key(name);
+        if catalog_candidate {
+            crate::source_semantics::admit_catalog_call(
+                &self.module.catalog.resolved_source_modules,
+                name,
+                site.and_then(|site| site.source.as_ref())
+                    .unwrap_or(&self.module.source),
+            )?;
+        }
         let export = self
             .module
             .builtins
@@ -865,19 +879,13 @@ impl Frame<'_> {
                 format!("{name} has no named parameters"),
             ));
         }
-        let symbol = site.and_then(instruction::Site::catalog_operator);
         if machine.is_none()
             && symbol.is_none()
             && let Some(Export::Constructor(decl)) = self.module.symbols.get(name)
         {
             return self.construct(decl, args, site);
         }
-        let operation = if machine.is_none()
-            && symbol.is_none()
-            && !self.module.symbols.contains_key(name)
-            && !self.locals.bindings.contains_key(name)
-            && !self.captures.contains_key(name)
-        {
+        let operation = if catalog_candidate {
             if let Some(export) = export {
                 Some(export)
             } else if let Some((_, component)) = crate::numeric_storage::Component::resolve(name) {
