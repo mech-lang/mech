@@ -817,24 +817,34 @@ impl Frame<'_> {
                 set,
                 checked: site,
                 value,
-                generators,
-                guard,
+                clauses,
             } => {
-                let Some(((pattern, source), rest)) = generators.split_first() else {
-                    return Err("missing comprehension generator".into());
+                use mech_syntax::document::{AstNode, ComprehensionQualifierSyntax};
+                let order = if let Some(plan) = site.get() {
+                    plan.order.clone()
+                } else {
+                    let node = site.source.as_ref().ok_or("missing comprehension source")?;
+                    let qualifiers = node
+                        .children()
+                        .filter_map(ComprehensionQualifierSyntax::cast)
+                        .collect::<Vec<_>>();
+                    if qualifiers.len() != clauses.len() {
+                        return Err("inconsistent comprehension syntax".into());
+                    }
+                    crate::source_semantics::qualifier_order(&qualifiers, |name| {
+                        self.locals.bindings.contains_key(name)
+                            || self.captures.contains_key(name)
+                            || self.module.symbols.contains_key(name)
+                    })
+                    .map_err(|error| format!("{}: {}", error.code, error.message))?
                 };
-                // Evaluate the first source in the outer lexical scope, but
-                // include its effects in the same write check as the body.
-                let outer = std::mem::take(&mut self.flow);
-                let first = self.generator_source(source);
-                let source_flow = std::mem::replace(&mut self.flow, outer);
-                let collection = first?;
-                let element = self.element(&collection, None)?;
-                let mut sources = vec![instruction::CheckedGenerator {
-                    source: collection.kind.clone(),
-                    names: pattern.names.clone(),
-                    item: element.kind.clone(),
-                }];
+                let steps = order
+                    .iter()
+                    .map(|&index| clauses.get(index).ok_or("missing qualifier"))
+                    .collect::<std::result::Result<Vec<_>, _>>()?;
+                let filtered = steps.iter().any(|q| matches!(q, Clause::Filter(_)));
+                let mut sources = Vec::new();
+                let mut first = None;
                 // A symbolic evaluation checks all paths, including an empty
                 // source. Lend it the enclosing scope instead of copying every
                 // unrelated row, and reject transfers of any outer owner.
@@ -851,37 +861,69 @@ impl Frame<'_> {
                 body.locals = std::mem::take(&mut self.locals);
                 body.captures = std::mem::take(&mut self.captures);
                 body.active = self.active.clone();
-                body.flow = source_flow;
-                let mut bound = 0;
+                body.size_axes = self.size_axes.clone();
+                body.facts = self.facts.clone();
+                let mut bound = Vec::new();
                 let checked = (|| {
-                    body.bind_generator_item(pattern, &element, Some(&mut bound))?;
-                    let mut previous = pattern;
-                    for (next, source) in rest {
-                        let inner = body.generator_source(source)?;
-                        let item = body.element(&inner, None)?;
-                        // The immediately enclosing item can be consumed
-                        // once to produce this source. Using that same item
-                        // inside a deeper loop would repeat the transfer.
-                        for name in &previous.names {
-                            if body.locals.bindings[name].moved.is_some() {
-                                moved.insert(name.clone());
+                    let mut level = 0;
+                    for step in &steps {
+                        match step {
+                            Clause::Filter(test) => {
+                                body.receive(test, Some(&Kind::Bool), Destination::Operand)?;
+                            }
+                            Clause::Define(stmt) => {
+                                let Form::Define {
+                                    name,
+                                    mutable: false,
+                                    ..
+                                } = &stmt.form
+                                else {
+                                    return Err("expected an immutable collection binding".into());
+                                };
+                                body.statement(stmt, None)?;
+                                bound.push(name.as_str());
+                            }
+                            Clause::Generator(pattern, source) => {
+                                let collection = body.generator_source(source)?;
+                                let item = body.element(&collection, None)?;
+                                // A source runs once per enclosing item. Mark
+                                // moves at that level before entering its loop.
+                                if sources.is_empty() {
+                                    moved.extend(
+                                        body.locals
+                                            .bindings
+                                            .iter()
+                                            .filter(|(_, b)| b.moved.is_some())
+                                            .map(|(n, _)| n.clone()),
+                                    );
+                                } else {
+                                    for &name in &bound[level..] {
+                                        if body.locals.bindings[name].moved.is_some() {
+                                            moved.insert(name.to_owned());
+                                        }
+                                    }
+                                }
+                                level = bound.len();
+                                sources.push(instruction::CheckedGenerator {
+                                    source: collection.kind.clone(),
+                                    names: pattern.names.clone(),
+                                    item: item.kind.clone(),
+                                });
+                                let mut count = 0;
+                                let result =
+                                    body.bind_generator_item(pattern, &item, Some(&mut count));
+                                bound.extend(pattern.names.iter().take(count).map(String::as_str));
+                                result?;
+                                if first.is_none() {
+                                    first = Some(collection);
+                                }
                             }
                         }
-                        sources.push(instruction::CheckedGenerator {
-                            source: inner.kind,
-                            names: next.names.clone(),
-                            item: item.kind.clone(),
-                        });
-                        body.bind_generator_item(next, &item, Some(&mut bound))?;
-                        previous = next;
-                    }
-                    if let Some(guard) = guard {
-                        body.receive(guard, Some(&Kind::Bool), Destination::Operand)?;
                     }
                     let result = body.member(value, None, Destination::Operand)?;
                     for (name, b) in &body.locals.bindings {
                         if b.moved.is_some()
-                            && !previous.names.contains(name)
+                            && !bound[level..].contains(&name.as_str())
                             && !moved.contains(name)
                         {
                             return Err(format!("repeated transfer of {name}"));
@@ -889,8 +931,7 @@ impl Frame<'_> {
                     }
                     Ok::<_, String>(result)
                 })();
-                // Restore even on a duplicate binder or a failed inner source.
-                for name in generators.iter().flat_map(|(p, _)| &p.names).take(bound) {
+                for name in bound {
                     body.locals.bindings.remove(name);
                 }
                 self.reads = body.reads;
@@ -904,16 +945,16 @@ impl Frame<'_> {
                 self.flow.join(body.flow);
                 // The resident loop owns set ordering and deduplication.
                 // Keep Cartesian products symbolic until its budget is active.
+                let collection = first.ok_or("missing comprehension generator")?;
                 let symbolic = self.checking()
-                    && (*set || !rest.is_empty() || matches!(collection.kind, Kind::Set(_)));
+                    && (*set
+                        || matches!(collection.kind, Kind::Set(_))
+                        || !matches!(
+                            steps.as_slice(),
+                            [Clause::Generator(..)] | [Clause::Generator(..), Clause::Filter(_)]
+                        ));
                 let materialized = !symbolic
-                    && self.comprehension_items(
-                        generators,
-                        &collection,
-                        guard.as_deref(),
-                        value,
-                        &mut items,
-                    )?;
+                    && self.comprehension_items(&steps, Some(&collection), value, &mut items)?;
                 let kind = if *set {
                     if v.kind.affine() {
                         return Err("set keys must be copyable".into());
@@ -922,7 +963,7 @@ impl Frame<'_> {
                 } else {
                     let count = if materialized {
                         Some(items.len() as u64)
-                    } else if symbolic && guard.is_none() {
+                    } else if symbolic && !filtered {
                         CheckedIteration::fixed_product(&sources)
                     } else {
                         None
@@ -942,6 +983,7 @@ impl Frame<'_> {
                 if self.recording && self.checking() {
                     site.get_or_init(|| {
                         Box::new(instruction::CheckedIteration {
+                            order,
                             sources,
                             result: kind.clone(),
                         })
@@ -1008,28 +1050,59 @@ impl Frame<'_> {
 
     fn comprehension_items(
         &mut self,
-        generators: &[(instruction::GeneratorPattern, Expr)],
-        collection: &Value,
-        guard: Option<&Expr>,
+        steps: &[&Clause],
+        first: Option<&Value>,
         value: &Expr,
         items: &mut Vec<Value>,
     ) -> Result<bool> {
-        let pattern = &generators[0].0;
+        let Some((step, rest)) = steps.split_first() else {
+            let item = self.member(value, None, Destination::Operand)?;
+            items
+                .try_reserve(1)
+                .map_err(|_| "comprehension capacity overflow")?;
+            items.push(item);
+            return Ok(true);
+        };
+        let (pattern, source) = match step {
+            Clause::Generator(pattern, source) => (pattern, source),
+            Clause::Filter(test) => {
+                return match self
+                    .receive(test, Some(&Kind::Bool), Destination::Operand)?
+                    .boolean()
+                {
+                    Some(false) => Ok(true),
+                    Some(true) => self.comprehension_items(rest, first, value, items),
+                    None if self.checking() => Ok(false),
+                    None => Err("unresolved comprehension predicate".into()),
+                };
+            }
+            Clause::Define(stmt) => {
+                let Form::Define { name, .. } = &stmt.form else {
+                    return Err("missing collection binding".into());
+                };
+                self.statement(stmt, None)?;
+                let result = self.comprehension_items(rest, first, value, items);
+                self.locals.bindings.remove(name);
+                return result;
+            }
+        };
+        let inner;
+        let collection = if let Some(first) = first {
+            first
+        } else {
+            inner = self.generator_source(source)?;
+            &inner
+        };
         let Some(xs) = collection.items() else {
             return Ok(false);
         };
-        // Matrix comprehensions produce exactly one element per
-        // selected input. No assumption about the eventual result
-        // width or any function returning a fresh axis is needed.
-        #[cfg(test)]
-        let filter = self
-            .program
-            .filter(|_| generators.len() == 1 && guard.is_some());
-        if generators.len() == 1 && guard.is_none() {
+        if rest.is_empty() {
             items
                 .try_reserve_exact(xs.len())
                 .map_err(|_| "comprehension capacity overflow")?;
         }
+        #[cfg(test)]
+        let filter = self.program.filter(|_| matches!(rest, [Clause::Filter(_)]));
         #[cfg(test)]
         if let Some(p) = filter
             && p.optimizations.capacity
@@ -1037,64 +1110,36 @@ impl Frame<'_> {
         {
             p.record(|s| s.filter_reserved += xs.len());
         }
-        let mut known_width = true;
-        // The symbolic body above ruled out consumption of outer
-        // owners. Only the iterator binding is local to each
-        // iteration. Cloning the outer frame here is quadratic
-        // when the input row is itself a local binding.
+        // Rebind just the iterator cells. The checked body proved that
+        // outer owners cannot be consumed repeatedly.
         let mut bound = 0;
+        let mut known = true;
         for (i, x) in xs.iter().enumerate() {
             #[cfg(test)]
             if let Some(env) = self.environment {
                 env.charge(1)?;
             }
             self.bind_generator_item(pattern, x, (i == 0).then_some(&mut bound))?;
-            // The checker never enumerates a Cartesian product. Only the
-            // language oracle runs an inner source with a concrete binder.
             #[cfg(test)]
-            if let Some((_, source)) = generators.get(1) {
-                let next = self.generator_source(source)?;
-                if !self.comprehension_items(&generators[1..], &next, guard, value, items)? {
-                    return Err("unresolved comprehension source".into());
-                }
-                continue;
+            let before = (items.len(), items.capacity());
+            if !self.comprehension_items(rest, None, value, items)? {
+                known = false;
+                break;
             }
-            if let Some(guard) = guard {
-                match self
-                    .receive(guard, Some(&Kind::Bool), Destination::Operand)?
-                    .boolean()
-                {
-                    Some(false) => continue,
-                    Some(true) => (),
-                    None if self.checking() => {
-                        // The predicate depends on a live value. Treating
-                        // it as false would manufacture a width witness.
-                        known_width = false;
-                        break;
-                    }
-                    None => return Err("unresolved comprehension predicate".into()),
-                }
-            }
-            let value = self.member(value, None, Destination::Operand)?;
-            let grow = items.len() == items.capacity();
-            if grow {
-                items
-                    .try_reserve(1)
-                    .map_err(|_| "comprehension capacity overflow")?;
-            }
-            items.push(value);
             #[cfg(test)]
-            if let Some(p) = filter {
+            if let Some(p) = filter
+                && items.len() > before.0
+            {
                 p.record(|s| {
                     s.filter_emitted += 1;
-                    s.filter_growths += usize::from(grow);
+                    s.filter_growths += usize::from(items.capacity() > before.1);
                 });
             }
         }
         for name in pattern.names.iter().take(bound) {
             self.locals.bindings.remove(name);
         }
-        Ok(known_width)
+        Ok(known)
     }
 
     pub fn range(&self, a: &Number, b: &Number, inclusive: bool) -> Result<Value> {

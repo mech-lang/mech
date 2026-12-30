@@ -44,8 +44,8 @@ pub use effects::{Bound, ProviderAccess, ProviderAction, Recovery, Requirement, 
 pub use host::{Capability, Delivery, Host, Operation};
 pub(crate) use instruction::{
     Arm, Body, CallSizes, CheckedBinary, CheckedCall, CheckedIteration, CheckedKey, CheckedKeys,
-    CheckedLambda, CheckedRead, CheckedRepeat, CheckedUnary, CheckedValue, Dispatch, Expr, Extent,
-    Form, Function, MatrixAxis, ReceiverSizes, SizeChecks, Statement, UnarySite,
+    CheckedLambda, CheckedRead, CheckedRepeat, CheckedUnary, CheckedValue, Clause, Dispatch, Expr,
+    Extent, Form, Function, MatrixAxis, ReceiverSizes, SizeChecks, Statement, UnarySite,
 };
 use mech_core::type_system::kind::identifier;
 pub use mech_core::type_system::kind::{

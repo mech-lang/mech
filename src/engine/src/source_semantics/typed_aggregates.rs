@@ -420,9 +420,8 @@ impl Scalars<'_> {
             (
                 Expr::Comprehension {
                     checked,
-                    generators,
+                    clauses,
                     value,
-                    guard,
                     ..
                 },
                 _,
@@ -430,19 +429,22 @@ impl Scalars<'_> {
                 let plan = checked
                     .get()
                     .ok_or_else(|| self.error("missing checked iteration"))?;
-                let Some((_, first)) = generators.first() else {
-                    return Err(self.error("missing checked generator"));
-                };
-                if generators.len() != plan.sources.len() {
-                    return Err(self.error("inconsistent checked generator sources"));
-                }
+                use crate::draft16::Clause;
+                let steps = plan.steps(clauses).map_err(|e| self.error(e))?;
                 let (output, set) = match &plan.result {
                     Kind::Matrix(element, _) => (element, false),
                     Kind::Set(element) => (element, true),
                     _ => return Err(self.error("expected collection yield")),
                 };
-                let raw =
-                    self.value(module, first, &plan.sources[0].source, Destination::Operand)?;
+                let first = match steps.first() {
+                    Some(Clause::Generator(_, source)) => Some(self.value(
+                        module,
+                        source,
+                        &plan.sources[0].source,
+                        Destination::Operand,
+                    )?),
+                    _ => None,
+                };
                 let syntax = self.syntax;
                 let erase = self.builder.collection_identities;
                 // The function declares this constructor's result shape.
@@ -460,25 +462,50 @@ impl Scalars<'_> {
                     return_columns,
                     |builder, start, events| {
                         let mut scope = self.scope.clone();
-                        for (i, ((pattern, source), binding)) in
-                            generators.iter().zip(&plan.sources).enumerate()
-                        {
-                            let kind = &binding.source;
-                            let edge = if i == 0 {
-                                raw
-                            } else {
-                                Scalars {
-                                    builder,
-                                    depth: self.depth,
-                                    scope: &scope,
-                                    program: self.program,
-                                    syntax,
-                                    emission: self.emission,
+                        let mut sources = plan.sources.iter();
+                        for (i, step) in steps.into_iter().enumerate() {
+                            let mut frame = Scalars {
+                                builder,
+                                depth: self.depth,
+                                scope: &scope,
+                                program: self.program,
+                                syntax,
+                                emission: self.emission,
+                            };
+                            let (pattern, source) = match step {
+                                Clause::Filter(test) => {
+                                    let test = frame.value(
+                                        module,
+                                        test,
+                                        &Kind::Bool,
+                                        Destination::Operand,
+                                    )?;
+                                    events.push((
+                                        builder.nodes.len(),
+                                        comprehension::Qualifier::Filter(test),
+                                    ));
+                                    continue;
                                 }
-                                .value(
+                                Clause::Define(stmt) => {
+                                    let (name, edge) =
+                                        frame.lexical_statement(module, stmt, &scope)?;
+                                    let name = name
+                                        .ok_or_else(|| frame.error("missing comprehension name"))?;
+                                    scope.insert(name, edge);
+                                    continue;
+                                }
+                                Clause::Generator(pattern, source) => (pattern, source),
+                            };
+                            let binding = sources
+                                .next()
+                                .ok_or_else(|| frame.error("missing generator evidence"))?;
+                            let edge = if i == 0 {
+                                first.ok_or_else(|| frame.error("missing first source"))?
+                            } else {
+                                frame.value(
                                     module,
                                     source,
-                                    kind,
+                                    &binding.source,
                                     Destination::Operand,
                                 )?
                             };
@@ -506,14 +533,6 @@ impl Scalars<'_> {
                             syntax,
                             emission: self.emission,
                         };
-                        if let Some(guard) = guard {
-                            let test =
-                                body.value(module, guard, &Kind::Bool, Destination::Operand)?;
-                            events.push((
-                                body.builder.nodes.len(),
-                                comprehension::Qualifier::Filter(test),
-                            ));
-                        }
                         let edge = body.value(module, value, output, Destination::Operand)?;
                         Ok(if erase {
                             body.builder.elide_integer_identity(edge)

@@ -759,8 +759,7 @@ impl Verify<'_> {
                 set,
                 checked,
                 value,
-                generators,
-                guard,
+                clauses,
             } => {
                 let plan = self.record(checked, "iteration")?;
                 let invalid = || {
@@ -769,12 +768,36 @@ impl Verify<'_> {
                         "inconsistent comprehension generators".into(),
                     )
                 };
-                if generators.is_empty() || generators.len() != plan.sources.len() {
-                    return Err(invalid());
-                }
+                let steps = plan.steps(clauses).map_err(|_| invalid())?;
+                let mut sources = plan.sources.iter();
                 let mut seen = BTreeMap::new();
                 let mut names = BTreeSet::new();
-                for ((pattern, source), binding) in generators.iter().zip(&plan.sources) {
+                let mut filtered = false;
+                for step in steps {
+                    let (pattern, source) = match step {
+                        Clause::Filter(test) => {
+                            filtered = true;
+                            self.expr(test)?;
+                            continue;
+                        }
+                        Clause::Define(stmt) => {
+                            let Form::Define {
+                                name,
+                                mutable: false,
+                                ..
+                            } = &stmt.form
+                            else {
+                                return Err(invalid());
+                            };
+                            if !names.insert(name) {
+                                return Err(invalid());
+                            }
+                            self.block(std::slice::from_ref(stmt.as_ref()), None, None)?;
+                            continue;
+                        }
+                        Clause::Generator(pattern, source) => (pattern, source),
+                    };
+                    let binding = sources.next().ok_or_else(invalid)?;
                     let kind = &binding.source;
                     self.expr(source)?;
                     // Repeated reads of one lexical source cannot acquire
@@ -803,8 +826,8 @@ impl Verify<'_> {
                         return Err(invalid());
                     }
                 }
-                if let Some(g) = guard {
-                    self.expr(g)?;
+                if plan.sources.is_empty() || sources.next().is_some() {
+                    return Err(invalid());
                 }
                 self.expr(value)?;
                 if *set {
@@ -819,9 +842,10 @@ impl Verify<'_> {
                 let [Size::Fixed(1), width] = axes.as_slice() else {
                     return Err(invalid());
                 };
-                if generators.len() > 1 {
-                    let fixed = guard
-                        .is_none()
+                if plan.sources.len() > 1
+                    || clauses.iter().any(|step| matches!(step, Clause::Define(_)))
+                {
+                    let fixed = (!filtered)
                         .then(|| CheckedIteration::fixed_product(&plan.sources))
                         .flatten();
                     match (width, fixed) {
@@ -2136,6 +2160,79 @@ out := measure(@feed)"#,
             .err()
             .expect("an inner source cannot duplicate its enclosing owner");
         assert!(error.contains("repeated transfer of x"), "{error}");
+    }
+
+    #[test]
+    fn checked_qualifier_order_keeps_filter_prefixes_and_bindings_private() {
+        let source = "values := [2u64 1u64]\nanswer := [cell | i <- [1u64 3u64 2u64], i <= 2u64, cell := values[i], cell > 0u64]";
+        let mut program = Program::default();
+        program
+            .link(Module::compile("guards", source, &[]).unwrap())
+            .unwrap();
+        let mut state = State::default();
+        program
+            .run("guards", &mut Host::default(), &mut state)
+            .unwrap();
+        let output = state.get("answer").unwrap().items().unwrap();
+        assert_eq!(
+            output
+                .iter()
+                .map(|v| v.number().unwrap().as_u64().unwrap())
+                .collect::<Vec<_>>(),
+            [2, 1]
+        );
+        assert!(state.get("cell").is_none() && state.get("i").is_none());
+
+        for change in 0..4 {
+            let mut module = Module::compile("guards", source, &[]).unwrap();
+            let Form::Define {
+                value:
+                    Expr::Comprehension {
+                        checked, clauses, ..
+                    },
+                ..
+            } = &mut module.globals.last_mut().unwrap().form
+            else {
+                panic!()
+            };
+            let syntax = checked.source.clone().unwrap();
+            let mut plan = checked.get().unwrap().clone();
+            match change {
+                0 => plan.order.swap(1, 3),
+                1 => plan.order[2] = 0,
+                2 => {
+                    plan.order.pop();
+                }
+                _ => {
+                    let Clause::Define(stmt) = &mut clauses[2] else {
+                        panic!()
+                    };
+                    stmt.checked = Site::at(stmt.checked.source.as_ref().unwrap());
+                }
+            }
+            *checked = Site::at(&syntax);
+            checked.set(plan).unwrap();
+            let mut program = Program::default();
+            program.link(module).unwrap();
+            let error = program
+                .verify_checked(|_, msg| msg)
+                .err()
+                .expect("damaged qualifier accepted");
+            assert!(
+                error.contains("qualifier")
+                    || error.contains("generators")
+                    || error.contains("receiver"),
+                "{error}"
+            );
+        }
+        let error = Module::compile(
+            "cycle",
+            "answer := [i | x := y, y := x, i <- [1u64 2u64]]",
+            &[],
+        )
+        .err()
+        .unwrap();
+        assert!(error.contains("cyclic-comprehension-qualifiers"), "{error}");
     }
 
     #[test]

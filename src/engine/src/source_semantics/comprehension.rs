@@ -3371,6 +3371,37 @@ fn checked_and_ordinary_collections_preserve_set_order_and_distinct_yields() {
     not(feature = "no_std")
 ))]
 #[test]
+fn mixed_qualifiers_guard_local_definitions_and_dependent_sources() {
+    use mech_core::ValueDataDraft::{Matrix, Set, U64};
+
+    // positions[3] and the inner out-of-bounds lookup must never execute.
+    let prefix = "ids := [2u64 1u64 3u64]\npositions := [1u64 2u64]\n";
+    for clauses in [
+        "i <- ids, i <= 2u64, width := positions[i], j <- 1u64..=width, j <= 1u64",
+        "width := positions[i], j <- 1u64..=width, i <- ids, i <= 2u64, j <= 1u64",
+    ] {
+        check_collection_outputs(
+            &format!("{prefix}answer := [width + j | {clauses}]\nanswer"),
+            Matrix(Box::new([U64(3), U64(2)])),
+        );
+        check_collection_outputs(
+            &format!("{prefix}answer := {{width + j | {clauses}}}\nanswer"),
+            Set(Box::new([U64(2), U64(3)])),
+        );
+    }
+    check_collection_outputs(
+        "ids := [1u64 2u64]\nanswer := [x | i <- ids, i > 0u64, x := i + 3u64, x > 4u64, y := x + 1u64, y < 7u64]\nanswer",
+        Matrix(Box::new([U64(5)])),
+    );
+}
+
+#[cfg(all(
+    test,
+    feature = "resident-artifact",
+    feature = "compiler",
+    not(feature = "no_std")
+))]
+#[test]
 fn checked_tuple_generators_bind_fields_in_pattern_order() {
     use mech_core::ValueDataDraft::{Matrix, U64};
 

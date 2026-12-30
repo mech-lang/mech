@@ -859,7 +859,7 @@ impl<'g> Scalars<'g> {
     /// Function bodies and machine arms share one receiver and one
     /// implementation of local updates. Only the enclosing control block
     /// decides where a binding lives and which edge becomes its result.
-    fn lexical_statement<'a>(
+    pub(super) fn lexical_statement<'a>(
         &mut self,
         module: &'a Module,
         stmt: &'a Statement,

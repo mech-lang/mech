@@ -674,6 +674,13 @@ impl GeneratorPattern {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Clause {
+    Generator(GeneratorPattern, Expr),
+    Define(Box<Statement>),
+    Filter(Expr),
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct CheckedGenerator {
     pub source: Kind,
     pub names: Vec<String>,
@@ -682,12 +689,36 @@ pub(crate) struct CheckedGenerator {
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct CheckedIteration {
-    /// In lexical order, before binding that generator's pattern.
+    pub order: Vec<usize>,
+    /// Each source is checked before its own pattern is bound.
     pub sources: Vec<CheckedGenerator>,
     pub result: Kind,
 }
 
 impl CheckedIteration {
+    pub fn steps<'a>(&self, clauses: &'a [Clause]) -> Result<Vec<&'a Clause>> {
+        if self.order.len() != clauses.len() {
+            return Err("missing comprehension qualifier".into());
+        }
+        let mut seen = vec![false; clauses.len()];
+        let mut last_guard = None;
+        self.order
+            .iter()
+            .map(|&index| {
+                let step = clauses
+                    .get(index)
+                    .ok_or("missing comprehension qualifier")?;
+                if std::mem::replace(&mut seen[index], true)
+                    || matches!(step, Clause::Filter(_))
+                        && last_guard.replace(index).is_some_and(|last| index < last)
+                {
+                    return Err("inconsistent comprehension qualifier order".into());
+                }
+                Ok(step)
+            })
+            .collect()
+    }
+
     /// Only irrefutable generators without a filter have a static product.
     /// A live axis keeps the result witness, even for a dependent source.
     pub(super) fn fixed_product(sources: &[CheckedGenerator]) -> Option<u64> {
@@ -802,8 +833,7 @@ pub(crate) enum Expr {
         set: bool,
         checked: Site<CheckedIteration>,
         value: Box<Expr>,
-        generators: Vec<(GeneratorPattern, Expr)>,
-        guard: Option<Box<Expr>>,
+        clauses: Vec<Clause>,
     },
 }
 

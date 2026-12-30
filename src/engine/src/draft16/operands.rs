@@ -367,32 +367,41 @@ impl Module {
                     .is_some_and(|map| crate::source_semantics::count_map_literal(&map.entries())),
             },
             (K::MatrixComprehension | K::SetComprehension, [result, qualifiers @ ..]) => {
-                let mut generators = Vec::new();
-                let mut guard = None;
-                for (index, qualifier) in qualifiers.iter().enumerate() {
-                    let generator = only(qualifier)?;
-                    if generator.kind() != K::Generator {
-                        if generators.is_empty() || index + 1 != qualifiers.len() {
-                            return Err(unsupported(&generator));
-                        }
-                        guard = Some(Box::new(expr(qualifier)?));
-                        break;
-                    }
-                    let inputs = generator.children().collect::<Vec<_>>();
-                    let [pattern, src] = inputs.as_slice() else {
-                        return Err(unsupported(&generator));
-                    };
-                    generators.push((generator_pattern(pattern)?, expr(src)?));
-                }
-                if generators.is_empty() {
+                let clauses = qualifiers
+                    .iter()
+                    .map(|qualifier| {
+                        let node = only(qualifier)?;
+                        Ok(match node.kind() {
+                            K::Generator => {
+                                let children = node.children().collect::<Vec<_>>();
+                                let [pattern, src] = children.as_slice() else {
+                                    return Err(unsupported(&node));
+                                };
+                                Clause::Generator(generator_pattern(pattern)?, expr(src)?)
+                            }
+                            K::VariableDefine => {
+                                let stmt =
+                                    self.lower_statement(syntax::retained::statement(&node)?)?;
+                                if !matches!(stmt.form, Form::Define { mutable: false, .. }) {
+                                    return Err(
+                                        "collection definitions are immutable lexical values"
+                                            .into(),
+                                    );
+                                }
+                                Clause::Define(Box::new(stmt))
+                            }
+                            _ => Clause::Filter(expr(&node)?),
+                        })
+                    })
+                    .collect::<Result<Vec<_>>>()?;
+                if !clauses.iter().any(|q| matches!(q, Clause::Generator(..))) {
                     return Err(unsupported(n));
                 }
                 Expr::Comprehension {
                     set: n.kind() == K::SetComprehension,
                     checked: Site::at(n),
                     value: Box::new(expr(result)?),
-                    generators,
-                    guard,
+                    clauses,
                 }
             }
             (K::InlineTable | K::RegularTable, [header, rows @ ..]) => {

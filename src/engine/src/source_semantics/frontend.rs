@@ -62,6 +62,8 @@ use comprehension::{PendingComprehension, resolve_comprehension};
 
 #[path = "comprehension_order.rs"]
 mod comprehension_order;
+#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+pub(crate) use comprehension_order::qualifier_order;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;

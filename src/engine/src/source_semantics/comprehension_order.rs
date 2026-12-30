@@ -175,8 +175,22 @@ pub(super) fn schedule(
     qualifiers: Vec<ComprehensionQualifierSyntax>,
     outer_binding: impl Fn(&str) -> bool,
 ) -> Result<Vec<ComprehensionQualifierSyntax>, SourceSemanticError> {
+    let order = qualifier_order(&qualifiers, outer_binding)?;
+    let mut qualifiers: Vec<_> = qualifiers.into_iter().map(Some).collect();
+    Ok(order
+        .into_iter()
+        .map(|index| qualifiers[index].take().expect("unique qualifier"))
+        .collect())
+}
+
+/// The checker retains the chosen order alongside each generator's
+/// type evidence. Emission never reschedules a checked expression.
+pub(crate) fn qualifier_order(
+    qualifiers: &[ComprehensionQualifierSyntax],
+    outer_binding: impl Fn(&str) -> bool,
+) -> Result<Vec<usize>, SourceSemanticError> {
     if qualifiers.len() < 2 {
-        return Ok(qualifiers);
+        return Ok((0..qualifiers.len()).collect());
     }
     let mut seen = BTreeSet::new();
     let mut bindings = BTreeMap::<String, Vec<usize>>::new();
@@ -203,7 +217,7 @@ pub(super) fn schedule(
         })
     });
     if !needs_schedule {
-        return Ok(qualifiers);
+        return Ok((0..qualifiers.len()).collect());
     }
 
     let mut after = vec![BTreeSet::new(); names.len()];
@@ -274,9 +288,5 @@ pub(super) fn schedule(
             anchor: SourceSemanticAnchor::for_node(qualifiers[blocked].syntax()),
         });
     }
-    let mut qualifiers: Vec<_> = qualifiers.into_iter().map(Some).collect();
-    Ok(order
-        .into_iter()
-        .map(|index| qualifiers[index].take().expect("unique qualifier"))
-        .collect())
+    Ok(order)
 }
