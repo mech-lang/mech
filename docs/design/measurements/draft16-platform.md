@@ -8179,8 +8179,8 @@ features and toolchains as the [preceding checks](#reproduction). The set cases 
 
 ### Compiler merge tracker
 
-**124 of 188 original failures recovered (66.0%).** At `af8d0edd83` the
-isolated trial passed 1,523 tests and failed 64. No previously passing
+**141 of 188 original failures recovered (75%).** At `dccbcc5bb5` the
+isolated trial passed 1,546 tests and failed 47. No previously passing
 test failed and no tests went missing or were ignored. Production
 still uses `compile_document_with_options` for four document entry
 points. The trial changes those calls in a separate checkout to use
@@ -8217,25 +8217,32 @@ remains open.
 | `2cc7826622` shared triggers before correcting local scope | 1,521 | 66 | 124 | 2 | 0 |
 | `fef64a4d3a` graph binding checks | 1,523 | 64 | 124 | 0 | 0 |
 | `af8d0edd83` imported enum diagnostics | 1,523 | 64 | 124 | 0 | 0 |
+| `b9957718f7` dynamic enum storage and nested options | 1,531 | 58 | 130 | 0 | 0 |
+| `e48d970ad7` checked generator layouts | 1,540 | 50 | 138 | 0 | 0 |
+| `ca0bb816dd` lexical scope and owner transfers | 1,545 | 47 | 141 | 0 | 0 |
+| `dccbcc5bb5` specialized row widths | 1,546 | 47 | 141 | 0 | 0 |
 
 `scripts/draft16_merge_progress.py` at `ee83a4e495` pins the sorted
 suite, name and outcome of all 1,560 original tests. Credit requires
-the same test in the same suite to pass. The additional 27 tests
+the same test in the same suite to pass. The additional 33 tests
 pass and contribute only to the total passed. The script rejects
 incomplete, filtered and duplicate results. Use `--json` for names.
 
 | Where the trial still fails | Count |
 | --- | ---: |
-| Document state | 24 |
-| Source semantics | 26 |
+| Document state | 16 |
+| Source semantics | 17 |
 | Engine library | 9 |
 | Source completion | 5 |
 
 The call literal context and source review suites now pass in full.
 All five library and 19 integration failures in the EKF group remain
-recovered. Open cases include wildcard and optional payloads,
-collection calls, coordinate-pair updates, recursive calls, imports,
-diagnostic locations and the point at which failing updates abort.
+recovered. The 47 open cases include selector geometry and failure
+timing (9), set, table and tuple conversions (7), definitions and
+imports (7), pattern functions on collections (7), matrix storage
+and shapes (6), recursion (5), range and literal conversion (4), one nested
+container and one captured constant. These groupings describe tests.
+Several groups may share a cause.
 
 #### Reading the three counts
 
@@ -8256,6 +8263,121 @@ before use. The [release checklist](https://github.com/mech-lang/mech/issues/103
 separately has 19 of 38 required issues closed. Completing these
 counts leaves review, the ordered landing of the stack and verification
 on `integration/v0.4` as distinct steps.
+
+#### Dynamic payloads and collection bindings
+
+Between `af6553e794` and `dccbcc5bb5`, 17 original failures recovered.
+The focused run began with 16 failures. All 16 passed, along with a
+new nested integer check. The complete trial also recovered
+`comprehension_forward_bindings_keep_an_existing_outer_value_visible`.
+The earlier capture of 7 survives two iterations and sums to 14.
+
+| Revision | Change for [#1034](https://github.com/mech-lang/mech/issues/1034) | Production lines added / removed | Test lines added / removed |
+| --- | --- | ---: | ---: |
+| `b9957718f7` | Dynamic payloads and constant storage | 225 / 201 | 144 / 0 |
+| `2abea337d7` | Correct delimiters in a new core test | 0 / 0 | 2 / 2 |
+| `e48d970ad7` | Lexical generator projections | 309 / 129 | 58 / 7 |
+| `ca0bb816dd` | Enclosing bindings and ownership | 105 / 58 | 39 / 0 |
+| `dccbcc5bb5` | Project the actual component width | 173 / 76 | 44 / 0 |
+| Cumulative diff | `git diff --numstat af6553e794 dccbcc5bb5` | 794 / 446 | 285 / 7 |
+
+Rows compare each commit with its parent. The cumulative diff counts
+inline tests in the verifier and comprehension modules as tests.
+The seven original `typed_*.rs` files at `7e6bf7f6fa` total 4,754 lines.
+Three remain at this checkpoint, totaling 5,700 lines, up five from
+`af6553e794`. The retirement audit exits 1 with no named symbol hits.
+
+**Constructors.** The checked route previously rejected a wildcard
+payload before graph construction. `Kind::Dynamic` now describes a
+value with an addressable schema. `Kind::Any` still permits inference.
+`CheckedTag` retains the constructor occurrence, payload and result.
+The `Expr::Tag` branch moved from `Scalars::aggregate` to
+`Scalars::producer`, which calls `pack_tag` before applying any
+outer optional lift. Verification rejects missing or exchanged
+evidence. Narrowing a dynamic payload still leaves the variant open.
+
+`SemanticBuilder::constant_dynamic_option`, `PendingConstant::dynamic_payload`
+and `SourceSchemas::dynamic_payload_id` were removed together with the
+separate finalization pass. Numeric and exact literals use
+`wrap_present` and the existing embedded constant path. The decoded
+nested option holds `7u16`. The separate core test initially passed
+undelimited text to `Kinds::resolve` and failed before the assertions.
+The next commit fixed those two inputs. The engine trial excludes
+the core library tests.
+
+**Patterns.** The old `operands::binding_pattern` walker rejected bare
+variants and treated repeated names as fresh variables.
+`GeneratorLayout::resolve` calls `collection_pattern_in` once in the
+declaration environment. The checked layout records the source,
+element, schemas, ordered slots and equality references.
+`GeneratorPattern::project` moved to `GeneratorLayout::project`.
+The checker, verifier, closed loop evaluation and machine tuple
+bindings share the projection. The graph emitter maps the recorded
+slots to nodes. It no longer builds an annotation map or calls
+`collection_pattern_in` again in `resolved_generator`. Dynamic
+narrowing and missing children can skip a row. Replacing an equality
+filter with a wildcard layout fails at the generator before emission.
+
+**Scope.** The old loop installed each name into its caller's bindings
+and removed it unconditionally on exit. Nested shadowing could fail
+at checking as a duplicate definition. `LoopScope` installs names
+after evaluating each initializer or source. It restores the previous
+cell with any committed transfer. The two nested captures return 6
+and 3. Transferring an enclosing owner twice still fails. A second
+definition at the same lexical level still fails.
+
+**Imported row widths.** The trial passed all of its original successes
+at `ca0bb816dd`. The public runtime nevertheless failed
+`resident_weighted_search_preserves_imported_row_widths` while building
+the graph. An inferred field took its abstract kind's dimensions
+instead of the specialized source dimensions. The preflight stopped
+after recording the error. `GeneratorLayout` now keeps a storage schema
+only for explicit annotations. `CollectionPattern::try_map_with`
+projects each inferred child from the real source edge.
+`PatternComponent::body` replaces field, array and payload lookups
+in `validate_pattern` and supplies the child schema to the source
+builder. This also resolves an artifact-only build error in the
+intermediate edit where only the source compiler read the indices.
+One checked pattern projected widths 2 and 4. Imported A* search
+found cost 10 with and without a unit declaration. The additional
+width test raised the pass total by one. The recovered set stayed
+at 141. All 47 remaining diagnostic excerpts matched the previous
+checkpoint at `af6553e794`.
+
+**Local checks at `dccbcc5bb5`.** The 17 recovered test bodies
+matched both `75945b6f4c` and `af6553e794`. Production passed 1,593
+engine tests, 1,795 runtime tests and 36 caller tests. The one
+ignored runtime test is a manual profiler. Four new partial rows
+for C-0603 name 35 tests. All 31 engine tests on these rows passed
+in both configurations. Three runtime tests and one core test
+also passed. The reference audit checked 577 credited rows.
+
+The full core library passed 497 tests. Syntax passed 615, and
+the compiler-only engine run passed 627. Test counts overlap
+across configurations. The engine test build, six engine feature
+profiles, core `no_std`, two architecture checks and 85 Python tests
+passed. The executor harness returned the dynamic payload sequence
+0, 1, 2, 3 under interpreter, resident CPU, native JIT and Metal
+configurations with optimizations off and on. This comparison
+checks results. Only the separate dispatch controls measure kernels.
+
+The native run passed 63 tests, failed 11 and ignored two. All
+11 failure messages and locations matched the previous checkpoint.
+Seven are compiler errors, two are backend errors and two are
+assertion failures. [#1055](https://github.com/mech-lang/mech/issues/1055)
+remains open. Both local #1031 array rehearsals passed all 21 tests
+with the prior driver repair. The full PolyBench corpus was excluded.
+Hosted CI was deferred. The integration branch has not advanced.
+
+Run the focused projection and imported-search checks in the
+production checkout. The trial meter takes the original baseline
+and a complete run of the same 11 binaries in an isolated checkout.
+
+```sh
+cargo test --locked --offline -p mech-engine --features full_compiler,serde,resident-artifact,mech-core/full --lib -- inferred_generator_fields_keep lexical_collection_pattern_schemas nominal_enum_patterns_reject checked_tuple_generators_bind generator_comparisons_require shadowing_
+cargo test --locked --offline -p mech-runtime --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks,compute --test canonical_call_visibility -- resident_weighted_search_preserves_imported_row_widths standard_graph_search_uses_unique_neighbors_and_reachable_distances
+python3 -B scripts/draft16_merge_progress.py cut-sets.log consolidated.log
+```
 
 #### Structural patterns, activation samples and shared triggers
 
