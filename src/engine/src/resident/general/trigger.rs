@@ -13,8 +13,22 @@ pub(super) struct Reductions {
     pub(super) retained: Vec<ArrivalLayout>,
     pub(super) prerequisites: BTreeMap<u32, BTreeSet<CellSlotId>>,
     pub(super) nodes: Vec<u32>,
+    pub(super) explicit_tick: bool,
     decisions: usize,
     reserved: usize,
+    owners: BTreeMap<usize, PendingOwner>,
+}
+
+/// A comma's slots are local to the handler. The checked postorder includes
+/// producer identities, nesting, source labels and arities. State targets
+/// distinguish observers of the same producer tree across a slot remap.
+#[derive(Debug, Clone)]
+struct PendingOwner {
+    trigger: NodeId,
+    ops: Box<[TriggerOp]>,
+    output: CellSlotId,
+    writes: BTreeSet<CellSlotId>,
+    slots: std::ops::Range<usize>,
 }
 
 #[derive(Debug, Clone)]
@@ -60,6 +74,14 @@ impl ActivatedTrigger {
 }
 
 impl Reductions {
+    pub(super) fn bind_owner(&mut self, handler: u32, writes: impl Iterator<Item = CellSlotId>) {
+        if let Some(root) = self.handlers.get(&handler)
+            && let Some(owner) = self.owners.get_mut(root)
+        {
+            owner.writes.extend(writes);
+        }
+    }
+
     pub(super) fn retain_children(
         &mut self,
         schemas: &mech_core::SchemaTable,
@@ -156,6 +178,7 @@ impl Reductions {
         let mut stack = Vec::new();
         let mut steps = Vec::with_capacity(tree.len());
         let start = self.decisions;
+        let first = self.reserved;
         for op in tree {
             let step = match op {
                 TriggerOp::Input { .. } => {
@@ -185,7 +208,10 @@ impl Reductions {
                         }
                     }
                 }
-                TriggerOp::Tick => Step::Tick,
+                TriggerOp::Tick => {
+                    self.explicit_tick = true;
+                    Step::Tick
+                }
                 TriggerOp::Or | TriggerOp::And => {
                     let b = stack.pop().ok_or_else(invalid)?;
                     let a = stack.pop().ok_or_else(invalid)?;
@@ -212,7 +238,20 @@ impl Reductions {
         if stack.len() != 1 || edges.next().is_some() {
             return Err(invalid());
         }
-        self.outputs.insert(output.artifact_id, start + stack[0]);
+        let root = start + stack[0];
+        self.outputs.insert(output.artifact_id, root);
+        if self.reserved > first {
+            self.owners.insert(
+                root,
+                PendingOwner {
+                    trigger: node,
+                    ops: tree.into(),
+                    output: output.artifact_id,
+                    writes: BTreeSet::new(),
+                    slots: first..self.reserved,
+                },
+            );
+        }
         Ok(ActivatedTrigger {
             node,
             output,
@@ -259,6 +298,72 @@ impl Attempt {
 }
 
 impl ReactiveInstance {
+    /// Prepare the whole replacement before publishing any state. Rebind
+    /// to the candidate schema table and memory domain. No attempt evidence
+    /// crosses the boundary.
+    pub(super) fn migrated_arrivals(
+        &self,
+        source: &Self,
+        mappings: &BTreeMap<CellSlotId, CellSlotId>,
+        policy: StateMigrationPolicy,
+    ) -> Result<Vec<Option<Value>>, ResidentActivationError> {
+        let invalid = || ResidentActivationError::InvalidStateMigration;
+        let mut values = vec![None; self.pending_arrivals.len()];
+        let mut claimed = BTreeSet::new();
+        for old in source.plan.reductions.owners.values() {
+            if source.pending_arrivals[old.slots.clone()]
+                .iter()
+                .all(Option::is_none)
+            {
+                continue;
+            }
+            let mut matches = self.plan.reductions.owners.values().filter(|new| {
+                let from = &source.plan.slots[old.output.get() as usize];
+                let to = &self.plan.slots[new.output.get() as usize];
+                old.ops == new.ops
+                    && old.slots.len() == new.slots.len()
+                    && self.plan.can_migrate(to, &source.plan, from)
+                    && old.writes.len() == new.writes.len()
+                    && if new.writes.is_empty() {
+                        old.trigger == new.trigger
+                    } else {
+                        new.writes.iter().all(|slot| {
+                            mappings.get(slot).is_some_and(|id| old.writes.contains(id))
+                        })
+                    }
+            });
+            let Some(new) = matches.next().filter(|_| matches.next().is_none()) else {
+                if policy == StateMigrationPolicy::PreserveCompatibleRejectIncompatible {
+                    return Err(invalid());
+                }
+                continue;
+            };
+            if !claimed.insert(new.trigger) {
+                return Err(invalid());
+            }
+            for (i, j) in old.slots.clone().zip(new.slots.clone()) {
+                let Some(value) = &source.pending_arrivals[i] else {
+                    continue;
+                };
+                let target = &self.plan.reductions.retained[j];
+                let mut rebound = ValueDraft {
+                    schema: target.schema,
+                    shape_values: target.shape.clone(),
+                    data: value.canonical_data_draft().map_err(|_| invalid())?,
+                }
+                .finalize(&self.plan.snapshot_validation_context())
+                .map_err(|_| invalid())?;
+                if let Some(budget) = self.memory_budget() {
+                    rebound = rebound
+                        .admit_into_memory_budget(&budget)
+                        .map_err(|error| ResidentActivationError::MemoryRuntime { error })?;
+                }
+                values[j] = Some(rebound);
+            }
+        }
+        Ok(values)
+    }
+
     pub(super) fn arrivals_at(&self, epoch: InstanceEpoch) -> impl Iterator<Item = Option<&Value>> {
         let candidate = epoch != self.published_epoch();
         self.pending_arrivals
@@ -272,7 +377,7 @@ impl ReactiveInstance {
             })
     }
 
-    pub(super) fn prepare_reductions(&mut self, batch: Option<&[CellSlotId]>) {
+    pub(super) fn prepare_reductions(&mut self, batch: Option<&[CellSlotId]>, explicit_tick: bool) {
         if self.plan.reductions.outputs.is_empty() {
             return;
         }
@@ -297,7 +402,7 @@ impl ReactiveInstance {
             for (id, step) in trigger.steps.iter().enumerate() {
                 flags[id] = match step {
                     Step::Dormant => false,
-                    Step::Tick => true,
+                    Step::Tick => explicit_tick,
                     Step::Input { roots, .. } => {
                         batch.is_none_or(|batch| roots.iter().any(|id| batch.contains(id)))
                     }

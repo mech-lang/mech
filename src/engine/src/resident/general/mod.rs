@@ -738,10 +738,17 @@ impl ActivatedPlan {
             .map(|(_, roots, _, _)| roots.as_ref())
     }
 
+    /// Explicit steps can also wake an input-bearing tree containing tick.
+    pub fn accepts_explicit_step(&self) -> bool {
+        self.reductions.explicit_tick || self.has_input_free_activation_roots()
+    }
+
     pub fn has_input_free_activation_roots(&self) -> bool {
         self.activation_turn_inputs
             .iter()
-            .any(|(_, inputs, _, _)| inputs.is_empty())
+            .any(|(node, inputs, _, _)| {
+                inputs.is_empty() && !self.reductions.handlers.contains_key(&node.get())
+            })
     }
 
     pub(crate) fn has_observation_inputs(&self) -> bool {
@@ -1520,6 +1527,9 @@ pub struct TurnWorkspace {
     // Only protected observation slots participate. Never capture this
     // attempt's claims in a continuation or a published value.
     trigger_attempt: trigger::Attempt,
+    // Sparse packets can leave stale bytes in the reusable input arena.
+    // A slot is readable only if the coordinator supplied it for this turn.
+    absent_inputs: Vec<(ResidentRegion, SlotIndex)>,
     attempt_samples: Vec<(CellSlotId, bool)>,
     sample_checks: usize,
     pub(crate) input: TypedResidentArena,
@@ -1578,6 +1588,7 @@ impl TurnWorkspace {
                 memory,
             )?,
             trigger_attempt: trigger::Attempt::new(&plan.reductions),
+            absent_inputs: Vec::with_capacity(plan.trigger_scoped_inputs.len()),
             attempt_samples: Vec::with_capacity(
                 plan.live_sample_inputs
                     .iter()
@@ -2114,6 +2125,13 @@ impl ReactiveInstance {
                 .copy_region_from(target, &source.state.buffers[source_buffer], source_region)
                 .map_err(|error| ResidentActivationError::MemoryRuntime { error })?;
         }
+        let mappings = state_map.iter().map(|m| (m.target, m.source)).collect();
+        let arrivals = self.migrated_arrivals(
+            source,
+            &mappings,
+            StateMigrationPolicy::PreserveCompatibleResetIncompatible,
+        )?;
+        self.pending_arrivals = arrivals;
         // Every payload copy and ownership transfer has succeeded. Publish
         // only the prepared existing state regions; no fallible work follows.
         for mapping in state_map {
@@ -2251,6 +2269,7 @@ impl ReactiveInstance {
                 });
             }
         }
+        replacement.pending_arrivals = replacement.migrated_arrivals(self, &mappings, migration)?;
         replacement.plan.plan_generation = next_plan;
         replacement.plan.layout_generation = next_layout;
         replacement
@@ -14771,6 +14790,17 @@ fn build_plan(
                 return Err(ResidentActivationError::InvalidDependency { node: node.node });
             }
         }
+        reductions.bind_owner(
+            activated.get(),
+            update_nodes
+                .iter()
+                .copied()
+                .chain([activated])
+                .filter(|&id| is_state_writer(id))
+                .filter_map(|id| {
+                    node_output_slot(artifact, steps[id.get() as usize].artifact_node()).ok()
+                }),
+        );
         activation_turn_inputs.push((
             activated,
             dependencies

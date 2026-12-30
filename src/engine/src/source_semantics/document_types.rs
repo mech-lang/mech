@@ -362,6 +362,16 @@ impl<'a> PendingEnums<'a> {
                         )
                         .at(syntax)
                     })?;
+                    if let SchemaBody::Enum { key, .. } = &schema.body {
+                        let fields = variants
+                            .iter()
+                            .map(|(_, payload, _)| {
+                                let syntax = payload.as_ref()?.syntax();
+                                kinds.resolve(&node_text(syntax).ok()?).ok()
+                            })
+                            .collect();
+                        types.enum_fields.insert(*key, fields);
+                    }
                     kinds.insert(&name, crate::draft16::Kind::tag_kind(&schema.body).unwrap())?;
                     types.kinds.insert(name.clone(), schema);
                     types.register_enum(&name, syntax, declarations)?;

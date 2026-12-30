@@ -39,6 +39,15 @@ unsafe impl GlobalAlloc for Probe {
 
 #[test]
 fn activation_trigger_commits_replacement_and_consumption_with_the_body() {
+    exercise_arrivals(false);
+}
+
+#[test]
+fn activation_trigger_review_identity_migration_retains_latest_tag() {
+    exercise_arrivals(true);
+}
+
+fn exercise_arrivals(migrate: bool) {
     use mech_engine::ExecutableNodeBody;
     use mech_engine::resident::CapturedValueInput;
     let source = include_str!("fixtures/activation/c-latest.mec");
@@ -190,6 +199,96 @@ fn activation_trigger_commits_replacement_and_consumption_with_the_body() {
             .unwrap()
             .publish()
             .unwrap();
+        if migrate {
+            use mech_engine::__resident::{StateMigrationMapping, StateMigrationPolicy};
+            let mapping = engine
+                .plan
+                .slots
+                .iter()
+                .filter(|s| s.role == mech_engine::SlotRole::State)
+                .map(|s| StateMigrationMapping {
+                    source: s.artifact_id,
+                    target: s.artifact_id,
+                })
+                .collect::<Vec<_>>();
+            assert!(!mapping.is_empty());
+            engine
+                .prepare_turn_values_with_activation_triggers(&captures, &[ports[0]])
+                .unwrap()
+                .publish()
+                .unwrap();
+            let mut candidate = activate(
+                ReactiveInstanceId::new(0xC06, 0),
+                graph,
+                &catalog,
+                &ActivationFacts::default(),
+            )
+            .unwrap();
+            candidate
+                .migrate_compatible_state_from(&engine, &mapping)
+                .unwrap();
+            candidate
+                .prepare_turn_values_with_activation_triggers(&captures, &[ports[2]])
+                .unwrap()
+                .publish()
+                .unwrap();
+            assert_eq!(
+                candidate
+                    .copied_output(result)
+                    .unwrap()
+                    .canonical_data_draft()
+                    .unwrap(),
+                mech_core::ValueDataDraft::U64(12)
+            );
+            let old = engine.published_state_hash();
+            let incompatible =
+                format!("a := a-source<u64>\nb := b-source<u64>\nc := c-source<u64>\n{body}")
+                    .replace("a || b", "b || a");
+            let parsed = parse_canonical_document(
+                TextSnapshot::new(DocumentId(0xC03), Revision(2), incompatible).unwrap(),
+                ParseConfig::default(),
+            );
+            let changed = CanonicalSourceFrontend
+                .compile_document(&DocumentSyntax::cast(parsed.syntax()).unwrap())
+                .unwrap()
+                .compile_artifact()
+                .unwrap();
+            assert!(
+                engine
+                    .reactivate_with_state_map(
+                        &changed,
+                        &catalog,
+                        &ActivationFacts::default(),
+                        StateMigrationPolicy::PreserveCompatibleRejectIncompatible,
+                        &mapping
+                    )
+                    .is_err()
+            );
+            assert_eq!(old, engine.published_state_hash());
+            engine
+                .reactivate_with_state_map(
+                    graph,
+                    &catalog,
+                    &ActivationFacts::default(),
+                    StateMigrationPolicy::PreserveCompatibleRejectIncompatible,
+                    &mapping,
+                )
+                .unwrap();
+            engine
+                .prepare_turn_values_with_activation_triggers(&captures, &[ports[2]])
+                .unwrap()
+                .publish()
+                .unwrap();
+            assert_eq!(
+                engine
+                    .copied_output(result)
+                    .unwrap()
+                    .canonical_data_draft()
+                    .unwrap(),
+                mech_core::ValueDataDraft::U64(12)
+            );
+            continue;
+        }
         for (input, abort, expected, fires) in [
             (0, false, 0, 0),
             (1, true, 0, 0),
@@ -231,5 +330,95 @@ fn activation_trigger_commits_replacement_and_consumption_with_the_body() {
                 "C input={input} abort={abort} result={actual:?} firings={fires} guards=0 snapshots=1 allocations={allocations} requested_bytes={bytes}"
             );
         }
+
+        // Exercise the coordinator's memory account independently of the
+        // system allocation probe. At most one old tag and its replacement
+        // can be owned by this instance while the rendezvous waits for c.
+        use mech_engine::resident::{ResidentActivationOptions, activate_with_options};
+        let budget = mech_core::ManagedMemoryBudget::new(16 * 1024 * 1024);
+        let mut bounded = activate_with_options(
+            ReactiveInstanceId::new(0xC04, 0),
+            graph,
+            &catalog,
+            &ActivationFacts::default(),
+            ResidentActivationOptions {
+                memory_budget: Some(budget.clone()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        bounded
+            .prepare_initial_turn_values(&captures)
+            .unwrap()
+            .publish()
+            .unwrap();
+        let base = budget.used_bytes();
+        let mut held = None;
+        let mut high = 0;
+        for i in 0..256 {
+            // Successful even/odd replacements alternate between :a and :b.
+            // Abort an attempted replacement before each commit after the first.
+            let source = ports[i % 2];
+            if i > 0 {
+                let before = bounded.published_state_hash();
+                let candidate = bounded
+                    .prepare_turn_values_with_activation_triggers(&captures, &[source])
+                    .unwrap();
+                high = high.max(budget.used_bytes());
+                candidate.abort();
+                assert_eq!(bounded.published_state_hash(), before);
+                assert_eq!(
+                    Some(budget.used_bytes()),
+                    held,
+                    "discarded tag still retained at {i}"
+                );
+            }
+            let candidate = bounded
+                .prepare_turn_values_with_activation_triggers(&captures, &[source])
+                .unwrap();
+            high = high.max(budget.used_bytes());
+            candidate.publish().unwrap();
+            let current = budget.used_bytes();
+            assert!(current > base);
+            assert_eq!(
+                *held.get_or_insert(current),
+                current,
+                "pending storage grew at {i}"
+            );
+        }
+        assert_eq!(bounded.take_activation_counts().0, 0);
+        let committed = bounded.published_state_hash();
+        // Reject a replacement at the backing budget boundary without
+        // consuming the older tag. Release the reservation for retry.
+        let reservation = budget
+            .reserve_capacity(budget.limit_bytes() - budget.used_bytes())
+            .unwrap();
+        assert!(
+            bounded
+                .prepare_turn_values_with_activation_triggers(&captures, &[ports[0]])
+                .is_err()
+        );
+        assert_eq!(bounded.published_state_hash(), committed);
+        drop(reservation);
+        bounded
+            .prepare_turn_values_with_activation_triggers(&captures, &[ports[2]])
+            .unwrap()
+            .publish()
+            .unwrap();
+        assert_eq!(
+            bounded
+                .copied_output(result)
+                .unwrap()
+                .canonical_data_draft()
+                .unwrap(),
+            mech_core::ValueDataDraft::U64(30)
+        );
+        let paired = budget.used_bytes();
+        drop(bounded);
+        assert_eq!(budget.used_bytes(), 0);
+        eprintln!(
+            "C memory baseline={base} held={} prepared_max={high} paired={paired} released=0 commits=256 aborts=255 refused=1",
+            held.unwrap()
+        );
     }
 }

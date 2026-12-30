@@ -159,17 +159,20 @@ impl CheckedPattern {
             samples,
         };
         // A physical schema does not encode the unit of a numeric lane.
-        // Retain the semantic kind when opening a checked tuple.
+        // Follow the checked ordinal path through tuples and sum types.
+        // The physical binding remains authoritative for graph layout.
         for i in 0..checked.bindings.len() {
             if let Some(path) = checked.binding_path(i)
-                && !path.is_empty()
-                && let Some(field) = path.into_iter().try_fold(subject, |kind, index| {
-                    if let Kind::Tuple(items) = kind {
-                        items.get(index)
-                    } else {
-                        None
-                    }
-                })
+                && let Some(field) = path
+                    .into_iter()
+                    .try_fold(subject, |kind, index| match kind {
+                        Kind::Tuple(items) => items.get(index),
+                        Kind::Enum { key, .. } => {
+                            module.types.enum_fields.get(key)?.get(index)?.as_ref()
+                        }
+                        Kind::Option(payload) => Some(payload.as_ref()),
+                        _ => None,
+                    })
             {
                 checked.bindings[i].1.clone_from(field);
             }

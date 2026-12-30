@@ -405,7 +405,10 @@ pub(crate) fn write_value(
             .map_err(|error| ResidentActivationError::MemoryRuntime { error })?;
         scope.start();
     }
-    let result = write_value_unchecked(arena, region, value);
+    // Admission can reuse the old slot's same-account import. Hold that
+    // owner until finish has attached the replacement to its reservation.
+    let mut prior = None;
+    let result = write_value_unchecked(arena, region, value, &mut prior);
     arena
         .finish_payload_write(region, scope)
         .map_err(|error| ResidentActivationError::MemoryRuntime { error })?;
@@ -416,6 +419,7 @@ fn write_value_unchecked(
     arena: &mut TypedResidentArena,
     region: ResidentRegion,
     value: &Value,
+    prior: &mut Option<Value>,
 ) -> Result<(), ResidentActivationError> {
     match (arena.write(region), value.data()) {
         (ResidentValueMut::Bool(target), ValueData::Bool(value)) if target.len() == 1 => {
@@ -431,7 +435,7 @@ fn write_value_unchecked(
             target[0] = value.to_string();
         }
         (ResidentValueMut::Snapshot(target), _) if target.len() == 1 => {
-            target[0] = Some(value.clone());
+            *prior = target[0].replace(value.clone());
         }
         (ResidentValueMut::Bool(target), ValueData::Matrix(matrix)) => {
             let SequenceView::Bool(source) = matrix.elements() else {

@@ -1435,10 +1435,9 @@ impl ResidentExternalCoordinator {
             before_epoch,
         } = admission;
 
-        let input_permit = input_permit.filter(|_| {
-            !(mode == ResidentExternalTurnMode::InitialPublication
-                && self.replay_bootstrap.deferred_captures)
-        });
+        // An explicit step may precede the first packet of every
+        // alternative. There is no provider observation to record yet.
+        let input_permit = input_permit.filter(|_| !self.no_input_batch(mode));
         let (batch, input_evidence) = if let Some(input_permit) = input_permit {
             let batch = match self.capture_with_providers(host_updates, mode, &sample_versions) {
                 Ok(batch) => batch,
@@ -2061,7 +2060,7 @@ impl ResidentExternalCoordinator {
                 mode,
                 ResidentExternalTurnMode::ExplicitStep
                     | ResidentExternalTurnMode::ExplicitSnapshotStep
-            ) && !self.instance().plan.has_input_free_activation_roots())
+            ) && !self.instance().plan.accepts_explicit_step())
         {
             return invalid_coordinator(
                 "recorded replay receipt does not match the next activated turn",
@@ -2117,10 +2116,7 @@ impl ResidentExternalCoordinator {
         }) {
             return invalid_coordinator("recorded replay turn changes its retained input snapshot");
         }
-        let complete_inputs = if self.bound.observations().is_empty()
-            || (mode == ResidentExternalTurnMode::InitialPublication
-                && self.replay_bootstrap.deferred_captures)
-        {
+        let complete_inputs = if self.no_input_batch(mode) {
             batch.is_none()
         } else {
             // Interior gaps were checked as the batch was bound. Only a
@@ -2569,6 +2565,15 @@ impl ResidentExternalCoordinator {
             })
     }
 
+    fn no_input_batch(&self, mode: ResidentExternalTurnMode) -> bool {
+        self.bound.observations().is_empty()
+            || (mode == ResidentExternalTurnMode::InitialPublication
+                && self.replay_bootstrap.deferred_captures)
+            || (mode == ResidentExternalTurnMode::ExplicitStep
+                && (0..self.bound.observations().len())
+                    .all(|i| self.can_omit_input(mode, i, |_| false)))
+    }
+
     fn can_omit_input(
         &self,
         mode: ResidentExternalTurnMode,
@@ -2576,10 +2581,13 @@ impl ResidentExternalCoordinator {
         active: impl Fn(CellSlotId) -> bool,
     ) -> bool {
         let may_skip = match mode {
-            ResidentExternalTurnMode::Ordinary => self.pending_live_inputs[ordinal].is_none(),
+            ResidentExternalTurnMode::Ordinary | ResidentExternalTurnMode::ExplicitSnapshotStep => {
+                self.pending_live_inputs[ordinal].is_none()
+            }
             // A pending packet belongs to a later turn. Resume from the
             // accepted snapshot, including an independent port's absence.
-            ResidentExternalTurnMode::ContinuationDrain => true,
+            ResidentExternalTurnMode::ContinuationDrain
+            | ResidentExternalTurnMode::ExplicitStep => true,
             _ => false,
         };
         may_skip
@@ -2630,7 +2638,9 @@ impl ResidentExternalCoordinator {
             let packet_value = host_updates
                 .and_then(|values| values.get(ordinal))
                 .and_then(Option::as_ref);
-            if (packet || mode == ResidentExternalTurnMode::ContinuationDrain)
+            if (packet
+                || mode.reuses_input_snapshot()
+                || mode == ResidentExternalTurnMode::ExplicitSnapshotStep)
                 && packet_value.is_none()
                 && self.can_omit_input(mode, ordinal, |slot| {
                     mode.admits_trigger_facts()
@@ -3925,11 +3935,11 @@ fn prepare_resident_turn<'a>(
     let roots = match mode {
         ResidentExternalTurnMode::InitialPublication => ResidentTurnRoots::Initial,
         ResidentExternalTurnMode::ContinuationDrain => ResidentTurnRoots::Continuation,
-        ResidentExternalTurnMode::Ordinary
-        | ResidentExternalTurnMode::DriverlessBootstrap
-        | ResidentExternalTurnMode::ExplicitStep
-        | ResidentExternalTurnMode::ExplicitSnapshotStep => {
+        ResidentExternalTurnMode::Ordinary | ResidentExternalTurnMode::DriverlessBootstrap => {
             ResidentTurnRoots::Triggers(activation_triggers)
+        }
+        ResidentExternalTurnMode::ExplicitStep | ResidentExternalTurnMode::ExplicitSnapshotStep => {
+            ResidentTurnRoots::ExplicitStep
         }
     };
     instance.prepare_coordinated_turn(authority, samples, inputs, roots, replies)

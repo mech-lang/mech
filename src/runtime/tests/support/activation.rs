@@ -915,3 +915,154 @@ fn activation_tree_precedence_collisions_and_static_captures() {
         );
     });
 }
+
+#[test]
+fn activation_tree_review_shared_observers_reject_replay() {
+    let feed = SampleFeed {
+        base: INTS,
+        fields: &["a", "b"],
+    };
+    crate::each_recovery_executor(|ex, opt| {
+        on_host(ex, opt, A, Default::default(), &[], Some(feed), |rt| {
+            numbered(rt, "a", 2, 1).unwrap();
+            for n in [2, 9] {
+                let err = numbered(rt, "a", n, 1).unwrap_err();
+                assert!(err.kind_message().contains("committed version"), "{err:?}");
+            }
+            numbered(rt, "b", 3, 1).unwrap();
+            assert_eq!(
+                output(rt),
+                Data::Tuple(vec![Data::U64(0), Data::U64(5)].into())
+            );
+            assert_eq!(rt.resident_production_probe().activation_firings, 1);
+        });
+    });
+}
+
+#[test]
+fn activation_tree_review_mixed_tick_is_an_explicit_step() {
+    let feed = SampleFeed {
+        base: INTS,
+        fields: &["a"],
+    };
+    let src = r#"@feed := sensor://activation/integers{:read(a<u64>)}
+a := @feed/a
+~out<u64> := 0
+~> tick || a
+  | :a(n) => { out = n }
+  | :tick(true) => { out = 10u64 }
+  | * => { out = 99u64 }
+out"#;
+    crate::each_recovery_executor(|ex, opt| {
+        on_host(ex, opt, src, Default::default(), &[], Some(feed), |rt| {
+            rt.step_active_program().unwrap();
+            assert_eq!(output(rt), Data::U64(10));
+            numbers(rt, &[("a", 7)]);
+            assert_eq!(output(rt), Data::U64(7));
+            rt.step_active_program().unwrap();
+            assert_eq!(output(rt), Data::U64(10));
+            numbers(rt, &[("a", 11)]);
+            assert_eq!(output(rt), Data::U64(11));
+            assert_eq!(rt.resident_production_probe().activation_firings, 4);
+        });
+    });
+}
+
+#[test]
+fn activation_tree_review_aborted_capture_never_reaches_guard() {
+    let feed = SampleFeed {
+        base: "sensor://activation/mixed",
+        fields: &["a", "b"],
+    };
+    let src = format!(
+        "{}\n~> a || b\n  | :a(n), b => {{ out = n + 100u64 }}\n  | :a(n) => {{ out = n }}\n  | :b(true) => {{ out = out / (out - out) }}\n  | * => {{ out = 0u64 }}\nout",
+        B.split_once("~>").unwrap().0
+    );
+    crate::each_recovery_executor(|ex, opt| {
+        on_host(ex, opt, &src, Default::default(), &[], Some(feed), |rt| {
+            let b = |rt: &mut MechRuntime, v| batch(rt, feed.base, [("b", Input::Bool(v))]);
+            let a = |rt: &mut MechRuntime| batch(rt, feed.base, [("a", Input::U64(2))]);
+            assert!(b(rt, true).is_err());
+            let first = a(rt);
+            assert!(
+                first.is_err(),
+                "absent b read as {:?} after abort",
+                output(rt)
+            );
+            b(rt, false).unwrap();
+            assert!(b(rt, true).is_err());
+            a(rt).unwrap();
+            assert_eq!(output(rt), Data::U64(2));
+        });
+    });
+}
+
+#[test]
+fn activation_tree_review_direct_conjuncts_have_current_data() {
+    let feed = SampleFeed {
+        base: "sensor://flight/events",
+        fields: &["row", "accel"],
+    };
+    let src = DUAL.replace(
+        "\n  | (x,y) => { total = fuse(x + y)",
+        " { total = fuse(gps + imu)",
+    );
+    for op in [",", "||"] {
+        let negative = src.replace("&&", op);
+        let error = mech_engine::draft16::Module::compile("main", &negative, &[]).unwrap_err();
+        assert!(error.contains(":fresh("), "{error}");
+    }
+    crate::each_recovery_executor(|ex, opt| {
+        on_host(ex, opt, &src, Default::default(), &[], Some(feed), |rt| {
+            assert!(versioned(rt, &[("row", 10., Some(1)), ("accel", 2., None)]).is_err());
+            let failed = rt.resident_production_probe().live_sample_checks;
+            assert_eq!(failed, 2);
+            versioned(rt, &[("row", 10., Some(1)), ("accel", 2., Some(1))]).unwrap();
+            assert_eq!(
+                output(rt),
+                Data::F64(mech_core::snapshot::F64Bits::from_f64(12.))
+            );
+            assert_eq!(
+                rt.resident_production_probe().live_sample_checks - failed,
+                2
+            );
+        });
+    });
+}
+
+#[test]
+fn activation_tree_review_bound_tick_remains_a_producer() {
+    let feed = SampleFeed {
+        base: "sensor://activation/mixed",
+        fields: &["a", "tick"],
+    };
+    let source = B
+        .replace("b<bool>", "tick<bool>")
+        .replace("b := @feed/b", "tick := @feed/tick")
+        .replace("a || b", "a || tick")
+        .replace(":b(", ":tick(");
+    crate::each_recovery_executor(|ex, opt| {
+        on_host(
+            ex,
+            opt,
+            &source,
+            Default::default(),
+            &[],
+            Some(feed),
+            |rt| {
+                batch(rt, feed.base, [("a", Input::U64(7))]).unwrap();
+                assert_eq!(output(rt), Data::U64(7));
+                batch(rt, feed.base, [("tick", Input::Bool(false))]).unwrap();
+                assert_eq!(output(rt), Data::U64(0));
+                batch(
+                    rt,
+                    feed.base,
+                    [("tick", Input::Bool(true)), ("a", Input::U64(9))],
+                )
+                .unwrap();
+                assert_eq!(output(rt), Data::U64(10));
+                assert_eq!(rt.resident_production_probe().activation_firings, 3);
+            },
+        );
+    });
+}

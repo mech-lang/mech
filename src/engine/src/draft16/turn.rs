@@ -167,7 +167,11 @@ impl Module {
     /// Form the single lexical input of an activation from checked bindings.
     /// Crossing a comma makes each child potentially historical, even when
     /// this particular invocation happens to receive both observations.
-    pub(super) fn trigger_payload(&self, handler: &Handler) -> Result<Option<(Kind, Signal)>> {
+    pub(super) fn trigger_payload(
+        &self,
+        handler: &Handler,
+        fields: &mut BTreeMap<mech_core::NominalKey, Vec<Option<Kind>>>,
+    ) -> Result<Option<(Kind, Signal)>> {
         use crate::source_semantics::CheckedPattern;
         use mech_core::{CanonicalNominalPath, EnumVariantSchema, NominalKey, NominalKind};
         use mech_syntax::document::ActivationTriggerSyntax as Trigger;
@@ -188,6 +192,7 @@ impl Module {
             h: &Handler,
             tree: &Trigger,
             current: bool,
+            fields: &mut BTreeMap<NominalKey, Vec<Option<Kind>>>,
         ) -> Result<(Kind, Signal)> {
             Ok(match tree {
                 Trigger::Name { name, node } => {
@@ -226,12 +231,12 @@ impl Module {
                 Trigger::Rendezvous { children, .. } => tuple(
                     children
                         .iter()
-                        .map(|t| visit(module, h, t, false))
+                        .map(|t| visit(module, h, t, false, fields))
                         .collect::<Result<_>>()?,
                 ),
                 Trigger::And { left, right, .. } => tuple(vec![
-                    visit(module, h, left, current)?,
-                    visit(module, h, right, current)?,
+                    visit(module, h, left, current, fields)?,
+                    visit(module, h, right, current, fields)?,
                 ]),
                 Trigger::Or {
                     left,
@@ -244,13 +249,14 @@ impl Module {
                         }
                         _ => ["left", "right", "both"],
                     };
-                    let a = visit(module, h, left, current)?;
-                    let b = visit(module, h, right, current)?;
+                    let a = visit(module, h, left, current, fields)?;
+                    let b = visit(module, h, right, current, fields)?;
                     let both = tuple(vec![a.clone(), b.clone()]);
                     let mut signal = a.1.clone();
                     signal.join(&b.1);
                     signal.join(&both.1);
                     let mut variants = Vec::new();
+                    let mut semantic = Vec::new();
                     let mut parts = Vec::new();
                     for (label, (kind, part)) in names.into_iter().zip([a, b, both]) {
                         let schema = CheckedPattern::payload(&kind, operator)?;
@@ -261,6 +267,7 @@ impl Module {
                             name: label.into(),
                             payload: Some(schema.body),
                         });
+                        semantic.push(Some(kind));
                         parts.push((label.to_owned(), part));
                     }
                     let path = CanonicalNominalPath::new(vec![
@@ -270,6 +277,7 @@ impl Module {
                     ])
                     .map_err(|_| CheckError::from("invalid activation namespace").at(operator))?;
                     let key = NominalKey::from_path(NominalKind::Enum, &path);
+                    fields.insert(key, semantic);
                     (
                         Kind::Enum {
                             key,
@@ -284,7 +292,7 @@ impl Module {
             matches!(&stmt.form,Form::Update {value: Expr::Match(subject,..),..} if matches!(subject.as_ref(), Expr::Name(n) if n==ACTIVATION_PAYLOAD))) {
             return Ok(None)
         }
-        visit(self, handler, &handler.trigger, true).map(Some)
+        visit(self, handler, &handler.trigger, true, fields).map(Some)
     }
 
     pub(super) fn required_samples(
@@ -334,25 +342,48 @@ impl Module {
     }
 
     pub(super) fn check_handlers(
-        &self,
+        &mut self,
         requests: &mut Vec<(String, Signature)>,
         requirements: &mut Vec<ProviderAccess>,
     ) -> Result<Vec<HandlerContract>> {
         let mut contracts = Vec::with_capacity(self.handlers.len());
         for handler in &self.handlers {
             let Handler { body, position, .. } = handler;
+            let mut fields = BTreeMap::new();
+            let checked_payload = self.trigger_payload(handler, &mut fields)?;
+            self.types.enum_fields.extend(fields);
             let mut frame = Frame::with_live_globals(self, self.checked.clone())?;
             let event = handler.trigger.single().unwrap_or("compound activation");
             if let Some(name) = handler.trigger.single() {
                 let producer = &handler.producers[name];
                 frame.activation = Some(producer.clone());
+            }
+            // A conjunct is current on every firing. An unrefined choice
+            // or a retained child cannot refresh a captured name.
+            fn guaranteed<'a>(
+                trigger: &'a mech_syntax::document::ActivationTriggerSyntax,
+                names: &mut Vec<&'a str>,
+            ) {
+                use mech_syntax::document::ActivationTriggerSyntax as T;
+                match trigger {
+                    T::Name { name, .. } => names.push(name),
+                    T::And { left, right, .. } => {
+                        guaranteed(left, names);
+                        guaranteed(right, names);
+                    }
+                    T::Or { .. } | T::Rendezvous { .. } => {}
+                }
+            }
+            let mut names = Vec::new();
+            guaranteed(&handler.trigger, &mut names);
+            for name in names {
                 if self.sample_source(name, *position).is_some()
                     && let Some(binding) = frame.locals.bindings.get_mut(name)
                 {
-                    *binding.signal = Signal::sample(producer.clone());
+                    *binding.signal = Signal::sample(handler.producers[name].clone());
                 }
             }
-            let payload = if let Some((kind, signal)) = self.trigger_payload(handler)? {
+            let payload = if let Some((kind, signal)) = checked_payload {
                 frame.bind(ACTIVATION_PAYLOAD, Value::unknown(&kind), false, false)?;
                 *frame
                     .locals

@@ -6200,3 +6200,44 @@ fn activation_trigger_diagnostics_retain_operand_and_pattern_offsets() {
     }
     assert!(mismatches.is_empty(), "{mismatches:?}");
 }
+
+#[test]
+fn activation_trigger_review_tagged_projection_preserves_units() {
+    use mech_engine::draft16::Module;
+    let input = include_str!("fixtures/activation/e-gps.mec")
+        .split_once("dt<s>")
+        .unwrap()
+        .0
+        .replace(":read(gps<m>)", ":read(c<u64>), :read(gps<m>)")
+        .replace("gps := @feed/gps", "c := @feed/c\ngps := @feed/gps");
+    for (trigger, valid, invalid) in [
+        ("gps || imu", ":gps(p)", ":both((p, accel))"),
+        ("c, (gps || imu)", "(*, :gps(p))", "(*, :both((p, accel)))"),
+    ] {
+        let negative = format!(
+            "{input}~total<f64> := 0\n~> {trigger}\n  | {invalid} => {{ total = p + accel }}\n  | * => {{ total = 0 }}\ntotal"
+        );
+        let positive = format!(
+            "{input}~total<m> := 0\n~> {trigger}\n  | {valid} => {{ total = p }}\n  | * => {{ total = 0 }}\ntotal"
+        );
+        let err = Module::compile("negative", &negative, &[])
+            .err()
+            .expect("incompatible dimensions admitted");
+        eprintln!("{trigger} dimensional refusal {err}");
+        assert!(err.contains("matching dimensions"), "{err}");
+        Module::compile("positive", &positive, &[]).unwrap();
+    }
+}
+
+#[test]
+fn activation_trigger_review_forward_tagged_meter() {
+    use mech_engine::draft16::Module;
+    let input = include_str!("fixtures/activation/e-gps.mec")
+        .split_once("dt<s>")
+        .unwrap()
+        .0;
+    let source = format!(
+        "{input}~total<m> := 0\n~> gps || imu\n  | :gps(p) => {{ total = p }}\n  | * => {{ total = 0 }}\ntotal"
+    );
+    Module::compile("positive", &source, &[]).unwrap();
+}

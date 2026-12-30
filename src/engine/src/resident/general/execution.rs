@@ -19,6 +19,8 @@ pub enum ResidentTurnRoots<'a> {
     All,
     Initial,
     Continuation,
+    /// Advance the unbound tick without replaying captured producers.
+    ExplicitStep,
     Triggers(&'a [mech_core::CellSlotId]),
 }
 
@@ -1438,7 +1440,7 @@ impl ReactiveInstance {
             self.next_epoch = Some(working_epoch);
             return Err(error);
         }
-        self.prepare_reductions(None);
+        self.prepare_reductions(None, true);
         self.prepare_installed_turn(before_epoch, working_epoch, &mut |_| None)
     }
 
@@ -1587,7 +1589,9 @@ impl ReactiveInstance {
             let active = match roots {
                 ResidentTurnRoots::All => true,
                 ResidentTurnRoots::Triggers(ids) => ids.contains(&slot),
-                ResidentTurnRoots::Initial | ResidentTurnRoots::Continuation => false,
+                ResidentTurnRoots::Initial
+                | ResidentTurnRoots::Continuation
+                | ResidentTurnRoots::ExplicitStep => false,
             };
             let supplied = samples.iter().any(|(id, v)| *id == slot && *v > 0);
             if deferred {
@@ -1609,13 +1613,14 @@ impl ReactiveInstance {
             return Err(error);
         }
         match roots {
-            ResidentTurnRoots::All => self.prepare_reductions(None),
+            ResidentTurnRoots::All => self.prepare_reductions(None, true),
             ResidentTurnRoots::Initial => {
                 self.clear_activation_roots();
                 self.seed_initial_state_readers();
             }
             ResidentTurnRoots::Continuation => self.clear_activation_roots(),
-            ResidentTurnRoots::Triggers(triggers) => self.select_activation_roots(triggers),
+            ResidentTurnRoots::Triggers(triggers) => self.select_activation_roots(triggers, false),
+            ResidentTurnRoots::ExplicitStep => self.select_activation_roots(&[], true),
         }
         self.prepare_installed_turn(before_epoch, working_epoch, replies)
     }
@@ -1895,6 +1900,14 @@ impl ReactiveInstance {
         roots: ResidentTurnRoots<'_>,
     ) -> Result<(), ResidentExecutionError> {
         self.install_value_inputs(inputs, roots)?;
+        self.workspace.absent_inputs.clear();
+        if inputs.len() < self.plan.inputs.len() {
+            for port in &self.plan.inputs {
+                if !inputs.iter().any(|v| v.slot == port.slot) {
+                    self.workspace.absent_inputs.push((port.region, port.slot));
+                }
+            }
+        }
         self.refresh_f64_state_arenas(self.published_epoch());
         self.begin_scheduler_workspace();
         Ok(())
@@ -1925,6 +1938,7 @@ impl ReactiveInstance {
         &mut self,
         inputs: &[CapturedSignalInput<'_>],
     ) -> Result<(), ResidentExecutionError> {
+        self.workspace.absent_inputs.clear();
         if !self.plan.live_sample_inputs.is_empty() {
             return Err(ResidentExecutionError::ExternalPublicationUnauthorized);
         }
@@ -1993,7 +2007,7 @@ impl ReactiveInstance {
         }
         let active = match roots {
             ResidentTurnRoots::Triggers(ids) if !ids.is_empty() => Some(ids),
-            ResidentTurnRoots::Continuation => Some(&[][..]),
+            ResidentTurnRoots::Continuation | ResidentTurnRoots::ExplicitStep => Some(&[][..]),
             _ => None,
         };
         if inputs.len() < self.plan.inputs.len()
@@ -2212,8 +2226,12 @@ impl ReactiveInstance {
         }
     }
 
-    fn select_activation_roots(&mut self, trigger_inputs: &[mech_core::CellSlotId]) {
-        self.prepare_reductions(Some(trigger_inputs));
+    fn select_activation_roots(
+        &mut self,
+        trigger_inputs: &[mech_core::CellSlotId],
+        explicit_tick: bool,
+    ) {
+        self.prepare_reductions(Some(trigger_inputs), explicit_tick);
         self.suppress_activation_paths();
         for (node, inputs, sampled, updates) in &self.plan.activation_turn_inputs {
             // An input-free scope has no host fact that can name its trigger.
@@ -2222,7 +2240,8 @@ impl ReactiveInstance {
             let active = match self.plan.reductions.handlers.get(&node.get()) {
                 Some(&root) => self.workspace.trigger_attempt.emitted[root],
                 None => {
-                    inputs.is_empty() || inputs.iter().any(|input| trigger_inputs.contains(input))
+                    (explicit_tick && inputs.is_empty())
+                        || inputs.iter().any(|input| trigger_inputs.contains(input))
                 }
             };
             if active {
@@ -3028,6 +3047,21 @@ impl ReactiveInstance {
             ActivatedTurnStep::Kernel(_)
         ) {
             budget::charge_planning_step()?;
+        }
+        if !self.workspace.absent_inputs.is_empty() {
+            let step = &self.plan.steps[node_index.get() as usize];
+            // Check the selected operands before the typed and native
+            // kernels can enter their direct arena fast paths.
+            let reads = match step {
+                ActivatedTurnStep::Kernel(k) => Some(&k.reads),
+                ActivatedTurnStep::Comprehension(c) => Some(&c.reads),
+                _ => None,
+            };
+            if let Some(reads) = reads {
+                for &location in &self.plan.reads[reads.start as usize..reads.end as usize] {
+                    self.require_capture(location)?;
+                }
+            }
         }
         if let ActivatedTurnStep::Trigger(trigger) = &self.plan.steps[node_index.get() as usize] {
             return self.reduce_trigger(trigger.clone(), working_epoch);
@@ -3905,6 +3939,7 @@ impl ReactiveInstance {
                         (body_live_bytes, body_live_nodes),
                     )?;
                 }
+                self.require_capture(guard.yield_value)?;
                 let guard_matches = match self.read_location(guard.yield_value, working_epoch) {
                     Some(ResidentValueRef::Bool([1])) => true,
                     Some(ResidentValueRef::Bool([0])) => false,
@@ -4043,6 +4078,7 @@ impl ReactiveInstance {
                 })
                 .map(MatchOutcome::Complete);
             }
+            self.require_capture(body.yield_value)?;
             // The selected body's bindings and earlier results remain live
             // through publication, including locals the final yield does not
             // use. Replan the wrapper with those payloads before cloning the
@@ -5208,6 +5244,7 @@ impl ReactiveInstance {
             }
         }
         let source = node.payload;
+        self.require_capture(source)?;
         let captured = node.captured_payload;
         let suspended = self.plan.steps.iter().enumerate().any(|(index, step)| {
             self.unpublished_continuation(index)
@@ -5666,6 +5703,29 @@ impl ReactiveInstance {
         }
     }
 
+    // Test presence at a selected read. A match's capture list contains
+    // every arm, including ones which will never execute on this path.
+    fn require_capture(
+        &self,
+        location: ResidentReadLocation,
+    ) -> Result<(), ResidentExecutionError> {
+        if !self.workspace.absent_inputs.is_empty()
+            && let ResidentReadLocation::Input(region) | ResidentReadLocation::LexicalInput(region) =
+                location
+            && let Some(&(_, slot)) = self
+                .workspace
+                .absent_inputs
+                .iter()
+                .find(|(r, _)| *r == region)
+            && continuation_capture(&self.workspace.continuation_capture_frames, location).is_none()
+            && !(matches!(location, ResidentReadLocation::LexicalInput(_))
+                && lexical_capture(&self.workspace.continuation_capture_frames, region).is_some())
+        {
+            return Err(ResidentExecutionError::UnknownInput { slot });
+        }
+        Ok(())
+    }
+
     pub(super) fn read_location(
         &self,
         location: ResidentReadLocation,
@@ -5676,6 +5736,7 @@ impl ReactiveInstance {
         {
             return Some(value.as_ref());
         }
+        self.require_capture(location).ok()?;
         match location {
             ResidentReadLocation::Constant(region) => Some(self.activation.read(region)),
             ResidentReadLocation::Input(region) | ResidentReadLocation::LexicalInput(region) => {

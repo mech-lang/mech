@@ -2079,12 +2079,18 @@ impl Verify<'_> {
                     "inconsistent packet activation composition".into(),
                 ));
             }
+            let mut fields = BTreeMap::new();
             if handler.producers != contract.producers
                 || handler.trigger.leaves().into_iter().any(|(name, _)| {
                     m.kinds.event(name).ok().as_ref() != contract.producers.get(name)
                 })
-                || m.trigger_payload(handler).ok().map(|v| v.map(|(k, _)| k))
+                || m.trigger_payload(handler, &mut fields)
+                    .ok()
+                    .map(|v| v.map(|(k, _)| k))
                     != Some(contract.payload.clone())
+                || fields
+                    .iter()
+                    .any(|(key, payload)| m.types.enum_fields.get(key) != Some(payload))
             {
                 return Err(Failure(
                     Some(handler.syntax.clone()),

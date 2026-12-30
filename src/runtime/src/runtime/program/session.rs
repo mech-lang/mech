@@ -152,7 +152,7 @@ impl MechRuntime {
                         .coordinator
                         .instance()
                         .plan
-                        .has_input_free_activation_roots()
+                        .accepts_explicit_step()
         ) {
             self.revalidate_active_resident_grants()?;
         }
@@ -198,7 +198,7 @@ impl MechRuntime {
                     .coordinator
                     .instance()
                     .plan
-                    .has_input_free_activation_roots() =>
+                    .accepts_explicit_step() =>
             {
                 let turn_started = Instant::now();
                 let admission = execution.coordinator.admit_turn()?;

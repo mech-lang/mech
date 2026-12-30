@@ -4628,6 +4628,9 @@ impl KindPaths {
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct DocumentTypes {
+    // Wire payloads retain storage only. Resolve semantic fields by the
+    // defining nominal identity and ordinal, never a source tag spelling.
+    pub(crate) enum_fields: BTreeMap<mech_core::NominalKey, Vec<Option<crate::draft16::Kind>>>,
     kinds: BTreeMap<String, SchemaDraft>,
     variants: BTreeMap<String, Vec<DeclaredEnumVariant>>,
 }
