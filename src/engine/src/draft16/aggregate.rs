@@ -15,9 +15,67 @@ pub(super) enum Selection {
         offsets: Option<Vec<usize>>,
     },
     Axes {
+        logical: bool,
         result: Kind,
         offsets: Option<Vec<usize>>,
     },
+}
+
+/// Column-major offsets through the views of one addressed update. A
+/// logical RHS can address the view before the mask, even when that view
+/// reorders or duplicates the root's cells.
+pub(super) struct IndexedPlace {
+    pub selected: Value,
+    layout: Layout,
+    offsets: Option<Vec<usize>>,
+    logical: Option<(Kind, Option<Vec<usize>>)>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Layout {
+    Cell,
+    Linear,
+    Rectangle,
+}
+
+/// A full-size logical operand uses the coordinates before the mask.
+/// Linear scatter pairs occurrences in order, independent of whether a
+/// vector was written as a row or column. Rectangles retain both axes.
+pub(super) fn arithmetic_target(
+    selected: &Kind,
+    logical: Option<&Kind>,
+    linear: bool,
+    rhs: &Kind,
+) -> Kind {
+    if let (Kind::Matrix(element, _), Kind::Matrix(_, shape)) = (selected, rhs) {
+        if let Some(view @ Kind::Matrix(_, axes)) = logical
+            && shape == axes
+            && selector_extent(view).is_some()
+        {
+            return view.clone();
+        }
+        if linear
+            && selector_extent(selected).is_some_and(|count| selector_extent(rhs) == Some(count))
+        {
+            return Kind::Matrix(element.clone(), shape.clone());
+        }
+    }
+    selected.clone()
+}
+
+impl IndexedPlace {
+    pub fn scatter(&self) -> bool {
+        self.layout != Layout::Cell
+    }
+
+    pub fn arithmetic_target(&self, rhs: &Kind) -> Kind {
+        arithmetic_target(
+            &self.selected.kind,
+            self.logical.as_ref().map(|(kind, _)| kind),
+            self.layout == Layout::Linear,
+            rhs,
+        )
+    }
 }
 
 pub(super) fn selector_extent(kind: &Kind) -> Option<u64> {
@@ -409,6 +467,8 @@ impl Frame<'_> {
         }
         let mut inputs = vec![None; selectors.len()].into_boxed_slice();
         let mut offsets = [None, None];
+        let mut logical = false;
+        let mut populations = [None; 2];
         for (axis, selector) in selectors.iter().enumerate() {
             let Some(index) = selector else { continue };
             let Kind::Matrix(element, axes) = representation else {
@@ -418,10 +478,16 @@ impl Frame<'_> {
             let extent = Kind::Matrix(element.clone(), vec![size.clone()]);
             let input = self.position_input(index, &extent)?;
             if let Kind::Matrix(cell, _) = &input.kind {
-                if !instruction::CheckedSelection::ordinal_kind(cell) {
-                    return Err("axis selection requires integer selector matrices".into());
-                }
-                offsets[axis] = self.selector_offsets(&input, &extent, None)?;
+                offsets[axis] = if **cell == Kind::Bool {
+                    logical = true;
+                    let positions = self.mask_offsets(index, &input, &extent)?;
+                    populations[axis] = positions.as_ref().map(|v| v.len() as u64);
+                    positions
+                } else if instruction::CheckedSelection::ordinal_kind(cell) {
+                    self.selector_offsets(&input, &extent, None)?
+                } else {
+                    return Err("axis selection requires integer selectors or masks".into());
+                };
                 inputs[axis] = Some(input.kind);
             } else {
                 let (offset, kind) = self.axis_ordinal(&input, &extent)?;
@@ -430,7 +496,7 @@ impl Frame<'_> {
             }
         }
         self.ensure_live_place(base)?;
-        let kind = instruction::CheckedAxes::result(representation, &inputs)?;
+        let kind = instruction::CheckedAxes::result(representation, &inputs, populations)?;
         let mut positions = None;
         if inputs
             .iter()
@@ -481,11 +547,13 @@ impl Frame<'_> {
                 Box::new(instruction::CheckedAxes {
                     base: matrix.kind.clone(),
                     inputs,
+                    populations,
                     result: kind.clone(),
                 })
             });
         }
         Ok(Selection::Axes {
+            logical,
             result: kind,
             offsets: positions,
         })
@@ -612,7 +680,9 @@ impl Frame<'_> {
                 Ok(Value::unknown(result))
             }
             Selection::Scalar(i, _) => self.element(value, *i),
-            Selection::Axes { result, offsets } => {
+            Selection::Axes {
+                result, offsets, ..
+            } => {
                 let Kind::Matrix(element, _) = self.repr(&value.kind)? else {
                     return Err("axis selection requires a matrix".into());
                 };
@@ -671,16 +741,114 @@ impl Frame<'_> {
         }
     }
 
+    /// Each subscript is checked once, in the coordinate system produced
+    /// by the preceding selection. No identity map of the owner is needed.
+    pub(super) fn indexed_place(&mut self, name: &str, path: &[&Expr]) -> Result<IndexedPlace> {
+        fn compose(parent: &[usize], child: &[usize]) -> Result<Vec<usize>> {
+            child
+                .iter()
+                .map(|&i| {
+                    parent
+                        .get(i)
+                        .copied()
+                        .ok_or_else(|| "index out of bounds".into())
+                })
+                .collect()
+        }
+        let mut view = self.read(name)?;
+        let mut offsets: Option<Vec<usize>> = None;
+        let mut logical: Option<(Kind, Option<Vec<usize>>)> = None;
+        for (step, target) in path.iter().enumerate() {
+            let last = step + 1 == path.len();
+            if path.len() > 1 && !matches!(view.kind, Kind::Matrix(..)) {
+                return Err("nested subscripts require a matrix view".into());
+            }
+            let selector = match target {
+                Expr::Index(base, index, _) => {
+                    let ix =
+                        self.index_parts(index, &view.kind, view.items().map(<[_]>::len), last)?;
+                    self.ensure_live_place(base)?;
+                    ix
+                }
+                Expr::Axis(base, selectors, site) if matches!(view.kind, Kind::Matrix(..)) => {
+                    self.axis_selection(&view, base, selectors, site)?
+                }
+                _ => return Err("axis updates require a matrix place".into()),
+            };
+            let selected = self.selected(&view, &selector)?;
+            if let Expr::Index(_, _, site) = target {
+                self.record_selection(site, &view.kind, Some(&selector), &selected.kind);
+            }
+            let (next, layout, mask) = match selector {
+                Selection::Scalar(offset, _) => (offset.map(|i| vec![i]), Layout::Cell, false),
+                Selection::Key(..) => (None, Layout::Cell, false),
+                Selection::Indices { offsets, kind, .. } => (
+                    offsets,
+                    Layout::Linear,
+                    matches!(kind, Kind::Matrix(cell, _) if *cell == Kind::Bool),
+                ),
+                Selection::Axes {
+                    offsets,
+                    result,
+                    logical,
+                } => (
+                    offsets,
+                    if matches!(result, Kind::Matrix(..)) {
+                        Layout::Rectangle
+                    } else {
+                        Layout::Cell
+                    },
+                    logical,
+                ),
+            };
+            if mask {
+                logical = Some((view.kind, next.clone()));
+            } else if let Some((_, positions)) = &mut logical {
+                *positions = match (&*positions, &next) {
+                    (Some(parent), Some(indices)) => Some(compose(parent, indices)?),
+                    _ => None,
+                };
+            }
+            offsets = match (&offsets, next) {
+                (_, child) if step == 0 => child,
+                (Some(parent), Some(child)) => Some(compose(parent, &child)?),
+                _ => None,
+            };
+            if last {
+                return Ok(IndexedPlace {
+                    selected,
+                    layout,
+                    offsets,
+                    logical,
+                });
+            }
+            view = selected;
+        }
+        Err("expected a subscript".into())
+    }
+
     /// For known values check each intermediate store in occurrence order.
     /// Unknown inputs keep the ordered update and its checks in the graph.
     pub(super) fn apply_indices(
         &mut self,
         data: &mut Data,
-        indices: &[usize],
+        place: &IndexedPlace,
         source: &Value,
         operator: &str,
-        rectangle: Option<&Kind>,
     ) -> Result<()> {
+        let Some(indices) = &place.offsets else {
+            *data = Data::Unknown;
+            return Ok(());
+        };
+        if !place.scatter() {
+            let cells = match data {
+                Data::Items(cells) => cells,
+                Data::SharedMatrix(cells) => Arc::make_mut(cells),
+                _ => return Ok(()),
+            };
+            *cells.get_mut(indices[0]).ok_or("index out of bounds")? = source.clone();
+            return Ok(());
+        }
         let incoming_cells = if matches!(source.kind, Kind::Matrix(..)) {
             let Some(items) = source.items() else {
                 *data = Data::Unknown;
@@ -706,18 +874,27 @@ impl Frame<'_> {
             },
             _ => None,
         };
-        let rect = rectangle.and_then(shape);
+        let rect = (place.layout == Layout::Rectangle)
+            .then(|| shape(&place.selected.kind))
+            .flatten();
         let source_shape = shape(&source.kind);
         if rect.is_some_and(|shape| shape.count() != Some(indices.len()))
             || source_shape.is_some_and(|shape| shape.count() != incoming_cells.map(<[_]>::len))
         {
             return Err("inconsistent indexed matrix storage".into());
         }
-        if let (Some(rect), Some(rhs)) = (rect, source_shape) {
+        let logical = place.logical.as_ref().and_then(|(view, positions)| {
+            (source_shape.is_some() && shape(view) == source_shape)
+                .then_some(positions.as_deref())
+                .flatten()
+        });
+        if logical.is_none()
+            && let (Some(rect), Some(rhs)) = (rect, source_shape)
+        {
             if rhs.broadcast(rect) != Some(rect) {
                 return Err("different matrix shapes".into());
             }
-        } else if incoming_cells.is_some_and(|xs| xs.len() != indices.len()) {
+        } else if logical.is_none() && incoming_cells.is_some_and(|xs| xs.len() != indices.len()) {
             return Err("selector and update lengths differ".into());
         }
         // A full-size replacement is positional. Compound updates always
@@ -738,8 +915,17 @@ impl Frame<'_> {
             };
             let i = indices[k];
             let lane = cells.get_mut(i).ok_or("index out of bounds")?;
-            let rhs =
-                incoming_cells.map_or(source, |xs| &xs[if positional { i } else { incoming }]);
+            let incoming = if let Some(positions) = logical {
+                positions[k]
+            } else if positional {
+                i
+            } else {
+                incoming
+            };
+            let rhs = match incoming_cells {
+                Some(xs) => xs.get(incoming).ok_or("update operand out of bounds")?,
+                None => source,
+            };
             *lane = if operator == "=" {
                 rhs.clone()
             } else {
@@ -829,6 +1015,36 @@ impl Frame<'_> {
         })
     }
 
+    fn mask_offsets(
+        &mut self,
+        index: &Expr,
+        mask: &Value,
+        source: &Kind,
+    ) -> Result<Option<Vec<usize>>> {
+        match (selector_extent(source), selector_extent(&mask.kind)) {
+            (Some(n), Some(m)) if n != m => {
+                return Err("mask length differs from matrix extent".into());
+            }
+            (Some(_), Some(_)) => (),
+            _ => self.flow.may_fail = true,
+        }
+        // A retained initializer cannot fix the population on later turns.
+        if self.checking() && !index.constant(self) {
+            return Ok(None);
+        }
+        Ok(mask.items().and_then(|items| {
+            let mut positions = Vec::new();
+            for (j, item) in items.iter().enumerate() {
+                match item.data {
+                    Data::Bool(true) => positions.push(j),
+                    Data::Bool(false) => (),
+                    _ => return None,
+                }
+            }
+            Some(positions)
+        }))
+    }
+
     fn index_parts(
         &mut self,
         index: &Expr,
@@ -893,29 +1109,7 @@ impl Frame<'_> {
         if let Kind::Matrix(element, _) = &i.kind {
             let source = self.repr(kind)?;
             if **element == Kind::Bool && matches!(&source,Kind::Matrix(elem,_) if !elem.affine()) {
-                match (selector_extent(source), selector_extent(&i.kind)) {
-                    (Some(n), Some(m)) if n != m => {
-                        return Err("mask length differs from matrix extent".into());
-                    }
-                    (Some(_), Some(_)) => (),
-                    _ => self.flow.may_fail = true,
-                }
-                // A retained initializer cannot fix the population on later turns.
-                let offsets = if !self.checking() || index.constant(self) {
-                    i.items().and_then(|items| {
-                        let mut positions = Vec::new();
-                        for (j, item) in items.iter().enumerate() {
-                            match item.data {
-                                Data::Bool(true) => positions.push(j),
-                                Data::Bool(false) => (),
-                                _ => return None,
-                            }
-                        }
-                        Some(positions)
-                    })
-                } else {
-                    None
-                };
+                let offsets = self.mask_offsets(index, &i, source)?;
                 return Ok(Selection::Indices {
                     kind: i.kind,
                     range: false,

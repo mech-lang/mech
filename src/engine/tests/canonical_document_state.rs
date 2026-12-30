@@ -4952,3 +4952,56 @@ fn selected_snapshot_matrix_updates_propagate_signed_zero_changes() {
         }
     }
 }
+
+#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+#[test]
+fn checked_matrix_places_accumulate_in_the_immediate_view_after_decode() {
+    use mech_engine::draft16::{Optimizations, Program};
+    let mut catalog = FunctionCatalogBuilder::new();
+    mech_engine::install_intrinsic_resident(&mut catalog).unwrap();
+    let catalog = std::sync::Arc::new(catalog.build().unwrap());
+    let frontend = CanonicalSourceFrontend::default();
+    for (update, expected) in [
+        ("a[[1 1],:][:,1] += 2", [14., 18.]),
+        ("a[[1 1],:][-2..=-1,1] += [1;3]", [14., 18.]),
+        ("a[[2 1],:][[false;true],:] += [1 2;3 4]", [13., 16.]),
+    ] {
+        let tree = document(&format!("~a := [10 20; 30 40]\n{update}\na[1,1]\n"));
+        let module = frontend
+            .check_module(&tree, "app", &[], Some(catalog.clone()))
+            .unwrap();
+        let mut program = Program::default();
+        program.link(module).unwrap();
+        for options in [Optimizations::NONE, Optimizations::ALL] {
+            let artifact = frontend
+                .compile_resolved_sources(
+                    &[(0, "app", tree.clone())],
+                    1,
+                    &program,
+                    catalog.clone(),
+                    options,
+                )
+                .unwrap()
+                .compile_artifact()
+                .unwrap();
+            let bytes = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
+            let decoded = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+            for artifact in [&artifact, &decoded] {
+                let mut instance = activate(
+                    ReactiveInstanceId::new(0x598, 0),
+                    artifact,
+                    &catalog,
+                    &ActivationFacts::default(),
+                )
+                .unwrap();
+                for value in expected {
+                    instance.turn(&[]).unwrap();
+                    assert!(
+                        matches!(instance.copied_output(0).unwrap().data(), ValueData::F64(v) if v.to_f64() == value),
+                        "{update}"
+                    );
+                }
+            }
+        }
+    }
+}

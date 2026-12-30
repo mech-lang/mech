@@ -332,7 +332,7 @@ impl Verify<'_> {
         outputs: Option<&[String]>,
         region: Option<(&Module, &[ProviderAccess])>,
     ) -> Check {
-        for s in stmts {
+        for (ordinal, s) in stmts.iter().enumerate() {
             match &s.form {
                 Form::Define { value, .. } | Form::Evaluate(value) => {
                     self.expr(value)?;
@@ -424,42 +424,17 @@ impl Verify<'_> {
                         self.operand(target, true, None)?;
                     }
                     self.expr(value)?;
-                    if let Expr::Index(_, _, site) = target
-                        && let Some(plan) = site.get()
-                        && let Some(indices) = &plan.indices
+                    if matches!(target, Expr::Index(..) | Expr::Axis(..))
+                        && target.table_cell().is_none()
                     {
-                        if operator == "=" {
-                            let receiver = self.record(&s.checked, "indexed assignment")?;
-                            if receiver.site != Destination::Assignment
-                                || receiver.write.is_some()
-                                || !receiver.witnesses.is_empty()
-                                || !matches!(&plan.result, Kind::Matrix(cell, _) if receiver.kind == plan.result || receiver.kind == **cell)
-                            {
-                                return Err(Failure(
-                                    site.source.clone(),
-                                    "inconsistent indexed assignment".into(),
-                                ));
-                            }
-                        } else if matches!(indices, Kind::Matrix(cell, _) if **cell == Kind::Bool) {
-                            return Err(Failure(
-                                site.source.clone(),
-                                "compound update requires integer selectors".into(),
-                            ));
-                        }
-                    }
-                    if let Expr::Axis(base, _, site) = target {
-                        let plan = self.record(site, "matrix update")?;
-                        if !matches!(base.as_ref(), Expr::Name(_))
-                            || plan.inputs.len() != 2
-                            || !matches!(plan.base, Kind::Matrix(..))
-                            || operator != "="
-                                && !checked.get().is_some_and(|proof| proof.left == plan.result)
-                        {
-                            return Err(Failure(
-                                site.source.clone(),
-                                "inconsistent matrix update".into(),
-                            ));
-                        }
+                        self.verify_place(
+                            s,
+                            target,
+                            operator,
+                            checked,
+                            &stmts[..ordinal],
+                            region.map(|(m, _)| m),
+                        )?;
                     }
                     if let Expr::Name(name) = target
                         && name.starts_with('@')
@@ -516,6 +491,121 @@ impl Verify<'_> {
                     self.function(&local.body, &local.summary)?;
                 }
             }
+        }
+        Ok(())
+    }
+
+    // operand() checks each selector in isolation. Tie those sites to the
+    // same mutable declaration, each other, and the final receiving edge.
+    fn verify_place(
+        &mut self,
+        stmt: &Statement,
+        target: &Expr,
+        operator: &str,
+        checked: &Site<CheckedBinary>,
+        prior: &[Statement],
+        module: Option<&Module>,
+    ) -> Check {
+        let error = || Failure(checked.source.clone(), "inconsistent matrix update".into());
+        let (name, path) = target.subscript_path().ok_or_else(error)?;
+        let mut parent = None;
+        let mut logical = None;
+        for (index, step) in path.iter().enumerate() {
+            let last = index + 1 == path.len();
+            let (base, result, mask) = match step {
+                Expr::Axis(_, _, site) => {
+                    let plan = site.get().ok_or_else(error)?;
+                    if last && plan.inputs.len() != 2 {
+                        return Err(error());
+                    }
+                    (
+                        &plan.base,
+                        &plan.result,
+                        plan.inputs
+                            .iter()
+                            .flatten()
+                            .any(|k| matches!(k, Kind::Matrix(cell, _) if **cell == Kind::Bool)),
+                    )
+                }
+                Expr::Index(_, _, site) => {
+                    let plan = site.get().ok_or_else(error)?;
+                    if parent.is_none() && !matches!(plan.base, Kind::Matrix(..)) && last {
+                        return Ok(());
+                    }
+                    (
+                        &plan.base,
+                        &plan.result,
+                        matches!(&plan.indices, Some(Kind::Matrix(cell, _)) if **cell == Kind::Bool),
+                    )
+                }
+                _ => return Err(error()),
+            };
+            if !matches!(base, Kind::Matrix(..)) {
+                return Err(error());
+            }
+            if let Some(previous) = parent {
+                if previous != base {
+                    return Err(error());
+                }
+            } else {
+                let local = prior
+                    .iter()
+                    .rev()
+                    .flat_map(Statement::definitions)
+                    .find(|(key, ..)| *key == name);
+                let valid = match local {
+                    Some((_, mutable, site)) => {
+                        mutable && site.get().is_some_and(|v| v.kind.accepts(base))
+                    }
+                    None => module
+                        .and_then(|m| m.checked.bindings.get(name))
+                        .is_some_and(|b| {
+                            b.mutable
+                                && b.dynamic_matrix
+                                    .as_ref()
+                                    .unwrap_or(&b.value.kind)
+                                    .accepts(base)
+                        }),
+                };
+                if !valid {
+                    return Err(error());
+                }
+            }
+            if mask {
+                logical = Some(base);
+            }
+            parent = Some(result);
+        }
+        let result = parent.ok_or_else(error)?;
+        let receiver = self.record(&stmt.checked, "indexed assignment")?;
+        if receiver.write.is_some()
+            || !receiver.witnesses.is_empty()
+            || receiver.conversion.is_some()
+            || if operator == "=" {
+                receiver.site != Destination::Assignment
+                    || (&receiver.kind != result
+                        && !matches!(result, Kind::Matrix(cell, _) if receiver.kind == **cell))
+            } else {
+                receiver.site != Destination::Compound || &receiver.kind != result
+            }
+        {
+            return Err(Failure(
+                stmt.checked.source.clone(),
+                "inconsistent indexed assignment".into(),
+            ));
+        }
+        if operator != "="
+            && !checked.get().is_some_and(|proof| {
+                proof.left
+                    == aggregate::arithmetic_target(
+                        result,
+                        logical,
+                        matches!(target, Expr::Index(..)),
+                        &proof.right,
+                    )
+            })
+        {
+            return Err(error());
         }
         Ok(())
     }
@@ -908,8 +998,9 @@ impl Verify<'_> {
                     }
                     base => base,
                 };
-                let result = instruction::CheckedAxes::result(matrix, &plan.inputs)
-                    .map_err(|e| Failure(site.source.clone(), e))?;
+                let result =
+                    instruction::CheckedAxes::result(matrix, &plan.inputs, plan.populations)
+                        .map_err(|e| Failure(site.source.clone(), e))?;
                 if result != plan.result || (write && *matrix == Kind::String) {
                     return Err(Failure(
                         site.source.clone(),
@@ -944,6 +1035,8 @@ impl Verify<'_> {
                 }
                 let scalar = plan.key.is_none() && plan.indices.is_none();
                 if plan.ordinal.is_some() != scalar
+                    || scalar
+                        && matches!(&plan.base, Kind::Matrix(cell, _) if **cell != plan.result)
                     || plan
                         .ordinal
                         .as_ref()
@@ -3389,6 +3482,74 @@ out := measure(@feed)"#,
             );
         }
         assert!(Module::compile("axes", "xs := [1.0 2.0]\nxs[1,1] = 2.0", &[]).is_err());
+    }
+
+    #[test]
+    fn nested_matrix_updates_require_every_view_and_the_final_receiver() {
+        let source = "~xs := [10.0 20.0;30.0 40.0]\nxs[[1 1],:][:,1] += 2.0";
+        let original = Module::compile("nested", source, &[]).unwrap();
+        let cells = original.checked().get("xs").unwrap().items().unwrap();
+        assert_eq!(cells[0].number().unwrap().as_f64().unwrap(), 14.0);
+        for damage in ["missing", "root", "view", "axis", "receiver", "operand"] {
+            let mut module = original.clone();
+            let stmt = &mut module.globals[1];
+            let Form::Update {
+                target: Expr::Axis(parent, _, last),
+                checked,
+                ..
+            } = &mut stmt.form
+            else {
+                panic!()
+            };
+            let Expr::Axis(root, _, first) = parent.as_mut() else {
+                panic!()
+            };
+            match damage {
+                "missing" => *first = Site::at(first.source.as_ref().unwrap()),
+                "root" => **root = Expr::Name("other".to_owned()),
+                "view" | "axis" => {
+                    let mut plan = last.get().unwrap().clone();
+                    if damage == "view" {
+                        // Column selection hides this change from the result.
+                        let Kind::Matrix(_, axes) = &mut plan.base else {
+                            panic!()
+                        };
+                        axes[1] = Size::Fixed(3);
+                    } else {
+                        plan.inputs[1] = Some(Kind::Bool);
+                    }
+                    *last = Site::at(last.source.as_ref().unwrap());
+                    last.set(plan).unwrap();
+                }
+                "receiver" => {
+                    let mut receiver = stmt.checked.get().unwrap().clone();
+                    receiver.kind = Kind::Bool;
+                    stmt.checked = Site::at(stmt.checked.source.as_ref().unwrap());
+                    stmt.checked.set(receiver).unwrap();
+                }
+                _ => {
+                    let mut plan = checked.get().unwrap().clone();
+                    plan.left = Kind::Bool;
+                    *checked = Site::at(checked.source.as_ref().unwrap());
+                    checked.set(plan).unwrap();
+                }
+            }
+            let mut program = Program::default();
+            program.link(module).unwrap();
+            let error = program
+                .verify_checked(|node, reason| (node.is_some(), reason))
+                .err()
+                .expect(damage);
+            assert!(error.0, "{damage}: {}", error.1);
+        }
+        for invalid in [
+            "xs[1,:][2,1] += 1",
+            "xs[1,:][[true;false],:] += 1",
+            "xs[1,1][1] += 1",
+        ] {
+            let source = format!("~xs := [1 2;3 4]\n{invalid}");
+            assert!(Module::compile("bad", &source, &[]).is_err(), "{invalid}");
+        }
     }
 
     #[test]

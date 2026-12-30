@@ -851,134 +851,133 @@ impl<'g> Scalars<'g> {
         let Kind::Matrix(element, _) = kind else {
             return Ok(None);
         };
-        let (selector, target_kind) = match target {
-            Expr::Name(_) => (None, kind),
-            Expr::Index(_, key, site)
-                if let Some(plan) = site.get()
-                    && let Some(indices) = plan.indices.as_ref() =>
-            {
-                let edge = self.matrix_selector(module, current, 0, key, indices)?;
-                let receiver = if op == "=" {
-                    assignment.ok_or_else(|| self.error("missing indexed assignment receiver"))?
-                } else {
-                    &plan.result
-                };
-                (Some(vec![Some(edge)]), receiver)
-            }
-            Expr::Axis(_, indices, site)
-                if let Some(plan) = site.get()
-                    && matches!(plan.result, Kind::Matrix(..)) =>
-            {
-                if plan.inputs.iter().all(Option::is_none) {
-                    if op == "=" {
-                        return self
-                            .value(module, rhs, &plan.result, Destination::Assignment)
-                            .map(Some);
+        let Some((_, path)) = target.subscript_path() else {
+            return Ok(None);
+        };
+        let single = path.len() == 1;
+        let mut nested = (path.len() > 1)
+            .then(|| MatrixAssignment::new(self.builder, current))
+            .transpose()?;
+        let mut place = None;
+        let mut linear = None;
+        for stage in path {
+            let source = |builder: &mut SemanticBuilder| match &mut nested {
+                Some(chain) => chain.view(builder),
+                None => current,
+            };
+            let (selectors, syntax) = match stage {
+                Expr::Index(_, key, site) => {
+                    let plan = site
+                        .get()
+                        .ok_or_else(|| self.error("missing checked matrix index"))?;
+                    if single && plan.indices.is_none() {
+                        return Ok(None);
                     }
-                    (None, &plan.result)
-                } else {
-                    let selectors = self.axis_selectors(module, current, indices, &plan.inputs)?;
-                    (Some(selectors), &plan.result)
+                    let kind = plan
+                        .indices
+                        .as_ref()
+                        .or(plan.ordinal.as_ref())
+                        .ok_or_else(|| self.error("missing checked selector kind"))?;
+                    let edge = self.matrix_selector(module, source, 0, key, kind)?;
+                    if single && !matches!(kind, Kind::Matrix(cell, _) if **cell == Kind::Bool) {
+                        linear = Some(edge);
+                    }
+                    (vec![Some(edge)], site.source.as_ref())
                 }
-            }
-            _ => return Ok(None),
-        };
-        let update = if op == "=" {
-            None
-        } else {
-            let proof = checked.ok_or_else(|| self.error("missing matrix update plan"))?;
-            let Some(operation @ CheckedOperation::Arithmetic(operator, plan)) = &proof.operation
-            else {
-                return Err(self.error("missing checked matrix arithmetic"));
-            };
-            let right = self.arithmetic_operand(module, rhs, &proof.right)?;
-            let Some(indices) = selector.as_deref() else {
-                let result = self.compound_result(current, right, operation)?;
-                return self
-                    .store_matrix(result.edge(), &proof.result, kind)
-                    .map(Some);
-            };
-            // The addressed owner applies each occurrence to the current
-            // candidate. Do not preconvert a matrix of later RHS lanes before
-            // an earlier accumulator or store check can fail.
-            use mech_core::type_system::quantity::OperandStep::{Keep, Promote};
-            let k = self.numeric(element)?;
-            let result = plan
-                .result
-                .kind()
-                .ok_or_else(|| self.error("missing matrix result"))?;
-            let incoming = plan
-                .right
-                .kind()
-                .ok_or_else(|| self.error("missing checked update operand"))?;
-            let direct = if indices.len() == 1 {
-                matches!(
-                    operator,
-                    CanonicalOperator::Add | CanonicalOperator::Subtract
-                ) && plan.steps == [Keep; 2]
-                    && k.repr.is_float()
-                    && k == result
-                    && matches!(proof.right, Kind::Matrix(..))
-            } else {
-                // Rectangle arithmetic runs in the incoming representation.
-                // Its promoted assignment kernel widens the current lane and
-                // converts back to the destination before the next occurrence.
-                matches!(
-                    operator,
-                    CanonicalOperator::Add
-                        | CanonicalOperator::Subtract
-                        | CanonicalOperator::Multiply
-                        | CanonicalOperator::Divide
-                        | CanonicalOperator::Power
-                ) && (incoming.repr.is_float() || incoming.repr.is_integer()
-                    // The snapshot kernel also implements homogeneous complex
-                    // arithmetic, preserving the current value on each visit.
-                    || ((incoming.repr == Repr::C32
-                         || (cfg!(feature = "c64") && incoming.repr == Repr::C64))
-                        && plan.steps == [Keep; 2]))
-                    && incoming.repr == result.repr
-                    && k.unit == result.unit
-                    && result.interval.is_none()
-                    && match plan.steps {
-                        [Keep, Keep] => k.repr == incoming.repr,
-                        [Promote(repr), Keep] => repr == incoming.repr && k.repr.lossless_to(repr),
-                        _ => false,
+                Expr::Axis(_, indices, site) => {
+                    let plan = site
+                        .get()
+                        .ok_or_else(|| self.error("missing checked matrix axes"))?;
+                    if single {
+                        if !matches!(plan.result, Kind::Matrix(..)) {
+                            return Ok(None);
+                        }
+                        if op != "=" && plan.inputs.iter().all(Option::is_none) {
+                            continue;
+                        }
                     }
+                    (
+                        self.axis_selectors(module, source, indices, &plan.inputs)?,
+                        site.source.as_ref(),
+                    )
+                }
+                _ => unreachable!("subscript path"),
             };
-            if !direct || k.interval.is_some() || !plan.residual.is_scalar() {
-                let [Some(index)] = indices else {
-                    return Err(
-                        self.error("paired selection requires an ordered per-lane conversion")
-                    );
-                };
-                return self
-                    .ordered_value(|frame| {
-                        frame.fold_scatter(current, *index, right, &proof.right, k, operation)
-                    })
-                    .map(Some);
-            }
-            let name = operator_name(*operator).0;
-            self.builder.verify_resolved_operator(name, self.syntax)?;
-            let replacement = if matches!(proof.right, Kind::Matrix(..)) {
-                right.edge()
+            let syntax = syntax.unwrap_or(self.syntax);
+            if let Some(chain) = &mut nested {
+                chain.push(self.builder, selectors, syntax)?;
             } else {
-                self.convert(right, incoming, Destination::Operand)?.edge()
-            };
-            Some((name, replacement))
-        };
-        let indices = selector.ok_or_else(|| self.error("missing matrix selector"))?;
-        let (_, _, place) =
-            self.builder
-                .document_assignment_selection(current, indices, self.syntax, false)?;
-        let Some((arithmetic, replacement)) = update else {
-            let replacement = self.value(module, rhs, target_kind, Destination::Assignment)?;
+                place = Some(
+                    self.builder
+                        .document_assignment_selection(current, selectors, syntax, false)?
+                        .2,
+                );
+            }
+        }
+        let place = nested.map(|chain| chain.place).or(place);
+        if op == "=" {
+            let receiver =
+                assignment.ok_or_else(|| self.error("missing indexed assignment receiver"))?;
+            let replacement = self.value(module, rhs, receiver, Destination::Assignment)?;
+            let place = place.ok_or_else(|| self.error("missing matrix selector"))?;
             return self
                 .builder
                 .emit_addressed_update(place, replacement, self.syntax)
                 .map(Some);
+        }
+        let proof = checked.ok_or_else(|| self.error("missing matrix update plan"))?;
+        let Some(operation @ CheckedOperation::Arithmetic(operator, plan)) = &proof.operation
+        else {
+            return Err(self.error("missing checked matrix arithmetic"));
+        };
+        let right = self.arithmetic_operand(module, rhs, &proof.right)?;
+        let Some(place) = place else {
+            let result = self.compound_result(current, right, operation)?;
+            return self
+                .store_matrix(result.edge(), &proof.result, kind)
+                .map(Some);
+        };
+        // The addressed owner applies each occurrence to the current
+        // candidate. Do not preconvert a matrix of later RHS lanes before
+        // an earlier accumulator or store check can fail.
+        let k = self.numeric(element)?;
+        let incoming = plan
+            .right
+            .kind()
+            .ok_or_else(|| self.error("missing checked update operand"))?;
+        if !place.accepts_arithmetic(
+            k,
+            *operator,
+            plan,
+            linear.is_some(),
+            matches!(proof.right, Kind::Matrix(..)),
+        ) {
+            let Some(index) = linear else {
+                return Err(self.error("selection requires an ordered per-lane conversion"));
+            };
+            return self
+                .ordered_value(|frame| {
+                    frame.fold_scatter(current, index, right, &proof.right, k, operation)
+                })
+                .map(Some);
+        }
+        let name = operator_name(*operator).0;
+        self.builder.verify_resolved_operator(name, self.syntax)?;
+        let replacement = if matches!(proof.right, Kind::Matrix(..)) {
+            right.edge()
+        } else {
+            let input = plan.steps[1]
+                .target(
+                    incoming,
+                    plan.result
+                        .kind()
+                        .ok_or_else(|| self.error("missing matrix result"))?,
+                )
+                .map_err(|e| self.error(e))?;
+            self.convert(right, &input, Destination::Operand)?.edge()
         };
         self.builder
-            .emit_resolved_indexed_compound(place, replacement, arithmetic, self.syntax)
+            .emit_resolved_indexed_compound(place, replacement, name, self.syntax)
             .map(Some)
     }
 
@@ -1013,7 +1012,7 @@ impl<'g> Scalars<'g> {
             let plan = site
                 .get()
                 .ok_or_else(|| self.error("missing checked matrix axes"))?;
-            let selectors = self.axis_selectors(module, current, indices, &plan.inputs)?;
+            let selectors = self.axis_selectors(module, |_| current, indices, &plan.inputs)?;
             let (selected, _, place) = self.builder.document_assignment_selection(
                 current,
                 selectors,
@@ -1248,12 +1247,11 @@ impl<'g> Scalars<'g> {
         self.value(module, index, kind, Destination::Operand)
     }
 
-    /// A relative range needs the actual matrix edge. The caller has
-    /// already evaluated it, including when the place is being updated.
+    /// Only relative bounds need the actual edge of an intermediate view.
     fn matrix_selector(
         &mut self,
         module: &Module,
-        source: PendingValue,
+        source: impl FnOnce(&mut SemanticBuilder) -> PendingValue,
         axis: usize,
         index: &Expr,
         kind: &Kind,
@@ -1267,6 +1265,7 @@ impl<'g> Scalars<'g> {
                 .zip(&plan.inputs)
                 .map(|(bound, input)| self.value(module, bound, input, Destination::Operand))
                 .collect::<Result<Vec<_>>>()?;
+            let source = source(self.builder);
             return self.builder.matrix_selector_range(
                 source,
                 axis,
@@ -1281,7 +1280,7 @@ impl<'g> Scalars<'g> {
     fn axis_selectors(
         &mut self,
         module: &Module,
-        source: PendingValue,
+        mut source: impl FnMut(&mut SemanticBuilder) -> PendingValue,
         indices: &[Option<Expr>],
         inputs: &[Option<Kind>],
     ) -> Result<Vec<Option<PendingValue>>> {
@@ -1292,7 +1291,7 @@ impl<'g> Scalars<'g> {
             .map(|(axis, (index, kind))| match (index, kind) {
                 (None, None) => Ok(None),
                 (Some(index), Some(kind)) => self
-                    .matrix_selector(module, source, axis + 1, index, kind)
+                    .matrix_selector(module, &mut source, axis + 1, index, kind)
                     .map(Some),
                 _ => Err(self.error("inconsistent matrix selector")),
             })
@@ -1312,7 +1311,7 @@ impl<'g> Scalars<'g> {
                 .get()
                 .ok_or_else(|| self.error("missing checked matrix axes"))?;
             let source = self.value(module, base, &plan.base, Destination::Operand)?;
-            let selectors = self.axis_selectors(module, source, indices, &plan.inputs)?;
+            let selectors = self.axis_selectors(module, |_| source, indices, &plan.inputs)?;
             let value = self.builder.select_values(
                 source,
                 selectors,
@@ -1353,7 +1352,7 @@ impl<'g> Scalars<'g> {
                 return Err(self.error("a scatter requires a matrix place"));
             }
             let data = self.value(module, base, &plan.base, Destination::Operand)?;
-            let selector = self.matrix_selector(module, data, 0, index, indices)?;
+            let selector = self.matrix_selector(module, |_| data, 0, index, indices)?;
             let result = if plan.base == Kind::String || plan.column_gather() {
                 self.builder
                     .select_values(data, vec![Some(selector)], self.syntax)?

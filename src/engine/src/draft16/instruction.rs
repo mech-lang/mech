@@ -740,11 +740,24 @@ impl CheckedSelection {
 pub(crate) struct CheckedAxes {
     pub base: Kind,
     pub inputs: Box<[Option<Kind>]>,
+    pub populations: [Option<u64>; 2],
     pub result: Kind,
 }
 
 impl CheckedAxes {
-    pub(super) fn result(matrix: &Kind, inputs: &[Option<Kind>]) -> Result<Kind> {
+    pub(super) fn result(
+        matrix: &Kind,
+        inputs: &[Option<Kind>],
+        populations: [Option<u64>; 2],
+    ) -> Result<Kind> {
+        for (axis, count) in populations.iter().enumerate() {
+            if let Some(n) = count
+                && !matches!(inputs.get(axis), Some(Some(mask @ Kind::Matrix(cell, _)))
+                if **cell == Kind::Bool && aggregate::selector_extent(mask).is_none_or(|len| *n <= len))
+            {
+                return Err("inconsistent selector population".into());
+            }
+        }
         if matrix == &Kind::String && matches!(inputs, [None]) {
             return Ok(Kind::String);
         }
@@ -763,9 +776,18 @@ impl CheckedAxes {
         }
         let mut result = axes.clone();
         let mut scalar = true;
-        for (size, input) in result.iter_mut().zip(inputs) {
+        for ((size, input), population) in result.iter_mut().zip(inputs).zip(populations) {
             match input {
                 None => scalar = false,
+                Some(mask @ Kind::Matrix(cell, _)) if **cell == Kind::Bool => {
+                    if let (Size::Fixed(n), Some(len)) = (&*size, aggregate::selector_extent(mask))
+                        && *n != len
+                    {
+                        return Err("mask length differs from matrix extent".into());
+                    }
+                    scalar = false;
+                    *size = population.map_or(Size::Any, Size::Fixed);
+                }
                 Some(selector @ Kind::Matrix(cell, _)) if CheckedSelection::ordinal_kind(cell) => {
                     scalar = false;
                     *size = aggregate::selector_extent(selector).map_or(Size::Any, Size::Fixed);
@@ -1467,6 +1489,20 @@ impl Expr {
                     vec![],
                 )
             })
+    }
+
+    /// A matrix place follows one owner through successive views. Walk in
+    /// evaluation order so that an inner selector can supply the next extent.
+    pub(crate) fn subscript_path(&self) -> Option<(&str, Vec<&Self>)> {
+        let mut root = self;
+        let mut path = Vec::new();
+        while let Self::Index(parent, ..) | Self::Axis(parent, ..) = root {
+            path.push(root);
+            root = parent;
+        }
+        let Self::Name(name) = root else { return None };
+        path.reverse();
+        Some((name, path))
     }
 
     pub(crate) fn place_root(&self) -> Option<&str> {

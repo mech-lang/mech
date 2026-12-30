@@ -280,6 +280,15 @@ struct AssignmentPlace {
     operation: &'static str,
 }
 
+/// An addressed update retains all its selectors. Only a relative range
+/// or a coordinate pair demands the actual edge of an intermediate view.
+struct MatrixAssignment {
+    place: AssignmentPlace,
+    schema: PendingSchema,
+    projected: PendingValue,
+    pending: Vec<(PendingSelection, SyntaxNode)>,
+}
+
 impl CanonicalSourceFrontend {
     /// Lower retained roots into one graph in dependency order and publish
     /// their results in caller order. No root text is joined or reparsed.

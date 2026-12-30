@@ -844,32 +844,13 @@ impl<'a> Frame<'a> {
                 if self.update_cell(target, operator, value, checked)? {
                     return Ok(());
                 }
-                let (name, index) = match target {
-                    Expr::Name(name) => (name, None),
-                    Expr::Index(base, ..) | Expr::Axis(base, ..) => {
-                        let Expr::Name(name) = base.as_ref() else {
-                            return Err("expected a mutable indexed target".into());
-                        };
-                        let owner = self.read(name)?;
-                        let ix = match target {
-                            Expr::Index(_, index, _) => self.selection(index, &owner)?,
-                            Expr::Axis(_, selectors, site)
-                                if matches!(owner.kind, Kind::Matrix(..)) =>
-                            {
-                                self.axis_selection(&owner, base, selectors, site)?
-                            }
-                            _ => return Err("axis updates require a matrix place".into()),
-                        };
-                        if operator != "="
-                            && matches!(&ix, aggregate::Selection::Indices { kind: Kind::Matrix(cell, _), .. } if **cell == Kind::Bool)
-                        {
-                            return Err("a scatter requires integer selectors".into());
-                        }
-                        self.ensure_live_place(base)?;
-                        (name, Some(ix))
-                    }
-                    _ => return Err("invalid assignment target".into()),
-                };
+                let (name, path) = target.subscript_path().ok_or("invalid assignment target")?;
+                if path.len() > 1 && operator == "=" {
+                    return Err("nested replacement requires an addressed store".into());
+                }
+                let index = (!path.is_empty())
+                    .then(|| self.indexed_place(name, &path))
+                    .transpose()?;
                 let b = self
                     .locals
                     .bindings
@@ -881,36 +862,33 @@ impl<'a> Frame<'a> {
                 // A replacement needs the declared kind, not a copy of
                 // the previous row. Preserve the target for indexed edits.
                 let indexed = index.as_ref().map(|_| b.value.clone());
-                let destination = if let Some(aggregate::Selection::Axes { result, .. }) = &index {
-                    result.clone()
-                } else if let Some(ix) = &index {
-                    let selected = self.selected(&b.value, ix)?.kind;
-                    if let Expr::Index(_, _, site) = target {
-                        self.record_selection(site, &b.value.kind, Some(ix), &selected);
-                    }
-                    selected
-                } else {
-                    b.dynamic_matrix.as_ref().unwrap_or(&b.value.kind).clone()
+                let destination = match &index {
+                    Some(place) => place.selected.kind.clone(),
+                    None => b.dynamic_matrix.as_ref().unwrap_or(&b.value.kind).clone(),
                 };
+                let matrix_place = indexed
+                    .as_ref()
+                    .is_some_and(|v| matches!(v.kind, Kind::Matrix(..)));
                 let mut scatter_rhs = None;
                 let next = if operator == "=" {
                     let raw = self.expr(value, Some(&destination), Destination::Assignment)?;
                     // A selected assignment broadcasts a scalar over the
                     // addressed cells. Record the receiver after observing
                     // the producer rank, without re-evaluating either side.
-                    let receiver = if matches!(index, Some(aggregate::Selection::Indices { .. }))
+                    let receiver = if index.as_ref().is_some_and(aggregate::IndexedPlace::scatter)
                         && let Kind::Matrix(element, _) = &destination
                     {
-                        let kind = if matches!(raw.kind, Kind::Matrix(..)) {
+                        if matches!(raw.kind, Kind::Matrix(..)) {
                             &destination
                         } else {
                             element.as_ref()
-                        };
-                        self.record_value(stmt, kind, Destination::Assignment, None);
-                        kind
+                        }
                     } else {
                         &destination
                     };
+                    if matrix_place {
+                        self.record_value(stmt, receiver, Destination::Assignment, None);
+                    }
                     let v =
                         self.finish_receiver(value, raw, Some(receiver), Destination::Assignment)?;
                     self.transfer(value, &v, name)?;
@@ -919,32 +897,28 @@ impl<'a> Frame<'a> {
                     if b.moved.is_some() {
                         return Err(format!("stale owner {name}"));
                     }
-                    let ordered = matches!(
-                        &index,
-                        Some(
-                            aggregate::Selection::Indices { .. }
-                                | aggregate::Selection::Axes {
-                                    result: Kind::Matrix(..),
-                                    ..
-                                }
-                        )
-                    );
-                    let old = if ordered {
-                        // Resolve the lane contract without sampling the old
-                        // lane twice when a selector repeats.
-                        Value::unknown(&destination)
-                    } else if let Some(ix) = &index {
-                        self.selected(&b.value, ix)?
-                    } else {
-                        b.value.clone()
-                    };
+                    let old = match &index {
+                        Some(place) if place.scatter() => None,
+                        Some(place) => Some(&place.selected),
+                        None => Some(&b.value),
+                    }
+                    .cloned();
                     let op = operator.trim_end_matches('=');
                     let rhs = self.right_operand(value, op)?;
-                    let result = self.check_binary(checked, &old, op, &rhs, Some(&destination))?;
-                    if ordered {
+                    let target = match &index {
+                        Some(place) if place.scatter() => place.arithmetic_target(&rhs.kind),
+                        _ => destination.clone(),
+                    };
+                    // Each occurrence reads its predecessor's converted result.
+                    let old = old.unwrap_or_else(|| Value::unknown(&target));
+                    if matrix_place {
+                        self.record_value(stmt, &destination, Destination::Compound, None);
+                    }
+                    let result = self.check_binary(checked, &old, op, &rhs, Some(&target))?;
+                    if index.as_ref().is_some_and(aggregate::IndexedPlace::scatter) {
                         scatter_rhs = Some(rhs);
                     }
-                    self.convert(result, &destination, Destination::Compound)?
+                    self.convert(result, &target, Destination::Compound)?
                 };
                 // A whole-slot assignment can install a successor. An edit
                 // cannot revive the old container after its owner moved.
@@ -952,41 +926,11 @@ impl<'a> Frame<'a> {
                     self.ensure_live_place(target)?;
                 }
                 let next = if let (Some(ix), Some(mut before)) = (index, indexed) {
-                    use super::aggregate::Selection;
-                    match (ix, &mut before.data) {
-                        (Selection::Scalar(Some(i), _), Data::Items(xs)) => xs[i] = next,
-                        (Selection::Scalar(Some(i), _), Data::SharedMatrix(xs)) => {
-                            Arc::make_mut(xs)[i] = next
-                        }
-                        (
-                            Selection::Indices {
-                                offsets: Some(indices),
-                                ..
-                            },
-                            data,
-                        ) => {
-                            let input = scatter_rhs.as_ref().unwrap_or(&next);
-                            self.apply_indices(data, &indices, input, operator, None)?;
-                        }
-                        (
-                            Selection::Axes {
-                                result,
-                                offsets: Some(indices),
-                            },
-                            data,
-                        ) => {
-                            // A single cell has already been evaluated above.
-                            // A rectangle must see each preceding occurrence.
-                            let input = scatter_rhs.as_ref().unwrap_or(&next);
-                            let op = if scatter_rhs.is_some() {
-                                operator.as_str()
-                            } else {
-                                "="
-                            };
-                            self.apply_indices(data, &indices, input, op, Some(&result))?;
-                        }
-                        _ => before.data = Data::Unknown,
-                    }
+                    let (source, op) = match scatter_rhs.as_ref() {
+                        Some(rhs) => (rhs, operator.as_str()),
+                        None => (&next, "="),
+                    };
+                    self.apply_indices(&mut before.data, &ix, source, op)?;
                     before
                 } else {
                     next
