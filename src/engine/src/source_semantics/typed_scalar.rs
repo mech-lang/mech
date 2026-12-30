@@ -174,6 +174,24 @@ impl<'g> Scalars<'g> {
         use crate::draft16::CastPlan;
         let plan = match &cast.plan {
             CastPlan::Convert(plan) => plan,
+            CastPlan::TupleRows => {
+                let anchor = SourceSemanticAnchor::for_node(syntax);
+                let target = crate::draft16::declared_type(&cast.result)
+                    .map_err(|message| internal(anchor, message))?;
+                let mut table = schema_draft_from_resolved::<SchemaDraft>(&target, anchor, &[])?;
+                // Only the row count can be open. The projection builder
+                // takes its actual extent from the checked tuple vector.
+                if let SchemaBody::Table { rows, .. } = &mut table.body
+                    && matches!(rows, CardinalitySpec::Exact(DimensionExpr::Parameter(_)))
+                {
+                    *rows = CardinalitySpec::Dynamic { upper_bound: None };
+                    table.dimension_parameters = Box::new([]);
+                }
+                return self
+                    .builder
+                    .table_from_tuple_rows(raw, &table, syntax)?
+                    .ok_or_else(|| self.error("missing tuple row vector"));
+            }
             CastPlan::CollectSet => {
                 // The ordinary set_row builder owns the iteration order and
                 // creates the result-width witness for this execution.

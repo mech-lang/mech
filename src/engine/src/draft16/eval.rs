@@ -561,6 +561,7 @@ impl<'a> Frame<'a> {
     ) -> Result<Value> {
         let target = &cast.result;
         let CastPlan::Convert(plan) = &cast.plan else {
+            self.flow.may_fail |= matches!(cast.plan, CastPlan::TupleRows);
             return Ok(Value::unknown(target));
         };
         match target {

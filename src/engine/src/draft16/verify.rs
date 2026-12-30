@@ -902,12 +902,8 @@ impl Verify<'_> {
         let valid = |key: &str, result: &Kind| match (base, result) {
             (Kind::Record(fields), kind) => member(fields, key, kind),
             (Kind::Table(fields, rows), Kind::Matrix(element, axes)) if !write => {
-                let aligned = if keys.len() == 1 {
-                    matches!(axes.as_slice(), [Size::Fixed(1), n] if n == rows)
-                } else {
-                    matches!(axes.as_slice(), [n, Size::Fixed(1)] if n == rows)
-                };
-                aligned && member(fields, key, element)
+                matches!(axes.as_slice(), [n, Size::Fixed(1)] if n == rows)
+                    && member(fields, key, element)
             }
             _ => false,
         };
@@ -3806,6 +3802,24 @@ out := measure(@feed)"#,
             .expect("a scalar cannot supply the rest binding");
         assert_eq!(range, site.range());
         assert!(message.contains("inconsistent comprehension generators"));
+    }
+
+    #[test]
+    fn tuple_rows_verify_count_width_and_column_orientation() {
+        let source =
+            "rows := [(1u64, 2u64) (3u64, 4u64)]\nt<|x<u64> y<u64>|:2> := rows\nselected := t.y";
+        let module = Module::compile("app", source, &[]).unwrap();
+        let Kind::Matrix(_, axes) = &module.globals[2].checked.get().unwrap().kind else {
+            panic!("expected table column")
+        };
+        assert_eq!(axes.as_slice(), &[Size::Fixed(2), Size::Fixed(1)]);
+        for invalid in [
+            source.replace("|:2", "|:3"),
+            source.replace(" y<u64>", ""),
+            source.replace("x<u64>", "x<m>"),
+        ] {
+            assert!(Module::compile("app", &invalid, &[]).is_err(), "{invalid}");
+        }
     }
 
     #[test]

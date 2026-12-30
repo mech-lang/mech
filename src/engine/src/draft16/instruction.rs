@@ -1196,9 +1196,56 @@ pub(crate) struct CheckedCast {
 pub(crate) enum CastPlan {
     Convert(mech_core::ConversionPlan),
     CollectSet,
+    TupleRows,
 }
 
 impl CheckedCast {
+    // A row vector and a column vector both supply one tuple per row.
+    // A live filter must establish the count when it actually executes.
+    fn tuple_rows(
+        source: &Kind,
+        items: &[Kind],
+        fields: &[(String, Kind)],
+        rows: &Size,
+    ) -> Result<Self> {
+        use mech_core::{DimensionExpr, KindExpr};
+        let matrix = declared_type(source)?;
+        let KindExpr::Matrix { dimensions, .. } = matrix.kind() else {
+            return Err("expected a matrix of tuples".into());
+        };
+        let extent = mech_core::table_vector_axis(dimensions)
+            .ok_or("table rows require a vector of tuples")?;
+        let rows = match (rows, extent) {
+            (Size::Fixed(n), DimensionExpr::Constant(actual)) if n != actual => {
+                return Err(format!(
+                    "table requires {n} rows but the vector has {actual}"
+                ));
+            }
+            (Size::Any, DimensionExpr::Constant(n)) => Size::Fixed(*n),
+            (Size::Fixed(_) | Size::Any, _) => rows.clone(),
+            _ => return Err("unresolved table row count".into()),
+        };
+        if items.len() != fields.len() {
+            return Err("tuple width differs from the table header".into());
+        }
+        for (item, (name, field)) in items.iter().zip(fields) {
+            let target = declared_type(field)?;
+            if !matches!(
+                target.kind(),
+                KindExpr::Named(_) | KindExpr::Index | KindExpr::Id | KindExpr::IntegerInterval(_)
+            ) {
+                return Err(format!("expected a scalar table column {name}"));
+            }
+            mech_core::plan_checked_store(&declared_type(item)?, &target)
+                .map_err(|e| format!("table column {name}: {e}"))?;
+        }
+        Ok(Self {
+            source: source.clone(),
+            result: Kind::Table(fields.to_vec(), rows),
+            plan: CastPlan::TupleRows,
+        })
+    }
+
     // A set exposes canonical iteration order. It never transfers an
     // element owner or carries the source expression's input length.
     fn collect_set(source: &Kind, requested: &Kind) -> Option<Self> {
@@ -1247,6 +1294,11 @@ impl CheckedCast {
     pub(super) fn initializer(source: &Kind, result: &Kind) -> Result<Option<Self>> {
         if let Some(row) = Self::collect_set(source, result) {
             return Ok(Some(row));
+        }
+        if let (Kind::Matrix(item, _), Kind::Table(fields, rows)) = (source, result)
+            && let Kind::Tuple(items) = item.as_ref()
+        {
+            return Self::tuple_rows(source, items, fields, rows).map(Some);
         }
         let result = match (source, result) {
             (Kind::Matrix(a, actual), Kind::Matrix(b, axes))

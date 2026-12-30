@@ -171,12 +171,9 @@ impl Frame<'_> {
                 return Err(format!("stale owner, repeated field {name}").into());
             }
             let member = if let Some(rows) = rows {
-                // Direct column access is a logical row. A tuple retains
-                // the physical orientation of the table's columns.
-                let mut axes = vec![Size::Fixed(1), rows.clone()];
-                if names.len() > 1 {
-                    axes.reverse();
-                }
+                // A single column and the same column in a swizzle
+                // retain the document builder's physical orientation.
+                let axes = vec![rows.clone(), Size::Fixed(1)];
                 let data = if let Some(items) = value.items() {
                     Data::Items(
                         items
@@ -229,7 +226,7 @@ impl Frame<'_> {
         let intermediate = if row_first {
             Kind::Record(fields.clone())
         } else {
-            Kind::Matrix(Box::new(kind.clone()), vec![Size::Fixed(1), rows.clone()])
+            Kind::Matrix(Box::new(kind.clone()), vec![rows.clone(), Size::Fixed(1)])
         };
         self.record_selection(
             first,
