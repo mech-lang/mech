@@ -1,4 +1,4 @@
-#![cfg(feature = "source")]
+#![cfg(feature = "semantic-compiler")]
 
 use mech_core::{BindingId, CellSlotId, ConstantId, InputId, NodeId, OutputId, SchemaBody};
 use mech_engine::*;

@@ -1,6 +1,6 @@
 //! Behavioral acceptance for the canonical frontend, independent of IR fingerprints.
 //! These examples retain their specified results while lowering is completed.
-#![cfg(all(feature = "source", feature = "resident-artifact"))]
+#![cfg(all(feature = "semantic-compiler", feature = "resident-artifact"))]
 
 use mech_core::snapshot::{MapEntryDraft, NamedValueDraft, TableColumnDraft};
 use mech_core::{

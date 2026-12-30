@@ -1,4 +1,4 @@
-#![cfg(feature = "source")]
+#![cfg(feature = "semantic-compiler")]
 
 use std::collections::BTreeMap;
 use std::fs;

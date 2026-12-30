@@ -1,4 +1,4 @@
-#![cfg(all(feature = "source", feature = "resident-artifact"))]
+#![cfg(all(feature = "semantic-compiler", feature = "resident-artifact"))]
 
 use mech_core::{
     FunctionCatalogBuilder, ReactiveInstanceId, ResidentValueRef, SchemaBody, ValueData,

@@ -7007,7 +7007,7 @@ mod tests {
         .unwrap()
     }
 
-    #[cfg(feature = "source")]
+    #[cfg(feature = "semantic-compiler")]
     #[test]
     fn tail_control_proof_requires_final_exact_yield_without_postprocessing() {
         let tail = source_document_instance(
@@ -7069,7 +7069,7 @@ mod tests {
         assert!(recur_count > 0);
     }
 
-    #[cfg(feature = "source")]
+    #[cfg(feature = "semantic-compiler")]
     #[test]
     fn tail_control_zero_lane_proof_keeps_distinct_logical_locals_distinct() {
         let instance = source_document_instance(
@@ -7117,7 +7117,7 @@ mod tests {
         assert!(!control_step_is_exact_tail_yield(&different, ordinal, step));
     }
 
-    #[cfg(feature = "source")]
+    #[cfg(feature = "semantic-compiler")]
     #[test]
     fn tail_control_carrier_uses_actual_control_admission_for_every_finite_dimension() {
         let overlap = tail_jump_cost((11, 2), (17, 3), (23, 5), 7).unwrap();
@@ -7184,7 +7184,7 @@ mod tests {
         assert!(tail_jump_cost((0, 0), (0, 0), (1, 0), u64::MAX).is_err());
     }
 
-    #[cfg(feature = "source")]
+    #[cfg(feature = "semantic-compiler")]
     #[test]
     fn tail_control_never_allocates_a_recursive_frame_and_shares_the_planning_limit() {
         let mut instance = source_document_instance(
@@ -7230,7 +7230,7 @@ mod tests {
         assert!(instance.workspace.recursive_scrutinees.is_empty());
     }
 
-    #[cfg(feature = "source")]
+    #[cfg(feature = "semantic-compiler")]
     #[test]
     fn tail_control_infinite_backedge_is_stopped_by_the_existing_finite_work_budget() {
         let mut instance = source_document_instance(
@@ -7297,7 +7297,7 @@ mod tests {
             .unwrap();
     }
 
-    #[cfg(all(feature = "source", feature = "string"))]
+    #[cfg(all(feature = "semantic-compiler", feature = "string"))]
     #[test]
     fn tail_measurement_preserves_node_and_resource_diagnostic_on_retry() {
         let live = source_document_instance(
@@ -7373,12 +7373,12 @@ mod tests {
         assert!(meter.estimate().compute_work() > 0);
     }
 
-    #[cfg(feature = "source")]
+    #[cfg(feature = "semantic-compiler")]
     fn source_instance(source: &str) -> ReactiveInstance {
         source_instance_with_budget(source, None)
     }
 
-    #[cfg(feature = "source")]
+    #[cfg(feature = "semantic-compiler")]
     fn source_document_instance(source: &str) -> ReactiveInstance {
         use mech_syntax::document::{
             AstNode, DocumentId, DocumentSyntax, ParseConfig, Revision, TextSnapshot,
@@ -7405,7 +7405,7 @@ mod tests {
         .unwrap()
     }
 
-    #[cfg(feature = "source")]
+    #[cfg(feature = "semantic-compiler")]
     fn source_instance_with_budget(
         source: &str,
         budget: Option<mech_core::ManagedMemoryBudget>,
@@ -7443,7 +7443,7 @@ mod tests {
         .unwrap()
     }
 
-    #[cfg(feature = "source")]
+    #[cfg(feature = "semantic-compiler")]
     #[test]
     fn compatible_migration_rejects_suspended_frames_without_losing_their_wakeup() {
         let source = "#Deferred() => <u64>\n  | :Start\n  | :Done.\n#Deferred() -> :Start\n  :Start ~> :Done\n  :Done => 42u64.\n#Deferred()\n";
@@ -7476,7 +7476,7 @@ mod tests {
             .unwrap();
     }
 
-    #[cfg(feature = "source")]
+    #[cfg(feature = "semantic-compiler")]
     #[test]
     fn projection_refresh_does_not_trigger_a_dormant_activation_output() {
         use mech_syntax::document::{
@@ -7692,7 +7692,7 @@ mod tests {
         );
     }
 
-    #[cfg(feature = "source")]
+    #[cfg(feature = "semantic-compiler")]
     #[test]
     fn control_locals_retain_distinct_certified_turn_call_plans() {
         let instance =
@@ -7716,7 +7716,7 @@ mod tests {
         assert_eq!(arities, [2, 1, 2, 1]);
     }
 
-    #[cfg(feature = "source")]
+    #[cfg(feature = "semantic-compiler")]
     #[test]
     fn fixed_nested_turn_plan_matches_fresh_plan_with_live_storage() {
         let instance = source_instance("[(x + 1) | x <- signal<[f64]:1,1>]");
@@ -7760,7 +7760,7 @@ mod tests {
         }
     }
 
-    #[cfg(feature = "source")]
+    #[cfg(feature = "semantic-compiler")]
     #[test]
     fn indexed_turn_planning_matches_full_plan_selection_in_nested_control() {
         let instance = source_instance("[(x + 1) | x <- signal<[f64]:1,1>]");
@@ -7791,7 +7791,7 @@ mod tests {
         assert!(count > 0);
     }
 
-    #[cfg(feature = "source")]
+    #[cfg(feature = "semantic-compiler")]
     #[test]
     fn nested_comprehension_operation_plan_counts_live_enclosing_arena() {
         let mut instance = source_instance("[(x + 1) | x <- signal<[f64]:1,1>]");
@@ -7831,7 +7831,7 @@ mod tests {
         ));
     }
 
-    #[cfg(feature = "source")]
+    #[cfg(feature = "semantic-compiler")]
     #[test]
     fn nested_parameterized_operation_locals_use_turn_shaped_snapshot_storage() {
         let instance = source_document_instance(
@@ -7846,7 +7846,7 @@ mod tests {
         }));
     }
 
-    #[cfg(feature = "source")]
+    #[cfg(feature = "semantic-compiler")]
     #[test]
     fn nested_comprehension_steps_retain_unconsumed_managed_local_demand() {
         let instance = source_instance(
@@ -7885,7 +7885,7 @@ mod tests {
         );
     }
 
-    #[cfg(feature = "source")]
+    #[cfg(feature = "semantic-compiler")]
     #[test]
     fn nested_comprehension_child_omits_live_captured_rest_input() {
         let instance = source_document_instance(
@@ -7923,7 +7923,7 @@ mod tests {
         );
     }
 
-    #[cfg(feature = "source")]
+    #[cfg(feature = "semantic-compiler")]
     #[test]
     fn selected_structural_arm_steps_retain_unconsumed_binding_demand() {
         let instance = source_instance("[1 2 3] ? | [head | rest] => head + 1 | * => 0");
@@ -7953,7 +7953,7 @@ mod tests {
         }));
     }
 
-    #[cfg(feature = "source")]
+    #[cfg(feature = "semantic-compiler")]
     #[test]
     fn match_publication_counts_unused_managed_binding() {
         let mut instance =
@@ -8026,7 +8026,7 @@ mod tests {
         ));
     }
 
-    #[cfg(feature = "source")]
+    #[cfg(feature = "semantic-compiler")]
     #[test]
     fn nested_match_operations_retain_managed_inputs_and_prior_output() {
         let instance = source_instance("[(item ? | * => item) | item <- signal<[string]:1,1>]");
@@ -8069,7 +8069,7 @@ mod tests {
         );
     }
 
-    #[cfg(feature = "source")]
+    #[cfg(feature = "semantic-compiler")]
     #[test]
     fn nested_match_plan_counts_live_enclosing_arena() {
         let mut instance =
@@ -8112,7 +8112,7 @@ mod tests {
         );
     }
 
-    #[cfg(feature = "source")]
+    #[cfg(feature = "semantic-compiler")]
     #[test]
     fn counted_application_plan_preserves_resource_denial_and_published_output() {
         for count in ["2", "[2]"] {
@@ -8178,7 +8178,7 @@ mod tests {
         }
     }
 
-    #[cfg(feature = "source")]
+    #[cfg(feature = "semantic-compiler")]
     #[test]
     fn nested_selected_match_steps_count_live_enclosing_arena() {
         let mut instance = source_instance("true ? | true => signal<f64> + 1 | false => signal");
@@ -8221,7 +8221,7 @@ mod tests {
         ));
     }
 
-    #[cfg(feature = "source")]
+    #[cfg(feature = "semantic-compiler")]
     #[test]
     fn nested_comprehension_plan_counts_live_enclosing_arena() {
         let mut instance = source_document_instance(
@@ -8263,7 +8263,7 @@ mod tests {
         ));
     }
 
-    #[cfg(feature = "source")]
+    #[cfg(feature = "semantic-compiler")]
     #[test]
     fn match_payload_locals_are_released_after_commit_failure_and_abort() {
         for source in [
@@ -8355,7 +8355,7 @@ mod tests {
         }
     }
 
-    #[cfg(feature = "source")]
+    #[cfg(feature = "semantic-compiler")]
     #[test]
     fn structural_arm_clone_admission_uses_peak_depth() {
         let instance = source_instance(
@@ -8388,7 +8388,7 @@ mod tests {
         assert!(peak_structural_clone_depth(arms) < depths.iter().sum());
     }
 
-    #[cfg(feature = "source")]
+    #[cfg(feature = "semantic-compiler")]
     #[test]
     fn rejected_structural_arm_releases_its_payload_bindings_before_fallthrough() {
         let mut instance = source_instance(
@@ -8439,7 +8439,7 @@ mod tests {
         ));
     }
 
-    #[cfg(feature = "source")]
+    #[cfg(feature = "semantic-compiler")]
     #[test]
     fn selected_match_calls_share_a_budget_that_resets_each_turn() {
         fn metered(
@@ -8778,7 +8778,7 @@ mod tests {
         Ok(())
     }
 
-    #[cfg(feature = "source")]
+    #[cfg(feature = "semantic-compiler")]
     fn matrix_result_instance_and_value(
         extents: [u64; 2],
     ) -> (ReactiveInstance, super::super::ResidentWriteLocation, Value) {
@@ -8813,7 +8813,7 @@ mod tests {
         (instance, write, value)
     }
 
-    #[cfg(feature = "source")]
+    #[cfg(feature = "semantic-compiler")]
     #[test]
     fn snapshot_result_validation_preserves_actual_geometry_and_fixed_fact_authority() {
         let (mut instance, write, value) = matrix_result_instance_and_value([2, 3]);
@@ -8867,7 +8867,7 @@ mod tests {
         );
     }
 
-    #[cfg(feature = "source")]
+    #[cfg(feature = "semantic-compiler")]
     #[test]
     fn snapshot_result_metadata_is_admitted_before_shape_validation_and_recovers() {
         let (mut instance, write, value) = matrix_result_instance_and_value([2, 3]);
@@ -8937,7 +8937,7 @@ mod tests {
         );
     }
 
-    #[cfg(feature = "source")]
+    #[cfg(feature = "semantic-compiler")]
     #[test]
     fn match_conversion_prior_footprint_charges_the_complete_borrowed_traversal()
     -> Result<(), ResidentKernelError> {

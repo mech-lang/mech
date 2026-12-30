@@ -1115,6 +1115,6 @@ impl Facts<'_> {
     }
 }
 
-#[cfg(all(test, feature = "source", feature = "record", feature = "tuple"))]
+#[cfg(all(test, feature = "semantic-compiler", feature = "record", feature = "tuple"))]
 #[path = "buffer_frames_tests.rs"]
 mod tests;

@@ -201,7 +201,7 @@ pub(crate) enum ValueCallError {
     Output(ResolvedOutputSchemaRuleSelectionError),
 }
 
-#[cfg(any(feature = "semantic-compiler", feature = "source"))]
+#[cfg(feature = "semantic-compiler")]
 impl ValueCallError {
     pub(crate) fn code(&self) -> &'static str {
         match self {

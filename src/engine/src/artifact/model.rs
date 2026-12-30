@@ -969,7 +969,7 @@ impl ProgramArtifact {
         self.slot_shape_hints.get(&slot)
     }
 
-    #[cfg(any(feature = "semantic-compiler", feature = "source"))]
+    #[cfg(feature = "semantic-compiler")]
     pub(crate) fn with_slot_shape_hints(
         mut self,
         hints: BTreeMap<CellSlotId, ShapeInstance>,
@@ -992,7 +992,7 @@ impl ProgramArtifact {
         Ok(self)
     }
 
-    #[cfg(any(feature = "semantic-compiler", feature = "source"))]
+    #[cfg(feature = "semantic-compiler")]
     pub(crate) fn with_compute_regions(
         self,
         compute_regions: Box<[ComputeRegionDeclaration]>,

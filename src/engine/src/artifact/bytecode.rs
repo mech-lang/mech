@@ -3168,7 +3168,7 @@ mod source_nominal_declaration_tests {
             .with_source_nominal_declarations(Box::new([]))
             .unwrap();
         assert_eq!(cleared.revision(), base.revision());
-        #[cfg(any(feature = "semantic-compiler", feature = "source"))]
+        #[cfg(feature = "semantic-compiler")]
         {
             let rebuilt = artifact.clone().with_compute_regions(Box::new([])).unwrap();
             assert_eq!(

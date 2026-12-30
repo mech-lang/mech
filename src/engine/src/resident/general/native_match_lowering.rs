@@ -1686,7 +1686,7 @@ fn lower_control_artifact(
     Ok(plan)
 }
 
-#[cfg(all(test, feature = "source", feature = "artifact-codec"))]
+#[cfg(all(test, feature = "semantic-compiler", feature = "artifact-codec"))]
 mod iteration_proof_tests {
     use super::*;
     use mech_syntax::document::{

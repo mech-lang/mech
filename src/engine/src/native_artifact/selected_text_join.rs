@@ -303,7 +303,6 @@ impl Plan {
 
 #[cfg(all(
     test,
-    feature = "source",
     feature = "artifact-codec",
     feature = "semantic-compiler"
 ))]

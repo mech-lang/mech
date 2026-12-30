@@ -392,7 +392,6 @@ pub(crate) fn semantic_use_counts(plan: &impl ControlPlan) -> Result<Vec<usize>,
 
 #[cfg(all(
     test,
-    feature = "source",
     feature = "artifact-codec",
     feature = "semantic-compiler",
     feature = "resident-artifact",

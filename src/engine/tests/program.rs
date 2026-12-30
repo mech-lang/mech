@@ -1,4 +1,4 @@
-#![cfg(feature = "source")]
+#![cfg(feature = "semantic-compiler")]
 
 use mech_syntax::document::{
     AstNode, CanonicalContextBaseSyntax, ContextDeclarationSyntax, DocumentId, DocumentSyntax,

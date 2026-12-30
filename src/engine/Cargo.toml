@@ -538,7 +538,7 @@ required-features = ["native-link"]
 
 [[test]]
 name = "program"
-required-features = ["source"]
+required-features = ["semantic-compiler"]
 
 [[test]]
 name = "program_artifact_contract"
