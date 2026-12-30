@@ -9052,6 +9052,30 @@ fn canonical_resource_defaults_do_not_create_unselected_live_observations() {
 }
 
 #[test]
+fn tuple_occurrence_annotations_do_not_declare_host_inputs() {
+    // Both occurrences refer to the same locals. Only the initializer
+    // introduces an input, even when the two uses request different kinds.
+    let document = canonical_planning_test_document(
+        "(a, b) := (port<f32>, 2f32)\nwide := a<f64> + b<f64>\nanswer := wide<f32> + a<f32> + b<f32>\nanswer\n",
+    );
+    let catalog = mech_stdlib::source_native_plan_catalog();
+    let direct = mech_engine::CanonicalSourceFrontend
+        .compile_document_with_catalog(&document.document(), Arc::clone(&catalog))
+        .unwrap()
+        .compile_artifact()
+        .unwrap();
+    let mut compiler = RuntimeBuilder::new()
+        .function_catalog(catalog)
+        .build_compiler()
+        .unwrap();
+    let product = compiler.compile_document(&document).unwrap();
+    let decoded = decode_program_artifact_bytecode_v1(product.bytecode()).unwrap();
+    for artifact in [&direct, product.artifact(), &decoded] {
+        assert_live_port(artifact, 104.0);
+    }
+}
+
+#[test]
 fn tuple_destructure_keeps_its_bindings_with_an_unrelated_quantity() {
     let mut compiler = RuntimeBuilder::new()
         .function_catalog(mech_stdlib::source_native_plan_catalog())

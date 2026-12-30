@@ -4820,35 +4820,17 @@ impl SemanticBuilder {
         unit: &SyntaxNode,
         bindings: &mut BTreeSet<String>,
     ) -> Result<(), SourceSemanticError> {
-        match unit.kind() {
-            SyntaxKind::VariableDefine => {
-                let definition = VariableDefineSyntax::cast(unit.clone())
-                    .expect("kind-checked variable definition cast");
-                self.declare_definition_input_annotations(&definition, bindings)?;
-                let variable = self.required(
-                    definition.variable(),
-                    definition.syntax(),
-                    "a defined variable",
-                )?;
-                let stem = self.required(variable.stem(), variable.syntax(), "a variable stem")?;
-                bindings.insert(node_text(stem.syntax())?);
-            }
-            SyntaxKind::TupleDestructure => {
-                let destructure =
-                    mech_syntax::document::TupleDestructureSyntax::cast(unit.clone()).unwrap();
-                let expression =
-                    self.required(destructure.value(), unit, "a destructuring value")?;
-                self.declare_input_annotations(expression.syntax(), bindings)?;
-                for name in destructure.names() {
-                    bindings.insert(node_text(name.syntax())?);
-                }
-            }
-            SyntaxKind::Expression | SyntaxKind::OpAssign | SyntaxKind::VariableAssign => {
-                self.declare_input_annotations(unit, bindings)?;
-            }
-            _ => self.declare_input_annotations(unit, bindings)?,
+        // An initializer sees the preceding scope, including for a tuple.
+        if let Some(tuple) = mech_syntax::document::TupleDestructureSyntax::cast(unit.clone()) {
+            let value = self.required(tuple.value(), unit, "a destructuring value")?;
+            self.declare_input_annotations(value.syntax(), bindings)?;
+        } else {
+            self.declare_input_annotations(unit, bindings)?;
         }
-        Ok(())
+        Declarations::visit_values(unit, |stem| {
+            bindings.insert(node_text(stem)?);
+            Ok(())
+        })
     }
 
     fn declare_comprehension_input_annotations(
