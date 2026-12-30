@@ -940,7 +940,7 @@ impl Frame<'_> {
             if op.name() == "sequence/length"
                 && labels.is_empty()
                 && let [value] = raw.as_slice()
-                && (matches!(value.kind, Kind::Set(_))
+                && (matches!(value.kind, Kind::Set(_) | Kind::ExactSet(..))
                     || (matches!(value.kind, Kind::Matrix(..))
                         && selected.is_none()
                         && super::catalog::argument(value).is_err()))

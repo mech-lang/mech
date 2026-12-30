@@ -234,7 +234,7 @@ pub(super) fn element_kind(
         // Each generator item is a string containing one extended grapheme.
         // The resident generator owns segmentation and the live item count.
         Kind::String => Cow::Borrowed(kind),
-        Kind::Matrix(k, _) | Kind::Set(k) => Cow::Borrowed(k.as_ref()),
+        Kind::Matrix(k, _) | Kind::Set(k) | Kind::ExactSet(k, _) => Cow::Borrowed(k.as_ref()),
         _ => return Err("expected indexable collection".into()),
     })
 }
@@ -306,10 +306,36 @@ pub(super) struct Projection {
 }
 
 impl instruction::CheckedCast {
+    pub(super) fn text_number(
+        source: &Value,
+        result: &Kind,
+        step: &mech_core::ConversionStep,
+    ) -> Result<Value> {
+        use mech_core::ValueDataDraft;
+        let Data::Text(text) = &source.data else {
+            return Ok(Value::unknown(result));
+        };
+        let ValueDataDraft::Option(parsed) =
+            mech_core::execute_conversion_draft(ValueDataDraft::String(text.clone()), step)
+                .map_err(|error| error.to_string())?
+        else {
+            return Err("expected optional number".into());
+        };
+        let payload = parsed
+            .value
+            .as_deref()
+            .map(crate::numeric_storage::number)
+            .transpose()?;
+        Ok(Value {
+            kind: result.clone(),
+            data: Data::Items(payload.into_iter().map(Value::numeric).collect()),
+        })
+    }
+
     // Use core's checked conversion for closed rows and the test evaluator.
     // A live source keeps its checked shape and never invents a parse result.
     pub(super) fn text_row(&self, source: &Value) -> Result<Value> {
-        use mech_core::{ConversionStep, ValueDataDraft};
+        use mech_core::ConversionStep;
         let (
             Kind::Matrix(element, _),
             CastPlan::Convert(mech_core::ConversionPlan {
@@ -325,28 +351,7 @@ impl instruction::CheckedCast {
         };
         let values = items
             .iter()
-            .map(|item| {
-                let Data::Text(text) = &item.data else {
-                    return Ok(Value::unknown(element));
-                };
-                let ValueDataDraft::Option(parsed) = mech_core::execute_conversion_draft(
-                    ValueDataDraft::String(text.clone()),
-                    &cell.step,
-                )
-                .map_err(|error| error.to_string())?
-                else {
-                    return Err("expected optional number".into());
-                };
-                let payload = parsed
-                    .value
-                    .as_deref()
-                    .map(crate::numeric_storage::number)
-                    .transpose()?;
-                Ok(Value {
-                    kind: element.as_ref().clone(),
-                    data: Data::Items(payload.into_iter().map(Value::numeric).collect()),
-                })
-            })
+            .map(|item| Self::text_number(item, element, &cell.step))
             .collect::<Result<_>>()?;
         Ok(Value {
             kind: self.result.clone(),
@@ -858,6 +863,7 @@ impl Frame<'_> {
                     | Kind::Tuple(_)
                     | Kind::Map(..)
                     | Kind::Set(_)
+                    | Kind::ExactSet(..)
             ) {
                 let node = match target {
                     Expr::Index(_, _, site) | Expr::Field(_, _, site) => &site.source,
@@ -2226,7 +2232,10 @@ impl Frame<'_> {
                         || (sources.iter().any(|s| s.refutable)
                             && (!collection.materialized()
                                 || !matches!(steps.as_slice(), [Clause::Generator(_, source)] if source.constant(self))))
-                        || matches!(collection.kind, Kind::Set(_) | Kind::String)
+                        || matches!(
+                            collection.kind,
+                            Kind::Set(_) | Kind::ExactSet(..) | Kind::String
+                        )
                         || !matches!(
                             steps.as_slice(),
                             [Clause::Generator(..)] | [Clause::Generator(..), Clause::Filter(_)]
@@ -2751,7 +2760,13 @@ impl Frame<'_> {
     }
 
     pub fn set_relation(&self, name: &str, a: &Value, b: &Value) -> Result<Value> {
-        if !matches!((&a.kind, &b.kind), (Kind::Set(_), Kind::Set(_))) {
+        if !matches!(
+            (&a.kind, &b.kind),
+            (
+                Kind::Set(_) | Kind::ExactSet(..),
+                Kind::Set(_) | Kind::ExactSet(..)
+            )
+        ) {
             return Err("expected two sets".into());
         }
         let (Some(xs), Some(ys)) = (a.items(), b.items()) else {
@@ -2870,7 +2885,10 @@ impl Frame<'_> {
         }
         if member == "length"
             && args.len() == 1
-            && matches!(receiver.kind, Kind::Set(_) | Kind::Matrix(..))
+            && matches!(
+                receiver.kind,
+                Kind::Set(_) | Kind::ExactSet(..) | Kind::Matrix(..)
+            )
             && scope.prelude("sequence/length").is_some()
         {
             choices.insert("sequence/length".into(), "sequence/length".into());

@@ -66,6 +66,7 @@ impl CheckedRead {
                 }
                 Kind::Option(cell) => Some(Kind::Option(Box::new(storage(cell)?))),
                 Kind::Set(cell) => Some(Kind::Set(Box::new(storage(cell)?))),
+                Kind::ExactSet(cell, n) => Some(Kind::ExactSet(Box::new(storage(cell)?), *n)),
                 Kind::Matrix(cell, axes) => {
                     Some(Kind::Matrix(Box::new(storage(cell)?), axes.clone()))
                 }
@@ -1126,7 +1127,7 @@ pub(crate) fn payload_kind(
     }
     let ty =
         mech_core::ResolvedType::from_schema_body(body, dimensions).map_err(|e| e.to_string())?;
-    catalog::platform_kind(ty.kind())
+    catalog::storage_kind(ty.kind())
 }
 
 /// Arguments are evaluated in source order. The seed of an uncounted
@@ -1175,7 +1176,9 @@ impl CheckedCast {
     // A set exposes canonical iteration order. It never transfers an
     // element owner or carries the source expression's input length.
     fn collect_set(source: &Kind, requested: &Kind) -> Option<Self> {
-        let (Kind::Set(element), Kind::Matrix(target, axes)) = (source, requested) else {
+        let (Kind::Set(element) | Kind::ExactSet(element, _), Kind::Matrix(target, axes)) =
+            (source, requested)
+        else {
             return None;
         };
         if !matches!(
@@ -1230,6 +1233,28 @@ impl CheckedCast {
                 Kind::Matrix(b.clone(), actual.clone())
             }
             (Kind::Bool | Kind::Numeric(_), Kind::String) => result.clone(),
+            (Kind::String, Kind::Option(payload)) if matches!(payload.as_ref(), Kind::Numeric(n) if n.unit.is_scalar() && n.interval.is_none()) => {
+                result.clone()
+            }
+            (Kind::Matrix(cell, _), Kind::Set(key) | Kind::ExactSet(key, _)) => {
+                if source.affine() || result.affine() {
+                    return Err("a set store requires copyable keys".into());
+                }
+                // A same-domain quantity or nominal key still needs its
+                // semantic store. A storage cast cannot erase the key domain.
+                if matches!(result, Kind::Set(_)) && cell == key && declared_type(cell).is_err() {
+                    return Ok(None);
+                }
+                // Infer only key axes. The enclosing matrix contributes no
+                // size witness for a collection that removes duplicates.
+                match (cell.as_ref(), key.as_ref()) {
+                    (Kind::Matrix(_, _), Kind::Matrix(_, _)) if key.accepts(cell) => match result {
+                        Kind::ExactSet(_, count) => Kind::ExactSet(cell.clone(), *count),
+                        _ => Kind::Set(cell.clone()),
+                    },
+                    _ => result.clone(),
+                }
+            }
             (Kind::Matrix(..), Kind::Map(key, _)) => {
                 if source.affine()
                     || result.affine()
@@ -1579,7 +1604,14 @@ impl Module {
                         .collect::<CheckResult<_>>()?,
                 ),
                 Some(P::Wildcard(_)) => ArmPattern::Fields(vec![None]),
-                Some(P::Expression(e)) if !crate::source_semantics::is_tag_pattern(&e) => {
+                // An annotated lexical name can select the payload of an
+                // option. Resolve it in the subject's pattern scope.
+                Some(P::Expression(e))
+                    if !crate::source_semantics::is_tag_pattern(&e)
+                        && !crate::source_semantics::is_absence_pattern(&e)
+                        && !crate::source_semantics::standalone_pattern_variable(&e)
+                            .is_some_and(|v| v.annotation().is_some()) =>
+                {
                     ArmPattern::Fields(vec![Some(self.resolve_operand(e.syntax())?)])
                 }
                 Some(_) => ArmPattern::Structural(Site::at(pattern.syntax())),

@@ -141,7 +141,7 @@ impl CheckedPattern {
 
     pub(crate) fn coverage(&self) -> StructuralCoveragePattern {
         structural_coverage_pattern(&self.layout, &self.schema, &|v| match v {
-            Value::Literal(data) if let ValueDataDraft::Bool(b) = data.1 => Some(b),
+            Value::Literal(data) => coverage_literal(&data.1),
             _ => None,
         })
     }

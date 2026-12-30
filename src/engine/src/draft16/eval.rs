@@ -29,6 +29,7 @@ pub(super) fn whole_equality(kind: &Kind) -> bool {
             | Kind::Table(..)
             | Kind::Map(..)
             | Kind::Set(_)
+            | Kind::ExactSet(..)
             | Kind::Option(_)
     )
 }
@@ -49,6 +50,7 @@ fn unresolved_storage(k: &Kind) -> bool {
         Kind::Nominal { repr, .. }
         | Kind::Matrix(repr, _)
         | Kind::Set(repr)
+        | Kind::ExactSet(repr, _)
         | Kind::Option(repr)
         | Kind::Refinement(repr, ..) => unresolved_storage(repr),
         Kind::Map(key, value) => unresolved_storage(key) || unresolved_storage(value),
@@ -550,6 +552,60 @@ impl<'a> Frame<'a> {
             .map_err(|e| stmt.diagnostic(e))
     }
 
+    // Preserve only facts established by the checked conversion. A live
+    // collection has no known count until the resident finalizes its keys.
+    fn initializer_value(
+        &mut self,
+        source: Value,
+        cast: &instruction::CheckedCast,
+    ) -> Result<Value> {
+        let target = &cast.result;
+        let CastPlan::Convert(plan) = &cast.plan else {
+            return Ok(Value::unknown(target));
+        };
+        match target {
+            Kind::Option(_) => instruction::CheckedCast::text_number(&source, target, &plan.step),
+            Kind::Matrix(..) => cast.text_row(&source),
+            Kind::Set(_) | Kind::ExactSet(..) => {
+                self.flow.may_fail = true;
+                if let (Kind::Matrix(cell, _), Kind::Set(key)) = (&source.kind, target)
+                    && cell == key
+                    && !matches!(key.as_ref(), Kind::Matrix(..))
+                {
+                    return self.convert(source, target, Destination::Initializer);
+                }
+                Ok(Value::unknown(target))
+            }
+            Kind::Map(..) => {
+                // A checked narrowing can fail even for closed pairs.
+                self.flow.may_fail = true;
+                #[cfg(test)]
+                if !self.checking() {
+                    return self.store_pairs(&source, target);
+                }
+                Ok(Value::unknown(target))
+            }
+            Kind::String => {
+                let data = match &source.data {
+                    Data::Bool(b) => Some(mech_core::ValueDataDraft::Bool(*b)),
+                    Data::Number(n) => crate::numeric_storage::data(n),
+                    _ => None,
+                };
+                let Some(data) = data else {
+                    return Ok(Value::unknown(target));
+                };
+                let mech_core::ValueDataDraft::String(text) =
+                    mech_core::execute_conversion_draft(data, &plan.step)
+                        .map_err(|error| error.to_string())?
+                else {
+                    return Err("expected a string result from the checked store".into());
+                };
+                Ok(Value::string(text))
+            }
+            _ => Err("unsupported initializer conversion".into()),
+        }
+    }
+
     fn statement_in(
         &mut self,
         stmt: &Statement,
@@ -615,49 +671,7 @@ impl<'a> Frame<'a> {
                         else {
                             return self.finish_receiver(value, source, dest, site);
                         };
-                        if matches!(cast.plan, CastPlan::CollectSet) {
-                            let result = Value::unknown(&cast.result);
-                            conversion = Some(Box::new(cast));
-                            return Ok(result);
-                        }
-                        if matches!(cast.result, Kind::Matrix(..)) {
-                            let result = cast.text_row(&source)?;
-                            conversion = Some(Box::new(cast));
-                            return Ok(result);
-                        }
-                        if matches!(cast.result, Kind::Map(..)) {
-                            // A pair conversion checks every field and finalizes
-                            // the keys on the resident edge. A checked narrowing
-                            // can fail even when the producer was a closed matrix.
-                            self.flow.may_fail = true;
-                            conversion = Some(Box::new(cast));
-                            #[cfg(test)]
-                            if !self.checking() {
-                                return self.store_pairs(&source, target);
-                            }
-                            return Ok(Value::unknown(target));
-                        }
-                        let data = match &source.data {
-                            Data::Bool(b) => Some(mech_core::ValueDataDraft::Bool(*b)),
-                            Data::Number(n) => crate::numeric_storage::data(n),
-                            _ => None,
-                        };
-                        let result = if let Some(data) = data {
-                            let CastPlan::Convert(plan) = &cast.plan else {
-                                return Err("expected a scalar conversion".into());
-                            };
-                            let mech_core::ValueDataDraft::String(text) =
-                                mech_core::execute_conversion_draft(data, &plan.step)
-                                    .map_err(|error| error.to_string())?
-                            else {
-                                return Err(
-                                    "expected a string result from the checked store".into()
-                                );
-                            };
-                            Value::string(text)
-                        } else {
-                            Value::unknown(&cast.result)
-                        };
+                        let result = self.initializer_value(source, &cast)?;
                         conversion = Some(Box::new(cast));
                         Ok(result)
                     })
@@ -691,7 +705,14 @@ impl<'a> Frame<'a> {
                     && value.constant(self);
                 let proof = (witnesses.checks.interval.is_some()).then(|| witnesses.clone());
                 if self.recording && self.checking() {
-                    let mut kind = dest.unwrap_or(&v.kind).clone();
+                    // A checked conversion owns its specialized result,
+                    // including any inferred axes inside a set key.
+                    let mut kind = conversion
+                        .as_deref()
+                        .map(|c| &c.result)
+                        .or(dest)
+                        .unwrap_or(&v.kind)
+                        .clone();
                     self.receiver_sizes(
                         &mut kind,
                         &v.kind,

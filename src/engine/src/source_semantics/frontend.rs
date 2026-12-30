@@ -1984,7 +1984,7 @@ pub(crate) fn is_tag_pattern(expression: &ExpressionSyntax) -> bool {
         .is_some_and(|literal| matches!(literal.value(), Some(LiteralValueSyntax::Atom(_))))
 }
 
-fn is_absence_pattern(expression: &ExpressionSyntax) -> bool {
+pub(crate) fn is_absence_pattern(expression: &ExpressionSyntax) -> bool {
     standalone_literal(expression)
         .is_some_and(|literal| matches!(literal.value(), Some(LiteralValueSyntax::Empty(_))))
 }
@@ -3911,6 +3911,16 @@ pub(crate) fn structural_coverage_space(expected: &SchemaDraft) -> StructuralCov
     }
 }
 
+// Optional subjects have two cases. A literal absence covers the
+// absent case. A present literal alone cannot cover every payload.
+fn coverage_literal(data: &ValueDataDraft) -> Option<bool> {
+    match data {
+        ValueDataDraft::Bool(value) => Some(*value),
+        ValueDataDraft::Option(OptionDraft { present: false, .. }) => Some(false),
+        _ => None,
+    }
+}
+
 fn structural_coverage_pattern<V>(
     pattern: &crate::CollectionPattern<SchemaDraft, V>,
     expected: &SchemaDraft,
@@ -3920,11 +3930,17 @@ fn structural_coverage_pattern<V>(
         return StructuralCoveragePattern::Wildcard;
     }
     match (pattern, &expected.body) {
-        (crate::CollectionPattern::Bind { schema,.. },SchemaBody::Option(inner)) if schema.body == **inner => StructuralCoveragePattern::Bool(true),
-        (crate::CollectionPattern::Equal(value), SchemaBody::Bool) => literal_bool(value).map_or(
-            StructuralCoveragePattern::Never,
-            StructuralCoveragePattern::Bool,
-        ),
+        (crate::CollectionPattern::Bind { schema, .. }, SchemaBody::Option(inner))
+            if schema.body == **inner =>
+        {
+            StructuralCoveragePattern::Bool(true)
+        }
+        (crate::CollectionPattern::Equal(value), SchemaBody::Bool | SchemaBody::Option(_)) => {
+            literal_bool(value).map_or(
+                StructuralCoveragePattern::Never,
+                StructuralCoveragePattern::Bool,
+            )
+        }
         (crate::CollectionPattern::Tuple(items), SchemaBody::Tuple(fields))
             if items.len() == fields.len() =>
         {
@@ -4411,6 +4427,10 @@ impl KindPaths {
             Kind::Set(k) => KindExpr::Set {
                 element: Box::new(self.checked(k, dimensions, anchor)?),
                 cardinality: inferred_kind_dimension(dimensions, anchor)?,
+            },
+            Kind::ExactSet(k, count) => KindExpr::Set {
+                element: Box::new(self.checked(k, dimensions, anchor)?),
+                cardinality: DimensionExpr::Constant(*count),
             },
             Kind::Map(k, v) => KindExpr::Map {
                 key: Box::new(self.checked(k, dimensions, anchor)?),
@@ -13321,6 +13341,22 @@ impl SemanticBuilder {
         )
     }
 
+    fn absence_pattern(
+        &mut self,
+        expected: &SchemaDraft,
+    ) -> crate::CollectionPattern<SchemaDraft, crate::MatchPatternValue<usize>> {
+        let PendingValue::Constant(index) = self.constant_draft(
+            expected.clone(),
+            ValueDataDraft::Option(OptionDraft {
+                present: false,
+                value: None,
+            }),
+        ) else {
+            unreachable!()
+        };
+        crate::CollectionPattern::Equal(crate::MatchPatternValue::Literal(index))
+    }
+
     // Allocate lexical slots once. A repeated name refers to the original
     // slot. Only activation arms may add sampled edges to their input list.
     fn lexical_match_pattern(
@@ -13337,6 +13373,11 @@ impl SemanticBuilder {
         crate::CollectionPattern<SchemaDraft, crate::MatchPatternValue<usize>>,
         SourceSemanticError,
     > {
+        if matches!(expected.body, SchemaBody::Option(_))
+            && matches!(syntax.value(), Some(PatternValueSyntax::Expression(e)) if is_absence_pattern(&e))
+        {
+            return Ok(self.absence_pattern(expected));
+        }
         let start = self.nodes.len();
         let pattern = self.scoped_pattern(syntax, expected, start, names, samples)?;
         if !activation
@@ -13487,10 +13528,14 @@ impl SemanticBuilder {
                             if !matches!(scrutinee_schema.body, SchemaBody::Set { .. })
                                 || singleton_set_item(&expression).is_none() =>
                         {
-                            if is_absence_pattern(&expression) && matches!(scrutinee_schema.body, SchemaBody::Option(_)) {
-                                let PendingValue::Constant(index) = self.constant_draft(scrutinee_schema.clone(), ValueDataDraft::Option(OptionDraft{present:false,value:None})) else { unreachable!() };
-                                crate::MatchPattern::Structural(crate::CollectionPattern::Equal(crate::MatchPatternValue::Literal(index)))
-                            } else if let Some(variable) = standalone_pattern_variable(&expression) {
+                            if is_absence_pattern(&expression)
+                                && matches!(scrutinee_schema.body, SchemaBody::Option(_))
+                            {
+                                crate::MatchPattern::Structural(
+                                    self.absence_pattern(&scrutinee_schema),
+                                )
+                            } else if let Some(variable) = standalone_pattern_variable(&expression)
+                            {
                                 let Some(VariableStemSyntax::Identifier(identifier)) =
                                     variable.stem()
                                 else {
@@ -13829,8 +13874,6 @@ impl SemanticBuilder {
                     crate::MatchPattern::Wildcard | crate::MatchPattern::Bind => {
                         coverage.cover_all();
                     }
-                    crate::MatchPattern::Structural(crate::CollectionPattern::Equal(crate::MatchPatternValue::Literal(i)))
-                        if matches!(self.constants[*i].data,ValueDataDraft::Option(OptionDraft{present:false,..})) => coverage.cover_bool(false),
                     crate::MatchPattern::Structural(pattern) => {
                         cover_structural_pattern(
                             &mut coverage,
@@ -13838,10 +13881,7 @@ impl SemanticBuilder {
                             &scrutinee_schema,
                             &|value| match value {
                                 crate::MatchPatternValue::Literal(index) => {
-                                    match self.constants[*index].data {
-                                        ValueDataDraft::Bool(value) => Some(value),
-                                        _ => None,
-                                    }
+                                    coverage_literal(&self.constants[*index].data)
                                 }
                                 crate::MatchPatternValue::Binding(_)
                                 | crate::MatchPatternValue::Input(_) => None,

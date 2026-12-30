@@ -36,9 +36,10 @@ pub(in crate::source_semantics) fn storage_key(kind: &Kind) -> Option<[u8; 32]> 
         Kind::Numeric(k) if !k.unit.is_scalar() || k.interval.is_some() => {
             Some(numeric_boundaries::unit_key(k))
         }
-        Kind::Matrix(element, _) | Kind::Option(element) | Kind::Set(element) => {
-            storage_key(element)
-        }
+        Kind::Matrix(element, _)
+        | Kind::Option(element)
+        | Kind::Set(element)
+        | Kind::ExactSet(element, _) => storage_key(element),
         Kind::Map(k, v) if storage_key(k).is_some() || storage_key(v).is_some() => {
             let mut hash = Sha256::new();
             hash.update(b"mech-map-state-v1");
@@ -330,7 +331,7 @@ impl Scalars<'_> {
             {
                 self.store_member(module, edge, source, target, site)
             }
-            (Kind::Set(_), Kind::Set(_)) if to.accepts(from) => {
+            (Kind::Set(_) | Kind::ExactSet(..), Kind::Set(_)) if to.accepts(from) => {
                 let target = self.cell_schema(to)?;
                 let actual = self.builder.schema_draft(edge)?;
                 if row_set_peer([actual, &target]) != Some((0, 1)) {
@@ -480,7 +481,7 @@ impl Scalars<'_> {
                 let steps = plan.steps(clauses).map_err(|e| self.error(e))?;
                 let (element, set) = match &plan.result {
                     Kind::Matrix(element, _) => (element, false),
-                    Kind::Set(element) => (element, true),
+                    Kind::Set(element) | Kind::ExactSet(element, _) => (element, true),
                     _ => return Err(self.error("expected collection yield")),
                 };
                 let first = match steps.first() {
@@ -1551,11 +1552,14 @@ impl SemanticBuilder {
                     SourceSemanticAnchor::for_node(syntax),
                 );
             }
-            Kind::Set(element) => {
+            Kind::Set(element) | Kind::ExactSet(element, _) => {
                 let mut schema = Self::checked_payload_schema(element, syntax)?;
                 schema.body = SchemaBody::Set {
                     element: Box::new(schema.body),
-                    cardinality: CardinalitySpec::Dynamic { upper_bound: None },
+                    cardinality: match k {
+                        Kind::ExactSet(_, n) => CardinalitySpec::Exact(DimensionExpr::Constant(*n)),
+                        _ => CardinalitySpec::Dynamic { upper_bound: None },
+                    },
                 };
                 return Ok(schema);
             }

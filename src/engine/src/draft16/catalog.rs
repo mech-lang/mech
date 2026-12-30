@@ -223,6 +223,7 @@ fn contextual_argument(
         // Set operations bind their key type, including any refinements.
         // The scalar keys deduplicated in set_data have a known count
         // only for a closed expression. Never freeze a mutable initializer.
+        Kind::ExactSet(..) => declared_type(&value.kind),
         Kind::Set(element)
             if matches!(
                 element.as_ref(),
@@ -346,6 +347,10 @@ fn project(kind: &Kind, keep_intervals: bool) -> Result<ResolvedType> {
                 element: Box::new(child(cell)?),
                 cardinality: open_extent(dims)?,
             }),
+            Kind::ExactSet(cell, n) => Ok(KindExpr::Set {
+                element: Box::new(child(cell)?),
+                cardinality: DimensionExpr::Constant(*n),
+            }),
             Kind::Map(k, v) => Ok(KindExpr::Map {
                 key: Box::new(child(k)?),
                 value: Box::new(child(v)?),
@@ -361,6 +366,17 @@ fn project(kind: &Kind, keep_intervals: bool) -> Result<ResolvedType> {
 }
 
 pub(crate) fn platform_kind(expr: &KindExpr) -> Result<Kind> {
+    // Resolved call ports can carry counts derived from closed operands.
+    // Keep that evidence in the overload, separate from declared storage.
+    projected_kind(expr, false)
+}
+
+pub(crate) fn storage_kind(expr: &KindExpr) -> Result<Kind> {
+    projected_kind(expr, true)
+}
+
+fn projected_kind(expr: &KindExpr, storage: bool) -> Result<Kind> {
+    let child = |k| projected_kind(k, storage);
     match expr {
         KindExpr::Index => Ok(Kind::Index),
         KindExpr::Id => Ok(Kind::Id),
@@ -376,7 +392,7 @@ pub(crate) fn platform_kind(expr: &KindExpr) -> Result<Kind> {
         } => {
             let members = fields
                 .iter()
-                .map(|field| Ok((field.name.clone(), platform_kind(&field.kind)?)))
+                .map(|field| Ok((field.name.clone(), child(&field.kind)?)))
                 .collect::<Result<_>>()?;
             Ok(match expr {
                 KindExpr::Table { rows, .. } => Kind::Table(
@@ -426,17 +442,25 @@ pub(crate) fn platform_kind(expr: &KindExpr) -> Result<Kind> {
                     _ => Ok(Size::Any),
                 })
                 .collect::<std::result::Result<_, _>>()?;
-            Ok(Kind::Matrix(Box::new(platform_kind(element)?), axes))
+            Ok(Kind::Matrix(Box::new(child(element)?), axes))
         }
         KindExpr::Tuple(fields) => Ok(Kind::Tuple(
-            fields.iter().map(platform_kind).collect::<Result<_>>()?,
+            fields.iter().map(child).collect::<Result<_>>()?,
         )),
-        KindExpr::Set { element, .. } => Ok(Kind::Set(Box::new(platform_kind(element)?))),
-        KindExpr::Map { key, value, .. } => Ok(Kind::Map(
-            Box::new(platform_kind(key)?),
-            Box::new(platform_kind(value)?),
-        )),
-        KindExpr::Option(inner) => Ok(Kind::Option(Box::new(platform_kind(inner)?))),
+        KindExpr::Set {
+            element,
+            cardinality,
+        } => {
+            let key = Box::new(child(element)?);
+            match cardinality {
+                DimensionExpr::Constant(n) if storage => Ok(Kind::ExactSet(key, *n)),
+                _ => Ok(Kind::Set(key)),
+            }
+        }
+        KindExpr::Map { key, value, .. } => {
+            Ok(Kind::Map(Box::new(child(key)?), Box::new(child(value)?)))
+        }
+        KindExpr::Option(inner) => Ok(Kind::Option(Box::new(child(inner)?))),
         _ => Err(format!("unavailable catalog representation for {expr:?}")),
     }
 }

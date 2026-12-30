@@ -521,7 +521,7 @@ fn declare_checked_inputs(
             {
                 crate::draft16::Kind::tag_kind(&schema.body).expect("enum schema")
             }
-            _ => crate::draft16::platform_kind(ty.kind())?,
+            _ => crate::draft16::storage_kind(ty.kind())?,
         };
         // Preserve open axes on declared ports. A supplied value must
         // still have an exact closed schema, with no erased semantic key.

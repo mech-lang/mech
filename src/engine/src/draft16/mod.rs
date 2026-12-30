@@ -25,7 +25,7 @@ pub use replacement::SendIntent;
 mod aggregate;
 mod call;
 mod catalog;
-pub(crate) use catalog::{declared_type, platform_kind};
+pub(crate) use catalog::{declared_type, storage_kind};
 mod eval;
 #[cfg(test)]
 pub use eval::schema as provider_schema;
@@ -505,7 +505,8 @@ fn stores_context(k: &Kind) -> bool {
         Kind::Nominal { repr, .. }
         | Kind::Matrix(repr, _)
         | Kind::Option(repr)
-        | Kind::Set(repr) => stores_context(repr),
+        | Kind::Set(repr)
+        | Kind::ExactSet(repr, _) => stores_context(repr),
         Kind::Map(k, v) => stores_context(k) || stores_context(v),
         Kind::Tuple(fields) => fields.iter().any(stores_context),
         Kind::Record(fields) | Kind::Table(fields, _) => {

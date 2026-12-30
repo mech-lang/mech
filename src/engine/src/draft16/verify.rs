@@ -2042,6 +2042,19 @@ mod tests {
     }
 
     #[test]
+    fn optional_parse_checks_payload_and_absence_independently() {
+        for arms in ["n<i64> => n", "_ => 0i64", "n<u64> => 0i64 | _ => 0i64"] {
+            let source = format!("p<i64?> := \"42\"\nx := p? | {arms}.\nx");
+            assert!(Module::compile("bad", &source, &[]).is_err(), "{source}");
+        }
+        let source = "p<i64?> := \"-2x\"\nx := p? | n<i64> => n | _ => 0i64.\nx";
+        let module = Module::compile("main", source, &[]).unwrap();
+        let mut program = Program::default();
+        program.link(module).unwrap();
+        program.verify_checked(|_, msg| msg).unwrap();
+    }
+
+    #[test]
     fn expression_match_requires_complete_unguarded_evidence() {
         for source in [
             "flag := true\nx := (flag)? | true => true.\nx",
@@ -4984,6 +4997,38 @@ out := pick(width,j)"#,
         ] {
             assert!(Module::compile("ops", source, &[]).is_err(), "{source}");
         }
+    }
+
+    #[test]
+    fn a_declared_set_store_cannot_reuse_the_matrix_cell_count() {
+        let source = "out<{u64}:2> := [3u64 1u64 3u64]";
+        let mut module = Module::compile("app", source, &[]).unwrap();
+        let receiver = &mut module.globals[0].checked;
+        let site = receiver.source.clone().unwrap();
+        let mut plan = receiver.get().unwrap().clone();
+        let store = plan.conversion.as_mut().unwrap();
+        assert!(matches!(
+            store.plan,
+            CastPlan::Convert(mech_core::ConversionPlan {
+                step: mech_core::ConversionStep::MatrixToSet(_),
+                ..
+            })
+        ));
+        let Kind::ExactSet(key, 2) = &store.result else {
+            panic!("expected the declared distinct count")
+        };
+        let forged = Kind::ExactSet(key.clone(), 3);
+        store.result = forged.clone();
+        plan.kind = forged;
+        *receiver = Site::at(&site);
+        receiver.set(plan).unwrap();
+        let mut program = Program::default();
+        program.link(module).unwrap();
+        let message = program
+            .verify_checked(|_, msg| msg)
+            .err()
+            .expect("forged set size");
+        assert!(message.contains("inconsistent declared store"), "{message}");
     }
 
     #[test]
