@@ -706,6 +706,50 @@ fn relative_alias_imports_keep_open_axes_and_private_names() {
 }
 
 #[test]
+fn nested_source_selectors_keep_their_leaf_alias_and_producer() {
+    use crate::SourceRequest;
+    let catalog = mech_stdlib::source_catalog();
+    for prefix in [
+        "",
+        "tag<m> := 1\n",
+        "+> pkg/{one/step}\n+> second := pkg/two/step\ntag<m> := 1\n",
+    ] {
+        let resolver = InMemorySourceResolver::new()
+            .with_string(
+                "pkg/one",
+                "<word> := <u64>\nstep(x<word>) => <word> := x + 1u64.\n<+ word\n<+ step",
+            )
+            .with_string("pkg/two", "step(x<u64>) => <u64> := x + 5u64.\n<+ step")
+            .with_string(
+                "main.mec",
+                format!("+> pkg/{{one/word, one/step}}\n+> second := pkg/two/step\n{prefix}x<word> := 7u64\nanswer := second(step(x))\nanswer"),
+            );
+        let product = RuntimeBuilder::new()
+            .function_catalog(Arc::clone(&catalog))
+            .source_resolver(resolver)
+            .build_compiler()
+            .unwrap()
+            .compile_canonical_root(SourceRequest::new("main.mec"))
+            .unwrap();
+        let decoded = super::decode_program_artifact_bytecode_v1(product.bytecode()).unwrap();
+        for artifact in [product.artifact(), &decoded] {
+            let mut instance = mech_engine::resident::activate(
+                mech_core::ReactiveInstanceId::new(0x84e, 0),
+                artifact,
+                &catalog,
+                &mech_engine::resident::ActivationFacts::default(),
+            )
+            .unwrap();
+            instance.turn(&[]).unwrap();
+            assert!(matches!(
+                instance.copied_output(0).unwrap().data(),
+                ValueData::U64(13)
+            ));
+        }
+    }
+}
+
+#[test]
 fn relative_callable_imports_publish_root_and_interactive_results_under_their_own_names() {
     use crate::{SourceRequest, SourceResolver};
     let resolver = InMemorySourceResolver::new()
@@ -905,6 +949,10 @@ offset(x<m>) => <m> := x + 2<m>.
     let resolver = InMemorySourceResolver::new()
         .with_string("./measures.mec", MEASURES)
         .with_string(
+            "pkg/one",
+            "hidden(x<u64>) => <u64> := x.\nvisible(x<m>) => <m> := x.\n<+ visible",
+        )
+        .with_string(
             "./relay.mec",
             "+> absent/{lost}\nforward(x<m>) => <m> := x.\n<+ forward",
         );
@@ -918,6 +966,7 @@ offset(x<m>) => <m> := x + 2<m>.
         ("+> absent/{lost}", "absent"),
         ("+> relay/{forward}", "absent"),
         ("+> measures/{sample}", "sample"),
+        ("+> pkg/{one/hidden}", "hidden"),
         ("+> math/{nonexistent}", "nonexistent"),
     ] {
         let source = format!("+> measures/{{offset}}\n{later}\noffset(4<m>)");
@@ -936,6 +985,11 @@ offset(x<m>) => <m> := x + 2<m>.
         .compile_source("+> measures/{offset}\noffset(4<m>)")
         .unwrap();
     assert_eq!(sensor.planned.load(SeqCst), 1);
+    assert_eq!(sensor.reads.load(SeqCst), 0);
+    compiler
+        .compile_source("+> measures/{offset}\n+> pkg/{one/visible}\nvisible(offset(4<m>))")
+        .unwrap();
+    assert_eq!(sensor.planned.load(SeqCst), 2);
     assert_eq!(sensor.reads.load(SeqCst), 0);
 }
 

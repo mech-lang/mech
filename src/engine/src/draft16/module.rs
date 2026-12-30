@@ -152,7 +152,7 @@ impl Module {
     pub(crate) fn collect(
         self,
         members: impl Iterator<Item = crate::source_semantics::RetainedMember>,
-        imports: ModuleImports<'_>,
+        linked: LinkedModuleImports<'_>,
         mut declarations: Declarations,
         mut enums: crate::source_semantics::PendingEnums<'_>,
         resolve: &mut ReadResolver<'_>,
@@ -164,8 +164,9 @@ impl Module {
         // An embedding can supply the same decoded interface more than once.
         // Reject conflicting contracts before looking up any individual item.
         let mut interfaces = BTreeMap::new();
-        let mut files = imports.files.into_iter();
-        for interface in imports.named {
+        let mut files = linked.imports.files.into_iter();
+        let mut nested = linked.nested.into_iter();
+        for interface in linked.imports.named {
             let key = interface.module.as_str();
             if let Some(previous) = interfaces.insert(key, interface)
                 && previous != interface
@@ -197,29 +198,14 @@ impl Module {
             };
             if node.kind() == mech_syntax::document::SyntaxKind::ImportDeclaration {
                 let file = files.next().ok_or("unresolved file import")?;
-                let external = file.interface;
-                let selectors = file.bindings.into_iter().map(|(local, key)| {
-                    let local = local.strip_suffix(&key).map_or_else(
-                        || local.clone(),
-                        |prefix| format!("{prefix}{}", bracketed(&key).unwrap_or(&key)),
-                    );
-                    let entry = if !external.values.contains_key(&key)
-                        && external.kinds.contains_key(&key)
-                    {
-                        format!("<{key}>")
-                    } else {
-                        key
-                    };
-                    (local, entry)
-                });
-                m.import_items(external, selectors, &node, &mut declarations)?;
+                m.import_resolved(file, &node, &mut declarations)?;
                 continue;
             }
             let stmt = syntax::retained::statement(&node)?;
             let line = stmt.line;
             match stmt.form {
                 Form::Import(body) => m
-                    .import(&body, &interfaces, &mut declarations)
+                    .import(&body, &interfaces, &mut nested, &mut declarations)
                     .map_err(|e| format!("{name}:{line}: {e}"))?,
                 Form::Export(s) => m.selections.push(s),
                 Form::Handler { event, statements } => {
@@ -256,6 +242,9 @@ impl Module {
                 } => contexts.push((name, provider, view, line)),
                 _ => return Err(format!("{name}:{line}: expected a declaration")),
             }
+        }
+        if nested.next().is_some() {
+            return Err("nested import does not belong to this document".into());
         }
         if files.next().is_some() {
             return Err("file import does not belong to this document".into());
@@ -525,10 +514,35 @@ impl Module {
     }
 
     #[cfg(feature = "compiler")]
+    fn import_resolved(
+        &mut self,
+        file: FileImport<'_>,
+        node: &mech_syntax::document::SyntaxNode,
+        declarations: &mut Declarations,
+    ) -> Result<()> {
+        let external = file.interface;
+        let selectors = file.bindings.into_iter().map(|(local, key)| {
+            let local = local.strip_suffix(&key).map_or_else(
+                || bracketed(&local).unwrap_or(&local).to_owned(),
+                |prefix| format!("{prefix}{}", bracketed(&key).unwrap_or(&key)),
+            );
+            let entry = if !external.values.contains_key(&key) && external.kinds.contains_key(&key)
+            {
+                format!("<{key}>")
+            } else {
+                key
+            };
+            (local, entry)
+        });
+        self.import_items(external, selectors, node, declarations)
+    }
+
+    #[cfg(feature = "compiler")]
     fn import(
         &mut self,
         body: &mech_syntax::document::CanonicalModuleImportBodySyntax,
         imports: &BTreeMap<&str, &Interface>,
+        nested: &mut std::vec::IntoIter<FileImport<'_>>,
         declarations: &mut Declarations,
     ) -> Result<()> {
         use mech_syntax::document::{AstNode, CanonicalModuleImportBodySyntax as Import};
@@ -582,6 +596,40 @@ impl Module {
             .into_iter()
             .map(|i| kirby(i.syntax()))
             .collect::<Result<Vec<_>>>()?;
+        // A linked group may have a distinct producer for each selector.
+        // Apply only the occurrences resolved from this source document.
+        if nested.len() != 0 && !items.is_empty() {
+            let mut remaining = Vec::new();
+            for item in items {
+                if let Some((suffix, leaf)) = item.rsplit_once('/')
+                    && let Some(producer) = imports.get(format!("{root}/{suffix}").as_str())
+                {
+                    let file = nested.next().ok_or("missing nested import occurrence")?;
+                    if file.interface != *producer
+                        || file.bindings.len() != 1
+                        || file
+                            .bindings
+                            .get(alias.as_deref().unwrap_or(leaf))
+                            .map(String::as_str)
+                            != Some(leaf)
+                    {
+                        return Err(format!("invalid selector for {root}/{item}"));
+                    }
+                    if let Some(rename) = &alias
+                        && bracketed(rename).is_some() != bracketed(leaf).is_some()
+                    {
+                        return Err(format!("selector role mismatch for {rename}"));
+                    }
+                    self.import_resolved(file, node, declarations)?;
+                } else {
+                    remaining.push(item);
+                }
+            }
+            if remaining.is_empty() {
+                return Ok(());
+            }
+            items = remaining;
+        }
         // A single path may itself name a nested module in the embedding
         // API. Prefer its longest complete module prefix. A group is always
         // relative to its explicit root, even if it contains only one item.

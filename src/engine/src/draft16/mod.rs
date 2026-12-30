@@ -124,7 +124,7 @@ pub struct Interface {
     pub values: BTreeMap<String, Export>,
 }
 
-/// The resolver selected these lexical names at one retained file import.
+/// The resolver selected these lexical names at one retained source import.
 /// Each item is checked against the decoded producer interface. The label
 /// used by the client is independent of the producer's link identity.
 pub struct FileImport<'a> {
@@ -136,6 +136,14 @@ pub struct FileImport<'a> {
 pub struct ModuleImports<'a> {
     pub named: &'a [Interface],
     pub files: Vec<FileImport<'a>>,
+}
+
+/// A linked source can select multiple producers in one group. Nested
+/// occurrences stay in source order, including repeated imports and aliases.
+#[derive(Default)]
+pub struct LinkedModuleImports<'a> {
+    pub imports: ModuleImports<'a>,
+    pub nested: Vec<FileImport<'a>>,
 }
 
 pub enum ModuleScope<'a> {

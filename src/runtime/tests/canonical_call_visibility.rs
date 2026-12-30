@@ -622,6 +622,14 @@ found ∧ cost == 10 ∧ key(4) ∈ also ∧ key(2) ∉ also
 }
 
 fn assert_standard_module_true(source: &str) {
+    let (import, body) = source.split_once('\n').unwrap();
+    let tagged = format!("{import}\ntag<m> := 1\n{body}");
+    for text in [source, tagged.as_str()] {
+        run_standard_module(text);
+    }
+}
+
+fn run_standard_module(source: &str) {
     let mut resolver = InMemorySourceResolver::new().with_string("main.mec", source);
     for (name, code) in mech_stdlib::SOURCE_MODULES {
         resolver = resolver.with_string(*name, *code);

@@ -243,6 +243,30 @@ impl CanonicalSourceFrontend {
         scope: crate::draft16::ModuleScope<'_>,
         resolve: impl FnMut(&str, &str) -> Result<Option<(String, BuiltinScalarKind)>, String>,
     ) -> Result<crate::draft16::Module, String> {
+        self.check_resolved_module_with_selectors(
+            document,
+            name,
+            crate::draft16::LinkedModuleImports {
+                imports,
+                ..Default::default()
+            },
+            catalog,
+            scope,
+            resolve,
+        )
+    }
+
+    /// Retain each resolved source selection without changing the standalone
+    /// embedding API's interpretation of an explicitly grouped import.
+    pub fn check_resolved_module_with_selectors(
+        &self,
+        document: &DocumentSyntax,
+        name: &str,
+        imports: crate::draft16::LinkedModuleImports<'_>,
+        catalog: Option<Arc<mech_core::FunctionCatalog>>,
+        scope: crate::draft16::ModuleScope<'_>,
+        resolve: impl FnMut(&str, &str) -> Result<Option<(String, BuiltinScalarKind)>, String>,
+    ) -> Result<crate::draft16::Module, String> {
         let mut module =
             crate::draft16::Module::empty(name, document.syntax(), CatalogScope::new(catalog)?)?;
         if let crate::draft16::ModuleScope::Ordered(previous) = scope {
@@ -254,7 +278,7 @@ impl CanonicalSourceFrontend {
     pub(super) fn collect_checked_module(
         &self,
         document: &DocumentSyntax,
-        imports: crate::draft16::ModuleImports<'_>,
+        imports: crate::draft16::LinkedModuleImports<'_>,
         mut module: crate::draft16::Module,
         resolved: Option<&BTreeSet<String>>,
         snapshot: Option<&mut Vec<ExportDeclarationSyntax>>,

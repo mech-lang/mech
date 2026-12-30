@@ -2,7 +2,9 @@
 use super::*;
 
 #[cfg(all(feature = "compiler", not(feature = "no_std")))]
-use mech_engine::draft16::{FileImport, Interface, ModuleImports, ModuleScope, Program};
+use mech_engine::draft16::{
+    FileImport, Interface, LinkedModuleImports, ModuleImports, ModuleScope, Program,
+};
 #[cfg(all(feature = "compiler", not(feature = "no_std")))]
 use mech_syntax::draft16::identifier;
 
@@ -133,6 +135,36 @@ impl ProgramCompilerView<'_> {
         Ok(resolved)
     }
 
+    /// A group retains its written root, while each selected source uses
+    /// the producer and leaf already classified by the resolver.
+    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    fn nested_selector(declaration: &SourceImportDeclaration) -> Option<(&str, &str)> {
+        let root = declaration.module.as_deref()?;
+        let crate::resolver::SourceImportKind::Single { name } = &declaration.kind else {
+            return None;
+        };
+        (declaration.item.is_some() && root != declaration.specifier)
+            .then_some((declaration.specifier.as_str(), name.as_str()))
+    }
+
+    /// A public constructor also publishes its kind. The converse is false.
+    /// Never infer a value export from a bracketed name.
+    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    fn require_named_export(
+        name: &str,
+        item: &str,
+        published: &BTreeSet<String>,
+    ) -> MResult<String> {
+        let selector = item.replace('⟨', "<").replace('⟩', ">");
+        let kind = selector.strip_prefix('<').and_then(|s| s.strip_suffix('>'));
+        if !published.contains(&selector) && !kind.is_some_and(|k| published.contains(k)) {
+            return Err(canonical_compilation_error(format!(
+                "missing export {selector} from {name}"
+            )));
+        }
+        Ok(selector)
+    }
+
     /// A producer may need a host schema before its interface can be
     /// checked. First reject unavailable imports throughout the closure.
     /// This pass grants nothing. The decoded interfaces still decide roles,
@@ -163,20 +195,16 @@ impl ProgramCompilerView<'_> {
                 }
                 continue;
             }
+            let (name, item) = match Self::nested_selector(&declaration) {
+                Some((owner, leaf)) => (owner, Some(leaf)),
+                None => (name, declaration.item.as_deref()),
+            };
             let published = imports
                 .get(name)
                 .and_then(|uri| exports.get(uri.as_str()))
                 .ok_or_else(|| canonical_compilation_error(format!("missing module for {name}")))?;
-            if let Some(item) = declaration.item {
-                let selector = item.replace('⟨', "<").replace('⟩', ">");
-                // A public constructor also publishes its kind. The converse
-                // is false. Do not infer a value export from a bracketed name.
-                let kind = selector.strip_prefix('<').and_then(|s| s.strip_suffix('>'));
-                if !published.contains(&selector) && !kind.is_some_and(|k| published.contains(k)) {
-                    return Err(canonical_compilation_error(format!(
-                        "missing export {selector} from {name}"
-                    )));
-                }
+            if let Some(item) = item {
+                Self::require_named_export(name, item, published)?;
             }
         }
         Ok(())
@@ -246,10 +274,12 @@ impl ProgramCompilerView<'_> {
         let mut names = BTreeMap::new();
         let mut imports = Vec::with_capacity(documents.units.len());
         let mut files = Vec::with_capacity(documents.units.len());
+        let mut nested = Vec::with_capacity(documents.units.len());
         for unit in &documents.units {
             let mut selected = BTreeMap::new();
             let mut resolved = Vec::new();
             let mut targets = Vec::new();
+            let mut selectors = Vec::new();
             for (declaration, target) in &unit.imports {
                 let Some(name) = declaration.module.as_deref() else {
                     let producer = &documents.units[*target];
@@ -270,7 +300,30 @@ impl ProgramCompilerView<'_> {
                     targets.push((uri, BTreeMap::new()));
                     continue;
                 };
-                let uri = documents.units[*target].owner().canonical_uri.as_str();
+                let producer = &documents.units[*target];
+                let uri = producer.owner().canonical_uri.as_str();
+                let name = if let Some((owner, leaf)) = Self::nested_selector(declaration) {
+                    // Keep each occurrence. Binding repeated names depends on
+                    // role and origin in the decoded interface, not spelling.
+                    let published = producer
+                        .index
+                        .root
+                        .program_exports()
+                        .into_iter()
+                        .map(|e| e.name)
+                        .collect();
+                    let key = Self::require_named_export(owner, leaf, &published)?;
+                    let local = match &declaration.alias {
+                        Some(SourceImportAlias::Value(alias)) => {
+                            alias.replace('⟨', "<").replace('⟩', ">")
+                        }
+                        _ => key.clone(),
+                    };
+                    selectors.push((uri.to_owned(), BTreeMap::from([(local, key)])));
+                    owner
+                } else {
+                    name
+                };
                 if let Some(other) = names.insert(*target, name.to_owned())
                     && other != name
                 {
@@ -298,6 +351,7 @@ impl ProgramCompilerView<'_> {
                 targets[slot].1.insert(local, key);
             }
             files.push(targets);
+            nested.push(selectors);
             imports.push(selected);
         }
         // Imports own their public names. A file stem is only a preferred
@@ -413,17 +467,22 @@ impl ProgramCompilerView<'_> {
                 None
             };
             roots.push((id, name, doc.document()));
+            let bind = |(uri, bindings): (String, BTreeMap<String, String>)| {
+                let interface = interfaces.get(uri.as_str()).ok_or_else(|| {
+                    canonical_compilation_error(format!("unresolved import {uri} from {name}"))
+                })?;
+                Ok(FileImport {
+                    interface,
+                    bindings,
+                })
+            };
             let files = std::mem::take(&mut files[id])
                 .into_iter()
-                .map(|(uri, bindings)| {
-                    let interface = interfaces.get(uri.as_str()).ok_or_else(|| {
-                        canonical_compilation_error(format!("unresolved import {uri} from {name}"))
-                    })?;
-                    Ok(FileImport {
-                        interface,
-                        bindings,
-                    })
-                })
+                .map(bind)
+                .collect::<MResult<Vec<_>>>()?;
+            let selectors = std::mem::take(&mut nested[id])
+                .into_iter()
+                .map(bind)
                 .collect::<MResult<Vec<_>>>()?;
             let scope = if ordered && id < documents.requested {
                 ModuleScope::Ordered(previous)
@@ -431,12 +490,15 @@ impl ProgramCompilerView<'_> {
                 ModuleScope::Independent
             };
             let module = compiler
-                .check_resolved_module(
+                .check_resolved_module_with_selectors(
                     &doc.document(),
                     name,
-                    ModuleImports {
-                        named: &dependencies,
-                        files,
+                    LinkedModuleImports {
+                        imports: ModuleImports {
+                            named: &dependencies,
+                            files,
+                        },
+                        nested: selectors,
                     },
                     catalog,
                     scope,
