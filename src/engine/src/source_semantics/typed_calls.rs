@@ -810,34 +810,9 @@ impl<'a, 'd> Inliner<'a, 'd> {
             (Kind::Numeric(k), Expr::Number(..)) if k.interval.is_none() => {
                 crate::numeric_storage::data(known.number()?)?
             }
-            (Kind::Matrix(element, axes), Expr::Matrix(rows, _))
-                if matches!(**element, Kind::Numeric(_))
-                    && axes.len() == 2
-                    && axes.iter().all(|a| matches!(a, Size::Fixed(_)))
-                    && rows
-                        .iter()
-                        .flatten()
-                        .all(|cell| matches!(cell, Expr::Number(..))) =>
-            {
-                let items = known.items()?;
-                // The checker indexes its values in column-major order.
-                // A constant is serialized as logical rows. Its resident
-                // reader performs the one conversion to physical lanes.
-                let columns = rows.first().map_or(0, Vec::len);
-                if rows.len().checked_mul(columns)? != items.len()
-                    || rows.iter().any(|r| r.len() != columns)
-                {
-                    return None;
-                }
-                let mut cells = Vec::with_capacity(items.len());
-                for row in 0..rows.len() {
-                    for column in 0..columns {
-                        let item = &items[column * rows.len() + row];
-                        cells.push(crate::numeric_storage::data(item.number()?)?);
-                    }
-                }
-                ValueDataDraft::Matrix(cells.into_boxed_slice())
-            }
+            // Matrix cells go through assemble_matrix, which interns the
+            // scalar constants and owns folding and layout for the whole
+            // literal. Do not reconstruct rows from the checker's sample.
             _ => return None,
         };
         let schema = SemanticBuilder::checked_payload_schema(&receiver.kind, self.source).ok()?;
