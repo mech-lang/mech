@@ -1171,7 +1171,7 @@ pub(crate) enum Expr {
     Lambda(Vec<(String, Option<Param>)>, Box<Expr>, Site<CheckedLambda>),
     Index(Box<Expr>, Box<Expr>, SelectionSite),
     Axis(Box<Expr>, Box<[Option<Expr>]>, Site<CheckedAxes>),
-    Field(Box<Expr>, String, SelectionSite),
+    Field(Box<Expr>, Vec<String>, SelectionSite),
     Tuple(Vec<Expr>),
     Matrix(Vec<Vec<Expr>>, Site<CheckedAssembly>),
     Table {
@@ -1491,12 +1491,19 @@ impl Expr {
             })
     }
 
-    /// A matrix place follows one owner through successive views. Walk in
+    fn parent_place(&self) -> Option<&Self> {
+        match self {
+            Self::Index(base, ..) | Self::Axis(base, ..) | Self::Field(base, ..) => Some(base),
+            _ => None,
+        }
+    }
+
+    /// A place follows one owner through successive projections. Walk in
     /// evaluation order so that an inner selector can supply the next extent.
-    pub(crate) fn subscript_path(&self) -> Option<(&str, Vec<&Self>)> {
+    pub(crate) fn place_path(&self) -> Option<(&str, Vec<&Self>)> {
         let mut root = self;
         let mut path = Vec::new();
-        while let Self::Index(parent, ..) | Self::Axis(parent, ..) = root {
+        while let Some(parent) = root.parent_place() {
             path.push(root);
             root = parent;
         }
@@ -1507,9 +1514,7 @@ impl Expr {
 
     pub(crate) fn place_root(&self) -> Option<&str> {
         let mut root = self;
-        while let Expr::Index(parent, _, _) | Expr::Axis(parent, _, _) | Expr::Field(parent, ..) =
-            root
-        {
+        while let Some(parent) = root.parent_place() {
             root = parent;
         }
         match root {
@@ -1524,10 +1529,16 @@ impl Expr {
         &self,
     ) -> Option<(&Self, &str, &Self, &SelectionSite, &SelectionSite)> {
         match self {
-            Self::Field(base, key, field) if let Self::Index(table, i, site) = base.as_ref() => {
+            Self::Field(base, key, field)
+                if let [key] = key.as_slice()
+                    && let Self::Index(table, i, site) = base.as_ref() =>
+            {
                 Some((table, key, i, site, field))
             }
-            Self::Index(base, i, site) if let Self::Field(table, key, field) = base.as_ref() => {
+            Self::Index(base, i, site)
+                if let Self::Field(table, key, field) = base.as_ref()
+                    && let [key] = key.as_slice() =>
+            {
                 Some((table, key, i, field, site))
             }
             _ => None,

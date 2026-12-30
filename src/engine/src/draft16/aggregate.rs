@@ -25,6 +25,7 @@ pub(super) enum Selection {
 /// logical RHS can address the view before the mask, even when that view
 /// reorders or duplicates the root's cells.
 pub(super) struct IndexedPlace {
+    parents: Vec<Option<usize>>,
     pub selected: Value,
     layout: Layout,
     offsets: Option<Vec<usize>>,
@@ -34,6 +35,7 @@ pub(super) struct IndexedPlace {
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Layout {
     Cell,
+    Fields,
     Linear,
     Rectangle,
 }
@@ -65,7 +67,7 @@ pub(super) fn arithmetic_target(
 
 impl IndexedPlace {
     pub fn scatter(&self) -> bool {
-        self.layout != Layout::Cell
+        matches!(self.layout, Layout::Linear | Layout::Rectangle)
     }
 
     pub fn arithmetic_target(&self, rhs: &Kind) -> Kind {
@@ -107,6 +109,9 @@ impl<'e> Parts<'e> {
     fn claim(&mut self, mut e: &'e Expr) -> Result<bool> {
         let mut path = Vec::new();
         while let Expr::Field(base, key, _) = e {
+            let [key] = key.as_slice() else {
+                return Ok(false);
+            };
             path.push(key.as_str());
             e = base;
         }
@@ -756,12 +761,39 @@ impl Frame<'_> {
                 .collect()
         }
         let mut view = self.read(name)?;
+        if matches!(view.kind, Kind::Table(..)) && path.len() == 2 {
+            return self.table_place(&view, path[1]);
+        }
+        let mut parents = Vec::new();
         let mut offsets: Option<Vec<usize>> = None;
         let mut logical: Option<(Kind, Option<Vec<usize>>)> = None;
         for (step, target) in path.iter().enumerate() {
             let last = step + 1 == path.len();
-            if path.len() > 1 && !matches!(view.kind, Kind::Matrix(..)) {
-                return Err("nested subscripts require a matrix view".into());
+            if let Expr::Field(_, names, site) = target {
+                if !matches!(view.kind, Kind::Record(_)) {
+                    return Err("expected a mutable record".into());
+                }
+                let (selected, offsets) = self.project_fields(&view, names, site, last)?;
+                if last {
+                    let layout = if names.len() == 1 {
+                        Layout::Cell
+                    } else {
+                        Layout::Fields
+                    };
+                    return Ok(IndexedPlace {
+                        parents,
+                        selected,
+                        layout,
+                        offsets: Some(offsets),
+                        logical: None,
+                    });
+                }
+                let [i] = offsets.as_slice() else {
+                    return Err("expected one parent field".into());
+                };
+                parents.push(Some(*i));
+                view = selected;
+                continue;
             }
             let selector = match target {
                 Expr::Index(base, index, _) => {
@@ -801,6 +833,17 @@ impl Frame<'_> {
                     logical,
                 ),
             };
+            if !last && layout == Layout::Cell {
+                if !matches!(path[step + 1], Expr::Field(..)) {
+                    return Err("nested subscripts require a matrix view".into());
+                }
+                parents.push(next.as_ref().and_then(|ids| ids.first().copied()));
+                view = selected;
+                continue;
+            }
+            if !last && matches!(path[step + 1], Expr::Field(..)) {
+                return Err("field selection requires a single record".into());
+            }
             if mask {
                 logical = Some((view.kind, next.clone()));
             } else if let Some((_, positions)) = &mut logical {
@@ -810,12 +853,13 @@ impl Frame<'_> {
                 };
             }
             offsets = match (&offsets, next) {
-                (_, child) if step == 0 => child,
+                (_, child) if step == parents.len() => child,
                 (Some(parent), Some(child)) => Some(compose(parent, &child)?),
                 _ => None,
             };
             if last {
                 return Ok(IndexedPlace {
+                    parents,
                     selected,
                     layout,
                     offsets,
@@ -836,20 +880,31 @@ impl Frame<'_> {
         source: &Value,
         operator: &str,
     ) -> Result<()> {
+        fn members(data: &mut Data) -> Option<&mut [Value]> {
+            match data {
+                Data::Items(cells) => Some(cells),
+                Data::SharedMatrix(cells) => Some(Arc::make_mut(cells).as_mut_slice()),
+                _ => None,
+            }
+        }
+        let mut data = data;
+        for parent in &place.parents {
+            let Some(i) = parent else {
+                *data = Data::Unknown;
+                return Ok(());
+            };
+            let Some(cells) = members(data) else {
+                return Ok(());
+            };
+            data = &mut cells.get_mut(*i).ok_or("index out of bounds")?.data;
+        }
         let Some(indices) = &place.offsets else {
             *data = Data::Unknown;
             return Ok(());
         };
-        if !place.scatter() {
-            let cells = match data {
-                Data::Items(cells) => cells,
-                Data::SharedMatrix(cells) => Arc::make_mut(cells),
-                _ => return Ok(()),
-            };
-            *cells.get_mut(indices[0]).ok_or("index out of bounds")? = source.clone();
-            return Ok(());
-        }
-        let incoming_cells = if matches!(source.kind, Kind::Matrix(..)) {
+        let incoming_cells = if place.layout == Layout::Fields
+            || place.scatter() && matches!(source.kind, Kind::Matrix(..))
+        {
             let Some(items) = source.items() else {
                 *data = Data::Unknown;
                 return Ok(());
@@ -858,11 +913,26 @@ impl Frame<'_> {
         } else {
             None
         };
-        let cells = match data {
-            Data::Items(cells) => cells,
-            Data::SharedMatrix(cells) => Arc::make_mut(cells),
-            _ => return Ok(()),
+        let Some(cells) = members(data) else {
+            return Ok(());
         };
+        if place.layout == Layout::Fields {
+            let values = incoming_cells.ok_or("expected a tuple replacement")?;
+            if indices.len() != values.len() {
+                return Err("invalid field count".into());
+            }
+            for (&i, value) in indices.iter().zip(values) {
+                *cells.get_mut(i).ok_or("missing field")? = value.clone();
+            }
+            return Ok(());
+        }
+        if !place.scatter() {
+            let [index] = indices.as_slice() else {
+                return Err("invalid cell address".into());
+            };
+            *cells.get_mut(*index).ok_or("index out of bounds")? = source.clone();
+            return Ok(());
+        }
         use crate::source_semantics::MatrixLanes;
         let shape = |kind: &Kind| match kind {
             Kind::Matrix(_, axes) => match axes.as_slice() {

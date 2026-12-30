@@ -8354,37 +8354,53 @@ impl SemanticBuilder {
         self.pack_record(members, record.syntax())
     }
 
+    /// A record in a declaration and one assembled from graph edges embed
+    /// each member's axes in the same field order and local dimension scope.
+    fn record_schema(
+        fields: impl IntoIterator<Item = Result<(String, PendingSchema), SourceSemanticError>>,
+        syntax: &SyntaxNode,
+    ) -> Result<SchemaDraft, SourceSemanticError> {
+        let mut parameters = Vec::new();
+        let mut members = Vec::new();
+        for field in fields {
+            let (name, value) = field?;
+            members.push(SchemaField {
+                name,
+                schema: embed_schema_draft(
+                    &value,
+                    &mut parameters,
+                    SourceSemanticAnchor::for_node(syntax),
+                )?,
+            });
+        }
+        Ok(annotation_shape_identity::fresh_record(SchemaDraft {
+            dimension_parameters: parameters.into_boxed_slice(),
+            body: SchemaBody::Record(members.into_boxed_slice()),
+        }))
+    }
+
     fn pack_record(
         &mut self,
         members: Vec<(String, PendingValue)>,
         syntax: &SyntaxNode,
     ) -> Result<PendingValue, SourceSemanticError> {
-        let mut parameters = Vec::new();
-        let mut inputs = Vec::with_capacity(members.len());
-        let mut fields = Vec::with_capacity(members.len());
-        for (name, value) in members {
-            fields.push(SchemaField {
-                name,
-                schema: embed_schema_draft(
-                    self.schema_draft_of(value)?.as_ref(),
-                    &mut parameters,
-                    SourceSemanticAnchor::for_node(syntax),
-                )?,
-            });
-            inputs.push(value);
-        }
-        let detail = fields
+        let detail = members
             .iter()
-            .map(|field| field.name.as_str())
+            .map(|(key, _)| key.as_str())
             .collect::<Vec<_>>()
             .join(",");
+        let mut inputs = Vec::with_capacity(members.len());
+        let schema = Self::record_schema(
+            members.into_iter().map(|(name, value)| {
+                inputs.push(value);
+                Ok((name, self.schema_draft_of(value)?))
+            }),
+            syntax,
+        )?;
         Ok(self.emit_with_schema_draft(
             "core/composite-pack",
             inputs,
-            annotation_shape_identity::fresh_record(SchemaDraft {
-                dimension_parameters: parameters.into_boxed_slice(),
-                body: SchemaBody::Record(fields.into_boxed_slice()),
-            }),
+            schema,
             syntax,
             "record",
             Some(detail),
@@ -8835,33 +8851,24 @@ impl SemanticBuilder {
                     .identifiers()
                     .map(|name| node_text(name.syntax()))
                     .collect::<Result<Vec<_>, _>>()?;
-                let mut inputs = Vec::new();
-                let mut parameters = Vec::new();
-                let mut fields = Vec::new();
-                for name in names {
-                    let selected = self.select_field(source, &name, item.syntax())?;
-                    fields.push(embed_schema_draft(
-                        self.schema_draft_of(selected)?.as_ref(),
-                        &mut parameters,
-                        SourceSemanticAnchor::for_node(item.syntax()),
-                    )?);
-                    inputs.push(selected);
-                }
-                return Ok(self.emit_with_schema_draft(
-                    "core/composite-pack",
-                    inputs,
-                    SchemaDraft {
-                        dimension_parameters: parameters.into_boxed_slice(),
-                        body: SchemaBody::Tuple(fields.into_boxed_slice()),
-                    },
-                    item.syntax(),
-                    "swizzle",
-                    None,
-                ));
+                return self.select_fields(source, &names, item.syntax());
             }
         };
         let selectors = self.subscript_values(source, &selectors)?;
         self.select_values(source, selectors, item.syntax())
+    }
+
+    fn select_fields(
+        &mut self,
+        source: PendingValue,
+        names: &[String],
+        syntax: &SyntaxNode,
+    ) -> Result<PendingValue, SourceSemanticError> {
+        let inputs = names
+            .iter()
+            .map(|name| self.select_field(source, name, syntax))
+            .collect::<Result<_, _>>()?;
+        self.pack_tuple(inputs, syntax)
     }
 
     fn field_key(&mut self, name: &str) -> PendingValue {

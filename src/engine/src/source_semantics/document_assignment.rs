@@ -394,23 +394,15 @@ impl SemanticBuilder {
                 )?
             }
             SubscriptItemSyntax::Swizzle(swizzle) => {
-                let selected = self.select(base, item)?;
+                let names = swizzle
+                    .identifiers()
+                    .map(|name| node_text(name.syntax()))
+                    .collect::<Result<Vec<_>, _>>()?;
+                let selected = self.select_fields(base, &names, item.syntax())?;
                 let replacement = self.document_selected_update(
                     selected, remaining, expression, arithmetic, statement,
                 )?;
-                let mut updated = base;
-                for (ordinal, name) in swizzle.identifiers().enumerate() {
-                    let name = node_text(name.syntax())?;
-                    let ordinal = self.constant_exact(
-                        SchemaBody::Index,
-                        ValueDataDraft::Index((ordinal + 1) as u64),
-                    );
-                    let value =
-                        self.select_values(replacement, vec![Some(ordinal)], item.syntax())?;
-                    let place = AssignmentPlace::field(updated, self.field_key(&name));
-                    updated = self.emit_addressed_update(place, value, statement)?;
-                }
-                return Ok(updated);
+                return self.replace_fields(base, &names, replacement, item.syntax(), statement);
             }
         };
         if remaining.is_empty()
@@ -446,6 +438,28 @@ impl SemanticBuilder {
             )?
         };
         self.emit_addressed_update(place, replacement, statement)
+    }
+
+    /// Read all replacements from the same tuple before rebuilding the
+    /// record. A swap must observe the original values of both fields.
+    pub(in super::super) fn replace_fields(
+        &mut self,
+        mut base: PendingValue,
+        names: &[String],
+        replacement: PendingValue,
+        syntax: &SyntaxNode,
+        statement: &SyntaxNode,
+    ) -> Result<PendingValue, SourceSemanticError> {
+        for (ordinal, name) in names.iter().enumerate() {
+            let ordinal = self.constant_exact(
+                SchemaBody::Index,
+                ValueDataDraft::Index((ordinal + 1) as u64),
+            );
+            let value = self.select_values(replacement, vec![Some(ordinal)], syntax)?;
+            let place = AssignmentPlace::field(base, self.field_key(name));
+            base = self.emit_addressed_update(place, value, statement)?;
+        }
+        Ok(base)
     }
 
     fn conform_assignment_value(

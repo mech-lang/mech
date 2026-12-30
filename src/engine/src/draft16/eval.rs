@@ -841,11 +841,12 @@ impl<'a> Frame<'a> {
                     }
                     return Ok(());
                 }
-                if self.update_cell(target, operator, value, checked)? {
-                    return Ok(());
-                }
-                let (name, path) = target.subscript_path().ok_or("invalid assignment target")?;
-                if path.len() > 1 && operator == "=" {
+                let (name, path) = target.place_path().ok_or("invalid assignment target")?;
+                if operator == "="
+                    && path
+                        .windows(2)
+                        .any(|pair| pair.iter().all(|stage| !matches!(stage, Expr::Field(..))))
+                {
                     return Err("nested replacement requires an addressed store".into());
                 }
                 let index = (!path.is_empty())
@@ -866,9 +867,6 @@ impl<'a> Frame<'a> {
                     Some(place) => place.selected.kind.clone(),
                     None => b.dynamic_matrix.as_ref().unwrap_or(&b.value.kind).clone(),
                 };
-                let matrix_place = indexed
-                    .as_ref()
-                    .is_some_and(|v| matches!(v.kind, Kind::Matrix(..)));
                 let mut scatter_rhs = None;
                 let next = if operator == "=" {
                     let raw = self.expr(value, Some(&destination), Destination::Assignment)?;
@@ -886,7 +884,7 @@ impl<'a> Frame<'a> {
                     } else {
                         &destination
                     };
-                    if matrix_place {
+                    if index.is_some() {
                         self.record_value(stmt, receiver, Destination::Assignment, None);
                     }
                     let v =
@@ -911,7 +909,7 @@ impl<'a> Frame<'a> {
                     };
                     // Each occurrence reads its predecessor's converted result.
                     let old = old.unwrap_or_else(|| Value::unknown(&target));
-                    if matrix_place {
+                    if index.is_some() {
                         self.record_value(stmt, &destination, Destination::Compound, None);
                     }
                     let result = self.check_binary(checked, &old, op, &rhs, Some(&target))?;

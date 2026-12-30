@@ -424,9 +424,7 @@ impl Verify<'_> {
                         self.operand(target, true, None)?;
                     }
                     self.expr(value)?;
-                    if matches!(target, Expr::Index(..) | Expr::Axis(..))
-                        && target.table_cell().is_none()
-                    {
+                    if matches!(target, Expr::Index(..) | Expr::Axis(..) | Expr::Field(..)) {
                         self.verify_place(
                             s,
                             target,
@@ -507,7 +505,7 @@ impl Verify<'_> {
         module: Option<&Module>,
     ) -> Check {
         let error = || Failure(checked.source.clone(), "inconsistent matrix update".into());
-        let (name, path) = target.subscript_path().ok_or_else(error)?;
+        let (name, path) = target.place_path().ok_or_else(error)?;
         let mut parent = None;
         let mut logical = None;
         for (index, step) in path.iter().enumerate() {
@@ -529,20 +527,18 @@ impl Verify<'_> {
                 }
                 Expr::Index(_, _, site) => {
                     let plan = site.get().ok_or_else(error)?;
-                    if parent.is_none() && !matches!(plan.base, Kind::Matrix(..)) && last {
-                        return Ok(());
-                    }
                     (
                         &plan.base,
                         &plan.result,
                         matches!(&plan.indices, Some(Kind::Matrix(cell, _)) if **cell == Kind::Bool),
                     )
                 }
+                Expr::Field(_, _, site) => {
+                    let plan = site.get().ok_or_else(error)?;
+                    (&plan.base, &plan.result, false)
+                }
                 _ => return Err(error()),
             };
-            if !matches!(base, Kind::Matrix(..)) {
-                return Err(error());
-            }
             if let Some(previous) = parent {
                 if previous != base {
                     return Err(error());
@@ -797,23 +793,32 @@ impl Verify<'_> {
     fn field(
         &mut self,
         input: &Expr,
-        key: &str,
+        keys: &[String],
         site: &instruction::SelectionSite,
         write: bool,
     ) -> Check {
-        use mech_syntax::document::{AstNode, DotSubscriptSyntax};
+        use mech_syntax::document::{AstNode, DotSubscriptSyntax, SwizzleSubscriptSyntax};
         self.expr(input)?;
         let plan = self.record(site, "field selection")?;
-        let field = site
-            .source
-            .clone()
-            .and_then(DotSubscriptSyntax::cast)
-            .and_then(|sub| sub.identifier());
+        let syntax_matches = site.source.as_ref().is_some_and(|node| {
+            if let [key] = keys {
+                DotSubscriptSyntax::cast(node.clone())
+                    .and_then(|sub| sub.identifier())
+                    .is_some_and(|id| id.syntax().text().is_ok_and(|name| name == *key))
+            } else {
+                keys.len() > 1
+                    && SwizzleSubscriptSyntax::cast(node.clone()).is_some_and(|sub| {
+                        sub.identifiers()
+                            .map(|id| id.syntax().text().ok())
+                            .eq(keys.iter().cloned().map(Some))
+                    })
+            }
+        });
         let base = match &plan.base {
             Kind::Nominal { repr, .. } => repr.as_ref(),
             base => base,
         };
-        let member = |fields: &[(String, Kind)], result: &Kind| {
+        let member = |fields: &[(String, Kind)], key: &str, result: &Kind| {
             fields
                 .iter()
                 .find(|(name, _)| name == key)
@@ -834,15 +839,30 @@ impl Verify<'_> {
                     }
                 })
         };
-        let valid = match (base, &plan.result) {
-            (Kind::Record(fields), kind) => member(fields, kind),
-            (Kind::Table(fields, rows), Kind::Matrix(element, axes)) => {
-                matches!(axes.as_slice(), [Size::Fixed(1), n] if n == rows)
-                    && member(fields, element)
+        let valid = |key: &str, result: &Kind| match (base, result) {
+            (Kind::Record(fields), kind) => member(fields, key, kind),
+            (Kind::Table(fields, rows), Kind::Matrix(element, axes)) if !write => {
+                let aligned = if keys.len() == 1 {
+                    matches!(axes.as_slice(), [Size::Fixed(1), n] if n == rows)
+                } else {
+                    matches!(axes.as_slice(), [n, Size::Fixed(1)] if n == rows)
+                };
+                aligned && member(fields, key, element)
             }
             _ => false,
         };
-        if !field.is_some_and(|id| id.syntax().text().is_ok_and(|name| name == key))
+        let valid = match (keys, &plan.result) {
+            ([key], result) => valid(key, result),
+            (_, Kind::Tuple(fields)) => {
+                keys.len() == fields.len()
+                    && keys
+                        .iter()
+                        .zip(fields)
+                        .all(|(name, kind)| valid(name, kind))
+            }
+            _ => false,
+        };
+        if !syntax_matches
             || !valid
             || plan.key.is_some()
             || plan.indices.is_some()
@@ -3409,7 +3429,7 @@ out := measure(@feed)"#,
         };
         let node = site.source.clone().unwrap();
         let mut plan = site.get().unwrap().clone();
-        change(name, &mut plan);
+        change(&mut name[0], &mut plan);
         *site = Site::at(&node);
         site.set(plan).unwrap();
         let mut program = Program::default();

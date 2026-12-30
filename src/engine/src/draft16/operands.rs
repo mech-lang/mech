@@ -234,11 +234,23 @@ impl Module {
                                         continue;
                                     }
                                 }
+                                if sub.kind() == K::SwizzleSubscript {
+                                    let fields = d::SwizzleSubscriptSyntax::cast(sub.clone())
+                                        .ok_or_else(|| unsupported(&sub))?;
+                                    let names = fields
+                                        .identifiers()
+                                        .map(|field| text(field.syntax()))
+                                        .collect::<Result<Vec<_>>>()?;
+                                    value = Expr::Field(Box::new(value), names, Site::at(&sub));
+                                    continue;
+                                }
                                 let item = only(&sub)?;
                                 value = match sub.kind() {
-                                    K::DotSubscript => {
-                                        Expr::Field(Box::new(value), text(&item)?, Site::at(&sub))
-                                    }
+                                    K::DotSubscript => Expr::Field(
+                                        Box::new(value),
+                                        vec![text(&item)?],
+                                        Site::at(&sub),
+                                    ),
                                     K::DotSubscriptInt => {
                                         let integer = d::IntegerLiteralSyntax::cast(item)
                                             .ok_or_else(|| unsupported(&sub))?;

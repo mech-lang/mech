@@ -851,9 +851,12 @@ impl<'g> Scalars<'g> {
         let Kind::Matrix(element, _) = kind else {
             return Ok(None);
         };
-        let Some((_, path)) = target.subscript_path() else {
+        let Some((_, path)) = target.place_path() else {
             return Ok(None);
         };
+        if path.iter().any(|stage| matches!(stage, Expr::Field(..))) {
+            return Ok(None);
+        }
         let single = path.len() == 1;
         let mut nested = (path.len() > 1)
             .then(|| MatrixAssignment::new(self.builder, current))
@@ -1006,35 +1009,18 @@ impl<'g> Scalars<'g> {
             return Err(self.error("nominal values require whole-value replacement"));
         }
         let mut layers = Vec::new();
+        let mut fields = None;
         let (old, destination) = if matches!(kind, Kind::Numeric(_) | Kind::Bool | Kind::String) {
             (Some(current), kind)
-        } else if let Expr::Axis(_, indices, site) = target {
-            let plan = site
-                .get()
-                .ok_or_else(|| self.error("missing checked matrix axes"))?;
-            let selectors = self.axis_selectors(module, |_| current, indices, &plan.inputs)?;
-            let (selected, _, place) = self.builder.document_assignment_selection(
-                current,
-                selectors,
-                self.syntax,
-                op != "=",
-            )?;
-            layers.push(place);
-            (selected, &plan.result)
-        } else if let Expr::Field(base, key, site) = target
-            && matches!(base.as_ref(), Expr::Name(_))
+        } else if let Expr::Field(base, names, site) = target
+            && names.len() > 1
         {
             let plan = site
                 .get()
-                .filter(|p| &p.base == kind && matches!(kind, Kind::Record(_)))
-                .ok_or_else(|| self.error("missing checked record field"))?;
-            let (selected, place) = self.builder.addressed_field(
-                current,
-                key,
-                site.source.as_ref().unwrap_or(self.syntax),
-            )?;
-            layers.push(place);
-            ((op != "=").then_some(selected), &plan.result)
+                .ok_or_else(|| self.error("missing checked fields"))?;
+            let source = self.address_base(module, base, &plan.base, &mut layers)?;
+            fields = Some((source, names, site.source.as_ref().unwrap_or(self.syntax)));
+            (None, &plan.result)
         } else {
             self.resolve_cell(module, target, Some((&mut layers, op != "=")))?
         };
@@ -1060,6 +1046,11 @@ impl<'g> Scalars<'g> {
             let result = self.compound_result(old, operand, operation)?;
             self.convert(result, k, Destination::Compound)?.edge()
         };
+        if let Some((source, names, syntax)) = fields {
+            value = self
+                .builder
+                .replace_fields(source, names, value, syntax, self.syntax)?;
+        }
         for place in layers.into_iter().rev() {
             value = self
                 .builder
@@ -1306,24 +1297,30 @@ impl<'g> Scalars<'g> {
     where
         'g: 'a,
     {
-        if let Expr::Axis(base, indices, site) = expr {
-            let plan = site
-                .get()
-                .ok_or_else(|| self.error("missing checked matrix axes"))?;
-            let source = self.value(module, base, &plan.base, Destination::Operand)?;
-            let selectors = self.axis_selectors(module, |_| source, indices, &plan.inputs)?;
-            let value = self.builder.select_values(
-                source,
-                selectors,
-                site.source.as_ref().unwrap_or(self.syntax),
-            )?;
-            return Ok((value, &plan.result));
-        }
         let (value, kind) = self.resolve_cell(module, expr, None)?;
         Ok((
             value.ok_or_else(|| self.error("missing selected value"))?,
             kind,
         ))
+    }
+
+    /// Keep each parent address so a scalar store can rebuild the containing
+    /// values in reverse order without evaluating a selector a second time.
+    fn address_base<'a>(
+        &mut self,
+        module: &Module,
+        base: &'a Expr,
+        kind: &Kind,
+        path: &mut Vec<AssignmentPlace>,
+    ) -> Result<PendingValue>
+    where
+        'g: 'a,
+    {
+        if matches!(base, Expr::Name(_)) {
+            return self.value(module, base, kind, Destination::Operand);
+        }
+        let (value, _) = self.resolve_cell(module, base, Some((path, true)))?;
+        value.ok_or_else(|| self.error("missing parent selection"))
     }
 
     /// Resolve the occurrence once, using the document builder's projection and
@@ -1337,6 +1334,28 @@ impl<'g> Scalars<'g> {
     where
         'g: 'a,
     {
+        if let Expr::Axis(base, indices, site) = expr {
+            let plan = site
+                .get()
+                .ok_or_else(|| self.error("missing checked matrix axes"))?;
+            let source = if let Some((path, _)) = &mut write {
+                self.address_base(module, base, &plan.base, path)?
+            } else {
+                self.value(module, base, &plan.base, Destination::Operand)?
+            };
+            let selectors = self.axis_selectors(module, |_| source, indices, &plan.inputs)?;
+            let syntax = site.source.as_ref().unwrap_or(self.syntax);
+            let value = if let Some((path, read)) = write {
+                let (value, _, place) = self
+                    .builder
+                    .document_assignment_selection(source, selectors, syntax, read)?;
+                path.push(place);
+                value
+            } else {
+                Some(self.builder.select_values(source, selectors, syntax)?)
+            };
+            return Ok((value, &plan.result));
+        }
         let plan = match expr {
             Expr::Field(_, _, site) | Expr::Index(_, _, site) => site.get(),
             _ => None,
@@ -1380,17 +1399,36 @@ impl<'g> Scalars<'g> {
                     producer.ordinal.as_ref().or(plan.ordinal.as_ref()),
                 )?)],
             )
-        } else if let Expr::Field(base, key, _) = expr
-            && write.is_none()
-        {
+        } else if let Expr::Field(base, names, site) = expr {
+            if let Some((path, read)) = write {
+                let [key] = names.as_slice() else {
+                    return Err(self.error("expected one parent field"));
+                };
+                let source = self.address_base(module, base, &plan.base, path)?;
+                let (selected, parent) = self.builder.addressed_field(
+                    source,
+                    key,
+                    site.source.as_ref().unwrap_or(self.syntax),
+                )?;
+                path.push(parent);
+                return Ok((read.then_some(selected), &plan.result));
+            }
             let source = self.value(module, base, &plan.base, Destination::Operand)?;
-            let mut selected = self.builder.select_field(source, key, self.syntax)?;
-            if matches!(plan.base, Kind::Table(..)) {
+            let mut selected = self.builder.select_fields(
+                source,
+                names,
+                site.source.as_ref().unwrap_or(self.syntax),
+            )?;
+            if names.len() == 1 && matches!(plan.base, Kind::Table(..)) {
                 selected = self.builder.transpose_value(selected, self.syntax)?;
             }
             return Ok((Some(selected), &plan.result));
         } else if let Expr::Index(base, index, _) = expr {
-            let source = self.value(module, base, &plan.base, Destination::Operand)?;
+            let source = if let Some((path, _)) = &mut write {
+                self.address_base(module, base, &plan.base, path)?
+            } else {
+                self.value(module, base, &plan.base, Destination::Operand)?
+            };
             let selector = if let Kind::Map(key, _) = &plan.base {
                 let projection = plan
                     .key
@@ -1489,6 +1527,17 @@ impl SemanticBuilder {
                     &Self::checked_payload_schema(element, syntax)?,
                     axes,
                     2,
+                    syntax,
+                );
+            }
+            Kind::Record(fields) => {
+                return Self::record_schema(
+                    fields.iter().map(|(name, kind)| {
+                        Ok((
+                            name.clone(),
+                            Self::checked_payload_schema(kind, syntax)?.into(),
+                        ))
+                    }),
                     syntax,
                 );
             }
