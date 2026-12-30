@@ -89,6 +89,32 @@ impl SourceSemanticNode {
     }
 }
 
+// Retain the declaration environment's decisions when a pattern was
+// checked in a linked module. The same lexical walk binds both cases.
+struct PatternScope<'a> {
+    names: &'a mut BTreeMap<String, PendingValue>,
+    checked: Option<&'a BTreeMap<String, SchemaDraft>>,
+}
+
+impl PatternScope<'_> {
+    fn annotation(
+        &self,
+        builder: &SemanticBuilder,
+        name: &str,
+        annotation: &KindAnnotationSyntax,
+    ) -> Result<SchemaDraft, SourceSemanticError> {
+        match self.checked {
+            Some(fields) => fields.get(name).cloned().ok_or_else(|| {
+                internal(
+                    SourceSemanticAnchor::for_node(annotation.syntax()),
+                    format!("missing checked pattern annotation for {name}"),
+                )
+            }),
+            None => builder.annotation_schema_draft(annotation),
+        }
+    }
+}
+
 pub(super) enum Qualifier {
     Generator {
         source: PendingValue,
@@ -1337,6 +1363,7 @@ impl SemanticBuilder {
         &mut self,
         source: PendingValue,
         pattern: &PatternSyntax,
+        checked: &BTreeMap<String, SchemaDraft>,
         start: usize,
         events: &mut Vec<(usize, Qualifier)>,
     ) -> Result<BTreeMap<String, PendingValue>, SourceSemanticError> {
@@ -1345,7 +1372,15 @@ impl SemanticBuilder {
         // Keep the ordinary pattern builder's temporary names private.
         let saved = std::mem::take(&mut self.bindings);
         let mut names = BTreeMap::new();
-        let resolved = self.collection_pattern(pattern, &element, start, &mut names);
+        let resolved = self.collection_pattern_in(
+            pattern,
+            &element,
+            start,
+            &mut PatternScope {
+                names: &mut names,
+                checked: Some(checked),
+            },
+        );
         self.bindings = saved;
         events.push((
             self.nodes.len(),
@@ -1919,18 +1954,36 @@ impl SemanticBuilder {
         start: usize,
         names: &mut BTreeMap<String, PendingValue>,
     ) -> Result<SourcePattern, SourceSemanticError> {
+        self.collection_pattern_in(
+            pattern,
+            expected,
+            start,
+            &mut PatternScope {
+                names,
+                checked: None,
+            },
+        )
+    }
+
+    fn collection_pattern_in(
+        &mut self,
+        pattern: &PatternSyntax,
+        expected: &SchemaDraft,
+        start: usize,
+        scope: &mut PatternScope<'_>,
+    ) -> Result<SourcePattern, SourceSemanticError> {
         Ok(
             match self.required(pattern.value(), pattern.syntax(), "a collection pattern")? {
                 PatternValueSyntax::Wildcard(_) => CollectionPattern::Wildcard,
                 PatternValueSyntax::Expression(expression) => {
-                    self.collection_expression_pattern(&expression, expected, start, names)?
+                    self.collection_expression_pattern(&expression, expected, start, scope)?
                 }
                 PatternValueSyntax::Tuple(tuple) => self.collection_tuple_pattern(
                     tuple.syntax(),
                     tuple.items(),
                     expected,
                     start,
-                    names,
+                    scope,
                 )?,
                 PatternValueSyntax::AtomStruct(tuple) => {
                     let name = self.required(tuple.name(), tuple.syntax(), "a pattern tag")?;
@@ -1939,7 +1992,7 @@ impl SemanticBuilder {
                         tuple.items(),
                         expected,
                         start,
-                        names,
+                        scope,
                     )?
                 }
                 PatternValueSyntax::TupleStruct(tuple) => {
@@ -1949,7 +2002,7 @@ impl SemanticBuilder {
                         tuple.items(),
                         expected,
                         start,
-                        names,
+                        scope,
                     )?
                 }
                 PatternValueSyntax::Array(array) => {
@@ -1968,7 +2021,7 @@ impl SemanticBuilder {
                     let rest_schema = dynamic_row_schema(&element, array.syntax())?;
                     array_pattern(&array, unsupported, |pattern, rest| {
                         let schema = if rest { &rest_schema } else { &element };
-                        self.collection_pattern(pattern, schema, start, names)
+                        self.collection_pattern_in(pattern, schema, start, scope)
                     })?
                 }
             },
@@ -1980,14 +2033,14 @@ impl SemanticBuilder {
         expression: &ExpressionSyntax,
         expected: &SchemaDraft,
         start: usize,
-        names: &mut BTreeMap<String, PendingValue>,
+        scope: &mut PatternScope<'_>,
     ) -> Result<SourcePattern, SourceSemanticError> {
         let syntax = expression.syntax();
         if let SchemaBody::Set { element, .. } = &expected.body
             && let Some(item) = singleton_set_item(expression)
         {
             let element = canonical_component_schema_draft(expected, element, syntax)?;
-            let pattern = self.collection_expression_pattern(&item, &element, start, names)?;
+            let pattern = self.collection_expression_pattern(&item, &element, start, scope)?;
             // The owner schema distinguishes this exact one-element structural
             // pattern from an array. A singleton needs no set iteration order.
             return Ok(CollectionPattern::Array {
@@ -2001,9 +2054,9 @@ impl SemanticBuilder {
                 && let Some(VariableStemSyntax::Identifier(identifier)) = variable.stem()
             {
                 let name = node_text(identifier.syntax())?;
-                if let Some(value) = names.get(&name).copied() {
+                if let Some(value) = scope.names.get(&name).copied() {
                     if let Some(annotation) = variable.annotation() {
-                        let mut annotation = self.annotation_schema_draft(&annotation)?;
+                        let mut annotation = scope.annotation(self, &name, &annotation)?;
                         let actual = self.schema_draft_of(value)?;
                         if !annotation.dimension_parameters.is_empty()
                             && !is_dynamic_schema_draft(&actual)
@@ -2040,7 +2093,7 @@ impl SemanticBuilder {
                 } else {
                     let mut schema = variable
                         .annotation()
-                        .map(|annotation| self.annotation_schema_draft(&annotation))
+                        .map(|annotation| scope.annotation(self, &name, &annotation))
                         .transpose()?
                         .unwrap_or_else(|| expected.clone());
                     // An unannotated binding already has the exact
@@ -2075,7 +2128,7 @@ impl SemanticBuilder {
                         start,
                         syntax,
                     )?;
-                    names.insert(name.clone(), value);
+                    scope.names.insert(name.clone(), value);
                     self.bindings.insert(name, PendingBinding::Value(value));
                     pattern
                 }
@@ -2126,7 +2179,7 @@ impl SemanticBuilder {
         items: Vec<PatternSyntax>,
         expected: &SchemaDraft,
         start: usize,
-        names: &mut BTreeMap<String, PendingValue>,
+        scope: &mut PatternScope<'_>,
     ) -> Result<SourcePattern, SourceSemanticError> {
         let fields = match &expected.body {
             SchemaBody::Tuple(fields) if fields.len() == items.len() => Some(fields),
@@ -2151,7 +2204,7 @@ impl SemanticBuilder {
                             item.syntax(),
                         )?,
                     };
-                    self.collection_pattern(item, &schema, start, names)
+                    self.collection_pattern_in(item, &schema, start, scope)
                 })
                 .collect::<Result<Box<[_]>, _>>()?,
         ))
@@ -2163,7 +2216,7 @@ impl SemanticBuilder {
         items: Vec<PatternSyntax>,
         expected: &SchemaDraft,
         start: usize,
-        names: &mut BTreeMap<String, PendingValue>,
+        scope: &mut PatternScope<'_>,
     ) -> Result<SourcePattern, SourceSemanticError> {
         let enum_expected = match &expected.body {
             SchemaBody::Enum { .. } => Some(expected.clone()),
@@ -2200,11 +2253,11 @@ impl SemanticBuilder {
                 .ok_or_else(|| unsupported(name, "unknown enum variant in pattern"))?;
             let payload = match (&variant.payload, items.as_slice()) {
                 (None, []) => None,
-                (Some(payload), [pattern]) => Some(Box::new(self.collection_pattern(
+                (Some(payload), [pattern]) => Some(Box::new(self.collection_pattern_in(
                     pattern,
                     &canonical_component_schema_draft(&enum_expected, payload, name)?,
                     start,
-                    names,
+                    scope,
                 )?)),
                 (None, _) => {
                     return Err(unsupported(
@@ -2245,7 +2298,7 @@ impl SemanticBuilder {
         Ok(CollectionPattern::Tuple(
             vec![
                 CollectionPattern::Equal(tag),
-                self.collection_tuple_pattern(name, items, &payload, start, names)?,
+                self.collection_tuple_pattern(name, items, &payload, start, scope)?,
             ]
             .into_boxed_slice(),
         ))
@@ -3459,7 +3512,13 @@ fn typed_row_filter_rechecks_capacity_and_width_across_decoded_turns() {
         let raw = builder.input_for_node(syntax).unwrap();
         let filtered = builder
             .resolved_collection(syntax, false, None, |b, start, events| {
-                let item = b.resolved_generator(raw, &pattern, start, events)?["item"];
+                let item = b.resolved_generator(
+                    raw,
+                    &pattern,
+                    &Default::default(),
+                    start,
+                    events,
+                )?["item"];
                 let limit = b.constant(BuiltinSchema::U16, ValueDataDraft::U16(30_000));
                 let valid =
                     b.emit_operator(CanonicalOperator::LessThanEqual, item, limit, syntax)?;

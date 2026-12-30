@@ -584,6 +584,11 @@ impl<'a> Frame<'a> {
                         else {
                             return self.finish_receiver(value, source, dest, site);
                         };
+                        if matches!(cast.result, Kind::Matrix(..)) {
+                            let result = cast.text_row(&source)?;
+                            conversion = Some(Box::new(cast));
+                            return Ok(result);
+                        }
                         if matches!(cast.result, Kind::Map(..)) {
                             // A pair conversion checks every field and finalizes
                             // the keys on the resident edge. A checked narrowing

@@ -4606,7 +4606,7 @@ selected
     feature = "resident-artifact",
     not(feature = "no_std")
 ))]
-fn check_tuple_result(source: &str, expected: ValueDataDraft) {
+fn check_projected_result(source: &str, expected: ValueDataDraft) {
     use mech_engine::draft16::Optimizations;
     use std::sync::Arc;
 
@@ -4660,9 +4660,29 @@ fn check_tuple_result(source: &str, expected: ValueDataDraft) {
     not(feature = "no_std")
 ))]
 #[test]
+fn checked_generator_annotations_resolve_aliases_and_optional_payloads() {
+    for source in [
+        "<count> := <u64>\nvalues := [20u64 22u64]\n[x | x<count> <- values]\n",
+        "a<u64?> := 20u64\nb<u64?> := 22u64\n[x | x<u64> <- [a b]]\n",
+        "[x | x<u64> <- [\"20\" \"bad\" \"22\"]]\n",
+        "a<u64?> := 20u64\nb<u64?> := 22u64\n[x | (x<u64>, *) <- [(a,true) (b,false)]]\n",
+    ] {
+        check_projected_result(
+            source,
+            ValueDataDraft::Matrix(Box::new([ValueDataDraft::U64(20), ValueDataDraft::U64(22)])),
+        );
+    }
+}
+
+#[cfg(all(
+    feature = "resident-artifact",
+    feature = "semantic-compiler",
+    not(feature = "no_std")
+))]
+#[test]
 fn checked_machine_returns_tuple_fields_in_source_order() {
     let source = "#Bounds(start<u64>, stop<u64>) => <(u64,u64)>\n  | :Done(left<u64>, right<u64>).\n#Bounds(start, stop) -> :Done(start, stop)\n  :Done(left, right) => (left, right).\n#Bounds(20u64, 22u64)\n";
-    check_tuple_result(
+    check_projected_result(
         source,
         ValueDataDraft::Tuple([ValueDataDraft::U64(20), ValueDataDraft::U64(22)].into()),
     );
@@ -4679,7 +4699,7 @@ fn checked_tuple_arm_binds_guard_and_result_without_leaking_fields() {
         let source = format!(
             "bounds := ({a}u64, {b}u64)\nresult := bounds?\n  | (left, right), left < right => left + right\n  | (left, right) => left.\nresult\n"
         );
-        check_tuple_result(&source, ValueDataDraft::U64(want));
+        check_projected_result(&source, ValueDataDraft::U64(want));
     }
 }
 
@@ -4688,7 +4708,7 @@ fn checked_tuple_arm_binds_guard_and_result_without_leaking_fields() {
 fn declared_fsm_lowers_structured_state_and_output_values_recursively() {
     let source = "#Pair(left<u64>, right<u64>) => <(u64,u64)>\n  | :Start(left<u64>, right<u64>)\n  | :Later(pair<(u64,u64)>).\n#Pair(left, right) -> :Start(left, right)\n  :Start(left, right) -> :Later((left, right))\n  :Later((left, right)) => (left, right).\n#Pair(20u64, 22u64)\n";
     #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
-    check_tuple_result(
+    check_projected_result(
         source,
         ValueDataDraft::Tuple([ValueDataDraft::U64(20), ValueDataDraft::U64(22)].into()),
     );

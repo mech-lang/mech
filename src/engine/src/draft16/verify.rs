@@ -340,12 +340,9 @@ impl Verify<'_> {
                     if let Some(cast) = receiver.conversion.as_deref()
                         && (receiver.site != Destination::Initializer
                             || receiver.kind != cast.result
-                            || !matches!(&s.form, Form::Define { annotation: Some(k), .. } if **k == receiver.kind)
-                            || instruction::CheckedCast::initializer(&cast.source, &receiver.kind)
-                                .ok()
-                                .flatten()
-                                .as_ref()
-                                != Some(cast))
+                            || !matches!(&s.form, Form::Define { annotation: Some(k), .. }
+                                if instruction::CheckedCast::initializer(&cast.source, k)
+                                    .ok().flatten().as_ref() == Some(cast)))
                     {
                         return Err(Failure(
                             s.checked.source.clone(),
@@ -1113,14 +1110,21 @@ impl Verify<'_> {
                         }
                         other => other,
                     };
-                    let fields = pattern
+                    let conversion = pattern.conversion(kind).map_err(|_| invalid())?;
+                    let base = conversion.as_ref().map_or(base, |cast| &cast.result);
+                    let projection = pattern
                         .project(&Value::unknown(&binding.item))
                         .map_err(|_| invalid())?
                         .ok_or_else(invalid)?;
-                    if pattern.names != binding.names
+                    if conversion != binding.conversion
+                        || pattern.names != binding.names
                         || binding.names.iter().any(|name| !names.insert(name))
-                        || binding.refutable != pattern.refutable()
-                        || fields.iter().map(|field| &field.kind).ne(&binding.fields)
+                        || binding.refutable != projection.refutable
+                        || projection
+                            .fields
+                            .iter()
+                            .map(|field| &field.kind)
+                            .ne(&binding.fields)
                         || aggregate::element_kind(base, None).as_deref() != Ok(&binding.item)
                     {
                         return Err(invalid());
@@ -3012,6 +3016,51 @@ out := measure(@feed)"#,
             .expect("exchanging two u64 bindings changes the result");
         assert_eq!(range, source.range());
         assert!(message.contains("inconsistent comprehension generators"));
+    }
+
+    #[test]
+    fn annotated_generators_require_the_checked_payload_filter_and_conversion() {
+        for source in [
+            "out := [n | n<u16> <- [20u64 22u64]]",
+            "x<u64?> := 20u64\nout := [n | n<f64> <- [x]]",
+            "out := [n | n<u32> <- [\"20\" \"22\"]]",
+        ] {
+            assert!(Module::compile("items", source, &[]).is_err(), "{source}");
+        }
+        for remove_parse in [false, true] {
+            let mut module = Module::compile(
+                "items",
+                "out := [n | n<u64> <- [\"20\" \"bad\" \"22\"]]",
+                &[],
+            )
+            .unwrap();
+            let Form::Define {
+                value: Expr::Comprehension { checked, .. },
+                ..
+            } = &mut module.globals.last_mut().unwrap().form
+            else {
+                panic!("expected comprehension")
+            };
+            let site = checked.source.clone().unwrap();
+            let mut plan = checked.get().unwrap().clone();
+            let generator = &mut plan.sources[0];
+            assert!(generator.refutable && generator.conversion.is_some());
+            if remove_parse {
+                generator.conversion = None;
+            } else {
+                generator.refutable = false;
+            }
+            *checked = Site::at(&site);
+            checked.set(plan).unwrap();
+            let mut program = Program::default();
+            program.link(module).unwrap();
+            let (range, message) = program
+                .verify_checked(|node, msg| (node.unwrap().range(), msg))
+                .err()
+                .expect("a typed numeric pattern must parse and filter");
+            assert_eq!(range, site.range());
+            assert!(message.contains("inconsistent comprehension generators"));
+        }
     }
 
     #[test]

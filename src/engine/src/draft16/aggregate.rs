@@ -198,23 +198,110 @@ impl Value {
 
 // Project only disjoint lexical slots. The retained source still supplies the
 // executable pattern. A failed length test skips an item, just like a filter.
+pub(super) struct Projection {
+    pub fields: Vec<Value>,
+    pub refutable: bool,
+}
+
+impl instruction::CheckedCast {
+    // Use core's checked conversion for closed rows and the test evaluator.
+    // A live source keeps its checked shape and never invents a parse result.
+    pub(super) fn text_row(&self, source: &Value) -> Result<Value> {
+        use mech_core::{ConversionStep, ValueDataDraft};
+        let (Kind::Matrix(element, _), ConversionStep::MatrixElements(cell)) =
+            (&self.result, &self.plan.step)
+        else {
+            return Err("missing matrix conversion".into());
+        };
+        let Some(items) = source.items() else {
+            return Ok(Value::unknown(&self.result));
+        };
+        let values = items
+            .iter()
+            .map(|item| {
+                let Data::Text(text) = &item.data else {
+                    return Ok(Value::unknown(element));
+                };
+                let ValueDataDraft::Option(parsed) = mech_core::execute_conversion_draft(
+                    ValueDataDraft::String(text.clone()),
+                    &cell.step,
+                )
+                .map_err(|error| error.to_string())?
+                else {
+                    return Err("expected optional number".into());
+                };
+                let payload = parsed
+                    .value
+                    .as_deref()
+                    .map(crate::numeric_storage::number)
+                    .transpose()?;
+                Ok(Value {
+                    kind: element.as_ref().clone(),
+                    data: Data::Items(payload.into_iter().map(Value::numeric).collect()),
+                })
+            })
+            .collect::<Result<_>>()?;
+        Ok(Value {
+            kind: self.result.clone(),
+            data: Data::Items(values),
+        })
+    }
+}
+
 impl instruction::GeneratorPattern {
-    pub(super) fn refutable(&self) -> bool {
-        !crate::artifact::structurally_irrefutable_shape(&self.layout)
+    pub(super) fn conversion(
+        &self,
+        source: &Kind,
+    ) -> Result<Option<Box<instruction::CheckedCast>>> {
+        if let crate::CollectionPattern::Bind {
+            schema: Some(target),
+            ..
+        } = &self.layout
+            && matches!(target.as_ref(), Kind::Numeric(_))
+            && let Kind::Matrix(element, axes) = source
+            && **element == Kind::String
+        {
+            let row = Kind::Matrix(Box::new(Kind::Option(target.clone())), axes.clone());
+            return Ok(instruction::CheckedCast::initializer(source, &row)?.map(Box::new));
+        }
+        Ok(None)
     }
 
-    pub(super) fn project(&self, item: &Value) -> Result<Option<Vec<Value>>> {
+    pub(super) fn project(&self, item: &Value) -> Result<Option<Projection>> {
         use crate::CollectionPattern as P;
         fn visit(
-            pattern: &P<(), ()>,
+            pattern: &P<Option<Box<Kind>>, ()>,
             kind: &Kind,
             item: Option<&Value>,
-            out: &mut Vec<Value>,
+            out: &mut Projection,
         ) -> Result<bool> {
             let items = item.and_then(Value::items);
             match (pattern, kind) {
-                (P::Bind { local, .. }, _) if *local as usize == out.len() => {
-                    out.push(item.cloned().unwrap_or_else(|| Value::unknown(kind)));
+                (P::Bind { local, schema }, _) if *local as usize == out.fields.len() => {
+                    // A payload annotation filters absent elements. Unannotated
+                    // bindings and explicit option annotations keep the wrapper.
+                    let (kind, item) = match (schema.as_deref(), kind) {
+                        (Some(target), Kind::Option(inner))
+                            if !matches!(target, Kind::Option(_)) && target == inner.as_ref() =>
+                        {
+                            out.refutable = true;
+                            let payload = match items {
+                                None => None,
+                                Some([]) => return Ok(false),
+                                Some([payload]) => Some(payload),
+                                _ => return Err("invalid optional generator item".into()),
+                            };
+                            (target, payload)
+                        }
+                        (Some(target), _) if target != kind => {
+                            return Err(
+                                "pattern annotation differs from the collection element".into()
+                            );
+                        }
+                        _ => (kind, item),
+                    };
+                    out.fields
+                        .push(item.cloned().unwrap_or_else(|| Value::unknown(kind)));
                 }
                 (P::Wildcard, _) => (),
                 (P::Tuple(patterns), Kind::Tuple(fields)) if patterns.len() == fields.len() => {
@@ -268,11 +355,14 @@ impl instruction::GeneratorPattern {
             }
             Ok(true)
         }
-        let mut values = Vec::with_capacity(self.names.len());
+        let mut values = Projection {
+            fields: Vec::with_capacity(self.names.len()),
+            refutable: !crate::artifact::structurally_irrefutable_shape(&self.layout),
+        };
         if !visit(&self.layout, &item.kind, Some(item), &mut values)? {
             return Ok(None);
         }
-        if values.len() != self.names.len() {
+        if values.fields.len() != self.names.len() {
             return Err("inconsistent lexical bindings".into());
         }
         Ok(Some(values))
@@ -1495,7 +1585,12 @@ impl Frame<'_> {
                                 } else {
                                     body.generator_source(source)?
                                 };
-                                let item = body.element(&collection, None)?;
+                                let conversion = pattern.conversion(&collection.kind)?;
+                                let item = if let Some(cast) = &conversion {
+                                    Value::unknown(element_kind(&cast.result, None)?.as_ref())
+                                } else {
+                                    body.element(&collection, None)?
+                                };
                                 // A source runs once per enclosing item. Mark
                                 // moves at that level before entering its loop.
                                 if sources.is_empty() {
@@ -1514,12 +1609,13 @@ impl Frame<'_> {
                                     }
                                 }
                                 level = bound.len();
-                                let fields = pattern
+                                let Projection { fields, refutable } = pattern
                                     .project(&item)?
                                     .ok_or("expected a symbolic generator element")?;
                                 sources.push(instruction::CheckedGenerator {
                                     fields: fields.iter().map(|field| field.kind.clone()).collect(),
-                                    refutable: pattern.refutable(),
+                                    refutable,
+                                    conversion,
                                     source: collection.kind.clone(),
                                     names: pattern.names.clone(),
                                     item: item.kind.clone(),
@@ -1722,6 +1818,13 @@ impl Frame<'_> {
             inner = self.generator_source(source)?;
             &inner
         };
+        let parsed;
+        let collection = if let Some(cast) = pattern.conversion(&collection.kind)? {
+            parsed = cast.text_row(collection)?;
+            &parsed
+        } else {
+            collection
+        };
         let Some(xs) = collection.collection_items() else {
             return Ok(false);
         };
@@ -1748,7 +1851,7 @@ impl Frame<'_> {
             if let Some(env) = self.environment {
                 env.charge(1)?;
             }
-            let Some(fields) = pattern.project(x)? else {
+            let Some(Projection { fields, .. }) = pattern.project(x)? else {
                 continue;
             };
             self.bind_generator_item(pattern, fields, (bound == 0).then_some(&mut bound))?;

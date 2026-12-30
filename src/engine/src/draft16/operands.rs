@@ -5,12 +5,16 @@ use super::*;
 use mech_syntax::document::{self as d, AstNode, SyntaxKind as K, SyntaxNode as Node};
 use syntax::retained::{binding, kirby, number_parts, only, parameter, text, unsupported};
 
-pub(super) fn binding_pattern(node: &Node) -> Result<instruction::GeneratorPattern> {
+pub(super) fn binding_pattern(
+    node: &Node,
+    kinds: Option<&Kinds>,
+) -> Result<instruction::GeneratorPattern> {
     let syntax = d::PatternSyntax::cast(node.clone()).ok_or_else(|| unsupported(node))?;
     fn resolve(
         pattern: &d::PatternSyntax,
         names: &mut Vec<String>,
-    ) -> Result<crate::CollectionPattern<(), ()>> {
+        kinds: Option<&Kinds>,
+    ) -> Result<crate::CollectionPattern<Option<Box<Kind>>, ()>> {
         use crate::CollectionPattern as P;
         use d::PatternValueSyntax::*;
         Ok(match pattern.value() {
@@ -19,29 +23,37 @@ pub(super) fn binding_pattern(node: &Node) -> Result<instruction::GeneratorPatte
                 tuple
                     .items()
                     .iter()
-                    .map(|item| resolve(item, names))
+                    .map(|item| resolve(item, names, kinds))
                     .collect::<Result<_>>()?,
             ),
             Some(Array(array)) => crate::source_semantics::array_pattern(
                 &array,
                 |_, message| message.to_owned(),
-                |item, _| resolve(item, names),
+                |item, _| resolve(item, names, kinds),
             )?,
             Some(Expression(expression))
                 if let Some(variable) =
                     crate::source_semantics::standalone_pattern_variable(&expression)
-                    && variable.annotation().is_none()
                     && let Some(d::VariableStemSyntax::Identifier(id)) = variable.stem() =>
             {
                 let local = u32::try_from(names.len()).map_err(|_| "too many pattern bindings")?;
                 names.push(text(id.syntax())?);
-                P::Bind { local, schema: () }
+                let schema = variable
+                    .annotation()
+                    .map(|annotation| {
+                        kinds
+                            .ok_or_else(|| unsupported(pattern.syntax()))?
+                            .resolve(&kirby(annotation.syntax())?)
+                            .map(Box::new)
+                    })
+                    .transpose()?;
+                P::Bind { local, schema }
             }
             _ => return Err(unsupported(pattern.syntax())),
         })
     }
     let mut names = Vec::new();
-    let layout = resolve(&syntax, &mut names)?;
+    let layout = resolve(&syntax, &mut names, kinds)?;
     Ok(instruction::GeneratorPattern {
         syntax,
         names,
@@ -86,7 +98,7 @@ impl Module {
             }
             (K::Literal, _) => return self.resolve_literal(n),
             (K::AtomStructPattern | K::TupleStructPattern, [name, value]) => {
-                let binding = binding_pattern(value)?;
+                let binding = binding_pattern(value, None)?;
                 let [local] = binding.names.as_slice() else {
                     return Err(unsupported(n));
                 };
@@ -460,7 +472,10 @@ impl Module {
                                 let [pattern, src] = children.as_slice() else {
                                     return Err(unsupported(&node));
                                 };
-                                Clause::Generator(binding_pattern(pattern)?, expr(src)?)
+                                Clause::Generator(
+                                    binding_pattern(pattern, Some(&self.kinds))?,
+                                    expr(src)?,
+                                )
                             }
                             K::VariableDefine => {
                                 let stmt =

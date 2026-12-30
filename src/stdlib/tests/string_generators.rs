@@ -125,10 +125,8 @@ fn live_artifacts(
     }
 }
 
-#[test]
-fn checked_string_generators_use_the_current_grapheme_count() {
+fn checked_artifacts(source: &str, mut check: impl FnMut(&[ProgramArtifact])) {
     use mech_engine::draft16::Optimizations;
-    let source = "[part | part <- text<string>]\n";
     let parsed = parse_canonical_document(
         TextSnapshot::new(DocumentId(0x47524151), Revision(1), source).unwrap(),
         ParseConfig::default(),
@@ -153,9 +151,17 @@ fn checked_string_generators_use_the_current_grapheme_count() {
         let original = graph.compile_artifact().unwrap();
         let bytes = mech_engine::encode_program_artifact_bytecode_v1(&original).unwrap();
         let decoded = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+        check(&[original, decoded]);
+    }
+}
+
+#[test]
+fn checked_string_generators_use_the_current_grapheme_count() {
+    let source = "[part | part <- text<string>]\n";
+    checked_artifacts(source, |artifacts| {
         live_artifacts(
             source,
-            &[original, decoded],
+            artifacts,
             0,
             &[
                 ("éx", &["é", "x"]),
@@ -165,6 +171,48 @@ fn checked_string_generators_use_the_current_grapheme_count() {
                 ("👩🏽‍💻\r\n", &["👩🏽‍💻", "\r\n"]),
             ],
         );
+    });
+}
+
+#[test]
+fn checked_numeric_generators_recompute_presence_and_width_for_each_turn() {
+    for source in [
+        "+> text/lines\nparsed<[u64?]> := lines(input<string>)\n[x | x<u64> <- parsed]\n",
+        "+> text/lines\n[x | x<u64> <- lines(input<string>)]\n",
+    ] {
+        checked_artifacts(source, |artifacts| {
+            for (ordinal, artifact) in artifacts.iter().enumerate() {
+                let mut instance = activate(
+                    ReactiveInstanceId::new(0x47524152, ordinal as u32),
+                    artifact,
+                    &mech_stdlib::source_catalog(),
+                    &ActivationFacts::default(),
+                )
+                .unwrap();
+                let slot = instance.plan.inputs[0].slot;
+                for (text, expected) in [
+                    ("42\nbad\n0", &[42, 0][..]),
+                    ("bad\n18446744073709551616", &[]),
+                    ("18446744073709551615\n7\n8", &[u64::MAX, 7, 8]),
+                ] {
+                    let raw = [text.to_owned()];
+                    instance
+                        .turn(&[CapturedSignalInput {
+                            slot,
+                            value: ResidentValueRef::String(&raw),
+                        }])
+                        .unwrap_or_else(|error| panic!("{source}, {text:?}: {error:?}"));
+                    let value = instance.copied_output(0).unwrap();
+                    let ValueData::Matrix(matrix) = value.data() else {
+                        panic!("{value:?}")
+                    };
+                    let SequenceView::U64(actual) = matrix.elements() else {
+                        panic!("{value:?}")
+                    };
+                    assert_eq!(actual, expected, "{source}, {text:?}");
+                }
+            }
+        });
     }
 }
 

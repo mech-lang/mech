@@ -826,7 +826,7 @@ pub(crate) type UnarySite = Site<CheckedUnary>;
 pub(crate) struct GeneratorPattern {
     pub syntax: mech_syntax::document::PatternSyntax,
     pub names: Vec<String>,
-    pub layout: crate::CollectionPattern<(), ()>,
+    pub layout: crate::CollectionPattern<Option<Box<Kind>>, ()>,
 }
 
 impl PartialEq for GeneratorPattern {
@@ -845,6 +845,7 @@ pub(crate) enum Clause {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct CheckedGenerator {
     pub source: Kind,
+    pub conversion: Option<Box<CheckedCast>>,
     pub names: Vec<String>,
     pub item: Kind,
     /// Lexical slots in pattern order. A rest binding owns a row.
@@ -974,8 +975,23 @@ impl CheckedCast {
     /// A declared receiver can require an aggregate store plan. Keep
     /// its input independent of the destination's key and value types.
     pub(super) fn initializer(source: &Kind, result: &Kind) -> Result<Option<Self>> {
-        match (source, result) {
-            (Kind::Bool | Kind::Numeric(_), Kind::String) => (),
+        let result = match (source, result) {
+            (Kind::Matrix(a, actual), Kind::Matrix(b, axes))
+                if **a == Kind::String
+                    && matches!(b.as_ref(), Kind::Option(_))
+                    && (axes.is_empty() || axes == actual) =>
+            {
+                let Kind::Option(payload) = b.as_ref() else {
+                    unreachable!()
+                };
+                if !matches!(payload.as_ref(), Kind::Numeric(n) if n.unit.is_scalar() && n.interval.is_none())
+                {
+                    return Ok(None);
+                }
+                // Retain the text producer's axes even for an unranked receiver.
+                Kind::Matrix(b.clone(), actual.clone())
+            }
+            (Kind::Bool | Kind::Numeric(_), Kind::String) => result.clone(),
             (Kind::Matrix(..), Kind::Map(key, _)) => {
                 if source.affine()
                     || result.affine()
@@ -983,14 +999,15 @@ impl CheckedCast {
                 {
                     return Err("a map store requires copyable pairs and a keyable domain".into());
                 }
+                result.clone()
             }
             _ => return Ok(None),
-        }
-        let plan = mech_core::plan_checked_store(&declared_type(source)?, &declared_type(result)?)
+        };
+        let plan = mech_core::plan_checked_store(&declared_type(source)?, &declared_type(&result)?)
             .map_err(|error| error.to_string())?;
         Ok(Some(Self {
             source: source.clone(),
-            result: result.clone(),
+            result,
             plan,
         }))
     }
