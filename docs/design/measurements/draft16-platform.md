@@ -2,39 +2,38 @@
 
 ## Compiler merge tracker
 
-**Goal** · Land one verified compiler on `integration/v0.4`. The pull request is still a draft.
+**Goal** · Land one verified compiler on `integration/v0.4`. PR #1030 remains a draft.
 
-**Tested compiler** · `3e8a0c5d12` · December 30, 2026
+**Tested compiler** · `74c693437b` · December 30, 2026
 
-**Now** · All 40 original Boolean tests finish on the normal stack. The first
-complete standalone run exposed 80 failures. The changes in the draft fix
-11 of them. The same experimental switch now leaves **69 failures**.
+**Now** · The standalone experiment passes all 50 Boolean tests. Its total
+fell from 69 failures to **52**. A fixed parameter accepts the known rate
+and rejects the tick counter at the argument. Both still use `u64`.
 
-**Next** · Bring the 7 remaining Boolean failures to zero. Check that a
-standalone expression can call `math/neg` while documents with explicit
-imports and hosts with empty catalogs still reject unavailable names.
-A separate trial passed all 50 Boolean tests and left **56 failures** overall.
-Repeat that result with the visibility checks before counting those 13 fixes.
+**Next** · Prove T08 and T20 with the live provider. Send GPS version 1,
+IMU alone, then GPS version 2 with the same reading. Expect two entries
+to the GPS consumer. Abort an update and retry it. Check the previous
+state, one authorized sample per path and exactly one committed delivery.
 
 | Milestone | Previous | Current | Finish line |
 | --- | --- | --- | --- |
 | Original regressions | 188 fixed | 188 fixed | Keep all 188 fixed and all 1,372 earlier passes |
-| Standalone Boolean suite | Stack overflow | 33 of 40 original cases pass | Pass all 40 and keep the 10 new document tests green |
-| Other standalone suites | 63 failures | 62 failures | Zero failures and no missing cases |
-| Standalone switch | Incomplete run | 69 failures in 1,533 tests | All cases pass before changing the public entry points |
+| Standalone Boolean suite | 33 of 40 original cases pass | 40 of 40 plus 10 of 10 new cases | Keep all 50 passing |
+| Other standalone suites | 62 failures | 52 failures | Zero failures and no missing cases |
+| Standalone switch | 69 failures in 1,533 tests | 52 failures in 1,539 tests | Pass every case before changing public entry points |
 | Duplicate compiler paths | 3 files remain | 3 files remain | Retire all 3 and verify one decision per operation |
-| Language requirements | 282 of 283 | 282 of 283 | Close C-0603 with verified conversions, sizes, ownership and access |
+| Original language requirements | 282 of 283 | 282 of 283 | Complete C-0603 on the combined tree |
+| Temporal coeffects | Added December 30 | 0 of 22 complete, 14 partial and 8 unverified | Qualify T01–T22 separately, then repeat after arrays |
 | Native backend | 11 failures | 11 failures | Resolve all 11 and rerun the 76 cases |
 | Integration | Draft | Draft | Resolve conflicts, qualify the combined tree and complete review |
 
-**Then** · Check how named calls infer an input from the other argument.
-Start with `math/add(signal, 1)` and `compare/max(1, signal)`. Recheck the
-full standalone suite after each change. The production entry points still
-pass all 50 Boolean tests.
+**Evidence** · Run `python3 -B scripts/draft16_progress.py --case C-0603`
+for the individual tests and open requirements. The original score excludes
+all 22 temporal cases.
 
 <!-- end compiler merge tracker -->
 
-[Current evidence](#first-complete-standalone-run) ·
+[Current evidence](#temporal-contracts-and-standalone-calls) ·
 [Checkpoint history](#compiler-checkpoint-history) ·
 [Shared compiler work](https://github.com/mech-lang/mech/issues/1034) ·
 [Native failures](https://github.com/mech-lang/mech/issues/1055) ·
@@ -8227,6 +8226,158 @@ features and toolchains as the [preceding checks](#reproduction). The set cases 
 `canonical_hosted_artifact`. Hosted CI remains deferred.
 
 ### Compiler checkpoint history
+
+#### Temporal contracts and standalone calls
+
+**December 30, 2026.** [Compiler revision 74c693437b](https://github.com/mech-lang/mech/commit/74c693437b370f65e0fe041dd49a6c1b6471984c)
+adds static checks for Proposal A. The [plan](../draft16-implementation-plan.md)
+and [ledger](draft16-platform.csv) add T01–T22 to C-0603 under
+[#1032](https://github.com/mech-lang/mech/issues/1032). All 22 remain open.
+T01–T06, T09–T10, T12–T14, T18–T19 and T22 have partial evidence.
+T07, T08, T11, T15–T17, T20 and T21 lack a qualifying trace.
+
+##### Inference and refusal
+
+At `ba660361bc`, adding just the fixed-call and live-call tests exposed two
+parser failures. The scanner change alone still left both tests failing
+in the compiler. The [document tests](https://github.com/mech-lang/mech/blob/74c693437b370f65e0fe041dd49a6c1b6471984c/src/engine/tests/canonical_document_state.rs#L5689-L5823)
+now exercise both programs through the ordinary checker.
+
+| Expression in fixture 03 | Evidence | Inferred temporal bound |
+| --- | --- | --- |
+| `rate` | Typed literal 60 | `:constant` |
+| `count` | Initial 1, tick writer on line 6 | `:on(tick)` |
+| `configure(rate)` | The actual satisfies the fixed input and supplies the result | `:constant` |
+| `identity(count)` | Substitute the actual into the result dependency | `:on(tick)` |
+| `seconds` | Union with the stable divisor | `:on(tick)` |
+
+The rate, counter and quotient retain scalar `u64`. In fixture 04 the argument
+`count` on line 8 occupies UTF-8 bytes `[163, 168)`. The compiler reports
+`source-semantics/temporal-contract` with
+`n requires :fixed, inferred :on(tick), tick writer at line 6`.
+An incremental edit back to `rate` builds an artifact again, including with
+an unrelated unit. With both tick and GPS writers, either ordering of the
+two-event bound works. Restricting it to tick identifies the GPS writer
+on line 3.
+
+The [interface test](https://github.com/mech-lang/mech/blob/74c693437b370f65e0fe041dd49a6c1b6471984c/src/engine/src/draft16/verify.rs#L2325-L2394)
+compares the producer with its decoded v19 interface. Both preserve 60,
+a constant scale, the tick-only quotient and refusal of the imported
+counter at the fixed boundary. The writer is on line 5 of that producer.
+A missing callable summary fails encoding. Linking rejects a forged fixed
+port. An older v18 port with no evidence stays unrestricted.
+
+The [runtime tests](https://github.com/mech-lang/mech/blob/74c693437b370f65e0fe041dd49a6c1b6471984c/src/runtime/tests/support/temporal.rs)
+run fixtures 01–03 on resident CPU from source, artifact and decoded
+bytecode with optimizations off and on. At activation and after each
+of 60 ticks they check the integer quotient. Fixtures 01–02 first reach
+one at tick 60 and fixture 03 at tick 59. The inferred and qualified pair
+have equal schema bytes, node and slot counts, operation and kernel
+references before and after decoding. Static refusals for 04, 05 and 12
+precede execution. The separate placement measurements appear below. A live guard
+still needs a cost measurement.
+
+##### Standalone experiment and code changes
+
+The [isolated lookup](https://github.com/mech-lang/mech/commit/bdf6a3de383f0b46b74b61b30030d46384d90bad)
+binds a standalone call to its checked root and keeps explicit catalogs
+and imports authoritative. [Named calls](https://github.com/mech-lang/mech/commit/ba660361bc007faf46d9205de85c4edd6799c223)
+use the same operand inference as the corresponding binary expressions
+and preserve source evaluation order. The replay applies the same test
+switch as the first complete standalone run. Public expression and
+definition entry points keep their current implementations.
+
+| Replay | Cases | Passed | Failed |
+| --- | ---: | ---: | ---: |
+| First complete run at `b2f41ecb3c` | 1,525 | 1,445 | 80 |
+| Previous compiler at `3e8a0c5d12` | 1,533 | 1,464 | 69 |
+| Isolated binding at `bdf6a3de38` | 1,534 | 1,478 | 56 |
+| Named calls at `ba660361bc` | 1,534 | 1,482 | 52 |
+| Temporal checker at `74c693437b` | 1,539 | 1,487 | 52 |
+
+| Earlier decision or caller | Owner at the tested compiler | Change in failure phase or plan |
+| --- | --- | --- |
+| `Frame::call_with_receiver` chained prelude and standalone lookups, then called `exported_type` again | `Module::catalog_operation`, `Module::declared_operation` and `isolated_declaration` | Isolated `math/neg` reaches the selected operation. A host with no such export still refuses the call. |
+| `Frame::binary_step` resolved operand peers locally | `Frame::operand_pair`, also called by `Frame::call_with_receiver` | Named arithmetic can infer a live argument from its peer before choosing the operation. |
+| Kind parsing sent the complete spelling to range parsing | The retained Kirby scanner and core kind parser separate the temporal suffix | A live argument now reaches the temporal check. |
+| `Module::composed_handlers` classified event strings and `Inliner::activation_trigger` compared against `"tick"` | Module collection resolves `Kinds::event` and verifies the producer on `HandlerContract` | Physical tick still lowers to a Boolean. Checking sees the writer identity first. |
+| Value import and export matched only `Export::Value(Kind)` | `ValuePort` in the interface and the checked callable summary | Imported fixed-call refusal survives decoding. A link with mismatched producer evidence fails. |
+
+The 52 failures split between source review (18), source semantics (18),
+engine library (5), source completion (4), executable semantics (3),
+source structures (3) and string selection (1).
+
+All 28 recovered cases come from the initial 80. No prior case disappeared,
+regressed or became ignored. Both production engine profiles preserve
+the 188 fixes and 1,372 passes from the separate historical control.
+
+| Commit | Implementation and scripts +/− | Tests and fixtures +/− | Documentation +/− |
+| --- | ---: | ---: | ---: |
+| `bdf6a3de38` isolated calls | 129/61 | 54/0 | 0/0 |
+| `ba660361bc` operand inference | 76/19 | 89/0 | 0/0 |
+| `8f5027ae8e` scope and ledger | 21/1 | 68/1 | 41/0 |
+| `3e398a1082` retained clauses | 151/3 | 53/0 | 0/0 |
+| `74c693437b` contracts and summaries | 1,267/59 | 626/0 | 0/0 |
+
+The net diff from `12201b56e9` to the tested compiler spans 47 files,
+2,574 additions and 143 deletions. The three remaining `typed_*` files
+total 5,642 lines, up three. The retirement audit still fails.
+
+##### Qualification at `74c693437b`
+
+| Production check | Result |
+| --- | --- |
+| Compiler-only engine | 44 passed |
+| Resident engine | 1,850 passed and one legacy fixture ignored |
+| Native engine | 2,240 passed and one legacy fixture ignored, verified separately |
+| Runtime and document clients | 1,801 passed and one manual profiler ignored |
+| Full core and separate type-system selection | 502 and 77 passed, `no_std` check passed |
+| Full canonical syntax and separate compiler syntax selection | 19 and 617 passed |
+| Standard library and GPU | 50 and 16 passed with `MECH_REQUIRE_GPU=1` |
+| CLI and hosted browser | 219 CLI and host tests passed, one browser defaults test passed and the WebAssembly build check succeeded. |
+| Architecture and progress tools | Both contracts, 86 contract tests and 21 progress tests passed |
+| [Native backend](https://github.com/mech-lang/mech/issues/1055) | 63 passed, 11 failed and two ignored. All 76 outcomes and all 11 failure locations and diagnostics match the previous run. |
+
+The engine and runtime comparisons found no lost or changed results.
+`python3 -B scripts/draft16_progress.py --check --audit-references` checked
+577 historical rows at 88 revisions, 369 Rust function names and three
+documented CLI controls. It checks references only. Separately, the
+production logs contain passing results for every one of the 25 named
+tests in the 14 partial temporal rows and two new standalone rows.
+
+A separate public CLI probe built all ten self-contained fixtures in
+`src/engine/tests/fixtures/temporal`. Builds of 01–03 and 06–07 succeeded.
+The other five (04, 05, 08, 09 and 12) failed at the expected boundary
+without emitting bytecode. Across 66 invocations of `mech --no-config run`
+using `--runtime-info` with and without `--no-opt`, successful source
+and bytecode runs matched. The refusals had no execution record. Fixtures
+10–11 need a bound producer and are separate from this count.
+
+For placement, a local Rust harness linked the tested CLI profile's public
+libraries. It used `GraphNumericBackend`, `RuntimeBuilder` and the same three
+load methods as the runtime tests. It checked five programs × four numeric
+backends × two optimization settings × three load routes, **120 runs**.
+Fixtures 01–03 agreed through tick 60 with zero floating-point lanes.
+The integer work stays in the resident plan.
+
+The separate floating-point pair evaluates `a<m_f64> := 0.5`, `b<ft_f64> := 1` and
+`x<cm_f64> := a + b`, then returns `x`. Add `~ :constant` to the first
+Kirby and `~ :fixed` to the other two. Both programs returned 80.48 cm
+with bits `0x40541eb851eb851f`. Each row below gives work per execution
+of either program. These are live executions on the test host.
+
+| Backend | Host lanes | Dispatched lanes | Dispatched kernels | Device readbacks |
+| --- | ---: | ---: | ---: | ---: |
+| Interpreter | 1 | 0 | 0 | 0 |
+| Resident CPU | 0 | 1 | 1 | 0 |
+| Cranelift JIT | 0 | 1 | 1 | 0 |
+| Apple M3 Metal | 0 | 1 | 1 | 1 |
+
+The remaining temporal work includes live producer and sample identity
+per attempt, failure before transfer, retry and suspension, complete
+projection and selector coverage, and producer identity across re-exports.
+Do not infer freshness from a trigger, equal payloads or a capture sequence.
+Repeat the full matrix on the rebuilt type-system layer and after #1031.
 
 #### First complete standalone run
 
