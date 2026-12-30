@@ -491,3 +491,56 @@ fn a_name_at_either_integer_endpoint_requires_resolution() {
         ))));
     }
 }
+
+#[test]
+fn temporal_kirbies_retain_every_occurrence_across_stream_splits() {
+    for (source, clauses) in [
+        ("rate⟨u64:1..=120 ~ :constant⟩ := 60\n", vec!["~ :constant"]),
+        ("a<[u8]:1,1024~:fixed> := []\n", vec!["~:fixed"]),
+        ("x<m? ~ :fresh(gps)> := _\n", vec!["~ :fresh(gps)"]),
+        (
+            "<reader> := <(x<encoder! ~ :on(tick)>) => u64 ~ :on(gps, imu)>\n",
+            vec!["~ :on(tick)", "~ :on(gps, imu)"],
+        ),
+        ("<f> := ⟨u64 => u64 ~ :fixed⟩\n", vec!["~ :fixed"]),
+    ] {
+        let doc = retained(source);
+        let extended =
+            ExtendedKindSyntax::cast(descendant(doc.syntax(), SyntaxKind::ExtendedKind).unwrap())
+                .unwrap();
+        let nodes = extended.temporal_clauses();
+        assert_eq!(nodes.len(), clauses.len());
+        for (node, clause) in nodes.iter().zip(clauses) {
+            let span = node.syntax().range();
+            assert_eq!(&source[span.start.0 as usize..span.end.0 as usize], clause);
+        }
+        let mut stream = DocumentStream::new(DocumentId(918), ParseConfig::default());
+        for c in source.chars() {
+            support::append(&mut stream, &c.to_string(), 17);
+        }
+        support::equivalent(&support::finish(&mut stream, 17), source);
+    }
+}
+
+#[test]
+fn malformed_temporal_clauses_are_syntax_errors() {
+    for invalid in [
+        "~ :on()",
+        "~ :fresh(gps, imu)",
+        "~ :fixed ~ :constant",
+        "!once",
+        "~ :occasionally",
+        "~ :on(gps,)",
+        "~ :fresh()",
+    ] {
+        let text = format!("rate<u64{invalid}> := 60\n");
+        let snapshot = TextSnapshot::new(DocumentId(917), Revision(1), text.as_str()).unwrap();
+        let tree = parse_canonical_document(snapshot, ParseConfig::default());
+        assert!(!tree.is_strictly_clean(), "{text}");
+        assert!(
+            format!("{:?}", tree.diagnostics).contains("syntax/invalid-temporal-clause"),
+            "{text}: {:?}",
+            tree.diagnostics
+        );
+    }
+}

@@ -11,6 +11,15 @@ use super::{
 
 recursive_ast_node!(KindSyntax, Kind);
 recursive_ast_node!(ExtendedKindSyntax, ExtendedKind);
+recursive_ast_node!(TemporalClauseSyntax, TemporalClause);
+
+impl ExtendedKindSyntax {
+    /// All positions inside this Kirby, in source order, including nested
+    /// inputs and outputs. Each occurrence retains its own source range.
+    pub fn temporal_clauses(&self) -> Vec<TemporalClauseSyntax> {
+        children(&self.0)
+    }
+}
 recursive_ast_node!(KindAnnotationSyntax, KindAnnotation);
 recursive_ast_node!(KindKindSyntax, KindKind);
 recursive_ast_node!(KindMapSyntax, KindMap);

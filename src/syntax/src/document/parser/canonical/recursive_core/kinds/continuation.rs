@@ -467,11 +467,10 @@ impl KindContinuation {
                             let option = parser.start();
                             let kind = parser.start();
                             let extended = parser.start();
-                            parser.bump_bytes_token(length, SyntaxKind::Text);
+                            self.result = probe.retain(parser, length);
                             extended.complete(parser, SyntaxKind::ExtendedKind);
                             kind.complete(parser, SyntaxKind::Kind);
                             option.complete(parser, SyntaxKind::KindWithOption);
-                            self.result = Attempt::Matched;
                         }
                     }
                 }

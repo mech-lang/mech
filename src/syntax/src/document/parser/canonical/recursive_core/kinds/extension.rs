@@ -10,6 +10,9 @@ pub(super) struct Probe {
     delimiters: Vec<u8>,
     extended: bool,
     axis: bool,
+    // The tilde belongs to the value position at its own delimiter depth.
+    pending: Option<(u32, usize)>,
+    clauses: Vec<(u32, u32)>,
 }
 pub(super) enum Decision {
     Ordinary,
@@ -29,7 +32,10 @@ impl Probe {
                 Decision::NeedInput
             };
         };
-        if !final_input && matches!(b, b'*' | b'/' | b'|' | b'_') && c.byte_at(at + 1).is_none() {
+        if !final_input
+            && matches!(b, b'*' | b'/' | b'|' | b'_' | b'!')
+            && c.byte_at(at + 1).is_none()
+        {
             return Decision::NeedInput;
         }
         let prev = if at == 0 {
@@ -54,7 +60,22 @@ impl Probe {
         if at == 0 && matches!(b, b'+' | b'=' | b'-' | b' ' | b'\n' | b'\t') {
             return Decision::Ordinary;
         }
+        if let Some((start, depth)) = self.pending
+            && depth == self.delimiters.len()
+            && matches!(b, b'>' | b')' | b']' | b'}' | b',' | b'=')
+        {
+            self.clauses.push((start, at));
+            self.pending = None;
+        }
         match b {
+            b'~' => {
+                self.extended = true;
+                self.pending.get_or_insert((at, self.delimiters.len()));
+            }
+            b'!' if c.byte_at(at + 1).is_some_and(|b| b.is_ascii_alphabetic()) => {
+                self.extended = true;
+                self.pending.get_or_insert((at, self.delimiters.len()));
+            }
             b'>' if prev == b'=' => self.extended |= c.byte_at(0) != Some(b'('),
             b'>' if self.delimiters.is_empty() => {
                 return if self.extended {
@@ -135,5 +156,74 @@ impl Probe {
         }
         self.offset += width;
         Decision::More
+    }
+}
+
+impl Probe {
+    /// Emit clauses only after the complete annotation has committed. A split
+    /// inside an event name or closing angle must not publish a diagnostic.
+    pub fn retain(self, parser: &mut Parser<'_>, length: u32) -> super::Attempt {
+        use crate::document::{
+            Diagnostic, DiagnosticAnchor, DiagnosticCode, DiagnosticPhase, DiagnosticTags,
+            NodeFlags, Severity, SyntaxKind, TextRange, TextSize,
+        };
+        use mech_core::type_system::temporal::Clause;
+        let base = parser.offset().0;
+        let mut cursor = 0;
+        let mut result = super::Attempt::Matched;
+        for (start, end) in self.clauses {
+            if start > cursor {
+                parser.bump_bytes_token(start - cursor, SyntaxKind::Text);
+            }
+            let range = TextRange::new(TextSize(base + start), TextSize(base + end));
+            let spelling = parser
+                .source()
+                .text(range)
+                .expect("scanned temporal suffix");
+            let suffix = spelling.trim_end();
+            let size = suffix.len() as u32;
+            let node = parser.start();
+            parser.bump_bytes_token(size, SyntaxKind::Text);
+            cursor = start + size;
+            match Clause::parse(suffix) {
+                Ok(_) => {
+                    node.complete(parser, SyntaxKind::TemporalClause);
+                }
+                Err(message) => {
+                    let error =
+                        node.complete_with_flags(parser, SyntaxKind::Error, NodeFlags::ERROR);
+                    let diagnostic = Diagnostic {
+                        id: parser.next_diagnostic_id(),
+                        code: DiagnosticCode::from("syntax/invalid-temporal-clause"),
+                        phase: DiagnosticPhase::Syntax,
+                        severity: Severity::Error,
+                        rule: parser.current_rule(),
+                        context: parser.current_context(),
+                        primary: DiagnosticAnchor::Absolute {
+                            revision: parser.source().revision(),
+                            range: TextRange::new(range.start, TextSize(base + cursor)),
+                        },
+                        labels: alloc::vec![],
+                        expected: alloc::vec![],
+                        found: None,
+                        fixes: alloc::vec![],
+                        related: alloc::vec![],
+                        recovery: None,
+                        tags: DiagnosticTags::NONE,
+                        message: message.into(),
+                    };
+                    parser.push_diagnostic(
+                        diagnostic,
+                        Some(error.position()),
+                        TextRange::new(TextSize::ZERO, TextSize(size)),
+                    );
+                    result = super::Attempt::Committed;
+                }
+            }
+        }
+        if cursor < length {
+            parser.bump_bytes_token(length - cursor, SyntaxKind::Text);
+        }
+        result
     }
 }

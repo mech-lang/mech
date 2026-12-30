@@ -527,6 +527,7 @@ define_syntax_kinds! {
   ExtendedKind => node,
   ContextValue => node,
   LambdaExpression => node,
+  TemporalClause => node,
 }
 
 #[cfg(test)]
