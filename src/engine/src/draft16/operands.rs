@@ -182,13 +182,34 @@ impl Module {
                 }
                 value
             }
+            (K::RangeExpression, [inner]) => return expr(inner),
+            (K::RangeExpression, _) => {
+                let range =
+                    d::RangeExpressionSyntax::cast(n.clone()).ok_or_else(|| unsupported(n))?;
+                let bounds = range.bounds();
+                let operators = range.operators();
+                if !matches!(bounds.len(), 2 | 3) || bounds.len() != operators.len() + 1 {
+                    return Err(unsupported(n));
+                }
+                let op = operators.last().ok_or_else(|| unsupported(n))?;
+                let terminal = d::OperatorSyntax::cast(op.syntax().clone())
+                    .and_then(|op| op.semantic())
+                    .ok_or_else(|| unsupported(n))?;
+                Expr::Range(
+                    bounds
+                        .iter()
+                        .map(|b| expr(b.syntax()))
+                        .collect::<Result<_>>()?,
+                    terminal,
+                    Site::at(n),
+                )
+            }
             (
                 K::PowerExpression
                 | K::AdditiveExpression
                 | K::MultiplicativeExpression
                 | K::ComparisonExpression
                 | K::LogicExpression
-                | K::RangeExpression
                 | K::SetExpression,
                 [first, rest @ ..],
             ) => {

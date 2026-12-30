@@ -1119,7 +1119,7 @@ impl Closed for Expr {
             Expr::Tag { value, .. } => value.as_deref().is_none_or(closed),
             Expr::Negate(x, _) => closed(x),
             Expr::Binary(x, _, y, _) => closed(x) && closed(y),
-            Expr::Tuple(xs) | Expr::Set(xs, _) => xs.iter().all(closed),
+            Expr::Tuple(xs) | Expr::Set(xs, _) | Expr::Range(xs, _, _) => xs.iter().all(closed),
             Expr::Record(xs) => xs.iter().all(|(_, x)| closed(x)),
             Expr::Map { entries, .. } => entries.iter().all(|(k, v)| closed(k) && closed(v)),
             Expr::Matrix(rows) | Expr::Table { rows, .. } => rows.iter().flatten().all(closed),

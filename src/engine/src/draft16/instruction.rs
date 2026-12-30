@@ -222,6 +222,15 @@ pub(crate) struct CheckedBinary {
     pub operation: Option<CheckedOperation>,
 }
 
+/// A range receives either two endpoints or a start, increment and end.
+/// The resolved input representations and cardinality belong to one use.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct CheckedRange {
+    pub terminal: mech_syntax::document::CanonicalOperator,
+    pub inputs: Vec<NumericKind>,
+    pub result: Kind,
+}
+
 /// Distribution evidence accompanies a selected call through specialization.
 /// A linker may supply a different catalog, but may not change these ports.
 #[derive(Clone, Debug, PartialEq)]
@@ -816,6 +825,11 @@ pub(crate) enum Expr {
     Kind(Box<Kind>),
     Negate(Box<Expr>, UnarySite),
     Binary(Box<Expr>, String, Box<Expr>, Site<CheckedBinary>),
+    Range(
+        Vec<Expr>,
+        mech_syntax::document::CanonicalOperator,
+        Site<CheckedRange>,
+    ),
     Match(Box<Expr>, Vec<Arm>, Site<CheckedMatch>),
     Call(String, Vec<Expr>, CallLayout, Site<CheckedCall>),
     Lambda(Vec<(String, Option<Param>)>, Box<Expr>, Site<CheckedLambda>),
@@ -877,6 +891,7 @@ impl Expr {
             Self::Call(_, _, _, site) | Self::Project(_, _, site) => &site.source,
             Self::Port(_, site) => &site.source,
             Self::Binary(_, _, _, site) => &site.source,
+            Self::Range(_, _, site) => &site.source,
             Self::Match(_, _, site) => &site.source,
             Self::Set(entries, site) if entries.is_empty() => &site.source,
             Self::Negate(_, site) => &site.source,
@@ -1042,6 +1057,26 @@ impl Module {
 }
 
 impl Expr {
+    /// Only an open, nonnegative integer range can inherit the ordinal
+    /// context of a generator, selector or argument.
+    pub(super) fn ordinal_range(&self) -> Option<Kind> {
+        let Self::Range(bounds, _, _) = self else {
+            return None;
+        };
+        bounds
+            .iter()
+            .all(|arg| {
+                matches!(arg, Self::Number(n, None)
+                if n.is_open() && n.unit().is_none() && n.as_u64().is_some())
+            })
+            .then(|| {
+                Kind::Matrix(
+                    Box::new(Kind::Numeric(NumericKind::scalar(Repr::U64))),
+                    vec![],
+                )
+            })
+    }
+
     pub(crate) fn place_root(&self) -> Option<&str> {
         let mut root = self;
         while let Expr::Index(parent, _, _)

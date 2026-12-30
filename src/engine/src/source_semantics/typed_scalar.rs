@@ -295,6 +295,25 @@ impl<'g> Scalars<'g> {
                 )?;
                 (edge, &checked.result)
             }
+            Expr::Range(bounds, _, site) => {
+                let checked = site
+                    .get()
+                    .ok_or_else(|| self.error("missing range decision"))?;
+                let syntax = site.source.as_ref().unwrap_or(self.syntax);
+                let Kind::Matrix(element, _) = &checked.result else {
+                    return Err(self.error("a range must produce a matrix"));
+                };
+                let schema = builtin_schema_for_body(&self.cell_schema(element)?.body)
+                    .ok_or_else(|| self.error("missing range element representation"))?;
+                let bounds = bounds
+                    .iter()
+                    .map(|x| self.value(module, x, element, Destination::Initializer))
+                    .collect::<Result<Vec<_>>>()?;
+                let value =
+                    self.builder
+                        .emit_resolved_range(syntax, bounds, checked.terminal, schema)?;
+                (value, &checked.result)
+            }
             Expr::Binary(left, _, right, site) => {
                 let checked = site
                     .get()
@@ -305,19 +324,6 @@ impl<'g> Scalars<'g> {
                     .ok_or_else(|| self.error("missing checked operation"))?;
                 let syntax = site.source.as_ref().unwrap_or(self.syntax);
                 let value = match operation {
-                    CheckedOperation::Range(terminal) => {
-                        let Kind::Matrix(element, _) = &checked.result else {
-                            return Err(self.error("a range must produce a matrix"));
-                        };
-                        let schema = builtin_schema_for_body(&self.cell_schema(element)?.body)
-                            .ok_or_else(|| self.error("missing range element representation"))?;
-                        let bounds = [left, right]
-                            .into_iter()
-                            .map(|x| self.value(module, x, element, Destination::Initializer))
-                            .collect::<Result<Vec<_>>>()?;
-                        self.builder
-                            .emit_resolved_range(syntax, bounds, *terminal, schema)?
-                    }
                     CheckedOperation::Equality(op) => {
                         let a = self.value(module, left, &checked.left, Destination::Operand)?;
                         let b = self.value(module, right, &checked.right, Destination::Operand)?;

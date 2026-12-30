@@ -427,7 +427,7 @@ impl SemanticBuilder {
                 self.refine_numeric_result(edge, &plan.result, edges, syntax)
             }
             #[cfg(all(feature = "compiler", not(feature = "no_std")))]
-            CheckedOperation::Equality(_) | CheckedOperation::Range(_) => Err(internal(
+            CheckedOperation::Equality(_) => Err(internal(
                 SourceSemanticAnchor::for_node(syntax),
                 "expected a checked numeric operation".into(),
             )),

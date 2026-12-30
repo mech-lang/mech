@@ -488,7 +488,7 @@ impl Verify<'_> {
                         }
                         selected
                     }
-                    CheckedOperation::Arithmetic(..) | CheckedOperation::Range(_) => unreachable!(),
+                    CheckedOperation::Arithmetic(..) => unreachable!(),
                 };
                 if Some(*selected) != comparison {
                     return Err(error("wrong primitive"));
@@ -497,22 +497,7 @@ impl Verify<'_> {
                     return Err(error("wrong result kind"));
                 }
             }
-            Some(CheckedOperation::Range(terminal)) => {
-                if Some(*terminal) != CheckedOperation::range(op) {
-                    return Err(error("wrong range primitive"));
-                }
-                if !matches!(&checked.result, Kind::Matrix(_, axes)
-                    if matches!(axes.as_slice(), [Size::Fixed(1), Size::Fixed(_) | Size::Any]))
-                    || result != &Kind::Numeric(NumericKind::scalar(Repr::U64))
-                    || [&checked.left, &checked.right]
-                        .into_iter()
-                        .any(|kind| eval::numeric(kind).is_none())
-                {
-                    return Err(error("wrong range ports"));
-                }
-            }
-            None if CheckedOperation::range(op).is_some()
-                || comparison.is_some()
+            None if comparison.is_some()
                 || (arithmetic.is_some() && matches!(result, Kind::Numeric(_))) =>
             {
                 return Err(error("missing operand plan"));
@@ -814,6 +799,39 @@ impl Verify<'_> {
                 plan.validate(arms)
                     .map_err(|message| Failure(site.source.clone(), message))?;
                 self.arms(arms)?;
+            }
+            Expr::Range(bounds, terminal, site) => {
+                use mech_syntax::document::CanonicalOperator::{RangeExclusive, RangeInclusive};
+                for x in bounds {
+                    self.expr(x)?;
+                }
+                let checked = self.record(site, "range decision")?;
+                if checked.terminal != *terminal
+                    || !matches!(terminal, RangeExclusive | RangeInclusive)
+                {
+                    return Err(Failure(site.source.clone(), "wrong range primitive".into()));
+                }
+                let invalid = || Failure(site.source.clone(), "wrong range ports".into());
+                let Kind::Matrix(element, axes) = &checked.result else {
+                    return Err(invalid());
+                };
+                let Kind::Numeric(k) = element.as_ref() else {
+                    return Err(invalid());
+                };
+                if !matches!(
+                    axes.as_slice(),
+                    [Size::Fixed(1), Size::Fixed(_) | Size::Any]
+                ) || !matches!(bounds.len(), 2 | 3)
+                    || checked.inputs.len() != bounds.len()
+                    || !k.unit.is_scalar()
+                    || !(k.repr.is_integer() || k.repr.is_float())
+                    || checked
+                        .inputs
+                        .iter()
+                        .any(|source| !source.unit.is_scalar() || !source.repr.lossless_to(k.repr))
+                {
+                    return Err(invalid());
+                }
             }
             Expr::Binary(x, operator, y, site) => {
                 self.expr(x)?;
@@ -1815,6 +1833,17 @@ mod tests {
         ] {
             let source = format!("{prefix}also := {value}");
             assert!(Module::compile("rows", &source, &[]).is_err(), "{source}");
+        }
+    }
+
+    #[test]
+    fn combination_count_is_checked_independently_of_lane_promotion() {
+        for input in ["1..=3", "[1f64 2f64 3f64]"] {
+            let source = format!(
+                "+> combinatorics\nids := {input}\nx := combinatorics/n-choose-k(ids,4u64)"
+            );
+            let error = Module::compile("app", &source, &[]).unwrap_err();
+            assert!(error.contains("no larger than the input"), "{error}");
         }
     }
 
@@ -3162,17 +3191,91 @@ out := pick(width,j)"#,
     }
 
     #[test]
+    fn value_ranges_keep_their_lane_context_and_cardinality() {
+        for (source, repr, shape) in [
+            ("samples := 0..=96", Repr::F64, [1, 97]),
+            ("samples := 0.5..=2.5", Repr::F64, [1, 3]),
+            ("samples := 1..2..=8", Repr::F64, [1, 4]),
+            ("samples := 1..2..6", Repr::F64, [1, 3]),
+            ("samples := 1u64..2..=6", Repr::U64, [1, 3]),
+            ("ids<[u64]:1,10> := 1..=10", Repr::U64, [1, 10]),
+            ("ids := 1..=10u64", Repr::U64, [1, 10]),
+        ] {
+            let module =
+                Module::compile("app", source, &[]).unwrap_or_else(|e| panic!("{source}: {e}"));
+            let checked = module.globals.last().unwrap().checked.get().unwrap();
+            assert_eq!(
+                checked.kind,
+                Kind::Matrix(
+                    Box::new(Kind::Numeric(NumericKind::scalar(repr))),
+                    shape.map(Size::Fixed).to_vec()
+                ),
+                "{source}"
+            );
+            let mut program = Program::default();
+            program.link(module).unwrap();
+            program.verify_checked(|_, message| message).unwrap();
+        }
+        for (range, count) in [("2..=3", 2), ("1..8", 7), ("1..2..=8", 4), ("1..2..8", 4)] {
+            let source = format!(
+                "last(values<[f64]:1,{count}>) = result<f64> :=\n  result := values[{count}].\n\nanswer := last({range})\n"
+            );
+            let module =
+                Module::compile("app", &source, &[]).unwrap_or_else(|e| panic!("{source}: {e}"));
+            let mut program = Program::default();
+            program.link(module).unwrap();
+            program.verify_checked(|_, message| message).unwrap();
+        }
+    }
+
+    #[test]
     fn range_decisions_are_verified_before_emission() {
         use mech_syntax::document::CanonicalOperator::RangeExclusive;
-        let source = "ids<[u64]:1,3> := 1..=3";
-        invalid_binary(source, |p| p.operation = None, "missing operand plan");
-        invalid_binary(
-            source,
-            |p| p.operation = Some(CheckedOperation::Range(RangeExclusive)),
-            "wrong range primitive",
-        );
-        invalid_binary(source, |p| p.result = Kind::Bool, "wrong range ports");
-        invalid_binary(source, |p| p.left = Kind::Bool, "wrong range ports");
+        for source in ["ids<[u64]:1,3> := 1..=3", "ids<[u64]:1,3> := 1..2..=5"] {
+            for fault in ["missing", "terminal", "result", "input", "arity"] {
+                let mut module = Module::compile("ops", source, &[]).unwrap();
+                let Form::Define {
+                    value: Expr::Range(_, _, site),
+                    ..
+                } = &mut module.globals.last_mut().unwrap().form
+                else {
+                    panic!()
+                };
+                let node = site.source.clone().unwrap();
+                let mut plan = site.get().unwrap().clone();
+                *site = Site::at(&node);
+                let reason = match fault {
+                    "missing" => "missing checked range decision",
+                    "terminal" => {
+                        plan.terminal = RangeExclusive;
+                        "wrong range primitive"
+                    }
+                    "result" => {
+                        plan.result = Kind::Bool;
+                        "wrong range ports"
+                    }
+                    "input" => {
+                        plan.inputs[0] = NumericKind::scalar(Repr::F64);
+                        "wrong range ports"
+                    }
+                    _ => {
+                        plan.inputs.pop();
+                        "wrong range ports"
+                    }
+                };
+                if fault != "missing" {
+                    site.set(plan).unwrap();
+                }
+                let mut program = Program::default();
+                program.link(module).unwrap();
+                let (range, message) = program
+                    .verify_checked(|n, msg| (n.unwrap().range(), msg))
+                    .err()
+                    .expect("corrupt range decision");
+                assert_eq!(range, node.range());
+                assert!(message.contains(reason), "{message}");
+            }
+        }
     }
 
     #[test]

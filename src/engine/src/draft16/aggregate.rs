@@ -437,7 +437,7 @@ impl Frame<'_> {
                     vec![],
                 ))
             }
-            _ => None,
+            _ => index.ordinal_range(),
         };
         let i = self.expr(index, hint.as_ref(), Destination::Operand)?;
         if let Kind::Matrix(element, _) = &i.kind {
@@ -1142,7 +1142,13 @@ impl Frame<'_> {
         {
             b.value.share_matrix();
         }
-        let collection = self.receive(source, None, Destination::Operand)?;
+        let collection = self
+            .expr(
+                source,
+                source.ordinal_range().as_ref(),
+                Destination::Operand,
+            )?
+            .fixed()?;
         self.transfer(source, &collection, "comprehension")?;
         Ok(collection)
     }
@@ -1275,41 +1281,130 @@ impl Frame<'_> {
         Ok(known)
     }
 
-    pub fn range(&self, a: &Number, b: &Number, inclusive: bool) -> Result<Value> {
-        let k = NumericKind::scalar(Repr::U64);
-        let start = a.convert(&k, Destination::Initializer)?;
-        let end = b.convert(&k, Destination::Initializer)?;
-        let elem = Box::new(Kind::Numeric(k.clone()));
-        let (Some(start), Some(end)) = (start.as_u64(), end.as_u64()) else {
-            return Ok(Value::unknown(&Kind::Matrix(
-                elem,
-                vec![Size::Fixed(1), Size::Any],
-            )));
+    pub(super) fn range(
+        &mut self,
+        bounds: &[Expr],
+        terminal: mech_syntax::document::CanonicalOperator,
+        site: &instruction::Site<instruction::CheckedRange>,
+        dest: Option<&Kind>,
+    ) -> Result<Value> {
+        use mech_syntax::document::CanonicalOperator::{RangeExclusive, RangeInclusive};
+        if !matches!(terminal, RangeInclusive | RangeExclusive) || !matches!(bounds.len(), 2 | 3) {
+            return Err("invalid range".into());
+        }
+        // Evaluate the increment in its source position, exactly once.
+        let mut numbers = Vec::with_capacity(bounds.len());
+        for bound in bounds {
+            let value = self.expr(bound, None, Destination::Operand)?;
+            if !matches!(value.kind, Kind::Numeric(_) | Kind::Any) {
+                return Err("expected a numeric range endpoint".into());
+            }
+            numbers.push(
+                value
+                    .number()
+                    .ok_or("expected a numeric range endpoint")?
+                    .clone(),
+            );
+        }
+        let expected = match dest {
+            Some(Kind::Matrix(element, _)) => eval::numeric(element),
+            _ => None,
         };
-        let width = if end < start {
-            0
+        let hint = numbers.iter().find_map(Number::kind).or(expected);
+        let inputs = numbers
+            .iter()
+            .map(|n| n.resolved_kind(hint))
+            .collect::<Result<Vec<_>>>()?;
+        let mut repr = inputs[0].repr;
+        for k in &inputs {
+            if !k.unit.is_scalar() || !(k.repr.is_integer() || k.repr.is_float()) {
+                return Err("invalid range endpoint kind".into());
+            }
+            repr = repr.promote(k.repr)?;
+        }
+        let k = NumericKind::scalar(repr);
+        let values = numbers
+            .iter()
+            .map(|n| n.convert(&k, Destination::Initializer))
+            .collect::<Result<Vec<_>>>()?;
+        let elem = Box::new(Kind::Numeric(k));
+        let inclusive = terminal == RangeInclusive;
+        let value = if !values.iter().all(Number::is_known) {
+            Value::unknown(&Kind::Matrix(elem, vec![Size::Fixed(1), Size::Any]))
         } else {
-            (end - start)
-                .checked_add(u64::from(inclusive))
-                .ok_or("range overflow")?
+            // Count and visit using the canonical scalar implementation.
+            // Integer bounds widen exactly and retain their original lane.
+            match repr {
+                Repr::F32 => self.range_values(
+                    elem,
+                    &values,
+                    inclusive,
+                    |n| n.as_f64().map(|v| v as f32),
+                    Number::from_f32,
+                )?,
+                Repr::F64 => {
+                    self.range_values(elem, &values, inclusive, Number::as_f64, Number::from_f64)?
+                }
+                Repr::U128 => self.range_values(
+                    elem,
+                    &values,
+                    inclusive,
+                    |n| u128::try_from(n.as_integer()?).ok(),
+                    |i| Number::from_integer(i, repr),
+                )?,
+                _ => self.range_values(
+                    elem,
+                    &values,
+                    inclusive,
+                    |n| i128::try_from(n.as_integer()?).ok(),
+                    |i| Number::from_integer(i, repr),
+                )?,
+            }
         };
-        let kind = Kind::Matrix(elem, vec![Size::Fixed(1), Size::Fixed(width)]);
+        if self.recording && self.checking() {
+            site.get_or_init(|| {
+                Box::new(instruction::CheckedRange {
+                    terminal,
+                    inputs,
+                    result: value.kind.clone(),
+                })
+            });
+        }
+        Ok(value)
+    }
+
+    fn range_values<T: mech_core::CanonicalRangeScalar>(
+        &self,
+        elem: Box<Kind>,
+        bounds: &[Number],
+        inclusive: bool,
+        scalar: impl Fn(&Number) -> Option<T>,
+        number: impl Fn(T) -> Result<Number>,
+    ) -> Result<Value> {
+        let read = |n: &Number| scalar(n).ok_or("invalid range endpoint");
+        let (start, step, end) = match bounds {
+            [start, end] => (read(start)?, None, read(end)?),
+            [start, step, end] => (read(start)?, Some(read(step)?), read(end)?),
+            _ => return Err("invalid range arity".into()),
+        };
+        let width = mech_core::canonical_range_size(start, step, end, inclusive)
+            .map_err(|e| format!("invalid range cardinality: {e:?}"))?;
+        let kind = Kind::Matrix(elem, vec![Size::Fixed(1), Size::Fixed(width as u64)]);
         if self.checking() && (!self.selecting || width > 4096) {
             return Ok(Value::unknown(&kind));
         }
         #[cfg(test)]
         if let Some(env) = self.environment {
-            env.charge(usize::try_from(width).map_err(|_| "range overflow")?)?;
+            env.charge(width)?;
         }
         let mut xs = vec![];
-        xs.try_reserve_exact(usize::try_from(width).map_err(|_| "range overflow")?)
+        xs.try_reserve_exact(width)
             .map_err(|_| "range allocation failed")?;
-        for i in 0..width {
-            xs.push(Value::numeric(
-                Number::literal(&(start + i).to_string(), None)?
-                    .convert(&k, Destination::Initializer)?,
-            ));
-        }
+        mech_core::visit_canonical_range(start, step, end, inclusive, width, |i| {
+            xs.push(Value::numeric(number(i)?));
+            Ok::<_, String>(())
+        })
+        .map_err(|e| format!("invalid range: {e:?}"))?;
         Ok(Value {
             kind,
             data: Data::Items(xs),

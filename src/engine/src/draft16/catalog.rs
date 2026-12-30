@@ -254,6 +254,33 @@ impl Module {
             None => mech_core::maintained_source_type_declaration(name).ok(),
         }
         .ok_or_else(|| format!("missing type declaration for {name}"))?;
+        // A selection count cannot exceed the input extent, regardless of
+        // lane representation. Validate this witness before numeric promotion
+        // can mask the invalid size. The scheme still selects every port.
+        let combination_axes = if name == "combinatorics/n-choose-k"
+            && let [source, count] = args
+            && let Kind::Matrix(_, axes) = &source.kind
+        {
+            let [Size::Fixed(h), Size::Fixed(w)] = axes.as_slice() else {
+                return Err("combinations need a statically witnessed input extent".into());
+            };
+            let n = h
+                .checked_mul(*w)
+                .and_then(|n| usize::try_from(n).ok())
+                .ok_or("input extent overflow")?;
+            let k = count
+                .number()
+                .and_then(Number::as_u64)
+                .and_then(|k| usize::try_from(k).ok())
+                .filter(|k| *k > 0 && *k <= n)
+                .ok_or("expected a fixed positive selection no larger than the input")?;
+            let width = crate::combinations::checked_combination_count(n, k)
+                .filter(|w| w.checked_mul(k).is_some())
+                .ok_or("combination extent overflow")?;
+            Some(vec![Size::Fixed(k as u64), Size::Fixed(width as u64)])
+        } else {
+            None
+        };
         let (mut overload, rule) = if let Some(resolved) = projection {
             resolved
         } else {
@@ -298,29 +325,8 @@ impl Module {
             ));
         }
         let mut result = platform_kind(result.kind())?;
-        // The type scheme determines the representation. Only the value
-        // witness for the output axes depends on the selected count.
-        if name == "combinatorics/n-choose-k"
-            && let (Kind::Matrix(_, result_axes), [source, count]) = (&mut result, args)
-            && let Kind::Matrix(_, axes) = &source.kind
-        {
-            let [Size::Fixed(h), Size::Fixed(w)] = axes.as_slice() else {
-                return Err("combinations need a statically witnessed input extent".into());
-            };
-            let n = h
-                .checked_mul(*w)
-                .and_then(|n| usize::try_from(n).ok())
-                .ok_or("input extent overflow")?;
-            let k = count
-                .number()
-                .and_then(Number::as_u64)
-                .and_then(|k| usize::try_from(k).ok())
-                .filter(|k| *k > 0 && *k <= n)
-                .ok_or("expected a fixed positive selection no larger than the input")?;
-            let width = crate::combinations::checked_combination_count(n, k)
-                .filter(|w| w.checked_mul(k).is_some())
-                .ok_or("combination extent overflow")?;
-            *result_axes = vec![Size::Fixed(k as u64), Size::Fixed(width as u64)];
+        if let (Some(axes), Kind::Matrix(_, result_axes)) = (combination_axes, &mut result) {
+            *result_axes = axes;
             overload.outputs[0] = argument(&Value::unknown(&result))?;
         }
         let signature = Signature {

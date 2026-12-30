@@ -1289,6 +1289,9 @@ impl<'a> Frame<'a> {
                 }
                 Ok(result)
             }
+            Expr::Range(bounds, terminal, checked) => {
+                self.range(bounds, *terminal, checked, expected)
+            }
             Expr::Binary(x, op, y, resolved) => {
                 let peers =
                     self.free_inputs.is_some() && crate::source_semantics::infers_peer_operand(op);
@@ -1399,12 +1402,6 @@ impl<'a> Frame<'a> {
                         .cloned()
                         .map(Kind::Numeric)
                         .unwrap_or(Kind::Any),
-                    (Kind::Any, None)
-                        if matches!(operation, Some(CheckedOperation::Range(_)))
-                            && let Kind::Matrix(element, _) = &result.kind =>
-                    {
-                        element.as_ref().clone()
-                    }
                     _ => kind.clone(),
                 };
                 Box::new(CheckedBinary {
@@ -1477,19 +1474,10 @@ impl<'a> Frame<'a> {
                         self.flow.may_fail |= !a.is_known() || !b.is_known();
                         Value::numeric(p.result.clone())
                     }
-                    CheckedOperation::Equality(_) | CheckedOperation::Range(_) => unreachable!(),
+                    CheckedOperation::Equality(_) => unreachable!(),
                 };
                 if let Some(cell) = record {
                     *cell = Some(plan);
-                }
-                return Ok(result);
-            }
-            if let Some(terminal) = CheckedOperation::range(op) {
-                let inclusive =
-                    terminal == mech_syntax::document::CanonicalOperator::RangeInclusive;
-                let result = self.range(a, b, inclusive)?;
-                if let Some(cell) = record {
-                    *cell = Some(CheckedOperation::Range(terminal));
                 }
                 return Ok(result);
             }

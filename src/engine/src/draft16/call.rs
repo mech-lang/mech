@@ -736,7 +736,11 @@ impl Frame<'_> {
                 Some(resolved)
             } else {
                 for arg in args {
-                    raw.push(self.expr(arg, None, Destination::Argument)?);
+                    raw.push(self.expr(
+                        arg,
+                        arg.ordinal_range().as_ref(),
+                        Destination::Argument,
+                    )?);
                 }
                 None
             };
