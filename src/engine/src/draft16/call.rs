@@ -1052,6 +1052,28 @@ impl Frame<'_> {
             selection
         });
         let target = if operation.is_some() || symbol.is_some() {
+            // Source order already includes the piped argument or receiver.
+            // The declaration relates the two inputs in either formal order.
+            if self.free_inputs.is_some()
+                && let [x, y] = args
+                && let Some(op) = &operation
+                && crate::source_semantics::infers_peer_input(op.binding.name())
+            {
+                let pair = self.operand_pair(
+                    [x, y],
+                    true,
+                    raw.pop(),
+                    |frame| frame.expr(x, x.ordinal_range().as_ref(), Destination::Argument),
+                    |frame| frame.expr(y, y.ordinal_range().as_ref(), Destination::Argument),
+                )?;
+                if pair.iter().any(|value| value.kind == Kind::Dynamic) {
+                    return Err(CheckError::new(
+                        "source-semantics/unsupported-dynamic-conversion",
+                        "a dynamic argument cannot supply a concrete operand kind",
+                    ));
+                }
+                raw.extend(pair);
+            }
             // Resolve the sort direction before checking a bare tag, and
             // the criterion element before checking an empty key row. The
             // formal position can differ from the written position.

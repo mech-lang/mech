@@ -11094,7 +11094,7 @@ pub(crate) fn checked_row_set_peer(
 
 /// An undeclared input can inherit its schema only for an operation
 /// whose declaration relates the two operand types.
-fn infers_peer_input(name: &str) -> bool {
+pub(crate) fn infers_peer_input(name: &str) -> bool {
     mech_core::maintained_math_operation(name).is_some_and(|operation| operation.input_count() == 2)
         || matches!(
             name,

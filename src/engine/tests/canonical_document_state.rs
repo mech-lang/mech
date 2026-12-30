@@ -524,6 +524,95 @@ fn document_joins_keep_live_rows_and_annotated_record_fields_across_turns() {
 }
 
 #[test]
+fn named_call_peers_use_expression_order_before_formal_order() {
+    let mut catalog = FunctionCatalogBuilder::new();
+    mech_engine::install_intrinsic_resident(&mut catalog).unwrap();
+    let catalog = catalog.build().unwrap();
+    for (source, sign) in [
+        ("math/sub(signal, 10)", 1.0),
+        ("math/sub(10, signal)", -1.0),
+        ("math/sub(right: signal, left: 10)", -1.0),
+        ("signal |> math/sub(right: 10, left: _)", 1.0),
+        ("+> minus := math/sub\nminus(right: signal, left: 10)", -1.0),
+    ] {
+        let product = compiled(source);
+        let [input] = &product.program().inputs[..] else {
+            panic!("{source}")
+        };
+        assert_eq!(input.name.as_str(), "signal");
+        let artifact = product.compile_artifact().unwrap();
+        let bytes = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
+        let decoded = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+        for program in [&artifact, &decoded] {
+            let mut instance = activate(
+                ReactiveInstanceId::new(0x570, 33),
+                program,
+                &catalog,
+                &ActivationFacts::default(),
+            )
+            .unwrap();
+            for number in [3.0, -7.0, 11.0] {
+                instance
+                    .turn(&[CapturedSignalInput {
+                        slot: instance.plan.inputs[0].slot,
+                        value: ResidentValueRef::F64(&[number]),
+                    }])
+                    .unwrap();
+                assert!(
+                    matches!(instance.copied_output(0).unwrap().data(),
+                    ValueData::F64(value) if value.to_f64() == sign * (number - 10.0)),
+                    "{source}"
+                );
+            }
+        }
+    }
+    let result = compiled("math/sub(outer, math/sub(inner, 2))");
+    assert!(
+        result
+            .program()
+            .inputs
+            .iter()
+            .map(|input| input.name.as_str())
+            .eq(["outer", "inner"])
+    );
+    assert_eq!(
+        compiled("math/sub(signal, signal + 1)")
+            .program()
+            .inputs
+            .len(),
+        1
+    );
+    for invalid in [
+        "math/sub(a, b)",
+        "math/sub(a<*>, 2)",
+        "math/sub(a, 1<m_f64>)",
+        "x := math/sub(later, 2)\nlater := 3",
+        "math/sqrt(signal)",
+    ] {
+        assert!(
+            CanonicalSourceFrontend.compile(&document(invalid)).is_err(),
+            "{invalid}"
+        );
+    }
+}
+
+#[test]
+fn set_call_peers_keep_key_types_and_leave_cardinality_live() {
+    for source in ["set/not-equals(signal, {1})", "set/not-equals({1}, signal)"] {
+        let product = compiled(source);
+        let [input] = &product.program().inputs[..] else {
+            panic!("{source}")
+        };
+        assert!(
+            matches!(product.schemas().get(input.schema).unwrap().body(),
+            SchemaBody::Set { element, cardinality: mech_core::CardinalitySpec::Dynamic { upper_bound: None } }
+            if matches!(element.as_ref(), SchemaBody::FloatingPoint(mech_core::FloatWidth::W64)))
+        );
+        product.compile_artifact().unwrap();
+    }
+}
+
+#[test]
 fn document_range_peers_reserve_only_concrete_ordered_inputs() {
     for (source, names) in [
         ("start..step..=4", &["start", "step"][..]),

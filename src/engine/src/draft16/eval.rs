@@ -1376,6 +1376,43 @@ impl<'a> Frame<'a> {
         Some(name)
     }
 
+    /// Register the first occurrence before checking its peer. A free
+    /// name has no effects. Only its value read can wait for the peer.
+    pub(super) fn operand_pair(
+        &mut self,
+        [x, y]: [&Expr; 2],
+        infer: bool,
+        first: Option<Value>,
+        left: impl FnOnce(&mut Self) -> Result<Value>,
+        right: impl FnOnce(&mut Self) -> Result<Value>,
+    ) -> Result<[Value; 2]> {
+        if infer
+            && first.is_none()
+            && let Some(name) = self.free_operand(x)
+        {
+            if self.free_operand(y).is_some() {
+                return Err(CheckError::new(
+                    "source-semantics/unresolved-call-kind",
+                    "two untyped inputs need a concrete operand kind",
+                ));
+            }
+            let second = right(self)?;
+            // The right expression can itself bind the first input.
+            if !self.locals.bindings.contains_key(name) {
+                self.bind_peer_input(name, &second)?;
+            }
+            return Ok([left(self)?, second]);
+        }
+        let first = match first {
+            Some(value) => value,
+            None => left(self)?,
+        };
+        if infer && let Some(name) = self.free_operand(y) {
+            self.bind_peer_input(name, &first)?;
+        }
+        Ok([first, right(self)?])
+    }
+
     pub(super) fn bind_peer_input(&mut self, name: &str, peer: &Value) -> Result<()> {
         // The host supplies a live representation, never authority, units,
         // a refinement or a singleton bound from this turn's literal.
@@ -1386,6 +1423,15 @@ impl<'a> Frame<'a> {
         } else {
             match &peer.kind {
                 Kind::Bool | Kind::String => Some(peer.kind.clone()),
+                // A set relation shares the key representation. Its two
+                // operands have independent cardinalities on every turn.
+                Kind::Set(key) | Kind::ExactSet(key, _) => match key.as_ref() {
+                    Kind::Bool | Kind::String => Some(Kind::Set(key.clone())),
+                    Kind::Numeric(n) if n.unit.is_scalar() && n.repr.builtin().is_some() => Some(
+                        Kind::Set(Box::new(Kind::Numeric(NumericKind::scalar(n.repr)))),
+                    ),
+                    _ => None,
+                },
                 _ => None,
             }
         }
@@ -1502,24 +1548,13 @@ impl<'a> Frame<'a> {
             unreachable!()
         };
         let peers = self.free_inputs.is_some() && crate::source_semantics::infers_peer_operand(op);
-        let (left, right) = if peers && let Some(name) = self.free_operand(x) {
-            // An unbound input has no effect. Evaluate its peer once,
-            // then read the newly bound input in its original position.
-            let right = self.right_operand(y, op)?;
-            if !self.locals.bindings.contains_key(name) {
-                self.bind_peer_input(name, &right)?;
-            }
-            (self.arithmetic_operand(x, op)?, right)
-        } else {
-            let left = match previous {
-                Some(value) => Self::operand_bounds(x, op, value),
-                None => self.arithmetic_operand(x, op)?,
-            };
-            if peers && let Some(name) = self.free_operand(y) {
-                self.bind_peer_input(name, &left)?;
-            }
-            (left, self.right_operand(y, op)?)
-        };
+        let [left, right] = self.operand_pair(
+            [x, y],
+            peers,
+            previous.map(|value| Self::operand_bounds(x, op, value)),
+            |frame| frame.arithmetic_operand(x, op),
+            |frame| frame.right_operand(y, op),
+        )?;
         // A call may fix the representation of two open operands.
         // It cannot select a scale for their mixed-unit sum.
         // The operation produces a payload. Only its direct receiver
