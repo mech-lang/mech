@@ -7647,6 +7647,121 @@ reported long paths, and the [hosted native checkout](https://github.com/mech-la
 timed out. The static summary and PR gate failed as well.
 The first responsible layer still needs a clean parent comparison.
 
+### Input bindings and provider reads
+
+[Issue #1034](https://github.com/mech-lang/mech/issues/1034) remains open.
+
+In `4959f7a8b9`, `declare_unit_input_annotations` no longer collects
+names independently. It checks the initializer in the preceding scope.
+`Declarations::visit_values` then adds the variable or tuple bindings.
+The shared visitor reports missing names at the definition or stem.
+In the tuple control, only `port` is live. Both local members convert
+at their use sites. A sample of 50 yields 104 in the direct frontend,
+runtime compiler and decoded artifact. Five focused tests also cover
+lexical annotations, machine input scope, duplicate definitions and
+the version of a binding visible to an earlier inline expression.
+
+In `97819df549`, the inline import walk passes exported operations
+and base URIs to the checker. Previously, `Module::import` could
+resolve only built-in terminal ports, even after the host had supplied
+a valid manifest. `canonical_document_requests` records the admitted
+paths and `Module::bind_view` uses the existing schema resolver.
+The wildcard clause preserves the unobserved part of a narrowed view.
+Only a concrete admitted read obtains a schema. The compiler still
+refuses unsupported operations.
+
+`check_source_modules` caches the result of preflight for the closure.
+A missing write grant on a later root now fails before the earlier
+sensor can be planned. Compiling a legitimate graph plans one read
+and performs no live reads. Decoding retains the exact request. The
+linked control doubles samples of 21 and 4. The initial test placed
+a live context in a declaration-only callable dependency and correctly
+failed the ordered dependency check. The corrected fixture keeps the
+context with the producing value and leaves the callable closed.
+
+The direct `emit_catalog_operator` previously accepted a replacement
+`string/concat` carrying an observation. A focused comparison on the
+preceding implementation passed the numeric control and failed the
+string control because compilation succeeded. In `cf45e525cb` a free
+operand first takes its concrete peer's schema. Two string inputs
+go straight to `emit_string_concatenation`, which now checks the
+maintained declaration and the purity of the selected implementation
+for all source profiles. The emitter no longer selects an overload
+for an already concrete string pair. Two literals and either free peer
+fail at the exact expression with `incompatible-operator-contract` if
+the catalog introduces a read. Incompatible operands and explicit
+named calls retain their original diagnostics and visibility rules.
+
+| Revision | Production + / − | Tests + / − | Architecture checker + / − |
+| --- | ---: | ---: | ---: |
+| `4959f7a8b9` | 13 / 32 | 24 / 0 | 0 / 0 |
+| `97819df549` | 140 / 55 | 140 / 0 | 6 / 1 |
+| `cf45e525cb` | 11 / 3 | 21 / 4 | 0 / 0 |
+| Net | 164 / 90 | 185 / 4 | 6 / 1 |
+
+`git diff --numstat 54b7bcdbbd cf45e525cb` covers 11 files including
+the new mutation checks. The baseline inventory still totals 4,754
+lines. The retirement audit still lists `typed_aggregates.rs`,
+`typed_scalar.rs`, `typed_calls.rs` and the three compatibility hits
+described above. Direct document definitions, assignments, capture
+selection and general catalog calls still make independent decisions.
+The manifest controls cover read and write exports. Custom actions
+and consuming protocols need their own verified participants.
+
+There were 1,539 engine passes, 1,790 runtime passes including 391 graph
+cases, 219 CLI passes and 297 source-only passes. The source-only
+profile repeats some of the runtime cases. One manual profiler was
+ignored. Nine feature checks, both architecture scripts and 81
+architecture tests passed. The references for 577 completed rows
+passed the ledger audit. Four new partial rows reference 13 checks
+verified separately against their revisions and successful logs.
+
+```sh
+export MECH_REQUIRE_GPU=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_PROFILE_DEV_DEBUG=0
+export CARGO_BUILD_JOBS=2 CARGO_TARGET_DIR="$PWD/target/graph-tests"
+cargo test --offline --locked -p mech --no-default-features --features run,build,cranelift_build,draft16-native,draft16-gpu,pretty_print --lib --test draft16_run --test mech_cli_host --no-fail-fast -- --test-threads=2
+export CARGO_TARGET_DIR="$PWD/target/draft16-profile-checks"
+cargo test --locked --offline -p mech-engine --features full_compiler,serde,resident-artifact,mech-core/full --test canonical_source_review --test canonical_source_semantics -- semantic_annotations_follow_value_roles_and_lexical_scope declared_fsm_input_predeclaration_preserves_every_lexical_scope review_duplicate_definitions_fail_at_the_second_name
+cargo test --locked --offline -p mech-runtime --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks,compute --lib --test draft16_graph -- ordered_inline_snapshots_keep_each_version_before_a_later_definition tuple_occurrence_annotations_do_not_declare_host_inputs
+cargo test --locked --offline -p mech-engine --features full_compiler,serde,resident-artifact,mech-core/full --test canonical_call_literal_context -- string_addition_rejects_an_observing_replacement_at_the_operator numeric_operator_rejects_catalog_observation_with_identical_types
+cargo test --locked --offline -p mech-engine --features full_compiler,serde,resident-artifact,mech-core/full --lib --test canonical_source_review --test canonical_source_semantics --test canonical_source_structures --test resident_ekf_artifact_closure --test canonical_source_completion --test canonical_call_literal_context --no-fail-fast --test resident_ekf_program_activation --test resident_ekf_program_execution --test canonical_document_state
+cargo test --locked --offline -p mech-runtime --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks,compute --test canonical_mixed_resource_planning --lib --test draft16_graph --test canonical_constant_binding --test source_acceptance --test canonical_config_profile --test canonical_call_visibility --test canonical_declaration_handoff --test canonical_source_index --test canonical_document_outputs --test canonical_document_render --test source_document --test standalone_enum_documents --no-fail-fast --test resident_ekf_contract --test config_profile
+cargo test --offline --locked -p mech-runtime --no-default-features --features full_source,resident-routing-source --test canonical_declaration_handoff --test canonical_document_outputs --test canonical_document_render --test canonical_source_index --test source_document --test canonical_config_profile --test config_profile --test source_acceptance --no-fail-fast
+export CARGO_TARGET_DIR="$PWD/target/draft16-capability"
+for features in source resident-artifact resident-artifact,quantity-arithmetic compiler full_compiler
+do
+  cargo check --locked --offline -p mech-engine --no-default-features --features "$features" || exit 1
+done
+for features in full_source full_compiler
+do
+  cargo check --locked --offline -p mech-runtime --no-default-features --features "$features" || exit 1
+done
+cargo check --locked --offline -p mech-engine --no-default-features --features semantic-compiler && cargo check --offline --locked -p mech-runtime --no-default-features --features full_source,resident-routing-source
+python3 -B scripts/check-program-artifact-contract.py
+python3 -B scripts/check-type-system.py
+python3 -B -m unittest scripts.tests.test_check_program_artifact_contract scripts.tests.test_check_type_system
+python3 scripts/draft16_progress.py --check --audit-references
+git ls-tree -r --name-only 7e6bf7f6fa -- src/engine/src/source_semantics/ | grep '/typed_.*\.rs$'
+python3 "$HANDOFF/landing/stack_audit.py" --retirement HEAD
+```
+
+### CI before the input and provider checks
+
+On [54b7bcdbbd](https://github.com/mech-lang/mech/actions/runs/52672020563),
+[native codegen](https://github.com/mech-lang/mech/actions/runs/52672020563/job/163005326474)
+reported the same 1,436 entries as `998463c0a3`. The
+[Windows checkout](https://github.com/mech-lang/mech/actions/runs/52672020563/job/163005444002)
+had the same long-path diagnostics, and the
+[hosted checkout](https://github.com/mech-lang/mech/actions/runs/52672020563/job/163005444276)
+again timed out after two minutes.
+[Architecture](https://github.com/mech-lang/mech/actions/runs/52672020563/job/163005443984)
+reported 3,278 formatting differences across the same 356 files,
+down from 3,281. The count fell by two in `frontend.rs` and one in
+`document_lowering.rs`. The static summary failed.
+At 22:47 EST on 29 December 2026, 23 jobs had passed, five had
+failed, one was cancelled and 11 were still running. This snapshot
+does not qualify the stack.
+
 ### CI before the provider changes
 
 The [pull request run](https://github.com/mech-lang/mech/actions/runs/52577337185)
