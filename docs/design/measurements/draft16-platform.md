@@ -8179,6 +8179,94 @@ features and toolchains as the [preceding checks](#reproduction). The set cases 
 
 ### Compiler merge tracker
 
+**188 of 188 failures recovered on the production document path.** At
+[`3361d15ae8`](https://github.com/mech-lang/mech/commit/3361d15ae895d8cbe69cbaeb2a3dfd3b1bc7d3a7),
+both engine profiles also retained all 1,372 original passes. The 100%
+figure measures recovery of those 188 cases. The ledger credits 282 of
+283 groups. C-0603 remains partial under [#1034](https://github.com/mech-lang/mech/issues/1034).
+
+#### Ordered documents, named scopes and mixed sections
+
+An ordered root, a named fence and a mixed document each failed with
+`source-semantics/missing-typed-child` at a quantity declaration before
+the change. The checker now retains the defining module and the result's
+unit through publication and decoding. A hidden producer, re-export and
+consumer produce 13, 23 and 33 on successive turns. The consumer's local
+`factor` stays separate from the one captured by the producer. A missing
+export fails at the consumer before publication.
+
+[Document selection](https://github.com/mech-lang/mech/blob/3361d15ae895d8cbe69cbaeb2a3dfd3b1bc7d3a7/src/engine/src/source_semantics/document_lowering.rs#L410-L477)
+keeps the original source nodes, scope and host requests.
+[Ordered documents](https://github.com/mech-lang/mech/blob/3361d15ae895d8cbe69cbaeb2a3dfd3b1bc7d3a7/src/engine/src/source_semantics/document_lowering.rs#L2579-L2708)
+use the same `collect_checked_module` and `emit_checked_graph` after
+binding the requested producers. The coordinator and compute section
+keep separate inputs and outputs. Publication distinguishes a binding
+called `result` from the final expression. A forwarded context now keeps
+its existing path, operation and checked payload. Conflicting writes fail
+during checking. A missing host permission fails before a read or a
+prepared write on either the original or decoded artifact.
+
+The shipped Kalman coordinator exposed two gaps. Its camera index comes
+from `floor`, remainder and addition. A first fix also admitted `xs[1.5]`,
+which failed the existing signed ordinal test. The final checker records
+whole positions only from resolved rounding operations and compatible
+arithmetic. Conversion to an integer happens at the flat read. The rest
+of the program still sees the floating value. The scene's `fill<*>`
+column holds both numbers and text. Row assembly now carries a checked
+input kind per dynamic cell. Removing one fails verification at the
+table. The unmodified coordinator compiles with one and 1,000 filters.
+
+The first full rerun also overflowed the compiler stack on 300 nested
+parentheses. Operand resolution now walks transparent wrappers in a
+loop. The original test compiles the custom-limit document on its
+existing stack and rejects the unsupported limit when creating the
+portable bundle.
+
+| Local check at `3361d15ae8` | Result |
+| --- | --- |
+| Minimal semantic compiler | 44 passed |
+| Resident engine | 1,817 passed, one legacy fixture ignored |
+| Native engine | 2,207 passed, one legacy fixture ignored and then passed separately |
+| Runtime and document callers | 1,799 passed, one manual profiler ignored |
+| Standard library and GPU callers | 50 standard library and 16 GPU tests passed |
+| Architecture and progress scripts | Both contracts and 89 unit tests passed |
+| [Native backend](https://github.com/mech-lang/mech/issues/1055) | 63 passed, 11 failed and two ignored. The prior 76 outcomes and 11 failure locations and messages match. |
+
+The engine profiles overlap. Each has 14 more passing tests than at
+`bba82d0ce1`. A comparison by suite and test name found no changed or
+missing prior outcome in either profile or the runtime run. Hosted CI
+remains deferred. Use the [local commands](#local-compiler-checks) at
+the code revision above.
+
+| Commit | Production +/− | Tests +/− | Change and surviving owner |
+| --- | ---: | ---: | --- |
+| `d2de794b20` | 446/691 | 318/0 | Ordered roots use checked imports and producer edges. Removed `linked_source_functions.rs`. |
+| `70390a8666` | 174/79 | 43/0 | Named and Mika sections retain their source scope in `compile_selection`. |
+| `5361742488` | 230/438 | 56/0 | Both mixed sections use checked input drafts and result identities. Removed `compile_collected_document`. |
+| `cdbfc8c9b8` | 302/2,581 | 0/0 | Removed `function_kinds.rs`, the syntax call planner and separate activation emission. Checked calls and ordered effects supply the graph. |
+| `5206fed824` | 54/7 | 31/0 | The artifact contract and mutation tests check each route through verification and publication. |
+| `8a7885f934` | 36/14 | 19/0 | First positional read change. The overbroad admission was corrected in `81b1bf541b`. |
+| `2f8b0e031d` | 85/35 | 42/0 | The table checker records dynamic input kinds. The graph uses the existing table builder. |
+| `288e425332` | 147/8 | 28/0 | The module checker reconciles exact write payloads across helper calls. |
+| `81b1bf541b` | 58/34 | 7/4 | Restored integer verification and added positive and negative rounding controls. |
+| `3361d15ae8` | 26/14 | 0/0 | The operand resolver iterates over single-child syntax wrappers. |
+
+`git diff --numstat bba82d0ce1 3361d15ae8` reports 1,968 additions and
+3,771 deletions over 30 files. The table counts each commit separately.
+The retirement audit still lists `typed_calls.rs`, `typed_scalar.rs` and
+`typed_aggregates.rs`. Integrating their graph emission with the shared
+expression, collection and activation code remains open.
+
+The private #1030 and #1031 rehearsals both encountered reformatting in
+`document_imports.rs` inside a removed registration routine. Keeping the
+deletion yielded identical trees with staged three-way application and
+an independent merge-tree comparison. The original parent pair still
+has five conflicts. The array branch conflicts in
+`hosts/gpu/examples/polybench_qualification.rs`. The #1020 comparison
+is clean. These checks do not establish an integrated build.
+
+#### Previous checkpoint at `c962064746`
+
 **All 188 previously failing tests now pass on the production document path.** At
 [`c962064746`](https://github.com/mech-lang/mech/commit/c9620647466737375d5a3380295a99a40aa61c8b),
 the same checked projection handles ordinary and interactive roots with
@@ -8268,6 +8356,8 @@ Keeping both unconditional imports from the tested revision gave the
 same tree with a staged three-way patch and a separate merge-tree check.
 The live parent branches still conflict in five files. The array branch
 conflicts in `hosts/gpu/examples/polybench_qualification.rs`.
+
+#### Local compiler checks
 
 To repeat the checks from the code revision, include the tracked
 `hosts/gpu/tests/fixtures/native` files. The GPU tests use a local
