@@ -5958,3 +5958,116 @@ fn temporal_actual_order_and_specialized_identity_preserve_live_arguments() {
         }
     }
 }
+
+#[test]
+fn temporal_lexical_dependencies_survive_arms_and_comprehensions() {
+    use mech_core::type_system::turn::temporal::{Contract, Event};
+    use mech_engine::draft16::Module;
+    let prefix = "~n := 1u64\n~> tick { n += 1u64 }\nrow := [n 2u64]\npair := (2u64,n)\n";
+    for (expr, known) in [
+        ("[x + 1u64 | x <- row]", false),
+        ("[y | x <- row, y := x + n]", false),
+        ("[1u64 | x <- [1u64 2u64], x == n]", false),
+        ("[x | x <- row, x > 1u64]", false),
+        ("n ? | copy => copy.", false),
+        ("pair.1", true),
+        ("pair.2", false),
+        ("row_length", true),
+    ] {
+        let source = format!("{prefix}out := {expr}\nout");
+        let module =
+            Module::compile("lexical", &source, &[]).unwrap_or_else(|e| panic!("{expr}: {e}"));
+        let expected = if known {
+            Contract::Constant
+        } else {
+            Contract::On([Event::Tick].into())
+        };
+        assert_eq!(module.checked().stability("out"), Some(expected), "{expr}");
+        compiled(&source).compile_artifact().unwrap();
+    }
+}
+
+#[test]
+fn temporal_arm_data_and_loop_cardinality_control_freshness() {
+    use mech_engine::draft16::Module;
+    for (body, result, accept) in [
+        ("x ? | copy => copy", "u64", true),
+        ("x ? | copy => 0u64", "u64", false),
+        ("[x | i <- [1 2]]", "[u64]:1,2", true),
+        ("[x | i <- [1 2], i > 0]", "[u64]", false),
+    ] {
+        let source = format!(
+            "pass(x<u64 ~ :fresh(gps)>) => <{result} ~ :fresh(gps)> := {body}.\n~> gps {{}}\n"
+        );
+        let check = Module::compile("lexical", &source, &[]);
+        if accept {
+            check.unwrap_or_else(|e| panic!("{body}: {e}"));
+        } else {
+            let error = check.unwrap_err().to_string();
+            assert!(error.contains("requires :fresh(gps)"), "{body}: {error}");
+        }
+    }
+    let bad = "once(x<u64 ~ :fixed>) => <u64> := x.\n[once(i) | i <- [1u64 2u64]]";
+    let error = Module::compile("lexical", bad, &[])
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("requires :fixed"), "{error}");
+}
+
+#[test]
+fn checked_optional_blocks_preserve_payloads_for_horizontal_and_vertical_joins() {
+    for source in ["[(1..3) _]", "[(1..3)' ; _]"] {
+        closed_matrix_turns(source, |output| {
+            let ValueData::Matrix(matrix) = output.data() else {
+                panic!("{source}: expected a matrix");
+            };
+            let SequenceView::Values(cells) = matrix.elements() else {
+                panic!("{source}: expected optional cells");
+            };
+            assert_eq!(cells.len(), 3);
+            for (i, cell) in cells.iter().take(2).enumerate() {
+                assert!(
+                    matches!(cell, ValueData::Option(Some(x)) if matches!(x.as_ref(),
+                    ValueData::F64(v) if v.to_f64() == (i+1) as f64)),
+                    "{source}: {cell:?}"
+                );
+            }
+            assert!(matches!(cells[2], ValueData::Option(None)));
+        });
+    }
+}
+
+#[test]
+fn checked_empty_maps_and_atom_annotations_keep_their_declared_storage() {
+    for source in [
+        "m<{u8:bool}> := {:}\nm",
+        ":ready<:ready?>",
+        ":ready<*?>",
+        "_<u8?>",
+    ] {
+        let artifact = compiled(source).compile_artifact().unwrap();
+        let bytes = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
+        let roundtrip = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+        assert_eq!(
+            mech_engine::encode_program_artifact_bytecode_v1(&roundtrip).unwrap(),
+            bytes
+        );
+    }
+    for (source, code) in [
+        (
+            "x<{c64:bool}> := {:}",
+            "source-semantics/non-keyable-map-key-kind",
+        ),
+        (
+            ":ready<:other?>",
+            "source-semantics/incompatible-literal-kind",
+        ),
+        ("_<u8>", "source-semantics/incompatible-literal-kind"),
+    ] {
+        let error = CanonicalSourceFrontend
+            .compile_document(&document(source))
+            .err()
+            .expect(source);
+        assert_eq!(error.code, code, "{source}: {error}");
+    }
+}

@@ -245,6 +245,8 @@ impl Arm {
 /// has its own type and is evaluated exactly once before the first guard.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct CheckedMatch {
+    /// Capture lexical dependencies before arm and generator bindings leave scope.
+    pub(super) signal: Box<Signal>,
     pub activation: bool,
     pub subject: Kind,
     pub result: Kind,
@@ -753,8 +755,8 @@ impl CheckedKey {
 pub(crate) struct CheckedKeys {
     pub domain: Kind,
     pub inputs: Vec<CheckedKey>,
-    // No input projection can supply an empty set's element schema.
-    pub empty_set: Option<Box<mech_core::SchemaDraft>>,
+    // Empty sets and maps have no operands to supply their storage.
+    pub empty_schema: Option<Box<mech_core::SchemaDraft>>,
 }
 
 /// A document can publish the physical column directly. Inside an
@@ -1024,6 +1026,8 @@ pub(crate) struct CheckedGenerator {
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct CheckedIteration {
+    /// Capture lexical dependencies before arm and generator bindings leave scope.
+    pub(super) signal: Box<Signal>,
     pub order: crate::source_semantics::QualifierOrder,
     /// Each source is checked before its own pattern is bound.
     pub sources: Vec<CheckedGenerator>,
@@ -1189,7 +1193,9 @@ impl CheckedTag {
             && target != &result
             && target != &Kind::Any
         {
-            if !matches!(target, Kind::Option(inner) if **inner == result) {
+            if !matches!(target, Kind::Option(inner) if **inner == result
+                || (**inner == Kind::Dynamic && result.can_embed_dynamic()))
+            {
                 return Err("enum or atom literal does not satisfy its annotation".into());
             }
             result = target.clone();
@@ -1495,7 +1501,9 @@ pub(crate) enum Expr {
         Option<Box<Kind>>,
         Option<Box<mech_core::IntegerInterval>>,
     ),
-    Empty(Site<Kind>),
+    // An authored type survives fresh specialization. A previously
+    // checked destination cannot supply the next instance's context.
+    Empty(Site<Kind>, Option<Box<Kind>>),
     Tag {
         name: String,
         annotation: Option<Box<Kind>>,

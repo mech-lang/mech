@@ -1689,8 +1689,8 @@ impl<'a> Frame<'a> {
                 }
                 Ok(value)
             }
-            Expr::Empty(site) => {
-                let Some(kind @ Kind::Option(_)) = expected else {
+            Expr::Empty(site, declared) => {
+                let Some(kind @ Kind::Option(_)) = declared.as_deref().or(expected) else {
                     let node = site.source.as_ref().ok_or("missing empty literal")?;
                     return Err(crate::source_semantics::unresolved_empty(
                         crate::SourceSemanticAnchor::for_node(node),
@@ -1746,7 +1746,15 @@ impl<'a> Frame<'a> {
                     _ => return Err(format!("unknown enum constructor {name}").into()),
                 };
                 let plan =
-                    instruction::CheckedTag::resolve(syntax, tag, payload, annotation.as_deref())?;
+                    instruction::CheckedTag::resolve(syntax, tag, payload, annotation.as_deref())
+                        .map_err(|why| {
+                        if annotation.is_some() {
+                            CheckError::new("source-semantics/incompatible-literal-kind", why)
+                                .at(syntax)
+                        } else {
+                            CheckError::from(why)
+                        }
+                    })?;
                 let result = Value::unknown(&plan.result);
                 if self.recording && self.checking() {
                     checked.get_or_init(|| Box::new(plan));

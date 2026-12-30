@@ -544,7 +544,7 @@ impl<'g> Scalars<'g> {
                 .builder
                 .checked_kind_value(value, interval.as_deref().copied(), self.syntax),
             (_, Kind::Option(payload)) => {
-                let edge = if let Expr::Empty(checked) = expr {
+                let edge = if let Expr::Empty(checked, _) = expr {
                     // An absent value cannot witness a size, but its sibling
                     // can close an axis of the enclosing checked result.
                     if !checked

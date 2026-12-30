@@ -1701,7 +1701,7 @@ impl Closed for Expr {
     fn constant(&self, frame: &Frame) -> bool {
         let closed = |e: &Expr| e.constant(frame);
         match self {
-            Expr::Empty(_)
+            Expr::Empty(..)
             | Expr::Literal(..)
             | Expr::Key(_)
             | Expr::IndexLiteral(_)

@@ -200,13 +200,13 @@ fn distinct(items: &mut Vec<Value>, element: &Kind) -> Result<()> {
 }
 
 pub(super) fn set_data(mut items: Vec<Value>, element: &Kind) -> Result<Data> {
-    if matches!(element, Kind::Tuple(_)) {
+    if matches!(element, Kind::Tuple(_) | Kind::Option(_)) {
         // Composite keys need the resident packer's canonical ordering and
         // equality. Source order and source length are not cardinality facts.
         if element.affine()
             || !declared_type(element)?.satisfies(mech_core::BuiltinKindPredicate::Keyable)
         {
-            return Err("set tuple fields must be copyable keys".into());
+            return Err("set elements must be copyable keys".into());
         }
         return Ok(Data::Unknown);
     }
@@ -1472,7 +1472,12 @@ impl Frame<'_> {
         if matches!(i.kind, Kind::Nominal { .. }) {
             return Err("a nominal value is not an integer selector".into());
         }
-        let n = i.number().ok_or("expected an integer selector")?;
+        let n = i.number().ok_or_else(|| {
+            CheckError::new(
+                "source-semantics/incompatible-selection-kind",
+                "expected an integer selector",
+            )
+        })?;
         // Only open literals receive an ordinal context. A live signed
         // operand must reach the selector with its original representation.
         let hint = if n.as_i64().is_some_and(|v| v < 0) {
@@ -1801,6 +1806,40 @@ impl Frame<'_> {
         }
     }
 
+    /// An absent cell contributes no effects or type constraint of its
+    /// own. Resolve it after visiting each real operand once in source
+    /// order, before reordering cells or checking the set key domain.
+    fn resolve_absences<'e>(
+        &mut self,
+        cells: impl Iterator<Item = &'e Expr> + Clone,
+        values: &mut [Value],
+        blocks: bool,
+        site: Destination,
+    ) -> Result<()> {
+        let peer = cells.clone().zip(values.iter()).find_map(|(expr, value)| {
+            if matches!(expr, Expr::Empty(_, None)) {
+                return None;
+            }
+            let element = match &value.kind {
+                Kind::Matrix(k, _) if blocks => k.as_ref(),
+                k => k,
+            };
+            Some(match element {
+                Kind::Option(_) => element.clone(),
+                _ => Kind::Option(Box::new(element.clone())),
+            })
+        });
+        for (expr, value) in cells.zip(values.iter_mut()) {
+            if matches!(expr, Expr::Empty(_, None)) {
+                *value = self.receive(expr, peer.as_ref(), site)?;
+            } else if !blocks {
+                let raw = std::mem::replace(value, Value::unknown(&Kind::Any));
+                *value = self.finish_receiver(expr, raw, peer.as_ref(), site)?;
+            }
+        }
+        Ok(())
+    }
+
     fn key_domain(&self, keys: &[Value], site: &instruction::Site<CheckedKeys>) -> Result<Kind> {
         // Ordinary homogeneous keys stay in their declared storage. Where
         // there is no common store, require the same numeric compatibility
@@ -1831,13 +1870,13 @@ impl Frame<'_> {
             CheckedKeys {
                 domain: Kind::QuantityKey(NumericKind::new(peer.repr, peer.unit.reference())?),
                 inputs,
-                empty_set: None,
+                empty_schema: None,
             }
         } else {
             CheckedKeys {
                 domain: common(keys)?,
                 inputs: vec![CheckedKey::Stored; keys.len()],
-                empty_set: None,
+                empty_schema: None,
             }
         };
         let domain = plan.domain.clone();
@@ -1924,9 +1963,22 @@ impl Frame<'_> {
                 // Retain evaluation order until the cell kinds tell us
                 // whether this is a scalar grid or a block concatenation.
                 let mut blocks = false;
+                let mut pending = false;
                 for row in rows {
                     for e in row {
-                        let raw = self.expr(e, element, site)?;
+                        if element.is_none() && matches!(e, Expr::Empty(_, None)) {
+                            pending = true;
+                            items.push(Value::unknown(&Kind::Any));
+                            continue;
+                        }
+                        let context = if matches!(e, Expr::Matrix(..))
+                            && matches!(element, Some(Kind::Option(_)))
+                        {
+                            hint
+                        } else {
+                            element
+                        };
+                        let raw = self.expr(e, context, site)?;
                         let block = matches!(raw.kind, Kind::Matrix(..))
                             && !matches!(element, Some(Kind::Matrix(..)));
                         // Scalar cells inherit the lane destination. A block
@@ -1938,15 +1990,48 @@ impl Frame<'_> {
                         items.push(self.transfer_member(e, cell, None)?);
                     }
                 }
+                if pending {
+                    self.resolve_absences(rows.iter().flatten(), &mut items, blocks, site)?;
+                }
                 if blocks {
                     use catalog::CatalogOperator::{Horizontal, Vertical};
                     let syntax = checked.source.as_ref();
+                    // Optionality is shared by the entire output, even a
+                    // row without an absent cell. Lift each operand for
+                    // overload selection but keep its actual storage in
+                    // the checked call for the conversion at emission.
+                    let optional = items.iter().any(|v| match &v.kind {
+                        Kind::Matrix(k, _) => matches!(**k, Kind::Option(_)),
+                        k => matches!(k, Kind::Option(_)),
+                    });
                     let mut joins = Vec::with_capacity(rows.len());
                     let mut outputs = Vec::with_capacity(rows.len());
                     let mut start = 0;
                     for row in rows {
                         let end = start + row.len();
-                        let join = self.join_blocks(Horizontal, &items[start..end], syntax)?;
+                        let inputs = &items[start..end];
+                        let join = if optional {
+                            let lift = |k: &Kind| match k {
+                                Kind::Option(_) => k.clone(),
+                                _ => Kind::Option(Box::new(k.clone())),
+                            };
+                            let lifted = inputs
+                                .iter()
+                                .map(|v| {
+                                    Value::unknown(&match &v.kind {
+                                        Kind::Matrix(k, axes) => {
+                                            Kind::Matrix(Box::new(lift(k)), axes.clone())
+                                        }
+                                        k => lift(k),
+                                    })
+                                })
+                                .collect::<Vec<_>>();
+                            let mut join = self.join_blocks(Horizontal, &lifted, syntax)?;
+                            join.inputs = inputs.iter().map(|v| v.kind.clone()).collect();
+                            join
+                        } else {
+                            self.join_blocks(Horizontal, inputs, syntax)?
+                        };
                         outputs.push(Value::unknown(&join.signature.result));
                         joins.push(join);
                         start = end;
@@ -2036,7 +2121,7 @@ impl Frame<'_> {
                         let plan = Box::new(CheckedKeys {
                             domain: *element.clone(),
                             inputs: Vec::new(),
-                            empty_set: Some(Box::new(schema)),
+                            empty_schema: Some(Box::new(schema)),
                         });
                         if let Err(other) = checked.set(plan)
                             && checked.get() != Some(&other)
@@ -2057,8 +2142,17 @@ impl Frame<'_> {
                     }
                     _ => None,
                 };
+                let mut pending = false;
                 for e in entries {
-                    items.push(self.member(e, destination, site)?);
+                    if destination.is_none() && matches!(e, Expr::Empty(_, None)) {
+                        pending = true;
+                        items.push(Value::unknown(&Kind::Any));
+                    } else {
+                        items.push(self.member(e, destination, site)?);
+                    }
+                }
+                if pending {
+                    self.resolve_absences(entries.iter(), &mut items, false, site)?;
                 }
                 let element = self.key_domain(&items, checked)?;
                 return Ok(Value {
@@ -2071,6 +2165,29 @@ impl Frame<'_> {
                 checked,
                 unsigned_counts,
             } => {
+                if entries.is_empty() {
+                    let syntax = checked.source.as_ref().ok_or("missing empty map site")?;
+                    let schema = crate::source_semantics::checked_empty_map_schema(hint, syntax)?;
+                    let Some(kind @ Kind::Map(domain, _)) = hint else {
+                        return Err("expected a checked map destination".into());
+                    };
+                    if self.recording && self.checking() {
+                        let plan = Box::new(CheckedKeys {
+                            domain: *domain.clone(),
+                            inputs: Vec::new(),
+                            empty_schema: Some(Box::new(schema)),
+                        });
+                        if let Err(other) = checked.set(plan)
+                            && checked.get() != Some(&other)
+                        {
+                            return Err("conflicting empty map kinds".into());
+                        }
+                    }
+                    return Ok(Value {
+                        kind: kind.clone(),
+                        data: Data::Items(Vec::new()),
+                    });
+                }
                 let count_kind = Kind::Numeric(NumericKind::scalar(Repr::U64));
                 let (key_kind, value_kind) =
                     Self::map_receivers(hint, &count_kind, *unsigned_counts);
@@ -2089,7 +2206,13 @@ impl Frame<'_> {
                     return Err("duplicate key".into());
                 }
                 self.flow.may_fail |= !items.iter().all(Value::materialized);
-                let kind = Kind::Map(Box::new(domain), Box::new(common(&values)?));
+                let kind =
+                    Kind::Map(
+                        Box::new(domain),
+                        Box::new(common(&values).map_err(|e| {
+                            e.receiver("source-semantics/incompatible-map-value-kind")
+                        })?),
+                    );
                 items.extend(values);
                 kind
             }
@@ -2217,6 +2340,13 @@ impl Frame<'_> {
                 // unrelated row, and reject transfers of any outer owner.
                 let mut scope = BindingScope::default();
                 let mut body = Frame::new(self.module, self.depth);
+                // While checking a use inside the loop an element may vary
+                // between iterations. Substitute its collection dependencies
+                // only at the yield, using the ordinary formal substitution.
+                body.formals = self.formals.clone();
+                let mut arguments: Vec<_> = (0..body.formals.len()).map(Signal::formal).collect();
+                let mut control = Signal::constant();
+                let mut yielded = Signal::default();
                 body.enclosing_machine = self.enclosing_machine;
                 body.recording = self.recording;
                 body.reads = self.reads.take();
@@ -2233,6 +2363,7 @@ impl Frame<'_> {
                         match step {
                             Clause::Filter(test) => {
                                 body.receive(test, Some(&Kind::Bool), Destination::Operand)?;
+                                control.select(&body.signal(test).substitute(&arguments));
                             }
                             Clause::Define(stmt) => {
                                 let Form::Define {
@@ -2296,7 +2427,16 @@ impl Frame<'_> {
                                     names: pattern.names.clone(),
                                     item: item.kind.clone(),
                                 });
+                                let input = body.signal(source).substitute(&arguments);
+                                control.select(&input);
                                 body.bind_generator_item(pattern, fields, Some(&mut scope))?;
+                                for name in &pattern.names {
+                                    let index = arguments.len();
+                                    body.formals.push(Signal::default());
+                                    arguments.push(input.project_unknown());
+                                    *body.locals.bindings.get_mut(name).unwrap().signal =
+                                        Signal::formal(index);
+                                }
                                 bound.extend(pattern.names.iter().map(String::as_str));
                                 if first.is_none() {
                                     first = Some(collection);
@@ -2333,6 +2473,16 @@ impl Frame<'_> {
                         {
                             return Err(format!("repeated transfer of {name}").into());
                         }
+                    }
+                    if body.recording && body.checking() {
+                        let nonempty = !filtered
+                            && CheckedIteration::fixed_product(&sources)
+                                .is_some_and(|count| count > 0);
+                        yielded = body
+                            .signal(value)
+                            .substitute(&arguments)
+                            .collected(nonempty);
+                        yielded.select(&control);
                     }
                     Ok::<_, CheckError>(result)
                 });
@@ -2417,6 +2567,7 @@ impl Frame<'_> {
                 if self.recording && self.checking() {
                     site.get_or_init(|| {
                         Box::new(instruction::CheckedIteration {
+                            signal: Box::new(yielded),
                             order,
                             sources,
                             blocks: blocks.clone(),

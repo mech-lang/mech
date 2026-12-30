@@ -76,6 +76,12 @@ impl Scalars<'_> {
         if a == b || (matches!(**b, Kind::Matrix(..)) && b.accepts(a)) {
             return Ok(edge);
         }
+        if matches!(b.as_ref(), Kind::Option(payload) if payload == a) {
+            let element = self.cell_schema(b)?;
+            return self
+                .builder
+                .conform_matrix_block(edge, &element, self.syntax, false);
+        }
         if **b == Kind::String && matches!(**a, Kind::Numeric(_) | Kind::Bool) {
             let mut expected = self.builder.schema_draft_of(edge)?.into_owned();
             let SchemaBody::Matrix { element, .. } = &mut expected.body else {
@@ -235,7 +241,7 @@ impl Scalars<'_> {
                 let plan = checked
                     .get()
                     .ok_or_else(|| self.error("missing checked set keys"))?;
-                if let Some(schema) = &plan.empty_set {
+                if let Some(schema) = &plan.empty_schema {
                     if &plan.domain != element.as_ref() {
                         return Err(self.error("incompatible empty set keys"));
                     }
@@ -279,6 +285,10 @@ impl Scalars<'_> {
                     .get()
                     .filter(|p| &p.domain == k.as_ref())
                     .ok_or_else(|| self.error("missing checked map keys"))?;
+                if let Some(schema) = &plan.empty_schema {
+                    let syntax = checked.source.as_ref().unwrap_or(self.syntax);
+                    return Ok(self.builder.empty_map(*schema.clone(), syntax));
+                }
                 let values = entries
                     .iter()
                     .zip(&plan.inputs)

@@ -903,13 +903,28 @@ impl Verify<'_> {
         if let Some(syntax) = empty {
             let expected = crate::source_semantics::checked_empty_set_schema(&keys.domain, syntax)
                 .map_err(|e| Failure(Some(syntax.clone()), e.to_string()))?;
-            if count != 0 || keys.empty_set.as_deref() != Some(&expected) {
+            if count != 0 || keys.empty_schema.as_deref() != Some(&expected) {
                 return Err(Failure(
                     site.source.clone(),
                     "inconsistent empty set schema".into(),
                 ));
             }
-        } else if keys.empty_set.is_some() || count == 0 {
+        } else if let Some(syntax) = site.source.as_ref()
+            && syntax.kind() == mech_syntax::document::SyntaxKind::EmptyMap
+        {
+            let invalid = || Failure(site.source.clone(), "inconsistent empty map schema".into());
+            let schema = keys.empty_schema.as_deref().ok_or_else(invalid)?;
+            let kind =
+                payload_kind(&schema.body, &schema.dimension_parameters).map_err(|_| invalid())?;
+            let expected = crate::source_semantics::checked_empty_map_schema(Some(&kind), syntax)
+                .map_err(|_| invalid())?;
+            if count != 0
+                || *schema != expected
+                || !matches!(kind, Kind::Map(key, _) if *key == keys.domain)
+            {
+                return Err(invalid());
+            }
+        } else if keys.empty_schema.is_some() || count == 0 {
             return Err(Failure(
                 site.source.clone(),
                 "unexpected empty set schema".into(),
@@ -1740,8 +1755,11 @@ impl Verify<'_> {
                     ));
                 }
             }
-            Expr::Empty(site) => {
-                if !matches!(self.record(site, "empty literal")?, Kind::Option(_)) {
+            Expr::Empty(site, declaration) => {
+                let storage = self.record(site, "empty literal")?;
+                if !matches!(storage, Kind::Option(_))
+                    || declaration.as_deref().is_some_and(|k| k != storage)
+                {
                     return Err(Failure(
                         site.source.clone(),
                         "empty literal needs an option".into(),
@@ -3575,7 +3593,7 @@ out := take(n,a,b)"#,
         for changed in [false, true] {
             let mut module = Module::compile("empty", "slot<u8?> := _", &[]).unwrap();
             let Form::Define {
-                value: Expr::Empty(site),
+                value: Expr::Empty(site, _),
                 ..
             } = &mut module.globals[0].form
             else {
@@ -3636,7 +3654,7 @@ result := "x" |3> log(@out, _)"#;
                     empty
                         .set(Box::new(Kind::Option(Box::new(Kind::String))))
                         .unwrap();
-                    args[1] = Expr::Empty(empty);
+                    args[1] = Expr::Empty(empty, None);
                 }
             }
             *checked = Site::at(&anchor);
@@ -3999,11 +4017,11 @@ out := measure(@feed)"#,
             assert!(matches!(&plan.domain, Kind::Matrix(_, axes)
                 if axes.as_slice() == [Size::Fixed(1), Size::Any]));
             match change {
-                0 => plan.empty_set = None,
+                0 => plan.empty_schema = None,
                 1 => plan.domain = Kind::Bool,
                 _ => {
                     let mech_core::SchemaBody::Set { cardinality, .. } =
-                        &mut plan.empty_set.as_mut().unwrap().body
+                        &mut plan.empty_schema.as_mut().unwrap().body
                     else {
                         panic!()
                     };

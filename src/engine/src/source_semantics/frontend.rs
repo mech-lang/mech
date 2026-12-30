@@ -2744,6 +2744,43 @@ fn require_keyable_map_key(
     Ok(())
 }
 
+fn empty_map_schema(
+    expected: Option<&SchemaDraft>,
+    syntax: &SyntaxNode,
+) -> Result<SchemaDraft, SourceSemanticError> {
+    let Some(SchemaDraft {
+        dimension_parameters,
+        body: SchemaBody::Map { key, value, .. },
+    }) = expected
+    else {
+        return Err(SourceSemanticError {
+            code: "source-semantics/unresolved-map-entry-kind",
+            message: "empty map literals require explicit key and value kinds".to_owned(),
+            anchor: SourceSemanticAnchor::for_node(syntax),
+        });
+    };
+    require_keyable_map_key(key, dimension_parameters, syntax)?;
+    Ok(SchemaDraft {
+        dimension_parameters: dimension_parameters.clone(),
+        body: SchemaBody::Map {
+            key: key.clone(),
+            value: value.clone(),
+            cardinality: CardinalitySpec::Exact(DimensionExpr::Constant(0)),
+        },
+    })
+}
+
+pub(crate) fn checked_empty_map_schema(
+    kind: Option<&crate::draft16::Kind>,
+    syntax: &SyntaxNode,
+) -> Result<SchemaDraft, SourceSemanticError> {
+    let schema = kind
+        .filter(|k| !k.affine() && !k.has_parameters())
+        .map(|k| SemanticBuilder::checked_payload_schema(k, syntax))
+        .transpose()?;
+    empty_map_schema(schema.as_ref(), syntax)
+}
+
 pub(crate) fn unresolved_empty_set(syntax: &SyntaxNode) -> SourceSemanticError {
     SourceSemanticError {
         code: "source-semantics/unresolved-set-element-kind",
@@ -4401,6 +4438,7 @@ impl KindPaths {
             Kind::String => BuiltinScalarKind::String.kind_expr(),
             Kind::Bool => BuiltinScalarKind::Bool.kind_expr(),
             Kind::Index => KindExpr::Index,
+            Kind::Id => KindExpr::Id,
             Kind::Numeric(k) if k.unit.is_scalar() && k.repr.builtin().is_some() => {
                 let scalar = k.repr.builtin().ok_or_else(invalid)?;
                 match &k.interval {
@@ -4668,6 +4706,18 @@ impl DocumentTypes {
         else {
             return Ok(None);
         };
+        if let Some(KindValueSyntax::Scalar(scalar)) = annotation
+            .kind()
+            .and_then(|a| a.kind())
+            .and_then(|k| k.value())
+            && let Some(range) = scalar.constraint()
+            && let Some(name) = scalar.name()
+        {
+            let name = node_text(name.syntax())?;
+            if builtin_kind_named(&name).is_some() {
+                integer_interval(&name, &range)?;
+            }
+        }
         if selected_integer_suffix(&number)?.is_none() {
             return Ok(None);
         }
@@ -4718,6 +4768,34 @@ impl DocumentTypes {
         if let Some(schema) = schema {
             self.kinds.insert(name.to_owned(), schema);
         }
+    }
+
+    /// Atom annotations own a nominal path. Read it from the retained
+    /// kind and keep enum references on the ordinary declaration path.
+    pub(crate) fn atom_annotation(
+        &self,
+        annotation: &KindAnnotationSyntax,
+    ) -> Result<Option<crate::draft16::Kind>, SourceSemanticError> {
+        use crate::draft16::Kind;
+        let Some(kind) = annotation.kind().and_then(|a| a.kind()) else {
+            return Ok(None);
+        };
+        if !matches!(
+            kind.value(),
+            Some(KindValueSyntax::Atom(_) | KindValueSyntax::Any(_))
+        ) {
+            return Ok(None);
+        }
+        let (kind, _) = annotation_kind_expr(annotation, &self.kinds)?;
+        Ok(match kind {
+            KindExpr::Atom(key) => Some(Kind::Atom(key)),
+            KindExpr::Option(inner) => match *inner {
+                KindExpr::Atom(key) => Some(Kind::Option(Box::new(Kind::Atom(key)))),
+                KindExpr::Wildcard => Some(Kind::Option(Box::new(Kind::Dynamic))),
+                _ => None,
+            },
+            _ => None,
+        })
     }
 
     pub(crate) fn resolve_tag(
@@ -7727,39 +7805,9 @@ impl SemanticBuilder {
             StructureValueSyntax::Tuple(value) => self.tuple(&value, expected),
             StructureValueSyntax::TupleStruct(value) => self.tuple_struct(&value, expected),
             StructureValueSyntax::EmptyMap(value) => {
-                let Some(SchemaDraft {
-                    dimension_parameters,
-                    body:
-                        SchemaBody::Map {
-                            key,
-                            value: element,
-                            ..
-                        },
-                }) = expected
-                else {
-                    return Err(SourceSemanticError {
-                        code: "source-semantics/unresolved-map-entry-kind",
-                        message: "empty map literals require explicit key and value kinds"
-                            .to_owned(),
-                        anchor: SourceSemanticAnchor::for_node(value.syntax()),
-                    });
-                };
-                require_keyable_map_key(key, dimension_parameters, value.syntax())?;
-                Ok(self.emit_with_schema_draft(
-                    "core/composite-pack",
-                    Vec::new(),
-                    SchemaDraft {
-                        dimension_parameters: dimension_parameters.clone(),
-                        body: SchemaBody::Map {
-                            key: key.clone(),
-                            value: element.clone(),
-                            cardinality: CardinalitySpec::Exact(DimensionExpr::Constant(0)),
-                        },
-                    },
-                    value.syntax(),
-                    "map",
-                    None,
-                ))
+                let syntax = value.syntax();
+                let schema = empty_map_schema(expected, syntax)?;
+                Ok(self.empty_map(schema, syntax))
             }
             StructureValueSyntax::EmptySet(value) => {
                 let Some(
@@ -8531,6 +8579,17 @@ impl SemanticBuilder {
             &SnapshotValidationContext::new(&schemas),
         )
         .ok()
+    }
+
+    fn empty_map(&mut self, schema: SchemaDraft, syntax: &SyntaxNode) -> PendingValue {
+        self.emit_with_schema_draft(
+            "core/composite-pack",
+            Vec::new(),
+            schema,
+            syntax,
+            "map",
+            None,
+        )
     }
 
     fn empty_set(&mut self, schema: SchemaDraft) -> PendingValue {
@@ -12322,7 +12381,7 @@ pub(crate) fn bare_decimal(syntax: &SyntaxNode) -> Option<String> {
     Some(source.replace('_', ""))
 }
 
-fn canonical_number_source(
+pub(crate) fn canonical_number_source(
     number: &mech_syntax::document::NumberSyntax,
 ) -> Result<String, SourceSemanticError> {
     canonical_numeric_text(number.syntax())
@@ -12474,6 +12533,15 @@ pub(crate) fn index_literal(source: &str) -> Option<std::num::NonZeroU64> {
     std::num::NonZeroU64::new(value)
 }
 
+pub(crate) fn explicitly_based_integer(number: &str) -> bool {
+    let magnitude = number.strip_prefix('-').unwrap_or(number);
+    ["0d", "0x", "0o", "0b"]
+        .into_iter()
+        .any(|prefix| magnitude.starts_with(prefix))
+        && !number.contains('/')
+        && mech_core::type_system::conversion::complex_literal_parts(number).is_none()
+}
+
 fn decode_number(
     source: &str,
     annotation: Option<BuiltinSchema>,
@@ -12543,10 +12611,7 @@ fn decode_number(
     }
     let number = source.as_str();
     let annotated = annotation.filter(|schema| *schema != BuiltinSchema::Dynamic);
-    let magnitude = number.strip_prefix('-').unwrap_or(number);
-    let explicitly_based = ["0d", "0x", "0o", "0b"]
-        .into_iter()
-        .any(|prefix| magnitude.starts_with(prefix));
+    let explicitly_based = explicitly_based_integer(number);
     let schema = if !explicitly_based && number.contains(['e', 'E']) {
         annotated.unwrap_or(BuiltinSchema::F64)
     } else {

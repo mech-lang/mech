@@ -33,7 +33,7 @@ impl Signal {
         }
     }
 
-    fn constant() -> Self {
+    pub(super) fn constant() -> Self {
         Self::contract(&Contract::Constant)
     }
 
@@ -99,6 +99,17 @@ impl Signal {
         out
     }
 
+    /// A yield contributes data only when at least one iteration must
+    /// succeed. The resulting collection has its own component layout.
+    pub(super) fn collected(mut self, nonempty: bool) -> Self {
+        self.parts.clear();
+        if nonempty {
+            self
+        } else {
+            self.project_unknown()
+        }
+    }
+
     pub fn part(&self, i: usize) -> Self {
         self.parts
             .get(i)
@@ -106,7 +117,7 @@ impl Signal {
             .unwrap_or_else(|| self.project_unknown())
     }
 
-    fn project_unknown(&self) -> Self {
+    pub(super) fn project_unknown(&self) -> Self {
         let mut result = self.clone();
         result.parts.clear();
         result.base.clear_current();
@@ -114,7 +125,7 @@ impl Signal {
         result
     }
 
-    fn substitute(&self, args: &[Self]) -> Self {
+    pub(super) fn substitute(&self, args: &[Self]) -> Self {
         if self.dependencies().any(|i| i >= args.len()) {
             return Self::default();
         }
@@ -302,7 +313,7 @@ impl Frame<'_> {
         };
         match value {
             Expr::Name(name) | Expr::Cast(name, ..) => read(name),
-            Expr::Empty(_)
+            Expr::Empty(..)
             | Expr::Literal(..)
             | Expr::Key(_)
             | Expr::IndexLiteral(_)
@@ -326,6 +337,22 @@ impl Frame<'_> {
                 let Some(call) = site.get() else {
                     return Signal::default();
                 };
+                // Use the operation selected by the checker. A shadowing
+                // function called length still uses its own summary.
+                if matches!(&call.target, Dispatch::Length)
+                    || matches!(&call.target, Dispatch::Catalog(op) if op.binding.name() == "sequence/length")
+                {
+                    return match call.signature.inputs.first().map(|p| &p.kind) {
+                        Some(Kind::Matrix(_, axes))
+                            if !axes.is_empty()
+                                && axes.iter().all(|axis| matches!(axis, Size::Fixed(_))) =>
+                        {
+                            Signal::constant()
+                        }
+                        Some(Kind::ExactSet(..)) => Signal::constant(),
+                        _ => many(args).project_unknown(),
+                    };
+                }
                 match &call.target {
                     Dispatch::Linked(_) => {
                         let inputs = call
@@ -347,24 +374,14 @@ impl Frame<'_> {
                     _ => many(args),
                 }
             }
-            Expr::Match(subject, arms, _) => {
-                let mut result: Option<Signal> = None;
-                let mut selector = self.signal(subject);
-                for arm in arms {
-                    let signal = self.signal(&arm.value);
-                    if let Some(guard) = &arm.guard {
-                        selector.select(&self.signal(guard));
-                    }
-                    if let Some(first) = &mut result {
-                        first.join(&signal)
-                    } else {
-                        result = Some(signal);
-                    }
-                }
-                let mut result = result.unwrap_or_default();
-                result.select(&selector);
-                result
-            }
+            Expr::Match(_, _, site) => site
+                .get()
+                .map(|plan| (*plan.signal).clone())
+                .unwrap_or_default(),
+            Expr::Comprehension { checked, .. } => checked
+                .get()
+                .map(|plan| (*plan.signal).clone())
+                .unwrap_or_default(),
             Expr::Tuple(values) => {
                 Signal::aggregate(values.iter().map(|v| (String::new(), self.signal(v))))
             }
@@ -385,8 +402,14 @@ impl Frame<'_> {
                 }
                 result
             }
-            Expr::Index(base, index, _) => {
-                let mut result = self.signal(base).project_unknown();
+            Expr::Index(base, index, site) => {
+                let subject = self.signal(base);
+                let mut result = site
+                    .get()
+                    .and_then(|selection| selection.tuple_ordinal)
+                    .and_then(|n| n.checked_sub(1))
+                    .and_then(|i| usize::try_from(i).ok())
+                    .map_or_else(|| subject.project_unknown(), |i| subject.part(i));
                 result.select(&self.signal(index));
                 result
             }
@@ -413,9 +436,7 @@ impl Frame<'_> {
                 }
                 result
             }
-            Expr::Port(..) | Expr::Pipe { .. } | Expr::Lambda(..) | Expr::Comprehension { .. } => {
-                Signal::default()
-            }
+            Expr::Port(..) | Expr::Pipe { .. } | Expr::Lambda(..) => Signal::default(),
         }
     }
 }

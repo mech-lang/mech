@@ -451,6 +451,11 @@ impl Module {
             // grouped value is transparent, while a tuple keeps its order.
             (K::Tuple | K::TuplePattern, _) => Expr::Tuple(list(n)?),
             (K::EmptySet, _) => Expr::Set(Vec::new(), Site::at(n)),
+            (K::EmptyMap, _) => Expr::Map {
+                entries: Vec::new(),
+                checked: Site::at(n),
+                unsigned_counts: false,
+            },
             (K::Set, _) => Expr::Set(list(n)?, Site::at(n)),
             (K::Record, entries) => {
                 let mut fields = Vec::with_capacity(entries.len());
@@ -617,7 +622,13 @@ impl Module {
     }
 
     fn resolve_number(&self, digits: String, suffix: Option<String>) -> CheckResult<Expr> {
-        let suffix = suffix.map(|k| self.kinds.suffix(&k)).transpose()?;
+        let suffix = match suffix {
+            Some(k) => Some(self.kinds.suffix(&k)?),
+            None if crate::source_semantics::explicitly_based_integer(&digits) => {
+                Some(Kind::Numeric(NumericKind::scalar(Repr::I64)))
+            }
+            None => None,
+        };
         if suffix == Some(Kind::Index) {
             return crate::source_semantics::index_literal(&digits)
                 .map(Expr::IndexLiteral)
@@ -658,7 +669,13 @@ impl Module {
                 )?),
             ))
         } else {
-            number_parts(&lit)?
+            match (number_parts(&lit)?, lit.value()) {
+                (Some((_, None)), Some(Value::Number(number))) => Some((
+                    crate::source_semantics::canonical_number_source(&number)?.replace('_', ""),
+                    None,
+                )),
+                (parts, _) => parts,
+            }
         };
         if let Some((digits, suffix)) = parts {
             let mut value = self.resolve_number(digits, suffix)?;
@@ -682,7 +699,13 @@ impl Module {
         if let Some(Value::Atom(atom)) = lit.value() {
             let annotation = lit
                 .annotation()
-                .map(|a| self.kinds.resolve(&kirby(a.syntax())?).map(Box::new))
+                .map(|a| -> CheckResult<_> {
+                    let kind = match self.types.atom_annotation(&a)? {
+                        Some(kind) => kind,
+                        None => self.kinds.resolve(&kirby(a.syntax())?)?,
+                    };
+                    Ok(Box::new(kind))
+                })
                 .transpose()?;
             return Ok(Expr::Tag {
                 name: text(atom.syntax())?.trim_start_matches(':').to_owned(),
@@ -691,11 +714,26 @@ impl Module {
                 checked: Site::at(n),
             });
         }
+        if let Some(Value::Empty(empty)) = lit.value() {
+            let declared = if let Some(annotation) = lit.annotation() {
+                let target = self.kinds.resolve(&kirby(annotation.syntax())?)?;
+                if !matches!(target, Kind::Option(_)) {
+                    return Err(CheckError::new(
+                        "source-semantics/incompatible-literal-kind",
+                        "empty literals require an optional kind annotation",
+                    )
+                    .at(empty.syntax()));
+                }
+                Some(Box::new(target))
+            } else {
+                None
+            };
+            return Ok(Expr::Empty(Site::at(empty.syntax()), declared));
+        }
         if lit.annotation().is_some() {
             return Err(unsupported(n).into());
         }
         match lit.value() {
-            Some(Value::Empty(_)) => Ok(Expr::Empty(Site::at(n))),
             Some(Value::Key(key)) => {
                 let name = key.identifier().ok_or_else(|| unsupported(n))?;
                 Ok(Expr::Key(text(name.syntax())?))

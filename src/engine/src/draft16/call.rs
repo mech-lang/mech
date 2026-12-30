@@ -340,6 +340,7 @@ impl Frame<'_> {
                     arms,
                     &kinds,
                     false,
+                    &(0..kinds.len()).map(Signal::formal).collect::<Vec<_>>(),
                     |frame, i| {
                         frame.read(sig.inputs[i].name.as_deref().ok_or("unnamed match input")?)
                     },
@@ -414,10 +415,18 @@ impl Frame<'_> {
         // the prefix may already have saturated the enclosing summary.
         let prefix = std::mem::take(&mut self.flow);
         let selected = checked.get().filter(|_| self.selecting).map(|p| &p.result);
+        let selector = self.signal(subject);
+        let fields = if kinds.len() == 1 {
+            vec![selector.clone()]
+        } else {
+            (0..kinds.len()).map(|i| selector.part(i)).collect()
+        };
+        let mut joined: Option<Signal> = None;
         let mut results = self.match_arms(
             arms,
             &kinds,
             activation,
+            &fields,
             |_, i| {
                 if kinds.len() > 1 {
                     Ok(value
@@ -438,6 +447,17 @@ impl Frame<'_> {
                 } else {
                     frame.receive(e, selected.or(expected), site)?
                 };
+                if frame.recording && frame.checking() {
+                    let mut signal = frame.signal(e);
+                    if let Some(guard) = &arm.guard {
+                        signal.select(&frame.signal(guard));
+                    }
+                    if let Some(prior) = &mut joined {
+                        prior.join(&signal);
+                    } else {
+                        joined = Some(signal);
+                    }
+                }
                 frame.transfer(e, &result, "match result")?;
                 exits.push(instruction::ArmExit {
                     guarded: arm.guard.is_some(),
@@ -476,9 +496,19 @@ impl Frame<'_> {
             {
                 k.clone()
             }
-            _ => aggregate::common(&results)?,
+            _ => aggregate::common(&results)
+                .map_err(|e| e.receiver("source-semantics/incompatible-match-result-kind"))?,
         };
+        let mut output = joined.unwrap_or_default();
+        if activation
+            || arms.len() != 1
+            || arms[0].guard.is_some()
+            || arms[0].structural().is_some()
+        {
+            output.select(&selector);
+        }
         let plan = instruction::CheckedMatch {
+            signal: Box::new(output),
             activation,
             subject: value.kind,
             result: result.clone(),
@@ -500,6 +530,7 @@ impl Frame<'_> {
         arms: &[Arm],
         kinds: &[&Kind],
         activation: bool,
+        fields: &[Signal],
         actual: impl Fn(&Self, usize) -> Result<Value>,
         mut result: impl FnMut(&mut Self, &Arm) -> Result<Value>,
         unknown: Option<&Kind>,
@@ -572,6 +603,10 @@ impl Frame<'_> {
                     }
                     scope.enter(&mut self.locals, name)?;
                     self.bind(name, Value::unknown(kind), false, false)?;
+                    if let [subject] = fields {
+                        *self.locals.bindings.get_mut(name).unwrap().signal =
+                            subject.project_unknown();
+                    }
                 }
             } else if arm.fields().len() != kinds.len() && !matches!(arm.fields(), [None]) {
                 return Err(CheckError::new(
@@ -590,6 +625,7 @@ impl Frame<'_> {
                     let value = actual(self, i)?;
                     scope.enter(&mut self.locals, name)?;
                     self.bind_input(name, value)?;
+                    *self.locals.bindings.get_mut(name).unwrap().signal = fields[i].clone();
                     continue;
                 }
                 if let Expr::Name(name) = expr
@@ -625,11 +661,12 @@ impl Frame<'_> {
             // Read all fields before a tuple pattern can hide an input.
             let values = arm
                 .tuple_names()
-                .map(|(i, name)| Ok((name, actual(self, i)?)))
+                .map(|(i, name)| Ok((i, name, actual(self, i)?)))
                 .collect::<Result<Vec<_>>>()?;
-            for (name, value) in values {
+            for (i, name, value) in values {
                 scope.enter(&mut self.locals, name)?;
                 self.bind(name, value, false, false)?;
+                *self.locals.bindings.get_mut(name).unwrap().signal = fields[i].clone();
             }
             if let Some(guard) = &arm.guard {
                 let test = self.receive(guard, Some(&Kind::Bool), Destination::Operand)?;
@@ -1075,12 +1112,20 @@ impl Frame<'_> {
                     "source-semantics/unknown-function",
                     format!("unknown function or inaccessible constructor {name}"),
                 );
-                // An installed operation without a visible binding fails at
-                // its name, before any argument is evaluated.
-                if let Some(host) = self.module.catalog.distribution.as_deref()
-                    && !host
-                        .exports_for_operation(mech_core::OperationId::from_name(name))
-                        .is_empty()
+                // Report an unresolved lexical name at the identifier. A
+                // missing module operation without a catalog entry still
+                // diagnoses the complete qualified invocation.
+                if (self.module.open_document
+                    || self
+                        .module
+                        .catalog
+                        .distribution
+                        .as_deref()
+                        .is_some_and(|host| {
+                            !host
+                                .exports_for_operation(mech_core::OperationId::from_name(name))
+                                .is_empty()
+                        }))
                     && let Some(call) = site
                         .and_then(|s| s.source.clone())
                         .and_then(FunctionCallSyntax::cast)
@@ -1163,6 +1208,10 @@ impl Frame<'_> {
                     && let Some(schema) = &contexts[order.parameter(i)]
                 {
                     Some(catalog::input_kind(schema, true)?)
+                } else if matches!(symbol, Some(catalog::CatalogOperator::Transpose)) {
+                    // Transposition changes the axes. It is not an ordinal
+                    // receiver and cannot select unsigned range elements.
+                    None
                 } else {
                     arg.ordinal_range()
                 };
