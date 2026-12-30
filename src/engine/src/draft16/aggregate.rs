@@ -262,6 +262,42 @@ impl Value {
     }
 }
 
+/// Install a qualifier binding only after its source has been checked.
+/// Keep the original cell (including any move committed by that source)
+/// until the loop exits. Rebinding a name at the same level is an error.
+#[derive(Default)]
+pub(super) struct LoopScope {
+    saved: BTreeMap<String, Option<Binding>>,
+    moved: Option<BTreeSet<String>>,
+}
+
+impl LoopScope {
+    pub(super) fn enter(&mut self, locals: &mut State, name: &str) -> Result<()> {
+        if self.saved.contains_key(name) {
+            return Err(format!("duplicate binding {name}").into());
+        }
+        if let Some(moved) = &mut self.moved {
+            let prior = moved.remove(name);
+            if !prior && locals.bindings.get(name).is_some_and(|b| b.moved.is_some()) {
+                return Err(format!("repeated transfer of {name}").into());
+            }
+        }
+        self.saved
+            .insert(name.to_owned(), locals.bindings.remove(name));
+        Ok(())
+    }
+
+    fn restore(self, locals: &mut State) {
+        for (name, binding) in self.saved {
+            if let Some(binding) = binding {
+                locals.bindings.insert(name, binding);
+            } else {
+                locals.bindings.remove(&name);
+            }
+        }
+    }
+}
+
 // Project disjoint lexical slots from the same layout used for emission.
 // A failed length or equality test skips an item, just like a filter.
 pub(super) struct Projection {
@@ -1897,13 +1933,7 @@ impl Frame<'_> {
                 // A symbolic evaluation checks all paths, including an empty
                 // source. Lend it the enclosing scope instead of copying every
                 // unrelated row, and reject transfers of any outer owner.
-                let mut moved: BTreeSet<_> = self
-                    .locals
-                    .bindings
-                    .iter()
-                    .filter(|(_, b)| b.moved.is_some())
-                    .map(|(name, _)| name.clone())
-                    .collect();
+                let mut scope = LoopScope::default();
                 let mut body = Frame::new(self.module, self.depth);
                 body.enclosing_machine = self.enclosing_machine;
                 body.recording = self.recording;
@@ -1931,7 +1961,7 @@ impl Frame<'_> {
                                 else {
                                     return Err("expected an immutable collection binding".into());
                                 };
-                                body.statement(stmt, None)?;
+                                body.qualifier_statement(stmt, &mut scope)?;
                                 bound.push(name.as_str());
                             }
                             Clause::Generator(pattern, source) => {
@@ -1949,6 +1979,7 @@ impl Frame<'_> {
                                 };
                                 // A source runs once per enclosing item. Mark
                                 // moves at that level before entering its loop.
+                                let moved = scope.moved.get_or_insert_with(BTreeSet::new);
                                 if sources.is_empty() {
                                     moved.extend(
                                         body.locals
@@ -1982,11 +2013,8 @@ impl Frame<'_> {
                                     names: pattern.names.clone(),
                                     item: item.kind.clone(),
                                 });
-                                let mut count = 0;
-                                let result =
-                                    body.bind_generator_item(pattern, fields, Some(&mut count));
-                                bound.extend(pattern.names.iter().take(count).map(String::as_str));
-                                result?;
+                                body.bind_generator_item(pattern, fields, Some(&mut scope))?;
+                                bound.extend(pattern.names.iter().map(String::as_str));
                                 if first.is_none() {
                                     first = Some(collection);
                                 }
@@ -1997,16 +2025,14 @@ impl Frame<'_> {
                     for (name, b) in &body.locals.bindings {
                         if b.moved.is_some()
                             && !bound[level..].contains(&name.as_str())
-                            && !moved.contains(name)
+                            && !scope.moved.as_ref().is_some_and(|moved| moved.contains(name))
                         {
                             return Err(format!("repeated transfer of {name}").into());
                         }
                     }
                     Ok::<_, CheckError>(result)
                 })();
-                for name in bound {
-                    body.locals.bindings.remove(name);
-                }
+                scope.restore(&mut body.locals);
                 self.reads = body.reads;
                 self.locals = body.locals;
                 self.locals.last = outer_last;
@@ -2168,12 +2194,12 @@ impl Frame<'_> {
         &mut self,
         pattern: &instruction::GeneratorPattern,
         fields: Vec<Value>,
-        mut bound: Option<&mut usize>,
+        mut scope: Option<&mut LoopScope>,
     ) -> Result<()> {
         for (name, value) in pattern.names.iter().zip(fields) {
-            if let Some(count) = bound.as_deref_mut() {
+            if let Some(scope) = scope.as_deref_mut() {
+                scope.enter(&mut self.locals, name)?;
                 self.bind(name, value, false, false)?;
-                *count += 1;
             } else {
                 let b = self.locals.bindings.get_mut(name).unwrap();
                 b.value = value;
@@ -2214,15 +2240,14 @@ impl Frame<'_> {
                 };
             }
             Clause::Define(stmt) => {
-                let Form::Define { name, .. } = &stmt.form else {
-                    return Err("missing collection binding".into());
-                };
+                let mut scope = LoopScope::default();
                 let line = self.line;
                 let last = self.locals.last.take();
                 let facts = self.facts.clone();
-                self.statement(stmt, None)?;
-                let result = self.comprehension_items(rest, sources, first, value, items);
-                self.locals.bindings.remove(name);
+                let result = self
+                    .qualifier_statement(stmt, &mut scope)
+                    .and_then(|()| self.comprehension_items(rest, sources, first, value, items));
+                scope.restore(&mut self.locals);
                 self.facts = facts;
                 self.line = line;
                 self.locals.last = last;
@@ -2263,37 +2288,40 @@ impl Frame<'_> {
         }
         // Rebind just the iterator cells. The checked body proved that
         // outer owners cannot be consumed repeatedly.
-        let mut bound = 0;
-        let mut known = true;
-        for x in xs.iter() {
-            #[cfg(test)]
-            if let Some(env) = self.environment {
-                env.charge(1)?;
+        let mut scope = LoopScope::default();
+        let facts = self.facts.clone();
+        let result = (|| {
+            let mut first = true;
+            for x in xs.iter() {
+                #[cfg(test)]
+                if let Some(env) = self.environment {
+                    env.charge(1)?;
+                }
+                let Some(Projection { fields, .. }) = plan.layout.project(x)? else {
+                    continue;
+                };
+                self.bind_generator_item(pattern, fields, first.then_some(&mut scope))?;
+                first = false;
+                #[cfg(test)]
+                let before = (items.len(), items.capacity());
+                if !self.comprehension_items(rest, sources, None, value, items)? {
+                    return Ok(false);
+                }
+                #[cfg(test)]
+                if let Some(p) = filter
+                    && items.len() > before.0
+                {
+                    p.record(|s| {
+                        s.filter_emitted += 1;
+                        s.filter_growths += usize::from(items.capacity() > before.1);
+                    });
+                }
             }
-            let Some(Projection { fields, .. }) = plan.layout.project(x)? else {
-                continue;
-            };
-            self.bind_generator_item(pattern, fields, (bound == 0).then_some(&mut bound))?;
-            #[cfg(test)]
-            let before = (items.len(), items.capacity());
-            if !self.comprehension_items(rest, sources, None, value, items)? {
-                known = false;
-                break;
-            }
-            #[cfg(test)]
-            if let Some(p) = filter
-                && items.len() > before.0
-            {
-                p.record(|s| {
-                    s.filter_emitted += 1;
-                    s.filter_growths += usize::from(items.capacity() > before.1);
-                });
-            }
-        }
-        for name in pattern.names.iter().take(bound) {
-            self.locals.bindings.remove(name);
-        }
-        Ok(known)
+            Ok(true)
+        })();
+        scope.restore(&mut self.locals);
+        self.facts = facts;
+        result
     }
 
     pub(super) fn range(

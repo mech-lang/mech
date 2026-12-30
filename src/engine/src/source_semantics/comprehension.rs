@@ -3610,6 +3610,30 @@ fn mixed_qualifiers_guard_local_definitions_and_dependent_sources() {
     not(feature = "no_std")
 ))]
 #[test]
+fn shadowing_reads_the_outer_source_then_restores_its_binding() {
+    use mech_core::ValueDataDraft::{Matrix, U64};
+
+    for body in [
+        "inner := [x | x <- x]",
+        "inner := [x | i <- [1u64 2u64], x := x[i]]",
+    ] {
+        let source =
+            format!("x := [3u64 4u64]\n{body}\nanswer := [inner[1] inner[2] x[1] x[2]]\nanswer");
+        check_collection_outputs(&source, Matrix(Box::new([U64(3), U64(4), U64(3), U64(4)])));
+    }
+    check_collection_outputs(
+        "pairs := [(1u64,2u64) (3u64,3u64)]\nanswer := [x | (x,x) <- pairs]\nanswer",
+        Matrix(Box::new([U64(3)])),
+    );
+}
+
+#[cfg(all(
+    test,
+    feature = "resident-artifact",
+    feature = "compiler",
+    not(feature = "no_std")
+))]
+#[test]
 fn checked_tuple_generators_bind_fields_in_pattern_order() {
     use mech_core::ValueDataDraft::{Matrix, U64};
 

@@ -1326,6 +1326,7 @@ impl Verify<'_> {
                                 return Err(invalid());
                             }
                             self.block(std::slice::from_ref(stmt.as_ref()), None, None)?;
+                            seen.remove(name);
                             continue;
                         }
                         Clause::Generator(pattern, source) => (pattern, source),
@@ -1371,6 +1372,11 @@ impl Verify<'_> {
                         || aggregate::element_kind(base, None).as_deref() != Ok(&binding.item)
                     {
                         return Err(invalid());
+                    }
+                    // A qualifier can shadow a binding used by its own source.
+                    // Later reads refer to a distinct lexical cell.
+                    for name in &binding.names {
+                        seen.remove(name);
                     }
                 }
                 if plan.sources.is_empty() || sources.next().is_some() {
@@ -3583,6 +3589,21 @@ out := measure(@feed)"#,
                 error.contains("external writes forbidden in a comprehension"),
                 "{error}"
             );
+        }
+    }
+
+    #[test]
+    fn shadowing_cannot_hide_a_transfer_of_an_enclosing_owner() {
+        for (body, reason) in [
+            ("out := [x | x <- x]\nagain := x", "stale owner x"),
+            ("out := [x | i <- [1 2], x <- x]", "repeated transfer of x"),
+            ("out := [x | x <- x, i <- [1 2]]", "repeated transfer of x"),
+        ] {
+            let source = format!("<ticket!> ::= <u64>\nx := [ticket(1)]\n{body}");
+            let reason_found = Module::compile("owners", &source, &[])
+                .err()
+                .expect("a shadow cannot duplicate an owner");
+            assert!(reason_found.contains(reason), "{body}: {reason_found}");
         }
     }
 

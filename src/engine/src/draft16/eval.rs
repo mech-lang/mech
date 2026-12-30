@@ -525,7 +525,7 @@ impl<'a> Frame<'a> {
     /// A document constraint guards publication of a complete candidate.
     /// Its truth is checked by the resident even when statically known.
     pub(super) fn check_document_statement(&mut self, stmt: &Statement) -> Result<()> {
-        self.statement_in(stmt, None, true).map_err(|e| {
+        self.statement_in(stmt, None, true, None).map_err(|e| {
             stmt.diagnostic(e)
                 .context(format_args!("line {}", stmt.line))
         })
@@ -536,7 +536,16 @@ impl<'a> Frame<'a> {
         stmt: &Statement,
         output: Option<(&[String], &Kind)>,
     ) -> Result<()> {
-        self.statement_in(stmt, output, false)
+        self.statement_in(stmt, output, false, None)
+            .map_err(|e| stmt.diagnostic(e))
+    }
+
+    pub(super) fn qualifier_statement(
+        &mut self,
+        stmt: &Statement,
+        scope: &mut aggregate::LoopScope,
+    ) -> Result<()> {
+        self.statement_in(stmt, None, false, Some(scope))
             .map_err(|e| stmt.diagnostic(e))
     }
 
@@ -545,6 +554,7 @@ impl<'a> Frame<'a> {
         stmt: &Statement,
         output: Option<(&[String], &Kind)>,
         published: bool,
+        scope: Option<&mut aggregate::LoopScope>,
     ) -> Result<()> {
         #[cfg(test)]
         if let Some(env) = self.environment {
@@ -709,6 +719,9 @@ impl<'a> Frame<'a> {
                 }
                 #[cfg(test)]
                 let v = self.snapshot_value(v, *mutable);
+                if let Some(scope) = scope {
+                    scope.enter(&mut self.locals, name)?;
+                }
                 self.bind(name, v.clone(), *mutable, false)?;
                 if let Some(plan) = proof {
                     self.facts.checked_interval(name, &plan)?;
