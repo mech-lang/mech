@@ -719,6 +719,8 @@ impl<'a> Frame<'a> {
                 }
                 #[cfg(test)]
                 let v = self.snapshot_value(v, *mutable);
+                let integer_grid =
+                    !external && !*mutable && dest.is_none() && self.integer_grid(value);
                 if let Some(scope) = scope {
                     scope.enter(&mut self.locals, name)?;
                 }
@@ -735,11 +737,7 @@ impl<'a> Frame<'a> {
                 }
                 let binding = self.locals.bindings.get_mut(name).unwrap();
                 binding.constant = constant;
-                binding.integer_grid = constant
-                    && !external
-                    && dest.is_none()
-                    && matches!(value, Expr::Matrix(rows, _) if rows.iter().flatten().all(|cell|
-                        matches!(cell, Expr::Number(n, None, _) if n.is_open_integer_literal())));
+                binding.integer_grid = integer_grid;
                 if *mutable
                     && matches!(dest, Some(Kind::Matrix(_, axes))
                     if axes.is_empty() || axes.contains(&Size::Any))

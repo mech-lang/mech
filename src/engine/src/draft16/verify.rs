@@ -1176,7 +1176,7 @@ impl Verify<'_> {
                             !element.affine() && match cell.as_ref() {
                                 Kind::Bool => matches!(result.as_slice(), [Size::Fixed(_) | Size::Any, Size::Fixed(1)]),
                                 kind if instruction::CheckedSelection::gather_cell(shape, kind, axes) =>
-                                    instruction::CheckedSelection::gather_axes(shape, axes, i.linear_selector(write)) == *result,
+                                    instruction::CheckedSelection::gather_axes(shape, axes, i.linear_selector(write, axes)) == *result,
                                 _ => false,
                             })
                         }
@@ -4405,6 +4405,52 @@ out := measure(@feed)"#,
             source.replace("1..=4", "[1m 2m 3m 4m]"),
         ] {
             assert!(Module::compile("bad", &invalid, &[]).is_err(), "{invalid}");
+        }
+    }
+
+    #[test]
+    fn filters_preserve_integral_lanes_without_fixing_the_population() {
+        let source =
+            "seed := 1..=3\nids := [x | x <- seed, x != 2]\nxs := [30 40 50]\nout := xs[ids]";
+        let module = Module::compile("rows", source, &[]).unwrap();
+        let ids = module.checked().get("ids").unwrap().kind();
+        let Kind::Matrix(element, axes) = ids else {
+            panic!()
+        };
+        assert_eq!(**element, Kind::Numeric(NumericKind::scalar(Repr::F64)));
+        assert!(matches!(axes.as_slice(), [Size::Fixed(1), Size::Name(_)]));
+        let Form::Define {
+            value: Expr::Index(_, _, site),
+            ..
+        } = &module.globals.last().unwrap().form
+        else {
+            panic!()
+        };
+        let site = site.get().unwrap();
+        assert_eq!(
+            site.indices,
+            Some(Kind::Matrix(
+                Box::new(Kind::Numeric(NumericKind::scalar(Repr::U64))),
+                axes.clone()
+            ))
+        );
+        assert_eq!(
+            site.result,
+            Kind::Matrix(element.clone(), vec![axes[1].clone(), Size::Fixed(1)])
+        );
+        let mut program = Program::default();
+        program.link(module).unwrap();
+        program.verify_checked(|_, msg| msg).unwrap();
+
+        for invalid in [
+            source.replace("1..=3", "1.0..=3"),
+            source.replace("1..=3", "1..0.5..=3"),
+            source.replace("seed :=", "~seed :="),
+            source.replace("ids :=", "~ids :="),
+            source.replace("[x |", "[x / 2 |"),
+            source.replace("x <- seed", "x<f64> <- seed"),
+        ] {
+            assert!(Module::compile("rows", &invalid, &[]).is_err(), "{invalid}");
         }
     }
 

@@ -1679,33 +1679,32 @@ impl Expr {
         matches!(self, Self::Number(n, None, _) if n.is_open() && n.unit().is_none())
     }
 
-    /// A directly supplied ordinal list reads a column, as does an inline
-    /// range. An update addresses occurrences in the selector's own layout.
-    pub(super) fn linear_selector(&self, write: bool) -> bool {
+    /// Linear reads of an inline list, live row or range yield a column.
+    /// A scatter consumes the selector's own layout in occurrence order.
+    pub(super) fn linear_selector(&self, write: bool, axes: &[Size]) -> bool {
         matches!(self, Self::Range(..))
             || (!write
-                && matches!(self, Self::Matrix(rows, _)
-                if rows.iter().flatten().all(Self::open_index_cell)))
+                && (matches!(axes, [Size::Fixed(1), Size::Name(_) | Size::Any])
+                    || matches!(self, Self::Matrix(rows, _)
+                        if rows.iter().flatten().all(Self::open_index_cell))))
     }
 
     /// Only an open, nonnegative integer range can inherit the ordinal
-    /// context of a generator, selector or argument.
+    /// context of a selector or argument. A generator alone supplies
+    /// no numeric context to its source.
+    pub(super) fn open_ordinal_range(&self) -> bool {
+        matches!(self, Self::Range(bounds, _, _) if bounds.iter().all(|arg|
+            matches!(arg, Self::Number(n, None, _)
+                if n.is_open_integer_literal() && n.as_u64().is_some())))
+    }
+
     pub(super) fn ordinal_range(&self) -> Option<Kind> {
-        let Self::Range(bounds, _, _) = self else {
-            return None;
-        };
-        bounds
-            .iter()
-            .all(|arg| {
-                matches!(arg, Self::Number(n, None, _)
-                if n.is_open() && n.unit().is_none() && n.as_u64().is_some())
-            })
-            .then(|| {
-                Kind::Matrix(
-                    Box::new(Kind::Numeric(NumericKind::scalar(Repr::U64))),
-                    vec![],
-                )
-            })
+        self.open_ordinal_range().then(|| {
+            Kind::Matrix(
+                Box::new(Kind::Numeric(NumericKind::scalar(Repr::U64))),
+                vec![],
+            )
+        })
     }
 
     fn parent_place(&self) -> Option<&Self> {

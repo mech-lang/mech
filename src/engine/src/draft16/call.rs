@@ -885,6 +885,7 @@ impl Frame<'_> {
         // need the argument kinds. In either case visit each argument once.
         let mut raw = Vec::with_capacity(args.len());
         let mut catalog = None;
+        let mut ordinal_input = None;
         // The receiver was evaluated to select the operation. Only a
         // projection also supplies a complete overload and conversions.
         let selected = receiver.and_then(|(value, selection)| {
@@ -948,15 +949,17 @@ impl Frame<'_> {
             }
             // Catalog overloads see arguments in parameter order. Keep the
             // evaluated values in source order for conversions and failures.
-            let (signature, checked, selected_order) = self.module.select_catalog_call(
+            let (signature, checked, selected_order, ordinal) = self.module.select_catalog_call(
                 op,
                 &raw,
                 selected,
                 site.and_then(|site| site.source.as_ref()),
                 layout,
                 |index| args[index].constant(self),
+                |index| self.integer_grid(&args[index]),
             )?;
             order = selected_order;
+            ordinal_input = ordinal;
             catalog = Some(checked);
             Value::unknown(&Kind::Function(signature))
         } else {
@@ -1090,7 +1093,13 @@ impl Frame<'_> {
             } else {
                 &specialized.inputs[position].kind
             };
-            let site = self.facts.argument_site(expr, &v.kind, destination);
+            let site = if ordinal_input == Some(index) {
+                // Only this occurrence has an integral-lane proof. Keep
+                // the same checked conversion as a matrix selector.
+                Destination::Operand
+            } else {
+                self.facts.argument_site(expr, &v.kind, destination)
+            };
             let exact = matches!((&v.kind, destination), (Kind::Numeric(from), Kind::Numeric(to))
                 if (from.unit != to.unit || to.interval.is_some())
                 && (to.repr.is_integer() || to.repr == Repr::R64)

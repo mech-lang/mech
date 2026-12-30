@@ -459,7 +459,7 @@ struct Binding {
     mutable: bool,
     borrowed: bool,
     constant: bool,
-    // A closed grid of bare integer literals can supply a checked selector.
+    // Filtering bare integer lanes preserves their eligibility as ordinals.
     // Its ordinary value still has the default matrix representation.
     integer_grid: bool,
     moved: Option<Box<OwnerMove>>,

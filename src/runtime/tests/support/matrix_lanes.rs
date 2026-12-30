@@ -25,6 +25,63 @@ fn check(rt: &mech_runtime::MechRuntime, axes: [u64; 2], expected: Data) {
     assert_eq!(output(rt), expected);
 }
 
+#[test]
+fn coordinate_updates_recheck_the_view_before_publishing() {
+    cpu(coordinates)
+}
+pub fn coordinates(ex: &GraphNumericBackend, opt: Optimizations) {
+    let deps = [
+        ("length", "scale(x<m>) => <m> := x.\n<+ scale"),
+        ("lib", "+> length/scale\n<+ scale"),
+    ];
+    let body = r#"~a<[f64]:2,3> := [1 2 3; 4 5 6]
+~row<i64> := 1
+~> tick {
+  a[2,2] += 1
+  a[[(1i64,-1i64) (row,-1i64)]] += [10 20]
+  row = 3i64
+}
+a[[(1,3) (-1,2)]]"#;
+    for prefix in ["", "d<m> := 1\n", "+> lib/scale\n"] {
+        let source = format!("{prefix}{body}");
+        on_modules(ex, opt, &source, Default::default(), &deps, |rt| {
+            assert_row(rt, &[3., 5.]);
+            rt.step_active_program().unwrap();
+            assert_row(rt, &[33., 6.]);
+            for _ in 0..2 {
+                let error = rt.step_active_program().err().expect("third row");
+                assert!(
+                    format!("{error:?}").contains("IndexOutOfRange"),
+                    "{error:?}"
+                );
+                assert_row(rt, &[33., 6.]);
+                assert_eq!(rt.resident_staged_effect_count(), Some(0));
+            }
+        });
+    }
+}
+
+#[test]
+fn filtered_integer_gathers_keep_live_column_lengths() {
+    cpu(filtered_positions)
+}
+pub fn filtered_positions(ex: &GraphNumericBackend, opt: Optimizations) {
+    let source = r#"~limit<f64> := 3
+~> tick { limit -= 1 }
+samples := 1..=3
+ids := [x | x <- samples, x <= limit]
+values := [10 20 30]
+values[ids]"#;
+    on_routes(ex, opt, source, |rt| {
+        for count in (0..=3).rev() {
+            if count < 3 {
+                rt.step_active_program().unwrap();
+            }
+            assert_rectangle(rt, [count as u64, 1], &[10., 20., 30.][..count]);
+        }
+    });
+}
+
 const PAIR: &str = r#"+> sequence
 keep(x<[m_f64]:1,3>, mask<[bool]:1,3>) => <[m_f64]:1,*k> :=
   [x[j] | j <- 1..=x_length, mask[j]].

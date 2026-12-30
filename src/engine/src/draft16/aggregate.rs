@@ -1103,6 +1103,50 @@ impl Frame<'_> {
         Ok(())
     }
 
+    /// Evidence about every possible lane, independent of the population
+    /// selected by this turn's filters. A computed yield, annotated pattern
+    /// or another binding cannot inherit the generator's literal context.
+    pub(super) fn integer_grid(&self, expr: &Expr) -> bool {
+        match expr {
+            Expr::Name(key) => self
+                .locals
+                .bindings
+                .get(key)
+                .is_some_and(|b| b.integer_grid),
+            Expr::Matrix(rows, _) => rows.iter().flatten().all(
+                |cell| matches!(cell, Expr::Number(n, None, _) if n.is_open_integer_literal()),
+            ),
+            Expr::Range(..) => expr.open_ordinal_range(),
+            Expr::Comprehension {
+                set: false,
+                value,
+                clauses,
+                ..
+            } => {
+                let Expr::Name(yielded) = value.as_ref() else {
+                    return false;
+                };
+                let mut source = None;
+                for clause in clauses {
+                    match clause {
+                        Clause::Filter(_) => (),
+                        Clause::Generator(pattern, input)
+                            if source.is_none()
+                                && pattern.root.is_none()
+                                && pattern.annotations.is_empty()
+                                && matches!(pattern.names.as_slice(), [name] if name == yielded) =>
+                        {
+                            source = Some(input);
+                        }
+                        _ => return false,
+                    }
+                }
+                source.is_some_and(|input| self.integer_grid(input))
+            }
+            _ => false,
+        }
+    }
+
     fn position_input(&mut self, index: &Expr, base: &Kind) -> Result<Value> {
         if let Expr::Range(bounds, terminal, site) = index
             && matches!(base, Kind::Matrix(..))
@@ -1142,15 +1186,9 @@ impl Frame<'_> {
             Expr::Matrix(rows, _) if rows.iter().flatten().all(Expr::open_index_cell) => {
                 Some(ordinal_matrix())
             }
-            Expr::Name(key)
-                if self
-                    .locals
-                    .bindings
-                    .get(key)
-                    .is_some_and(|b| b.integer_grid) =>
-            {
-                // A name already has storage. Convert only this occurrence,
-                // preserving its axes, order and repeated positions.
+            Expr::Name(_) | Expr::Comprehension { .. } if self.integer_grid(index) => {
+                // Keep the value representation. Convert only this use,
+                // including any activation-dependent number of positions.
                 return self.receive(index, Some(&ordinal_matrix()), Destination::Operand);
             }
             _ => index.ordinal_range(),
@@ -1323,8 +1361,8 @@ impl Frame<'_> {
             }
             let offsets = self.selector_offsets(&i, kind, len)?;
             return Ok(Selection::Indices {
+                range: index.linear_selector(write, axes),
                 kind: i.kind,
-                range: index.linear_selector(write),
                 offsets,
             });
         }
@@ -2203,13 +2241,7 @@ impl Frame<'_> {
         {
             b.value.share_matrix();
         }
-        let collection = self
-            .expr(
-                source,
-                source.ordinal_range().as_ref(),
-                Destination::Operand,
-            )?
-            .fixed()?;
+        let collection = self.expr(source, None, Destination::Operand)?.fixed()?;
         self.transfer(source, &collection, "comprehension")?;
         Ok(collection)
     }
@@ -2445,7 +2477,18 @@ impl Frame<'_> {
         };
         let inputs = numbers
             .iter()
-            .map(|n| n.resolved_kind(hint))
+            .map(|n| {
+                // A decimal spelling is a floating endpoint. Bare digits
+                // can inherit an integer peer without a promotion.
+                if n.is_open()
+                    && !n.is_open_integer_literal()
+                    && hint.is_some_and(|k| k.repr.is_integer())
+                {
+                    n.resolved_kind(None)
+                } else {
+                    n.resolved_kind(hint)
+                }
+            })
             .collect::<super::Result<Vec<_>>>()?;
         let mut repr = inputs[0].repr;
         for k in &inputs {
@@ -2455,7 +2498,7 @@ impl Frame<'_> {
             if !relative {
                 repr = repr.promote(k.repr).map_err(|error| {
                     CheckError::new(
-                        "source-semantics/incompatible-range-kind",
+                        "source-semantics/numeric-promotion-failed",
                         error.to_string(),
                     )
                 })?;

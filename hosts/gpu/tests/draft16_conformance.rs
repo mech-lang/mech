@@ -428,6 +428,8 @@ fn checked_call_boundaries() {
     each_numeric_executor(|name, executor, opt| {
         parity::platform_composition::check(executor, opt);
         tick_publication(executor, opt);
+        matrix_lanes::coordinates(executor, opt);
+        matrix_lanes::filtered_positions(executor, opt);
         matrix_lanes::dynamic(executor, opt);
         matrix_lanes::rectangles(executor, opt);
         matrix_lanes::rollback(executor, opt);

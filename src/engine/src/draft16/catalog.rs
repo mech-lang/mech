@@ -449,8 +449,9 @@ impl Module {
             syntax,
             &Default::default(),
             |_| false,
+            |_| false,
         )
-        .map(|(signature, selected, _)| (signature, selected))
+        .map(|(signature, selected, _, _)| (signature, selected))
     }
 
     pub(super) fn select_catalog_call(
@@ -461,10 +462,12 @@ impl Module {
         syntax: Option<&mech_syntax::document::SyntaxNode>,
         layout: &instruction::CallLayout,
         closed: impl Fn(usize) -> bool,
+        integer_grid: impl Fn(usize) -> bool,
     ) -> CheckResult<(
         Signature,
         Arc<CheckedCatalog>,
         crate::source_semantics::ArgumentOrder,
+        Option<usize>,
     )> {
         let name = binding.name();
         let host = self.catalog.distribution.as_deref();
@@ -511,6 +514,7 @@ impl Module {
         } else {
             None
         };
+        let mut ordinal_input = None;
         let (mut overload, rule) = if let Some(resolved) = projection {
             resolved
         } else {
@@ -542,6 +546,22 @@ impl Module {
                     .map_err(|e| format!("argument {} of {name}: {e}", i + 1))
                 })
                 .collect::<Result<Vec<_>>>()?;
+            // An unsigned selection count can supply the ordinal context
+            // to an integer grid, including a filtered one. Change only the
+            // overload input. The checked argument still owns its conversion.
+            if name == "combinatorics/n-choose-k"
+                && let [(position, source), (_, count)] = args
+                && let Kind::Matrix(element, axes) = &source.kind
+                && **element == Kind::Numeric(NumericKind::scalar(Repr::F64))
+                && count.kind == Kind::Numeric(NumericKind::scalar(Repr::U64))
+                && integer_grid(*position)
+            {
+                ordinal_input = Some(*position);
+                inputs[0] = argument(&Value::unknown(&Kind::Matrix(
+                    Box::new(count.kind.clone()),
+                    axes.clone(),
+                )))?;
+            }
             // Project both original values first, so a unit or a nominal
             // key cannot be erased by substituting its peer. Only the
             // overload sees the widened type. The call still records the
@@ -599,6 +619,7 @@ impl Module {
                 overload,
             }),
             order,
+            ordinal_input,
         ))
     }
 }
