@@ -168,7 +168,7 @@ impl Frame<'_> {
                     |frame, i| {
                         frame.read(sig.inputs[i].name.as_deref().ok_or("unnamed match input")?)
                     },
-                    |frame, e| frame.returned(e, sig, None),
+                    |frame, arm| frame.returned(&arm.value, sig, None),
                     Some(&sig.result),
                     &f.name,
                 )?
@@ -191,7 +191,11 @@ impl Frame<'_> {
             Kind::Tuple(items) => items.iter().collect::<Vec<_>>(),
             other => vec![other],
         };
-        let start = self.flow.sites.len();
+        let mut exits = Vec::with_capacity(arms.len());
+        // Track each arm before the flow join. An unbounded writer in
+        // the prefix may already have saturated the enclosing summary.
+        let prefix = std::mem::take(&mut self.flow);
+        let selected = checked.get().filter(|_| self.selecting).map(|p| &p.result);
         let mut results = self.match_arms(
             arms,
             &kinds,
@@ -206,25 +210,61 @@ impl Frame<'_> {
                     Ok(value.clone())
                 }
             },
-            |frame, e| {
-                let result = frame.receive(e, expected, site)?;
+            |frame, arm| {
+                let e = &arm.value;
+                // Match the ordinary frontend's bare-decimal rule. Delay
+                // fixing the magnitude until every peer has been checked.
+                let result = if expected.is_none() && selected.is_none() && arm.bare_integer {
+                    frame.expr(e, None, site)?
+                } else {
+                    frame.receive(e, selected.or(expected), site)?
+                };
                 frame.transfer(e, &result, "match result")?;
+                exits.push(instruction::ArmExit {
+                    guarded: arm.guard.is_some(),
+                    result: result.kind.clone(),
+                    destination: site,
+                    writes: frame.flow.writes() != Bound::ZERO,
+                });
                 Ok(result)
             },
-            checked.get().map(|plan| &plan.result).or(expected),
+            selected.or(expected),
             "expression",
         )?;
+        let branches = std::mem::replace(&mut self.flow, prefix);
+        self.flow.sequence(branches);
         if self.selecting {
             return results.pop().ok_or("missing match result".into());
         }
-        // No arm may supply a constant or a refinement for all the others.
-        let result = aggregate::common(&results)?;
+        let peer = results.iter().find_map(|v| match &v.kind {
+            Kind::Numeric(n) if n.unit.is_scalar() => Some(n.clone()),
+            _ => None,
+        });
+        for (exit, v) in exits.iter_mut().zip(&mut results) {
+            if v.kind == Kind::Any
+                && let Some(n) = v.number()
+            {
+                *v = Value::numeric(n.resolve(peer.as_ref())?);
+                exit.result = v.kind.clone();
+            }
+        }
+        // A declared open row receives each selected arm's actual width.
+        // The declaration never proves a fixed extent for a live source.
+        let result = match expected {
+            Some(k @ Kind::Matrix(_, axes))
+                if axes.iter().any(|a| !matches!(a, Size::Fixed(_)))
+                    && results.iter().all(|v| k.accepts(&v.kind)) =>
+            {
+                k.clone()
+            }
+            _ => aggregate::common(&results)?,
+        };
         let plan = instruction::CheckedMatch {
             subject: value.kind,
             result: result.clone(),
             destination: site,
-            guards: arms.iter().map(|arm| arm.guard.is_some()).collect(),
-            effectful: self.flow.sites.len() > start,
+            effectful: exits.iter().any(|exit| exit.writes),
+            exits,
         };
         plan.validate(arms)?;
         if self.recording && self.checking() {
@@ -240,7 +280,7 @@ impl Frame<'_> {
         arms: &[Arm],
         kinds: &[&Kind],
         actual: impl Fn(&Self, usize) -> Result<Value>,
-        mut result: impl FnMut(&mut Self, &Expr) -> Result<Value>,
+        mut result: impl FnMut(&mut Self, &Arm) -> Result<Value>,
         unknown: Option<&Kind>,
         name: &str,
     ) -> Result<Vec<Value>> {
@@ -290,12 +330,13 @@ impl Frame<'_> {
             // A later arm inherits all failed guard effects and moves,
             // but none of an exclusive arm's result evaluation.
             let prefix = self.flow.clone();
-            let saved = self.locals.clone();
+            let mut saved = self.locals.clone();
+            let first_input = self.free_inputs.as_ref().map(|(_, inputs)| inputs.len());
             let prior = self.facts.clone();
             if let Some(guard) = &arm.guard {
                 self.enter_guard(guard)?;
             }
-            results.push(result(self, &arm.value)?);
+            results.push(result(self, arm)?);
             if self.selecting {
                 return Ok(results);
             }
@@ -307,6 +348,15 @@ impl Frame<'_> {
                 }
             }
             flow.join(std::mem::replace(&mut self.flow, prefix));
+            // Source inputs are global declarations even when only a
+            // single branch reads them. Restore all other local state.
+            if let (Some(first), Some((_, inputs))) = (first_input, &self.free_inputs) {
+                for key in &inputs[first..] {
+                    if let Some(binding) = self.locals.bindings.get(key) {
+                        saved.bindings.insert(key.clone(), binding.clone());
+                    }
+                }
+            }
             self.locals = saved;
             self.facts = prior;
         }

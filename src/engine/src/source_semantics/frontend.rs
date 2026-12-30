@@ -12000,7 +12000,7 @@ fn bare_unsigned_decimal(syntax: &SyntaxNode) -> Option<u64> {
     bare_decimal(syntax)?.parse().ok()
 }
 
-fn bare_decimal(syntax: &SyntaxNode) -> Option<String> {
+pub(crate) fn bare_decimal(syntax: &SyntaxNode) -> Option<String> {
     let source = syntax.text().ok()?;
     let source = source.trim();
     let digits = source.strip_prefix('-').unwrap_or(source);

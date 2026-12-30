@@ -153,6 +153,7 @@ pub(crate) enum Body {
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Arm {
+    pub bare_integer: bool,
     pub patterns: Vec<Option<Expr>>,
     pub guard: Option<Expr>,
     pub value: Expr,
@@ -165,8 +166,16 @@ pub(crate) struct CheckedMatch {
     pub subject: Kind,
     pub result: Kind,
     pub destination: Destination,
-    pub guards: Vec<bool>,
+    pub exits: Vec<ArmExit>,
     pub effectful: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct ArmExit {
+    pub guarded: bool,
+    pub result: Kind,
+    pub destination: Destination,
+    pub writes: bool,
 }
 
 impl CheckedMatch {
@@ -895,6 +904,7 @@ impl Module {
     pub(super) fn lower_arm(&self, arm: syntax::Arm) -> Result<Arm> {
         let operand = |e: Option<_>| e.map(|e| self.resolve_operand(&e)).transpose();
         Ok(Arm {
+            bare_integer: crate::source_semantics::bare_decimal(&arm.value).is_some(),
             patterns: arm
                 .patterns
                 .into_iter()

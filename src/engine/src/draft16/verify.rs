@@ -196,7 +196,10 @@ impl instruction::CheckedMatch {
             StructuralCoveragePattern as Pattern, StructuralCoverageSpace as Space,
             StructuralPatternCoverage,
         };
-        if arms.len() != self.guards.len() || matches!(self.result, Kind::Any) {
+        if arms.len() != self.exits.len()
+            || matches!(self.result, Kind::Any)
+            || self.effectful != self.exits.iter().any(|exit| exit.writes)
+        {
             return Err("inconsistent match result".into());
         }
         let inputs = self.inputs();
@@ -209,9 +212,13 @@ impl instruction::CheckedMatch {
                 })
                 .collect(),
         ));
-        for (arm, &guarded) in arms.iter().zip(&self.guards) {
-            if arm.guard.is_some() != guarded {
-                return Err("inconsistent match guard".into());
+        for (arm, exit) in arms.iter().zip(&self.exits) {
+            let guarded = exit.guarded;
+            if arm.guard.is_some() != guarded
+                || exit.destination != self.destination
+                || (self.result != exit.result && !self.result.accepts(&exit.result))
+            {
+                return Err("inconsistent match exit".into());
             }
             if matches!(arm.patterns.as_slice(), [None]) {
                 if !guarded {
@@ -1237,7 +1244,7 @@ mod tests {
             assert!(Module::compile("bad", source, &[]).is_err(), "{source}");
         }
         let source = "flag := true\nx := (flag)? | true => true | false => false.\nx";
-        for change in 0..3 {
+        for change in 0..6 {
             let mut module = Module::compile("main", source, &[]).unwrap();
             let Form::Define {
                 value: Expr::Match(_, arms, site),
@@ -1250,7 +1257,17 @@ mod tests {
             match change {
                 0 => *site = Site::at(&node),
                 1 => arms[1].guard = Some(Expr::Bool(true)),
-                _ => arms[1].patterns[0] = Some(Expr::Bool(true)),
+                2 => arms[1].patterns[0] = Some(Expr::Bool(true)),
+                index => {
+                    let mut plan = site.get().unwrap().clone();
+                    match index {
+                        3 => plan.result = Kind::String,
+                        4 => plan.destination = Destination::Argument,
+                        _ => plan.effectful = true,
+                    }
+                    *site = Site::at(&node);
+                    site.set(plan).unwrap();
+                }
             }
             let mut program = Program::default();
             program.link(module).unwrap();
@@ -1277,6 +1294,22 @@ mod tests {
             )
         };
         let source = "x := 3u64 + sample\ny := sample + 1u64\ny";
+        let branch = |alternate: &str| {
+            check(&format!(
+                "flag := true\nx := (flag)? | true => sample + 1u64 | false => {alternate}.\nx"
+            ))
+        };
+        for alternative in ["0u64", "2u64 + sample"] {
+            let module = branch(alternative).unwrap();
+            assert_eq!(
+                module.host_inputs,
+                vec![(
+                    "sample".to_owned(),
+                    Kind::Numeric(NumericKind::scalar(Repr::U64))
+                )]
+            );
+        }
+        assert!(branch("sample == false").is_err());
         assert!(Module::compile("hidden", source, &[]).is_err());
         let module = check(source).unwrap();
         assert_eq!(

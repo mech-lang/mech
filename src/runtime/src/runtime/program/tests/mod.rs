@@ -3437,11 +3437,9 @@ fn ordered_expression_matches_guard_the_first_and_last_graph_edge() {
                     ModuleBuildOptions::new("test", "v0.4", "native", &[], &[]),
                 )
         };
-        for (index, expected) in [(1, true), (2, false), (3, true), (4, true)] {
-            let product = compile(&format!(
-                "{group}\ngroup-start([3u64; 3u64; 5u64],{index}u64,4u64)"
-            ))
-            .unwrap_or_else(|e| panic!("{prefix}{index}: {}", e.kind_message()));
+        let check = |source: &str, expected: ValueDataDraft| {
+            let product = compile(source)
+                .unwrap_or_else(|e| panic!("{prefix}{source}: {}", e.kind_message()));
             let decoded = decode_program_artifact_bytecode_v1(product.bytecode()).unwrap();
             for artifact in [product.artifact(), &decoded] {
                 let mut instance = mech_engine::resident::activate(
@@ -3458,11 +3456,39 @@ fn ordered_expression_matches_guard_the_first_and_last_graph_edge() {
                         .unwrap()
                         .canonical_data_draft()
                         .unwrap(),
-                    ValueDataDraft::Bool(expected),
-                    "{prefix}{index}"
+                    expected,
+                    "{prefix}{source}"
                 );
             }
+        };
+        for (index, expected) in [(1, true), (2, false), (3, true), (4, true)] {
+            check(
+                &format!("{group}\ngroup-start([3u64; 3u64; 5u64],{index}u64,4u64)"),
+                ValueDataDraft::Bool(expected),
+            );
         }
+        for arms in [
+            "| true => 18446744073709551615 | false => 0u64",
+            "| false => 0u64 | true => 18446744073709551615",
+        ] {
+            check(
+                &format!("flag := true\nx := (flag)? {arms}.\nx"),
+                ValueDataDraft::U64(u64::MAX),
+            );
+        }
+        assert!(compile("flag := true\nx := (flag)? | true => 0.0 | false => 0u64.\nx").is_err());
+        for (choice, width) in [("true", 2), ("false", 3)] {
+            check(
+                &format!(
+                    "choose(x<[f64]:1,2>,y<[f64]:1,3>,direct<bool>) => <[f64]:1,*> := (direct)? | true => x | false => y.\nrow := choose([1.0 2.0],[3.0 4.0 5.0],{choice})\nrow_length == {width}u64"
+                ),
+                ValueDataDraft::Bool(true),
+            );
+        }
+        check(
+            "flag := false\nx := (flag,true)? | (true,*) => 1u64 | (*,true) => 2u64 | * => 3u64.\nx",
+            ValueDataDraft::U64(2),
+        );
         let product = compile(&format!(
             "{group}\nchoice := sample + 0.0\nindex := (choice == 0.0)? | true => 1u64 | false => 5u64.\ngroup-start([3u64; 3u64; 5u64],index,4u64)"
         )).unwrap_or_else(|e| panic!("{prefix}{}",e.kind_message()));

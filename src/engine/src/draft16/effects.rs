@@ -659,6 +659,13 @@ impl Flow {
         }
         self.include(other);
     }
+    /// A selected branch follows the already checked prefix exactly once.
+    pub fn sequence(&mut self, mut next: Self) {
+        self.bound = Some(self.writes().sequence(next.writes()));
+        self.sites.append(&mut next.sites);
+        self.include(next);
+    }
+
     pub fn include(&mut self, other: Self) {
         for name in &other.observations {
             self.observe(name);
