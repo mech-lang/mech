@@ -41,6 +41,72 @@ impl DocumentUnit {
     }
 }
 
+#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+impl ResolvedDocuments {
+    /// Before planning a schema, prove a path of selected value exports
+    /// from a requested root. Merely importing a callable or kind does not
+    /// authorize its defining document to run a hidden turn. The linked
+    /// interfaces still determine the actual edges used for emission.
+    fn preflight_ordered_dependencies(&self, names: &BTreeMap<usize, String>) -> MResult<()> {
+        if self.units.len() == self.requested {
+            return Ok(());
+        }
+        // Walk producer first so a re-export retains the role of the
+        // original declaration, including when it is renamed.
+        let mut exports = vec![BTreeSet::<String>::new(); self.units.len()];
+        let mut edges = vec![BTreeSet::new(); self.units.len()];
+        for &id in &self.order {
+            let unit = &self.units[id];
+            let mut values = canonical_frontend(&unit.document)
+                .declared_root_values(&unit.document.document())
+                .map_err(|error| canonical_compilation_error(error.to_string()))?;
+            let mut selected = BTreeMap::new();
+            for (declaration, target) in &unit.imports {
+                // Only a uniquely bound value may make a hidden producer
+                // live. Repeated selections of the same origin are valid.
+                // Leave callable re-exports to the decoded interfaces.
+                if let crate::resolver::SourceImportKind::Single { name } = &declaration.kind
+                    && let Some(local) = declaration.selected_binding(name)
+                {
+                    let value = exports[*target].contains(name);
+                    if let Some((owner, key, prior_value)) =
+                        selected.insert(local.clone(), (*target, name, value))
+                        && (value || prior_value)
+                        && (owner, key) != (*target, name)
+                    {
+                        return Err(canonical_compilation_error(format!(
+                            "conflicting imports for {local}"
+                        )));
+                    }
+                }
+                for export in &exports[*target] {
+                    if let Some(binding) = declaration.selected_binding(export) {
+                        values.insert(binding);
+                        edges[id].insert(*target);
+                    }
+                }
+            }
+            exports[id] = unit
+                .index
+                .root
+                .program_exports()
+                .into_iter()
+                .map(|export| export.name)
+                .filter(|name| values.contains(name))
+                .collect();
+        }
+        let mut live: BTreeSet<_> = (0..self.requested).collect();
+        for &id in self.order.iter().rev() {
+            if live.contains(&id) {
+                live.extend(edges[id].iter().copied());
+            } else {
+                self.units[id].require_declaration_dependency(&names[&id])?;
+            }
+        }
+        Ok(())
+    }
+}
+
 pub struct ExecutableProgram {
     pub(in crate::runtime::program) artifact: Arc<ProgramArtifact>,
     pub(in crate::runtime::program) interactive: bool,
@@ -204,7 +270,12 @@ impl ProgramCompilerView<'_> {
                 .and_then(|uri| exports.get(uri.as_str()))
                 .ok_or_else(|| canonical_compilation_error(format!("missing module for {name}")))?;
             if let Some(item) = item {
-                Self::require_named_export(name, item, published)?;
+                let selector = Self::require_named_export(name, item, published)?;
+                if let Some(SourceImportAlias::Value(alias)) = &declaration.alias {
+                    let alias = alias.replace('⟨', "<").replace('⟩', ">");
+                    mech_engine::draft16::Module::check_selector_alias(&selector, &alias)
+                        .map_err(canonical_compilation_error)?;
+                }
             }
         }
         Ok(())
@@ -412,12 +483,6 @@ impl ProgramCompilerView<'_> {
                                 let mut exports = BTreeMap::new();
                                 for &index in &documents.order {
                                     let source = &documents.units[index];
-                                    // A hidden dependency cannot run a turn.
-                                    // Admit the entire closure before even an
-                                    // earlier root can ask for a schema.
-                                    if multiple && index >= documents.requested {
-                                        source.require_declaration_dependency(&names[&index])?;
-                                    }
                                     self.preflight_linked_imports(
                                         &source.index.root,
                                         &imports[index],
@@ -436,6 +501,9 @@ impl ProgramCompilerView<'_> {
                                         );
                                     }
                                 }
+                            }
+                            if multiple {
+                                documents.preflight_ordered_dependencies(&names)?;
                             }
                             let admitted = documents
                                 .units

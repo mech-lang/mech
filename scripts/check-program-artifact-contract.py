@@ -202,6 +202,26 @@ def validate_bytecode_sections(source: str, required: list[str]) -> list[str]:
     return failures
 
 
+COMPILER_BUILD = 'all(feature="compiler",not(feature="no_std"))'
+COMPILER_CFG = f"#[cfg({COMPILER_BUILD})]"
+FALLBACK_CFG = f"#[cfg(not({COMPILER_BUILD}))]"
+
+
+def compiler_code(source: str) -> str:
+    # Keep feature names in cfg predicates. A comment or ordinary string
+    # containing a route must not satisfy an owner check.
+    return re.sub(
+        r'//[^\n]*|/\*.*?\*/|(\bfeature\s*=\s*"[\w-]+")|"(?:\\.|[^"\\])*"',
+        r" \1 ", source, flags=re.S,
+    )
+
+
+def has_gated_owner(source: str, gate: str, owner: str) -> bool:
+    code = re.sub(r"\s+", "", compiler_code(source))
+    declaration = re.sub(r"\s+", "", owner)
+    return code.count(declaration) == 1 and gate + declaration in code
+
+
 def validate_compiler_owners(
     source: str,
     requirements: dict[str, tuple[str, ...]],
@@ -210,7 +230,7 @@ def validate_compiler_owners(
     single: tuple[str, ...] = (),
 ) -> list[str]:
     """Match ordered Rust calls within their owner, ignoring comments and strings."""
-    code = re.sub(r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"', " ", source, flags=re.S)
+    code = compiler_code(source)
     failures: list[str] = []
     for owner, steps in requirements.items():
         body = function_body(code, owner)
@@ -237,6 +257,11 @@ def validate_compiler_owners(
 def validate_import_resolution(documents: str, execution: str) -> list[str]:
     """One retained graph precedes any lookup of provider representatives."""
     failures = validate_compiler_owners(documents, {
+        "fn requires_source_linking(": (
+            "forunitin&self.units[self.requested..]{"
+            "ifcanonical_frontend(&unit.document).requires_source_linking(&unit.document.document())"
+            ".map_err(|e|canonical_compilation_error(e.to_string()))?{returnOk(true);}}Ok(false)",
+        ),
         "fn declared_imports<": (
             "for&idin&self.order{",
             "self.imports(unit,",
@@ -266,6 +291,8 @@ def validate_import_resolution(documents: str, execution: str) -> list[str]:
         ),
     }, forbidden=(".plan_read(", ".read(", "activate_external(", ".source_resolver.resolve("),
        single=(".resolve_import(", "ImportCache::new("))
+    if not has_gated_owner(execution, COMPILER_CFG, "pub(super) fn check_source_modules("):
+        failures.append("fn check_source_modules( must be limited to compiler builds")
     failures.extend(validate_compiler_owners(execution, {
         "fn admitted_import(": (
             "matchcache.entry(request){",
@@ -284,6 +311,23 @@ def validate_import_resolution(documents: str, execution: str) -> list[str]:
             ",uri),ieee,cache)?",
             "import_requires_source_dependency(declaration)",
             "RuntimeModuleDependencyMissingError",
+        ),
+        "fn preflight_ordered_dependencies(": (
+            "for&idin&self.order{",
+            "declared_root_values(&unit.document.document())",
+            "for(declaration,target)in&unit.imports{",
+            "selected.insert(local.clone(),(*target,name,value))",
+            "(value||prior_value)&&(owner,key)!=(*target,name)",
+            "returnErr(canonical_compilation_error(",
+            "forexportin&exports[*target]{",
+            "ifletSome(binding)=declaration.selected_binding(export){",
+            "values.insert(binding);edges[id].insert(*target);",
+            "exports[id]=unit.index.root.program_exports().into_iter()",
+            ".filter(|name|values.contains(name))",
+            "letmutlive:BTreeSet<_>=(0..self.requested).collect();",
+            "for&idinself.order.iter().rev(){iflive.contains(&id){",
+            "live.extend(edges[id].iter().copied());}else{",
+            "self.units[id].require_declaration_dependency(&names[&id])?;",
         ),
         "fn require_declaration_dependency(": (
             "program_imports()",
@@ -307,6 +351,7 @@ def validate_import_resolution(documents: str, execution: str) -> list[str]:
             "Some((owner,leaf))=>(owner,Some(leaf))",
             "imports.get(name).and_then(|uri|exports.get(uri.as_str()))",
             "Self::require_named_export(name,item,published)?",
+            "mech_engine::draft16::Module::check_selector_alias(&selector,&alias)",
         ),
         "fn checked_observation_schema(": (
             "self.checked_observation_value(planned,request)?",
@@ -334,9 +379,8 @@ def validate_import_resolution(documents: str, execution: str) -> list[str]:
             "files.push(targets);nested.push(selectors);",
             "for&idin&documents.order{",
             "ifmultiple||id>=documents.requested{",
-            "ifmultiple&&index>=documents.requested{",
-            "source.require_declaration_dependency(&names[&index])?",
             "self.preflight_linked_imports(",
+            "ifmultiple{documents.preflight_ordered_dependencies(&names)?;}",
             "documents.units.iter().map(",
             "self.canonical_document_requests(",
             "collect::<MResult<Vec<_>>>()?;",
@@ -389,6 +433,12 @@ def validate_canonical_compilation_product(program: str, runtime_compiler: str) 
         ),
     }, forbidden=(".plan(", ".plan_read(", ".read(", "activate_external(")))
 
+    # Linking depends on the resolved graph. Only the unlinked document
+    # projection may choose its frontend based on syntax.
+    admit = "self.admit_document_inputs(&graph,context,Some(frontend))?;"
+    if not has_gated_owner(runtime_compiler, FALLBACK_CFG, "fn compile_linked_resolved_roots("):
+        failures.append("fn compile_linked_resolved_roots( must be excluded from compiler builds")
+
     # The exact graph and planning session travel together through finalization.
     finish = "self.finish_source_artifact(&program,planned_reads,context)"
     graph = "let(program,planned_reads)=self.compile_canonical_graph_document("
@@ -431,12 +481,20 @@ def validate_canonical_compilation_product(program: str, runtime_compiler: str) 
         ),
         "fn compile_canonical_graph_document(": (
             "letgraph=self.resolve_documents(roots,context)?;",
-            "letordered=graph.requested>1||(linked&&!interactive&&first.source.is_some());",
-            "self.check_source_modules(&graph,&frontend,context,ordered)?",
-            "self.admit_document_inputs(&graph,context,Some(frontend))?",
-            "ifordered{self.compile_linked_resolved_roots(&graph,context,admitted)?",
-            "self.snapshot_imports(&graph,context,&mutadmitted)?",
-            "self.lower_document_bindings(first,frontend,requests,imports,context,purpose,interactive)?",
+            COMPILER_CFG + "ifinteractive{frontend=frontend.with_interactive_bindings();}",
+            "ifinteractive&&letSome(boundary)=self.retained_result_boundary{"
+            "frontend=frontend.with_retained_result_boundary(boundary);}",
+            "letlinked=graph.requested>1||graph.requires_source_linking()?;"
+            "letordered=graph.requested>1||(linked&&!interactive&&first.source.is_some());"
+            "letresult=match(linked,ordered){"
+            + COMPILER_CFG + "(true,_)=>"
+            "(self.check_source_modules(&graph,&frontend,context,ordered)?,0),"
+            + FALLBACK_CFG + "(_,true)=>{letadmitted=" + admit
+            + "self.compile_linked_resolved_roots(&graph,context,admitted)?}",
+            "_=>{letmutadmitted=" + admit
+            + "letimports=self.snapshot_imports(&graph,context,&mutadmitted)?;"
+            "let(frontend,requests)=admitted.remove(&0).expect();"
+            "self.lower_document_bindings(first,frontend,requests,imports,context,purpose,interactive)?}};",
             "self.validate_canonical_planning_step_limit(&result.0)?;",
             "ifmatches!(purpose,CanonicalGraphPurpose::RetainedPlan(_)){"
             "self.validate_canonical_planning_candidate(&result.0,result.1,&context.checked_reads)?;}",
@@ -448,6 +506,8 @@ def validate_canonical_compilation_product(program: str, runtime_compiler: str) 
             "self.compile_projection(",
         ),
         "fn compile_projection(": (
+            COMPILER_CFG + "iffrontend.needs_type_environment(&document.document()){",
+            "ifentry.is_none()&&!requests.writes.is_empty(){returnErr(",
             ".compile_document_projection_with_schemas(entry.unwrap_or(),&document.document(),Arc::clone(&self.function_catalog),",
             "self.checked_observation_schema(reads,_planned,provider,path)",
             "requests.plan(|read|self.resources.plan_read(read).map(Some))?",
@@ -494,7 +554,8 @@ def validate_canonical_compilation_product(program: str, runtime_compiler: str) 
             "Ok((artifact,context.source_dependencies))",
         ),
     }, forbidden=(".resolve_import(", ".canonical_graph_imports(", ".collect_module_dependencies("),
-       single=(".resolve_documents(", ".compile_canonical_graph_document(", ".finish_source_artifact(")))
+       single=(".resolve_documents(", ".compile_canonical_graph_document(", ".finish_source_artifact(",
+               ".check_source_modules(", ".compile_linked_resolved_roots(")))
     return failures
 
 

@@ -135,8 +135,8 @@ class ProgramArtifactContractTests(unittest.TestCase):
 
     def test_admission_precedes_planning_on_the_shared_graph(self) -> None:
         for call in (
-            "resolve_documents", "!interactive", "first.source.is_some()", "check_source_modules",
-            "admit_document_inputs", "if ordered {",
+            "resolve_documents", "with_interactive_bindings", "!interactive", "first.source.is_some()", "check_source_modules",
+            "admit_document_inputs", "let mut admitted", "admitted.remove(&0)",
             "compile_linked_resolved_roots", "snapshot_imports", "lower_document_bindings",
         ):
             with self.subTest(call=call):
@@ -146,12 +146,56 @@ class ProgramArtifactContractTests(unittest.TestCase):
                 self.assert_owner_rejects(owner, "bind_canonical_live_reads", "unchecked_reads")
         self.assert_owner_rejects("fn admit_document_inputs(", "canonical_document_requests", "unchecked")
 
+    def test_linked_dispatch_depends_on_graph_and_build_only(self) -> None:
+        owner = "fn compile_canonical_graph_document("
+        for before, after in (
+            ("graph.requested > 1 || graph.requires_source_linking()?", "graph.requested > 1"),
+            ("graph.requires_source_linking()?", "graph.requires_source_linking()? && needs_syntax"),
+            ("match (linked, ordered)", "match (ordered, linked)"),
+            ("(true, _) =>", "(true, true) =>"),
+            ("(true, _) =>", "(true, _) if frontend.needs_type_environment(doc) =>"),
+            ("(true, _) =>", "(true, _) if !interactive =>"),
+            ('feature = "compiler"', 'feature = "source"'),
+            ('not(feature = "no_std")', 'feature = "no_std"'),
+            ('cfg(not(all(feature = "compiler"', 'cfg(not(all(feature = "source"'),
+            ("(_, true) =>", "(_, _) =>"),
+            ("&frontend, context, ordered", "&frontend, context, true"),
+            ("with_retained_result_boundary", "ignore_boundary"),
+        ):
+            with self.subTest(before=before, after=after):
+                self.assert_owner_rejects(owner, before, after)
+        for token in ("self.requested..", ".requires_source_linking(", "Ok(false)"):
+            with self.subTest(token=token):
+                self.assert_owner_rejects(
+                    "fn requires_source_linking(", token, "unchecked", "compiler_documents.rs"
+                )
+
+    def test_linked_methods_have_complementary_build_guards(self) -> None:
+        program, runtime = self.canonical_product_sources()
+        directory = ROOT / "src/runtime/src/runtime/program"
+        execution = (directory / "compiler_execution.rs").read_text()
+        documents = (directory / "compiler_documents.rs").read_text()
+        for owner, source, validate in (
+            ("fn compile_linked_resolved_roots(", runtime,
+             lambda changed: CHECKER.validate_canonical_compilation_product(program, changed)),
+            ("pub(super) fn check_source_modules(", execution,
+             lambda changed: CHECKER.validate_import_resolution(documents, changed)),
+        ):
+            with self.subTest(owner=owner):
+                pattern = r"(#\[cfg\([^\n]*\)\])\s*" + re.escape(owner)
+                changed, count = re.subn(pattern, r"// \1\n    " + owner, source)
+                self.assertEqual(count, 1)
+                failures = validate(changed)
+                self.assertTrue(any(owner.split("fn ")[1] in f for f in failures), failures)
+
     def test_projection_admission_covers_sources_dependencies_and_host_inputs(self) -> None:
         for owner, call in [
             ("fn plan_document_inputs(", "input.validate_finite"),
             ("fn plan_document_inputs(", "self.compile_projection"),
             ("fn lower_document_bindings(", "self.compile_projection"),
             ("fn lower_document_bindings(", "bind_resolved_imports"),
+            ("fn compile_projection(", "needs_type_environment"),
+            ("fn compile_projection(", "!requests.writes.is_empty()"),
             ("fn compile_projection(", "compile_document_projection"),
             ("fn compile_projection(", "checked_observation_schema"),
             ("fn compile_projection(", "compile_document_with_input_defaults"),
@@ -188,6 +232,8 @@ class ProgramArtifactContractTests(unittest.TestCase):
             ("fn require_named_export(", "published.contains(&selector)"),
             ("fn preflight_linked_imports(", "Self::nested_selector"),
             ("fn preflight_linked_imports(", "Self::require_named_export"),
+            ("fn preflight_linked_imports(", "check_selector_alias"),
+            ("fn preflight_ordered_dependencies(", "value || prior_value"),
             ("fn checked_observation_schema(", "checked_observation_value"),
             ("fn checked_observation_schema(", "canonical_planned_read_schema"),
             ("fn checked_observation_schema(", "request.context_name.clone(), schema"),
@@ -199,8 +245,13 @@ class ProgramArtifactContractTests(unittest.TestCase):
             ("fn check_source_modules(", "std::mem::take(&mut nested[id])"),
             ("fn check_source_modules(", "nested: selectors"),
             ("fn check_source_modules(", "multiple || id >= documents.requested"),
-            ("fn check_source_modules(", "index >= documents.requested"),
-            ("fn check_source_modules(", "require_declaration_dependency"),
+            ("fn check_source_modules(", "preflight_ordered_dependencies"),
+            ("fn preflight_ordered_dependencies(", "declared_root_values"),
+            ("fn preflight_ordered_dependencies(", "declaration.selected_binding(export)"),
+            ("fn preflight_ordered_dependencies(", "values.contains(name)"),
+            ("fn preflight_ordered_dependencies(", "edges[id].insert(*target)"),
+            ("fn preflight_ordered_dependencies(", "live.contains(&id)"),
+            ("fn preflight_ordered_dependencies(", "require_declaration_dependency"),
             ("fn require_declaration_dependency(", "SyntaxKind::ActivationScope"),
             ("fn require_declaration_dependency(", "SourceImportAlias::Context"),
             ("fn check_source_modules(", "preflight_linked_imports"),

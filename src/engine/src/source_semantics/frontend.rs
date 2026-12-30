@@ -983,6 +983,7 @@ impl ContextRecords {
 #[derive(Clone, Debug)]
 pub struct CanonicalSourceFrontend {
     ieee_intermediates: bool,
+    interactive_bindings: bool,
     retained_result_boundary: Option<mech_syntax::document::TextSize>,
     checked_contexts: Option<Arc<ContextRecords>>,
     nominal_origin: Option<CanonicalNominalPath>,
@@ -995,6 +996,7 @@ pub struct CanonicalSourceFrontend {
 )]
 pub const CanonicalSourceFrontend: CanonicalSourceFrontend = CanonicalSourceFrontend {
     ieee_intermediates: false,
+    interactive_bindings: false,
     retained_result_boundary: None,
     checked_contexts: None,
     nominal_origin: None,
@@ -1054,6 +1056,7 @@ impl CanonicalSourceFrontend {
     pub fn with_nominal_origin(&self, origin: CanonicalNominalPath) -> Self {
         Self {
             ieee_intermediates: self.ieee_intermediates,
+            interactive_bindings: self.interactive_bindings,
             retained_result_boundary: self.retained_result_boundary,
             checked_contexts: self.checked_contexts.clone(),
             nominal_origin: Some(origin),
@@ -1064,6 +1067,7 @@ impl CanonicalSourceFrontend {
     pub fn with_imported_enum_qualifiers(&self, qualifiers: BTreeMap<NominalKey, String>) -> Self {
         Self {
             ieee_intermediates: self.ieee_intermediates,
+            interactive_bindings: self.interactive_bindings,
             retained_result_boundary: self.retained_result_boundary,
             checked_contexts: self.checked_contexts.clone(),
             nominal_origin: self.nominal_origin.clone(),
@@ -1137,6 +1141,23 @@ impl CanonicalSourceFrontend {
     ) -> Result<Vec<SyntaxNode>, SourceSemanticError> {
         reject_recovered_syntax(document)?;
         document_lowering::root_statement_nodes(document)
+    }
+
+    /// Local value declarations before interface checking can ask the host
+    /// for an observation schema. This does not confer export visibility.
+    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    pub fn declared_root_values(
+        &self,
+        document: &DocumentSyntax,
+    ) -> Result<BTreeSet<String>, SourceSemanticError> {
+        let mut names = BTreeSet::new();
+        for node in self.root_statement_nodes(document)? {
+            Declarations::visit_values(&node, |stem| {
+                names.insert(node_text(stem)?);
+                Ok(())
+            })?;
+        }
+        Ok(names)
     }
 
     /// Whether a dependency needs the retained source linker for its callables.

@@ -393,6 +393,7 @@ enum Publication<'p> {
 
 struct Inliner<'a, 'd> {
     modules: &'a crate::draft16::Verified<'a>,
+    interactive: bool,
     hosts: Vec<&'a HostCallback>,
     builder: SemanticBuilder,
     source: &'d SyntaxNode,
@@ -401,6 +402,13 @@ struct Inliner<'a, 'd> {
 }
 
 impl CanonicalSourceFrontend {
+    /// Expose lexical bindings of a single interactive document. This is
+    /// independent of retaining a prior result at an edit boundary.
+    pub fn with_interactive_bindings(mut self) -> Self {
+        self.interactive_bindings = true;
+        self
+    }
+
     /// Lower only already checked and linked implementations. The retained
     /// document supplies the owner and diagnostic anchor, never source text.
     pub fn compile_checked_calls(
@@ -733,6 +741,7 @@ impl CanonicalSourceFrontend {
         })?;
         let mut inliner = Inliner {
             modules: &verified,
+            interactive: self.interactive_bindings,
             hosts: catalog
                 .resident_factories()
                 .filter_map(|(_, entry)| entry.lowering_witness::<HostCallback>())
@@ -1238,6 +1247,8 @@ impl<'a, 'd> Inliner<'a, 'd> {
         edges: &mut DocumentEdges<'a>,
     ) -> Result<Option<(PendingValue, &'a Kind, SyntaxNode, bool)>, SourceSemanticError> {
         let source = self.source;
+        // Hidden dependencies and ordered roots never publish local symbols.
+        let interactive = self.interactive && edges.root.is_none();
         let mut fences = module.fences.iter().peekable();
         let mut slots = BTreeMap::new();
         let points = module.inline_capture_points();
@@ -1443,7 +1454,10 @@ impl<'a, 'd> Inliner<'a, 'd> {
                 }
                 if !kind.has_nominal_payload()
                     && !kind.affine()
-                    && (mutable || !module.handlers.is_empty() || published.contains(name))
+                    && (interactive
+                        || mutable
+                        || !module.handlers.is_empty()
+                        || published.contains(name))
                 {
                     edges.bindings.push((name.as_str(), edge, key));
                 }
@@ -1496,6 +1510,20 @@ impl<'a, 'd> Inliner<'a, 'd> {
             } else if inline.is_some() {
                 return Err(self.unsupported("a presentation expression without a value"));
             }
+        }
+        if interactive {
+            // Match document publication order. The result alias refers to
+            // the final expression, never an imported or retained prefix.
+            edges.bindings.retain(|(name, ..)| *name != "ans");
+            if let Some((edge, kind, ..)) = &last
+                && !kind.has_nominal_payload()
+                && !kind.affine()
+            {
+                edges
+                    .bindings
+                    .push(("ans", *edge, aggregates::storage_key(kind)));
+            }
+            edges.bindings.sort_by_key(|(name, ..)| *name);
         }
         edges.slots.extend(slots.into_values());
         if handlers.next().is_some() || module.requirements().iter().any(|r| !covered.contains(r)) {

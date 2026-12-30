@@ -1523,6 +1523,7 @@ impl<'a> ProgramCompilerView<'a> {
         self.finish_source_artifact(&program, planned_reads, context)
     }
 
+    #[cfg(not(all(feature = "compiler", not(feature = "no_std"))))]
     fn compile_linked_resolved_roots(
         &self,
         graph: &ResolvedDocuments,
@@ -1774,36 +1775,32 @@ impl<'a> ProgramCompilerView<'a> {
         let graph = self.resolve_documents(roots, context)?;
         let first = &graph.units[0];
         let mut frontend = self.frontend(&first.document);
+        #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+        if interactive {
+            frontend = frontend.with_interactive_bindings();
+        }
         if interactive && let Some(boundary) = self.retained_result_boundary {
             frontend = frontend.with_retained_result_boundary(boundary);
         }
-        // Only interface imports participate in the consumer's type
-        // environment. A value-only dependency checks its own declarations
-        // and hands over the exact representable exports.
+        // All linked programs use the same checked declarations, including
+        // dependencies that export only ordinary functions. A rooted request
+        // publishes results in caller order. An interactive root can retain
+        // its own boundary without inheriting dependency locals.
         let linked = graph.requested > 1 || graph.requires_source_linking()?;
         let ordered = graph.requested > 1 || (linked && !interactive && first.source.is_some());
-        #[cfg(all(feature = "compiler", not(feature = "no_std")))]
-        let checked = linked
-            && graph.units.iter().any(|unit| {
-                canonical_frontend(&unit.document).needs_type_environment(&unit.document.document())
-            });
-        #[cfg(not(all(feature = "compiler", not(feature = "no_std"))))]
-        let checked = false;
-        let result = if checked {
+        let result = match (linked, ordered) {
             #[cfg(all(feature = "compiler", not(feature = "no_std")))]
-            {
-                (
-                    self.check_source_modules(&graph, &frontend, context, ordered)?,
-                    0,
-                )
-            }
+            (true, _) => (
+                self.check_source_modules(&graph, &frontend, context, ordered)?,
+                0,
+            ),
             #[cfg(not(all(feature = "compiler", not(feature = "no_std"))))]
-            unreachable!()
-        } else {
-            let mut admitted = self.admit_document_inputs(&graph, context, Some(frontend))?;
-            if ordered {
+            (_, true) => {
+                let admitted = self.admit_document_inputs(&graph, context, Some(frontend))?;
                 self.compile_linked_resolved_roots(&graph, context, admitted)?
-            } else {
+            }
+            _ => {
+                let mut admitted = self.admit_document_inputs(&graph, context, Some(frontend))?;
                 let imports = self.snapshot_imports(&graph, context, &mut admitted)?;
                 let (frontend, requests) = admitted.remove(&0).expect("admitted root");
                 self.lower_document_bindings(

@@ -9,6 +9,16 @@ fn bracketed(text: &str) -> Option<&str> {
 }
 
 impl Module {
+    /// Validate the spelling before looking up any provider schema.
+    /// The producer interface remains responsible for the exported role.
+    #[cfg(feature = "compiler")]
+    pub fn check_selector_alias(item: &str, alias: &str) -> Result<()> {
+        if bracketed(alias).is_some() != bracketed(item).is_some() {
+            return Err(format!("selector role mismatch for {alias}"));
+        }
+        Ok(())
+    }
+
     pub(crate) fn empty(
         name: &str,
         source: &mech_syntax::document::SyntaxNode,
@@ -625,10 +635,8 @@ impl Module {
                     {
                         return Err(format!("invalid selector for {root}/{item}"));
                     }
-                    if let Some(rename) = &alias
-                        && bracketed(rename).is_some() != bracketed(leaf).is_some()
-                    {
-                        return Err(format!("selector role mismatch for {rename}"));
+                    if let Some(rename) = &alias {
+                        Self::check_selector_alias(leaf, rename)?;
                     }
                     self.import_resolved(file, node, declarations)?;
                 } else {
@@ -681,10 +689,10 @@ impl Module {
             let kind = bracketed(&entry);
             let key = kind.unwrap_or(&entry);
             let local = match alias.as_deref() {
-                Some(text) if kind.is_some() != bracketed(text).is_some() => {
-                    return Err(format!("selector role mismatch for {text}"));
+                Some(text) => {
+                    Self::check_selector_alias(&entry, text)?;
+                    bracketed(text).unwrap_or(text).to_owned()
                 }
-                Some(text) => bracketed(text).unwrap_or(text).to_owned(),
                 None if qualified => format!("{module}/{key}"),
                 None => key.to_owned(),
             };

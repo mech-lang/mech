@@ -576,6 +576,116 @@ fn private_quantity_in_a_value_dependency_preserves_the_importing_document() {
 }
 
 #[test]
+fn ordered_roots_keep_a_selected_hidden_value_live_only_through_value_imports() {
+    use crate::{ModuleBuildOptions, SourceRequest};
+
+    for prefix in ["", "tag<m> := 1\n"] {
+        let planner = Sensor::default();
+        let compile = |import: &str, expression: &str| {
+            let resolver = InMemorySourceResolver::new()
+                .with_string(
+                    "dep.mec",
+                    "@src := test://a/frame{:read(n)}\nreading := @src/n\n\
+                     twice(x<f64>) => <f64> := x + x.\n<+ reading\n<+ twice",
+                )
+                .with_string("relay.mec", "+> ./dep.mec/reading\n<+ reading")
+                .with_string(
+                    "main.mec",
+                    format!("+> ./{import}\n{prefix}answer := {expression}\nanswer"),
+                )
+                .with_string("other.mec", "independent := 7.0\nindependent");
+            RuntimeBuilder::new()
+                .function_catalog(mech_stdlib::source_catalog())
+                .source_resolver(resolver)
+                .resource_provider(Box::new(planner.clone()))
+                .build_compiler()
+                .unwrap()
+                .compile_canonical_roots(
+                    &["main.mec", "other.mec"].map(SourceRequest::new),
+                    ModuleBuildOptions::new("test", "v0.4", "native", &[], &[]),
+                )
+        };
+        for path in ["dep.mec/reading", "relay.mec/reading"] {
+            let product = compile(path, "reading").unwrap();
+            assert_eq!(planner.planned.load(SeqCst), 1);
+            assert_eq!(planner.reads.load(SeqCst), 0);
+            let decoded = super::decode_program_artifact_bytecode_v1(product.bytecode()).unwrap();
+            for artifact in [product.artifact(), &decoded] {
+                assert_eq!(artifact.requirements().len(), 1);
+                assert_eq!(artifact.outputs().len(), 2);
+                assert_eq!(artifact.outputs()[0].name, "answer");
+                assert_eq!(artifact.outputs()[1].name, "independent");
+                let (mut runtime, sensor) = sensor_runtime(None);
+                runtime
+                    .load_compiled_program(artifact.clone(), Volatile)
+                    .unwrap();
+                for sample in [21., 4.] {
+                    deliver(&mut runtime, &sensor, sample).unwrap();
+                    let output = runtime
+                        .output_value(mech_core::OutputId::new(0))
+                        .unwrap()
+                        .unwrap();
+                    assert_eq!(super::canonical_f64(output.value()), sample);
+                }
+                assert_eq!(sensor.reads.load(SeqCst), 2);
+            }
+            planner.planned.store(0, SeqCst);
+        }
+        for (name, expression, reason) in [
+            ("dep.mec/missing", "0.0", "missing"),
+            (
+                "dep.mec/twice",
+                "twice(1.0)",
+                "requires live top-level evaluation",
+            ),
+        ] {
+            let error = compile(name, expression).unwrap_err();
+            assert!(error.display_message().contains(reason), "{error:?}");
+            assert_eq!(planner.planned.load(SeqCst), 0);
+            assert_eq!(planner.reads.load(SeqCst), 0);
+        }
+    }
+}
+
+#[test]
+fn ordered_aliases_preflight_roles_before_a_live_read() {
+    use crate::{ModuleBuildOptions, SourceRequest};
+    let planner = Sensor::default();
+    let compile = |selectors: &str| {
+        let resolver = InMemorySourceResolver::new()
+            .with_string(
+                "dep",
+                "@src := test://a/frame{:read(n)}\nreading := @src/n\n\
+                 twice(x<f64>) => <f64> := x + x.\n<+ reading\n<+ twice",
+            )
+            .with_string("main.mec", format!("{selectors}\nanswer := 1.0\nanswer"))
+            .with_string("other.mec", "other := 7.0\nother");
+        RuntimeBuilder::new()
+            .function_catalog(mech_stdlib::source_catalog())
+            .source_resolver(resolver)
+            .resource_provider(Box::new(planner.clone()))
+            .build_compiler()
+            .unwrap()
+            .compile_canonical_roots(
+                &["main.mec", "other.mec"].map(SourceRequest::new),
+                ModuleBuildOptions::new("test", "v0.4", "native", &[], &[]),
+            )
+    };
+    for selectors in [
+        "+> <alias> := dep/reading",
+        "+> ⟨alias⟩ := dep/reading",
+        "+> same := dep/reading\n+> same := dep/twice",
+    ] {
+        let error = compile(selectors).unwrap_err();
+        assert_eq!(planner.planned.load(SeqCst), 0, "{selectors}: {error:?}");
+        assert_eq!(planner.reads.load(SeqCst), 0);
+    }
+    compile("+> same := dep/reading\n+> same := dep/reading").unwrap();
+    assert_eq!(planner.planned.load(SeqCst), 1);
+    assert_eq!(planner.reads.load(SeqCst), 0);
+}
+
+#[test]
 fn relative_value_imports_share_a_live_producer_and_keep_caller_order() {
     use crate::{ModuleBuildOptions, SourceRequest};
     for options in [Optimizations::NONE, Optimizations::ALL] {
@@ -752,27 +862,72 @@ fn nested_source_selectors_keep_their_leaf_alias_and_producer() {
 #[test]
 fn relative_callable_imports_publish_root_and_interactive_results_under_their_own_names() {
     use crate::{SourceRequest, SourceResolver};
-    let resolver = InMemorySourceResolver::new()
-        .with_string("mathops.mec", "twice(x<u64>) => <u64> := x + x.\n<+ twice")
-        .with_string(
-            "main.mec",
-            "+> ./mathops.mec/twice\ntag<m> := 1\nanswer := twice(7u64)\nanswer",
+    let catalog = mech_stdlib::source_catalog();
+    for prefix in ["", "tag<m> := 1\n"] {
+        let resolver = InMemorySourceResolver::new()
+            .with_string(
+                "mathops.mec",
+                "scale := 2u64\ntwice(x<u64>) => <u64> := x * scale.\n<+ twice",
+            )
+            .with_string(
+                "main.mec",
+                format!(
+                    "+> ./mathops.mec/twice\n{prefix}seed := 7u64\nanswer := twice(seed)\nanswer"
+                ),
+            );
+        let request = SourceRequest::new("main.mec");
+        let root = resolver.resolve(&request).unwrap().unwrap();
+        let mut compiler = RuntimeBuilder::new()
+            .function_catalog(Arc::clone(&catalog))
+            .source_resolver(resolver)
+            .build_compiler()
+            .unwrap();
+        let product = compiler.compile_canonical_root(request.clone()).unwrap();
+        assert_eq!(product.artifact().outputs()[0].name, "answer");
+        assert!(
+            product
+                .artifact()
+                .outputs()
+                .iter()
+                .all(|out| out.interactive_binding.is_none())
         );
-    let request = SourceRequest::new("main.mec");
-    let root = resolver.resolve(&request).unwrap().unwrap();
-    let mut compiler = RuntimeBuilder::new()
-        .function_catalog(mech_stdlib::source_catalog())
-        .source_resolver(resolver)
-        .build_compiler()
-        .unwrap();
-    let product = compiler.compile_canonical_root(request).unwrap();
-    assert_eq!(product.artifact().outputs()[0].name, "answer");
-    let interactive = compiler
-        .plan_canonical_interactive_resolved_root(root)
-        .unwrap()
-        .compile_artifact()
-        .unwrap();
-    assert_eq!(interactive.outputs()[0].name, "result");
+        let plan = compiler
+            .plan_canonical_interactive_resolved_root(root)
+            .unwrap()
+            .compile_artifact()
+            .unwrap();
+        let interactive = compiler
+            .compile_canonical_interactive_root(request)
+            .unwrap();
+        let decoded = super::decode_program_artifact_bytecode_v1(interactive.bytecode()).unwrap();
+        for artifact in [&plan, interactive.artifact(), &decoded] {
+            assert_eq!(artifact.outputs()[0].name, "result");
+            let binding = |name: &str| {
+                artifact.outputs().iter().position(|out| {
+                    out.interactive_binding
+                        .as_ref()
+                        .is_some_and(|b| b.lexical_name == name)
+                })
+            };
+            assert!(binding("scale").is_none() && binding("twice").is_none());
+            assert_eq!(binding("tag").is_some(), !prefix.is_empty());
+            let mut instance = mech_engine::resident::activate(
+                mech_core::ReactiveInstanceId::new(0x84f, 0),
+                artifact,
+                &catalog,
+                &mech_engine::resident::ActivationFacts::default(),
+            )
+            .unwrap();
+            instance.turn(&[]).unwrap();
+            for (name, expected) in [("seed", 7), ("answer", 14), ("ans", 14)] {
+                let id = binding(name).unwrap_or_else(|| panic!("missing {name} in {prefix:?}"));
+                assert!(matches!(
+                    instance.copied_output(id).unwrap().data(),
+                    ValueData::U64(actual) if *actual == expected
+                ));
+            }
+        }
+    }
 }
 
 #[test]
