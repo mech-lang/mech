@@ -2790,22 +2790,28 @@ pub(crate) fn checked_table_extent(
     columns: &[(String, crate::draft16::Kind)],
     inputs: &[crate::draft16::Kind],
     syntax: &SyntaxNode,
-) -> Result<crate::draft16::Size, String> {
+) -> Result<crate::draft16::Size, SourceSemanticError> {
     use crate::draft16::{Kind, Size};
+    let invalid = |message: String| SourceSemanticError {
+        code: "source-semantics/invalid-table-column",
+        message,
+        anchor: SourceSemanticAnchor::for_node(syntax),
+    };
     let mut headers = Vec::new();
     let mut drafts = Vec::new();
     if columns.len() != inputs.len() {
-        return Err("inconsistent table column count".into());
+        return Err(invalid("inconsistent table column count".into()));
     }
     for ((name, cell), input) in columns.iter().zip(inputs) {
         let Kind::Matrix(element, axes) = input else {
-            return Err("expected a vector for every table column".into());
+            return Err(invalid("expected a vector for every table column".into()));
         };
         if element.as_ref() != cell || cell.affine() {
-            return Err(format!("incompatible element for table column {name}"));
+            return Err(invalid(format!(
+                "incompatible element for table column {name}"
+            )));
         }
-        let header =
-            SemanticBuilder::checked_payload_schema(cell, syntax).map_err(|e| e.to_string())?;
+        let header = SemanticBuilder::checked_payload_schema(cell, syntax)?;
         headers.push((name.clone(), Some(header)));
         let axes = axes
             .iter()
@@ -2815,14 +2821,14 @@ pub(crate) fn checked_table_extent(
             })
             .collect();
         let shape = Kind::Matrix(element.clone(), axes);
-        drafts.push(
-            SemanticBuilder::checked_payload_schema(&shape, syntax).map_err(|e| e.to_string())?,
-        );
+        drafts.push(SemanticBuilder::checked_payload_schema(&shape, syntax)?);
     }
-    match table_column_extent(&headers, &drafts, syntax).map_err(|e| e.to_string())? {
+    match table_column_extent(&headers, &drafts, syntax)? {
         Some(DimensionExpr::Constant(n)) => Ok(Size::Fixed(n)),
         Some(_) => Ok(Size::Any),
-        None => Err("expected table column vectors matching scalar headers".into()),
+        None => Err(invalid(
+            "expected table column vectors matching scalar headers".into(),
+        )),
     }
 }
 

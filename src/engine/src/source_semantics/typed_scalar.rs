@@ -481,7 +481,12 @@ impl<'g> Scalars<'g> {
             }
             (_, Kind::Option(payload)) => {
                 let edge = if let Expr::Empty(checked) = expr {
-                    if checked.get().map(Box::as_ref) != Some(kind) {
+                    // An absent value cannot witness a size, but its sibling
+                    // can close an axis of the enclosing checked result.
+                    if !checked
+                        .get()
+                        .is_some_and(|declared| declared.matches_size_specialization(kind))
+                    {
                         return Err(self.error("empty literal destination changed"));
                     }
                     PendingValue::UnresolvedEmpty(SourceSemanticAnchor::for_node(

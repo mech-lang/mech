@@ -2566,15 +2566,18 @@ impl Frame<'_> {
         }
         if choices.len() != 1 {
             return Err(if choices.is_empty() {
-                format!(
-                    "source-semantics/unavailable-underscore-address: missing member {member} for receiver"
-                ).into()
-            } else {
-                format!(
-                    "source-semantics/ambiguous-underscore-address: ambiguous {member}: {}",
-                    choices.keys().cloned().collect::<Vec<_>>().join(", ")
+                CheckError::new(
+                    "source-semantics/unavailable-underscore-address",
+                    format!("missing member {member} for receiver"),
                 )
-                .into()
+            } else {
+                CheckError::new(
+                    "source-semantics/ambiguous-underscore-address",
+                    format!(
+                        "ambiguous {member}: {}",
+                        choices.keys().cloned().collect::<Vec<_>>().join(", ")
+                    ),
+                )
             });
         }
         let (origin, local) = choices.into_iter().next().unwrap();

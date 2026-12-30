@@ -60,7 +60,7 @@ impl Frame<'_> {
                     self.transfer(expr, &value, "aggregate")?;
                     Ok(value)
                 })()
-                .map_err(|e| format!("table row {}, column {name}: {e}", i + 1))?;
+                .map_err(|e| e.context(format_args!("table row {}, column {name}", i + 1)))?;
                 cells.push(value);
             }
             if vectors {

@@ -464,6 +464,29 @@ impl Kind {
         });
     }
 
+    /// Check a destination after its enclosing result has supplied the
+    /// dimensions. Only direct size substitutions can change. This check
+    /// supplies no evidence to the caller and permits no conversions.
+    pub fn matches_size_specialization(&self, resolved: &Kind) -> bool {
+        if self == resolved {
+            return true;
+        }
+        let mut axes = Vec::new();
+        if Substitution::default()
+            .collect(self, resolved, &mut axes)
+            .is_err()
+        {
+            return false;
+        }
+        let mut sizes = Substitution::default();
+        for (axis, extent) in axes {
+            if let Size::Bind(name) | Size::Name(name) = axis {
+                sizes.sizes.insert(name, extent);
+            }
+        }
+        sizes.apply(self).is_ok_and(|kind| kind == *resolved)
+    }
+
     /// Structural substitution only; numeric representation changes and
     /// scale conversions are checked separately at their receiving boundary.
     pub fn accepts(&self, actual: &Kind) -> bool {

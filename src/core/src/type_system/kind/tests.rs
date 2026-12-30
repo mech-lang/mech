@@ -421,6 +421,26 @@ fn result_axes_are_bound_only_on_return() {
 }
 
 #[test]
+fn resolved_destinations_only_substitute_sizes() {
+    let kinds = Kinds::new("main");
+    let option = |payload| kinds.resolve(&format!("<option({payload})>")).unwrap();
+    let declared = option("matrix(m,1,*k)");
+    let fixed = option("matrix(m,1,2)");
+    assert!(declared.matches_size_specialization(&fixed));
+    assert!(declared.matches_size_specialization(&option("matrix(m,1,*)")));
+    assert!(!fixed.matches_size_specialization(&option("matrix(m,1,3)")));
+    for other in ["matrix(m,2,2)", "matrix(cm,1,2)", "matrix(bool,1,2)", "m"] {
+        assert!(
+            !declared.matches_size_specialization(&option(other)),
+            "{other}"
+        );
+    }
+    let square = option("matrix(m,*k,k)");
+    assert!(square.matches_size_specialization(&option("matrix(m,2,2)")));
+    assert!(!square.matches_size_specialization(&fixed));
+}
+
+#[test]
 fn specialized_units_and_callbacks() {
     let k = Kinds::new("main");
     let rate = signature(

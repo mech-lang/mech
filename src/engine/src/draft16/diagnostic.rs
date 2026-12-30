@@ -36,7 +36,12 @@ impl CheckError {
 
     pub(super) fn occurrence(mut self, node: &SyntaxNode) -> Self {
         if self.anchor.is_none() {
-            let (line, byte) = super::instruction::location(node);
+            use mech_syntax::document::{AstNode, OperatorSyntax};
+            // The expression owns the diagnostic range. For the final fold
+            // of a flat chain, point at the operator that actually failed.
+            let operator = node.children().filter_map(OperatorSyntax::cast).last();
+            let (line, byte) =
+                super::instruction::location(operator.as_ref().map_or(node, |op| op.syntax()));
             self.message
                 .push_str(&format!(" (line {line}, byte {byte})"));
             self.anchor = Some(SourceSemanticAnchor::for_node(node));

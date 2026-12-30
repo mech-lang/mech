@@ -482,7 +482,10 @@ fn check_projection(source: String, check: impl Fn(&Value)) {
     run_projection(&source, check).unwrap_or_else(|err| panic!("{source}: {err}"));
 }
 
-fn run_projection(source: &str, check: impl Fn(&Value)) -> Result<(), String> {
+fn run_projection(
+    source: &str,
+    check: impl Fn(&Value),
+) -> Result<(), mech_engine::SourceSemanticError> {
     use mech_engine::draft16::Optimizations;
     let parsed = parse_canonical_document(
         TextSnapshot::new(DocumentId(0x5352), Revision(0), source.to_owned()).unwrap(),
@@ -564,7 +567,11 @@ fn checked_receiver_sort_keeps_arity_and_named_argument_errors() {
     ] {
         let source = format!("+> sequence\nvalues := [1u64 2u64]\n{call}\n");
         let err = run_projection(&source, |_| panic!("accepted {call}")).unwrap_err();
-        assert!(err.contains(code), "{source}: {err}");
+        assert_eq!(
+            err.code,
+            format!("source-semantics/{code}"),
+            "{source}: {err}"
+        );
     }
 }
 
@@ -583,16 +590,29 @@ fn checked_table_sort_uses_the_same_named_keys_through_a_receiver() {
 
 #[test]
 fn checked_table_columns_require_matching_vector_lengths_and_element_types() {
-    for (counts, reason) in [
-        ("[2u64 1u64]", "table-column-length"),
-        ("[true false true]", "incompatible element"),
-        ("[2u64 2u64; 1u64 1u64]", "expected table column vectors"),
+    for (counts, code, reason) in [
+        ("[2u64 1u64]", "table-column-length", "different lengths"),
+        (
+            "[true false true]",
+            "invalid-table-column",
+            "incompatible element",
+        ),
+        (
+            "[2u64 2u64; 1u64 1u64]",
+            "invalid-table-column",
+            "expected table column vectors",
+        ),
     ] {
         let source = format!(
             "labels := [4u64 7u64 1u64]\ncounts := {counts}\nr := | label<u64> count<u64> | labels counts |\nr\n"
         );
         let err = run_projection(&source, |_| panic!("accepted {counts}")).unwrap_err();
-        assert!(err.contains(reason), "{source}: {err}");
+        assert_eq!(
+            err.code,
+            format!("source-semantics/{code}"),
+            "{source}: {err}"
+        );
+        assert!(err.message.contains(reason), "{source}: {err}");
     }
 }
 
