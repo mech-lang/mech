@@ -949,15 +949,18 @@ impl Frame<'_> {
             }
             // Catalog overloads see arguments in parameter order. Keep the
             // evaluated values in source order for conversions and failures.
-            let (signature, checked, selected_order, ordinal) = self.module.select_catalog_call(
-                op,
-                &raw,
-                selected,
-                site.and_then(|site| site.source.as_ref()),
-                layout,
-                |index| args[index].constant(self),
-                |index| self.integer_grid(&args[index]),
-            )?;
+            let (signature, checked, selected_order, ordinal) = self
+                .module
+                .select_catalog_call(
+                    op,
+                    &raw,
+                    selected,
+                    site.and_then(|site| site.source.as_ref()),
+                    layout,
+                    |index| args[index].constant(self),
+                    |index| self.integer_grid(&args[index]),
+                )
+                .map_err(|error| error.operator(symbol))?;
             order = selected_order;
             ordinal_input = ordinal;
             catalog = Some(checked);

@@ -1403,12 +1403,13 @@ impl Verify<'_> {
                     };
                     width
                 };
-                if plan.sources.len() > 1
+                let fixed = (!filtered)
+                    .then(|| CheckedIteration::fixed_product(&plan.sources))
+                    .flatten();
+                if fixed.is_some()
+                    || plan.sources.len() > 1
                     || clauses.iter().any(|step| matches!(step, Clause::Define(_)))
                 {
-                    let fixed = (!filtered)
-                        .then(|| CheckedIteration::fixed_product(&plan.sources))
-                        .flatten();
                     match (width, fixed) {
                         (Size::Fixed(n), Some(expected)) if *n == expected => (),
                         (Size::Name(_), None) => (),

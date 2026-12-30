@@ -589,7 +589,12 @@ impl Module {
             return Err(format!("catalog call {name} needs explicit provider authority").into());
         }
         let mut result = platform_kind(result.kind())?;
-        if let (Some(axes), Kind::Matrix(_, result_axes)) = (combination_axes, &mut result) {
+        // A live projection still has to convert every selected lane
+        // before it can witness the result shape. An already represented
+        // matrix needs only its declared input axes and the closed count.
+        if let (Some(axes), Kind::Matrix(_, result_axes)) = (combination_axes, &mut result)
+            && ordinal_input.is_none_or(closed)
+        {
             *result_axes = axes;
             overload.outputs[0] = argument(&Value::unknown(&result))?;
         }

@@ -411,6 +411,67 @@ fn comparison_factor(formula: &FormulaSyntax) -> Option<(&FactorSyntax, Variable
         .then_some((factor, variable))
 }
 
+/// Only a direct comparison in the following filter group can supply
+/// a context for an unannotated bare range. Each caller supplies its
+/// resolved binding environment. Never evaluate a filter to infer a type.
+pub(crate) fn unsigned_range_filter<'a>(
+    pattern: &PatternSyntax,
+    qualifiers: impl Iterator<Item = &'a mech_syntax::document::ComprehensionQualifierSyntax>,
+    shadowed: impl Fn(&str) -> bool,
+    annotation: impl Fn(&KindAnnotationSyntax) -> bool,
+    peer_is_unsigned: impl Fn(&str, &FactorSyntax) -> bool,
+) -> Option<bool> {
+    let PatternValueSyntax::Expression(expression) = pattern.value()? else {
+        return None;
+    };
+    let variable = standalone_pattern_variable(&expression)?;
+    let name = lexical_variable_name(&variable)?;
+    if shadowed(&name) {
+        return None;
+    }
+    if let Some(declared) = variable.annotation() {
+        return Some(annotation(&declared));
+    }
+    Some(
+        qualifiers
+            .map_while(|qualifier| match qualifier.value()? {
+                ComprehensionQualifierValueSyntax::Filter(filter) => Some(filter),
+                _ => None,
+            })
+            .any(|filter| {
+                let Some(ExpressionBodySyntax::Formula(FormulaSyntax::Comparison(comparison))) =
+                    filter.body()
+                else {
+                    return false;
+                };
+                let operands = comparison.operands();
+                let [left, right] = operands.as_slice() else {
+                    return false;
+                };
+                if !matches!(comparison.operators().as_slice(), [operator] if
+            matches!(OperatorSyntax::cast(operator.syntax().clone()).and_then(|op| op.semantic()),
+                Some(CanonicalOperator::EqualTo | CanonicalOperator::NotEqual
+                    | CanonicalOperator::LessThan | CanonicalOperator::LessThanEqual
+                    | CanonicalOperator::GreaterThan | CanonicalOperator::GreaterThanEqual)))
+                {
+                    return false;
+                }
+                [(left, right), (right, left)]
+                    .into_iter()
+                    .any(|(binder, peer)| {
+                        comparison_factor(binder).is_some_and(|(factor, variable)| {
+                            factor.member_suffixes().next().is_none()
+                                && lexical_variable_name(&variable).as_ref() == Some(&name)
+                        }) && comparison_factor(peer).is_some_and(|(factor, variable)| {
+                            lexical_variable_name(&variable).is_some_and(|other| {
+                                other != name && peer_is_unsigned(&other, factor)
+                            })
+                        })
+                    })
+            }),
+    )
+}
+
 /// Keep the location and meaning of a rest marker identical while
 /// resolving lexical owners and while building the executable pattern.
 fn array_pattern<S, V, E>(
@@ -852,75 +913,25 @@ impl SemanticBuilder {
         compiled
     }
 
-    // A direct comparison in the following filter group can supply a kind
-    // for a literal-only range. Inspect already resolved values and unary
-    // projections without moving the filter or evaluating its operand early.
-    fn unsigned_range_filter(
-        &self,
-        pattern: &PatternSyntax,
-        qualifiers: &[mech_syntax::document::ComprehensionQualifierSyntax],
-        names: &BTreeMap<String, PendingValue>,
-    ) -> Option<bool> {
-        let PatternValueSyntax::Expression(expression) = pattern.value()? else {
-            return None;
-        };
-        let variable = standalone_pattern_variable(&expression)?;
-        let name = lexical_variable_name(&variable)?;
-        if names.contains_key(&name) {
-            return None;
-        }
-        if let Some(annotation) = variable.annotation() {
-            let schema = self.annotation_schema_draft(&annotation).ok()?;
-            return Some(builtin_schema_for_body(&schema.body) == Some(BuiltinSchema::U64));
-        }
-        Some(qualifiers.iter().map_while(|qualifier| {
-            match qualifier.value()? {
-                ComprehensionQualifierValueSyntax::Filter(filter) => Some(filter),
-                _ => None,
-            }
-        }).any(|filter| {
-            let Some(ExpressionBodySyntax::Formula(FormulaSyntax::Comparison(comparison))) =
-                filter.body()
-            else {
-                return false;
-            };
-            let operands = comparison.operands();
-            let [left, right] = operands.as_slice() else {
-                return false;
-            };
-            if !matches!(comparison.operators().as_slice(), [operator] if
-                matches!(self.operator(operator), Ok(CanonicalOperator::EqualTo | CanonicalOperator::NotEqual
-                    | CanonicalOperator::LessThan | CanonicalOperator::LessThanEqual
-                    | CanonicalOperator::GreaterThan | CanonicalOperator::GreaterThanEqual)))
-            {
-                return false;
-            }
-            [(left, right), (right, left)].into_iter().any(|(binder, peer)| {
-                comparison_factor(binder).is_some_and(|(factor, variable)| {
-                    factor.member_suffixes().next().is_none()
-                        && lexical_variable_name(&variable).as_deref() == Some(name.as_str())
-                }) && self.known_unsigned_comparison_peer(peer, &name).unwrap_or(false)
-            })
-        }))
-    }
-
-    fn known_unsigned_comparison_peer(&self, operand: &FormulaSyntax, binder: &str) -> Option<bool> {
-        let (factor, variable) = comparison_factor(operand)?;
-        let name = lexical_variable_name(&variable)?;
-        if name == binder {
-            return None;
-        }
-        let schema = match self.bindings.get(&name) {
+    fn known_unsigned_comparison_peer(&self, name: &str, factor: &FactorSyntax) -> Option<bool> {
+        let schema = match self.bindings.get(name) {
             Some(PendingBinding::Value(value) | PendingBinding::MutableLocal(value)) => {
                 self.schema_draft_of(*value).ok()?
             }
-            Some(PendingBinding::MutableState(state)) => {
-                self.schema_draft_of(self.current_state_value(*state)).ok()?
-            }
-            None => self.input_schema_overrides.get(&name)
-                .or_else(|| self.input_declarations.get(&name))
-                .cloned().map(PendingSchema::from)
-                .or_else(|| self.input_by_name.get(&name).map(|id| self.inputs[*id as usize].schema.clone()))?,
+            Some(PendingBinding::MutableState(state)) => self
+                .schema_draft_of(self.current_state_value(*state))
+                .ok()?,
+            None => self
+                .input_schema_overrides
+                .get(name)
+                .or_else(|| self.input_declarations.get(name))
+                .cloned()
+                .map(PendingSchema::from)
+                .or_else(|| {
+                    self.input_by_name
+                        .get(name)
+                        .map(|id| self.inputs[*id as usize].schema.clone())
+                })?,
         };
         let mut suffixes = factor.member_suffixes();
         let Some(suffix) = suffixes.next() else {
@@ -933,7 +944,9 @@ impl SemanticBuilder {
             return None;
         }
         let name = node_text(member.name()?.syntax()).ok()?;
-        let selected = self.select_receiver_member(&schema, &name, member.syntax(), None).ok()?;
+        let selected = self
+            .select_receiver_member(&schema, &name, member.syntax(), None)
+            .ok()?;
         Some(selected.unary_result() == Some(&BuiltinScalarKind::U64.kind_expr()))
     }
 
@@ -1105,8 +1118,14 @@ impl SemanticBuilder {
                     let source = if let Some(ExpressionBodySyntax::Range(range)) = source.body()
                         && source.match_arms().is_empty()
                         && range.bounds().iter().all(|bound| bare_unsigned_decimal(bound.syntax()).is_some())
-                        && self.unsigned_range_filter(&pattern, &qualifiers[index + 1..], &names)
-                            == Some(true)
+                        && unsigned_range_filter(
+                            &pattern,
+                            qualifiers[index + 1..].iter(),
+                            |name| names.contains_key(name),
+                            |annotation| self.annotation_schema_draft(annotation).is_ok_and(|schema|
+                                builtin_schema_for_body(&schema.body) == Some(BuiltinSchema::U64)),
+                            |name, factor| self.known_unsigned_comparison_peer(name, factor) == Some(true),
+                        ) == Some(true)
                     {
                         self.range(&range, true)?
                     } else {

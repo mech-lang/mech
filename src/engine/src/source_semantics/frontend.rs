@@ -71,7 +71,9 @@ pub(crate) use match_pattern::CheckedPattern;
 #[path = "comprehension_order.rs"]
 mod comprehension_order;
 #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
-pub(crate) use comprehension::{GeneratorAnnotation, GeneratorLayout, generator_bindings};
+pub(crate) use comprehension::{
+    GeneratorAnnotation, GeneratorLayout, generator_bindings, unsigned_range_filter,
+};
 #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
 pub(crate) use comprehension_order::{QualifierOrder, qualifier_order};
 
@@ -5653,31 +5655,7 @@ impl SemanticBuilder {
         let resolved = self
             .resolve_maintained_call(name, vec![lhs, rhs], syntax)
             .map_err(|mut error| {
-                if error.code != "source-semantics/incompatible-call-kind" {
-                    return error;
-                }
-                error.code = match operator {
-                    CanonicalOperator::Or | CanonicalOperator::And | CanonicalOperator::Xor => {
-                        "source-semantics/non-boolean-operator-kind"
-                    }
-                    CanonicalOperator::NotEqual
-                    | CanonicalOperator::EqualTo
-                    | CanonicalOperator::StrictNotEqual
-                    | CanonicalOperator::StrictEqual
-                    | CanonicalOperator::GreaterThan
-                    | CanonicalOperator::LessThan
-                    | CanonicalOperator::GreaterThanEqual
-                    | CanonicalOperator::LessThanEqual => {
-                        "source-semantics/incompatible-comparison-kinds"
-                    }
-                    CanonicalOperator::Modulus => "source-semantics/invalid-modulus-kind",
-                    CanonicalOperator::Add
-                    | CanonicalOperator::Subtract
-                    | CanonicalOperator::Multiply
-                    | CanonicalOperator::Divide
-                    | CanonicalOperator::Power => "source-semantics/non-numeric-arithmetic-kind",
-                    _ => error.code,
-                };
+                error.code = operator_diagnostic(operator, error.code);
                 error
             })?;
         let Some((inputs, output)) = resolved else {
@@ -11288,6 +11266,34 @@ pub(crate) fn infers_peer_operand(op: &str) -> bool {
 }
 
 const STRING_CONCAT: &str = "string/concat";
+
+/// Keep a call's specific diagnostic. Only a generic overload mismatch
+/// needs to be attributed to the operator written at this occurrence.
+pub(crate) fn operator_diagnostic(operator: CanonicalOperator, code: &'static str) -> &'static str {
+    if code != "source-semantics/incompatible-call-kind" {
+        return code;
+    }
+    match operator {
+        CanonicalOperator::Or | CanonicalOperator::And | CanonicalOperator::Xor => {
+            "source-semantics/non-boolean-operator-kind"
+        }
+        CanonicalOperator::NotEqual
+        | CanonicalOperator::EqualTo
+        | CanonicalOperator::StrictNotEqual
+        | CanonicalOperator::StrictEqual
+        | CanonicalOperator::GreaterThan
+        | CanonicalOperator::LessThan
+        | CanonicalOperator::GreaterThanEqual
+        | CanonicalOperator::LessThanEqual => "source-semantics/incompatible-comparison-kinds",
+        CanonicalOperator::Modulus => "source-semantics/invalid-modulus-kind",
+        CanonicalOperator::Add
+        | CanonicalOperator::Subtract
+        | CanonicalOperator::Multiply
+        | CanonicalOperator::Divide
+        | CanonicalOperator::Power => "source-semantics/non-numeric-arithmetic-kind",
+        _ => code,
+    }
+}
 
 fn operator_name(operator: CanonicalOperator) -> (&'static str, Option<BuiltinSchema>) {
     use CanonicalOperator::*;

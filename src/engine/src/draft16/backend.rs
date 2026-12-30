@@ -230,7 +230,8 @@ impl Frame<'_> {
             _ => Err("expected a numeric scalar or matrix"),
         };
         let (a, b) = (operand(x)?, operand(y)?);
-        let (axes, broadcast) = matrix_axes(&x.kind, &y.kind)?;
+        let (axes, broadcast) = matrix_axes(&x.kind, &y.kind)
+            .map_err(|reason| super::CheckError::new("source-semantics/shape-mismatch", reason))?;
         let axes = axes.ok_or("expected a matrix operand")?;
         if broadcast.is_none()
             && matches!(

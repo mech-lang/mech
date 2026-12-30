@@ -1655,6 +1655,15 @@ impl Frame<'_> {
             return self.finish_receiver(e, nested, k, site);
         }
         let v = self.receive(e, k, site)?;
+        self.transfer_member(e, v, parts)
+    }
+
+    fn transfer_member<'e>(
+        &mut self,
+        e: &'e Expr,
+        v: Value,
+        parts: Option<&mut Parts<'e>>,
+    ) -> Result<Value> {
         if matches!(v.kind, Kind::Context(_)) {
             return Err("context cannot be stored in an aggregate".into());
         }
@@ -1788,7 +1797,10 @@ impl Frame<'_> {
         let name = catalog::operator_name(operator, values.iter().map(Value::kind));
         let binding =
             catalog::CatalogBinding::operator(name, self.module.catalog.distribution.as_deref())?;
-        let (signature, selected) = self.module.select_call(binding, values, None, syntax)?;
+        let (signature, selected) = self
+            .module
+            .select_call(binding, values, None, syntax)
+            .map_err(|error| error.operator(Some(operator)))?;
         if values.iter().any(|v| v.kind.affine()) {
             return Err(format!("{name} requires copyable operands").into());
         }
@@ -1836,12 +1848,19 @@ impl Frame<'_> {
                 let mut blocks = false;
                 for row in rows {
                     for e in row {
-                        let cell = self.member(e, element, site)?;
-                        blocks |= matches!(cell.kind, Kind::Matrix(..));
-                        items.push(cell);
+                        let raw = self.expr(e, element, site)?;
+                        let block = matches!(raw.kind, Kind::Matrix(..))
+                            && !matches!(element, Some(Kind::Matrix(..)));
+                        // Scalar cells inherit the lane destination. A block
+                        // contributes its own axes and lanes to the join,
+                        // whose complete result reaches the receiver.
+                        let target = if block { None } else { element };
+                        let cell = self.finish_receiver(e, raw, target, site)?;
+                        blocks |= block;
+                        items.push(self.transfer_member(e, cell, None)?);
                     }
                 }
-                if blocks && !matches!(element, Some(Kind::Matrix(..))) {
+                if blocks {
                     use catalog::CatalogOperator::{Horizontal, Vertical};
                     let syntax = checked.source.as_ref();
                     let mut joins = Vec::with_capacity(rows.len());
@@ -1990,11 +2009,13 @@ impl Frame<'_> {
                 clauses,
             } => {
                 use mech_syntax::document::{AstNode, ComprehensionQualifierSyntax};
+                let qualifiers;
                 let order = if let Some(plan) = site.get() {
+                    qualifiers = Vec::new();
                     plan.order.clone()
                 } else {
                     let node = site.source.as_ref().ok_or("missing comprehension source")?;
-                    let qualifiers = node
+                    qualifiers = node
                         .children()
                         .filter_map(ComprehensionQualifierSyntax::cast)
                         .collect::<Vec<_>>();
@@ -2013,12 +2034,51 @@ impl Frame<'_> {
                     .map(|&index| clauses.get(index).ok_or("missing qualifier"))
                     .collect::<std::result::Result<Vec<_>, _>>()?;
                 let filtered = steps.iter().any(|q| matches!(q, Clause::Filter(_)));
+                let range_hint =
+                    |frame: &Frame, index: usize, pattern: &GeneratorPattern, source: &Expr| {
+                        if !source.open_ordinal_range() {
+                            return None;
+                        }
+                        if let Expr::Range(_, _, range) = source
+                            && let Some(checked) = range.get()
+                        {
+                            return Some(checked.result.clone());
+                        }
+                        let following = order.indices[index + 1..]
+                            .iter()
+                            .map_while(|&i| qualifiers.get(i));
+                        let unsigned = |kind: &Kind| {
+                            matches!(kind, Kind::Numeric(n)
+                        if n.repr == Repr::U64 && n.unit.is_scalar())
+                        };
+                        let context = crate::source_semantics::unsigned_range_filter(
+                            &pattern.syntax,
+                            following,
+                            |name| !pattern.names.iter().any(|n| n == name),
+                            |_| pattern.root.as_ref().is_some_and(unsigned),
+                            |name, factor| {
+                                if factor.member_suffixes().next().is_some() {
+                                    return false;
+                                }
+                                frame
+                                    .locals
+                                    .bindings
+                                    .get(name)
+                                    .map(|b| &b.value)
+                                    .or_else(|| frame.captures.get(name).and_then(Option::as_ref))
+                                    .or_else(|| frame.module.constants.get(name))
+                                    .is_some_and(|peer| unsigned(peer.kind()))
+                            },
+                        );
+                        source.ordinal_range().filter(|_| context == Some(true))
+                    };
                 // A leading generator runs in its caller. Its range can
                 // materialize during constant evaluation or an oracle turn
                 // even when the symbolic body cannot know its length.
-                let mut leading = if let Some(Clause::Generator(_, source)) = steps.first() {
+                let mut leading = if let Some(Clause::Generator(pattern, source)) = steps.first() {
                     let outer = std::mem::take(&mut self.flow);
-                    let value = self.generator_source(source);
+                    let value = self
+                        .generator_source(source, range_hint(self, 0, pattern, source).as_ref());
                     let flow = std::mem::replace(&mut self.flow, outer);
                     Some((value?, flow))
                 } else {
@@ -2043,7 +2103,7 @@ impl Frame<'_> {
                 let mut bound = Vec::new();
                 let checked = (|| {
                     let mut level = 0;
-                    for step in &steps {
+                    for (index, step) in steps.iter().enumerate() {
                         match step {
                             Clause::Filter(test) => {
                                 body.receive(test, Some(&Kind::Bool), Destination::Operand)?;
@@ -2065,7 +2125,8 @@ impl Frame<'_> {
                                     body.flow = flow;
                                     leading
                                 } else {
-                                    body.generator_source(source)?
+                                    let hint = range_hint(&body, index, pattern, source);
+                                    body.generator_source(source, hint.as_ref())?
                                 };
                                 let conversion = pattern.conversion(&collection.kind)?;
                                 let item = if let Some(cast) = &conversion {
@@ -2167,7 +2228,7 @@ impl Frame<'_> {
                 } else {
                     let count = if materialized {
                         Some(items.len() as u64)
-                    } else if symbolic && !filtered {
+                    } else if !filtered {
                         CheckedIteration::fixed_product(&sources)
                     } else {
                         None
@@ -2266,14 +2327,14 @@ impl Frame<'_> {
         })
     }
 
-    fn generator_source(&mut self, source: &Expr) -> Result<Value> {
+    fn generator_source(&mut self, source: &Expr, hint: Option<&Kind>) -> Result<Value> {
         // Indexed reads in the body can share the same numeric row.
         if let Expr::Name(key) = source
             && let Some(b) = self.locals.bindings.get_mut(key)
         {
             b.value.share_matrix();
         }
-        let collection = self.expr(source, None, Destination::Operand)?.fixed()?;
+        let collection = self.expr(source, hint, Destination::Operand)?.fixed()?;
         self.transfer(source, &collection, "comprehension")?;
         Ok(collection)
     }
@@ -2344,14 +2405,15 @@ impl Frame<'_> {
                 return result;
             }
         };
+        let (plan, sources) = sources.split_first().ok_or("missing generator evidence")?;
         let inner;
         let collection = if let Some(first) = first {
             first
         } else {
-            inner = self.generator_source(source)?;
+            let hint = source.open_ordinal_range().then_some(&plan.source);
+            inner = self.generator_source(source, hint)?;
             &inner
         };
-        let (plan, sources) = sources.split_first().ok_or("missing generator evidence")?;
         let parsed;
         let collection = if let Some(cast) = &plan.conversion {
             parsed = cast.text_row(collection)?;

@@ -60,6 +60,13 @@ impl CheckError {
         error.into().context(format_args!("{name}:{line}")).at(node)
     }
 
+    pub(super) fn operator(mut self, syntax: Option<super::catalog::CatalogOperator>) -> Self {
+        if let Some(super::catalog::CatalogOperator::Symbol(operator)) = syntax {
+            self.code = crate::source_semantics::operator_diagnostic(operator, self.code);
+        }
+        self
+    }
+
     pub(super) fn receiver(mut self, code: &'static str) -> Self {
         self.code = code;
         self
