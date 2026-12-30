@@ -9682,3 +9682,101 @@ fn tuple_lift_wildcards_have_independent_field_schemas_per_call() {
         }
     }
 }
+
+#[cfg(all(feature = "semantic-compiler", feature = "resident-artifact", not(feature = "no_std")))]
+#[test]
+fn nested_match_shadows_one_arm_then_restores_the_current_recursive_argument() {
+    let source = "walk(n<f64>) => <f64>\n\
+                    | 0 => 0\n\
+                    | n => (1 ? | n => n) + n + walk(n - 1).\n\
+                  walk(3)\n";
+    execute_document(
+        source,
+        [(
+            Vec::new(),
+            ValueDataDraft::F64(mech_core::snapshot::F64Bits::from_f64(9.0)),
+        )],
+    );
+}
+
+#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+#[test]
+fn checked_cycles_distinguish_a_comprehension_call_from_a_recursive_edge() {
+    use mech_engine::draft16::Optimizations;
+    let api = CanonicalSourceFrontend::default();
+    let cases = [
+        (
+            "walk(n<f64>) => <f64>\n  | 0 => 0\n  | n => [back(x) | x <- [n]].\nback(x<f64>) => <f64> := walk(x - 1).\nwalk(1)\n",
+            "source-semantics/recursive-comprehension",
+        ),
+        (
+            "walk(n<f64>) => <f64>\n  | 0 => n\n  | x => back(x - 1).\nback(x<f64>) => <f64> := walk(x).\nwalk(1)\n",
+            "source-semantics/recursive-function-capture",
+        ),
+    ];
+    for opt in [Optimizations::NONE, Optimizations::ALL] {
+        for (source, code) in cases {
+            let error = project_document(&api, source, opt).err().unwrap();
+            assert_eq!(error.code, code, "{source}: {error}");
+        }
+        let valid = "walk(n<f64>) => <f64>\n  | 0 => 0\n  | n => walk(n - 1).\n\
+                     [walk(x) | x <- [1 2]]\n";
+        project_document(&api, valid, opt)
+            .unwrap()
+            .compile_artifact()
+            .unwrap();
+    }
+}
+
+#[cfg(all(
+    feature = "semantic-compiler",
+    feature = "resident-artifact",
+    not(feature = "no_std")
+))]
+#[test]
+fn matrix_initializer_keeps_literal_cells_and_uses_the_shared_catalog_fold() {
+    use mech_engine::draft16::Optimizations;
+    let api = CanonicalSourceFrontend::default();
+    let mut catalog = mech_core::FunctionCatalogBuilder::new();
+    mech_engine::install_intrinsic_resident(&mut catalog).unwrap();
+    let catalog = std::sync::Arc::new(catalog.build().unwrap());
+    let source = "xs := [1 2 3; 4 5 6]\nxs\n";
+    for opt in [Optimizations::NONE, Optimizations::ALL] {
+        let (graph, _) = api
+            .compile_document_projection_with_grants(
+                "root",
+                &document(source),
+                Some(catalog.clone()),
+                &Default::default(),
+                &Default::default(),
+                &Default::default(),
+                opt,
+                None,
+                None,
+                None,
+                |_, _| Ok(None),
+            )
+            .unwrap();
+        let artifact = graph.compile_artifact().unwrap();
+        let bytes = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
+        for version in [
+            artifact,
+            mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap(),
+        ] {
+            assert!(version.nodes().is_empty());
+            let count = (0..version.constants().len())
+                .filter(|i| {
+                    let constant = version
+                        .constants()
+                        .get(mech_core::ConstantId::new(*i as u32))
+                        .unwrap();
+                    matches!(
+                        version.schemas().get(constant.schema()).unwrap().body(),
+                        SchemaBody::FloatingPoint(mech_core::FloatWidth::W64)
+                    )
+                })
+                .count();
+            assert_eq!(count, 6);
+        }
+    }
+}
