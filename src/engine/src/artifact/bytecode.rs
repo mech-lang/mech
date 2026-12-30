@@ -46,6 +46,8 @@ const LIVE_SAMPLE_REVISION: u32 = 20;
 const OBSERVATION_ACTIVATION_REVISION: u32 = 21;
 // A reader must execute the obligation in its selected lexical block.
 const GUARDED_SAMPLE_REVISION: u32 = 22;
+// The link must check the combined activation as well as its components.
+const COMPOSED_SAMPLE_REVISION: u32 = 23;
 
 #[derive(Clone, Copy, Debug)]
 pub struct ArtifactDecodeLimits {
@@ -192,10 +194,14 @@ struct WireSlot {
     sample_activation: Option<(String, String)>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     sample_at_use: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    sample_compositions: Vec<(String, String)>,
 }
 
 fn wire_graph_revision(slots: &[WireSlot], opaque: bool) -> u32 {
-    if slots.iter().any(|s| s.sample_at_use) {
+    if slots.iter().any(|s| !s.sample_compositions.is_empty()) {
+        COMPOSED_SAMPLE_REVISION
+    } else if slots.iter().any(|s| s.sample_at_use) {
         GUARDED_SAMPLE_REVISION
     } else if slots.iter().any(|s| s.sample_activation.is_some()) {
         OBSERVATION_ACTIVATION_REVISION
@@ -445,7 +451,10 @@ struct WireControlOperation {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 enum WireControlOperationBody {
-    Operation { operation: u32, contract: u32 },
+    Operation {
+        operation: u32,
+        contract: u32,
+    },
     Match(WireMatchDeclaration),
     Comprehension(WireComprehensionDeclaration),
     Recur(u8),
@@ -624,6 +633,11 @@ pub fn encode_program_artifact_sections(
                 .get(&slot.slot)
                 .map(|r| r.producer.clone()),
             sample_at_use: artifact.sample_at_use(slot.slot),
+            sample_compositions: artifact
+                .sample_producers()
+                .get(&slot.slot)
+                .map(|r| r.compositions.iter().cloned().collect())
+                .unwrap_or_default(),
             sample_activation: artifact
                 .sample_producers()
                 .get(&slot.slot)
@@ -892,10 +906,11 @@ fn decode_program_artifact_sections_owned(
             slot_units.insert(CellSlotId(slot.slot), super::SemanticIdentity::Opaque(key));
         }
     }
-    if slots
-        .iter()
-        .any(|s| (s.sample_activation.is_some() || s.sample_at_use) && s.sample_producer.is_none())
-    {
+    if slots.iter().any(|s| {
+        ((s.sample_activation.is_some() || s.sample_at_use) && s.sample_producer.is_none())
+            || (!s.sample_compositions.is_empty() && s.sample_activation.is_none())
+            || !s.sample_compositions.windows(2).all(|w| w[0] < w[1])
+    }) {
         return Err(ArtifactBytecodeError::InvalidWireTag {
             section: "observation activation without producer",
             tag: 0,
@@ -910,6 +925,7 @@ fn decode_program_artifact_sections_owned(
                     super::SampleRequirement {
                         producer,
                         activation: s.sample_activation.clone(),
+                        compositions: s.sample_compositions.iter().cloned().collect(),
                         at_use: s.sample_at_use,
                     },
                 )

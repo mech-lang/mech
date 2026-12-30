@@ -791,6 +791,12 @@ fn revision(draft: RevisionData<'_>) -> Result<ProgramRevision, ArtifactBuildErr
                 writer.string(module);
                 writer.string(activation);
             }
+            for (module, activation) in &requirement.compositions {
+                writer.bytes(b"observation-composition-v1");
+                writer.u32(slot.get());
+                writer.string(module);
+                writer.string(activation);
+            }
         }
     }
 

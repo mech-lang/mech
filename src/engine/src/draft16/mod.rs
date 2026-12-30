@@ -34,8 +34,8 @@ mod machine;
 pub(crate) use machine::{MachineArm, MachineValues};
 mod module;
 mod operands;
-mod turn;
 mod temporal;
+mod turn;
 use temporal::Signal;
 mod verify;
 pub(crate) use verify::Verified;
@@ -50,8 +50,8 @@ use instruction::FieldUse;
 pub(crate) use instruction::{
     Arm, Body, CallSizes, CastPlan, CheckedAssembly, CheckedBinary, CheckedCall, CheckedCast,
     CheckedIteration, CheckedKey, CheckedKeys, CheckedLambda, CheckedRead, CheckedRepeat,
-    CheckedTable, TablePlan, CheckedUnary, CheckedValue, Clause, Dispatch, Expr, Extent, Form,
-    Function, GeneratorPattern, IterationTarget, MatrixAxis, ReceiverSizes, SizeChecks, Statement,
+    CheckedTable, CheckedUnary, CheckedValue, Clause, Dispatch, Expr, Extent, Form, Function,
+    GeneratorPattern, IterationTarget, MatrixAxis, ReceiverSizes, SizeChecks, Statement, TablePlan,
     UnarySite, payload_kind,
 };
 use mech_core::type_system::kind::identifier;
@@ -355,6 +355,9 @@ impl Interface {
 
 #[derive(Clone, Debug)]
 pub(crate) struct HandlerContract {
+    /// Ordered, independently checked packet handlers implementing this
+    /// activation. Empty for a handler that executes in its own right.
+    pub(super) components: Vec<usize>,
     /// Checked producer and exact port of each required current reading.
     pub live_samples: BTreeMap<mech_core::type_system::kind::Event, String>,
     pub producer: mech_core::type_system::kind::Event,

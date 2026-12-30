@@ -719,8 +719,10 @@ impl ReactiveInstance {
         let (turn_plan, has_canonical_input) = if let Some(cached) = cached {
             (
                 std::sync::Arc::new(
-                    crate::memory_planner::plan_fixed_resident_turn(&cached, live_bytes, live_nodes)
-                        .map_err(planning_error)?,
+                    crate::memory_planner::plan_fixed_resident_turn(
+                        &cached, live_bytes, live_nodes,
+                    )
+                    .map_err(planning_error)?,
                 ),
                 false,
             )
@@ -729,7 +731,8 @@ impl ReactiveInstance {
                 OutputConstruction::ReadModifyWrite { base_input, .. } => Some(base_input as usize),
                 _ => None,
             };
-            let mut reads = self.plan.reads[node.reads.start as usize..node.reads.end as usize].iter();
+            let mut reads =
+                self.plan.reads[node.reads.start as usize..node.reads.end as usize].iter();
             let inputs = (0..call.inputs.len())
                 .map(|ordinal| {
                     let location = if Some(ordinal) == base {
@@ -771,7 +774,8 @@ impl ReactiveInstance {
                 .map_err(planning_error)?
             } else {
                 std::sync::Arc::new(
-                    self.plan_current_turn(site, facts).map_err(planning_error)?,
+                    self.plan_current_turn(site, facts)
+                        .map_err(planning_error)?,
                 )
             };
             (turn_plan, has_canonical_input)
@@ -1973,8 +1977,9 @@ impl ReactiveInstance {
             && let Some(active) = active
             && self.plan.inputs.iter().all(|declared| {
                 inputs.iter().any(|input| input.slot == declared.slot)
-                    || (!active.contains(&declared.artifact_slot)
-                        && self.plan.is_isolated_trigger_input(declared.artifact_slot))
+                    || self
+                        .plan
+                        .can_omit_trigger_input(declared.artifact_slot, |id| active.contains(&id))
             })
         {
             return self.install_available_value_inputs(inputs);
@@ -3400,7 +3405,8 @@ impl ReactiveInstance {
                 .continuation_capture_frames
                 .push(saved.captures);
         }
-        let first_turn = (forwarded_tail.is_none() && (continuation_bytes, continuation_nodes) == (0, 0))
+        let first_turn = (forwarded_tail.is_none()
+            && (continuation_bytes, continuation_nodes) == (0, 0))
             .then(|| turn_plan.clone());
         let result = budget::with_resident_turn_plan(turn_plan, || {
             let result = budget::with_control_work_budget(|| {
@@ -3484,7 +3490,8 @@ impl ReactiveInstance {
             // Reuse the caller's exact first frame and retain one measured plan
             // for subsequent jumps. A change in live bytes or text-index
             // storage replans before executing under a fresh admission scope.
-            let mut tail_turn_plan = first_turn.map(|plan| ((body_live_bytes, body_live_nodes), plan));
+            let mut tail_turn_plan =
+                first_turn.map(|plan| ((body_live_bytes, body_live_nodes), plan));
             loop {
                 let (carrier_bytes, carrier_nodes) = current
                     .as_ref()
@@ -3560,7 +3567,8 @@ impl ReactiveInstance {
                             && self.workspace.turn_memory_index.is_some()
                         {
                             let limits = budget::ResidentExecutionLimits::current();
-                            if limits.temporary_bytes == u64::MAX && limits.retained_nodes == u64::MAX
+                            if limits.temporary_bytes == u64::MAX
+                                && limits.retained_nodes == u64::MAX
                             {
                                 // The optional layout cache is small and exists
                                 // only under unrestricted memory admission.
@@ -4937,7 +4945,9 @@ impl ReactiveInstance {
             Some(dense)
         }
         if binding.region.kind == ResidentValueKind::Snapshot
-            && let Some(value) = item.packed_binding(binding.schema, &self.plan.schemas).map_err(fail)?
+            && let Some(value) = item
+                .packed_binding(binding.schema, &self.plan.schemas)
+                .map_err(fail)?
         {
             self.write_match_snapshot_binding(binding.region, value)?;
             return Ok(true);
@@ -7845,7 +7855,10 @@ mod tests {
                 crate::memory_planner::plan_fixed_resident_turn(fixed, bytes, nodes).unwrap();
             assert_eq!(reused, fresh);
             assert_eq!(
-                reused.budget_violations.first().map(|violation| violation.dimension),
+                reused
+                    .budget_violations
+                    .first()
+                    .map(|violation| violation.dimension),
                 limit,
             );
         }
@@ -7857,11 +7870,13 @@ mod tests {
         let instance = source_instance("[(x + 1) | x <- signal<[f64]:1,1>]");
         assert!(instance.workspace.turn_memory_index.is_some());
         let bounded = mech_core::ManagedMemoryBudget::new(128);
-        assert!(crate::memory_planner::ResidentTurnMemoryIndex::new(
-            &instance.plan.memory_plan,
-            Some(bounded.clone()),
-        )
-        .is_none());
+        assert!(
+            crate::memory_planner::ResidentTurnMemoryIndex::new(
+                &instance.plan.memory_plan,
+                Some(bounded.clone()),
+            )
+            .is_none()
+        );
         assert_eq!((bounded.used_bytes(), bounded.retained_nodes()), (0, 0));
 
         let mut count = 0;

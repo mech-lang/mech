@@ -1540,7 +1540,9 @@ impl ResidentExternalCoordinator {
             }
         };
         let inputs = self.turn_inputs_from(
-            facts.clone().map(|fact| (fact.node, fact.slot, &fact.value)),
+            facts
+                .clone()
+                .map(|fact| (fact.node, fact.slot, &fact.value)),
         );
         let activation_triggers = facts
             .filter(|fact| fact.trigger)
@@ -2090,7 +2092,11 @@ impl ResidentExternalCoordinator {
             batch.is_some_and(|batch| {
                 batch.facts.last().is_some_and(|last| {
                     let end = self.fact_ordinal(batch.facts.len() - 1, last.slot) + 1;
-                    (end..self.bound.observations().len()).all(|i| self.can_omit_input(mode, i))
+                    (end..self.bound.observations().len()).all(|i| {
+                        self.can_omit_input(mode, i, |slot| {
+                            batch.facts.iter().any(|f| f.slot == slot && f.trigger)
+                        })
+                    })
                 })
             })
         };
@@ -2513,11 +2519,11 @@ impl ResidentExternalCoordinator {
     // A missing observation is never a sample. A driven port used only
     // by its own dormant activation has no value to capture until the
     // first packet. Aliased sources keep their joint snapshot boundary.
-    fn independent_driver(&self, ordinal: usize) -> bool {
+    fn independent_driver(&self, ordinal: usize, active: impl Fn(CellSlotId) -> bool) -> bool {
         let observations = self.bound.observations();
         let observation = &observations[ordinal];
         let slot = observation.input.artifact_slot;
-        self.instance().plan.is_isolated_trigger_input(slot)
+        self.instance().plan.can_omit_trigger_input(slot, active)
             && !self
                 .replay_bootstrap
                 .driverless_trigger_inputs()
@@ -2527,7 +2533,12 @@ impl ResidentExternalCoordinator {
             })
     }
 
-    fn can_omit_input(&self, mode: ResidentExternalTurnMode, ordinal: usize) -> bool {
+    fn can_omit_input(
+        &self,
+        mode: ResidentExternalTurnMode,
+        ordinal: usize,
+        active: impl Fn(CellSlotId) -> bool,
+    ) -> bool {
         let may_skip = match mode {
             ResidentExternalTurnMode::Ordinary => self.pending_live_inputs[ordinal].is_none(),
             // A pending packet belongs to a later turn. Resume from the
@@ -2535,7 +2546,9 @@ impl ResidentExternalCoordinator {
             ResidentExternalTurnMode::ContinuationDrain => true,
             _ => false,
         };
-        may_skip && self.latest_live_inputs[ordinal].is_none() && self.independent_driver(ordinal)
+        may_skip
+            && self.latest_live_inputs[ordinal].is_none()
+            && self.independent_driver(ordinal, active)
     }
 
     // Advance once over the plan for each pass through an already bound
@@ -2583,7 +2596,20 @@ impl ResidentExternalCoordinator {
                 .and_then(Option::as_ref);
             if (packet || mode == ResidentExternalTurnMode::ContinuationDrain)
                 && packet_value.is_none()
-                && self.can_omit_input(mode, ordinal)
+                && self.can_omit_input(mode, ordinal, |slot| {
+                    mode.admits_trigger_facts()
+                        && self
+                            .bound
+                            .observations()
+                            .iter()
+                            .enumerate()
+                            .any(|(i, port)| {
+                                port.input.artifact_slot == slot
+                                    && host_updates
+                                        .and_then(|values| values.get(i))
+                                        .is_some_and(Option::is_some)
+                            })
+                })
             {
                 continue;
             }
@@ -2762,7 +2788,9 @@ impl ResidentExternalCoordinator {
         for (i, fact) in canonical.facts.iter().enumerate() {
             while next < observations.len()
                 && observations[next].input.artifact_slot != fact.slot
-                && self.can_omit_input(mode, next)
+                && self.can_omit_input(mode, next, |slot| {
+                    canonical.facts.iter().any(|f| f.slot == slot && f.trigger)
+                })
             {
                 next += 1;
             }
@@ -3233,7 +3261,9 @@ impl ResidentExternalCoordinator {
         self.retry_after_recovery()
     }
 
-    pub(in crate::runtime::program) fn retry_after_recovery(&mut self) -> MResult<Box<[RuntimeEffectFailure]>> {
+    pub(in crate::runtime::program) fn retry_after_recovery(
+        &mut self,
+    ) -> MResult<Box<[RuntimeEffectFailure]>> {
         self.ensure_healthy()?;
         self.ensure_live_bindings()?;
         Ok(self.deliver_fifo(None)?.into_boxed_slice())
@@ -3460,7 +3490,9 @@ impl ResidentExternalCoordinator {
     ) -> MResult<TurnEvidence> {
         permit.cover_captured_bytes(batch.retained_bytes)?;
         if self.durability == ResidentDurabilityPolicy::Volatile {
-            let prepared = self.input_ledger.prepare_discard(permit, batch.retained_bytes)?;
+            let prepared = self
+                .input_ledger
+                .prepare_discard(permit, batch.retained_bytes)?;
             self.input_ledger.append_discarded(prepared);
             Ok(TurnEvidence {
                 input_range: Some(batch.range),
@@ -3505,7 +3537,9 @@ impl ResidentExternalCoordinator {
     fn append_live_receipt(&mut self, prepared: PreparedLiveReceipt) -> LedgerSequence {
         match prepared {
             PreparedLiveReceipt::Retained(prepared) => self.append_receipt(prepared),
-            PreparedLiveReceipt::Volatile(prepared) => self.receipt_ledger.append_discarded(prepared),
+            PreparedLiveReceipt::Volatile(prepared) => {
+                self.receipt_ledger.append_discarded(prepared)
+            }
         }
     }
 

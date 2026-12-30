@@ -39,15 +39,15 @@ pub(crate) struct SampleRequirement {
     /// A provider activation contract can attest several producers.
     /// None keeps the direct observation trigger's v20 representation.
     pub activation: Option<(String, String)>,
+    /// Additional provider attestations required when the scheduler
+    /// implements a joint packet with its component activations.
+    pub compositions: BTreeSet<(String, String)>,
 }
 pub(crate) type SampleProducers = BTreeMap<CellSlotId, SampleRequirement>;
 pub(crate) type SlotUnitKeys = BTreeMap<CellSlotId, SemanticIdentity>;
 pub(crate) type OpaqueOutputs = BTreeMap<OutputId, [u8; 32]>;
 
-#[cfg(any(
-    feature = "resident-artifact",
-    feature = "semantic-compiler"
-))]
+#[cfg(any(feature = "resident-artifact", feature = "semantic-compiler"))]
 pub(crate) const HOST_CALLBACK_MODULE: &str = "host-callback";
 
 /// Closed alternatives compiled as ordinary match arms. The selected
@@ -876,6 +876,14 @@ impl ProgramArtifact {
         self.sample_producers.get(&slot).is_some_and(|r| r.at_use)
     }
 
+    pub fn sample_compositions(&self, slot: CellSlotId) -> impl Iterator<Item = (&str, &str)> {
+        self.sample_producers
+            .get(&slot)
+            .into_iter()
+            .flat_map(|r| &r.compositions)
+            .map(|(module, name)| (module.as_str(), name.as_str()))
+    }
+
     pub fn sample_activation(&self, slot: CellSlotId) -> Option<(&str, &str)> {
         self.sample_producers
             .get(&slot)?
@@ -905,6 +913,14 @@ impl ProgramArtifact {
                 .activation
                 .as_ref()
                 .is_some_and(|(module, event)| module.is_empty() || event.is_empty())
+                || requirement.compositions.iter().any(|id| {
+                    id.0.is_empty()
+                        || id.1.is_empty()
+                        || requirement
+                            .activation
+                            .as_ref()
+                            .is_none_or(|primary| primary == id)
+                })
                 || producer.0.is_empty()
                 || producer.1.is_empty()
                 || requirement.at_use != sites.remove(producer).is_some()

@@ -621,9 +621,9 @@ pub struct ActivatedPlan {
     /// Artifact input slots that schedule a turn. Inputs used only as
     /// activation captures are retained as sampled values instead.
     pub turn_trigger_inputs: Box<[CellSlotId]>,
-    /// A driven observation can remain absent only when every use belongs
-    /// to an activation triggered exclusively by that very observation.
-    isolated_trigger_inputs: Box<[CellSlotId]>,
+    /// A driven observation can remain absent when every activation using
+    /// it is dormant. Each of those activations must include it as a root.
+    trigger_scoped_inputs: Box<[CellSlotId]>,
     live_sample_inputs: Box<[(CellSlotId, bool)]>,
     /// Per-activation input roots. Runtime turns use this to schedule exactly
     /// the scopes whose trigger observations arrived in the admitted batch.
@@ -701,8 +701,22 @@ impl ActivatedPlan {
         !self.activation_turn_inputs.is_empty()
     }
 
+    /// This port may be absent even when every other trigger fires.
     pub fn is_isolated_trigger_input(&self, slot: CellSlotId) -> bool {
-        self.isolated_trigger_inputs.contains(&slot)
+        self.can_omit_trigger_input(slot, |id| id != slot)
+    }
+
+    /// Check the entire trigger group. For example, a packet carrying
+    /// elapsed time alone is not a dormant GPS packet if it also needs a row.
+    pub fn can_omit_trigger_input(
+        &self,
+        slot: CellSlotId,
+        active: impl Fn(CellSlotId) -> bool,
+    ) -> bool {
+        self.trigger_scoped_inputs.contains(&slot)
+            && !self
+                .activation_input_groups()
+                .any(|group| group.contains(&slot) && group.iter().copied().any(&active))
     }
 
     /// Existing activation roots for checking live obligations against the
@@ -2419,9 +2433,7 @@ pub fn preflight_activation(
     let facts = complete_activation_shape_facts(artifact, facts, &classification, &schedule)?;
     #[cfg(feature = "pure_text")]
     let facts = observed_text::retain(artifact, catalog, &classification, facts);
-    let layout = build_layout(
-        artifact, &facts, &classification, &schedule.positions,
-    )?;
+    let layout = build_layout(artifact, &facts, &classification, &schedule.positions)?;
     let mut static_selectors = ArtifactStaticSelectorResolver::new(artifact);
     let plan = build_plan(
         artifact,
@@ -2482,7 +2494,10 @@ impl PreparedResidentActivation<'_> {
         &self.plan
     }
 
-    pub fn realize(self, id: ReactiveInstanceId) -> Result<ReactiveInstance, ResidentActivationError> {
+    pub fn realize(
+        self,
+        id: ReactiveInstanceId,
+    ) -> Result<ReactiveInstance, ResidentActivationError> {
         if self.limits != ResidentExecutionLimits::current() {
             return Err(ResidentActivationError::PreparedActivationLimitsChanged);
         }
@@ -2994,9 +3009,7 @@ fn activate_internal(
     let facts = complete_activation_shape_facts(artifact, facts, &classification, &schedule)?;
     #[cfg(feature = "pure_text")]
     let facts = observed_text::retain(artifact, catalog, &classification, facts);
-    let layout = build_layout(
-        artifact, &facts, &classification, &schedule.positions,
-    )?;
+    let layout = build_layout(artifact, &facts, &classification, &schedule.positions)?;
     let mut static_selectors = ArtifactStaticSelectorResolver::new(artifact);
     let plan = build_plan(
         artifact,
@@ -14536,11 +14549,54 @@ fn build_plan(
         .map(|input| input.artifact_slot)
         .collect::<Vec<_>>()
         .into_boxed_slice();
-    // An observation may be absent before its first packet only if all
-    // of its uses run exclusively on that observation's own trigger. Keep
-    // published values, constraints and shared inputs in the full batch.
-    let mut isolated_trigger_inputs = Vec::new();
-    'observation: for input in &inputs {
+    // A dormant packet can have several input ports. Schedule only the
+    // structural work preparing its trigger with the activation. Compute
+    // backwards from the existing roots so finite checks before the pack
+    // have the same owners. Never move a published or unrelated operation.
+    for node in artifact.nodes().iter().rev() {
+        let Some(op) = node.as_operation() else {
+            continue;
+        };
+        let operation = op.operation;
+        if !node_is_pure(node)
+            || sampled_nodes.contains_key(&node.node)
+            || !(matches!(
+                closed_unary_numeric_operation(operation),
+                Some(ClosedUnaryNumericOperation::RequireFinite)
+            ) || (operation.module_path.as_ref() == ["core"]
+                && operation.operation_name == "composite-pack"))
+        {
+            continue;
+        }
+        let output = node_output_slot(artifact, node.node)?;
+        if published.contains(&output)
+            || artifact.slots()[output.get() as usize].role != SlotRole::Derived
+        {
+            continue;
+        }
+        let mut owners = BTreeSet::new();
+        let Some(uses) = consumers.get(&output) else {
+            continue;
+        };
+        if uses.iter().all(|(owner, _)| {
+            if triggers.contains_key(owner) {
+                owners.insert(*owner);
+                true
+            } else if let Some(nested) = sampled_nodes.get(owner) {
+                owners.extend(nested.iter().copied());
+                true
+            } else {
+                false
+            }
+        }) && !owners.is_empty()
+        {
+            sampled_nodes.insert(node.node, owners);
+        }
+    }
+    // Missing inputs are permissible only when *every* consumer is
+    // controlled by an activation whose trigger includes this input.
+    let mut trigger_scoped_inputs = Vec::new();
+    for input in &inputs {
         let slot = input.artifact_slot;
         if !matches!(input.source, ActivatedInputSource::Observation { .. })
             || published.contains(&slot)
@@ -14548,52 +14604,22 @@ fn build_plan(
         {
             continue;
         }
-        let Some(uses) = consumers.get(&slot).filter(|uses| !uses.is_empty()) else {
-            continue;
-        };
-        let only_owner = |node: &NodeId| {
+        let owns = |node: &NodeId| {
             triggers
                 .get(node)
-                .is_some_and(|roots| roots.len() == 1 && roots.contains(&slot))
+                .is_some_and(|roots| roots.contains(&slot))
         };
-        // Floating observations reach their trigger via the generated
-        // finite-value check. Schedule that check with the activation only
-        // after confirming every use, leaving all other pure steps alone.
-        let mut checks = Vec::new();
-        for (id, _) in uses {
-            if only_owner(id)
-                || sampled_nodes
-                    .get(id)
-                    .is_some_and(|owners| !owners.is_empty() && owners.iter().all(only_owner))
-            {
-                continue;
-            }
-            let node = &artifact.nodes()[id.get() as usize];
-            if !node_is_pure(node)
-                || !matches!(
-                    node.as_operation()
-                        .and_then(|op| closed_unary_numeric_operation(op.operation)),
-                    Some(ClosedUnaryNumericOperation::RequireFinite)
-                )
-                || node_inputs(artifact, *id)?[..] != [ArtifactSource::Slot(slot)]
-            {
-                continue 'observation;
-            }
-            let output = node_output_slot(artifact, *id)?;
-            let Some(owners) = consumers.get(&output).filter(|owners| {
-                !owners.is_empty() && owners.iter().all(|(owner, _)| only_owner(owner))
-            }) else {
-                continue 'observation;
-            };
-            if published.contains(&output)
-                || artifact.slots()[output.get() as usize].role != SlotRole::Derived
-            {
-                continue 'observation;
-            }
-            checks.push((*id, owners.iter().map(|(owner, _)| *owner).collect()));
+        if consumers.get(&slot).is_some_and(|uses| {
+            !uses.is_empty()
+                && uses.iter().all(|(id, _)| {
+                    owns(id)
+                        || sampled_nodes
+                            .get(id)
+                            .is_some_and(|owners| !owners.is_empty() && owners.iter().all(owns))
+                })
+        }) {
+            trigger_scoped_inputs.push(slot);
         }
-        sampled_nodes.extend(checks);
-        isolated_trigger_inputs.push(slot);
     }
     let mut activation_turn_inputs = Vec::new();
     let has_suspending_matches = steps
@@ -15013,7 +15039,7 @@ fn build_plan(
         topology,
         inputs,
         turn_trigger_inputs,
-        isolated_trigger_inputs: isolated_trigger_inputs.into_boxed_slice(),
+        trigger_scoped_inputs: trigger_scoped_inputs.into_boxed_slice(),
         live_sample_inputs: artifact
             .sample_producers()
             .iter()

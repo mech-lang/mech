@@ -146,11 +146,13 @@ pub fn bind_external_requirements(
             );
         }
         if let Some(activation) = artifact.sample_activation(slot)
-            && (!offered
-                .is_some_and(|id| provider_binding.attests_activation(&read, activation, id))
-                || !plan
-                    .activation_input_groups()
-                    .any(|group| group.contains(&slot)))
+            && (!offered.is_some_and(|id| {
+                std::iter::once(activation)
+                    .chain(artifact.sample_compositions(slot))
+                    .all(|event| provider_binding.attests_activation(&read, event, id))
+            }) || !plan
+                .activation_input_groups()
+                .any(|group| group.contains(&slot)))
         {
             return invalid_binding(
                 observation.node,

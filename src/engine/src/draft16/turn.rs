@@ -42,27 +42,46 @@ impl Module {
         aliases
     }
 
-    /// Only disjoint clocks with exactly the same observations can be
-    /// scheduled by the constituent activations. Keep source order for
-    /// effects, including when independent output equations move later.
+    /// Syntactic equality is only a candidate for sharing execution. Every
+    /// protected read must already have been proved for both the individual
+    /// and the composed activation, on exactly the same observation port.
+    pub(super) fn matches_components(&self, alias: usize, parts: &[usize]) -> bool {
+        let combined = &self.handler_contracts[alias];
+        let mut seen = BTreeSet::new();
+        let mut live = BTreeMap::new();
+        parts.len() > 1
+            && self.handlers[alias].packet
+            && parts.windows(2).all(|w| w[0] < w[1])
+            && parts.iter().all(|&index| {
+                if index == alias || self.schedule.binary_search(&index).is_err() {
+                    return false;
+                }
+                let handler = &self.handlers[index];
+                let part = &self.handler_contracts[index];
+                handler.packet
+                    && handler.position == self.handlers[alias].position
+                    && handler.producer != combined.producer
+                    && !part.observations.is_empty()
+                    && part.observations.iter().all(|path| seen.insert(path))
+                    && part
+                        .live_samples
+                        .iter()
+                        .all(|(origin, path)| live.insert(origin.clone(), path.clone()).is_none())
+            })
+            && seen == combined.observations.iter().collect()
+            && live == combined.live_samples
+    }
+
     pub(super) fn resolve_schedule(&mut self, aliases: Vec<(usize, Vec<usize>)>) {
         for (alias, parts) in aliases {
-            let mut seen = BTreeSet::new();
-            // Never elide a protected activation because a different set
-            // of handlers happens to execute similar statements.
-            if self.handler_contracts[alias].live_samples.is_empty()
-                && parts.iter().all(|&index| {
-                    let contract = &self.handler_contracts[index];
-                    contract.live_samples.is_empty()
-                        && !contract.observations.is_empty()
-                        && contract.observations.iter().all(|path| seen.insert(path))
-                })
-                && seen.into_iter().eq(self.handler_contracts[alias]
-                    .observations
+            if self.matches_components(alias, &parts)
+                && !self
+                    .handler_contracts
                     .iter()
-                    .collect::<BTreeSet<_>>())
+                    .any(|c| c.components.contains(&alias))
             {
                 self.schedule.retain(|&index| index != alias);
+                self.handler_contracts[alias].components = parts;
             }
         }
         let mut cursor = 0;
@@ -71,6 +90,18 @@ impl Module {
             cursor = cursor.max(contract.entry);
             contract.entry = cursor;
         }
+    }
+
+    pub(crate) fn sample_compositions<'a>(
+        &'a self,
+        origin: &'a Event,
+        path: &'a str,
+    ) -> impl Iterator<Item = &'a Event> {
+        self.handler_contracts.iter().filter_map(move |contract| {
+            (!contract.components.is_empty()
+                && contract.live_samples.get(origin).is_some_and(|p| p == path))
+            .then_some(&contract.producer)
+        })
     }
 
     pub(crate) fn scheduled_handlers(&self) -> impl Iterator<Item = (&Handler, &HandlerContract)> {
@@ -225,6 +256,7 @@ impl Module {
             let live_samples =
                 self.required_samples(handler, &frame.flow.observations, &frame.flow.fresh_inputs)?;
             contracts.push(HandlerContract {
+                components: Vec::new(),
                 live_samples,
                 producer: producer.clone(),
                 entry,

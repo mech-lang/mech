@@ -190,11 +190,22 @@ impl ResidentExternalCoordinator {
                 {
                     return Err(error("invalid observation positions"));
                 }
+                for (i, row) in rows.iter().enumerate() {
+                    if row.is_none()
+                        && !self.independent_driver(i, |slot| {
+                            rows.iter()
+                                .zip(self.bound.observations())
+                                .any(|(fact, port)| {
+                                    port.input.artifact_slot == slot
+                                        && matches!(fact, Some((_, true, _)))
+                                })
+                        })
+                    {
+                        return Err(error("missing required observation"));
+                    }
+                }
                 for (i, row) in rows.into_iter().enumerate() {
                     let Some((sequence, trigger, raw)) = row else {
-                        if !self.independent_driver(i) {
-                            return Err(error("missing required observation"));
-                        }
                         continue;
                     };
                     let value = self.restore_observation(i, raw)?;

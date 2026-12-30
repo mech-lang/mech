@@ -2038,7 +2038,17 @@ impl Verify<'_> {
                 "inconsistent handler schedule".into(),
             ));
         }
-        for (handler, contract) in m.handlers.iter().zip(&m.handler_contracts) {
+        for (index, (handler, contract)) in m.handlers.iter().zip(&m.handler_contracts).enumerate()
+        {
+            let scheduled = m.schedule.binary_search(&index).is_ok();
+            if scheduled != contract.components.is_empty()
+                || (!scheduled && !m.matches_components(index, &contract.components))
+            {
+                return Err(Failure(
+                    Some(handler.syntax.clone()),
+                    "inconsistent packet activation composition".into(),
+                ));
+            }
             if handler.producer != contract.producer
                 || m.kinds.event(&handler.event).as_ref() != Ok(&handler.producer)
             {
@@ -2690,6 +2700,68 @@ fix"#
             program.link(module).unwrap();
             let why = program.verify_checked(|_, why| why).err().unwrap();
             assert!(why.contains("live sample obligation"), "{why}");
+        }
+    }
+
+    #[cfg(feature = "artifact-codec")]
+    #[test]
+    fn temporal_combined_activation_keeps_both_verified_components() {
+        use mech_core::type_system::temporal::ObservationBinding;
+        let doc = syntax::parse_document(
+            r#"@feed := sensor://flight/events{:read(row<f64>), :read(accel<f64>)}
+~p<f64> := 0
+~v<f64> := 0
+~> gps { x<f64 ~ :fresh(gps)> := @feed/row
+  p = x }
+~> imu { y<f64 ~ :fresh(imu)> := @feed/accel
+  v = y }
+~> both { x<f64 ~ :fresh(gps)> := @feed/row
+  p = x
+  y<f64 ~ :fresh(imu)> := @feed/accel
+  v = y }
+(p, v)
+"#,
+        )
+        .unwrap();
+        let supplies = [
+            ("gps", "row", "gps"),
+            ("imu", "accel", "imu"),
+            ("both", "row", "gps"),
+            ("both", "accel", "imu"),
+        ]
+        .map(|(activation, path, producer)| ObservationBinding {
+            base_uri: "sensor://flight/events".into(),
+            path: path.into(),
+            activation: ("main".into(), activation.into()),
+            producer: ("main".into(), producer.into()),
+        });
+        let check = |bindings| {
+            crate::CanonicalSourceFrontend
+                .with_activation_observations(bindings)
+                .check_module(&doc, "main", &[], None)
+        };
+        for i in 0..supplies.len() {
+            let mut incorrect = supplies.clone();
+            incorrect[i].producer.0 = "unrelated".into();
+            assert!(check(incorrect).is_err());
+        }
+        let original = check(supplies).unwrap();
+        assert_eq!(original.schedule, [0, 1]);
+        assert_eq!(original.handler_contracts[2].components, [0, 1]);
+        for invalid in [
+            vec![],
+            vec![0],
+            vec![1, 0],
+            vec![0, 0],
+            vec![0, 2],
+            vec![0, usize::MAX],
+        ] {
+            let mut module = original.clone();
+            module.handler_contracts[2].components = invalid;
+            let mut program = Program::default();
+            program.link(module).unwrap();
+            let error = program.verify_checked(|_, why| why).err().unwrap();
+            assert!(error.contains("packet activation composition"), "{error}");
         }
     }
 

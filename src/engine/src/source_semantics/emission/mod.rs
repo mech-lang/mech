@@ -1130,6 +1130,10 @@ impl<'a, 'd> Inliner<'a, 'd> {
                     })?;
                     let requirement = crate::artifact::SampleRequirement {
                         producer: qualified(origin)?,
+                        compositions: module
+                            .sample_compositions(origin, path)
+                            .map(qualified)
+                            .collect::<Result<_, _>>()?,
                         at_use: match self
                             .emission
                             .trigger
@@ -1160,6 +1164,7 @@ impl<'a, 'd> Inliner<'a, 'd> {
                                 return Err(self.unsupported("ambiguous sample producer"));
                             }
                             prior.activation = prior.activation.take().or(requirement.activation);
+                            prior.compositions.extend(requirement.compositions);
                             prior.at_use |= requirement.at_use;
                         }
                     }
