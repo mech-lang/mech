@@ -21,6 +21,27 @@ class ProgramArtifactContractTests(unittest.TestCase):
     def test_repository_contract_passes(self) -> None:
         self.assertEqual(CHECKER.run(ROOT), [])
 
+    def test_document_roots_share_one_checked_compiler(self) -> None:
+        engine = ROOT / "src/engine/src/source_semantics"
+        frontend = (engine / "frontend.rs").read_text()
+        lowering = (engine / "document_lowering.rs").read_text()
+        for before, after in (
+            ("self.compile_root(document,", "self.compile_other(document,"),
+            ("fn compile_root(", '#[cfg(feature = "source")] fn compile_root('),
+            ("ProjectionResources::Resolved(&inputs.writes)", "ProjectionResources::Runtime"),
+            ("inputs.modules,", "None,"),
+            ("live.bind_resource_input(", "live.discard("),
+        ):
+            with self.subTest(before=before):
+                self.assertIn(before, frontend)
+                changed = frontend.replace(before, after, 1)
+                self.assertTrue(CHECKER.validate_document_roots(changed, lowering))
+        for changed in (
+            lowering + "\nfn compile_document_with_capture_options() {}",
+            lowering.replace("program.link(module)?", "Ok(())?", 1),
+        ):
+            self.assertTrue(CHECKER.validate_document_roots(frontend, changed))
+
     def canonical_product_sources(self) -> tuple[str, str]:
         return (
             (ROOT / "src/engine/src/program/compiler_planning.rs").read_text(),

@@ -371,6 +371,17 @@ pub(crate) fn platform_kind(expr: &KindExpr) -> Result<Kind> {
     projected_kind(expr, false)
 }
 
+/// Derive the checker's view of a host schema. Imported enums carry
+/// their complete declaration, which a storage signature cannot reconstruct.
+pub(crate) fn input_kind(schema: &mech_core::SchemaDraft, allow_enum: bool) -> Result<Kind> {
+    let ty = ResolvedType::from_schema_body(&schema.body, &schema.dimension_parameters)
+        .map_err(|error| error.to_string())?;
+    if allow_enum && matches!(schema.body, mech_core::SchemaBody::Enum { .. }) {
+        return Kind::tag_kind(&schema.body).ok_or_else(|| "invalid enum port".to_owned());
+    }
+    storage_kind(ty.kind())
+}
+
 pub(crate) fn storage_kind(expr: &KindExpr) -> Result<Kind> {
     projected_kind(expr, true)
 }

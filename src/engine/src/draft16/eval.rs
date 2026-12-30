@@ -531,13 +531,7 @@ impl<'a> Frame<'a> {
         // A bare input passed straight through to the result or an immutable
         // alias has no typed peer. Keep its dynamic envelope. This never
         // supplies a missing operand inside a call or a nested scope.
-        if let Form::Evaluate(expr)
-        | Form::Define {
-            value: expr,
-            mutable: false,
-            annotation: None,
-            ..
-        } = &stmt.form
+        if let Some(expr) = stmt.passthrough()
             && self.module.open_document
             && matches!(expr, Expr::Name(name) if name != "ans")
             && let Some(name) = self.free_operand(expr)
@@ -1349,7 +1343,14 @@ impl<'a> Frame<'a> {
     fn free_operand<'e>(&mut self, expr: &'e Expr) -> Option<&'e str> {
         let (declared, inputs) = self.free_inputs.as_mut()?;
         let Expr::Name(name) = expr else { return None };
-        if name.contains(['/', '@'])
+        if name.contains('@')
+            || (name.contains('/')
+                && !(self.module.open_document
+                    && self.module.catalog.distribution.is_none()
+                    && crate::source_semantics::source_module_owns(
+                        &self.module.catalog.resolved_source_modules,
+                        name,
+                    )))
             || declared.declares_value(name)
             || self.locals.bindings.contains_key(name)
             || self.captures.contains_key(name)

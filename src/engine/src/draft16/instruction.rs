@@ -12,6 +12,19 @@ pub(crate) struct Statement {
 }
 
 impl Statement {
+    pub(super) fn passthrough(&self) -> Option<&Expr> {
+        match &self.form {
+            Form::Evaluate(expr)
+            | Form::Define {
+                value: expr,
+                mutable: false,
+                annotation: None,
+                ..
+            } => Some(expr),
+            _ => None,
+        }
+    }
+
     /// Authored activation alternatives own their trigger and captures
     /// directly. A block of ordinary statements shares one event region.
     pub(crate) fn dispatches_event(&self) -> bool {
@@ -804,6 +817,7 @@ impl CheckedSelection {
     /// coordinate is positional in its own axis, never a flat ordinal.
     pub(super) fn gather_cell(source: &[Size], cell: &Kind, selector: &[Size]) -> bool {
         Self::ordinal_kind(cell)
+            || (selector.is_empty() && Self::positional(cell))
             || matches!(cell, Kind::Tuple(fields) if source.len() == 2
                 && selector.len() == 2 && fields.len() == 2
                 && fields.iter().all(Self::positional))
@@ -812,6 +826,9 @@ impl CheckedSelection {
     /// An ordinal list and linear selection of a column by a vector use
     /// access/range. Other selector matrices retain their own two axes.
     pub(super) fn gather_axes(source: &[Size], selector: &[Size], range: bool) -> Vec<Size> {
+        if range && selector.is_empty() {
+            return vec![Size::Any, Size::Fixed(1)];
+        }
         if let [Size::Fixed(1), width] = selector
             && (range
                 || matches!(source, [height, Size::Fixed(1)] if !matches!(height, Size::Fixed(1))))
@@ -1844,7 +1861,8 @@ impl Expr {
     pub(super) fn linear_selector(&self, write: bool, axes: &[Size]) -> bool {
         matches!(self, Self::Range(..))
             || (!write
-                && (matches!(axes, [Size::Fixed(1), Size::Name(_) | Size::Any])
+                && (axes.is_empty()
+                    || matches!(axes, [Size::Fixed(1), Size::Name(_) | Size::Any])
                     || matches!(self, Self::Matrix(rows, _)
                         if rows.iter().flatten().all(Self::open_index_cell))))
     }

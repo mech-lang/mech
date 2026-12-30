@@ -1,6 +1,6 @@
 pub(crate) use document_lowering::{
     document_functions::{function_call_sites, recursive, recursive_arm_capture},
-    document_imports::{CatalogScope, admit_catalog_call},
+    document_imports::{CatalogScope, admit_catalog_call, source_module_owns},
 };
 #[path = "ordered_effects.rs"]
 mod ordered_effects;
@@ -196,7 +196,7 @@ pub struct CanonicalSourceProgram {
     observation_units: BTreeMap<String, [u8; 32]>,
 }
 
-/// Bracket syntax may use a resident concatenation primitive without
+/// Syntax may use a resident primitive without
 /// importing a callable function. An installed source export always owns
 /// its declaration and contract, including a refusal to serve this arity.
 pub(crate) fn operator_catalog<'a>(
@@ -204,10 +204,16 @@ pub(crate) fn operator_catalog<'a>(
     name: &str,
 ) -> Option<&'a mech_core::FunctionCatalog> {
     let host = catalog?;
-    if matches!(name, HORIZONTAL_CONCAT | VERTICAL_CONCAT)
-        && host
-            .exports_for_operation(mech_core::OperationId::from_name(name))
-            .is_empty()
+    if matches!(
+        name,
+        HORIZONTAL_CONCAT
+            | VERTICAL_CONCAT
+            | TRANSPOSE_OPERATOR
+            | "set/element-of"
+            | "set/not-element-of"
+    ) && host
+        .exports_for_operation(mech_core::OperationId::from_name(name))
+        .is_empty()
         && let Some((module, op)) = name.split_once('/')
         && host.resident_factory(&[module.into()], op).is_some()
     {
@@ -1059,6 +1065,22 @@ pub(crate) struct ImportedContext {
     pub reads: BTreeSet<String>,
 }
 
+/// Inputs already resolved by a standalone document client. The same
+/// projection owns the root whether the client supplies a catalog, named
+/// ports, a retained boundary, or only syntax.
+#[derive(Default)]
+struct DocumentInputs<'a> {
+    catalog: Option<Arc<mech_core::FunctionCatalog>>,
+    schemas: BTreeMap<String, SchemaDraft>,
+    reads: BTreeMap<String, mech_core::ExecutionResourceRequest>,
+    writes: BTreeMap<String, mech_core::ExecutionResourceRequest>,
+    external: Option<&'a BTreeSet<String>>,
+    published: Option<&'a BTreeSet<String>>,
+    modules: Option<&'a BTreeSet<String>>,
+    interactive: bool,
+    boundary: Option<mech_syntax::document::TextSize>,
+}
+
 /// Engine entry point for canonical typed source.
 #[derive(Clone, Debug)]
 pub struct CanonicalSourceFrontend {
@@ -1245,8 +1267,7 @@ impl CanonicalSourceFrontend {
         &self,
         document: &DocumentSyntax,
     ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
-        reject_recovered_syntax(document)?;
-        document_lowering::compile_document(document, self)
+        self.compile_root(document, DocumentInputs::default())
     }
 
     /// Compile nominal declarations using the defining package and module
@@ -1257,8 +1278,8 @@ impl CanonicalSourceFrontend {
         document: &DocumentSyntax,
         origin: &CanonicalNominalPath,
     ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
-        reject_recovered_syntax(document)?;
-        document_lowering::compile_document(document, &self.with_nominal_origin(origin.clone()))
+        self.with_nominal_origin(origin.clone())
+            .compile_document(document)
     }
 
     /// Executable root statements selected by the document compiler.
@@ -1361,8 +1382,13 @@ impl CanonicalSourceFrontend {
         document: &DocumentSyntax,
         catalog: Arc<mech_core::FunctionCatalog>,
     ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
-        reject_recovered_syntax(document)?;
-        document_lowering::compile_document_with_catalog(document, self, catalog)
+        self.compile_root(
+            document,
+            DocumentInputs {
+                catalog: Some(catalog),
+                ..Default::default()
+            },
+        )
     }
 
     pub fn compile_interactive_document_with_catalog(
@@ -1370,8 +1396,14 @@ impl CanonicalSourceFrontend {
         document: &DocumentSyntax,
         catalog: Arc<mech_core::FunctionCatalog>,
     ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
-        reject_recovered_syntax(document)?;
-        document_lowering::compile_interactive_document_with_catalog(document, self, catalog)
+        self.compile_root(
+            document,
+            DocumentInputs {
+                catalog: Some(catalog),
+                interactive: true,
+                ..Default::default()
+            },
+        )
     }
 
     /// Compile with detached planning-value schemas supplied by the product
@@ -1397,12 +1429,13 @@ impl CanonicalSourceFrontend {
         catalog: Arc<mech_core::FunctionCatalog>,
         input_schemas: BTreeMap<String, SchemaDraft>,
     ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
-        reject_recovered_syntax(document)?;
-        document_lowering::compile_document_with_catalog_and_input_schemas(
+        self.compile_root(
             document,
-            self,
-            catalog,
-            input_schemas,
+            DocumentInputs {
+                catalog: Some(catalog),
+                schemas: input_schemas,
+                ..Default::default()
+            },
         )
     }
 
@@ -1434,13 +1467,15 @@ impl CanonicalSourceFrontend {
         resource_reads: BTreeMap<String, mech_core::ExecutionResourceRequest>,
         resource_writes: BTreeMap<String, mech_core::ExecutionResourceRequest>,
     ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
-        self.compile_document_resource_projection(
+        self.compile_root(
             document,
-            catalog,
-            input_schemas,
-            resource_reads,
-            resource_writes,
-            false,
+            DocumentInputs {
+                catalog: Some(catalog),
+                schemas: input_schemas,
+                reads: resource_reads,
+                writes: resource_writes,
+                ..Default::default()
+            },
         )
     }
 
@@ -1470,55 +1505,17 @@ impl CanonicalSourceFrontend {
         resource_reads: BTreeMap<String, mech_core::ExecutionResourceRequest>,
         resource_writes: BTreeMap<String, mech_core::ExecutionResourceRequest>,
     ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
-        self.compile_document_resource_projection(
+        self.compile_root(
             document,
-            catalog,
-            input_schemas,
-            resource_reads,
-            resource_writes,
-            true,
+            DocumentInputs {
+                catalog: Some(catalog),
+                schemas: input_schemas,
+                reads: resource_reads,
+                writes: resource_writes,
+                interactive: true,
+                ..Default::default()
+            },
         )
-    }
-
-    fn compile_document_resource_projection(
-        &self,
-        document: &DocumentSyntax,
-        catalog: Arc<mech_core::FunctionCatalog>,
-        input_schemas: BTreeMap<String, SchemaDraft>,
-        resource_reads: BTreeMap<String, mech_core::ExecutionResourceRequest>,
-        resource_writes: BTreeMap<String, mech_core::ExecutionResourceRequest>,
-        interactive: bool,
-    ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
-        reject_recovered_syntax(document)?;
-        let mut resolved = self.clone();
-        if !resource_reads.is_empty()
-            && resource_writes
-                .values()
-                .any(|r| r.intent == mech_core::ResourceIntent::Assign)
-        {
-            resolved.resolve_observation_origins(document, &resource_reads)?;
-        }
-        let mut program = document_lowering::compile_document_with_catalog_and_resources(
-            document,
-            resolved.checked_contexts.as_ref(),
-            self,
-            catalog,
-            input_schemas,
-            resource_writes,
-            interactive,
-        )?;
-        for (name, request) in resource_reads {
-            // Local function bodies contribute inputs only when inlined.
-            if program
-                .program
-                .inputs
-                .iter()
-                .any(|input| input.name == name)
-            {
-                program = program.bind_resource_input(&name, request)?;
-            }
-        }
-        Ok(program)
     }
 
     /// Lower a retained document for the compiler's explicit input and output
@@ -1556,15 +1553,17 @@ impl CanonicalSourceFrontend {
         published_bindings: &BTreeSet<String>,
         resolved_source_modules: &BTreeSet<String>,
     ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
-        self.compile_document_with_planning_projection(
+        self.compile_root(
             document,
-            catalog,
-            input_schemas,
-            resource_writes,
-            external_definitions,
-            published_bindings,
-            resolved_source_modules,
-            false,
+            DocumentInputs {
+                catalog: Some(catalog),
+                schemas: input_schemas,
+                writes: resource_writes,
+                external: Some(external_definitions),
+                published: Some(published_bindings),
+                modules: Some(resolved_source_modules),
+                ..Default::default()
+            },
         )
     }
 
@@ -1601,15 +1600,19 @@ impl CanonicalSourceFrontend {
         published_bindings: &BTreeSet<String>,
         resolved_source_modules: &BTreeSet<String>,
     ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
-        self.compile_document_with_planning_projection(
+        self.compile_root(
             document,
-            catalog,
-            input_schemas,
-            resource_writes,
-            external_definitions,
-            published_bindings,
-            resolved_source_modules,
-            true,
+            DocumentInputs {
+                catalog: Some(catalog),
+                schemas: input_schemas,
+                writes: resource_writes,
+                external: Some(external_definitions),
+                published: Some(published_bindings),
+                modules: Some(resolved_source_modules),
+                interactive: true,
+                boundary: self.retained_result_boundary,
+                ..Default::default()
+            },
         )
     }
 
@@ -1645,54 +1648,63 @@ impl CanonicalSourceFrontend {
         resolved_source_modules: &BTreeSet<String>,
         boundary: mech_syntax::document::TextSize,
     ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
-        reject_recovered_syntax(document)?;
-        document_lowering::compile_document_with_capture_options(
+        self.compile_root(
             document,
-            self.checked_contexts.as_ref(),
-            self,
-            Some(catalog),
-            input_schemas,
-            true,
-            resource_writes,
-            &BTreeSet::new(),
-            &BTreeSet::new(),
-            resolved_source_modules,
-            Some(boundary),
+            DocumentInputs {
+                catalog: Some(catalog),
+                schemas: input_schemas,
+                writes: resource_writes,
+                modules: Some(resolved_source_modules),
+                interactive: true,
+                boundary: Some(boundary),
+                ..Default::default()
+            },
         )
     }
 
-    fn compile_document_with_planning_projection(
+    fn compile_root(
         &self,
         document: &DocumentSyntax,
-        catalog: Arc<mech_core::FunctionCatalog>,
-        input_schemas: BTreeMap<String, SchemaDraft>,
-        resource_writes: BTreeMap<String, mech_core::ExecutionResourceRequest>,
-        external_definitions: &BTreeSet<String>,
-        published_bindings: &BTreeSet<String>,
-        resolved_source_modules: &BTreeSet<String>,
-        interactive: bool,
+        inputs: DocumentInputs<'_>,
     ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
-        reject_recovered_syntax(document)?;
-        document_lowering::compile_document_with_capture_options(
+        let mut frontend = self.clone();
+        frontend.interactive_bindings = inputs.interactive;
+        frontend.retained_result_boundary = inputs.boundary;
+        if !inputs.reads.is_empty() {
+            reject_recovered_syntax(document)?;
+            frontend.resolve_observation_origins(document, &inputs.reads)?;
+        }
+        let empty = BTreeSet::new();
+        let published = inputs.published.unwrap_or(&empty);
+        let (mut live, _) = frontend.compile_document_projection(
+            "main",
             document,
-            self.checked_contexts.as_ref(),
-            self,
-            Some(catalog),
-            input_schemas,
-            interactive,
-            resource_writes,
-            external_definitions,
-            &published_bindings
-                .iter()
-                .map(|name| crate::encode_interactive_symbol_output_name(name))
-                .collect(),
-            resolved_source_modules,
-            if interactive {
-                self.retained_result_boundary
-            } else {
-                None
-            },
-        )
+            inputs.catalog,
+            &inputs.schemas,
+            inputs.external.unwrap_or(&empty),
+            published,
+            Default::default(),
+            ProjectionResources::Resolved(&inputs.writes),
+            inputs.modules,
+            |_, _| Ok(None),
+        )?;
+        for name in published {
+            if live.named_output(name).is_none() {
+                return Err(SourceSemanticError {
+                    code: "source-semantics/unknown-published-binding",
+                    message: format!("document does not define requested output {name}"),
+                    anchor: SourceSemanticAnchor::for_node(document.syntax()),
+                });
+            }
+        }
+        // A local function can leave a declared read unused. Bind only
+        // inputs referenced by this graph, after any defaults were split.
+        for (name, request) in inputs.reads {
+            if live.program.inputs.iter().any(|input| input.name == name) {
+                live = live.bind_resource_input(&name, request)?;
+            }
+        }
+        Ok(live)
     }
 
     /// Whether a retained document declares at least one executable compute
@@ -4823,6 +4835,13 @@ impl DocumentTypes {
     }
 }
 
+#[derive(Default)]
+struct InputAnnotations {
+    unranked: BTreeSet<String>,
+    sites: BTreeSet<mech_syntax::document::NodeId>,
+    order: Vec<String>,
+}
+
 struct SemanticBuilder {
     provider_bases: BTreeSet<String>,
     ieee_intermediates: bool,
@@ -4843,7 +4862,7 @@ struct SemanticBuilder {
     inputs: Vec<PendingInput>,
     input_by_name: BTreeMap<String, u32>,
     input_declarations: BTreeMap<String, SchemaDraft>,
-    input_annotation_sites: Option<BTreeSet<mech_syntax::document::NodeId>>,
+    input_annotations: Option<InputAnnotations>,
     types: DocumentTypes,
     declaration_schemas: Vec<PendingNominalDeclaration>,
     imported_enum_qualifiers: BTreeMap<NominalKey, String>,
@@ -4923,7 +4942,7 @@ impl SemanticBuilder {
             inputs: Vec::new(),
             input_by_name: BTreeMap::new(),
             input_declarations: BTreeMap::new(),
-            input_annotation_sites: None,
+            input_annotations: None,
             types: DocumentTypes::default(),
             declaration_schemas: Vec::new(),
             imported_enum_qualifiers: BTreeMap::new(),
@@ -5115,8 +5134,19 @@ impl SemanticBuilder {
                         }
                     }
                 }
-                if let Some(sites) = &mut self.input_annotation_sites {
-                    sites.insert(node.id());
+                if let Some(inputs) = &mut self.input_annotations {
+                    inputs.sites.insert(node.id());
+                    let unranked = matches!(annotation.kind().and_then(|k| k.kind()).and_then(|k| k.value()),
+                        Some(KindValueSyntax::Matrix(matrix)) if matrix.dimensions().is_empty());
+                    if !self.input_declarations.contains_key(&name) {
+                        inputs.order.push(name.clone());
+                        if unranked {
+                            inputs.unranked.insert(name.clone());
+                        }
+                    } else if !unranked {
+                        // One explicit shape specializes every use, in either order.
+                        inputs.unranked.remove(&name);
+                    }
                 }
                 if !is_dynamic_schema_draft(&schema) || !self.input_declarations.contains_key(&name)
                 {

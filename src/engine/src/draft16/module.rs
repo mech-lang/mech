@@ -94,6 +94,8 @@ impl Module {
             declaration_preparation: false,
             ieee_intermediates: false,
             host_inputs: Vec::new(),
+            prior_inputs: BTreeMap::new(),
+            host_schemas: BTreeMap::new(),
             detached_observations: BTreeMap::new(),
             open_document: false,
             infer_peer_inputs: false,
@@ -101,6 +103,7 @@ impl Module {
             host_input_sites: BTreeSet::new(),
             value_imports: BTreeMap::new(),
             external_definitions: BTreeSet::new(),
+            resolved_writes: None,
             planning_reads: None,
             kinds: Kinds::new(name),
             types: Default::default(),
@@ -397,19 +400,29 @@ impl Module {
             m.context(&key, &provider, &view, resolve)
                 .map_err(|e| CheckError::declaration(e, &name, &node))?;
         }
+        m.bind_write_ports()?;
         // A supplied schema can fill an omitted payload for an exact
         // declared read. It cannot introduce a new context or grant.
         for (name, kind) in &m.detached_observations {
-            let access = name
-                .split_once('/')
-                .and_then(|(ctx, path)| {
-                    let Kind::Context(view) = &mut m.contexts.get_mut(ctx)?.kind else {
-                        return None;
-                    };
-                    view.iter_mut()
-                        .find(|a| a.operation == ":read" && a.path == path)
-                })
-                .ok_or_else(|| format!("no declared observation for input {name}"))?;
+            let missing = || format!("no declared observation for input {name}");
+            let (ctx, path) = name.split_once('/').ok_or_else(missing)?;
+            let Kind::Context(view) = &mut m.contexts.get_mut(ctx).ok_or_else(missing)?.kind else {
+                return Err(missing().into());
+            };
+            let access = Access::for_path(view, ":read", path).ok_or_else(missing)?;
+            if access.path != path {
+                // The checker specializes typed wildcard reads (including
+                // cli/args/count). Compare that concrete kind at the input
+                // edge. A sample must never overwrite a whole wildcard.
+                if access.payload.is_none() {
+                    return Err(missing().into());
+                }
+                continue;
+            }
+            let access = view
+                .iter_mut()
+                .find(|a| a.operation == ":read" && a.path == path)
+                .ok_or_else(missing)?;
             if access
                 .payload
                 .as_ref()
@@ -572,6 +585,71 @@ impl Module {
             return Ok(());
         }
         self.bind_view(name, provider, access, resolve)
+    }
+
+    /// A host can supply a write-only lexical port or resolve the transport
+    /// of a named terminal stream. A declared URI or narrowed context keeps
+    /// its original restrictions. Admission still checks each final request.
+    fn bind_write_ports(&mut self) -> Result<()> {
+        use mech_core::{ResourceDelivery, ResourceIntent, type_system::context_path};
+        let mut ports: BTreeMap<String, (String, Vec<Access>)> = BTreeMap::new();
+        let Some(bindings) = &self.resolved_writes else {
+            return Ok(());
+        };
+        for (key, request) in bindings {
+            let (intent, target) = match key.strip_prefix('=') {
+                Some(target) => (ResourceIntent::Assign, target),
+                None => (ResourceIntent::Send, key.as_str()),
+            };
+            let (name, path) = target.split_once('/').ok_or("expected a context path")?;
+            identifier(name.strip_prefix('@').ok_or("expected a context name")?)?;
+            context_path::validate_path(path, false)?;
+            if request.intent != intent
+                || request.path != path
+                || request.delivery != ResourceDelivery::Snapshot
+                || !context_path::permits_operation(intent, &request.operation)
+            {
+                return Err(format!("invalid resolved write for {target}"));
+            }
+            let payload = if let Some(value) = self.contexts.get(name) {
+                let (Data::Context(id), Kind::Context(view)) = (&value.data, &value.kind) else {
+                    return Err(format!("expected a context at {name}"));
+                };
+                if !matches!(id.as_str(), "cli/stdout" | "cli/stderr") {
+                    continue;
+                }
+                if intent != ResourceIntent::Send {
+                    return Err(format!("{name} is send-only"));
+                }
+                Access::for_path(view, ":write", path)
+                    .ok_or_else(|| format!("{name} does not permit a write at {path}"))?
+                    .payload
+                    .clone()
+            } else {
+                None
+            };
+            let (base, view) = ports
+                .entry(name.into())
+                .or_insert_with(|| (request.base_uri.clone(), Vec::new()));
+            if *base != request.base_uri {
+                return Err(format!("different providers for {name}"));
+            }
+            view.push(Access {
+                operation: format!(":{}", request.operation),
+                path: request.path.clone(),
+                payload,
+            });
+        }
+        for (name, (base, view)) in ports {
+            self.contexts.insert(
+                name,
+                Value {
+                    kind: Kind::Context(view),
+                    data: Data::Context(base),
+                },
+            );
+        }
+        Ok(())
     }
 
     fn bind_view(
@@ -894,9 +972,18 @@ impl Module {
                 prefix = shorter;
             }
         }
-        let external = *imports
-            .get(module.as_str())
-            .ok_or_else(|| format!("missing module for {module}"))?;
+        let Some(&external) = imports.get(module.as_str()) else {
+            if self.open_document && self.catalog.distribution.is_none() {
+                // A detached document can be indexed before its dependency
+                // is resolved. No callable or provider is installed here.
+                return Ok(());
+            }
+            return Err(CheckError::new(
+                "source-semantics/unknown-function-import",
+                format!("missing module for {module}"),
+            )
+            .at(node));
+        };
         if qualified || matches!(body, Import::Suffix(m) if m.is_glob()) {
             items.extend(external.kinds.keys().map(|k| format!("<{k}>")));
             items.extend(external.values.keys().cloned());
@@ -1166,6 +1253,13 @@ impl Module {
         let points = self.inline_capture_points();
         let mut snapshots = BTreeMap::new();
         let mut previous_site = None;
+        let mut prior_inputs = BTreeMap::new();
+        let states = self
+            .globals
+            .iter()
+            .flat_map(Statement::definitions)
+            .filter_map(|(name, mutable, _)| mutable.then_some(name.as_str()))
+            .collect::<BTreeSet<_>>();
         for (i, stmt) in self.globals.iter().enumerate() {
             if boundaries.contains(&i) {
                 frame.enter_turn()?;
@@ -1224,6 +1318,17 @@ impl Module {
                 frame.bind("ans", answer, false, false)?;
                 restore.push(("ans", None));
             }
+            if self.open_document
+                && inline.is_none()
+                && let Some(Expr::Name(name)) = stmt.passthrough()
+                && name != "ans"
+                && states.contains(name.as_str())
+                && !frame.locals.bindings.contains_key(name)
+            {
+                frame.bind(name, Value::unknown(&Kind::Dynamic), false, false)?;
+                restore.push((name.as_str(), None));
+                prior_inputs.insert(i, name.clone());
+            }
             frame.check_document_statement(stmt)?;
             for (name, saved) in restore {
                 frame.locals.bindings.remove(name);
@@ -1266,6 +1371,7 @@ impl Module {
         let observations = std::mem::take(&mut frame.flow.observations);
         requests.append(&mut frame.specializations);
         self.checked = frame.finish()?;
+        self.prior_inputs = prior_inputs;
         // A machine body is checked even if it is never activated. Materialize
         // its ports only at a call unless the document itself needs them.
         if self.handlers.is_empty() && !self.machines.is_empty() {

@@ -891,10 +891,25 @@ impl Frame<'_> {
             } else if let Some((_, component)) = crate::numeric_storage::Component::resolve(name) {
                 return self.intrinsic(Dispatch::Component(component), args, site);
             } else {
-                return Err(CheckError::new(
+                use mech_syntax::document::{AstNode, FunctionCallSyntax};
+                let mut error = CheckError::new(
                     "source-semantics/unknown-function",
                     format!("unknown function or inaccessible constructor {name}"),
-                ));
+                );
+                // An installed operation without a visible binding fails at
+                // its name, before any argument is evaluated.
+                if let Some(host) = self.module.catalog.distribution.as_deref()
+                    && !host
+                        .exports_for_operation(mech_core::OperationId::from_name(name))
+                        .is_empty()
+                    && let Some(call) = site
+                        .and_then(|s| s.source.clone())
+                        .and_then(FunctionCallSyntax::cast)
+                    && let Some(callee) = call.function()
+                {
+                    error = error.at(callee.syntax());
+                }
+                return Err(error);
             }
         } else {
             None

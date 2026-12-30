@@ -30,6 +30,17 @@ impl AssignmentPlace {
             return false;
         }
         if linear {
+            // The indexed kernel charges each occurrence before publishing
+            // the candidate, including repeated uses of a scalar exponent.
+            if !matrix_rhs
+                && operator == CanonicalOperator::Power
+                && plan.steps == [Keep; 2]
+                && k == incoming
+                && k == result
+                && matches!(k.repr, Repr::C32 | Repr::C64)
+            {
+                return true;
+            }
             return matches!(
                 operator,
                 CanonicalOperator::Add | CanonicalOperator::Subtract

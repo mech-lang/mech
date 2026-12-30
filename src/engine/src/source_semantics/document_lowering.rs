@@ -221,10 +221,13 @@ use crate::draft16::{Module, Optimizations, Program, ProviderAction};
 use mech_core::ExecutionResourceRequest;
 
 /// How the host admits a projected document's provider requests.
-/// Neither variant grants access to an executing instance.
+/// No variant grants access to an executing instance.
 pub enum ProjectionResources<'a> {
     /// Keep each request in the live graph for the runtime to admit.
     Runtime,
+    /// The embedding host resolved lexical write targets before compilation.
+    /// Use only exact destination paths and never add a source read or take.
+    Resolved(&'a BTreeMap<String, ExecutionResourceRequest>),
     /// Check against the supplied contracts before producing the graph.
     /// A missing write map grants no writes, even for an inactive arm.
     Granted {
@@ -281,9 +284,10 @@ impl CanonicalSourceFrontend {
         value_modules: Option<&BTreeSet<String>>,
         resolve: impl FnMut(&str, &str) -> Result<Option<(String, SchemaDraft)>, String>,
     ) -> Result<(CanonicalSourceProgram, Option<CanonicalSourceProgram>), SourceSemanticError> {
-        let reads = match resources {
-            ProjectionResources::Runtime => None,
-            ProjectionResources::Granted { reads, .. } => reads,
+        let (reads, writes) = match resources {
+            ProjectionResources::Runtime => (None, None),
+            ProjectionResources::Resolved(writes) => (None, Some(writes)),
+            ProjectionResources::Granted { reads, writes } => (reads, writes),
         };
         let setup = |message| internal(SourceSemanticAnchor::for_node(document.syntax()), message);
         let mut scope = CatalogScope::new(catalog.clone()).map_err(setup)?;
@@ -293,7 +297,10 @@ impl CanonicalSourceFrontend {
         let mut module = Module::empty(entry, document.syntax(), scope).map_err(setup)?;
         module.external_definitions.clone_from(external);
         module.open_document =
-            matches!(resources, ProjectionResources::Granted { reads: None, .. });
+            !matches!(resources, ProjectionResources::Runtime) && reads.is_none();
+        if let ProjectionResources::Resolved(ports) = resources {
+            module.resolved_writes = Some(ports.clone());
+        }
         module.planning_reads = reads.cloned();
         let mut exports = Vec::new();
         let module = self.collect_checked_module(
@@ -305,7 +312,7 @@ impl CanonicalSourceFrontend {
             (reads.is_some() && value_modules.is_some()).then_some(&mut exports),
             resolve,
         )?;
-        if let ProjectionResources::Granted { writes, .. } = resources {
+        if !matches!(resources, ProjectionResources::Runtime) {
             for action in module.requirements() {
                 if action.protocol == ProviderAction::Sample {
                     continue;
@@ -553,6 +560,22 @@ impl CanonicalSourceFrontend {
             DocumentUnit::ResolverDeclaration(node)
                 if node.kind() == SyntaxKind::ImportDeclaration =>
             {
+                if module.open_document
+                    && module.catalog.distribution.is_none()
+                    && let Some(specifier) =
+                        mech_syntax::document::ImportDeclarationSyntax::cast(node.clone())
+                            .and_then(|import| import.specifier())
+                    && let Ok(path) = node_text(specifier.syntax())
+                    && let Some(name) = path
+                        .rsplit('/')
+                        .next()
+                        .and_then(|stem| stem.strip_suffix(".mec"))
+                {
+                    module
+                        .catalog
+                        .resolved_source_modules
+                        .insert(name.to_owned());
+                }
                 schemas.is_none() && resolved.is_none()
             }
             DocumentUnit::Import(import) => !resolved.is_some_and(|modules| {
@@ -651,49 +674,62 @@ fn declare_checked_inputs(
     explicit_host: bool,
 ) -> crate::draft16::CheckResult<()> {
     let mut declarations = BTreeMap::new();
+    let mut annotations = InputAnnotations::default();
     if !snapshot_only {
         let mut inputs = SemanticBuilder::new(SourceSemanticAnchor::for_node(&module.source));
         inputs.types.clone_from(&module.types);
         inputs.install_machines(module);
         inputs.input_declarations.clone_from(supplied);
-        inputs.input_annotation_sites = Some(Default::default());
+        inputs.input_annotations = Some(Default::default());
         // Snapshot imports are existing lexical values. A supplied host
         // sample, in contrast, can specialize an annotated input port.
-        let mut bindings = if explicit_host {
+        let mut bindings = if explicit_host || module.resolved_writes.is_some() {
             BTreeSet::new()
         } else {
             supplied.keys().cloned().collect()
         };
         declare_document_inputs(&mut inputs, units, &mut bindings)
             .and_then(|_| declare_document_inline_inputs(&mut inputs, units, &bindings))?;
-        module.host_input_sites = inputs.input_annotation_sites.unwrap_or_default();
+        annotations = inputs.input_annotations.unwrap_or_default();
+        module.host_input_sites = annotations.sites;
         declarations = inputs.input_declarations;
-        declarations.retain(|name, _| !supplied.contains_key(name));
     }
-    for (name, schema) in supplied.iter().chain(&declarations) {
-        let ty = ResolvedType::from_schema_body(&schema.body, &schema.dimension_parameters)
-            .map_err(|error| error.to_string())?;
-        // A resolved snapshot carries the complete enum schema. A storage
-        // signature has only its key and cannot reconstruct that contract.
-        let kind = match &schema.body {
-            SchemaBody::Enum { key, .. }
-                if !explicit_host
-                    && supplied.contains_key(name)
-                    && module.imported_enum_qualifiers.contains_key(key) =>
-            {
-                crate::draft16::Kind::tag_kind(&schema.body).expect("enum schema")
-            }
-            _ => crate::draft16::storage_kind(ty.kind())?,
-        };
+    // Preserve host-specified slots first. Source ports follow evaluation
+    // order, including a generator source before its yield.
+    let declared = annotations
+        .order
+        .iter()
+        .map(|name| (name, &declarations[name]));
+    for (name, schema) in supplied.iter().chain(declared) {
+        let port = supplied.contains_key(name)
+            && module.resolved_writes.is_some()
+            && !name.starts_with('@');
+        let imported = supplied.contains_key(name)
+            && !explicit_host
+            && matches!(&schema.body, SchemaBody::Enum { key, .. }
+                if module.imported_enum_qualifiers.contains_key(key));
+        let mut kind = crate::draft16::input_kind(schema, port || imported)?;
+        // An unranked selector has a linear contract even though its host
+        // carrier has two axes. Explicit rectangular selectors keep both.
+        if !supplied.contains_key(name)
+            && annotations.unranked.contains(name)
+            && let crate::draft16::Kind::Matrix(_, axes) = &mut kind
+        {
+            axes.clear();
+        }
         // Preserve open axes on declared ports. A supplied value must
         // still have an exact closed schema, with no erased semantic key.
-        if typed_calls::aggregates::storage_key(&kind).is_some()
-            || (supplied.contains_key(name) && !schema.dimension_parameters.is_empty())
-            || SemanticBuilder::checked_payload_schema(&kind, &module.source)? != *schema
+        if (supplied.contains_key(name) && !schema.dimension_parameters.is_empty())
+            || (!port
+                && (typed_calls::aggregates::storage_key(&kind).is_some()
+                    || SemanticBuilder::checked_payload_schema(&kind, &module.source)? != *schema))
         {
             return Err(format!("host input {name} needs an exact schema").into());
         }
-        if declarations.contains_key(name) {
+        if port {
+            module.host_schemas.insert(name.clone(), schema.clone());
+        }
+        if !supplied.contains_key(name) {
             module.declared_inputs.insert(name.clone(), kind.clone());
         }
         if module.infer_peer_inputs
@@ -859,102 +895,6 @@ pub(super) fn root_state_mutation_names(
         }
     }
     Ok(names)
-}
-
-pub(super) fn compile_document(
-    document: &DocumentSyntax,
-    frontend: &CanonicalSourceFrontend,
-) -> Result<CanonicalSourceProgram, SourceSemanticError> {
-    compile_document_with_options(
-        document,
-        frontend,
-        None,
-        BTreeMap::new(),
-        false,
-        BTreeMap::new(),
-        &BTreeSet::new(),
-        &BTreeSet::new(),
-        &BTreeSet::new(),
-    )
-}
-
-pub(super) fn compile_document_with_catalog(
-    document: &DocumentSyntax,
-    frontend: &CanonicalSourceFrontend,
-    catalog: Arc<mech_core::FunctionCatalog>,
-) -> Result<CanonicalSourceProgram, SourceSemanticError> {
-    compile_document_with_options(
-        document,
-        frontend,
-        Some(catalog),
-        BTreeMap::new(),
-        false,
-        BTreeMap::new(),
-        &BTreeSet::new(),
-        &BTreeSet::new(),
-        &BTreeSet::new(),
-    )
-}
-
-pub(super) fn compile_interactive_document_with_catalog(
-    document: &DocumentSyntax,
-    frontend: &CanonicalSourceFrontend,
-    catalog: Arc<mech_core::FunctionCatalog>,
-) -> Result<CanonicalSourceProgram, SourceSemanticError> {
-    compile_document_with_options(
-        document,
-        frontend,
-        Some(catalog),
-        BTreeMap::new(),
-        true,
-        BTreeMap::new(),
-        &BTreeSet::new(),
-        &BTreeSet::new(),
-        &BTreeSet::new(),
-    )
-}
-
-pub(super) fn compile_document_with_catalog_and_input_schemas(
-    document: &DocumentSyntax,
-    frontend: &CanonicalSourceFrontend,
-    catalog: Arc<mech_core::FunctionCatalog>,
-    input_schemas: BTreeMap<String, SchemaDraft>,
-) -> Result<CanonicalSourceProgram, SourceSemanticError> {
-    compile_document_with_options(
-        document,
-        frontend,
-        Some(catalog),
-        input_schemas,
-        false,
-        BTreeMap::new(),
-        &BTreeSet::new(),
-        &BTreeSet::new(),
-        &BTreeSet::new(),
-    )
-}
-
-pub(super) fn compile_document_with_catalog_and_resources(
-    document: &DocumentSyntax,
-    checked_contexts: Option<&Arc<ContextRecords>>,
-    frontend: &CanonicalSourceFrontend,
-    catalog: Arc<mech_core::FunctionCatalog>,
-    input_schemas: BTreeMap<String, SchemaDraft>,
-    resource_writes: BTreeMap<String, mech_core::ExecutionResourceRequest>,
-    interactive: bool,
-) -> Result<CanonicalSourceProgram, SourceSemanticError> {
-    compile_document_with_capture_options(
-        document,
-        checked_contexts,
-        frontend,
-        Some(catalog),
-        input_schemas,
-        interactive,
-        resource_writes,
-        &BTreeSet::new(),
-        &BTreeSet::new(),
-        &BTreeSet::new(),
-        None,
-    )
 }
 
 /// Retained coordinator units awaiting schemas from the compiled compute interface.
@@ -1135,69 +1075,6 @@ pub(super) fn prepare_mixed_document_with_catalog_and_resources(
         compute,
         compute_initializers,
     })
-}
-
-pub(super) fn compile_document_with_options(
-    document: &DocumentSyntax,
-    frontend: &CanonicalSourceFrontend,
-    catalog: Option<Arc<mech_core::FunctionCatalog>>,
-    input_schemas: BTreeMap<String, SchemaDraft>,
-    interactive: bool,
-    resource_writes: BTreeMap<String, mech_core::ExecutionResourceRequest>,
-    external_definitions: &BTreeSet<String>,
-    published_bindings: &BTreeSet<String>,
-    resolved_source_modules: &BTreeSet<String>,
-) -> Result<CanonicalSourceProgram, SourceSemanticError> {
-    compile_document_with_capture_options(
-        document,
-        None,
-        frontend,
-        catalog,
-        input_schemas,
-        interactive,
-        resource_writes,
-        external_definitions,
-        published_bindings,
-        resolved_source_modules,
-        None,
-    )
-}
-
-pub(super) fn compile_document_with_capture_options(
-    document: &DocumentSyntax,
-    checked_contexts: Option<&Arc<ContextRecords>>,
-    frontend: &CanonicalSourceFrontend,
-    catalog: Option<Arc<mech_core::FunctionCatalog>>,
-    input_schemas: BTreeMap<String, SchemaDraft>,
-    interactive: bool,
-    resource_writes: BTreeMap<String, mech_core::ExecutionResourceRequest>,
-    external_definitions: &BTreeSet<String>,
-    published_bindings: &BTreeSet<String>,
-    resolved_source_modules: &BTreeSet<String>,
-    retained_result_boundary: Option<mech_syntax::document::TextSize>,
-) -> Result<CanonicalSourceProgram, SourceSemanticError> {
-    let anchor = SourceSemanticAnchor::for_node(document.syntax());
-    let mut units = Vec::new();
-    let mut exports = Vec::new();
-    collect_document_units(document.syntax(), &mut units, &mut exports)?;
-    compile_collected_document(
-        ContextRecords::for_document(document, checked_contexts, &units)?,
-        document.scope_id(),
-        anchor,
-        frontend,
-        units,
-        exports,
-        catalog,
-        input_schemas,
-        interactive,
-        resource_writes,
-        external_definitions,
-        published_bindings,
-        resolved_source_modules,
-        retained_result_boundary,
-        None,
-        None,
-    )
 }
 
 pub(super) fn compile_named_document_scope(

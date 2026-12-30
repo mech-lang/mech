@@ -211,7 +211,7 @@ def compiler_code(source: str) -> str:
     )
 
 
-def validate_source_routes(source: str, *owners: str) -> list[str]:
+def validate_shared_owners(source: str, *owners: str) -> list[str]:
     """A source build must share one checker, regardless of packaging features."""
     code = compiler_code(source)
     failures: list[str] = []
@@ -223,6 +223,12 @@ def validate_source_routes(source: str, *owners: str) -> list[str]:
         gate = r"#\s*\[\s*cfg(?:_attr)?\s*\([^\]]*\]\s*(?:#\s*\[[^\]]*\]\s*)*"
         if re.search(gate + re.escape(owner), code) or re.search(r"\bcfg(?:_attr|!)?\s*\(", body):
             failures.append(f"canonical compilation in {owner} must be independent of build features")
+    return failures
+
+
+def validate_source_routes(source: str, *owners: str) -> list[str]:
+    failures = validate_shared_owners(source, *owners)
+    code = compiler_code(source)
     for retired in (
         "compile_linked_resolved_roots",
         "compile_resolved_documents",
@@ -264,6 +270,50 @@ def validate_compiler_owners(
         for token in single:
             if compact.count(token) > 1:
                 failures.append(f"canonical compilation in {owner} repeats {token}")
+    return failures
+
+
+def validate_document_roots(frontend: str, lowering: str) -> list[str]:
+    """All root documents enter the same checked graph with the host's inputs."""
+    roots = (
+        "compile_document",
+        "compile_document_with_catalog",
+        "compile_interactive_document_with_catalog",
+        "compile_document_with_catalog_and_input_schemas_schema_drafts",
+        "compile_document_with_catalog_and_resources_schema_drafts",
+        "compile_interactive_document_with_catalog_and_resources_schema_drafts",
+        "compile_document_with_planning_contract_schema_drafts",
+        "compile_interactive_document_with_planning_contract_schema_drafts",
+        "compile_interactive_document_with_retained_result_schema_drafts",
+    )
+    entries = {f"pub fn {root}(": ("self.compile_root(document,",) for root in roots}
+    entries["fn compile_root("] = (
+        "frontend.interactive_bindings=inputs.interactive",
+        "frontend.retained_result_boundary=inputs.boundary",
+        "frontend.resolve_observation_origins(document,&inputs.reads)",
+        "frontend.compile_document_projection(",
+        "document,inputs.catalog,&inputs.schemas,inputs.external.unwrap_or(&empty),published,",
+        "ProjectionResources::Resolved(&inputs.writes),inputs.modules,",
+        "live.named_output(name)",
+        "live.bind_resource_input(&name,request)",
+    )
+    projection = "pub fn compile_document_projection("
+    failures = validate_shared_owners(frontend, *entries)
+    failures.extend(validate_shared_owners(lowering, projection))
+    failures.extend(validate_compiler_owners(
+        frontend, entries,
+        forbidden=("ProjectionResources::Runtime", "compile_collected_document(", ".or_else("),
+        single=(".compile_root(", ".compile_document_projection("),
+    ))
+    failures.extend(validate_compiler_owners(lowering, {
+        projection: ("self.collect_checked_module(", "module.requirements()",
+                     "program.link(module)", "self.emit_checked_graph("),
+    }, single=(".collect_checked_module(", ".emit_checked_graph(")))
+    code = compiler_code(frontend + "\n" + lowering)
+    for retired in ("compile_document_with_options", "compile_document_with_capture_options",
+                    "compile_document_resource_projection", "compile_document_with_planning_projection"):
+        if re.search(rf"\b{retired}\b", code):
+            failures.append(f"document compiler retains retired route {retired}")
     return failures
 
 
@@ -670,6 +720,11 @@ def run(root: Path = ROOT) -> list[str]:
         if forbidden in bytecode:
             failures.append(f"bytecode decoder retains forbidden compatibility token {forbidden}")
     failures.extend(validate_canonical_compilation_product(program, runtime_compiler))
+    engine = root / "src/engine/src/source_semantics"
+    failures.extend(validate_document_roots(
+        (engine / "frontend.rs").read_text(),
+        (engine / "document_lowering.rs").read_text(),
+    ))
     failures.extend(validate_import_resolution(
         (root / "src/runtime/src/runtime/program/compiler_documents.rs").read_text(),
         (root / "src/runtime/src/runtime/program/compiler_execution.rs").read_text(),

@@ -206,8 +206,9 @@ impl<'a> Bindings<'a> {
             syntax,
             emission,
         };
-        if graph.provider_update(module, statement)? {
-            return Ok(None);
+        if let Some(unit) = graph.provider_update(module, statement)? {
+            static UNIT: Kind = Kind::Tuple(Vec::new());
+            return Ok(Some(Operand::Value(unit, &UNIT, None)));
         }
         let (name, expr) = match &statement.form {
             Form::Evaluate(v) | Form::Destructure { value: v, .. } => (None, v),
@@ -291,7 +292,9 @@ impl<'a> Bindings<'a> {
                         graph.emission.pending.insert(name.clone(), plan.clone());
                     }
                 }
-                let next = graph.builder.retained_storage(next, kind, syntax)?;
+                let next = graph
+                    .builder
+                    .retained_storage(next, kind, Some(state), syntax)?;
                 writes.insert(state, next);
                 self.bind_edge(root, next, kind);
                 return Ok(Some(Operand::Value(next, kind, None)));
@@ -573,6 +576,13 @@ impl CanonicalSourceFrontend {
             .builder
             .provider_bases
             .clone_from(&self.provider_bases);
+        if let [(_, _, doc)] = roots {
+            inliner.builder.checked_contexts = self
+                .checked_contexts
+                .as_ref()
+                .filter(|records| records.belongs_to(doc))
+                .cloned();
+        }
         inliner.builder.collection_identities = options.tagging;
         inliner.builder.ieee_intermediates = self.ieee_intermediates;
         inliner.builder.retained_result_boundary = self.retained_result_boundary;
@@ -843,6 +853,9 @@ impl<'a, 'd> Inliner<'a, 'd> {
             .iter()
             .find(|e| e.0 == 0)
             .ok_or_else(|| self.unsupported("missing root"))?;
+        if let Some(bindings) = &root.resolved_writes {
+            self.builder.resource_writes.clone_from(bindings);
+        }
         for &(identity, publish, module, document) in entries {
             let saved = (!publish).then(|| {
                 (
@@ -1095,7 +1108,10 @@ impl<'a, 'd> Inliner<'a, 'd> {
             .external_definitions
             .clone_from(&module.external_definitions);
         for (name, kind) in &module.host_inputs {
-            let schema = SemanticBuilder::checked_payload_schema(kind, source)?;
+            let schema = match module.host_schemas.get(name) {
+                Some(schema) => schema.clone(),
+                None => SemanticBuilder::checked_payload_schema(kind, source)?,
+            };
             let edge = self.builder.host_input_edge(name, schema, source)?;
             env.bind_edge(name, edge, kind);
             if published.contains(name) {
@@ -1206,6 +1222,18 @@ impl<'a, 'd> Inliner<'a, 'd> {
                 env.bind_edge("ans", *edge, kind);
                 restore.push(("ans", None));
             }
+            if let Some(name) = module.prior_inputs.get(&i) {
+                let edge = self.builder.host_input_edge(
+                    name,
+                    builtin_schema_draft(BuiltinSchema::Dynamic),
+                    syntax,
+                )?;
+                restore.push((
+                    name.as_str(),
+                    env.values
+                        .insert(name, Operand::Value(edge, &Kind::Dynamic, None)),
+                ));
+            }
             let operand = env.statement(
                 module,
                 stmt,
@@ -1226,6 +1254,15 @@ impl<'a, 'd> Inliner<'a, 'd> {
             let Some(mut operand) = operand else {
                 continue;
             };
+            // An effect can be the only result of a document. Keep the
+            // emitted unit for interactive ans without displaying a value
+            // or replacing a preceding expression.
+            if stmt.checked.get().is_some_and(|v| v.write.is_some()) {
+                if let Operand::Value(unit, kind, _) = operand {
+                    last.get_or_insert((unit, kind, syntax.clone(), false));
+                }
+                continue;
+            }
             for (name, mutable, _) in stmt.definitions() {
                 let value = env
                     .values
@@ -1258,7 +1295,12 @@ impl<'a, 'd> Inliner<'a, 'd> {
                     env.bind_edge(name, edge, kind);
                     operand = Operand::Value(edge, kind, None);
                 } else if mutable {
-                    edge = self.retained_value(name, edge, kind)?;
+                    edge = self.retained_value(
+                        name,
+                        edge,
+                        kind,
+                        stmt.checked.source.as_ref().unwrap_or(syntax),
+                    )?;
                     let PendingValue::State(id) = edge else {
                         unreachable!()
                     };
@@ -1450,8 +1492,37 @@ impl<'a, 'd> Inliner<'a, 'd> {
                 || name.clone(),
                 |id| document_lowering::ordered_input_name(id, name),
             );
-            let edge = if let Some((edge, previous, request)) = edges.observed.get(&input) {
-                if *previous != kind || request.base_uri != provider {
+            let grant = module
+                .planning_reads
+                .as_ref()
+                .map(|reads| {
+                    reads.get(name).ok_or_else(|| {
+                        self.unsupported("observation outside the admitted resource reads")
+                    })
+                })
+                .transpose()?;
+            let context = grant
+                .map(|r| r.context_name.as_str())
+                .or_else(|| resolved.map(|(context, _, _)| context.as_str()))
+                .unwrap_or(ctx);
+            let request = access
+                .request(context, &self.builder.provider_bases)
+                .map_err(|message| internal(SourceSemanticAnchor::for_node(syntax), message))?;
+            if grant.is_some_and(|g| g != &request) {
+                return Err(self.unsupported("observation differs from the admitted resource read"));
+            }
+            if module.resolved_writes.is_some()
+                && let Some((base, path)) = self
+                    .builder
+                    .checked_contexts
+                    .as_ref()
+                    .and_then(|records| records.observations.get(name))
+                && (*base != request.base_uri || *path != request.path)
+            {
+                return Err(self.unsupported("observation differs from its resolved origin"));
+            }
+            let edge = if let Some((edge, previous, prior)) = edges.observed.get(&input) {
+                if *previous != kind || prior != &request {
                     return Err(self.unsupported("inconsistent observation contracts"));
                 }
                 *edge
@@ -1465,27 +1536,6 @@ impl<'a, 'd> Inliner<'a, 'd> {
                     Some(_) => return Err(self.unsupported("inconsistent host observation schema")),
                     None => self.builder.observation_edge(&input, schema, syntax)?,
                 };
-                let grant = module
-                    .planning_reads
-                    .as_ref()
-                    .map(|reads| {
-                        reads.get(name).ok_or_else(|| {
-                            self.unsupported("observation outside the admitted resource reads")
-                        })
-                    })
-                    .transpose()?;
-                let context = grant
-                    .map(|r| r.context_name.as_str())
-                    .or_else(|| resolved.map(|(context, _, _)| context.as_str()))
-                    .unwrap_or(ctx);
-                let request = access
-                    .request(context, &self.builder.provider_bases)
-                    .map_err(|message| internal(SourceSemanticAnchor::for_node(syntax), message))?;
-                if grant.is_some_and(|g| g != &request) {
-                    return Err(
-                        self.unsupported("observation differs from the admitted resource read")
-                    );
-                }
                 edges.observed.insert(input, (edge, kind, request));
                 edge
             };
@@ -1703,7 +1753,7 @@ impl SemanticBuilder {
         payload: PendingValue,
         guard: Option<PendingValue>,
         syntax: &SyntaxNode,
-    ) -> Result<(), SourceSemanticError> {
+    ) -> Result<PendingValue, SourceSemanticError> {
         let request = action
             .request(alias, &self.provider_bases)
             .map_err(|message| internal(SourceSemanticAnchor::for_node(syntax), message))?;
@@ -1716,14 +1766,27 @@ impl SemanticBuilder {
                 "a provider observation or take cannot be a deferred write".into(),
             ));
         }
+        // Admission above checks the union of possible actions, including
+        // inactive arms. Match each host binding to its own lexical use,
+        // even when another name has the same provider and wire request.
+        if !self.resource_writes.is_empty() {
+            let target = format!("{alias}/{}", request.path);
+            let key = if request.intent == ResourceIntent::Assign {
+                format!("={target}")
+            } else {
+                target.clone()
+            };
+            if self.resource_writes.get(&key) != Some(&request) {
+                return Err(SourceSemanticError::unbound_resource_send(&target, syntax));
+            }
+        }
         self.emit_resource_effect(
             &format!("@{}/{}", request.context_name, request.path),
             payload,
             syntax,
             request,
             guard,
-        )?;
-        Ok(())
+        )
     }
 }
 
@@ -1825,15 +1888,15 @@ impl<'g> Scalars<'g> {
         &mut self,
         module: &Module,
         statement: &Statement,
-    ) -> Result<bool, SourceSemanticError> {
+    ) -> Result<Option<PendingValue>, SourceSemanticError> {
         let Form::Update { value, .. } = &statement.form else {
-            return Ok(false);
+            return Ok(None);
         };
         let Some(checked) = statement.checked.get() else {
-            return Ok(false);
+            return Ok(None);
         };
         let Some(write) = &checked.write else {
-            return Ok(false);
+            return Ok(None);
         };
         let payload = self.checked_value(module, value, checked)?;
         let Operand::Context { provider, name } = self.context(module, &write.context)? else {
@@ -1847,8 +1910,8 @@ impl<'g> Scalars<'g> {
             write.intent,
             &checked.kind,
             payload,
-        )?;
-        Ok(true)
+        )
+        .map(Some)
     }
 
     fn stage_write(
@@ -1860,7 +1923,7 @@ impl<'g> Scalars<'g> {
         intent: ResourceIntent,
         kind: &Kind,
         payload: PendingValue,
-    ) -> Result<(), SourceSemanticError> {
+    ) -> Result<PendingValue, SourceSemanticError> {
         let site = self.effect_site(provider, path, operation, intent, kind)?;
         let payload = self.triggered(payload)?;
         self.builder.checked_write(

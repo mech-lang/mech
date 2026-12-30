@@ -241,8 +241,21 @@ impl<'g> Scalars<'g> {
         checked: &crate::draft16::CheckedValue,
     ) -> Result<PendingValue> {
         let mut edge = if let Some(cast) = checked.conversion.as_deref() {
+            #[cfg(all(
+                feature = "resident-artifact",
+                feature = "convert",
+                feature = "pure_text"
+            ))]
+            let start = self.builder.nodes.len();
             let raw = self.value(module, expr, &cast.source, checked.site)?;
-            self.checked_cast(raw, cast, false, self.syntax)?
+            let stored = self.checked_cast(raw, cast, false, self.syntax)?;
+            #[cfg(all(
+                feature = "resident-artifact",
+                feature = "convert",
+                feature = "pure_text"
+            ))]
+            let stored = self.builder.fuse_private_grapheme_set(start, raw, stored);
+            stored
         } else {
             self.value(module, expr, &checked.kind, checked.site)?
         };
@@ -937,6 +950,18 @@ impl<'g> Scalars<'g> {
                 self.store_matrix(raw, from, param)?
             } else {
                 self.value(caller, arg, param, site)?
+            };
+            // The checked argument has discharged the source refinement.
+            // A plain integer formal (including a size witness or callback
+            // parameter) must see the same physical lane on every branch.
+            // Catalog operations compute their own output domains before
+            // choosing a lane. Only source callees bind these formals.
+            let edge = if matches!(plan.target, Dispatch::Linked(_) | Dispatch::Slot(_))
+                && matches!(param, Kind::Numeric(n) if n.repr.is_integer() && n.interval.is_none())
+            {
+                self.builder.integer_storage(edge, syntax)?
+            } else {
+                edge
             };
             Ok(Operand::Value(edge, param, None))
         })?;
@@ -1714,7 +1739,7 @@ impl<'g> Scalars<'g> {
                 syntax: stmt.checked.source.as_ref().unwrap_or(self.syntax),
                 emission: self.emission,
             };
-            if callee.provider_update(module, stmt)? {
+            if callee.provider_update(module, stmt)?.is_some() {
                 continue;
             }
             let (binding, result) = callee.lexical_statement(module, stmt, &scope)?;

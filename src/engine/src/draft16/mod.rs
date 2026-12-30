@@ -25,7 +25,7 @@ pub use replacement::SendIntent;
 mod aggregate;
 mod call;
 mod catalog;
-pub(crate) use catalog::{declared_type, storage_kind};
+pub(crate) use catalog::{declared_type, input_kind};
 mod eval;
 #[cfg(test)]
 pub use eval::schema as provider_schema;
@@ -340,6 +340,12 @@ pub struct Module {
     // Retain first-use order for inferred ports. Explicit ports arrive
     // in the schema order chosen by the host.
     pub(crate) host_inputs: Vec<(String, Kind)>,
+    // A direct read preceding a state declaration sees an input for
+    // that statement alone. The later mutable slot has its own identity.
+    pub(crate) prior_inputs: BTreeMap<usize, String>,
+    // A physical input carries cardinality, intervals and variant data that
+    // its projected argument kind alone cannot reconstruct.
+    pub(crate) host_schemas: BTreeMap<String, mech_core::SchemaDraft>,
     // Host-supplied observations remain inputs until the owning product
     // supplies a concrete resource request.
     pub(crate) detached_observations: BTreeMap<String, Kind>,
@@ -356,6 +362,9 @@ pub struct Module {
     // Lexical name to (defining module, public export).
     pub(crate) value_imports: BTreeMap<String, (String, String)>,
     pub(crate) external_definitions: BTreeSet<String>,
+    // The lexical destination is part of a resolved host binding. Two
+    // aliases can share a wire request without sharing a grant.
+    pub(crate) resolved_writes: Option<BTreeMap<String, mech_core::ExecutionResourceRequest>>,
     // A detached projection keeps the exact authorized requests until its
     // live and initializer dependencies have been separated.
     pub(crate) planning_reads: Option<BTreeMap<String, mech_core::ExecutionResourceRequest>>,
@@ -369,7 +378,7 @@ pub struct Module {
     exports: Interface,
     selections: Vec<(String, mech_syntax::document::ExportDeclarationSyntax)>,
     locations: BTreeMap<String, usize>,
-    catalog: crate::source_semantics::CatalogScope,
+    pub(crate) catalog: crate::source_semantics::CatalogScope,
     builtins: BTreeMap<String, mech_core::FunctionExport>,
     symbols: BTreeMap<String, Export>,
     functions: BTreeMap<String, Function>,

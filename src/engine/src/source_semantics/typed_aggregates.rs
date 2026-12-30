@@ -79,19 +79,61 @@ pub(in crate::source_semantics) fn storage_key(kind: &Kind) -> Option<[u8; 32]> 
 }
 
 impl SemanticBuilder {
-    /// Initializers and later writes share one physical lane. An immutable
-    /// source can expose an interval schema, but the retained slot carries
-    /// that refinement in its checked kind and state key.
+    /// Initializers and later writes must agree on the state schema. Keep a
+    /// scalar integer's declared bounds at the slot, using its physical
+    /// representation only at arithmetic operands.
     pub(super) fn retained_storage(
         &mut self,
         edge: PendingValue,
         kind: &Kind,
+        state: Option<u32>,
         syntax: &SyntaxNode,
     ) -> Result<PendingValue> {
-        match kind {
-            Kind::Numeric(k) if k.interval.is_some() => self.checked_numeric_edge(edge, k, syntax),
-            _ => Ok(edge),
+        let Kind::Numeric(k) = kind else {
+            return Ok(edge);
+        };
+        let Some(bounds) = &k.interval else {
+            return Ok(edge);
+        };
+        let base = crate::numeric_storage::schema(k.repr);
+        if !k.unit.is_scalar() {
+            return self.checked_numeric_edge(edge, k, syntax);
         }
+        // Arithmetic closes the upper endpoint. Keep the declaration's
+        // original spelling in the public schema and reuse that same schema
+        // on every write, even when the new edge has a narrower domain.
+        let declared = match state {
+            Some(id) => match self.schema_draft(PendingValue::State(id))?.body {
+                SchemaBody::IntegerInterval(interval) => Some(interval),
+                _ => None,
+            },
+            None => VariableDefineSyntax::cast(syntax.clone())
+                .and_then(|d| d.variable()?.annotation())
+                .and_then(|a| self.types.literal_interval(&a, false)),
+        };
+        let Some(interval) = declared.or_else(|| bounds.as_interval(&base)) else {
+            return self.checked_numeric_edge(edge, k, syntax);
+        };
+        if interval.base_body() != base
+            || &mech_core::type_system::quantity::Bounds::from_interval(interval) != bounds
+        {
+            return Err(internal(
+                SourceSemanticAnchor::for_node(syntax),
+                "state interval differs from the checked receiver".to_owned(),
+            ));
+        }
+        let body = SchemaBody::IntegerInterval(interval);
+        if self.schema_draft(edge)?.body == body {
+            return Ok(edge);
+        }
+        self.integer_view(
+            edge,
+            &SchemaDraft {
+                body,
+                dimension_parameters: Box::new([]),
+            },
+            syntax,
+        )
     }
 }
 
@@ -127,6 +169,7 @@ impl<'a> Inliner<'a, '_> {
         name: &str,
         mut value: PendingValue,
         kind: &Kind,
+        declaration: &SyntaxNode,
     ) -> Result<PendingValue> {
         if let Kind::Matrix(_, axes) = kind
             && (axes.is_empty() || axes.contains(&Size::Any))
@@ -153,7 +196,9 @@ impl<'a> Inliner<'a, '_> {
                 );
             }
         }
-        let value = self.builder.retained_storage(value, kind, self.source)?;
+        let value = self
+            .builder
+            .retained_storage(value, kind, None, declaration)?;
         self.builder.declare_state(name, value, self.source)
     }
 }
@@ -484,13 +529,17 @@ impl Scalars<'_> {
                     Kind::Set(element) | Kind::ExactSet(element, _) => (element, true),
                     _ => return Err(self.error("expected collection yield")),
                 };
+                // Inline ranges are evaluated at the generator, after
+                // collection setup. A previously bound range is a capture.
                 let first = match steps.first() {
-                    Some(Clause::Generator(_, source)) => Some(self.value(
-                        module,
-                        source,
-                        &plan.sources[0].source,
-                        Destination::Operand,
-                    )?),
+                    Some(Clause::Generator(_, source)) if !matches!(source, Expr::Range(..)) => {
+                        Some(self.value(
+                            module,
+                            source,
+                            &plan.sources[0].source,
+                            Destination::Operand,
+                        )?)
+                    }
                     _ => None,
                 };
                 let syntax = self.syntax;
@@ -567,8 +616,10 @@ impl Scalars<'_> {
                             let binding = sources
                                 .next()
                                 .ok_or_else(|| frame.error("missing generator evidence"))?;
-                            let edge = if i == 0 {
-                                first.ok_or_else(|| frame.error("missing first source"))?
+                            let edge = if i == 0
+                                && let Some(edge) = first
+                            {
+                                edge
                             } else {
                                 frame.value(
                                     module,
@@ -1154,6 +1205,17 @@ impl<'g> Scalars<'g> {
             return self.conform_optional(edge, to);
         }
 
+        // A conversion of a present matrix to a set, including extra
+        // optional wrappers, has one checked recursive store. Preserve
+        // the absent branch at its original depth.
+        let mut inner = to;
+        while let Kind::Option(next) = inner {
+            inner = next;
+        }
+        if matches!((from, inner), (Kind::Matrix(a, _), Kind::Set(b)) if a == b && !a.affine()) {
+            return self.conform_optional(edge, to);
+        }
+
         let syntax = self.syntax;
         // A fresh return size can still be symbolic in the signature.
         // Bind its actual producer layout and use the converted arm's
@@ -1556,6 +1618,25 @@ impl SemanticBuilder {
                         .collect::<Result<Vec<_>>>()?,
                     SourceSemanticAnchor::for_node(syntax),
                 );
+            }
+            Kind::Map(key, value) => {
+                let mut parameters = Vec::new();
+                let mut field = |kind| {
+                    function_argument_shape::embed(
+                        &Self::checked_payload_schema(kind, syntax)?,
+                        &mut parameters,
+                        SourceSemanticAnchor::for_node(syntax),
+                    )
+                    .map(Box::new)
+                };
+                return Ok(SchemaDraft {
+                    body: SchemaBody::Map {
+                        key: field(key)?,
+                        value: field(value)?,
+                        cardinality: CardinalitySpec::Dynamic { upper_bound: None },
+                    },
+                    dimension_parameters: parameters.into_boxed_slice(),
+                });
             }
             Kind::Set(element) | Kind::ExactSet(element, _) => {
                 let mut schema = Self::checked_payload_schema(element, syntax)?;

@@ -9780,3 +9780,249 @@ fn matrix_initializer_keeps_literal_cells_and_uses_the_shared_catalog_fold() {
         }
     }
 }
+
+#[test]
+fn resolved_writes_keep_the_exact_host_request_and_the_document_result() {
+    use mech_core::{
+        ApplicationRequirement, ExecutionResourceRequest, ResourceDelivery, ResourceIntent,
+    };
+    use std::collections::BTreeMap;
+    let catalog = std::sync::Arc::new(mech_core::FunctionCatalogBuilder::new().build().unwrap());
+    let port = ExecutionResourceRequest {
+        base_uri: "test://stdout".into(),
+        path: "line".into(),
+        context_name: "stdout".into(),
+        operation: "send".into(),
+        intent: ResourceIntent::Send,
+        delivery: ResourceDelivery::Snapshot,
+    };
+    let compile = |source: &str, target: &str, request: ExecutionResourceRequest| {
+        CanonicalSourceFrontend.compile_interactive_document_with_catalog_and_resources(
+            &document(source),
+            catalog.clone(),
+            BTreeMap::new(),
+            BTreeMap::new(),
+            BTreeMap::from([(target.to_owned(), request)]),
+        )
+    };
+    for prefix in ["", "+> @out := cli/stdout\n"] {
+        let source = format!("{prefix}42u64\n@out/line <- \"value\"\n");
+        let graph = compile(&source, "@out/line", port.clone()).unwrap();
+        let required = ApplicationRequirement::Resource(port.clone());
+        assert!(
+            graph
+                .program()
+                .requirements
+                .iter()
+                .any(|(_, r)| r == &required)
+        );
+        assert_eq!(graph.program().requirements.len(), 1);
+        assert!(graph.document_outputs()[0].visible);
+        let SourceValue::Constant(id) = graph.program().outputs[0].source else {
+            panic!("send replaced the result")
+        };
+        assert!(matches!(
+            graph.constants().get(id).unwrap().data(),
+            ValueData::U64(42)
+        ));
+        assert!(compile(&source, "@other/line", port.clone()).is_err());
+        for wrong in [
+            ExecutionResourceRequest {
+                path: "text".into(),
+                ..port.clone()
+            },
+            ExecutionResourceRequest {
+                delivery: ResourceDelivery::Live,
+                ..port.clone()
+            },
+            ExecutionResourceRequest {
+                operation: "read".into(),
+                ..port.clone()
+            },
+            ExecutionResourceRequest {
+                intent: ResourceIntent::Assign,
+                ..port.clone()
+            },
+        ] {
+            assert!(compile(&source, "@out/line", wrong).is_err());
+        }
+    }
+    // A second name for the same provider cannot grant a different
+    // lexical target. Both names have identical wire requirements.
+    let declared = "@out := test://stdout{:write(line<string>)}\n@out/line <- \"value\"\n";
+    let write = ExecutionResourceRequest {
+        operation: "write".into(),
+        ..port.clone()
+    };
+    compile(declared, "@out/line", write.clone()).unwrap();
+    assert!(compile(declared, "@other/line", write).is_err());
+    for source in [
+        "@out := test://another{:write(line<string>)}\n@out/line <- \"value\"\n",
+        "@out := test://stdout{:read(line<string>)}\n@out/line <- \"value\"\n",
+        "+> @out := cli/stdout\n@out/bytes <- \"value\"\n",
+        "+> @out := cli/stdout\n@out/line <- 1u64\n",
+    ] {
+        assert!(
+            compile(source, "@out/line", port.clone()).is_err(),
+            "{source}"
+        );
+    }
+}
+
+#[test]
+fn projection_uses_only_the_current_documents_observation_origins() {
+    use mech_core::{ExecutionResourceRequest, ResourceDelivery, ResourceIntent};
+    use std::collections::{BTreeMap, BTreeSet};
+    let source =
+        "@sensor := test-resource://unit/frame{:read(sample<u64>)}\nx := @sensor/sample\nx\n";
+    let doc = document(source);
+    let mut api = CanonicalSourceFrontend::default();
+    let mut grant = ExecutionResourceRequest {
+        base_uri: "test-resource://unit/other".into(),
+        path: "sample".into(),
+        context_name: "sensor".into(),
+        operation: "read".into(),
+        intent: ResourceIntent::Read,
+        delivery: ResourceDelivery::Live,
+    };
+    let name = "@sensor/sample".to_owned();
+    let catalog = std::sync::Arc::new(mech_core::FunctionCatalogBuilder::new().build().unwrap());
+    let compile = |api: &CanonicalSourceFrontend, source: &DocumentSyntax| {
+        api.compile_document_with_planning_contract(
+            source,
+            catalog.clone(),
+            BTreeMap::from([(name.clone(), SchemaBody::UnsignedInteger(IntegerWidth::W64))]),
+            BTreeMap::new(),
+            &BTreeSet::new(),
+            &BTreeSet::new(),
+            &BTreeSet::new(),
+        )
+    };
+    api.resolve_observation_origins(&doc, &BTreeMap::from([(name.clone(), grant.clone())]))
+        .unwrap();
+    assert!(compile(&api, &doc).is_err());
+    // The same text with fresh retained syntax has no association with that map.
+    assert!(compile(&api, &document(source)).is_ok());
+    grant.base_uri = "test-resource://unit/frame".into();
+    api.resolve_observation_origins(&doc, &BTreeMap::from([(name.clone(), grant.clone())]))
+        .unwrap();
+    let graph = compile(&api, &doc).unwrap();
+    assert_eq!(graph.program().inputs.len(), 1);
+    assert_eq!(graph.program().inputs[0].name, name);
+    let graph = api
+        .compile_document_with_catalog_and_resources(
+            &doc,
+            catalog.clone(),
+            BTreeMap::from([(name.clone(), SchemaBody::UnsignedInteger(IntegerWidth::W64))]),
+            BTreeMap::from([(name, grant.clone())]),
+            BTreeMap::new(),
+        )
+        .unwrap();
+    assert!(graph.program().inputs.is_empty());
+    assert!(
+        graph
+            .program()
+            .requirements
+            .iter()
+            .any(|(_, r)| r == &mech_core::ApplicationRequirement::Resource(grant.clone()))
+    );
+
+    let cli = document("+> @args := cli/args\n(@args/count, @args/1)\n");
+    api.resolve_observation_origins(
+        &cli,
+        &BTreeMap::from([(
+            "@args/count".into(),
+            ExecutionResourceRequest {
+                base_uri: "cli://cli/args".into(),
+                path: "count".into(),
+                context_name: "args".into(),
+                ..grant
+            },
+        )]),
+    )
+    .unwrap();
+    let check = |count| {
+        api.compile_document_with_catalog_and_input_schemas(
+            &cli,
+            catalog.clone(),
+            BTreeMap::from([
+                ("@args/count".into(), count),
+                ("@args/1".into(), SchemaBody::String),
+            ]),
+        )
+    };
+    assert!(check(SchemaBody::String).is_err());
+    let cli = check(SchemaBody::UnsignedInteger(IntegerWidth::W64)).unwrap();
+    assert_eq!(cli.program().inputs.len(), 2);
+}
+
+#[test]
+fn retained_and_requested_outputs_survive_the_checked_root() {
+    use std::collections::{BTreeMap, BTreeSet};
+    let catalog = std::sync::Arc::new(mech_core::FunctionCatalogBuilder::new().build().unwrap());
+    let prefix = "first := 41u64\nfirst\n";
+    let doc = document(&format!("{prefix}later := 42u64\nlater\n"));
+    let boundary = TextSize(prefix.len() as u32);
+    let api = CanonicalSourceFrontend::default().with_retained_result_boundary(boundary);
+    let project = |name: &str| {
+        api.compile_interactive_document_with_planning_contract(
+            &doc,
+            catalog.clone(),
+            BTreeMap::new(),
+            BTreeMap::new(),
+            &BTreeSet::new(),
+            &BTreeSet::from([name.to_owned()]),
+            &BTreeSet::new(),
+        )
+    };
+    assert_eq!(
+        project("missing").err().unwrap().code,
+        "source-semantics/unknown-published-binding"
+    );
+    for graph in [
+        project("first").unwrap(),
+        api.compile_interactive_document_with_retained_result(
+            &doc,
+            catalog.clone(),
+            BTreeMap::new(),
+            BTreeMap::new(),
+            &BTreeSet::new(),
+            boundary,
+        )
+        .unwrap(),
+    ] {
+        for (name, expected) in [("document:captured-result", 41), ("result", 42)] {
+            let output = graph
+                .program()
+                .outputs
+                .iter()
+                .find(|o| o.name == name)
+                .unwrap();
+            let SourceValue::Constant(id) = output.source else {
+                panic!("missing constant {name}")
+            };
+            assert!(
+                matches!(graph.constants().get(id).unwrap().data(),ValueData::U64(n) if *n==expected)
+            );
+        }
+        graph.compile_artifact().unwrap();
+    }
+}
+
+#[test]
+fn checked_document_ports_follow_first_use_in_evaluation_order() {
+    let doc = document(
+        "text/join([(entries<{string:string}>){piece} | piece <- source<string>], separator<string>)\n",
+    );
+    let graph = CanonicalSourceFrontend.compile_document(&doc).unwrap();
+    assert_eq!(
+        graph
+            .program()
+            .inputs
+            .iter()
+            .map(|input| input.name.as_str())
+            .collect::<Vec<_>>(),
+        ["source", "entries", "separator"]
+    );
+    graph.compile_artifact().unwrap();
+}

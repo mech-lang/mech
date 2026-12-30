@@ -293,6 +293,17 @@ mod catalog {
             .chain([
                 ("combinatorics/n-choose-k", ModuleOnly),
                 ("map/keys", ModuleOnly),
+                ("math/sub", ModuleOnly),
+                ("set/powerset", ModuleOnly),
+                ("set/cartesian-product", ModuleOnly),
+                ("table/join", ModuleOnly),
+                ("table/left-outer-join", ModuleOnly),
+                ("table/right-outer-join", ModuleOnly),
+                ("table/full-outer-join", ModuleOnly),
+                ("table/left-semi-join", ModuleOnly),
+                ("table/left-anti-join", ModuleOnly),
+                ("text/lines", ModuleOnly),
+                ("text/join", ModuleOnly),
                 ("stats/sum", ModuleOnly),
                 ("stats/sum/column", ModuleOnly),
                 ("stats/sum/row", ModuleOnly),
@@ -415,7 +426,7 @@ mod catalog {
             &self,
             module: &str,
             body: &CanonicalModuleImportBodySyntax,
-        ) -> Result<Option<Vec<(String, FunctionExport)>>, String> {
+        ) -> Result<Option<Vec<(String, FunctionExport)>>, SourceSemanticError> {
             let node = body.syntax();
             if !has_module(self.distribution.as_deref(), module) {
                 return Ok(None);
@@ -432,7 +443,6 @@ mod catalog {
                 ),
             }
             .map(|items| Some(items.into_iter().map(|(k, v)| (k, v.clone())).collect()))
-            .map_err(|e| e.to_string())
         }
     }
 }

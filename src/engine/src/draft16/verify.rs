@@ -1714,6 +1714,10 @@ impl Verify<'_> {
             let mut inputs = BTreeSet::new();
             for (name, kind) in &m.host_inputs {
                 if !inputs.insert(name)
+                    || m.host_schemas.get(name).is_some_and(|schema| {
+                        !schema.dimension_parameters.is_empty()
+                            || super::catalog::input_kind(schema, true).as_ref().ok() != Some(kind)
+                    })
                     || !m.checked.bindings.get(name).is_some_and(|binding| {
                         !binding.mutable && !binding.constant && &binding.value.kind == kind
                     })
