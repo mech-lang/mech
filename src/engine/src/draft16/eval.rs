@@ -1439,7 +1439,7 @@ impl<'a> Frame<'a> {
                 let payload = match (value, tag.payload()) {
                     (None, None) => None,
                     (Some(x), Some(body)) => {
-                        let kind = instruction::CheckedTag::payload_kind(body)?;
+                        let kind = instruction::payload_kind(body)?;
                         self.member(x, Some(&kind), Destination::Initializer)?;
                         Some(kind)
                     }
@@ -1468,12 +1468,28 @@ impl<'a> Frame<'a> {
                 }
                 Ok(Value::unknown(&result))
             }
-            Expr::Text(s) => Ok(Value::string(s)),
+            Expr::Literal(literal, site) => {
+                use crate::source_semantics::LiteralPayload;
+                let kind = site.get().ok_or("missing scalar literal kind")?;
+                let value = match &literal.value {
+                    LiteralPayload::Text(s) => Value::string(s),
+                    LiteralPayload::Bool(b) => Value::bool(*b),
+                };
+                if value.kind == **kind {
+                    return Ok(value);
+                }
+                if let Kind::Option(payload) = kind.as_ref()
+                    && matches!(payload.as_ref(), Kind::Numeric(_))
+                {
+                    // Text parsing remains a graph conversion and can produce absence.
+                    return Ok(Value::unknown(kind));
+                }
+                self.convert(value, kind, Destination::Initializer)
+            }
             Expr::Key(name) => Ok(Value {
                 kind: Kind::Id,
                 data: Data::Id(mech_core::hash_str(name)),
             }),
-            Expr::Bool(b) => Ok(Value::bool(*b)),
             Expr::IndexLiteral(index) => Ok(Value::index(*index)),
             Expr::Kind(k, _) => Ok(Value {
                 kind: Kind::Meta(k.clone()),

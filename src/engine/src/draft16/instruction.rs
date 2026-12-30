@@ -1024,14 +1024,13 @@ pub(crate) struct CheckedTag {
     pub payload: Option<Kind>,
 }
 
-impl CheckedTag {
-    pub(super) fn payload_kind(body: &mech_core::SchemaBody) -> Result<Kind> {
-        if let Some(k) = Kind::tag_kind(body) {
-            return Ok(k);
-        }
-        let ty = mech_core::ResolvedType::from_schema_body(body, &[]).map_err(|e| e.to_string())?;
-        catalog::platform_kind(ty.kind())
+/// A literal or enum payload already has a closed physical schema.
+pub(super) fn payload_kind(body: &mech_core::SchemaBody) -> Result<Kind> {
+    if let Some(k) = Kind::tag_kind(body) {
+        return Ok(k);
     }
+    let ty = mech_core::ResolvedType::from_schema_body(body, &[]).map_err(|e| e.to_string())?;
+    catalog::platform_kind(ty.kind())
 }
 
 /// Arguments are evaluated in source order. The seed of an uncounted
@@ -1224,9 +1223,8 @@ pub(crate) enum Expr {
         value: Option<Box<Expr>>,
         checked: Site<CheckedTag>,
     },
-    Text(String),
+    Literal(crate::source_semantics::ScalarLiteral, Site<Kind>),
     Key(String),
-    Bool(bool),
     // Arithmetic uses closed bounds. A reified type also preserves
     // whether the original integer endpoint was inclusive.
     Kind(Box<Kind>, Option<Box<mech_core::IntegerInterval>>),
@@ -1308,6 +1306,7 @@ impl Expr {
         let source = match self {
             Self::Call(_, _, _, site) => &site.source,
             Self::Port(_, site) => &site.source,
+            Self::Literal(_, site) => &site.source,
             Self::Binary(_, _, _, site) => &site.source,
             Self::Range(_, _, site) => &site.source,
             Self::Match(_, _, site) => &site.source,

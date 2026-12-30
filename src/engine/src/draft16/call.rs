@@ -389,10 +389,7 @@ impl Frame<'_> {
                     if tag.kind() != *subject {
                         return Err("variant does not belong to the matched enum".into());
                     }
-                    let payload = tag
-                        .payload()
-                        .map(instruction::CheckedTag::payload_kind)
-                        .transpose()?;
+                    let payload = tag.payload().map(instruction::payload_kind).transpose()?;
                     if let (Some(name), Some(kind)) = (binding, payload.as_ref()) {
                         if !Arm::can_bind(kind) {
                             return Err("a pattern needs a copyable payload".into());
@@ -423,7 +420,7 @@ impl Frame<'_> {
                 }
                 if !matches!(
                     expr,
-                    Expr::Number(..) | Expr::IndexLiteral(_) | Expr::Text(_) | Expr::Bool(_)
+                    Expr::Number(..) | Expr::IndexLiteral(_) | Expr::Literal(..)
                 ) {
                     return Err("expected a literal pattern or *".into());
                 }

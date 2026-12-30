@@ -7416,11 +7416,6 @@ answer
 
 #[cfg(all(feature = "resident-artifact", feature = "semantic-compiler", not(feature = "no_std")))]
 fn check_interval_expression(input: &str, expected: ValueDataDraft) {
-    use mech_engine::draft16::Optimizations;
-    let mut catalog = FunctionCatalogBuilder::new();
-    mech_engine::install_intrinsic_resident(&mut catalog).unwrap();
-    let catalog = catalog.build().unwrap();
-    execute_document(input, [(Vec::new(), expected.clone())]);
     let reference = CanonicalSourceFrontend
         .compile_expression(&expression(input.trim()))
         .unwrap();
@@ -7429,6 +7424,20 @@ fn check_interval_expression(input: &str, expected: ValueDataDraft) {
         .get(reference.program().outputs[0].schema)
         .unwrap()
         .body();
+    check_typed_expression(input, expected, schema);
+}
+
+#[cfg(all(
+    feature = "resident-artifact",
+    feature = "semantic-compiler",
+    not(feature = "no_std")
+))]
+fn check_typed_expression(input: &str, expected: ValueDataDraft, schema: &SchemaBody) {
+    use mech_engine::draft16::Optimizations;
+    let mut catalog = FunctionCatalogBuilder::new();
+    mech_engine::install_intrinsic_resident(&mut catalog).unwrap();
+    let catalog = catalog.build().unwrap();
+    execute_document(input, [(Vec::new(), expected.clone())]);
     for prefix in ["", "d<m> := 1\n"] {
         let source = format!("{prefix}{input}");
         let doc = document(&source);
@@ -7483,6 +7492,74 @@ fn check_interval_expression(input: &str, expected: ValueDataDraft) {
                 assert_eq!(actual, expected, "{source}");
             }
         }
+    }
+}
+
+#[cfg(all(
+    feature = "resident-artifact",
+    feature = "semantic-compiler",
+    not(feature = "no_std")
+))]
+#[test]
+fn literal_aliases_keep_plain_and_optional_storage() {
+    use mech_core::snapshot::OptionDraft;
+    for (base, literal, expected, schema) in [
+        (
+            "bool",
+            "false",
+            ValueDataDraft::Bool(false),
+            SchemaBody::Bool,
+        ),
+        (
+            "string",
+            "\"hello\"",
+            ValueDataDraft::String("hello".into()),
+            SchemaBody::String,
+        ),
+    ] {
+        for optional in [false, true] {
+            let suffix = if optional { "?" } else { "" };
+            let source = format!("<item> := <{base}>\nx := {literal}<item{suffix}>\nx\n");
+            let (data, kind) = if optional {
+                (
+                    ValueDataDraft::Option(OptionDraft {
+                        present: true,
+                        value: Some(Box::new(expected.clone())),
+                    }),
+                    SchemaBody::Option(Box::new(schema.clone())),
+                )
+            } else {
+                (expected.clone(), schema.clone())
+            };
+            check_typed_expression(&source, data, &kind);
+        }
+    }
+    for (base, literal) in [("string", "true"), ("bool", "\"hi\"")] {
+        let source = format!("<item> := <{base}>\nx := {literal}<item>\nx\n");
+        let doc = document(&source);
+        let ordinary = CanonicalSourceFrontend
+            .compile_document(&doc)
+            .err()
+            .unwrap();
+        let checked = CanonicalSourceFrontend
+            .compile_document_projection_with_grants(
+                "app",
+                &doc,
+                None,
+                &Default::default(),
+                &Default::default(),
+                &Default::default(),
+                Default::default(),
+                None,
+                None,
+                None,
+                |_, _| Ok(None),
+            )
+            .err()
+            .unwrap();
+        assert_eq!(ordinary.code, "source-semantics/incompatible-literal-kind");
+        assert_eq!(checked.code, ordinary.code);
+        assert_eq!(checked.anchor, ordinary.anchor);
     }
 }
 

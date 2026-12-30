@@ -333,6 +333,16 @@ impl<'g> Scalars<'g> {
             .checked_sub(1)
             .ok_or_else(|| self.error("excessive expression specialization"))?;
         let (edge, kind) = match expr {
+            Expr::Literal(literal, site) => {
+                let kind = site
+                    .get()
+                    .ok_or_else(|| self.error("missing scalar literal kind"))?;
+                let syntax = site.source.as_ref().unwrap_or(self.syntax);
+                (
+                    self.builder.emit_scalar_literal(literal, syntax)?,
+                    kind.as_ref(),
+                )
+            }
             Expr::Cast(key, _, site) => {
                 let cast = site
                     .get()
@@ -470,12 +480,6 @@ impl<'g> Scalars<'g> {
             (Expr::IndexLiteral(value), Kind::Index) => Ok(self
                 .builder
                 .constant(BuiltinSchema::Index, ValueDataDraft::Index(value.get()))),
-            (Expr::Text(text), Kind::String) => Ok(self
-                .builder
-                .constant(BuiltinSchema::String, ValueDataDraft::String(text.clone()))),
-            (Expr::Bool(b), Kind::Bool) => Ok(self
-                .builder
-                .constant(BuiltinSchema::Bool, ValueDataDraft::Bool(*b))),
             (Expr::Kind(value, interval), Kind::Meta(inner)) if inner == value => self
                 .builder
                 .checked_kind_value(value, interval.as_deref().copied(), self.syntax),

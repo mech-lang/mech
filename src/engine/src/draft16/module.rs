@@ -1229,12 +1229,11 @@ impl Closed for Expr {
         let closed = |e: &Expr| e.constant(frame);
         match self {
             Expr::Empty(_)
-            | Expr::Text(_)
+            | Expr::Literal(..)
             | Expr::Key(_)
             | Expr::IndexLiteral(_)
             | Expr::Number(..)
-            | Expr::Kind(..)
-            | Expr::Bool(_) => true,
+            | Expr::Kind(..) => true,
             Expr::Name(key) => {
                 if let Some(local) = frame.locals.bindings.get(key) {
                     return local.constant;

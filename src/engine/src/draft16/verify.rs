@@ -268,7 +268,7 @@ impl instruction::CheckedMatch {
                         let payload = plan
                             .tag
                             .payload()
-                            .map(instruction::CheckedTag::payload_kind)
+                            .map(instruction::payload_kind)
                             .transpose()?;
                         if plan.tag.kind() != *k
                             || plan.payload != payload
@@ -282,9 +282,17 @@ impl instruction::CheckedMatch {
                             payload: payload.map(|_| Box::new(Pattern::Wildcard)),
                         }
                     }
-                    (Some(Expr::Bool(b)), Kind::Bool) => Pattern::Bool(*b),
-                    (Some(Expr::Text(_)), Kind::String)
-                    | (Some(Expr::Number(..)), Kind::Numeric(_)) => Pattern::Never,
+                    (Some(Expr::Literal(literal, site)), k)
+                        if site.get().is_some_and(|kind| kind.as_ref() == k) =>
+                    {
+                        use crate::source_semantics::LiteralPayload;
+                        match (&literal.value, k) {
+                            (LiteralPayload::Bool(b), Kind::Bool) => Pattern::Bool(*b),
+                            (LiteralPayload::Text(_), Kind::String) => Pattern::Never,
+                            _ => return Err("inconsistent match literal".into()),
+                        }
+                    }
+                    (Some(Expr::Number(..)), Kind::Numeric(_)) => Pattern::Never,
                     _ => return Err("inconsistent match literal".into()),
                 });
             }
@@ -1516,10 +1524,17 @@ impl Verify<'_> {
                     ));
                 }
             }
+            Expr::Literal(literal, site) => {
+                let kind = self.record(site, "scalar literal")?;
+                if instruction::payload_kind(&literal.schema()).as_ref() != Ok(kind) {
+                    return Err(Failure(
+                        site.source.clone(),
+                        "inconsistent scalar literal storage".into(),
+                    ));
+                }
+            }
             Expr::Name(_)
-            | Expr::Bool(_)
             | Expr::Number(..)
-            | Expr::Text(_)
             | Expr::Key(_)
             | Expr::IndexLiteral(_)
             | Expr::Kind(..) => {}
@@ -1862,8 +1877,8 @@ mod tests {
             let node = site.source.clone().unwrap();
             match change {
                 0 => *site = Site::at(&node),
-                1 => arms[1].guard = Some(Expr::Bool(true)),
-                2 => arms[1].patterns[0] = Some(Expr::Bool(true)),
+                1 => arms[1].guard = arms[0].patterns[0].clone(),
+                2 => arms[1].patterns[0] = arms[0].patterns[0].clone(),
                 index => {
                     let mut plan = site.get().unwrap().clone();
                     match index {
@@ -4189,6 +4204,38 @@ out := measure(@feed)"#,
             };
             **element = Kind::Numeric(NumericKind::scalar(Repr::U8));
         });
+    }
+
+    #[test]
+    fn scalar_literals_require_their_checked_wrapper_and_kind() {
+        for substitute in [None, Some(Kind::Bool), Some(Kind::String)] {
+            let mut module =
+                Module::compile("app", "<flag> := <bool>\nx := true<flag?>\nx", &[]).unwrap();
+            let Form::Define {
+                value: Expr::Literal(_, site),
+                ..
+            } = &mut module.globals[0].form
+            else {
+                panic!("missing checked boolean literal");
+            };
+            let source = site.source.clone().unwrap();
+            assert_eq!(
+                site.get().unwrap().as_ref(),
+                &Kind::Option(Box::new(Kind::Bool))
+            );
+            *site = Site::at(&source);
+            if let Some(other) = substitute {
+                site.set(Box::new(other)).unwrap();
+            }
+            let mut program = Program::default();
+            program.link(module).unwrap();
+            let (range, error) = program
+                .verify_checked(|node, message| (node.unwrap().range(), message))
+                .err()
+                .expect("unchecked or changed literal");
+            assert_eq!(range, source.range());
+            assert!(error.contains("scalar literal"), "{error}");
+        }
     }
 
     #[test]

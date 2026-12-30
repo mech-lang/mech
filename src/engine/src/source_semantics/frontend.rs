@@ -4458,7 +4458,85 @@ impl ResolvedTag {
     }
 }
 
+/// Boolean and string literals share the same source annotation and
+/// optional lift in document expressions, patterns and checked bodies.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum LiteralPayload {
+    Bool(bool),
+    Text(String),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct ScalarLiteral {
+    pub value: LiteralPayload,
+    storage: BuiltinSchema,
+}
+
+impl ScalarLiteral {
+    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+    pub(crate) fn schema(&self) -> SchemaBody {
+        builtin_schema_draft(self.storage).body
+    }
+}
+
 impl DocumentTypes {
+    fn scalar_annotation_schema(
+        &self,
+        annotation: &KindAnnotationSyntax,
+    ) -> Result<BuiltinSchema, SourceSemanticError> {
+        let draft =
+            annotation_schema_draft_with_declarations(annotation, &self.kinds, &BTreeSet::new())?;
+        builtin_schema_for_annotation_body(&draft.body).ok_or_else(|| {
+            SourceSemanticError::unsupported_kind(
+                SourceSemanticAnchor::for_node(annotation.syntax()),
+                "this value position requires a builtin scalar kind annotation",
+            )
+        })
+    }
+
+    pub(crate) fn scalar_literal(
+        &self,
+        literal: &LiteralSyntax,
+    ) -> Result<Option<ScalarLiteral>, SourceSemanticError> {
+        let (value, actual) = if literal.true_token().is_some() || literal.false_token().is_some() {
+            (
+                LiteralPayload::Bool(literal.true_token().is_some()),
+                BuiltinSchema::Bool,
+            )
+        } else if let Some(LiteralValueSyntax::String(s)) = literal.value() {
+            let text = s.decoded_text().ok_or_else(|| SourceSemanticError {
+                code: "source-semantics/invalid-string-literal",
+                message: "canonical string could not be decoded".to_owned(),
+                anchor: SourceSemanticAnchor::for_node(s.syntax()),
+            })?;
+            (LiteralPayload::Text(text), BuiltinSchema::String)
+        } else {
+            return Ok(None);
+        };
+        let annotation = literal
+            .annotation()
+            .map(|a| self.scalar_annotation_schema(&a))
+            .transpose()?;
+        let storage = match annotation {
+            Some(target)
+                if actual == BuiltinSchema::String
+                    && option_payload_schema(target).is_some_and(|payload| {
+                        mech_core::TextNumberKind::from_schema(&builtin_schema_draft(payload).body)
+                            .is_some()
+                    }) =>
+            {
+                target
+            }
+            _ => {
+                require_literal_schema(annotation, actual, literal.syntax())?;
+                annotation
+                    .filter(|t| option_payload_schema(*t).is_some())
+                    .unwrap_or(actual)
+            }
+        };
+        Ok(Some(ScalarLiteral { value, storage }))
+    }
+
     #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     pub(crate) fn literal_interval(
         &self,
@@ -4756,19 +4834,6 @@ impl SemanticBuilder {
         annotation: &KindAnnotationSyntax,
     ) -> Result<SchemaDraft, SourceSemanticError> {
         annotation_schema_draft_with_declarations(annotation, &self.types.kinds, &BTreeSet::new())
-    }
-
-    fn scalar_annotation_schema(
-        &self,
-        annotation: &KindAnnotationSyntax,
-    ) -> Result<BuiltinSchema, SourceSemanticError> {
-        let draft = self.annotation_schema_draft(annotation)?;
-        builtin_schema_for_annotation_body(&draft.body).ok_or_else(|| {
-            SourceSemanticError::unsupported_kind(
-                SourceSemanticAnchor::for_node(annotation.syntax()),
-                "this value position requires a builtin scalar kind annotation",
-            )
-        })
     }
 
     fn new(anchor: SourceSemanticAnchor) -> Self {
@@ -7281,41 +7346,16 @@ impl SemanticBuilder {
         {
             return Ok(value);
         }
+        if let Some(plan) = self.types.scalar_literal(literal)? {
+            return self.emit_scalar_literal(&plan, literal.syntax());
+        }
         let annotation = literal
             .annotation()
-            .map(|annotation| self.scalar_annotation_schema(&annotation))
+            .map(|annotation| self.types.scalar_annotation_schema(&annotation))
             .transpose()?;
-        if literal.true_token().is_some() {
-            return self.literal_constant(
-                annotation,
-                BuiltinSchema::Bool,
-                ValueDataDraft::Bool(true),
-                literal.syntax(),
-            );
-        }
-        if literal.false_token().is_some() {
-            return self.literal_constant(
-                annotation,
-                BuiltinSchema::Bool,
-                ValueDataDraft::Bool(false),
-                literal.syntax(),
-            );
-        }
         let value = self.required(literal.value(), literal.syntax(), "a literal value")?;
         match value {
-            LiteralValueSyntax::String(value) => {
-                let decoded = value.decoded_text().ok_or_else(|| SourceSemanticError {
-                    code: "source-semantics/invalid-string-literal",
-                    message: "canonical string could not be decoded".to_owned(),
-                    anchor: SourceSemanticAnchor::for_node(value.syntax()),
-                })?;
-                self.literal_constant(
-                    annotation,
-                    BuiltinSchema::String,
-                    ValueDataDraft::String(decoded),
-                    value.syntax(),
-                )
-            }
+            LiteralValueSyntax::String(_) => unreachable!("string handled above"),
             LiteralValueSyntax::Number(value) => {
                 let source = canonical_number_source(&value)?;
                 let annotation = if literal.annotation().is_none()
@@ -7503,7 +7543,7 @@ impl SemanticBuilder {
         }
         let annotation = literal
             .annotation()
-            .map(|annotation| self.scalar_annotation_schema(&annotation))
+            .map(|annotation| self.types.scalar_annotation_schema(&annotation))
             .transpose()?;
         let suffix = selected_integer_suffix(&number)?;
         for schema in [annotation, suffix].into_iter().flatten() {
@@ -7527,40 +7567,35 @@ impl SemanticBuilder {
         self.number_literal(&number, annotation, source).map(Some)
     }
 
-    fn literal_constant(
+    fn emit_scalar_literal(
         &mut self,
-        annotation: Option<BuiltinSchema>,
-        actual: BuiltinSchema,
-        data: ValueDataDraft,
+        literal: &ScalarLiteral,
         syntax: &SyntaxNode,
     ) -> Result<PendingValue, SourceSemanticError> {
-        if actual == BuiltinSchema::String
-            && let Some(target) = annotation
-            && option_payload_schema(target)
-                .is_some_and(|payload| mech_core::TextNumberKind::from_schema(
-                    &builtin_schema_draft(payload).body,
-                ).is_some())
-        {
-            let value = self.constant(actual, data);
-            return self.conform_value(
-                value,
-                target,
-                syntax,
-                "source-semantics/incompatible-literal-kind",
-                "numeric text requires a supported optional number target",
-            );
+        let (actual, data) = match &literal.value {
+            LiteralPayload::Text(s) => (BuiltinSchema::String, ValueDataDraft::String(s.clone())),
+            LiteralPayload::Bool(b) => (BuiltinSchema::Bool, ValueDataDraft::Bool(*b)),
+        };
+        if literal.storage == actual {
+            return Ok(self.constant(actual, data));
         }
-        require_literal_schema(annotation, actual, syntax)?;
-        if let Some(option) = annotation.filter(|schema| option_payload_schema(*schema).is_some()) {
+        if option_payload_schema(literal.storage) == Some(actual) {
             return Ok(self.constant(
-                option,
+                literal.storage,
                 ValueDataDraft::Option(OptionDraft {
                     present: true,
                     value: Some(Box::new(data)),
                 }),
             ));
         }
-        Ok(self.constant(actual, data))
+        let value = self.constant(actual, data);
+        self.conform_value(
+            value,
+            literal.storage,
+            syntax,
+            "source-semantics/incompatible-literal-kind",
+            "numeric text requires a supported optional number target",
+        )
     }
 
     fn exact_literal_constant(
