@@ -227,7 +227,13 @@ fn live_scale() -> ProgramArtifact {
         .link(frontend.check_module(&document, "main", &[], None).unwrap())
         .unwrap();
     let base = frontend
-        .compile_checked_calls(&document, &program, "main", mech_stdlib::source_catalog())
+        .compile_resolved_sources(
+            &[(0, "main", document.clone())],
+            1,
+            &program,
+            mech_stdlib::source_catalog(),
+            Default::default(),
+        )
         .unwrap()
         .compile_artifact()
         .unwrap();

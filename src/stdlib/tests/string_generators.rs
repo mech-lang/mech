@@ -137,7 +137,7 @@ fn checked_artifacts(source: &str, mut check: impl FnMut(&[ProgramArtifact])) {
             .compile_document_projection_with_grants(
                 "main",
                 &doc,
-                mech_stdlib::source_catalog(),
+                Some(mech_stdlib::source_catalog()),
                 &Default::default(),
                 &Default::default(),
                 &Default::default(),

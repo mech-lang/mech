@@ -2044,8 +2044,9 @@ fn live_exports_precede_inline_slots_in_declaration_order() {
     program.link(module).unwrap();
     for options in [Optimizations::NONE, Optimizations::ALL] {
         let graph = frontend
-            .compile_checked_roots(
+            .compile_resolved_sources(
                 &[(0, "app", doc.clone())],
+                1,
                 &program,
                 catalog.clone(),
                 options,
@@ -2966,7 +2967,7 @@ fn patterned_activation_dispatches_first_successful_guard_and_samples_captures()
                 .compile_document_projection_with_grants(
                     "app",
                     &document(source),
-                    catalog.clone(),
+                    Some(catalog.clone()),
                     &Default::default(),
                     &Default::default(),
                     &Default::default(),
@@ -4628,7 +4629,7 @@ fn host_observation_schema_refines_only_its_declared_read() {
             CanonicalSourceFrontend::default().compile_document_projection_with_grants(
                 "app",
                 &document(&source),
-                catalog.clone(),
+                Some(catalog.clone()),
                 &[(port.to_owned(), schema)].into(),
                 &Default::default(),
                 &Default::default(),
@@ -4714,7 +4715,7 @@ fn checked_catalog_arguments_capture_the_visible_state_version() -> mech_core::M
             .compile_document_projection_with_grants(
                 "app",
                 &document(source),
-                frozen_ekf_compiler_catalog()?,
+                Some(frozen_ekf_compiler_catalog()?),
                 &schemas,
                 &Default::default(),
                 &Default::default(),
@@ -4826,7 +4827,7 @@ fn check_projected_result(source: &str, expected: ValueDataDraft) {
             .compile_document_projection_with_grants(
                 "app",
                 &doc,
-                catalog.clone(),
+                Some(catalog.clone()),
                 &Default::default(),
                 &Default::default(),
                 &Default::default(),
@@ -5760,8 +5761,9 @@ relay(inc, twice)
         let mut program = Program::default();
         program.link(module).unwrap();
         let checked = |options| {
-            frontend.compile_checked_roots(
+            frontend.compile_resolved_sources(
                 &[(0, "app", tree.clone())],
+                1,
                 &program,
                 catalog.clone(),
                 options,
@@ -5837,7 +5839,13 @@ finish(t<ticket!>) => <u64> := t.id.
 
     for options in [Optimizations::NONE, Optimizations::ALL] {
         let artifact = frontend
-            .compile_checked_graph(&tree, &program, "app", catalog.clone(), options)
+            .compile_resolved_sources(
+                &[(0, "app", tree.clone())],
+                1,
+                &program,
+                catalog.clone(),
+                options,
+            )
             .unwrap()
             .compile_artifact()
             .unwrap();

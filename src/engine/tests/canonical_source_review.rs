@@ -2237,8 +2237,9 @@ fn checked_relative_selectors_use_the_producer_extent() {
     program.link(module).unwrap();
     for options in [Optimizations::NONE, Optimizations::ALL] {
         let artifact = frontend
-            .compile_checked_roots(
+            .compile_resolved_sources(
                 &[(0, "app", tree.clone())],
+                1,
                 &program,
                 catalog.clone(),
                 options,
@@ -2293,8 +2294,9 @@ fn checked_empty_sets_preserve_an_open_node_width_and_execute_after_round_trip()
         program.link(module).unwrap();
         for options in [Optimizations::NONE, Optimizations::ALL] {
             let compiled = frontend
-                .compile_checked_roots(
+                .compile_resolved_sources(
                     &[(0, "app", tree.clone())],
+                    1,
                     &program,
                     catalog.clone(),
                     options,
@@ -2360,8 +2362,9 @@ fn checked_row_set_store_reifies_the_fixed_width_after_round_trip() {
     program.link(module).unwrap();
     for options in [Optimizations::NONE, Optimizations::ALL] {
         let graph = frontend
-            .compile_checked_roots(
+            .compile_resolved_sources(
                 &[(0, "app", tree.clone())],
+                1,
                 &program,
                 catalog.clone(),
                 options,

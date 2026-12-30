@@ -500,7 +500,7 @@ fn run_projection(source: &str, check: impl Fn(&Value)) -> Result<(), String> {
             .compile_document_projection_with_grants(
                 "app",
                 &doc,
-                catalog.clone(),
+                Some(catalog.clone()),
                 &Default::default(),
                 &Default::default(),
                 &Default::default(),

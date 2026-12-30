@@ -986,11 +986,12 @@ fn terminal_views_share_the_checked_write_contract_across_aliases() {
                 let mut program = Program::default();
                 program.link(checked).unwrap();
                 let graph = frontend
-                    .compile_checked_calls(
-                        &doc,
+                    .compile_resolved_sources(
+                        &[(0, "app", doc.clone())],
+                        1,
                         &program,
-                        "app",
                         std::sync::Arc::new(FunctionCatalog::empty()),
+                        Default::default(),
                     )
                     .unwrap();
                 let artifact = graph.compile_artifact().unwrap();
@@ -1039,11 +1040,12 @@ fn closed_callbacks_compile_to_ordered_send_edges_in_canonical_bytecode() {
         let mut linked = Program::default();
         linked.link(provider).unwrap();
         linked.link(client).unwrap();
-        frontend.compile_checked_calls(
-            &doc,
+        frontend.compile_resolved_sources(
+            &[(0, "client", doc.clone())],
+            1,
             &linked,
-            "client",
             std::sync::Arc::new(FunctionCatalog::empty()),
+            Default::default(),
         )
     };
     let graph = compile(

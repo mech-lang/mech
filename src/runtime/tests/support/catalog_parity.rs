@@ -123,7 +123,13 @@ fn linking_revalidates_the_actual_export_not_just_its_operation() {
     let mut program = Program::default();
     program.link(module).unwrap();
     let emit = |catalog| {
-        CanonicalSourceFrontend::default().compile_checked_calls(&doc, &program, "test", catalog)
+        CanonicalSourceFrontend::default().compile_resolved_sources(
+            &[(0, "test", doc.clone())],
+            1,
+            &program,
+            catalog,
+            Default::default(),
+        )
     };
     emit(configured).unwrap().compile_artifact().unwrap();
     let denied = emit(ordinary).err().expect("removed export");

@@ -664,7 +664,13 @@ fn checked_and_ordinary_ranges_keep_the_same_terminal_and_extent() {
         let mut program = Program::default();
         program.link(module).unwrap();
         let checked = frontend
-            .compile_checked_calls(&document, &program, "app", catalog.clone())
+            .compile_resolved_sources(
+                &[(0, "app", document.clone())],
+                1,
+                &program,
+                catalog.clone(),
+                Default::default(),
+            )
             .unwrap();
         let ordinary = frontend
             .compile_document_with_catalog(&document, catalog.clone())
@@ -700,7 +706,13 @@ fn closed_quantity_graphs_share_the_f64_operator_only_at_identical_scale() {
         let module = frontend.check_module(&document, "app", &[], None).unwrap();
         let mut program = Program::default();
         program.link(module).unwrap();
-        frontend.compile_checked_calls(&document, &program, "app", catalog.clone())
+        frontend.compile_resolved_sources(
+            &[(0, "app", document.clone())],
+            1,
+            &program,
+            catalog.clone(),
+            Default::default(),
+        )
     };
     for source in [
         "a<m_f64> := 1\nb<m_f64> := 2\nc<m_f64> := a + b",

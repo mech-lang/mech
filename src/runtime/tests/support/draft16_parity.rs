@@ -1602,7 +1602,7 @@ fn retained_fences_never_duplicate_a_visible_document_result() {
             .compile_document_projection_with_grants(
                 "main",
                 &document.document(),
-                catalog.clone(),
+                Some(catalog.clone()),
                 &Default::default(),
                 &Default::default(),
                 &Default::default(),

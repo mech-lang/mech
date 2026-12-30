@@ -109,7 +109,7 @@ fn checked_string_subscripts_preserve_grapheme_selection_in_decoded_graphs() {
                 .compile_document_projection_with_grants(
                     "app",
                     &doc,
-                    catalog.clone(),
+                    Some(catalog.clone()),
                     &Default::default(),
                     &Default::default(),
                     &Default::default(),

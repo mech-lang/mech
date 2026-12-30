@@ -421,18 +421,6 @@ impl CanonicalSourceFrontend {
         self
     }
 
-    /// Compatibility entry for an already linked single document. The retained
-    /// document supplies the owner and diagnostic anchor, never source text.
-    pub fn compile_checked_calls(
-        &self,
-        document: &DocumentSyntax,
-        program: &Program,
-        entry: &str,
-        catalog: Arc<mech_core::FunctionCatalog>,
-    ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
-        self.compile_checked_graph(document, program, entry, catalog, Default::default())
-    }
-
     /// External values enter checking through their schemas. Keep admitted
     /// observations as input edges until splitting defaults or static outputs.
     /// A live input projection can retain a deferred write in the artifact.
@@ -442,7 +430,7 @@ impl CanonicalSourceFrontend {
         &self,
         entry: &str,
         document: &DocumentSyntax,
-        catalog: impl Into<Option<Arc<mech_core::FunctionCatalog>>>,
+        catalog: Option<Arc<mech_core::FunctionCatalog>>,
         schemas: &BTreeMap<String, SchemaDraft>,
         external: &BTreeSet<String>,
         published: &BTreeSet<String>,
@@ -452,7 +440,6 @@ impl CanonicalSourceFrontend {
         value_modules: Option<&BTreeSet<String>>,
         resolve: impl FnMut(&str, &str) -> Result<Option<(String, SchemaDraft)>, String>,
     ) -> Result<(CanonicalSourceProgram, Option<CanonicalSourceProgram>), String> {
-        let catalog = catalog.into();
         let mut module = Module::empty(
             entry,
             document.syntax(),
@@ -515,31 +502,6 @@ impl CanonicalSourceFrontend {
         } else {
             Ok((graph, None))
         }
-    }
-
-    /// Compatibility entry for a single linked document with explicit passes.
-    /// All resolution and verification belongs to the common root compiler.
-    pub fn compile_checked_graph(
-        &self,
-        document: &DocumentSyntax,
-        program: &Program,
-        entry: &str,
-        catalog: Arc<mech_core::FunctionCatalog>,
-        options: crate::draft16::Optimizations,
-    ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
-        self.compile_checked_roots(&[(0, entry, document.clone())], program, catalog, options)
-    }
-
-    /// Requested roots in caller order. Hidden modules are linked through
-    /// the same program and only contribute their checked declarations.
-    pub fn compile_checked_roots(
-        &self,
-        roots: &[(usize, &str, DocumentSyntax)],
-        program: &Program,
-        catalog: Arc<mech_core::FunctionCatalog>,
-        options: Optimizations,
-    ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
-        self.compile_resolved_sources(roots, roots.len(), program, catalog, options)
     }
 
     /// The retained source graph is in dependency order. Request indices

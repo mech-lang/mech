@@ -1079,7 +1079,7 @@ impl<'a> ProgramCompilerView<'a> {
             .compile_document_projection_with_grants(
                 entry.unwrap_or("main"),
                 &document.document(),
-                Arc::clone(&self.function_catalog),
+                Some(Arc::clone(&self.function_catalog)),
                 &schemas,
                 external,
                 published,

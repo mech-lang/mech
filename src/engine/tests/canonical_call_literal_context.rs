@@ -403,7 +403,13 @@ fn linked_emission_rejects_substituting_an_unchecked_document() {
     // calls start with the same document id and revision, even after an edit.
     for options in [Optimizations::NONE, Optimizations::ALL] {
         let emit = |tree: &DocumentSyntax| {
-            frontend.compile_checked_graph(tree, &program, "app", catalog(), options)
+            frontend.compile_resolved_sources(
+                &[(0, "app", tree.clone())],
+                1,
+                &program,
+                catalog(),
+                options,
+            )
         };
         emit(&original).unwrap();
         emit(&parse(source)).unwrap();
@@ -440,8 +446,9 @@ fn linked_emission_rejects_substituting_an_unchecked_document() {
         emit(&restored).unwrap();
         let policy_error = CanonicalSourceFrontend::default()
             .with_ieee_intermediates(true)
-            .compile_checked_roots(
+            .compile_resolved_sources(
                 &[(0, "app", original.clone())],
+                1,
                 &program,
                 catalog(),
                 options,
@@ -507,8 +514,9 @@ fn set_symbols_use_operator_exports_without_exposing_internal_names() {
             let mut program = Program::default();
             program.link(module).unwrap();
             let compile = |catalog| {
-                frontend.compile_checked_roots(
+                frontend.compile_resolved_sources(
                     &[(0, "app", doc.clone())],
+                    1,
                     &program,
                     catalog,
                     Default::default(),
@@ -586,7 +594,13 @@ fn checked_catalog_replacement_must_keep_the_selected_export_declaration_and_con
             .unwrap();
         builder.insert_export(export).unwrap();
         let replacement = Arc::new(builder.build().unwrap());
-        let result = frontend.compile_checked_calls(&document, &program, "app", replacement);
+        let result = frontend.compile_resolved_sources(
+            &[(0, "app", document.clone())],
+            1,
+            &program,
+            replacement,
+            Default::default(),
+        );
         let Some(code) = code else {
             let checked = result.unwrap();
             let projection = compile("n := 12u64\nx := n_unsigned\n").unwrap();

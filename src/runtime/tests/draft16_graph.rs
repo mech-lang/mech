@@ -677,7 +677,13 @@ fn checked_packet_collections_use_ordinary_graph_operations() {
     let doc = mech_syntax::draft16::parse_document(source).unwrap();
     for opt in [Optimizations::NONE, Optimizations::ALL] {
         CanonicalSourceFrontend::default()
-            .compile_checked_graph(&doc, &program, "main", mech_stdlib::source_catalog(), opt)
+            .compile_resolved_sources(
+                &[(0, "main", doc.clone())],
+                1,
+                &program,
+                mech_stdlib::source_catalog(),
+                opt,
+            )
             .unwrap();
     }
 }

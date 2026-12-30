@@ -1163,10 +1163,10 @@ fn source_and_serialized_exports_produce_the_same_checked_turn() {
         }
         let syntax = mech_syntax::draft16::parse_document(&source).unwrap();
         let artifact = CanonicalSourceFrontend::default()
-            .compile_checked_graph(
-                &syntax,
+            .compile_resolved_sources(
+                &[(0, "main", syntax.clone())],
+                1,
                 &program,
-                "main",
                 mech_stdlib::source_catalog(),
                 options,
             )

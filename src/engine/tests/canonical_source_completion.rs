@@ -528,7 +528,7 @@ fn checked_pattern_arms_own_the_recursive_frame() {
                 .compile_document_projection_with_grants(
                     "app",
                     &document,
-                    catalog.clone(),
+                    Some(catalog.clone()),
                     &Default::default(),
                     &Default::default(),
                     &Default::default(),

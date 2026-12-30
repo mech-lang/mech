@@ -3356,8 +3356,9 @@ fn check_collection_outputs(source: &str, expected: ValueDataDraft) {
     program.link(module).unwrap();
     let checked = |options| {
         frontend
-            .compile_checked_roots(
+            .compile_resolved_sources(
                 &[(0, "app", tree.clone())],
+                1,
                 &program,
                 catalog.clone(),
                 options,
