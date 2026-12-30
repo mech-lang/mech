@@ -8179,15 +8179,16 @@ features and toolchains as the [preceding checks](#reproduction). The set cases 
 
 ### Compiler merge tracker
 
-**168 of 188 original failures recovered (89.4%).** At `2f569a94f6` the
-isolated trial passed 1,582 tests and failed 20. No previously passing
-test failed and no tests went missing or were ignored. Production
-still uses `compile_document_with_options` for four document entry
-points. The trial changes those calls in a separate checkout to use
-`compile_document_projection_with_grants`, which collects the checked
-module, links it and emits the graph. Production has no trial switch
-or fallback. [#1034](https://github.com/mech-lang/mech/issues/1034)
-remains open.
+**188 of 188 original failures recovered (100%).** On `d67ee550d9`,
+production and the isolated trial both passed the same 1,613 engine
+tests. The final checks on `dddc347ba8` repeated that result and added
+57 passing tests outside the original suites. No previously passing
+test was lost. The trial has no missing or ignored cases.
+
+Only the trial redirects the [four document entry points](https://github.com/mech-lang/mech/blob/d67ee550d95d5cd7a5e710a97faf27bdd6862e2c/src/engine/src/source_semantics/document_lowering.rs#L873-L943) to the
+[checked document projection](https://github.com/mech-lang/mech/blob/d67ee550d95d5cd7a5e710a97faf27bdd6862e2c/src/engine/src/source_semantics/document_lowering.rs#L247-L314). Production continues to use separate paths for ordinary
+and linked documents. [#1034](https://github.com/mech-lang/mech/issues/1034) stays open. The
+trial patch is kept outside the production tree.
 
 | Trial checkpoint | Passed | Failed | Recovered | New failures | Missing or ignored |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -8231,49 +8232,84 @@ remains open.
 | `e06857bbfd` set and text conversion | 1,576 | 23 | 165 | 0 | 0 |
 | `d8b74aca00` map entries and tuple rows | 1,579 | 22 | 167 | 1 | 0 |
 | `2f569a94f6` column uses, intervals and declarations | 1,582 | 20 | 168 | 0 | 0 |
+| `81c7cf84e2` inputs and declaration-only documents | 1,589 | 15 | 173 | 0 | 0 |
+| `c8ec074979` exports and resource grants | 1,593 | 13 | 175 | 0 | 0 |
+| `0cfb561d35` element calls, sets and tuples | 1,606 | 4 | 184 | 0 | 0 |
+| `aa6d6f05e6` recursive bindings and literal assembly | 1,610 | 0 | 188 | 0 | 0 |
+| `d67ee550d9` recursive contexts and extra controls | 1,613 | 0 | 188 | 0 | 0 |
 
-`scripts/draft16_merge_progress.py` at `ee83a4e495` pins the sorted
-suite, name and outcome of all 1,560 original tests. Credit requires
-the same test in the same suite to pass. The additional 42 tests
-pass and contribute only to the total passed. The script rejects
-incomplete, filtered and duplicate results. Use `--json` for names.
+`scripts/draft16_merge_progress.py` pins the original 1,560 cases by
+suite, name and outcome. All 1,372 original passes survived. Another
+53 tests contribute to the 1,613 total without increasing the recovery
+count. Compared with `75945b6f4c`, 184 recovered test bodies are
+byte-for-byte identical. Four gained checks and kept every original
+line. All 20 recovered since `eb19121a32` have unchanged bodies.
 
-| Where the trial still fails | Count |
-| --- | ---: |
-| Document state | 1 |
-| Source semantics | 14 |
-| Engine library | 0 |
-| Source completion | 5 |
+#### What 100% establishes
 
-All 1,125 library tests passed on both routes. The 20 remaining
-failures cover definitions, imports and document outputs (7), pattern
-functions applied to collections (7), recursion and captures (5),
-and one captured constant in a comprehension. These counts group
-tests by the behavior they check. Several may share a cause.
+The trial covers a catalog, input schemas and interactive mode at four
+entry points whose callers supply empty sets of external definitions,
+published bindings and resolved modules. They pass no explicit write
+grants. The next comparison needs real planning inputs, retained result
+boundaries, import resolution and provider contracts. It must preserve
+source ranges, effect order, failed-turn rollback and decoded execution.
+The existing [language ledger](draft16-platform.csv) credits 282 of 283
+groups. C-0603 remains partial. The [release checklist](https://github.com/mech-lang/mech/issues/1032)
+has 19 of 38 required items closed. Review, resolution of stack conflicts
+and verification after landing on `integration/v0.4` remain separate work.
 
-#### Reading the three counts
+#### Document inputs, collections and recursive calls
 
-At 188 of 188, the trial would pass every original failure with the
-four entry points redirected. It must also preserve all other tests.
-The [four callers](https://github.com/mech-lang/mech/blob/2f569a94f60af35e5a922a92744117bc2080c470/src/engine/src/source_semantics/document_lowering.rs#L703-L773)
-already supply empty resource writes, external definitions,
-published bindings and resolved modules. The trial passes no
-explicit read or write grants. [Retained results and planning](https://github.com/mech-lang/mech/blob/2f569a94f60af35e5a922a92744117bc2080c470/src/engine/src/source_semantics/frontend.rs#L1610-L1663),
-[runtime grants](https://github.com/mech-lang/mech/blob/2f569a94f60af35e5a922a92744117bc2080c470/src/runtime/src/runtime/program/compiler.rs#L1092-L1114)
-and [linked roots](https://github.com/mech-lang/mech/blob/2f569a94f60af35e5a922a92744117bc2080c470/src/runtime/src/runtime/program/compiler.rs#L1694-L1710)
-have separate callers. The redirect leaves those paths in place.
-Before removing separate production routing, check real callers,
-imports, diagnostics, publication order and artifact behavior after
-the cutover. An unrelated import must leave results and failure
-order unchanged.
+- A standalone graph can expose a bare input and retain unresolved
+  aliases as metadata. Live roots require a resolved context and input
+  type. The first change admitted two invalid runtime programs. Both
+  original tests failed before `9fb7a7f7c5` and passed after it.
+- [Runtime admission](https://github.com/mech-lang/mech/blob/d67ee550d95d5cd7a5e710a97faf27bdd6862e2c/src/runtime/src/runtime/program/compiler.rs#L1092-L1108) separates live requests from explicit grants. Detached
+  writes require a matching request, including writes in handlers.
+  Invalid definition targets fail at the resource path before evaluating
+  the initializer or asking a provider for a schema.
+- Unary functions receive one checked element at a time. Matrix axes
+  remain with the producer. A set may shrink when two calls produce
+  the same key. Whole-collection parameters consume their argument
+  once. A tuple pattern on one parameter matches the fields of that
+  value. Wildcard fields are specialized independently on each call.
+- Match arms restore hidden names on exit. Direct and mutual recursion
+  cannot cross a comprehension invocation. Entering a recursive function
+  from a comprehension remains legal. A recursive callback initially
+  failed a runtime test because its context was counted as a data field.
+  `d67ee550d9` separates those positions without granting a provider
+  access to the frame.
+- Matrix literals use the common assembler. The artifact can retain
+  individual scalar constants and fold the matrix into a single constant.
+  The invalid-input test checks that a failed turn cannot publish.
 
-The [language ledger](draft16-platform.csv) credits 282 of 283 groups
-(99.6%) across revisions. C-0603 still needs broader evidence for
-conversions, size witnesses, ownership and provider authorization
-before use. The [release checklist](https://github.com/mech-lang/mech/issues/1032)
-separately has 19 of 38 required issues closed. Completing these
-counts leaves review, the ordered landing of the stack and verification
-on `integration/v0.4` as distinct steps.
+#### Broader caller checks
+
+The first comparison outside the 11 trial suites ran 56 cases. Production
+passed 53 and the trial passed 52. Both rejected the invalid resource
+definition, but only production reported the specific target error.
+Both also failed three structure checks on the independent expression
+API. The generated graph includes a finite check after each floating
+addition. The assertions now count those checks, preserve the two
+addition witnesses and single guard, and mutate the actual nested
+match. The exact decode limit admits five operations and rejects four.
+
+Both paths now pass all 56 cases and a new check for diagnostic order.
+These 57 cases are excluded from the 188 denominator. The additional
+test binary for sequence buffers selected no cases in this profile.
+
+At `dddc347ba8`, the combined runs passed the same 1,670 engine tests
+on each path. Four focused checks also passed with conversions enabled
+and disabled. The Unicode helper now follows the feature setting of
+its only caller. The production runtime repeated its result of 1,799
+passes with one manual profiler ignored.
+
+The broader checks at `d67ee550d9` covered the standard library and
+native backend. All 36 standard library caller checks passed. The
+separate native suite again passed 63, failed 11 and ignored two. All
+11 diagnostics matched the previous run, including seven compilation
+errors, two backend failures and two failing assertions. See
+[#1055](https://github.com/mech-lang/mech/issues/1055). No hosted CI was run.
 
 #### Matrix joins, collection stores and table columns
 
@@ -8284,7 +8320,7 @@ declaration checks. For each of the 14, the test body is identical
 at `75945b6f4c`, `867e5e569b` and `2f569a94f6`. The 20 remaining
 diagnostic excerpts match the preceding checkpoint.
 
-Across the entire trial, 164 of the 168 recovered test bodies match
+At `2f569a94f6`, 164 of the 168 recovered test bodies match
 the baseline byte for byte. The four that changed retained all their
 original lines. They added checks for assignment diagnostics, repeated
 names, invalid state machine calls and nested suspension. This
