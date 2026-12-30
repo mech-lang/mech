@@ -170,11 +170,23 @@ impl CanonicalSourceFrontend {
         imports: &[crate::draft16::Interface],
         catalog: Option<Arc<mech_core::FunctionCatalog>>,
     ) -> Result<crate::draft16::Module, String> {
-        self.check_module_with_read_schemas(document, name, imports, catalog, |_, _| Ok(None))
+        let module =
+            self.check_module_with_read_schemas(document, name, imports, catalog, |_, _| Ok(None))?;
+        // A standalone interface has no host to preflight a deferred schema.
+        // Every view, including one with no current writer, must be complete.
+        for (provider, view) in module.views() {
+            if let Some(access) = view.iter().find(|a| a.payload.is_none()) {
+                return Err(format!(
+                    "provider {provider} has no schema for {}",
+                    access.path
+                ));
+            }
+        }
+        Ok(module)
     }
 
-    /// Resolve omitted observation payloads only. The host supplies the
-    /// canonical resource context name and the schema of a concrete path.
+    /// The host resolves omitted observation payloads and must preflight
+    /// the checked write payloads before accepting the resulting graph.
     pub fn check_module_with_read_schemas(
         &self,
         document: &DocumentSyntax,

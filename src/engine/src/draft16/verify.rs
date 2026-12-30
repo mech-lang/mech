@@ -1641,14 +1641,26 @@ out := measure(@feed)"#,
         }
     }
 
+    fn check_write_view(view: &str, body: &str) -> Result<Module> {
+        let source = format!("@p := sensor://panel/main{{{view}}}\n{body}");
+        let doc = syntax::parse_document(&source).map_err(|e| e.to_string())?;
+        crate::CanonicalSourceFrontend.check_module_with_read_schemas(
+            &doc,
+            "app",
+            &[],
+            None,
+            |_, _| Ok(None),
+        )
+    }
+
     #[test]
     fn inferred_writes_require_concrete_evidence_in_their_own_region() {
         let compile = || {
-            Module::compile(
-            "app",
-            "@p := sensor://panel/main{:write(level)}\n@p/level <- 1u64\n~> tick { @p/level <- 2u64 }\ntrue",
-            &[],
-        ).unwrap()
+            check_write_view(
+                ":write(level)",
+                "@p/level <- 1u64\n~> tick { @p/level <- 2u64 }\ntrue",
+            )
+            .unwrap()
         };
         let mut valid = Program::default();
         valid.link(compile()).unwrap();
@@ -1682,13 +1694,7 @@ out := measure(@feed)"#,
 
     #[test]
     fn inferred_writes_respect_explicit_payloads_and_narrowed_views() {
-        let compile = |view: &str, body: &str| {
-            Module::compile(
-                "app",
-                &format!("@p := sensor://panel/main{{{view}}}\n{body}"),
-                &[],
-            )
-        };
+        let compile = check_write_view;
         for view in [":write(*), :write(level<m>)", ":write(level<m>), :write(*)"] {
             for alias in ["@a := @p", "@a := @p{:write(level)}"] {
                 assert!(compile(view, &format!("{alias}\n@a/level <- 3<m>")).is_ok());
