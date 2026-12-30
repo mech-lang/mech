@@ -6071,3 +6071,33 @@ fn checked_empty_maps_and_atom_annotations_keep_their_declared_storage() {
         assert_eq!(error.code, code, "{source}: {error}");
     }
 }
+
+#[test]
+fn temporal_host_selectable_constant_result_depends_on_the_target() {
+    let control = r#"<reader> := <(x<u64>) => u64 ~ :constant>
+first(x<u64>) => <u64 ~ :constant> := 11u64.
+second(x<u64>) => <u64 ~ :constant> := 22u64.
+<+ first
+<+ second
+read<reader> := first
+n<u64 ~ :constant> := read(0u64)
+n
+"#;
+    for extra in ["", "<neighbor> := <m>\n"] {
+        let source = format!("{extra}{control}");
+        compiled(&source).compile_artifact().unwrap();
+        for timing in [":fixed", ":constant", ":on(tick)"] {
+            let dynamic = source
+                .replace("read<reader>", "~read<reader>")
+                .replace(":constant> := read", &format!("{timing}> := read"));
+            let error = CanonicalSourceFrontend
+                .compile_document(&document(&dynamic))
+                .err()
+                .expect("host selection is unrestricted");
+            assert_eq!(error.code, "source-semantics/temporal-contract", "{error}");
+            assert!(error.to_string().contains(timing), "{error}");
+            let range = error.anchor.range;
+            assert!(dynamic[range.start.0 as usize..range.end.0 as usize].contains("read(0u64)"));
+        }
+    }
+}

@@ -722,7 +722,11 @@ impl<'a> Frame<'a> {
                 } else {
                     v
                 };
-                let signal = self.definition_signal(name, value, *mutable, external);
+                // A mutable callable is also a public replacement point.
+                // A host can select another compatible target between
+                // turns even when no source statement assigns the slot.
+                let replaceable = *mutable && matches!(&v.kind, Kind::Function(_));
+                let signal = self.definition_signal(name, value, *mutable, external || replaceable);
                 if self.recording
                     && self.checking()
                     && !self.module.solving

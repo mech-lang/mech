@@ -269,9 +269,9 @@ impl Frame<'_> {
         name: &str,
         value: &Expr,
         mutable: bool,
-        external: bool,
+        host_controlled: bool,
     ) -> Signal {
-        if external {
+        if host_controlled {
             return Signal::default();
         }
         let mut signal = self.signal(value);
