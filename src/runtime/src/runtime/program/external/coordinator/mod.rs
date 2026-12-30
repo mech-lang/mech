@@ -141,6 +141,7 @@ pub enum ResidentExternalTurnOutcome {
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct ResidentExternalStructuralProbe {
+    pub live_sample_checks: usize,
     pub publication_store_count: usize,
     pub outbox_batch_append_count: usize,
     pub commit_runtime_call_count: usize,
@@ -168,7 +169,7 @@ enum RetainedDeliveryFailure {
     Delivery(RuntimeEffectFailure),
 }
 
-#[derive(Debug)]
+#[derive(Clone, Copy, Debug)]
 struct RuntimeResidentPublicationAuthority {
     _private: (),
 }
@@ -184,6 +185,7 @@ unsafe impl ResidentExternalPublicationAuthority for RuntimeResidentPublicationA
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct ResidentExternalReplayBootstrap {
     initial_publication_required: bool,
+    deferred_captures: bool,
     driverless_trigger_inputs: Box<[CellSlotId]>,
 }
 
@@ -194,6 +196,7 @@ impl ResidentExternalReplayBootstrap {
     ) -> Self {
         Self {
             initial_publication_required,
+            deferred_captures: false,
             driverless_trigger_inputs,
         }
     }
@@ -243,6 +246,8 @@ pub struct ResidentExternalCoordinator {
     published_live_inputs: Vec<Option<Value>>,
     published_live_input_bytes: Vec<usize>,
     published_live_input_retained_bytes: usize,
+    // A failed attempt cannot advance these high-water marks.
+    committed_samples: std::collections::BTreeMap<CellSlotId, u64>,
     pending_live_inputs: Vec<Option<Value>>,
     pending_live_input_bytes: Vec<usize>,
     pending_live_input_retained_bytes: usize,
@@ -269,6 +274,7 @@ pub struct ResidentExternalCoordinator {
 /// Once constructed, ordinary retained-capacity admission cannot fail midway
 /// through consumption of that packet.
 pub(crate) struct ResidentExternalTurnAdmission {
+    sample_versions: std::collections::BTreeMap<CellSlotId, core::num::NonZeroU64>,
     input_permit: Option<LedgerPermit>,
     receipt_permit: LedgerPermit,
     outbox_permit: Option<OutboxPermit>,
@@ -321,6 +327,16 @@ impl ResidentExternalCoordinator {
             initial_publication_required,
             driverless_trigger_inputs,
         );
+        // Capture-only inputs are dormant at initial publication. A packet
+        // producer cannot be polled to invent a snapshot for the first tick.
+        coordinator.replay_bootstrap.deferred_captures =
+            coordinator.instance().plan.turn_trigger_inputs.is_empty()
+                && !coordinator.bound.observations().is_empty()
+                && coordinator
+                    .bound
+                    .observations()
+                    .iter()
+                    .all(|o| o.packet_only);
         Ok(coordinator)
     }
 
@@ -398,7 +414,11 @@ impl ResidentExternalCoordinator {
             .iter()
             .map(|observation| observation.input.artifact_slot)
             .collect::<std::collections::BTreeSet<_>>();
-        if (!live && trigger_inputs.is_empty() && !replay_bootstrap.initial_publication_required)
+        if (replay_bootstrap.deferred_captures
+            && (!trigger_inputs.is_empty() || observation_inputs.is_empty()))
+            || (!live
+                && trigger_inputs.is_empty()
+                && !replay_bootstrap.initial_publication_required)
             || (!replay_bootstrap.driverless_trigger_inputs.is_empty()
                 && !replay_bootstrap.initial_publication_required
                 && instance.plan.has_activation_scopes())
@@ -425,7 +445,16 @@ impl ResidentExternalCoordinator {
         let published_live_input_bytes = vec![0; bound.observations().len()];
         let pending_live_inputs = vec![None; bound.observations().len()];
         let pending_live_input_bytes = vec![0; bound.observations().len()];
+        let committed_samples = bound
+            .observations()
+            .iter()
+            .filter_map(|o| {
+                let slot = o.input.artifact_slot;
+                artifact.sample_producer(slot).map(|_| (slot, 0))
+            })
+            .collect();
         Ok(Self {
+            committed_samples,
             instance: Some(instance),
             #[cfg(feature = "resident-recovery")]
             recovery: None,
@@ -575,7 +604,23 @@ impl ResidentExternalCoordinator {
             &previous.pending_live_inputs,
             "pending live input snapshot",
         )?;
-        self.install_pending_live_input_replacements(pending_replacements)
+        self.install_pending_live_input_replacements(pending_replacements)?;
+        for (slot, version) in &mut self.committed_samples {
+            let producer = self.artifact.sample_producer(*slot);
+            if let Some((_, prior)) = previous.committed_samples.iter().find(|(old, _)| {
+                previous.artifact.sample_producer(**old) == producer
+                    && self.bound.observations().iter().any(|target| {
+                        target.input.artifact_slot == *slot
+                            && previous.bound.observations().iter().any(|source| {
+                                source.input.artifact_slot == **old
+                                    && observations_share_host_source(source, target)
+                            })
+                    })
+            }) {
+                *version = *prior;
+            }
+        }
+        Ok(())
     }
 
     #[cfg(feature = "resident-routing-source")]
@@ -941,9 +986,32 @@ impl ResidentExternalCoordinator {
         &mut self,
         updates: &[crate::RuntimeHostInputUpdate],
     ) -> MResult<AdmittedHostTurn> {
+        self.admit_host_samples(updates, None)
+    }
+
+    pub(crate) fn admit_host_samples(
+        &mut self,
+        updates: &[crate::RuntimeHostInputUpdate],
+        versions: Option<&std::collections::BTreeMap<crate::RuntimeHostInputSource, u64>>,
+    ) -> MResult<AdmittedHostTurn> {
         self.ensure_live_bindings()?;
         let values = self.bind_host_updates(updates)?;
-        let admission = self.reserve_live_turn()?;
+        let mut admission = self.reserve_live_turn()?;
+        if let Some(versions) = versions.filter(|v| !v.is_empty()) {
+            for (source, &version) in versions {
+                for (ordinal, observation) in self.bound.observations().iter().enumerate() {
+                    let slot = observation.input.artifact_slot;
+                    if self.committed_samples.contains_key(&slot)
+                        && values[ordinal].is_some()
+                        && source.base_uri() == observation.request.base_uri
+                        && source.path() == observation.request.path
+                        && let Some(version) = core::num::NonZeroU64::new(version)
+                    {
+                        admission.sample_versions.insert(slot, version);
+                    }
+                }
+            }
+        }
         Ok(AdmittedHostTurn { admission, values })
     }
 
@@ -1211,6 +1279,7 @@ impl ResidentExternalCoordinator {
         let turn = self.allocate_turn()?;
         let transaction = resident_transaction_id(self.instance_id, turn);
         Ok(ResidentExternalTurnAdmission {
+            sample_versions: Default::default(),
             input_permit,
             receipt_permit,
             outbox_permit,
@@ -1218,6 +1287,41 @@ impl ResidentExternalCoordinator {
             transaction,
             before_epoch,
         })
+    }
+
+    // Versions arrive only through the one-use admission or the exact
+    // recorded batch. Held snapshot rows are never evidence for a turn.
+    fn checked_samples(
+        &mut self,
+        turn: TurnId,
+        facts: impl Iterator<Item = (CellSlotId, bool, Option<core::num::NonZeroU64>)>,
+    ) -> MResult<Vec<(CellSlotId, u64)>> {
+        let mut updates = Vec::new();
+        if !self.committed_samples.is_empty() {
+            for (slot, triggered, version) in facts {
+                if !triggered {
+                    continue;
+                }
+                let Some(&committed) = self.committed_samples.get(&slot) else {
+                    continue;
+                };
+                self.structural_probe.live_sample_checks =
+                    self.structural_probe.live_sample_checks.saturating_add(1);
+                let Some(version) = version.filter(|v| v.get() > committed) else {
+                    let (module, event) = self
+                        .artifact
+                        .sample_producer(slot)
+                        .expect("checked producer");
+                    return Err(invalid_value(format!(
+                        "attempt {} requires :fresh({event}) from {module}, received {} after committed version {committed}",
+                        turn.get(),
+                        version.map_or_else(|| "no version".into(), |v| format!("version {v}"))
+                    )));
+                };
+                updates.push((slot, version.get()));
+            }
+        }
+        Ok(updates)
     }
 
     fn execute_live_turn<F>(
@@ -1234,6 +1338,7 @@ impl ResidentExternalCoordinator {
         #[cfg(feature = "runtime_bench_probes")]
         let capture_phase = enter(Phase::Validation);
         let ResidentExternalTurnAdmission {
+            sample_versions,
             input_permit,
             receipt_permit,
             outbox_permit,
@@ -1242,8 +1347,12 @@ impl ResidentExternalCoordinator {
             before_epoch,
         } = admission;
 
+        let input_permit = input_permit.filter(|_| {
+            !(mode == ResidentExternalTurnMode::InitialPublication
+                && self.replay_bootstrap.deferred_captures)
+        });
         let (batch, input_evidence) = if let Some(input_permit) = input_permit {
-            let batch = match self.capture_with_providers(host_updates, mode) {
+            let batch = match self.capture_with_providers(host_updates, mode, &sample_versions) {
                 Ok(batch) => batch,
                 Err(failure) => {
                     let evidence = if let Some(prefix) = failure.captured_prefix {
@@ -1346,6 +1455,25 @@ impl ResidentExternalCoordinator {
         };
 
         let facts = batch.iter().flat_map(|batch| &batch.facts);
+        let samples = match self.checked_samples(
+            turn,
+            facts.clone().map(|f| (f.slot, f.trigger, f.sample_version)),
+        ) {
+            Ok(samples) => samples,
+            Err(error) => {
+                drop(outbox_permit);
+                return self.append_rejected(
+                    receipt_permit,
+                    turn,
+                    transaction,
+                    input_evidence,
+                    before_epoch,
+                    mode,
+                    TurnFailurePhase::Execution,
+                    error,
+                );
+            }
+        };
         let inputs = self.turn_inputs_from(
             facts.clone().map(|fact| (fact.node, fact.slot, &fact.value)),
         );
@@ -1358,7 +1486,10 @@ impl ResidentExternalCoordinator {
         let mut instance = self.instance.take().expect("resident instance is present");
         let result = (|| {
             let mut input_error = None;
+            let authority = self.publication_authority;
             let prepared = prepare_resident_turn(
+                &authority,
+                &samples,
                 &mut instance,
                 mode,
                 &inputs,
@@ -1402,6 +1533,7 @@ impl ResidentExternalCoordinator {
 
             self.prepare_and_publish(
                 prepared_turn,
+                &samples,
                 turn,
                 transaction,
                 input_evidence,
@@ -1525,6 +1657,7 @@ impl ResidentExternalCoordinator {
                 }
                 if let Some(batch) = batch.as_ref() {
                     self.remember_live_inputs(batch);
+                    self.discard_unpublished_samples();
                 }
                 if let Some(next_input) = next_input {
                     self.next_input = next_input;
@@ -1575,12 +1708,21 @@ impl ResidentExternalCoordinator {
         turn: TurnId,
         transaction: TransactionId,
     ) -> MResult<ResidentExternalTurnOutcome> {
+        let samples = self.checked_samples(
+            turn,
+            batch
+                .iter()
+                .flat_map(|b| &b.facts)
+                .map(|f| (f.slot, f.trigger, f.sample_version)),
+        )?;
         let mut replies = self.replay_replies(&expected.body)?;
         let inputs = self.captured_turn_inputs(batch);
         let activation_triggers = captured_activation_triggers(batch);
         let mut instance = self.instance.take().expect("resident instance is present");
         let result = (|| {
             let prepared_turn = prepare_resident_turn(
+                &self.publication_authority,
+                &samples,
                 &mut instance,
                 expected.body.mode,
                 &inputs,
@@ -1627,7 +1769,7 @@ impl ResidentExternalCoordinator {
             if let Some(batch) = batch {
                 self.remember_live_inputs(batch);
             }
-            self.remember_published_inputs();
+            self.remember_published_inputs(&samples);
             if let Some(next_input) = next_input {
                 self.next_input = next_input;
             }
@@ -1671,12 +1813,21 @@ impl ResidentExternalCoordinator {
             return Ok(());
         }
 
+        let samples = self.checked_samples(
+            record.header.turn_id,
+            batch
+                .iter()
+                .flat_map(|b| &b.facts)
+                .map(|f| (f.slot, f.trigger, f.sample_version)),
+        )?;
         let mut replies = self.replay_replies(&record.body)?;
         let inputs = self.captured_turn_inputs(batch);
         let activation_triggers = captured_activation_triggers(batch);
         let mut instance = self.instance.take().expect("resident instance is present");
         let result = (|| {
             let prepared_turn = match prepare_resident_turn(
+                &self.publication_authority,
+                &samples,
                 &mut instance,
                 record.body.mode,
                 &inputs,
@@ -1859,7 +2010,10 @@ impl ResidentExternalCoordinator {
         }) {
             return invalid_coordinator("recorded replay turn changes its retained input snapshot");
         }
-        let complete_inputs = if self.bound.observations().is_empty() {
+        let complete_inputs = if self.bound.observations().is_empty()
+            || (mode == ResidentExternalTurnMode::InitialPublication
+                && self.replay_bootstrap.deferred_captures)
+        {
             batch.is_none()
         } else {
             // Interior gaps were checked as the batch was bound. Only a
@@ -2048,6 +2202,7 @@ impl ResidentExternalCoordinator {
     fn prepare_and_publish<F>(
         &mut self,
         prepared_turn: PreparedResidentTurn<'_>,
+        samples: &[(CellSlotId, u64)],
         turn: TurnId,
         transaction: TransactionId,
         input_evidence: TurnEvidence,
@@ -2217,6 +2372,7 @@ impl ResidentExternalCoordinator {
                 #[cfg(feature = "resident-recovery")]
                 self.before_publish(
                     turn,
+                    samples,
                     &prepared_turn,
                     &materialized,
                     &receipt,
@@ -2237,7 +2393,7 @@ impl ResidentExternalCoordinator {
                     .unwrap_or(error));
             }
         };
-        self.remember_published_inputs();
+        self.remember_published_inputs(&samples);
         let receipt_sequence = self.append_live_receipt(prepared_receipt);
         if let Some(prepared) = prepared_outbox {
             self.outbox.append(prepared);
@@ -2343,6 +2499,7 @@ impl ResidentExternalCoordinator {
         &self,
         host_updates: Option<&[Option<Value>]>,
         mode: ResidentExternalTurnMode,
+        versions: &std::collections::BTreeMap<CellSlotId, core::num::NonZeroU64>,
     ) -> Result<LiveInputBatch, CaptureFailure> {
         let mut facts: Vec<LiveInputFact> = Vec::with_capacity(self.bound.observations().len());
         let retain_history = self.durability != ResidentDurabilityPolicy::Volatile;
@@ -2410,6 +2567,19 @@ impl ResidentExternalCoordinator {
                             invalid_value("live observation has no provider binding".to_owned())
                         })?;
                     self.authorize(observation.requirement)?;
+                    if let Some((_, event)) = self
+                        .artifact
+                        .sample_producer(observation.input.artifact_slot)
+                    {
+                        return Err(invalid_value(format!(
+                            "missing payload for :fresh({event})"
+                        )));
+                    }
+                    if observation.packet_only {
+                        return Err(invalid_value(
+                            "packet-only observation has no captured payload".into(),
+                        ));
+                    }
                     let source_value = provider_binding.read(RuntimeResourceReadRequest {
                         base_uri: observation.request.base_uri.clone(),
                         path: observation.request.path.clone(),
@@ -2459,7 +2629,10 @@ impl ResidentExternalCoordinator {
                 )
             })();
             match fact {
-                Ok(fact) => facts.push(fact),
+                Ok(mut fact) => {
+                    fact.sample_version = versions.get(&fact.slot).copied();
+                    facts.push(fact);
+                }
                 Err(error) => return Err(CaptureFailure::with_prefix(facts, error)),
             }
         }
@@ -2475,7 +2648,7 @@ impl ResidentExternalCoordinator {
             .facts
             .iter()
             .map(|fact| {
-                let canonical = CapturedInputFact::new_with_trigger(
+                let mut canonical = CapturedInputFact::new_with_trigger(
                     fact.sequence,
                     fact.requirement,
                     fact.node,
@@ -2486,6 +2659,12 @@ impl ResidentExternalCoordinator {
                     fact.trigger,
                     self.artifact.schemas(),
                 )?;
+                canonical.sample_version = fact.sample_version;
+                if canonical.sample_version.is_some()
+                    && (!fact.trigger || !self.committed_samples.contains_key(&fact.slot))
+                {
+                    return invalid_coordinator("sample version outside the activated observation");
+                }
                 if canonical.payload_hash != fact.payload_hash {
                     return invalid_coordinator("replay fact payload hash is invalid");
                 }
@@ -3092,6 +3271,7 @@ impl ResidentExternalCoordinator {
         phase: TurnFailurePhase,
         error: MechError,
     ) -> MResult<ResidentExternalTurnOutcome> {
+        self.discard_unpublished_samples();
         let cleanup = self.cancel_consumption(turn);
         let message = bounded_failure_message(&error);
         let failure = TurnFailureRecord {
@@ -3405,7 +3585,25 @@ impl ResidentExternalCoordinator {
         Ok(())
     }
 
-    fn remember_published_inputs(&mut self) {
+    // A rejected turn can retain its receipt but must not seed a later
+    // held-value read with any of the aborted packet's candidate values.
+    fn discard_unpublished_samples(&mut self) {
+        if !self.committed_samples.is_empty() {
+            self.latest_live_inputs
+                .clone_from(&self.published_live_inputs);
+            self.latest_live_input_bytes
+                .clone_from(&self.published_live_input_bytes);
+            self.latest_live_input_retained_bytes = self.published_live_input_retained_bytes;
+        }
+    }
+
+    fn remember_published_inputs(&mut self, samples: &[(CellSlotId, u64)]) {
+        for &(slot, version) in samples {
+            *self
+                .committed_samples
+                .get_mut(&slot)
+                .expect("checked sample slot") = version;
+        }
         // The complete captured snapshot was admitted against input_bytes
         // before execution. Value clones retain immutable Arc-backed payloads;
         // clone_from reuses these fixed observation-sized vectors.
@@ -3567,6 +3765,8 @@ fn captured_activation_triggers(batch: Option<&CapturedInputBatch>) -> Vec<CellS
 }
 
 fn prepare_resident_turn<'a>(
+    authority: &RuntimeResidentPublicationAuthority,
+    samples: &[(CellSlotId, u64)],
     instance: &'a mut ReactiveInstance,
     mode: ResidentExternalTurnMode,
     inputs: &[CapturedValueInput<'_>],
@@ -3586,7 +3786,7 @@ fn prepare_resident_turn<'a>(
             ResidentTurnRoots::Triggers(activation_triggers)
         }
     };
-    instance.prepare_turn_with_replies(inputs, roots, replies)
+    instance.prepare_coordinated_turn(authority, samples, inputs, roots, replies)
 }
 
 #[derive(Clone, Debug)]

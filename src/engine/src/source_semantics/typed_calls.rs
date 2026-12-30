@@ -384,6 +384,7 @@ struct DocumentEdges<'a> {
     state_keys: BTreeMap<u32, SemanticIdentity>,
     selectors: BTreeMap<u32, CallbackSelector>,
     observed: BTreeMap<String, (PendingValue, &'a Kind, ExecutionResourceRequest, bool)>,
+    sample_producers: BTreeMap<ExecutionResourceRequest, (String, String)>,
     bindings: Vec<(&'a str, PendingValue, Option<[u8; 32]>)>,
     retained: Option<SemanticIdentity>,
     slots: Vec<(
@@ -1128,6 +1129,7 @@ impl<'a, 'd> Inliner<'a, 'd> {
                 graph = graph.bind_resource_input(&name, request)?;
             }
         }
+        graph.sample_producers = edges.sample_producers;
         graph.state_keys = edges.state_keys;
         graph.callback_selectors = edges.selectors;
         graph.output_keys = output_keys;
@@ -1196,6 +1198,30 @@ impl<'a, 'd> Inliner<'a, 'd> {
             {
                 let event = handler.event.as_str();
                 let syntax = &handler.syntax;
+                if let Some(path) = &contract.live_sample {
+                    let mech_core::type_system::kind::Event::Named {
+                        module: owner,
+                        name,
+                    } = &contract.producer
+                    else {
+                        return Err(self.unsupported("fresh sample without an explicit producer"));
+                    };
+                    let input = edges.root.map_or_else(
+                        || path.clone(),
+                        |id| document_lowering::ordered_input_name(id, path),
+                    );
+                    let (_, _, request, _) = edges.observed.get(&input).ok_or_else(|| {
+                        self.unsupported("fresh sample without its checked observation")
+                    })?;
+                    let producer = (owner.clone(), name.clone());
+                    if edges
+                        .sample_producers
+                        .insert(request.clone(), producer.clone())
+                        .is_some_and(|prior| prior != producer)
+                    {
+                        return Err(self.unsupported("ambiguous sample producer"));
+                    }
+                }
                 let required = &contract.required;
                 let mut frame = env.clone();
                 let mut outer = std::mem::replace(&mut self.emission, Emission::new());

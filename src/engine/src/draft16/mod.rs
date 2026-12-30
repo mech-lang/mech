@@ -326,6 +326,8 @@ impl Interface {
 
 #[derive(Clone, Debug)]
 pub(crate) struct HandlerContract {
+    /// The checked observation supplying a current-version argument.
+    pub live_sample: Option<String>,
     pub producer: mech_core::type_system::kind::Event,
     pub entry: usize,
     pub observations: Vec<String>,

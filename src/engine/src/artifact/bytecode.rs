@@ -40,6 +40,8 @@ const CALLBACK_REVISION: u32 = 17;
 const OUTPUT_KIND_REVISION: u32 = 18;
 // Older readers would expose the physical output. They must refuse it.
 const OPAQUE_OUTPUT_REVISION: u32 = 19;
+// A graph requiring evidence of a new attempt must fail on older loaders.
+const LIVE_SAMPLE_REVISION: u32 = 20;
 
 #[derive(Clone, Copy, Debug)]
 pub struct ArtifactDecodeLimits {
@@ -180,10 +182,14 @@ struct WireSlot {
     observation_unit: Option<[u8; 32]>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     callback: Option<super::CallbackSelector>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    sample_producer: Option<(String, String)>,
 }
 
 fn wire_graph_revision(slots: &[WireSlot], opaque: bool) -> u32 {
-    if opaque || slots.iter().any(|s| s.opaque_state.is_some()) {
+    if slots.iter().any(|s| s.sample_producer.is_some()) {
+        LIVE_SAMPLE_REVISION
+    } else if opaque || slots.iter().any(|s| s.opaque_state.is_some()) {
         OPAQUE_OUTPUT_REVISION
     } else if slots
         .iter()
@@ -598,6 +604,7 @@ pub fn encode_program_artifact_sections(
                 _ => None,
             },
             callback: artifact.callback_selectors().get(&slot.slot).cloned(),
+            sample_producer: artifact.sample_producers().get(&slot.slot).cloned(),
             observation_unit: artifact
                 .slot_unit_key(slot.slot)
                 .filter(|_| matches!(slot.role, SlotRole::Derived | SlotRole::Output)),
@@ -645,7 +652,7 @@ pub fn encode_program_artifact_sections(
         producers: encode(&producers)?,
         nodes: encode(&WireGraph {
             revision,
-            opaque_revision: (revision == OPAQUE_OUTPUT_REVISION)
+            opaque_revision: (revision >= OPAQUE_OUTPUT_REVISION)
                 .then(|| *artifact.revision().as_bytes()),
             requirements: artifact
                 .requirements()
@@ -862,6 +869,14 @@ fn decode_program_artifact_sections_owned(
             slot_units.insert(CellSlotId(slot.slot), super::SemanticIdentity::Opaque(key));
         }
     }
+    let sample_producers = slots
+        .iter()
+        .filter_map(|s| {
+            s.sample_producer
+                .clone()
+                .map(|event| (CellSlotId(s.slot), event))
+        })
+        .collect();
     let selectors = slots
         .iter()
         .filter_map(|s| s.callback.clone().map(|c| (CellSlotId(s.slot), c)))
@@ -1113,9 +1128,10 @@ fn decode_program_artifact_sections_owned(
         .finalize()?
         .with_source_nominal_declarations(source_nominal_declarations)?
         .with_semantic_identities(slot_units, opaque_outputs)?
+        .with_sample_producers(sample_producers)?
         .with_callback_selectors(selectors)?;
     if graph.opaque_revision
-        != (expected_revision == OPAQUE_OUTPUT_REVISION).then(|| *artifact.revision().as_bytes())
+        != (expected_revision >= OPAQUE_OUTPUT_REVISION).then(|| *artifact.revision().as_bytes())
     {
         return Err(ArtifactBytecodeError::InvalidWireTag {
             section: "opaque revision",

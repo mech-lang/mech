@@ -145,7 +145,15 @@ impl Signal {
         if requirement.unrestricted() || self.base.satisfies(requirement) {
             return Ok(());
         }
-        let actual = self.base.stability();
+        let actual = match requirement {
+            Contract::Fresh(_) => self
+                .base
+                .current_origins()
+                .next()
+                .map(|event| Contract::Fresh(event.clone()))
+                .unwrap_or_else(|| self.base.stability()),
+            _ => self.base.stability(),
+        };
         let reason = self
             .writers
             .iter()

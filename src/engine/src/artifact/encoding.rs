@@ -449,6 +449,7 @@ pub(super) fn program_revision(
         constraints: &draft.constraints,
         compute_regions: &draft.compute_regions,
         source_nominal_declarations: &[],
+        sample_producers: &Default::default(),
         slot_units: &Default::default(),
         opaque_outputs: &Default::default(),
         callback_selectors: &Default::default(),
@@ -472,6 +473,7 @@ pub(super) fn program_artifact_revision(
         constraints: artifact.constraints(),
         compute_regions: artifact.compute_regions(),
         source_nominal_declarations: declarations,
+        sample_producers: artifact.sample_producers(),
         slot_units: artifact.slot_units(),
         opaque_outputs: artifact.opaque_outputs(),
         callback_selectors: artifact.callback_selectors(),
@@ -491,6 +493,7 @@ struct RevisionData<'a> {
     constraints: &'a [super::IntegrityConstraintDeclaration],
     compute_regions: &'a [super::ComputeRegionDeclaration],
     source_nominal_declarations: &'a [SourceNominalDeclaration],
+    sample_producers: &'a super::model::SampleProducers,
     slot_units: &'a super::model::SlotUnitKeys,
     opaque_outputs: &'a super::model::OpaqueOutputs,
     callback_selectors: &'a super::model::CallbackSelectors,
@@ -761,6 +764,16 @@ fn revision(draft: RevisionData<'_>) -> Result<ProgramRevision, ArtifactBuildErr
                 writer.string(segment);
             }
             writer.u32(declaration.schema.get());
+        }
+    }
+
+    if !draft.sample_producers.is_empty() {
+        writer.bytes(b"observation-producers-v1");
+        writer.u64(draft.sample_producers.len() as u64);
+        for (slot, (module, event)) in draft.sample_producers {
+            writer.u32(slot.get());
+            writer.string(module);
+            writer.string(event);
         }
     }
 

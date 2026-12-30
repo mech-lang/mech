@@ -506,10 +506,12 @@ fn validate_matrix_input(rows: usize, columns: usize, value_count: usize) -> MRe
             "host input matrix dimensions overflow",
         )
     })?;
-    if rows == 0 || columns == 0 || expected != value_count {
+    // A delivered 1 x 0 row has a shape and zero elements. Missing
+    // packets never reach this conversion.
+    if rows == 0 || (columns == 0 && rows != 1) || expected != value_count {
         return Err(input_error(
             "RuntimeHostInputMatrixInvalid",
-            "host input matrix dimensions must be nonzero and match the value count",
+            "host input needs positive dimensions or one empty row and a matching value count",
         ));
     }
     Ok(())
@@ -548,6 +550,8 @@ pub struct RuntimeHostInputUpdate {
 pub struct RuntimeHostInput {
     pub updates: Vec<RuntimeHostInputUpdate>,
     coalescing_group: Option<RuntimeHostInputCoalescingGroup>,
+    // Keep provenance outside both the numeric value and the routing key.
+    pub(crate) sample_versions: std::collections::BTreeMap<RuntimeHostInputSource, u64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -561,6 +565,7 @@ impl RuntimeHostInput {
         let input = Self {
             updates,
             coalescing_group: None,
+            sample_versions: Default::default(),
         };
         input.validate()?;
         Ok(input)
@@ -570,7 +575,27 @@ impl RuntimeHostInput {
         Self {
             updates: vec![RuntimeHostInputUpdate { source, value }],
             coalescing_group: None,
+            sample_versions: Default::default(),
         }
+    }
+
+    /// Attach the driver's version to one exact source in this packet.
+    /// A coalescing group or wall-clock timestamp is insufficient.
+    pub fn with_sample_version(
+        mut self,
+        source: RuntimeHostInputSource,
+        version: u64,
+    ) -> MResult<Self> {
+        if version == 0
+            || !self.updates.iter().any(|u| u.source == source)
+            || self.sample_versions.insert(source, version).is_some()
+        {
+            return Err(input_error(
+                "InvalidSampleVersion",
+                "a sample version requires one matching packet source and a positive version",
+            ));
+        }
+        Ok(self)
     }
 
     /// Keep packets with the same group eligible for latest-value coalescing,
@@ -604,6 +629,16 @@ impl RuntimeHostInput {
             return Err(input_error(
                 "RuntimeHostInputEmpty",
                 "host input packet must contain at least one update",
+            ));
+        }
+        if self
+            .sample_versions
+            .keys()
+            .any(|source| !self.updates.iter().any(|u| &u.source == source))
+        {
+            return Err(input_error(
+                "InvalidSampleVersion",
+                "sample version has no matching packet source",
             ));
         }
         let mut sources = HashSet::with_capacity(self.updates.len());

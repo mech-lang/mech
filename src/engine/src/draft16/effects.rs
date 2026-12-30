@@ -687,6 +687,7 @@ impl Frame<'_> {
 
 #[derive(Clone, Debug, Default)]
 pub(super) struct Flow {
+    pub fresh_inputs: BTreeSet<mech_core::type_system::kind::Event>,
     pub output: Option<Box<Signal>>,
     pub actions: Vec<ProviderAccess>,
     /// Names of lexical observations in first-use order. The capability
@@ -758,6 +759,7 @@ impl Flow {
     }
 
     pub fn include(&mut self, other: Self) {
+        self.fresh_inputs.extend(other.fresh_inputs);
         if let Some(output) = other.output {
             if let Some(existing) = &mut self.output {
                 existing.join(&output);

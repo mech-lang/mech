@@ -623,6 +623,7 @@ pub struct ActivatedPlan {
     /// A driven observation can remain absent only when every use belongs
     /// to an activation triggered exclusively by that very observation.
     isolated_trigger_inputs: Box<[CellSlotId]>,
+    live_sample_inputs: Box<[CellSlotId]>,
     /// Per-activation input roots. Runtime turns use this to schedule exactly
     /// the scopes whose trigger observations arrived in the admitted batch.
     activation_turn_inputs: Box<
@@ -14990,6 +14991,7 @@ fn build_plan(
         inputs,
         turn_trigger_inputs,
         isolated_trigger_inputs: isolated_trigger_inputs.into_boxed_slice(),
+        live_sample_inputs: artifact.sample_producers().keys().copied().collect(),
         activation_turn_inputs: activation_turn_inputs.into_boxed_slice(),
         outputs,
         output_materializations,

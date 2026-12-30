@@ -6,7 +6,7 @@
 **99.6% verified** · 282 of 283 groups complete · 1 partial · 0 unverified
 
 <!-- draft16-temporal -->
-**Temporal coeffects** · 0 of 22 cases complete · 22 open
+**Temporal coeffects** · 0 of 22 cases complete · 22 open · 14 partial · 8 unverified
 <!-- /draft16-temporal -->
 
 **Scope added December 30, 2026** · Proposal A adds §11.9.3 T01–T22 to

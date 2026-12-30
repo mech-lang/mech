@@ -49,6 +49,7 @@ impl mech_engine::ExternalRequirementContractResolver for ResidentExternalContra
 
 #[derive(Clone, Debug)]
 pub struct BoundResidentObservation {
+    pub(super) packet_only: bool,
     pub(crate) unit: Option<[u8; 32]>,
     pub input: ActivatedInput,
     pub node: NodeId,
@@ -122,6 +123,28 @@ pub fn bind_external_requirements(
             contract_mismatch(observation.node, "provider has no semantic read contract")
         })?;
         compare_contract(artifact, observation.node, provider_contract)?;
+        let slot = observation.input.artifact_slot;
+        let read = crate::RuntimeResourceReadRequest {
+            base_uri: request.base_uri.clone(),
+            path: request.path.clone(),
+            context_name: request.context_name.clone(),
+        };
+        let offered = provider_binding.versioned_event(&read)?;
+        if offered.is_some() && !provider_binding.observation_requires_input_driver(&read)? {
+            return invalid_binding(
+                observation.node,
+                "a versioned observation requires an input driver",
+            );
+        }
+        observation.packet_only = offered.is_some();
+        if let Some(required) = artifact.sample_producer(slot)
+            && (!plan.turn_trigger_inputs.contains(&slot) || offered != Some(required))
+        {
+            return invalid_binding(
+                observation.node,
+                "provider does not attest the required fresh event",
+            );
+        }
         observation.provider_binding = Some(provider_binding);
     }
     for effect in &mut bound.effects {
@@ -172,6 +195,7 @@ pub fn bind_replay_requirements(
             return invalid_binding(node, "observation requirement is not a read");
         }
         observations.push(BoundResidentObservation {
+            packet_only: false,
             unit: artifact.slot_unit_key(input.artifact_slot),
             input: input.clone(),
             node,

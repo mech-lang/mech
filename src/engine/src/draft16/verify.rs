@@ -388,6 +388,7 @@ impl Arm {
 }
 
 struct Verify<'a> {
+    fresh_inputs: BTreeSet<mech_core::type_system::kind::Event>,
     module: &'a str,
     linked: &'a Verified<'a>,
     // Globals and handlers run in their own publication region. Every
@@ -429,6 +430,13 @@ impl Verify<'_> {
                         self.expr(value)?;
                     }
                     let receiver = self.record(&s.checked, "receiver")?;
+                    if let Form::Define {
+                        timing: mech_core::type_system::turn::temporal::Contract::Fresh(event),
+                        ..
+                    } = &s.form
+                    {
+                        self.fresh_inputs.insert(event.clone());
+                    }
                     if let Form::Define { timing, .. } = &s.form
                         && match &receiver.temporal {
                             None => !timing.unrestricted(),
@@ -1132,6 +1140,11 @@ impl Verify<'_> {
                 let mut proofs = call.temporal.iter();
                 for i in 0..args.len() {
                     let requirement = &call.signature.inputs[call.order.parameter(i)].temporal;
+                    if let mech_core::type_system::turn::temporal::Contract::Fresh(event) =
+                        requirement
+                    {
+                        self.fresh_inputs.insert(event.clone());
+                    }
                     if !requirement.unrestricted()
                         && !proofs.next().is_some_and(|proof| {
                             proof.matches(site.source.as_ref(), Some(i), requirement)
@@ -1936,7 +1949,22 @@ impl Verify<'_> {
                     "inconsistent handler producer".into(),
                 ));
             }
+            self.fresh_inputs.clear();
             self.block(&handler.body, None, Some((m, &contract.required)))?;
+            let valid = match &contract.live_sample {
+                None => self.fresh_inputs.is_empty(),
+                Some(path) => {
+                    self.fresh_inputs.len() == 1
+                        && self.fresh_inputs.contains(&handler.producer)
+                        && m.sample_source(&handler.event, handler.position) == Some(path.as_str())
+                }
+            };
+            if !valid {
+                return Err(Failure(
+                    Some(handler.syntax.clone()),
+                    "missing or inconsistent live sample obligation".into(),
+                ));
+            }
         }
         for f in instances.values().flat_map(|set| &set.bodies) {
             // A specialization may change the storage type, but never which
@@ -2095,6 +2123,7 @@ impl Program {
         let linked = Verified(all);
         for (name, (module, instances)) in &linked.0 {
             Verify {
+                fresh_inputs: BTreeSet::new(),
                 module: name,
                 linked: &linked,
                 checks_before_return: true,
@@ -2459,6 +2488,30 @@ mod tests {
                 .unwrap();
             assert_eq!(span, Some(source.range()));
             assert!(why.contains("temporal argument"), "{why}");
+        }
+    }
+
+    #[cfg(feature = "artifact-codec")]
+    #[test]
+    fn temporal_live_obligation_must_reference_its_actual_observation() {
+        let source = concat!(
+            include_str!("../../tests/fixtures/temporal/10-fresh-consumer.mec"),
+            r#"
+@feed := sensor://flight/events{:read(row<f64>)}
+gps := @feed/row
+~fix<m> := 0
+~> gps { fix = correct(gps * 1<m>, 1<m>) }
+fix"#
+        );
+        for changed in [None, Some("@other/row".to_string())] {
+            let mut module = Module::compile("flight", source, &[]).unwrap();
+            let contract = &mut module.handler_contracts[0];
+            assert_eq!(contract.live_sample.as_deref(), Some("@feed/row"));
+            contract.live_sample = changed;
+            let mut program = Program::default();
+            program.link(module).unwrap();
+            let why = program.verify_checked(|_, why| why).err().unwrap();
+            assert!(why.contains("live sample obligation"), "{why}");
         }
     }
 
@@ -6290,6 +6343,7 @@ out := pick(width,j)"#,
                 (m, m.instances.read().unwrap()),
             )]));
             Verify {
+                fresh_inputs: BTreeSet::new(),
                 module: "units",
                 linked: &linked,
                 checks_before_return: true,

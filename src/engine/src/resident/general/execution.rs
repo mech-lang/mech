@@ -1517,6 +1517,42 @@ impl ReactiveInstance {
         roots: ResidentTurnRoots<'_>,
         replies: &mut Replies<'_>,
     ) -> Result<PreparedResidentTurn<'_>, ResidentExecutionError> {
+        if !self.plan.live_sample_inputs.is_empty() {
+            return Err(ResidentExecutionError::ExternalPublicationUnauthorized);
+        }
+        self.prepare_value_turn(inputs, roots, replies)
+    }
+
+    /// The coordinator checked the producer, version and attempt before
+    /// granting entry. A raw engine caller cannot manufacture that grant.
+    #[doc(hidden)]
+    pub fn prepare_coordinated_turn(
+        &mut self,
+        _authority: &impl ResidentExternalPublicationAuthority,
+        samples: &[(mech_core::CellSlotId, u64)],
+        inputs: &[CapturedValueInput<'_>],
+        roots: ResidentTurnRoots<'_>,
+        replies: &mut Replies<'_>,
+    ) -> Result<PreparedResidentTurn<'_>, ResidentExecutionError> {
+        for slot in &self.plan.live_sample_inputs {
+            let active = match roots {
+                ResidentTurnRoots::All => true,
+                ResidentTurnRoots::Triggers(ids) => ids.contains(slot),
+                ResidentTurnRoots::Initial | ResidentTurnRoots::Continuation => false,
+            };
+            if active != samples.iter().any(|(id, v)| id == slot && *v > 0) {
+                return Err(ResidentExecutionError::ExternalPublicationUnauthorized);
+            }
+        }
+        self.prepare_value_turn(inputs, roots, replies)
+    }
+
+    fn prepare_value_turn(
+        &mut self,
+        inputs: &[CapturedValueInput<'_>],
+        roots: ResidentTurnRoots<'_>,
+        replies: &mut Replies<'_>,
+    ) -> Result<PreparedResidentTurn<'_>, ResidentExecutionError> {
         if self.candidate_active {
             return Err(ResidentExecutionError::ActiveCandidate);
         }
@@ -1839,6 +1875,9 @@ impl ReactiveInstance {
         &mut self,
         inputs: &[CapturedSignalInput<'_>],
     ) -> Result<(), ResidentExecutionError> {
+        if !self.plan.live_sample_inputs.is_empty() {
+            return Err(ResidentExecutionError::ExternalPublicationUnauthorized);
+        }
         if inputs.len() != self.plan.inputs.len() {
             return Err(ResidentExecutionError::InputCount {
                 expected: self.plan.inputs.len(),
@@ -1890,6 +1929,18 @@ impl ReactiveInstance {
     ) -> Result<(), ResidentExecutionError> {
         #[cfg(feature = "runtime_bench_probes")]
         let _phase = crate::resident::turn_profile::enter(Phase::Validation);
+        if inputs.is_empty()
+            && matches!(roots, ResidentTurnRoots::Initial)
+            && self.plan.turn_trigger_inputs.is_empty()
+            && self.plan.inputs.iter().all(|input| {
+                matches!(
+                    input.source,
+                    super::ActivatedInputSource::Observation { .. }
+                )
+            })
+        {
+            return Ok(());
+        }
         if inputs.len() < self.plan.inputs.len()
             && let ResidentTurnRoots::Triggers(active) = roots
             && !active.is_empty()

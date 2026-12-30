@@ -68,6 +68,10 @@ struct Image<S = ResidentCheckpoint> {
     latest: Vec<Option<ValueDraft>>,
     held: Vec<Option<ValueDraft>>,
     pending: Vec<Option<ValueDraft>>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    committed_samples: std::collections::BTreeMap<u32, u64>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    sample_versions: std::collections::BTreeMap<u64, core::num::NonZeroU64>,
     // Existing dense journals keep their exact array of triples. A null
     // entry anchors a missing driven input to its observation ordinal.
     inputs: Vec<(
@@ -168,6 +172,16 @@ impl ResidentExternalCoordinator {
             self.install_live_input_replacements(self.restore_inputs(image.latest)?)?;
             self.install_published_live_input_replacements(self.restore_inputs(image.held)?)?;
             self.install_pending_live_input_replacements(self.restore_inputs(image.pending)?)?;
+            if image.committed_samples.len() != self.committed_samples.len() {
+                return Err(error("missing committed sample history"));
+            }
+            for (slot, version) in &mut self.committed_samples {
+                *version = *image
+                    .committed_samples
+                    .get(&slot.get())
+                    .ok_or_else(|| error("wrong sample producer"))?;
+            }
+            let mut versions = image.sample_versions;
             let mut batches = Vec::new();
             for (seq, rows) in image.inputs {
                 let mut facts = Vec::new();
@@ -185,7 +199,7 @@ impl ResidentExternalCoordinator {
                     };
                     let value = self.restore_observation(i, raw)?;
                     let obs = &self.bound.observations()[i];
-                    facts.push(CapturedInputFact::new_with_trigger(
+                    let mut fact = CapturedInputFact::new_with_trigger(
                         sequence,
                         obs.requirement,
                         obs.node,
@@ -195,9 +209,19 @@ impl ResidentExternalCoordinator {
                         value,
                         trigger,
                         self.artifact.schemas(),
-                    )?);
+                    )?;
+                    fact.sample_version = versions.remove(&sequence.get());
+                    if fact.sample_version.is_some()
+                        && (!fact.trigger || !self.committed_samples.contains_key(&fact.slot))
+                    {
+                        return Err(error("invalid stored sample version"));
+                    }
+                    facts.push(fact);
                 }
                 batches.push((seq, CapturedInputBatch::new(facts)?));
+            }
+            if !versions.is_empty() {
+                return Err(error("unbound stored sample version"));
             }
             self.input_ledger
                 .restore_entries(image.next_batch, batches)?;
@@ -381,9 +405,13 @@ impl ResidentExternalCoordinator {
         state: &'a ResidentCheckpoint,
     ) -> MResult<Image<&'a ResidentCheckpoint>> {
         let mut inputs = vec![];
+        let mut sample_versions = std::collections::BTreeMap::new();
         for (seq, batch) in self.input_facts() {
             let mut rows = Vec::with_capacity(batch.facts.len());
             for (i, f) in batch.facts.iter().enumerate() {
+                if let Some(version) = f.sample_version {
+                    sample_versions.insert(f.sequence.get(), version);
+                }
                 rows.resize_with(self.fact_ordinal(i, f.slot), || None);
                 rows.push(Some((f.sequence, f.trigger, store_value(&f.value)?)));
             }
@@ -401,6 +429,12 @@ impl ResidentExternalCoordinator {
             latest: save_inputs(&self.latest_live_inputs)?,
             held: save_inputs(&self.published_live_inputs)?,
             pending: save_inputs(&self.pending_live_inputs)?,
+            committed_samples: self
+                .committed_samples
+                .iter()
+                .map(|(slot, version)| (slot.get(), *version))
+                .collect(),
+            sample_versions,
             inputs,
             receipts: self.receipts().map(|(s, r)| (s, r.clone())).collect(),
             next_batch: self.input_ledger.next_sequence()?,
@@ -447,6 +481,9 @@ impl ResidentExternalCoordinator {
             return Ok(());
         };
         let mut frame = self.image(j, &j.published)?;
+        if !self.committed_samples.is_empty() {
+            frame.latest.clone_from(&frame.held);
+        }
         frame.decisions.extend(decisions);
         if frame.decisions.is_empty() {
             return Ok(());
@@ -457,6 +494,7 @@ impl ResidentExternalCoordinator {
     pub(super) fn before_publish(
         &mut self,
         turn: TurnId,
+        samples: &[(CellSlotId, u64)],
         candidate: &PreparedResidentTurn<'_>,
         effects: &[MaterializedEffect],
         receipt: &PreparedLiveReceipt,
@@ -468,6 +506,9 @@ impl ResidentExternalCoordinator {
         let state = candidate.checkpoint_candidate(&self.publication_authority)?;
         let mut frame = self.image(j, &state)?;
         frame.through = turn.get();
+        for &(slot, version) in samples {
+            frame.committed_samples.insert(slot.get(), version);
+        }
         frame.held.clone_from(&frame.latest);
         frame.accepted = frame
             .accepted

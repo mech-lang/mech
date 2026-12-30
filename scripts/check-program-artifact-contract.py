@@ -15,6 +15,7 @@ MANIFEST = ROOT / "tests/architecture/program-artifact/boundary.json"
 # Raw selectors and semantic identities are private to the engine.
 ENGINE_CONTRACTS = {
     "slot_units": "SlotUnitKeys",
+    "sample_producers": "SampleProducers",
     "opaque_outputs": "OpaqueOutputs",
     "callback_selectors": "CallbackSelectors",
 }

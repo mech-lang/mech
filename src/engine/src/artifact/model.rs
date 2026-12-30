@@ -32,6 +32,7 @@ impl SemanticIdentity {
     }
 }
 
+pub(crate) type SampleProducers = BTreeMap<CellSlotId, (String, String)>;
 pub(crate) type SlotUnitKeys = BTreeMap<CellSlotId, SemanticIdentity>;
 pub(crate) type OpaqueOutputs = BTreeMap<OutputId, [u8; 32]>;
 
@@ -664,6 +665,8 @@ pub struct ProgramArtifact {
     // Kept out of physical storage. A runtime without the semantic compiler
     // still has to distinguish mg from kg when installing an edited program.
     slot_units: SlotUnitKeys,
+    // Only required live witnesses. Payload layout stays unchanged.
+    sample_producers: SampleProducers,
     // Multiple publications can share a slot. A public projection must
     // never change the contract of the backing state or its other views.
     opaque_outputs: OpaqueOutputs,
@@ -833,6 +836,40 @@ impl ProgramArtifact {
             }
             _ => None,
         }
+    }
+
+    /// Defining module and event required of this observation's producer.
+    pub fn sample_producer(&self, slot: CellSlotId) -> Option<(&str, &str)> {
+        self.sample_producers
+            .get(&slot)
+            .map(|(module, event)| (module.as_str(), event.as_str()))
+    }
+
+    pub(crate) fn sample_producers(&self) -> &SampleProducers {
+        &self.sample_producers
+    }
+
+    pub(crate) fn with_sample_producers(
+        mut self,
+        producers: SampleProducers,
+    ) -> Result<Self, ArtifactBuildError> {
+        if self.sample_producers == producers {
+            return Ok(self);
+        }
+        let mut events = BTreeSet::new();
+        for (&slot, producer) in &producers {
+            if producer.0.is_empty()
+                || producer.1.is_empty()
+                || !events.insert(producer)
+                || self.observation_request(slot).is_none()
+            {
+                return Err(ArtifactBuildError::InvalidSlotRole { slot });
+            }
+        }
+        self.sample_producers = producers;
+        self.revision =
+            super::encoding::program_artifact_revision(&self, &self.source_nominal_declarations)?;
+        Ok(self)
     }
 
     pub(crate) fn slot_units(&self) -> &SlotUnitKeys {
@@ -1015,6 +1052,7 @@ impl ProgramArtifact {
         .finalize()?
         .with_source_nominal_declarations(source_nominal_declarations)?
         .with_semantic_identities(self.slot_units, self.opaque_outputs)?
+        .with_sample_producers(self.sample_producers)?
         .with_callback_selectors(self.callback_selectors)?
         .with_slot_shape_hints(shape_hints)
     }
@@ -1054,6 +1092,7 @@ impl ProgramArtifactDraft {
             compute_regions: self.compute_regions,
             source_nominal_declarations: Box::new([]),
             slot_units: BTreeMap::new(),
+            sample_producers: BTreeMap::new(),
             opaque_outputs: BTreeMap::new(),
             callback_selectors: BTreeMap::new(),
             slot_shape_hints: BTreeMap::new(),

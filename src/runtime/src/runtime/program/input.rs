@@ -145,6 +145,8 @@ pub(crate) fn resident_host_turn_error(
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct ResidentProductionProbe {
+    /// Attempted version checks, including rejected samples.
+    pub live_sample_checks: u64,
     pub resident_turns: u64,
     pub resident_rejections: u64,
     pub scene_effects_prepared: u64,
@@ -159,6 +161,11 @@ impl ResidentProductionProbe {
         before: super::external::ResidentExternalStructuralProbe,
         after: super::external::ResidentExternalStructuralProbe,
     ) {
+        self.live_sample_checks = self.live_sample_checks.saturating_add(
+            after
+                .live_sample_checks
+                .saturating_sub(before.live_sample_checks) as u64,
+        );
         self.scene_effects_before_publication =
             self.scene_effects_before_publication.saturating_add(
                 after
@@ -240,7 +247,10 @@ impl crate::runtime::MechRuntime {
                     .map(|packet| {
                         coalescing_group
                             .as_ref()
-                            .map(|group| group.as_ref() == packet.coalescing_group())
+                            .map(|group| {
+                                packet.sample_versions.is_empty()
+                                    && group.as_ref() == packet.coalescing_group()
+                            })
                             .unwrap_or(true)
                     })
                     .unwrap_or(false);
@@ -250,7 +260,11 @@ impl crate::runtime::MechRuntime {
             if coalescing_group.is_none() {
                 coalescing_group = Some(packet.coalescing_group().cloned());
             }
+            let versioned = !packet.sample_versions.is_empty();
             packets.push(packet);
+            if versioned {
+                break;
+            }
         }
 
         let mut matched_packets = 0;
@@ -302,7 +316,12 @@ impl crate::runtime::MechRuntime {
                 else {
                     unreachable!("resident route checked before ingress dequeue")
                 };
-                match execution.coordinator.admit_host_turn(&latest_updates) {
+                // A versioned packet owns a turn. Preserve source identity
+                // across the existing admission and one-use capture boundary.
+                match execution.coordinator.admit_host_samples(
+                    &latest_updates,
+                    packets.first().map(|p| &p.sample_versions),
+                ) {
                     Ok(admission) => admission,
                     Err(error) => {
                         self.restore_resident_host_packets(packets)?;

@@ -196,6 +196,7 @@ pub struct CanonicalSourceProgram {
     output_keys: BTreeMap<u32, SemanticIdentity>,
     callback_selectors: BTreeMap<u32, crate::artifact::CallbackSelector>,
     observation_units: BTreeMap<String, [u8; 32]>,
+    sample_producers: BTreeMap<mech_core::ExecutionResourceRequest, (String, String)>,
 }
 
 /// Syntax may use a resident primitive without
@@ -735,6 +736,20 @@ impl CanonicalSourceProgram {
                 return Err(ArtifactBuildError::InvalidInteractiveBinding { name });
             }
         }
+        let mut producers = BTreeMap::new();
+        if !self.sample_producers.is_empty() {
+            let mut pending = self.sample_producers.clone();
+            for slot in artifact.slots() {
+                if let Some(request) = artifact.observation_request(slot.slot)
+                    && let Some(producer) = pending.remove(request)
+                {
+                    producers.insert(slot.slot, producer);
+                }
+            }
+            if let Some((_, (_, name))) = pending.into_iter().next() {
+                return Err(ArtifactBuildError::InvalidInteractiveBinding { name });
+            }
+        }
         let mut selectors = BTreeMap::new();
         for (&state, contract) in &self.callback_selectors {
             let slot = states.get(state as usize).ok_or_else(|| {
@@ -747,6 +762,7 @@ impl CanonicalSourceProgram {
         artifact
             .with_source_nominal_declarations(declarations.into_boxed_slice())?
             .with_semantic_identities(units, opaque_outputs)?
+            .with_sample_producers(producers)?
             .with_callback_selectors(selectors)
     }
 
@@ -10976,6 +10992,7 @@ impl SemanticBuilder {
             output_keys,
             callback_selectors: BTreeMap::new(),
             observation_units: BTreeMap::new(),
+            sample_producers: BTreeMap::new(),
         })
     }
 }

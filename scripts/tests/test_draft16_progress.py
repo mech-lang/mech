@@ -22,8 +22,12 @@ class ProgressTests(unittest.TestCase):
             if name.startswith("C-0603.temporal"):
                 row["stage"] = "unverified"
         self.assertIn("0 of 22", temporal_score(rows))
+        self.assertIn("0 partial · 22 unverified", temporal_score(rows))
         self.rows["C-0603.temporal01"]["stage"] = "partial"
         self.assertIn("0 of 22", temporal_score(rows))
+        self.assertIn("1 partial · 21 unverified", temporal_score(rows))
+        self.rows["C-0603.temporal02"]["stage"] = "published"
+        self.assertIn("1 of 22 cases complete · 21 open · 1 partial · 20 unverified", temporal_score(rows))
         self.assertEqual(before.keys(), progress(rows).keys())
         self.assertNotEqual("complete", progress(rows)["C-0603"])
         del self.rows["C-0603.temporal22"]

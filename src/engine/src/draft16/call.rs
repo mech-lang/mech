@@ -1489,6 +1489,11 @@ impl Frame<'_> {
                         error
                     });
                 }
+                if let mech_core::type_system::turn::temporal::Contract::Fresh(event) =
+                    &param.temporal
+                {
+                    self.flow.fresh_inputs.insert(event.clone());
+                }
                 temporal.push(temporal::Decision::new(
                     site.and_then(|s| s.source.as_ref()),
                     Some(i),

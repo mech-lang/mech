@@ -72,6 +72,29 @@ impl Module {
             .map(|&i| (&self.handlers[i], &self.handler_contracts[i]))
     }
 
+    // A named activation over a direct, immutable observation can require
+    // its linked provider to attest that exact payload. The handler name
+    // alone, a provider path, and a derived guard supply no such relation.
+    pub(super) fn sample_source(&self, event: &str, position: usize) -> Option<&str> {
+        if self.external_definitions.contains(event) {
+            return None;
+        }
+        self.globals
+            .get(..position)?
+            .iter()
+            .find_map(|stmt| match &stmt.form {
+                Form::Define {
+                    name,
+                    mutable: false,
+                    value: Expr::Port(path, site),
+                    ..
+                } if name == event && site.get()?.action == ProviderAction::Sample => {
+                    Some(path.as_str())
+                }
+                _ => None,
+            })
+    }
+
     pub(super) fn check_handlers(
         &self,
         requests: &mut Vec<(String, Signature)>,
@@ -87,6 +110,16 @@ impl Module {
         } in &self.handlers
         {
             let mut frame = Frame::with_live_globals(self, self.checked.clone())?;
+            let sample = self.sample_source(event, *position);
+            if sample.is_some()
+                && let Some(binding) = frame.locals.bindings.get_mut(event)
+            {
+                // This evidence exists only in this invocation. Any dependent
+                // use adds a mandatory live obligation at the producer link.
+                *binding.signal = Signal::contract(
+                    &mech_core::type_system::turn::temporal::Contract::Fresh(producer.clone()),
+                );
+            }
             frame.reads = Some(Default::default());
             frame
                 .block(body, None)
@@ -120,7 +153,20 @@ impl Module {
                         .then(|| name.clone())
                 },
             );
+            let live_sample = if frame.flow.fresh_inputs.is_empty() {
+                None
+            } else {
+                if frame.flow.fresh_inputs.len() != 1 || !frame.flow.fresh_inputs.contains(producer)
+                {
+                    return Err(format!(
+                        "handler {event} cannot establish another producer's current sample"
+                    )
+                    .into());
+                }
+                Some(sample.ok_or("missing checked sample source")?.to_owned())
+            };
             contracts.push(HandlerContract {
+                live_sample,
                 producer: producer.clone(),
                 entry,
                 observations: frame.flow.observations.clone(),

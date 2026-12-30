@@ -100,7 +100,10 @@ def temporal_score(rows):
             raise ValueError(f"{locator} needs its matching §11.9.3 case")
         issue_number(row)
     done = sum(r["stage"] in COMPLETE for r in cases.values())
-    return f"**Temporal coeffects** · {done} of 22 cases complete · {22 - done} open"
+    partial = sum(r["stage"] == "partial" for r in cases.values())
+    unverified = sum(r["stage"] == "unverified" for r in cases.values())
+    return (f"**Temporal coeffects** · {done} of 22 cases complete · {22 - done} open"
+            f" · {partial} partial · {unverified} unverified")
 
 
 def case_report(rows, groups, locator):

@@ -222,6 +222,13 @@ impl Facts {
         }
     }
 
+    /// A diagnostic can name only producers guaranteed on every path.
+    pub fn current_origins(&self) -> impl Iterator<Item = &Event> {
+        self.current
+            .iter()
+            .filter(|event| !self.held.contains(event))
+    }
+
     pub fn stability(&self) -> Contract {
         match &self.changes {
             None => Contract::Any,

@@ -196,6 +196,14 @@ pub trait RuntimeResourceProvider: std::fmt::Debug {
         None
     }
 
+    /// Identify a packet-only producer by defining module and event. There
+    /// is no fallback snapshot on this port. A protected payload must carry
+    /// a positive version increasing on commitment. Retrying an uncommitted
+    /// payload may reuse its version. Ordinary observations default to None.
+    fn versioned_event(&self, _request: &RuntimeResourceReadRequest) -> Option<(&str, &str)> {
+        None
+    }
+
     /// Whether a resident observation is activated only by matching host-input
     /// packets. Snapshot providers return `false` so activation captures the
     /// value directly from [`Self::read`] for the initial turn.
@@ -419,6 +427,17 @@ impl RuntimeResidentProviderBinding {
                     .map(|_| crate::resource_consume_contract()),
                 _ => self.provider.semantic_write_contract(intent),
             },
+        )
+    }
+
+    pub(crate) fn versioned_event(
+        &self,
+        request: &RuntimeResourceReadRequest,
+    ) -> MResult<Option<(&str, &str)>> {
+        invoke_extension_value(
+            format_args!("resource provider `{}`", self.scheme),
+            "versioned_event",
+            || self.provider.versioned_event(request),
         )
     }
 

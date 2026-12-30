@@ -30,6 +30,7 @@
     "compute_regions",
     "source_nominal_declarations",
     "slot_units",
+    "sample_producers",
     "opaque_outputs",
     "callback_selectors"
   ],

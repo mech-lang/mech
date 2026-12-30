@@ -39,6 +39,14 @@ impl SampleFeed {
         rt: &MechRuntime,
         fields: impl IntoIterator<Item = (&'a str, f64)>,
     ) -> MResult<()> {
+        self.submit_versioned(rt, fields, None)
+    }
+    pub(crate) fn submit_versioned<'a>(
+        &self,
+        rt: &MechRuntime,
+        fields: impl IntoIterator<Item = (&'a str, f64)>,
+        version: Option<(&str, u64)>,
+    ) -> MResult<()> {
         let mut updates = Vec::with_capacity(self.fields.len());
         for (path, x) in fields {
             let source = RuntimeHostInputSource::new(self.base, path)?;
@@ -57,7 +65,11 @@ impl SampleFeed {
             });
         }
         // Generic packet validation also rejects duplicate fields.
-        let packet = RuntimeHostInput::new(updates)?;
+        let mut packet = RuntimeHostInput::new(updates)?;
+        if let Some((path, version)) = version {
+            packet = packet
+                .with_sample_version(RuntimeHostInputSource::new(self.base, path)?, version)?;
+        }
         for &path in self.fields {
             if !packet.updates.iter().any(|u| u.source.path() == path) {
                 return Err(MechError::new(
@@ -104,11 +116,30 @@ impl RuntimeResourceProvider for SampleFeed {
     fn semantic_read_contract(&self) -> Option<&'static OperationContractDeclaration> {
         Some(resource_observation_contract())
     }
+    fn versioned_event(&self, req: &RuntimeResourceReadRequest) -> Option<(&str, &str)> {
+        if self.base != "sensor://flight/events" || req.base_uri != self.base {
+            return None;
+        }
+        match req.path.as_str() {
+            "row" | "values" => Some(("main", "gps")),
+            "accel" => Some(("main", "imu")),
+            "clock" => Some(("main", "tick")),
+            _ => None,
+        }
+    }
     fn observation_requires_input_driver(&self, _: &RuntimeResourceReadRequest) -> bool {
         true
     }
     fn plan_read(&self, request: RuntimeResourceReadRequest) -> MResult<Value> {
         assert!(self.fields.contains(&request.path.as_str()));
+        if request.path == "values" {
+            return RuntimeHostInputValue::F64Matrix {
+                rows: 1,
+                columns: 2,
+                values: vec![0., 0.],
+            }
+            .into_value();
+        }
         Ok(ValueCell::from_exact(0.0f64).unwrap().snapshot().unwrap())
     }
     fn read(&self, _: RuntimeResourceReadRequest) -> MResult<Value> {

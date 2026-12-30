@@ -536,7 +536,7 @@ fn structurally_valid_noncanonical_dimensions_are_rejected() {}
         manifest = json.loads(CHECKER.MANIFEST.read_text())
         model = (ROOT / "src/engine/src/artifact/model.rs").read_text()
         encoding = (ROOT / "src/engine/src/artifact/encoding.rs").read_text()
-        for field in ("slot_units", "opaque_outputs", "callback_selectors"):
+        for field in ("slot_units", "sample_producers", "opaque_outputs", "callback_selectors"):
             with self.subTest(field=field):
                 method = f"pub(crate) fn {field}("
                 for changed in (

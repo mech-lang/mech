@@ -312,33 +312,39 @@ a"#;
 
 #[test]
 fn temporal_resubmitted_fix_commits_and_delivers_once_after_abort() {
-    use crate::parity::sample_feed::{SampleFeed, one};
+    use crate::parity::sample_feed::SampleFeed;
     const GPS: SampleFeed = SampleFeed {
         base: "sensor://flight/events",
         fields: &["row"],
     };
     const PROGRAM: &str = r#"+> @out := cli/stdout
 @feed := sensor://flight/events{:read(row<f64>)}
-correct(x<m>, bias<m ~ :constant>) => <m> := x + bias.
+gps := @feed/row
+<encoder!> ::= <{position<u64>, dictionary<[u8]>}>
+push(e<encoder!>, x<m ~ :fresh(gps)>) => <encoder> :=
+  encoder({position: e.position + 1u64, dictionary: e.dictionary}).
+position(e<encoder>) => <u64> := e.position.
+correct(x<m ~ :fresh(gps)>, bias<m ~ :constant>) => <m ~ :fresh(gps)> := x + bias.
 ok(x<f64>) => <f64> := 2.0.
 fail(x<f64>) => <f64> := 0.0.
 <+ ok
 <+ fail
 ~scale<f64 => f64> := ok
 ~fix<m> := 0
-~updates<u64> := 0
+~owner<encoder> := encoder({position: 0u64, dictionary: [1u8 2u8]})
 ~rate<f64> := 0
 ~> gps {
-  raw := @feed/row
-  fix = correct(raw * 1<m>, 1<m>)
-  updates += 1u64
+  raw := gps
+  distance := raw * 1<m>
+  owner = push(owner, distance)
+  fix = correct(distance, 1<m>)
   @out/line <- "fix"
   rate = raw / scale(raw)
   @out/line <- "rate"
 }
-(fix, updates, rate)
+(fix, position(owner), rate)
 "#;
-    crate::parity::review_composition::cpu(|ex, opt| {
+    crate::each_recovery_executor(|ex, opt| {
         writer_routes_in(
             ex,
             opt,
@@ -346,7 +352,7 @@ fail(x<f64>) => <f64> := 0.0.
             true,
             |sink, sources| GPS.install(builder(sink, sources)),
             |rt| GPS.grant(rt),
-            |rt, sink, _| {
+            |rt, sink, enabled| {
                 let read = |rt: &mech_runtime::MechRuntime| {
                     rt.program_output_value()
                         .unwrap()
@@ -357,7 +363,12 @@ fail(x<f64>) => <f64> := 0.0.
                 };
                 let f = |v| Data::F64(F64Bits::from_f64(v));
                 let lines = || sink.0.lock().unwrap().concat();
-                one(GPS, rt, 4.0).unwrap();
+                let send = |rt: &mut mech_runtime::MechRuntime, x, n| {
+                    GPS.submit_versioned(rt, [("row", x)], Some(("row", n)))
+                        .unwrap();
+                    rt.drain_host_inputs(1)
+                };
+                send(rt, 4., 1).unwrap();
                 let prior = read(rt);
                 assert_eq!(
                     prior,
@@ -366,32 +377,60 @@ fail(x<f64>) => <f64> := 0.0.
                 assert_eq!(lines(), "fix\nrate\n");
 
                 rt.select_callback("scale", "main", "fail").unwrap();
-                let error = one(GPS, rt, 10.0).unwrap_err();
+                let error = send(rt, 10., 2).unwrap_err();
                 assert!(error.kind_message().contains("Arithmetic"), "{error:?}");
-                assert_eq!(ex.take_error().as_deref(), Some("division by zero"));
+                assert!(ex.take_error().unwrap().contains("division by zero"));
                 assert_eq!(rt.resident_staged_effect_count(), Some(1));
                 assert_eq!(read(rt), prior);
                 assert_eq!(lines(), "fix\nrate\n");
 
                 rt.select_callback("scale", "main", "ok").unwrap();
-                one(GPS, rt, 10.0).unwrap();
+                send(rt, 10., 2).unwrap();
                 assert_eq!(
                     read(rt),
                     Data::Tuple(vec![f(11.0), Data::U64(2), f(5.0)].into())
                 );
                 assert_eq!(lines(), "fix\nrate\nfix\nrate\n");
+                assert_eq!(rt.resident_production_probe().live_sample_checks, 3);
                 let evidence = rt.drain_resident_evidence().unwrap();
                 let batches = &evidence.input_batches;
                 assert_eq!(batches.len(), 3);
+                assert!(batches.iter().all(|(_, batch)| batch.facts.len() == 1));
                 let failed = &batches[1].1.facts[0];
                 let retry = &batches[2].1.facts[0];
                 assert_eq!(failed.payload_hash, retry.payload_hash);
                 assert_ne!(failed.sequence, retry.sequence);
+                assert_eq!(failed.sample_version.unwrap().get(), 2);
+                assert_eq!(failed.sample_version, retry.sample_version);
                 assert!(failed.trigger && retry.trigger);
                 assert_eq!(evidence.receipts.len(), 3);
                 let receipts = &evidence.receipts;
                 assert!(receipts[1].1.header.failure.is_some());
                 assert!(receipts[2].1.header.failure.is_none());
+                let last = read(rt);
+                let stale = send(rt, 10., 2).unwrap_err();
+                assert!(stale.kind_message().contains(":fresh(gps)"), "{stale:?}");
+                assert_eq!(read(rt), last);
+                assert_eq!(lines(), "fix\nrate\nfix\nrate\n");
+
+                GPS.submit_versioned(rt, [("row", 12.)], Some(("row", 3)))
+                    .unwrap();
+                enabled.store(false, Ordering::SeqCst);
+                let err = rt.drain_host_inputs(1).unwrap_err();
+                let why = format!("{err:?}").to_lowercase();
+                assert!(
+                    why.contains("capability") || why.contains("authority"),
+                    "{why}"
+                );
+                assert_eq!(read(rt), last);
+                assert_eq!(lines(), "fix\nrate\nfix\nrate\n");
+                enabled.store(true, Ordering::SeqCst);
+                assert_eq!(rt.drain_host_inputs(1).unwrap().len(), 1);
+                assert_eq!(
+                    read(rt),
+                    Data::Tuple(vec![f(13.), Data::U64(3), f(6.)].into())
+                );
+                assert_eq!(lines(), "fix\nrate\nfix\nrate\nfix\nrate\n");
             },
         )
     });
