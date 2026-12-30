@@ -1327,10 +1327,22 @@ impl Verify<'_> {
                     _ => return Err(invalid()),
                 }
             }
-            Expr::Binary(x, operator, y, site) => {
-                self.expr(x)?;
-                self.expr(y)?;
-                self.binary(site, operator, "binary operation")?;
+            Expr::Binary(..) => {
+                for node in e
+                    .binary_prefix()
+                    .into_iter()
+                    .rev()
+                    .chain(std::iter::once(e))
+                {
+                    let Expr::Binary(x, operator, y, site) = node else {
+                        unreachable!()
+                    };
+                    if !matches!(x.as_ref(), Expr::Binary(..)) {
+                        self.expr(x)?;
+                    }
+                    self.expr(y)?;
+                    self.binary(site, operator, "binary operation")?;
+                }
             }
             Expr::Comprehension {
                 target,

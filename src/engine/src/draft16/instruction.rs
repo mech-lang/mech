@@ -1563,6 +1563,21 @@ impl Statement {
 }
 
 impl Expr {
+    /// Previous operators in a left fold, nearest parent first. A single
+    /// operation needs no allocation. Right operands are independent trees.
+    pub(crate) fn binary_prefix(&self) -> Vec<&Self> {
+        let mut steps = Vec::new();
+        let mut e = self;
+        while let Self::Binary(left, ..) = e {
+            if !matches!(left.as_ref(), Self::Binary(..)) {
+                break;
+            }
+            steps.push(left.as_ref());
+            e = left;
+        }
+        steps
+    }
+
     /// Refer to the retained occurrence. A repeated call on the same line
     /// can have a different receiver, argument or ownership obligation.
     pub(super) fn diagnostic(&self, message: CheckError) -> CheckError {

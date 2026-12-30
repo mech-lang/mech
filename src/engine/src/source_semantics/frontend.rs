@@ -5441,13 +5441,7 @@ impl SemanticBuilder {
         let mut value = self
             .expression_body_with_expected(&body, if arms.is_empty() { expected } else { None })?;
         if !arms.is_empty() {
-            if self.control_depth >= crate::MAX_CONTROL_DEPTH {
-                return Err(SourceSemanticError {
-                    code: "source-semantics/control-depth-limit",
-                    message: "executable control exceeds the nesting limit".to_owned(),
-                    anchor: SourceSemanticAnchor::for_node(expression.syntax()),
-                });
-            }
+            self.check_control_depth(expression.syntax())?;
             let set_result = expected
                 .map(ExpectedSchema::schema)
                 .filter(|schema| matches!(schema.body, SchemaBody::Set { .. }));
@@ -13803,6 +13797,17 @@ impl SemanticBuilder {
         )
     }
 
+    fn check_control_depth(&self, syntax: &SyntaxNode) -> Result<(), SourceSemanticError> {
+        if self.control_depth >= crate::MAX_CONTROL_DEPTH {
+            return Err(SourceSemanticError {
+                code: "source-semantics/control-depth-limit",
+                message: "executable control exceeds the nesting limit".to_owned(),
+                anchor: SourceSemanticAnchor::for_node(syntax),
+            });
+        }
+        Ok(())
+    }
+
     fn control_block_with(
         &mut self,
         syntax: &SyntaxNode,
@@ -13813,6 +13818,7 @@ impl SemanticBuilder {
         captures: &mut Vec<(u16, PendingSchema, bool)>,
         build: impl FnOnce(&mut Self) -> Result<PendingValue, SourceSemanticError>,
     ) -> Result<(PendingControlBlock, SchemaDraft), SourceSemanticError> {
+        self.check_control_depth(syntax)?;
         let rejected = |code, message: String| SourceSemanticError {
             code,
             message,

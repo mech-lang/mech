@@ -54,6 +54,11 @@ impl Module {
             K::Expression
                 | K::Structure
                 | K::ParentheticalExpression
+                | K::RangeExpression
+                | K::Factor
+                | K::Slice
+                | K::SliceRef
+                | K::TuplePattern
                 | K::MatrixColumn
                 | K::CallArgument
                 | K::FormulaSubscript
@@ -64,13 +69,38 @@ impl Module {
         ) {
             let mut children = current.children();
             let Some(inner) = children.next() else { break };
-            if children.next().is_some() {
+            if children.next().is_some()
+                || d::FactorSyntax::cast(current.clone()).is_some_and(|f| f.transpose().is_some())
+            {
                 break;
             }
             current = inner;
         }
-        self.resolve_expression(&current)
-            .map_err(|error| error.at(&current))
+        // A nested arm keeps a reference to its parent until its body
+        // is resolved. Keep the general expression dispatcher off that path.
+        let result = if current.kind() == K::Expression {
+            self.resolve_match(&current)
+        } else {
+            self.resolve_expression(&current)
+        };
+        result.map_err(|error| error.at(&current))
+    }
+
+    fn resolve_match(&self, n: &Node) -> CheckResult<Expr> {
+        let mut children = n.children();
+        let subject = children.next().ok_or_else(|| unsupported(n))?;
+        let subject = Box::new(self.resolve_operand(&subject)?);
+        let mut arms = Vec::new();
+        for arm in children {
+            if arm.kind() != K::MatchArm {
+                return Err(unsupported(n).into());
+            }
+            arms.push(self.lower_match_arm(&syntax::retained::arm(&arm)?)?);
+        }
+        if arms.is_empty() {
+            return Err(unsupported(n).into());
+        }
+        Ok(Expr::Match(subject, arms, Site::at(n)))
     }
 
     fn resolve_expression(&self, n: &Node) -> CheckResult<Expr> {
@@ -108,17 +138,6 @@ impl Module {
                 .collect::<CheckResult<Vec<_>>>()
         };
         Ok(match (n.kind(), parts) {
-            (K::Expression, [subject, arms @ ..])
-                if !arms.is_empty() && arms.iter().all(|a| a.kind() == K::MatchArm) =>
-            {
-                Expr::Match(
-                    Box::new(expr(subject)?),
-                    arms.iter()
-                        .map(|arm| self.lower_match_arm(&syntax::retained::arm(arm)?))
-                        .collect::<CheckResult<_>>()?,
-                    Site::at(n),
-                )
-            }
             (K::Literal, _) => return self.resolve_literal(n),
             (K::TupleStruct, _) => {
                 let tag = d::TupleStructSyntax::cast(n.clone()).ok_or_else(|| unsupported(n))?;
@@ -258,7 +277,6 @@ impl Module {
                 }
                 value
             }
-            (K::RangeExpression, [inner]) => return expr(inner),
             (K::RangeExpression, _) => {
                 let range =
                     d::RangeExpressionSyntax::cast(n.clone()).ok_or_else(|| unsupported(n))?;
@@ -431,7 +449,6 @@ impl Module {
             ),
             // State transitions retain the value in pattern syntax. A
             // grouped value is transparent, while a tuple keeps its order.
-            (K::TuplePattern, [item]) => return expr(item),
             (K::Tuple | K::TuplePattern, _) => Expr::Tuple(list(n)?),
             (K::EmptySet, _) => Expr::Set(Vec::new(), Site::at(n)),
             (K::Set, _) => Expr::Set(list(n)?, Site::at(n)),

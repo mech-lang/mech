@@ -1552,9 +1552,30 @@ fn unfinished_control_forms_are_explicit_source_errors() {
     }
 }
 
+fn compile_document(source: &str) -> Result<CanonicalSourceProgram, SourceSemanticError> {
+    let parsed = mech_syntax::document::parse_canonical_document(
+        TextSnapshot::new(DocumentId(0x4d41544348), Revision(1), source).unwrap(),
+        ParseConfig::default(),
+    );
+    assert!(parsed.is_strictly_clean());
+    let document = mech_syntax::document::DocumentSyntax::cast(parsed.syntax()).unwrap();
+    CanonicalSourceFrontend.compile(&document)
+}
+
+#[cfg(feature = "resident-artifact")]
+#[test]
+fn document_long_blocks_keep_local_slots_outside_the_artifact_schedule() {
+    check_long_block(|source| compile_document(source).unwrap());
+}
+
 #[cfg(feature = "resident-artifact")]
 #[test]
 fn long_blocks_keep_local_slots_outside_the_artifact_schedule() {
+    check_long_block(compile);
+}
+
+#[cfg(feature = "resident-artifact")]
+fn check_long_block(compile: fn(&str) -> CanonicalSourceProgram) {
     use mech_engine::resident::{
         ActivationFacts, CapturedSignalInput, ResidentValueBorrow, activate,
     };
@@ -2195,6 +2216,22 @@ fn nested_control_admission_checks_descendant_scopes_and_counts() {
         )
         .is_err()
     );
+}
+
+#[test]
+fn document_nested_control_depth_is_checked_at_the_source_boundary() {
+    let mut source = "1".to_owned();
+    for _ in 0..MAX_CONTROL_DEPTH {
+        source = format!("signal<f64> ? | * => ({source})");
+    }
+    let program = compile_document(&source).unwrap();
+    let artifact = program.compile_artifact().unwrap();
+    let sections = encode_program_artifact_sections(&artifact).unwrap();
+    decode_program_artifact_sections(&sections).unwrap();
+    let deeper = format!("signal<f64> ? | * => ({source})");
+    let error = compile_document(&deeper).err().expect("excessive nesting");
+    assert_eq!(error.code, "source-semantics/control-depth-limit");
+    assert_eq!(error.anchor.document, DocumentId(0x4d41544348));
 }
 
 #[test]

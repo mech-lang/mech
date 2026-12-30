@@ -1402,6 +1402,10 @@ impl<'a> Frame<'a> {
 
     fn arithmetic_operand(&mut self, expr: &Expr, op: &str) -> Result<Value> {
         let value = self.expr(expr, None, Destination::Operand)?;
+        Ok(Self::operand_bounds(expr, op, value))
+    }
+
+    fn operand_bounds(expr: &Expr, op: &str, value: Value) -> Value {
         // An observed integer may have a known magnitude on this turn.
         // Only literal syntax contributes a new singleton to the inferred
         // result kind. A tighter declared interval is already in the kind.
@@ -1411,9 +1415,9 @@ impl<'a> Frame<'a> {
             && matches!(&value.kind, Kind::Numeric(k) if k.repr.is_integer() && k.interval.is_none())
             && let Data::Number(n) = value.data
         {
-            return Ok(Value::numeric(n.with_storage_bounds()));
+            return Value::numeric(n.with_storage_bounds());
         }
-        Ok(value)
+        value
     }
 
     pub fn expr(
@@ -1440,6 +1444,100 @@ impl<'a> Frame<'a> {
             };
         }
         let value = match expr {
+            Expr::Match(subject, arms, checked) => {
+                self.match_expression(subject, arms, checked, expected, site)
+            }
+            Expr::Binary(..) => self.binary_chain(expr, expected, site),
+            _ => self.other_expression(expr, expected, site),
+        }?;
+        // Initialization can disprove a store immediately. At an argument
+        // boundary only a closed magnitude can prove an implicit conversion
+        // or supply a static size. Use the expression's declared domain for
+        // all other versions, before specialization or argument checking.
+        if self.checking()
+            && site == Destination::Argument
+            && matches!(value.kind, Kind::Numeric(_))
+            && value.number().is_some_and(Number::is_known)
+            && !expr.constant(self)
+        {
+            return Ok(Value::unknown(&value.kind));
+        }
+        Ok(value)
+    }
+
+    /// A flat expression is stored as a left fold. Evaluate the left
+    /// spine in source order without a stack frame per preceding operator.
+    fn binary_chain(
+        &mut self,
+        root: &Expr,
+        expected: Option<&Kind>,
+        site: Destination,
+    ) -> Result<Value> {
+        let mut previous = None;
+        for node in root.binary_prefix().into_iter().rev() {
+            previous = Some(
+                self.binary_step(node, previous, None, Destination::Operand)
+                    .map_err(|error| node.diagnostic(error))?,
+            );
+        }
+        self.binary_step(root, previous, expected, site)
+    }
+
+    fn binary_step(
+        &mut self,
+        expr: &Expr,
+        previous: Option<Value>,
+        expected: Option<&Kind>,
+        site: Destination,
+    ) -> Result<Value> {
+        let Expr::Binary(x, op, y, resolved) = expr else {
+            unreachable!()
+        };
+        let peers = self.free_inputs.is_some() && crate::source_semantics::infers_peer_operand(op);
+        let (left, right) = if peers && let Some(name) = self.free_operand(x) {
+            // An unbound input has no effect. Evaluate its peer once,
+            // then read the newly bound input in its original position.
+            let right = self.right_operand(y, op)?;
+            if !self.locals.bindings.contains_key(name) {
+                self.bind_peer_input(name, &right)?;
+            }
+            (self.arithmetic_operand(x, op)?, right)
+        } else {
+            let left = match previous {
+                Some(value) => Self::operand_bounds(x, op, value),
+                None => self.arithmetic_operand(x, op)?,
+            };
+            if peers && let Some(name) = self.free_operand(y) {
+                self.bind_peer_input(name, &left)?;
+            }
+            (left, self.right_operand(y, op)?)
+        };
+        // A call may fix the representation of two open operands.
+        // It cannot select a scale for their mixed-unit sum.
+        // The operation produces a payload. Only its direct receiver
+        // supplies a hint. Never unwrap an operand to make it numeric.
+        let expected = expected.map(|k| match k {
+            Kind::Option(inner) => inner.as_ref(),
+            _ => k,
+        });
+        let base = expected
+            .and_then(numeric)
+            .map(|n| Kind::Numeric(NumericKind::scalar(n.repr)));
+        let dest = if site.arithmetic_unit() {
+            expected
+        } else {
+            base.as_ref()
+        };
+        self.check_binary(resolved, &left, op, &right, dest, [x, y])
+    }
+
+    fn other_expression(
+        &mut self,
+        expr: &Expr,
+        expected: Option<&Kind>,
+        site: Destination,
+    ) -> Result<Value> {
+        match expr {
             Expr::Port(name, site) => {
                 let (resource, access, action) = self.access(name, None)?;
                 if action == ProviderAction::Sample {
@@ -1654,42 +1752,6 @@ impl<'a> Frame<'a> {
             Expr::Range(bounds, terminal, checked) => {
                 self.range(bounds, *terminal, checked, expected, None)
             }
-            Expr::Binary(x, op, y, resolved) => {
-                let peers =
-                    self.free_inputs.is_some() && crate::source_semantics::infers_peer_operand(op);
-                let (left, right) = if peers && let Some(name) = self.free_operand(x) {
-                    // An unbound input has no effect. Evaluate its peer once,
-                    // then read the newly bound input in its original position.
-                    let right = self.right_operand(y, op)?;
-                    if !self.locals.bindings.contains_key(name) {
-                        self.bind_peer_input(name, &right)?;
-                    }
-                    (self.arithmetic_operand(x, op)?, right)
-                } else {
-                    let left = self.arithmetic_operand(x, op)?;
-                    if peers && let Some(name) = self.free_operand(y) {
-                        self.bind_peer_input(name, &left)?;
-                    }
-                    (left, self.right_operand(y, op)?)
-                };
-                // A call may fix the representation of two open operands.
-                // It cannot select a scale for their mixed-unit sum.
-                // The operation produces a payload. Only its direct receiver
-                // supplies a hint. Never unwrap an operand to make it numeric.
-                let expected = expected.map(|k| match k {
-                    Kind::Option(inner) => inner.as_ref(),
-                    _ => k,
-                });
-                let base = expected
-                    .and_then(numeric)
-                    .map(|n| Kind::Numeric(NumericKind::scalar(n.repr)));
-                let dest = if site.arithmetic_unit() {
-                    expected
-                } else {
-                    base.as_ref()
-                };
-                self.check_binary(resolved, &left, op, &right, dest, [x, y])
-            }
             Expr::Call(name, args, labels, plan) => {
                 if let Some(node) = &plan.source
                     && node.kind() == mech_syntax::document::SyntaxKind::ReceiverMember
@@ -1698,9 +1760,6 @@ impl<'a> Frame<'a> {
                 } else {
                     self.call_with_receiver(name, args, labels, Some(plan), None)
                 }
-            }
-            Expr::Match(subject, arms, checked) => {
-                self.match_expression(subject, arms, checked, expected, site)
             }
             Expr::Lambda(inputs, body, site) => self.lambda(inputs, body, expected, site),
             Expr::Axis(base, selectors, checked) => self.axis_value(base, selectors, checked),
@@ -1718,20 +1777,7 @@ impl<'a> Frame<'a> {
                 self.aggregate(expr, Some(payload), site)
             }
             _ => self.aggregate(expr, expected, site),
-        }?;
-        // Initialization can disprove a store immediately. At an argument
-        // boundary only a closed magnitude can prove an implicit conversion
-        // or supply a static size. Use the expression's declared domain for
-        // all other versions, before specialization or argument checking.
-        if self.checking()
-            && site == Destination::Argument
-            && matches!(value.kind, Kind::Numeric(_))
-            && value.number().is_some_and(Number::is_known)
-            && !expr.constant(self)
-        {
-            return Ok(Value::unknown(&value.kind));
         }
-        Ok(value)
     }
 
     /// A binary expression and the arithmetic part of an update use the

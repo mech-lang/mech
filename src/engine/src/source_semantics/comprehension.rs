@@ -641,13 +641,7 @@ impl SemanticBuilder {
         &mut self,
         syntax: &SyntaxNode,
     ) -> Result<crate::ControlBlockId, SourceSemanticError> {
-        if self.control_depth >= crate::MAX_CONTROL_DEPTH {
-            return Err(SourceSemanticError {
-                code: "source-semantics/control-depth-limit",
-                message: "executable control exceeds the nesting limit".to_owned(),
-                anchor: SourceSemanticAnchor::for_node(syntax),
-            });
-        }
+        self.check_control_depth(syntax)?;
         self.begin_control_tree();
         let id = self.next_control_block;
         self.next_control_block = id
