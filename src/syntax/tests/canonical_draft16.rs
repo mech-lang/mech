@@ -25,6 +25,14 @@ fn descendant(n: &SyntaxNode, kind: SyntaxKind) -> Option<SyntaxNode> {
 }
 
 #[test]
+fn retained_bindings_preserve_symbolic_identifiers() {
+    let doc = retained("☉ := 7u64\n☿ := ☉");
+    let statements = lower_document(&doc).unwrap();
+    assert!(matches!(&statements[0].form, Form::Define { name, .. } if name == "☉"));
+    assert!(matches!(&statements[1].form, Form::Define { name, .. } if name == "☿"));
+}
+
+#[test]
 fn sensor_view_and_projection_use_canonical_nodes() {
     let doc = retained(
         r#"+> relay/{<limited>, log}

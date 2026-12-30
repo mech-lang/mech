@@ -135,8 +135,9 @@ pub fn binding(n: &Node) -> Result<(String, Option<String>)> {
     if id.kind() != K::Identifier || children.len() > 2 {
         return Err(unsupported(n));
     }
+    // Canonical identifiers include symbolic names such as ☉. The retained
+    // grammar already validated the spelling of this binding.
     let mut name = text(id)?;
-    identifier(&name)?;
     if has_token(n, K::At) {
         name.insert(0, '@');
     }
@@ -181,11 +182,7 @@ pub fn statement(n: &Node) -> Result<Statement> {
             let names = tuple
                 .names()
                 .into_iter()
-                .map(|name| {
-                    let key = text(name.syntax())?;
-                    identifier(&key)?;
-                    Ok((key, name.syntax().clone()))
-                })
+                .map(|name| Ok((text(name.syntax())?, name.syntax().clone())))
                 .collect::<Result<Vec<_>>>()?;
             let rhs = tuple.value().ok_or_else(|| unsupported(n))?;
             Form::Destructure {
