@@ -3496,16 +3496,26 @@ fn check_hidden_dependency_locals(prefix: &str) {
             }
         }
     }
-    let pair = compile("+> ./dep.mec\nleft := zeta + 1\nright := alpha + 2\nanswer := left + right + zeta\nanswer\n").unwrap();
-    assert_eq!(
-        pair.artifact()
-            .inputs()
-            .iter()
-            .map(|slot| slot.name.as_str())
-            .collect::<Vec<_>>(),
-        ["zeta", "alpha"].map(mech_engine::encode_source_input_name),
-        "{prefix}"
-    );
+    for body in [
+        "left := zeta + 1\nright := alpha + 2\nanswer := left + right + zeta",
+        "answer := zeta + (alpha + 1)",
+        "answer := zeta + (alpha + (zeta + 1))",
+        "answer := zeta + (1 + alpha)",
+    ] {
+        let pair = compile(&format!("+> ./dep.mec\n{body}\nanswer\n")).unwrap();
+        let decoded = decode_program_artifact_bytecode_v1(pair.bytecode()).unwrap();
+        for artifact in [pair.artifact(), &decoded] {
+            assert_eq!(
+                artifact
+                    .inputs()
+                    .iter()
+                    .map(|slot| slot.name.as_str())
+                    .collect::<Vec<_>>(),
+                ["zeta", "alpha"].map(mech_engine::encode_source_input_name),
+                "{prefix}{body}"
+            );
+        }
+    }
     assert!(compile("+> ./dep.mec\nanswer := dep/secret + 1\nanswer\n").is_err());
     assert!(compile("+> ./dep.mec\nbad(x<f64>) => <f64> := secret + x.\nbad(1.0)\n").is_err());
 }

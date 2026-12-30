@@ -1040,15 +1040,19 @@ impl<'a> Frame<'a> {
         self.module.owns_origin(origin)
     }
 
-    fn free_operand<'e>(&self, expr: &'e Expr) -> Option<&'e str> {
-        let (declared, _) = self.free_inputs.as_ref()?;
+    fn free_operand<'e>(&mut self, expr: &'e Expr) -> Option<&'e str> {
+        let (declared, inputs) = self.free_inputs.as_mut()?;
         let Expr::Name(name) = expr else { return None };
-        (!name.contains(['/', '@'])
-            && !declared.declares_value(name)
-            && !self.locals.bindings.contains_key(name)
-            && !self.captures.contains_key(name)
-            && !self.module.symbols.contains_key(name))
-        .then_some(name)
+        if name.contains(['/', '@'])
+            || declared.declares_value(name)
+            || self.locals.bindings.contains_key(name)
+            || self.captures.contains_key(name)
+            || self.module.symbols.contains_key(name)
+        {
+            return None;
+        }
+        inputs.push(name.clone());
+        Some(name)
     }
 
     fn bind_peer_input(&mut self, name: &str, peer: &Value) -> Result<()> {
@@ -1065,11 +1069,7 @@ impl<'a> Frame<'a> {
             }
         }
         .ok_or_else(|| format!("cannot infer a host input kind for {name}"))?;
-        self.bind(name, Value::unknown(&kind), false, false)?;
-        if let Some((_, inferred)) = self.free_inputs.as_mut() {
-            inferred.push((name.to_owned(), kind));
-        }
-        Ok(())
+        self.bind(name, Value::unknown(&kind), false, false)
     }
 
     /// Only an immutable expression can determine a unit exponent.
@@ -1287,11 +1287,11 @@ impl<'a> Frame<'a> {
             Expr::Binary(x, op, y, resolved) => {
                 let peers =
                     self.free_inputs.is_some() && crate::source_semantics::infers_peer_operand(op);
-                let (left, right) = if peers && self.free_operand(x).is_some() {
+                let (left, right) = if peers && let Some(name) = self.free_operand(x) {
                     // An unbound input has no effect. Evaluate its peer once,
                     // then read the newly bound input in its original position.
                     let right = self.right_operand(y, op)?;
-                    if let Some(name) = self.free_operand(x) {
+                    if !self.locals.bindings.contains_key(name) {
                         self.bind_peer_input(name, &right)?;
                     }
                     (self.arithmetic_operand(x, op)?, right)

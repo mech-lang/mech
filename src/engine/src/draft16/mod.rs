@@ -831,7 +831,7 @@ struct Frame<'a> {
     // Only the requested document's global check may introduce input slots.
     free_inputs: Option<(
         &'a crate::source_semantics::Declarations,
-        &'a mut Vec<(String, Kind)>,
+        &'a mut Vec<String>,
     )>,
     size_axes: BTreeMap<String, (String, MatrixAxis)>,
     #[cfg(test)]

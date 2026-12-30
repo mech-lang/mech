@@ -974,7 +974,17 @@ impl Module {
         let observations = std::mem::take(&mut frame.flow.observations);
         requests.append(&mut frame.specializations);
         self.checked = frame.finish()?;
-        self.host_inputs.extend(inferred);
+        // An inner operand can settle a type before the outer input.
+        // Allocate each slot at its first occurrence in the source.
+        let mut seen = BTreeSet::new();
+        for input in &inferred {
+            if seen.insert(input) {
+                let kind = self
+                    .storage_kind(input)
+                    .ok_or_else(|| format!("missing inferred input {input}"))?;
+                self.host_inputs.push((input.clone(), kind.clone()));
+            }
+        }
         self.writes = writes;
         for item in &self.selections {
             if let Some(name) = bracketed(item) {
