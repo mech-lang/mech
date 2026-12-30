@@ -94,6 +94,16 @@ impl Declarations {
         origin: Option<&str>,
         syntax: &SyntaxNode,
     ) -> Result<(), SourceSemanticError> {
+        if role == Role::Kind
+            && origin.is_none()
+            && (builtin_kind_named(name).is_some() || matches!(name, "ix" | "index" | "id"))
+        {
+            return Err(SourceSemanticError {
+                code: "source-semantics/builtin-kind-declaration",
+                message: format!("kind {name} collides with a builtin kind"),
+                anchor: SourceSemanticAnchor::for_node(syntax),
+            });
+        }
         let namespace = match role {
             Role::Kind => &mut self.kinds,
             _ => &mut self.values,

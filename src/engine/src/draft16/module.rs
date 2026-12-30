@@ -9,6 +9,56 @@ fn bracketed(text: &str) -> Option<&str> {
     text.strip_prefix('<')?.strip_suffix('>')
 }
 
+// For a chain of direct aliases, a missing declaration and a dependency
+// cycle have different diagnostics. Inspect the retained reference on a
+// stalled pass, never the text of a diagnostic from a prior pass.
+fn alias_reference(node: &mech_syntax::document::SyntaxNode) -> Option<String> {
+    use mech_syntax::document::{KindDefineSyntax, KindValueSyntax};
+    let declaration = KindDefineSyntax::cast(node.clone())?;
+    if declaration.is_nominal() {
+        return None;
+    }
+    let kind = declaration.annotation()?.kind()?.kind()?;
+    let KindValueSyntax::Scalar(scalar) = kind.value()? else {
+        return None;
+    };
+    if scalar.constraint().is_some() {
+        return None;
+    }
+    scalar.name()?.syntax().text().ok()
+}
+
+fn alias_error(
+    first: &str,
+    pending: &BTreeMap<&str, &mech_syntax::document::SyntaxNode>,
+    kinds: &Kinds,
+) -> Option<CheckError> {
+    let mut key = first.to_owned();
+    let mut seen = BTreeSet::new();
+    loop {
+        let node = *pending.get(key.as_str())?;
+        if !seen.insert(key.clone()) {
+            return Some(
+                CheckError::new(
+                    "source-semantics/cyclic-kind-declaration",
+                    format!("kind {key} participates in a declaration cycle"),
+                )
+                .at(node),
+            );
+        }
+        key = alias_reference(node)?;
+        if !pending.contains_key(key.as_str()) {
+            return kinds.lookup(&key).is_err().then(|| {
+                CheckError::new(
+                    "source-semantics/unsupported-kind-annotation",
+                    format!("unknown kind '{key}'"),
+                )
+                .at(node)
+            });
+        }
+    }
+}
+
 impl Module {
     /// Validate the spelling before looking up any provider schema.
     /// The producer interface remains responsible for the exported role.
@@ -315,6 +365,17 @@ impl Module {
                 }
             }
             if retry.len() + enums.len() == before {
+                if enums.len() == 0
+                    && let Some((first, ..)) = retry.first()
+                {
+                    let pending = retry
+                        .iter()
+                        .map(|(key, _, _, _, node, _)| (key.as_str(), node))
+                        .collect::<BTreeMap<_, _>>();
+                    if let Some(error) = alias_error(first, &pending, &m.kinds) {
+                        diagnostics[0] = error;
+                    }
+                }
                 return Err(CheckError::combined(diagnostics));
             }
             kinds = retry;

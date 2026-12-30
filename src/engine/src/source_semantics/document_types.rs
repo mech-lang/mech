@@ -90,13 +90,6 @@ fn collect(
             }
             _ => continue,
         };
-        if builtin_kind_named(&name).is_some() || matches!(name.as_str(), "ix" | "index" | "id") {
-            return Err(SourceSemanticError {
-                code: "source-semantics/builtin-kind-declaration",
-                message: format!("kind {name} collides with a builtin kind"),
-                anchor: SourceSemanticAnchor::for_node(syntax),
-            });
-        }
         names.bind(&name, Role::Kind, None, syntax)?;
         declarations.insert(name, declaration);
     }
