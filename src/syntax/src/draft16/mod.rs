@@ -7,7 +7,7 @@ use crate::document::SyntaxNode;
 /// Expression occurrences stay attached to their original revision.
 pub mod retained {
     pub use super::parse::{
-        binding, integer_parts, is_extension, kirby, number_parts, only, parameter, statement,
+        arm, binding, integer_parts, is_extension, kirby, number_parts, only, parameter, statement,
         text, unsupported,
     };
 }

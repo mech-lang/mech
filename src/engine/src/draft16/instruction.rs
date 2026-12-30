@@ -158,6 +158,26 @@ pub(crate) struct Arm {
     pub value: Expr,
 }
 
+/// The receiving context applies inside the selected arm. The subject
+/// has its own type and is evaluated exactly once before the first guard.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct CheckedMatch {
+    pub subject: Kind,
+    pub result: Kind,
+    pub destination: Destination,
+    pub guards: Vec<bool>,
+    pub effectful: bool,
+}
+
+impl CheckedMatch {
+    pub fn inputs(&self) -> &[Kind] {
+        match &self.subject {
+            Kind::Tuple(items) => items,
+            other => std::slice::from_ref(other),
+        }
+    }
+}
+
 /// Negation preserves axes and units but can change a lane's interval.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct CheckedUnary {
@@ -724,6 +744,7 @@ pub(crate) enum Expr {
     Kind(Box<Kind>),
     Negate(Box<Expr>, UnarySite),
     Binary(Box<Expr>, String, Box<Expr>, Site<CheckedBinary>),
+    Match(Box<Expr>, Vec<Arm>, Site<CheckedMatch>),
     Call(String, Vec<Expr>, CallLayout, Site<CheckedCall>),
     Lambda(Vec<(String, Option<Param>)>, Box<Expr>, Site<CheckedLambda>),
     Project(String, String, Site<CheckedCall>),
@@ -785,6 +806,7 @@ impl Expr {
             Self::Call(_, _, _, site) | Self::Project(_, _, site) => &site.source,
             Self::Port(_, site) => &site.source,
             Self::Binary(_, _, _, site) => &site.source,
+            Self::Match(_, _, site) => &site.source,
             Self::Negate(_, site) => &site.source,
             Self::Lambda(_, _, site) => &site.source,
             Self::Axis(_, _, _, site) | Self::Index(_, _, site) | Self::Field(_, _, site) => {
@@ -870,6 +892,19 @@ impl Module {
         })
     }
 
+    pub(super) fn lower_arm(&self, arm: syntax::Arm) -> Result<Arm> {
+        let operand = |e: Option<_>| e.map(|e| self.resolve_operand(&e)).transpose();
+        Ok(Arm {
+            patterns: arm
+                .patterns
+                .into_iter()
+                .map(operand)
+                .collect::<Result<_>>()?,
+            guard: operand(arm.guard)?,
+            value: self.resolve_operand(&arm.value)?,
+        })
+    }
+
     pub(super) fn lower_function(
         &self,
         f: syntax::Function,
@@ -902,19 +937,7 @@ impl Module {
             }
             syntax::Body::Match(arms) => Body::Match(
                 arms.into_iter()
-                    .map(|arm| {
-                        let operand =
-                            |e: Option<_>| e.map(|e| self.resolve_operand(&e)).transpose();
-                        Ok(Arm {
-                            patterns: arm
-                                .patterns
-                                .into_iter()
-                                .map(operand)
-                                .collect::<Result<_>>()?,
-                            guard: operand(arm.guard)?,
-                            value: self.resolve_operand(&arm.value)?,
-                        })
-                    })
+                    .map(|arm| self.lower_arm(arm))
                     .collect::<Result<_>>()?,
             ),
         };

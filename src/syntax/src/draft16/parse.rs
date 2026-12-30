@@ -313,7 +313,7 @@ pub fn statement(n: &Node) -> Result<Statement> {
     })
 }
 
-fn arm(n: &Node) -> Result<Arm> {
+pub fn arm(n: &Node) -> Result<Arm> {
     let parts = n.children().collect::<Vec<_>>();
     let [pattern, guards @ .., rhs] = parts.as_slice() else {
         return Err(unsupported(n));

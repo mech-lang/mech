@@ -54,7 +54,7 @@ impl<'e> Parts<'e> {
     }
 }
 
-fn common(items: &[Value]) -> Result<Kind> {
+pub(super) fn common(items: &[Value]) -> Result<Kind> {
     let mut k = items.first().map_or(Kind::Any, |v| v.kind.clone());
     for x in items.iter().skip(1) {
         if let (Kind::Numeric(a), Kind::Numeric(b)) = (&mut k, &x.kind) {
@@ -70,7 +70,7 @@ fn common(items: &[Value]) -> Result<Kind> {
     Ok(k)
 }
 
-fn equal(a: &Value, b: &Value) -> Result<bool> {
+pub(super) fn equal(a: &Value, b: &Value) -> Result<bool> {
     if matches!(a.kind, Kind::Nominal { .. }) || matches!(b.kind, Kind::Nominal { .. }) {
         return Err("nominal equality requires an explicit operation".into());
     }

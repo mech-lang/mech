@@ -189,6 +189,59 @@ impl CheckedCall {
     }
 }
 
+impl instruction::CheckedMatch {
+    pub(super) fn validate(&self, arms: &[Arm]) -> Result<()> {
+        use crate::structural_coverage::{
+            StructuralCoveragePattern as Pattern, StructuralCoverageSpace as Space,
+            StructuralPatternCoverage,
+        };
+        if arms.len() != self.guards.len() || matches!(self.result, Kind::Any) {
+            return Err("inconsistent match result".into());
+        }
+        let inputs = self.inputs();
+        let mut coverage = StructuralPatternCoverage::new(Space::Tuple(
+            inputs
+                .iter()
+                .map(|kind| match kind {
+                    Kind::Bool => Space::Bool,
+                    _ => Space::Opaque,
+                })
+                .collect(),
+        ));
+        for (arm, &guarded) in arms.iter().zip(&self.guards) {
+            if arm.guard.is_some() != guarded {
+                return Err("inconsistent match guard".into());
+            }
+            if matches!(arm.patterns.as_slice(), [None]) {
+                if !guarded {
+                    coverage.cover_all();
+                }
+                continue;
+            }
+            if arm.patterns.len() != inputs.len() {
+                return Err("inconsistent match pattern arity".into());
+            }
+            let mut fields = Vec::with_capacity(inputs.len());
+            for (p, k) in arm.patterns.iter().zip(inputs) {
+                fields.push(match (p, k) {
+                    (None, _) => Pattern::Wildcard,
+                    (Some(Expr::Bool(b)), Kind::Bool) => Pattern::Bool(*b),
+                    (Some(Expr::Text(_)), Kind::String)
+                    | (Some(Expr::Number(..)), Kind::Numeric(_)) => Pattern::Never,
+                    _ => return Err("inconsistent match literal".into()),
+                });
+            }
+            if !guarded {
+                coverage.cover(Pattern::Tuple(fields.into_boxed_slice()));
+            }
+        }
+        if !coverage.is_complete() {
+            return Err("source-semantics/non-exhaustive-match: missing unguarded cases".into());
+        }
+        Ok(())
+    }
+}
+
 struct Verify<'a> {
     module: &'a str,
     linked: &'a Verified<'a>,
@@ -541,6 +594,19 @@ impl Verify<'_> {
         Ok(())
     }
 
+    fn arms(&mut self, arms: &[Arm]) -> Check {
+        for arm in arms {
+            for literal in arm.patterns.iter().flatten() {
+                self.expr(literal)?;
+            }
+            if let Some(guard) = &arm.guard {
+                self.expr(guard)?;
+            }
+            self.expr(&arm.value)?;
+        }
+        Ok(())
+    }
+
     fn expr(&mut self, e: &Expr) -> Check {
         match e {
             Expr::Tag { value, checked, .. } => {
@@ -658,6 +724,13 @@ impl Verify<'_> {
                     }
                     _ => (),
                 }
+            }
+            Expr::Match(subject, arms, site) => {
+                self.expr(subject)?;
+                let plan = self.record(site, "match")?;
+                plan.validate(arms)
+                    .map_err(|message| Failure(site.source.clone(), message))?;
+                self.arms(arms)?;
             }
             Expr::Binary(x, operator, y, site) => {
                 self.expr(x)?;
@@ -894,14 +967,7 @@ impl Verify<'_> {
                     _ => return Err(Failure(source(), "inconsistent named result tuple".into())),
                 }
             }
-            Body::Match(arms) => {
-                for arm in arms {
-                    if let Some(g) = &arm.guard {
-                        self.expr(g)?;
-                    }
-                    self.expr(&arm.value)?;
-                }
-            }
+            Body::Match(arms) => self.arms(arms)?,
         }
         self.checks_before_return = outer;
         Ok(())
@@ -1151,6 +1217,41 @@ impl Program {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn expression_match_requires_complete_unguarded_evidence() {
+        for source in [
+            "flag := true\nx := (flag)? | true => true.\nx",
+            "flag := true\nx := (flag)? | true => true | false => 3u64.\nx",
+        ] {
+            assert!(Module::compile("bad", source, &[]).is_err(), "{source}");
+        }
+        let source = "flag := true\nx := (flag)? | true => true | false => false.\nx";
+        for change in 0..3 {
+            let mut module = Module::compile("main", source, &[]).unwrap();
+            let Form::Define {
+                value: Expr::Match(_, arms, site),
+                ..
+            } = &mut module.globals[1].form
+            else {
+                panic!("missing expression match")
+            };
+            let node = site.source.clone().unwrap();
+            match change {
+                0 => *site = Site::at(&node),
+                1 => arms[1].guard = Some(Expr::Bool(true)),
+                _ => arms[1].patterns[0] = Some(Expr::Bool(true)),
+            }
+            let mut program = Program::default();
+            program.link(module).unwrap();
+            let (range, message) = program
+                .verify_checked(|n, msg| (n.unwrap().range(), msg))
+                .err()
+                .expect("damaged match accepted");
+            assert_eq!(range, node.range());
+            assert!(message.contains("match"), "{message}");
+        }
+    }
+
     #[test]
     fn inferred_inputs_require_a_lexical_peer_and_a_read_only_slot() {
         let check = |source: &str| {

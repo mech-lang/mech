@@ -28,6 +28,17 @@ impl Module {
                 | K::ComprehensionQualifier,
                 [inner],
             ) => return expr(inner),
+            (K::Expression, [subject, arms @ ..])
+                if !arms.is_empty() && arms.iter().all(|a| a.kind() == K::MatchArm) =>
+            {
+                Expr::Match(
+                    Box::new(expr(subject)?),
+                    arms.iter()
+                        .map(|arm| self.lower_arm(syntax::retained::arm(arm)?))
+                        .collect::<Result<_>>()?,
+                    Site::at(n),
+                )
+            }
             (K::Literal, _) => return self.resolve_literal(n),
             (K::TupleStruct, _) => {
                 let tag = d::TupleStructSyntax::cast(n.clone()).ok_or_else(|| unsupported(n))?;

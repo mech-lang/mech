@@ -3416,6 +3416,86 @@ fn transitive_explicit_root_reuses_one_live_graph_in_caller_order() {
 }
 
 #[test]
+fn ordered_expression_matches_guard_the_first_and_last_graph_edge() {
+    let catalog = mech_stdlib::source_catalog();
+    let group = "group-start(sources<[u64]>, i<u64>, end<u64>) => new<bool> :=\n  new := ((i == 1) ∨ (i == end))? | true => true | false => sources[i] != sources[i - 1].";
+    for prefix in ["", "tag<m> := 1\n"] {
+        let compile = |body: &str| {
+            let resolver = InMemorySourceResolver::new()
+                .with_string("first.mec", format!("{prefix}seed := 41\n"))
+                .with_string("second.mec", format!("{body}\n"));
+            RuntimeBuilder::new()
+                .function_catalog(Arc::clone(&catalog))
+                .source_resolver(resolver)
+                .build_compiler()
+                .unwrap()
+                .compile_canonical_roots(
+                    &[
+                        SourceRequest::new("first.mec"),
+                        SourceRequest::new("second.mec"),
+                    ],
+                    ModuleBuildOptions::new("test", "v0.4", "native", &[], &[]),
+                )
+        };
+        for (index, expected) in [(1, true), (2, false), (3, true), (4, true)] {
+            let product = compile(&format!(
+                "{group}\ngroup-start([3u64; 3u64; 5u64],{index}u64,4u64)"
+            ))
+            .unwrap_or_else(|e| panic!("{prefix}{index}: {}", e.kind_message()));
+            let decoded = decode_program_artifact_bytecode_v1(product.bytecode()).unwrap();
+            for artifact in [product.artifact(), &decoded] {
+                let mut instance = mech_engine::resident::activate(
+                    mech_core::ReactiveInstanceId::new(0x839, 0),
+                    artifact,
+                    &catalog,
+                    &mech_engine::resident::ActivationFacts::default(),
+                )
+                .unwrap();
+                instance.turn(&[]).unwrap();
+                assert_eq!(
+                    instance
+                        .copied_output(1)
+                        .unwrap()
+                        .canonical_data_draft()
+                        .unwrap(),
+                    ValueDataDraft::Bool(expected),
+                    "{prefix}{index}"
+                );
+            }
+        }
+        let product = compile(&format!(
+            "{group}\nchoice := sample + 0.0\nindex := (choice == 0.0)? | true => 1u64 | false => 5u64.\ngroup-start([3u64; 3u64; 5u64],index,4u64)"
+        )).unwrap_or_else(|e| panic!("{prefix}{}",e.kind_message()));
+        let decoded = decode_program_artifact_bytecode_v1(product.bytecode()).unwrap();
+        for artifact in [product.artifact(), &decoded] {
+            let mut instance = mech_engine::resident::activate(
+                mech_core::ReactiveInstanceId::new(0x83a, 0),
+                artifact,
+                &catalog,
+                &mech_engine::resident::ActivationFacts::default(),
+            )
+            .unwrap();
+            let slot = instance.plan.inputs[0].slot;
+            for sample in [0., 1., 1., 0.] {
+                let turn = instance.turn(&[mech_engine::resident::CapturedSignalInput {
+                    slot,
+                    value: mech_core::ResidentValueRef::F64(&[sample]),
+                }]);
+                assert_eq!(turn.is_ok(), sample == 0., "{prefix}{sample}");
+                assert_eq!(
+                    instance
+                        .copied_output(1)
+                        .unwrap()
+                        .canonical_data_draft()
+                        .unwrap(),
+                    ValueDataDraft::Bool(true)
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn hidden_dependency_locals_do_not_replace_ordered_root_bindings() {
     for prefix in ["", "tag<m> := 1\n"] {
         check_hidden_dependency_locals(prefix);

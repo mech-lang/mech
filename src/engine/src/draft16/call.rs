@@ -161,68 +161,168 @@ impl Frame<'_> {
                 self.returned(e, sig, Some(last))
             }
             Body::Match(arms) => {
-                let mut flow = Flow::default();
-                let mut result = None;
-                for arm in arms {
-                    if arm.patterns.len() != sig.inputs.len() {
-                        return Err("match all inputs together in a tuple".into());
-                    }
-                    let mut matches = true;
-                    for (p, pattern) in sig.inputs.iter().zip(&arm.patterns) {
-                        if let Some(expr) = pattern {
-                            if !matches!(expr, Expr::Number(..) | Expr::Text(_) | Expr::Bool(_)) {
-                                return Err("expected a literal pattern or *".into());
-                            }
-                            let pattern =
-                                self.receive(expr, Some(&p.kind), Destination::Argument)?;
-                            let actual = self.read(p.name.as_ref().unwrap())?;
-                            matches &= match (&pattern.data, &actual.data) {
-                                (Data::Number(x), Data::Number(y)) => {
-                                    x.compare("==", y)? == Some(true)
-                                }
-                                (Data::Text(x), Data::Text(y)) => x == y,
-                                (Data::Bool(x), Data::Bool(y)) => x == y,
-                                _ => false,
-                            };
-                        }
-                    }
-                    if self.selecting && !matches {
-                        continue;
-                    }
-                    if let Some(guard) = &arm.guard {
-                        let ok = self.receive(guard, Some(&Kind::Bool), Destination::Operand)?;
-                        if self.selecting && ok.boolean() != Some(true) {
-                            continue;
-                        }
-                    }
-                    // A later arm inherits all failed guard effects and moves,
-                    // but none of an exclusive arm's result evaluation.
-                    let prefix = self.flow.clone();
-                    let saved = self.locals.clone();
-                    let prior = self.facts.clone();
-                    if let Some(guard) = &arm.guard {
-                        self.enter_guard(guard)?;
-                    }
-                    let v = self.returned(&arm.value, sig, None)?;
-                    if self.selecting {
-                        return Ok(v);
-                    }
-                    result = Some(v);
-                    flow.join(std::mem::replace(&mut self.flow, prefix));
-                    self.locals = saved;
-                    self.facts = prior;
-                }
-                if self.selecting {
-                    return Err(format!(
-                        "{:?} (no matching arm for {})",
-                        mech_core::ResidentKernelError::InvalidInput,
-                        f.name
-                    ));
-                }
-                self.flow.join(flow);
-                result.ok_or("missing match result".into())
+                let kinds = sig.inputs.iter().map(|p| &p.kind).collect::<Vec<_>>();
+                self.match_arms(
+                    arms,
+                    &kinds,
+                    |frame, i| {
+                        frame.read(sig.inputs[i].name.as_deref().ok_or("unnamed match input")?)
+                    },
+                    |frame, e| frame.returned(e, sig, None),
+                    Some(&sig.result),
+                    &f.name,
+                )?
+                .pop()
+                .ok_or("missing match result".into())
             }
         }
+    }
+
+    pub(super) fn match_expression(
+        &mut self,
+        subject: &Expr,
+        arms: &[Arm],
+        checked: &instruction::Site<instruction::CheckedMatch>,
+        expected: Option<&Kind>,
+        site: Destination,
+    ) -> Result<Value> {
+        let value = self.receive(subject, None, Destination::Operand)?;
+        let kinds = match &value.kind {
+            Kind::Tuple(items) => items.iter().collect::<Vec<_>>(),
+            other => vec![other],
+        };
+        let start = self.flow.sites.len();
+        let mut results = self.match_arms(
+            arms,
+            &kinds,
+            |_, i| {
+                if matches!(&value.kind, Kind::Tuple(_)) {
+                    Ok(value
+                        .items()
+                        .and_then(|items| items.get(i))
+                        .cloned()
+                        .unwrap_or_else(|| Value::unknown(kinds[i])))
+                } else {
+                    Ok(value.clone())
+                }
+            },
+            |frame, e| {
+                let result = frame.receive(e, expected, site)?;
+                frame.transfer(e, &result, "match result")?;
+                Ok(result)
+            },
+            checked.get().map(|plan| &plan.result).or(expected),
+            "expression",
+        )?;
+        if self.selecting {
+            return results.pop().ok_or("missing match result".into());
+        }
+        // No arm may supply a constant or a refinement for all the others.
+        let result = aggregate::common(&results)?;
+        let plan = instruction::CheckedMatch {
+            subject: value.kind,
+            result: result.clone(),
+            destination: site,
+            guards: arms.iter().map(|arm| arm.guard.is_some()).collect(),
+            effectful: self.flow.sites.len() > start,
+        };
+        plan.validate(arms)?;
+        if self.recording && self.checking() {
+            let _ = checked.set(Box::new(plan));
+        }
+        Ok(Value::unknown(&result))
+    }
+
+    /// Symbolic checking visits every arm. A constant invocation or the
+    /// test interpreter may evaluate only the first successful alternative.
+    fn match_arms(
+        &mut self,
+        arms: &[Arm],
+        kinds: &[&Kind],
+        actual: impl Fn(&Self, usize) -> Result<Value>,
+        mut result: impl FnMut(&mut Self, &Expr) -> Result<Value>,
+        unknown: Option<&Kind>,
+        name: &str,
+    ) -> Result<Vec<Value>> {
+        let mut flow = Flow::default();
+        let mut results = Vec::new();
+        let mut moves = BTreeMap::new();
+        let symbolic = || {
+            unknown
+                .map(|k| vec![Value::unknown(k)])
+                .ok_or_else(|| "unresolved match selector".to_string())
+        };
+        for arm in arms {
+            if arm.patterns.len() != kinds.len() && !matches!(arm.patterns.as_slice(), [None]) {
+                return Err("match all inputs together in a tuple".into());
+            }
+            let mut matched = true;
+            for (i, pattern) in arm.patterns.iter().enumerate() {
+                let Some(expr) = pattern else { continue };
+                if !matches!(expr, Expr::Number(..) | Expr::Text(_) | Expr::Bool(_)) {
+                    return Err("expected a literal pattern or *".into());
+                }
+                let pattern = self.receive(expr, Some(kinds[i]), Destination::Argument)?;
+                if self.selecting {
+                    let input = actual(self, i)?;
+                    if !input.materialized() {
+                        return symbolic();
+                    }
+                    if !aggregate::equal(&pattern, &input)? {
+                        matched = false;
+                        break;
+                    }
+                }
+            }
+            if !matched {
+                continue;
+            }
+            if let Some(guard) = &arm.guard {
+                let test = self.receive(guard, Some(&Kind::Bool), Destination::Operand)?;
+                if self.selecting {
+                    match test.boolean() {
+                        Some(true) => {}
+                        Some(false) => continue,
+                        None => return symbolic(),
+                    }
+                }
+            }
+            // A later arm inherits all failed guard effects and moves,
+            // but none of an exclusive arm's result evaluation.
+            let prefix = self.flow.clone();
+            let saved = self.locals.clone();
+            let prior = self.facts.clone();
+            if let Some(guard) = &arm.guard {
+                self.enter_guard(guard)?;
+            }
+            results.push(result(self, &arm.value)?);
+            if self.selecting {
+                return Ok(results);
+            }
+            // A move on any successful exit makes the old place unavailable
+            // to the continuation, but cannot poison an exclusive sibling.
+            for (key, binding) in &self.locals.bindings {
+                if let Some(cause) = &binding.moved {
+                    moves.entry(key.clone()).or_insert_with(|| cause.clone());
+                }
+            }
+            flow.join(std::mem::replace(&mut self.flow, prefix));
+            self.locals = saved;
+            self.facts = prior;
+        }
+        if self.selecting {
+            return Err(format!(
+                "{:?} (no matching arm for {name})",
+                mech_core::ResidentKernelError::InvalidInput,
+            ));
+        }
+        for (key, reason) in moves {
+            if let Some(binding) = self.locals.bindings.get_mut(&key) {
+                binding.moved = Some(reason);
+            }
+        }
+        self.flow.join(flow);
+        Ok(results)
     }
 
     pub fn lambda(

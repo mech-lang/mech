@@ -268,6 +268,31 @@ impl<'g> Scalars<'g> {
             Expr::Negate(inner, site) if !matches!(inner.as_ref(), Expr::Number(..)) => {
                 self.lower_negation(module, inner, site)?
             }
+            Expr::Match(input, arms, site) => {
+                let checked = site
+                    .get()
+                    .ok_or_else(|| self.error("missing match decision"))?;
+                let subject = self.value(module, input, &checked.subject, Destination::Operand)?;
+                let inputs = checked.inputs().iter().enumerate().collect::<Vec<_>>();
+                let edge = Scalars {
+                    depth: self.depth,
+                    builder: self.builder,
+                    scope: self.scope,
+                    program: self.program,
+                    syntax: site.source.as_ref().unwrap_or(self.syntax),
+                    emission: self.emission,
+                }
+                .match_result(
+                    module,
+                    subject,
+                    &inputs,
+                    arms,
+                    &checked.result,
+                    checked.destination,
+                    checked.effectful,
+                )?;
+                (edge, &checked.result)
+            }
             Expr::Binary(left, _, right, site) => {
                 let checked = site
                     .get()
@@ -1358,13 +1383,19 @@ impl<'g> Scalars<'g> {
         let statements = match &f.body {
             Body::Block(statements) => statements,
             Body::Match(arms) => {
-                let result = self.match_result(
+                let mut frame = Scalars {
+                    depth,
+                    builder: self.builder,
+                    scope: &scope,
+                    program: self.program,
+                    syntax: self.syntax,
+                    emission: self.emission,
+                };
+                let result = frame.function_match(
                     module,
                     &f.signature,
                     returns.storage(&f.signature.result),
-                    &scope,
                     arms,
-                    depth,
                     call.is_some_and(|c| c.summary.writes != Bound::ZERO),
                 )?;
                 self.check_arguments(returns, args, Some(result))?;
@@ -1420,17 +1451,14 @@ impl Scalars<'_> {
     /// The subject is built once from the converted arguments, in declaration
     /// order. Pattern literals have their input kinds. Only the selected body
     /// executes its return conversion and any checks nested in that conversion.
-    fn match_result(
+    fn function_match(
         &mut self,
         module: &Module,
         signature: &crate::draft16::Signature,
         result: &Kind,
-        scope: &Scope<'_>,
         alternatives: &[crate::draft16::Arm],
-        depth: usize,
         effectful: bool,
     ) -> Result<PendingValue> {
-        use crate::{CollectionPattern, MatchPattern, MatchPatternValue};
         let mut arguments = Vec::new();
         let mut positions = Vec::new();
         for (i, param) in signature.inputs.iter().enumerate() {
@@ -1443,33 +1471,53 @@ impl Scalars<'_> {
             if matches!(param.kind, Kind::Context(_) | Kind::Function(_)) {
                 if alternatives
                     .iter()
-                    .any(|a| a.patterns.get(i).is_none_or(Option::is_some))
+                    .any(|a| a.patterns.get(i).is_some_and(Option::is_some))
                 {
                     return Err(self.error("expected a wildcard in a non-value position"));
                 }
                 continue;
             }
-            let Some(Operand::Value(edge, ..)) = scope.get(name) else {
+            let Some(Operand::Value(edge, ..)) = self.scope.get(name) else {
                 return Err(self.error("missing checked match input"));
             };
-            positions.push(i);
+            positions.push((i, &param.kind));
             arguments.push(*edge);
         }
         let subject = self.builder.pack_tuple(arguments, self.syntax)?;
+        self.match_result(
+            module,
+            subject,
+            &positions,
+            alternatives,
+            result,
+            Destination::Return,
+            effectful,
+        )
+    }
+
+    /// Expression and function matches share pattern conversion, guard
+    /// ordering and the graph's lazy arm blocks.
+    fn match_result(
+        &mut self,
+        module: &Module,
+        subject: PendingValue,
+        positions: &[(usize, &Kind)],
+        alternatives: &[crate::draft16::Arm],
+        result: &Kind,
+        destination: Destination,
+        effectful: bool,
+    ) -> Result<PendingValue> {
+        use crate::{CollectionPattern, MatchPattern, MatchPatternValue};
         let mut patterns = Vec::with_capacity(alternatives.len());
         for arm in alternatives {
-            if arm.patterns.len() != signature.inputs.len() {
-                return Err(self.error("a match pattern must cover every input"));
-            }
             let mut items = Vec::new();
-            for &i in &positions {
-                let param = &signature.inputs[i];
-                let Some(literal) = &arm.patterns[i] else {
+            for &(i, kind) in positions {
+                let Some(literal) = arm.patterns.get(i).and_then(Option::as_ref) else {
                     items.push(CollectionPattern::Wildcard);
                     continue;
                 };
                 let PendingValue::Constant(index) =
-                    self.value(module, literal, &param.kind, Destination::Argument)?
+                    self.value(module, literal, kind, Destination::Argument)?
                 else {
                     return Err(self.error("a scalar pattern must be constant"));
                 };
@@ -1491,6 +1539,8 @@ impl Scalars<'_> {
         }
         let syntax = self.syntax;
         let program = self.program;
+        let depth = self.depth;
+        let scope = self.scope;
         let evaluate =
             |builder: &mut SemanticBuilder, emission: &mut Emission, expr: &Expr, guard: bool| {
                 let mut frame = Scalars {
@@ -1504,7 +1554,7 @@ impl Scalars<'_> {
                 if guard {
                     frame.value(module, expr, &Kind::Bool, Destination::Operand)
                 } else {
-                    frame.value(module, expr, result, Destination::Return)
+                    frame.value(module, expr, result, destination)
                 }
             };
         // A pure match can remain a single control node. Ordered provider

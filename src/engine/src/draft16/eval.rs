@@ -1331,6 +1331,9 @@ impl<'a> Frame<'a> {
             Expr::Call(name, args, labels, plan) => {
                 self.call_with_receiver(name, args, labels, Some(plan), None)
             }
+            Expr::Match(subject, arms, checked) => {
+                self.match_expression(subject, arms, checked, expected, site)
+            }
             Expr::Lambda(inputs, body, site) => self.lambda(inputs, body, expected, site),
             Expr::Axis(base, axis, index, checked) => self.axis_value(base, *axis, index, checked),
             Expr::Index(base, index, checked) => self.indexed_value(base, index, checked),
