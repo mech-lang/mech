@@ -7910,6 +7910,205 @@ reported 3,278 formatting differences across the same 356 files.
 The static summary and PR gate also failed. These comparisons alone
 do not establish which parent introduced a failure.
 
+### Index, text and tuple selection
+
+[Issue #1034](https://github.com/mech-lang/mech/issues/1034) remains
+open. This range starts at `88fdc909c7`. The native comparison below
+uses the same local cases at both ends. Hosted checks are deferred.
+
+#### Where each decision lives
+
+* In `6d79f6fa14`, `[keys[i] | i <- order]` previously failed at the
+  subscript when `sequence/sort-indices` produced `index`. The old
+  `axis_ordinal` exception moved to `Frame::ordinal`. Scalar and vector
+  selections retain the original kind in the checked instruction.
+  `Verify::operand` verifies the selector and `Scalars::index_ordinal`
+  no longer assumes an arithmetic operand. The optimized `keys[order]`
+  then reached `access/columns` but failed to bind its string layout.
+  `bind_string_vector_access` delegates a single row or column to
+  `bind_string_gather` after checking the element and both shapes.
+  Counts 4, 8, 8 with keys a, z, c yield c, z, a through the loop,
+  vector, explicit row and explicit column forms.
+* In `94e331936c`, a text range used to reach matrix selection during
+  checking. `Frame::selected` and `CheckedAxes::result` now check text
+  positions, masks, ranges and full selections. `Scalars::resolve_cell`
+  sends text to `select_values`. `element_kind` and the ordinary
+  collection builder iterate the current graphemes without deriving a
+  length from bytes. The older rejection of `-1<i64>` on nonempty text
+  conflicted with `mech_core::relative_positional_index` at `0d3ea8d105`.
+  The updated control accepts the last grapheme and still rejects −1 on
+  empty text and −4 on three graphemes.
+* In `16f268f1c9`, machine outputs and guarded tuple matches previously
+  stopped at unsupported tuple syntax or a literal-only arm check.
+  `DeclaredFsm::check_operands` delegates tuple payloads to
+  `MachineArm::tuple_bindings`, which shares `binding_pattern` and
+  `GeneratorPattern::project` with comprehensions. `Module::lower_match_arm`
+  retains field positions. `Frame::match_arms` binds names for the guard
+  and result and removes them on exit, including a false guard.
+  `CheckedMatch::validate` checks the order before `Scalars::match_result`
+  emits bindings. Effectful tuple captures and more general nested
+  match patterns remain outside this change.
+* In `a4ec07fe96`, `x<u64> <- parsed` previously failed at the pattern.
+  Accepting the syntax alone exposed a second lookup of local aliases
+  during graph generation. `binding_pattern` retains the annotation from
+  the module. `GeneratorPattern::project` distinguishes a binding of the
+  option itself from a binding of its payload. The latter can skip an
+  item, so the source width cannot establish the result width.
+  `PatternScope::annotation` uses the checked field schema during the
+  ordinary lexical collection walk. That path no longer sends a linked
+  annotation to `annotation_schema_draft` for another lookup.
+  `CheckedCast::initializer` uses `mech_core::plan_checked_store` for
+  a text matrix stored as optional numbers. A typed numeric loop over
+  text lines uses the same plan and `apply_resolved_conversion`.
+  The verifier rejects a missing parse or a lost filter before emission.
+  The two spellings produced widths 2, 0 and 3 over successive turns
+  with optimizations both off and on, before and after decoding.
+  Direct documents still discover text conversions independently in
+  `numeric_text_generator`.
+
+#### Native launcher and factory selection
+
+[Issue #1055](https://github.com/mech-lang/mech/issues/1055) tracks the native cases.
+The launcher failure on the original #1029 stopped before the count
+check. At `2c084ec712`, the test expected the shared decoder but the
+launcher cloned the schema table. The local #1029 rehearsal fixed
+that in `e7131b9408`. Its two-line change is also on this branch as
+`5ebc679f10`. The same resource image, expected revision and schema
+owner reach `decode_build_owned_image_with_shared_schemas` before
+capture. The previous `decode_build_owned_image` call and table copy
+are gone from the hosted launcher.
+
+This exposed a second failure in the Draft 16 layer. The test expected
+the 20 native factories used by the earlier compiler. In separate
+copies, logging the selected factory paths for the same k-nucleotide
+input at parent `63d62d9512` and at the rehearsed Draft 16 tree
+`d053e7c1e4` showed one addition, `NUMERIC_REQUIRE_FINITE`, and no
+removals. In `5e2e3c67b7` the launcher test requires 21 operations
+and explicitly checks `core/require-finite`. It retains the checks for
+unneeded arithmetic factories, registration, ordering and pins.
+The test runs on both original and decoded artifacts. No changes were
+made to floating-point policy.
+
+#### Code and test changes
+
+The split includes inline tests in `verify.rs` and `comprehension.rs`.
+The range totals compare the endpoints, so edits to a new test between
+commits only count once.
+
+| Revision | Production added | Production removed | Tests added | Tests removed |
+| --- | ---: | ---: | ---: | ---: |
+| `6d79f6fa14` | 70 | 34 | 110 | 1 |
+| `94e331936c` | 80 | 15 | 122 | 11 |
+| `16f268f1c9` | 122 | 32 | 128 | 0 |
+| `a4ec07fe96` | 285 | 61 | 128 | 9 |
+| `5ebc679f10` | 2 | 2 | 0 | 0 |
+| `5e2e3c67b7` | 0 | 0 | 7 | 1 |
+| Range | 553 | 138 | 487 | 14 |
+
+`git diff --numstat 88fdc909c7 5e2e3c67b7 -- src hosts` produced the following.
+
+```text
+2  2  hosts/gpu/src/native_artifact/launch/hosted/mod.rs
+7  1  hosts/gpu/tests/support/canonical_hosted_factory_linkage.rs
+172  35  src/engine/src/draft16/aggregate.rs
+21  2  src/engine/src/draft16/call.rs
+5  0  src/engine/src/draft16/eval.rs
+86  23  src/engine/src/draft16/instruction.rs
+14  0  src/engine/src/draft16/machine.rs
+29  11  src/engine/src/draft16/operands.rs
+177  17  src/engine/src/draft16/verify.rs
+31  0  src/engine/src/resident/numeric/mod.rs
+78  19  src/engine/src/source_semantics/comprehension.rs
+21  13  src/engine/src/source_semantics/document_fsms.rs
+35  13  src/engine/src/source_semantics/typed_aggregates.rs
+17  5  src/engine/src/source_semantics/typed_scalar.rs
+107  0  src/engine/tests/canonical_source_semantics.rs
+70  11  src/engine/tests/canonical_string_selection.rs
+68  0  src/stdlib/tests/sequence_sort.rs
+100  0  src/stdlib/tests/string_generators.rs
+```
+
+The pinned `7e6bf7f6fa` inventory has seven files and 4,754 lines.
+The retirement audit exited 1 at all six revisions. The remaining
+three files have 5,504 lines at `a4ec07fe96`. The three references
+to `compile_checked_calls` and `compile_checked_graph` still need
+review. Document entry selection and independent declaration,
+capture and catalog decisions remain open.
+
+#### Local compiler and native checks
+
+At `a4ec07fe96` the production engine passed 1,558 tests.
+Runtime passed 1,790,
+including 391 graph tests, with one manual profiler ignored.
+The source-only run passed 297 overlapping tests. The standard library
+passed all 15 sort tests and ten string generator tests. Both architecture
+scripts and 81 architecture tests passed. Six engine feature
+configurations and the core `no_std` build passed.
+The ledger still records 282 of 283 required groups complete. Its
+reference audit checked 577 completed rows. The four additional partial
+rows link 13 separately verified tests to their source revisions and
+passing logs.
+
+On the same Mac, the 76-case native artifact test binary went from
+38 passed, 36 failed and two ignored at `3acbae73f9` to 55 passed,
+19 failed and two ignored at `a4ec07fe96`. Seventeen cases recovered.
+No passing case started failing. Of 15 failures initially reporting
+an integer selector in `frequencies`, 14 passed. Both the complete
+k-nucleotide CLI test and the 100 and 400 stage test ran. At this revision the
+remaining case in that group reached the launcher assertion in `canonical_hosted_factory_linkage.rs`.
+
+After both launcher changes, `5e2e3c67b7` and the rehearsed #1030
+source tree `7a06784c09` each passed 56, failed 18 and ignored two.
+The same 18 names failed on both. This restored all 15 cases that had
+stopped at the selector and 18 total, with no new failures. The two
+explicit performance runs remain manual. Four failures now reach
+`records_sort-indices(...)`. Other cases still require set conversion,
+optional and enum matching, lexical captures or changes to lowering.
+These results cover the selected tests on macOS.
+
+A private index applied the source increment to both rehearsed layers.
+Independent merges produced the same trees. The launcher change was
+already present on the parent. The MachSuite tree at `4920bf4e27`
+merged cleanly in memory. The original #1031 tip still conflicts in
+`hosts/gpu/examples/polybench_qualification.rs`. The frozen #1000 and
+#1001 heads still have five content conflicts. No source branch was
+rewritten in this rehearsal.
+
+An isolated copy redirected four direct document entry points through
+the checked path. It passed 1,370 of 1,558 engine tests, up from
+1,352 of 1,543. Three existing cases recovered. These covered aliases
+on generator bindings, forward comprehension clauses and structured
+machine states. All 15 added cases passed. The remaining 188 failures
+include gaps in the experiment's own setup. The switch is absent from
+the branch. Those 188 failures and the 19 native failures measure
+different things and cannot be added.
+
+#### Reproduction
+
+The native runs used separate source copies with the same pinned
+toolchain. The large PolyBench qualification archive was excluded.
+The compiled inputs, native test sources and manifests in those copies
+were compared against their Git trees.
+
+```sh
+export MECH_REQUIRE_GPU=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_PROFILE_DEV_DEBUG=0
+export CARGO_BUILD_JOBS=3
+cargo test --locked --offline -p mech-engine --features full_compiler,serde,resident-artifact,mech-core/full --lib --test canonical_source_review --test canonical_source_semantics --test canonical_source_structures --test resident_ekf_artifact_closure --test canonical_source_completion --test canonical_call_literal_context --no-fail-fast --test resident_ekf_program_activation --test resident_ekf_program_execution --test canonical_document_state --test canonical_string_selection
+cargo test --locked --offline -p mech-runtime --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks,compute --test canonical_mixed_resource_planning --lib --test draft16_graph --test canonical_constant_binding --test source_acceptance --test canonical_config_profile --test canonical_call_visibility --test canonical_declaration_handoff --test canonical_source_index --test canonical_document_outputs --test canonical_document_render --test source_document --test standalone_enum_documents --no-fail-fast --test resident_ekf_contract --test config_profile
+cargo test --offline --locked -p mech-runtime --no-default-features --features full_source,resident-routing-source --test canonical_declaration_handoff --test canonical_document_outputs --test canonical_document_render --test canonical_source_index --test source_document --test canonical_config_profile --test config_profile --test source_acceptance --no-fail-fast
+python3 -B scripts/check-program-artifact-contract.py && python3 -B scripts/check-type-system.py && python3 -B -m unittest scripts.tests.test_check_program_artifact_contract scripts.tests.test_check_type_system
+python3 scripts/draft16_progress.py --check --audit-references
+for features in source resident-artifact resident-artifact,quantity-arithmetic compiler full_compiler
+do
+  cargo check --locked --offline -p mech-engine --no-default-features --features "$features" || exit 1
+done
+cargo check --locked --offline -p mech-engine --no-default-features --features semantic-compiler && cargo check --locked --offline -p mech-core --no-default-features --features no_std
+cargo +nightly-2026-03-03 test --locked --offline -p mech-core -p mech-engine -p mech-runtime -p mech-stdlib -p mech-syntax -p mech-gpu --no-default-features --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native-benchmark-policy --test sequence_sort --test string_generators -- --test-threads=1
+cargo +nightly-2026-03-03 test --locked --offline -p mech-core -p mech-engine -p mech-runtime -p mech-stdlib -p mech-syntax -p mech-gpu --no-default-features --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native-benchmark-policy --test canonical_hosted_artifact -- --test-threads=1 --nocapture
+git ls-tree -r --name-only 7e6bf7f6fa -- src/engine/src/source_semantics/ | grep '/typed_.*\.rs$'
+python3 "$HANDOFF/landing/stack_audit.py" --retirement HEAD
+```
+
 ### CI before the provider changes
 
 The [pull request run](https://github.com/mech-lang/mech/actions/runs/52577337185)
