@@ -738,7 +738,27 @@ impl Verify<'_> {
             _ => None,
         };
         let deferred = matches!(binding, Some(catalog::CatalogBinding::Operator(_)));
-        if let Some(operator) = symbol {
+        let membership = symbol.and_then(|op| op.membership(call.inputs.get(1)?));
+        if let Dispatch::IntervalMembership(test) = &call.target {
+            if membership.as_ref() != Some(test.as_ref())
+                || count != 2
+                || *call.signature.result != Kind::Bool
+                || call.signature.writes != Some(0)
+                || call.summary != Summary::local(&call.signature, false)?
+                || call.order != Default::default()
+                || call.conversions != [Destination::Operand; 2]
+                || call
+                    .signature
+                    .inputs
+                    .iter()
+                    .zip(&call.inputs)
+                    .any(|(param, kind)| param.consume || param.kind != *kind)
+            {
+                return Err("inconsistent interval membership".into());
+            }
+        } else if membership.is_some() {
+            return Err("missing interval membership".into());
+        } else if let Some(operator) = symbol {
             let standalone = self
                 .linked
                 .module(self.module)
@@ -1502,7 +1522,7 @@ impl Verify<'_> {
             | Expr::Text(_)
             | Expr::Key(_)
             | Expr::IndexLiteral(_)
-            | Expr::Kind(_) => {}
+            | Expr::Kind(..) => {}
         }
         Ok(())
     }
@@ -2158,6 +2178,55 @@ mod tests {
                 .len(),
             2
         );
+    }
+
+    #[test]
+    fn interval_membership_requires_the_original_domain_and_polarity() {
+        for damage in ["target", "polarity", "domain", "operand", "result"] {
+            let mut module = Module::compile("app", "ok := 2 ∈ ⟨u8:1..4⟩", &[]).unwrap();
+            let Form::Define {
+                value: Expr::Call(_, _, _, site),
+                ..
+            } = &mut module.globals[0].form
+            else {
+                panic!()
+            };
+            let syntax = site.source.clone().unwrap();
+            let mut plan = site.get().unwrap().clone();
+            assert!(matches!(plan.target, Dispatch::IntervalMembership(_)));
+            assert_eq!(plan.inputs[0], Kind::Numeric(NumericKind::scalar(Repr::U8)));
+            match damage {
+                "target" => plan.target = Dispatch::Length,
+                "domain" | "polarity" => {
+                    let source = if damage == "domain" {
+                        "2 ∈ ⟨u8:1..5⟩"
+                    } else {
+                        "2 ∉ ⟨u8:1..4⟩"
+                    };
+                    let other = Module::compile("app", &format!("ok := {source}"), &[]).unwrap();
+                    let Form::Define {
+                        value: Expr::Call(_, _, _, other),
+                        ..
+                    } = &other.globals[0].form
+                    else {
+                        panic!()
+                    };
+                    plan.target = other.get().unwrap().target.clone();
+                }
+                "operand" => plan.inputs[0] = Kind::Numeric(NumericKind::scalar(Repr::U16)),
+                _ => plan.signature.result = Box::new(Kind::String),
+            }
+            *site = Site::at(&syntax);
+            site.set(plan).unwrap();
+            let mut program = Program::default();
+            program.link(module).unwrap();
+            let (at, reason) = program
+                .verify_checked(|site, reason| (site.unwrap().range(), reason))
+                .err()
+                .expect("corrupt interval evidence must fail before graph construction");
+            assert_eq!(at, syntax.range());
+            assert!(reason.contains("interval membership"), "{damage}: {reason}");
+        }
     }
 
     #[test]

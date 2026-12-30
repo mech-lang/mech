@@ -1233,7 +1233,7 @@ impl Closed for Expr {
             | Expr::Key(_)
             | Expr::IndexLiteral(_)
             | Expr::Number(..)
-            | Expr::Kind(_)
+            | Expr::Kind(..)
             | Expr::Bool(_) => true,
             Expr::Name(key) => {
                 if let Some(local) = frame.locals.bindings.get(key) {

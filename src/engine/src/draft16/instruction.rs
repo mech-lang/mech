@@ -291,6 +291,7 @@ pub(crate) enum Dispatch {
     Machine,
     Catalog(Arc<CheckedCatalog>),
     Length,
+    IntervalMembership(Box<crate::source_semantics::IntervalMembership>),
     Component(crate::numeric_storage::Component),
     Linked(String),
     /// Contract before instantiating this invocation’s size arguments.
@@ -1226,7 +1227,9 @@ pub(crate) enum Expr {
     Text(String),
     Key(String),
     Bool(bool),
-    Kind(Box<Kind>),
+    // Arithmetic uses closed bounds. A reified type also preserves
+    // whether the original integer endpoint was inclusive.
+    Kind(Box<Kind>, Option<Box<mech_core::IntegerInterval>>),
     Negate(Box<Expr>, UnarySite),
     Binary(Box<Expr>, String, Box<Expr>, Site<CheckedBinary>),
     Range(

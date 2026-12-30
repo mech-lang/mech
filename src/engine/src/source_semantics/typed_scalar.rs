@@ -476,9 +476,9 @@ impl<'g> Scalars<'g> {
             (Expr::Bool(b), Kind::Bool) => Ok(self
                 .builder
                 .constant(BuiltinSchema::Bool, ValueDataDraft::Bool(*b))),
-            (Expr::Kind(value), Kind::Meta(inner)) if inner == value => {
-                self.builder.checked_kind_value(value, self.syntax)
-            }
+            (Expr::Kind(value, interval), Kind::Meta(inner)) if inner == value => self
+                .builder
+                .checked_kind_value(value, interval.as_deref().copied(), self.syntax),
             (_, Kind::Option(payload)) => {
                 let edge = if let Expr::Empty(checked) = expr {
                     // An absent value cannot witness a size, but its sibling
@@ -1142,6 +1142,14 @@ impl<'g> Scalars<'g> {
                 .collect::<Result<Vec<_>>>()
         };
         match &plan.target {
+            Dispatch::IntervalMembership(test) => {
+                return self.builder.checked_interval_membership(
+                    &inputs()?,
+                    &plan.inputs[0],
+                    **test,
+                    syntax,
+                );
+            }
             Dispatch::Length => {
                 let inputs = inputs()?;
                 let [input] = inputs.as_slice() else {

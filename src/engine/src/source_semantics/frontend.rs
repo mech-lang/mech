@@ -4186,6 +4186,55 @@ struct PatternBinding {
 
 struct KindPaths(BTreeMap<KindId, CanonicalNominalPath>);
 
+/// A reified integer interval is a scalar predicate. Ordinary sets and
+/// maps retain their own membership operations and key conversions.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct IntervalMembership {
+    interval: IntegerInterval,
+    negated: bool,
+}
+
+impl IntervalMembership {
+    pub(crate) fn select(op: CanonicalOperator, interval: IntegerInterval) -> Option<Self> {
+        use CanonicalOperator::*;
+        match op {
+            ElementOf | NotElementOf => Some(Self {
+                interval,
+                negated: op == NotElementOf,
+            }),
+            _ => None,
+        }
+    }
+
+    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+    pub(crate) fn literal_context(
+        &self,
+        number: &crate::draft16::Number,
+    ) -> Option<crate::draft16::NumericKind> {
+        use crate::draft16::{NumericKind, Repr};
+        if !number.is_open_integer_literal() {
+            return None;
+        }
+        let repr = Repr::from_builtin(BuiltinScalarKind::from_schema_body(
+            &self.interval.base_body(),
+        )?)?;
+        repr.domain()?
+            .contains(number.as_integer()?)
+            .then(|| NumericKind::scalar(repr))
+    }
+
+    fn known(&self, body: &SchemaBody, data: Option<&ValueDataDraft>) -> Option<bool> {
+        let inside = if *body == SchemaBody::IntegerInterval(self.interval) {
+            true
+        } else if *body != self.interval.base_body() {
+            false
+        } else {
+            integer_interval_contains_draft(self.interval, data?)
+        };
+        Some(inside != self.negated)
+    }
+}
+
 impl KindPaths {
     fn build(anchor: SourceSemanticAnchor) -> Result<Self, SourceSemanticError> {
         BuiltinScalarKind::ALL
@@ -5383,16 +5432,11 @@ impl SemanticBuilder {
             };
             let right = self.formula(&rhs)?;
             accumulated = Some(
-                if matches!(operator, ElementOf | NotElementOf)
-                    && let Some(interval) = self.constant_integer_interval(right)
+                if let Some(test) = self
+                    .constant_integer_interval(right)
+                    .and_then(|i| IntervalMembership::select(operator, i))
                 {
-                    self.emit_integer_interval_membership(
-                        value,
-                        left_literal,
-                        interval,
-                        operator == NotElementOf,
-                        syntax,
-                    )?
+                    self.emit_integer_interval_membership(value, left_literal, test, syntax)?
                 } else {
                     self.emit_operator(operator, value, right, syntax)?
                 },
@@ -5595,42 +5639,72 @@ impl SemanticBuilder {
         }
     }
 
+    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+    fn checked_interval_membership(
+        &mut self,
+        inputs: &[PendingValue],
+        input: &crate::draft16::Kind,
+        test: IntervalMembership,
+        syntax: &SyntaxNode,
+    ) -> Result<PendingValue, SourceSemanticError> {
+        use mech_core::type_system::quantity::Bounds;
+        let invalid = || {
+            internal(
+                SourceSemanticAnchor::for_node(syntax),
+                "inconsistent interval operand".to_owned(),
+            )
+        };
+        let [value, domain] = inputs else {
+            return Err(invalid());
+        };
+        // Retain the public endpoint even when arithmetic normalized an
+        // exclusive end to its inclusive predecessor during checking.
+        let interval = self
+            .constant_integer_interval(*domain)
+            .ok_or_else(invalid)?;
+        if interval.base_body() != test.interval.base_body()
+            || Bounds::from_interval(interval) != Bounds::from_interval(test.interval)
+        {
+            return Err(invalid());
+        }
+        if !matches!(input, crate::draft16::Kind::Numeric(n) if n.unit.is_scalar()) {
+            return Ok(self.constant(BuiltinSchema::Bool, ValueDataDraft::Bool(test.negated)));
+        }
+        self.emit_integer_interval_membership(
+            *value,
+            None,
+            IntervalMembership { interval, ..test },
+            syntax,
+        )
+    }
+
     fn emit_integer_interval_membership(
         &mut self,
         value: PendingValue,
         literal: Option<&SyntaxNode>,
-        interval: IntegerInterval,
-        negated: bool,
+        test: IntervalMembership,
         syntax: &SyntaxNode,
     ) -> Result<PendingValue, SourceSemanticError> {
         use CanonicalOperator::*;
 
-        let base = interval.base_body();
-        let base_schema =
-            builtin_schema_for_body(&base).expect("integer interval has a builtin base");
-        let actual = self.schema_draft_of(value)?;
+        let IntervalMembership { interval, negated } = test;
+        let base_schema = builtin_schema_for_body(&interval.base_body())
+            .expect("integer interval has a builtin base");
         let member = if let Some(literal) = literal.and_then(bare_decimal) {
             Some(
                 scalar_data(base_schema, &literal)
-                    .is_some_and(|data| integer_interval_contains_draft(interval, &data)),
+                    .is_some_and(|data| integer_interval_contains_draft(interval, &data))
+                    != negated,
             )
-        } else if actual.body == SchemaBody::IntegerInterval(interval) {
-            Some(true)
-        } else if actual.body != base {
-            Some(false)
-        } else if let PendingValue::Constant(index) = value {
-            Some(integer_interval_contains_draft(
-                interval,
-                &self.constants[index].data,
-            ))
         } else {
-            None
+            let data = match value {
+                PendingValue::Constant(index) => Some(&self.constants[index].data),
+                _ => None,
+            };
+            test.known(&self.schema_draft_of(value)?.body, data)
         };
         if let Some(member) = member {
-            return Ok(self.constant(
-                BuiltinSchema::Bool,
-                ValueDataDraft::Bool(member != negated),
-            ));
+            return Ok(self.constant(BuiltinSchema::Bool, ValueDataDraft::Bool(member)));
         }
 
         let (lower, upper, inclusive) = match interval {
@@ -5660,14 +5734,28 @@ impl SemanticBuilder {
             (false, false) => LessThan,
             (false, true) => GreaterThanEqual,
         };
-        let upper = self.emit_operator(upper_comparison, value, upper, syntax)?;
+        // A live predicate reached this point only with an exact base
+        // integer. Its primitive comparisons and Boolean join are fixed.
+        let predicate = |builder: &mut Self, op, a, b| {
+            let name = operator_name(op).0;
+            builder.verify_resolved_operator(name, syntax)?;
+            builder.emit_checked_operation(
+                name,
+                vec![a, b],
+                builtin_schema_draft(BuiltinSchema::Bool),
+                syntax,
+                "operator",
+                None,
+            )
+        };
+        let upper = predicate(self, upper_comparison, value, upper)?;
         let Some(lower) = lower else {
             return Ok(upper);
         };
         let lower = self.constant(base_schema, endpoint(&lower));
         let lower_comparison = if negated { LessThan } else { GreaterThanEqual };
-        let lower = self.emit_operator(lower_comparison, value, lower, syntax)?;
-        self.emit_operator(if negated { Or } else { And }, lower, upper, syntax)
+        let lower = predicate(self, lower_comparison, value, lower)?;
+        predicate(self, if negated { Or } else { And }, lower, upper)
     }
 
     fn conform_dynamic_to_schema(
@@ -7505,12 +7593,16 @@ impl SemanticBuilder {
     fn checked_kind_value(
         &mut self,
         kind: &crate::draft16::Kind,
+        original_interval: Option<IntegerInterval>,
         syntax: &SyntaxNode,
     ) -> Result<PendingValue, SourceSemanticError> {
         let anchor = SourceSemanticAnchor::for_node(syntax);
         let mut paths = KindPaths::build(anchor)?;
         let mut dimensions = DimensionEnvironmentBuilder::new();
-        let expr = paths.checked(kind, &mut dimensions, anchor)?;
+        let expr = match original_interval {
+            Some(interval) => KindExpr::IntegerInterval(interval),
+            None => paths.checked(kind, &mut dimensions, anchor)?,
+        };
         let data = Self::encode_kind_value(expr, dimensions.into_declarations(), &paths, anchor)?;
         Ok(self.constant_exact(SchemaBody::ReifiedType, data))
     }

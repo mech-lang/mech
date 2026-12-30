@@ -1471,7 +1471,7 @@ impl<'a> Frame<'a> {
             }),
             Expr::Bool(b) => Ok(Value::bool(*b)),
             Expr::IndexLiteral(index) => Ok(Value::index(*index)),
-            Expr::Kind(k) => Ok(Value {
+            Expr::Kind(k, _) => Ok(Value {
                 kind: Kind::Meta(k.clone()),
                 data: Data::Kind,
             }),

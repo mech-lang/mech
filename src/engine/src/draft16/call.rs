@@ -876,6 +876,24 @@ impl Frame<'_> {
             // Symbolic operators cannot be shadowed by call aliases. Choose
             // the catalog operation after checking both operands in order.
             let op = if let Some(operator) = symbol {
+                if let [left, right] = raw.as_mut_slice()
+                    && let Some(test) = operator.membership(&right.kind)
+                {
+                    // A bare integer may take the interval's storage kind,
+                    // never its refinement. A value outside the storage
+                    // domain is a nonmember, not a failing narrowing cast.
+                    if let Some(number) = left.number()
+                        && number.is_open()
+                    {
+                        let hint = test.literal_context(number);
+                        *left = Value::numeric(number.resolve(hint.as_ref())?);
+                    }
+                    return self.record_intrinsic(
+                        Dispatch::IntervalMembership(Box::new(test)),
+                        raw,
+                        site,
+                    );
+                }
                 let word = Kind::Numeric(NumericKind::scalar(Repr::U64));
                 if let catalog::CatalogOperator::Symbol(symbol) = operator
                     && crate::source_semantics::logic_operator(symbol, true).is_some()
@@ -1398,6 +1416,7 @@ impl Frame<'_> {
         let inputs = values.iter().map(|v| v.kind.clone()).collect::<Vec<_>>();
         let result = match target {
             Dispatch::Length => Self::known_length(&values[0])?,
+            Dispatch::IntervalMembership(_) => Value::unknown(&Kind::Bool),
             Dispatch::Component(op) => {
                 let [value] = values.as_slice() else {
                     return Err(format!("{} requires one numeric value", op.operation()).into());

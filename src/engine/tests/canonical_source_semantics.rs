@@ -7414,6 +7414,86 @@ answer
     );
 }
 
+#[cfg(all(feature = "resident-artifact", feature = "semantic-compiler", not(feature = "no_std")))]
+#[test]
+fn interval_membership_keeps_exact_literals_and_explicit_operand_kinds() {
+    use mech_engine::draft16::Optimizations;
+    let mut catalog = FunctionCatalogBuilder::new();
+    mech_engine::install_intrinsic_resident(&mut catalog).unwrap();
+    let catalog = catalog.build().unwrap();
+    let upper = u128::MAX;
+    let lower = upper - 1;
+    for (value, domain, inside) in [
+        ("1", "u8:0..2", true),
+        ("1u16", "u8:0..2", false),
+        ("1.0", "u8:0..2", false),
+        ("-1", "u8:0..2", false),
+        ("256", "u8:0..=255", false),
+        ("-128", "i8:-128..0", true),
+        ("1⟨u8:0..2⟩", "u8:0..2", true),
+        ("1⟨u8:0..2⟩", "u8:0..3", false),
+        (
+            &lower.to_string(),
+            &format!("u128:{upper}..={upper}"),
+            false,
+        ),
+        (&upper.to_string(), &format!("u128:{upper}..={upper}"), true),
+    ] {
+        for (op, invert) in [("∈", false), ("∉", true)] {
+            let expression = format!("{value} {op} ⟨{domain}⟩\n");
+            let expected = ValueDataDraft::Bool(inside != invert);
+            execute_document(&expression, [(Vec::new(), expected.clone())]);
+            for prefix in ["", "d<m> := 1\n"] {
+                let source = format!("{prefix}{expression}");
+                let doc = document(&source);
+                for options in [Optimizations::NONE, Optimizations::ALL] {
+                    let (graph, _) = CanonicalSourceFrontend
+                        .compile_document_projection_with_grants(
+                            "app",
+                            &doc,
+                            None,
+                            &Default::default(),
+                            &Default::default(),
+                            &Default::default(),
+                            options,
+                            None,
+                            None,
+                            None,
+                            |_, _| Ok(None),
+                        )
+                        .unwrap_or_else(|e| panic!("{source}: {e}"));
+                    let output = graph
+                        .document_outputs()
+                        .iter()
+                        .find(|b| b.kind == mech_engine::SourceDocumentOutputKind::Program)
+                        .unwrap()
+                        .output as usize;
+                    let original = graph.compile_artifact().unwrap();
+                    let bytes =
+                        mech_engine::encode_program_artifact_bytecode_v1(&original).unwrap();
+                    let decoded = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+                    for artifact in [&original, &decoded] {
+                        let mut instance = activate(
+                            ReactiveInstanceId::new(0x588, 1),
+                            artifact,
+                            &catalog,
+                            &ActivationFacts::default(),
+                        )
+                        .unwrap_or_else(|e| panic!("{source}: {e:?}"));
+                        instance.turn(&[]).unwrap();
+                        let actual = instance
+                            .copied_output(output)
+                            .unwrap()
+                            .canonical_data_draft()
+                            .unwrap();
+                        assert_eq!(actual, expected, "{source}");
+                    }
+                }
+            }
+        }
+    }
+}
+
 #[cfg(feature = "resident-artifact")]
 #[test]
 fn fixed_integer_interval_membership_checks_live_endpoints() {

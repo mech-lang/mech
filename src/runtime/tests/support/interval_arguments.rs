@@ -6,6 +6,31 @@ const GET: &str = "get(x<[f64]:1,*n>, i<u64:1..=n>) => <f64> := x[i].";
 const TAKE: &str = "take(width<u64>, i<u64:1..=width>) => <u64> := i.";
 
 #[test]
+fn interval_membership_tracks_live_both_polarities_across_modules() {
+    cpu(|ex, opt| {
+        let deps = [
+            ("length", "scale(x<m>) => <m> := x.\n<+ scale"),
+            ("lib", "+> length/scale\n<+ scale"),
+        ];
+        for prefix in ["", "d<m> := 1\n", "+> lib/scale\n"] {
+            for (op, inverse) in [("∈", false), ("∉", true)] {
+                let source = format!(
+                    "{prefix}⟨display⟩ := ⟨u64:2..4⟩\n~n<u64> := 1\n~> tick {{ n += 1u64 }}\nresult := n {op} ⟨display⟩\nresult"
+                );
+                on_modules(ex, opt, &source, Default::default(), &deps, |rt| {
+                    for (turn, inside) in [false, true, true, false].into_iter().enumerate() {
+                        if turn > 0 {
+                            rt.step_active_program().unwrap();
+                        }
+                        assert_eq!(output(rt), Data::Bool(inside != inverse), "{source}");
+                    }
+                });
+            }
+        }
+    });
+}
+
+#[test]
 fn forwarding_preserves_the_input_axis_across_modules() {
     cpu(forwarded)
 }

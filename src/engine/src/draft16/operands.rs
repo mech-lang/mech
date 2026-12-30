@@ -611,9 +611,18 @@ impl Module {
                 let name = key.identifier().ok_or_else(|| unsupported(n))?;
                 Ok(Expr::Key(text(name.syntax())?))
             }
-            Some(Value::KindAnnotation(k)) => Ok(Expr::Kind(Box::new(
-                self.kinds.resolve(&kirby(k.syntax())?)?,
-            ))),
+            Some(Value::KindAnnotation(k)) => {
+                let kind = self.kinds.resolve(&kirby(k.syntax())?)?;
+                let interval = self.types.literal_interval(&k);
+                if let Some(i) = interval
+                    && catalog::platform_kind(&mech_core::KindExpr::IntegerInterval(i))? != kind
+                {
+                    return Err(
+                        CheckError::from("inconsistent reified interval").occurrence(k.syntax())
+                    );
+                }
+                Ok(Expr::Kind(Box::new(kind), interval.map(Box::new)))
+            }
             Some(Value::String(s)) => {
                 Ok(Expr::Text(s.decoded_text().ok_or_else(|| unsupported(n))?))
             }

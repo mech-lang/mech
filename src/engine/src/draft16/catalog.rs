@@ -110,6 +110,28 @@ pub(super) enum CatalogOperator {
     Vertical,
 }
 
+impl CatalogOperator {
+    /// Only syntax with a type-valued right operand can name an interval
+    /// predicate. Never grant a callable name or reinterpret a set key.
+    pub(super) fn membership(
+        self,
+        right: &Kind,
+    ) -> Option<crate::source_semantics::IntervalMembership> {
+        let (Self::Symbol(op), Kind::Meta(domain)) = (self, right) else {
+            return None;
+        };
+        let Kind::Numeric(number) = domain.as_ref() else {
+            return None;
+        };
+        if !number.unit.is_scalar() {
+            return None;
+        }
+        let base = number.repr.builtin()?.schema_body();
+        let interval = number.interval.as_ref()?.as_interval(&base)?;
+        crate::source_semantics::IntervalMembership::select(op, interval)
+    }
+}
+
 pub(super) fn operator_name<'a>(
     op: CatalogOperator,
     mut inputs: impl Iterator<Item = &'a Kind>,
