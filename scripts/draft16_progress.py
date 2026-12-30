@@ -88,6 +88,21 @@ def progress(rows):
     }
 
 
+def temporal_score(rows):
+    """Additional obligations under C-0603. Keep historical group counts comparable."""
+    cases = {r["locator"]: r for r in rows if r["locator"].startswith("C-0603.temporal")}
+    expected = {f"C-0603.temporal{i:02}" for i in range(1, 23)}
+    if cases.keys() != expected:
+        raise ValueError("Expected exactly T01–T22 under C-0603")
+    for locator, row in cases.items():
+        number = locator[-2:]
+        if row["section"] != "11.9.3" or not row["case"].startswith(f"T{number} "):
+            raise ValueError(f"{locator} needs its matching §11.9.3 case")
+        issue_number(row)
+    done = sum(r["stage"] in COMPLETE for r in cases.values())
+    return f"**Temporal coeffects** · {done} of 22 cases complete · {22 - done} open"
+
+
 def case_report(rows, groups, locator):
     """Show all evidence needed to earn a single group, including related setup."""
     index = {row["locator"]: row for row in rows}
@@ -256,7 +271,9 @@ def audit_references(rows, groups, report, lookup=rust_functions):
     count = 0
     for row in rows:
         locator = row["locator"]
-        if groups.get(group_for(locator)) != "complete":
+        if groups.get(group_for(locator)) != "complete" and not (
+            locator.startswith("C-0603.temporal") and row["stage"] in COMPLETE
+        ):
             continue
         count += 1
         revision = row["revision"]
@@ -341,6 +358,8 @@ def main():
     current = progress(rows)
     table = section_table(rows, current)
     print(score(current))
+    temporal = temporal_score(rows)
+    print(temporal)
     if args.audit_references:
         try:
             report = (ROOT / LEDGER).with_suffix(".md").read_text(encoding="utf-8")
@@ -382,6 +401,7 @@ def main():
         if matches != 1:
             parser.error("Expected exactly one work list progress marker")
         for marker, content in (
+            ("temporal", temporal),
             ("outcomes", outcome_table(rows, current)),
             ("sections", table),
             ("issues", issue_table(rows, current)),

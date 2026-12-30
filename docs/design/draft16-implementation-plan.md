@@ -5,6 +5,25 @@
 <!-- draft16-progress -->
 **99.6% verified** · 282 of 283 groups complete · 1 partial · 0 unverified
 
+<!-- draft16-temporal -->
+**Temporal coeffects** · 0 of 22 cases complete · 22 open
+<!-- /draft16-temporal -->
+
+**Scope added December 30, 2026** · Proposal A adds §11.9.3 T01–T22 to
+C-0603 under [#1032](https://github.com/mech-lang/mech/issues/1032). The
+original 283 groups keep their IDs and denominator. Earlier results give
+no credit for these 22 cases. Each needs production evidence on the rebuilt
+type-system candidate and another check after the array layer lands.
+
+First compare the [fixed rate](../../src/engine/tests/fixtures/temporal/03-fixed-call.mec)
+with the [tick writer](../../src/engine/tests/fixtures/temporal/04-live-call.mec).
+Require the exact argument and writer diagnostic, a successful incremental
+edit back to the control and identical results through a decoded interface.
+Then verify event bounds, current samples, callbacks, aliases and rollback.
+Compare source, artifacts and bytecode with optimization off and on. Record
+actual placement, state, deliveries and retry. A parser pass earns no credit.
+Use `python3 scripts/draft16_progress.py --case C-0603` for individual cases.
+
 Each required group in the [case ledger](measurements/draft16-platform.csv)
 counts once. A group earns credit when its parent and **every** recorded
 subcase have a completed outcome, test, observation and revision. An expected

@@ -1,0 +1,2 @@
+identity(x<u64>) => <u64 ~ :fixed> := x.
+identity(60u64)
