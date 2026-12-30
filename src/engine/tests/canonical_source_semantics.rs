@@ -2023,6 +2023,60 @@ fn canonical_document_fixture_corpus_has_an_explicit_engine_disposition() {
     }
 }
 
+#[cfg(all(
+    feature = "semantic-compiler",
+    feature = "resident-artifact",
+    not(feature = "no_std")
+))]
+#[test]
+fn live_exports_precede_inline_slots_in_declaration_order() {
+    use mech_engine::draft16::{Optimizations, Program};
+    let source = "<amount> := <f64>\nident(x<f64>) => <f64> := x.\nz := 2<m>\na := 1\n<+ z\n<+ ident\n<+ <amount>\n<+ a\n\nResult {a}.\n";
+    let doc = document(source);
+    let mut catalog = FunctionCatalogBuilder::new();
+    mech_engine::install_intrinsic_resident(&mut catalog).unwrap();
+    let catalog = std::sync::Arc::new(catalog.build().unwrap());
+    let frontend = CanonicalSourceFrontend::default();
+    let module = frontend
+        .check_module(&doc, "app", &[], Some(catalog.clone()))
+        .unwrap();
+    let mut program = Program::default();
+    program.link(module).unwrap();
+    for options in [Optimizations::NONE, Optimizations::ALL] {
+        let graph = frontend
+            .compile_checked_roots(
+                &[(0, "app", doc.clone())],
+                &program,
+                catalog.clone(),
+                options,
+            )
+            .unwrap();
+        let exports = graph.document_exports();
+        assert_eq!(exports.len(), 2);
+        let inline = graph
+            .document_outputs()
+            .iter()
+            .find(|out| out.kind == mech_engine::SourceDocumentOutputKind::Inline)
+            .unwrap();
+        assert_eq!(inline.output, 3);
+        let artifact = graph.compile_artifact().unwrap();
+        let encoded = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
+        let decoded = mech_engine::decode_program_artifact_bytecode_v1(&encoded).unwrap();
+        for (index, name) in [(1, "z"), (2, "a")] {
+            assert_eq!(exports[index - 1].name, name);
+            assert_eq!(exports[index - 1].output as usize, index);
+            let range = graph.source_map().outputs[index].range;
+            assert_eq!(
+                range.start,
+                TextSize((source.find(&format!("<+ {name}")).unwrap() + 3) as u32)
+            );
+            assert_eq!(decoded.outputs()[index].name, name);
+        }
+        assert!(decoded.slot_unit_key(decoded.outputs()[1].source).is_some());
+        assert_eq!(decoded.outputs()[2].source, decoded.outputs()[3].source);
+    }
+}
+
 #[test]
 fn resolver_declarations_are_metadata_and_exports_have_artifact_outputs() {
     let compiled = CanonicalSourceFrontend

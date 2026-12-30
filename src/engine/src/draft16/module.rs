@@ -1,5 +1,6 @@
 use super::*;
 use crate::source_semantics::{Declarations, ImportedContext, Role, recursive};
+use mech_syntax::document::{AstNode, ExportDeclarationSyntax};
 
 type ReadResolver<'a> =
     dyn FnMut(&str, &str) -> Result<Option<(String, mech_core::SchemaDraft)>> + 'a;
@@ -224,7 +225,11 @@ impl Module {
                         resolve,
                     )
                     .map_err(|e| format!("{name}:{line}: {e}"))?,
-                Form::Export(s) => m.selections.push(s),
+                Form::Export(s) => {
+                    let site =
+                        ExportDeclarationSyntax::cast(node).ok_or("missing export declaration")?;
+                    m.selections.push((s, site));
+                }
                 Form::Handler { event, statements } => {
                     m.handler_positions.insert(event.clone(), globals.len());
                     m.schedule.push((event.clone(), stmt.node));
@@ -1111,7 +1116,7 @@ impl Module {
             self.host_inputs.retain(|(name, _)| {
                 !self.declared_inputs.contains_key(name)
                     || direct.contains(name)
-                    || self.selections.contains(name)
+                    || self.selections.iter().any(|(item, _)| item == name)
             });
         }
         // An inner operand can settle a type before the outer input.
@@ -1126,7 +1131,7 @@ impl Module {
             }
         }
         self.writes = writes;
-        for item in &self.selections {
+        for (item, _) in &self.selections {
             if let Some(name) = bracketed(item) {
                 self.exports
                     .kinds
@@ -1250,6 +1255,14 @@ impl Module {
             Export::Function(f) => Some(f),
             _ => None,
         }
+    }
+
+    /// Keep the source order and anchors of live value exports. Type and
+    /// callable exports are interface entries and consume no output slots.
+    pub(crate) fn value_exports(&self) -> impl Iterator<Item = &ExportDeclarationSyntax> {
+        self.selections.iter().filter_map(|(name, site)| {
+            matches!(self.exports.values.get(name), Some(Export::Value(_))).then_some(site)
+        })
     }
 
     pub(crate) fn is_recursive(&self, name: &str) -> bool {

@@ -1064,9 +1064,9 @@ fn reject_isolated_nominal_declarations(units: &[DocumentUnit]) -> Result<(), So
 
 /// Publish lexical exports from the actual producer edges. Both the
 /// name and the output ordinal survive the resolver's value handoff.
-pub(super) fn publish_document_exports(
+pub(super) fn publish_document_exports<'a>(
     builder: &mut SemanticBuilder,
-    exports: &[ExportDeclarationSyntax],
+    exports: impl IntoIterator<Item = &'a ExportDeclarationSyntax>,
     mut resolve: impl FnMut(
         &mut SemanticBuilder,
         &str,

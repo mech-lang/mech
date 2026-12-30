@@ -1110,10 +1110,21 @@ impl<'a, 'd> Inliner<'a, 'd> {
                         output_keys.insert(result.output, key);
                     }
                     document_outputs.push(result);
+                    // Detached hosts select their own outputs. A live document
+                    // publishes its checked values before inline and fence slots.
+                    let live = module.planning_reads.is_none();
                     document_exports = document_lowering::publish_document_exports(
                         &mut self.builder,
-                        exports,
-                        |_, name, site| match env.values.get(name) {
+                        exports
+                            .iter()
+                            .chain(module.value_exports().filter(|_| live)),
+                        |builder, name, site| match env.values.get(name) {
+                            Some(Operand::Value(edge, kind, _)) if live => {
+                                if let Some(key) = Self::output_identity(kind, site)? {
+                                    output_keys.insert(builder.outputs.len() as u32, key);
+                                }
+                                Ok(Some(*edge))
+                            }
                             Some(Operand::Value(edge, kind, _))
                                 if !kind.affine() && aggregates::storage_key(kind).is_none() =>
                             {

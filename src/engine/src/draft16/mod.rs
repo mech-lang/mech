@@ -348,7 +348,7 @@ pub struct Module {
     pub(crate) declarations: Vec<crate::source_semantics::PendingNominalDeclaration>,
     pub(crate) imported_enum_qualifiers: BTreeMap<mech_core::NominalKey, String>,
     exports: Interface,
-    selections: Vec<String>,
+    selections: Vec<(String, mech_syntax::document::ExportDeclarationSyntax)>,
     locations: BTreeMap<String, usize>,
     catalog: crate::source_semantics::CatalogScope,
     builtins: BTreeMap<String, mech_core::FunctionExport>,
