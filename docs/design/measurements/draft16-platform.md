@@ -7073,6 +7073,163 @@ hit a path limit. A
 exceeded two minutes. These results predate this set of changes.
 
 
+### Linked roots share one compiler path
+
+At `305ec58afe`, adding `tag<m> := 1` after a graph import
+changed the compiler path. Both example programs above then failed
+at import checking. Selecting the search modules directly exposed a
+second failure in weighted search. The union of a stored open set and
+a fixed row key failed when matching their widths. Neither failure
+reached execution. Both programs now return true with and without
+the extra declaration. The standard library sources are unchanged.
+
+* `9b80212f18` shares the conversion at the call boundary.
+  `SemanticBuilder::resolve_declared_call_context` and
+  `Module::select_call` use `row_set_peer` through the ordinary and
+  checked schema projections. The existing `widens_row_set` relation
+  decides whether just one formal parameter can widen. The stored
+  producer, recorded argument and row domain keep their exact kind.
+  `store_member` conforms a set to its destination after the fixed
+  producer has been materialized. Both argument orders work. Changing
+  the tag, integer sign or opposing fixed width still fails.
+* `3454658bcf` stops binding a nested selector to the outer
+  group. `check_source_modules` and `preflight_linked_imports` use
+  `nested_selector` and `require_named_export`. Each occurrence reaches
+  `Module::import_resolved` with the leaf and producer selected by the
+  resolver. `check_resolved_module` delegates to
+  `check_resolved_module_with_selectors` for existing callers. Two
+  distinct functions named `step` now compose to give 13 before and
+  after decoding. Missing private exports fail before host planning.
+* `60f94726ec` replaces the scalar-only return from
+  `checked_observation_schema`. In a local trial of the linked route,
+  adding a second constant root to a matrix read caused an explicit
+  kind error. `Module::bind_view` now checks the provider schema and
+  retains it for the emitted observation. The ordinary caller and the
+  linked module share the planned value cache. The scalar callback
+  APIs delegate through `scalar_read_schemas`. A 1×2, 2×1 or 2×3
+  observation keeps its schema key and result order after decoding.
+* `7da39615f8` removes the call to `needs_type_environment`
+  from `compile_canonical_graph_document`. In compiler builds every
+  linked request goes through `check_source_modules`. Source-only
+  builds keep `compile_linked_resolved_roots` for ordered requests.
+  Both retain the resolver, dependency hashes, caller order and
+  planning limit. A CLI, rooted or interactive caller needs no flag.
+
+Three additional controls explain the change to linked requests.
+
+1. A hidden module exports a live reading and a function. The old
+   unchecked route could plan a hidden turn for the function alone.
+   The first trial of the checked route rejected the reading as well.
+   `preflight_ordered_dependencies` now follows selected value imports
+   from each requested root through direct and re-exported bindings.
+   `SourceImportDeclaration::selected_binding` also supplies the names
+   for `canonical_import_values`. The decoded interface determines
+   the final role and the live graph. The reading plans once, supplies
+   21 then 4 and creates no extra public output. The function alone
+   cannot start a hidden turn.
+2. Before the alias check, renaming a value as `<alias>` made one
+   provider request before rejection. `Module::check_selector_alias`
+   now checks both early admission and module binding. A role mismatch
+   or a collision with a live value leads to zero plans and zero
+   reads. Selecting the same origin twice remains valid.
+3. The first interactive trial returned a result but dropped `seed`.
+   `with_interactive_bindings` carries the request to `emit_body`,
+   which publishes eligible root locals and `ans` without exposing
+   the defining module. Direct planning, compilation and bytecode
+   reload give 7, 14 and 14 for `seed`, `answer` and `ans`. The
+   ordered product still publishes `answer` alone.
+
+The wider run found a separate failure in the frozen EKF tests.
+At `305ec58afe`, `rejected_artifact_execution_appends_without_publication`
+already recorded an execution error where the test expected an
+integrity error. The frozen source uses the ordinary document API.
+It never enters the linked request above. The 15 finite-result checks
+recorded in `d9680a955d` run before the three Boolean assertions.
+The old activation expectation counted only the other 24 steps.
+
+At `41855cb319`, the activation test locates each finite guard
+exactly once. Checked and unchecked execution run 39 and 36 nodes.
+NaN and both infinities fail at the motion Jacobian's finite guard
+in either mode. The recorder reports `Execution` and `ResidentKernel`.
+A separate finite-input control replaces a predicate with false for
+one test turn, restores it and verifies `Integrity` and
+`ResidentIntegrity`. Both failures preserve the epoch and state.
+Valid retries agree with fresh instances. The 4,096-step trajectory
+still matches source, decoded bytecode, the independent EKF control
+and the expected hash. These changes affect tests only. They leave
+the [IEEE intermediates policy](https://github.com/mech-lang/mech/issues/1075)
+unchanged.
+
+Changes from `git diff --numstat 305ec58afe 41855cb319` are grouped
+below. Inline Rust tests and Python mutation tests count as tests.
+
+| Revision | Production +/− | Tests +/− | Checker +/− |
+| --- | ---: | ---: | ---: |
+| `9b80212f18` | 107/24 | 113/0 | 0/0 |
+| `3454658bcf` | 189/47 | 74/0 | 32/2 |
+| `60f94726ec` | 95/27 | 29/3 | 6/1 |
+| `7da39615f8` | 185/60 | 230/24 | 71/10 |
+| `41855cb319` | 0/0 | 161/40 | 0/0 |
+| Combined diff | 568/150 | 607/67 | 109/13 |
+
+The retirement audit still reports three of seven original files.
+Their current sizes are 2,044 lines in `typed_calls.rs`, 1,656 in
+`typed_scalar.rs` and 1,283 in `typed_aggregates.rs`. The pinned
+inventory was 4,754 lines in seven files. The audit found seven
+references at each of the first three revisions and six at the last
+two. Single-document `compile_projection` still selects by
+`needs_type_environment`. The checked expression, aggregate and call
+emitters, ordinary document traversal and module checks still make
+independent decisions. The work to retire them, verify the remaining
+profiles and qualify the stack keeps C-0603 partial under
+[#1034](https://github.com/mech-lang/mech/issues/1034).
+
+The final local runs passed 1,386 engine tests, 1,727 runtime tests and
+216 CLI tests. One manual runtime profiler was ignored. The 390 graph
+tests took 125.41 seconds. The 26 EKF activation, execution and recording
+tests are included in those totals. Both architecture checks, their 80
+unit tests and the seven build profiles passed. The reference audit
+checked 577 completed evidence entries from 88 revisions. A separate
+comparison verified execution of all 12 test names cited in the seven
+new partial entries. The overall count remains 282 of 283 groups.
+
+```sh
+export MECH_REQUIRE_GPU=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_PROFILE_DEV_DEBUG=0
+cargo test --locked --offline -p mech-engine --features full_compiler,serde,resident-artifact,mech-core/full --lib --test canonical_source_review --test canonical_source_semantics --test canonical_source_structures --test resident_ekf_artifact_closure --test canonical_source_completion --test canonical_call_literal_context --no-fail-fast
+cargo test --locked --offline -p mech-runtime --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks,compute --test canonical_mixed_resource_planning --lib --test draft16_graph --test canonical_constant_binding --test source_acceptance --test canonical_config_profile --test canonical_call_visibility --test canonical_declaration_handoff --test canonical_source_index --test canonical_document_outputs --test canonical_document_render --test source_document --test standalone_enum_documents --no-fail-fast
+cargo test --locked --offline -p mech-runtime --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks,compute --test resident_ekf_contract
+cargo test --locked --offline -p mech-engine --features full_compiler,serde,resident-artifact,mech-core/full --test resident_ekf_program_execution --test resident_ekf_program_activation --no-fail-fast
+cargo test --offline --locked -p mech --no-default-features --features run,build,cranelift_build,draft16-native,draft16-gpu,pretty_print --lib --test draft16_run --test mech_cli_host --no-fail-fast -- --test-threads=2
+for features in source resident-artifact resident-artifact,quantity-arithmetic compiler full_compiler
+do
+  cargo check --locked --offline -p mech-engine --no-default-features --features "$features" || exit 1
+done
+for features in full_source full_compiler
+do
+  cargo check --locked --offline -p mech-runtime --no-default-features --features "$features" || exit 1
+done
+python3 -B scripts/check-program-artifact-contract.py
+python3 -B scripts/check-type-system.py
+python3 -B -m unittest scripts.tests.test_check_program_artifact_contract scripts.tests.test_check_type_system
+python3 scripts/draft16_progress.py --check --audit-references
+git ls-tree -r --name-only 7e6bf7f6fa -- src/engine/src/source_semantics/ | grep '/typed_.*\.rs$'
+python3 "$HANDOFF/landing/stack_audit.py" --retirement HEAD
+```
+
+The [hosted run for 305ec58afe](https://github.com/mech-lang/mech/actions/runs/52652745427)
+preceded these changes. The [native policy tests](https://github.com/mech-lang/mech/actions/runs/52652745427/job/162941819875)
+had 63 passes, ten failures and two ignored. The
+[public CLI job](https://github.com/mech-lang/mech/actions/runs/52652745427/job/162941819898)
+expected three tests and selected the same 101 names as the parent
+rehearsal. The [architecture job](https://github.com/mech-lang/mech/actions/runs/52652745427/job/162941819692)
+stopped on formatting, which also failed the static contracts summary.
+The [native codegen contract](https://github.com/mech-lang/mech/actions/runs/52652745427/job/162941723351)
+flagged fixture and process changes. The [Windows checkout](https://github.com/mech-lang/mech/actions/runs/52652745427/job/162941819753)
+exceeded path limits. The [hosted application checkout](https://github.com/mech-lang/mech/actions/runs/52652745427/job/162941819911)
+timed out. At 20:34 EST on 29 December, 35 jobs had passed,
+seven had failed, one dependent job was skipped and the native plan
+was running. Qualification on a new integration base remains open.
+
 ### CI before the provider changes
 
 The [pull request run](https://github.com/mech-lang/mech/actions/runs/52577337185)
