@@ -153,8 +153,12 @@ pub(crate) struct GeneratorAnnotation {
 pub(crate) struct GeneratorLayout {
     anchor: SourceSemanticAnchor,
     subject: crate::draft16::Kind,
-    pub(crate) slots: CollectionPattern<Option<Box<GeneratorAnnotation>>, u32>,
-    names: Vec<String>,
+    pub(crate) slots: CollectionPattern<
+        Option<Box<GeneratorAnnotation>>,
+        crate::MatchPatternValue<Box<(SchemaDraft, ValueDataDraft)>>,
+    >,
+    pub(crate) names: Vec<String>,
+    pub(crate) comparisons: Vec<(crate::draft16::Expr, crate::draft16::Kind)>,
 }
 
 impl GeneratorLayout {
@@ -167,6 +171,16 @@ impl GeneratorLayout {
         pattern: &crate::draft16::GeneratorPattern,
         subject: &crate::draft16::Kind,
     ) -> crate::draft16::CheckResult<Self> {
+        Self::resolve_in(module, pattern, subject, &BTreeMap::new())
+    }
+
+    pub(crate) fn resolve_in(
+        module: Option<&crate::draft16::Module>,
+        pattern: &crate::draft16::GeneratorPattern,
+        subject: &crate::draft16::Kind,
+        preceding: &BTreeMap<String, crate::draft16::Kind>,
+    ) -> crate::draft16::CheckResult<Self> {
+        use crate::MatchPatternValue as Operand;
         let node = pattern.syntax.syntax();
         let anchor = SourceSemanticAnchor::for_node(node);
         let mut builder = SemanticBuilder::new(anchor);
@@ -187,7 +201,32 @@ impl GeneratorLayout {
             })
             .collect::<Result<BTreeMap<_, _>, SourceSemanticError>>()?;
         let schema = SemanticBuilder::checked_frame_schema(subject, node)?;
+        // Only bindings established by earlier qualifiers compare here.
+        // An outer variable with the same spelling is shadowed as usual.
         let mut names = BTreeMap::new();
+        let mut locals = Vec::new();
+        let mut comparisons = Vec::new();
+        for name in &pattern.names {
+            if let Some(kind) = preceding.get(name) {
+                let id = builder.inputs.len();
+                builder.inputs.push(PendingInput {
+                    name: name.clone(),
+                    schema: SemanticBuilder::checked_frame_schema(kind, node)?.into(),
+                    anchor,
+                });
+                names.insert(
+                    name.clone(),
+                    PendingValue::Input(
+                        u32::try_from(id)
+                            .map_err(|_| unsupported(node, "too many comparison inputs"))?,
+                    ),
+                );
+                comparisons.push((crate::draft16::Expr::Name(name.clone()), kind.clone()));
+            } else {
+                locals.push(name.clone());
+            }
+        }
+        let mut expressions = Vec::new();
         let layout = builder.collection_pattern_in(
             &pattern.syntax,
             &schema,
@@ -195,7 +234,7 @@ impl GeneratorLayout {
             &mut PatternScope {
                 names: &mut names,
                 checked: Some(&checked),
-                samples: None,
+                samples: Some(&mut expressions),
             },
         )?;
         let invalid = || {
@@ -204,16 +243,32 @@ impl GeneratorLayout {
                 "a generator requires lexical bindings and local comparisons",
             )
         };
-        if !builder.inputs.is_empty()
+        if builder.inputs.len() != comparisons.len() + expressions.len()
             || names.len() != pattern.names.len()
-            || builder.nodes.len() != names.len()
+            || builder.nodes.len() != locals.len()
         {
             return Err(invalid().into());
+        }
+        for ((_, kind), input) in comparisons.iter_mut().zip(&builder.inputs) {
+            if *kind == crate::draft16::Kind::Dynamic {
+                *kind = crate::draft16::payload_kind(
+                    &input.schema.body,
+                    &input.schema.dimension_parameters,
+                )
+                .map_err(|_| invalid())?;
+            }
+        }
+        for expr in expressions {
+            let schema = &builder.inputs[comparisons.len()].schema;
+            let kind = crate::draft16::payload_kind(&schema.body, &schema.dimension_parameters)
+                .map_err(|_| invalid())?;
+            let operand = module.ok_or_else(invalid)?.resolve_operand(expr.syntax())?;
+            comparisons.push((operand, kind));
         }
         let mut next = 0;
         let slots = layout.try_map(
             &mut |local, value| {
-                let name = pattern.names.get(local as usize).ok_or_else(invalid)?;
+                let name = locals.get(local as usize).ok_or_else(invalid)?;
                 if local != next || names.get(name) != Some(value) {
                     return Err(invalid());
                 }
@@ -229,16 +284,57 @@ impl GeneratorLayout {
                 Ok((local, binding))
             },
             &mut |value| match value {
-                PendingValue::Node(index) if (*index as usize) < names.len() => Ok(*index),
+                PendingValue::Node(index) if (*index as usize) < locals.len() => {
+                    Ok(Operand::Binding(*index))
+                }
+                PendingValue::Input(index) if (*index as usize) < comparisons.len() => Ok(
+                    Operand::Input(u16::try_from(*index).map_err(|_| invalid())?),
+                ),
+                PendingValue::Constant(index) => {
+                    let literal = builder.constants.get(*index).ok_or_else(invalid)?;
+                    if literal.embedded_constant.is_some() {
+                        return Err(invalid());
+                    }
+                    Ok(Operand::Literal(Box::new((
+                        literal.schema.as_ref().clone(),
+                        literal.data.clone(),
+                    ))))
+                }
                 _ => Err(invalid()),
             },
         )?;
         Ok(Self {
             anchor,
             subject: subject.clone(),
-            names: pattern.names.clone(),
+            names: locals,
+            comparisons,
             slots,
         })
+    }
+
+    pub(crate) fn infer_element(
+        &mut self,
+        peer: &crate::draft16::Kind,
+        syntax: &SyntaxNode,
+    ) -> Result<(), SourceSemanticError> {
+        if self.subject == crate::draft16::Kind::Dynamic
+            && let CollectionPattern::Bind { schema, .. } = &mut self.slots
+            && schema.is_none()
+        {
+            *schema = Some(Box::new(GeneratorAnnotation {
+                kind: peer.clone(),
+                schema: SemanticBuilder::checked_frame_schema(peer, syntax)?,
+            }));
+        }
+        Ok(())
+    }
+
+    pub(crate) fn has_external_comparisons(&self) -> bool {
+        let mut found = false;
+        self.slots.visit_operands(&mut |_, _| {}, &mut |value| {
+            found |= !matches!(value, crate::MatchPatternValue::Binding(_));
+        });
+        found
     }
 
     pub(crate) fn belongs_to(
@@ -246,9 +342,15 @@ impl GeneratorLayout {
         pattern: &crate::draft16::GeneratorPattern,
         subject: &crate::draft16::Kind,
     ) -> bool {
+        let mut used = BTreeSet::new();
+        self.slots.visit_operands(&mut |_, _| {}, &mut |value| {
+            if let crate::MatchPatternValue::Input(id) = value {
+                used.insert(*id as usize);
+            }
+        });
         self.anchor == SourceSemanticAnchor::for_node(pattern.syntax.syntax())
             && self.subject == *subject
-            && self.names == pattern.names
+            && used.into_iter().eq(0..self.comparisons.len())
     }
 }
 
@@ -1550,6 +1652,7 @@ impl SemanticBuilder {
         source: PendingValue,
         pattern: &PatternSyntax,
         layout: &GeneratorLayout,
+        comparisons: &[PendingValue],
         start: usize,
         events: &mut Vec<(usize, Qualifier)>,
     ) -> Result<BTreeMap<String, PendingValue>, SourceSemanticError> {
@@ -1557,7 +1660,25 @@ impl SemanticBuilder {
         let base = self.nodes.len() as u32;
         let mut names = BTreeMap::new();
         let element = self.generator_element(source, node)?;
-        let pattern = layout.slots.try_map_with(
+        let literals =
+            layout
+                .slots
+                .try_map(&mut |i, field| Ok((i, field.clone())), &mut |operand| {
+                    Ok::<_, SourceSemanticError>(match operand {
+                        crate::MatchPatternValue::Input(id) => {
+                            *comparisons.get(*id as usize).ok_or_else(|| {
+                                internal(layout.anchor, "missing generator comparison".into())
+                            })?
+                        }
+                        crate::MatchPatternValue::Binding(index) => {
+                            PendingValue::Node(base + *index)
+                        }
+                        crate::MatchPatternValue::Literal(value) => {
+                            self.constant_draft(value.0.clone(), value.1.clone())
+                        }
+                    })
+                })?;
+        let pattern = literals.try_map_with(
             &element,
             &|parent, step| pattern_component(parent, step, node),
             &mut |local, annotation, actual| {
@@ -1573,7 +1694,7 @@ impl SemanticBuilder {
                 names.insert(name.clone(), value);
                 Ok::<_, SourceSemanticError>((index - start as u32, value))
             },
-            &mut |local| Ok(PendingValue::Node(base + *local)),
+            &mut |value| Ok(*value),
         )?;
         events.push((self.nodes.len(), Qualifier::Generator { source, pattern }));
         Ok(names)
@@ -3674,7 +3795,7 @@ fn inferred_generator_fields_keep_the_actual_row_width() {
         let schema = dynamic_row_schema(&item, node).unwrap();
         let source = builder.constant_draft(schema, ValueDataDraft::Matrix(Box::new([])));
         let fields = builder
-            .resolved_generator(source, &pattern, &layout, 0, &mut Vec::new())
+            .resolved_generator(source, &pattern, &layout, &[], 0, &mut Vec::new())
             .unwrap();
         assert_eq!(
             builder.schema_draft_of(fields["x"]).unwrap().as_ref(),
@@ -3776,7 +3897,8 @@ fn typed_row_filter_rechecks_capacity_and_width_across_decoded_turns() {
                 )
                 .unwrap();
                 let layout = GeneratorLayout::resolve(None, &retained, &kind).unwrap();
-                let item = b.resolved_generator(raw, &pattern, &layout, start, events)?["item"];
+                let item =
+                    b.resolved_generator(raw, &pattern, &layout, &[], start, events)?["item"];
                 let limit = b.constant(BuiltinSchema::U16, ValueDataDraft::U16(30_000));
                 let valid =
                     b.emit_operator(CanonicalOperator::LessThanEqual, item, limit, syntax)?;

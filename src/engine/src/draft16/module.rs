@@ -105,6 +105,7 @@ impl Module {
             infer_peer_inputs: false,
             declared_inputs: BTreeMap::new(),
             host_input_sites: BTreeSet::new(),
+            input_occurrences: BTreeMap::new(),
             value_imports: BTreeMap::new(),
             external_definitions: BTreeSet::new(),
             resolved_writes: None,

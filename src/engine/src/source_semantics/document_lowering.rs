@@ -199,7 +199,7 @@ type NominalOwners = BTreeMap<Vec<String>, (Option<String>, DocumentId)>;
 #[derive(Clone)]
 pub(super) struct RetainedRoot {
     pub(super) source: SyntaxNode,
-    pub(super) owner: DocumentScopeId,
+    pub(super) owner: Option<DocumentScopeId>,
 }
 
 impl RetainedRoot {
@@ -207,7 +207,7 @@ impl RetainedRoot {
         reject_recovered_syntax(document)?;
         Ok(Self {
             source: document.syntax().clone(),
-            owner: document.scope_id(),
+            owner: Some(document.scope_id()),
         })
     }
 }
@@ -257,6 +257,23 @@ impl Selection {
             |_, _| Ok(None),
         )
     }
+}
+
+/// A single expression or definition keeps its authored range and an
+/// ordinary result edge. There is no enclosing document to publish.
+pub(super) fn compile_fragment(
+    frontend: &CanonicalSourceFrontend,
+    source: &SyntaxNode,
+) -> Result<CanonicalSourceProgram, SourceSemanticError> {
+    Selection {
+        root: RetainedRoot {
+            source: source.clone(),
+            owner: None,
+        },
+        units: vec![DocumentUnit::Statement(source.clone())],
+        exports: Vec::new(),
+    }
+    .isolated(frontend)
 }
 
 struct Projection<'a> {
@@ -893,6 +910,7 @@ fn declare_checked_inputs(
             .and_then(|_| declare_document_inline_inputs(&mut inputs, units, &bindings))?;
         annotations = inputs.input_annotations.unwrap_or_default();
         module.host_input_sites = annotations.sites;
+        module.input_occurrences = annotations.occurrences;
         declarations = inputs.input_declarations;
     }
     // Preserve host-specified slots first. Source ports follow evaluation
@@ -936,16 +954,19 @@ fn declare_checked_inputs(
         }
         // A retained ordered port can carry live axes. Its original schema
         // remains on the graph edge. A snapshot must be closed.
+        let constrained =
+            !supplied.contains_key(name) && numeric_boundaries::storage_key(&kind).is_some();
         if (supplied.contains_key(name)
             && !schema.dimension_parameters.is_empty()
             && !(port && module.ordered.is_some()))
             || (!port
+                && !constrained
                 && (numeric_boundaries::storage_key(&kind).is_some()
                     || SemanticBuilder::checked_payload_schema(&kind, &module.source)? != *schema))
         {
             return Err(format!("host input {name} needs an exact schema").into());
         }
-        if port {
+        if port || constrained {
             schema
                 .finalize_ref()
                 .map_err(|e| format!("invalid declared input schema: {e:?}"))?;
@@ -1351,7 +1372,7 @@ fn compile_named_scope(
     Selection {
         root: RetainedRoot {
             source: root.clone(),
-            owner,
+            owner: Some(owner),
         },
         units,
         exports,
@@ -1377,7 +1398,7 @@ pub(super) fn compile_mika_section(
     Selection {
         root: RetainedRoot {
             source: section.syntax().clone(),
-            owner: section.scope_id(),
+            owner: Some(section.scope_id()),
         },
         units,
         exports,

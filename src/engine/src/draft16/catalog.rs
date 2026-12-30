@@ -395,6 +395,7 @@ fn projected_kind(expr: &KindExpr, storage: bool) -> Result<Kind> {
         KindExpr::Index => Ok(Kind::Index),
         KindExpr::Id => Ok(Kind::Id),
         KindExpr::Wildcard => Ok(Kind::Dynamic),
+        KindExpr::TypeOf(inner) => Ok(Kind::Meta(Box::new(child(inner)?))),
         KindExpr::Enum(key) if *key == mech_core::sort_order_key() => {
             Kind::tag_kind(&mech_core::sort_order_schema())
                 .ok_or_else(|| "invalid sort order schema".into())
@@ -650,9 +651,14 @@ impl Module {
                         formal.as_ref().and_then(eval::numeric).or(peer),
                         matches!(arg.kind, Kind::Set(_)) && closed(*source),
                     )
-                    .map_err(|e| format!("argument {} of {name}: {e}", i + 1))
+                    .map_err(|e| {
+                        CheckError::new(
+                            "source-semantics/incompatible-call-kind",
+                            format!("argument {} of {name}: {e}", i + 1),
+                        )
+                    })
                 })
-                .collect::<Result<Vec<_>>>()?;
+                .collect::<CheckResult<Vec<_>>>()?;
             // An unsigned selection count can supply the ordinal context
             // to an integer grid, including a filtered one. Change only the
             // overload input. The checked argument still owns its conversion.

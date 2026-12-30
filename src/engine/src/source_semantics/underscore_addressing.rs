@@ -72,6 +72,7 @@ impl SemanticBuilder {
                 &rule,
                 &contract,
                 syntax,
+                "call",
                 Some(format!("{canonical}()")),
             );
         }

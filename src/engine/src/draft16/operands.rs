@@ -44,7 +44,47 @@ pub(super) fn binding_pattern(
 }
 
 impl Module {
-    pub(super) fn resolve_operand(&self, n: &Node) -> CheckResult<Expr> {
+    pub(super) fn binding_position(
+        &self,
+        node: &Node,
+        spelling: &str,
+    ) -> CheckResult<(
+        Option<Box<Kind>>,
+        mech_core::type_system::turn::temporal::Contract,
+    )> {
+        use crate::source_semantics::{SourceSemanticAnchor, SourceSemanticError};
+        let (kind, timing) = match self.kinds.position(spelling) {
+            Ok(pair) => pair,
+            Err(message) => {
+                // Typed dimension literals are retained by the canonical
+                // parser. An extended Kirby must always pass position checking.
+                let annotation = d::VariableDefineSyntax::cast(node.clone())
+                    .and_then(|definition| definition.variable())
+                    .and_then(|variable| variable.annotation());
+                if let Some(annotation) = annotation
+                    && annotation
+                        .kind()
+                        .and_then(|v| v.kind())
+                        .is_some_and(|v| v.extended().is_none())
+                {
+                    let kind = self.types.storage_annotation(&annotation)?;
+                    return Ok((Some(Box::new(kind)), Default::default()));
+                }
+                return Err(SourceSemanticError::unsupported_kind(
+                    SourceSemanticAnchor::for_node(node),
+                    message,
+                )
+                .into());
+            }
+        };
+        let kind = match kind {
+            Kind::Option(item) if *item == Kind::Any => Kind::Option(Box::new(Kind::Dynamic)),
+            other => other,
+        };
+        Ok((Some(Box::new(kind)), timing))
+    }
+
+    pub(crate) fn resolve_operand(&self, n: &Node) -> CheckResult<Expr> {
         // Wrappers carry no operand decision. Walk them without keeping a
         // full expression frame for every pair of parentheses. A match or
         // any non-singleton still needs its own dispatch and diagnostic.
@@ -91,15 +131,40 @@ impl Module {
         let subject = children.next().ok_or_else(|| unsupported(n))?;
         let subject = Box::new(self.resolve_operand(&subject)?);
         let mut arms = Vec::new();
-        for arm in children {
-            if arm.kind() != K::MatchArm {
+        let mut tuple_subject = false;
+        for node in children {
+            if node.kind() != K::MatchArm {
                 return Err(unsupported(n).into());
             }
-            arms.push(self.lower_match_arm(&syntax::retained::arm(&arm)?)?);
+            let arm = syntax::retained::arm(&node)?;
+            // Repeated fields compare against the first binding. A nested
+            // pattern also needs the whole subject. Every arm of this match
+            // must agree on one subject layout, including wildcard arms.
+            if let Some(pattern) = &arm.pattern
+                && let Some(d::PatternValueSyntax::Tuple(tuple)) = pattern.value()
+            {
+                let mut unique = BTreeSet::new();
+                tuple_subject |= tuple.items().iter().any(|item| {
+                    !matches!(
+                        item.value(),
+                        Some(
+                            d::PatternValueSyntax::Wildcard(_)
+                                | d::PatternValueSyntax::Expression(_)
+                        )
+                    )
+                }) || crate::source_semantics::generator_bindings(pattern)?
+                    .into_iter()
+                    .any(|(name, annotation)| annotation.is_some() || !unique.insert(name));
+            }
+            arms.push(arm);
         }
         if arms.is_empty() {
             return Err(unsupported(n).into());
         }
+        let arms = arms
+            .iter()
+            .map(|arm| self.lower_match_arm(arm, tuple_subject))
+            .collect::<CheckResult<_>>()?;
         Ok(Expr::Match(subject, arms, Site::at(n)))
     }
 
@@ -152,7 +217,12 @@ impl Module {
             }
             (K::Identifier | K::PrefixedContextPath | K::ContextValue, _) => {
                 let name = text(n)?;
-                if name.starts_with('@') && name.contains('/') {
+                // Only a bare transport port is itself a standalone input.
+                // A nested reference needs the provider's checked authority.
+                if name.starts_with('@')
+                    && name.contains('/')
+                    && self.isolated_root() != Some(crate::SourceSemanticAnchor::for_node(n))
+                {
                     Expr::Port(name, Site::at(n))
                 } else {
                     Expr::Name(name)
@@ -351,13 +421,25 @@ impl Module {
                     _ => {
                         let pipe =
                             d::FsmPipeSyntax::cast(n.clone()).ok_or_else(|| unsupported(n))?;
-                        if !pipe.stages().is_empty() {
-                            return Err(
-                                "a declared FSM invocation cannot append an undeclared pipe".into(),
-                            );
-                        }
                         let instance = pipe.instance().ok_or_else(|| unsupported(n))?;
                         let name = instance.name().ok_or_else(|| unsupported(n))?;
+                        if !pipe.stages().is_empty() {
+                            if !self.open_document
+                                || self.machines.contains_key(&text(name.syntax())?)
+                            {
+                                return Err(
+                                    "a declared FSM invocation cannot append an undeclared pipe"
+                                        .into(),
+                                );
+                            }
+                            let (layout, expressions) =
+                                crate::source_semantics::fsm_operands(&pipe)?;
+                            let inputs = expressions
+                                .iter()
+                                .map(|value| expr(value.syntax()))
+                                .collect::<CheckResult<_>>()?;
+                            return Ok(Expr::Fsm(Box::new(layout), inputs, Site::at(n)));
+                        }
                         (
                             text(name.syntax())?,
                             instance
@@ -610,7 +692,7 @@ impl Module {
                 })
             })
             .collect::<CheckResult<Vec<_>>>()?;
-        if !clauses.iter().any(|q| matches!(q, Clause::Generator(..))) {
+        if clauses.is_empty() {
             return Err(unsupported(n).into());
         }
         Ok(Expr::Comprehension {
@@ -659,26 +741,29 @@ impl Module {
             site.get_or_init(|| Box::new(kind));
             return Ok(Expr::Literal(literal, site));
         }
-        // A representation suffix can coexist with its own interval.
-        // Validate both before removing the suffix from the magnitude.
-        let parts = if let Some(digits) = self.types.suffixed_interval(&lit)? {
-            Some((
-                digits,
-                Some(kirby(
-                    lit.annotation().ok_or_else(|| unsupported(n))?.syntax(),
-                )?),
-            ))
-        } else {
-            match (number_parts(&lit)?, lit.value()) {
-                (Some((_, None)), Some(Value::Number(number))) => Some((
-                    crate::source_semantics::canonical_number_source(&number)?.replace('_', ""),
-                    None,
-                )),
-                (parts, _) => parts,
-            }
-        };
-        if let Some((digits, suffix)) = parts {
-            let mut value = self.resolve_number(digits, suffix)?;
+        // The token representation precedes any outer store. Check its
+        // range and rounding before considering the receiver's kind.
+        if let Some(Value::Number(number)) = lit.value() {
+            let mut value = if let Some(source) = self.types.suffixed_number(&lit)? {
+                let annotation = lit.annotation().ok_or_else(|| unsupported(n))?;
+                let target = self.kinds.suffix(&kirby(annotation.syntax())?)?;
+                Expr::Number(Box::new(source), Some(Box::new(target)), None)
+            } else {
+                let (digits, suffix) = number_parts(&lit)?.ok_or_else(|| unsupported(n))?;
+                let digits = if suffix.is_none() {
+                    crate::source_semantics::canonical_number_source(&number)?.replace('_', "")
+                } else {
+                    digits
+                };
+                if lit.annotation().is_none()
+                    && let Some(k) = &suffix
+                    && let Err(message) = self.kinds.suffix(k)
+                {
+                    return Err(CheckError::new("source-semantics/unsupported-number-kind-suffix", message)
+                        .at(number.syntax()));
+                }
+                self.resolve_number(digits, suffix)?
+            };
             if let Expr::Number(_, Some(kind), schema) = &mut value
                 && let Some(annotation) = lit.annotation()
             {
@@ -730,25 +815,18 @@ impl Module {
             };
             return Ok(Expr::Empty(Site::at(empty.syntax()), declared));
         }
-        if lit.annotation().is_some() {
-            return Err(unsupported(n).into());
-        }
         match lit.value() {
-            Some(Value::Key(key)) => {
+            Some(Value::Key(key)) if lit.annotation().is_none() => {
                 let name = key.identifier().ok_or_else(|| unsupported(n))?;
                 Ok(Expr::Key(text(name.syntax())?))
             }
             Some(Value::KindAnnotation(k)) => {
-                let kind = self.kinds.resolve(&kirby(k.syntax())?)?;
-                let interval = self.types.literal_interval(&k, false);
-                if let Some(i) = interval
-                    && catalog::platform_kind(&mech_core::KindExpr::IntegerInterval(i))? != kind
-                {
-                    return Err(
-                        CheckError::from("inconsistent reified interval").occurrence(k.syntax())
-                    );
-                }
-                Ok(Expr::Kind(Box::new(kind), interval.map(Box::new)))
+                let (kind, data) = self.types.type_literal(
+                    &k,
+                    lit.annotation().as_ref(),
+                    self.kinds.resolve(&kirby(k.syntax())?),
+                )?;
+                Ok(Expr::Kind(Box::new(kind), Box::new(data)))
             }
             _ => Err(unsupported(n).into()),
         }

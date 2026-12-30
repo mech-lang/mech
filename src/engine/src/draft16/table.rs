@@ -194,7 +194,15 @@ impl Frame<'_> {
         site: &instruction::SelectionSite,
         usage: FieldUse,
     ) -> Result<Value> {
+        if usage != FieldUse::Write {
+            self.open_input(base)?;
+        }
         let value = self.expr(base, None, Destination::Operand)?;
+        if value.kind == Kind::Dynamic && usage != FieldUse::Write && names.len() == 1 {
+            self.flow.may_fail = true;
+            self.record_selection(site, &value.kind, None, &Kind::Dynamic);
+            return Ok(Value::unknown(&Kind::Dynamic));
+        }
         self.project_fields(&value, names, site, usage)
             .map(|(selected, _)| selected)
     }

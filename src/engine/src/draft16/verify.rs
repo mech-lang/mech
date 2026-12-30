@@ -990,6 +990,7 @@ impl Verify<'_> {
                 })
         };
         let valid = |key: &str, result: &Kind| match (base, result) {
+            (Kind::Dynamic, Kind::Dynamic) => !write && keys.len() == 1,
             (Kind::Record(fields), kind) => member(fields, key, kind),
             (Kind::Table(fields, rows), Kind::Matrix(element, axes)) if !write => {
                 axes.as_slice() == usage.axes(rows, keys.len()) && member(fields, key, element)
@@ -1238,7 +1239,9 @@ impl Verify<'_> {
                 let result =
                     instruction::CheckedAxes::result(matrix, &plan.inputs, plan.populations)
                         .map_err(|e| Failure(site.source.clone(), e))?;
-                if result != plan.result || (write && *matrix == Kind::String) {
+                if result != plan.result
+                    || (write && matches!(matrix, Kind::String | Kind::Dynamic))
+                {
                     return Err(Failure(
                         site.source.clone(),
                         "inconsistent matrix selection result".into(),
@@ -1253,19 +1256,19 @@ impl Verify<'_> {
                     _ => None,
                 };
                 self.operand(i, false, selector)?;
-                if plan.base == Kind::String {
+                if matches!(plan.base, Kind::String | Kind::Dynamic) {
                     if write
-                        || plan.result != Kind::String
+                        || plan.result != plan.base
                         || plan.key.is_some()
                         || plan.tuple_ordinal.is_some()
-                        || !instruction::CheckedSelection::text_selector(
+                        || !instruction::CheckedSelection::positional_selector(
                             plan.ordinal.as_ref(),
                             plan.indices.as_ref(),
                         )
                     {
                         return Err(Failure(
                             site.source.clone(),
-                            "inconsistent string selection".into(),
+                            "inconsistent positional selection".into(),
                         ));
                     }
                     return Ok(());
@@ -1492,9 +1495,17 @@ impl Verify<'_> {
                         .project(&Value::unknown(&binding.item))
                         .map_err(|_| invalid())?
                         .ok_or_else(invalid)?;
+                    for (expr, _) in &binding.layout.comparisons {
+                        self.expr(expr)?;
+                    }
                     if !binding.layout.belongs_to(pattern, &binding.item)
                         || conversion != binding.conversion
-                        || pattern.names != binding.names
+                        || binding.layout.names != binding.names
+                        || pattern
+                            .names
+                            .iter()
+                            .filter(|n| !names.contains(*n))
+                            .ne(&binding.names)
                         || binding.names.iter().any(|name| !names.insert(name))
                         || binding.refutable != projection.refutable
                         || projection
@@ -1512,7 +1523,7 @@ impl Verify<'_> {
                         seen.remove(name);
                     }
                 }
-                if plan.sources.is_empty() || sources.next().is_some() {
+                if clauses.is_empty() || sources.next().is_some() {
                     return Err(invalid());
                 }
                 self.expr(value)?;
@@ -1671,6 +1682,28 @@ impl Verify<'_> {
                 }
             }
             Expr::Field(x, key, site) => self.field(x, key, site, FieldUse::Member)?,
+            Expr::Fsm(layout, inputs, checked) => {
+                let kinds = self.record(checked, "FSM operands")?;
+                if kinds.len() != inputs.len()
+                    || layout.declaration.stages.is_empty()
+                    || layout.declaration.validate_operands(inputs.len()).is_err()
+                    || kinds
+                        .iter()
+                        .any(|k| k.affine() || matches!(k, Kind::Context(_) | Kind::Function(_)))
+                    || !checked
+                        .source
+                        .as_ref()
+                        .is_some_and(|n| layout.anchor == crate::SourceSemanticAnchor::for_node(n))
+                {
+                    return Err(Failure(
+                        checked.source.clone(),
+                        "inconsistent FSM operands".into(),
+                    ));
+                }
+                for input in inputs {
+                    self.expr(input)?;
+                }
+            }
             Expr::Pipe {
                 initial,
                 count,
@@ -4302,6 +4335,36 @@ out := measure(@feed)"#,
                 .expect("a shadow cannot duplicate an owner");
             assert!(reason_found.contains(reason), "{body}: {reason_found}");
         }
+    }
+
+    #[test]
+    fn generator_cannot_drop_a_preceding_qualifier_comparison() {
+        let mut module = Module::compile(
+            "compare",
+            "out := [x | x <- [1u64 2u64], x <- [2u64 3u64]]",
+            &[],
+        )
+        .unwrap();
+        let Form::Define {
+            value: Expr::Comprehension { checked, .. },
+            ..
+        } = &mut module.globals[0].form
+        else {
+            panic!("expected comprehension")
+        };
+        let source = checked.source.clone().unwrap();
+        let mut plan = checked.get().unwrap().clone();
+        assert_eq!(plan.sources[1].layout.comparisons.len(), 1);
+        plan.sources[1].layout.comparisons.clear();
+        *checked = Site::at(&source);
+        checked.set(plan).unwrap();
+        let mut program = Program::default();
+        program.link(module).unwrap();
+        let error = program.verify_checked(|_, reason| reason).err().unwrap();
+        assert!(
+            error.contains("inconsistent comprehension generators"),
+            "{error}"
+        );
     }
 
     #[test]

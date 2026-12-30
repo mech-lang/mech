@@ -641,7 +641,10 @@ impl Frame<'_> {
                 if !matches!(expr, Expr::IndexLiteral(_) | Expr::Literal(..))
                     && expr.numeric_literal()?.is_none()
                 {
-                    return Err("expected a literal pattern or *".into());
+                    return Err(CheckError::new(
+                        "source-semantics/unsupported-match",
+                        "expected a literal pattern or *",
+                    ));
                 }
                 let pattern = self.receive(expr, Some(kinds[i]), Destination::Argument)?;
                 if self.selecting {
@@ -669,7 +672,9 @@ impl Frame<'_> {
                 *self.locals.bindings.get_mut(name).unwrap().signal = fields[i].clone();
             }
             if let Some(guard) = &arm.guard {
-                let test = self.receive(guard, Some(&Kind::Bool), Destination::Operand)?;
+                let operand = self.expr(guard, Some(&Kind::Bool), Destination::Operand)?;
+                let test = self.finish_receiver(guard, operand, Some(&Kind::Bool), Destination::Operand)
+                    .map_err(|e| e.receiver("source-semantics/non-boolean-operator-kind"))?;
                 if self.selecting {
                     match test.boolean() {
                         Some(true) => {}
@@ -1150,6 +1155,35 @@ impl Frame<'_> {
             selection
         });
         let target = if operation.is_some() || symbol.is_some() {
+            // Unconstrained logical inputs default to Bool. A declared
+            // word operand still determines the existing bitwise overload.
+            if let Some(catalog::CatalogOperator::Symbol(symbol)) = symbol
+                && crate::source_semantics::logic_operator(symbol, false).is_some()
+                && self.free_inputs.is_some()
+            {
+                let names = args
+                    .iter()
+                    .filter_map(|arg| self.free_operand(arg))
+                    .collect::<Vec<_>>();
+                if names.len() == args.len() {
+                    for name in names {
+                        if !self.locals.bindings.contains_key(name) {
+                            self.bind(name, Value::unknown(&Kind::Bool), false, false)?;
+                        }
+                    }
+                } else if names.len() == 1
+                    && let [x, y] = args
+                {
+                    let pair = self.operand_pair(
+                        [x, y],
+                        true,
+                        raw.pop(),
+                        |frame| frame.expr(x, None, Destination::Argument),
+                        |frame| frame.expr(y, None, Destination::Argument),
+                    )?;
+                    raw.extend(pair);
+                }
+            }
             // Source order already includes the piped argument or receiver.
             // The declaration relates the two inputs in either formal order.
             if self.free_inputs.is_some()

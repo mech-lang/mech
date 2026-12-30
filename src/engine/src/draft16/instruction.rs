@@ -17,7 +17,6 @@ impl Statement {
             Form::Evaluate(expr)
             | Form::Define {
                 value: expr,
-                mutable: false,
                 annotation: None,
                 ..
             } => Some(expr),
@@ -809,7 +808,7 @@ impl CheckedSelection {
         }
     }
 
-    pub(super) fn text_selector(ordinal: Option<&Kind>, indices: Option<&Kind>) -> bool {
+    pub(super) fn positional_selector(ordinal: Option<&Kind>, indices: Option<&Kind>) -> bool {
         match (ordinal, indices) {
             (Some(input), None) => Self::positional(input),
             (None, Some(Kind::Matrix(cell, _))) => **cell == Kind::Bool || Self::positional(cell),
@@ -890,8 +889,8 @@ impl CheckedAxes {
                 return Err("inconsistent selector population".into());
             }
         }
-        if matrix == &Kind::String && matches!(inputs, [None]) {
-            return Ok(Kind::String);
+        if matches!(matrix, Kind::String | Kind::Dynamic) && matches!(inputs, [None]) {
+            return Ok(matrix.clone());
         }
         let Kind::Matrix(element, axes) = matrix else {
             return Err("axis selection requires a matrix".into());
@@ -1271,6 +1270,7 @@ pub(crate) struct CheckedCast {
 pub(crate) enum CastPlan {
     Convert(mech_core::ConversionPlan),
     CollectSet,
+    PresentDynamic,
     TupleRows,
 }
 
@@ -1367,6 +1367,18 @@ impl CheckedCast {
     /// A declared receiver can require an aggregate store plan. Keep
     /// its input independent of the destination's key and value types.
     pub(super) fn initializer(source: &Kind, result: &Kind) -> Result<Option<Self>> {
+        // Preserve the actual storage of a present value in the existing
+        // optional Dynamic envelope. Absence follows ordinary option rules.
+        if matches!(result, Kind::Option(item) if **item == Kind::Dynamic)
+            && !matches!(source, Kind::Option(_))
+            && source.can_embed_dynamic()
+        {
+            return Ok(Some(Self {
+                source: source.clone(),
+                result: result.clone(),
+                plan: CastPlan::PresentDynamic,
+            }));
+        }
         if let Some(row) = Self::collect_set(source, result) {
             return Ok(Some(row));
         }
@@ -1482,6 +1494,11 @@ impl CheckedCast {
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Expr {
+    Fsm(
+        Box<crate::source_semantics::FsmLayout>,
+        Vec<Expr>,
+        Site<Vec<Kind>>,
+    ),
     Pipe {
         initial: Box<Expr>,
         count: ApplicationCount<Box<Expr>>,
@@ -1512,9 +1529,9 @@ pub(crate) enum Expr {
     },
     Literal(crate::source_semantics::ScalarLiteral, Site<Kind>),
     Key(String),
-    // Arithmetic uses closed bounds. A reified type also preserves
-    // whether the original integer endpoint was inclusive.
-    Kind(Box<Kind>, Option<Box<mech_core::IntegerInterval>>),
+    // The source type can have more information than the arithmetic
+    // domain, including an open interval endpoint or a typed dimension.
+    Kind(Box<Kind>, Box<mech_core::ValueDataDraft>),
     Negate(Box<Expr>, UnarySite),
     Binary(Box<Expr>, String, Box<Expr>, Site<CheckedBinary>),
     Range(
@@ -1582,7 +1599,7 @@ impl Statement {
         // A literal or bare name has no separate operation site. The
         // statement retains its receiving expression even in that case.
         let value = node.first_child(mech_syntax::document::SyntaxKind::Expression);
-        error.at(value.as_ref().unwrap_or(node))
+        error.definition(node).at(value.as_ref().unwrap_or(node))
     }
 }
 
@@ -1604,7 +1621,7 @@ impl Expr {
 
     /// Refer to the retained occurrence. A repeated call on the same line
     /// can have a different receiver, argument or ownership obligation.
-    pub(super) fn diagnostic(&self, message: CheckError) -> CheckError {
+    pub(crate) fn occurrence(&self) -> Option<&mech_syntax::document::SyntaxNode> {
         let source = match self {
             Self::Call(_, _, _, site) => &site.source,
             Self::Port(_, site) => &site.source,
@@ -1620,12 +1637,19 @@ impl Expr {
             Self::Lambda(_, _, site) => &site.source,
             Self::Axis(_, _, site) => &site.source,
             Self::Index(_, _, site) | Self::Field(_, _, site) => &site.source,
+            Self::Fsm(_, _, checked) => &checked.source,
             Self::Pipe { checked, .. } => &checked.source,
             Self::Tag { checked, .. } => &checked.source,
             Self::Comprehension { checked, .. } => &checked.source,
-            _ => return message,
+            _ => return None,
         };
-        let Some(node) = source else { return message };
+        source.as_ref()
+    }
+
+    pub(super) fn diagnostic(&self, message: CheckError) -> CheckError {
+        let Some(node) = self.occurrence() else {
+            return message;
+        };
         message.occurrence(node)
     }
 }
@@ -1648,19 +1672,8 @@ impl Module {
                 value,
             } => {
                 let (annotation, timing) = annotation
-                    .map(|k| {
-                        self.kinds
-                            .position(&k)
-                            .map(|(kind, contract)| (Some(Box::new(kind)), contract))
-                    })
-                    .transpose()
-                    .map_err(|message| {
-                        use crate::source_semantics::{SourceSemanticAnchor, SourceSemanticError};
-                        SourceSemanticError::unsupported_kind(
-                            SourceSemanticAnchor::for_node(&stmt.node),
-                            message,
-                        )
-                    })?
+                    .map(|k| self.binding_position(&stmt.node, &k))
+                    .transpose()?
                     .unwrap_or_default();
                 Form::Define {
                     name,
@@ -1746,8 +1759,12 @@ impl Module {
         })
     }
 
-    pub(super) fn lower_match_arm(&self, arm: &syntax::Arm) -> CheckResult<Arm> {
-        let lowered = self.lower_arm(arm, false)?;
+    pub(super) fn lower_match_arm(
+        &self,
+        arm: &syntax::Arm,
+        tuple_subject: bool,
+    ) -> CheckResult<Arm> {
+        let lowered = self.lower_arm(arm, tuple_subject)?;
         if lowered.tuple_names().next().is_some() {
             lowered.parameters.get_or_init(|| {
                 Box::new(
@@ -2031,13 +2048,20 @@ impl Expr {
             None => (**raw).clone(),
             Some(Kind::Numeric(k)) => {
                 let convert = |n: &Number| {
-                    n.convert(k, Destination::Initializer)
-                        .map_err(|reason| Value::numeric_failure(n, Some(k), reason))
+                    n.convert(k, Destination::Initializer).map_err(|reason| {
+                        if reason == "floating overflow" {
+                            CheckError::new("source-semantics/invalid-number-literal", reason)
+                        } else {
+                            Value::numeric_failure(n, Some(k), reason)
+                        }
+                    })
                 };
                 if negative && k.repr.domain().is_some_and(|d| d.lo < 0.into()) {
                     convert(&raw.negate()?)?
                 } else if negative {
-                    convert(raw)?.negate()?
+                    convert(raw)?.negate().map_err(|reason| {
+                        CheckError::new("source-semantics/non-negatable-kind", reason)
+                    })?
                 } else {
                     convert(raw)?
                 }

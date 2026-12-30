@@ -446,7 +446,7 @@ impl Frame<'_> {
                 .and_then(|event| self.module.supplied_observation(event, path))
                 .map(Signal::sample)
                 .unwrap_or_default(),
-            Expr::Pipe { .. } | Expr::Lambda(..) => Signal::default(),
+            Expr::Fsm(..) | Expr::Pipe { .. } | Expr::Lambda(..) => Signal::default(),
         }
     }
 }

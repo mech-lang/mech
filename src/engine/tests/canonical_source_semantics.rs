@@ -2440,6 +2440,73 @@ fn semantic_policy_covers_the_exact_generated_component() {
 }
 
 #[test]
+fn expression_and_definition_keep_checked_quantity_results_without_a_document_owner() {
+    let frontend = CanonicalSourceFrontend;
+    for (text, definition_site) in [
+        ("distance<m_f64> := 1", true),
+        ("1<m_f64> + 25<cm_f64>", false),
+    ] {
+        let whole = frontend
+            .compile(&document(text))
+            .unwrap()
+            .compile_artifact()
+            .unwrap();
+        let unit = whole.slot_unit_key(whole.outputs()[0].source).unwrap();
+        let single = if definition_site {
+            frontend.compile_definition(&definition(text))
+        } else {
+            frontend.compile_expression(&expression(text))
+        }
+        .unwrap_or_else(|error| panic!("{text}: {error:?}"));
+        assert_eq!(single.document_owner(), None);
+        assert!(single.document_outputs().is_empty());
+        assert_eq!(single.program().outputs.len(), 1);
+        let artifact = single.compile_artifact().unwrap();
+        let bytes = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
+        let decoded = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+        for product in [&artifact, &decoded] {
+            assert_eq!(
+                product.slot_unit_key(product.outputs()[0].source),
+                Some(unit)
+            );
+        }
+    }
+}
+
+#[test]
+fn standalone_reified_outputs_keep_the_document_type_witness_after_decode() {
+    let frontend = CanonicalSourceFrontend;
+    let mut identities = std::collections::BTreeSet::new();
+    for text in ["<u8>", "<u16>", "(<*>, <_>)", "x<<u8>>"] {
+        let whole = frontend
+            .compile(&document(text))
+            .unwrap()
+            .compile_artifact()
+            .unwrap();
+        let single = frontend
+            .compile_expression(&expression(text))
+            .unwrap()
+            .compile_artifact()
+            .unwrap();
+        let witness = whole
+            .slot_unit_key(whole.outputs()[0].source)
+            .expect("checked type witness");
+        let bytes = mech_engine::encode_program_artifact_bytecode_v1(&single).unwrap();
+        let decoded = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+        for artifact in [&single, &decoded] {
+            assert_eq!(
+                artifact.slot_unit_key(artifact.outputs()[0].source),
+                Some(witness),
+                "{text}"
+            );
+            assert_eq!(artifact.slots().len(), whole.slots().len(), "{text}");
+        }
+        identities.insert(witness);
+    }
+    assert_eq!(identities.len(), 4);
+}
+
+#[test]
 fn typed_expression_builds_source_program_and_preserves_anchors() {
     let expression = expression("1 + 2 * 3");
     let compiled = CanonicalSourceFrontend

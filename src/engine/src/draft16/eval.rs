@@ -8,8 +8,8 @@ pub(super) fn direct_comparison(
     op: &str,
 ) -> Option<mech_syntax::document::CanonicalOperator> {
     match kind {
-        Kind::Bool | Kind::String => CheckedOperation::equality(op),
-        Kind::Index => CheckedOperation::comparison(op),
+        Kind::Bool => CheckedOperation::equality(op),
+        Kind::String | Kind::Index => CheckedOperation::comparison(op),
         _ => None,
     }
 }
@@ -540,15 +540,13 @@ impl<'a> Frame<'a> {
     /// A document constraint guards publication of a complete candidate.
     /// Its truth is checked by the resident even when statically known.
     pub(super) fn check_document_statement(&mut self, stmt: &Statement) -> Result<()> {
-        // A bare input passed straight through to the result or an immutable
+        // A bare input passed straight through to the result or a new
         // alias has no typed peer. Keep its dynamic envelope. This never
         // supplies a missing operand inside a call or a nested scope.
         if let Some(expr) = stmt.passthrough()
-            && self.module.open_document
             && matches!(expr, Expr::Name(name) if name != "ans")
-            && let Some(name) = self.free_operand(expr)
         {
-            self.bind(name, Value::unknown(&Kind::Dynamic), false, false)?;
+            self.open_input(expr)?;
         }
         self.statement_in(stmt, None, true, None).map_err(|e| {
             stmt.diagnostic(e)
@@ -685,7 +683,9 @@ impl<'a> Frame<'a> {
                         let Some(target) = dest.filter(|_| site == Destination::Initializer) else {
                             return self.finish_receiver(value, raw, dest, site);
                         };
-                        let source = if *target == Kind::String {
+                        let source = if *target == Kind::String
+                            || matches!(target, Kind::Option(item) if **item == Kind::Dynamic)
+                        {
                             raw.fixed()?
                         } else {
                             raw
@@ -753,7 +753,9 @@ impl<'a> Frame<'a> {
                     let mut kind = conversion
                         .as_deref()
                         .map(|c| &c.result)
-                        .or(dest)
+                        // A tuple wildcard names the producer's member. An
+                        // unresolved wildcard is never a concrete store.
+                        .or(dest.filter(|kind| !unresolved_storage(kind)))
                         .unwrap_or(&v.kind)
                         .clone();
                     self.receiver_sizes(
@@ -1267,6 +1269,20 @@ impl<'a> Frame<'a> {
         source: Option<&Expr>,
     ) -> Result<Value> {
         if unresolved_storage(target) {
+            if site == Destination::Initializer {
+                match (target, &v.kind) {
+                    (Kind::Any, _) => {
+                        let value = v.fixed()?;
+                        if value.kind.can_embed_dynamic() {
+                            return Ok(value);
+                        }
+                    }
+                    (Kind::Tuple(to), Kind::Tuple(from)) if to.len() == from.len() => {
+                        return self.convert_aggregate(v, target, site);
+                    }
+                    _ => (),
+                }
+            }
             return Err("unresolved wildcard in a value destination".into());
         }
         if let Kind::Option(payload) = target {
@@ -1371,7 +1387,9 @@ impl<'a> Frame<'a> {
                     Destination::Assignment | Destination::Compound => {
                         "source-semantics/incompatible-assignment-kind"
                     }
-                    Destination::Initializer => "source-semantics/incompatible-definition-kind",
+                    Destination::Initializer | Destination::Column => {
+                        "source-semantics/incompatible-definition-kind"
+                    }
                     Destination::Argument if matches!(source, Some(Expr::Name(name)) if name == CheckedRepeat::CARRIER) => {
                         "source-semantics/invalid-application-carrier"
                     }
@@ -1396,14 +1414,16 @@ impl<'a> Frame<'a> {
     pub(super) fn free_operand<'e>(&mut self, expr: &'e Expr) -> Option<&'e str> {
         let (declared, inputs) = self.free_inputs.as_mut()?;
         let Expr::Name(name) = expr else { return None };
-        if name.contains('@')
-            || (name.contains('/')
-                && !(self.module.open_document
-                    && self.module.catalog.distribution.is_none()
-                    && crate::source_semantics::source_module_owns(
-                        &self.module.catalog.resolved_source_modules,
-                        name,
-                    )))
+        if ((name.contains('@') || name.contains('/'))
+            && !(name.starts_with('@')
+                && name.contains('/')
+                && self.module.isolated_root().is_some())
+            && !(self.module.open_document
+                && self.module.catalog.distribution.is_none()
+                && crate::source_semantics::source_module_owns(
+                    &self.module.catalog.resolved_source_modules,
+                    name,
+                )))
             || declared.declares_value(name)
             || self.locals.bindings.contains_key(name)
             || self.captures.contains_key(name)
@@ -1669,7 +1689,8 @@ impl<'a> Frame<'a> {
                     .into());
                 }
                 let value = self.read(name)?;
-                let plan = instruction::CheckedCast::new(value.kind(), target)?;
+                let plan = instruction::CheckedCast::new(value.kind(), target)
+                    .map_err(|e| CheckError::new("source-semantics/incompatible-local-kind", e))?;
                 let result = Value::unknown(&plan.result);
                 self.flow.may_fail |= plan.source != plan.result;
                 if self.recording && self.checking() {
@@ -1787,8 +1808,12 @@ impl<'a> Frame<'a> {
             }),
             Expr::IndexLiteral(index) => Ok(Value::index(*index)),
             Expr::Kind(k, _) => Ok(Value {
-                kind: Kind::Meta(k.clone()),
-                data: Data::Kind,
+                kind: (**k).clone(),
+                data: if matches!(k.as_ref(), Kind::Meta(_)) {
+                    Data::Kind
+                } else {
+                    Data::Unknown
+                },
             }),
             Expr::Number(number, suffix, _) => {
                 let v = Value::numeric((**number).clone());
@@ -1806,7 +1831,14 @@ impl<'a> Frame<'a> {
                         return Err("nominal arithmetic requires explicit unwrapping".into());
                     }
                     Ok(Value::numeric(
-                        v.number().ok_or("expected numeric operand")?.negate()?,
+                        v.number()
+                            .ok_or_else(|| {
+                                CheckError::new(
+                                    "source-semantics/non-negatable-kind",
+                                    "expected numeric operand",
+                                )
+                            })?
+                            .negate()?,
                     ))
                 };
                 let result = if let Kind::Matrix(element, axes) = &input.kind {
@@ -1849,12 +1881,36 @@ impl<'a> Frame<'a> {
                     self.project(name, args, labels, plan, node)
                 } else {
                     self.call_with_receiver(name, args, labels, Some(plan), None)
+                        .map_err(|error| {
+                            if name == "logic/not" {
+                                error.negation()
+                            } else {
+                                error
+                            }
+                        })
                 }
             }
             Expr::Lambda(inputs, body, site) => self.lambda(inputs, body, expected, site),
             Expr::Axis(base, selectors, checked) => self.axis_value(base, selectors, checked),
             Expr::Index(base, index, checked) => self.indexed_value(base, index, checked),
             Expr::Field(base, key, site) => self.field(base, key, site, FieldUse::Member),
+            Expr::Fsm(_, inputs, checked) => {
+                let mut kinds = Vec::with_capacity(inputs.len());
+                for input in inputs {
+                    let value = self.member(input, None, Destination::Argument)?;
+                    if value.kind.affine()
+                        || matches!(value.kind, Kind::Context(_) | Kind::Function(..))
+                    {
+                        return Err("FSM operands require ordinary copyable data".into());
+                    }
+                    kinds.push(value.kind);
+                }
+                if self.recording && self.checking() {
+                    checked.get_or_init(|| Box::new(kinds));
+                }
+                self.flow.may_fail = true;
+                Ok(Value::unknown(&Kind::Dynamic))
+            }
             Expr::Pipe {
                 initial,
                 count,
@@ -1944,6 +2000,10 @@ impl<'a> Frame<'a> {
             let result = match (operator, &x.data, &y.data) {
                 (EqualTo, _, _) => aggregate::equal(x, y)?,
                 (NotEqual, _, _) => !aggregate::equal(x, y)?,
+                (LessThan, Data::Text(a), Data::Text(b)) => a < b,
+                (LessThanEqual, Data::Text(a), Data::Text(b)) => a <= b,
+                (GreaterThan, Data::Text(a), Data::Text(b)) => a > b,
+                (GreaterThanEqual, Data::Text(a), Data::Text(b)) => a >= b,
                 (LessThan, Data::Index(a), Data::Index(b)) => a < b,
                 (LessThanEqual, Data::Index(a), Data::Index(b)) => a <= b,
                 (GreaterThan, Data::Index(a), Data::Index(b)) => a > b,
@@ -2055,7 +2115,11 @@ impl<'a> Frame<'a> {
             return self.matrix_binary(x, op, y, dest, record, sources);
         }
         Err(CheckError::new(
-            "source-semantics/non-numeric-arithmetic-kind",
+            if CheckedOperation::comparison(op).is_some() {
+                "source-semantics/incompatible-comparison-kinds"
+            } else {
+                "source-semantics/non-numeric-arithmetic-kind"
+            },
             format!("no {op} operation for these operands"),
         ))
     }

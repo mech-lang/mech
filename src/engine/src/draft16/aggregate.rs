@@ -233,7 +233,7 @@ pub(super) fn element_kind(
         }),
         // Each generator item is a string containing one extended grapheme.
         // The resident generator owns segmentation and the live item count.
-        Kind::String => Cow::Borrowed(kind),
+        Kind::String | Kind::Dynamic => Cow::Borrowed(kind),
         Kind::Matrix(k, _) | Kind::Set(k) | Kind::ExactSet(k, _) => Cow::Borrowed(k.as_ref()),
         _ => return Err("expected indexable collection".into()),
     })
@@ -383,7 +383,12 @@ impl crate::source_semantics::GeneratorLayout {
     pub(super) fn project(&self, item: &Value) -> Result<Option<Projection>> {
         use crate::CollectionPattern as P;
         fn visit(
-            pattern: &P<Option<Box<crate::source_semantics::GeneratorAnnotation>>, u32>,
+            pattern: &P<
+                Option<Box<crate::source_semantics::GeneratorAnnotation>>,
+                crate::MatchPatternValue<
+                    Box<(crate::SchemaDraft, mech_core::snapshot::ValueDataDraft)>,
+                >,
+            >,
             kind: &Kind,
             item: Option<&Value>,
             out: &mut Projection,
@@ -414,6 +419,7 @@ impl crate::source_semantics::GeneratorLayout {
                             out.refutable = true;
                             (target, None)
                         }
+                        (Some(target), Kind::Matrix(..)) if target.accepts(kind) => (kind, item),
                         (Some(target), _) if target != kind => {
                             return Err(
                                 "pattern annotation differs from the collection element".into()
@@ -425,7 +431,7 @@ impl crate::source_semantics::GeneratorLayout {
                         .push(item.cloned().unwrap_or_else(|| Value::unknown(kind)));
                 }
                 (P::Wildcard, _) => (),
-                (P::Equal(index), _) => {
+                (P::Equal(crate::MatchPatternValue::Binding(index)), _) => {
                     let bound = out
                         .fields
                         .get(*index as usize)
@@ -439,6 +445,9 @@ impl crate::source_semantics::GeneratorLayout {
                     {
                         return equal(bound, item);
                     }
+                }
+                (P::Equal(_), _) => {
+                    out.refutable = true;
                 }
                 (P::Enum { payload: None, .. }, Kind::Enum { .. } | Kind::Option(_)) => (),
                 (P::Tuple(patterns), Kind::Dynamic) => {
@@ -520,6 +529,15 @@ impl crate::source_semantics::GeneratorLayout {
     }
 }
 
+struct IterationBody {
+    order: crate::source_semantics::QualifierOrder,
+    sources: Vec<instruction::CheckedGenerator>,
+    yielded: Signal,
+    value: Value,
+    collection: Option<Value>,
+    filtered: bool,
+}
+
 impl Frame<'_> {
     pub fn repr<'k>(&self, kind: &'k Kind) -> Result<&'k Kind> {
         match kind {
@@ -535,6 +553,7 @@ impl Frame<'_> {
         selectors: &[Option<Expr>],
         site: &instruction::Site<instruction::CheckedAxes>,
     ) -> Result<Value> {
+        self.open_input(base)?;
         let matrix = self.expr(base, None, Destination::Operand)?;
         let address = self.axis_selection(&matrix, base, selectors, site)?;
         self.selected(&matrix, &address)
@@ -713,6 +732,7 @@ impl Frame<'_> {
         index: &Expr,
         site: &instruction::SelectionSite,
     ) -> Result<Value> {
+        self.open_input(base)?;
         // Selector evaluation can itself transfer the observed owner. Keep
         // only shape metadata across that call, then borrow the live binding
         // and copy just the selected element.
@@ -742,6 +762,9 @@ impl Frame<'_> {
     }
 
     pub(super) fn selected(&self, value: &Value, selector: &Selection) -> Result<Value> {
+        if value.kind == Kind::Dynamic {
+            return Ok(Value::unknown(&Kind::Dynamic));
+        }
         if value.kind == Kind::String {
             // A colon is the identity. All other reads produce one string,
             // with its grapheme boundaries resolved by the execution host.
@@ -1372,16 +1395,23 @@ impl Frame<'_> {
             self.flow.may_fail = true;
             return Ok(Selection::Key(Box::new(key), projection));
         }
-        let i = self.position_input(index, kind)?;
-        if kind == &Kind::String {
+        // A free receiver supplies no numeric lane for a selector.
+        // Keep the expression's own representation at a dynamic port.
+        let i = if kind == &Kind::Dynamic {
+            self.expr(index, None, Destination::Operand)?.fixed()?
+        } else {
+            self.position_input(index, kind)?
+        };
+        if matches!(kind, Kind::String | Kind::Dynamic) {
             if write {
-                return Err("a string subscript is not a writable place".into());
+                return Err("this subscript is not a writable place".into());
             }
-            // Bytes and code points cannot establish a grapheme extent.
+            // A dynamic input exposes no static extent. Nor can a byte
+            // length establish the grapheme count of a string.
             self.flow.may_fail = true;
             if matches!(i.kind, Kind::Matrix(..)) {
-                if !instruction::CheckedSelection::text_selector(None, Some(&i.kind)) {
-                    return Err("expected a positional string selector or mask".into());
+                if !instruction::CheckedSelection::positional_selector(None, Some(&i.kind)) {
+                    return Err("expected a positional selector or mask".into());
                 }
                 return Ok(Selection::Indices {
                     kind: i.kind,
@@ -1390,8 +1420,8 @@ impl Frame<'_> {
                 });
             }
             let (_, input) = self.axis_ordinal(&i, kind)?;
-            if !instruction::CheckedSelection::text_selector(Some(&input), None) {
-                return Err("expected a positional string selector".into());
+            if !instruction::CheckedSelection::positional_selector(Some(&input), None) {
+                return Err("expected a positional selector".into());
             }
             return Ok(Selection::Scalar(None, input));
         }
@@ -1500,7 +1530,7 @@ impl Frame<'_> {
         // A scalar store has no result shape or member kind to infer
         // from its position. Bounds failure belongs to the executing
         // address, in order with the preceding candidate edits.
-        if address
+        if (address || matches!(kind, Kind::String | Kind::Dynamic))
             && self.checking()
             && let Some(i) = n.as_i64()
             && i.unsigned_abs() <= mech_core::PORTABLE_SELECTOR_INDEX_MAX
@@ -1591,9 +1621,12 @@ impl Frame<'_> {
                             .zip(expected)
                             .any(|(i, j)| matches!((i,j),(Size::Fixed(n),Size::Fixed(m)) if n!=m)))
                 {
-                    return Err(
-                        format!("shape mismatch, expected {expected:?}, found {axes:?}").into(),
-                    );
+                    let message = format!("shape mismatch, expected {expected:?}, found {axes:?}");
+                    return Err(if site == Destination::Initializer {
+                        CheckError::new("source-semantics/incompatible-definition-kind", message)
+                    } else {
+                        message.into()
+                    });
                 }
                 // An unranked input is a live shape, not a scalar. A fixed
                 // destination must be checked again against the actual axes
@@ -1765,7 +1798,9 @@ impl Frame<'_> {
                         Some(Kind::Tuple(fields)) => fields.get(i),
                         _ => None,
                     };
-                    items.push(member(entry, k)?);
+                    items.push(member(entry, k).map_err(|error| {
+                        error.member("source-semantics/incompatible-tuple-item-kind")
+                    })?);
                 }
                 Kind::Tuple(items.iter().map(|v| v.kind.clone()).collect())
             }
@@ -1778,7 +1813,9 @@ impl Frame<'_> {
                         }
                         _ => None,
                     });
-                    let v = member(e, k)?;
+                    let v = member(e, k).map_err(|error| {
+                        error.member("source-semantics/incompatible-record-field-kind")
+                    })?;
                     fields.push((name.clone(), v.kind.clone()));
                     items.push(v);
                 }
@@ -1985,7 +2022,11 @@ impl Frame<'_> {
                         // contributes its own axes and lanes to the join,
                         // whose complete result reaches the receiver.
                         let target = if block { None } else { element };
-                        let cell = self.finish_receiver(e, raw, target, site)?;
+                        let cell = self
+                            .finish_receiver(e, raw, target, site)
+                            .map_err(|error| {
+                                error.member("source-semantics/incompatible-matrix-element-kind")
+                            })?;
                         blocks |= block;
                         items.push(self.transfer_member(e, cell, None)?);
                     }
@@ -2224,433 +2265,577 @@ impl Frame<'_> {
         })
     }
 
-    pub(super) fn comprehension(&mut self, e: &Expr, hint: Option<&Kind>) -> Result<Value> {
-        let mut items = vec![];
-        let kind = match e {
-            Expr::Comprehension {
-                target,
-                checked: site,
-                value,
-                clauses,
-            } => {
-                use mech_syntax::document::{AstNode, ComprehensionQualifierSyntax};
-                let qualifiers;
-                let order = if let Some(plan) = site.get() {
-                    qualifiers = Vec::new();
-                    plan.order.clone()
-                } else {
-                    let node = site.source.as_ref().ok_or("missing comprehension source")?;
-                    qualifiers = node
-                        .children()
-                        .filter_map(ComprehensionQualifierSyntax::cast)
-                        .collect::<Vec<_>>();
-                    if qualifiers.len() != clauses.len() {
-                        return Err("inconsistent comprehension syntax".into());
-                    }
-                    crate::source_semantics::qualifier_order(&qualifiers, |name| {
-                        self.locals.bindings.contains_key(name)
-                            || self.captures.contains_key(name)
-                            || self.module.symbols.contains_key(name)
-                    })?
-                };
-                let steps = order
-                    .indices
-                    .iter()
-                    .map(|&index| clauses.get(index).ok_or("missing qualifier"))
-                    .collect::<std::result::Result<Vec<_>, _>>()?;
-                let filtered = steps.iter().any(|q| matches!(q, Clause::Filter(_)));
-                let range_hint =
-                    |frame: &Frame, index: usize, pattern: &GeneratorPattern, source: &Expr| {
-                        if !source.open_ordinal_range() {
-                            return None;
-                        }
-                        if let Expr::Range(_, _, range) = source
-                            && let Some(checked) = range.get()
-                        {
-                            return Some(checked.result.clone());
-                        }
-                        let following = order.indices[index + 1..]
-                            .iter()
-                            .map_while(|&i| qualifiers.get(i));
-                        let unsigned = |kind: &Kind| {
-                            matches!(kind, Kind::Numeric(n)
-                        if n.repr == Repr::U64 && n.unit.is_scalar())
-                        };
-                        let context = crate::source_semantics::unsigned_range_filter(
-                            &pattern.syntax,
-                            following,
-                            |name| !pattern.names.iter().any(|n| n == name),
-                            |_| pattern.root.as_ref().is_some_and(unsigned),
-                            |name, factor| {
-                                use mech_syntax::document::MemberSuffixSyntax;
-                                let Some(peer) = frame
-                                    .locals
-                                    .bindings
-                                    .get(name)
-                                    .map(|b| &b.value)
-                                    .or_else(|| frame.captures.get(name).and_then(Option::as_ref))
-                                    .or_else(|| frame.module.constants.get(name))
-                                else {
-                                    return false;
-                                };
-                                let mut suffixes = factor.member_suffixes();
-                                let Some(suffix) = suffixes.next() else {
-                                    return unsigned(peer.kind());
-                                };
-                                let MemberSuffixSyntax::Member(member) = suffix else {
-                                    return false;
-                                };
-                                if member.arguments().is_some() || suffixes.next().is_some() {
-                                    return false;
-                                }
-                                let Some(name) = member
-                                    .name()
-                                    .and_then(|id| syntax::retained::text(id.syntax()).ok())
-                                else {
-                                    return false;
-                                };
-                                frame
-                                    .catalog_member(peer, &name, member.syntax(), None)
-                                    .ok()
-                                    .flatten()
-                                    .is_some_and(|(_, selected)| {
-                                        selected.unary_result()
-                                            == Some(&mech_core::BuiltinScalarKind::U64.kind_expr())
-                                    })
-                            },
-                        );
-                        source.ordinal_range().filter(|_| context == Some(true))
-                    };
-                // A leading generator runs in its caller. Its range can
-                // materialize during constant evaluation or an oracle turn
-                // even when the symbolic body cannot know its length.
-                let mut leading = if let Some(Clause::Generator(pattern, source)) = steps.first() {
-                    let outer = std::mem::take(&mut self.flow);
-                    let value = self
-                        .generator_source(source, range_hint(self, 0, pattern, source).as_ref());
-                    let flow = std::mem::replace(&mut self.flow, outer);
-                    Some((value?, flow))
-                } else {
-                    None
-                };
-                let mut sources = Vec::new();
-                let mut first = None;
-                // A symbolic evaluation checks all paths, including an empty
-                // source. Lend it the enclosing scope instead of copying every
-                // unrelated row, and reject transfers of any outer owner.
-                let mut scope = BindingScope::default();
-                let mut body = Frame::new(self.module, self.depth);
-                // While checking a use inside the loop an element may vary
-                // between iterations. Substitute its collection dependencies
-                // only at the yield, using the ordinary formal substitution.
-                body.formals = self.formals.clone();
-                let mut arguments: Vec<_> = (0..body.formals.len()).map(Signal::formal).collect();
-                let mut control = Signal::constant();
-                let mut yielded = Signal::default();
-                body.enclosing_machine = self.enclosing_machine;
-                body.recording = self.recording;
-                body.reads = self.reads.take();
-                body.locals = std::mem::take(&mut self.locals);
-                let outer_last = body.locals.last.take();
-                body.captures = std::mem::take(&mut self.captures);
-                body.active = self.active.clone();
-                body.size_axes = self.size_axes.clone();
-                body.facts = self.facts.clone();
-                let mut bound = Vec::new();
-                let checked = (|| {
-                    let mut level = 0;
-                    for (index, step) in steps.iter().enumerate() {
-                        match step {
-                            Clause::Filter(test) => {
-                                body.receive(test, Some(&Kind::Bool), Destination::Operand)?;
-                                control.select(&body.signal(test).substitute(&arguments));
-                            }
-                            Clause::Define(stmt) => {
-                                let Form::Define {
-                                    name,
-                                    mutable: false,
-                                    ..
-                                } = &stmt.form
-                                else {
-                                    return Err("expected an immutable collection binding".into());
-                                };
-                                body.qualifier_statement(stmt, &mut scope)?;
-                                bound.push(name.as_str());
-                            }
-                            Clause::Generator(pattern, source) => {
-                                let collection = if let Some((leading, flow)) = leading.take() {
-                                    body.flow = flow;
-                                    leading
-                                } else {
-                                    let hint = range_hint(&body, index, pattern, source);
-                                    body.generator_source(source, hint.as_ref())?
-                                };
-                                let conversion = pattern.conversion(&collection.kind)?;
-                                let item = if let Some(cast) = &conversion {
-                                    Value::unknown(element_kind(&cast.result, None)?.as_ref())
-                                } else {
-                                    body.element(&collection, None)?
-                                };
-                                // A source runs once per enclosing item. Mark
-                                // moves at that level before entering its loop.
-                                let moved = scope.moved.get_or_insert_with(BTreeSet::new);
-                                if sources.is_empty() {
-                                    moved.extend(
-                                        body.locals
-                                            .bindings
-                                            .iter()
-                                            .filter(|(_, b)| b.moved.is_some())
-                                            .map(|(n, _)| n.clone()),
-                                    );
-                                } else {
-                                    for &name in &bound[level..] {
-                                        if body.locals.bindings[name].moved.is_some() {
-                                            moved.insert(name.to_owned());
-                                        }
-                                    }
-                                }
-                                level = bound.len();
-                                let layout = crate::source_semantics::GeneratorLayout::resolve(
-                                    Some(body.module),
-                                    pattern,
-                                    &item.kind,
-                                )?;
-                                let Projection { fields, refutable } = layout
-                                    .project(&item)?
-                                    .ok_or("expected a symbolic generator element")?;
-                                sources.push(instruction::CheckedGenerator {
-                                    layout,
-                                    fields: fields.iter().map(|field| field.kind.clone()).collect(),
-                                    refutable,
-                                    conversion,
-                                    source: collection.kind.clone(),
-                                    names: pattern.names.clone(),
-                                    item: item.kind.clone(),
-                                });
-                                let input = body.signal(source).substitute(&arguments);
-                                control.select(&input);
-                                body.bind_generator_item(pattern, fields, Some(&mut scope))?;
-                                for name in &pattern.names {
-                                    let index = arguments.len();
-                                    body.formals.push(Signal::default());
-                                    arguments.push(input.project_unknown());
-                                    *body.locals.bindings.get_mut(name).unwrap().signal =
-                                        Signal::formal(index);
-                                }
-                                bound.extend(pattern.names.iter().map(String::as_str));
-                                if first.is_none() {
-                                    first = Some(collection);
-                                }
-                            }
-                        }
-                    }
-                    Ok::<_, CheckError>(level)
-                })()
-                .and_then(|level| {
-                    let result = if let IterationTarget::Map {
-                        unsigned_counts, ..
-                    } = target
+    // An unconstrained host collection may obtain its element schema from
+    // a comparison, including through immutable, unannotated local aliases.
+    // Follow only prior definitions in this qualifier order. Rebinding stops
+    // propagation and an explicit Dynamic port never enters the inference.
+    fn generator_peers(steps: &[&Clause]) -> BTreeMap<usize, Kind> {
+        let mut origins = BTreeMap::<&str, usize>::new();
+        let mut peers = BTreeMap::new();
+        for (index, step) in steps.iter().enumerate() {
+            match step {
+                Clause::Generator(pattern, _) => {
+                    if let [name] = pattern.names.as_slice()
+                        && pattern.annotations.is_empty()
                     {
-                        let Expr::Tuple(pair) = value.as_ref() else {
-                            return Err("missing map entry".into());
+                        origins.entry(name).or_insert(index);
+                    }
+                }
+                Clause::Define(statement) => {
+                    if let Form::Define {
+                        name,
+                        annotation,
+                        value,
+                        ..
+                    } = &statement.form
+                    {
+                        let origin = match value {
+                            Expr::Name(source) if annotation.is_none() => {
+                                origins.get(source.as_str()).copied()
+                            }
+                            _ => None,
                         };
-                        let [key, entry] = pair.as_slice() else {
-                            return Err("expected a key and value".into());
-                        };
-                        let count = Kind::Numeric(NumericKind::scalar(Repr::U64));
-                        let (key_kind, value_kind) =
-                            Self::map_receivers(hint, &count, *unsigned_counts);
-                        let k = body.member(key, key_kind, Destination::Operand)?;
-                        let v = body.member(entry, value_kind, Destination::Operand)?;
-                        Value::unknown(&Kind::Tuple(vec![k.kind, v.kind]))
-                    } else {
-                        body.member(value, None, Destination::Operand)?
-                    };
-                    for (name, b) in &body.locals.bindings {
-                        if b.moved.is_some()
-                            && !bound[level..].contains(&name.as_str())
-                            && !scope.moved.as_ref().is_some_and(|moved| moved.contains(name))
+                        origins.remove(name.as_str());
+                        if let Some(origin) = origin {
+                            origins.insert(name, origin);
+                        }
+                    }
+                }
+                Clause::Filter(Expr::Binary(x, op, y, _))
+                    if CheckedOperation::comparison(op).is_some() =>
+                {
+                    for (binding, peer) in [(x, y), (y, x)] {
+                        if let Expr::Name(name) = binding.as_ref()
+                            && let Some(origin) = origins.get(name.as_str())
+                            && let Ok(Some(literal)) = peer.numeric_literal()
+                            && literal.optional.is_none()
+                            && let Ok(number) = literal.number.resolved_kind(None)
+                            && number.unit.is_scalar()
+                            && number.repr.builtin().is_some()
                         {
-                            return Err(format!("repeated transfer of {name}").into());
+                            peers
+                                .entry(*origin)
+                                .or_insert_with(|| Kind::Numeric(NumericKind::scalar(number.repr)));
                         }
                     }
-                    if body.recording && body.checking() {
-                        let nonempty = !filtered
-                            && CheckedIteration::fixed_product(&sources)
-                                .is_some_and(|count| count > 0);
-                        yielded = body
-                            .signal(value)
-                            .substitute(&arguments)
-                            .collected(nonempty);
-                        yielded.select(&control);
-                    }
-                    Ok::<_, CheckError>(result)
-                });
-                scope.restore(&mut body.locals);
-                self.reads = body.reads;
-                self.locals = body.locals;
-                self.locals.last = outer_last;
-                self.captures = body.captures;
-                let v = checked?;
-                if body.flow.writes() != Bound::ZERO {
-                    return Err("external writes forbidden in a comprehension".into());
                 }
-                self.specializations.extend(body.specializations);
-                self.flow.join(body.flow);
-                // The resident loop owns set ordering and deduplication.
-                // Keep Cartesian products symbolic until its budget is active.
-                let collection = first.ok_or("missing comprehension generator")?;
-                // A nested yield has already been checked symbolically.
-                // Replaying it for each enclosing item would check the
-                // same subtree exponentially often even for singleton rows.
-                let symbolic = self.checking()
-                    && (matches!(value.as_ref(), Expr::Comprehension { .. })
-                        || !matches!(target, IterationTarget::Matrix)
-                        || (sources.iter().any(|s| s.refutable)
-                            && (!collection.materialized()
-                                || !matches!(steps.as_slice(), [Clause::Generator(_, source)] if source.constant(self))))
-                        || matches!(
-                            collection.kind,
-                            Kind::Set(_) | Kind::ExactSet(..) | Kind::String
-                        )
-                        || !matches!(
-                            steps.as_slice(),
-                            [Clause::Generator(..)] | [Clause::Generator(..), Clause::Filter(_)]
-                        ));
-                // If a definition or guard precedes the first source,
-                // evaluate it in that lexical prefix on each actual turn.
-                let seed =
-                    matches!(steps.first(), Some(Clause::Generator(..))).then_some(&collection);
-                let materialized = !symbolic
-                    && self.comprehension_items(&steps, &sources, seed, value, &mut items)?;
-                let mut blocks = None;
-                let kind = if matches!(target, IterationTarget::Set) {
-                    if v.kind.affine() {
-                        return Err("set keys must be copyable".into());
-                    }
-                    Kind::Set(Box::new(v.kind))
-                } else {
-                    let count = if materialized {
-                        Some(items.len() as u64)
-                    } else if !filtered {
-                        CheckedIteration::fixed_product(&sources)
-                    } else {
-                        None
-                    };
-                    // A filtered row has an observable width on each return,
-                    // independent of any fixed upper bound of its source.
-                    let width = count.map(Size::Fixed).unwrap_or_else(|| {
-                        Size::Name(format!(
-                            "#result-{}-{}-{}",
-                            self.line,
-                            site.source.as_ref().map_or(0, |s| s.range().start.0),
-                            site.source.as_ref().map_or(0, |s| s.range().end.0)
-                        ))
-                    });
-                    let receiver = match hint {
-                        Some(Kind::Option(inner)) => Some(inner.as_ref()),
-                        other => other,
-                    };
-                    let nested = matches!(receiver, Some(Kind::Matrix(element, _)) if matches!(element.as_ref(), Kind::Matrix(..)));
-                    if matches!(v.kind, Kind::Matrix(..)) && !nested {
-                        let plan = instruction::CheckedBlocks {
-                            item: v.kind,
-                            count: width,
-                        };
-                        let result = plan.result()?;
-                        blocks = Some(Box::new(plan));
-                        result
-                    } else {
-                        Kind::Matrix(Box::new(v.kind), vec![Size::Fixed(1), width])
-                    }
-                };
-                if self.recording && self.checking() {
-                    site.get_or_init(|| {
-                        Box::new(instruction::CheckedIteration {
-                            signal: Box::new(yielded),
-                            order,
-                            sources,
-                            blocks: blocks.clone(),
-                            result: kind.clone(),
-                        })
-                    });
-                }
-                if let IterationTarget::Map { store, .. } = target {
-                    let cast = CheckedIteration::pair_store(&kind)?;
-                    let result = self.initializer_value(
-                        Value {
-                            kind,
-                            data: if materialized {
-                                Data::Items(items)
-                            } else {
-                                Data::Unknown
-                            },
-                        },
-                        &cast,
-                    )?;
-                    if self.recording && self.checking() {
-                        store.get_or_init(|| Box::new(cast));
-                    }
-                    return Ok(result);
-                }
-                if !materialized {
-                    return Ok(Value::unknown(&kind));
-                }
-                if let Kind::Set(element) = &kind {
-                    return Ok(Value {
-                        data: set_data(items, element)?,
-                        kind,
-                    });
-                }
-                if blocks.is_some() {
-                    // A horizontal join appends whole columns in storage order.
-                    let mut cells = Vec::new();
-                    let mut rows = None;
-                    let mut columns = 0u64;
-                    for item in items {
-                        let (Kind::Matrix(_, axes), Data::Items(block)) = (item.kind, item.data)
-                        else {
-                            return Ok(Value::unknown(&kind));
-                        };
-                        let [Size::Fixed(height), Size::Fixed(width)] = axes.as_slice() else {
-                            return Ok(Value::unknown(&kind));
-                        };
-                        if rows.replace(*height).is_some_and(|old| old != *height) {
-                            return Err("inconsistent matrix block heights".into());
-                        }
-                        columns = columns
-                            .checked_add(*width)
-                            .ok_or("matrix block width overflow")?;
-                        cells
-                            .try_reserve(block.len())
-                            .map_err(|_| "matrix block capacity overflow")?;
-                        cells.extend(block);
-                    }
-                    let Kind::Matrix(element, axes) = kind else {
-                        unreachable!()
-                    };
-                    return Ok(Value {
-                        kind: Kind::Matrix(
-                            element,
-                            vec![
-                                rows.map(Size::Fixed).unwrap_or_else(|| axes[0].clone()),
-                                Size::Fixed(columns),
-                            ],
-                        ),
-                        data: Data::Items(cells),
-                    });
-                }
-                kind
+                _ => {}
             }
-            _ => unreachable!(),
+        }
+        peers
+    }
+
+    pub(super) fn comprehension(&mut self, e: &Expr, hint: Option<&Kind>) -> Result<Value> {
+        let Expr::Comprehension {
+            target,
+            checked: site,
+            value,
+            clauses,
+        } = e
+        else {
+            unreachable!()
         };
+        use mech_syntax::document::{AstNode, ComprehensionQualifierSyntax};
+        let qualifiers;
+        let order = if let Some(plan) = site.get() {
+            qualifiers = Vec::new();
+            plan.order.clone()
+        } else {
+            let node = site.source.as_ref().ok_or("missing comprehension source")?;
+            qualifiers = node
+                .children()
+                .filter_map(ComprehensionQualifierSyntax::cast)
+                .collect::<Vec<_>>();
+            if qualifiers.len() != clauses.len() {
+                return Err("inconsistent comprehension syntax".into());
+            }
+            crate::source_semantics::qualifier_order(&qualifiers, |name| {
+                self.locals.bindings.contains_key(name)
+                    || self.captures.contains_key(name)
+                    || self.module.symbols.contains_key(name)
+            })?
+        };
+        let steps = order
+            .indices
+            .iter()
+            .map(|&index| clauses.get(index).ok_or("missing qualifier"))
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        let filtered = steps.iter().any(|q| matches!(q, Clause::Filter(_)));
+        let range_hint =
+            |frame: &Frame, index: usize, pattern: &GeneratorPattern, source: &Expr| {
+                if !source.open_ordinal_range() {
+                    return None;
+                }
+                if let Expr::Range(_, _, range) = source
+                    && let Some(checked) = range.get()
+                {
+                    return Some(checked.result.clone());
+                }
+                let following = order.indices[index + 1..]
+                    .iter()
+                    .map_while(|&i| qualifiers.get(i));
+                let unsigned = |kind: &Kind| {
+                    matches!(kind, Kind::Numeric(n)
+                if n.repr == Repr::U64 && n.unit.is_scalar())
+                };
+                let context = crate::source_semantics::unsigned_range_filter(
+                    &pattern.syntax,
+                    following,
+                    |name| !pattern.names.iter().any(|n| n == name),
+                    |_| pattern.root.as_ref().is_some_and(unsigned),
+                    |name, factor| {
+                        use mech_syntax::document::MemberSuffixSyntax;
+                        let Some(peer) = frame
+                            .locals
+                            .bindings
+                            .get(name)
+                            .map(|b| &b.value)
+                            .or_else(|| frame.captures.get(name).and_then(Option::as_ref))
+                            .or_else(|| frame.module.constants.get(name))
+                        else {
+                            return false;
+                        };
+                        let mut suffixes = factor.member_suffixes();
+                        let Some(suffix) = suffixes.next() else {
+                            return unsigned(peer.kind());
+                        };
+                        let MemberSuffixSyntax::Member(member) = suffix else {
+                            return false;
+                        };
+                        if member.arguments().is_some() || suffixes.next().is_some() {
+                            return false;
+                        }
+                        let Some(name) = member
+                            .name()
+                            .and_then(|id| syntax::retained::text(id.syntax()).ok())
+                        else {
+                            return false;
+                        };
+                        frame
+                            .catalog_member(peer, &name, member.syntax(), None)
+                            .ok()
+                            .flatten()
+                            .is_some_and(|(_, selected)| {
+                                selected.unary_result()
+                                    == Some(&mech_core::BuiltinScalarKind::U64.kind_expr())
+                            })
+                    },
+                );
+                source.ordinal_range().filter(|_| context == Some(true))
+            };
+        // A leading generator runs in its caller. Its range can
+        // materialize during constant evaluation or an oracle turn
+        // even when the symbolic body cannot know its length.
+        let mut leading = if let Some(Clause::Generator(pattern, source)) = steps.first() {
+            let outer = std::mem::take(&mut self.flow);
+            let value =
+                self.generator_source(source, range_hint(self, 0, pattern, source).as_ref());
+            let flow = std::mem::replace(&mut self.flow, outer);
+            Some((value?, flow))
+        } else {
+            None
+        };
+        let peers = if self.module.open_document
+            && matches!(&leading, Some((v, _)) if v.kind == Kind::Dynamic)
+        {
+            Self::generator_peers(&steps)
+        } else {
+            BTreeMap::new()
+        };
+        let mut sources = Vec::new();
+        let mut first = None;
+        // A symbolic evaluation checks all paths, including an empty
+        // source. Lend it the enclosing scope instead of copying every
+        // unrelated row, and reject transfers of any outer owner.
+        let mut scope = BindingScope::default();
+        let mut body = Frame::new(self.module, self.depth);
+        // While checking a use inside the loop an element may vary
+        // between iterations. Substitute its collection dependencies
+        // only at the yield, using the ordinary formal substitution.
+        body.activation.clone_from(&self.activation);
+        body.formals = self.formals.clone();
+        let mut arguments: Vec<_> = (0..body.formals.len()).map(Signal::formal).collect();
+        let mut control = Signal::constant();
+        let mut yielded = Signal::default();
+        body.enclosing_machine = self.enclosing_machine;
+        body.recording = self.recording;
+        body.reads = self.reads.take();
+        body.locals = std::mem::take(&mut self.locals);
+        let outer_last = body.locals.last.take();
+        body.captures = std::mem::take(&mut self.captures);
+        body.active = self.active.clone();
+        body.size_axes = self.size_axes.clone();
+        body.facts = self.facts.clone();
+        let mut bound = Vec::new();
+        let checked = (|| {
+            let mut level = 0;
+            for (index, step) in steps.iter().enumerate() {
+                match step {
+                    Clause::Filter(test) => {
+                        body.receive(test, Some(&Kind::Bool), Destination::Operand)?;
+                        control.select(&body.signal(test).substitute(&arguments));
+                    }
+                    Clause::Define(stmt) => {
+                        let Form::Define {
+                            name,
+                            mutable: false,
+                            ..
+                        } = &stmt.form
+                        else {
+                            return Err("expected an immutable collection binding".into());
+                        };
+                        body.qualifier_statement(stmt, &mut scope)?;
+                        bound.push(name.as_str());
+                    }
+                    Clause::Generator(pattern, source) => {
+                        let collection = if let Some((leading, flow)) = leading.take() {
+                            body.flow = flow;
+                            leading
+                        } else {
+                            let hint = range_hint(&body, index, pattern, source);
+                            body.generator_source(source, hint.as_ref())?
+                        };
+                        let conversion = pattern.conversion(&collection.kind)?;
+                        let item = if let Some(cast) = &conversion {
+                            Value::unknown(element_kind(&cast.result, None)?.as_ref())
+                        } else {
+                            body.element(&collection, None)?
+                        };
+                        // A source runs once per enclosing item. Mark
+                        // moves at that level before entering its loop.
+                        let moved = scope.moved.get_or_insert_with(BTreeSet::new);
+                        if sources.is_empty() {
+                            moved.extend(
+                                body.locals
+                                    .bindings
+                                    .iter()
+                                    .filter(|(_, b)| b.moved.is_some())
+                                    .map(|(n, _)| n.clone()),
+                            );
+                        } else {
+                            for &name in &bound[level..] {
+                                if body.locals.bindings[name].moved.is_some() {
+                                    moved.insert(name.to_owned());
+                                }
+                            }
+                        }
+                        level = bound.len();
+                        let preceding = pattern.names.iter()
+                            .filter(|name| bound.contains(&name.as_str()))
+                            .map(|name| Ok((name.clone(), body.read(name)?.kind)))
+                            .collect::<Result<BTreeMap<_, _>>>()?;
+                        let mut layout = crate::source_semantics::GeneratorLayout::resolve_in(
+                            Some(body.module),
+                            pattern,
+                            &item.kind,
+                            &preceding,
+                        )?;
+                        if let Some(peer) = peers.get(&index)
+                            && let Expr::Name(input) = source
+                            && self.free_inputs.as_ref().is_some_and(|(_, inferred)| inferred.contains(input))
+                        {
+                            layout.infer_element(peer, pattern.syntax.syntax())?;
+                        }
+                        for (test, kind) in &layout.comparisons {
+                            let inferred = matches!(test, Expr::Name(name) if preceding.get(name) == Some(&Kind::Dynamic));
+                            if !inferred {
+                                body.receive(test, Some(kind), Destination::Operand)
+                                    .map_err(|e| CheckError::new("source-semantics/unsupported-comprehension-control", format!("computed pattern differs from the collection element kind: {e}")).at(pattern.syntax.syntax()))?;
+                            }
+                            control.select(&body.signal(test).substitute(&arguments));
+                        }
+                        let names = layout.names.clone();
+                        let Projection { fields, refutable } = layout
+                            .project(&item)?
+                            .ok_or("expected a symbolic generator element")?;
+                        sources.push(instruction::CheckedGenerator {
+                            layout,
+                            fields: fields.iter().map(|field| field.kind.clone()).collect(),
+                            refutable,
+                            conversion,
+                            source: collection.kind.clone(),
+                            names: names.clone(),
+                            item: item.kind.clone(),
+                        });
+                        let input = body.signal(source).substitute(&arguments);
+                        control.select(&input);
+                        body.bind_generator_item(&names, fields, Some(&mut scope))?;
+                        for name in &names {
+                            let index = arguments.len();
+                            body.formals.push(Signal::default());
+                            arguments.push(input.project_unknown());
+                            *body.locals.bindings.get_mut(name).unwrap().signal =
+                                Signal::formal(index);
+                        }
+                        bound.extend(pattern.names.iter().filter(|name| !preceding.contains_key(*name)).map(String::as_str));
+                        if first.is_none() {
+                            first = Some(collection);
+                        }
+                    }
+                }
+            }
+            Ok::<_, CheckError>(level)
+        })()
+        .and_then(|level| {
+            let result = if let IterationTarget::Map {
+                unsigned_counts, ..
+            } = target
+            {
+                let Expr::Tuple(pair) = value.as_ref() else {
+                    return Err("missing map entry".into());
+                };
+                let [key, entry] = pair.as_slice() else {
+                    return Err("expected a key and value".into());
+                };
+                let count = Kind::Numeric(NumericKind::scalar(Repr::U64));
+                let (key_kind, value_kind) =
+                    Self::map_receivers(hint, &count, *unsigned_counts);
+                let k = body.member(key, key_kind, Destination::Operand)?;
+                let v = body.member(entry, value_kind, Destination::Operand)?;
+                Value::unknown(&Kind::Tuple(vec![k.kind, v.kind]))
+            } else {
+                body.member(value, None, Destination::Operand)?
+            };
+            for (name, b) in &body.locals.bindings {
+                if b.moved.is_some()
+                    && !bound[level..].contains(&name.as_str())
+                    && !scope.moved.as_ref().is_some_and(|moved| moved.contains(name))
+                {
+                    return Err(format!("repeated transfer of {name}").into());
+                }
+            }
+            if body.recording && body.checking() {
+                let nonempty = !filtered
+                    && CheckedIteration::fixed_product(&sources)
+                        .is_some_and(|count| count > 0);
+                yielded = body
+                    .signal(value)
+                    .substitute(&arguments)
+                    .collected(nonempty);
+                yielded.select(&control);
+            }
+            Ok::<_, CheckError>(result)
+        });
+        scope.restore(&mut body.locals);
+        self.reads = body.reads;
+        self.locals = body.locals;
+        self.locals.last = outer_last;
+        self.captures = body.captures;
+        let v = checked?;
+        if body.flow.writes() != Bound::ZERO {
+            return Err("external writes forbidden in a comprehension".into());
+        }
+        self.specializations.extend(body.specializations);
+        self.flow.join(body.flow);
+        self.finish_comprehension(
+            e,
+            hint,
+            &steps,
+            IterationBody {
+                order,
+                sources,
+                yielded,
+                value: v,
+                collection: first,
+                filtered,
+            },
+        )
+    }
+
+    // Materialization, block packing and final shape checks happen only
+    // after the recursive yield check has returned. Keep their storage
+    // off the call stack while descending into another comprehension.
+    fn finish_comprehension(
+        &mut self,
+        e: &Expr,
+        hint: Option<&Kind>,
+        steps: &[&Clause],
+        body: IterationBody,
+    ) -> Result<Value> {
+        let Expr::Comprehension {
+            target,
+            checked: site,
+            value,
+            ..
+        } = e
+        else {
+            unreachable!()
+        };
+        let IterationBody {
+            order,
+            sources,
+            yielded,
+            value: v,
+            collection,
+            filtered,
+        } = body;
+        let mut items = Vec::new();
+        // The resident loop owns set ordering and deduplication.
+        // Keep Cartesian products symbolic until its budget is active.
+        // A nested yield has already been checked symbolically.
+        // Replaying it for each enclosing item would check the
+        // same subtree exponentially often even for singleton rows.
+        let symbolic = sources.iter().any(|s| s.layout.has_external_comparisons())
+            || self.checking()
+                && (matches!(value.as_ref(), Expr::Comprehension { .. })
+                    || !matches!(target, IterationTarget::Matrix)
+                    || (sources.iter().any(|s| s.refutable)
+                        && (!collection.as_ref().is_some_and(Value::materialized)
+                            || !matches!(steps, [Clause::Generator(_, source)] if source.constant(self))))
+                    || collection.as_ref().is_some_and(|input| {
+                        matches!(input.kind, Kind::Set(_) | Kind::ExactSet(..) | Kind::String)
+                    })
+                    || !matches!(
+                        steps,
+                        [Clause::Generator(..)] | [Clause::Generator(..), Clause::Filter(_)]
+                    ));
+        // If a definition or guard precedes the first source,
+        // evaluate it in that lexical prefix on each actual turn.
+        let seed = collection
+            .as_ref()
+            .filter(|_| matches!(steps.first(), Some(Clause::Generator(..))));
+        let materialized =
+            !symbolic && self.comprehension_items(steps, &sources, seed, value, &mut items)?;
+        let mut blocks = None;
+        let kind = if matches!(target, IterationTarget::Set) {
+            if v.kind.affine() {
+                return Err("set keys must be copyable".into());
+            }
+            Kind::Set(Box::new(v.kind))
+        } else {
+            let count = if materialized {
+                Some(items.len() as u64)
+            } else if !filtered {
+                CheckedIteration::fixed_product(&sources)
+            } else {
+                None
+            };
+            // A filtered row has an observable width on each return,
+            // independent of any fixed upper bound of its source.
+            let width = count.map(Size::Fixed).unwrap_or_else(|| {
+                Size::Name(format!(
+                    "#result-{}-{}-{}",
+                    self.line,
+                    site.source.as_ref().map_or(0, |s| s.range().start.0),
+                    site.source.as_ref().map_or(0, |s| s.range().end.0)
+                ))
+            });
+            let receiver = match hint {
+                Some(Kind::Option(inner)) => Some(inner.as_ref()),
+                other => other,
+            };
+            let nested = matches!(receiver, Some(Kind::Matrix(element, _)) if matches!(element.as_ref(), Kind::Matrix(..)));
+            if matches!(v.kind, Kind::Matrix(..)) && !nested {
+                let plan = instruction::CheckedBlocks {
+                    item: v.kind,
+                    count: width,
+                };
+                let result = plan.result()?;
+                blocks = Some(Box::new(plan));
+                result
+            } else {
+                Kind::Matrix(Box::new(v.kind), vec![Size::Fixed(1), width])
+            }
+        };
+        if self.recording && self.checking() {
+            site.get_or_init(|| {
+                Box::new(instruction::CheckedIteration {
+                    signal: Box::new(yielded),
+                    order,
+                    sources,
+                    blocks: blocks.clone(),
+                    result: kind.clone(),
+                })
+            });
+        }
+        if let IterationTarget::Map { store, .. } = target {
+            let cast = CheckedIteration::pair_store(&kind)?;
+            let result = self.initializer_value(
+                Value {
+                    kind,
+                    data: if materialized {
+                        Data::Items(items)
+                    } else {
+                        Data::Unknown
+                    },
+                },
+                &cast,
+            )?;
+            if self.recording && self.checking() {
+                store.get_or_init(|| Box::new(cast));
+            }
+            return Ok(result);
+        }
+        if matches!(target, IterationTarget::Matrix)
+            && matches!(&kind, Kind::Matrix(k, _) if **k == Kind::Dynamic)
+        {
+            return Ok(Value::unknown(&Kind::Dynamic));
+        }
+        if !materialized {
+            return Ok(Value::unknown(&kind));
+        }
+        if let Kind::Set(element) = &kind {
+            return Ok(Value {
+                data: set_data(items, element)?,
+                kind,
+            });
+        }
+        if blocks.is_some() {
+            // A horizontal join appends whole columns in storage order.
+            let mut cells = Vec::new();
+            let mut rows = None;
+            let mut columns = 0u64;
+            for item in items {
+                let (Kind::Matrix(_, axes), Data::Items(block)) = (item.kind, item.data) else {
+                    return Ok(Value::unknown(&kind));
+                };
+                let [Size::Fixed(height), Size::Fixed(width)] = axes.as_slice() else {
+                    return Ok(Value::unknown(&kind));
+                };
+                if rows.replace(*height).is_some_and(|old| old != *height) {
+                    return Err("inconsistent matrix block heights".into());
+                }
+                columns = columns
+                    .checked_add(*width)
+                    .ok_or("matrix block width overflow")?;
+                cells
+                    .try_reserve(block.len())
+                    .map_err(|_| "matrix block capacity overflow")?;
+                cells.extend(block);
+            }
+            let Kind::Matrix(element, axes) = kind else {
+                unreachable!()
+            };
+            return Ok(Value {
+                kind: Kind::Matrix(
+                    element,
+                    vec![
+                        rows.map(Size::Fixed).unwrap_or_else(|| axes[0].clone()),
+                        Size::Fixed(columns),
+                    ],
+                ),
+                data: Data::Items(cells),
+            });
+        }
         Ok(Value {
             kind,
             data: Data::Items(items),
         })
     }
 
+    // Open input positions without a concrete peer keep the host schema.
+    // Selection and iteration cannot establish a lane or cardinality.
+    pub(super) fn open_input(&mut self, source: &Expr) -> Result<()> {
+        if self.module.open_document
+            && let Some(name) = self.free_operand(source)
+        {
+            self.bind(name, Value::unknown(&Kind::Dynamic), false, false)?;
+        }
+        Ok(())
+    }
+
     fn generator_source(&mut self, source: &Expr, hint: Option<&Kind>) -> Result<Value> {
+        self.open_input(source)?;
         // Indexed reads in the body can share the same numeric row.
         if let Expr::Name(key) = source
             && let Some(b) = self.locals.bindings.get_mut(key)
@@ -2666,11 +2851,11 @@ impl Frame<'_> {
     // disjoint fields without leaving a second binding for the whole item.
     fn bind_generator_item(
         &mut self,
-        pattern: &instruction::GeneratorPattern,
+        names: &[String],
         fields: Vec<Value>,
         mut scope: Option<&mut BindingScope>,
     ) -> Result<()> {
-        for (name, value) in pattern.names.iter().zip(fields) {
+        for (name, value) in names.iter().zip(fields) {
             if let Some(scope) = scope.as_deref_mut() {
                 scope.enter(&mut self.locals, name)?;
                 self.bind(name, value, false, false)?;
@@ -2700,8 +2885,8 @@ impl Frame<'_> {
             items.push(item);
             return Ok(true);
         };
-        let (pattern, source) = match step {
-            Clause::Generator(pattern, source) => (pattern, source),
+        let source = match step {
+            Clause::Generator(_, source) => source,
             Clause::Filter(test) => {
                 return match self
                     .receive(test, Some(&Kind::Bool), Destination::Operand)?
@@ -2775,7 +2960,7 @@ impl Frame<'_> {
                 let Some(Projection { fields, .. }) = plan.layout.project(x)? else {
                     continue;
                 };
-                self.bind_generator_item(pattern, fields, first.then_some(&mut scope))?;
+                self.bind_generator_item(&plan.names, fields, first.then_some(&mut scope))?;
                 first = false;
                 #[cfg(test)]
                 let before = (items.len(), items.capacity());
@@ -3045,7 +3230,10 @@ impl Frame<'_> {
         let mut repr = inputs[0].repr;
         for k in &inputs {
             if !k.unit.is_scalar() || !(k.repr.is_integer() || k.repr.is_float()) {
-                return Err("invalid range endpoint kind".into());
+                return Err(CheckError::new(
+                    "source-semantics/invalid-range-endpoint-kind",
+                    "invalid range endpoint kind",
+                ));
             }
             if !relative {
                 repr = repr.promote(k.repr).map_err(|error| {

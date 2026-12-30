@@ -174,6 +174,7 @@ impl<'g> Scalars<'g> {
         use crate::draft16::CastPlan;
         let plan = match &cast.plan {
             CastPlan::Convert(plan) => plan,
+            CastPlan::PresentDynamic => return self.conform_optional(raw, &Kind::Dynamic),
             CastPlan::TupleRows => {
                 let anchor = SourceSemanticAnchor::for_node(syntax);
                 let target = crate::draft16::declared_type(&cast.result)
@@ -493,6 +494,7 @@ impl<'g> Scalars<'g> {
                         checked_operator_name(*op),
                         [left.as_ref(), right.as_ref()],
                         call,
+                        None,
                         syntax,
                     )?,
                     CheckedOperation::DirectComparison(_) | CheckedOperation::Concatenate => {
@@ -536,13 +538,25 @@ impl<'g> Scalars<'g> {
             return self.receive_edge(module, source, kind, site);
         }
         match (expr, kind) {
+            (Expr::Fsm(layout, inputs, site), Kind::Dynamic) => {
+                let kinds = site
+                    .get()
+                    .filter(|k| k.len() == inputs.len())
+                    .ok_or_else(|| self.error("missing checked FSM operands"))?;
+                let edges = inputs
+                    .iter()
+                    .zip(kinds.iter())
+                    .map(|(expr, kind)| self.value(module, expr, kind, Destination::Argument))
+                    .collect::<Result<Vec<_>>>()?;
+                self.builder.emit_fsm(layout, edges)
+            }
             (Expr::Key(name), Kind::Id) => Ok(self.builder.field_key(name)),
             (Expr::IndexLiteral(value), Kind::Index) => Ok(self
                 .builder
                 .constant(BuiltinSchema::Index, ValueDataDraft::Index(value.get()))),
-            (Expr::Kind(value, interval), Kind::Meta(inner)) if inner == value => self
-                .builder
-                .checked_kind_value(value, interval.as_deref().copied(), self.syntax),
+            (Expr::Kind(value, data), _) if value.as_ref() == kind => {
+                self.builder.emit_type_literal(kind, data, self.syntax)
+            }
             (_, Kind::Option(payload)) => {
                 let edge = if let Expr::Empty(checked, _) = expr {
                     // An absent value cannot witness a size, but its sibling
@@ -565,7 +579,15 @@ impl<'g> Scalars<'g> {
                 let raw = self.numeric_literal(module, expr)?;
                 Ok(self.convert_kind(module, raw, kind, site)?.edge())
             }
-            _ => self.aggregate(module, expr, kind, site),
+            _ => Scalars {
+                depth: self.depth,
+                scope: self.scope,
+                builder: self.builder,
+                program: self.program,
+                syntax: expr.occurrence().unwrap_or(self.syntax),
+                emission: self.emission,
+            }
+            .aggregate(module, expr, kind, site),
         }
     }
 
@@ -806,7 +828,7 @@ impl<'g> Scalars<'g> {
         module: &Module,
         expr: &'a Expr,
     ) -> Result<(PendingValue, &'a Kind)> {
-        let (name, args, site) = match expr {
+        let (name, args, labels, site) = match expr {
             Expr::Pipe {
                 initial,
                 count,
@@ -870,7 +892,7 @@ impl<'g> Scalars<'g> {
                 )?;
                 return Ok((result, &repeat.seed));
             }
-            Expr::Call(name, args, _, site) => (name, args.as_slice(), site),
+            Expr::Call(name, args, layout, site) => (name, args.as_slice(), &layout.names, site),
             _ => return Err(self.error("missing invocation")),
         };
         let call = site
@@ -881,6 +903,7 @@ impl<'g> Scalars<'g> {
             name,
             args,
             call,
+            Some(labels),
             site.source.as_ref().unwrap_or(self.syntax),
         )?;
         let kind = call.collection_lift.as_ref().map_or_else(
@@ -898,6 +921,7 @@ impl<'g> Scalars<'g> {
         name: &str,
         args: impl IntoIterator<Item = &'e Expr>,
         plan: &crate::draft16::CheckedCall,
+        labels: Option<&[String]>,
         syntax: &SyntaxNode,
     ) -> Result<PendingValue> {
         let target = Self::call_target(name, plan, self.scope);
@@ -994,7 +1018,7 @@ impl<'g> Scalars<'g> {
                         plan.conversions[i],
                     )?;
                     values[i] = Operand::Value(item, param, None);
-                    body.invoke(name, plan, values, target, syntax)
+                    body.invoke(name, plan, values, target, labels, syntax)
                 });
         }
         if plan.target == Dispatch::Machine {
@@ -1072,7 +1096,7 @@ impl<'g> Scalars<'g> {
             self.check_arguments(&plan.sizes.returns, &values, Some(result))?;
             return Ok(result);
         }
-        self.invoke(name, plan, values, target, syntax)
+        self.invoke(name, plan, values, target, labels, syntax)
     }
 
     /// Projections are consumers of the statement result, never a second
@@ -1206,6 +1230,7 @@ impl<'g> Scalars<'g> {
         plan: &crate::draft16::CheckedCall,
         values: Vec<Operand<'_>>,
         target: Option<Operand<'_>>,
+        labels: Option<&[String]>,
         syntax: &SyntaxNode,
     ) -> Result<PendingValue> {
         let inputs = || {
@@ -1259,6 +1284,7 @@ impl<'g> Scalars<'g> {
                                 Operand::Value(cell, &step.inputs[1], None),
                             ],
                             Some(function.clone()),
+                            None,
                             syntax,
                         )
                     },
@@ -1307,6 +1333,27 @@ impl<'g> Scalars<'g> {
                 {
                     return Err(SemanticBuilder::missing_export(name, syntax));
                 }
+                use mech_syntax::document::{NotOperationSyntax, OperatorSyntax, FactorSyntax};
+                let (role, origin, detail) = if NotOperationSyntax::cast(syntax.clone()).is_some() {
+                    ("unary", self.syntax, None)
+                } else if OperatorSyntax::cast(syntax.clone()).is_some() {
+                    ("operator", self.syntax, None)
+                } else if FactorSyntax::cast(syntax.clone()).is_some() && name == TRANSPOSE_OPERATOR
+                {
+                    ("postfix", syntax, None)
+                } else if labels.is_none() && matches!(name, HORIZONTAL_CONCAT | VERTICAL_CONCAT) {
+                    ("matrix-row", syntax, None)
+                } else {
+                    let detail = labels.map(|names| {
+                        let slots = if names.is_empty() {
+                            ",".repeat(values.len().saturating_sub(1))
+                        } else {
+                            names.join(",")
+                        };
+                        format!("{name}({slots})")
+                    });
+                    ("call", syntax, detail)
+                };
                 return self.builder.emit_resolved_catalog_call(
                     name,
                     inputs,
@@ -1314,8 +1361,9 @@ impl<'g> Scalars<'g> {
                     &call.overload,
                     &call.rule,
                     &call.contract,
-                    syntax,
-                    None,
+                    origin,
+                    role,
+                    detail,
                 );
             }
             _ => {}

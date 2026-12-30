@@ -169,6 +169,165 @@ pub struct SourceSemanticPattern {
     pub anchor: SourceSemanticAnchor,
 }
 
+/// A retained FSM transition sequence has the same ordered operand list
+/// whether it appears alone or in a checked document. Its structure is
+/// immutable. Expression checking owns types, dependencies and effects.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct FsmLayout {
+    pub(crate) declaration: crate::FsmDeclaration,
+    patterns: Vec<SourceSemanticPattern>,
+    pub(crate) anchor: SourceSemanticAnchor,
+}
+
+pub(crate) fn fsm_operands(
+    pipe: &FsmPipeSyntax,
+) -> Result<(FsmLayout, Vec<ExpressionSyntax>), SourceSemanticError> {
+    fn fsm_value(
+        pattern: &PatternSyntax,
+        inputs: &mut Vec<ExpressionSyntax>,
+    ) -> Result<crate::FsmValue, SourceSemanticError> {
+        let value = required_child(pattern.value(), pattern.syntax(), "an FSM value")?;
+        let leaf = |value: ExpressionSyntax,
+                    inputs: &mut Vec<ExpressionSyntax>|
+         -> Result<crate::FsmValue, SourceSemanticError> {
+            let input = u16::try_from(inputs.len()).map_err(|_| SourceSemanticError {
+                code: "source-semantics/fsm-input-count-exhausted",
+                message: "FSM inputs exceed artifact identity space".to_owned(),
+                anchor: SourceSemanticAnchor::for_node(pattern.syntax()),
+            })?;
+            inputs.push(value);
+            Ok(crate::FsmValue::Input(input))
+        };
+        Ok(match value {
+            PatternValueSyntax::Expression(expression) => leaf(expression, inputs)?,
+            PatternValueSyntax::Tuple(tuple) => crate::FsmValue::Tuple(
+                tuple
+                    .items()
+                    .iter()
+                    .map(|item| fsm_value(item, inputs))
+                    .collect::<Result<Vec<_>, _>>()?
+                    .into_boxed_slice(),
+            ),
+            PatternValueSyntax::Array(array) => crate::FsmValue::Array(
+                array
+                    .elements()
+                    .iter()
+                    .map(|item| {
+                        let pattern =
+                            required_child(item.pattern(), item.syntax(), "an FSM array value")?;
+                        fsm_value(&pattern, inputs)
+                    })
+                    .collect::<Result<Vec<_>, _>>()?
+                    .into_boxed_slice(),
+            ),
+            PatternValueSyntax::AtomStruct(value) => crate::FsmValue::AtomStruct {
+                name: node_text(
+                    required_child(value.name(), value.syntax(), "an FSM atom-structure name")?
+                        .syntax(),
+                )?,
+                items: value
+                    .items()
+                    .iter()
+                    .map(|item| fsm_value(item, inputs))
+                    .collect::<Result<Vec<_>, _>>()?
+                    .into_boxed_slice(),
+            },
+            PatternValueSyntax::TupleStruct(value) => crate::FsmValue::TupleStruct {
+                name: node_text(
+                    required_child(value.name(), value.syntax(), "an FSM tuple-structure name")?
+                        .syntax(),
+                )?,
+                items: value
+                    .items()
+                    .iter()
+                    .map(|item| fsm_value(item, inputs))
+                    .collect::<Result<Vec<_>, _>>()?
+                    .into_boxed_slice(),
+            },
+            PatternValueSyntax::Wildcard(value) => {
+                return Err(SourceSemanticError {
+                    code: "source-semantics/invalid-fsm-value",
+                    message: "wildcards cannot construct FSM values".to_owned(),
+                    anchor: SourceSemanticAnchor::for_node(value.syntax()),
+                });
+            }
+        })
+    }
+
+    let instance = required_child(pipe.instance(), pipe.syntax(), "an FSM instance")?;
+    let name = required_child(instance.name(), instance.syntax(), "an FSM name")?;
+    let mut inputs = Vec::new();
+    let mut arguments = Vec::new();
+    if let Some(argument_list) = instance.arguments() {
+        for argument in argument_list.arguments() {
+            let argument_anchor = SourceSemanticAnchor::for_node(argument.syntax());
+            let (name, value) = match argument {
+                AnyCallArgumentSyntax::Positional(argument) => (
+                    None,
+                    required_child(argument.value(), argument.syntax(), "an FSM argument value")?,
+                ),
+                AnyCallArgumentSyntax::Bound(argument) => {
+                    let name =
+                        required_child(argument.name(), argument.syntax(), "an FSM argument name")?;
+                    (
+                        Some(node_text(name.syntax())?),
+                        required_child(
+                            argument.value(),
+                            argument.syntax(),
+                            "an FSM argument value",
+                        )?,
+                    )
+                }
+            };
+            let input = u16::try_from(inputs.len()).map_err(|_| SourceSemanticError {
+                code: "source-semantics/fsm-input-count-exhausted",
+                message: "FSM inputs exceed artifact identity space".to_owned(),
+                anchor: argument_anchor,
+            })?;
+            inputs.push(value);
+            arguments.push(crate::FsmArgument { name, input });
+        }
+    }
+    let mut patterns = Vec::new();
+    let mut stages = Vec::new();
+    for stage in pipe.stages() {
+        let (value, kind) = match stage {
+            FsmStageSyntax::State(value) => (
+                required_child(value.value(), value.syntax(), "an FSM transition value")?,
+                crate::FsmStageKind::State,
+            ),
+            FsmStageSyntax::Async(value) => (
+                required_child(value.value(), value.syntax(), "an FSM transition value")?,
+                crate::FsmStageKind::Async,
+            ),
+            FsmStageSyntax::Output(value) => (
+                required_child(value.value(), value.syntax(), "an FSM output value")?,
+                crate::FsmStageKind::Output,
+            ),
+        };
+        let pattern = required_child(value.pattern(), value.syntax(), "an FSM value pattern")?;
+        patterns.push(SourceSemanticPattern {
+            source: node_text(pattern.syntax())?,
+            bindings: Box::new([]),
+            anchor: SourceSemanticAnchor::for_node(pattern.syntax()),
+        });
+        let value = fsm_value(&pattern, &mut inputs)?;
+        stages.push(crate::FsmStage { kind, value });
+    }
+    Ok((
+        FsmLayout {
+            declaration: crate::FsmDeclaration {
+                machine: node_text(name.syntax())?,
+                arguments: arguments.into_boxed_slice(),
+                stages: stages.into_boxed_slice(),
+            },
+            patterns,
+            anchor: SourceSemanticAnchor::for_node(pipe.syntax()),
+        },
+        inputs,
+    ))
+}
+
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct SourceSemanticMap {
     pub inputs: Box<[SourceSemanticAnchor]>,
@@ -1357,13 +1516,7 @@ impl CanonicalSourceFrontend {
         expression: &ExpressionSyntax,
     ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
         reject_recovered_syntax(expression)?;
-        let anchor = SourceSemanticAnchor::for_node(expression.syntax());
-        let mut builder = SemanticBuilder::new(anchor);
-        builder.ieee_intermediates = self.ieee_intermediates;
-        builder.declare_input_annotations(expression.syntax(), &BTreeSet::new())?;
-        let output = builder.expression(expression)?;
-        builder.publish("result", None, output.0, expression.syntax());
-        builder.finish()
+        document_lowering::compile_fragment(self, expression.syntax())
     }
 
     pub fn compile_definition(
@@ -1371,13 +1524,7 @@ impl CanonicalSourceFrontend {
         definition: &VariableDefineSyntax,
     ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
         reject_recovered_syntax(definition)?;
-        let anchor = SourceSemanticAnchor::for_node(definition.syntax());
-        let mut builder = SemanticBuilder::new(anchor);
-        builder.ieee_intermediates = self.ieee_intermediates;
-        builder.declare_definition_input_annotations(definition, &BTreeSet::new())?;
-        let (value, syntax) = builder.definition(definition)?;
-        builder.publish("result", None, value, &syntax);
-        builder.finish()
+        document_lowering::compile_fragment(self, definition.syntax())
     }
 
     /// Compile a standalone document in source order and bind presentation
@@ -4644,6 +4791,72 @@ impl DocumentTypes {
         })
     }
 
+    pub(crate) fn storage_annotation(
+        &self,
+        syntax: &KindAnnotationSyntax,
+    ) -> Result<crate::draft16::Kind, SourceSemanticError> {
+        let (expr, _) = annotation_kind_expr(syntax, &self.kinds)?;
+        crate::draft16::platform_kind(&expr).map_err(|message| {
+            SourceSemanticError::unsupported_kind(
+                SourceSemanticAnchor::for_node(syntax.syntax()),
+                message,
+            )
+        })
+    }
+
+    /// Encode the retained type once, before reducing it to the representation
+    /// used by operators. The type checker also resolves quantities and
+    /// module-local names outside the set of builtin schema annotations.
+    pub(crate) fn type_literal(
+        &self,
+        syntax: &KindAnnotationSyntax,
+        annotation: Option<&KindAnnotationSyntax>,
+        resolved: Result<crate::draft16::Kind, String>,
+    ) -> Result<(crate::draft16::Kind, ValueDataDraft), SourceSemanticError> {
+        use crate::draft16::Kind;
+        let anchor = SourceSemanticAnchor::for_node(syntax.syntax());
+        let storage = annotation
+            .map(|a| self.scalar_annotation_schema(a))
+            .transpose()?;
+        require_literal_schema(storage, BuiltinSchema::Dynamic, syntax.syntax())?;
+        let (domain, data) = match annotation_kind_expr(syntax, &self.kinds) {
+            Ok((expr, dimensions)) => {
+                let domain = match expr {
+                    KindExpr::Never => Kind::Any,
+                    KindExpr::Wildcard => Kind::Dynamic,
+                    _ => resolved
+                        .or_else(|_| crate::draft16::platform_kind(&expr))
+                        .map_err(|message| {
+                            SourceSemanticError::unsupported_kind(anchor, message)
+                        })?,
+                };
+                (
+                    domain,
+                    SemanticBuilder::reified_data(expr, dimensions, syntax.syntax())?,
+                )
+            }
+            Err(error) => {
+                let domain = resolved.map_err(|_| error)?;
+                let mut paths = KindPaths::build(anchor)?;
+                let mut dimensions = DimensionEnvironmentBuilder::new();
+                let expr = paths.checked(&domain, &mut dimensions, anchor)?;
+                let data = SemanticBuilder::encode_kind_value(
+                    expr,
+                    dimensions.into_declarations(),
+                    &paths,
+                    anchor,
+                )?;
+                (domain, data)
+            }
+        };
+        let kind = if storage == Some(BuiltinSchema::OptionDynamic) {
+            Kind::Option(Box::new(Kind::Dynamic))
+        } else {
+            Kind::Meta(Box::new(domain))
+        };
+        Ok((kind, data))
+    }
+
     pub(crate) fn scalar_literal(
         &self,
         literal: &LiteralSyntax,
@@ -4711,10 +4924,10 @@ impl DocumentTypes {
         }))
     }
 
-    pub(crate) fn suffixed_interval(
+    pub(crate) fn suffixed_number(
         &self,
         literal: &LiteralSyntax,
-    ) -> Result<Option<String>, SourceSemanticError> {
+    ) -> Result<Option<crate::draft16::Number>, SourceSemanticError> {
         let (Some(annotation), Some(LiteralValueSyntax::Number(number))) =
             (literal.annotation(), literal.value())
         else {
@@ -4732,18 +4945,29 @@ impl DocumentTypes {
                 integer_interval(&name, &range)?;
             }
         }
-        if selected_integer_suffix(&number)?.is_none() {
-            return Ok(None);
-        }
-        let Some(interval) = self
-            .literal_interval(&annotation, false)
-            .or_else(|| self.literal_interval(&annotation, true))
-        else {
+        let Some(suffix) = selected_integer_suffix(&number)? else {
             return Ok(None);
         };
         let source = canonical_number_source(&number)?;
-        interval_literal_data(interval, &number, &source)?;
-        Ok(Some(source))
+        if let Some(interval) = self.literal_interval(&annotation, false)
+            .or_else(|| self.literal_interval(&annotation, true))
+        {
+            interval_literal_data(interval, &number, &source)?;
+        }
+        let repr = builtin_kind(suffix)
+            .and_then(mech_core::type_system::quantity::Repr::from_builtin)
+            .ok_or_else(|| SourceSemanticError::unsupported_kind(
+                SourceSemanticAnchor::for_node(number.syntax()), "invalid numeric suffix"
+            ))?;
+        let kind = mech_core::type_system::quantity::NumericKind::scalar(repr);
+        crate::draft16::Number::literal(&source.replace('_', ""), None)
+            .and_then(|v| v.resolve(Some(&kind)))
+            .map(Some)
+            .map_err(|message| SourceSemanticError {
+                code: "source-semantics/invalid-number-literal",
+                message,
+                anchor: SourceSemanticAnchor::for_node(number.syntax()),
+            })
     }
 
     pub(crate) fn literal_interval(
@@ -4985,6 +5209,7 @@ impl DocumentTypes {
 
 #[derive(Default)]
 struct InputAnnotations {
+    occurrences: BTreeMap<String, SyntaxNode>,
     unranked: BTreeSet<String>,
     sites: BTreeSet<mech_syntax::document::NodeId>,
     order: Vec<String>,
@@ -5207,6 +5432,18 @@ impl SemanticBuilder {
         node: &SyntaxNode,
         bindings: &BTreeSet<String>,
     ) -> Result<(), SourceSemanticError> {
+        if let Some(inputs) = &mut self.input_annotations
+            && let Some(slice) = SliceSyntax::cast(node.clone())
+            && let Some(SliceStemSyntax::Identifier(stem)) = slice.stem()
+        {
+            let name = node_text(stem.syntax())?;
+            if !bindings.contains(&name) {
+                inputs
+                    .occurrences
+                    .entry(name)
+                    .or_insert_with(|| stem.syntax().clone());
+            }
+        }
         if node.kind() == SyntaxKind::Variable {
             let variable = VariableSyntax::cast(node.clone()).expect("kind-checked variable cast");
             if variable.context_value().is_some() {
@@ -5214,6 +5451,14 @@ impl SemanticBuilder {
             }
             let stem = self.required(variable.stem(), variable.syntax(), "a variable stem")?;
             let name = node_text(stem.syntax())?;
+            if !bindings.contains(&name)
+                && let Some(inputs) = &mut self.input_annotations
+            {
+                inputs
+                    .occurrences
+                    .entry(name.clone())
+                    .or_insert_with(|| stem.syntax().clone());
+            }
             if !bindings.contains(&name)
                 && let Some(annotation) = variable.annotation()
             {
@@ -6674,6 +6919,7 @@ impl SemanticBuilder {
         rule: &ResolvedOutputSchemaRule,
         contract: &OperationContractDeclaration,
         syntax: &SyntaxNode,
+        role: &'static str,
         detail: Option<String>,
     ) -> Result<PendingValue, SourceSemanticError> {
         // A call consumes the version visible at its source site. Use
@@ -6707,7 +6953,7 @@ impl SemanticBuilder {
                 anchor: SourceSemanticAnchor::for_node(syntax),
             });
         }
-        self.emit_checked_operation(name, inputs, output, syntax, "call", detail)
+        self.emit_checked_operation(name, inputs, output, syntax, role, detail)
     }
 
     fn checked_call_schema(
@@ -7717,21 +7963,15 @@ impl SemanticBuilder {
         self.exact_literal_constant(annotation, SchemaBody::ReifiedType, data, kind.syntax())
     }
 
-    fn checked_kind_value(
+    fn emit_type_literal(
         &mut self,
         kind: &crate::draft16::Kind,
-        original_interval: Option<IntegerInterval>,
+        data: &ValueDataDraft,
         syntax: &SyntaxNode,
     ) -> Result<PendingValue, SourceSemanticError> {
-        let anchor = SourceSemanticAnchor::for_node(syntax);
-        let mut paths = KindPaths::build(anchor)?;
-        let mut dimensions = DimensionEnvironmentBuilder::new();
-        let expr = match original_interval {
-            Some(interval) => KindExpr::IntegerInterval(interval),
-            None => paths.checked(kind, &mut dimensions, anchor)?,
-        };
-        let data = Self::encode_kind_value(expr, dimensions.into_declarations(), &paths, anchor)?;
-        Ok(self.constant_exact(SchemaBody::ReifiedType, data))
+        let annotation =
+            matches!(kind, crate::draft16::Kind::Option(_)).then_some(BuiltinSchema::OptionDynamic);
+        self.exact_literal_constant(annotation, SchemaBody::ReifiedType, data.clone(), syntax)
     }
 
     fn reified_data(
@@ -9548,69 +9788,23 @@ impl SemanticBuilder {
         if let Some(value) = self.inline_document_fsm(pipe)? {
             return Ok(value);
         }
-        let instance = self.required(pipe.instance(), pipe.syntax(), "an FSM instance")?;
-        let name = self.required(instance.name(), instance.syntax(), "an FSM name")?;
-        let mut inputs = Vec::new();
-        let mut arguments = Vec::new();
-        if let Some(argument_list) = instance.arguments() {
-            for argument in argument_list.arguments() {
-                let argument_anchor = SourceSemanticAnchor::for_node(argument.syntax());
-                let (name, value) = match argument {
-                    AnyCallArgumentSyntax::Positional(argument) => (
-                        None,
-                        self.required(
-                            argument.value(),
-                            argument.syntax(),
-                            "an FSM argument value",
-                        )?,
-                    ),
-                    AnyCallArgumentSyntax::Bound(argument) => {
-                        let name = self.required(
-                            argument.name(),
-                            argument.syntax(),
-                            "an FSM argument name",
-                        )?;
-                        (
-                            Some(node_text(name.syntax())?),
-                            self.required(
-                                argument.value(),
-                                argument.syntax(),
-                                "an FSM argument value",
-                            )?,
-                        )
-                    }
-                };
-                let input = u16::try_from(inputs.len()).map_err(|_| SourceSemanticError {
-                    code: "source-semantics/fsm-input-count-exhausted",
-                    message: "FSM inputs exceed artifact identity space".to_owned(),
-                    anchor: argument_anchor,
-                })?;
-                inputs.push(self.expression(&value)?.0);
-                arguments.push(crate::FsmArgument { name, input });
-            }
-        }
-        let mut stages = Vec::new();
-        for stage in pipe.stages() {
-            let (value, kind) = match stage {
-                FsmStageSyntax::State(value) => (
-                    self.required(value.value(), value.syntax(), "an FSM transition value")?,
-                    crate::FsmStageKind::State,
-                ),
-                FsmStageSyntax::Async(value) => (
-                    self.required(value.value(), value.syntax(), "an FSM transition value")?,
-                    crate::FsmStageKind::Async,
-                ),
-                FsmStageSyntax::Output(value) => (
-                    self.required(value.value(), value.syntax(), "an FSM output value")?,
-                    crate::FsmStageKind::Output,
-                ),
-            };
-            let pattern = self.required(value.pattern(), value.syntax(), "an FSM value pattern")?;
-            self.record_fsm_pattern(&pattern)?;
-            let value = self.fsm_value(&pattern, &mut inputs)?;
-            stages.push(crate::FsmStage { kind, value });
-        }
-        let machine = node_text(name.syntax())?;
+        let (layout, expressions) = fsm_operands(pipe)?;
+        let inputs = expressions
+            .iter()
+            .map(|value| self.expression(value).map(|x| x.0))
+            .collect::<Result<Vec<_>, _>>()?;
+        self.emit_fsm(&layout, inputs)
+    }
+
+    fn emit_fsm(
+        &mut self,
+        layout: &FsmLayout,
+        inputs: Vec<PendingValue>,
+    ) -> Result<PendingValue, SourceSemanticError> {
+        self.patterns.extend_from_slice(&layout.patterns);
+        let crate::FsmDeclaration {
+            machine, arguments, ..
+        } = &layout.declaration;
         let detail = format!(
             "{}({})",
             machine,
@@ -9622,11 +9816,7 @@ impl SemanticBuilder {
         );
         let index = self.nodes.len() as u32;
         self.nodes.push(PendingNode {
-            body: PendingNodeBody::Fsm(crate::FsmDeclaration {
-                machine: machine.clone(),
-                arguments: arguments.into_boxed_slice(),
-                stages: stages.into_boxed_slice(),
-            }),
+            body: PendingNodeBody::Fsm(layout.declaration.clone()),
             inferable_projection: false,
             inputs,
             schema: builtin_schema_draft(BuiltinSchema::Dynamic).into(),
@@ -9636,97 +9826,10 @@ impl SemanticBuilder {
                 operation: "source/fsm".to_owned(),
                 role: "fsm",
                 detail: Some(detail),
-                anchor: SourceSemanticAnchor::for_node(pipe.syntax()),
+                anchor: layout.anchor,
             },
         });
         Ok(PendingValue::Node(index))
-    }
-
-    fn record_fsm_pattern(&mut self, pattern: &PatternSyntax) -> Result<(), SourceSemanticError> {
-        self.patterns.push(SourceSemanticPattern {
-            source: node_text(pattern.syntax())?,
-            // FSM stage syntax reuses the pattern shape, but its leaves are
-            // value reads rather than declarations.
-            bindings: Box::new([]),
-            anchor: SourceSemanticAnchor::for_node(pattern.syntax()),
-        });
-        Ok(())
-    }
-
-    fn fsm_value(
-        &mut self,
-        pattern: &PatternSyntax,
-        inputs: &mut Vec<PendingValue>,
-    ) -> Result<crate::FsmValue, SourceSemanticError> {
-        let value = self.required(pattern.value(), pattern.syntax(), "an FSM value")?;
-        let leaf = |value: PendingValue,
-                    inputs: &mut Vec<PendingValue>|
-         -> Result<crate::FsmValue, SourceSemanticError> {
-            let input = u16::try_from(inputs.len()).map_err(|_| SourceSemanticError {
-                code: "source-semantics/fsm-input-count-exhausted",
-                message: "FSM inputs exceed artifact identity space".to_owned(),
-                anchor: SourceSemanticAnchor::for_node(pattern.syntax()),
-            })?;
-            inputs.push(value);
-            Ok(crate::FsmValue::Input(input))
-        };
-        Ok(match value {
-            PatternValueSyntax::Expression(expression) => {
-                let value = self.expression(&expression)?.0;
-                leaf(value, inputs)?
-            }
-            PatternValueSyntax::Tuple(tuple) => crate::FsmValue::Tuple(
-                tuple
-                    .items()
-                    .iter()
-                    .map(|item| self.fsm_value(item, inputs))
-                    .collect::<Result<Vec<_>, _>>()?
-                    .into_boxed_slice(),
-            ),
-            PatternValueSyntax::Array(array) => crate::FsmValue::Array(
-                array
-                    .elements()
-                    .iter()
-                    .map(|item| {
-                        let pattern =
-                            self.required(item.pattern(), item.syntax(), "an FSM array value")?;
-                        self.fsm_value(&pattern, inputs)
-                    })
-                    .collect::<Result<Vec<_>, _>>()?
-                    .into_boxed_slice(),
-            ),
-            PatternValueSyntax::AtomStruct(value) => crate::FsmValue::AtomStruct {
-                name: node_text(
-                    self.required(value.name(), value.syntax(), "an FSM atom-structure name")?
-                        .syntax(),
-                )?,
-                items: value
-                    .items()
-                    .iter()
-                    .map(|item| self.fsm_value(item, inputs))
-                    .collect::<Result<Vec<_>, _>>()?
-                    .into_boxed_slice(),
-            },
-            PatternValueSyntax::TupleStruct(value) => crate::FsmValue::TupleStruct {
-                name: node_text(
-                    self.required(value.name(), value.syntax(), "an FSM tuple-structure name")?
-                        .syntax(),
-                )?,
-                items: value
-                    .items()
-                    .iter()
-                    .map(|item| self.fsm_value(item, inputs))
-                    .collect::<Result<Vec<_>, _>>()?
-                    .into_boxed_slice(),
-            },
-            PatternValueSyntax::Wildcard(value) => {
-                return Err(SourceSemanticError {
-                    code: "source-semantics/invalid-fsm-value",
-                    message: "wildcards cannot construct FSM values".to_owned(),
-                    anchor: SourceSemanticAnchor::for_node(value.syntax()),
-                });
-            }
-        })
     }
 
     fn input_for_node(&mut self, node: &SyntaxNode) -> Result<PendingValue, SourceSemanticError> {

@@ -1144,16 +1144,26 @@ impl<S, V> CollectionPattern<S, V> {
 
     #[cfg(any(feature = "semantic-compiler", feature = "resident-artifact"))]
     pub(crate) fn bindings(&self, visit: &mut impl FnMut(u32, &S)) {
+        self.visit_operands(visit, &mut |_| {});
+    }
+
+    #[cfg(any(feature = "semantic-compiler", feature = "resident-artifact"))]
+    pub(crate) fn visit_operands(
+        &self,
+        visit: &mut impl FnMut(u32, &S),
+        compare: &mut impl FnMut(&V),
+    ) {
         match self {
+            Self::Equal(value) => compare(value),
             Self::Bind { local, schema } => visit(*local, schema),
             Self::Enum { payload, .. } => {
                 if let Some(payload) = payload {
-                    payload.bindings(visit);
+                    payload.visit_operands(visit, compare);
                 }
             }
             Self::Tuple(items) => {
                 for item in items {
-                    item.bindings(visit);
+                    item.visit_operands(visit, compare);
                 }
             }
             Self::Array {
@@ -1166,7 +1176,7 @@ impl<S, V> CollectionPattern<S, V> {
                     .chain(rest.iter().map(Box::as_ref))
                     .chain(suffix.iter())
                 {
-                    item.bindings(visit);
+                    item.visit_operands(visit, compare);
                 }
             }
             _ => {}

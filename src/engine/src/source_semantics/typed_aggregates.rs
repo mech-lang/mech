@@ -460,10 +460,35 @@ impl Scalars<'_> {
                             };
                             let anchor = SourceSemanticAnchor::for_node(pattern.syntax.syntax());
                             let fields = &binding.fields;
+                            let comparisons = binding
+                                .layout
+                                .comparisons
+                                .iter()
+                                .map(|(test, kind)| {
+                                    let edge = if let Expr::Name(name) = test
+                                        && let Some(Operand::Value(edge, Kind::Dynamic, _)) =
+                                            scope.get(name.as_str())
+                                    {
+                                        *edge
+                                    } else {
+                                        frame.value(module, test, kind, Destination::Operand)?
+                                    };
+                                    if *kind != Kind::Dynamic {
+                                        let node = pattern.syntax.syntax();
+                                        let schema =
+                                            SemanticBuilder::checked_frame_schema(kind, node)?;
+                                        frame
+                                            .builder
+                                            .conform_dynamic_to_schema(edge, &schema, node)?;
+                                    }
+                                    Ok(edge)
+                                })
+                                .collect::<Result<Vec<_>>>()?;
                             let items = builder.resolved_generator(
                                 edge,
                                 &pattern.syntax,
                                 &binding.layout,
+                                &comparisons,
                                 start,
                                 events,
                             )?;
@@ -499,6 +524,11 @@ impl Scalars<'_> {
                     let map = self.checked_cast(result, cast, false, syntax)?;
                     return self.store_member(module, map, &cast.result, kind, site);
                 }
+                if !set && **element == Kind::Dynamic && kind == &Kind::Dynamic {
+                    // The existing assembler preserves the host envelope
+                    // for a generator whose yield has no concrete schema.
+                    return Ok(result);
+                }
                 if set {
                     return self.store_member(module, result, &plan.result, kind, site);
                 }
@@ -518,7 +548,7 @@ impl Scalars<'_> {
                     let mut outputs = Vec::with_capacity(rows.len());
                     for (row, join) in rows.iter().zip(joins) {
                         let edge =
-                            self.checked_call(module, HORIZONTAL_CONCAT, row, join, syntax)?;
+                            self.checked_call(module, HORIZONTAL_CONCAT, row, join, None, syntax)?;
                         outputs.push(edge);
                     }
                     let (edge, produced) = if let Some(stack) = stack {
@@ -531,7 +561,8 @@ impl Scalars<'_> {
                             let edge = self.store_matrix(edge, from, &param.kind)?;
                             values.push(Operand::Value(edge, &param.kind, None));
                         }
-                        let edge = self.invoke(VERTICAL_CONCAT, stack, values, None, syntax)?;
+                        let edge =
+                            self.invoke(VERTICAL_CONCAT, stack, values, None, None, syntax)?;
                         (edge, &stack.signature.result)
                     } else {
                         (outputs[0], &joins[0].signature.result)
@@ -1287,6 +1318,7 @@ impl<'g> Scalars<'g> {
             _ => None,
         }
         .ok_or_else(|| self.error("missing checked selection"))?;
+        let syntax = expr.occurrence().unwrap_or(self.syntax);
         // A gather is a matrix producer even when its receiver is a set.
         // Resolve it before fusing a scalar t.column[i] into one cell.
         if let Some(indices) = &plan.indices {
@@ -1298,12 +1330,13 @@ impl<'g> Scalars<'g> {
             }
             let data = self.value(module, base, &plan.base, Destination::Operand)?;
             let selector = self.matrix_selector(module, |_| data, 0, index, indices)?;
-            let result = if plan.base == Kind::String || plan.column_gather() {
-                self.builder
-                    .select_values(data, vec![Some(selector)], self.syntax)?
-            } else {
-                self.builder.gather_values(data, selector, self.syntax)?
-            };
+            let result =
+                if matches!(plan.base, Kind::String | Kind::Dynamic) || plan.column_gather() {
+                    self.builder
+                        .select_values(data, vec![Some(selector)], syntax)?
+                } else {
+                    self.builder.gather_values(data, selector, self.syntax)?
+                };
             return Ok((Some(result), &plan.result));
         }
         let (source, selectors) = if let Some((base, key, index, first, _)) = expr.table_cell()
@@ -1406,7 +1439,7 @@ impl<'g> Scalars<'g> {
             path.push(place);
             value
         } else {
-            Some(self.builder.select_values(source, selectors, self.syntax)?)
+            Some(self.builder.select_values(source, selectors, syntax)?)
         };
         Ok((value, &plan.result))
     }

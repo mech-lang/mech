@@ -1309,6 +1309,39 @@ impl SemanticBuilder {
         rewrite(result);
     }
 
+    fn proven_finite_input(&self, edge: PendingValue, lane: &SchemaBody) -> bool {
+        let Ok(schema) = self.schema_draft_of(edge) else {
+            return false;
+        };
+        let actual = match &schema.body {
+            SchemaBody::Matrix { element, .. } => element.as_ref(),
+            body => body,
+        };
+        if lane != actual {
+            return false;
+        }
+        if self.numeric_evidence(edge).is_some() {
+            return true;
+        }
+        let PendingValue::Node(index) = edge else {
+            return false;
+        };
+        let Some(node) = self.nodes.get(index as usize) else {
+            return false;
+        };
+        let PendingNodeBody::Operation { operation, .. } = &node.body else {
+            return false;
+        };
+        match operation.canonical_name().as_str() {
+            "core/require-finite" => true,
+            HORIZONTAL_CONCAT | VERTICAL_CONCAT | "range/inclusive" | "range/exclusive" => node
+                .inputs
+                .iter()
+                .all(|v| self.numeric_evidence(*v).is_some()),
+            _ => false,
+        }
+    }
+
     fn emit_numeric_operation(
         &mut self,
         name: &str,
@@ -1499,7 +1532,17 @@ impl SemanticBuilder {
             self.record_numeric_evidence(value, data);
             return Ok(value);
         }
-        let mut needs_guard = true;
+        // Transposition and same-lane concatenation only move elements.
+        // Reuse a producer's finite result check, including a checked
+        // range or a matrix assembled from validated literals. A raw host
+        // input or a change in the lane representation still needs a check.
+        let copies_finite = matches!((name, role, &output.body),
+            (TRANSPOSE_OPERATOR, "postfix", SchemaBody::Matrix { element, .. })
+            | (HORIZONTAL_CONCAT | VERTICAL_CONCAT, "matrix-row", SchemaBody::Matrix { element, .. })
+                if matches!(element.as_ref(), SchemaBody::FloatingPoint(_))
+                    && !inputs.is_empty()
+                    && inputs.iter().all(|edge| self.proven_finite_input(*edge, element)));
+        let mut needs_guard = !copies_finite;
         if arithmetic
             && let [PendingValue::Constant(a), PendingValue::Constant(b)] = inputs.as_slice()
             && inputs

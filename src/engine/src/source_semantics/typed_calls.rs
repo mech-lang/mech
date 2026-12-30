@@ -940,6 +940,7 @@ impl<'a, 'd> Inliner<'a, 'd> {
             // statement there is no consumer and no resident input to bind.
             if self.interactive
                 && edges.root.is_none()
+                && let Some(owner) = document_root.owner
                 && module.declaration_preparation
                 && module.globals.is_empty()
                 && module.handlers.is_empty()
@@ -947,7 +948,7 @@ impl<'a, 'd> Inliner<'a, 'd> {
                 && projection.is_none()
                 && self.builder.retained_result_boundary.is_none()
             {
-                return document_lowering::finish_declarations(self.builder, document_root.owner);
+                return document_lowering::finish_declarations(self.builder, owner);
             }
             let last = self.emit_body(
                 module,
@@ -1027,7 +1028,9 @@ impl<'a, 'd> Inliner<'a, 'd> {
                     if let Some(key) = key {
                         output_keys.insert(result.output, key);
                     }
-                    document_outputs.push(result);
+                    if document_root.owner.is_some() {
+                        document_outputs.push(result);
+                    }
                     // Detached hosts select their own outputs. A live document
                     // publishes its checked values before inline and fence slots.
                     let live = module.planning_reads.is_none();
@@ -1134,7 +1137,7 @@ impl<'a, 'd> Inliner<'a, 'd> {
         graph.callback_selectors = edges.selectors;
         graph.output_keys = output_keys;
         if matches!(publication, Publication::Document(..)) {
-            graph.document_owner = Some(document_root.owner);
+            graph.document_owner = document_root.owner;
         }
         graph.document_outputs = document_outputs.into_boxed_slice();
         graph.document_exports = document_exports.into_boxed_slice();
@@ -1175,7 +1178,8 @@ impl<'a, 'd> Inliner<'a, 'd> {
             } else {
                 name
             };
-            let edge = self.builder.host_input_edge(input, schema, source)?;
+            let occurrence = module.input_occurrences.get(name).unwrap_or(source);
+            let edge = self.builder.host_input_edge(input, schema, occurrence)?;
             env.bind_edge(name, edge, kind);
             if published.contains(name) {
                 edges.bindings.push((name.as_str(), edge, None));
