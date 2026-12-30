@@ -1878,6 +1878,24 @@ impl Frame<'_> {
                         .transpose()?
                         .map(Box::new);
                     let result = stack.as_deref().unwrap_or(&joins[0]);
+                    // A concatenation of independent input axes retains
+                    // its sum. A closed return cannot bind the summands
+                    // backwards. Constant sums are normalized by the solver.
+                    if site == Destination::Return
+                        && let Some(Kind::Matrix(_, axes)) = hint
+                        && let Dispatch::Catalog(call) = &result.target
+                        && let mech_core::KindExpr::Matrix { dimensions, .. } =
+                            call.overload.outputs[0].kind()
+                        && dimensions.iter().zip(axes).any(|(actual, required)| {
+                            matches!(actual, mech_core::DimensionExpr::Add(_))
+                                && matches!(required, Size::Fixed(_))
+                        })
+                    {
+                        return Err(super::CheckError::new(
+                            "source-semantics/shape-mismatch",
+                            "computed matrix extent does not prove a fixed result",
+                        ));
+                    }
                     let value = Value::unknown(&result.signature.result);
                     if self.recording && self.checking() {
                         checked.get_or_init(|| {

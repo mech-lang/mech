@@ -796,12 +796,15 @@ impl Verify<'_> {
         } else if membership.is_some() {
             return Err("missing interval membership".into());
         } else if let Some(operator) = symbol {
-            let standalone = self
+            let expected = catalog::operator_name(operator, call.inputs.iter());
+            let module = self
                 .linked
                 .module(self.module)
-                .is_some_and(|m| m.catalog.distribution.is_none());
-            let expected = catalog::operator_name(operator, call.inputs.iter());
-            if deferred != standalone || !binding.is_some_and(|b| b.name() == expected) {
+                .ok_or("missing operator module")?;
+            let host = module.catalog.distribution.as_deref();
+            if deferred != crate::source_semantics::operator_catalog(host, expected).is_none()
+                || !binding.is_some_and(|b| b.name() == expected && b.available(host))
+            {
                 return Err("misbound catalog operator".into());
             }
         } else if deferred || matches!(binding, Some(catalog::CatalogBinding::InternalOperator(_)))
@@ -5496,6 +5499,30 @@ out := pick(width,j)"#,
                 assert_eq!(range, node.range());
                 assert!(message.contains(reason), "{message}");
             }
+        }
+    }
+
+    #[cfg(feature = "resident-artifact")]
+    #[test]
+    fn resident_assembly_does_not_export_a_function() {
+        use mech_core::{FunctionCatalog, FunctionCatalogBuilder};
+        let mut builder = FunctionCatalogBuilder::new();
+        crate::install_intrinsic_resident(&mut builder).unwrap();
+        let host = Arc::new(builder.build().unwrap());
+        let source = "a := [1u64 2u64]\nb := [a a; a a]";
+        let module = Module::compile_with_catalog("app", source, &[], host.clone()).unwrap();
+        let Kind::Matrix(_, axes) = &module.globals[1].checked.get().unwrap().kind else {
+            panic!("expected a matrix");
+        };
+        assert_eq!(axes.as_slice(), &[Size::Fixed(2), Size::Fixed(4)]);
+        let mut program = Program::default();
+        program.link(module).unwrap();
+        program.verify_checked(|_, message| message).unwrap();
+        let empty = Arc::new(FunctionCatalog::empty());
+        assert!(Module::compile_with_catalog("app", source, &[], empty).is_err());
+        for op in ["horzcat", "vertcat"] {
+            let call = format!("a := [1u64 2u64]\nb := matrix/{op}(a,a)");
+            assert!(Module::compile_with_catalog("app", &call, &[], host.clone()).is_err());
         }
     }
 

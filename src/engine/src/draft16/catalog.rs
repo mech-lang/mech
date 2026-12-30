@@ -27,7 +27,7 @@ pub(crate) enum CatalogBinding {
 impl CatalogBinding {
     pub(super) fn operator(name: &'static str, catalog: Option<&FunctionCatalog>) -> Result<Self> {
         let primitive = Self::Operator(name);
-        let Some(catalog) = catalog else {
+        let Some(catalog) = crate::source_semantics::operator_catalog(catalog, name) else {
             return Ok(primitive);
         };
         primitive
@@ -80,6 +80,13 @@ impl CatalogBinding {
 
     pub(crate) fn available(&self, catalog: Option<&FunctionCatalog>) -> bool {
         match catalog {
+            Some(host)
+                if matches!(self, Self::Operator(_))
+                    && crate::source_semantics::operator_catalog(Some(host), self.name())
+                        .is_none() =>
+            {
+                true
+            }
             Some(host) => self.resolve(host).is_some(),
             None => match self {
                 // The verifier checks the exact operator against the source token.
@@ -470,7 +477,8 @@ impl Module {
         Option<usize>,
     )> {
         let name = binding.name();
-        let host = self.catalog.distribution.as_deref();
+        let host =
+            crate::source_semantics::operator_catalog(self.catalog.distribution.as_deref(), name);
         let declaration = crate::source_semantics::exported_type(host, name)
             .ok_or_else(|| format!("missing type declaration for {name}"))?;
         // Bind references for overload selection. The actual arguments remain

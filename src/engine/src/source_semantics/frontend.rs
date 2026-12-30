@@ -206,6 +206,26 @@ pub struct CanonicalSourceProgram {
     observation_units: BTreeMap<String, [u8; 32]>,
 }
 
+/// Bracket syntax may use a resident concatenation primitive without
+/// importing a callable function. An installed source export always owns
+/// its declaration and contract, including a refusal to serve this arity.
+pub(crate) fn operator_catalog<'a>(
+    catalog: Option<&'a mech_core::FunctionCatalog>,
+    name: &str,
+) -> Option<&'a mech_core::FunctionCatalog> {
+    let host = catalog?;
+    if matches!(name, HORIZONTAL_CONCAT | VERTICAL_CONCAT)
+        && host
+            .exports_for_operation(mech_core::OperationId::from_name(name))
+            .is_empty()
+        && let Some((module, op)) = name.split_once('/')
+        && host.resident_factory(&[module.into()], op).is_some()
+    {
+        return None;
+    }
+    Some(host)
+}
+
 /// The installed distribution is authoritative, including an empty one.
 /// A standalone compilation has only maintained language contracts.
 /// Selection and emission must agree on the declaration and result shape.
@@ -6514,7 +6534,7 @@ impl SemanticBuilder {
         }
         #[cfg(feature = "semantic-compiler")]
         let refinements = self.arithmetic_inputs(name, &mut inputs, syntax)?;
-        let catalog = self.function_catalog.as_deref();
+        let catalog = operator_catalog(self.function_catalog.as_deref(), name);
         let output = self.checked_call_schema(name, &inputs, resolved, rule, None, syntax)?;
         #[cfg(feature = "semantic-compiler")]
         let output = if let Some(bounds) = refinements {
