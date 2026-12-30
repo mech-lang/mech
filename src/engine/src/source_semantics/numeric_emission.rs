@@ -407,6 +407,51 @@ impl SemanticBuilder {
         plan: &ResolvedBinary<Option<bool>>,
         syntax: &SyntaxNode,
     ) -> Result<PendingValue> {
+        // The snapshot ordering kernel consumes the declared interval on
+        // both ports, including a scalar broadcast. A scalar integer view
+        // would drop that identity and cannot serve as a matrix conversion.
+        if numeric_boundaries::is_ordering(op) {
+            let lane = |edge: Option<PendingValue>| -> Result<_> {
+                let Some(edge) = edge else {
+                    return Ok((None, false));
+                };
+                let schema = self.schema_draft_of(edge)?;
+                let (cell, matrix) = match &schema.body {
+                    SchemaBody::Matrix { element, .. } => (element.as_ref(), true),
+                    body => (body, false),
+                };
+                Ok(match cell {
+                    SchemaBody::IntegerInterval(i) => (Some(*i), matrix),
+                    _ => (None, false),
+                })
+            };
+            let (left, left_matrix) = lane(edges[0])?;
+            let (right, right_matrix) = lane(edges[1])?;
+            if left_matrix || right_matrix {
+                let compatible = left == right
+                    && left.is_some_and(|interval| {
+                        [&plan.left, &plan.right].into_iter().all(|n| {
+                            n.kind().is_some_and(|kind| {
+                                kind.unit.is_scalar()
+                                    && crate::numeric_storage::schema(kind.repr)
+                                        == interval.base_body()
+                            })
+                        })
+                    });
+                if let [Some(a), Some(b)] = edges
+                    && compatible
+                {
+                    return self.emit_resolved_comparison(op, [a, b], syntax);
+                }
+                return Err(SourceSemanticError {
+                    code: "source-semantics/incompatible-comparison-kinds",
+                    message:
+                        "ordering interval matrices requires the same interval on both operands"
+                            .to_owned(),
+                    anchor: SourceSemanticAnchor::for_node(syntax),
+                });
+            }
+        }
         let x = self.checked_port(edges[0], &plan.left, syntax)?;
         let y = self.checked_port(edges[1], &plan.right, syntax)?;
         let (a, b) = (&plan.left, &plan.right);

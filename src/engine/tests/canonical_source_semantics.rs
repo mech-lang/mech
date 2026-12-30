@@ -7415,12 +7415,94 @@ answer
 }
 
 #[cfg(all(feature = "resident-artifact", feature = "semantic-compiler", not(feature = "no_std")))]
-#[test]
-fn interval_membership_keeps_exact_literals_and_explicit_operand_kinds() {
+fn check_interval_expression(expression: &str, expected: ValueDataDraft) {
     use mech_engine::draft16::Optimizations;
     let mut catalog = FunctionCatalogBuilder::new();
     mech_engine::install_intrinsic_resident(&mut catalog).unwrap();
     let catalog = catalog.build().unwrap();
+    execute_document(expression, [(Vec::new(), expected.clone())]);
+    for prefix in ["", "d<m> := 1\n"] {
+        let source = format!("{prefix}{expression}");
+        let doc = document(&source);
+        for options in [Optimizations::NONE, Optimizations::ALL] {
+            let (graph, _) = CanonicalSourceFrontend
+                .compile_document_projection_with_grants(
+                    "app",
+                    &doc,
+                    None,
+                    &Default::default(),
+                    &Default::default(),
+                    &Default::default(),
+                    options,
+                    None,
+                    None,
+                    None,
+                    |_, _| Ok(None),
+                )
+                .unwrap_or_else(|e| panic!("{source}: {e}"));
+            let output = graph
+                .document_outputs()
+                .iter()
+                .find(|b| b.kind == mech_engine::SourceDocumentOutputKind::Program)
+                .unwrap()
+                .output as usize;
+            let original = graph.compile_artifact().unwrap();
+            let bytes = mech_engine::encode_program_artifact_bytecode_v1(&original).unwrap();
+            let decoded = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+            for artifact in [&original, &decoded] {
+                let mut instance = activate(
+                    ReactiveInstanceId::new(0x588, 1),
+                    artifact,
+                    &catalog,
+                    &ActivationFacts::default(),
+                )
+                .unwrap_or_else(|e| panic!("{source}: {e:?}"));
+                instance.turn(&[]).unwrap();
+                let actual = instance
+                    .copied_output(output)
+                    .unwrap()
+                    .canonical_data_draft()
+                    .unwrap();
+                assert_eq!(actual, expected, "{source}");
+            }
+        }
+    }
+}
+
+#[cfg(all(
+    feature = "resident-artifact",
+    feature = "semantic-compiler",
+    not(feature = "no_std")
+))]
+#[test]
+fn interval_matrix_ordering_keeps_refined_scalar_broadcasts() {
+    let low = u128::MAX - 1;
+    let high = u128::MAX;
+    let bounds = format!("⟨u128:{low}..={high}⟩");
+    let row = format!("[{high}{bounds} {low}{bounds} {high}{bounds}]");
+    for source in [
+        format!("{row} > {low}{bounds}\n"),
+        format!("{high}{bounds} <= {row}\n"),
+    ] {
+        check_interval_expression(
+            &source,
+            ValueDataDraft::Matrix(
+                [true, false, true]
+                    .into_iter()
+                    .map(ValueDataDraft::Bool)
+                    .collect(),
+            ),
+        );
+    }
+}
+
+#[cfg(all(
+    feature = "resident-artifact",
+    feature = "semantic-compiler",
+    not(feature = "no_std")
+))]
+#[test]
+fn interval_membership_keeps_exact_literals_and_explicit_operand_kinds() {
     let upper = u128::MAX;
     let lower = upper - 1;
     for (value, domain, inside) in [
@@ -7442,54 +7524,7 @@ fn interval_membership_keeps_exact_literals_and_explicit_operand_kinds() {
         for (op, invert) in [("∈", false), ("∉", true)] {
             let expression = format!("{value} {op} ⟨{domain}⟩\n");
             let expected = ValueDataDraft::Bool(inside != invert);
-            execute_document(&expression, [(Vec::new(), expected.clone())]);
-            for prefix in ["", "d<m> := 1\n"] {
-                let source = format!("{prefix}{expression}");
-                let doc = document(&source);
-                for options in [Optimizations::NONE, Optimizations::ALL] {
-                    let (graph, _) = CanonicalSourceFrontend
-                        .compile_document_projection_with_grants(
-                            "app",
-                            &doc,
-                            None,
-                            &Default::default(),
-                            &Default::default(),
-                            &Default::default(),
-                            options,
-                            None,
-                            None,
-                            None,
-                            |_, _| Ok(None),
-                        )
-                        .unwrap_or_else(|e| panic!("{source}: {e}"));
-                    let output = graph
-                        .document_outputs()
-                        .iter()
-                        .find(|b| b.kind == mech_engine::SourceDocumentOutputKind::Program)
-                        .unwrap()
-                        .output as usize;
-                    let original = graph.compile_artifact().unwrap();
-                    let bytes =
-                        mech_engine::encode_program_artifact_bytecode_v1(&original).unwrap();
-                    let decoded = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
-                    for artifact in [&original, &decoded] {
-                        let mut instance = activate(
-                            ReactiveInstanceId::new(0x588, 1),
-                            artifact,
-                            &catalog,
-                            &ActivationFacts::default(),
-                        )
-                        .unwrap_or_else(|e| panic!("{source}: {e:?}"));
-                        instance.turn(&[]).unwrap();
-                        let actual = instance
-                            .copied_output(output)
-                            .unwrap()
-                            .canonical_data_draft()
-                            .unwrap();
-                        assert_eq!(actual, expected, "{source}");
-                    }
-                }
-            }
+            check_interval_expression(&expression, expected);
         }
     }
 }

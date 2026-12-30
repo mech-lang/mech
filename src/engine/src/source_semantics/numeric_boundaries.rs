@@ -163,6 +163,15 @@ fn literal_source(node: &SyntaxNode) -> Option<String> {
     })
 }
 
+#[cfg(feature = "semantic-compiler")]
+pub(super) fn is_ordering(op: CanonicalOperator) -> bool {
+    use CanonicalOperator::*;
+    matches!(
+        op,
+        LessThan | LessThanEqual | GreaterThan | GreaterThanEqual
+    )
+}
+
 /// A peer contributes just its base representation, never a refinement or shape.
 pub(super) fn representation(body: &SchemaBody) -> Option<BuiltinSchema> {
     match body {
@@ -253,11 +262,26 @@ impl SemanticBuilder {
     /// A represented edge carries the current version's evidence. Its
     /// initializer is never a substitute for the magnitude of a live input.
     #[cfg(feature = "semantic-compiler")]
-    fn numeric_input(&self, edge: PendingValue) -> Result<Option<Number>, SourceSemanticError> {
+    fn numeric_input(
+        &self,
+        edge: PendingValue,
+        operator: Option<CanonicalOperator>,
+    ) -> Result<Option<Number>, SourceSemanticError> {
         let schema = self.schema_draft_of(edge)?;
         // Only a scalar element defines a lane. Nested collections and
         // structural operators continue through their catalog contracts.
         if let SchemaBody::Matrix { element, .. } = &schema.body {
+            if let SchemaBody::IntegerInterval(interval) = element.as_ref()
+                && operator.is_some_and(is_ordering)
+            {
+                let mut kind = NumericKind::scalar(
+                    integer::repr(element).expect("a validated interval has integer storage"),
+                );
+                kind.interval = Some(mech_core::type_system::quantity::Bounds::from_interval(
+                    *interval,
+                ));
+                return Ok(Some(Number::unknown(kind)));
+            }
             let Some(repr) = builtin_schema_for_body(element)
                 .and_then(builtin_kind)
                 .and_then(Repr::from_builtin)
@@ -301,7 +325,7 @@ impl SemanticBuilder {
     ) -> Result<PendingValue, SourceSemanticError> {
         #[cfg(feature = "semantic-compiler")]
         if let Some(base) = integer::base(&self.schema_draft(operand)?.body)
-            && let Some(input) = self.numeric_input(operand)?
+            && let Some(input) = self.numeric_input(operand, None)?
         {
             let result = input.negate().map_err(|message| SourceSemanticError {
                 code: if matches!(base, SchemaBody::UnsignedInteger(_)) {
@@ -492,7 +516,7 @@ impl SemanticBuilder {
         #[cfg(feature = "semantic-compiler")]
         {
             let input = |operand| match operand {
-                Operand::Edge { value, .. } => self.numeric_input(value),
+                Operand::Edge { value, .. } => self.numeric_input(value, Some(operator)),
                 Operand::Literal(node) => {
                     Ok(literal_source(node.syntax()).and_then(|s| Number::literal(&s, None).ok()))
                 }
@@ -767,11 +791,14 @@ impl SemanticBuilder {
         let [a, b] = inputs;
         let physical = |v| {
             let schema = self.schema_draft_of(v)?;
-            Ok::<_, SourceSemanticError>(match &schema.body {
+            let cell = match &schema.body {
+                SchemaBody::Matrix { element, .. } => element.as_ref(),
+                body => body,
+            };
+            Ok::<_, SourceSemanticError>(match cell {
                 SchemaBody::IntegerInterval(interval) => {
                     builtin_schema_for_body(&interval.base_body())
                 }
-                SchemaBody::Matrix { element, .. } => builtin_schema_for_body(element),
                 body => builtin_schema_for_body(body),
             })
         };
