@@ -531,7 +531,7 @@ def validate_canonical_compilation_product(program: str, runtime_compiler: str) 
             "if!requests.reads.is_empty(){letresolver=ResidentExternalContractResolver::new(self.resources);",
             "forrequestinwrites.values(){",
             "ExternalRequirementContractResolver::resolve_external_contract(&resolver,&requirement)?.is_none(){returnErr(",
-            ".compile_document_projection_with_grants(entry.unwrap_or(),&document.document(),Arc::clone(&self.function_catalog),",
+            ".compile_document_projection_with_grants(entry.unwrap_or(),&document.document(),Some(Arc::clone(&self.function_catalog)),",
             "entry.is_none().then_some(&requests.reads),writes,modules,",
             "ifletSome(index)=pending.take(){inferred=Some(self.canonical_document_requests("
             "&mutself.frontend(document),index,&document.document())?);}",

@@ -73,6 +73,11 @@ class ProgramArtifactContractTests(unittest.TestCase):
         failures = check(changed)
         self.assertTrue(any(owner in failure for failure in failures), failures)
 
+    def test_projection_cannot_discard_the_runtime_catalog(self) -> None:
+        self.assert_owner_rejects(
+            "fn compile_projection(", "Some(Arc::clone(&self.function_catalog))", "None"
+        )
+
     def test_document_compilation_forwards_the_actual_artifact(self) -> None:
         for before, after in [
             ("from_canonical_artifact(artifact)", "from_canonical_artifact(other_artifact)"),
