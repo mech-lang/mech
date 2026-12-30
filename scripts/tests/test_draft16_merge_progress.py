@@ -1,5 +1,6 @@
 """Guard the compiler cutover denominator against missing or filtered tests."""
 
+import hashlib
 import subprocess
 import sys
 import unittest
@@ -48,7 +49,8 @@ class MergeProgress(unittest.TestCase):
         completed = subprocess.run(command + ["--status"], capture_output=True, text=True, check=True)
         self.assertIn("Finish line", completed.stdout)
         self.assertIn("Next", completed.stdout)
-        for args in [["--status", "old", "new"], ["--status", "--json"], ["old"]]:
+        for args in [["--status", "old", "new"], ["--status", "--json"],
+                     ["--status", "--standalone"], ["old"]]:
             with self.subTest(args=args):
                 self.assertEqual(subprocess.run(command + args, capture_output=True).returncode, 2)
 
@@ -61,6 +63,26 @@ class MergeProgress(unittest.TestCase):
         self.assertEqual(change["missing"], ["tests/b.rs:same_name"])
         self.assertEqual(change["new_failures"], ["tests/c.rs:same_name"])
         self.assertEqual(change["ignored"], ["tests/a.rs:same_name"])
+
+    def test_standalone_rejects_a_different_experiment_or_a_production_run(self):
+        before = read_run(log("a", "FAILED"))
+        with self.assertRaisesRegex(ValueError, "1,525-test standalone"):
+            tracker.require_baseline(before, True)
+        digest = hashlib.sha256(b"tests/a.rs:same_name FAILED\n").hexdigest()
+        with patch.object(tracker, "STANDALONE_BASELINE", digest):
+            tracker.require_baseline(before, True)
+            with self.assertRaisesRegex(ValueError, "1,560-test cutover"):
+                tracker.require_baseline(before, False)
+            with self.assertRaises(ValueError):
+                tracker.require_baseline(read_run(log("a", "ok")), True)
+
+    def test_open_counts_include_regressions_missing_and_ignored_cases_once(self):
+        baseline = read_run(log("a", "FAILED") + log("b", "FAILED") + log("c", "ok"))
+        current = read_run(log("a", "ignored") + log("c", "FAILED") + log("d", "ok"))
+        rows = tracker.open_by_suite(compare(baseline, current))
+        self.assertEqual(rows, {"tests/a.rs": 1, "tests/b.rs": 1, "tests/c.rs": 1})
+        complete = read_run(log("a", "ok") + log("b", "ok") + log("c", "ok"))
+        self.assertEqual(tracker.open_by_suite(compare(baseline, complete)), {})
 
     def test_recovery_is_measured_by_name_and_suite(self):
         previous = read_run(log("x", "FAILED") + log("y", "ok"))

@@ -1,4 +1,4 @@
-"""Show the latest compiler checkpoint or measure original regression recovery."""
+"""Show compiler milestones or measure production and standalone recovery."""
 
 import argparse
 from collections import Counter
@@ -13,6 +13,18 @@ REPORT = Path("docs/design/measurements/draft16-platform.md")
 
 # Sorted suite, test name and result at 75945b6f4c, with direct roots redirected.
 BASELINE = "f5c33996a97ff504e6df05eeb8e49080b1c7766e975a3d19ce3f082b53f37e9a"
+
+# First complete standalone run at b2f41ecb3c on the normal test stack.
+STANDALONE_BASELINE = "8811d257fc2d2eb4e2bc0dc607a5915c3b6331a3fb7ce12aa4bae955011035cb"
+
+
+def require_baseline(before, standalone):
+    data = "".join(f"{k} {v}\n" for k, v in sorted(before.items()))
+    expected = STANDALONE_BASELINE if standalone else BASELINE
+    if hashlib.sha256(data.encode()).hexdigest() != expected:
+        group = ("1,525-test standalone baseline from b2f41ecb3c" if standalone else
+                 "1,560-test cutover baseline from 75945b6f4c")
+        raise ValueError(f"expected the {group}")
 
 
 def read_run(text):
@@ -53,6 +65,15 @@ def compare(before, after):
         "passed": sum(status == "ok" for status in after.values()),
         "failed": len(failures),
     }
+
+
+def open_by_suite(result):
+    """A missing or ignored baseline test still needs a passing result."""
+    unresolved = set(result["remaining"]).union(
+        result["new_failures"], result["missing"], result["ignored"]
+    )
+    suites = Counter(key.partition(":")[0] for key in unresolved)
+    return dict(sorted(suites.items(), key=lambda item: (-item[1], item[0])))
 
 
 def checkpoint(report):
@@ -98,11 +119,13 @@ def main():
     parser.add_argument("current", nargs="?", type=Path)
     parser.add_argument("--status", action="store_true",
                         help="show milestones, next test and source changes since the checkpoint")
+    parser.add_argument("--standalone", action="store_true",
+                        help="compare the complete standalone experiment against its own baseline")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()
     if args.status:
-        if args.baseline or args.current or args.json:
-            parser.error("--status reads the published checkpoint without logs or --json")
+        if args.baseline or args.current or args.json or args.standalone:
+            parser.error("--status reads the published checkpoint by itself")
         try:
             revision, body = checkpoint((ROOT / REPORT).read_text(encoding="utf-8"))
         except (OSError, ValueError) as exc:
@@ -114,17 +137,22 @@ def main():
         parser.error("provide --status or both baseline and current logs")
     try:
         before = read_run(args.baseline.read_text())
-        data = "".join(f"{k} {v}\n" for k, v in sorted(before.items()))
-        if hashlib.sha256(data.encode()).hexdigest() != BASELINE:
-            parser.error("expected the 1,560-test cutover baseline from 75945b6f4c")
+        require_baseline(before, args.standalone)
         result = compare(before, read_run(args.current.read_text()))
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
+    if args.standalone:
+        result["open_by_suite"] = open_by_suite(result)
     if args.json:
         print(json.dumps(result, indent=2))
         return
     n, total = len(result["recovered"]), result["original"]
-    print(f"Regression recovery · {n}/{total} original failures fixed ({n/total:.1%})")
+    if args.standalone:
+        print(f"Standalone experiment · {n}/{total} original failures fixed")
+        for suite, count in result["open_by_suite"].items():
+            print(f"  {suite} · {count} unresolved")
+    else:
+        print(f"Regression recovery · {n}/{total} original failures fixed ({n/total:.1%})")
     print(f"{result['passed']} passed · {result['failed']} failed · "
           f"{len(result['new_failures'])} new failures · {len(result['missing'])} missing · "
           f"{len(result['ignored'])} ignored")

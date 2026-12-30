@@ -4,34 +4,37 @@
 
 **Goal** · Land one verified compiler on `integration/v0.4`. The pull request is still a draft.
 
-**Tested compiler** · `d21ca28d39` · December 30, 2026
+**Tested compiler** · `3e8a0c5d12` · December 30, 2026
 
-**Now** · Finish the switch to one checker for standalone expressions and documents.
-The latest changes fixed 19 standalone cases and added six engine tests per profile.
+**Now** · All 40 original Boolean tests finish on the normal stack. The first
+complete standalone run exposed 80 failures. The changes in the draft fix
+11 of them. The same experimental switch now leaves **69 failures**.
 
-**Next** · Run all 40 Boolean tests on the normal stack in the standalone experiment.
-Start with `long_blocks_keep_local_slots_outside_the_artifact_schedule` and
-`nested_control_depth_is_bounded_before_artifact_mapping_and_wire_allocation`.
-Once the suite finishes, count its failures alongside the other suites.
+**Next** · Bring the 7 remaining Boolean failures to zero. Check that a
+standalone expression can call `math/neg` while documents with explicit
+imports and hosts with empty catalogs still reject unavailable names.
+A separate trial passed all 50 Boolean tests and left **56 failures** overall.
+Repeat that result with the visibility checks before counting those 13 fixes.
 
 | Milestone | Previous | Current | Finish line |
 | --- | --- | --- | --- |
 | Original regressions | 188 fixed | 188 fixed | Keep all 188 fixed and all 1,372 earlier passes |
-| Standalone Boolean suite | Stack overflow | Stack overflow | All 40 finish on the normal stack |
-| Other standalone suites | 82 failures | 63 failures | Zero failures with all previous tests accounted for |
+| Standalone Boolean suite | Stack overflow | 33 of 40 original cases pass | Pass all 40 and keep the 10 new document tests green |
+| Other standalone suites | 63 failures | 62 failures | Zero failures and no missing cases |
+| Standalone switch | Incomplete run | 69 failures in 1,533 tests | All cases pass before changing the public entry points |
 | Duplicate compiler paths | 3 files remain | 3 files remain | Retire all 3 and verify one decision per operation |
 | Language requirements | 282 of 283 | 282 of 283 | Close C-0603 with verified conversions, sizes, ownership and access |
 | Native backend | 11 failures | 11 failures | Resolve all 11 and rerun the 76 cases |
 | Integration | Draft | Draft | Resolve conflicts, qualify the combined tree and complete review |
 
-**Then** · Resolve the remaining standalone failures before switching the public APIs.
-Finish the shared expression, call and activation code. Recheck the backend and the
-integrated tree. Regression recovery measures one milestone. Each row has its own
-finish line.
+**Then** · Check how named calls infer an input from the other argument.
+Start with `math/add(signal, 1)` and `compare/max(1, signal)`. Recheck the
+full standalone suite after each change. The production entry points still
+pass all 50 Boolean tests.
 
 <!-- end compiler merge tracker -->
 
-[Current evidence](#table-joins-live-ranges-and-retained-values) ·
+[Current evidence](#first-complete-standalone-run) ·
 [Checkpoint history](#compiler-checkpoint-history) ·
 [Shared compiler work](https://github.com/mech-lang/mech/issues/1034) ·
 [Native failures](https://github.com/mech-lang/mech/issues/1055) ·
@@ -40,10 +43,9 @@ finish line.
 Run `python3 -B scripts/draft16_merge_progress.py --status` to read this
 checkpoint and check the source revision. At each checkpoint, move the last
 measured result to **Previous**, update **Current**, name the next test or
-decision and link the evidence. Keep aborted suites visible until they finish.
-[The trial breakdown](#isolated-standalone-compiler-experiment) separates the
-63 failures from the aborted Boolean suite. A larger-stack diagnostic
-found 18 Boolean failures. The production suite passes on the normal stack.
+decision and link the evidence. Mark any aborted suite as incomplete.
+The Boolean and other standalone rows add up to the standalone switch row.
+Each remaining milestone has its own finish line.
 
 ## Measurement scope
 
@@ -8225,6 +8227,139 @@ features and toolchains as the [preceding checks](#reproduction). The set cases 
 `canonical_hosted_artifact`. Hosted CI remains deferred.
 
 ### Compiler checkpoint history
+
+#### First complete standalone run
+
+**All 40 original Boolean tests finished on the normal stack.** The
+earlier report counted 63 failures in 1,482 completed cases. The Boolean
+suite aborted, so that report could not give a total. After the stack
+fix, those same 1,482 cases kept their outcomes. One more library test
+passed. In the Boolean suite, 23 original cases passed and 17 failed.
+Two new document tests passed. This gives a complete baseline of
+**1,445 passes and 80 failures** across 1,525 tests.
+
+The experiment routes `compile_expression` and `compile_definition`
+through the document checker without adding a document owner. The
+quantity test for `distance<m_f64> := 1` checks the original result and
+the decoded artifact. Both public APIs keep their existing implementations
+in the draft. The following runs used the same nine test targets and the
+engine library with the resident feature set. The profile target contained
+no tests in that configuration.
+
+| Standalone experiment | Passed | Failed | Original Boolean passes | New document passes |
+| --- | ---: | ---: | ---: | ---: |
+| First complete run at `b2f41ecb3c` | 1,445 | 80 | 23 of 40 | 2 of 2 |
+| Same switch at `3e8a0c5d12` | 1,464 | 69 | 33 of 40 | 10 of 10 |
+| Additional isolated name lookup trial | 1,477 | 56 | 40 of 40 | 10 of 10 |
+
+The second run fixed 11 existing failures and added eight passing tests.
+The last run fixed 13 more using a separate lookup rule. Neither comparison
+lost a test, ignored one or changed a pass to a failure. The tracker credits
+the 11 fixes that reproduce with the original switch.
+
+| Suite | First run failures | Same switch | Lookup trial |
+| --- | ---: | ---: | ---: |
+| `canonical_source_review` | 26 | 26 | 22 |
+| `canonical_source_semantics` | 18 | 18 | 18 |
+| `canonical_boolean_match` | 17 | 7 | 0 |
+| `src/lib` | 6 | 5 | 5 |
+| `canonical_source_completion` | 5 | 5 | 4 |
+| `canonical_source_structures` | 4 | 4 | 3 |
+| `canonical_executable_semantics` | 3 | 3 | 3 |
+| `canonical_string_selection` | 1 | 1 | 1 |
+| `canonical_source_collections` | 0 | 0 | 0 |
+
+All seven remaining Boolean failures share a call to `math/neg`.
+The separate trial allowed a standalone expression or definition
+with no imports or configured catalog to resolve a maintained declaration
+by its canonical name. Before adopting that rule, verify that an explicit
+import still limits the visible names and that an empty host catalog
+still grants none. Run
+[`standalone_calls_keep_their_spelling_and_cannot_grant_an_export`](https://github.com/mech-lang/mech/blob/3e8a0c5d12a5c7e47b310639bef6672ffa54a52a/src/engine/src/draft16/verify.rs#L2605)
+and the [runtime visibility cases](https://github.com/mech-lang/mech/blob/3e8a0c5d12a5c7e47b310639bef6672ffa54a52a/src/runtime/tests/canonical_call_visibility.rs)
+against the candidate, including a direct test of the new lookup boundary.
+
+With the complete Cargo logs, run
+`python3 -B scripts/draft16_merge_progress.py --standalone stack.log replay.log`.
+Use `latest.log` in place of `replay.log` to measure the extra lookup rule.
+The script checks the 1,525 baseline names, suites and outcomes. It
+rejects filtered, aborted and duplicate results. The unresolved count for
+each suite includes missing, ignored and newly failing cases once each.
+The production comparison keeps its separate 1,560-test baseline.
+
+#### Production changes behind the comparison
+
+Two document reproductions first overflowed in operand resolution,
+expression checking and verification. [Operand resolution](https://github.com/mech-lang/mech/blob/3e8a0c5d12a5c7e47b310639bef6672ffa54a52a/src/engine/src/draft16/operands.rs#L47)
+now walks single-child wrappers directly and dispatches nested matches
+and comprehensions separately. [Expression checking](https://github.com/mech-lang/mech/blob/3e8a0c5d12a5c7e47b310639bef6672ffa54a52a/src/engine/src/draft16/eval.rs#L1478)
+and verification walk a left-associated binary chain in order. A match
+with 80 additions produces one graph node and 161 execution steps. Its
+output switches from 85 to 0 and back to 85. Both matches and
+comprehensions admit 32 levels and report `source-semantics/control-depth-limit`
+for the 33rd. No check needed a larger stack.
+
+[Match checking](https://github.com/mech-lang/mech/blob/3e8a0c5d12a5c7e47b310639bef6672ffa54a52a/src/engine/src/draft16/call.rs#L334)
+and graph construction now agree on whether the subject is one tuple
+or several fields. A name binds a whole tuple. Signed numeric patterns
+and index literals retain their schema. A wildcard can discard a
+subject without assigning it an arbitrary scalar type. A dynamic
+subject still cannot supply a typed binding.
+
+A named host input or arm parameter can supply a live scalar matrix
+position. The [canonical selector rule](https://github.com/mech-lang/mech/blob/3e8a0c5d12a5c7e47b310639bef6672ffa54a52a/src/core/src/selector/mod.rs#L40)
+truncates a live 1.5 to the first position. Zero, 0.5, nonfinite values
+and out-of-bounds selections fail in the active branch and leave the
+last published value intact. An early version also accepted fractional
+mutable state. The corrected checker keeps the whole-position requirement
+for state and computed values. Matrix writes retain their previous rules.
+
+A comprehension builds a literal grid inside its generator. A computed
+leading source stays in the caller. Checking a nested yield preserves
+its symbolic result instead of reevaluating the same subtree for each
+enclosing item. [The tests](https://github.com/mech-lang/mech/blob/3e8a0c5d12a5c7e47b310639bef6672ffa54a52a/src/engine/tests/canonical_boolean_match.rs#L2065)
+check both the order of a computed source and rejection of a suspended
+operation inside a nested match.
+
+| Commit | Production +/− | Tests +/− | Change |
+| --- | ---: | ---: | --- |
+| [`b2f41ecb3c`](https://github.com/mech-lang/mech/commit/b2f41ecb3c796254dd9a6a1de154eda6784319a4) | 178/88 | 37/0 | Bound stack use for long arithmetic chains and nested matches. |
+| [`3e8a0c5d12`](https://github.com/mech-lang/mech/commit/3e8a0c5d12a5c7e47b310639bef6672ffa54a52a) | 135/44 | 138/7 | Share match inputs, preserve live positions and check nested generators. |
+
+`git diff --numstat cdcc0039c3 3e8a0c5d12` reports 484 additions and
+135 deletions across 13 files. The table counts each commit separately.
+The seven original `typed_*.rs` files total 4,754 lines at `7e6bf7f6fa`.
+The three surviving files grew from 5,629 to 5,639 lines. Their
+expression, call, collection and activation decisions still need to move
+to shared code under [#1034](https://github.com/mech-lang/mech/issues/1034).
+C-0603 remains partial. The ledger credits 282 of 283 groups.
+
+#### Production checks at `3e8a0c5d12`
+
+**188 of 188 original failures recovered.** Both engine profiles also
+kept all 1,372 original passes. That comparison measures the original
+production regressions. The standalone experiment above measures what
+would happen if the public entry points switched to the shared checker.
+
+| Local check at `3e8a0c5d12` | Result |
+| --- | --- |
+| Minimal semantic compiler | 44 passed |
+| Resident engine | 1,833 passed, one legacy fixture ignored |
+| Native engine | 2,223 passed, one legacy fixture ignored and verified separately |
+| Runtime and document callers | 1,799 passed, one manual profiler ignored |
+| Standard library and GPU callers | 50 standard library and 16 GPU tests passed |
+| Architecture and progress scripts | Both contracts and 94 unit tests passed |
+| [Native backend](https://github.com/mech-lang/mech/issues/1055) | 63 passed, 11 failed and two ignored. All prior failure locations and messages match. |
+
+Each full engine profile adds ten passing document tests. The profiles
+overlap. A comparison by suite and test name against `cdcc0039c3` found
+no changed or missing results in either profile or the runtime checks.
+The [local commands](#local-compiler-checks) reproduce the production
+runs. Both saved integration trees accepted the compiler patch in
+temporary indexes. The original parent and array conflicts still need
+resolution and tests on the combined tree. Hosted CI remains deferred.
+
+#### Previous checkpoint at `d21ca28d39`
 
 **188 of 188 original failures recovered on the production document path.**
 At [`d21ca28d39`](https://github.com/mech-lang/mech/commit/d21ca28d3915d0a91dec932b901d4dd1c5a281f7),
