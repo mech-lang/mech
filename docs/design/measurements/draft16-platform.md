@@ -8,7 +8,8 @@ requirements. This comparison starts at `ce6b77b561` on
 `codex/clbg-native-unification`. Both matched the reviewed revisions when
 fetched. The specification date is 21 December 2026. MechScript is deferred.
 
-See the [verification percentage](../draft16-implementation-plan.md#work-list-for-pr-1030),
+See the [compiler merge tracker](#compiler-merge-tracker),
+[verification percentage](../draft16-implementation-plan.md#work-list-for-pr-1030),
 [source and serialized clients](#source-and-serialized-clients),
 [measurements across suspension](#measurements-across-suspension),
 [powers of measured values](#powers-of-measured-values),
@@ -8175,6 +8176,201 @@ The engine, runtime and native artifact runs used the same commands,
 features and toolchains as the [preceding checks](#reproduction). The set cases are in
 `canonical_source_semantics`, the engine library and
 `canonical_hosted_artifact`. Hosted CI remains deferred.
+
+### Compiler merge tracker
+
+**34 of 188 original failures recovered (18.1%).** The four ordinary
+document entry points still use `compile_document_with_options`. In
+an isolated checkout the trial redirects those callers through
+`collect_checked_module`, `Program::link` and `emit_checked_graph`.
+It leaves every assertion in place. The production branch has no
+trial switch or fallback. [#1034](https://github.com/mech-lang/mech/issues/1034)
+remains open.
+
+| Trial checkpoint | Passed | Failed | Recovered | New failures | Missing or ignored |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `75945b6f4c` baseline | 1,372 | 188 | 0 | 0 | 0 |
+| `820e23c90e` receivers and ranges | 1,375 | 188 | 0 | 0 | 0 |
+| Host observation change during development | 1,395 | 169 | 19 | 0 | 0 |
+| `1b4aa6a46d` state reads and observation diagnostics | 1,401 | 164 | 24 | 0 | 0 |
+| `f223fe57cf` standalone operations | 1,412 | 154 | 34 | 0 | 0 |
+| `be90566d9b` after the stack conflict fix | 1,412 | 154 | 34 | 0 | 0 |
+
+`scripts/draft16_merge_progress.py` at `ee83a4e495` pins the sorted
+suite, name and outcome of all 1,560 original tests. Credit requires
+the same test in the same suite to pass. Six new passing tests
+contribute to the total passed, with no effect on the recovery count.
+The script rejects incomplete, filtered and duplicate results. Use
+`--json` for individual names. The separate language ledger still has
+282 of 283 groups complete. C-0603 remains partial for conversions,
+witnesses, ownership and provider authorization before use.
+
+| Where the trial still fails | Count |
+| --- | ---: |
+| Document state | 67 |
+| Source semantics | 66 |
+| Engine library | 9 |
+| Call literal context | 5 |
+| Source completion | 5 |
+| Source review | 2 |
+
+The remaining failures include unsupported payload patterns,
+nested mutable selectors, wildcard schemas, unresolved imports
+and different diagnostic locations. The trial reports some collection
+errors at the document root. Those failures still count until the
+source diagnostic and range agree. The five library and 19 integration
+failures in the EKF group all pass, including the complete trace,
+nonfinite rejection, retry and bytecode round trip.
+
+#### Decisions now shared
+
+- In `7736ce5ccb`, both `CheckedCast` constructors use
+  `conversion_input` to format a refined integer. `integer_storage`
+  replaces the inline interval removal in arithmetic and supplies the
+  same stored representation for formatting. A local cast previously
+  failed during checking. The low latency native test now executes.
+- In `d3709d759a`, `Expr::Project` no longer has a separate call path.
+  `FunctionEnvironment::select_source_member` selects the receiver
+  before `Expr::Call` binds explicit arguments. The scalar emitter
+  no longer reconstructs the receiver. Table field IDs and sort
+  directions stay distinct. `c4620acaba` restores the unavailable
+  receiver diagnostic when an obsolete qualified spelling fails.
+- In `b4349af615`, `Frame::table` and ordinary table assembly use
+  `table_column_extent`. `CheckedTable::Columns` retains vector
+  lengths. The verifier rejects forged lengths before emission.
+- In `e3bd7b6b0d`, `position_input` carries the selected axis to
+  `CheckedRange`. The checked path uses `matrix_selector_range`
+  for signed endpoints on reads and writes. Previously a relative
+  endpoint could fail during checking. In `820e23c90e`, the native
+  column selection uses the existing gather for a single word row
+  only when its schema preserves the selected width and source kind.
+- In `1b4aa6a46d`, an exact host observation supplies the missing
+  payload of a declared read. `bind_observations` shares
+  `host_input_edge` with ordinary ports. Live provider reads keep
+  their finite checks. The host binds its one input explicitly.
+  `emit_resolved_catalog_call` uses `read_document_binding` for
+  retained arguments. The EKF source previously stopped at a missing
+  schema, then emitted 36 nodes without the four state reads. Both
+  optimization settings now preserve 40 nodes, two writers and 15
+  floating result checks.
+- In `f223fe57cf`, the selection and emission paths share
+  `exported_type` and `exported_contract`. `Scalars::invoke` uses
+  `CatalogBinding::available` in place of its unconditional host
+  lookup. A standalone projection can emit verified language
+  operators such as transpose. An installed catalog, even an empty
+  one, remains authoritative. Symbolic equality grants no named export.
+- In `be90566d9b`, the word gather check sits with the other matrix
+  shape predicates. It stays separate from #1031's floating row and
+  column checks. This resolved two overlapping edits in
+  `native_collection_templates.rs` during the rehearsal. Mixed word
+  and floating outputs are rejected.
+
+#### Verification and remaining work
+
+At `f223fe57cf` the production engine passed all 1,566 tests. The
+runtime passed 1,790 with one manual profiler ignored. Six engine
+profiles and core `no_std` built. Both architecture scripts, 81
+architecture tests and three tracker tests passed. The ledger audit
+verified 577 completed rows. The eight partial entries added here
+have 17 named controls with passing logs.
+
+The native artifact suite at `f223fe57cf` passed 60, failed 14 and
+ignored two manual cases. Three of the previous 17 failures now pass
+and there are no new failures. Two programs that stopped at receiver
+selection now reach object layout. The count and sort example needs
+nine value slots against an expectation of two. Dynamic ranges use
+11 against ten. Both output line counts agree. The other 12 cases
+retain their first diagnostics. [#1055](https://github.com/mech-lang/mech/issues/1055)
+remains open. These results are separate from the direct compiler trial.
+
+At `be90566d9b`, the isolated index and independent tree merge
+produced identical results for the rehearsed #1030 and #1031 layers,
+respectively `1f5b43bc1fea` and `db4b31c68968`, before this report.
+The expanded word gather test passed on Draft 16. The combined
+#1031 tree passed all eight native collection template tests, including
+word gathers and floating selection.
+The MachSuite merge tree was clean. A direct merge of the historical
+#1031 head still conflicts in `polybench_qualification.rs`. The two
+older parent heads still have five conflicts. Hosted CI, reviews
+and landing remain outstanding.
+
+The retirement audit still finds `compile_checked_calls`, its call to
+`compile_checked_graph` and the latter's definition. The remaining
+three `typed_*.rs` files contain 5,621 lines. The seven original
+files contained 4,754 at `7e6bf7f6fa`. Direct entry selection,
+declaration handling, argument checking and parts of aggregate and
+pattern lowering still need a single owner. Keep the ordinary entry
+points until the remaining behavior has been verified.
+
+Use the [same commands and profiles](#reproduction) with separate
+Cargo target directories for the production and experimental builds.
+Run the engine command once in each checkout. The trial changes only
+the four direct callers to use the same verified module and graph
+builder as the checked projection, including the standalone catalog
+case. The local review packet under `target/draft16-review-<revision>`
+contains its patches, complete logs and machine-readable comparison
+in `experiment/`. The commands below run from the repository root,
+with `EXPERIMENT` set to that directory.
+
+```sh
+python3 scripts/draft16_merge_progress.py "$EXPERIMENT/cut-sets.log" "$EXPERIMENT/cut-confirm.log"
+python3 -B -m unittest scripts.tests.test_draft16_merge_progress
+cargo test --locked --offline -p mech-engine --features full_compiler,serde,resident-artifact,mech-core/full --lib --test canonical_source_review --test canonical_source_semantics --test canonical_source_structures --test resident_ekf_artifact_closure --test canonical_source_completion --test canonical_call_literal_context --no-fail-fast --test resident_ekf_program_activation --test resident_ekf_program_execution --test canonical_document_state --test canonical_string_selection
+cargo +nightly-2026-03-03 test --locked --offline -p mech-core -p mech-engine -p mech-runtime -p mech-stdlib -p mech-syntax -p mech-gpu --no-default-features --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native-benchmark-policy --test sequence_sort --test underscore_addressing --no-fail-fast -- --test-threads=1
+cargo test --locked --offline -p mech-engine --features pure_text,native-artifact,full_compiler,serde,resident-artifact,mech-core/full --lib -- word_column_gathers
+```
+
+The net implementation delta is +861/−298 production lines,
++500/−55 test lines and +79/−0 measurement script lines. Counts
+separate inline tests. Each commit is compared with its parent.
+
+| Revision | Production | Tests | Script |
+| --- | ---: | ---: | ---: |
+| `7736ce5ccb` | +49/−11 | +20/−0 | 0 |
+| `d3709d759a` | +225/−148 | +99/−54 | 0 |
+| `b4349af615` | +211/−55 | +59/−0 | 0 |
+| `c4620acaba` | +10/−1 | 0 | 0 |
+| `e3bd7b6b0d` | +182/−33 | +29/−1 | 0 |
+| `820e23c90e` | +33/−4 | +35/−0 | 0 |
+| `ee83a4e495` | 0 | +41/−0 | +79/−0 |
+| `1b4aa6a46d` | +70/−10 | +160/−0 | 0 |
+| `f223fe57cf` | +76/−37 | +47/−0 | 0 |
+| `be90566d9b` | +35/−29 | +10/−0 | 0 |
+
+`git diff --numstat 75945b6f4c be90566d9b` produced the following.
+
+```text
+1  1  hosts/gpu/src/native_artifact/program/thin/emit_flow.rs
+1  1  hosts/gpu/src/native_artifact/program/thin/flow_library.rs
+2  2  hosts/gpu/src/native_artifact/program/thin/lower.rs
+79  0  scripts/draft16_merge_progress.py
+41  0  scripts/tests/test_draft16_merge_progress.py
+1  0  src/core/src/type_system/kind/format.rs
+3  0  src/core/src/type_system/kind/mod.rs
+149  40  src/engine/src/draft16/aggregate.rs
+11  24  src/engine/src/draft16/call.rs
+25  12  src/engine/src/draft16/catalog.rs
+17  3  src/engine/src/draft16/eval.rs
+0  1  src/engine/src/draft16/guards.rs
+38  7  src/engine/src/draft16/instruction.rs
+7  3  src/engine/src/draft16/mod.rs
+33  1  src/engine/src/draft16/module.rs
+44  35  src/engine/src/draft16/operands.rs
+40  4  src/engine/src/draft16/table.rs
+85  16  src/engine/src/draft16/verify.rs
+80  0  src/engine/src/resident/general/native_collection_templates.rs
+26  17  src/engine/src/source_semantics/document_imports.rs
+10  1  src/engine/src/source_semantics/document_lowering.rs
+140  62  src/engine/src/source_semantics/frontend.rs
+16  7  src/engine/src/source_semantics/integer_boundaries.rs
+16  11  src/engine/src/source_semantics/selector_ranges.rs
+85  7  src/engine/src/source_semantics/typed_aggregates.rs
+33  12  src/engine/src/source_semantics/typed_calls.rs
+14  12  src/engine/src/source_semantics/typed_scalar.rs
+68  21  src/engine/src/source_semantics/underscore_addressing.rs
+249  0  src/engine/tests/canonical_source_semantics.rs
+126  53  src/stdlib/tests/sequence_sort.rs
+```
 
 ### CI before the provider changes
 
