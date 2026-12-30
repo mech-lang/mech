@@ -94,7 +94,14 @@ impl Module {
         Ok((Some(Box::new(kind)), timing))
     }
 
-    pub(crate) fn resolve_operand(&self, n: &Node) -> CheckResult<Expr> {
+    pub(super) fn direct_reference(node: &Node) -> Option<String> {
+        let root = Self::operand_root(node);
+        (root.kind() == K::Identifier)
+            .then(|| text(&root).ok())
+            .flatten()
+    }
+
+    fn operand_root(n: &Node) -> Node {
         // Wrappers carry no operand decision. Walk them without keeping a
         // full expression frame for every pair of parentheses. A match or
         // any non-singleton still needs its own dispatch and diagnostic.
@@ -102,6 +109,7 @@ impl Module {
         while matches!(
             current.kind(),
             K::Expression
+                | K::Variable
                 | K::Structure
                 | K::ParentheticalExpression
                 | K::RangeExpression
@@ -126,6 +134,11 @@ impl Module {
             }
             current = inner;
         }
+        current
+    }
+
+    pub(crate) fn resolve_operand(&self, n: &Node) -> CheckResult<Expr> {
+        let current = Self::operand_root(n);
         // A nested arm keeps a reference to its parent until its body
         // is resolved. Keep the general expression dispatcher off that path.
         let result = match current.kind() {
@@ -238,7 +251,6 @@ impl Module {
                     Expr::Name(name)
                 }
             }
-            (K::Variable, [id]) => return expr(id),
             (K::Variable, [id, _])
                 if id.kind() == K::Identifier && self.host_input_sites.contains(&n.id()) =>
             {

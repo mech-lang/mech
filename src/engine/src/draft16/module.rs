@@ -273,7 +273,10 @@ impl Module {
                     declarations
                         .bind_values(&node)
                         .map_err(|error| CheckError::declaration(error, &name, &node))?;
-                    globals.push(node);
+                    globals.push(
+                        syntax::retained::statement(&node)
+                            .map_err(|error| CheckError::from(error).at(&node))?,
+                    );
                     continue;
                 }
                 RetainedMember::Declaration(node) => node,
@@ -344,18 +347,45 @@ impl Module {
         }
         // Resolve temporal clauses only after collecting the entire event scope.
         // A local activation named tick shadows the reserved fallback.
-        for (event, _) in handlers.iter().flat_map(|(trigger, ..)| trigger.leaves()) {
+        // Share a producer identity only across immutable direct references.
+        // Keep the source name on the trigger itself for disjunction labels.
+        let aliases = globals
+            .iter()
+            .filter_map(|statement| match &statement.form {
+                Form::Define {
+                    name,
+                    mutable: false,
+                    value,
+                    ..
+                } => Self::direct_reference(value).map(|source| (name.as_str(), source)),
+                _ => None,
+            })
+            .collect::<BTreeMap<_, _>>();
+        for (event, node) in handlers.iter().flat_map(|(trigger, ..)| trigger.leaves()) {
             use mech_core::type_system::turn::temporal::Event;
-            if m.kinds.bound_event(event).is_none()
-                && (event != "tick" || declarations.declares_value(event))
+            if m.kinds.bound_event(event).is_some()
+                || (event == "tick" && !declarations.declares_value(event))
             {
-                m.kinds.bind_event(
-                    event,
-                    Event::Named {
-                        module: name.clone(),
-                        name: event.to_owned(),
-                    },
-                )?;
+                continue;
+            }
+            let mut path = BTreeSet::new();
+            let mut root = event;
+            while let Some(source) = aliases.get(root) {
+                if !path.insert(root) {
+                    return Err(CheckError::from("cyclic activation alias").at(node));
+                }
+                root = source;
+            }
+            let producer = m
+                .kinds
+                .bound_event(root)
+                .cloned()
+                .unwrap_or_else(|| Event::Named {
+                    module: name.clone(),
+                    name: root.to_owned(),
+                });
+            for alias in path.into_iter().chain([root]) {
+                m.kinds.bind_event(alias, producer.clone())?;
             }
         }
         // An activation can supply several observations even if there
@@ -511,12 +541,10 @@ impl Module {
                 .map_err(|error| CheckError::from(error).at(&node))?;
         }
         m.globals = globals
-            .iter()
-            .map(|node| {
-                syntax::retained::statement(node)
-                    .map_err(CheckError::from)
-                    .and_then(|stmt| m.lower_statement(stmt))
-                    .map_err(|e| e.at(node))
+            .into_iter()
+            .map(|stmt| {
+                let node = stmt.node.clone();
+                m.lower_statement(stmt).map_err(|e| e.at(&node))
             })
             .collect::<CheckResult<_>>()?;
         for (trigger, position, syntax, body) in handlers {
@@ -1705,10 +1733,9 @@ impl Module {
                 // Publishing an alias grants no constructor or value.
                 self.exports.kinds.insert(item.clone(), alias);
             } else {
-                let symbol = self
-                    .symbols
-                    .get(item)
-                    .ok_or_else(|| crate::SourceSemanticError::unknown_export(item, site.syntax()))?;
+                let symbol = self.symbols.get(item).ok_or_else(|| {
+                    crate::SourceSemanticError::unknown_export(item, site.syntax())
+                })?;
                 if let Export::Constructor(decl) = symbol {
                     self.exports.kinds.insert(item.clone(), decl.clone());
                 }

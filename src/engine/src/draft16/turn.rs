@@ -115,23 +115,29 @@ impl Module {
     // its linked provider to attest that exact payload. The handler name
     // alone, a provider path, and a derived guard supply no such relation.
     pub(super) fn sample_source(&self, event: &str, position: usize) -> Option<&str> {
-        if self.external_definitions.contains(event) {
-            return None;
-        }
-        self.globals
-            .get(..position)?
-            .iter()
-            .find_map(|stmt| match &stmt.form {
-                Form::Define {
-                    name,
-                    mutable: false,
-                    value: Expr::Port(path, site),
-                    ..
-                } if name == event && site.get()?.action == ProviderAction::Sample => {
-                    Some(path.as_str())
+        let mut target = event;
+        for statement in self.globals.get(..position)?.iter().rev() {
+            if let Form::Define {
+                name,
+                mutable: false,
+                value,
+                ..
+            } = &statement.form
+                && name == target
+            {
+                if self.external_definitions.contains(name) {
+                    return None;
                 }
-                _ => None,
-            })
+                match value {
+                    Expr::Name(source) => target = source,
+                    Expr::Port(path, site) if site.get()?.action == ProviderAction::Sample => {
+                        return Some(path.as_str());
+                    }
+                    _ => return None,
+                }
+            }
+        }
+        None
     }
 
     /// Use the exact checked context and path for this activation. A

@@ -150,6 +150,9 @@ pub struct ResidentProductionProbe {
     /// Executed compound activation controls and evaluated arm guards.
     pub activation_firings: u64,
     pub activation_guards: u64,
+    /// Materialized trigger payloads, split from guard and arm execution.
+    /// Includes staged pending snapshots and emitted root snapshots.
+    pub activation_snapshots: u64,
     pub resident_turns: u64,
     pub resident_rejections: u64,
     pub scene_effects_prepared: u64,
@@ -168,6 +171,11 @@ impl ResidentProductionProbe {
             after
                 .activation_firings
                 .saturating_sub(before.activation_firings) as u64,
+        );
+        self.activation_snapshots = self.activation_snapshots.saturating_add(
+            after
+                .activation_snapshots
+                .saturating_sub(before.activation_snapshots) as u64,
         );
         self.activation_guards = self.activation_guards.saturating_add(
             after

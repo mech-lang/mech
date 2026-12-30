@@ -207,6 +207,9 @@ fn activation_tree_latest_tagged_arrival() {
                         u64::from(j + 1 == turns.len() && expected != 0)
                     );
                     assert_eq!(probe.activation_guards, 0);
+                    // Each partial turn replaces one complete slot. The final
+                    // turn materializes one payload, including simultaneous input.
+                    assert_eq!(probe.activation_snapshots, (j + 1) as u64);
                     assert_eq!(
                         output(rt),
                         Data::U64(if j + 1 == turns.len() { expected } else { 0 }),
@@ -215,6 +218,20 @@ fn activation_tree_latest_tagged_arrival() {
                         j + 1
                     );
                 }
+                let stats = ex.stats();
+                let p = rt.resident_production_probe();
+                eprintln!(
+                    "C{} {} opt={} host={} device={} kernels={} fires={} guards={} snapshots={}",
+                    i + 1,
+                    ex.name(),
+                    opt.lanes,
+                    stats.host_lanes,
+                    stats.dispatched_lanes,
+                    stats.dispatched_kernels,
+                    p.activation_firings,
+                    p.activation_guards,
+                    p.activation_snapshots
+                );
                 if i == 0 {
                     numbers(rt, &[("c", 10)]);
                     assert_eq!(rt.resident_production_probe().activation_firings, 1);
@@ -518,4 +535,136 @@ deliver(@o<logger>, n<u64>, divisor<u64>) => (v<u64>) :=
             });
         }
     });
+}
+
+fn numbered(
+    rt: &mut MechRuntime,
+    key: &'static str,
+    n: u64,
+    version: u64,
+) -> mech_core::MResult<usize> {
+    let source = RuntimeHostInputSource::new(INTS, key)?;
+    rt.authorize_resident_input(&source)?;
+    let packet = RuntimeHostInput::new(vec![RuntimeHostInputUpdate {
+        source: source.clone(),
+        value: Input::U64(n),
+    }])?
+    .with_sample_version(source, version)?;
+    rt.ingress().submit(packet)?;
+    Ok(rt.drain_host_inputs(1)?.len())
+}
+
+#[test]
+fn activation_tree_replay_is_not_an_arrival() {
+    let feed = SampleFeed {
+        base: INTS,
+        fields: &["a", "b", "c"],
+    };
+    crate::each_recovery_executor(|ex, opt| {
+        on_host(ex, opt, C, Default::default(), &[], Some(feed), |rt| {
+            numbered(rt, "a", 2, 1).unwrap();
+            numbered(rt, "c", 10, 1).unwrap();
+            assert_eq!(output(rt), Data::U64(12));
+            numbered(rt, "b", 3, 1).unwrap();
+            for n in [10, 99] {
+                let err = numbered(rt, "c", n, 1).unwrap_err();
+                assert!(err.kind_message().contains("committed version"), "{err:?}");
+                assert_eq!(rt.resident_production_probe().activation_firings, 1);
+                assert_eq!(output(rt), Data::U64(12));
+            }
+            numbered(rt, "c", 10, 2).unwrap();
+            assert_eq!(rt.resident_production_probe().activation_firings, 2);
+            assert_eq!(output(rt), Data::U64(30));
+        });
+    });
+}
+
+#[test]
+fn activation_tree_only_selected_data_supplies_current_origin() {
+    let feed = SampleFeed {
+        base: "sensor://flight/events",
+        fields: &["row", "accel"],
+    };
+    let f = |n| Data::F64(mech_core::snapshot::F64Bits::from_f64(n));
+    let direct = DUAL
+        .replace("{:fresh(gps), :fresh(imu)}",":fresh(gps)")
+        .replace("gps && imu","gps || imu")
+        .replace("| (x,y) => { total = fuse(x + y) }","| :gps(x) => { total = fuse(x) }\n  | :imu(y) => { total = y }\n  | :both((x,y)) => { total = fuse(x) + y }");
+    let alias = direct
+        .replace("~> gps", "fix := gps\nsample := fix\n~> sample")
+        .replace(":gps(x)", ":sample(x)");
+    for source in [&direct, &alias] {
+        for invalid in [
+            source.replace("total = y }", "total = fuse(y) }"),
+            source.replace("fuse(x) + y", "fuse(y) + x"),
+            source.replace("fuse(x) }", "fuse(1.0) }"),
+        ] {
+            let message = mech_engine::draft16::Module::compile("main", &invalid, &[]).unwrap_err();
+            assert!(message.contains(":fresh(gps)"), "{message}");
+        }
+        crate::each_recovery_executor(|ex, opt| {
+            on_host(ex, opt, source, Default::default(), &[], Some(feed), |rt| {
+                versioned(rt, &[("accel", 2., None)]).unwrap();
+                assert_eq!(rt.resident_production_probe().live_sample_checks, 0);
+                assert_eq!(output(rt), f(2.));
+                let err = versioned(rt, &[("row", 10., None)]).unwrap_err();
+                assert!(err.kind_message().contains(":fresh(gps)"), "{err:?}");
+                assert_eq!(output(rt), f(2.));
+                versioned(rt, &[("row", 10., Some(1))]).unwrap();
+                assert_eq!(output(rt), f(10.));
+                versioned(rt, &[("accel", 2., None), ("row", 10., Some(2))]).unwrap();
+                assert_eq!(output(rt), f(12.));
+            });
+        });
+    }
+}
+
+#[cfg(all(feature = "resident-recovery", unix))]
+#[test]
+fn activation_tree_restart_keeps_last_complete_tag() {
+    use mech_runtime::ResidentDurabilityPolicy::SynchronousDurable;
+    let path = std::env::temp_dir().join(format!(
+        "mech-pending-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    let feed = SampleFeed {
+        base: INTS,
+        fields: &["a", "b", "c"],
+    };
+    let limit = 4 * 1024 * 1024;
+    let open = || {
+        let mut rt = feed.install(builder()).build().unwrap();
+        feed.grant(&mut rt);
+        rt
+    };
+    let product = feed
+        .install(builder())
+        .build_compiler()
+        .unwrap()
+        .compile_source_artifact(C)
+        .unwrap();
+    let bytes = mech_engine::encode_program_artifact_bytecode_v1(product.artifact()).unwrap();
+    let mut first = open();
+    first.create_resident_journal(&path, limit).unwrap();
+    first.load_source_program(C, SynchronousDurable).unwrap();
+    numbered(&mut first, "a", 2, 1).unwrap();
+    numbered(&mut first, "b", 3, 1).unwrap();
+    drop(first);
+    for (consumed, prior) in [(false, 0), (true, 30)] {
+        let mut rt = open();
+        rt.resume_resident_journal(&path, limit).unwrap();
+        rt.load_bytecode_program(&bytes, SynchronousDurable)
+            .unwrap();
+        assert_eq!(output(&rt), Data::U64(prior));
+        if consumed {
+            assert!(numbered(&mut rt, "b", 3, 1).is_err());
+        }
+        numbered(&mut rt, "c", 10, if consumed { 2 } else { 1 }).unwrap();
+        assert_eq!(output(&rt), Data::U64(30));
+    }
+    std::fs::remove_dir_all(path).unwrap();
 }

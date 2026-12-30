@@ -144,6 +144,7 @@ pub struct ResidentExternalStructuralProbe {
     pub live_sample_checks: usize,
     pub activation_firings: usize,
     pub activation_guards: usize,
+    pub activation_snapshots: usize,
     pub publication_store_count: usize,
     pub outbox_batch_append_count: usize,
     pub commit_runtime_call_count: usize,
@@ -452,7 +453,14 @@ impl ResidentExternalCoordinator {
             .iter()
             .filter_map(|o| {
                 let slot = o.input.artifact_slot;
-                artifact.sample_producer(slot).map(|_| (slot, 0))
+                // A versioned arrival must not be paired twice, even when no
+                // consumer requires a current data contribution.
+                (artifact.sample_producer(slot).is_some()
+                    || instance
+                        .plan
+                        .activation_input_groups()
+                        .any(|group| group.contains(&slot)))
+                .then_some((slot, 0))
             })
             .collect();
         Ok(Self {
@@ -1319,6 +1327,21 @@ impl ResidentExternalCoordinator {
                 let Some(&committed) = self.committed_samples.get(&slot) else {
                     continue;
                 };
+                if self.artifact.sample_producer(slot).is_none() {
+                    // Ordinary host packets need no sample attestation. Explicit
+                    // versions use the same transactional watermark as samples.
+                    if let Some(version) = version {
+                        if version.get() <= committed {
+                            return Err(invalid_value(format!(
+                                "attempt {} repeats input {} version {version} after committed version {committed}",
+                                turn.get(),
+                                slot.get()
+                            )));
+                        }
+                        updates.push((slot, version.get()));
+                    }
+                    continue;
+                }
                 if self.artifact.sample_at_use(slot) {
                     // An invalid or absent claim cannot satisfy the protected
                     // use. Reaching a different branch is still legal.
@@ -1612,7 +1635,11 @@ impl ResidentExternalCoordinator {
                 prepublication,
             )
         })();
-        let (fired, guards) = instance.take_activation_counts();
+        let (fired, guards, snapshots) = instance.take_activation_counts();
+        self.structural_probe.activation_snapshots = self
+            .structural_probe
+            .activation_snapshots
+            .saturating_add(snapshots);
         self.structural_probe.activation_firings = self
             .structural_probe
             .activation_firings

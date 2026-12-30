@@ -2,18 +2,19 @@
 //! the admitted input identities. Projecting a payload never tests its bits.
 use super::*;
 use crate::TriggerOp;
-use mech_core::ValueDataDraft as Data;
 use mech_core::snapshot::{EnumDraft, SnapshotValidationContext, ValueDraft};
+use mech_core::{SchemaBody, SchemaId, ValueDataDraft as Data};
 
 #[derive(Debug, Clone, Default)]
 pub(super) struct Reductions {
     pub(super) outputs: BTreeMap<CellSlotId, usize>,
     pub(super) handlers: BTreeMap<u32, usize>,
     pub(super) leaves: BTreeMap<NodeId, BTreeSet<CellSlotId>>,
-    pub(super) retained: usize,
+    pub(super) retained: Vec<ArrivalLayout>,
     pub(super) prerequisites: BTreeMap<u32, BTreeSet<CellSlotId>>,
     pub(super) nodes: Vec<u32>,
     decisions: usize,
+    reserved: usize,
 }
 
 #[derive(Debug, Clone)]
@@ -40,7 +41,105 @@ enum Step {
     },
 }
 
+/// One typed slot per direct comma child. Components share the existing
+/// artifact schema table, including nested nominal alternatives.
+#[derive(Debug, Clone)]
+pub(super) struct ArrivalLayout {
+    pub(super) schema: SchemaId,
+    pub(super) shape: Box<[u64]>,
+}
+
+impl ActivatedTrigger {
+    pub(super) fn retains(&self) -> bool {
+        self.steps
+            .iter()
+            .any(|s| matches!(s, Step::Rendezvous { .. }))
+    }
+}
+
 impl Reductions {
+    pub(super) fn retain_children(
+        &mut self,
+        schemas: &mech_core::SchemaTable,
+        trigger: &ActivatedTrigger,
+    ) -> Option<()> {
+        let steps = &trigger.steps;
+        if !trigger.retains() {
+            return Some(());
+        }
+        let output = &trigger.output;
+        let root = schemas.get(output.schema)?;
+        let closed = root.closed_body(&output.shape).ok()?;
+        let mut stack = vec![(root.body(), &closed)];
+        let mut slots = Vec::new();
+        for step in steps.iter().rev() {
+            let (body, shape) = stack.pop()?;
+            match step {
+                Step::And(..) | Step::Rendezvous { .. } => {
+                    let (SchemaBody::Tuple(fields), SchemaBody::Tuple(values)) = (body, shape)
+                    else {
+                        return None;
+                    };
+                    // Reverse postorder visits the rightmost operand first.
+                    stack.extend(fields.iter().zip(values.iter()));
+                    if let Step::Rendezvous { first, children } = step {
+                        for (offset, (field, value)) in fields.iter().zip(values.iter()).enumerate()
+                        {
+                            let schema =
+                                comprehension::canonical_component_schema_id(root, field, schemas)?;
+                            let component = schemas.get(schema)?;
+                            let shape = if component.dimension_parameters().is_empty() {
+                                Box::default()
+                            } else {
+                                mech_core::shape_for_schema_components(
+                                    component,
+                                    &[(component.body(), value.clone())],
+                                    None,
+                                )
+                                .ok()?
+                                .parameter_values()
+                                .into()
+                            };
+                            slots.push((first + offset, ArrivalLayout { schema, shape }));
+                        }
+                        if children.len() != fields.len() {
+                            return None;
+                        }
+                    }
+                }
+                Step::Or(..) => {
+                    let (
+                        SchemaBody::Enum { variants, .. },
+                        SchemaBody::Enum {
+                            variants: values, ..
+                        },
+                    ) = (body, shape)
+                    else {
+                        return None;
+                    };
+                    for i in 0..2 {
+                        stack.push((
+                            variants.get(i)?.payload.as_ref()?,
+                            values.get(i)?.payload.as_ref()?,
+                        ));
+                    }
+                }
+                Step::Input { .. } | Step::Tick => {}
+            }
+        }
+        if !stack.is_empty() {
+            return None;
+        }
+        slots.sort_unstable_by_key(|(slot, _)| *slot);
+        for (slot, layout) in slots {
+            if slot != self.retained.len() {
+                return None;
+            }
+            self.retained.push(layout);
+        }
+        Some(())
+    }
+
     pub(super) fn add(
         &mut self,
         artifact: &ProgramArtifact,
@@ -98,8 +197,8 @@ impl Reductions {
                     let children = stack
                         .split_off(stack.len().checked_sub(count).ok_or_else(invalid)?)
                         .into_boxed_slice();
-                    let first = self.retained;
-                    self.retained += count;
+                    let first = self.reserved;
+                    self.reserved = first.checked_add(count).ok_or_else(invalid)?;
                     Step::Rendezvous { first, children }
                 }
             };
@@ -125,23 +224,51 @@ impl Reductions {
 #[derive(Debug)]
 pub(super) struct Attempt {
     pub(super) emitted: Box<[bool]>,
-    pub(super) writes: Vec<(usize, Option<Data>)>,
+    // None = untouched, Some(None) = consumed, Some(Some(_)) = replaced.
+    writes: Box<[Option<Option<Value>>]>,
+    pub(super) snapshots: usize,
     pub(super) firings: usize,
     pub(super) guards: usize,
 }
 
 impl Attempt {
+    pub(super) fn reset(&mut self) {
+        self.writes.fill(None);
+    }
+
+    pub(super) fn publish(&mut self, pending: &mut [Option<Value>]) {
+        for (write, slot) in self.writes.iter_mut().zip(pending) {
+            if let Some(replacement) = write.take() {
+                *slot = replacement;
+            }
+        }
+    }
+
     pub(super) fn new(plan: &Reductions) -> Self {
         Self {
             firings: 0,
             guards: 0,
             emitted: vec![false; plan.decisions].into_boxed_slice(),
-            writes: Vec::with_capacity(plan.retained),
+            writes: vec![None; plan.retained.len()].into_boxed_slice(),
+            snapshots: 0,
         }
     }
 }
 
 impl ReactiveInstance {
+    pub(super) fn arrivals_at(&self, epoch: InstanceEpoch) -> impl Iterator<Item = Option<&Value>> {
+        let candidate = epoch != self.published_epoch();
+        self.pending_arrivals
+            .iter()
+            .zip(&self.workspace.trigger_attempt.writes)
+            .map(move |(held, staged)| {
+                if candidate && let Some(value) = staged {
+                    return value.as_ref();
+                }
+                held.as_ref()
+            })
+    }
+
     pub(super) fn prepare_reductions(&mut self, batch: Option<&[CellSlotId]>) {
         if self.plan.reductions.outputs.is_empty() {
             return;
@@ -206,13 +333,32 @@ impl ReactiveInstance {
                         let slot = first + i;
                         let new = values[child].take();
                         if emitted[id] {
-                            tuple.push(
-                                new.or_else(|| self.pending_arrivals[slot].clone())
-                                    .ok_or_else(invalid)?,
-                            );
-                            self.workspace.trigger_attempt.writes.push((slot, None));
-                        } else if new.is_some() {
-                            self.workspace.trigger_attempt.writes.push((slot, new));
+                            tuple.push(match new {
+                                Some(value) => value,
+                                None => self.pending_arrivals[slot]
+                                    .as_ref()
+                                    .ok_or_else(invalid)?
+                                    .canonical_data_draft()
+                                    .map_err(|_| invalid())?,
+                            });
+                            self.workspace.trigger_attempt.writes[slot] = Some(None);
+                        } else if let Some(data) = new {
+                            let layout = &self.plan.reductions.retained[slot];
+                            let mut value = ValueDraft {
+                                schema: layout.schema,
+                                shape_values: layout.shape.clone(),
+                                data,
+                            }
+                            .finalize(&self.plan.snapshot_validation_context())
+                            .map_err(|_| invalid())?;
+                            if let Some(budget) = self.memory_budget() {
+                                value =
+                                    value.admit_into_memory_budget(&budget).map_err(|error| {
+                                        ResidentExecutionError::MemoryRuntime { error }
+                                    })?;
+                            }
+                            self.workspace.trigger_attempt.snapshots += 1;
+                            self.workspace.trigger_attempt.writes[slot] = Some(Some(value));
                         }
                     }
                     emitted[id].then(|| Data::Tuple(tuple.into_boxed_slice()))
@@ -263,6 +409,7 @@ impl ReactiveInstance {
             &self.plan.schemas,
         ))
         .map_err(|_| invalid())?;
+        self.workspace.trigger_attempt.snapshots += 1;
         crate::resident_value_adapter::write_value(
             &mut self.workspace.scratch,
             output.region,

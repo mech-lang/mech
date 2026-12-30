@@ -524,9 +524,10 @@ impl PreparedResidentTurn<'_> {
     fn publish_inner(&mut self) -> ResidentTurnSummary {
         let instance = self.instance.take().expect("live prepared resident turn");
         instance.publish_continuation_candidates(self.working_epoch);
-        for (slot, value) in instance.workspace.trigger_attempt.writes.drain(..) {
-            instance.pending_arrivals[slot] = value;
-        }
+        instance
+            .workspace
+            .trigger_attempt
+            .publish(&mut instance.pending_arrivals);
         instance
             .published_epoch
             .store(self.working_epoch.get(), Ordering::Release);
@@ -1550,11 +1551,12 @@ impl ReactiveInstance {
     }
 
     #[doc(hidden)]
-    pub fn take_activation_counts(&mut self) -> (usize, usize) {
+    pub fn take_activation_counts(&mut self) -> (usize, usize, usize) {
         let attempt = &mut self.workspace.trigger_attempt;
         (
             std::mem::take(&mut attempt.firings),
             std::mem::take(&mut attempt.guards),
+            std::mem::take(&mut attempt.snapshots),
         )
     }
 
@@ -1572,6 +1574,7 @@ impl ReactiveInstance {
     ) -> Result<PreparedResidentTurn<'_>, ResidentExecutionError> {
         self.workspace.attempt_samples.clear();
         self.workspace.trigger_attempt.firings = 0;
+        self.workspace.trigger_attempt.snapshots = 0;
         self.workspace.trigger_attempt.guards = 0;
         self.workspace.sample_checks = 0;
         if self.candidate_active {
@@ -1802,7 +1805,7 @@ impl ReactiveInstance {
         // turn. Drop every payload written by completed steps before erasing
         // their epoch/execution evidence so a failed turn cannot consume the
         // next turn's exact candidate headroom.
-        self.workspace.trigger_attempt.writes.clear();
+        self.workspace.trigger_attempt.reset();
         self.state.abort_payloads(working_epoch);
         for index in 0..self.plan.topology.linear_node_order.len() {
             if !bit_is_set(&self.workspace.executed_bits, index) {
@@ -1856,7 +1859,7 @@ impl ReactiveInstance {
         self.state.abort(working_epoch);
         self.workspace.initialized_output_bits.fill(0);
         self.workspace.all_outputs_initialized = false;
-        self.workspace.trigger_attempt.writes.clear();
+        self.workspace.trigger_attempt.reset();
         self.workspace.continuation_candidates.fill(None);
         self.workspace.completed_continuations.fill(0);
         self.workspace.continuation_publications.fill(0);
@@ -2117,7 +2120,7 @@ impl ReactiveInstance {
         self.workspace.touched_slots.clear();
         self.workspace.changed_slots.clear();
         self.workspace.effect_intents.clear();
-        self.workspace.trigger_attempt.writes.clear();
+        self.workspace.trigger_attempt.reset();
         self.workspace.continuation_candidates.fill(None);
         self.workspace.completed_continuations.fill(0);
         self.workspace.continuation_publications.fill(0);
@@ -7092,6 +7095,12 @@ fn state_hash(instance: &ReactiveInstance, epoch: InstanceEpoch) -> u64 {
                     hash = hash_word(hash, token);
                 }
             }
+        }
+    }
+    for arrival in instance.arrivals_at(epoch) {
+        hash = hash_word(hash, u64::from(arrival.is_some()));
+        if let Some(value) = arrival {
+            hash = hash_word(hash, value.resident_token());
         }
     }
     hash

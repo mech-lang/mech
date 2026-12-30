@@ -1717,7 +1717,7 @@ pub struct ReactiveInstance {
     next_epoch: Option<InstanceEpoch>,
     candidate_active: bool,
     candidate_epoch: Option<InstanceEpoch>,
-    pending_arrivals: Vec<Option<mech_core::ValueDataDraft>>,
+    pending_arrivals: Vec<Option<Value>>,
     continuations: Vec<Option<ResidentContinuation>>,
     // Stamp only published frames. Aborts leave the old frame and token intact.
     ready_continuations: VecDeque<(ActivatedNodeIndex, InstanceEpoch)>,
@@ -3105,7 +3105,7 @@ fn realize_resident_plan(
     let continuation_words = plan.steps.len().div_ceil(64);
     let mut instance = ReactiveInstance {
         id,
-        pending_arrivals: vec![None; plan.reductions.retained],
+        pending_arrivals: vec![None; plan.reductions.retained.len()],
         plan,
         activation,
         state,
@@ -14991,6 +14991,7 @@ fn build_plan(
         .map_err(|error| ResidentActivationError::ResidentMemoryPlanRejected { error })?;
     ensure_resident_plan_admitted(&layout.memory_plan)?;
     let structural_match = steps.iter().find_map(|step| match step {
+        ActivatedTurnStep::Trigger(trigger) if trigger.retains() => Some(trigger.node),
         ActivatedTurnStep::Assert(_) => None,
         ActivatedTurnStep::Match(control) => control
             .arms
@@ -15035,6 +15036,11 @@ fn build_plan(
         )
     };
     for step in &mut steps {
+        if let ActivatedTurnStep::Trigger(trigger) = step {
+            reductions
+                .retain_children(&schemas, trigger)
+                .ok_or(ResidentActivationError::InvalidDependency { node: trigger.node })?;
+        }
         if let ActivatedTurnStep::Match(matched) = step {
             matched.structural_source = execution::comprehension_execution::PlanPatternSource::new(
                 matched.scrutinee_schema,

@@ -19,6 +19,8 @@ pub struct ResidentCheckpoint {
     epoch: InstanceEpoch,
     next: Option<InstanceEpoch>,
     slots: Vec<(CellSlotId, Option<ValueDraft>)>,
+    #[serde(default)]
+    arrivals: Vec<Option<ValueDraft>>,
     outputs: Box<[bool]>,
     hash: u64,
 }
@@ -94,7 +96,22 @@ impl ReactiveInstance {
                 }),
             ));
         }
+        let arrivals = self
+            .arrivals_at(epoch)
+            .map(|arrival| {
+                arrival
+                    .map(|value| {
+                        Ok::<_, MechError>(ValueDraft {
+                            schema: value.schema(),
+                            shape_values: value.shape().parameter_values().into(),
+                            data: value.canonical_data_draft().map_err(invalid)?,
+                        })
+                    })
+                    .transpose()
+            })
+            .collect::<MResult<_>>()?;
         Ok(ResidentCheckpoint {
+            arrivals,
             revision: self.plan.program_revision,
             epoch,
             next: self.next_epoch,
@@ -116,6 +133,7 @@ impl ReactiveInstance {
             || self.published_epoch() != InstanceEpoch::ZERO
             || image.revision != self.plan.program_revision
             || image.slots.len() != self.plan.state_slots.len()
+            || image.arrivals.len() != self.plan.reductions.retained.len()
             || image.outputs.len() != self.output_ready.len()
             || image.next.is_some_and(|n| n <= image.epoch)
         {
@@ -158,6 +176,22 @@ impl ReactiveInstance {
                 return Err(invalid(("missing initialized state", id)));
             }
             self.state.version_mut(id).epochs = [Some(image.epoch), None];
+        }
+        let budget = self.memory_budget();
+        for (index, draft) in image.arrivals.into_iter().enumerate() {
+            let layout = &self.plan.reductions.retained[index];
+            if let Some(draft) = draft {
+                if draft.schema != layout.schema || draft.shape_values != layout.shape {
+                    return Err(invalid(("wrong pending payload", index)));
+                }
+                let mut value = draft
+                    .finalize(&self.plan.snapshot_validation_context())
+                    .map_err(invalid)?;
+                if let Some(budget) = &budget {
+                    value = value.admit_into_memory_budget(budget).map_err(invalid)?;
+                }
+                self.pending_arrivals[index] = Some(value);
+            }
         }
         if state_hash(self, image.epoch) != image.hash {
             return Err(invalid("restored state hash mismatch"));
