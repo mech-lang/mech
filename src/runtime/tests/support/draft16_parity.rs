@@ -24,6 +24,8 @@ pub(crate) mod composable_options;
 mod composable_rows;
 #[path = "counted_calls.rs"]
 pub(crate) mod counted_calls;
+#[path = "temporal.rs"]
+mod temporal;
 #[path = "platform_composition.rs"]
 pub mod platform_composition;
 #[path = "review_composition.rs"]

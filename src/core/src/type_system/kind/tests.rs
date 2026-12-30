@@ -782,3 +782,105 @@ fn nested_callback_witnesses_are_lexical_and_do_not_escape() {
         assert!(msg.contains("wrong-role size 'n'"), "{invalid}: {msg}");
     }
 }
+
+#[test]
+fn temporal_clauses_are_scoped_contracts_on_value_positions() {
+    let mut kinds = Kinds::new("controller");
+    let gps = Event::Named {
+        module: "sensor".into(),
+        name: "gps".into(),
+    };
+    assert!(kinds.position("<m ~ :fresh(gps)>").is_err());
+    kinds.bind_event("gps", gps.clone()).unwrap();
+    kinds.bind_event("alias", gps.clone()).unwrap();
+    assert!(kinds.position("<u64 ~ :on(gps,alias)>").is_err());
+    let (rate, t) = kinds.position("⟨u64:1..=120~:constant⟩").unwrap();
+    assert_eq!(t, Contract::Constant);
+    assert_eq!(rate, kinds.resolve("<u64:1..=120>").unwrap());
+    assert_eq!(
+        kinds.format_annotation("⟨u64:1..=120~:constant⟩").unwrap(),
+        "<u64:1..=120 ~ :constant>"
+    );
+    assert_eq!(
+        kinds.format_annotation("<[u8]:1,1024~:fixed>").unwrap(),
+        "<[u8]:1,1024 ~ :fixed>"
+    );
+    let sig = signature(&kinds, "<(x<u64! ~ :on(gps, tick)>) => u64 ~ :fresh(gps)>");
+    assert!(sig.inputs[0].consume);
+    assert_eq!(sig.guarantees, [Contract::Fresh(gps.clone())]);
+    assert_eq!(
+        sig.inputs[0].temporal,
+        Contract::On([gps, Event::Tick].into())
+    );
+    let printed = kinds.format(&Kind::Function(sig.clone())).unwrap();
+    assert_eq!(signature(&kinds, &printed), sig);
+    let named = kinds
+        .resolve_signature_outputs(&[], &["<u64 ~ :fixed>", "<u64>"])
+        .unwrap();
+    assert_eq!(named.guarantees, [Contract::Fixed, Contract::Any]);
+    kinds.declare("<rate>", "<u64 ~ :fixed>", false).unwrap();
+    assert_eq!(kinds.position("<rate>").unwrap().1, Contract::Fixed);
+    assert!(kinds.position("<rate ~ :constant>").is_err());
+    assert!(kinds.suffix("<rate>").is_err());
+    assert_eq!(
+        kinds.format_annotation("<u64~:on(gps,tick)>").unwrap(),
+        "<u64 ~ :on(gps, tick)>"
+    );
+    assert_eq!(
+        kinds.position("<u64 ~ :on(tick,gps)>"),
+        kinds.position("<u64 ~ :on(gps,tick)>")
+    );
+    assert!(kinds.suffix("<u64 ~ :fixed>").is_err());
+}
+
+#[test]
+fn temporal_slot_inputs_are_contravariant_and_results_covariant() {
+    let kinds = Kinds::new("consumer");
+    let accepts = signature(&kinds, "<u64 => u64 ~ :fixed>");
+    let tick = signature(&kinds, "<(x<u64 ~ :on(tick)>) => u64 ~ :on(tick)>");
+    let fixed = signature(&kinds, "<(x<u64 ~ :fixed>) => u64 ~ :fixed>");
+    let open = signature(&kinds, "<u64 => u64>");
+    assert!(tick.accepts(&accepts));
+    assert!(!tick.accepts(&fixed));
+    assert!(!open.accepts(&tick));
+    assert!(!tick.accepts(&open));
+    assert!(open.accepts(&accepts));
+}
+
+#[test]
+fn independent_change_and_sample_evidence_survives_substitution_and_joins() {
+    use crate::type_system::turn::temporal::Facts;
+    let gps = Event::Named {
+        module: "sensor".into(),
+        name: "gps".into(),
+    };
+    let fresh = Contract::Fresh(gps.clone());
+    let now = Facts::from_contract(&fresh);
+    let mut held = now.clone();
+    held.retain(Some([Event::Tick].into()));
+    let tick = Contract::On([Event::Tick].into());
+    assert!(held.satisfies(&tick));
+    assert!(!held.satisfies(&fresh));
+    let mut transformed = now.clone();
+    transformed.combine(&Facts::from_contract(&Contract::Constant));
+    assert!(transformed.satisfies(&fresh));
+    for old in [&held, &Facts::from_contract(&Contract::Fixed)] {
+        let mut sum = transformed.clone();
+        sum.combine(old);
+        assert!(!sum.satisfies(&fresh));
+        let mut choice = transformed.clone();
+        choice.join(old);
+        assert!(!choice.satisfies(&fresh));
+    }
+    let mut literal = Facts::from_contract(&Contract::Constant);
+    literal.select(&now);
+    assert!(!literal.satisfies(&fresh));
+    assert!(!literal.satisfies(&Contract::Fixed));
+    assert!(Contract::Constant.implies(&Contract::Fixed));
+    assert!(!Contract::Fixed.implies(&Contract::Constant));
+    assert!(Contract::Fixed.implies(&tick));
+    assert!(!Contract::Any.implies(&tick));
+    let both = Contract::On([gps, Event::Tick].into());
+    assert!(tick.implies(&both));
+    assert!(!both.implies(&tick));
+}

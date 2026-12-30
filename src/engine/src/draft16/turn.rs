@@ -8,26 +8,19 @@ impl Module {
     /// occurrences. A packet alias describes a sequence of existing clocks.
     /// A declared local trigger is always an independent activation.
     pub(super) fn composed_handlers(&self) -> Vec<(usize, Vec<usize>)> {
-        let packet = |name: &str| {
-            name != "tick"
-                && !self
-                    .globals
-                    .iter()
-                    .any(|s| s.definitions().any(|(key, ..)| key == name))
-        };
         let mut aliases = Vec::new();
         for &index in &self.schedule {
             let handler = &self.handlers[index];
             let mut rest = handler.body.as_slice();
-            if !packet(&handler.event) || rest.is_empty() {
+            if !handler.packet || rest.is_empty() {
                 continue;
             }
             let mut parts = Vec::new();
             for &other in &self.schedule {
                 let candidate = &self.handlers[other];
                 let part = &candidate.body;
-                if handler.event == candidate.event
-                    || !packet(&candidate.event)
+                if handler.producer == candidate.producer
+                    || !candidate.packet
                     || part.is_empty()
                     || handler.position != candidate.position
                     || part.len() >= handler.body.len()
@@ -86,6 +79,7 @@ impl Module {
     ) -> Result<Vec<HandlerContract>> {
         let mut contracts = Vec::with_capacity(self.handlers.len());
         for Handler {
+            producer,
             event,
             body,
             position,
@@ -127,6 +121,7 @@ impl Module {
                 },
             );
             contracts.push(HandlerContract {
+                producer: producer.clone(),
                 entry,
                 observations: frame.flow.observations.clone(),
                 writes: frame.flow.writes(),

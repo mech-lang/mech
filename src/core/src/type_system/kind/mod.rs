@@ -10,6 +10,7 @@ use crate::type_system::quantity::{NumericKind, Repr, Unit};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub use size::Size;
+pub use super::turn::temporal::{Contract, Event};
 use specialize::Substitution;
 
 #[cfg_attr(
@@ -84,6 +85,11 @@ pub struct Param {
     pub name: Option<String>,
     pub kind: Kind,
     pub consume: bool,
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Contract::unrestricted")
+    )]
+    pub temporal: Contract,
 }
 
 #[cfg_attr(
@@ -94,6 +100,13 @@ pub struct Param {
 pub struct Signature {
     pub inputs: Vec<Param>,
     pub result: Box<Kind>,
+    /// Named results retain separate guarantees even when packed as a tuple.
+    /// Empty denotes a signature without result requirements.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Vec::is_empty")
+    )]
+    pub guarantees: Vec<Contract>,
     /// None means there is no explicit finite contract.
     pub writes: Option<u64>,
 }
@@ -252,6 +265,13 @@ impl Kind {
         })
     }
 
+    pub fn has_temporal_contract(&self) -> bool {
+        self.any_kind(&mut |kind| {
+            matches!(kind,Kind::Function(sig) if
+            !sig.guarantees.is_empty() || sig.inputs.iter().any(|p|!p.temporal.unrestricted()))
+        })
+    }
+
     fn any_kind(&self, test: &mut impl FnMut(&Kind) -> bool) -> bool {
         self.visit(true, test)
     }
@@ -311,6 +331,11 @@ enum Formal {
 )]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KindDeclaration {
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Contract::unrestricted")
+    )]
+    pub temporal: Contract,
     pub kind: Kind,
     origin: String,
     parameters: Vec<Formal>,
@@ -391,6 +416,7 @@ impl KindDeclaration {
 pub struct Kinds {
     module: String,
     definitions: BTreeMap<String, KindDeclaration>,
+    events: BTreeMap<String, Event>,
     // An unresolved declaration shadows the prelude throughout its module.
     // This is a compiler scope property, never part of a decoded kind.
     pending: BTreeSet<String>,
@@ -402,6 +428,7 @@ impl Kinds {
         Self {
             module: module.into(),
             definitions: BTreeMap::new(),
+            events: BTreeMap::new(),
             pending: BTreeSet::new(),
             unit_parameters: BTreeMap::new(),
         }
@@ -434,6 +461,7 @@ impl Kinds {
         self.import(
             name,
             KindDeclaration {
+                temporal: Contract::Any,
                 kind,
                 origin: format!("{}/{name}", self.module),
                 parameters: vec![],
@@ -513,13 +541,44 @@ impl Kinds {
         Ok(kind)
     }
 
+    pub fn bind_event(&mut self, name: &str, event: Event) -> Result<(), String> {
+        identifier(name)?;
+        if self.events.get(name).is_some_and(|prior| prior != &event) {
+            return Err(format!("ambiguous temporal producer {name}"));
+        }
+        self.events.insert(name.into(), event);
+        Ok(())
+    }
+
+    pub fn event(&self, name: &str) -> Result<Event, String> {
+        self.events
+            .get(name)
+            .cloned()
+            .or_else(|| (name == "tick").then_some(Event::Tick))
+            .ok_or_else(|| format!("unknown temporal producer {name}"))
+    }
+
+    pub fn position(&self, annotation: &str) -> Result<(Kind, Contract), String> {
+        let source = parse::ascii(annotation);
+        let (payload, temporal) = self.temporal_position(parse::kirby(&source)?)?;
+        let kind = self.parse(payload, 0)?.concrete()?;
+        kind.validate_callbacks(&BTreeSet::new())?;
+        Ok((kind, temporal))
+    }
+
     pub fn resolve(&self, annotation: &str) -> Result<Kind, String> {
         self.suffix(annotation)?.concrete()
     }
 
     pub fn suffix(&self, annotation: &str) -> Result<Kind, String> {
         let source = parse::ascii(annotation);
-        let kind = self.parse(parse::kirby(&source)?, 0)?;
+        let body = parse::kirby(&source)?;
+        if !self.temporal_position(body)?.1.unrestricted() {
+            return Err(
+                "a temporal requirement belongs on a value position, not a literal or cast".into(),
+            );
+        }
+        let kind = self.parse(body, 0)?;
         kind.validate_callbacks(&BTreeSet::new())?;
         Ok(kind)
     }
@@ -621,6 +680,7 @@ impl Kinds {
             kind_identifier(key)?;
             parameters.push(formal);
         }
+        let mut temporal = Contract::Any;
         let definition = if right.starts_with('<') {
             let body = parse::kirby(&right)?;
             if nominal && body == "dimension" {
@@ -645,7 +705,9 @@ impl Kinds {
                 }
                 Kind::Unit(dimension)
             } else {
-                let kind = scope.parse(body, 0)?;
+                let (payload, contract) = scope.temporal_position(body)?;
+                temporal = contract;
+                let kind = scope.parse(payload, 0)?;
                 if nominal {
                     Kind::Nominal {
                         origin: origin.clone(),
@@ -671,6 +733,7 @@ impl Kinds {
             return Err("only a nominal data declaration may introduce affinity".into());
         }
         let declaration = KindDeclaration {
+            temporal,
             kind: definition,
             origin,
             parameters,

@@ -61,7 +61,11 @@ impl CheckedCall {
         };
         if state.kind != *signature.result
             || signature.inputs.iter().any(|p| {
-                p.consume || p.kind.affine() || p.kind.has_parameters() || stores_context(&p.kind)
+                !p.temporal.unrestricted()
+                    || p.consume
+                    || p.kind.affine()
+                    || p.kind.has_parameters()
+                    || stores_context(&p.kind)
             })
         {
             return Err(invalid());
@@ -71,6 +75,7 @@ impl CheckedCall {
             return Err(invalid());
         }
         Ok(Self {
+            temporal: Default::default(),
             order: Default::default(),
             target: Dispatch::Slot(Box::new(signature.clone())),
             collection_lift: None,
@@ -178,6 +183,8 @@ impl Frame<'_> {
                 Value::unknown(&p.kind)
             };
             self.bind(key, value, false, !p.consume)?;
+            self.formals.push(Signal::contract(&p.temporal));
+            self.locals.bindings.get_mut(key).unwrap().signal = Box::new(Signal::formal(i));
         }
         Ok(())
     }
@@ -186,6 +193,10 @@ impl Frame<'_> {
         let result = self.expr(e, Some(&sig.result), Destination::Return)?;
         let kind = sig.result_for(&result.size_evidence(&sig.result))?;
         let converted = self.convert_from(result, &kind, Destination::Return, Some(e))?;
+        if self.recording && self.checking() {
+            let output = self.signal(e);
+            self.flow.output = Some(Box::new(output));
+        }
         self.transfer(e, &converted, "return")?;
         if let Some(stmt) = stmt {
             self.record_value(stmt, &kind, Destination::Return, None);
@@ -261,6 +272,23 @@ impl Frame<'_> {
             self.flow.may_fail = true;
         }
         self.body(&instance, &storage)?;
+        if !self.module.solving && !sig.guarantees.is_empty() {
+            let output = self
+                .flow
+                .output
+                .as_deref()
+                .ok_or("missing temporal return decision")?;
+            let output = self.actual_signal(output);
+            for (i, guarantee) in sig.guarantees.iter().enumerate() {
+                let component = if sig.guarantees.len() == 1 {
+                    output.clone()
+                } else {
+                    output.part(i)
+                };
+                let label = instance.outputs.get(i).map_or("result", String::as_str);
+                component.check(guarantee, label)?;
+            }
+        }
         let used = self.reads.take().unwrap().into_inner();
         instance.module_inputs = self.module.constant_inputs(used.module.into_iter());
         self.recording = false;
@@ -315,7 +343,29 @@ impl Frame<'_> {
                     |frame, i| {
                         frame.read(sig.inputs[i].name.as_deref().ok_or("unnamed match input")?)
                     },
-                    |frame, arm| frame.returned(&arm.value, sig, None),
+                    |frame, arm| {
+                        let result = frame.returned(&arm.value, sig, None)?;
+                        if frame.recording && frame.checking() {
+                            let guard = arm.guard.as_ref().map(|e| frame.signal(e));
+                            let output = frame.flow.output.as_mut().ok_or("missing arm output")?;
+                            if let Some(guard) = guard {
+                                output.select(&guard);
+                            }
+                            if arm.structural().is_some() {
+                                output.select(&Signal::formal(0));
+                            }
+                            for (i, pattern) in arm.fields().iter().enumerate() {
+                                if pattern.is_some() && !arm.tuple_names().any(|(j, _)| i == j) {
+                                    output.select(&Signal::formal(if sig.inputs.len() == 1 {
+                                        0
+                                    } else {
+                                        i
+                                    }));
+                                }
+                            }
+                        }
+                        Ok(result)
+                    },
                     Some(&sig.result),
                     &f.name,
                 )?;
@@ -828,7 +878,9 @@ impl Frame<'_> {
         };
         let actual = self.expr(arg, Some(repr), Destination::Argument)?;
         let sig = Signature {
+            guarantees: Vec::new(),
             inputs: vec![Param {
+                temporal: Default::default(),
                 name: None,
                 kind: *repr.clone(),
                 consume: repr.affine(),
@@ -848,6 +900,7 @@ impl Frame<'_> {
             && let Some(site) = site
         {
             let plan = CheckedCall {
+                temporal: Default::default(),
                 order: Default::default(),
                 target: Dispatch::Constructor,
                 collection_lift: None,
@@ -1419,6 +1472,30 @@ impl Frame<'_> {
         if collection_lift.is_some() {
             CheckedCall::check_lift_effects(&summary)?;
         }
+        let mut temporal = Vec::new();
+        if self.checking() && self.recording && !self.module.solving {
+            for (i, arg) in args.iter().enumerate() {
+                let param = &specialized.inputs[order.parameter(i)];
+                if param.temporal.unrestricted() {
+                    continue;
+                }
+                let actual = self.actual_signal(&self.signal(arg));
+                if let Err(error) =
+                    actual.check(&param.temporal, param.name.as_deref().unwrap_or(name))
+                {
+                    return Err(if let Some(site) = site {
+                        site.argument_error(i, error)
+                    } else {
+                        error
+                    });
+                }
+                temporal.push(temporal::Decision::new(
+                    site.and_then(|s| s.source.as_ref()),
+                    Some(i),
+                    actual,
+                ));
+            }
+        }
         // All argument expressions have run. An earlier affine argument
         // still observes its owner at entry, unlike a computed scalar.
         // A nested call may have consumed that owner in the meantime.
@@ -1482,6 +1559,7 @@ impl Frame<'_> {
                 _ => None,
             };
             let checked = CheckedCall {
+                temporal:temporal.into_boxed_slice(),
                 collection_lift: collection_lift.clone(),
                 target: match &catalog {
                     Some(operation) => Dispatch::Catalog(Arc::clone(operation)),
@@ -1728,10 +1806,12 @@ impl Frame<'_> {
         {
             let kinds = values.iter().map(|v| v.kind.clone()).collect::<Vec<_>>();
             let signature = Signature {
+                guarantees: Vec::new(),
                 inputs: FOLD_PARAMETERS
                     .into_iter()
                     .zip(&kinds)
                     .map(|(name, kind)| Param {
+                        temporal: Default::default(),
                         name: Some(name.into()),
                         kind: kind.clone(),
                         consume: false,
@@ -1749,6 +1829,7 @@ impl Frame<'_> {
                 _ => None,
             };
             let call = CheckedCall {
+                temporal: Default::default(),
                 order,
                 target: Dispatch::Fold(Box::new(callback)),
                 collection_lift: None,
@@ -1813,10 +1894,12 @@ impl Frame<'_> {
             && let Some(record) = site
         {
             let signature = Signature {
+                guarantees: Vec::new(),
                 inputs: inputs
                     .iter()
                     .cloned()
                     .map(|kind| Param {
+                        temporal: Default::default(),
                         name: matches!(target, Dispatch::Enumerate).then(|| "values".into()),
                         kind,
                         consume: false,
@@ -1826,6 +1909,7 @@ impl Frame<'_> {
                 writes: Some(0),
             };
             let call = CheckedCall {
+                temporal: Default::default(),
                 order: Default::default(),
                 target,
                 collection_lift: None,

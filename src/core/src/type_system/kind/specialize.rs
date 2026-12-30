@@ -137,6 +137,7 @@ impl Substitution {
 
     fn signature(&self, sig: &Signature) -> Result<Signature, String> {
         Ok(Signature {
+            guarantees: sig.guarantees.clone(),
             inputs: sig
                 .inputs
                 .iter()
@@ -145,6 +146,7 @@ impl Substitution {
                         kind: self.apply(&p.kind)?,
                         name: p.name.clone(),
                         consume: p.consume,
+                        temporal: p.temporal.clone(),
                     })
                 })
                 .collect::<Result<_, String>>()?,
@@ -598,6 +600,19 @@ impl Signature {
     }
 
     fn validate_in(&self, enclosing: &BTreeSet<String>) -> Result<(), String> {
+        if self.guarantees.len() > 1
+            && !matches!(&*self.result, Kind::Tuple(items) if items.len()==self.guarantees.len())
+        {
+            return Err("temporal result arity mismatch".into());
+        }
+        for contract in self
+            .inputs
+            .iter()
+            .map(|p| &p.temporal)
+            .chain(&self.guarantees)
+        {
+            contract.validate()?;
+        }
         let mut names = BTreeSet::new();
         let mut bound = BTreeSet::new();
         for param in &self.inputs {
@@ -821,6 +836,21 @@ impl Signature {
         let (Ok(slot), Ok(candidate)) = (self.renamed(), actual.renamed()) else {
             return false;
         };
+        if slot
+            .inputs
+            .iter()
+            .zip(&candidate.inputs)
+            .any(|(s, c)| !s.temporal.implies(&c.temporal))
+            || !slot.guarantees.is_empty()
+                && (slot.guarantees.len() != candidate.guarantees.len()
+                    || slot
+                        .guarantees
+                        .iter()
+                        .zip(&candidate.guarantees)
+                        .any(|(s, c)| !c.implies(s)))
+        {
+            return false;
+        }
         super::super::callback_accepts(
             slot.inputs.iter().map(|p| (&p.kind, p.consume)),
             candidate.inputs.iter().map(|p| (&p.kind, p.consume)),

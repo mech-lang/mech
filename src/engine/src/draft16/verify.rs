@@ -429,6 +429,20 @@ impl Verify<'_> {
                         self.expr(value)?;
                     }
                     let receiver = self.record(&s.checked, "receiver")?;
+                    if let Form::Define { timing, .. } = &s.form
+                        && match &receiver.temporal {
+                            None => !timing.unrestricted(),
+                            Some(decision) => {
+                                timing.unrestricted()
+                                    || !decision.matches(s.checked.source.as_ref(), None, timing)
+                            }
+                        }
+                    {
+                        return Err(Failure(
+                            s.checked.source.clone(),
+                            "missing or inconsistent temporal destination".into(),
+                        ));
+                    }
                     if let Some(cast) = receiver.conversion.as_deref()
                         && (receiver.site != Destination::Initializer
                             || receiver.kind != cast.result
@@ -1115,6 +1129,26 @@ impl Verify<'_> {
                 }
                 self.call(call, args.len(), site.catalog_operator())
                     .map_err(|msg| Failure(site.source.clone(), msg))?;
+                let mut proofs = call.temporal.iter();
+                for i in 0..args.len() {
+                    let requirement = &call.signature.inputs[call.order.parameter(i)].temporal;
+                    if !requirement.unrestricted()
+                        && !proofs.next().is_some_and(|proof| {
+                            proof.matches(site.source.as_ref(), Some(i), requirement)
+                        })
+                    {
+                        return Err(Failure(
+                            site.source.clone(),
+                            "missing or inconsistent temporal argument".into(),
+                        ));
+                    }
+                }
+                if proofs.next().is_some() {
+                    return Err(Failure(
+                        site.source.clone(),
+                        "unexpected temporal argument".into(),
+                    ));
+                }
                 for (req, path) in call.summary.observations().zip(&call.observations) {
                     if !args.iter().enumerate().any(|(i, arg)| {
                         call.order.parameter(i) == req.input
@@ -1797,7 +1831,7 @@ impl Verify<'_> {
             let binding = m.checked.bindings.get(local);
             if port != producer
                 || !matches!((port, binding),
-                (Some(Export::Value(kind)), Some(b)) if !b.mutable && &b.value.kind == kind)
+                (Some(Export::Value(port)), Some(b)) if !b.mutable && &b.value.kind == port.kind() && *b.signal==port.signal())
             {
                 return Err(Failure(
                     Some(m.source.clone()),
@@ -1896,6 +1930,12 @@ impl Verify<'_> {
             ));
         }
         for (handler, contract) in m.handlers.iter().zip(&m.handler_contracts) {
+            if handler.producer != contract.producer {
+                return Err(Failure(
+                    Some(handler.syntax.clone()),
+                    "inconsistent handler producer".into(),
+                ));
+            }
             self.block(&handler.body, None, Some((m, &contract.required)))?;
         }
         for f in instances.values().flat_map(|set| &set.bodies) {
@@ -2024,7 +2064,10 @@ impl Verified<'_> {
             }
         }
         if let Some(call) = site
-            && !call.summary.permits(&instance.summary)
+            && (!call.summary.permits(&instance.summary)
+                || matches!(call.target, Dispatch::Linked(_))
+                    && call.summary.output.is_some()
+                    && call.summary.output != instance.summary.output)
         {
             return Err(format!(
                 "call obligations do not cover the checked implementation of {origin}"
@@ -2274,6 +2317,201 @@ mod tests {
                 message.contains("invalid ordered input sample"),
                 "{message}"
             );
+        }
+    }
+
+    #[cfg(feature = "artifact-codec")]
+    #[test]
+    fn temporal_decoded_contract_keeps_constant_and_tick_separate() {
+        use mech_core::type_system::kind::{Contract, Event};
+        let producer = Module::compile(
+            "clock",
+            concat!(
+                "configure(n<u64 ~ :fixed>) => <u64 ~ :fixed> := n.\n",
+                "identity(x<u64>) => <u64> := x.\n",
+                "rate<u64> := 60\n~count<u64> := 1\n~> tick { count += 1u64 }\n",
+                "<+ rate\n<+ count\n<+ identity\n<+ configure\n"
+            ),
+            &[],
+        )
+        .unwrap();
+        let encoded = producer.interface().encode().unwrap();
+        let decoded = Interface::decode(&encoded).unwrap();
+        assert_eq!(decoded.version, 19);
+        assert_eq!(decoded, *producer.interface());
+        let Export::Value(ValuePort::Checked(rate)) = &decoded.values["rate"] else {
+            panic!()
+        };
+        assert_eq!(rate.number.as_ref().unwrap().as_u64(), Some(60));
+        for interface in [producer.interface(), &decoded] {
+            let check = |body: &str| {
+                Module::compile(
+                    "client",
+                    &format!("+> clock\n{body}"),
+                    std::slice::from_ref(interface),
+                )
+            };
+            let good=check("scale := clock/configure(clock/rate)\nseconds := clock/identity(clock/count) / scale\nseconds").unwrap();
+            assert_eq!(good.checked().stability("scale"), Some(Contract::Constant));
+            assert_eq!(
+                good.checked().stability("seconds"),
+                Some(Contract::On([Event::Tick].into()))
+            );
+            let error = check("clock/configure(clock/count)")
+                .unwrap_err()
+                .to_string();
+            for message in [":fixed", ":on(tick)", "line 5"] {
+                assert!(error.contains(message), "{error}");
+            }
+            let mut linked = Program::default();
+            linked.link(producer.clone()).unwrap();
+            linked.link(good).unwrap();
+            linked.verify_checked(|_, message| message).unwrap();
+        }
+        let mut changed = decoded.clone();
+        changed.version = 18;
+        assert!(changed.encode().is_err());
+        let mut changed = decoded.clone();
+        let Export::Function(f) = changed.values.get_mut("configure").unwrap() else {
+            panic!()
+        };
+        f.summary.output = None;
+        assert!(changed.encode().is_err());
+        let mut changed = decoded.clone();
+        let Export::Value(ValuePort::Checked(port)) = changed.values.get_mut("count").unwrap()
+        else {
+            panic!()
+        };
+        port.signal = Signal::contract(&Contract::Fixed);
+        let client = Module::compile(
+            "client",
+            "+> clock\nclock/configure(clock/count)",
+            &[changed],
+        )
+        .unwrap();
+        let mut linked = Program::default();
+        linked.link(producer).unwrap();
+        assert!(linked.link(client).is_err());
+    }
+
+    #[cfg(feature = "artifact-codec")]
+    #[test]
+    fn temporal_legacy_value_without_a_contract_remains_unrestricted() {
+        let module = Module::compile("data", "x := 42u64\n<+ x", &[]).unwrap();
+        let mut legacy = module.interface().clone();
+        let Export::Value(port) = legacy.values.get_mut("x").unwrap() else {
+            panic!()
+        };
+        *port = ValuePort::Legacy(port.kind().clone());
+        legacy.version = 18;
+        let old = Interface::decode(&legacy.encode().unwrap()).unwrap();
+        Module::compile(
+            "client",
+            "+> data\nresult := data/x\nresult",
+            std::slice::from_ref(&old),
+        )
+        .unwrap();
+        let error = Module::compile(
+            "client",
+            "+> data\nresult<u64 ~ :fixed> := data/x\nresult",
+            &[old],
+        )
+        .unwrap_err();
+        assert!(error.to_string().contains("unrestricted"), "{error}");
+    }
+
+    #[cfg(feature = "artifact-codec")]
+    #[test]
+    fn temporal_verifier_requires_the_original_argument_decision() {
+        for damage in 0..3 {
+            let mut module = Module::compile(
+                "clock",
+                include_str!("../../tests/fixtures/temporal/03-fixed-call.mec"),
+                &[],
+            )
+            .unwrap();
+            let site = module
+                .globals
+                .iter_mut()
+                .find_map(|stmt| match &mut stmt.form {
+                    Form::Define {
+                        name,
+                        value: Expr::Call(_, _, _, site),
+                        ..
+                    } if name == "scale" => Some(site),
+                    _ => None,
+                })
+                .unwrap();
+            let mut call = site.get().unwrap().clone();
+            match damage {
+                0 => call.temporal = Default::default(),
+                1 => call.temporal[0].source = None,
+                _ => call.temporal[0].actual = Signal::default(),
+            }
+            let source = site.source.clone().unwrap();
+            *site = Site::at(&source);
+            site.set(call).unwrap();
+            let mut program = Program::default();
+            program.link(module).unwrap();
+            let (span, why) = program
+                .verify_checked(|node, why| (node.map(SyntaxNode::range), why))
+                .err()
+                .unwrap();
+            assert_eq!(span, Some(source.range()));
+            assert!(why.contains("temporal argument"), "{why}");
+        }
+    }
+
+    #[cfg(feature = "artifact-codec")]
+    #[test]
+    fn temporal_handler_cannot_change_producer_after_checking() {
+        let mut module = Module::compile(
+            "clock",
+            include_str!("../../tests/fixtures/temporal/03-fixed-call.mec"),
+            &[],
+        )
+        .unwrap();
+        module.handler_contracts[0].producer = mech_core::type_system::kind::Event::Named {
+            module: "other".into(),
+            name: "tick".into(),
+        };
+        let mut program = Program::default();
+        program.link(module).unwrap();
+        let why = program.verify_checked(|_, why| why).err().unwrap();
+        assert!(why.contains("handler producer"), "{why}");
+    }
+
+    #[cfg(feature = "artifact-codec")]
+    #[test]
+    fn temporal_checked_initializer_precedes_the_first_tick() {
+        for (source, start) in [
+            (
+                include_str!("../../tests/fixtures/temporal/01-implicit.mec"),
+                0,
+            ),
+            (
+                include_str!("../../tests/fixtures/temporal/02-qualified.mec"),
+                0,
+            ),
+            (
+                include_str!("../../tests/fixtures/temporal/03-fixed-call.mec"),
+                1,
+            ),
+        ] {
+            let module = Module::compile("clock", source, &[]).unwrap();
+            let initial = |name| {
+                module
+                    .checked()
+                    .initializer(name)
+                    .unwrap()
+                    .number()
+                    .unwrap()
+                    .as_u64()
+                    .unwrap()
+            };
+            assert_eq!(initial("count"), start);
+            assert_eq!(initial("rate"), 60);
+            assert_eq!(initial("count") / initial("rate"), 0);
         }
     }
 

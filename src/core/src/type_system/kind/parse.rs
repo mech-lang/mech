@@ -2,7 +2,7 @@
 //! only starts algebra when it has whitespace on both sides. Closing '>' never
 //! participates in a bound expression and '=>' is one indivisible token.
 
-use super::{Access, Kind, Kinds, Param, Signature, Size};
+use super::{Access, Contract, Kind, Kinds, Param, Signature, Size};
 use crate::type_system::quantity::{BigInt, NumericKind, Repr, Unit};
 use std::collections::BTreeSet;
 
@@ -517,14 +517,58 @@ impl Kinds {
         }
     }
 
+    pub(super) fn temporal_position<'a>(
+        &self,
+        text: &'a str,
+    ) -> Result<(&'a str, Contract), String> {
+        use crate::type_system::temporal::Clause;
+        // Arrows bind first. A suffix on the right belongs to the result.
+        let mut tilde = None;
+        for (i, c) in positions(text)? {
+            if c == '⇒' || c == '=' && text[i..].starts_with("=>") {
+                return Ok((text, Contract::Any));
+            }
+            if c == '~' && tilde.replace(i).is_some() {
+                return Err("only one temporal clause per value".into());
+            }
+        }
+        let payload = tilde.map_or(text, |at| &text[..at]).trim_end();
+        let base = payload.strip_suffix('!').unwrap_or(payload).trim_end();
+        let inherited = self
+            .definitions
+            .get(base)
+            .map_or(Contract::Any, |decl| decl.temporal.clone());
+        let Some(at) = tilde else {
+            return Ok((payload, inherited));
+        };
+        if !inherited.unrestricted() {
+            return Err("alias already has a temporal clause".into());
+        }
+        let clause = Clause::parse(&text[at..])?;
+        let contract = match clause {
+            Clause::Constant => Contract::Constant,
+            Clause::Fixed => Contract::Fixed,
+            Clause::Fresh(event) => Contract::Fresh(self.event(event)?),
+            Clause::On(_) => Contract::on(
+                clause
+                    .events()
+                    .map(|name| self.event(name))
+                    .collect::<Result<_, _>>()?,
+            )?,
+        };
+        Ok((payload, contract))
+    }
+
     pub(super) fn param(&self, name: &str, text: &str, depth: usize) -> Result<Param, String> {
         if !name.is_empty() {
             identifier(name.strip_prefix('@').unwrap_or(name))?;
         }
+        let (text, temporal) = self.temporal_position(text)?;
         let kind = self
             .parse(text.strip_suffix('!').unwrap_or(text), depth)?
             .concrete()?;
         Ok(Param {
+            temporal,
             name: (!name.is_empty()).then(|| name.into()),
             kind,
             consume: text.ends_with('!'),
@@ -599,6 +643,16 @@ impl Kinds {
             scope.bind_parameters(&param.kind)?;
             inputs.push(param);
         }
+        let (payloads, mut guarantees): (Vec<_>, Vec<_>) = results
+            .iter()
+            .map(|t| scope.temporal_position(t))
+            .collect::<Result<Vec<_>, _>>()?
+            .into_iter()
+            .unzip();
+        if guarantees.iter().all(Contract::unrestricted) {
+            guarantees.clear();
+        }
+        let results = payloads.as_slice();
         let resolve = |text: &&str| scope.parse(text, depth)?.concrete();
         let result = match results {
             [] => return Err("missing result kind".into()),
@@ -606,6 +660,7 @@ impl Kinds {
             many => Kind::Tuple(many.iter().map(resolve).collect::<Result<_, _>>()?),
         };
         Ok(Signature {
+            guarantees,
             inputs,
             result: Box::new(result),
             writes: None,

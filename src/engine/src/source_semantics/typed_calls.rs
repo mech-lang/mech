@@ -959,7 +959,7 @@ impl<'a, 'd> Inliner<'a, 'd> {
                     let Some(Operand::Value(edge, kind, _)) = env.values.get(key.as_str()) else {
                         return Err(self.unsupported("missing exported binding"));
                     };
-                    if *kind != expected {
+                    if *kind != expected.kind() {
                         return Err(
                             self.unsupported("exported binding differs from its declared kind")
                         );
@@ -1207,7 +1207,8 @@ impl<'a, 'd> Inliner<'a, 'd> {
                     edges,
                     syntax,
                 )?;
-                let trigger = self.activation_trigger(event, &frame, inputs, syntax)?;
+                let trigger =
+                    self.activation_trigger(handler, &contract.producer, &frame, inputs)?;
                 self.emission.remaining = outer.remaining;
                 self.begin_effects(
                     required,
@@ -1620,16 +1621,18 @@ impl<'a, 'd> Inliner<'a, 'd> {
 
     fn activation_trigger(
         &mut self,
-        event: &str,
+        handler: &crate::draft16::Handler,
+        producer: &mech_core::type_system::kind::Event,
         env: &Bindings<'_>,
         inputs: Vec<PendingValue>,
-        syntax: &SyntaxNode,
     ) -> Result<PendingValue, SourceSemanticError> {
-        if let Some(&Operand::Value(trigger, ..)) = env.values.get(event) {
+        let event = &handler.event;
+        let syntax = &handler.syntax;
+        if let Some(&Operand::Value(trigger, ..)) = env.values.get(event.as_str()) {
             return Ok(trigger);
         }
         match inputs.as_slice() {
-            [] if event == "tick" => Ok(self
+            [] if matches!(producer, mech_core::type_system::kind::Event::Tick) => Ok(self
                 .builder
                 .constant(BuiltinSchema::Bool, ValueDataDraft::Bool(true))),
             [] => Err(SourceSemanticError {

@@ -164,6 +164,10 @@ enum Schedule {
 /// to the caller, never to the export.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 struct CallObligations {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    temporal: Vec<(usize, mech_core::type_system::kind::Contract)>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    guarantees: Vec<mech_core::type_system::kind::Contract>,
     inputs: Box<[mech_core::AccessMode]>,
     result: ResultOwnership,
     ports: Box<[ProviderPort]>,
@@ -244,6 +248,14 @@ impl CallObligations {
                 .collect(),
             result: ResultOwnership::of(&sig.result),
             ports: ports.into_boxed_slice(),
+            temporal: sig
+                .inputs
+                .iter()
+                .enumerate()
+                .filter(|(_, p)| !p.temporal.unrestricted())
+                .map(|(i, p)| (i, p.temporal.clone()))
+                .collect(),
+            guarantees: sig.guarantees.clone(),
             schedule,
         })
     }
@@ -251,6 +263,8 @@ impl CallObligations {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Summary {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) output: Option<Box<Signal>>,
     pub writes: Bound,
     pub requires: Vec<Requirement>,
     pub may_fail: bool,
@@ -354,6 +368,7 @@ impl Summary {
         let obligations =
             CallObligations::resolve(sig, writes, &requires, may_fail, checks_before_return)?;
         Ok(Self {
+            output: None,
             writes,
             requires,
             may_fail,
@@ -439,6 +454,9 @@ impl Summary {
     }
 
     pub(super) fn verify_obligations(&self, sig: &Signature) -> Result<()> {
+        if let Some(output) = &self.output {
+            output.verify_output(sig)?;
+        }
         let expected = CallObligations::resolve(
             sig,
             self.writes,
@@ -669,6 +687,7 @@ impl Frame<'_> {
 
 #[derive(Clone, Debug, Default)]
 pub(super) struct Flow {
+    pub output: Option<Box<Signal>>,
     pub actions: Vec<ProviderAccess>,
     /// Names of lexical observations in first-use order. The capability
     /// manifest is deduplicated by provider and cannot recover aliases.
@@ -739,6 +758,13 @@ impl Flow {
     }
 
     pub fn include(&mut self, other: Self) {
+        if let Some(output) = other.output {
+            if let Some(existing) = &mut self.output {
+                existing.join(&output);
+            } else {
+                self.output = Some(output);
+            }
+        }
         for name in &other.observations {
             self.observe(name);
         }
@@ -779,12 +805,14 @@ impl Flow {
                 &b.access.path,
             ))
         });
-        Summary::checked(
+        let mut summary = Summary::checked(
             sig,
             self.writes(),
             requires,
             self.may_fail,
             self.checks_before_return,
-        )
+        )?;
+        summary.output = self.output.clone();
+        Ok(summary)
     }
 }

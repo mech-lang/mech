@@ -125,6 +125,7 @@ impl<'a> Frame<'a> {
             line: 0,
             facts: guards::Facts::default(),
             captures: Captures::new(),
+            formals: Vec::new(),
             specializations: vec![],
             active: BTreeMap::new(),
             locals: State::default(),
@@ -151,6 +152,7 @@ impl<'a> Frame<'a> {
         self.locals.bindings.insert(
             name.into(),
             Binding {
+                signal: Default::default(),
                 value,
                 initial: None,
                 candidate: None,
@@ -352,6 +354,7 @@ impl<'a> Frame<'a> {
         if self.recording && self.checking() {
             stmt.checked.get_or_init(|| {
                 Box::new(instruction::CheckedValue {
+                    temporal: None,
                     kind: kind.clone(),
                     site,
                     write,
@@ -652,6 +655,7 @@ impl<'a> Frame<'a> {
                 annotation,
                 mutable,
                 value,
+                timing,
             } => {
                 let annotated = annotation.as_deref();
                 let declared = receiver(name);
@@ -717,6 +721,22 @@ impl<'a> Frame<'a> {
                 } else {
                     v
                 };
+                let signal = self.definition_signal(name, value, *mutable, external);
+                if self.recording
+                    && self.checking()
+                    && !self.module.solving
+                    && !timing.unrestricted()
+                {
+                    self.actual_signal(&signal)
+                        .check(timing, name)
+                        .map_err(|e| {
+                            if let Some(node) = &stmt.checked.source {
+                                e.at(node)
+                            } else {
+                                e
+                            }
+                        })?;
+                }
                 let constant = witnesses.checks.interval.is_none()
                     && !*mutable
                     && !v.kind.affine()
@@ -741,6 +761,13 @@ impl<'a> Frame<'a> {
                     )?;
                     stmt.checked.get_or_init(|| {
                         Box::new(instruction::CheckedValue {
+                            temporal: (!timing.unrestricted()).then(|| {
+                                Box::new(temporal::Decision::new(
+                                    stmt.checked.source.as_ref(),
+                                    None,
+                                    self.actual_signal(&signal),
+                                ))
+                            }),
                             kind,
                             site,
                             write: None,
@@ -783,6 +810,7 @@ impl<'a> Frame<'a> {
                 }
                 let binding = self.locals.bindings.get_mut(name).unwrap();
                 binding.constant = constant;
+                binding.signal = Box::new(signal);
                 binding.integer_grid = integer_grid;
                 binding.rounded_position = rounded_position;
                 if *mutable
@@ -832,6 +860,7 @@ impl<'a> Frame<'a> {
                     if self.recording && self.checking() {
                         site.get_or_init(|| {
                             Box::new(CheckedValue {
+                                temporal: None,
                                 kind: member.kind.clone(),
                                 site: destination,
                                 write: None,
@@ -846,7 +875,13 @@ impl<'a> Frame<'a> {
                             })
                         });
                     }
+                    let part = if external {
+                        Signal::default()
+                    } else {
+                        self.signal(value).part(index)
+                    };
                     self.bind(name, member, false, false)?;
+                    self.locals.bindings.get_mut(name).unwrap().signal = Box::new(part);
                     self.locals.bindings.get_mut(name).unwrap().constant = constant;
                 }
                 self.locals.result_name = None;

@@ -89,6 +89,8 @@ impl Module {
         identifier(name)?;
         Ok(Self {
             name: name.into(),
+            writers: Default::default(),
+            solving: false,
             source: source.clone(),
             ordered: None,
             fences: Vec::new(),
@@ -335,6 +337,20 @@ impl Module {
         if files.next().is_some() {
             return Err("file import does not belong to this document".into());
         }
+        // Resolve temporal clauses only after collecting the entire event scope.
+        // A local activation named tick shadows the reserved fallback.
+        for (event, ..) in &handlers {
+            use mech_core::type_system::turn::temporal::Event;
+            if event != "tick" || declarations.declares_value(event) {
+                m.kinds.bind_event(
+                    event,
+                    Event::Named {
+                        module: name.clone(),
+                        name: event.clone(),
+                    },
+                )?;
+            }
+        }
         // Resolve alias dependencies only in the defining module. A pass with
         // no successful declaration leaves a cycle or a missing dependency.
         while !kinds.is_empty() || enums.len() != 0 {
@@ -481,13 +497,19 @@ impl Module {
         for (event, position, syntax, body) in handlers {
             let body = m.lower_block(body)?;
             m.schedule.push(m.handlers.len());
+            let producer = m.kinds.event(&event)?;
+            let packet = producer != mech_core::type_system::kind::Event::Tick
+                && !declarations.declares_value(&event);
             m.handlers.push(Handler {
+                producer,
+                packet,
                 event,
                 position,
                 syntax,
                 body,
             });
         }
+        m.collect_writers();
         m.check(&declarations, actuals)
             .map_err(|e| e.context(&name))?;
         if let Some(root) = &mut m.ordered {
@@ -1376,7 +1398,8 @@ impl Module {
         let mut graph = BTreeMap::<String, BTreeSet<String>>::new();
         let mut stable = false;
         let mut requests = vec![];
-        for _ in 0..=self.functions.len() * 2 + 2 {
+        self.solving = !self.functions.is_empty();
+        for _ in 0..=self.functions.len() * 2 + 3 {
             // Previous passes may have used incomplete capture or effect
             // environments. Only the stable pass can serve later callers.
             self.instances = Default::default();
@@ -1420,7 +1443,13 @@ impl Module {
                 }
             }
             if stable {
-                break;
+                if !self.solving {
+                    break;
+                }
+                // Only this final pass can discharge requirements against
+                // recursive callees. Discard every provisional instance.
+                self.solving = false;
+                stable = false;
             }
         }
         if !stable {
@@ -1440,14 +1469,15 @@ impl Module {
             frame.free_inputs = Some((declarations, &mut inferred));
         }
         for (name, (owner, key)) in &self.value_imports {
-            let Some(Export::Value(kind)) = self
+            let Some(Export::Value(port)) = self
                 .dependencies
                 .get(owner)
                 .and_then(|interface| interface.values.get(key))
             else {
                 return Err(format!("missing value {owner}/{key}").into());
             };
-            frame.bind(name, Value::unknown(kind), false, false)?;
+            frame.bind(name, Value::unknown(port.kind()), false, false)?;
+            frame.locals.bindings.get_mut(name).unwrap().signal = Box::new(port.signal());
         }
         if !self.host_inputs.is_empty() {
             for (name, kind) in &self.host_inputs {
@@ -1627,10 +1657,9 @@ impl Module {
                 if binding.moved.is_some() || binding.value.kind.affine() {
                     return Err(format!("cannot export owned value {item} as a shared edge").into());
                 }
-                self.exports.version = Interface::VALUE_VERSION;
                 self.exports
                     .values
-                    .insert(item.clone(), Export::Value(binding.value.kind.clone()));
+                    .insert(item.clone(), Export::Value(ValuePort::publish(binding)));
             } else if !self.symbols.contains_key(item)
                 && let Ok(alias) = self.kinds.export(item)
             {
@@ -1654,6 +1683,7 @@ impl Module {
         self.resolve_schedule(aliases);
         self.requirements = requirements;
         self.specializations = requests;
+        self.exports.version = self.exports.required_version();
         self.exports.validate().map_err(Into::into)
     }
 }

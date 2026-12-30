@@ -425,11 +425,13 @@ impl DeclaredFsm {
     pub(crate) fn signature(&self) -> Result<crate::draft16::Signature, String> {
         use crate::draft16::{Param, Signature};
         Ok(Signature {
+            guarantees: Vec::new(),
             inputs: self
                 .parameters
                 .iter()
                 .map(|param| {
                     Ok(Param {
+                        temporal: Default::default(),
                         name: Some(param.name.clone()),
                         kind: param.port.kind()?.clone(),
                         consume: false,

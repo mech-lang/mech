@@ -106,6 +106,7 @@ pub(crate) struct CheckedWrite {
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct CheckedValue {
+    pub(super) temporal: Option<Box<temporal::Decision>>,
     pub write: Option<Box<CheckedWrite>>,
     pub conversion: Option<Box<CheckedCast>>,
     pub kind: Kind,
@@ -138,6 +139,7 @@ pub(crate) enum Form {
     Define {
         name: String,
         annotation: Option<Box<Kind>>,
+        timing: mech_core::type_system::turn::temporal::Contract,
         mutable: bool,
         value: Expr,
     },
@@ -345,6 +347,7 @@ pub(crate) enum Dispatch {
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct CheckedCall {
+    pub(super) temporal: Box<[temporal::Decision]>,
     pub order: crate::source_semantics::ArgumentOrder,
     pub target: Dispatch,
     /// Parameter position and output collection. The signature and
@@ -1635,10 +1638,13 @@ impl Module {
                 annotation,
                 mutable,
                 value,
-            } => Form::Define {
-                name,
-                annotation: annotation
-                    .map(|k| self.kinds.resolve(&k).map(Box::new))
+            } => {
+                let (annotation, timing) = annotation
+                    .map(|k| {
+                        self.kinds
+                            .position(&k)
+                            .map(|(kind, contract)| (Some(Box::new(kind)), contract))
+                    })
                     .transpose()
                     .map_err(|message| {
                         use crate::source_semantics::{SourceSemanticAnchor, SourceSemanticError};
@@ -1646,10 +1652,16 @@ impl Module {
                             SourceSemanticAnchor::for_node(&stmt.node),
                             message,
                         )
-                    })?,
-                mutable,
-                value: self.resolve_operand(&value)?,
-            },
+                    })?
+                    .unwrap_or_default();
+                Form::Define {
+                    name,
+                    annotation,
+                    timing,
+                    mutable,
+                    value: self.resolve_operand(&value)?,
+                }
+            }
             S::Destructure { names, value } => Form::Destructure {
                 names: names
                     .into_iter()

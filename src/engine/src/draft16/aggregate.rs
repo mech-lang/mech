@@ -1890,6 +1890,7 @@ impl Frame<'_> {
         }
         self.flow.may_fail = true;
         Ok(CheckedCall {
+            temporal: Default::default(),
             order: Default::default(),
             target: Dispatch::Catalog(selected),
             collection_lift: None,

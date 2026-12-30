@@ -16,7 +16,15 @@ impl Kinds {
 
     /// Preserve the difference between an open suffix and a fixed quantity.
     pub fn format_annotation(&self, source: &str) -> Result<String, String> {
-        self.format(&self.suffix(source)?)
+        let canonical = parse::ascii(source);
+        let (payload, contract) = self.temporal_position(parse::kirby(&canonical)?)?;
+        let kind = self.parse(payload, 0)?;
+        let text = format!("<{}{}>", self.render(&kind, false)?, contract.suffix());
+        let (printed, guarantee) = self.temporal_position(parse::kirby(&text)?)?;
+        if guarantee != contract || self.parse(printed, 0)? != kind {
+            return Err("no unambiguous spelling for this annotation".into());
+        }
+        Ok(text)
     }
 
     /// An argument that contains commas must be self-delimiting. In particular,
@@ -125,6 +133,7 @@ impl Kinds {
                     if param.consume {
                         text.push('!');
                     }
+                    text.push_str(&param.temporal.suffix());
                     if let Some(name) = &param.name {
                         text = format!("{name}<{text}>");
                     } else if matches!(param.kind, Kind::Function(_)) {
@@ -142,7 +151,11 @@ impl Kinds {
                     _ => format!("({})", inputs.join(", ")),
                 };
                 let result = scope.render(&sig.result, argument || sig.writes.is_some())?;
-                let arrow = format!("{left} => {result}");
+                let suffix = sig
+                    .guarantees
+                    .first()
+                    .map_or_else(String::new, Contract::suffix);
+                let arrow = format!("{left} => {result}{suffix}");
                 match sig.writes {
                     Some(0) => format!("no-writes({arrow})"),
                     Some(n) => format!("writes-at-most({arrow}, {n})"),

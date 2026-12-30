@@ -35,6 +35,8 @@ pub(crate) use machine::{MachineArm, MachineValues};
 mod module;
 mod operands;
 mod turn;
+mod temporal;
+use temporal::Signal;
 mod verify;
 pub(crate) use verify::Verified;
 
@@ -114,7 +116,76 @@ pub enum Export {
     Constructor(KindDeclaration),
     /// A graph value grants read access to its producing edge. Ownership,
     /// activation and write handles remain in the defining document.
-    Value(Kind),
+    Value(ValuePort),
+}
+
+/// Legacy value ports describe storage only. Keep absence of a dependency
+/// summary distinct from an empty set of change events.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum ValuePort {
+    Legacy(Kind),
+    Checked(Box<PublishedValue>),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PublishedValue {
+    kind: Kind,
+    signal: Signal,
+    number: Option<Number>,
+}
+
+impl ValuePort {
+    fn publish(binding: &Binding) -> Self {
+        let number = binding
+            .value
+            .number()
+            .filter(|n| {
+                n.is_known()
+                    && binding.signal.stability()
+                        == mech_core::type_system::kind::Contract::Constant
+            })
+            .cloned();
+        Self::Checked(Box::new(PublishedValue {
+            kind: binding.value.kind.clone(),
+            signal: (*binding.signal).clone(),
+            number,
+        }))
+    }
+
+    pub fn kind(&self) -> &Kind {
+        match self {
+            Self::Legacy(kind) => kind,
+            Self::Checked(port) => &port.kind,
+        }
+    }
+
+    fn signal(&self) -> Signal {
+        match self {
+            Self::Legacy(_) => Signal::default(),
+            Self::Checked(port) => port.signal.clone(),
+        }
+    }
+
+    fn validate(&self) -> Result<()> {
+        let kind = self.kind();
+        if kind.affine() || stores_context(kind) || matches!(kind, Kind::Function(_)) {
+            return Err("invalid value export".into());
+        }
+        if let Self::Checked(port) = self {
+            if !port.signal.valid_for(0) {
+                return Err("unbound formal in exported value".into());
+            }
+            if let Some(n) = &port.number
+                && (!n.is_known()
+                    || !matches!(kind,Kind::Numeric(k) if n.kind().is_some_and(|a|a.repr==k.repr && a.unit==k.unit))
+                    || port.signal.stability() != mech_core::type_system::kind::Contract::Constant)
+            {
+                return Err("invalid exported temporal constant".into());
+            }
+        }
+        kind.validate_tags()
+    }
 }
 
 /// Body-free data. The host must establish the provenance of an interface;
@@ -160,6 +231,31 @@ impl Interface {
     // Keep the v17 form for callers that exchange only functions and
     // constructors. A live value port requires a reader that understands it.
     const VALUE_VERSION: u8 = 18;
+    const TEMPORAL_VERSION: u8 = 19;
+
+    fn required_version(&self) -> u8 {
+        if self
+            .kinds
+            .values()
+            .any(|d| !d.temporal.unrestricted() || d.kind.has_temporal_contract())
+            || self.values.values().any(|export| match export {
+                Export::Function(f) => {
+                    f.summary.output.is_some()
+                        || Kind::Function(f.signature.clone()).has_temporal_contract()
+                }
+                Export::Value(port) => matches!(port, ValuePort::Checked(_)),
+                Export::Constructor(d) => {
+                    !d.temporal.unrestricted() || d.kind.has_temporal_contract()
+                }
+            })
+        {
+            Self::TEMPORAL_VERSION
+        } else if self.values.values().any(|v| matches!(v, Export::Value(_))) {
+            Self::VALUE_VERSION
+        } else {
+            Self::VERSION
+        }
+    }
 
     pub fn function(&self, name: &str) -> Result<&Callable> {
         match self.values.get(name) {
@@ -168,17 +264,10 @@ impl Interface {
         }
     }
     fn validate(&self) -> Result<()> {
-        let version = if self
-            .values
-            .values()
-            .any(|export| matches!(export, Export::Value(_)))
-        {
-            Self::VALUE_VERSION
-        } else {
-            Self::VERSION
-        };
+        let version = self.required_version();
         if self.version != version
             && !(self.version == 16
+                && version == Self::VERSION
                 && self
                     .values
                     .values()
@@ -195,13 +284,20 @@ impl Interface {
         for (name, export) in &self.values {
             identifier(name)?;
             match export {
-                Export::Function(f) => f.validate(name)?,
-                Export::Value(kind)
-                    if !kind.affine()
-                        && !stores_context(kind)
-                        && !matches!(kind, Kind::Function(_)) =>
-                {
-                    kind.validate_tags()?
+                Export::Function(f) => {
+                    f.validate(name)?;
+                    if version == Self::TEMPORAL_VERSION
+                        && f.summary.output.is_none()
+                        && !Kind::Function(f.signature.clone()).has_parameters()
+                    {
+                        return Err(format!("missing temporal result summary for {name}"));
+                    }
+                }
+                Export::Value(port) => {
+                    if version == Self::TEMPORAL_VERSION && matches!(port, ValuePort::Legacy(_)) {
+                        return Err(format!("missing temporal evidence for {name}"));
+                    }
+                    port.validate()?;
                 }
                 Export::Constructor(d)
                     if self.kinds.get(name) == Some(d)
@@ -209,7 +305,6 @@ impl Interface {
                 {
                     ()
                 }
-                Export::Value(_) => return Err(format!("invalid value export {name}")),
                 _ => return Err(format!("invalid constructor export {name}")),
             }
         }
@@ -231,6 +326,7 @@ impl Interface {
 
 #[derive(Clone, Debug)]
 pub(crate) struct HandlerContract {
+    pub producer: mech_core::type_system::kind::Event,
     pub entry: usize,
     pub observations: Vec<String>,
     pub writes: Bound,
@@ -241,6 +337,8 @@ pub(crate) struct HandlerContract {
 /// source positions, captures and effect contracts in declaration order.
 #[derive(Clone, Debug)]
 pub(crate) struct Handler {
+    producer: mech_core::type_system::kind::Event,
+    packet: bool,
     pub event: String,
     pub syntax: mech_syntax::document::SyntaxNode,
     pub body: Vec<Statement>,
@@ -325,6 +423,8 @@ pub(crate) struct InlineSite {
 
 #[derive(Clone, Debug)]
 pub struct Module {
+    writers: BTreeMap<String, BTreeSet<(mech_core::type_system::kind::Event, usize)>>,
+    solving: bool,
     pub(crate) source: mech_syntax::document::SyntaxNode,
     pub(crate) ordered: Option<OrderedRoot>,
     // Participating root fences in source order, including hidden results.
@@ -420,6 +520,14 @@ pub struct State {
     result_name: Option<String>,
 }
 impl State {
+    /// Statically established change bound, independent of this turn's value.
+    pub fn stability(&self, name: &str) -> Option<mech_core::type_system::kind::Contract> {
+        self.bindings
+            .get(name)
+            .filter(|b| b.moved.is_none())
+            .map(|b| b.signal.stability())
+    }
+
     pub fn bindings(&self) -> impl Iterator<Item = (&str, &Value)> {
         self.bindings
             .iter()
@@ -465,6 +573,7 @@ struct OwnerMove {
 
 #[derive(Clone, Debug)]
 struct Binding {
+    signal: Box<Signal>,
     value: Value,
     initial: Option<Box<Value>>,
     // A computed first-turn matrix is useful for inspection. Subsequent
@@ -895,6 +1004,7 @@ struct Reads {
 }
 
 struct Frame<'a> {
+    formals: Vec<Signal>,
     captures: Captures,
     module: &'a Module,
     #[cfg(test)]

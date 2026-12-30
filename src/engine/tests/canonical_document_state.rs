@@ -5684,3 +5684,250 @@ fn checked_turns(source: &str, expected: [f64; 2]) {
         }
     }
 }
+
+#[test]
+fn temporal_fixed_rate_through_identity_keeps_the_tick_counter_live() {
+    let source = include_str!("fixtures/temporal/03-fixed-call.mec");
+    let program = compiled(source);
+    let output = program
+        .document_outputs()
+        .iter()
+        .find(|binding| binding.kind == mech_engine::SourceDocumentOutputKind::Program)
+        .unwrap()
+        .output as usize;
+    let artifact = program.compile_artifact().unwrap();
+    let bytes = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
+    for artifact in [
+        artifact,
+        mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap(),
+    ] {
+        let mut catalog = FunctionCatalogBuilder::new();
+        mech_engine::install_intrinsic_resident(&mut catalog).unwrap();
+        let mut instance = activate(
+            ReactiveInstanceId::new(0x578, 0),
+            &artifact,
+            &catalog.build().unwrap(),
+            &ActivationFacts::default(),
+        )
+        .unwrap();
+        // Resident outputs are published only by a committed turn.
+        for tick in 1..=60 {
+            instance.turn(&[]).unwrap();
+            let result = instance.copied_output(output).unwrap();
+            assert!(
+                matches!(result.data(), ValueData::U64(n) if *n == (1 + tick) / 60),
+                "tick {tick}: {result:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn temporal_fixed_call_rejects_the_writer_at_the_actual_argument() {
+    let source = include_str!("fixtures/temporal/04-live-call.mec");
+    let error = CanonicalSourceFrontend
+        .compile_document(&document(source))
+        .err()
+        .expect("a tick-written state is never fixed");
+    assert_eq!(error.code, "source-semantics/temporal-contract", "{error}");
+    let range = error.anchor.range;
+    assert_eq!(
+        range.start.0 as usize,
+        source.find("configure(count)").unwrap() + "configure(".len()
+    );
+    assert_eq!(
+        &source[range.start.0 as usize..range.end.0 as usize],
+        "count"
+    );
+    for expected in [":fixed", ":on(tick)", "line 6"] {
+        assert!(error.to_string().contains(expected), "{error}");
+    }
+}
+
+#[test]
+fn temporal_incremental_argument_rechecks_both_versions() {
+    use mech_syntax::document::{DocumentSession, TextEdit, TextRange, TextSize};
+    for extra in ["", "\n<neighbor> := <u8>\n"] {
+        let initial = format!(
+            "{}{extra}",
+            include_str!("fixtures/temporal/03-fixed-call.mec")
+        );
+        let mut session = DocumentSession::new_with_document(
+            DocumentId(77),
+            initial.as_str(),
+            ParseConfig::default(),
+        );
+        let first = initial.find("configure(rate)").unwrap() + "configure(".len();
+        for (old, new) in [("rate", "count"), ("count", "rate")] {
+            session.apply_edits(&[TextEdit::replace(
+                TextRange::new(TextSize(first as u32), TextSize((first + old.len()) as u32)),
+                new,
+            )]);
+            let snapshot = session.snapshot();
+            assert!(snapshot.is_strictly_clean());
+            let doc = DocumentSyntax::cast(snapshot.syntax()).unwrap();
+            let result = CanonicalSourceFrontend.compile_document(&doc);
+            if new == "rate" {
+                result.unwrap().compile_artifact().unwrap();
+            } else {
+                let error = result.err().unwrap();
+                assert_eq!(error.code, "source-semantics/temporal-contract", "{error}");
+                assert_eq!(error.anchor.range.start, TextSize(first as u32));
+                assert_eq!(error.anchor.range.end, TextSize((first + new.len()) as u32));
+                assert_eq!(error.anchor.revision, snapshot.source.revision());
+            }
+        }
+    }
+}
+
+#[test]
+fn temporal_inference_survives_identity_and_checks_each_writer() {
+    use mech_engine::draft16::Module;
+    use mech_core::type_system::turn::temporal::{Contract, Event};
+    for source in [
+        include_str!("fixtures/temporal/01-implicit.mec"),
+        include_str!("fixtures/temporal/02-qualified.mec"),
+        include_str!("fixtures/temporal/03-fixed-call.mec"),
+    ] {
+        let module = Module::compile("client", source, &[]).unwrap();
+        let values = module.checked();
+        assert_eq!(values.stability("rate"), Some(Contract::Constant));
+        for name in ["count", "seconds"] {
+            assert_eq!(
+                values.stability(name),
+                Some(Contract::On([Event::Tick].into())),
+                "{source}"
+            );
+            for key in [name, "rate"] {
+                let mech_engine::draft16::Kind::Numeric(kind) = values.get(key).unwrap().kind()
+                else {
+                    panic!("numeric {key}")
+                };
+                assert_eq!(kind.repr, mech_core::type_system::quantity::Repr::U64);
+                assert!(kind.unit.is_scalar());
+            }
+        }
+    }
+    let prefix = "~count<u64> := 0\n~> tick { count += 1u64 }\n~> gps { count += 1u64 }\n";
+    for bound in ["tick, gps", "gps, tick"] {
+        let source = format!("{prefix}seconds<u64 ~ :on({bound})> := count\nseconds");
+        Module::compile("client", &source, &[]).unwrap();
+    }
+    let bad = format!("{prefix}seconds<u64 ~ :on(tick)> := count\nseconds");
+    let error = Module::compile("client", &bad, &[])
+        .unwrap_err()
+        .to_string();
+    for reason in [":on(tick)", "gps writer at line 3"] {
+        assert!(error.contains(reason), "{error}");
+    }
+}
+
+#[test]
+fn temporal_outputs_and_unrestricted_formals_need_independent_proof() {
+    for source in [
+        include_str!("fixtures/temporal/05-strong-output.mec"),
+        include_str!("fixtures/temporal/12-constant-call.mec"),
+        "f(n<u64 ~ :fixed>) => <u64> := n.\ng(x<u64>) => <u64> := f(x).\ng(1u64)\n",
+        "f(x<u64>) => <u64> := x.\n~v<u64> := 0\n~> tick { v += 1u64 }\nfixed<u64 ~ :fixed> := f(v)\nfixed\n",
+    ] {
+        let error = CanonicalSourceFrontend
+            .compile_document(&document(source))
+            .err()
+            .expect(source);
+        assert_eq!(
+            error.code, "source-semantics/temporal-contract",
+            "{source}: {error}"
+        );
+    }
+}
+
+#[test]
+fn temporal_slot_replacement_and_bounded_unicode_reach_the_checker() {
+    for source in [
+        include_str!("fixtures/temporal/06-unicode.mec"),
+        include_str!("fixtures/temporal/07-slot.mec"),
+    ] {
+        compiled(source).compile_artifact().unwrap();
+    }
+    let source = include_str!("fixtures/temporal/08-slot-reject.mec");
+    let error = CanonicalSourceFrontend
+        .compile_document(&document(source))
+        .err()
+        .expect("incompatible observer");
+    assert!(
+        error.to_string().contains("incompatible") || error.to_string().contains("expected"),
+        "{error}"
+    );
+}
+
+#[test]
+fn temporal_forwarding_requires_data_from_every_return_path() {
+    use mech_engine::draft16::Module;
+    let gps = "\n~> gps {}\n";
+    let consumer = include_str!("fixtures/temporal/10-fresh-consumer.mec");
+    let ignore = include_str!("fixtures/temporal/11-guarded-literal.mec");
+    let valid = format!("{consumer}{gps}");
+    let module = Module::compile("navigation", &valid, &[]).unwrap();
+    let mut program = mech_engine::draft16::Program::default();
+    program.link(module).unwrap();
+    assert!(
+        Module::compile("navigation", consumer, &[])
+            .unwrap_err()
+            .to_string()
+            .contains("unknown temporal producer")
+    );
+    for invalid in [
+        ignore,
+        "mix(x<m ~ :fresh(gps)>, old<m ~ :fixed>) => <m ~ :fresh(gps)> := x + old.\n",
+        "wrong(x<m ~ :fresh(imu)>) => <m ~ :fresh(gps)> := x.\n~> imu {}\n",
+        "cycle(x<m>) => <m ~ :fresh(gps)> := cycle(x).\n",
+    ] {
+        let error = Module::compile("navigation", &format!("{invalid}{gps}"), &[])
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("requires :fresh(gps)"), "{invalid}: {error}");
+    }
+}
+
+#[test]
+fn temporal_named_results_keep_distinct_obligations_and_selectors() {
+    use mech_engine::draft16::Module;
+    let unrelated = "pair(x<u64>) => (a<u64 ~ :constant>, b<u64>) :=\n  a := 1u64\n  b := x.\n";
+    let good = format!(
+        "{unrelated}~v := 2u64\n~> tick {{ v += 1u64 }}\n(first,second) := pair(v)\nresult<u64 ~ :fixed> := first\nresult"
+    );
+    Module::compile("demo", &good, &[]).unwrap();
+    for source in [
+        good.replace("b<u64>", "b<u64 ~ :fixed>"),
+        good.replace(":= first", ":= second"),
+        "choose(x<bool>) => <u64 ~ :fixed>\n  ├ true => 1u64\n  └ false => 2u64.\nchoose(true)"
+            .to_owned(),
+    ] {
+        let error = Module::compile("demo", &source, &[])
+            .err()
+            .expect(&source)
+            .to_string();
+        assert!(error.contains("requires :fixed"), "{source}: {error}");
+    }
+}
+
+#[test]
+fn temporal_actual_order_and_specialized_identity_preserve_live_arguments() {
+    use mech_engine::draft16::Module;
+    let before = "pick(a<u64>, b<u64>) => <u64> := a.\nid(x<*T>) => <T> := x.\n~v := 1u64\n~> tick { v += 1u64 }\n";
+    for (value, fixed) in [
+        ("pick(b: v, a: 1u64)", true),
+        ("pick(b: 1u64, a: v)", false),
+        ("id(v)", false),
+        ("id(1u64)", true),
+    ] {
+        let source = format!("{before}out<u64 ~ :fixed> := {value}\nout");
+        let result = Module::compile("demo", &source, &[]);
+        if fixed {
+            result.unwrap();
+        } else {
+            let error = result.err().expect(&source).to_string();
+            assert!(error.contains("inferred :on(tick)"), "{error}");
+        }
+    }
+}

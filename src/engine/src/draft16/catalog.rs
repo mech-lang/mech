@@ -706,12 +706,14 @@ impl Module {
             overload.outputs[0] = argument(&Value::unknown(&result))?;
         }
         let signature = Signature {
+            guarantees: Vec::new(),
             inputs: overload
                 .conversions
                 .iter()
                 .enumerate()
                 .map(|(index, c)| {
                     Ok(Param {
+                        temporal: Default::default(),
                         name: parameters.get(index).cloned(),
                         kind: platform_kind(c.target.kind())?,
                         consume: false,
