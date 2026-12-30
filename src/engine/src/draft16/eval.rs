@@ -570,7 +570,10 @@ impl<'a> Frame<'a> {
                 let annotated = annotation.as_deref();
                 let declared = receiver(name);
                 let mut witnesses = instruction::ReceiverSizes::default();
-                let receiver = declared.or(annotated);
+                // A direct wildcard binds the producer's concrete kind. It
+                // cannot erase an owner or become the binding's storage.
+                let infer = declared.is_none() && annotated == Some(&Kind::Any);
+                let receiver = declared.or(annotated.filter(|_| !infer));
                 let resolved = receiver
                     .filter(|k| matches!(k, Kind::Refinement(..)))
                     .map(|k| self.interval_receiver(k, &mut witnesses))
@@ -648,6 +651,9 @@ impl<'a> Frame<'a> {
                         Ok(result)
                     })
                     .map_err(|e| e.context(format_args!("binding {name}")))?;
+                if infer && !v.kind.can_embed_dynamic() {
+                    return Err("a wildcard requires a concrete data value".into());
+                }
                 if stores_context(&v.kind) {
                     return Err("cannot store a context".into());
                 }
@@ -1439,9 +1445,9 @@ impl<'a> Frame<'a> {
                 let payload = match (value, tag.payload()) {
                     (None, None) => None,
                     (Some(x), Some(body)) => {
-                        let kind = payload_kind(body, &[])?;
-                        self.member(x, Some(&kind), Destination::Initializer)?;
-                        Some(kind)
+                        let receiver = instruction::CheckedTag::payload_context(body)?;
+                        let value = self.member(x, receiver.as_ref(), Destination::Initializer)?;
+                        Some(receiver.unwrap_or(value.kind))
                     }
                     (Some(x), None)
                         if matches!(tag, crate::source_semantics::ResolvedTag::Atom(_)) =>
@@ -1454,19 +1460,13 @@ impl<'a> Frame<'a> {
                     }
                     _ => return Err(format!("unknown enum constructor {name}").into()),
                 };
-                let result = match (tag.kind(), &payload) {
-                    (atom @ Kind::Atom(_), Some(value)) => Kind::Tuple(vec![atom, value.clone()]),
-                    (kind, _) => kind,
-                };
-                if let Some(explicit) = annotation
-                    && **explicit != result
-                {
-                    return Err(self.module.kind_mismatch(explicit, &result).into());
-                }
+                let plan =
+                    instruction::CheckedTag::resolve(syntax, tag, payload, annotation.as_deref())?;
+                let result = Value::unknown(&plan.result);
                 if self.recording && self.checking() {
-                    checked.get_or_init(|| Box::new(instruction::CheckedTag { tag, payload }));
+                    checked.get_or_init(|| Box::new(plan));
                 }
-                Ok(Value::unknown(&result))
+                Ok(result)
             }
             Expr::Literal(literal, site) => {
                 use crate::source_semantics::LiteralPayload;
@@ -1474,6 +1474,7 @@ impl<'a> Frame<'a> {
                 let value = match &literal.value {
                     LiteralPayload::Text(s) => Value::string(s),
                     LiteralPayload::Bool(b) => Value::bool(*b),
+                    LiteralPayload::Number(_) => return Ok(Value::unknown(kind)),
                 };
                 if value.kind == **kind {
                     return Ok(value);

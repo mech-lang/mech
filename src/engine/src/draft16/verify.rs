@@ -980,11 +980,24 @@ impl Verify<'_> {
                     ));
                 }
             }
-            Expr::Tag { value, checked, .. } => {
+            Expr::Tag {
+                value,
+                checked,
+                annotation,
+                ..
+            } => {
                 let plan = self.record(checked, "tag constructor")?;
-                if plan.payload.is_some() != value.is_some()
-                    || matches!(plan.tag, crate::source_semantics::ResolvedTag::Variant(_))
-                        && plan.tag.payload().is_some() != value.is_some()
+                let node = checked
+                    .source
+                    .as_ref()
+                    .ok_or_else(|| Failure(None, "missing constructor location".into()))?;
+                let expected = instruction::CheckedTag::resolve(
+                    node,
+                    plan.tag.clone(),
+                    plan.payload.clone(),
+                    annotation.as_deref(),
+                );
+                if plan.payload.is_some() != value.is_some() || expected.as_ref().ok() != Some(plan)
                 {
                     return Err(Failure(
                         checked.source.clone(),
@@ -1933,6 +1946,51 @@ impl Program {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn dynamic_enum_requires_its_own_payload_and_storage() {
+        let source = "<event> := :data<*>\nfirst<event> := :data(true)\nsecond<event> := :data(1u64)\nsecond";
+        let document = syntax::parse_document(source).unwrap();
+        for replace in [false, true] {
+            let mut module = crate::CanonicalSourceFrontend
+                .with_nominal_origin(
+                    mech_core::CanonicalNominalPath::new(vec!["source".to_owned()]).unwrap(),
+                )
+                .check_module(&document, "codes", &[], None)
+                .unwrap();
+            let Form::Define {
+                value: Expr::Tag { checked, .. },
+                ..
+            } = &module.globals[0].form
+            else {
+                panic!("missing first constructor")
+            };
+            let other = checked.get().unwrap().clone();
+            let Form::Define {
+                value: Expr::Tag { checked, .. },
+                ..
+            } = &mut module.globals[1].form
+            else {
+                panic!("missing second constructor")
+            };
+            let node = checked.source.clone().unwrap();
+            *checked = Site::at(&node);
+            if replace {
+                checked.set(other).unwrap();
+            }
+            let mut program = Program::default();
+            program.link(module).unwrap();
+            let (range, message) = program
+                .verify_checked(|n, msg| (n.unwrap().range(), msg))
+                .err()
+                .expect("a dynamic receiver cannot replace missing or displaced proof");
+            assert_eq!(range, node.range());
+            assert!(
+                message.contains("tag constructor") || message.contains("enum payload"),
+                "{message}"
+            );
+        }
+    }
+
     #[test]
     fn structural_match_keeps_its_own_payload_decisions() {
         let source = "<event> := :wrap<bool>\nvalue<event> := :wrap(true)\nresult := value? | :wrap(true) => 1 | :wrap(false) => 2 | * => 3.\nresult";

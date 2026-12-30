@@ -97,9 +97,7 @@ impl CheckedPattern {
                     Value::Binding(local) => Value::Binding(*local),
                     Value::Literal(index) => {
                         let constant = builder.constants.get(*index).ok_or_else(invalid)?;
-                        if constant.dynamic_payload.is_some()
-                            || constant.embedded_constant.is_some()
-                        {
+                        if constant.embedded_constant.is_some() {
                             return Err(invalid());
                         }
                         Value::Literal(Box::new((

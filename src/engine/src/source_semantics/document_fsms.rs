@@ -1380,7 +1380,6 @@ impl SemanticBuilder {
                     ordinal: state.ordinal,
                     payload: None,
                 }),
-                dynamic_payload: None,
                 embedded_constant: Some((payload, wrap_dynamic)),
             });
             return Ok(PendingValue::Constant(embedded));

@@ -2058,7 +2058,6 @@ struct SourceSchemas {
     input_ids: Vec<SchemaId>,
     node_ids: Vec<SchemaId>,
     constant_ids: Vec<SchemaId>,
-    dynamic_payload_ids: BTreeMap<usize, SchemaId>,
     declarations: Box<[crate::SourceNominalDeclaration]>,
 }
 
@@ -2197,17 +2196,6 @@ impl SourceSchemas {
             .iter()
             .map(|declaration| insert((&declaration.schema).into()))
             .collect::<Result<Vec<_>, _>>()?;
-        let payload_handles = constants
-            .iter()
-            .enumerate()
-            .filter_map(|(index, value)| {
-                value
-                    .dynamic_payload
-                    .as_ref()
-                    .map(|(schema, _)| (index, schema))
-            })
-            .map(|(index, schema)| insert(schema.into()).map(|handle| (index, handle)))
-            .collect::<Result<Vec<_>, _>>()?;
         let build = builder.finish().map_err(|error| {
             internal(
                 anchor,
@@ -2234,10 +2222,6 @@ impl SourceSchemas {
             .into_iter()
             .map(resolve)
             .collect::<Result<Vec<_>, _>>()?;
-        let dynamic_payload_ids = payload_handles
-            .into_iter()
-            .map(|(index, handle)| resolve(handle).map(|id| (index, id)))
-            .collect::<Result<BTreeMap<_, _>, _>>()?;
         let declarations = declarations
             .iter()
             .zip(declaration_handles)
@@ -2256,7 +2240,6 @@ impl SourceSchemas {
             input_ids,
             node_ids,
             constant_ids,
-            dynamic_payload_ids,
             declarations,
         })
     }
@@ -2269,9 +2252,6 @@ impl SourceSchemas {
     }
     fn constant_id(&self, index: usize) -> SchemaId {
         self.constant_ids[index]
-    }
-    fn dynamic_payload_id(&self, index: usize) -> SchemaId {
-        self.dynamic_payload_ids[&index]
     }
 }
 
@@ -3561,7 +3541,6 @@ enum PendingBinding {
 struct PendingConstant {
     schema: PendingSchema,
     data: ValueDataDraft,
-    dynamic_payload: Option<(SchemaDraft, ValueDataDraft)>,
     embedded_constant: Option<(usize, bool)>,
 }
 
@@ -4308,7 +4287,7 @@ impl KindPaths {
             _ => Err(invalid()),
         };
         Ok(match kind {
-            Kind::Any => KindExpr::Wildcard,
+            Kind::Any | Kind::Dynamic => KindExpr::Wildcard,
             Kind::String => BuiltinScalarKind::String.kind_expr(),
             Kind::Bool => BuiltinScalarKind::Bool.kind_expr(),
             Kind::Index => KindExpr::Index,
@@ -4461,17 +4440,21 @@ impl ResolvedTag {
     }
 }
 
-/// Boolean and string literals share the same source annotation and
+/// Scalar literals share the same source annotation and
 /// optional lift in document expressions, patterns and checked bodies.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum LiteralPayload {
     Bool(bool),
     Text(String),
+    /// Preserve the concrete numeric representation below an optional
+    /// Dynamic value, including an explicit integer suffix.
+    Number(Box<ValueDataDraft>),
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct ScalarLiteral {
     pub value: LiteralPayload,
+    actual: BuiltinSchema,
     storage: BuiltinSchema,
 }
 
@@ -4501,6 +4484,26 @@ impl DocumentTypes {
         &self,
         literal: &LiteralSyntax,
     ) -> Result<Option<ScalarLiteral>, SourceSemanticError> {
+        if let Some(LiteralValueSyntax::Number(number)) = literal.value()
+            && let Some(annotation) = literal.annotation()
+            && matches!(
+                self.scalar_annotation_schema(&annotation),
+                Ok(BuiltinSchema::OptionDynamic)
+            )
+        {
+            let source = canonical_number_source(&number)?;
+            let (actual, data) = decode_number(&source, None, selected_integer_suffix(&number)?)
+                .ok_or_else(|| SourceSemanticError {
+                    code: "source-semantics/invalid-number-literal",
+                    message: format!("canonical number {source:?} could not be represented"),
+                    anchor: SourceSemanticAnchor::for_node(number.syntax()),
+                })?;
+            return Ok(Some(ScalarLiteral {
+                value: LiteralPayload::Number(Box::new(data)),
+                actual,
+                storage: BuiltinSchema::OptionDynamic,
+            }));
+        }
         let (value, actual) = if literal.true_token().is_some() || literal.false_token().is_some() {
             (
                 LiteralPayload::Bool(literal.true_token().is_some()),
@@ -4537,7 +4540,11 @@ impl DocumentTypes {
                     .unwrap_or(actual)
             }
         };
-        Ok(Some(ScalarLiteral { value, storage }))
+        Ok(Some(ScalarLiteral {
+            value,
+            actual,
+            storage,
+        }))
     }
 
     #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
@@ -7387,7 +7394,6 @@ impl SemanticBuilder {
         annotation: Option<BuiltinSchema>,
         source: String,
     ) -> Result<PendingValue, SourceSemanticError> {
-        let dynamic_option = annotation == Some(BuiltinSchema::OptionDynamic);
         let selected_suffix = selected_integer_suffix(&value)?;
         if selected_suffix.is_some()
             && annotation.is_some_and(|schema| schema != BuiltinSchema::Dynamic)
@@ -7400,9 +7406,6 @@ impl SemanticBuilder {
                         anchor: SourceSemanticAnchor::for_node(value.syntax()),
                     }
                 })?;
-            if dynamic_option {
-                return Ok(self.constant_dynamic_option(builtin_schema_draft(schema), data));
-            }
             let literal = self.constant(schema, data);
             return self.conform_value(
                 literal,
@@ -7412,22 +7415,16 @@ impl SemanticBuilder {
                 "numeric literal does not satisfy its outer kind annotation",
             );
         }
-        let (schema, data) = decode_number(
-            &source,
-            if dynamic_option { None } else { annotation },
-            selected_suffix,
-        )
-        .ok_or_else(|| SourceSemanticError {
-            code: "source-semantics/invalid-number-literal",
-            message: format!("canonical number {source:?} could not be represented"),
-            anchor: SourceSemanticAnchor::for_node(value.syntax()),
-        })?;
+        let (schema, data) =
+            decode_number(&source, annotation, selected_suffix).ok_or_else(|| {
+                SourceSemanticError {
+                    code: "source-semantics/invalid-number-literal",
+                    message: format!("canonical number {source:?} could not be represented"),
+                    anchor: SourceSemanticAnchor::for_node(value.syntax()),
+                }
+            })?;
         self.check_finite_literal(&data, value.syntax())?;
-        Ok(if dynamic_option {
-            self.constant_dynamic_option(builtin_schema_draft(schema), data)
-        } else {
-            self.constant(schema, data)
-        })
+        Ok(self.constant(schema, data))
     }
 
     fn constrained_integer_literal(
@@ -7575,12 +7572,21 @@ impl SemanticBuilder {
         literal: &ScalarLiteral,
         syntax: &SyntaxNode,
     ) -> Result<PendingValue, SourceSemanticError> {
-        let (actual, data) = match &literal.value {
-            LiteralPayload::Text(s) => (BuiltinSchema::String, ValueDataDraft::String(s.clone())),
-            LiteralPayload::Bool(b) => (BuiltinSchema::Bool, ValueDataDraft::Bool(*b)),
+        let actual = literal.actual;
+        let data = match &literal.value {
+            LiteralPayload::Text(s) => ValueDataDraft::String(s.clone()),
+            LiteralPayload::Bool(b) => ValueDataDraft::Bool(*b),
+            LiteralPayload::Number(payload) => {
+                self.check_finite_literal(payload, syntax)?;
+                payload.as_ref().clone()
+            }
         };
         if literal.storage == actual {
             return Ok(self.constant(actual, data));
+        }
+        if literal.storage == BuiltinSchema::OptionDynamic {
+            let edge = self.constant(actual, data);
+            return Ok(self.wrap_present(edge, &builtin_schema_draft(literal.storage), syntax));
         }
         if option_payload_schema(literal.storage) == Some(actual) {
             return Ok(self.constant(
@@ -7609,16 +7615,16 @@ impl SemanticBuilder {
         syntax: &SyntaxNode,
     ) -> Result<PendingValue, SourceSemanticError> {
         require_literal_schema(annotation, BuiltinSchema::Dynamic, syntax)?;
-        if annotation == Some(BuiltinSchema::OptionDynamic) {
-            return Ok(self.constant_dynamic_option(
-                SchemaDraft {
-                    body: actual,
-                    dimension_parameters: Box::new([]),
-                },
-                data,
-            ));
-        }
-        Ok(self.constant_exact(actual, data))
+        let edge = self.constant_exact(actual, data);
+        Ok(if annotation == Some(BuiltinSchema::OptionDynamic) {
+            self.wrap_present(
+                edge,
+                &builtin_schema_draft(BuiltinSchema::OptionDynamic),
+                syntax,
+            )
+        } else {
+            edge
+        })
     }
 
     fn kind_value(
@@ -7888,7 +7894,6 @@ impl SemanticBuilder {
                         return false;
                     };
                     self.constants[index].schema == element_schema
-                        && self.constants[index].dynamic_payload.is_none()
                         && self.constants[index].embedded_constant.is_none()
                 })
             {
@@ -8575,7 +8580,7 @@ impl SemanticBuilder {
                     return None;
                 };
                 let value = &self.constants[index];
-                (value.dynamic_payload.is_none() && value.embedded_constant.is_none())
+                value.embedded_constant.is_none()
                     .then(|| value.data.clone())
             })
             .collect::<Option<Vec<_>>>()?;
@@ -8888,7 +8893,6 @@ impl SemanticBuilder {
             self.constants.push(PendingConstant {
                 schema: variant.schema.clone().into(),
                 data,
-                dynamic_payload: None,
                 embedded_constant: Some((
                     index,
                     matches!(variant.payload, Some(SchemaBody::Dynamic))
@@ -9476,9 +9480,7 @@ impl SemanticBuilder {
         let PendingValue::Constant(index) = value else {
             return None;
         };
-        if self.constants[index].dynamic_payload.is_some()
-            || self.constants[index].embedded_constant.is_some()
-        {
+        if self.constants[index].embedded_constant.is_some() {
             return None;
         }
         let mut schemas = SchemaTableBuilder::new();
@@ -9860,7 +9862,6 @@ impl SemanticBuilder {
             return Ok(value);
         }
         if let PendingValue::Constant(index) = value
-            && self.constants[index].dynamic_payload.is_none()
             && self.constants[index].embedded_constant.is_none()
         {
             let data = execute_conversion_draft(self.constants[index].data.clone(), &plan.step)
@@ -9970,7 +9971,6 @@ impl SemanticBuilder {
                     present: true,
                     value: None,
                 }),
-                dynamic_payload: None,
                 embedded_constant: Some((index, wrap_dynamic)),
             });
             return PendingValue::Constant(embedded);
@@ -10345,54 +10345,23 @@ impl SemanticBuilder {
         self.constants.push(PendingConstant {
             schema,
             data,
-            dynamic_payload: None,
             embedded_constant: None,
         });
         PendingValue::Constant(index)
     }
 
     fn constant(&mut self, schema: BuiltinSchema, data: ValueDataDraft) -> PendingValue {
-        let index = self.constants.len();
-        self.constants.push(PendingConstant {
-            schema: builtin_schema_draft(schema).into(),
-            data,
-            dynamic_payload: None,
-            embedded_constant: None,
-        });
-        PendingValue::Constant(index)
+        self.constant_draft(builtin_schema_draft(schema), data)
     }
 
-    fn constant_exact(&mut self, schema_body: SchemaBody, data: ValueDataDraft) -> PendingValue {
-        let index = self.constants.len();
-        self.constants.push(PendingConstant {
-            schema: SchemaDraft {
-                body: schema_body,
+    fn constant_exact(&mut self, body: SchemaBody, data: ValueDataDraft) -> PendingValue {
+        self.constant_draft(
+            SchemaDraft {
+                body,
                 dimension_parameters: Box::new([]),
-            }
-            .into(),
+            },
             data,
-            dynamic_payload: None,
-            embedded_constant: None,
-        });
-        PendingValue::Constant(index)
-    }
-
-    fn constant_dynamic_option(
-        &mut self,
-        payload_schema: SchemaDraft,
-        payload: ValueDataDraft,
-    ) -> PendingValue {
-        let index = self.constants.len();
-        self.constants.push(PendingConstant {
-            schema: builtin_schema_draft(BuiltinSchema::OptionDynamic).into(),
-            data: ValueDataDraft::Option(OptionDraft {
-                present: true,
-                value: None,
-            }),
-            dynamic_payload: Some((payload_schema, payload)),
-            embedded_constant: None,
-        });
-        PendingValue::Constant(index)
+        )
     }
 
     fn emit(
@@ -10828,52 +10797,7 @@ impl SemanticBuilder {
         let mut materialized = Vec::<ValueDataDraft>::with_capacity(self.constants.len());
         for (index, constant) in self.constants.into_iter().enumerate() {
             let schema = constant_schema_ids[index];
-            let mut data = match constant.dynamic_payload {
-                Some((_, payload)) => {
-                    let payload_schema = schemas.dynamic_payload_id(index);
-                    let retained = schemas
-                        .table
-                        .get(payload_schema)
-                        .expect("dynamic payload schema is retained");
-                    let shape_values = if retained.dimension_parameters().is_empty() {
-                        Box::new([]) as Box<[u64]>
-                    } else {
-                        mech_core::shape_for_value_data(retained, &payload, &[], None)
-                            .map_err(|failure| SourceSemanticError {
-                                code: "source-semantics/unresolved-constant-shape",
-                                message: format!(
-                                    "unable to resolve dynamic payload shape: {failure}"
-                                ),
-                                anchor: self.anchor,
-                            })?
-                            .parameter_values()
-                            .to_vec()
-                            .into_boxed_slice()
-                    };
-                    let wrapped = ValueDataDraft::Dynamic(Some(Box::new(ValueDraft {
-                        schema: payload_schema,
-                        shape_values,
-                        data: payload,
-                    })));
-                    match constant.data {
-                        ValueDataDraft::Option(mut option) => {
-                            option.value = Some(Box::new(wrapped));
-                            ValueDataDraft::Option(option)
-                        }
-                        ValueDataDraft::Enum(mut enumeration) => {
-                            enumeration.payload = Some(Box::new(wrapped));
-                            ValueDataDraft::Enum(enumeration)
-                        }
-                        _ => {
-                            return Err(internal(
-                                self.anchor,
-                                "dynamic payload has no enclosing value".to_owned(),
-                            ));
-                        }
-                    }
-                }
-                None => constant.data,
-            };
+            let mut data = constant.data;
             if let Some((source, wrap_dynamic)) = constant.embedded_constant {
                 let source_data = materialized.get(source).ok_or_else(|| {
                     internal(

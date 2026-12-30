@@ -1275,6 +1275,46 @@ fn dynamic_enum_payloads_wrap_constant_and_live_values() {
     }
 }
 
+#[cfg(feature = "resident-artifact")]
+#[test]
+fn nested_dynamic_option_keeps_the_integer_suffix_after_decoding() {
+    let source = "<event> := :data<*>\nvalue<event> := :data(7u16<*?>)\nvalue\n";
+    let artifact = CanonicalSourceFrontend
+        .compile_document_with_nominal_origin(&document(source), &nominal_origin())
+        .unwrap()
+        .compile_artifact()
+        .unwrap();
+    let bytes = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
+    let decoded = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+    let mut catalog = FunctionCatalogBuilder::new();
+    mech_engine::install_intrinsic_resident(&mut catalog).unwrap();
+    let catalog = catalog.build().unwrap();
+    for program in [&artifact, &decoded] {
+        let mut instance = activate(
+            ReactiveInstanceId::new(0x540, 9),
+            program,
+            &catalog,
+            &ActivationFacts::default(),
+        )
+        .unwrap();
+        instance.turn(&[]).unwrap();
+        let output = instance.copied_output(0).unwrap();
+        let ValueData::Enum(event) = output.data() else {
+            panic!("expected an enum")
+        };
+        let Some(ValueData::Dynamic(outer)) = event.payload() else {
+            panic!("expected a dynamic payload")
+        };
+        let ValueData::Option(Some(payload)) = outer.value().unwrap().data() else {
+            panic!("expected a present option")
+        };
+        let ValueData::Dynamic(inner) = payload.as_ref() else {
+            panic!("expected a dynamic child")
+        };
+        assert!(matches!(inner.value().unwrap().data(), ValueData::U16(7)));
+    }
+}
+
 #[test]
 fn enum_payloads_materialize_nested_deferred_constants() {
     for source in [

@@ -66,6 +66,10 @@ pub enum Kind {
     Index,
     /// An opaque field selector, distinct from text and numeric ordinals.
     Id,
+    /// An addressable Dynamic envelope with its own runtime schema.
+    /// Unlike Any, this is a concrete storage kind and cannot be inferred
+    /// as a concrete operand or unwrapped without a checked projection.
+    Dynamic,
 }
 
 #[cfg_attr(
@@ -186,6 +190,29 @@ impl Kind {
     /// containing an instance of that type.
     pub fn has_nominal_payload(&self) -> bool {
         self.visit(false, &mut |kind| matches!(kind, Self::Nominal { .. }))
+    }
+
+    /// Dynamic storage retains the physical schema. Capabilities, ownership,
+    /// unresolved kinds and private representations cannot be boxed as data.
+    pub fn can_embed_dynamic(&self) -> bool {
+        !self.any_kind(&mut |kind| match kind {
+            Self::Bool
+            | Self::String
+            | Self::Atom(_)
+            | Self::Enum { .. }
+            | Self::Dynamic
+            | Self::Index
+            | Self::Id
+            | Self::Option(_)
+            | Self::Matrix(..)
+            | Self::Set(_)
+            | Self::Map(..)
+            | Self::Table(..)
+            | Self::Record(_)
+            | Self::Tuple(_) => false,
+            Self::Numeric(n) => !n.unit.is_scalar() || n.interval.is_some(),
+            _ => true,
+        })
     }
 
     /// Only kind and unit arguments need compile-time specialization.

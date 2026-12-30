@@ -380,30 +380,6 @@ impl Scalars<'_> {
         site: Destination,
     ) -> Result<PendingValue> {
         match (expr, kind) {
-            (
-                Expr::Tag {
-                    name,
-                    checked,
-                    value,
-                    ..
-                },
-                Kind::Enum { .. } | Kind::Atom(_) | Kind::Tuple(_),
-            ) => {
-                let plan = checked
-                    .get()
-                    .ok_or_else(|| self.error("missing tag constructor"))?;
-                let payload = value
-                    .as_deref()
-                    .zip(plan.payload.as_ref())
-                    .map(|(x, k)| self.value(module, x, k, Destination::Initializer))
-                    .transpose()?;
-                self.builder.pack_tag(
-                    &plan.tag,
-                    payload,
-                    checked.source.as_ref().unwrap_or(self.syntax),
-                    name,
-                )
-            }
             (Expr::Set(entries, checked), Kind::Set(element)) => {
                 let plan = checked
                     .get()
@@ -1589,6 +1565,7 @@ impl SemanticBuilder {
             Kind::String => BuiltinSchema::String,
             Kind::Bool => BuiltinSchema::Bool,
             Kind::Index => BuiltinSchema::Index,
+            Kind::Dynamic => BuiltinSchema::Dynamic,
             Kind::Id => {
                 return Ok(SchemaDraft {
                     body: SchemaBody::Id,

@@ -333,6 +333,33 @@ impl<'g> Scalars<'g> {
             .checked_sub(1)
             .ok_or_else(|| self.error("excessive expression specialization"))?;
         let (edge, kind) = match expr {
+            Expr::Tag {
+                name,
+                checked,
+                value,
+                ..
+            } => {
+                let plan = checked
+                    .get()
+                    .ok_or_else(|| self.error("missing tag constructor"))?;
+                let payload = value
+                    .as_deref()
+                    .zip(plan.payload.as_ref())
+                    .map(|(x, k)| self.value(module, x, k, Destination::Initializer))
+                    .transpose()?;
+                let edge = self.builder.pack_tag(
+                    &plan.tag,
+                    payload,
+                    checked.source.as_ref().unwrap_or(self.syntax),
+                    name,
+                )?;
+                let edge = if let Kind::Option(inner) = &plan.result {
+                    self.conform_optional(edge, inner)?
+                } else {
+                    edge
+                };
+                (edge, &plan.result)
+            }
             Expr::Literal(literal, site) => {
                 let kind = site
                     .get()

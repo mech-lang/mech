@@ -1043,8 +1043,63 @@ impl CheckedRepeat {
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct CheckedTag {
+    anchor: crate::source_semantics::SourceSemanticAnchor,
     pub tag: crate::source_semantics::ResolvedTag,
+    /// The value passed to pack_tag, before an enclosing Dynamic envelope
+    /// or optional presence is added by the declared constructor.
     pub payload: Option<Kind>,
+    pub result: Kind,
+}
+
+impl CheckedTag {
+    pub(super) fn payload_context(body: &mech_core::SchemaBody) -> Result<Option<Kind>> {
+        use mech_core::SchemaBody;
+        match body {
+            SchemaBody::Dynamic => Ok(None),
+            SchemaBody::Option(inner) if **inner == SchemaBody::Dynamic => Ok(None),
+            _ => payload_kind(body, &[]).map(Some),
+        }
+    }
+
+    pub(super) fn resolve(
+        node: &mech_syntax::document::SyntaxNode,
+        tag: crate::source_semantics::ResolvedTag,
+        payload: Option<Kind>,
+        annotation: Option<&Kind>,
+    ) -> Result<Self> {
+        use crate::source_semantics::ResolvedTag;
+        if let ResolvedTag::Variant(_) = &tag {
+            match (tag.payload(), &payload) {
+                (None, None) => (),
+                (Some(body), Some(source)) => match Self::payload_context(body)? {
+                    Some(target) if target == *source => (),
+                    None if source.can_embed_dynamic() => (),
+                    _ => return Err("invalid declared enum payload".into()),
+                },
+                _ => return Err("inconsistent enum payload".into()),
+            }
+        }
+        let mut result = match (tag.kind(), &payload) {
+            (atom @ Kind::Atom(_), Some(value)) => Kind::Tuple(vec![atom, value.clone()]),
+            (kind, _) => kind,
+        };
+        if let Some(target) = annotation
+            && target != &result
+            && target != &Kind::Any
+        {
+            if !matches!(target, Kind::Option(inner) if **inner == result) {
+                return Err("enum or atom literal does not satisfy its annotation".into());
+            }
+            result = target.clone();
+        }
+        let anchor = crate::source_semantics::SourceSemanticAnchor::for_node(node);
+        Ok(Self {
+            anchor,
+            tag,
+            payload,
+            result,
+        })
+    }
 }
 
 /// Preserve the nominal declaration and any turn axes of a bound rest.

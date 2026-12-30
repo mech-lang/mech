@@ -269,6 +269,14 @@ fn shared_trigger_all_executors() {
 }
 
 #[test]
+fn dynamic_payloads_all_executors() {
+    each_numeric_executor(|name, executor, opt| {
+        parity::review_composition::namespace_parity::dynamic_payloads(executor, opt);
+        eprintln!("dynamic payloads {name} optimized={}", opt.lanes);
+    });
+}
+
+#[test]
 fn structural_match_all_executors() {
     each_numeric_executor(|name, executor, opt| {
         parity::review_composition::namespace_parity::structural_match(executor, opt);

@@ -565,6 +565,12 @@ impl Module {
     fn resolve_literal(&self, n: &Node) -> CheckResult<Expr> {
         use d::LiteralValueSyntax as Value;
         let lit = d::LiteralSyntax::cast(n.clone()).ok_or_else(|| unsupported(n))?;
+        if let Some(literal) = self.types.scalar_literal(&lit)? {
+            let kind = payload_kind(&literal.schema(), &[])?;
+            let site = Site::at(n);
+            site.get_or_init(|| Box::new(kind));
+            return Ok(Expr::Literal(literal, site));
+        }
         if let Some((digits, suffix)) = number_parts(&lit)? {
             let mut value = self.resolve_number(digits, suffix)?;
             if let Expr::Number(_, Some(kind), schema) = &mut value
@@ -595,12 +601,6 @@ impl Module {
                 value: None,
                 checked: Site::at(n),
             });
-        }
-        if let Some(literal) = self.types.scalar_literal(&lit)? {
-            let kind = payload_kind(&literal.schema(), &[])?;
-            let site = Site::at(n);
-            site.get_or_init(|| Box::new(kind));
-            return Ok(Expr::Literal(literal, site));
         }
         if lit.annotation().is_some() {
             return Err(unsupported(n).into());

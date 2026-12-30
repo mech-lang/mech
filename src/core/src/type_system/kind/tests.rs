@@ -8,6 +8,31 @@ fn signature(kinds: &Kinds, text: &str) -> Signature {
 }
 
 #[test]
+fn dynamic_storage_requires_a_concrete_data_schema() {
+    let kinds = Kinds::new("main");
+    assert_ne!(Kind::Any, Kind::Dynamic);
+    assert!(!Kind::Dynamic.accepts(&Kind::Bool));
+    assert!(!Kind::Bool.accepts(&Kind::Dynamic));
+    assert!(Kind::Tuple(vec![Kind::Dynamic, Kind::Bool]).can_embed_dynamic());
+    for kind in [
+        Kind::Any,
+        Kind::Parameter("A".to_owned()),
+        Kind::Context(vec![]),
+        kinds.resolve("m_f64").unwrap(),
+        kinds.resolve("u8:1..=10").unwrap(),
+        Kind::Nominal {
+            origin: "main.Ticket".to_owned(),
+            args: vec![],
+            sizes: vec![],
+            repr: Box::new(Kind::Bool),
+            affine: true,
+        },
+    ] {
+        assert!(!Kind::Option(Box::new(kind)).can_embed_dynamic());
+    }
+}
+
+#[test]
 fn kirbies_normalize_before_kind_comparison() {
     let k = Kinds::new("main");
     for (short, expanded) in [

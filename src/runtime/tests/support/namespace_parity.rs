@@ -772,6 +772,32 @@ fn ordered_quantities_share_values_only_in_source_order() {
 }
 
 #[test]
+fn dynamic_enum_payloads_keep_live_numeric_storage() {
+    cpu(dynamic_payloads)
+}
+
+pub fn dynamic_payloads(ex: &GraphNumericBackend, opt: Optimizations) {
+    for prefix in ["", "d<m> := 1\n"] {
+        let source = format!(
+            "{prefix}<event> := :data<*>\n\
+             ~n<u64> := 0\n~> tick {{ n += 1u64 }}\n\
+             current<event> := :data(n)\n\
+             result := current?\n\
+               | :data(flag<bool>) => 100u64\n\
+               | :data(value<u64>) => value\n\
+               | * => 99u64.\nresult"
+        );
+        on_declared_modules(ex, opt, &source, &[], |rt| {
+            assert_eq!(output(rt), Data::U64(0), "{source}");
+            for expected in 1..=3 {
+                rt.step_active_program().unwrap();
+                assert_eq!(output(rt), Data::U64(expected), "{source}");
+            }
+        });
+    }
+}
+
+#[test]
 fn structural_match_keeps_live_payloads_across_routes() {
     cpu(structural_match)
 }

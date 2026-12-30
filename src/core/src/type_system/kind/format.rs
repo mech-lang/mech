@@ -35,6 +35,7 @@ impl Kinds {
             Kind::Bool => "bool".into(),
             Kind::Index => "index".into(),
             Kind::Id => "id".into(),
+            Kind::Dynamic => "*".into(),
             Kind::Atom(_) | Kind::Enum { .. } => self
                 .definitions
                 .iter()
