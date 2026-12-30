@@ -7484,6 +7484,169 @@ had failed, one was skipped and the native plan was running.
 This comparison does not establish the first responsible layer.
 Qualify the rebuilt parents before attributing these failures.
 
+### One checked path for runtime source roots
+
+[Issue #1034](https://github.com/mech-lang/mech/issues/1034) remains open.
+At `998463c0a3`, a single root could still select its compiler from the
+presence of an unrelated declaration. Forcing the checked path in a
+private comparison produced 126 failures and 1,589 passes, with one
+manual profiler ignored. That count describes the comparison, not CI.
+After correcting input and projection handling, the broader trial
+had eight failures in 1,744 executed tests. They exposed an activation
+width lost at a forwarding node, conversions of retained integers,
+a map and nested generator bindings. The 45 focused cases then passed.
+
+* `d5c87ae81c` shares `complex_literal_parts` between literal parsing and
+  quantity resolution. A combined spelling such as `1+2i` previously
+  failed before receiving a representation. Both components now round
+  at the destination, including the paired C32 rounding boundary.
+  `629444e00a` uses the retained identifier grammar for symbolic bindings.
+* `439803ab50` makes checked specialization available with
+  `semantic-compiler`. A source-only build can check the same bodies
+  without the bytecode writer. `61778a9062` forwards the activation
+  extent through `SameAsInput` operations. A height change succeeds
+  within bounds, a width change fails and a corrected packet can retry.
+* In `5f64daeb12`, `select_catalog_call` binds the chosen declaration's
+  arguments before emission. `index_parts`, `selector_offsets` and
+  `gather_axes` retain each occurrence and both axes. The verifier
+  checks the result and the receiver separately, including the slots
+  of nested generators. `structurally_irrefutable_shape` and
+  `collection_offset` are shared with artifact or resident code.
+  The repeated-store tests compare source and decoded bytecode, including
+  rounding after each write and the version visible at the next store.
+* `ea1a88af96` removes `needs_type_environment` from the frontend and
+  both syntax-dependent bodies from the runtime. The execution planner
+  and graph loader no longer call `compile_linked_resolved_roots` or
+  `compile_resolved_documents`. Linked roots use `check_source_modules`
+  and `compile_resolved_sources`. The single-root caller in
+  `lower_document_bindings` goes through `compile_projection` and
+  `compile_document_projection_with_grants`. This replaces the runtime
+  calls to both document planning variants and
+  `compile_document_with_input_defaults`. The common path retains
+  dependency identities, source references and limits.
+* The same change deletes the four forwarding methods
+  `compile_checked_document_with_inputs`,
+  `compile_checked_document_with_observations`,
+  `compile_document_projection` and
+  `compile_document_projection_with_schemas`. Both root forms call
+  `collect_checked_module` and reach `emit_checked_graph` through the
+  checked program. `Program::verify_checked` runs before graph emission.
+  A provable `120 + 8` overflow in i8 now fails during compilation with
+  `integer-interval-violation` instead of failing a resident turn.
+  The test still checks the original source and a successful retry.
+* The first full CLI pass had 202 successes and 14 failures. In
+  `638c126d87`, a requested live root can infer a read-only input from
+  a lexical peer in `value * 2.0`. The slot is verified. A dependency,
+  detached projection or explicit closed host does not gain an input.
+  In `9920cbd0f3`, `materialize_inline_context_imports` records the
+  configured URI and exported operations for both roots. `cli_port`
+  replaces `cli_output` when building the request. A configured
+  `term/env` accepts the granted key and denies its neighbor. Both
+  dimensions of a byte sample belong to the turn. The terminal provider
+  checks row shape. A text grant cannot send bytes. A raw sample
+  including zero and 255 round-trips once under an explicit grant.
+* Adding `canonical_document_state` exposed one wrong diagnostic in
+  1,538 engine tests. `f38023e30a` keeps an open fractional operand
+  out of integer interval analysis in `CheckedOperation::failure`.
+  `a += 0.5` on i32 fails at peer selection. A provably out-of-range
+  integer operation keeps its interval diagnostic.
+
+| Revision | Production + / − | Tests + / − | Architecture checker + / − |
+| --- | ---: | ---: | ---: |
+| `d5c87ae81c` | 46 / 32 | 24 / 0 | 0 / 0 |
+| `439803ab50` | 84 / 101 | 1 / 1 | 0 / 0 |
+| `629444e00a` | 3 / 6 | 8 / 0 | 0 / 0 |
+| `61778a9062` | 10 / 0 | 28 / 8 | 0 / 0 |
+| `5f64daeb12` | 2,763 / 584 | 772 / 1 | 0 / 0 |
+| `ea1a88af96` | 120 / 501 | 480 / 52 | 48 / 46 |
+| `638c126d87` | 16 / 3 | 68 / 0 | 0 / 0 |
+| `9920cbd0f3` | 144 / 42 | 123 / 0 | 8 / 1 |
+| `f38023e30a` | 6 / 2 | 5 / 0 | 0 / 0 |
+| Net | 3,187 / 1,266 | 1,509 / 62 | 56 / 47 |
+
+`git diff --numstat 998463c0a3 f38023e30a` covers 64 files. Net changes
+exclude intermediate edits. The test column includes inline test modules,
+integration tests and architecture mutations.
+
+The retirement audit still finds `typed_scalar.rs` (1,883 lines),
+`typed_aggregates.rs` (1,457) and `typed_calls.rs` (2,012).
+Its three name hits are the two compatibility declarations
+`compile_checked_calls` and `compile_checked_graph` and the call between
+them. These forward to `compile_checked_roots` and
+`compile_resolved_sources`. They make no inference decisions.
+Direct engine documents, named scopes and mixed compute partitions
+still reach `compile_document_units_inner`. The direct expression and
+definition APIs also use `SemanticBuilder`. Receiver and conversion
+decisions in `definition_with_expected_bindings` and
+`document_assignment`, overload resolution in
+`resolve_declared_call_context` and capture eligibility in
+`closed_document_value` still need consolidation. Provider imports
+outside the built-in terminal protocol need separate coverage.
+The audit remains red. The original seven files total 4,754 lines at
+`7e6bf7f6fa`.
+
+The checkpoint passed 495 core tests, 615 syntax tests, 1,538 full
+engine tests, 1,787 runtime tests (including all 391 graph tests),
+219 CLI tests, 18 standard library tests and 81 architecture tests.
+One manual runtime profiler was ignored. Both architecture scripts
+passed. The compiler-only profile passed 607 tests and the source-only
+profile passed 297. These profiles exercise overlapping tests.
+The isolated full-source executable checked 14 catalog cases through
+compiled bytecode. Nine feature checks and core `no_std` passed.
+The evidence audit covered 577 completed rows, 369 Rust names and
+three CLI controls at 88 revisions. The ten new partial rows have
+22 separately checked names and passing test log entries. This evidence
+does not establish browser or native target parity.
+
+```sh
+export MECH_REQUIRE_GPU=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_PROFILE_DEV_DEBUG=0
+export CARGO_BUILD_JOBS=4 CARGO_TARGET_DIR="$PWD/target/graph-tests"
+cargo check --locked --offline --target-dir target/graph-tests -p mech-core --no-default-features --features no_std
+cargo test --offline --locked --target-dir target/graph-tests -p mech-syntax --features compiler,serde --lib --test canonical_draft16 --test canonical_parser_isolation --test canonical_function_arrows --test canonical_multiline_comprehensions --test canonical_document_classification --no-fail-fast
+cargo test --offline --locked --target-dir target/graph-tests -p mech-core --features full --lib
+cargo test --offline --locked -p mech-engine --lib --test memory_runtime --test canonical_source_semantics --no-default-features --features full_compiler --target-dir target/graph-tests --no-fail-fast
+cargo test --locked --offline -p mech-stdlib --test profile_contracts --test managed_functions --no-default-features --features standard_compiler
+cargo test --offline --locked -p mech --no-default-features --features run,build,cranelift_build,draft16-native,draft16-gpu,pretty_print --lib --test draft16_run --test mech_cli_host --no-fail-fast -- --test-threads=2
+export CARGO_TARGET_DIR="$PWD/target/draft16-profile-checks"
+cargo test --locked --offline -p mech-engine --features full_compiler,serde,resident-artifact,mech-core/full --lib --test canonical_source_review --test canonical_source_semantics --test canonical_source_structures --test resident_ekf_artifact_closure --test canonical_source_completion --test canonical_call_literal_context --no-fail-fast --test resident_ekf_program_activation --test resident_ekf_program_execution --test canonical_document_state
+cargo test --locked --offline -p mech-runtime --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks,compute --test canonical_mixed_resource_planning --lib --test draft16_graph --test canonical_constant_binding --test source_acceptance --test canonical_config_profile --test canonical_call_visibility --test canonical_declaration_handoff --test canonical_source_index --test canonical_document_outputs --test canonical_document_render --test source_document --test standalone_enum_documents --no-fail-fast --test resident_ekf_contract --test config_profile
+cargo test --offline --locked -p mech-runtime --no-default-features --features full_source,resident-routing-source --test canonical_declaration_handoff --test canonical_document_outputs --test canonical_document_render --test canonical_source_index --test source_document --test canonical_config_profile --test config_profile --test source_acceptance --no-fail-fast
+export CARGO_TARGET_DIR="$PWD/target/draft16-capability"
+cargo +nightly-2026-03-03 run --locked --offline --manifest-path tests/fixtures/full-source-runtime/Cargo.toml
+for features in source resident-artifact resident-artifact,quantity-arithmetic compiler full_compiler
+do
+  cargo check --locked --offline -p mech-engine --no-default-features --features "$features" || exit 1
+done
+for features in full_source full_compiler
+do
+  cargo check --locked --offline -p mech-runtime --no-default-features --features "$features" || exit 1
+done
+cargo check --locked --offline -p mech-engine --no-default-features --features semantic-compiler && cargo check --offline --locked -p mech-runtime --no-default-features --features full_source,resident-routing-source
+python3 -B scripts/check-program-artifact-contract.py
+python3 -B scripts/check-type-system.py
+python3 -B -m unittest scripts.tests.test_check_program_artifact_contract scripts.tests.test_check_type_system
+python3 scripts/draft16_progress.py --check --audit-references
+git ls-tree -r --name-only 7e6bf7f6fa -- src/engine/src/source_semantics/ | grep '/typed_.*\.rs$'
+python3 "$HANDOFF/landing/stack_audit.py" --retirement HEAD
+```
+
+### CI before runtime source unification
+
+The [run on 998463c0a3](https://github.com/mech-lang/mech/actions/runs/52664284366)
+finished with 34 successful jobs, eight failures, two cancellations and one
+skip. [CLI selection](https://github.com/mech-lang/mech/actions/runs/52664284366/job/162980498004)
+still picked 101 tests, including the expected three and 98 others.
+[Policy controls](https://github.com/mech-lang/mech/actions/runs/52664284366/job/162980498040)
+passed 63, failed ten and ignored two. The 101 names and the ten failure
+diagnostics match the preceding run on `5183f909f9`.
+[Native codegen](https://github.com/mech-lang/mech/actions/runs/52664284366/job/162980266786)
+again flagged 1,435 PolyBench entries and one process-template comment.
+[Architecture](https://github.com/mech-lang/mech/actions/runs/52664284366/job/162980497705)
+reported formatting differences. The [Windows checkout](https://github.com/mech-lang/mech/actions/runs/52664284366/job/162980497748)
+reported long paths, and the [hosted native checkout](https://github.com/mech-lang/mech/actions/runs/52664284366/job/162980498060)
+timed out. The static summary and PR gate failed as well.
+The first responsible layer still needs a clean parent comparison.
+
 ### CI before the provider changes
 
 The [pull request run](https://github.com/mech-lang/mech/actions/runs/52577337185)
