@@ -6441,6 +6441,184 @@ hit the path limit. The
 timed out at checkout after two minutes. These results apply to
 `4f0a9e847a`.
 
+### Relative imports and live value exports
+
+The [#1034](https://github.com/mech-lang/mech/issues/1034) work here
+starts at `e7eb29ea25`. The previous experiment found 16 failures
+when all linked sources used the checked path. Adding a private
+`tag<m> := 1` to a small program made several of the same failures
+reproducible on the normal path. The comparisons below keep the
+provider, inputs and optimization setting fixed within each pair.
+
+#### Open axes and fixed returns
+
+At `31a35de81d`, `kind::parse::matrix` handles an entire `_` axis as
+`Size::Any`. It previously passed that axis to `Size::parse`, which
+rejected the identifier while resolving a row alias. An exported
+`<[word]:1,_>` now retains the producer's u64 and fixed height.
+Zero and three columns fit. Rank, height and element mismatches
+fail, as do uses of the placeholder inside an expression or range.
+
+At `f84d075436`, the checked aggregate emitter passes a fixed
+one-row return width to `SemanticBuilder::resolved_row`. A known
+yield count or indexed mask population still takes precedence.
+Previously the filter slot was open in one graph and fixed in
+the other. Shortening a mask at a tick failed with
+`LexicalIntegrity` at a later assertion in the checked graph
+and `InvalidShape` at the ordinary filter. Both slots are now
+1 by 3. The shared `completed_matrix_shape` check rejects a
+two-cell yield at activation with `InvalidShape` on both attempts
+and keeps the committed [1, 2, 3]. The direct and decoded
+artifacts agree with optimizations off and on. The parity test
+no longer accepts a different failure for each path.
+
+#### Retained file imports
+
+At `b27f18e2ca`, `check_source_modules` stopped rejecting relative
+paths without a module name. It uses the resolved target for
+each declaration and the ordinary `canonical_import_values`
+selector before provider planning. The compiler keeps separate
+keys for files with identical stems. `check_resolved_module`
+takes the named interfaces, file grants and scope. The existing
+module entry points delegate to it. `Module::collect` consumes
+the retained grants in source order and `Module::import_items`
+binds the exported names for both kinds of import. A bare row
+alias no longer needs a value constructor.
+
+Namespace, item and wildcard imports of a helper with private
+captures produce 10. Two referrers that each import a different
+`./step.mec` produce 37 together. Choosing either file globally
+would give 33 or 77. A private selector fails before any read
+plan. The exported function plans once and uses current samples.
+
+#### Dependency order and publication
+
+At `ffb88a91ae`, an exported sensor value that previously failed
+with `cannot export unknown value reading` carries its kind in
+a read-only `Export::Value`. Interfaces with these entries use
+version 18. Existing version 17 interfaces and the version 16
+constructor compatibility rule remain in place. The interface
+contains no body. A client cannot write the export or name a
+private value. A mismatched producer fails at link time and
+changing the checked origin to a private name fails verification
+before graph emission. The owned-value and obsolete-version
+controls also fail as required.
+
+`check_source_modules` now follows the retained dependency order
+instead of requiring earlier requests to be the only producers.
+`compile_checked_roots` delegates to `compile_resolved_sources`.
+`emit_checked_graph` selects the transitive live producers and
+checks the order before emission. `emit_documents` shares pending
+values by producer identity, isolates each hidden environment and
+publishes only the requested roots in caller order. Importing
+one live value directly and through another file makes one plan
+and performs one read per turn. Samples 21 and 4 produce 63 and
+12. Requesting the producer second also publishes 21 and 4 in
+the second slot. Both optimization modes and bytecode agree.
+
+At `38baf70043`, a single linked root previously named its answer
+`result` in one compiler path. Both paths now take the same
+publication decision in `compile_canonical_graph_document`.
+`check_source_modules` uses the request count separately for
+dependency restrictions and interface encoding. A rooted program
+publishes `answer` and its interactive plan keeps `result`.
+A private alias was already rejected but the error only said
+`unknown kind 'word'`. `Module::lower_statement` and the ordinary
+annotation checks now share `SourceSemanticError::unsupported_kind`
+and retain the detail. An alias collision still reports
+`duplicate-kind-declaration`.
+
+#### Remaining differences for linked programs
+
+In a separate working copy at `38baf70043`, replace only the
+compiler-enabled `let checked = linked && ...` condition in
+`compile_canonical_graph_document` with `let checked = linked;`
+and run the runtime command below. This reproduces the earlier
+experiment at `4f0a9e847a`. The production branch still uses its
+existing condition. Twelve of the original 16 failures now pass.
+The experiment gives 1,704 passes, four failures and one ignored
+profiler. The four cases pass on the normal path.
+
+| First failing operation | Work that remains |
+| --- | --- |
+| Bare `secret` in an ordered root | Preserve a free source input through `SemanticBuilder::variable` and the checked host input environment. The hidden module's private 200 must stay inaccessible. The earlier root's seed 41 still produces 42 with the public import. |
+| `@scene/points <- [value; value]` in the valid retry | Infer the unannotated write schema at the checked write as `emit_resource_write` does. Keep provider preflight, explicit contracts and zero effects on rejection. Compare the retry with a fresh compiler. |
+| `edge-index.mec` line 55 | Share lazy match lowering in `group-start` so the first element never reads index zero. Tuple bindings in the following set and matrix expressions also need coverage. |
+| `graph/search/a-star.mec` line 65 | Share set comprehension traversal for the selected batch. Later steps interleave generators, definitions and predicates. |
+
+These are the first failures reached by this experiment. Passing
+these cases alone would leave other work under C-0603. The
+retirement audit still exits 1. The pinned inventory at
+`7e6bf7f6fa` has seven files and 4,754 lines. The current three
+files contain 4,772 lines, including the new dependency traversal.
+The seven references are the environment predicate, two runtime
+callers, the checked call wrapper and its handoff, the checked
+graph entry and a compatibility test. The two routing decisions
+and the separate call, scalar and aggregate emitters remain.
+
+#### Counts and verification at 38baf70043
+
+These counts come from `git diff --numstat BASE HEAD -- src scripts`
+with test paths and inline test hunks in `verify.rs` and
+`comprehension.rs` counted as tests.
+
+| Base | Head | Production | Tests |
+| --- | --- | ---: | ---: |
+| `e7eb29ea25` | `31a35de81d` | +5/−1 | +22/−0 |
+| `31a35de81d` | `f84d075436` | +16/−2 | +60/−10 |
+| `f84d075436` | `b27f18e2ca` | +184/−44 | +233/−0 |
+| `b27f18e2ca` | `ffb88a91ae` | +268/−47 | +135/−2 |
+| `ffb88a91ae` | `38baf70043` | +53/−23 | +39/−7 |
+| `e7eb29ea25` | `38baf70043` | +525/−116 | +484/−14 |
+
+The core suite passed 494 tests at `31a35de81d`. No subsequent
+change in this series touched core. At `38baf70043`, the engine
+passed 1,350 tests, runtime passed 1,708 and the CLI passed 216.
+One manual profiler was ignored. All 390 graph tests passed in
+173.39 seconds in the normal run and 180.33 seconds in the
+experiment. These concurrent runs establish correctness only.
+Both architecture checks, 78 mutation tests and seven feature
+profiles passed. The audit verified 577 rows from 88 revisions in
+completed groups. The eight new partial rows name nine tests,
+each located separately in its cited revision and passing log.
+
+```sh
+export MECH_REQUIRE_GPU=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_PROFILE_DEV_DEBUG=0
+cargo test --locked --offline -p mech-core --features full --lib
+cargo test --locked --offline -p mech-engine --features full_compiler,serde,resident-artifact,mech-core/full --lib --test canonical_source_review --test canonical_source_semantics --test canonical_source_structures --test resident_ekf_artifact_closure --test canonical_source_completion --test canonical_call_literal_context --no-fail-fast
+cargo test --locked --offline -p mech-runtime --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks,compute --test canonical_mixed_resource_planning --lib --test draft16_graph --test canonical_constant_binding --test source_acceptance --test canonical_config_profile --test canonical_call_visibility --test canonical_declaration_handoff --test canonical_source_index --test canonical_document_outputs --test canonical_document_render --test source_document --no-fail-fast
+cargo test --offline --locked -p mech --no-default-features --features run,build,cranelift_build,draft16-native,draft16-gpu,pretty_print --lib --test draft16_run --test mech_cli_host --no-fail-fast -- --test-threads=2
+for features in source resident-artifact resident-artifact,quantity-arithmetic compiler full_compiler
+do
+  cargo check --locked --offline -p mech-engine --no-default-features --features "$features" || exit 1
+done
+for features in full_source full_compiler
+do
+  cargo check --locked --offline -p mech-runtime --no-default-features --features "$features" || exit 1
+done
+python3 -B scripts/check-program-artifact-contract.py
+python3 -B scripts/check-type-system.py
+python3 -B -m unittest scripts.tests.test_check_program_artifact_contract scripts.tests.test_check_type_system
+python3 scripts/draft16_progress.py --check --audit-references
+git ls-tree -r --name-only 7e6bf7f6fa -- src/engine/src/source_semantics/ | grep '/typed_.*\.rs$'
+python3 "$HANDOFF/landing/stack_audit.py" --retirement HEAD
+```
+
+The [hosted run at e7eb29ea25](https://github.com/mech-lang/mech/actions/runs/52638209868)
+reported ten failed, 63 passed and two ignored
+[same-binary checks](https://github.com/mech-lang/mech/actions/runs/52638209868/job/162893459274)
+([#1055](https://github.com/mech-lang/mech/issues/1055)). The
+[public native CLI job](https://github.com/mech-lang/mech/actions/runs/52638209868/job/162893459094)
+expected three tests. Its 101 selected names exactly match the
+parent rehearsal at `63d62d9512`. The
+[format check](https://github.com/mech-lang/mech/actions/runs/52638209868/job/162893458627)
+blocked the static architecture job and its summary. The
+[codegen guard](https://github.com/mech-lang/mech/actions/runs/52638209868/job/162893340060),
+[Windows checkout](https://github.com/mech-lang/mech/actions/runs/52638209868/job/162893458797)
+and [hosted native checkout](https://github.com/mech-lang/mech/actions/runs/52638209868/job/162893458999)
+also failed. The last two hit a path limit and a two-minute
+timeout respectively. Those results are for the preceding revision.
+
 ### CI before the provider changes
 
 The [pull request run](https://github.com/mech-lang/mech/actions/runs/52577337185)
