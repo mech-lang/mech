@@ -422,7 +422,7 @@ impl Module {
             access.payload = Some(kind.clone());
         }
         for (f, _, node) in &functions {
-            let targets = crate::source_semantics::function_calls(node, |key| {
+            let targets = crate::source_semantics::function_call_sites(node, |key| {
                 m.machines.get(key).map(|(machine, _)| machine)
             })
             .map_err(|e| CheckError::declaration(e, &name, &node))?;
@@ -432,9 +432,15 @@ impl Module {
         // Actual calls and authority still require a resolved declaration.
         m.recursive = calls
             .keys()
-            .filter(|key| recursive(key, |name| calls.get(name)))
+            .filter(|key| recursive(key, |name| calls.get(name).map(|sites| &sites.targets)))
             .cloned()
             .collect();
+        // Reject a recursive edge that would outlive a generator invocation
+        // before an unrelated result conversion can obscure its location.
+        for key in &m.recursive {
+            calls[key]
+                .check_recursive_edges(key, |name| calls.get(name).map(|sites| &sites.targets))?;
+        }
         for (f, line, node) in functions {
             let f = m
                 .lower_function(f, line, &node)

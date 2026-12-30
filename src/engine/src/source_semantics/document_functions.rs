@@ -187,11 +187,7 @@ impl SemanticBuilder {
             .ok_or_else(|| error("has no recursive argument frame"))?
             .require_same(name, &bindings, call)?;
         if self.comprehension_depth != frame.comprehension_depth {
-            return Err(callable_error(
-                call,
-                "source-semantics/recursive-comprehension",
-                format!("recursive function {name} cannot cross a comprehension invocation"),
-            ));
+            return Err(recursive_comprehension(name, call));
         }
         let ancestor = self
             .control_depth
@@ -335,12 +331,39 @@ pub(crate) fn function_calls<'a>(
     node: &SyntaxNode,
     machine: impl Fn(&str) -> Option<&'a super::document_fsms::DeclaredFsm>,
 ) -> Result<BTreeSet<String>, SourceSemanticError> {
+    Ok(function_call_sites(node, machine)?.targets)
+}
+
+#[derive(Default)]
+pub(crate) struct FunctionCallSites {
+    pub targets: BTreeSet<String>,
+    // Keep the first occurrence for a diagnostic if this edge closes a
+    // recursive cycle. Entering a recursive function from outside is fine.
+    comprehensions: BTreeMap<String, SyntaxNode>,
+}
+
+pub(crate) fn function_call_sites<'a>(
+    node: &SyntaxNode,
+    machine: impl Fn(&str) -> Option<&'a super::document_fsms::DeclaredFsm>,
+) -> Result<FunctionCallSites, SourceSemanticError> {
     fn collect<'a>(
         node: &SyntaxNode,
-        calls: &mut BTreeSet<String>,
+        calls: &mut FunctionCallSites,
+        nested: bool,
         machine: &impl Fn(&str) -> Option<&'a super::document_fsms::DeclaredFsm>,
     ) -> Result<(), SourceSemanticError> {
-        calls.extend(call_names(node)?);
+        let nested = nested
+            || SetComprehensionSyntax::cast(node.clone()).is_some()
+            || MatrixComprehensionSyntax::cast(node.clone()).is_some();
+        for name in call_names(node)? {
+            if nested {
+                calls
+                    .comprehensions
+                    .entry(name.clone())
+                    .or_insert_with(|| node.clone());
+            }
+            calls.targets.insert(name);
+        }
         // Suspension is a declaration error even if this function has no
         // callers or its generic body is never specialized.
         if let Some(call) = FsmPipeSyntax::cast(node.clone())
@@ -350,12 +373,12 @@ pub(crate) fn function_calls<'a>(
             decl.require_function_call(node)?;
         }
         for child in node.children() {
-            collect(&child, calls, machine)?;
+            collect(&child, calls, nested, machine)?;
         }
         Ok(())
     }
-    let mut calls = BTreeSet::new();
-    collect(node, &mut calls, &machine)?;
+    let mut calls = FunctionCallSites::default();
+    collect(node, &mut calls, false, &machine)?;
     for input in node
         .children()
         .filter(|n| n.kind() == SyntaxKind::FunctionArg)
@@ -364,7 +387,9 @@ pub(crate) fn function_calls<'a>(
             .children()
             .find(|n| n.kind() == SyntaxKind::Identifier)
         {
-            calls.remove(&node_text(&id)?);
+            let name = node_text(&id)?;
+            calls.targets.remove(&name);
+            calls.comprehensions.remove(&name);
         }
     }
     Ok(calls)
@@ -380,8 +405,40 @@ pub(crate) fn recursive<'a>(
     root: &'a str,
     edges: impl Fn(&str) -> Option<&'a BTreeSet<String>>,
 ) -> bool {
+    calls_back_to(root, root, edges)
+}
+
+fn recursive_comprehension(name: &str, call: &SyntaxNode) -> SourceSemanticError {
+    callable_error(
+        call,
+        "source-semantics/recursive-comprehension",
+        format!("recursive function {name} cannot cross a comprehension invocation"),
+    )
+}
+
+#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+impl FunctionCallSites {
+    pub(crate) fn check_recursive_edges<'a>(
+        &self,
+        root: &'a str,
+        edges: impl Fn(&str) -> Option<&'a BTreeSet<String>>,
+    ) -> Result<(), SourceSemanticError> {
+        for (target, call) in &self.comprehensions {
+            if calls_back_to(root, target, &edges) {
+                return Err(recursive_comprehension(root, call));
+            }
+        }
+        Ok(())
+    }
+}
+
+fn calls_back_to<'a>(
+    root: &str,
+    start: &str,
+    edges: impl Fn(&str) -> Option<&'a BTreeSet<String>>,
+) -> bool {
     let mut visited = BTreeSet::new();
-    let mut stack = vec![root];
+    let mut stack = vec![start];
     while let Some(name) = stack.pop() {
         if let Some(calls) = edges(name) {
             if calls.contains(root) {
