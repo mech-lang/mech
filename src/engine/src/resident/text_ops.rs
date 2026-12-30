@@ -488,6 +488,7 @@ fn matrix_texts<'a>(
 }
 /// The Unicode fallback preserves grapheme clusters that can form across a
 /// removed line ending. A single line can still borrow its original bytes.
+#[cfg(feature = "convert")]
 pub(super) fn joined_unicode_text(
     text: &str,
 ) -> Result<std::borrow::Cow<'_, str>, ResidentKernelError> {
