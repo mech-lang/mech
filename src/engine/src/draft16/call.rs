@@ -370,7 +370,10 @@ impl Frame<'_> {
                 .ok_or_else(|| "unresolved match selector".into())
         };
         for arm in arms {
-            let mut locals = Vec::new();
+            // A pattern hides outer names only for this guard and value.
+            // Restore the bindings and the proofs that belonged to them.
+            let mut scope = aggregate::BindingScope::default();
+            let prior = self.facts.clone();
             if let instruction::ArmPattern::Structural(site) = &arm.pattern {
                 let [subject] = kinds else {
                     return Err(CheckError::new(
@@ -423,8 +426,8 @@ impl Frame<'_> {
                             CheckError::from("a pattern needs a copyable payload").at(syntax)
                         );
                     }
+                    scope.enter(&mut self.locals, name)?;
                     self.bind(name, Value::unknown(kind), false, false)?;
-                    locals.push(name.clone());
                 }
             } else if arm.fields().len() != kinds.len() && !matches!(arm.fields(), [None]) {
                 return Err(CheckError::new(
@@ -440,7 +443,9 @@ impl Frame<'_> {
                     if !Arm::can_bind(kinds[i]) {
                         return Err("a pattern needs a copyable subject".into());
                     }
-                    self.bind(name, actual(self, i)?, false, false)?;
+                    let value = actual(self, i)?;
+                    scope.enter(&mut self.locals, name)?;
+                    self.bind(name, value, false, false)?;
                     continue;
                 }
                 if let Expr::Name(name) = expr
@@ -474,26 +479,23 @@ impl Frame<'_> {
             if !matched {
                 continue;
             }
-            // A failing literal must not expose bindings to a later arm.
-            for (i, name) in arm.tuple_names() {
-                self.bind(name, actual(self, i)?, false, false)?;
+            // Read all fields before a tuple pattern can hide an input.
+            let values = arm
+                .tuple_names()
+                .map(|(i, name)| Ok((name, actual(self, i)?)))
+                .collect::<Result<Vec<_>>>()?;
+            for (name, value) in values {
+                scope.enter(&mut self.locals, name)?;
+                self.bind(name, value, false, false)?;
             }
-            let names = || {
-                binding
-                    .into_iter()
-                    .chain(arm.tuple_names().map(|(_, name)| name))
-                    .chain(locals.iter().map(String::as_str))
-            };
             if let Some(guard) = &arm.guard {
                 let test = self.receive(guard, Some(&Kind::Bool), Destination::Operand)?;
                 if self.selecting {
                     match test.boolean() {
                         Some(true) => {}
                         other => {
-                            for name in names() {
-                                self.locals.bindings.remove(name);
-                                self.facts.update(name);
-                            }
+                            scope.restore(&mut self.locals);
+                            self.facts = prior;
                             if other.is_none() {
                                 return symbolic();
                             }
@@ -507,19 +509,16 @@ impl Frame<'_> {
             let prefix = self.flow.clone();
             let mut saved = self.locals.clone();
             let first_input = self.free_inputs.as_ref().map(|(_, inputs)| inputs.len());
-            let prior = self.facts.clone();
             if let Some(guard) = &arm.guard {
                 self.enter_guard(guard)?;
             }
             results.push(result(self, arm)?);
-            for name in names() {
-                self.locals.bindings.remove(name);
-                saved.bindings.remove(name);
-                self.facts.update(name);
-            }
             if self.selecting {
+                scope.restore(&mut self.locals);
+                self.facts = prior;
                 return Ok(results);
             }
+            scope.restore(&mut saved);
             // A move on any successful exit makes the old place unavailable
             // to the continuation, but cannot poison an exclusive sibling.
             for (key, binding) in &self.locals.bindings {

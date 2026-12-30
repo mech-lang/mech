@@ -562,7 +562,7 @@ impl<'a> Frame<'a> {
     pub(super) fn qualifier_statement(
         &mut self,
         stmt: &Statement,
-        scope: &mut aggregate::LoopScope,
+        scope: &mut aggregate::BindingScope,
     ) -> Result<()> {
         self.statement_in(stmt, None, false, Some(scope))
             .map_err(|e| stmt.diagnostic(e))
@@ -628,7 +628,7 @@ impl<'a> Frame<'a> {
         stmt: &Statement,
         output: Option<(&[String], &Kind)>,
         published: bool,
-        scope: Option<&mut aggregate::LoopScope>,
+        scope: Option<&mut aggregate::BindingScope>,
     ) -> Result<()> {
         #[cfg(test)]
         if let Some(env) = self.environment {

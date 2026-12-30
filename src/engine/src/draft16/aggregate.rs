@@ -262,16 +262,16 @@ impl Value {
     }
 }
 
-/// Install a qualifier binding only after its source has been checked.
-/// Keep the original cell (including any move committed by that source)
-/// until the loop exits. Rebinding a name at the same level is an error.
+/// A qualifier or match arm introduces fresh lexical bindings after
+/// checking its source. Keep the original cell, including any prior move,
+/// until scope exit. Repeated bindings at the same level are an error.
 #[derive(Default)]
-pub(super) struct LoopScope {
+pub(super) struct BindingScope {
     saved: BTreeMap<String, Option<Binding>>,
     moved: Option<BTreeSet<String>>,
 }
 
-impl LoopScope {
+impl BindingScope {
     pub(super) fn enter(&mut self, locals: &mut State, name: &str) -> Result<()> {
         if self.saved.contains_key(name) {
             return Err(format!("duplicate binding {name}").into());
@@ -287,7 +287,7 @@ impl LoopScope {
         Ok(())
     }
 
-    fn restore(self, locals: &mut State) {
+    pub(super) fn restore(self, locals: &mut State) {
         for (name, binding) in self.saved {
             if let Some(binding) = binding {
                 locals.bindings.insert(name, binding);
@@ -2131,7 +2131,7 @@ impl Frame<'_> {
                 // A symbolic evaluation checks all paths, including an empty
                 // source. Lend it the enclosing scope instead of copying every
                 // unrelated row, and reject transfers of any outer owner.
-                let mut scope = LoopScope::default();
+                let mut scope = BindingScope::default();
                 let mut body = Frame::new(self.module, self.depth);
                 body.enclosing_machine = self.enclosing_machine;
                 body.recording = self.recording;
@@ -2426,7 +2426,7 @@ impl Frame<'_> {
         &mut self,
         pattern: &instruction::GeneratorPattern,
         fields: Vec<Value>,
-        mut scope: Option<&mut LoopScope>,
+        mut scope: Option<&mut BindingScope>,
     ) -> Result<()> {
         for (name, value) in pattern.names.iter().zip(fields) {
             if let Some(scope) = scope.as_deref_mut() {
@@ -2472,7 +2472,7 @@ impl Frame<'_> {
                 };
             }
             Clause::Define(stmt) => {
-                let mut scope = LoopScope::default();
+                let mut scope = BindingScope::default();
                 let line = self.line;
                 let last = self.locals.last.take();
                 let facts = self.facts.clone();
@@ -2521,7 +2521,7 @@ impl Frame<'_> {
         }
         // Rebind just the iterator cells. The checked body proved that
         // outer owners cannot be consumed repeatedly.
-        let mut scope = LoopScope::default();
+        let mut scope = BindingScope::default();
         let facts = self.facts.clone();
         let result = (|| {
             let mut first = true;
