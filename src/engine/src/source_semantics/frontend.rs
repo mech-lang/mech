@@ -1025,10 +1025,10 @@ impl ContextRecords {
         }
     }
 
-    fn belongs_to(&self, document: &DocumentSyntax) -> bool {
-        Arc::ptr_eq(self.root.green(), document.syntax().green())
+    fn belongs_to(&self, document: &SyntaxNode) -> bool {
+        Arc::ptr_eq(self.root.green(), document.green())
             && SourceSemanticAnchor::for_node(&self.root)
-                == SourceSemanticAnchor::for_node(document.syntax())
+                == SourceSemanticAnchor::for_node(document)
     }
 
     fn for_document(
@@ -1037,7 +1037,7 @@ impl ContextRecords {
         units: &[document_lowering::DocumentUnit],
     ) -> Result<Option<Arc<Self>>, SourceSemanticError> {
         if let Some(plan) = supplied
-            && plan.belongs_to(document)
+            && plan.belongs_to(document.syntax())
         {
             return Ok(Some(Arc::clone(plan)));
         }
@@ -1221,7 +1221,7 @@ impl CanonicalSourceFrontend {
         if self
             .checked_contexts
             .as_ref()
-            .is_some_and(|ctx| !ctx.belongs_to(document))
+            .is_some_and(|ctx| !ctx.belongs_to(document.syntax()))
         {
             self.checked_contexts = None;
         }

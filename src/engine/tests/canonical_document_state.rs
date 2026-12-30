@@ -3116,6 +3116,49 @@ fn ordered_snapshot_cannot_impersonate_a_later_definition_with_the_same_name() {
 }
 
 #[test]
+fn isolated_scopes_preserve_the_owners_and_checked_units_of_their_results() {
+    let source = "a<m_f64> := 1\nb<m_f64> := 2\ndistance := a + b\ndistance\n";
+    let direct = compiled(source).compile_artifact().unwrap();
+    let expected = direct.slot_unit_key(direct.outputs()[0].source).unwrap();
+    let doc = document(&format!(
+        "a := 20\n\n```mech:worker\n{source}```\n\n~∘~⸢{source}\n\n```mech:worker\n{source}```\n⸥\n"
+    ));
+    let scopes = doc.mika_scopes();
+    let section = &scopes[0].section;
+    for (graph, owner) in [
+        (
+            CanonicalSourceFrontend
+                .compile_named_document_scope(&doc, "worker")
+                .unwrap(),
+            doc.scope_id(),
+        ),
+        (
+            CanonicalSourceFrontend
+                .compile_mika_section(section)
+                .unwrap(),
+            section.scope_id(),
+        ),
+        (
+            CanonicalSourceFrontend
+                .compile_named_mika_scope(section, "worker")
+                .unwrap(),
+            section.scope_id(),
+        ),
+    ] {
+        assert_eq!(graph.document_owner(), Some(owner));
+        let artifact = graph.compile_artifact().unwrap();
+        let bytes = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
+        let decoded = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+        for product in [&artifact, &decoded] {
+            assert_eq!(
+                product.slot_unit_key(product.outputs()[0].source),
+                Some(expected)
+            );
+        }
+    }
+}
+
+#[test]
 fn ordered_retained_roots_link_live_exports_and_preserve_caller_output_order() {
     use mech_engine::{CanonicalOrderedDocument, CanonicalOrderedImport};
     use std::collections::{BTreeMap, BTreeSet};

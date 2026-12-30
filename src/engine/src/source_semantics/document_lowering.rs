@@ -217,6 +217,81 @@ use crate::draft16::{Module, Optimizations, Program, ProviderAction};
 
 type NominalOwners = BTreeMap<Vec<String>, (Option<String>, DocumentId)>;
 
+/// A document and each isolated section retain their original syntax and
+/// publication owner. Selecting units never manufactures a document tree.
+#[derive(Clone)]
+pub(super) struct RetainedRoot {
+    pub(super) source: SyntaxNode,
+    pub(super) owner: DocumentScopeId,
+}
+
+impl RetainedRoot {
+    pub(super) fn document(document: &DocumentSyntax) -> Result<Self, SourceSemanticError> {
+        reject_recovered_syntax(document)?;
+        Ok(Self {
+            source: document.syntax().clone(),
+            owner: document.scope_id(),
+        })
+    }
+}
+
+struct Selection {
+    root: RetainedRoot,
+    units: Vec<DocumentUnit>,
+    exports: Vec<ExportDeclarationSyntax>,
+}
+
+impl Selection {
+    fn document(document: &DocumentSyntax) -> Result<Self, SourceSemanticError> {
+        let root = RetainedRoot::document(document)?;
+        let (mut units, mut exports) = (Vec::new(), Vec::new());
+        collect_document_units(&root.source, &mut units, &mut exports)?;
+        Ok(Self {
+            root,
+            units,
+            exports,
+        })
+    }
+
+    fn isolated(
+        self,
+        frontend: &CanonicalSourceFrontend,
+    ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
+        reject_isolated_nominal_declarations(&self.units)?;
+        let mut local = frontend.clone();
+        local.checked_contexts = None;
+        local.interactive_bindings = false;
+        local.retained_result_boundary = None;
+        let empty = BTreeSet::new();
+        let (graph, _) = local.compile_selection(
+            self,
+            Projection {
+                entry: "main",
+                catalog: None,
+                schemas: &BTreeMap::new(),
+                external: &empty,
+                published: &empty,
+                options: Default::default(),
+                resources: ProjectionResources::Resolved(&BTreeMap::new()),
+                value_modules: None,
+            },
+            |_, _| Ok(None),
+        )?;
+        Ok(graph)
+    }
+}
+
+struct Projection<'a> {
+    entry: &'a str,
+    catalog: Option<Arc<mech_core::FunctionCatalog>>,
+    schemas: &'a BTreeMap<String, SchemaDraft>,
+    external: &'a BTreeSet<String>,
+    published: &'a BTreeSet<String>,
+    options: Optimizations,
+    resources: ProjectionResources<'a>,
+    value_modules: Option<&'a BTreeSet<String>>,
+}
+
 enum ModuleExports<'a> {
     Live,
     Snapshot(&'a mut Vec<ExportDeclarationSyntax>),
@@ -327,16 +402,50 @@ impl CanonicalSourceFrontend {
         value_modules: Option<&BTreeSet<String>>,
         resolve: impl FnMut(&str, &str) -> Result<Option<(String, SchemaDraft)>, String>,
     ) -> Result<(CanonicalSourceProgram, Option<CanonicalSourceProgram>), SourceSemanticError> {
+        self.compile_selection(
+            Selection::document(document)?,
+            Projection {
+                entry,
+                catalog,
+                schemas,
+                external,
+                published,
+                options,
+                resources,
+                value_modules,
+            },
+            resolve,
+        )
+    }
+
+    fn compile_selection(
+        &self,
+        selection: Selection,
+        projection: Projection<'_>,
+        resolve: impl FnMut(&str, &str) -> Result<Option<(String, SchemaDraft)>, String>,
+    ) -> Result<(CanonicalSourceProgram, Option<CanonicalSourceProgram>), SourceSemanticError> {
+        let Projection {
+            entry,
+            catalog,
+            schemas,
+            external,
+            published,
+            options,
+            resources,
+            value_modules,
+        } = projection;
+        let root = selection.root.clone();
+        let anchor = SourceSemanticAnchor::for_node(&root.source);
         let reads = match resources {
             ProjectionResources::Granted { reads, .. } => reads,
             _ => None,
         };
-        let setup = |message| internal(SourceSemanticAnchor::for_node(document.syntax()), message);
+        let setup = |message| internal(anchor, message);
         let mut scope = CatalogScope::new(catalog.clone()).map_err(setup)?;
         if let Some(roots) = value_modules {
             scope.resolved_source_modules.clone_from(roots);
         }
-        let mut module = Module::empty(entry, document.syntax(), scope).map_err(setup)?;
+        let mut module = Module::empty(entry, &root.source, scope).map_err(setup)?;
         module.external_definitions.clone_from(external);
         module.open_document =
             !matches!(resources, ProjectionResources::Runtime) && reads.is_none();
@@ -346,7 +455,7 @@ impl CanonicalSourceFrontend {
         module.planning_reads = reads.cloned();
         let mut exports = Vec::new();
         let module = self.collect_checked_module(
-            document,
+            selection,
             Default::default(),
             module,
             Some(schemas),
@@ -358,12 +467,12 @@ impl CanonicalSourceFrontend {
             },
             resolve,
         )?;
-        self.check_projection_grants(&module, document, resources)?;
+        self.check_projection_grants(&module, resources)?;
         let mut program = Program::default();
         program.link(module)?;
         let mut projection = (!external.is_empty()).then(output_projection::InputDefaults::default);
         let graph = self.emit_checked_graph(
-            &[(0, entry, document.clone())],
+            &[(0, entry, root)],
             &program,
             catalog,
             options,
@@ -392,10 +501,9 @@ impl CanonicalSourceFrontend {
     fn check_projection_grants(
         &self,
         module: &Module,
-        document: &DocumentSyntax,
         resources: ProjectionResources<'_>,
     ) -> Result<(), SourceSemanticError> {
-        let setup = |message| internal(SourceSemanticAnchor::for_node(document.syntax()), message);
+        let setup = |message| internal(SourceSemanticAnchor::for_node(&module.source), message);
         let writes = match resources {
             ProjectionResources::Runtime => return Ok(()),
             ProjectionResources::Resolved(writes) => Some(writes),
@@ -434,13 +542,13 @@ impl CanonicalSourceFrontend {
                         let target = format!("{}/{}", write.context, write.path);
                         return Err(SourceSemanticError::unbound_resource_send(
                             &target,
-                            stmt.checked.source.as_ref().unwrap_or(document.syntax()),
+                            stmt.checked.source.as_ref().unwrap_or(&module.source),
                         ));
                     }
                 }
                 return Err(SourceSemanticError::unbound_resource_send(
                     &format!("{context}/{}", request.path),
-                    document.syntax(),
+                    &module.source,
                 ));
             }
         }
@@ -561,7 +669,7 @@ impl CanonicalSourceFrontend {
             module.ordered_root(previous).map_err(setup)?;
         }
         self.collect_checked_module(
-            document,
+            Selection::document(document)?,
             imports,
             module,
             None,
@@ -573,7 +681,7 @@ impl CanonicalSourceFrontend {
 
     fn collect_checked_module(
         &self,
-        document: &DocumentSyntax,
+        selection: Selection,
         mut imports: crate::draft16::LinkedModuleImports<'_>,
         mut module: crate::draft16::Module,
         schemas: Option<&BTreeMap<String, SchemaDraft>>,
@@ -581,9 +689,11 @@ impl CanonicalSourceFrontend {
         mut output: ModuleExports<'_>,
         mut resolve: impl FnMut(&str, &str) -> Result<Option<(String, SchemaDraft)>, String>,
     ) -> Result<crate::draft16::Module, SourceSemanticError> {
-        reject_recovered_syntax(document)?;
-        let (mut units, mut exports) = (Vec::new(), Vec::new());
-        collect_document_units(document.syntax(), &mut units, &mut exports)?;
+        let Selection {
+            root,
+            units,
+            mut exports,
+        } = selection;
         module.declaration_preparation = exports.is_empty() && has_declarations(&units);
         // Value imports have already been selected and authorized by the
         // source resolver. The module checker still owns catalog calls and
@@ -601,7 +711,7 @@ impl CanonicalSourceFrontend {
                 package,
                 &units,
                 origin,
-                SourceSemanticAnchor::for_node(document.syntax()),
+                SourceSemanticAnchor::for_node(&root.source),
             )?;
         }
         let explicit_host = module.planning_reads.is_some() && !snapshot_only;
@@ -624,8 +734,8 @@ impl CanonicalSourceFrontend {
         if ordered {
             for file in imports.imports.files.drain(..) {
                 module
-                    .import_resolved(file, document.syntax(), &mut declarations)
-                    .map_err(|e| e.into_source(document.syntax()))?;
+                    .import_resolved(file, &root.source, &mut declarations)
+                    .map_err(|e| e.into_source(&root.source))?;
             }
         }
         // Enum definitions already have a canonical resolver and a durable
@@ -699,7 +809,7 @@ impl CanonicalSourceFrontend {
             })
         {
             return Err(internal(
-                SourceSemanticAnchor::for_node(document.syntax()),
+                SourceSemanticAnchor::for_node(&root.source),
                 "explicit host projections cannot detach a handler".into(),
             ));
         }
@@ -758,7 +868,7 @@ impl CanonicalSourceFrontend {
                     Ok(())
                 },
             )
-            .map_err(|error| error.into_source(document.syntax()))
+            .map_err(|error| error.into_source(&root.source))
     }
 }
 
@@ -1192,7 +1302,6 @@ fn compile_named_scope(
     name: &str,
     frontend: &CanonicalSourceFrontend,
 ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
-    let anchor = SourceSemanticAnchor::for_node(root);
     let mut units = Vec::new();
     let mut exports = Vec::new();
     let mut pending = vec![root.clone()];
@@ -1223,25 +1332,15 @@ fn compile_named_scope(
         let children: Vec<_> = node.children().collect();
         pending.extend(children.into_iter().rev());
     }
-    reject_isolated_nominal_declarations(&units)?;
-    compile_collected_document(
-        None,
-        owner,
-        anchor,
-        frontend,
+    Selection {
+        root: RetainedRoot {
+            source: root.clone(),
+            owner,
+        },
         units,
         exports,
-        None,
-        BTreeMap::new(),
-        false,
-        BTreeMap::new(),
-        &BTreeSet::new(),
-        &BTreeSet::new(),
-        &BTreeSet::new(),
-        None,
-        None,
-        None,
-    )
+    }
+    .isolated(frontend)
 }
 
 pub(super) fn compile_mika_section(
@@ -1259,25 +1358,15 @@ pub(super) fn compile_mika_section(
     let mut units = Vec::new();
     let mut exports = Vec::new();
     collect_document_units(body.syntax(), &mut units, &mut exports)?;
-    reject_isolated_nominal_declarations(&units)?;
-    compile_collected_document(
-        None,
-        section.scope_id(),
-        anchor,
-        frontend,
+    Selection {
+        root: RetainedRoot {
+            source: section.syntax().clone(),
+            owner: section.scope_id(),
+        },
         units,
         exports,
-        None,
-        BTreeMap::new(),
-        false,
-        BTreeMap::new(),
-        &BTreeSet::new(),
-        &BTreeSet::new(),
-        &BTreeSet::new(),
-        None,
-        None,
-        None,
-    )
+    }
+    .isolated(frontend)
 }
 
 fn reject_isolated_nominal_declarations(units: &[DocumentUnit]) -> Result<(), SourceSemanticError> {
@@ -3200,9 +3289,9 @@ pub(super) fn has_linked_exports(
 }
 
 pub(super) fn first_retained_root(
-    document: Option<&DocumentSyntax>,
+    document: Option<&SyntaxNode>,
 ) -> Result<&SyntaxNode, SourceSemanticError> {
-    document.map(AstNode::syntax).ok_or_else(|| {
+    document.ok_or_else(|| {
         internal(
             SourceSemanticAnchor {
                 document: DocumentId(0),
@@ -3402,8 +3491,10 @@ pub(super) fn compile_ordered_documents(
         }
         let mut local = frontend.clone();
         local.nominal_origin.clone_from(&root.nominal_origin);
+        let selection = Selection::document(&root.document)?;
+        roots.push((root.identity, name, selection.root.clone()));
         let module = local.collect_checked_module(
-            &root.document,
+            selection,
             imports,
             module,
             Some(&inputs),
@@ -3413,11 +3504,9 @@ pub(super) fn compile_ordered_documents(
         )?;
         local.check_projection_grants(
             &module,
-            &root.document,
             ProjectionResources::Resolved(&root.resource_writes),
         )?;
         program.link(module)?;
-        roots.push((root.identity, name, root.document.clone()));
         if root.publish_result {
             previous = Some(name);
         }

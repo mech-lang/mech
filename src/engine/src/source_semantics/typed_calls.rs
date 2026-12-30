@@ -456,8 +456,18 @@ impl CanonicalSourceFrontend {
         } else {
             Publication::Ordered(Requested::Prefix(requested))
         };
+        let selected = roots
+            .iter()
+            .map(|(id, name, document)| {
+                Ok((
+                    *id,
+                    *name,
+                    document_lowering::RetainedRoot::document(document)?,
+                ))
+            })
+            .collect::<Result<Vec<_>, SourceSemanticError>>()?;
         self.emit_checked_graph(
-            roots,
+            &selected,
             program,
             Some(catalog),
             options,
@@ -468,7 +478,7 @@ impl CanonicalSourceFrontend {
 
     pub(super) fn emit_checked_graph(
         &self,
-        roots: &[(usize, &str, DocumentSyntax)],
+        roots: &[(usize, &str, document_lowering::RetainedRoot)],
         program: &Program,
         catalog: Option<Arc<mech_core::FunctionCatalog>>,
         options: Optimizations,
@@ -484,7 +494,7 @@ impl CanonicalSourceFrontend {
                 .iter()
                 .filter(|r| requested.publishes(r.0))
                 .min_by_key(|r| r.0)
-                .map(|r| &r.2),
+                .map(|r| &r.2.source),
         )?;
         let anchor = SourceSemanticAnchor::for_node(source);
         let mut entries = Vec::with_capacity(roots.len());
@@ -523,12 +533,11 @@ impl CanonicalSourceFrontend {
             {
                 return Err(internal(anchor, "invalid resolved source identity".into()));
             }
-            reject_recovered_syntax(document)?;
-            let site = SourceSemanticAnchor::for_node(document.syntax());
+            let site = SourceSemanticAnchor::for_node(&document.source);
             let module = program
                 .module(name)
                 .ok_or_else(|| internal(site, format!("unlinked entry {name}")))?;
-            if !module.matches_source(document.syntax())
+            if !module.matches_source(&document.source)
                 || module.ieee_intermediates != self.ieee_intermediates
             {
                 return Err(SourceSemanticError {
@@ -609,7 +618,7 @@ impl CanonicalSourceFrontend {
             inliner.builder.checked_contexts = self
                 .checked_contexts
                 .as_ref()
-                .filter(|records| records.belongs_to(doc))
+                .filter(|records| records.belongs_to(&doc.source))
                 .cloned();
         }
         inliner.builder.collection_identities = options.tagging;
@@ -860,7 +869,7 @@ impl<'a, 'd> Inliner<'a, 'd> {
 
     fn emit_documents(
         mut self,
-        entries: &[(usize, bool, &'a Module, &'d DocumentSyntax)],
+        entries: &[(usize, bool, &'a Module, &'d document_lowering::RetainedRoot)],
         publication: Publication<'_>,
         projection: Option<&mut output_projection::InputDefaults>,
     ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
@@ -910,7 +919,7 @@ impl<'a, 'd> Inliner<'a, 'd> {
                     .samples
                     .retain(|name, _| !name.starts_with('@'));
             }
-            self.source = document.syntax();
+            self.source = &document.source;
             self.builder.anchor = SourceSemanticAnchor::for_node(self.source);
             self.builder.local_fsms.clear();
             self.builder.install_machines(module);
@@ -937,10 +946,7 @@ impl<'a, 'd> Inliner<'a, 'd> {
                 && projection.is_none()
                 && self.builder.retained_result_boundary.is_none()
             {
-                return document_lowering::finish_declarations(
-                    self.builder,
-                    document_root.scope_id(),
-                );
+                return document_lowering::finish_declarations(self.builder, document_root.owner);
             }
             let last = self.emit_body(
                 module,
@@ -1105,7 +1111,7 @@ impl<'a, 'd> Inliner<'a, 'd> {
                     );
                 }
                 self.builder
-                    .publish_interactive_binding(name, edge, document_root.syntax());
+                    .publish_interactive_binding(name, edge, &document_root.source);
             }
         }
         self.builder
@@ -1125,7 +1131,7 @@ impl<'a, 'd> Inliner<'a, 'd> {
         graph.callback_selectors = edges.selectors;
         graph.output_keys = output_keys;
         if matches!(publication, Publication::Document(..)) {
-            graph.document_owner = Some(document_root.scope_id());
+            graph.document_owner = Some(document_root.owner);
         }
         graph.document_outputs = document_outputs.into_boxed_slice();
         graph.document_exports = document_exports.into_boxed_slice();
