@@ -45,6 +45,10 @@ pub(in crate::native_artifact) enum Recipe {
         operands: Box<[Value]>,
         output: Value,
     },
+    RequireFiniteMatrix {
+        source: Value,
+        output: Value,
+    },
     Pending(Primitive),
     None,
 }
@@ -110,6 +114,20 @@ pub(in crate::native_artifact) fn derive(
             operands,
             output,
         } => match template.primitive() {
+            Primitive::MatrixRequireFinite => {
+                let [source] = operands.as_ref() else {
+                    return Err(backend("compact finite check requires one matrix"));
+                };
+                // The native template certifies the same F64 schema on both
+                // edges. Compact projections may have an inline layout instead.
+                let ty = layout.ty(source.get());
+                if ty != layout.ty(output.get()) || !ty.element().is_ok_and(|element| {
+                    matches!(element.kind, LayoutKind::Scalar { bytes: 8, float: true, .. })
+                }) {
+                    return Ok(Recipe::Pending(Primitive::MatrixRequireFinite));
+                }
+                Recipe::RequireFiniteMatrix { source: *source, output: *output }
+            }
             operation @ (Primitive::StringEqual | Primitive::StringNotEqual) => {
                 if operands.len() != 2
                     || operands

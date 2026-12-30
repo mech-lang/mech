@@ -2,6 +2,7 @@
 //! actual SSA values and must dominate the use; no memory contents are assumed.
 use super::*;
 use cranelift_codegen::dominator_tree::DominatorTree;
+use cranelift_codegen::flowgraph::ControlFlowGraph;
 
 type Facts = BTreeMap<Value, Vec<(Block, u64)>>;
 
@@ -61,8 +62,10 @@ fn selected_extreme(f: &Function, arg: Value, a: Value, b: Value) -> Option<O> {
     }
 }
 
+#[derive(Clone, Copy)]
 pub(super) struct Query<'a> {
     pub function: &'a Function,
+    pub cfg: &'a ControlFlowGraph,
     pub domtree: &'a DominatorTree,
     pub known: &'a BTreeMap<Value, u64>,
     pub upper: &'a Facts,
@@ -160,6 +163,11 @@ impl Query<'_> {
                     range.low = range.low.max(inferred.low);
                     range.high = range.high.min(inferred.high);
                 }
+            } else if let ValueDef::Param(block, slot) = f.dfg.value_def(value)
+                && let Some(inferred) = self.incoming(block, slot, depth - 1, steps)
+            {
+                range.low = range.low.max(inferred.low);
+                range.high = range.high.min(inferred.high);
             }
         }
         if let Some(&high) = self.known.get(&value) {
@@ -182,6 +190,43 @@ impl Query<'_> {
         } else {
             range
         }
+    }
+
+    fn incoming(&self, block: Block, slot: usize, depth: usize, steps: &mut usize) -> Option<Range> {
+        let f = self.function;
+        if Some(block) == f.layout.entry_block() {
+            return None;
+        }
+        let mut joined: Option<Range> = None;
+        for predecessor in self.cfg.pred_iter(block) {
+            if !self.domtree.is_reachable(predecessor.block) {
+                continue;
+            }
+            // A predecessor's bound applies to its argument on that edge.
+            // Union all incoming ranges before applying the result at the join.
+            let query = Self {
+                at: predecessor.block,
+                ..*self
+            };
+            for call in f.dfg.insts[predecessor.inst]
+                .branch_destination(&f.dfg.jump_tables, &f.dfg.exception_tables)
+            {
+                if call.block(&f.dfg.value_lists) != block {
+                    continue;
+                }
+                *steps = steps.checked_sub(1)?;
+                let argument = call.args(&f.dfg.value_lists).nth(slot)?.as_value()?;
+                let range = query.value(argument, depth, steps);
+                joined = Some(joined.map_or(range, |prior| Range {
+                    low: prior.low.min(range.low),
+                    high: prior.high.max(range.high),
+                }));
+                if joined == Some(Range::full()) {
+                    return joined;
+                }
+            }
+        }
+        joined
     }
 
     fn binary(opcode: O, a: Range, b: Range, bits: u32, modular_addition: bool) -> Option<Range> {

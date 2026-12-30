@@ -37,7 +37,7 @@ pub(super) struct AdmittedProjection<'a> {
 /// Check a staged result bank before its owner can be published. The caller
 /// has proved that all cells are initialized and that any deferred exceptional
 /// cell persists until this boundary.
-pub(super) fn require_finite_bank(
+pub(in crate::native_artifact::program) fn require_finite_bank(
     b: &mut FunctionBuilder<'_>,
     base: Value,
     elements: u64,

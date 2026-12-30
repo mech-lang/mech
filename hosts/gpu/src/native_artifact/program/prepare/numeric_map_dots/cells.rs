@@ -1,10 +1,14 @@
 //! Closed, piecewise typed cell expressions. These source facts carry no
 //! current owner, pointer, admission, scratch or publication authority.
-//! The final F64 cell is the only externally visible FP observation. One
+//! Each checked F64 intermediate must be covered by the final cell mask. One
 //! F64 comparison may select already evaluated expressions. Other source
 //! control uses U64 predicates and every admitted arithmetic operation is total. This
 //! permits result-boundary validation while retaining every source operation.
 use super::*;
+
+#[path = "grouped_cells.rs"]
+mod grouped;
+pub(in crate::native_artifact) use grouped::Grouping;
 
 #[path = "domains.rs"]
 mod domains;
@@ -332,13 +336,43 @@ impl Path {
         }
     }
 }
-struct Expression<'a> {
+struct Expression<'a, 'g> {
     source: affine::Builder<'a>,
+    groups: Option<&'g mut grouped::Groups>,
     nodes: BTreeMap<u32, usize>,
+    finite_checks: Vec<usize>,
     values: Vec<CellValue>,
     reads: Vec<Operand>,
 }
-impl Expression<'_> {
+impl Expression<'_, '_> {
+    // The emitter validates every final cell before publication and replays
+    // the checked source on failure. A finite sum, difference or product
+    // proves both operands finite. A finite quotient only proves its numerator
+    // finite, since division by infinity can produce zero.
+    fn checks_covered_by_result(&self, result: usize) -> bool {
+        use NativeScalarOp::*;
+        if self.finite_checks.is_empty() {
+            return true;
+        }
+        let mut finite = vec![false; self.values.len()];
+        finite[result] = true;
+        for (at, node) in self.values.iter().enumerate().rev() {
+            if !finite[at] {
+                continue;
+            }
+            match *node {
+                CellValue::Unary(F64Neg | F64Sqrt, input)
+                | CellValue::Binary(F64Div, [input, _]) => finite[input] = true,
+                CellValue::Binary(F64Add | F64Sub | F64Mul, [a, b]) => {
+                    finite[a] = true;
+                    finite[b] = true;
+                }
+                _ => {}
+            }
+        }
+        self.finite_checks.iter().all(|&at| finite[at])
+    }
+
     fn value(&mut self, value: u32, depth: usize) -> Option<usize> {
         if depth > 32
             || self.source.plan.values().get(value as usize)?.scalar_kind()
@@ -372,7 +406,11 @@ impl Expression<'_> {
                     return Some(at);
                 }
                 Action::LibraryCall { .. } => {
-                    let operand = self.source.read(value, depth + 1)?;
+                    let operand = if let Some(groups) = &mut self.groups {
+                        groups.read(&mut self.source, value, depth + 1)?
+                    } else {
+                        self.source.read(value, depth + 1)?
+                    };
                     let at = self.reads.len();
                     self.reads.push(operand);
                     CellValue::Read(at)
@@ -380,6 +418,12 @@ impl Expression<'_> {
                 Action::Scalar(Scalar::Primitive { op, operands, .. }) => {
                     use NativeScalarOp::*;
                     match (*op, &operands[..]) {
+                        (F64RequireFinite, [a]) => {
+                            let at = self.value(a.get(), depth + 1)?;
+                            self.finite_checks.push(at);
+                            self.nodes.insert(value, at);
+                            return Some(at);
+                        }
                         (F64Neg | F64Sqrt, [a]) => {
                             CellValue::Unary(*op, self.value(a.get(), depth + 1)?)
                         }
@@ -403,15 +447,26 @@ impl Expression<'_> {
     }
 }
 fn expression(plan: &Plan, region: &Region, path: &Path) -> Option<ClosedPath> {
+    expression_with_groups(plan, region, path, None)
+}
+
+fn expression_with_groups(
+    plan: &Plan,
+    region: &Region,
+    path: &Path,
+    groups: Option<&mut grouped::Groups>,
+) -> Option<ClosedPath> {
     let mut selected = region.clone();
     selected.body = path.sites.clone();
     let mut e = Expression {
+        groups,
         source: affine::Builder::new(
             plan,
             &selected,
             region.rectangle.as_ref().map(|r| r.inner_element),
         )?,
         nodes: BTreeMap::new(),
+        finite_checks: Vec::new(),
         values: Vec::new(),
         reads: Vec::new(),
     };
@@ -451,6 +506,9 @@ fn expression(plan: &Plan, region: &Region, path: &Path) -> Option<ClosedPath> {
         }
     }
     let result = e.value(region.result, 0)?;
+    if !e.checks_covered_by_result(result) {
+        return None;
+    }
     // A complete source closure is mandatory: unused checked integer work,
     // hidden library calls, allocations and effects cannot disappear.
     for &site in &path.sites {

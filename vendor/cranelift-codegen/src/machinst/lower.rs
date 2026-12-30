@@ -324,26 +324,46 @@ pub struct Lower<'func, I: VCodeInst> {
 /// merged all of its operand tree, a given op could be codegen'd in more than
 /// one place.
 ///
-/// To compute this, we first consider direct uses. At this point
-/// `Unused` answers are correct, `Multiple` answers are correct, but
-/// some `Once`s may change to `Multiple`s. Then we propagate
-/// `Multiple` transitively using a workqueue/fixpoint algorithm.
+/// Direct counting and propagation are interleaved. Keep the direct count
+/// when multiplicity reaches an operand through its user. For example, a
+/// multiply feeding a shared sum can still be folded into the addition.
+/// Both inherited states are Multiple for all code-motion decisions.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ValueUseState {
     /// Not used at all.
     Unused,
     /// Used exactly once.
     Once,
-    /// Used multiple times.
+    /// Multiple transitively, before the direct user was scanned.
+    InheritedPending,
+    /// Multiple transitively, with one direct reference so far.
+    InheritedOnce,
+    /// Multiple direct references (or an implicitly shared value).
     Multiple,
 }
 
 impl ValueUseState {
+    fn multiple(self) -> bool {
+        matches!(
+            self,
+            Self::InheritedPending | Self::InheritedOnce | Self::Multiple
+        )
+    }
+
+    fn mark_inherited(&mut self) {
+        *self = match *self {
+            Self::Unused => Self::InheritedPending,
+            Self::Once => Self::InheritedOnce,
+            other => other,
+        };
+    }
+
     /// Add one use.
     fn inc(&mut self) {
         let new = match self {
             Self::Unused => Self::Once,
-            Self::Once | Self::Multiple => Self::Multiple,
+            Self::InheritedPending => Self::InheritedOnce,
+            Self::Once | Self::InheritedOnce | Self::Multiple => Self::Multiple,
         };
         *self = new;
     }
@@ -1229,6 +1249,16 @@ impl<'func, I: VCodeInst> Lower<'func, I> {
         Ok(vcode)
     }
 
+    /// Direct references only. This is a cost heuristic for combining pure
+    /// operations. It cannot authorize sinking side effects or moving loads.
+    #[cfg(feature = "arm64")]
+    pub(crate) fn has_one_direct_use(&self, val: Value) -> bool {
+        matches!(
+            self.value_ir_uses[val],
+            ValueUseState::Once | ValueUseState::InheritedOnce
+        )
+    }
+
     pub fn value_is_unused(&self, val: Value) -> bool {
         match self.value_ir_uses[val] {
             ValueUseState::Unused => true,
@@ -1325,7 +1355,7 @@ fn compute_use_states(
             trace!("arg {} used, old state {:?}, new {:?}", arg, old, new);
 
             // On transition to Multiple, do DFS.
-            if old == ValueUseState::Multiple || new != ValueUseState::Multiple {
+            if old.multiple() || !new.multiple() {
                 continue;
             }
             if let Some(iter) = uses(arg) {
@@ -1335,18 +1365,18 @@ fn compute_use_states(
                 if let Some(value) = iter.next() {
                     debug_assert!(f.dfg.value_is_real(value));
                     trace!(" -> DFS reaches {}", value);
-                    if value_ir_uses[value] == ValueUseState::Multiple {
+                    if value_ir_uses[value].multiple() {
                         // Truncate DFS here: no need to go further,
                         // as whole subtree must already be Multiple.
                         // With debug asserts, check one level of
                         // that invariant at least.
                         debug_assert!(uses(value).into_iter().flatten().all(|arg| {
                             debug_assert!(f.dfg.value_is_real(arg));
-                            value_ir_uses[arg] == ValueUseState::Multiple
+                            value_ir_uses[arg].multiple()
                         }));
                         continue;
                     }
-                    value_ir_uses[value] = ValueUseState::Multiple;
+                    value_ir_uses[value].mark_inherited();
                     trace!(" -> became Multiple");
                     if let Some(iter) = uses(value) {
                         stack.push(iter);
@@ -1762,6 +1792,25 @@ mod tests {
         assert_eq!(uses[v3], ValueUseState::Once);
         assert_eq!(uses[v4], ValueUseState::Once);
         assert_eq!(uses[v5], ValueUseState::Once);
+    }
+
+    #[test]
+    fn multiplicity_preserves_direct_references_in_either_scan_order() {
+        for propagate_first in [false, true] {
+            let mut state = ValueUseState::Unused;
+            if propagate_first {
+                state.mark_inherited();
+                assert!(state.multiple());
+                state.inc();
+            } else {
+                state.inc();
+                state.mark_inherited();
+            }
+            assert_eq!(state, ValueUseState::InheritedOnce);
+            assert!(state.multiple());
+            state.inc();
+            assert_eq!(state, ValueUseState::Multiple);
+        }
     }
 
     #[test]

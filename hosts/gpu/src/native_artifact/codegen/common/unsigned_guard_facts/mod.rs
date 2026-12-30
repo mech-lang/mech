@@ -104,14 +104,51 @@ fn comparison(
     ))
 }
 
-fn addition(function: &Function, sum: Value, base: Value) -> Option<u64> {
+/// A nonzero bitwise AND requires every operand to be nonzero. A zero
+/// bitwise OR requires every operand to be zero. The opposite edges imply
+/// neither fact. Keep the visit budget finite even for a shared value DAG.
+fn implied_comparisons(
+    function: &Function,
+    arg: Value,
+    truth: bool,
+) -> impl Iterator<Item = (IntCC, Operand, Operand)> + '_ {
+    let connective = if truth { O::Band } else { O::Bor };
+    let mut pending = Vec::new();
+    let mut current = Some(arg);
+    let mut budget = 32;
+    std::iter::from_fn(move || {
+        while budget > 0 {
+            budget -= 1;
+            let value = current.take().or_else(|| pending.pop())?;
+            match definition(function, value) {
+                Some(D::Binary { opcode, args }) if *opcode == connective => {
+                    current = Some(args[0]);
+                    pending.push(args[1]);
+                }
+                Some(D::Unary {
+                    opcode: O::Uextend,
+                    arg,
+                }) => current = Some(*arg),
+                _ => {
+                    if let Some(test) = comparison(function, value, truth, 8) {
+                        return Some(test);
+                    }
+                }
+            }
+        }
+        None
+    })
+}
+
+fn addition(function: &Function, sum: Value, base: Value) -> Option<Operand> {
     if let D::BinaryImm64 {
         opcode: O::IaddImm,
         arg,
         imm,
     } = *definition(function, sum)?
     {
-        return (function.dfg.resolve_aliases(arg) == base).then_some(imm.bits() as u64);
+        return (function.dfg.resolve_aliases(arg) == base)
+            .then_some(Operand::Constant(imm.bits() as u64));
     }
     let D::Binary {
         opcode: O::Iadd,
@@ -122,9 +159,9 @@ fn addition(function: &Function, sum: Value, base: Value) -> Option<u64> {
     };
     let [a, b] = args.map(|v| function.dfg.resolve_aliases(v));
     if a == base {
-        Some(intrinsic_upper_bound(function, b, 8))
+        Some(Operand::Value(b))
     } else if b == base {
-        Some(intrinsic_upper_bound(function, a, 8))
+        Some(Operand::Value(a))
     } else {
         None
     }
@@ -366,6 +403,7 @@ pub(in crate::native_artifact) fn optimize_with_ranges(
                     lower: &BTreeMap<Value, Vec<(Block, u64)>>| {
         intervals::Query {
             function,
+            cfg: &context.cfg,
             domtree: &context.domtree,
             known: &known_ranges,
             upper,
@@ -386,7 +424,12 @@ pub(in crate::native_artifact) fn optimize_with_ranges(
         let D::Brif { arg, blocks, .. } = function.dfg.insts[inst] else {
             continue;
         };
-        for (truth, call) in [(true, blocks[0]), (false, blocks[1])] {
+        let conditions = [(true, blocks[0]), (false, blocks[1])]
+            .into_iter()
+            .flat_map(|(truth, call)| {
+                implied_comparisons(function, arg, truth).map(move |test| (call, test))
+            });
+        for (call, (cond, a, b)) in conditions {
             let target = call.block(&function.dfg.value_lists);
             // A sole incoming edge makes the chosen comparison true on every
             // entry to this block. Block dominance then carries that fact to
@@ -397,9 +440,6 @@ pub(in crate::native_artifact) fn optimize_with_ranges(
             {
                 continue;
             }
-            let Some((cond, a, b)) = comparison(function, arg, truth, 8) else {
-                continue;
-            };
             // Record an exact non-wrapping relation at its sole success edge.
             // Dynamic addends only prove base<=sum; subtract an increment only
             // when the actual instruction has that exact constant addend.
@@ -412,26 +452,8 @@ pub(in crate::native_artifact) fn optimize_with_ranges(
                     _ => None,
                 };
                 if let Some((sum, base)) = pair {
-                    if addition(function, sum, base).is_some() {
-                        let exact = match definition(function, sum) {
-                            Some(D::BinaryImm64 {
-                                opcode: O::IaddImm,
-                                imm,
-                                ..
-                            }) => Some(imm.bits() as u64),
-                            Some(D::Binary {
-                                opcode: O::Iadd,
-                                args,
-                            }) => {
-                                let [x, y] = args.map(|v| function.dfg.resolve_aliases(v));
-                                if x == base {
-                                    constant(function, y)
-                                } else {
-                                    constant(function, x)
-                                }
-                            }
-                            _ => None,
-                        };
+                    if let Some(addend) = addition(function, sum, base) {
+                        let exact = addend.constant(function);
                         checked_adds.push((target, base, sum, exact.unwrap_or(0)));
                     }
                 }
@@ -503,6 +525,9 @@ pub(in crate::native_artifact) fn optimize_with_ranges(
             for (at, bound) in entries {
                 if let Some(bound) = bound.checked_add(offset) {
                     changed |= insert_bound(&mut upper, &mut facts, base, at, bound);
+                    // With no wrap in the inverse translation, the original
+                    // word is at least the offset as well as at most bound.
+                    changed |= insert_lower(&mut lower, &mut facts, base, at, offset);
                 }
             }
         }
@@ -557,7 +582,8 @@ pub(in crate::native_artifact) fn optimize_with_ranges(
         let Some(increment) = addition(function, sum, base) else {
             continue;
         };
-        let limit = u64::MAX - increment;
+        // A dominating coordinate check can constrain either addend.
+        let limit = u64::MAX - at_range(increment, block, &upper, &lower).high;
         if at_range(Operand::Value(base), block, &upper, &lower).high <= limit {
             let call = blocks[success];
             changes.push((

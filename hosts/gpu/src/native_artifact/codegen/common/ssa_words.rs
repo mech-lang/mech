@@ -330,6 +330,21 @@ impl Words {
             }
         }
     }
+    /// Load the packed word directly into its floating SSA home when present.
+    #[cfg(feature = "canonical-native-program")]
+    pub(in crate::native_artifact) fn load_f64_home(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        slot: usize,
+        address: Value,
+    ) -> bool {
+        let Home::FloatVariable(variable) = self.variables[&slot].0 else {
+            return false;
+        };
+        let value = b.ins().load(types::F64, MemFlags::new(), address, 0);
+        b.def_var(variable, value);
+        true
+    }
     pub(in crate::native_artifact) fn spill_all(
         &self,
         b: &mut FunctionBuilder<'_>,

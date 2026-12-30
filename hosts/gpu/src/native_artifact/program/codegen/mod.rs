@@ -92,6 +92,8 @@ pub(in crate::native_artifact) mod numeric_map;
 #[cfg(feature = "canonical-native-program")]
 mod numeric_map_dots;
 #[cfg(feature = "canonical-native-program")]
+pub(super) use numeric_map_dots::emit_ordered_square_fold;
+#[cfg(feature = "canonical-native-program")]
 pub(in crate::native_artifact::program) use numeric_map_dots::row_selection::copy_rows as copy_diagonal_rows;
 #[cfg(feature = "canonical-native-program")]
 pub(super) mod numeric_phase_maps;
@@ -101,6 +103,8 @@ mod numeric_phase_row_prefix;
 mod numeric_phase_magnitude;
 #[cfg(feature = "canonical-native-program")]
 mod projection_schedule;
+#[cfg(feature = "canonical-native-program")]
+pub(super) use projection_schedule::require_finite_bank;
 #[cfg(feature = "canonical-native-program")]
 mod numeric_paired_maps;
 #[cfg(feature = "canonical-native-program")]
@@ -126,6 +130,8 @@ mod numeric_loop_windows;
 mod numeric_traversal;
 #[cfg(feature = "canonical-native-program")]
 mod ordered_reduction;
+#[cfg(feature = "canonical-native-program")]
+pub(super) mod ordered_rows;
 
 #[cfg(feature = "canonical-native-program")]
 mod fixed_keys;

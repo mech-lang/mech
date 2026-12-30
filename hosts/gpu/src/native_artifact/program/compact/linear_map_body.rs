@@ -1,4 +1,4 @@
-//! Closed scalar maps use a synchronous numeric leaf. The caller owns the
+//! Closed numeric maps use synchronous compiled leaves. The caller owns the
 //! immutable bindings and the private result, including all replay and cleanup.
 use super::*;
 use crate::native_artifact::compiler::offset;
@@ -15,11 +15,16 @@ fn define<M: Module>(
     module: &mut M,
     plan: &Plan,
     region: &Region,
+    fold_squares: bool,
 ) -> Result<cranelift_module::FuncId, NativeCompileError> {
     let mut signature = module.make_signature();
     // Range start or borrowed stream, cell count, bindings, private result.
     signature.params = vec![AbiParam::new(types::I64); 4];
-    signature.returns.push(AbiParam::new(types::I64));
+    signature.returns.push(AbiParam::new(types::I64)); // declined
+    if fold_squares {
+        signature.params.push(AbiParam::new(types::I64)); // output capacity
+        signature.returns.extend([AbiParam::new(types::I8), AbiParam::new(types::F64)]);
+    }
     let function = module.declare_anonymous_function(&signature).map_err(backend)?;
     let mut context = module.make_context();
     context.func.signature = signature;
@@ -30,9 +35,10 @@ fn define<M: Module>(
     b.set_cold_block(miss);
     b.append_block_params_for_function_params(entry);
     b.switch_to_block(entry);
-    let [source, count, packet, output] = b.block_params(entry)[..] else {
+    let [source, count, packet, output, ..] = b.block_params(entry)[..] else {
         unreachable!("fixed compact numeric leaf signature")
     };
+    let capacity = fold_squares.then(|| b.block_params(entry)[4]);
     let mut word = 0;
     let mut load = |b: &mut FunctionBuilder<'_>| -> Result<Value, NativeCompileError> {
         let at = offset(word)?;
@@ -49,7 +55,12 @@ fn define<M: Module>(
     } else {
         CompactMapInput::Values { data: source, count }
     };
-    let bytes = b.ins().imul_imm(count, 8);
+    let bytes = capacity.unwrap_or_else(|| b.ins().imul_imm(count, 8));
+    // The outlined producer owns a fresh +0 sum and visits the complete
+    // rectangular result before it can publish either value.
+    let squares = fold_squares.then(|| {
+        MapSquares::declare(&mut b).check_sum_at_exit()
+    });
     emit_compact_map(
         &mut b, region, plan, input, &matrices, &captures,
         Some(CompactMapOutput {
@@ -58,14 +69,27 @@ fn define<M: Module>(
             write_back: None,
             deferred: false,
             current_rectangle: None,
+            squares,
         }),
         None, miss,
     )?;
     let complete = b.ins().iconst(types::I64, 0);
-    b.ins().return_(&[complete]);
+    if let Some(squares) = squares {
+        let valid = b.use_var(squares.valid);
+        let sum = b.use_var(squares.sum);
+        b.ins().return_(&[complete, valid, sum]);
+    } else {
+        b.ins().return_(&[complete]);
+    }
     b.switch_to_block(miss);
     let declined = b.ins().iconst(types::I64, 1);
-    b.ins().return_(&[declined]);
+    if fold_squares {
+        let invalid = b.ins().iconst(types::I8, 0);
+        let sum = b.ins().f64const(0.0);
+        b.ins().return_(&[declined, invalid, sum]);
+    } else {
+        b.ins().return_(&[declined]);
+    }
     b.seal_all_blocks();
     b.finalize();
     module.define_function(function, &mut context).map_err(backend)?;
@@ -82,9 +106,10 @@ pub(super) fn call<M: Module>(
     matrices: &[[Value; MATRIX_WORDS]],
     captures: &BTreeMap<u32, Value>,
     result: Value,
+    squares: Option<(Value, MapSquares)>,
     miss: Block,
 ) -> Result<(), NativeCompileError> {
-    let body = define(module, plan, region)?;
+    let body = define(module, plan, region, squares.is_some())?;
     let body = module.declare_func_in_func(body, b.func);
     let capture_words = region.captures.iter().map(|id| captures[id]);
     for (word, value) in matrices.iter().flatten().copied().chain(capture_words).enumerate() {
@@ -95,10 +120,19 @@ pub(super) fn call<M: Module>(
         CompactMapInput::Range { first, count } => (first, count),
         CompactMapInput::Values { data, count } => (data, count),
     };
-    let call = b.ins().call(body, &[source, count, packet, result]);
+    let mut args = vec![source, count, packet, result];
+    args.extend(squares.map(|(bytes, _)| bytes));
+    let call = b.ins().call(body, &args);
     let status = b.inst_results(call)[0];
     let done = b.create_block();
     b.ins().brif(status, miss, &[], done, &[]);
     b.switch_to_block(done);
+    if let Some((_, state)) = squares {
+        let [_, valid, sum] = b.inst_results(call)[..] else {
+            unreachable!("ordered square map returns validity and sum")
+        };
+        b.def_var(state.valid, valid);
+        b.def_var(state.sum, sum);
+    }
     Ok(())
 }

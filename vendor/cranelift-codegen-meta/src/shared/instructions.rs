@@ -864,6 +864,27 @@ pub(crate) fn define(
         .can_store(),
     );
 
+    let i32x4: &TypeVar = &LaneType::from(types::Int::I32).by(4).into();
+    ig.push(
+        Inst::new(
+            "store_widened_i32x4_pair",
+            r#"
+        Sign-extend eight I32 lanes to I64 and store them at p + Offset.
+        The four lanes of lo precede the four lanes of hi. The whole span
+        must support the supplied flags. This operation is used by AArch64.
+        "#,
+            &formats.store_pair,
+        )
+        .operands_in(vec![
+            Operand::new("MemFlags", &imm.memflags),
+            Operand::new("lo", i32x4),
+            Operand::new("hi", i32x4),
+            Operand::new("p", iAddr),
+            Operand::new("Offset", &imm.offset32),
+        ])
+        .can_store(),
+    );
+
     let iExt8 = &TypeVar::new(
         "iExt8",
         "An integer type with more than 8 bits",

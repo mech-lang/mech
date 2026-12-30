@@ -23,6 +23,15 @@ pub(super) use compact_vectors::{OpposingDot, ReflectedDotCarry, ReflectedDotUpd
 pub(in crate::native_artifact) use compact_vectors::ReflectedPrefix;
 pub(super) use cells::SameCell;
 pub(super) mod paired_terms;
+
+pub(in crate::native_artifact::program) fn emit_ordered_square_fold(
+    b: &mut FunctionBuilder<'_>,
+    data: Value,
+    count: Value,
+    seed: Value,
+) -> Value {
+    paired_terms::emit_square_from(b, data, count, seed)
+}
 pub(in crate::native_artifact::program) mod row_selection;
 mod streams;
 mod windows;
