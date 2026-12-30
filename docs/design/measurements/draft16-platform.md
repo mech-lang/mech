@@ -8109,6 +8109,73 @@ git ls-tree -r --name-only 7e6bf7f6fa -- src/engine/src/source_semantics/ | grep
 python3 "$HANDOFF/landing/stack_audit.py" --retirement HEAD
 ```
 
+### Collecting scalar sets into rows
+
+[Issue #1034](https://github.com/mech-lang/mech/issues/1034) remains
+open. At `19c538eed8` the checked path rejected a sequence receiver
+for a set during aggregate conversion. A local annotation also stopped
+at `CheckedCast::new`. In `c05afdc1ed`, both `CheckedCast::initializer`
+and `CheckedCast::new` call `collect_set`. For a compatible scalar key
+and an open row, the plan records a single row and a fresh width.
+The verifier recomputes that decision. It rejects a forged fixed width
+even when the set literal happens to have that many elements.
+
+`Scalars::checked_value`, local casts and typed generators now use
+`Scalars::checked_cast` in place of three separate calls to
+`apply_resolved_conversion`. The collection case goes through
+`conform_schema_draft` to the existing `SemanticBuilder::set_row`.
+The builder owns ordering and the output width. The two forms preserve
+canonical order and deduplication. An empty selection produces a row
+with zero columns. The controls exercised both optimization settings
+and both original and decoded artifacts.
+
+The local native run went from 56 passed, 18 failed and two ignored to
+57 passed, 17 failed and two ignored. The standalone recursive word
+sequence and direct set case now passes. Across the full comparison
+from `3acbae73f9`, 19 of the 36 failures recovered and no previous pass
+failed. In the set algebra example the diagnostic moved from
+the receiving declaration to native lowering of `set/difference`.
+The result bound refers to a parameter while the left input is a union
+with a sum as its bound. In two other examples the attempted conversion
+has optional numeric keys. This change does not discard absent values
+or bypass the native schema checks. [#1055](https://github.com/mech-lang/mech/issues/1055)
+tracks the remaining native work.
+
+The production engine passed 1,560 tests. The runtime passed 1,790
+including 391 graph tests, with a manual profiler ignored.
+Both architecture scripts and 81 architecture tests passed. The ledger
+audit verified references for 577 completed rows. The new partial row
+was checked against three test definitions and their passing logs.
+A separate copy with the four direct entry points redirected passed
+1,372 and failed 188. Both new cases passed. The same 188 names failed
+as before, but `sequence_annotations_collect_runtime_sized_set_algebra_results`
+moved from an incompatible aggregate to missing visibility of
+`set/difference` in the experimental entry. The experiment is absent
+from the production tree.
+The retirement audit still identifies the three remaining files
+and three call or definition sites. Those files total 5,520 lines
+against 4,754 across seven files at `7e6bf7f6fa`.
+
+Production added 107 lines and removed 47. Tests added 62 and
+removed one, including inline verifier controls.
+`git diff --numstat 19c538eed8 c05afdc1ed` produced the following.
+
+```text
+7  2  src/engine/src/draft16/aggregate.rs
+9  1  src/engine/src/draft16/eval.rs
+42  11  src/engine/src/draft16/instruction.rs
+4  4  src/engine/src/draft16/mod.rs
+39  1  src/engine/src/draft16/verify.rs
+1  6  src/engine/src/source_semantics/typed_aggregates.rs
+44  23  src/engine/src/source_semantics/typed_scalar.rs
+23  0  src/engine/tests/canonical_source_semantics.rs
+```
+
+The engine, runtime and native artifact runs used the same commands,
+features and toolchains as the [preceding checks](#reproduction). The set cases are in
+`canonical_source_semantics`, the engine library and
+`canonical_hosted_artifact`. Hosted CI remains deferred.
+
 ### CI before the provider changes
 
 The [pull request run](https://github.com/mech-lang/mech/actions/runs/52577337185)
