@@ -45,7 +45,32 @@ pub(super) fn binding_pattern(
 
 impl Module {
     pub(super) fn resolve_operand(&self, n: &Node) -> CheckResult<Expr> {
-        self.resolve_expression(n).map_err(|error| error.at(n))
+        // Wrappers carry no operand decision. Walk them without keeping a
+        // full expression frame for every pair of parentheses. A match or
+        // any non-singleton still needs its own dispatch and diagnostic.
+        let mut current = n.clone();
+        while matches!(
+            current.kind(),
+            K::Expression
+                | K::Structure
+                | K::ParentheticalExpression
+                | K::MatrixColumn
+                | K::CallArgument
+                | K::FormulaSubscript
+                | K::RangeSubscript
+                | K::Table
+                | K::Pattern
+                | K::ComprehensionQualifier
+        ) {
+            let mut children = current.children();
+            let Some(inner) = children.next() else { break };
+            if children.next().is_some() {
+                break;
+            }
+            current = inner;
+        }
+        self.resolve_expression(&current)
+            .map_err(|error| error.at(&current))
     }
 
     fn resolve_expression(&self, n: &Node) -> CheckResult<Expr> {
@@ -83,19 +108,6 @@ impl Module {
                 .collect::<CheckResult<Vec<_>>>()
         };
         Ok(match (n.kind(), parts) {
-            (
-                K::Expression
-                | K::Structure
-                | K::ParentheticalExpression
-                | K::MatrixColumn
-                | K::CallArgument
-                | K::FormulaSubscript
-                | K::RangeSubscript
-                | K::Table
-                | K::Pattern
-                | K::ComprehensionQualifier,
-                [inner],
-            ) => return expr(inner),
             (K::Expression, [subject, arms @ ..])
                 if !arms.is_empty() && arms.iter().all(|a| a.kind() == K::MatchArm) =>
             {
