@@ -142,6 +142,10 @@ class ProgramArtifactContractTests(unittest.TestCase):
                 self.assert_owner_rejects("fn compile_canonical_graph_document(", call, "alternate")
         self.assert_owner_rejects("fn lower_document_bindings(", "bind_canonical_live_reads", "unchecked_reads")
         self.assert_owner_rejects("fn admit_document_inputs(", "canonical_document_requests", "unchecked")
+        self.assert_owner_rejects("fn admit_document_inputs(", "materialize_inline_context_imports", "unchecked")
+        for token in ("resolve_optional", "context_export", "register_context_import"):
+            with self.subTest(token=token):
+                self.assert_owner_rejects("fn materialize_inline_context_imports(", token, "unchecked")
 
     def test_linked_dispatch_depends_on_the_resolved_graph(self) -> None:
         owner = "fn compile_canonical_graph_document("
@@ -261,6 +265,7 @@ class ProgramArtifactContractTests(unittest.TestCase):
             ("fn checked_observation_schema(", "checked_observation_value"),
             ("fn checked_observation_schema(", "canonical_planned_read_schema"),
             ("fn checked_observation_schema(", "request.context_name.clone(), schema"),
+            ("fn check_source_modules(", "materialize_inline_context_imports"),
             ("fn check_source_modules(", "Self::nested_selector"),
             ("fn check_source_modules(", "Self::require_named_export"),
             ("fn check_source_modules(", "selectors.push"),

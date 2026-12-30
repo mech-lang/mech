@@ -458,9 +458,14 @@ impl ProgramCompilerView<'_> {
                     })
                 })
                 .collect::<MResult<Vec<_>>>()?;
-            let compiler = self
+            let mut compiler = self
                 .frontend(doc)
                 .with_imported_enum_qualifiers(context.enum_qualifiers()?);
+            self.materialize_inline_context_imports(
+                &unit.index.root.program_imports(),
+                &mut compiler,
+                None,
+            )?;
             let mut planning_error = None;
             let mut resolve = |provider: &str, path: &str| {
                 let mut lookup = || -> MResult<_> {

@@ -974,11 +974,13 @@ impl ContextRecords {
 #[derive(Clone, Debug)]
 pub struct CanonicalSourceFrontend {
     ieee_intermediates: bool,
+    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     interactive_bindings: bool,
     retained_result_boundary: Option<mech_syntax::document::TextSize>,
     checked_contexts: Option<Arc<ContextRecords>>,
     nominal_origin: Option<CanonicalNominalPath>,
     imported_enum_qualifiers: BTreeMap<NominalKey, String>,
+    imported_contexts: BTreeMap<String, (String, Vec<String>)>,
 }
 
 #[expect(
@@ -987,11 +989,13 @@ pub struct CanonicalSourceFrontend {
 )]
 pub const CanonicalSourceFrontend: CanonicalSourceFrontend = CanonicalSourceFrontend {
     ieee_intermediates: false,
+    #[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
     interactive_bindings: false,
     retained_result_boundary: None,
     checked_contexts: None,
     nominal_origin: None,
     imported_enum_qualifiers: BTreeMap::new(),
+    imported_contexts: BTreeMap::new(),
 };
 
 impl Default for CanonicalSourceFrontend {
@@ -1046,25 +1050,29 @@ impl CanonicalSourceFrontend {
 
     pub fn with_nominal_origin(&self, origin: CanonicalNominalPath) -> Self {
         Self {
-            ieee_intermediates: self.ieee_intermediates,
-            interactive_bindings: self.interactive_bindings,
-            retained_result_boundary: self.retained_result_boundary,
-            checked_contexts: self.checked_contexts.clone(),
             nominal_origin: Some(origin),
-            imported_enum_qualifiers: self.imported_enum_qualifiers.clone(),
+            ..self.clone()
         }
     }
 
     pub fn with_imported_enum_qualifiers(&self, qualifiers: BTreeMap<NominalKey, String>) -> Self {
         Self {
-            ieee_intermediates: self.ieee_intermediates,
-            interactive_bindings: self.interactive_bindings,
-            retained_result_boundary: self.retained_result_boundary,
-            checked_contexts: self.checked_contexts.clone(),
-            nominal_origin: self.nominal_origin.clone(),
             imported_enum_qualifiers: qualifiers,
+            ..self.clone()
         }
     }
+
+    /// A host export describes a provider and its available operations.
+    /// Authorizing the resulting request still belongs to the active host.
+    pub fn register_context_import(
+        &mut self,
+        selector: String,
+        uri: String,
+        operations: Vec<String>,
+    ) {
+        self.imported_contexts.insert(selector, (uri, operations));
+    }
+
     /// Preserve the value at an authored source boundary without inserting syntax.
     pub fn with_retained_result_boundary(
         mut self,

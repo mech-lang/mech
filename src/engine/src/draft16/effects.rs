@@ -262,18 +262,53 @@ pub struct Summary {
 
 /// Keep source names for checking and link identity. Only the compiled
 /// request carries the terminal provider's canonical base and stream.
-pub(super) fn cli_output(provider: &str) -> Option<(&'static str, &'static str)> {
-    match provider {
-        "cli/stdout" | "cli://stdout" | "cli://cli/stdout" => Some(("cli://cli/stdout", "stdout")),
-        "cli/stderr" | "cli://stderr" | "cli://cli/stderr" => Some(("cli://cli/stderr", "stderr")),
-        _ => None,
+fn cli_port(provider: &str) -> Option<(&str, &str)> {
+    let (base, endpoint) = match provider.strip_prefix("cli://") {
+        Some(uri) => match uri.split_once('/') {
+            Some(("", _)) => return None,
+            Some((_, endpoint)) => (Some(provider), endpoint),
+            None => (None, uri),
+        },
+        None => (None, provider.strip_prefix("cli/")?),
+    };
+    let default = match endpoint {
+        "args" => "cli://cli/args",
+        "env" => "cli://cli/env",
+        "stdin" => "cli://cli/stdin",
+        "stdout" => "cli://cli/stdout",
+        "stderr" => "cli://cli/stderr",
+        _ => return None,
+    };
+    Some((base.unwrap_or(default), endpoint))
+}
+
+pub(super) fn cli_endpoint(provider: &str) -> Option<&str> {
+    cli_port(provider).map(|(_, endpoint)| endpoint)
+}
+
+pub(super) fn cli_payload(path: &str) -> Kind {
+    if path == "bytes" {
+        Kind::Matrix(
+            Box::new(Kind::Numeric(NumericKind::scalar(Repr::U8))),
+            // Both dimensions belong to the turn. The provider
+            // validates the row count on the schema or actual payload.
+            vec![Size::Any, Size::Any],
+        )
+    } else {
+        Kind::String
     }
+}
+
+pub(super) fn cli_output_payload(provider: &str, path: &str) -> Option<Kind> {
+    matches!(cli_endpoint(provider), Some("stdout" | "stderr")).then(|| cli_payload(path))
 }
 
 /// A terminal stream supports ordered sends. An assignment would also
 /// replace the readable sample and requires a different host protocol.
 pub(super) fn check_protocol(provider: &str, action: ProviderAction) -> Result<()> {
-    if action == ProviderAction::Assign && cli_output(provider).is_some() {
+    if action == ProviderAction::Assign
+        && matches!(cli_endpoint(provider), Some("stdout" | "stderr"))
+    {
         return Err(format!(
             "{provider} is send-only. Use <- instead of assignment"
         ));
@@ -465,7 +500,13 @@ impl ProviderAccess {
             && self.protocol.intent() == intent
             && self.access.operation == self.protocol.operation()
             && self.access.path == path
-            && self.access.payload.as_ref() == Some(kind)
+            && self.access.payload.as_ref().is_some_and(|declared| {
+                // A checked receiver retains the producer's concrete extents
+                // for wildcard axes. Only dimensions may specialize here.
+                declared == kind
+                    || matches!((declared, kind),
+                    (Kind::Matrix(a, _), Kind::Matrix(b, _)) if a == b && declared.accepts(kind))
+            })
     }
 
     /// Form the requirement from the verified protocol, including an
@@ -484,8 +525,9 @@ impl ProviderAccess {
             alias.trim_start_matches('@')
         };
         let source = (self.provider.as_str(), name);
-        let (base, name) = match self.protocol {
-            ProviderAction::Send => cli_output(&self.provider).unwrap_or(source),
+        let (base, name) = match (self.protocol, cli_port(&self.provider)) {
+            (ProviderAction::Send, Some(port @ (_, "stdout" | "stderr")))
+            | (ProviderAction::Sample, Some(port @ (_, "args" | "env" | "stdin"))) => port,
             _ => source,
         };
         Ok(mech_core::ExecutionResourceRequest {

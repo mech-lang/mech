@@ -162,6 +162,7 @@ impl Module {
         self,
         members: impl Iterator<Item = crate::source_semantics::RetainedMember>,
         linked: LinkedModuleImports<'_>,
+        providers: &BTreeMap<String, (String, Vec<String>)>,
         mut declarations: Declarations,
         mut enums: crate::source_semantics::PendingEnums<'_>,
         resolve: &mut ReadResolver<'_>,
@@ -214,7 +215,13 @@ impl Module {
             let line = stmt.line;
             match stmt.form {
                 Form::Import(body) => m
-                    .import(&body, &interfaces, &mut nested, &mut declarations)
+                    .import(
+                        &body,
+                        &interfaces,
+                        &mut nested,
+                        &mut declarations,
+                        providers,
+                    )
                     .map_err(|e| format!("{name}:{line}: {e}"))?,
                 Form::Export(s) => m.selections.push(s),
                 Form::Handler { event, statements } => {
@@ -428,7 +435,7 @@ impl Module {
                 _ => None,
             })
             .unwrap_or(provider);
-        if matches!(origin, "cli/args" | "cli://cli/args" | "cli://args")
+        if effects::cli_endpoint(origin) == Some("args")
             && access.iter().any(|a| {
                 a.operation == ":read"
                     && a.path == "count"
@@ -466,13 +473,12 @@ impl Module {
             for a in &mut access {
                 if a.payload.is_none() {
                     a.payload = match (provider, a.operation.as_str()) {
-                        ("cli://cli/args" | "cli://args", ":read") => Some(Kind::String),
-                        (_, ":write") if effects::cli_output(provider).is_some() => {
+                        (_, ":read") if effects::cli_endpoint(provider) == Some("args") => {
                             Some(Kind::String)
                         }
-                        // A concrete write supplies its own payload. Keep the
-                        // view untyped until the occurrence has been checked.
-                        (_, ":write") => None,
+                        // Other providers can infer a concrete write from
+                        // the checked occurrence instead of the view.
+                        (_, ":write") => effects::cli_output_payload(provider, &a.path),
                         ("time://clock/clock", ":read") => {
                             Some(Kind::Numeric(NumericKind::scalar(Repr::F64)))
                         }
@@ -509,7 +515,7 @@ impl Module {
             provider.into()
         };
         // CLI metadata is a different schema from the indexed string payloads.
-        if matches!(id.as_str(), "cli/args" | "cli://cli/args" | "cli://args") {
+        if effects::cli_endpoint(&id) == Some("args") {
             for a in &mut access {
                 if a.operation == ":read" && a.path == "count" {
                     a.payload = Some(Kind::Numeric(NumericKind::scalar(Repr::U64)));
@@ -561,6 +567,7 @@ impl Module {
         imports: &BTreeMap<&str, &Interface>,
         nested: &mut std::vec::IntoIter<FileImport<'_>>,
         declarations: &mut Declarations,
+        providers: &BTreeMap<String, (String, Vec<String>)>,
     ) -> Result<()> {
         use mech_syntax::document::{AstNode, CanonicalModuleImportBodySyntax as Import};
         use syntax::retained::{kirby, text};
@@ -581,14 +588,36 @@ impl Module {
                 path: path.into(),
                 payload,
             };
-            let view = match selector.as_str() {
-                output if effects::cli_output(output).is_some() => {
-                    vec![port(":write", "line", None), port(":write", "text", None)]
-                }
-                "cli/args" | "cli/env" => vec![port(":read", "*", Some(Kind::String))],
+            let export = providers.get(&selector);
+            let provider = export.map_or(selector.as_str(), |(uri, _)| uri.as_str());
+            let mut view = match effects::cli_endpoint(provider) {
+                Some("stdout" | "stderr") => vec![
+                    port(":write", "line", None),
+                    port(":write", "text", None),
+                    port(":write", "bytes", None),
+                ],
+                Some("args" | "env") => vec![port(":read", "*", Some(Kind::String))],
+                Some("stdin") => vec![
+                    port(":read", "text", Some(Kind::String)),
+                    // The terminal snapshots both turn-scoped dimensions,
+                    // including the row count, in its read schema.
+                    port(":read", "bytes", Some(effects::cli_payload("bytes"))),
+                ],
                 _ => return Err(format!("unresolved provider {selector}")),
             };
-            return self.bind_view(name, &selector, view, &mut |_, _| Ok(None));
+            if let Some((_, operations)) = export {
+                view.retain(|a| {
+                    operations
+                        .iter()
+                        .any(|op| a.operation.trim_start_matches(':') == op)
+                });
+                if view.is_empty() {
+                    return Err(format!(
+                        "provider {selector} exports no compatible operation"
+                    ));
+                }
+            }
+            return self.bind_view(name, provider, view, &mut |_, _| Ok(None));
         }
         if let Some(items) = self.catalog.select(&root, body)? {
             for (local, export) in &items {

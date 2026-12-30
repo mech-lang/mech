@@ -1915,6 +1915,11 @@ impl<'a> ProgramCompilerView<'a> {
             // A single root has no earlier producer to authorize. Defer
             // schema requests to the first use during projection.
             let requests = if graph.units.len() == 1 {
+                self.materialize_inline_context_imports(
+                    &unit.index.root.program_imports(),
+                    &mut frontend,
+                    None,
+                )?;
                 CanonicalDocumentRequests::default()
             } else {
                 self.canonical_document_requests(&mut frontend, &unit.index.root, &doc.document())?
@@ -2034,7 +2039,7 @@ impl<'a> ProgramCompilerView<'a> {
 
         let imports = index.program_imports();
         let mut contexts = index.program_contexts();
-        self.materialize_inline_context_imports(&imports, &mut contexts)?;
+        self.materialize_inline_context_imports(&imports, frontend, Some(&mut contexts))?;
         let bindings = resolve_canonical_context_bindings(&contexts)?;
         let requirements = frontend
             .context_requirements(document)
@@ -2427,13 +2432,17 @@ impl<'a> ProgramCompilerView<'a> {
     fn materialize_inline_context_imports(
         &self,
         imports: &[SourceImportDeclaration],
-        contexts: &mut Vec<crate::SourceContextDeclaration>,
+        frontend: &mut CanonicalSourceFrontend,
+        mut contexts: Option<&mut Vec<crate::SourceContextDeclaration>>,
     ) -> MResult<()> {
         for import in imports {
             let Some(SourceImportAlias::Context(alias)) = &import.alias else {
                 continue;
             };
-            if contexts.iter().any(|context| context.name == *alias) {
+            if contexts
+                .as_ref()
+                .is_some_and(|list| list.iter().any(|context| context.name == *alias))
+            {
                 return Err(mech_core::MechError::new(
                     RuntimeInvalidOperationError {
                         operation: "compile_source",
@@ -2457,9 +2466,19 @@ impl<'a> ProgramCompilerView<'a> {
                 if let Some(export) = self.host_interfaces.resolve_optional(&target)? {
                     (export.base_uri.clone(), export.operations.clone())
                 } else {
+                    // A standalone checker also accepts the built-in terminal
+                    // protocol before a provider is attached. A configured
+                    // instance always owns its own export table.
+                    if contexts.is_none() && self.module_manifests.manifest(module).is_none() {
+                        continue;
+                    }
                     let export = self.module_manifests.context_export(module, item)?;
                     (export.base_uri.clone(), export.operations.clone())
                 };
+            frontend.register_context_import(target, base_uri.clone(), operations.clone());
+            let Some(contexts) = contexts.as_deref_mut() else {
+                continue;
+            };
             contexts.push(crate::SourceContextDeclaration {
                 name: alias.clone(),
                 base: crate::SourceContextBase::ResourceUri(base_uri),

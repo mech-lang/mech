@@ -361,6 +361,7 @@ impl CanonicalSourceFrontend {
                     .map(|e| RetainedMember::Declaration(e.syntax().clone())),
             ),
             imports,
+            &self.imported_contexts,
             declarations,
             pending,
             &mut resolve,

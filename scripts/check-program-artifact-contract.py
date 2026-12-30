@@ -390,6 +390,7 @@ def validate_import_resolution(documents: str, execution: str) -> list[str]:
             "targets[slot].1.insert(local,key);",
             "files.push(targets);nested.push(selectors);",
             "for&idin&documents.order{",
+            "self.materialize_inline_context_imports(&unit.index.root.program_imports(),&mutcompiler,None)?;",
             "ifmultiple||id>=documents.requested{",
             "self.preflight_linked_imports(",
             "ifmultiple{documents.preflight_ordered_dependencies(&names)?;}",
@@ -434,11 +435,17 @@ def validate_canonical_compilation_product(program: str, runtime_compiler: str) 
     failures.extend(validate_compiler_owners(runtime_compiler, {
         "fn admit_document_inputs(": (
             "for(id,unit)ingraph.units.iter().enumerate(){",
+            "self.materialize_inline_context_imports(&unit.index.root.program_imports(),&mutfrontend,None)?;",
             "self.canonical_document_requests(&mutfrontend,&unit.index.root,&doc.document())?",
             "result.insert(id,(frontend,requests));",
         ),
+        "fn materialize_inline_context_imports(": (
+            "self.host_interfaces.resolve_optional(&target)?",
+            "self.module_manifests.context_export(module,item)?",
+            "frontend.register_context_import(target,base_uri.clone(),operations.clone());",
+        ),
         "fn canonical_document_requests(": (
-            "self.materialize_inline_context_imports(&imports,&mutcontexts)?;",
+            "self.materialize_inline_context_imports(&imports,frontend,Some(&mutcontexts))?;",
             "resolve_canonical_context_bindings(&contexts)?;",
             "frontend.context_requirements(document)",
             "context_operation(binding,&key.path,intent)?;",

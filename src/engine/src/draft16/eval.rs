@@ -1058,16 +1058,14 @@ impl<'a> Frame<'a> {
             Access {
                 operation: op.into(),
                 path: key.into(),
-                payload: effects::cli_output(&resource).map(|_| Kind::String),
+                payload: effects::cli_output_payload(&resource, key),
             }
         } else {
             return Err(format!("{name} does not permit {op} at {key}"));
         };
         actual.path = key.into();
-        if matches!(
-            resource.as_str(),
-            "cli/args" | "cli://args" | "cli://cli/args"
-        ) && action == ProviderAction::Sample
+        if effects::cli_endpoint(&resource) == Some("args")
+            && action == ProviderAction::Sample
             && key == "count"
         {
             actual.payload = Some(Kind::Numeric(NumericKind::scalar(Repr::U64)));
